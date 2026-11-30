@@ -54,7 +54,8 @@ struct EatView: View {
                 .padding(.bottom, 40)
             }
             .background { AmbientBackground(lead: .amber) }
-            .navigationTitle("Nutrition")
+            .navigationTitle("Eat")
+            .toolbarTitleDisplayMode(.inlineLarge)
             .searchable(text: $query, prompt: "Search foods or brands")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -94,11 +95,10 @@ private struct CalorieHero: View {
                     Circle()
                         .trim(from: 0, to: min(CGFloat(eaten) / CGFloat(budget), 1))
                         .stroke(
-                            AngularGradient(colors: [Palette.amber, Palette.rose, Palette.amber], center: .center),
+                            Palette.amber,
                             style: StrokeStyle(lineWidth: 14, lineCap: .round)
                         )
                         .rotationEffect(.degrees(-90))
-                        .shadow(color: Palette.amber.opacity(0.5), radius: 8)
                     VStack(spacing: 2) {
                         Text(remaining, format: .number)
                             .font(.metric(30))

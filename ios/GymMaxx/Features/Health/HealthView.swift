@@ -36,6 +36,7 @@ struct HealthView: View {
             }
             .background { AmbientBackground(lead: .mint) }
             .navigationTitle("Health")
+            .toolbarTitleDisplayMode(.inlineLarge)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Add entry", systemImage: "plus") {}
@@ -115,9 +116,8 @@ struct HealthView: View {
                 Circle().stroke(Palette.violet.opacity(0.15), lineWidth: 10)
                 Circle()
                     .trim(from: 0, to: CGFloat(taken) / CGFloat(max(all.count, 1)))
-                    .stroke(Palette.violet.gradient, style: StrokeStyle(lineWidth: 10, lineCap: .round))
+                    .stroke(Palette.violet, style: StrokeStyle(lineWidth: 10, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                    .shadow(color: Palette.violet.opacity(0.5), radius: 6)
                 Text("\(taken)/\(all.count)")
                     .font(.metric(20))
                     .monospacedDigit()
@@ -248,9 +248,8 @@ private struct ActivityCard: View {
             Circle().stroke(color.opacity(0.15), lineWidth: 11)
             Circle()
                 .trim(from: 0, to: min(progress, 1))
-                .stroke(color.gradient, style: StrokeStyle(lineWidth: 11, lineCap: .round))
+                .stroke(color, style: StrokeStyle(lineWidth: 11, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-                .shadow(color: color.opacity(0.5), radius: 5)
         }
         .frame(width: size - 11, height: size - 11)
     }
@@ -277,9 +276,8 @@ private struct HydrationCard: View {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .fill(Palette.cyan.opacity(0.10))
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(LinearGradient(colors: [Palette.cyan, Palette.cyan.opacity(0.55)], startPoint: .top, endPoint: .bottom))
+                    .fill(Palette.cyan)
                     .frame(height: 96 * min(Double(water) / Double(goal), 1))
-                    .shadow(color: Palette.cyan.opacity(0.5), radius: 8)
             }
             .frame(width: 54, height: 96)
             .clipShape(.rect(cornerRadius: 18, style: .continuous))

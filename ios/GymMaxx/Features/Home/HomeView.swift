@@ -7,7 +7,6 @@ struct HomeView: View {
                 VStack(alignment: .leading, spacing: Layout.stack) {
                     header
                         .padding(.horizontal, Layout.gutter)
-                        .padding(.bottom, 6)
 
                     ScoreHero()
                         .padding(.horizontal, Layout.gutter)
@@ -42,11 +41,12 @@ struct HomeView: View {
                 .padding(.bottom, 40)
             }
             .background { AmbientBackground(lead: .cyan) }
+            .navigationTitle("Today")
+            .toolbarTitleDisplayMode(.inlineLarge)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Notifications", systemImage: "bell") {}
                 }
-                ToolbarSpacer(.fixed, placement: .topBarTrailing)
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                     } label: {
@@ -65,15 +65,10 @@ struct HomeView: View {
         }
     }
 
+    /// One line under the title bar, so the score card starts near the top.
     private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(Mock.dateLine)
-                .eyebrowStyle()
-            Text("\(Mock.greeting),\n\(Mock.firstName)")
-                .font(.system(size: 34, weight: .bold))
-                .tracking(-0.6)
-                .lineSpacing(-2)
-        }
+        Text("\(Mock.dateLine) · \(Mock.greeting), \(Mock.firstName)")
+            .eyebrowStyle()
     }
 }
 
@@ -205,9 +200,8 @@ private struct CalorieBudgetBar: View {
                 ZStack(alignment: .leading) {
                     Capsule().fill(.white.opacity(0.08))
                     Capsule()
-                        .fill(LinearGradient(colors: [Palette.amber, Palette.rose], startPoint: .leading, endPoint: .trailing))
+                        .fill(Palette.amber)
                         .frame(width: proxy.size.width * min(Double(eaten) / budget, 1))
-                        .shadow(color: Palette.amber.opacity(0.5), radius: 6)
                 }
             }
             .frame(height: 8)
@@ -255,6 +249,8 @@ private struct MacroColumn: View {
 
 private struct WorkoutCard: View {
     private let workout = Mock.workout
+    @State private var exercises = Mock.exercises
+    @State private var showSession = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -279,18 +275,24 @@ private struct WorkoutCard: View {
             }
 
             Button {
+                showSession = true
             } label: {
                 Label("Start Workout", systemImage: "play.fill")
                     .font(.headline)
+                    .foregroundStyle(Palette.ink)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
             }
-            .buttonStyle(.glassProminent)
+            .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.capsule)
             .tint(Palette.cyan)
             .controlSize(.large)
         }
         .padding(20)
         .surface()
+        .fullScreenCover(isPresented: $showSession) {
+            WorkoutSessionView(exercises: $exercises)
+        }
     }
 
     private func stat(_ value: String, _ unit: String, _ symbol: String) -> some View {
