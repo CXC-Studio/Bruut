@@ -24,8 +24,16 @@ final class ScreenshotTests: XCTestCase {
 
         /// Switches tab and waits for that screen's navigation title.
         func tab(_ label: String, title: String? = nil) {
-            let inBar = app.tabBars.buttons[label]
-            let button = inBar.exists ? inBar : app.buttons[label].firstMatch
+            func find() -> XCUIElement {
+                let inBar = app.tabBars.buttons[label]
+                return inBar.exists ? inBar : app.buttons[label].firstMatch
+            }
+            var button = find()
+            if !button.waitForExistence(timeout: 2) || !button.isHittable {
+                // The tab bar minimizes on scroll; scrolling back up expands it.
+                app.swipeDown(velocity: .fast)
+                button = find()
+            }
             if button.waitForExistence(timeout: 5) { button.tap() }
             if let title { _ = app.navigationBars[title].waitForExistence(timeout: 5) }
         }
