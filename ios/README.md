@@ -1,6 +1,6 @@
-# GymMaxx for iPhone (SwiftUI + Liquid Glass)
+# GymMaxx for iPhone (SwiftUI, Sprint design, Liquid Glass)
 
-Native rebuild of the web prototype in `src/`. Requires iOS 26 / Xcode 26.
+Native app in the Sprint design from the round 3 mockups. Requires iOS 26 and Xcode 26.
 
 ## Build on a Mac
 ```bash
@@ -10,14 +10,23 @@ cd ios && xcodegen generate && open GymMaxx.xcodeproj
 
 ## CI
 `.github/workflows/ios.yml` builds on a GitHub-hosted macOS 26 runner, runs
-`GymMaxxUITests/ScreenshotTests`, and uploads the Simulator screenshots as the
-`screenshots` artifact.
+`GymMaxxUITests/ScreenshotTests` (which walks every screen with `-uiTesting`,
+so animations and live clocks are still), and uploads the Simulator
+screenshots. On a push it also commits them to `ios/Previews`.
 
 ## Layout
-- `DesignSystem/` palette, type, motion, ambient background, content surfaces
-- `Components/` score ring, sparkline
-- `Features/` screens (Home is rebuilt; others are placeholders)
-- `Model/MockData.swift` demo data ported from `src/lib/mock.ts`
+- `DesignSystem/Sprint.swift` colours, spacing, radii, springs, type, panel, rows, buttons, bars, header
+- `Components/Shared.swift` week strip, number pad, water row, tags, test-safe clocks
+- `Model/SprintData.swift` demo data
+- `App/` app entry with the four-tab glass bar and workout accessory, the workout session, rest alerts
+- `Features/` Home, Train (preview, lift details, logger, done), Eat (add food, serving), Health (today, body, stack, labs), Profile, Onboarding
+- `Shared/RestActivityAttributes.swift` compiled into both the app and the widget extension
+- `../GymMaxxWidgets/` the Live Activity: rest countdown on the lock screen and in the Dynamic Island
 
-Glass rules: Liquid Glass only on the navigation layer (tab bar, toolbar,
-floating controls, primary buttons). Cards use the frosted `surface()`.
+## Rest alerts
+- App open: a short beep (playback audio mixed with other audio, so it sounds on silent and ducks music) and a haptic.
+- App in the background or phone locked: an AlarmKit alarm, which sounds through silent mode and Focus. If alarms aren't allowed, a time-sensitive notification.
+- Lock screen and Dynamic Island: the Live Activity counts down rest and shows the next set; between sets it shows workout time.
+
+Glass rules: Liquid Glass only on the navigation layer (tab bar, workout
+accessory, food tray, sheets). Content sits on solid black.
