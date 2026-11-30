@@ -29,7 +29,7 @@ struct RootView: View {
                 EatView()
             }
             Tab("Health", systemImage: "heart.text.square.fill", value: AppTab.health) {
-                PlaceholderView(title: "Health", symbol: "heart.text.square.fill", accent: .mint)
+                HealthView()
             }
             Tab("Profile", systemImage: "person.crop.circle.fill", value: AppTab.profile) {
                 PlaceholderView(title: "Profile", symbol: "person.crop.circle.fill", accent: .violet)
