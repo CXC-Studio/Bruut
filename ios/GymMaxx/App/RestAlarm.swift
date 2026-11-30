@@ -1,0 +1,61 @@
+import AlarmKit
+import SwiftUI
+
+nonisolated struct RestAlarmMetadata: AlarmMetadata {
+    var next: String = ""
+}
+
+/// The rest-over alarm for when the app is in the background or the phone
+/// is locked. AlarmKit alarms sound through the ring switch and Focus,
+/// which a notification can't. It's only set while the app is away; when
+/// the app is open the beep in RestAlerts does the job.
+@MainActor
+final class RestAlarm {
+    static let shared = RestAlarm()
+    private var currentID: Alarm.ID?
+
+    var isAuthorized: Bool { AlarmManager.shared.authorizationState == .authorized }
+
+    /// Asks once, at the start of the first workout.
+    func prepare() {
+        guard AlarmManager.shared.authorizationState == .notDetermined else { return }
+        Task { _ = try? await AlarmManager.shared.requestAuthorization() }
+    }
+
+    private func alert(_ next: String) -> AlarmPresentation.Alert {
+        let title: LocalizedStringResource = "Rest's up. Go: \(next)"
+        if #available(iOS 26.1, *) {
+            return AlarmPresentation.Alert(title: title)
+        } else {
+            return AlarmPresentation.Alert(
+                title: title,
+                stopButton: AlarmButton(text: "Done", textColor: .white, systemImageName: "checkmark"))
+        }
+    }
+
+    /// Returns false if AlarmKit isn't allowed, so the caller can fall back.
+    func schedule(at date: Date, next: String) async -> Bool {
+        cancel()
+        guard isAuthorized, date > .now else { return false }
+        let attributes = AlarmAttributes<RestAlarmMetadata>(
+            presentation: AlarmPresentation(alert: alert(next)),
+            metadata: RestAlarmMetadata(next: next),
+            tintColor: Sprint.coral)
+        let configuration = AlarmManager.AlarmConfiguration<RestAlarmMetadata>(
+            schedule: .fixed(date),
+            attributes: attributes)
+        let id = UUID()
+        do {
+            _ = try await AlarmManager.shared.schedule(id: id, configuration: configuration)
+            currentID = id
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    func cancel() {
+        if let id = currentID { try? AlarmManager.shared.cancel(id: id) }
+        currentID = nil
+    }
+}

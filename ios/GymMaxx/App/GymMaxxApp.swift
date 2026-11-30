@@ -2,67 +2,135 @@ import SwiftUI
 
 @main
 struct GymMaxxApp: App {
+    @State private var session = WorkoutSession()
+    @AppStorage("onboarded") private var onboarded = false
+    @Environment(\.scenePhase) private var scenePhase
+
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .preferredColorScheme(.dark)
+            Group {
+                if onboarded {
+                    RootView()
+                        .transition(.opacity)
+                } else {
+                    OnboardingView { withAnimation(Motion.calm) { onboarded = true } }
+                        .transition(.opacity)
+                }
+            }
+            .environment(session)
+            .preferredColorScheme(.dark)
+            .tint(Sprint.coral)
+            // UI tests: nothing animates, so queries never wait on motion.
+            .transaction { if Motion.uiTesting { $0.disablesAnimations = true } }
+            .onChange(of: scenePhase) { _, phase in
+                switch phase {
+                case .background: RestAlerts.shared.appMovedToBackground()
+                case .active: RestAlerts.shared.appCameBack()
+                default: break
+                }
+            }
         }
     }
 }
 
-enum AppTab: Hashable {
-    case home, train, eat, health, profile
-}
+enum AppTab: Hashable { case home, train, eat, health }
 
 struct RootView: View {
+    @Environment(WorkoutSession.self) private var session
     @State private var tab: AppTab = .home
+    @State private var homePath = NavigationPath()
+    @State private var trainPath = NavigationPath()
+    @State private var eatPath = NavigationPath()
+    @State private var healthPath = NavigationPath()
 
     var body: some View {
+        @Bindable var session = session
         TabView(selection: $tab) {
             Tab("Home", systemImage: "house.fill", value: AppTab.home) {
-                HomeView()
+                stack($homePath) { HomeView(path: $homePath) }
             }
             Tab("Train", systemImage: "dumbbell.fill", value: AppTab.train) {
-                TrainView()
+                stack($trainPath) { TrainView(path: $trainPath) }
             }
             Tab("Eat", systemImage: "fork.knife", value: AppTab.eat) {
-                EatView()
+                stack($eatPath) { EatView() }
             }
             Tab("Health", systemImage: "heart.text.square.fill", value: AppTab.health) {
-                HealthView()
-            }
-            Tab("Profile", systemImage: "person.crop.circle.fill", value: AppTab.profile) {
-                ProfileView()
+                stack($healthPath) { HealthView() }
             }
         }
-        .tint(Palette.cyan)
         .tabBarMinimizeBehavior(.onScrollDown)
-        .tabViewBottomAccessory {
-            WorkoutAccessory()
-        }
+        .tabViewBottomAccessory { WorkoutAccessory() }
         .sensoryFeedback(.selection, trigger: tab)
+        .fullScreenCover(isPresented: $session.showsLogger) { LoggerView() }
+        .fullScreenCover(isPresented: $session.showsDone) { DoneView() }
+    }
+
+    private func stack<Content: View>(_ path: Binding<NavigationPath>, @ViewBuilder _ content: () -> Content) -> some View {
+        NavigationStack(path: path) {
+            content()
+                .toolbarVisibility(.hidden, for: .navigationBar)
+                .navigationDestination(for: Route.self) { route in
+                    switch route {
+                    case .profile: ProfileView()
+                    case .workout: WorkoutPreview()
+                    }
+                }
+        }
     }
 }
 
-/// Docked above the tab bar; folds inline with it when the bar minimises.
+/// Rides above the glass tab bar. A workout in progress is one tap away from
+/// every tab, with the rest countdown showing; otherwise it offers today's workout.
 private struct WorkoutAccessory: View {
+    @Environment(WorkoutSession.self) private var session
+    @Environment(\.tabViewBottomAccessoryPlacement) private var placement
+
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "dumbbell.fill")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Palette.cyan)
+        HStack(spacing: Space.g3) {
+            Image(systemName: session.isResting ? "timer" : "dumbbell.fill")
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(Sprint.coral)
+                .symbolEffect(.pulse, isActive: session.isResting && !Motion.uiTesting)
             VStack(alignment: .leading, spacing: 0) {
-                Text(Mock.workout.name)
-                    .font(.subheadline.weight(.semibold))
-                Text("\(Mock.workout.lifts) lifts · \(Mock.workout.minutes) min")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                if placement != .inline { subtitle.font(.caption).foregroundStyle(Sprint.muted).lineLimit(1) }
             }
-            Spacer()
-            Button("Start", systemImage: "play.fill") {}
-                .labelStyle(.iconOnly)
-                .font(.system(size: 15, weight: .semibold))
+            Spacer(minLength: 0)
+            if session.isActive {
+                if let end = session.restEndsAt, end > .now {
+                    Countdown(start: .now, end: end)
+                        .font(.display(20, .heavy)).monospacedDigit()
+                        .foregroundStyle(Sprint.coral)
+                        .frame(width: 52, alignment: .trailing)
+                }
+            } else {
+                Button("Start", systemImage: "play.fill") { session.start() }
+                    .labelStyle(.iconOnly)
+                    .font(.system(size: 15, weight: .bold))
+                    .accessibilityIdentifier("accessoryStart")
+            }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, Space.g4)
+        .contentShape(.rect)
+        .onTapGesture { if session.isActive { session.showsLogger = true } }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("workoutAccessory")
+    }
+
+    private var title: String {
+        guard session.isActive else { return Mock.workoutName }
+        let sets = session.currentSets
+        let next = min((sets.firstIndex { !$0.done } ?? sets.count - 1) + 1, sets.count)
+        return "\(session.lift.name) · set \(next) of \(sets.count)"
+    }
+
+    @ViewBuilder private var subtitle: some View {
+        if session.isActive, let start = session.startedAt {
+            HStack(spacing: 4) { Text(Mock.workoutName); Text("·"); Elapsed(since: start) }
+        } else {
+            Text("6 lifts · about 58 min")
+        }
     }
 }

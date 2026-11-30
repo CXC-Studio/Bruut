@@ -1,167 +1,193 @@
 import SwiftUI
 
+/// You: streak, calendar, what you're working toward, badges, settings.
+/// Opens from the avatar on every tab.
 struct ProfileView: View {
-    private struct Badge: Identifiable {
-        let label: String
-        let symbol: String
-        let accent: Accent
-        var id: String { label }
-    }
-
-    private struct LinkRow: Identifiable {
-        let label: String
-        let detail: String
-        let symbol: String
-        let accent: Accent
-        var id: String { label }
-    }
-
-    private let badges: [Badge] = [
-        .init(label: "30-Day Streak", symbol: "flame.fill", accent: .amber),
-        .init(label: "Bench 245 PR", symbol: "trophy.fill", accent: .cyan),
-        .init(label: "Protein Pro", symbol: "leaf.fill", accent: .mint),
-        .init(label: "Sleep Master", symbol: "moon.stars.fill", accent: .violet),
-    ]
-
-    private let links: [LinkRow] = [
-        .init(label: "Goals", detail: "Recomp · 175 lb · 12% BF", symbol: "target", accent: .cyan),
-        .init(label: "Calendar", detail: "19 sessions · 4 PRs", symbol: "calendar", accent: .violet),
-        .init(label: "Progress Photos", detail: "12 photos · last 14d", symbol: "camera.fill", accent: .amber),
-        .init(label: "Community", detail: "GymMaxx Inner Circle", symbol: "person.3.fill", accent: .mint),
-        .init(label: "Data Export", detail: "PDF · CSV · FHIR", symbol: "square.and.arrow.up", accent: .rose),
-    ]
+    @State private var badge: Mock.Badge?
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Layout.stack) {
-                    identity
-                        .padding(.horizontal, Layout.gutter)
-
-                    StreakSummary()
-                        .padding(.horizontal, Layout.gutter)
-
-                    SectionHeader(title: "Badges")
-                        .padding(.horizontal, Layout.gutter)
-                        .padding(.top, Layout.section - Layout.stack)
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 10) {
-                            ForEach(badges) { badge in
-                                HStack(spacing: 10) {
-                                    IconBadge(systemName: badge.symbol, tint: badge.accent.color, size: 34)
-                                    Text(badge.label).font(.subheadline.weight(.medium))
-                                }
-                                .padding(.leading, 10)
-                                .padding(.trailing, 16)
-                                .padding(.vertical, 10)
-                                .surface(radius: 22)
-                            }
-                        }
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.g6) {
+                HStack(spacing: Space.g4) {
+                    Avatar(size: 64)
+                    VStack(alignment: .leading, spacing: Space.g1) {
+                        Text("Skyler").tL()
+                        Text("Recomp · lean bulk").tSub()
                     }
-                    .scrollIndicators(.hidden)
-                    .contentMargins(.horizontal, Layout.gutter, for: .scrollContent)
-
-                    VStack(spacing: 0) {
-                        ForEach(Array(links.enumerated()), id: \.element.id) { index, link in
-                            if index > 0 { Divider().overlay(.white.opacity(0.06)).padding(.leading, 62) }
-                            HStack(spacing: 12) {
-                                IconBadge(systemName: link.symbol, tint: link.accent.color, size: 36)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(link.label).font(.body.weight(.semibold))
-                                    Text(link.detail).font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .font(.footnote.weight(.semibold))
-                                    .foregroundStyle(.tertiary)
-                            }
-                            .padding(14)
-                        }
-                    }
-                    .surface(radius: Layout.tileRadius)
-                    .padding(.horizontal, Layout.gutter)
-                    .padding(.top, Layout.section - Layout.stack)
                 }
-                .padding(.bottom, 40)
+
+                VStack(alignment: .leading, spacing: Space.g2) {
+                    HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
+                        Text("\(Mock.streak)").nXL().foregroundStyle(Sprint.coral)
+                        Text("day streak").tTitle()
+                    }
+                    Label {
+                        Text("Longest is 31. One rest-day shield left this week, so a missed day won't reset it.")
+                    } icon: {
+                        Image(systemName: "shield.fill").foregroundStyle(Sprint.coral)
+                    }
+                    .tSub()
+                }
+
+                calendar
+
+                VStack(alignment: .leading, spacing: Space.g1) {
+                    SectionHead(title: "Working toward")
+                    goal("100 workouts", "86 of 100", 0.86, divider: true)
+                    goal("1,000 lb total", "Squat, bench, deadlift: 965 lb", 0.965, divider: false)
+                }
+
+                VStack(alignment: .leading, spacing: Space.g3) {
+                    SectionHead(title: "Earned")
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.g3), count: 3), spacing: Space.g4) {
+                        ForEach(Mock.badges) { b in
+                            Button { badge = b } label: {
+                                VStack(spacing: Space.g1) {
+                                    Medal(badge: b, size: 64)
+                                    Text(b.name).font(.caption.weight(.semibold)).foregroundStyle(.white).lineLimit(1)
+                                    Text(b.note).tCap().lineLimit(1)
+                                }
+                                .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("badge-\(b.name)")
+                        }
+                    }
+                }
+
+                VStack(spacing: 0) {
+                    setting("Units", "lb, oz")
+                    setting("Apple Health", "Connected")
+                    setting("Notifications", "Rest alarm, streak", divider: false)
+                }
             }
-            .background { AmbientBackground(lead: .violet) }
-            .navigationTitle("Profile")
-            .toolbarTitleDisplayMode(.inlineLarge)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Settings", systemImage: "gearshape") {}
+            .sprintScreen()
+            .padding(.bottom, Space.g8)
+        }
+        .scrollIndicators(.hidden)
+        .background(Sprint.bg)
+        .toolbarVisibility(.visible, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Settings", systemImage: "gearshape") {}
+            }
+        }
+        .sheet(item: $badge) { BadgeSheet(badge: $0) }
+    }
+
+    private var calendar: some View {
+        VStack(alignment: .leading, spacing: Space.g2) {
+            HStack {
+                Text("Last 5 weeks").tTitle()
+                Spacer()
+                Text("19 workouts · 4 records").tCap()
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 7), spacing: 6) {
+                ForEach(Array(Mock.calendar.enumerated()), id: \.offset) { _, c in
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill([Sprint.s1, Sprint.coral.opacity(0.45), Sprint.coral, Sprint.gold][c])
+                        .aspectRatio(1, contentMode: .fit)
                 }
+            }
+            .accessibilityElement()
+            .accessibilityLabel("Workout calendar, last 5 weeks: 19 workouts, 4 records")
+            HStack(spacing: Space.g3) {
+                legend(Sprint.coral, "Trained"); legend(Sprint.gold, "Record"); legend(Sprint.s1, "Rest")
             }
         }
     }
 
-    private var identity: some View {
-        VStack(spacing: 20) {
-            HStack(spacing: 16) {
-                Text(Mock.initials)
-                    .font(.system(size: 28, weight: .semibold, design: .rounded))
-                    .foregroundStyle(Palette.ink)
-                    .frame(width: 72, height: 72)
-                    .background(
-                        LinearGradient(colors: [Palette.cyan, Palette.violet], startPoint: .topLeading, endPoint: .bottomTrailing),
-                        in: .rect(cornerRadius: 24, style: .continuous)
-                    )
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Skyler Maxwell").font(.title3.weight(.semibold))
-                    Text("Recomp · Lean Bulk").font(.subheadline).foregroundStyle(.secondary)
-                    HStack(spacing: 6) {
-                        Chip(text: "Pro", tint: Palette.cyan)
-                        Chip(text: "23d streak", tint: Palette.amber)
-                    }
-                    .padding(.top, 2)
-                }
-                Spacer(minLength: 0)
-            }
-
-            HStack(spacing: 0) {
-                stat("184.2", "lb", "Weight")
-                Divider().frame(height: 34).overlay(.white.opacity(0.1))
-                stat("142", nil, "Sessions")
-                Divider().frame(height: 34).overlay(.white.opacity(0.1))
-                stat("12", nil, "PRs this mo")
-            }
-        }
-        .padding(20)
-        .surface(tint: Palette.violet)
+    private func legend(_ c: Color, _ t: String) -> some View {
+        HStack(spacing: 4) { RoundedRectangle(cornerRadius: 3).fill(c).frame(width: 9, height: 9); Text(t) }.tCap()
     }
 
-    private func stat(_ value: String, _ unit: String?, _ label: String) -> some View {
-        VStack(spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 2) {
-                Text(value).font(.metric(22)).monospacedDigit()
-                if let unit { Text(unit).font(.caption).foregroundStyle(.secondary) }
-            }
-            Text(label).eyebrowStyle()
+    private func goal(_ t: String, _ s: String, _ p: Double, divider: Bool) -> some View {
+        VStack(spacing: Space.g2) {
+            HStack { TitleSub(title: t, sub: s); Spacer(); Text("\(Int((p * 100).rounded()))%").tCap() }
+            Bar(value: p, height: 4)
         }
-        .frame(maxWidth: .infinity)
+        .padding(.vertical, Space.g3)
+        .overlay(alignment: .bottom) { if divider { Rectangle().fill(Sprint.line).frame(height: 1) } }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func setting(_ t: String, _ v: String, divider: Bool = true) -> some View {
+        Button {} label: {
+            Row(divider: divider) {
+                Text(t).tTitle()
+            } trailing: {
+                HStack(spacing: Space.g2) {
+                    Text(v).tSub()
+                    Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Sprint.faint)
+                }
+            }
+        }
+        .buttonStyle(.plain)
     }
 }
 
-private struct StreakSummary: View {
+/// Hexagon badge. Gold only for records.
+struct Medal: View {
+    let badge: Mock.Badge
+    var size: CGFloat = 64
+    private var tone: Color { badge.locked ? Sprint.faint : badge.gold ? Sprint.gold : Sprint.coral }
+
     var body: some View {
-        HStack(spacing: 10) {
-            ForEach(Mock.streaks) { streak in
-                VStack(spacing: 8) {
-                    IconBadge(systemName: streak.symbol, tint: streak.accent.color, size: 38)
-                    HStack(alignment: .firstTextBaseline, spacing: 1) {
-                        Text(streak.days, format: .number).font(.metric(22)).monospacedDigit()
-                        Text("d").font(.caption).foregroundStyle(.secondary)
-                    }
-                    Text(streak.name).eyebrowStyle()
+        ZStack {
+            Hexagon().fill(badge.locked ? .clear : tone.opacity(0.18))
+            Hexagon().stroke(tone, style: StrokeStyle(lineWidth: 2.5, dash: badge.locked ? [4, 4] : []))
+            Text(badge.mark).font(.display(size * 0.32, .black)).foregroundStyle(tone)
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+struct Hexagon: Shape {
+    func path(in r: CGRect) -> Path {
+        let w = r.width, h = r.height
+        return Path { p in
+            p.move(to: CGPoint(x: w * 0.5, y: h * 0.05))
+            p.addLine(to: CGPoint(x: w * 0.89, y: h * 0.27))
+            p.addLine(to: CGPoint(x: w * 0.89, y: h * 0.73))
+            p.addLine(to: CGPoint(x: w * 0.5, y: h * 0.95))
+            p.addLine(to: CGPoint(x: w * 0.11, y: h * 0.73))
+            p.addLine(to: CGPoint(x: w * 0.11, y: h * 0.27))
+            p.closeSubpath()
+        }
+    }
+}
+
+struct BadgeSheet: View {
+    let badge: Mock.Badge
+    @Environment(\.dismiss) private var dismiss
+    @State private var appeared = Motion.uiTesting
+
+    var body: some View {
+        VStack(spacing: Space.g3) {
+            Medal(badge: badge, size: 96)
+                .scaleEffect(appeared ? 1 : 0.6)
+                .opacity(appeared ? 1 : 0)
+                .padding(.vertical, Space.g4)
+            Text(badge.name).tL()
+            Text(badge.note).tSub()
+            Text(badge.detail).font(.subheadline).multilineTextAlignment(.center).frame(maxWidth: 280)
+            Spacer(minLength: 0)
+            HStack(spacing: Space.g3) {
+                Button("Close") { dismiss() }.buttonStyle(.sprint(.secondary, .medium)).frame(maxWidth: .infinity)
+                ShareLink(item: "\(badge.name) on GymMaxx") {
+                    Label("Share", systemImage: "square.and.arrow.up")
                 }
+                .buttonStyle(.sprint(.primary, .medium))
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 16)
-                .surface(radius: Layout.tileRadius, tint: streak.accent.color)
             }
         }
+        .padding(.horizontal, Space.g4)
+        .padding(.top, Space.g6)
+        .padding(.bottom, Space.g2)
+        .presentationDetents([.medium])
+        .presentationDragIndicator(.visible)
+        .onAppear { withAnimation(Motion.celebrate) { appeared = true } }
     }
-}
-
-#Preview {
-    ProfileView()
 }
