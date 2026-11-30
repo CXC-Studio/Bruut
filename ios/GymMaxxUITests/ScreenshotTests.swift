@@ -1,81 +1,153 @@
 import XCTest
 
-/// Walks the app and saves screenshots. CI passes SCREENSHOT_DIR (as
-/// TEST_RUNNER_SCREENSHOT_DIR) and uploads the folder; the same images are
+/// Walks every Sprint screen and saves screenshots. CI passes SCREENSHOT_DIR
+/// (as TEST_RUNNER_SCREENSHOT_DIR) and uploads the folder; the same images are
 /// also attached to the test result.
+///
+/// The app is launched with -uiTesting, which turns off animations and live
+/// clocks so it goes idle between queries. Steps that can't find their
+/// element are noted and skipped rather than failing the whole walk.
 final class ScreenshotTests: XCTestCase {
+    private var app: XCUIApplication!
+    private var dir = ""
+    private var missed: [String] = []
+
     @MainActor
     func testCaptureScreens() throws {
-        let app = XCUIApplication()
+        continueAfterFailure = true
+        app = XCUIApplication()
+        app.launchArguments = ["-uiTesting", "-onboarded", "NO", "-waterOz", "58"]
         app.launch()
 
-        let dir = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"] ?? NSTemporaryDirectory()
+        dir = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"] ?? NSTemporaryDirectory()
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
 
-        func snap(_ name: String, settle: TimeInterval = 1.2) {
-            Thread.sleep(forTimeInterval: settle)
-            let shot = XCUIScreen.main.screenshot()
-            try? shot.pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
-            let attachment = XCTAttachment(screenshot: shot)
-            attachment.name = name
-            attachment.lifetime = .keepAlways
-            add(attachment)
-        }
+        // Onboarding and Home
+        _ = element("getStarted").waitForExistence(timeout: 10)
+        snap("01-onboarding")
+        tap("getStarted")
+        _ = element("startWorkout").waitForExistence(timeout: 5)
+        snap("02-home")
 
-        /// Switches tab and waits for that screen's navigation title.
-        func tab(_ label: String, title: String? = nil) {
-            func find() -> XCUIElement {
-                let inBar = app.tabBars.buttons[label]
-                return inBar.exists ? inBar : app.buttons[label].firstMatch
-            }
-            var button = find()
-            if !button.waitForExistence(timeout: 2) || !button.isHittable {
-                // The tab bar minimizes on scroll; scrolling back up expands it.
-                app.swipeDown(velocity: .fast)
-                button = find()
-            }
-            if button.waitForExistence(timeout: 5) { button.tap() }
-            if let title { _ = app.navigationBars[title].waitForExistence(timeout: 5) }
-        }
+        // Train, preview and lift details
+        tab("Train")
+        snap("03-train")
+        tap("trainStart")
+        snap("04-preview")
+        tap("lift-bench")
+        snap("05-lift-history")
+        segment("Records")
+        snap("06-lift-records")
+        segment("How to")
+        snap("07-lift-how-to")
+        tap("close")
 
-        func tapIfPresent(_ label: String) {
-            let element = app.buttons[label].firstMatch
-            if element.waitForExistence(timeout: 3) { element.tap() }
-        }
+        // Logger and rest
+        tap("previewStart")
+        _ = element("check-0").waitForExistence(timeout: 5)
+        snap("08-logger")
+        tap("check-0")
+        snap("09-logger-rest")
+        tap("liftTitle")
+        snap("10-lift-over-logger")
+        tap("close")
+        tap("minimiseWorkout")
+        snap("11-workout-accessory")
 
-        snap("01-home-top", settle: 2.5)
+        // Eat, add food, serving
+        tab("Eat")
+        snap("12-eat")
+        tap("add-Dinner")
+        tap("quickAdd-0")
+        tap("quickAdd-1")
+        snap("13-add-food-plate")
+        tap("food-2")
+        snap("14-serving")
+        tap("addServing")
+        tap("logPlate")
 
-        tab("Train", title: "Train")
-        snap("02-train")
-        tapIfPresent("Barbell Bench Press")
+        // Health
+        tab("Health")
+        snap("15-health-today")
+        segment("Body")
+        snap("16-health-body")
+        segment("Stack")
+        snap("17-health-stack")
+        segment("Labs")
+        snap("18-health-labs")
+        tap("marker-ldl")
+        snap("19-lab-marker")
+        tap("close")
+
+        // You
+        tap("profileButton")
+        snap("20-profile")
         app.swipeUp(velocity: .slow)
-        snap("03-train-logging")
+        tap("badge-30-day streak")
+        snap("21-badge")
+        let close = app.buttons["Close"].firstMatch
+        if close.waitForExistence(timeout: 3) { close.tap() }
 
-        tab("Eat", title: "Eat")
-        snap("04-eat")
+        // Back to the workout and finish
+        tap("workoutAccessory")
+        tap("finishWorkout")
+        _ = element("saveWorkout").waitForExistence(timeout: 5)
+        snap("22-done")
+        tap("saveWorkout")
 
-        tab("Health", title: "Health")
-        snap("05-health")
-        tapIfPresent("Supps")
-        snap("06-health-supps")
-        tapIfPresent("Labs")
-        snap("07-health-labs")
+        if !missed.isEmpty {
+            let note = XCTAttachment(string: "Skipped steps: " + missed.joined(separator: ", "))
+            note.name = "skipped-steps"
+            note.lifetime = .keepAlways
+            add(note)
+        }
+    }
 
-        tab("Profile", title: "Profile")
-        snap("08-profile")
+    // MARK: Helpers
 
-        tab("Home")
-        app.swipeUp(velocity: .slow)
-        snap("09-home-scroll-1")
-        app.swipeUp(velocity: .slow)
-        snap("10-home-scroll-2")
+    @MainActor
+    private func snap(_ name: String, settle: TimeInterval = 0.8) {
+        Thread.sleep(forTimeInterval: settle)
+        let shot = XCUIScreen.main.screenshot()
+        try? shot.pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
+        let attachment = XCTAttachment(screenshot: shot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
 
-        tab("Train", title: "Train")
-        app.swipeDown(velocity: .fast)
-        tapIfPresent("Resume Workout")
-        snap("11-session")
-        tapIfPresent("Log set 3")
-        snap("12-session-rest")
-        tapIfPresent("Finish")
+    @MainActor
+    private func element(_ id: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: id).firstMatch
+    }
+
+    /// Taps the element with this accessibility identifier, if it shows up.
+    @MainActor
+    private func tap(_ id: String, timeout: TimeInterval = 5) {
+        let e = element(id)
+        guard e.waitForExistence(timeout: timeout) else { missed.append(id); return }
+        if !e.isHittable { app.swipeDown(velocity: .fast) }
+        e.tap()
+    }
+
+    /// Picks a segment in the screen's segmented control.
+    @MainActor
+    private func segment(_ label: String) {
+        let b = app.segmentedControls.buttons[label].firstMatch
+        guard b.waitForExistence(timeout: 5) else { missed.append(label); return }
+        b.tap()
+    }
+
+    /// Switches tab. The glass bar shrinks on scroll; scrolling up brings it back.
+    @MainActor
+    private func tab(_ label: String) {
+        var b = app.tabBars.buttons[label].firstMatch
+        if !b.waitForExistence(timeout: 3) || !b.isHittable {
+            app.swipeDown(velocity: .fast)
+            b = app.tabBars.buttons[label].firstMatch
+        }
+        if !b.waitForExistence(timeout: 3) { b = app.buttons[label].firstMatch }
+        guard b.waitForExistence(timeout: 3) else { missed.append("tab \(label)"); return }
+        b.tap()
     }
 }
