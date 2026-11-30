@@ -13,10 +13,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  canary:
-    runs-on: ubuntu-latest
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-latest, macos-26-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
     steps:
-      - run: echo "Runners are picking up jobs"
+      - run: sw_vers && ls /Applications | grep -i xcode && xcodebuild -version
 
   build:
     runs-on: macos-26
