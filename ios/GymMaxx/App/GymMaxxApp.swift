@@ -32,7 +32,7 @@ struct RootView: View {
                 HealthView()
             }
             Tab("Profile", systemImage: "person.crop.circle.fill", value: AppTab.profile) {
-                PlaceholderView(title: "Profile", symbol: "person.crop.circle.fill", accent: .violet)
+                ProfileView()
             }
         }
         .tint(Palette.cyan)
