@@ -17,6 +17,7 @@ export function Sparkline({
   fill = "oklch(0.82 0.16 215 / 0.25)",
   gradientId,
 }: Props) {
+  const autoId = React.useId();
   if (!data.length) return null;
   const min = Math.min(...data);
   const max = Math.max(...data);
@@ -29,7 +30,7 @@ export function Sparkline({
   });
   const path = points.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
   const area = `${path} L${width},${height} L0,${height} Z`;
-  const gid = gradientId ?? `spg-${Math.random().toString(36).slice(2, 7)}`;
+  const gid = gradientId ?? `spg-${autoId.replace(/:/g, "")}`;
   return (
     <svg width={width} height={height} className="overflow-visible">
       <defs>
