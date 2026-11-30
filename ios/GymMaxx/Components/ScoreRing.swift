@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Segmented, glowing ring. Each segment's length is its weight in the score;
+/// Segmented, flat ring. Each segment's length is its weight in the score;
 /// how much of it is lit is that component's value.
 struct ScoreRing: View {
     let components: [ScoreComponent]
@@ -44,8 +44,7 @@ struct ScoreRing: View {
                     .stroke(arc.color.opacity(0.14), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 Circle()
                     .trim(from: arc.start, to: arc.start + (arc.end - arc.start) * arc.fill * reveal)
-                    .stroke(arc.color.gradient, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                    .shadow(color: arc.color.opacity(0.55), radius: 10)
+                    .stroke(arc.color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
             }
         }
         .rotationEffect(.degrees(-90))

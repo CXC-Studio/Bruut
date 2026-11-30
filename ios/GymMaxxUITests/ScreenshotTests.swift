@@ -43,7 +43,7 @@ final class ScreenshotTests: XCTestCase {
         app.swipeUp(velocity: .slow)
         snap("03-train-logging")
 
-        tab("Eat", title: "Nutrition")
+        tab("Eat", title: "Eat")
         snap("04-eat")
 
         tab("Health", title: "Health")
@@ -61,5 +61,13 @@ final class ScreenshotTests: XCTestCase {
         snap("09-home-scroll-1")
         app.swipeUp(velocity: .slow)
         snap("10-home-scroll-2")
+
+        tab("Train", title: "Train")
+        app.swipeDown(velocity: .fast)
+        tapIfPresent("Resume Workout")
+        snap("11-session")
+        tapIfPresent("Log set 3")
+        snap("12-session-rest")
+        tapIfPresent("Finish")
     }
 }

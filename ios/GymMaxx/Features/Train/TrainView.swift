@@ -3,6 +3,7 @@ import SwiftUI
 struct TrainView: View {
     @State private var exercises = Mock.exercises
     @State private var expanded: Exercise.ID?
+    @State private var showSession = false
 
     private var setsDone: Int { exercises.map(\.completedSets).reduce(0, +) }
     private var setsTotal: Int { exercises.map(\.sets.count).reduce(0, +) }
@@ -11,7 +12,7 @@ struct TrainView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Layout.stack) {
-                    SessionHero(done: setsDone, total: setsTotal)
+                    SessionHero(done: setsDone, total: setsTotal) { showSession = true }
                         .padding(.horizontal, Layout.gutter)
 
                     SectionHeader(title: "Lifts")
@@ -65,12 +66,16 @@ struct TrainView: View {
             }
             .background { AmbientBackground(lead: .cyan) }
             .navigationTitle("Train")
+            .toolbarTitleDisplayMode(.inlineLarge)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("New workout", systemImage: "plus") {}
                 }
             }
             .sensoryFeedback(.success, trigger: setsDone)
+            .fullScreenCover(isPresented: $showSession) {
+                WorkoutSessionView(exercises: $exercises)
+            }
         }
     }
 }
@@ -80,6 +85,7 @@ struct TrainView: View {
 private struct SessionHero: View {
     let done: Int
     let total: Int
+    let start: () -> Void
     private let workout = Mock.workout
 
     var body: some View {
@@ -89,9 +95,8 @@ private struct SessionHero: View {
                     Circle().stroke(Palette.cyan.opacity(0.15), lineWidth: 8)
                     Circle()
                         .trim(from: 0, to: total == 0 ? 0 : CGFloat(done) / CGFloat(total))
-                        .stroke(Palette.cyan.gradient, style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                        .stroke(Palette.cyan, style: StrokeStyle(lineWidth: 8, lineCap: .round))
                         .rotationEffect(.degrees(-90))
-                        .shadow(color: Palette.cyan.opacity(0.5), radius: 6)
                     VStack(spacing: 0) {
                         Text("\(done)")
                             .font(.metric(24))
@@ -122,14 +127,15 @@ private struct SessionHero: View {
             .font(.footnote)
             .foregroundStyle(.secondary)
 
-            Button {
-            } label: {
+            Button(action: start) {
                 Label(done > 0 ? "Resume Workout" : "Start Workout", systemImage: "play.fill")
                     .font(.headline)
+                    .foregroundStyle(Palette.ink)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
             }
-            .buttonStyle(.glassProminent)
+            .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.capsule)
             .tint(Palette.cyan)
             .controlSize(.large)
         }

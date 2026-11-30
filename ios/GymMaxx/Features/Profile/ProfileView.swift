@@ -86,6 +86,7 @@ struct ProfileView: View {
             }
             .background { AmbientBackground(lead: .violet) }
             .navigationTitle("Profile")
+            .toolbarTitleDisplayMode(.inlineLarge)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Settings", systemImage: "gearshape") {}
@@ -105,7 +106,6 @@ struct ProfileView: View {
                         LinearGradient(colors: [Palette.cyan, Palette.violet], startPoint: .topLeading, endPoint: .bottomTrailing),
                         in: .rect(cornerRadius: 24, style: .continuous)
                     )
-                    .shadow(color: Palette.violet.opacity(0.45), radius: 14, y: 6)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Skyler Maxwell").font(.title3.weight(.semibold))
                     Text("Recomp · Lean Bulk").font(.subheadline).foregroundStyle(.secondary)
