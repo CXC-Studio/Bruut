@@ -23,10 +23,10 @@ struct RootView: View {
                 HomeView()
             }
             Tab("Train", systemImage: "dumbbell.fill", value: AppTab.train) {
-                PlaceholderView(title: "Train", symbol: "dumbbell.fill", accent: .cyan)
+                TrainView()
             }
             Tab("Eat", systemImage: "fork.knife", value: AppTab.eat) {
-                PlaceholderView(title: "Eat", symbol: "fork.knife", accent: .amber)
+                EatView()
             }
             Tab("Health", systemImage: "heart.text.square.fill", value: AppTab.health) {
                 PlaceholderView(title: "Health", symbol: "heart.text.square.fill", accent: .mint)

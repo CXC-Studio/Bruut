@@ -13,6 +13,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  canary:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Runners are picking up jobs"
+
   build:
     runs-on: macos-26
     timeout-minutes: 45
