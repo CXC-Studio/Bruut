@@ -13,18 +13,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  probe:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, macos-latest, macos-26-intel]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
-    steps:
-      - run: sw_vers && ls /Applications | grep -i xcode && xcodebuild -version
-
   build:
-    runs-on: macos-26
+    # Apple Silicon (macos-26) runners sat queued for this repo; Intel ones start promptly.
+    runs-on: macos-26-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
