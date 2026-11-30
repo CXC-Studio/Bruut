@@ -1,0 +1,193 @@
+import SwiftUI
+
+/// Seven-day strip: a coral bar for a workout, grey for a planned rest day,
+/// an outlined bar for today.
+struct WeekStrip: View {
+    var todayDone = false
+    var body: some View {
+        HStack(spacing: Space.g2) {
+            ForEach(Array(Mock.week.enumerated()), id: \.offset) { _, day in
+                VStack(spacing: Space.g1) {
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(fill(day.1))
+                        .overlay {
+                            if day.1 == .today && !todayDone {
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .strokeBorder(Sprint.coral, style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
+                            }
+                        }
+                        .frame(height: 30)
+                    Text(day.0).font(.caption2.weight(.semibold))
+                        .foregroundStyle(day.1 == .today ? .white : Sprint.muted)
+                }
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("This week: trained 5 days, 1 planned rest day, today to go")
+    }
+
+    private func fill(_ s: Mock.DayState) -> Color {
+        switch s {
+        case .hit: Sprint.coral
+        case .rest: Sprint.s2
+        case .today: todayDone ? Sprint.coral : .clear
+        }
+    }
+}
+
+/// Row with a title, detail and a number on the right.
+struct StatRow: View {
+    let title: String
+    let sub: String
+    let value: String
+    var unit: String = ""
+    var divider = true
+    var body: some View {
+        Row(divider: divider) {
+            TitleSub(title: title, sub: sub)
+        } trailing: {
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(value).nM()
+                if !unit.isEmpty { UnitText(unit) }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Water row with a +8 oz button and a bar under it. Shared by Home and Health.
+struct WaterRow: View {
+    var sub = "of 96 oz"
+    @AppStorage("waterOz") private var oz = 58
+    var body: some View {
+        VStack(spacing: Space.g2) {
+            HStack {
+                TitleSub(title: "Water", sub: "\(oz) \(sub)")
+                Spacer()
+                Button("+8 oz") {
+                    withAnimation(Motion.brisk) { oz = min(oz + 8, 160) }
+                }
+                .buttonStyle(.sprint(.tint, .small))
+                .sensoryFeedback(.increase, trigger: oz)
+                .accessibilityIdentifier("addWater")
+            }
+            Bar(value: Double(oz) / 96, height: 4)
+        }
+        .padding(.vertical, Space.g3)
+        .overlay(alignment: .bottom) { Rectangle().fill(Sprint.line).frame(height: 1) }
+    }
+}
+
+/// Close button used in sheets and full-screen views.
+struct CloseButton: View {
+    var label = "Close"
+    let action: () -> Void
+    var body: some View {
+        IconButton(systemName: "xmark", label: label, action: action)
+            .accessibilityIdentifier("close")
+    }
+}
+
+/// Small rounded tag, like "Record" or "Above".
+struct Tag: View {
+    let text: String
+    var tint: Color = Sprint.gold
+    var body: some View {
+        Text(text)
+            .font(.caption.weight(.bold))
+            .padding(.horizontal, Space.g2)
+            .padding(.vertical, 3)
+            .foregroundStyle(tint)
+            .background(tint.opacity(0.16), in: .capsule)
+    }
+}
+
+/// Shared number pad. Same keys in the logger and the serving sheet.
+struct NumberPad: View {
+    struct Key: Identifiable { let id: String; var label: String? = nil; var role: Role = .digit
+        enum Role { case digit, fn, go } }
+    let keys: [Key]
+    var columns = 4
+    var height: CGFloat = 44
+    var pressed: Set<String> = []
+    let tap: (String) -> Void
+
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: columns), spacing: 6) {
+            ForEach(keys) { key in
+                Button { tap(key.id) } label: {
+                    Text(key.label ?? key.id)
+                        .font(key.role == .digit ? .title3.weight(.semibold) : .subheadline.weight(.semibold))
+                        .monospacedDigit()
+                        .frame(maxWidth: .infinity, minHeight: height)
+                        .foregroundStyle(key.role == .go ? Sprint.coralInk : pressed.contains(key.id) ? Sprint.coral : .white)
+                        .background(background(key), in: .rect(cornerRadius: Radius.small, style: .continuous))
+                }
+                .buttonStyle(PadPress())
+                .accessibilityLabel(accessibility(key))
+                .accessibilityIdentifier("key-\(key.id)")
+            }
+        }
+    }
+
+    private func background(_ k: Key) -> Color {
+        switch k.role {
+        case .go: Sprint.coral
+        case .fn: pressed.contains(k.id) ? Sprint.coralSoft : Sprint.s1
+        case .digit: Sprint.s2
+        }
+    }
+
+    private func accessibility(_ k: Key) -> String {
+        switch k.id {
+        case "⌫": "Delete"
+        case "+5": "Plus 5"
+        case "−5": "Minus 5"
+        case "last": "Same as last time"
+        default: k.label ?? k.id
+        }
+    }
+}
+
+private struct PadPress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.94 : 1)
+            .brightness(configuration.isPressed ? 0.08 : 0)
+            .animation(Motion.brisk, value: configuration.isPressed)
+    }
+}
+
+extension Int {
+    /// 1,842
+    var grouped: String { formatted(.number.grouping(.automatic)) }
+}
+
+extension TimeInterval {
+    /// 32:14 or 1:02:05
+    var clock: String {
+        let s = Int(self), h = s / 3600, m = (s % 3600) / 60, sec = s % 60
+        return h > 0 ? String(format: "%d:%02d:%02d", h, m, sec) : String(format: "%d:%02d", m, sec)
+    }
+}
+
+/// Live clocks are drawn by the system, but UI tests get a still frame so
+/// the app goes idle between queries.
+struct Elapsed: View {
+    let since: Date
+    var body: some View {
+        if Motion.uiTesting { Text("32:14") } else { Text(since, style: .timer) }
+    }
+}
+
+struct Countdown: View {
+    let start: Date
+    let end: Date
+    var body: some View {
+        if Motion.uiTesting {
+            Text(max(0, end.timeIntervalSinceNow).clock)
+        } else {
+            Text(timerInterval: start...max(start, end), countsDown: true)
+        }
+    }
+}

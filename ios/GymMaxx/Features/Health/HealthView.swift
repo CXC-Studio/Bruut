@@ -1,356 +1,306 @@
+import Charts
 import SwiftUI
 
 struct HealthView: View {
-    enum Section: String, CaseIterable, Identifiable {
-        case today = "Today", body = "Body", supps = "Supps", labs = "Labs"
-        var id: String { rawValue }
-    }
-
-    @State private var section: Section = .today
-    @State private var slots = Mock.supplementSlots
-    @State private var water = Mock.waterOz
+    enum Pane: String, CaseIterable, Identifiable { case today = "Today", body = "Body", stack = "Stack", labs = "Labs"; var id: Self { self } }
+    @State private var pane: Pane = .today
+    @State private var marker: Mock.Marker?
+    @State private var slots = Mock.slots
+    @State private var ring: Double = Motion.uiTesting ? 1 : 0
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Layout.stack) {
-                    Picker("Section", selection: $section.animation(Motion.smooth)) {
-                        ForEach(Section.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .controlSize(.large)
-                    .padding(.bottom, 4)
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.g6) {
+                ScreenHeader(small: "Mon, Nov 30", title: "Health")
+                Picker("Section", selection: $pane.animation(Motion.calm)) {
+                    ForEach(Pane.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("healthPane")
 
-                    Group {
-                        switch section {
-                        case .today: todayContent
-                        case .body: bodyContent
-                        case .supps: suppsContent
-                        case .labs: labsContent
-                        }
+                Group {
+                    switch pane {
+                    case .today: today
+                    case .body: bodyPane
+                    case .stack: stack
+                    case .labs: labs
                     }
-                    .transition(.opacity.combined(with: .offset(y: 8)))
                 }
-                .padding(.horizontal, Layout.gutter)
-                .padding(.bottom, 40)
+                .transition(.opacity)
             }
-            .background { AmbientBackground(lead: .mint) }
-            .navigationTitle("Health")
-            .toolbarTitleDisplayMode(.inlineLarge)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Add entry", systemImage: "plus") {}
-                }
-            }
+            .sprintScreen()
+            .padding(.top, Space.g2)
+            .padding(.bottom, Space.g8)
         }
+        .scrollIndicators(.hidden)
+        .refreshable { try? await Task.sleep(for: .seconds(0.6)) }
+        .background(Sprint.bg)
+        .sheet(item: $marker) { MarkerSheet(marker: $0) }
     }
 
     // MARK: Today
 
-    @ViewBuilder private var todayContent: some View {
-        ActivityCard()
-        HydrationCard(water: $water)
-        ConsistencyCard()
-        HStack(spacing: 12) {
-            IconBadge(systemName: "heart.fill", tint: Palette.rose, size: 40)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Apple Health").font(.body.weight(.semibold))
-                Text("Synced 2 min ago").font(.caption).foregroundStyle(.secondary)
+    private var today: some View {
+        VStack(alignment: .leading, spacing: Space.g6) {
+            HStack(spacing: Space.g4) {
+                ZStack {
+                    Circle().stroke(Sprint.s2, lineWidth: 8)
+                    Circle().trim(from: 0, to: ring * Double(Mock.readiness) / 100)
+                        .stroke(Sprint.green, style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                    Text("\(Mock.readiness)").nL()
+                }
+                .frame(width: 96, height: 96)
+                .task {
+                    guard ring == 0 else { return }
+                    withAnimation(.spring(duration: 0.9, bounce: 0)) { ring = 1 }
+                }
+                VStack(alignment: .leading, spacing: Space.g1) {
+                    Text("Ready").font(.display(30, .heavy)).textCase(.uppercase).foregroundStyle(Sprint.green)
+                    Text("HRV and sleep are above your normal. Fine to push today.").tSub()
+                }
             }
-            Spacer()
-            Chip(text: "Connected", tint: Palette.mint)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Readiness \(Mock.readiness), ready. HRV and sleep are above your normal.")
+
+            VStack(spacing: 0) {
+                ForEach(Array(Mock.vitals.enumerated()), id: \.element.id) { i, v in
+                    Row(divider: i < Mock.vitals.count - 1) {
+                        TitleSub(title: v.name, sub: "Your normal \(v.normal)")
+                    } trailing: {
+                        HStack(spacing: Space.g2) {
+                            HStack(alignment: .firstTextBaseline, spacing: 3) { Text(v.value).nM(); UnitText(v.unit) }
+                            Image(systemName: v.ok ? "checkmark" : "exclamationmark")
+                                .font(.system(size: 10, weight: .black))
+                                .frame(width: 20, height: 20)
+                                .foregroundStyle(v.ok ? Sprint.green : Sprint.amber)
+                                .background((v.ok ? Sprint.green : Sprint.amber).opacity(0.16), in: .circle)
+                                .accessibilityLabel(v.ok ? "Normal" : "Above your normal")
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            VStack(spacing: 0) {
+                WaterRow(sub: "of 96 oz · lowest today")
+                StatRow(title: "Steps", sub: "Goal 10,000", value: "8,421", divider: false)
+            }
+            Text("From Apple Health · synced 2 min ago").tCap()
         }
-        .padding(16)
-        .surface(radius: Layout.tileRadius)
     }
 
     // MARK: Body
 
-    @ViewBuilder private var bodyContent: some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-            ForEach(Mock.measurements) { item in
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(item.name).eyebrowStyle()
-                    Text(item.value).font(.metric(22)).monospacedDigit()
-                    Text("\(item.delta) this week")
-                        .font(.caption)
-                        .foregroundStyle(item.isGood ? Palette.mint : Palette.rose)
-                }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .surface(radius: Layout.tileRadius)
-            }
+    private var bodyPane: some View {
+        let pts = Mock.weighIns
+        let avg = pts.indices.map { i -> Double in
+            let a = pts[max(0, i - 3)...i]; return a.reduce(0, +) / Double(a.count)
         }
-
-        SectionHeader(title: "Active Protocols").padding(.top, Layout.section - Layout.stack)
-        VStack(spacing: 10) {
-            ForEach(Mock.protocols) { item in
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(item.name).font(.body.weight(.semibold))
-                            Text("\(item.dose) · \(item.schedule)").font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Text("Wk \(item.week)/\(item.totalWeeks)")
-                            .font(.metric(14))
-                            .monospacedDigit()
-                            .foregroundStyle(item.accent.color)
-                    }
-                    ProgressView(value: Double(item.week), total: Double(item.totalWeeks))
-                        .tint(item.accent.color)
+        return VStack(alignment: .leading, spacing: Space.g6) {
+            VStack(alignment: .leading, spacing: Space.g2) {
+                HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
+                    Text("184.2").nXL()
+                    Text("lb").tTitle().foregroundStyle(Sprint.muted)
                 }
-                .padding(16)
-                .surface(radius: Layout.tileRadius)
+                Text("Trend down 1.9 lb in 30 days").font(.caption.weight(.semibold)).foregroundStyle(Sprint.green)
+                Chart {
+                    ForEach(Array(pts.enumerated()), id: \.offset) { i, v in
+                        PointMark(x: .value("Day", i), y: .value("Weigh-in", v))
+                            .foregroundStyle(Sprint.faint).symbolSize(24)
+                    }
+                    ForEach(Array(avg.enumerated()), id: \.offset) { i, v in
+                        LineMark(x: .value("Day", i), y: .value("Trend", v))
+                            .interpolationMethod(.catmullRom)
+                            .foregroundStyle(Sprint.coral)
+                            .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                    }
+                }
+                .chartXAxis(.hidden)
+                .chartYAxis(.hidden)
+                .chartYScale(domain: 183.6...186.5)
+                .frame(height: 96)
+                .accessibilityLabel("Weight, last 30 days, trend down 1.9 lb")
+                Text("Dots are weigh-ins. The line is the trend, so one salty day won't move it.").tSub()
+                Button("Log weight") {}.buttonStyle(.sprint(.secondary, .medium))
+            }
+            VStack(spacing: 0) {
+                ForEach(Array(Mock.measures.enumerated()), id: \.element.id) { i, m in
+                    Row(divider: i < Mock.measures.count - 1) {
+                        Text(m.name).tTitle()
+                    } trailing: {
+                        HStack(spacing: Space.g3) {
+                            HStack(alignment: .firstTextBaseline, spacing: 3) { Text(m.value).nM(); UnitText(m.unit) }
+                            Text(m.change).font(.caption.weight(.semibold)).foregroundStyle(Sprint.green).frame(minWidth: 34, alignment: .trailing)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
             }
         }
     }
 
-    // MARK: Supplements
+    // MARK: Stack
 
-    @ViewBuilder private var suppsContent: some View {
-        let all = slots.flatMap(\.items)
-        let taken = all.filter(\.taken).count
-        HStack(spacing: 18) {
-            ZStack {
-                Circle().stroke(Palette.violet.opacity(0.15), lineWidth: 10)
-                Circle()
-                    .trim(from: 0, to: CGFloat(taken) / CGFloat(max(all.count, 1)))
-                    .stroke(Palette.violet, style: StrokeStyle(lineWidth: 10, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                Text("\(taken)/\(all.count)")
-                    .font(.metric(20))
-                    .monospacedDigit()
-                    .contentTransition(.numericText(value: Double(taken)))
+    private var stack: some View {
+        let taken = slots.flatMap(\.items).filter(\.taken).count
+        let total = slots.flatMap(\.items).count
+        return VStack(alignment: .leading, spacing: Space.g6) {
+            VStack(alignment: .leading, spacing: Space.g2) {
+                HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
+                    Text("\(taken)").nL().contentTransition(.numericText(value: Double(taken)))
+                    Text("of \(total) taken today").tTitle()
+                }
+                Bar(value: Double(taken) / Double(max(total, 1)))
             }
-            .frame(width: 88, height: 88)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Today's stack").eyebrowStyle()
-                Text(taken == all.count ? "All taken" : "\(all.count - taken) left tonight")
-                    .font(.title3.weight(.semibold))
-                Chip(text: "18-day streak", tint: Palette.violet)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(20)
-        .surface(tint: Palette.violet)
-        .animation(Motion.snappy, value: taken)
-        .sensoryFeedback(.success, trigger: taken)
-
-        ForEach($slots) { $slot in
-            VStack(alignment: .leading, spacing: 4) {
-                Label(slot.time, systemImage: slot.symbol)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .padding(.bottom, 6)
-                ForEach($slot.items) { $item in
-                    Button {
-                        withAnimation(Motion.snappy) { item.taken.toggle() }
-                    } label: {
-                        HStack {
-                            Image(systemName: item.taken ? "checkmark.circle.fill" : "circle")
-                                .font(.title3)
-                                .foregroundStyle(item.taken ? Palette.violet : .secondary)
-                                .contentTransition(.symbolEffect(.replace))
-                            Text(item.name)
-                                .foregroundStyle(item.taken ? .secondary : .primary)
-                            Spacer()
-                            Text(item.dose).font(.footnote).foregroundStyle(.secondary)
+            .sensoryFeedback(.selection, trigger: taken)
+            ForEach(slots.indices, id: \.self) { s in
+                VStack(alignment: .leading, spacing: Space.g1) {
+                    HStack {
+                        Text(slots[s].name).tM()
+                        Spacer()
+                        Button("Log all") {
+                            withAnimation(Motion.brisk) { for i in slots[s].items.indices { slots[s].items[i].taken = true } }
                         }
-                        .padding(.vertical, 8)
-                        .contentShape(.rect)
+                        .buttonStyle(.sprint(.secondary, .small))
                     }
-                    .buttonStyle(.plain)
+                    ForEach(slots[s].items.indices, id: \.self) { i in
+                        let item = slots[s].items[i]
+                        Row(divider: i < slots[s].items.count - 1) {
+                            TitleSub(title: item.name, sub: item.dose)
+                        } trailing: {
+                            Button {
+                                withAnimation(Motion.brisk) { slots[s].items[i].taken.toggle() }
+                            } label: {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 13, weight: .heavy))
+                                    .frame(width: 32, height: 32)
+                                    .foregroundStyle(item.taken ? Sprint.coralInk : Sprint.faint)
+                                    .background(item.taken ? Sprint.coral : Sprint.s2, in: .circle)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Taken: \(item.name)")
+                            .accessibilityAddTraits(item.taken ? .isSelected : [])
+                        }
+                    }
                 }
             }
-            .padding(16)
-            .surface(radius: Layout.tileRadius)
+            SectionHead(title: "Protocols")
+            VStack(spacing: 0) {
+                ForEach(Array(Mock.protocols.enumerated()), id: \.element.id) { i, p in
+                    VStack(spacing: Space.g2) {
+                        HStack {
+                            TitleSub(title: p.name, sub: p.detail)
+                            Spacer()
+                            Text("Week \(p.week) of \(p.of)").tCap()
+                        }
+                        Bar(value: Double(p.week) / Double(p.of), height: 4)
+                    }
+                    .padding(.vertical, Space.g3)
+                    .overlay(alignment: .bottom) { if i < Mock.protocols.count - 1 { Rectangle().fill(Sprint.line).frame(height: 1) } }
+                    .accessibilityElement(children: .combine)
+                }
+            }
         }
     }
 
     // MARK: Labs
 
-    @ViewBuilder private var labsContent: some View {
-        let optimal = Mock.biomarkers.filter { $0.status == .optimal }.count
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Latest panel · Mar 18").eyebrowStyle()
-                Text("\(optimal) of \(Mock.biomarkers.count) optimal")
-                    .font(.title3.weight(.semibold))
-            }
-            Spacer()
-            Button("Upload", systemImage: "arrow.up.doc") {}
-                .buttonStyle(.glass)
-        }
-        .padding(20)
-        .surface(tint: Palette.mint)
-
-        VStack(spacing: 0) {
-            ForEach(Array(Mock.biomarkers.enumerated()), id: \.element.id) { index, marker in
-                if index > 0 { Divider().overlay(.white.opacity(0.06)) }
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(marker.name).font(.body.weight(.medium))
-                        Text("Range \(marker.range)").font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    HStack(alignment: .firstTextBaseline, spacing: 3) {
-                        Text(marker.value).font(.metric(17)).monospacedDigit()
-                        Text(marker.unit).font(.caption2).foregroundStyle(.secondary)
-                    }
-                    Circle()
-                        .fill(color(for: marker.status))
-                        .frame(width: 8, height: 8)
-                        .padding(.leading, 6)
+    private var labs: some View {
+        let watch = Mock.markers.filter { !$0.inRange }
+        let fine = Mock.markers.filter(\.inRange)
+        return VStack(alignment: .leading, spacing: Space.g6) {
+            VStack(alignment: .leading, spacing: Space.g2) {
+                HStack(alignment: .firstTextBaseline, spacing: Space.g5) {
+                    HStack(alignment: .firstTextBaseline, spacing: Space.g2) { Text("\(fine.count)").nL().foregroundStyle(Sprint.green); Text("in range").tTitle() }
+                    HStack(alignment: .firstTextBaseline, spacing: Space.g2) { Text("\(watch.count)").nL().foregroundStyle(Sprint.amber); Text("to watch").tTitle() }
                 }
-                .padding(.vertical, 12)
+                Text("Panel from Mar 18 · Quest · next one due in June").tSub()
             }
-        }
-        .padding(.horizontal, 16)
-        .surface(radius: Layout.tileRadius)
-    }
-
-    private func color(for status: Biomarker.Status) -> Color {
-        switch status {
-        case .optimal: Palette.mint
-        case .high: Palette.rose
-        case .low: Palette.amber
-        }
-    }
-}
-
-// MARK: - Cards
-
-private struct ActivityCard: View {
-    var body: some View {
-        HStack(spacing: 20) {
-            ZStack {
-                ring(progress: Double(Mock.steps) / Double(Mock.stepGoal), color: Palette.mint, size: 132)
-                ring(progress: Double(Mock.activeCalories) / 650, color: Palette.amber, size: 100)
-                ring(progress: Mock.sleepHours / 8, color: Palette.violet, size: 68)
-            }
-            .frame(width: 132, height: 132)
-
-            VStack(alignment: .leading, spacing: 10) {
-                stat("figure.walk", Palette.mint, "\(Mock.steps.formatted())", "steps")
-                stat("flame.fill", Palette.amber, "\(Mock.activeCalories)", "active cal")
-                stat("moon.fill", Palette.violet, String(format: "%.1f", Mock.sleepHours), "h sleep")
-                stat("heart.fill", Palette.rose, "\(Mock.restingHeartRate)", "bpm resting")
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(20)
-        .surface(tint: Palette.mint)
-    }
-
-    private func ring(progress: Double, color: Color, size: CGFloat) -> some View {
-        ZStack {
-            Circle().stroke(color.opacity(0.15), lineWidth: 11)
-            Circle()
-                .trim(from: 0, to: min(progress, 1))
-                .stroke(color, style: StrokeStyle(lineWidth: 11, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-        }
-        .frame(width: size - 11, height: size - 11)
-    }
-
-    private func stat(_ symbol: String, _ color: Color, _ value: String, _ unit: String) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: symbol)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(color)
-                .frame(width: 16)
-            Text(value).font(.metric(16)).monospacedDigit()
-            Text(unit).font(.caption).foregroundStyle(.secondary)
-        }
-    }
-}
-
-private struct HydrationCard: View {
-    @Binding var water: Int
-    private let goal = Mock.waterGoalOz
-
-    var body: some View {
-        HStack(spacing: 16) {
-            ZStack(alignment: .bottom) {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(Palette.cyan.opacity(0.10))
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(Palette.cyan)
-                    .frame(height: 96 * min(Double(water) / Double(goal), 1))
-            }
-            .frame(width: 54, height: 96)
-            .clipShape(.rect(cornerRadius: 18, style: .continuous))
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Hydration").eyebrowStyle()
-                HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text(water, format: .number)
-                        .font(.metric(30))
-                        .monospacedDigit()
-                        .contentTransition(.numericText(value: Double(water)))
-                    Text("/ \(goal) oz").font(.subheadline).foregroundStyle(.secondary)
-                }
-                HStack(spacing: 8) {
-                    ForEach([8, 16], id: \.self) { amount in
-                        Button("+\(amount) oz") {
-                            withAnimation(Motion.smooth) { water = min(water + amount, 160) }
+            VStack(alignment: .leading, spacing: Space.g1) {
+                SectionHead(title: "To watch")
+                ForEach(Array(watch.enumerated()), id: \.element.id) { i, m in
+                    Button { marker = m } label: {
+                        VStack(spacing: Space.g2) {
+                            HStack {
+                                TitleSub(title: m.name, sub: "Range \(m.rangeText)")
+                                Spacer()
+                                HStack(alignment: .firstTextBaseline, spacing: 3) { Text(m.display).nM(); UnitText(m.unit) }
+                                Tag(text: m.verdict, tint: Sprint.amber)
+                            }
+                            RangeBar(lower: m.scale.lowerBound, upper: m.scale.upperBound, okLow: m.ok.lowerBound, okHigh: m.ok.upperBound, value: m.value)
                         }
-                        .font(.footnote.weight(.semibold))
-                        .buttonStyle(.glass)
+                        .padding(.vertical, Space.g3)
+                        .overlay(alignment: .bottom) { if i < watch.count - 1 { Rectangle().fill(Sprint.line).frame(height: 1) } }
+                        .contentShape(.rect)
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("marker-\(m.id)")
                 }
             }
-            Spacer(minLength: 0)
-        }
-        .padding(20)
-        .surface(tint: Palette.cyan)
-        .sensoryFeedback(.increase, trigger: water)
-    }
-}
-
-private struct ConsistencyCard: View {
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 7)
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Last 5 weeks").eyebrowStyle()
-                    Text("19 sessions · 4 PRs").font(.headline)
-                }
-                Spacer()
-                Chip(text: "88% adherence", tint: Palette.cyan)
-            }
-            LazyVGrid(columns: columns, spacing: 6) {
-                ForEach(Array(Mock.calendarDays.enumerated()), id: \.offset) { item in
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(fill(for: item.element))
-                        .aspectRatio(1, contentMode: .fit)
-                        .overlay {
-                            if item.element == 3 {
-                                Image(systemName: "trophy.fill")
-                                    .font(.system(size: 10, weight: .bold))
-                                    .foregroundStyle(Palette.ink)
+            VStack(alignment: .leading, spacing: Space.g1) {
+                SectionHead(title: "In range")
+                ForEach(Array(fine.enumerated()), id: \.element.id) { i, m in
+                    Button { marker = m } label: {
+                        Row(divider: i < fine.count - 1) {
+                            Text(m.name).tTitle()
+                        } trailing: {
+                            HStack(spacing: Space.g2) {
+                                HStack(alignment: .firstTextBaseline, spacing: 3) { Text(m.display).nM(); UnitText(m.unit) }
+                                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Sprint.faint)
                             }
                         }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("marker-\(m.id)")
                 }
             }
-        }
-        .padding(20)
-        .surface()
-    }
-
-    private func fill(for value: Int) -> AnyShapeStyle {
-        switch value {
-        case 3: AnyShapeStyle(Palette.amber.gradient)
-        case 2: AnyShapeStyle(Palette.cyan.opacity(0.75))
-        case 1: AnyShapeStyle(Palette.cyan.opacity(0.3))
-        default: AnyShapeStyle(.white.opacity(0.06))
         }
     }
 }
 
-#Preview {
-    HealthView()
+/// One lab marker across your last three panels.
+struct MarkerSheet: View {
+    let marker: Mock.Marker
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.g3) {
+            HStack {
+                TitleSub(title: marker.name, sub: "Range \(marker.rangeText) \(marker.unit)")
+                Spacer()
+                CloseButton { dismiss() }
+            }
+            HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
+                Text(marker.display).nXL()
+                Text(marker.unit).tTitle().foregroundStyle(Sprint.muted)
+                Spacer()
+                Tag(text: marker.verdict, tint: marker.inRange ? Sprint.green : Sprint.amber)
+            }
+            Chart {
+                ForEach([marker.ok.lowerBound, marker.ok.upperBound].filter { $0 > marker.scale.lowerBound && $0 < marker.scale.upperBound }, id: \.self) { edge in
+                    RuleMark(y: .value("Range edge", edge))
+                        .foregroundStyle(Sprint.green.opacity(0.5))
+                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                }
+                ForEach(Array(marker.history.enumerated()), id: \.offset) { _, p in
+                    LineMark(x: .value("Panel", p.1), y: .value(marker.name, p.0))
+                        .foregroundStyle(Sprint.faint)
+                    PointMark(x: .value("Panel", p.1), y: .value(marker.name, p.0))
+                        .foregroundStyle(marker.ok.contains(p.0) ? Sprint.green : Sprint.amber)
+                        .symbolSize(110)
+                }
+            }
+            .chartYScale(domain: marker.scale)
+            .chartYAxis(.hidden)
+            .frame(height: 130)
+            .accessibilityLabel("\(marker.name) across 3 panels")
+            Text(marker.inRange ? "Steady across your last three panels." : "Moving toward range across your last three panels. Bring it up at your next checkup.")
+                .tSub()
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Space.g4)
+        .padding(.top, Space.g5)
+        .presentationDetents([.medium])
+        .presentationDragIndicator(.visible)
+    }
 }
