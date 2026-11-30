@@ -42,6 +42,8 @@ extension View {
             .tracking(1.1)
             .textCase(.uppercase)
             .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
     }
 }
 
