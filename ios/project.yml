@@ -1,0 +1,49 @@
+name: GymMaxx
+options:
+  bundleIdPrefix: com.skyhuddle
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Automatic
+targets:
+  GymMaxx:
+    type: application
+    platform: iOS
+    sources: [GymMaxx]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.skyhuddle.gymmaxx
+        SWIFT_VERSION: "6.0"
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        SWIFT_APPROACHABLE_CONCURRENCY: "YES"
+        GENERATE_INFOPLIST_FILE: "YES"
+        INFOPLIST_KEY_CFBundleDisplayName: GymMaxx
+        INFOPLIST_KEY_UILaunchScreen_Generation: "YES"
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: "YES"
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+        TARGETED_DEVICE_FAMILY: "1"
+  GymMaxxUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [GymMaxxUITests]
+    dependencies:
+      - target: GymMaxx
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.skyhuddle.gymmaxx.uitests
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: "YES"
+        TEST_TARGET_NAME: GymMaxx
+schemes:
+  GymMaxx:
+    build:
+      targets:
+        GymMaxx: all
+        GymMaxxUITests: [test]
+    test:
+      targets: [GymMaxxUITests]
