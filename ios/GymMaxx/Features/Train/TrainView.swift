@@ -193,7 +193,7 @@ private struct ExerciseCard: View {
                     .eyebrowStyle()
 
                     ForEach(exercise.sets.indices, id: \.self) { index in
-                        SetRow(number: index + 1, set: $exercise.sets[index], personalBest: exercise.personalBest)
+                        SetRow(number: index + 1, entry: $exercise.sets[index], personalBest: exercise.personalBest)
                     }
                 }
                 .padding(.horizontal, 16)
@@ -233,10 +233,10 @@ private struct CompletionDots: View {
 
 private struct SetRow: View {
     let number: Int
-    @Binding var set: WorkoutSet
+    @Binding var entry: WorkoutSet
     let personalBest: Int
 
-    private var isPR: Bool { set.done && set.weight > personalBest }
+    private var isPR: Bool { entry.done && entry.weight > personalBest }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -244,26 +244,26 @@ private struct SetRow: View {
                 .font(.metric(14))
                 .foregroundStyle(.secondary)
                 .frame(width: 28, alignment: .leading)
-            ValueStepper(value: $set.reps, step: 1, unit: nil, hint: "prev \(set.previousReps)")
-            ValueStepper(value: $set.weight, step: 5, unit: "lb", hint: "prev \(set.previousWeight)")
+            ValueStepper(value: $entry.reps, step: 1, unit: nil, hint: "prev \(entry.previousReps)")
+            ValueStepper(value: $entry.weight, step: 5, unit: "lb", hint: "prev \(entry.previousWeight)")
             Button {
-                withAnimation(Motion.snappy) { set.done.toggle() }
+                withAnimation(Motion.snappy) { entry.done.toggle() }
             } label: {
                 Image(systemName: isPR ? "trophy.fill" : "checkmark")
                     .font(.system(size: 14, weight: .bold))
                     .frame(width: 40, height: 40)
-                    .foregroundStyle(set.done ? Palette.ink : .secondary)
+                    .foregroundStyle(entry.done ? Palette.ink : .secondary)
                     .background {
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(set.done ? AnyShapeStyle((isPR ? Palette.amber : Palette.cyan).gradient) : AnyShapeStyle(.white.opacity(0.06)))
+                            .fill(entry.done ? AnyShapeStyle((isPR ? Palette.amber : Palette.cyan).gradient) : AnyShapeStyle(.white.opacity(0.06)))
                     }
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(set.done ? "Mark set \(number) not done" : "Mark set \(number) done")
+            .accessibilityLabel(entry.done ? "Mark set \(number) not done" : "Mark set \(number) done")
         }
         .padding(6)
         .background(
-            (set.done ? Palette.cyan.opacity(0.10) : .white.opacity(0.03)),
+            (entry.done ? Palette.cyan.opacity(0.10) : .white.opacity(0.03)),
             in: .rect(cornerRadius: 16, style: .continuous)
         )
     }
