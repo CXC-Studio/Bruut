@@ -144,6 +144,7 @@ struct WhySheet: View {
         .chartXAxis(.hidden)
         .chartYAxis(.hidden)
         .frame(height: 90)
+        .modifier(DrawIn())
         .accessibilityLabel("Estimated max rose from 246 to 270 pounds, then stayed at 270 for 3 weeks")
     }
 

@@ -62,6 +62,12 @@ enum Feel {
     /// Skipping rest: a soft tap, so it doesn't sound like the bell.
     static func skip() { impact(.soft, 0.5) }
 
+    /// The splash: one heavy hit as the B lands.
+    static func slam() { impact(.heavy, 1) }
+
+    /// Pull to refresh locks: one firm tap, never twice in a pull.
+    static func refreshLock() { impact(.rigid, 0.7) }
+
     /// A plate going on, heavier for a heavier plate.
     static func plateOn(_ plate: Double) {
         let intensity: CGFloat = plate >= 45 ? 1 : plate >= 25 ? 0.8 : plate >= 10 ? 0.6 : plate >= 5 ? 0.45 : 0.35

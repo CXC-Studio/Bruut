@@ -54,7 +54,18 @@ struct HomeView: View {
                         RecapCard(recap: TrainingLog.recap()) { session.showsRecap = true }.rise(3, $shown)
                     }
 
-                    if !healthOff {
+                    if !healthOff && !recovery.loaded {
+                        SkeletonGate {
+                            HStack(spacing: Space.g4) {
+                                SkeletonBlock(width: 84, height: 60, radius: 10)
+                                VStack(alignment: .leading, spacing: Space.g2) {
+                                    SkeletonBlock(width: 70, height: 10)
+                                    SkeletonBlock(width: 130, height: 14)
+                                    SkeletonBlock(height: 10)
+                                }
+                            }
+                        }
+                    } else if !healthOff {
                         HStack(spacing: Space.g4) {
                             Text("\(recovery.hasData ? recovery.readiness : 84)").nXL().contentTransition(.numericText())
                             VStack(alignment: .leading, spacing: Space.g1) {
@@ -95,7 +106,7 @@ struct HomeView: View {
             .padding(.bottom, Space.g8)
         }
         .scrollIndicators(.hidden)
-        .refreshable { await recovery.refresh() }
+        .plateRefresh { await Recovery.shared.refresh() }
         .background(Sprint.bg)
         .fullScreenCover(isPresented: Binding(get: { session.showsRecap }, set: { session.showsRecap = $0 }), onDismiss: {
             recapSeen = TrainingLog.calendar.component(.weekOfYear, from: .now)

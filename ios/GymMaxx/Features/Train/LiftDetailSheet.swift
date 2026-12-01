@@ -80,7 +80,7 @@ struct LiftDetailSheet: View {
         VStack(alignment: .leading, spacing: Space.g5) {
             VStack(alignment: .leading, spacing: Space.g2) {
                 HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
-                    Text("\(lift.e1rm)").nL()
+                    CountUp(value: lift.e1rm, from: lift.trend.first.map { Int($0) }).nL()
                     Text("lb estimated max").tSub()
                 }
                 Text("Up \(lift.gain) lb in 8 weeks").font(.caption.weight(.semibold)).foregroundStyle(Sprint.green)
@@ -100,6 +100,7 @@ struct LiftDetailSheet: View {
                 .chartYAxis(.hidden)
                 .chartYScale(domain: yDomain)
                 .frame(height: 80)
+                .modifier(DrawIn())
                 .accessibilityLabel("Estimated max over 8 weeks, \(Int(lift.trend.first ?? 0)) to \(lift.e1rm) lb")
             }
             .panel()

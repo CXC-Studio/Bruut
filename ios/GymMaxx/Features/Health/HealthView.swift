@@ -34,7 +34,7 @@ struct HealthView: View {
             .padding(.bottom, Space.g8)
         }
         .scrollIndicators(.hidden)
-        .refreshable { await Recovery.shared.refresh() }
+        .plateRefresh { await Recovery.shared.refresh() }
         .background(Sprint.bg)
         .sheet(item: $marker) { MarkerSheet(marker: $0) }
         .sheet(isPresented: $addingLabs) { LabImportView() }

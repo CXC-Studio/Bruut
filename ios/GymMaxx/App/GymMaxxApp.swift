@@ -11,6 +11,10 @@ struct GymMaxxApp: App {
     /// outranks anything written to UserDefaults, so the stored flag alone
     /// can't end a UI test's first run.
     @State private var finishedFirstRun = false
+    /// Cold start only: a fresh process shows the splash once, and a deep
+    /// link or a UI test skips it.
+    @State private var splash = (!Motion.uiTesting && UserDefaults.standard.bool(forKey: "onboarded"))
+        || ProcessInfo.processInfo.arguments.contains("-splashHold")
 
     var body: some Scene {
         WindowGroup {
@@ -28,12 +32,18 @@ struct GymMaxxApp: App {
                         .transition(.opacity)
                 }
             }
+            .overlay {
+                if splash {
+                    SplashView { withAnimation(.easeOut(duration: 0.2)) { splash = false } }
+                        .transition(.opacity)
+                }
+            }
             .environment(session)
             .preferredColorScheme(.dark)
             .tint(Sprint.coral)
             // UI tests: nothing animates, so queries never wait on motion.
             .transaction { if Motion.uiTesting { $0.disablesAnimations = true } }
-            .onOpenURL { route($0) }
+            .onOpenURL { splash = false; route($0) }
             .task {
                 UNUserNotificationCenter.current().delegate = NotificationRouter.shared
                 NotificationRouter.shared.open = { route($0) }
