@@ -578,6 +578,9 @@ final class WorkoutSession {
     }
 
     func key(_ k: String) {
+        // A logged set keeps its numbers until it's unticked, so its record
+        // and today's best never go stale.
+        guard currentSets[safe: activeSet]?.done != true else { Feel.error(); return }
         switch k {
         case "⌫":
             Feel.backspace()
@@ -620,9 +623,11 @@ final class WorkoutSession {
 
     private func commitBuffer() { buffer = "" }
 
-    /// Copies last time's numbers into the set.
+    /// Copies last time's numbers into the set. A logged set is left alone,
+    /// and what was being typed is dropped so the next key starts fresh.
     func fillFromLast(_ n: Int) {
-        guard var list = sets[lift.id], list.indices.contains(n) else { return }
+        guard var list = sets[lift.id], list.indices.contains(n), !list[n].done else { return }
+        buffer = ""
         list[n].weight = list[n].prevWeight
         list[n].reps = list[n].prevReps
         if lift.unilateral { list[n].repsRight = list[n].prevRight ?? list[n].prevReps }

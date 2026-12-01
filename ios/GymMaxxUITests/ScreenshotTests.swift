@@ -111,10 +111,11 @@ final class ScreenshotTests: XCTestCase {
         back()
         back()
         back()
+        // The hero's Start opens the logger straight away; Plan, top right
+        // of the hero (programToday), shows the day first. The red day,
+        // 03f, is taken further down from a launch with -dayReadiness Red.
         tap("programToday")
         snap("03e-program-day", expect: "programStart")
-        segment("Red")
-        snap("03f-program-day-red", expect: "asWritten")
         back()
         // Switch to push pull legs for the rest of the walk, the way a
         // person would: picker, program page, Start program. The programs
@@ -126,8 +127,9 @@ final class ScreenshotTests: XCTestCase {
         tap("program-4")
         tap("startProgram")
         // Start program pops back to Train. Only a split like push pull legs
-        // has Start push day (trainStart), so finding it proves the switch.
-        tap("trainStart", timeout: 8)
+        // has Plan to the workout preview (trainPlan), so finding it proves
+        // the switch. Its Start (trainStart) would open the logger instead.
+        tap("trainPlan", timeout: 8)
         snap("04-preview", expect: "previewStart")
         tap("trainTogether")
         snap("04b-train-together", expect: "together-Theo")
@@ -371,15 +373,31 @@ final class ScreenshotTests: XCTestCase {
         _ = element("comebackCard").waitForExistence(timeout: 10)
         snap("28-comeback", expect: "comebackCard")
         tab("Train")
+        // Train shows one card at a time above the hero, folded to a row
+        // (banner-...) that opens in place.
         _ = element("welcomeBack").waitForExistence(timeout: 5)
         snap("28b-program-welcome-back", expect: "welcomeBack")
+        tap("banner-welcomeBack")
+        snap("28c-welcome-back-open", expect: "pickUpDay")
 
+        // With both waiting, the lighter week comes first (it changes this
+        // week's weights); Not yet brings the finished wave up next.
         relaunch(["-waveDone", "YES", "-deloadSuggested", "YES", "-program", "Training Max Waves"])
         tab("Train")
-        _ = element("waveDone").waitForExistence(timeout: 10)
-        snap("30-wave-done", expect: "waveDone")
-        app.swipeUp()
-        snap("30b-lighter-week")
+        _ = element("deloadCard").waitForExistence(timeout: 10)
+        tap("banner-deloadCard")
+        snap("30b-lighter-week", expect: "takeDeload")
+        tap("deloadNotYet")
+        tap("banner-waveDone")
+        snap("30-wave-done", expect: "startWave")
+
+        // The day page on a red day: 10% lighter, no all-out set, and As
+        // written to overrule it. The page has no readiness picker, so the
+        // launch sets it (-dayReadiness only works under -uiTesting).
+        relaunch(["-program", "Training Max Waves", "-dayReadiness", "Red"])
+        tab("Train")
+        tap("programToday")
+        snap("03f-program-day-red", expect: "asWritten")
 
         // Charts held mid-scrub: the header rewrites in place.
         relaunch(["-chartScrub", "YES"])
@@ -390,7 +408,7 @@ final class ScreenshotTests: XCTestCase {
         snap("33-volume-scrub", expect: "volumeChart")
         app.swipeDown(velocity: .fast)
         app.swipeDown(velocity: .fast)
-        tap("trainStart")
+        tap("trainPlan")
         tap("lift-bench")
         _ = element("strengthChart").waitForExistence(timeout: 5)
         snap("33b-strength-scrub", expect: "strengthChart")
@@ -495,8 +513,8 @@ final class ScreenshotTests: XCTestCase {
         _ = element("maintenanceNudge").waitForExistence(timeout: 5)
         snap("37g-eat-nudge", expect: "maintenanceNudge")
         tab("Train")
+        // The hero's Start opens the logger in one tap.
         tap("trainStart")
-        tap("previewStart")
         let weight = element("weight-0")
         if weight.waitForExistence(timeout: 5) {
             weight.press(forDuration: 0.8)

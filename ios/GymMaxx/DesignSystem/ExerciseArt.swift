@@ -55,11 +55,16 @@ nonisolated enum ExerciseArt {
 }
 
 /// The how-to demo: the lift's three poses played as a slow loop, 1, 2, 3,
-/// 2, so the rep reads down and back up. Reduce Motion shows the three
-/// poses side by side instead. UI tests hold the middle pose.
+/// 2, so the rep reads down and back up. Each end of the rep holds for a
+/// moment and the poses crossfade, so it reads as movement, not flicker.
+/// Reduce Motion shows the three poses side by side instead, or the middle
+/// pose alone on a small tile. UI tests hold the middle pose.
 struct ExerciseArtLoop: View {
     let slug: String
     var tint: Color = .white
+    /// Reduce Motion: all three poses in a row (the how-to), or only the
+    /// middle one (a small tile, like the logger's).
+    var posesSideBySide = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var step = 1
 
@@ -68,8 +73,12 @@ struct ExerciseArtLoop: View {
     var body: some View {
         Group {
             if reduceMotion {
-                HStack(spacing: 0) {
-                    ForEach(1...3, id: \.self) { pose($0) }
+                if posesSideBySide {
+                    HStack(spacing: 0) {
+                        ForEach(1...3, id: \.self) { pose($0) }
+                    }
+                } else {
+                    pose(2)
                 }
             } else {
                 ZStack {
@@ -94,12 +103,15 @@ struct ExerciseArtLoop: View {
             .foregroundStyle(tint)
     }
 
+    /// Each pose fades in over 0.35 s. The ends of the rep (poses 1 and 3)
+    /// then hold for 0.7 s; the middle pose only passes through.
     private func loop() async {
         if Motion.uiTesting { step = 1; return }
         while !Task.isCancelled {
-            try? await Task.sleep(for: .milliseconds(order[step % order.count] == 2 ? 380 : 620))
+            let hold = order[step % order.count] == 2 ? 180 : 700
+            try? await Task.sleep(for: .milliseconds(350 + hold))
             if Task.isCancelled { return }
-            withAnimation(.easeInOut(duration: 0.22)) { step += 1 }
+            withAnimation(.easeInOut(duration: 0.35)) { step += 1 }
         }
     }
 }

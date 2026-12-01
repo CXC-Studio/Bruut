@@ -2,6 +2,8 @@ import SwiftUI
 
 struct TrainView: View {
     @Binding var path: NavigationPath
+    @Environment(WorkoutSession.self) private var session
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var fixAdded = false
     @AppStorage("program") private var program = "Training Max Waves"
     @State private var browsing = false
@@ -11,41 +13,31 @@ struct TrainView: View {
         guard let d = TrainingLog.daysSinceLast(), d >= 7 else { return nil }
         return d
     }()
+    /// Whether the banner above the hero is open to its full card.
+    @State private var bannerOpen = false
 
     private var onWaves: Bool { TrainingProgram.named(program)?.kind == .waves }
+    /// Reduce Motion: cards swap and fold without the spring.
+    private var calm: Animation? { reduceMotion ? nil : Motion.calm }
+
+    /// What sits above the hero. One at a time, most urgent first: Welcome
+    /// back changes today's weights, a lighter week changes this week's,
+    /// and a finished wave only reports maxes that already went up.
+    private enum Interstitial { case welcomeBack(Int), deload, waveDone }
+
+    private var interstitial: Interstitial? {
+        if let d = welcomeDays, onWaves { return .welcomeBack(d) }
+        if deload { return .deload }
+        if waveDone { return .waveDone }
+        return nil
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g6) {
                 ScreenHeader(small: program, title: "Train")
 
-                if waveDone {
-                    WaveDoneCard {
-                        UserDefaults.standard.set(false, forKey: "waveDonePending")
-                        withAnimation(Motion.calm) { waveDone = false }
-                    }
-                    .transition(.blurReplace)
-                }
-                if let days = welcomeDays, onWaves {
-                    WelcomeBackCard(daysOff: days) { percent in
-                        UserDefaults.standard.set(percent, forKey: "comebackPercent")
-                        withAnimation(Motion.calm) { welcomeDays = nil }
-                        path.append(Route.programDay)
-                    }
-                    .transition(.blurReplace)
-                }
-                if deload {
-                    DeloadCard {
-                        Feel.entered()
-                        UserDefaults.standard.set(3, forKey: "waveWeek")
-                        UserDefaults.standard.set(false, forKey: "deloadSuggested")
-                        withAnimation(Motion.calm) { deload = false }
-                    } notYet: {
-                        UserDefaults.standard.set(false, forKey: "deloadSuggested")
-                        withAnimation(Motion.calm) { deload = false }
-                    }
-                    .transition(.blurReplace)
-                }
+                if let interstitial { banner(interstitial) }
 
                 todayCard
                 weekStrip
@@ -60,7 +52,7 @@ struct TrainView: View {
                 if TrainingLog.logs.contains(where: { $0.volume > 0 }) { volumeChart }
 
                 VStack(alignment: .leading, spacing: Space.g2) {
-                    SectionHead(title: "Records", link: "All lifts")
+                    SectionHead(title: "Records")
                     VStack(spacing: 0) {
                         ForEach(Array(Mock.records.enumerated()), id: \.element.id) { i, r in
                             Row(divider: i < Mock.records.count - 1) {
@@ -86,60 +78,140 @@ struct TrainView: View {
         .sheet(isPresented: $browsing) { ExerciseLibraryView() }
     }
 
+    /// The one interstitial, folded to a row until tapped. Its buttons are
+    /// all secondary, so the hero's Start stays the only coral fill here.
+    @ViewBuilder private func banner(_ kind: Interstitial) -> some View {
+        switch kind {
+        case .welcomeBack(let days):
+            TrainBanner(id: "welcomeBack", icon: "calendar", tint: Sprint.coral, title: "Welcome back",
+                        detail: "\(days) days off. Day \(ProgramState.day + 1) is waiting.", open: $bannerOpen) {
+                WelcomeBackCard(daysOff: days) { percent in
+                    UserDefaults.standard.set(percent, forKey: "comebackPercent")
+                    close { welcomeDays = nil }
+                    path.append(Route.programDay)
+                }
+            }
+            .transition(.blurReplace)
+        case .deload:
+            TrainBanner(id: "deloadCard", icon: "leaf.fill", tint: Sprint.green, title: "A lighter week",
+                        detail: "Suggested: lifts stalled, readiness low", open: $bannerOpen) {
+                DeloadCard {
+                    Feel.entered()
+                    UserDefaults.standard.set(3, forKey: "waveWeek")
+                    UserDefaults.standard.set(false, forKey: "deloadSuggested")
+                    close { deload = false }
+                } notYet: {
+                    UserDefaults.standard.set(false, forKey: "deloadSuggested")
+                    close { deload = false }
+                }
+            }
+            .transition(.blurReplace)
+        case .waveDone:
+            TrainBanner(id: "waveDone", icon: "arrow.up.right", tint: Sprint.green,
+                        title: "Wave \(max(1, ProgramState.wave - 1)) done",
+                        detail: WaveDoneCard.summary, open: $bannerOpen) {
+                WaveDoneCard {
+                    UserDefaults.standard.set(false, forKey: "waveDonePending")
+                    close { waveDone = false }
+                }
+            }
+            .transition(.blurReplace)
+        }
+    }
+
+    /// Takes the banner away; the next one, if any, comes in folded.
+    private func close(_ change: () -> Void) {
+        withAnimation(calm) {
+            change()
+            bannerOpen = false
+        }
+    }
+
     /// Today is the hero, built like Home's: the day in caps, the lift
-    /// big, a tray of the numbers that matter and Start at the bottom, on
-    /// a card with a coral glow and the bar drawn faint behind it.
+    /// big, a tray of the numbers that matter and Start at the bottom.
+    /// Start opens the logger straight away with today's sets, readiness
+    /// applied; Plan, top right, shows the whole day first.
     @ViewBuilder private var todayCard: some View {
         if onWaves {
             let lift = ProgramState.lift
-            let readiness = ProgramMath.Readiness(score: Recovery.shared.hasData ? Recovery.shared.readiness : Mock.readiness)
-            let top = ProgramMath.day(ProgramMath.waveWeek(ProgramState.week), tm: lift.trainingMax, readiness: readiness).last
+            let readiness = ProgramToday.readiness
+            let comeback = ProgramToday.comeback
+            let top = ProgramToday.sets(readiness: readiness, comeback: comeback).last
             hero {
-                NavigationLink(value: Route.programDay) {
-                    VStack(alignment: .leading, spacing: Space.g1) {
-                        HStack {
-                            Caps(text: "Today · Day \(ProgramState.day + 1)", color: Sprint.coral)
-                            Spacer(minLength: Space.g2)
-                            Caps(text: readiness.tag)
-                            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Sprint.faint)
-                        }
-                        Text(lift.rawValue).font(.display(60, .black)).textCase(.uppercase)
-                            .lineLimit(1).minimumScaleFactor(0.6)
-                            .padding(.top, Space.g1)
-                        if let top {
-                            Text("Top set \(top.weight) \(top.repsText)").tSub()
-                        }
-                    }
-                    .contentShape(.rect)
+                HStack {
+                    Caps(text: "Today · Day \(ProgramState.day + 1)", color: Sprint.coral)
+                    Spacer(minLength: Space.g2)
+                    planLink(Route.programDay, id: "programToday")
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("programToday")
+                Text(lift.rawValue).font(.display(60, .black)).textCase(.uppercase)
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                    .padding(.top, Space.g2)
+                if let top {
+                    Text(topLine(top, readiness: readiness, comeback: comeback)).tSub()
+                        .padding(.top, Space.g1)
+                }
 
                 HeroStatTray(stats: [(top.map { "\($0.weight)" } ?? "–", "Top set, lb"),
                                      ("\(lift.trainingMax)", "Training max"),
                                      ("\(ProgramState.week + 1) of 4", "Week")])
                     .padding(.top, Space.g4)
 
-                Button("Start \(lift.rawValue.lowercased()) day") { path.append(Route.programDay) }
-                    .buttonStyle(.sprint())
-                    .accessibilityIdentifier("waveStart")
-                    .padding(.top, Space.g4)
+                Button(session.isActive ? "Back to workout" : "Start \(lift.rawValue.lowercased()) day") {
+                    ProgramToday.start(session, readiness: readiness, comeback: comeback)
+                }
+                .buttonStyle(.sprint())
+                .accessibilityIdentifier("waveStart")
+                .padding(.top, Space.g4)
             }
         } else if let today = Mock.program.first(where: { $0.state == .today }) {
             hero {
-                Caps(text: "Today · \(today.day)", color: Sprint.coral)
+                HStack {
+                    Caps(text: "Today · \(today.day)", color: Sprint.coral)
+                    Spacer(minLength: Space.g2)
+                    planLink(Route.workout, id: "trainPlan")
+                }
                 Text("\(today.name) day").font(.display(60, .black)).textCase(.uppercase)
                     .lineLimit(1).minimumScaleFactor(0.6)
                     .padding(.top, Space.g2)
                 Text("Chest, shoulders and triceps").tSub()
                 HeroStatTray(stats: [("6", "Lifts"), ("58", "Min"), ("230", "Top set, lb")])
                     .padding(.top, Space.g4)
-                Button("Start \(today.name.lowercased()) day") { path.append(Route.workout) }
+                Button(session.isActive ? "Back to workout" : "Start \(today.name.lowercased()) day") { session.start() }
                     .buttonStyle(.sprint())
                     .accessibilityIdentifier("trainStart")
                     .padding(.top, Space.g4)
             }
         }
+    }
+
+    /// "Top set 235 × 1+", plus what readiness or a comeback changed, since
+    /// Start applies them without showing the plan.
+    private func topLine(_ top: ProgramMath.DaySet, readiness: ProgramMath.Readiness, comeback: Int) -> String {
+        var line = "Top set \(top.weight) \(top.repsText)"
+        if (1...99).contains(comeback) {
+            line += " · back at \(comeback)%"
+        } else if readiness != .green {
+            line += " · readiness \(readiness.tag.lowercased())"
+        }
+        return line
+    }
+
+    /// The day's whole plan, top right of the hero: drawn as small caps,
+    /// with a 44 pt tap area that doesn't push the title down.
+    private func planLink(_ route: Route, id: String) -> some View {
+        NavigationLink(value: route) {
+            HStack(spacing: 4) {
+                Caps(text: "Plan")
+                Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Sprint.faint)
+            }
+            .padding(.leading, Space.g4)
+            .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+            .contentShape(.rect)
+            .padding(.vertical, -Space.g3)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Today's plan")
+        .accessibilityIdentifier(id)
     }
 
     private func hero<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
@@ -191,7 +263,7 @@ struct TrainView: View {
                     Text("lifts").font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted)
                 }
                 Spacer(minLength: Space.g2)
-                Text("Barbell, dumbbells, bells, cables, machines and bodyweight, each with a how-to.")
+                Text("Every kit, each lift with a how-to.")
                     .font(.caption).foregroundStyle(Sprint.muted)
                     .lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 Text("Browse").font(.footnote.weight(.bold)).foregroundStyle(Sprint.coral)
@@ -372,16 +444,21 @@ struct WorkoutPreview: View {
                 }
             }
             .sprintScreen()
-            .padding(.bottom, 96)
+            .padding(.bottom, Space.g6)
         }
         .scrollIndicators(.hidden)
         .background(Sprint.bg)
-        .safeAreaInset(edge: .bottom) {
+        // Start sits in the bottom safe area, so the list scrolls clear of
+        // it: the last row (Add a lift) ends above the button, not under it.
+        // The strip behind it is the screen's black, so nothing shows
+        // through around the button while the list scrolls.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             Button(session.isActive ? "Back to workout" : "Start push day") { session.start() }
                 .buttonStyle(.sprint())
-                .shadow(color: .black.opacity(0.5), radius: 12, y: 8)
                 .padding(.horizontal, Space.g3)
+                .padding(.top, Space.g2)
                 .padding(.bottom, Space.g2)
+                .background(Sprint.bg)
                 .accessibilityIdentifier("previewStart")
         }
         .sheet(item: $detail) { lift in
