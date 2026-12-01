@@ -118,9 +118,14 @@ struct SettingsView: View {
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("exportCSV")
                     privacyPolicyRow
-                    Button { confirmDelete = true } label: {
+                }
+
+                // On its own, in red, so it can't be mistaken for the rows above.
+                group(nil) {
+                    Button(role: .destructive) { confirmDelete = true } label: {
                         Row(divider: false) {
-                            icon("xmark", Sprint.s3, "Delete account and data")
+                            icon("trash.fill", .red, "Erase all data")
+                                .foregroundStyle(.red)
                         } trailing: { EmptyView() }
                     }
                     .buttonStyle(.plain)
@@ -153,8 +158,8 @@ struct SettingsView: View {
             PaywallView(onClose: { paywall = false }, onBought: { paywall = false })
         }
         .manageSubscriptionsSheet(isPresented: $manage)
-        .confirmationDialog("Delete your account and data?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Delete everything", role: .destructive) { deleteEverything() }
+        .confirmationDialog("Erase all data?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Erase everything", role: .destructive) { deleteEverything() }
         } message: {
             Text("This erases your workouts, program, lab results and settings from this phone. It can't be undone. Workouts Bruut saved to Apple Health stay there. A Pro subscription keeps billing until you cancel it in Settings.")
         }
@@ -188,7 +193,7 @@ struct SettingsView: View {
     }
 
     private var privacyPolicyLabel: some View {
-        Row {
+        Row(divider: false) {
             icon("hand.raised.fill", Sprint.s3, "Privacy Policy")
         } trailing: {
             chevron
@@ -225,10 +230,10 @@ struct SettingsView: View {
 
     /// Each group is its own card, like iOS Settings: the caps label above,
     /// the rows inside on the raised surface.
-    private func group<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
+    private func group<Content: View>(_ title: String?, @ViewBuilder _ content: () -> Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: Radius.panel, style: .continuous)
         return VStack(alignment: .leading, spacing: Space.g2) {
-            Caps(text: title).padding(.leading, Space.g1)
+            if let title { Caps(text: title).padding(.leading, Space.g1) }
             VStack(alignment: .leading, spacing: 0) { content() }
                 .padding(.horizontal, Space.g4)
                 .background(Sprint.s1, in: shape)
