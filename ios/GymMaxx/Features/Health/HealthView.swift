@@ -40,7 +40,7 @@ struct HealthView: View {
     // MARK: Today
 
     private var today: some View {
-        VStack(alignment: .leading, spacing: Space.g6) {
+        VStack(alignment: .leading, spacing: Space.g4) {
             if deload {
                 HealthDeloadCard {
                     Feel.entered()
@@ -54,14 +54,20 @@ struct HealthView: View {
                 .transition(.blurReplace)
             }
             VerdictCard(call: call)
+            TodayPlanCard(call: call)
+            LegsCheckCard()
             ReadingsPanel(readings: call.readings)
-            StepsSummaryCard()
+            StatCardRow {
+                HealthStepsTile()
+            } trailing: {
+                HealthWaterTile()
+            }
             SleepScoreCard()
             sleepChart
-            VStack(spacing: 0) {
-                WaterRow(sub: "of 96 oz · lowest today")
-            }
-            Text("From Apple Health · synced 2 min ago · stays on this phone").tCap()
+            Label("From Apple Health · synced 2 min ago · stays on this phone", systemImage: "lock.fill")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Sprint.faint)
+                .frame(maxWidth: .infinity)
         }
     }
 
@@ -346,3 +352,67 @@ private struct PaneBar: View {
     }
 }
 
+
+/// Steps as a half tile beside water: the count, a bar to the goal, and a
+/// way into the steps screen.
+private struct HealthStepsTile: View {
+    @State private var store = StepsStore.shared
+
+    var body: some View {
+        let goal = store.goal.goal
+        NavigationLink(value: Route.steps) {
+            StatCard(icon: .symbol("figure.walk"), label: "Steps", value: store.count.grouped,
+                     gold: store.isNewBest, minHeight: 118) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Bar(value: goal > 0 ? Double(store.count) / Double(goal) : 0,
+                        tint: store.isNewBest ? Sprint.gold : Sprint.coral, height: 4)
+                    Text(goal > 0 ? "Goal \(goal.grouped)" : "Goal paused")
+                        .font(.caption.weight(.medium)).foregroundStyle(Sprint.muted).monospacedDigit()
+                        .lineLimit(1)
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(Sprint.faint)
+                    .padding(.top, 15).padding(.trailing, 12)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("stepsCard")
+        .task { if !store.loaded { await store.connect() } }
+    }
+}
+
+/// Water as a half tile, its plus at the top right.
+private struct HealthWaterTile: View {
+    @AppStorage("waterOz") private var oz = 58
+    private static let water = Color(red: 0.4, green: 0.72, blue: 1)
+
+    var body: some View {
+        StatCard(icon: .symbol("drop"), label: "Water", value: "\(oz)", unit: "oz", minHeight: 118) {
+            VStack(alignment: .leading, spacing: 6) {
+                Bar(value: Double(oz) / 96, tint: Self.water, height: 4)
+                Text("of 96 oz · lowest today").font(.caption.weight(.medium)).foregroundStyle(Sprint.muted)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            Button {
+                withAnimation(Motion.brisk) { oz = min(oz + 8, 160) }
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 14, weight: .heavy))
+                    .foregroundStyle(Sprint.coral)
+                    .frame(width: 32, height: 32)
+                    .background(Sprint.coralSoft, in: .circle)
+                    .contentShape(.circle)
+            }
+            .buttonStyle(.plain)
+            .sensoryFeedback(.increase, trigger: oz)
+            .padding(.top, 8).padding(.trailing, 8)
+            .accessibilityLabel("Add 8 ounces of water")
+            .accessibilityIdentifier("addWater")
+        }
+    }
+}

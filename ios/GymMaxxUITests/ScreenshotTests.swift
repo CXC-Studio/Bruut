@@ -172,7 +172,14 @@ final class ScreenshotTests: XCTestCase {
         tap("food-2")
         snap("14-serving")
         tap("addServing")
+        // Wait for the serving sheet to close: a tap while it slides away is
+        // lost, and the add sheet then covers the tab bar for Health.
+        _ = element("addServing").waitForNonExistence(timeout: 3)
+        Thread.sleep(forTimeInterval: 0.4)
         tap("logPlate")
+        Thread.sleep(forTimeInterval: 1.0)
+        if element("plateTray").exists { tap("logPlate"); Thread.sleep(forTimeInterval: 1.0) }
+        if element("plateTray").exists { app.swipeDown(velocity: .fast) }
 
         // Health
         tab("Health")

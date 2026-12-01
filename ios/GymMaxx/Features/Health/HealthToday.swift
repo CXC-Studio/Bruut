@@ -106,90 +106,189 @@ struct HealthCall {
 
 // MARK: - Today's call card
 
+/// Today's call as the hero, the way a recovery app leads: the score big in
+/// its ring and centred, the word and what it does to the workout under it,
+/// then the four readings that made the call. The long why folds away.
 struct VerdictCard: View {
     let call: HealthCall
-    @AppStorage("legsFeel") private var legs = ""
     @State private var ring: Double = Motion.uiTesting ? 1 : 0
+    @State private var showsWhy = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var lifts: [Lift] { Array(Mock.lifts.prefix(3)) }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.g4) {
-            HStack(spacing: Space.g4) {
+        let tint = call.verdict.tint
+        VStack(spacing: Space.g4) {
+            VStack(spacing: Space.g3) {
                 ZStack {
-                    Circle().stroke(Sprint.s2, lineWidth: 8)
+                    Circle().stroke(Sprint.s2, lineWidth: 12)
                     Circle().trim(from: 0, to: ring * Double(call.readiness) / 100)
-                        .stroke(call.verdict.tint, style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                        .stroke(tint, style: StrokeStyle(lineWidth: 12, lineCap: .round))
                         .rotationEffect(.degrees(-90))
-                    RollNumber(call.readiness, from: 0, font: .display(36, .heavy))
+                        .shadow(color: tint.opacity(0.45), radius: 12)
+                    VStack(spacing: 0) {
+                        RollNumber(call.readiness, from: 0, font: .display(60, .heavy))
+                        Text("Readiness")
+                            .font(.caption2.weight(.bold)).tracking(0.6).textCase(.uppercase)
+                            .foregroundStyle(Sprint.muted)
+                    }
                 }
-                .frame(width: 92, height: 92)
+                .frame(width: 168, height: 168)
                 .task {
                     guard ring == 0 else { return }
                     if reduceMotion { ring = 1; return }
                     withAnimation(.spring(duration: 0.9, bounce: 0)) { ring = 1 }
                 }
-                VStack(alignment: .leading, spacing: Space.g1) {
-                    Text("Today").tCap()
-                    Text(call.verdict.word).font(.display(34, .heavy)).textCase(.uppercase).foregroundStyle(call.verdict.tint)
-                    Text(call.plan).tTitle()
+
+                VStack(spacing: Space.g1) {
+                    Text(call.verdict.word).font(.display(40, .heavy)).textCase(.uppercase).foregroundStyle(tint)
+                    Text(call.plan).tTitle().multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            .padding(.top, Space.g2)
             .accessibilityElement(children: .combine)
             .accessibilityLabel("Readiness \(call.readiness), \(call.verdict.word). \(call.plan)")
             .accessibilityIdentifier("verdict")
 
-            Text(call.reason).tSub()
-
-            VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    Text(Mock.workoutName).tTitle()
-                    Spacer()
-                    Text(call.verdict == .backOff ? "Swapped" : call.verdict == .hold ? "One set lighter" : "As written").tCap()
+            HStack(spacing: 0) {
+                ForEach(Array(call.readings.enumerated()), id: \.element.id) { i, r in
+                    if i > 0 { Rectangle().fill(Sprint.line).frame(width: 1, height: 44) }
+                    DriverColumn(reading: r)
                 }
-                .padding(.bottom, Space.g2)
-                ForEach(lifts) { l in
-                    HStack {
-                        Text(l.name).font(.subheadline)
+            }
+            .padding(.vertical, Space.g3)
+            .background(Color.white.opacity(0.04), in: .rect(cornerRadius: 14, style: .continuous))
+
+            VStack(spacing: Space.g2) {
+                Button {
+                    withAnimation(Motion.brisk) { showsWhy.toggle() }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(showsWhy ? "Hide why" : "Why this call")
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 10, weight: .heavy))
+                            .rotationEffect(.degrees(showsWhy ? 180 : 0))
+                    }
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Sprint.coral)
+                    .frame(minHeight: 32)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("verdictWhy")
+                if showsWhy {
+                    Text(call.reason).tSub().multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+            }
+        }
+        .padding(Space.g4)
+        .frame(maxWidth: .infinity)
+        .background {
+            ZStack {
+                Sprint.s1
+                RadialGradient(colors: [tint.opacity(0.18), tint.opacity(0)], center: .top, startRadius: 0, endRadius: 300)
+            }
+            .accessibilityHidden(true)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).strokeBorder(Color.white.opacity(0.06), lineWidth: 1) }
+    }
+}
+
+/// One reading in the hero's row: the short name, the number, and where it
+/// sits against your normal.
+private struct DriverColumn: View {
+    let reading: Reading
+
+    private var short: String {
+        switch reading.name {
+        case "Resting heart rate": "Rest HR"
+        case "Breathing rate": "Breath"
+        default: reading.name
+        }
+    }
+
+    private var status: (String, Color) {
+        if reading.expected != nil { return ("Expected", Sprint.muted) }
+        if reading.value < reading.normal.lowerBound { return ("Low", Sprint.amber) }
+        if reading.value > reading.normal.upperBound { return ("High", Sprint.amber) }
+        return ("Normal", Sprint.green)
+    }
+
+    var body: some View {
+        VStack(spacing: 3) {
+            Text(short)
+                .font(.caption2.weight(.bold)).tracking(0.4).textCase(.uppercase)
+                .foregroundStyle(Sprint.muted)
+                .lineLimit(1).minimumScaleFactor(0.8)
+            Text(reading.display).font(.display(22, .heavy)).monospacedDigit()
+                .foregroundStyle(reading.counts ? Sprint.amber : .white)
+            HStack(spacing: 4) {
+                Circle().fill(status.1).frame(width: 6, height: 6)
+                Text(status.0).font(.caption2.weight(.semibold)).foregroundStyle(status.1)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(reading.name) \(reading.display) \(reading.unit), \(status.0)")
+    }
+}
+
+/// What today's call does to the workout, lift by lift, and which muscles
+/// are ready. Its own card now, so the call reads first.
+struct TodayPlanCard: View {
+    let call: HealthCall
+
+    private var lifts: [Lift] { Array(Mock.lifts.prefix(3)) }
+    private var change: String {
+        call.verdict == .backOff ? "Swapped" : call.verdict == .hold ? "One set lighter" : "As written"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.g3) {
+            HStack(alignment: .center) {
+                Text(Mock.workoutName)
+                    .font(.caption2.weight(.bold)).tracking(0.6).textCase(.uppercase)
+                    .foregroundStyle(Sprint.muted)
+                Spacer()
+                Text(change)
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(call.verdict == .ready ? Sprint.green : call.verdict.tint)
+                    .padding(.horizontal, 8)
+                    .frame(height: 22)
+                    .background((call.verdict == .ready ? Sprint.green : call.verdict.tint).opacity(0.14) as Color, in: .capsule)
+            }
+            VStack(spacing: 0) {
+                ForEach(Array(lifts.enumerated()), id: \.element.id) { i, l in
+                    HStack(spacing: Space.g3) {
+                        EquipmentIcon(kind: l.glyph, size: 18)
+                            .foregroundStyle(Sprint.muted)
+                            .frame(width: 34, height: 34)
+                            .background(Sprint.s2, in: .rect(cornerRadius: 10, style: .continuous))
+                        Text(l.name).font(.subheadline.weight(.semibold))
                         Spacer()
-                        Text(line(l)).font(.subheadline.weight(.semibold)).monospacedDigit()
+                        Text(line(l)).font(.subheadline.weight(.bold)).monospacedDigit()
                             .foregroundStyle(call.verdict == .ready ? Color.white : call.verdict.tint)
                     }
-                    .padding(.vertical, 6)
+                    .padding(.vertical, Space.g2)
+                    .overlay(alignment: .bottom) {
+                        if i < lifts.count - 1 { Rectangle().fill(Sprint.line).frame(height: 1).padding(.leading, 46) }
+                    }
                     .accessibilityElement(children: .combine)
                 }
             }
-            .padding(Space.g3)
-            .background(Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
-
-            Text("Chest and triceps are fresh. Quads are still recovering from Thursday.").tSub()
-
-            VStack(alignment: .leading, spacing: Space.g2) {
-                Text("How do your legs feel?").tCap()
-                HStack(spacing: Space.g2) {
-                    ForEach(["Fresh", "OK", "Sore"], id: \.self) { f in
-                        Button {
-                            Feel.selection()
-                            withAnimation(Motion.brisk) { legs = legs == f ? "" : f }
-                        } label: {
-                            Text(f).font(.subheadline.weight(.semibold))
-                                .frame(maxWidth: .infinity, minHeight: 40)
-                                .foregroundStyle(legs == f ? Sprint.coralInk : .white)
-                                .background(legs == f ? Sprint.coral : Sprint.s2, in: .capsule)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(legs == f ? .isSelected : [])
-                    }
-                }
-                if legs == "Sore" {
-                    Text("Today is upper body, so the plan stands. Your step goal is already eased for recovery.").tSub()
-                        .transition(.blurReplace)
-                }
+            HStack(alignment: .top, spacing: Space.g2) {
+                Image(systemName: "figure.strengthtraining.traditional")
+                    .font(.system(size: 12, weight: .bold)).foregroundStyle(Sprint.green)
+                    .padding(.top, 2)
+                Text("Chest and triceps are fresh. Quads are still recovering from Thursday.").tSub()
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .accessibilityIdentifier("legsCheck")
         }
         .panel()
+        .accessibilityIdentifier("todayPlan")
     }
 
     private func line(_ l: Lift) -> String {
@@ -198,6 +297,38 @@ struct VerdictCard: View {
         case .hold: "\(max(1, l.sets - 1)) × \(l.reps) · \(l.today)"
         case .backOff: "3 × 3 · \(ProgramMath.round(Double(l.today) * 0.6))"
         }
+    }
+}
+
+/// One question, one row of answers. Sore legs explain what changes.
+struct LegsCheckCard: View {
+    @AppStorage("legsFeel") private var legs = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.g3) {
+            Text("How do your legs feel?").tTitle()
+            HStack(spacing: Space.g2) {
+                ForEach(["Fresh", "OK", "Sore"], id: \.self) { f in
+                    Button {
+                        Feel.selection()
+                        withAnimation(Motion.brisk) { legs = legs == f ? "" : f }
+                    } label: {
+                        Text(f).font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 40)
+                            .foregroundStyle(legs == f ? Sprint.coralInk : .white)
+                            .background(legs == f ? Sprint.coral : Sprint.s2, in: .capsule)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(legs == f ? .isSelected : [])
+                }
+            }
+            if legs == "Sore" {
+                Text("Today is upper body, so the plan stands. Your step goal is already eased for recovery.").tSub()
+                    .transition(.blurReplace)
+            }
+        }
+        .panel()
+        .accessibilityIdentifier("legsCheck")
     }
 }
 
