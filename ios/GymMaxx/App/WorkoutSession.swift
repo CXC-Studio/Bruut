@@ -36,6 +36,11 @@ final class WorkoutSession {
     var goLabel: String?
     var newRecords: [String] = []
 
+    /// Supersets: the first lift's id maps to the second's. One set of
+    /// each back to back, then rest once for the pair.
+    var pairs: [String: String] = ["lateral": "push"]
+    var pairRest: [String: Int] = ["lateral": 90]
+
     private var restTask: Task<Void, Never>?
     private var goTask: Task<Void, Never>?
 
@@ -59,6 +64,64 @@ final class WorkoutSession {
         restEndsAt = nil; goLabel = nil; newRecords = []
         startedAt = nil; finishedAt = nil
     }
+
+    // MARK: Supersets
+
+    /// The lift paired with this one, and whether this one goes first (A1).
+    func partner(of id: String) -> (other: String, isFirst: Bool)? {
+        if let second = pairs[id] { return (second, true) }
+        if let first = pairs.first(where: { $0.value == id })?.key { return (first, false) }
+        return nil
+    }
+
+    var inSuperset: Bool { partner(of: lift.id) != nil }
+
+    /// The A1 lift of the current superset.
+    var supersetFirst: String? {
+        guard let p = partner(of: lift.id) else { return nil }
+        return p.isFirst ? lift.id : p.other
+    }
+
+    /// Round of the current superset, counted from A1's next open set.
+    var supersetRound: (now: Int, of: Int)? {
+        guard let first = supersetFirst, let second = pairs[first] else { return nil }
+        let a = sets[first] ?? [], b = sets[second] ?? []
+        let total = max(a.count, b.count)
+        let open = min(a.firstIndex { !$0.done } ?? a.count, b.firstIndex { !$0.done } ?? b.count)
+        return (min(open + 1, total), total)
+    }
+
+    func restAfter(_ id: String) -> Int {
+        if let p = partner(of: id) { return pairRest[p.isFirst ? id : p.other] ?? 90 }
+        return lifts.first { $0.id == id }?.restSeconds ?? 150
+    }
+
+    func makeSuperset(_ a: String, with b: String, rest: Int) {
+        breakSuperset(a); breakSuperset(b)
+        let ia = lifts.firstIndex { $0.id == a } ?? 0, ib = lifts.firstIndex { $0.id == b } ?? 0
+        let (first, second) = ia <= ib ? (a, b) : (b, a)
+        pairs[first] = second
+        pairRest[first] = max(15, rest)
+    }
+
+    func breakSuperset(_ id: String) {
+        guard let p = partner(of: id) else { return }
+        let first = p.isFirst ? id : p.other
+        pairs[first] = nil
+        pairRest[first] = nil
+    }
+
+    /// The first lift after the current one (and its partner) with sets left.
+    private func nextOpenLift() -> Int? {
+        var group = [liftIndex]
+        if let p = partner(of: lift.id), let i = lifts.firstIndex(where: { $0.id == p.other }) { group.append(i) }
+        let after = (group.max() ?? liftIndex) + 1
+        let open: (Int) -> Bool = { i in (self.sets[self.lifts[i].id] ?? []).contains { !$0.done } }
+        if after < lifts.count, let i = (after..<lifts.count).first(where: open) { return i }
+        return lifts.indices.first(where: open)
+    }
+
+    private func index(of id: String) -> Int? { lifts.firstIndex { $0.id == id } }
 
     // MARK: Lifecycle
 
@@ -158,26 +221,47 @@ final class WorkoutSession {
         }
         sets[lift.id] = list
 
-        if list[n].done {
-            if let next = list.firstIndex(where: { !$0.done }) {
+        guard list[n].done else { return record }
+
+        if let p = partner(of: lift.id), let other = index(of: p.other) {
+            let otherSets = sets[p.other] ?? []
+            if p.isFirst, let next = otherSets.firstIndex(where: { !$0.done }) {
+                // A1 logged: straight to A2, same round, no rest.
+                liftIndex = other
                 activeSet = next
                 field = .weight
-                startRest(label: "set \(next + 1)")
-            } else if liftIndex < lifts.count - 1 {
-                startRest(label: lifts[liftIndex + 1].name)
-                liftIndex += 1
-                activeSet = 0
-            } else {
-                cancelRest()
+                showGo("A2 · \(lifts[other].name)")
+                return record
             }
+            if !p.isFirst, let next = otherSets.firstIndex(where: { !$0.done }) {
+                // A2 logged: rest once for the pair, then A1 next round.
+                startRest(label: "A1 · round \(next + 1)", seconds: pairRest[p.other] ?? 90)
+                liftIndex = other
+                activeSet = next
+                field = .weight
+                return record
+            }
+        }
+
+        if let next = list.firstIndex(where: { !$0.done }) {
+            activeSet = next
+            field = .weight
+            startRest(label: "set \(next + 1)", seconds: restAfter(lift.id))
+        } else if let nextLift = nextOpenLift() {
+            startRest(label: lifts[nextLift].name, seconds: restAfter(lift.id))
+            liftIndex = nextLift
+            activeSet = (sets[lifts[nextLift].id] ?? []).firstIndex { !$0.done } ?? 0
+            field = .weight
+        } else {
+            cancelRest()
         }
         return record
     }
 
     // MARK: Rest
 
-    func startRest(label: String) {
-        restTotal = lift.restSeconds
+    func startRest(label: String, seconds: Int? = nil) {
+        restTotal = seconds ?? restAfter(lift.id)
         restEndsAt = .now.addingTimeInterval(TimeInterval(restTotal))
         goLabel = nil
         scheduleRestEnd(label: label)

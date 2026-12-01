@@ -77,6 +77,7 @@ struct TrainView: View {
 struct WorkoutPreview: View {
     @Environment(WorkoutSession.self) private var session
     @State private var detail: Lift?
+    @State private var pairing: Lift?
 
     var body: some View {
         ScrollView {
@@ -85,20 +86,13 @@ struct WorkoutPreview: View {
                     Text(Mock.workoutName).tXL()
                     Text("Week 4 · 6 lifts · about 58 min · chest, shoulders, triceps").tSub()
                 }
-                VStack(spacing: 0) {
-                    ForEach(Array(session.lifts.enumerated()), id: \.element.id) { i, lift in
-                        Button { detail = lift } label: {
-                            Row(divider: i < session.lifts.count - 1) {
-                                TitleSub(title: lift.name, sub: lift.lastLine)
-                            } trailing: {
-                                HStack(spacing: Space.g2) {
-                                    Text(lift.target).font(.display(20, .heavy)).monospacedDigit()
-                                    Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Sprint.faint)
-                                }
-                            }
+                VStack(spacing: Space.g2) {
+                    ForEach(groups, id: \.first.id) { group in
+                        if let second = group.second {
+                            supersetBlock(group.first, second)
+                        } else {
+                            liftRow(group.first, tag: nil, divider: true)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("lift-\(lift.id)")
                     }
                 }
             }
@@ -118,7 +112,132 @@ struct WorkoutPreview: View {
         .sheet(item: $detail) { lift in
             LiftDetailSheet(lift: lift, footer: "Close")
         }
+        .sheet(item: $pairing) { lift in
+            PairSheet(lift: lift)
+                .presentationDetents([.height(340)])
+        }
         .toolbarVisibility(.visible, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private struct LiftGroup { let first: Lift; let second: Lift? }
+
+    /// Lifts in order, with each superset folded into one group.
+    private var groups: [LiftGroup] {
+        var out: [LiftGroup] = []
+        var used: Set<String> = []
+        for lift in session.lifts where !used.contains(lift.id) {
+            used.insert(lift.id)
+            if let id = session.pairs[lift.id], let b = session.lifts.first(where: { $0.id == id }) {
+                used.insert(b.id)
+                out.append(LiftGroup(first: lift, second: b))
+            } else {
+                out.append(LiftGroup(first: lift, second: nil))
+            }
+        }
+        return out
+    }
+
+    private func liftRow(_ lift: Lift, tag: String?, divider: Bool) -> some View {
+        HStack(spacing: Space.g2) {
+            if let tag {
+                Text(tag).font(.caption.weight(.heavy)).foregroundStyle(Sprint.coral).frame(width: 24, alignment: .leading)
+            }
+            Button { detail = lift } label: {
+                Row(divider: divider) {
+                    TitleSub(title: lift.name, sub: lift.lastLine)
+                } trailing: {
+                    HStack(spacing: Space.g2) {
+                        Text(lift.target).font(.display(20, .heavy)).monospacedDigit()
+                        Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Sprint.faint)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("lift-\(lift.id)")
+            if tag == nil {
+                Button { pairing = lift } label: {
+                    Image(systemName: "link").font(.system(size: 13, weight: .bold)).foregroundStyle(Sprint.muted)
+                        .frame(width: 32, height: 32)
+                        .background(Sprint.s2, in: .circle)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Superset \(lift.name) with another lift")
+                .accessibilityIdentifier("pair-\(lift.id)")
+            }
+        }
+    }
+
+    private func supersetBlock(_ a: Lift, _ b: Lift) -> some View {
+        let rest = session.pairRest[a.id] ?? 90
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("Superset · rest \(TimeInterval(rest).clock) after both").tCap()
+                Spacer()
+                Button("Break") { withAnimation(Motion.calm) { session.breakSuperset(a.id) } }
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Sprint.coral)
+                    .accessibilityIdentifier("break-\(a.id)")
+            }
+            .padding(.top, Space.g2)
+            liftRow(a, tag: "A1", divider: true)
+            liftRow(b, tag: "A2", divider: false)
+        }
+        .padding(.horizontal, Space.g3)
+        .background(Sprint.s1, in: .rect(cornerRadius: Radius.control, style: .continuous))
+    }
+}
+
+/// Pick a neighbour to superset with and the rest after both.
+private struct PairSheet: View {
+    @Environment(WorkoutSession.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    let lift: Lift
+    @State private var partnerID: String?
+    @State private var rest = 90
+
+    private var neighbours: [Lift] {
+        guard let i = session.lifts.firstIndex(where: { $0.id == lift.id }) else { return [] }
+        return [i + 1, i - 1]
+            .filter { session.lifts.indices.contains($0) }
+            .map { session.lifts[$0] }
+            .filter { session.partner(of: $0.id) == nil }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.g4) {
+            Text("Superset \(lift.name)").tM()
+            Text("One set of each back to back, then rest once.").tSub()
+            if neighbours.isEmpty {
+                Text("The lifts next to this one are already paired.").tSub()
+            } else {
+                HStack(spacing: Space.g2) {
+                    ForEach(neighbours) { other in
+                        let on = (partnerID ?? neighbours.first?.id) == other.id
+                        Button(other.name) { partnerID = other.id }
+                            .buttonStyle(.sprint(on ? .tint : .secondary, .medium))
+                    }
+                }
+            }
+            HStack(spacing: Space.g3) {
+                Text("Rest after both").tTitle()
+                Spacer()
+                Button("−15") { rest = max(15, rest - 15) }.buttonStyle(.sprint(.secondary, .small))
+                Text(TimeInterval(rest).clock).nM().frame(width: 64)
+                Button("+15") { rest = min(600, rest + 15) }.buttonStyle(.sprint(.secondary, .small))
+            }
+            Button("Make superset") {
+                if let other = partnerID ?? neighbours.first?.id {
+                    withAnimation(Motion.calm) { session.makeSuperset(lift.id, with: other, rest: rest) }
+                }
+                dismiss()
+            }
+            .buttonStyle(.sprint())
+            .disabled(neighbours.isEmpty)
+            .accessibilityIdentifier("makeSuperset")
+        }
+        .padding(Space.g4)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(Sprint.bg)
     }
 }
