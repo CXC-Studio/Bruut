@@ -41,17 +41,30 @@ struct ProfileView: View {
 
                 if !store.isPro {
                     Button { paywall = true } label: {
-                        HStack(spacing: Space.g3) {
-                            Image(systemName: "bolt.fill")
-                                .font(.system(size: 14, weight: .bold))
-                                .foregroundStyle(Sprint.coralInk)
-                                .frame(width: 32, height: 32)
-                                .background(Sprint.coral, in: .circle)
-                            TitleSub(title: "Try Bruut Pro free for \(Store.trialDays) days", sub: "Adapt picks today's weight from your recovery.")
-                            Spacer(minLength: 0)
+                        // A ticket, not another icon row: the trial length is
+                        // the headline, torn off by a dashed seam.
+                        HStack(spacing: 0) {
+                            VStack(spacing: -2) {
+                                Text("\(Store.trialDays)").font(.display(46, .heavy)).foregroundStyle(Sprint.coral)
+                                Text("days free").tCap()
+                            }
+                            .frame(width: 84)
+                            Line()
+                                .stroke(Sprint.faint, style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
+                                .frame(width: 1)
+                                .padding(.vertical, -Space.g2)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Bruut Pro").font(.display(20, .heavy)).textCase(.uppercase)
+                                Text("Adapt picks today's weight from your recovery.").tSub()
+                            }
+                            .padding(.leading, Space.g4)
+                            Spacer(minLength: Space.g2)
                             Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Sprint.faint)
                         }
                         .panel()
+                        .overlay(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).strokeBorder(Sprint.coral.opacity(0.35), lineWidth: 1))
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel("Try Bruut Pro free for \(Store.trialDays) days. Adapt picks today's weight from your recovery.")
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("profileTryPro")
@@ -348,5 +361,13 @@ struct CoachVoiceView: View {
         .background(Sprint.bg)
         .toolbarVisibility(.visible, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+
+/// A vertical line through the middle of its frame, for the ticket seam.
+private struct Line: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path(); p.move(to: CGPoint(x: rect.midX, y: rect.minY)); p.addLine(to: CGPoint(x: rect.midX, y: rect.maxY)); return p
     }
 }
