@@ -777,7 +777,7 @@ struct OnboardingFlow: View {
             HStack(spacing: Space.g4) {
                 ReadinessRing(value: recovery.hasData ? recovery.readiness : [55, 70, 85][min(manualSleep, 2)], size: 64)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Day 1 · \(recovery.hasData ? recovery.verdict : "Ready to train")").tCap()
+                    Text("Day 1 · \(recovery.hasData ? recovery.verdict : "Train as planned")").tCap()
                     Text(weekDays.first?.1 ?? "Upper").font(.display(34)).textCase(.uppercase)
                 }
             }

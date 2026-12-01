@@ -84,6 +84,43 @@ nonisolated struct MuscleWeek: Sendable {
                    .glutes: 0.52, .abductors: 1, .adductors: 0.7, .quads: 0.38, .hamstrings: 0.66, .calves: 0.84])
 }
 
+extension Muscle {
+    /// Muscles named in a lift's plain-words line, like "front delts and
+    /// triceps" or "Upper chest". Broad words cover their group.
+    static func named(in text: String) -> [Muscle] {
+        let t = text.lowercased()
+        let words: [(String, [Muscle])] = [
+            ("front delt", [.frontdelts]), ("side delt", [.sidedelts]), ("rear delt", [.reardelts]),
+            ("shoulder", [.frontdelts, .sidedelts]), ("vertical push", [.frontdelts, .sidedelts, .triceps]),
+            ("horizontal push", [.chest, .frontdelts, .triceps]), ("chest", [.chest]),
+            ("bicep", [.biceps]), ("tricep", [.triceps]), ("forearm", [.forearms]), ("grip", [.forearms]),
+            ("abs", [.abs]), ("core", [.abs, .obliques]), ("oblique", [.obliques]), ("trap", [.traps]),
+            ("lat", [.lats]), ("vertical pull", [.lats, .biceps]), ("horizontal pull", [.upperback, .lats, .reardelts]),
+            ("upper back", [.upperback]), ("lower back", [.lowerback]), ("back", [.lats, .upperback]),
+            ("glute", [.glutes]), ("hinge", [.hamstrings, .glutes, .lowerback]), ("abductor", [.abductors]),
+            ("adductor", [.adductors]), ("quad", [.quads]), ("squat", [.quads, .glutes]), ("lunge", [.quads, .glutes]),
+            ("hamstring", [.hamstrings]), ("calves", [.calves]), ("calf", [.calves]), ("legs", [.quads, .hamstrings]),
+            ("full body", [.quads, .glutes, .hamstrings, .upperback, .traps]), ("power", [.quads, .glutes, .traps]),
+            ("carry", [.forearms, .traps, .abs]),
+        ]
+        var out: [Muscle] = []
+        var rest = t
+        for (w, ms) in words where rest.contains(w) {
+            rest = rest.replacingOccurrences(of: w, with: " ")
+            for m in ms where !out.contains(m) { out.append(m) }
+        }
+        return out
+    }
+
+    /// A map week that lights a lift's main muscles bright and its helpers dim.
+    static func works(primary: String, secondary: String) -> MuscleWeek {
+        var sets: [Muscle: Double] = [:]
+        for m in named(in: secondary) { sets[m] = 7 }
+        for m in named(in: primary) { sets[m] = 16 }
+        return MuscleWeek(sets: sets, recovery: [:])
+    }
+}
+
 enum MuscleMode: String, CaseIterable, Identifiable {
     case sets = "Sets", recovery = "Recovery"
     var id: String { rawValue }

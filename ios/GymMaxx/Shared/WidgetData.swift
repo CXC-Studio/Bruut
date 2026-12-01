@@ -22,7 +22,7 @@ nonisolated struct WidgetSnapshot: Codable, Hashable, Sendable {
     var stepGoal: Int? = nil
     var stepHours: [Int]? = nil
 
-    static let sample = WidgetSnapshot(readiness: 84, verdict: "Ready to push", streak: 12,
+    static let sample = WidgetSnapshot(readiness: 84, verdict: "Go heavy", streak: 12,
                                        week: [true, true, false, false],
                                        workoutName: "Push Day", workoutDetail: "Bench 230 × 6 · 6 lifts · 60 min", programWeek: 4,
                                        steps: 8_421, stepGoal: 10_000,

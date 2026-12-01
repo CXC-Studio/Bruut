@@ -189,16 +189,25 @@ struct LiftDetailSheet: View {
 
     private var how: some View {
         VStack(alignment: .leading, spacing: Space.g4) {
-            RoundedRectangle(cornerRadius: Radius.panel, style: .continuous)
-                .fill(Sprint.s1)
-                .frame(height: 150)
-                .overlay {
-                    VStack(spacing: Space.g2) {
-                        Image(systemName: "figure.strengthtraining.traditional").font(.system(size: 44, weight: .semibold)).foregroundStyle(Sprint.coral)
-                        Text("Demo clip goes here").tCap()
+            // What it works, drawn on the muscle map: main muscles bright,
+            // helpers dim. Stands in until filmed demos are approved.
+            HStack(alignment: .center, spacing: Space.g4) {
+                MuscleMapView(mode: .sets, week: Muscle.works(primary: lift.primary, secondary: lift.secondary),
+                              selected: .constant(nil), interactive: false)
+                    .frame(height: 150)
+                VStack(alignment: .leading, spacing: Space.g2) {
+                    Text("Works").tCap()
+                    Text(lift.primary).font(.display(24, .heavy)).textCase(.uppercase).foregroundStyle(Sprint.coral)
+                        .lineLimit(2).minimumScaleFactor(0.7)
+                    if !lift.secondary.isEmpty, lift.secondary != "nothing else", !lift.steps.isEmpty {
+                        Text("Helped by \(lift.secondary)").tSub()
                     }
                 }
-                .accessibilityHidden(true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(Space.g4)
+            .background(Sprint.s1, in: .rect(cornerRadius: Radius.panel, style: .continuous))
+            .accessibilityElement(children: .combine)
             VStack(alignment: .leading, spacing: Space.g3) {
                 ForEach(Array(lift.steps.enumerated()), id: \.offset) { i, step in
                     HStack(alignment: .firstTextBaseline, spacing: Space.g3) {
@@ -209,7 +218,6 @@ struct LiftDetailSheet: View {
             }
             note("Cue.", lift.cue)
             note("Common mistake.", lift.mistake)
-            note("Works", "\(lift.primary.lowercased()), plus \(lift.secondary).")
         }
         .padding(.top, Space.g2)
     }
