@@ -39,8 +39,8 @@ struct EatView: View {
                 VStack(spacing: Space.g1) {
                     Group {
                         if let hit = day.1 {
-                            Circle().fill(hit ? Sprint.green : .clear)
-                                .overlay(Circle().strokeBorder(hit ? .clear : Sprint.faint, lineWidth: 1.5))
+                            Circle().fill(hit ? Sprint.green : Color.clear)
+                                .overlay(Circle().strokeBorder(hit ? Color.clear : Sprint.faint, lineWidth: 1.5))
                         } else {
                             Circle().strokeBorder(Sprint.coral, style: StrokeStyle(lineWidth: 2, dash: [3, 3]))
                         }
