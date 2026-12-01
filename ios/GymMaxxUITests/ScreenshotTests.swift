@@ -540,8 +540,9 @@ final class ScreenshotTests: XCTestCase {
         _ = element("profileTryPro").waitForExistence(timeout: 5)
         snap("20c-profile-trained", expect: "profileTryPro")
 
-        let summary = (missed.isEmpty ? [] : ["Missed (each failed the test): " + missed.joined(separator: "; ")])
-            + (notes.isEmpty ? [] : ["Needed a second go: " + notes.joined(separator: "; ")])
+        var summary: [String] = []
+        if !missed.isEmpty { summary.append("Missed (each failed the test): " + missed.joined(separator: "; ")) }
+        if !notes.isEmpty { summary.append("Needed a second go: " + notes.joined(separator: "; ")) }
         if !summary.isEmpty {
             print("SCREENSHOT WALK\n" + summary.joined(separator: "\n"))
             let note = XCTAttachment(string: summary.joined(separator: "\n"))
