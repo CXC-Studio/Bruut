@@ -156,9 +156,9 @@ struct LoggerView: View {
                 Text(session.lift.bestText).tCap()
             }
             Label {
-                Text(session.lift.unilateral ? "\(session.lift.equipment.label) · left and right" : session.lift.isPair ? "Dumbbells · weight is per hand" : session.lift.equipment.label)
+                Text(session.lift.unilateral ? "\(session.lift.kitLabel) · left and right" : session.lift.isPair ? "Dumbbells · weight is per hand" : session.lift.kitLabel)
             } icon: {
-                EquipmentIcon(kind: session.lift.equipment.glyph, filled: true, size: 14)
+                EquipmentIcon(kind: session.lift.glyph, filled: true, size: 14)
                     .foregroundStyle(Sprint.coral)
             }
                 .font(.caption.weight(.semibold))
