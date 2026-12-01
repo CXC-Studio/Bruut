@@ -8,8 +8,10 @@ on:
     paths: ["ios/**", ".github/workflows/ios.yml"]
   workflow_dispatch:
 
+# A commit whose message has [speed only] just measures speed (no screenshot
+# walk), in its own group, so a baseline and a full run can go side by side.
 concurrency:
-  group: ios-${{ github.ref }}
+  group: ios-${{ github.ref }}-${{ contains(github.event.head_commit.message, '[speed only]') && 'speed' || 'full' }}
   cancel-in-progress: true
 
 jobs:
@@ -18,7 +20,9 @@ jobs:
       contents: write
     # Apple Silicon (macos-26) runners sat queued for this repo; Intel ones start promptly.
     runs-on: macos-26-intel
-    timeout-minutes: 70
+    timeout-minutes: 150
+    env:
+      SPEED_ONLY: ${{ contains(github.event.head_commit.message, '[speed only]') }}
     steps:
       - uses: actions/checkout@v4
 
@@ -51,6 +55,8 @@ jobs:
           xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
 
       - name: Build and capture screenshots
+        id: shots
+        if: env.SPEED_ONLY != 'true'
         working-directory: ios
         env:
           TEST_RUNNER_SCREENSHOT_DIR: ${{ github.workspace }}/ios/screenshots
@@ -75,7 +81,7 @@ jobs:
           grep -E "^ +t = " build/raw.log | tail -40 || true
 
       - name: Upload screenshots
-        if: always()
+        if: always() && env.SPEED_ONLY != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: screenshots
@@ -83,7 +89,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Commit preview screenshots
-        if: success() && github.event_name == 'push'
+        if: success() && github.event_name == 'push' && env.SPEED_ONLY != 'true'
         run: |
           rm -rf ios/Previews && mkdir -p ios/Previews
           for f in ios/screenshots/*.png; do
@@ -99,6 +105,7 @@ jobs:
       - name: Measure speed (Release build)
         if: success()
         continue-on-error: true
+        timeout-minutes: 60
         working-directory: ios
         run: |
           mkdir -p build
@@ -110,16 +117,28 @@ jobs:
             -only-testing:GymMaxxUITests/PerformanceTests \
             CODE_SIGNING_ALLOWED=NO \
             > build/perf.log 2>&1 || true
+          grep -E "PERF |measured \[" build/perf.log | sed -E "s/.*(PERF )/\1/" | sort -u > build/perf-summary.txt || true
           {
             echo "### Speed (Simulator, Release build)"
             echo '```'
-            grep -E "PERF |measured \[" build/perf.log | sed -E "s/.*(PERF )/\1/" | sort -u
+            cat build/perf-summary.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          grep -E "PERF |measured \[|error:" build/perf.log | head -60 || true
+          cat build/perf-summary.txt
+          grep -E "error:|Test Case .*(passed|failed)" build/perf.log | head -40 || true
+
+      - name: Upload speed results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: speed-${{ github.sha }}
+          path: |
+            ios/build/perf-summary.txt
+            ios/build/perf.log
+          if-no-files-found: warn
 
       - name: Build the Watch app
-        if: always()
+        if: always() && env.SPEED_ONLY != 'true'
         working-directory: ios
         run: |
           set -o pipefail
