@@ -35,23 +35,21 @@ struct TrainTogetherView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g4) {
-                VStack(alignment: .leading, spacing: Space.g2) {
-                    Text("Train together").tXL()
-                    Text("Same lifts, each with your own weights.").tSub()
-                }
-
-                VStack(alignment: .leading, spacing: Space.g3) {
-                    HStack {
-                        Text("Lifting with").tTitle()
-                        Spacer()
-                        Text(session.crew.isEmpty ? "Just you" : "\(session.crew.count + 1) people").tCap()
+                VStack(alignment: .leading, spacing: Space.g4) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Caps(text: "Train together", color: Sprint.coral)
+                        Text(session.crew.isEmpty ? "Just you" : "\(session.crew.count + 1) lifting")
+                            .font(.display(44, .heavy)).textCase(.uppercase)
                             .contentTransition(.numericText())
+                        Text("Same lifts, each with your own weights.").tSub()
                     }
                     avatarRow
                 }
-                .padding(14)
+                .padding(Space.g4)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Sprint.s1, in: .rect(cornerRadius: Radius.panel, style: .continuous))
+                .background { HeroBackground(glow: Sprint.coral, ghost: .barbell) }
+                .clipShape(.rect(cornerRadius: 24, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Color.white.opacity(0.06), lineWidth: 1) }
 
                 if adding {
                     panel
@@ -59,13 +57,21 @@ struct TrainTogetherView: View {
                 }
 
                 if !session.crew.isEmpty {
-                    VStack(alignment: .leading, spacing: Space.g1) {
-                        Text("Tonight").tCap()
-                        ForEach(Array(session.lifts.prefix(3).enumerated()), id: \.element.id) { i, lift in
-                            Row(divider: i < 2) {
-                                TitleSub(title: lift.name, sub: lift.target)
-                            } trailing: {
-                                Text("You \(lift.today)").font(.footnote.weight(.semibold)).monospacedDigit()
+                    VStack(alignment: .leading, spacing: Space.g2) {
+                        Caps(text: "Tonight")
+                        ListCard {
+                            ForEach(Array(session.lifts.prefix(3).enumerated()), id: \.element.id) { i, lift in
+                                Row(divider: i < min(3, session.lifts.count) - 1) {
+                                    HStack(spacing: Space.g3) {
+                                        LiftThumb(name: lift.name, glyph: lift.glyph, size: 40)
+                                        TitleSub(title: lift.name, sub: lift.target)
+                                    }
+                                } trailing: {
+                                    HStack(alignment: .firstTextBaseline, spacing: 3) {
+                                        Text("\(lift.today)").font(.display(20, .heavy)).monospacedDigit()
+                                        UnitText("lb")
+                                    }
+                                }
                             }
                         }
                         Text("Each person's weights come from their own history.").tSub().padding(.top, Space.g1)
@@ -110,8 +116,6 @@ struct TrainTogetherView: View {
             .accessibilityLabel(adding ? "Close" : "Add people")
             .accessibilityIdentifier("togetherAdd")
         }
-        .padding(4)
-        .background(Sprint.s2, in: .capsule)
         .accessibilityElement(children: .contain)
     }
 
@@ -119,9 +123,9 @@ struct TrainTogetherView: View {
         Text(letter)
             .font(.callout.weight(.bold))
             .foregroundStyle(.black)
-            .frame(width: 44, height: 44)
+            .frame(width: 48, height: 48)
             .background(tone, in: .circle)
-            .overlay(Circle().stroke(Sprint.s2, lineWidth: 3))
+            .overlay(Circle().stroke(Sprint.s1, lineWidth: 3))
             .accessibilityHidden(true)
     }
 
@@ -135,9 +139,9 @@ struct TrainTogetherView: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
             }
-            .padding(.horizontal, 10)
-            .frame(height: 36)
-            .background(Color.white.opacity(0.07), in: .rect(cornerRadius: 10))
+            .padding(.horizontal, Space.g3)
+            .frame(height: 44)
+            .background(Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
             ForEach(found) { f in
                 HStack(spacing: 10) {
                     Text(f.initial).font(.footnote.weight(.bold)).foregroundStyle(.black)
@@ -158,9 +162,9 @@ struct TrainTogetherView: View {
                 Text("No one by that name yet.").tSub().padding(.vertical, Space.g2)
             }
         }
-        .padding(14)
-        .glassEffect(.regular, in: .rect(cornerRadius: 22, style: .continuous))
-        .padding(.horizontal, 6)
+        .padding(Space.g4)
+        .background(Sprint.s1, in: .rect(cornerRadius: Radius.panel, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).strokeBorder(Color.white.opacity(0.05), lineWidth: 1) }
     }
 
     private func toggle(_ f: GymFriend) {
