@@ -4,6 +4,7 @@ import SwiftUI
 /// Opens from the avatar on every tab.
 struct ProfileView: View {
     @State private var badge: Mock.Badge?
+    @AppStorage(CoachVoice.storageKey) private var voice = CoachVoice.plain.rawValue
 
     var body: some View {
         ScrollView {
@@ -56,6 +57,18 @@ struct ProfileView: View {
                 }
 
                 VStack(spacing: 0) {
+                    NavigationLink { CoachVoiceView() } label: {
+                        Row {
+                            Text("Coach voice").tTitle()
+                        } trailing: {
+                            HStack(spacing: Space.g2) {
+                                Text(voice).tSub()
+                                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Sprint.faint)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("coachVoice")
                     setting("Units", "lb, oz")
                     setting("Apple Health", "Connected")
                     setting("Notifications", "Rest alarm, streak", divider: false)
@@ -189,5 +202,63 @@ struct BadgeSheet: View {
         .presentationDetents([.medium])
         .presentationDragIndicator(.visible)
         .onAppear { withAnimation(Motion.celebrate) { appeared = true } }
+    }
+}
+
+/// Plain or Raw, with the same five moments in each voice.
+struct CoachVoiceView: View {
+    @AppStorage(CoachVoice.storageKey) private var voice = CoachVoice.plain.rawValue
+    @AppStorage("coachVoiceNotifications") private var rawNotifications = false
+
+    private var current: CoachVoice { CoachVoice(rawValue: voice) ?? .plain }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.g6) {
+                VStack(alignment: .leading, spacing: Space.g2) {
+                    Text("Coach voice").tXL()
+                    Text("How Bruut talks to you in the app.").tSub()
+                }
+                VStack(alignment: .leading, spacing: Space.g2) {
+                    Picker("Voice", selection: $voice) {
+                        ForEach(CoachVoice.allCases) { Text($0.rawValue).tag($0.rawValue) }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("voicePicker")
+                    Text(current == .raw ? "Raw jokes about the situation, never about you. No swearing." : "Plain says what's next and nothing else.").tSub()
+                }
+                VStack(spacing: 0) {
+                    ForEach(Array(CoachVoice.samples(current).enumerated()), id: \.offset) { i, m in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(m.0).tCap()
+                            if current == .raw {
+                                Text(m.1).font(.display(19, .heavy)).textCase(.uppercase)
+                            } else {
+                                Text(m.1).font(.subheadline.weight(.semibold))
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 10)
+                        .overlay(alignment: .bottom) { if i < 4 { Rectangle().fill(Sprint.line).frame(height: 1) } }
+                    }
+                }
+                .animation(Motion.calm, value: voice)
+                Toggle(isOn: $rawNotifications) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Raw in notifications").tTitle()
+                        Text("Off keeps your lock screen plain").tSub()
+                    }
+                }
+                .tint(Sprint.coral)
+                .disabled(current == .plain)
+                Text("Nothing Raw ever goes on a share card.").tCap()
+            }
+            .sprintScreen()
+            .padding(.bottom, Space.g8)
+        }
+        .scrollIndicators(.hidden)
+        .background(Sprint.bg)
+        .toolbarVisibility(.visible, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
