@@ -351,5 +351,6 @@ enum Route: Hashable {
     case profile
     case workout
     case programs
+    case programDay
     case together
 }

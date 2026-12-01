@@ -12,6 +12,8 @@ struct SetEntry: Identifiable, Hashable {
     /// One-side lifts: reps on the right. `reps` holds the left.
     var repsRight: Int? = nil
     var prevRight: Int? = nil
+    /// Optional effort rating, 6 to 10 in half steps.
+    var rpe: Double? = nil
 }
 
 /// The workout in progress. Lives at the root so the tab bar accessory,
@@ -57,6 +59,14 @@ final class WorkoutSession {
     /// Match, Beat or Adapt per lift, remembered.
     var picks: [String: Suggestion] = [:]
 
+    /// Warm-ups ticked, by lift. They never count toward volume or records.
+    var warmupsDone: [String: Set<Int>] = [:]
+    /// Warm-ups hidden for a lift.
+    var warmupsHidden: Set<String> = []
+    /// The set an effort rating is waiting on, and what it changed.
+    var ratingFor: (lift: String, set: Int)?
+    var ratingNote: String?
+
     var pairs: [String: String] = ["lateral": "push"]
     var pairRest: [String: Int] = ["lateral": 90]
 
@@ -95,7 +105,76 @@ final class WorkoutSession {
         restEndsAt = nil; goLabel = nil; newRecords = []; recordMoment = nil
         startedAt = nil; finishedAt = nil
         liftStarts = [:]; pausedAt = nil; pausedTotal = 0
+        warmupsDone = [:]; warmupsHidden = []; ratingFor = nil; ratingNote = nil
     }
+
+    // MARK: Warm-ups and effort
+
+    /// Warm-ups for a lift, built for the plates you own.
+    func warmups(for lift: Lift) -> [SmartSets.Warmup] {
+        guard UserDefaults.standard.object(forKey: "warmupsOn") as? Bool ?? true else { return [] }
+        let kind: SmartSets.LiftKind
+        switch lift.equipment {
+        case .barbell: kind = lift.name.contains("Deadlift") && !lift.name.contains("Romanian") ? .floorPull : .rackBarbell
+        case .dumbbell, .machine, .kettlebell: kind = .dumbbellOrMachine
+        default: kind = .isolation
+        }
+        return SmartSets.warmups(working: lift.today, reps: lift.reps, kind: kind, bar: Loading.bar, plates: Loading.plates, step: weightStep)
+    }
+
+    func toggleWarmup(_ i: Int) {
+        var done = warmupsDone[lift.id] ?? []
+        if done.contains(i) { done.remove(i) } else { done.insert(i); Feel.warmupDone() }
+        warmupsDone[lift.id] = done
+    }
+
+    /// One tap after a set. Adapt moves the next set about 2.5% per point
+    /// off the target, capped at 5%. Skipping it changes nothing.
+    func rate(_ rpe: Double) {
+        guard let r = ratingFor, var list = sets[r.lift], list.indices.contains(r.set) else { return }
+        Feel.selection()
+        list[r.set].rpe = rpe
+        let liftNow = lifts.first { $0.id == r.lift }
+        if let liftNow, liftNow.equipment.hasWeight, let next = list.indices.first(where: { $0 > r.set && !list[$0].done }) {
+            let before = list[next].weight
+            let after = SmartSets.nextWeight(after: list[r.set].weight, rpe: rpe, step: Loading.step(liftNow.equipment))
+            if after != before {
+                list[next].weight = after
+                let diff = after - before
+                ratingNote = "Set \(next + 1) from Adapt: \(after). " + (diff > 0 ? "Easier than the target, so \(diff) lb more." : "Harder than the target, so \(-diff) lb less.")
+            } else {
+                ratingNote = "Right on target. Set \(next + 1) stays at \(after)."
+            }
+        } else {
+            ratingNote = nil
+        }
+        sets[r.lift] = list
+        ratingFor = nil
+    }
+
+    /// Starts a workout a program built, with each set's weight and reps.
+    func start(program plan: [(lift: Lift, sets: [(weight: Int, reps: Int)])]) {
+        guard !isActive else { showsLogger = true; return }
+        lifts = plan.map(\.lift)
+        reset()
+        for item in plan {
+            guard var list = sets[item.lift.id] else { continue }
+            for (i, s) in item.sets.enumerated() where list.indices.contains(i) {
+                list[i].weight = s.weight
+                list[i].reps = s.reps
+            }
+            sets[item.lift.id] = list
+        }
+        // Not start(): that resets the sets and would wipe the program's weights.
+        isActive = true
+        startedAt = .now
+        fromProgram = true
+        RestAlerts.shared.prepare()
+        showsLogger = true
+    }
+
+    /// The workout came from the program, so finishing moves it to the next day.
+    var fromProgram = false
 
     // MARK: Clock and pause
 
@@ -298,6 +377,7 @@ final class WorkoutSession {
 
     func finish() {
         if pausedAt != nil { togglePause() }
+        if fromProgram { ProgramState.advance(); fromProgram = false }
         finishedAt = .now
         let before = TrainingLog.summary().current
         let top = lifts.compactMap { lift -> (Lift, SetEntry)? in
@@ -440,6 +520,10 @@ final class WorkoutSession {
 
         guard list[n].done else { return record }
         if liftStarts[lift.id] == nil { liftStarts[lift.id] = .now }
+        if UserDefaults.standard.object(forKey: "rpeOn") as? Bool ?? true {
+            ratingFor = (lift.id, n)
+            ratingNote = nil
+        }
 
         if let p = partner(of: lift.id), let other = index(of: p.other) {
             let otherSets = sets[p.other] ?? []

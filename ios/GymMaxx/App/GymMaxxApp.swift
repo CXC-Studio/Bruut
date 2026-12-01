@@ -125,7 +125,8 @@ struct RootView: View {
                     switch route {
                     case .profile: ProfileView()
                     case .workout: WorkoutPreview()
-                    case .programs: ProgramPickerView()
+                    case .programs: ProgramsView { path.wrappedValue = NavigationPath() }
+                    case .programDay: ProgramDayView()
                     case .together: TrainTogetherView()
                     }
                 }

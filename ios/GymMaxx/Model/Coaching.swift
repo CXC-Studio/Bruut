@@ -7,7 +7,7 @@ enum Suggestion: String, CaseIterable, Identifiable {
 }
 
 /// Plates for one side of a barbell.
-enum Plates {
+nonisolated enum Plates {
     static let standard: [Double] = [45, 35, 25, 10, 5, 2.5]
 
     /// Greedy fill, heaviest first. `left` is what couldn't be loaded per side.

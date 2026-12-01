@@ -57,6 +57,8 @@ enum Feel {
         selectionGenerator.selectionChanged()
         selectionGenerator.prepare()
     }
+    /// A warm-up ticked: soft, so success stays for real sets.
+    static func warmupDone() { impact(.soft, 0.5) }
     /// Skipping rest: a soft tap, so it doesn't sound like the bell.
     static func skip() { impact(.soft, 0.5) }
 

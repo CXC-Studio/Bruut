@@ -54,6 +54,9 @@ struct LoggerView: View {
             setTable
             Spacer(minLength: 0)
             VStack(spacing: 6) {
+                if session.ratingFor != nil || session.ratingNote != nil {
+                    EffortRow().transition(.move(edge: .bottom).combined(with: .opacity))
+                }
                 RestStrip()
                 NumberPad(keys: keys, height: 46) { key in
                     switch key {
@@ -72,6 +75,8 @@ struct LoggerView: View {
             }
             .padding(6)
             .background(Sprint.s1.opacity(0.6) as Color, in: .rect(cornerRadius: Radius.panel, style: .continuous))
+            .animation(Motion.calm, value: session.ratingFor != nil)
+            .animation(Motion.calm, value: session.ratingNote)
         }
         .padding(.horizontal, Space.g3)
         .padding(.bottom, Space.g1)
@@ -202,6 +207,10 @@ struct LoggerView: View {
                 Color.clear.frame(width: 40, height: 1)
             }
             .tCap()
+            if !session.warmupsHidden.contains(session.lift.id), !session.currentSets.contains(where: \.done) {
+                let w = session.warmups(for: session.lift)
+                if !w.isEmpty { WarmupRow(warmups: w).transition(.opacity) }
+            }
             ForEach(Array(session.currentSets.enumerated()), id: \.element.id) { i, set in
                 SetRow(index: i, set: set)
             }
@@ -300,6 +309,109 @@ private struct SetRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(field == .weight ? session.lift.weightText(Int(text) ?? 0) : field == .repsRight ? "\(text) reps right" : session.lift.unilateral ? "\(text) reps left" : "\(text) reps")
+    }
+}
+
+/// Warm-ups built for your plates, as one row of chips so the working sets
+/// stay in view. Tap to tick; they never count toward volume or records.
+private struct WarmupRow: View {
+    @Environment(WorkoutSession.self) private var session
+    let warmups: [SmartSets.Warmup]
+
+    var body: some View {
+        let done = session.warmupsDone[session.lift.id] ?? []
+        HStack(spacing: 6) {
+            Text("W").font(.caption.weight(.heavy)).foregroundStyle(Sprint.amber)
+                .frame(width: 22, height: 22)
+                .background(Sprint.amber.opacity(0.16) as Color, in: .rect(cornerRadius: 6))
+                .accessibilityLabel("Warm-ups")
+            ScrollView(.horizontal) {
+                HStack(spacing: 6) {
+                    ForEach(Array(warmups.enumerated()), id: \.element.id) { i, w in
+                        let on = done.contains(i)
+                        Button { session.toggleWarmup(i) } label: {
+                            VStack(spacing: 0) {
+                                Text("\(w.weight) × \(w.reps)").font(.footnote.weight(.bold)).monospacedDigit()
+                                if !w.plates.isEmpty {
+                                    Text(w.plates).font(.caption2.weight(.semibold)).foregroundStyle(on ? Sprint.coralInk.opacity(0.7) : Sprint.muted)
+                                }
+                            }
+                            .foregroundStyle(on ? Sprint.coralInk : Color.white)
+                            .padding(.horizontal, 10)
+                            .frame(minHeight: 40)
+                            .background(on ? Sprint.coral : Sprint.s2, in: .rect(cornerRadius: Radius.small, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Warm-up \(i + 1): \(w.weight) for \(w.reps)\(w.plates.isEmpty ? "" : ", \(w.plates) a side")")
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                        .accessibilityIdentifier("warmup-\(i)")
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
+            Button { withAnimation(Motion.calm) { _ = session.warmupsHidden.insert(session.lift.id) } } label: {
+                Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Sprint.muted)
+                    .frame(width: 32, height: 40).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Hide warm-ups")
+        }
+        .padding(.horizontal, Space.g2)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("warmupRow")
+    }
+}
+
+/// "How hard was that?" after a set: 6 to 10 in half steps, each with the
+/// reps it leaves. Optional, never blocks logging, and the next set moves
+/// with it.
+private struct EffortRow: View {
+    @Environment(WorkoutSession.self) private var session
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let note = session.ratingNote, session.ratingFor == nil {
+                HStack(spacing: Space.g2) {
+                    Image(systemName: "arrow.triangle.2.circlepath").font(.caption.weight(.bold)).foregroundStyle(Sprint.coral)
+                    Text(note).font(.footnote.weight(.semibold)).lineLimit(2)
+                    Spacer(minLength: 0)
+                    Button { withAnimation(Motion.calm) { session.ratingNote = nil } } label: {
+                        Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Sprint.muted)
+                            .frame(width: 32, height: 32).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Dismiss")
+                }
+                .accessibilityElement(children: .combine)
+            } else {
+                HStack {
+                    Text("How hard was that?").font(.footnote.weight(.semibold))
+                    Spacer()
+                    Button("Skip") { withAnimation(Motion.calm) { session.ratingFor = nil } }
+                        .font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
+                        .frame(minHeight: 32)
+                        .accessibilityIdentifier("skipEffort")
+                }
+                HStack(spacing: 3) {
+                    ForEach(SmartSets.rpeValues, id: \.self) { v in
+                        Button { withAnimation(Motion.brisk) { session.rate(v) } } label: {
+                            Text(SmartSets.rpeText(v))
+                                .font(.footnote.weight(.bold)).monospacedDigit()
+                                .frame(maxWidth: .infinity, minHeight: 36)
+                                .background(Sprint.s2, in: .rect(cornerRadius: 8, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("RPE \(SmartSets.rpeText(v)), \(SmartSets.repsLeft(v))")
+                        .accessibilityIdentifier("rpe-\(SmartSets.rpeText(v))")
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, Space.g3)
+        .padding(.vertical, Space.g2)
+        .background(Sprint.s2.opacity(0.5) as Color, in: .rect(cornerRadius: Radius.control, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("effortRow")
     }
 }
 
