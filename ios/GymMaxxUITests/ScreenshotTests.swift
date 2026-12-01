@@ -450,6 +450,12 @@ final class ScreenshotTests: XCTestCase {
         _ = element("firstSessions").waitForExistence(timeout: 10)
         snap("29-first-sessions")
 
+        // Profile after a few months of training, next to the new-account one in 20.
+        relaunch([])
+        tap("profileButton")
+        _ = element("profileTryPro").waitForExistence(timeout: 5)
+        snap("20c-profile-trained")
+
         if !missed.isEmpty {
             let note = XCTAttachment(string: "Skipped steps: " + missed.joined(separator: ", "))
             note.name = "skipped-steps"
