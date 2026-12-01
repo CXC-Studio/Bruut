@@ -501,7 +501,10 @@ final class ScreenshotTests: XCTestCase {
         let e = element(id)
         guard e.waitForExistence(timeout: timeout) else { missed.append(id); return }
         if !e.isHittable { app.swipeDown(velocity: .fast) }
+        // The swipe can close a sheet and take the element with it.
+        guard e.exists else { missed.append(id); return }
         clearOfBars(e)
+        guard e.exists, e.isHittable else { missed.append(id); return }
         e.tap()
     }
 
