@@ -3,11 +3,25 @@ import SwiftUI
 struct TrainView: View {
     @Binding var path: NavigationPath
     @State private var fixAdded = false
+    @AppStorage("program") private var program = "Push Pull Legs"
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g6) {
-                ScreenHeader(small: "Push Pull Legs · week 4 of 8", title: "Train")
+                ScreenHeader(small: program, title: "Train")
+
+                NavigationLink(value: Route.programs) {
+                    HStack {
+                        Text("Week 4 of 8").tCap()
+                        Spacer()
+                        Text("Change program").font(.footnote.weight(.semibold)).foregroundStyle(Sprint.coral)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .padding(.bottom, -Space.g5)
+                .accessibilityIdentifier("changeProgram")
 
                 HStack(spacing: Space.g1) {
                     ForEach(0..<8, id: \.self) { i in
@@ -190,6 +204,12 @@ struct WorkoutPreview: View {
             ShareRoutineSheet().presentationDetents([.large])
         }
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink(value: Route.together) {
+                    Label("Train together", systemImage: "person.2.fill")
+                }
+                .accessibilityIdentifier("trainTogether")
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Share routine", systemImage: "square.and.arrow.up") { sharing = true }
                     .accessibilityIdentifier("shareRoutineButton")
