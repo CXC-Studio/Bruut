@@ -69,6 +69,18 @@ struct ProfileView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("coachVoice")
+                    NavigationLink { EquipmentSettingsView() } label: {
+                        Row {
+                            Text("Equipment").tTitle()
+                        } trailing: {
+                            HStack(spacing: Space.g2) {
+                                Text("Bar, plates, dumbbells").tSub()
+                                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Sprint.faint)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("equipmentSettings")
                     setting("Units", "lb, oz")
                     setting("Apple Health", "Connected")
                     setting("Notifications", "Rest alarm, streak", divider: false)

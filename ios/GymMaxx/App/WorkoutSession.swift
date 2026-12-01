@@ -9,15 +9,18 @@ struct SetEntry: Identifiable, Hashable {
     let prevReps: Int
     var done = false
     var isRecord = false
+    /// One-side lifts: reps on the right. `reps` holds the left.
+    var repsRight: Int? = nil
+    var prevRight: Int? = nil
 }
 
 /// The workout in progress. Lives at the root so the tab bar accessory,
 /// the logger and the Live Activity all read the same state.
 @Observable
 final class WorkoutSession {
-    enum Field: Hashable { case weight, reps }
+    enum Field: Hashable { case weight, reps, repsRight }
 
-    let lifts: [Lift] = Mock.lifts
+    var lifts: [Lift] = Mock.lifts
     var isActive = false
     var showsLogger = false
     var showsDone = false
@@ -61,7 +64,17 @@ final class WorkoutSession {
     var setsDone: Int { sets.values.reduce(0) { $0 + $1.filter(\.done).count } }
     var setsTotal: Int { lifts.reduce(0) { $0 + $1.sets } }
     var isResting: Bool { (restEndsAt ?? .distantPast) > .now }
-    var volume: Int { sets.values.flatMap { $0 }.filter(\.done).reduce(0) { $0 + $1.weight * $1.reps } }
+    /// Counts both hands for a dumbbell pair, and body weight for bodyweight lifts.
+    var volume: Int {
+        lifts.reduce(0) { total, lift in
+            total + (sets[lift.id] ?? []).filter(\.done).reduce(0) { $0 + lift.volume(of: $1) }
+        }
+    }
+
+    /// The field a set starts on: weight, or reps for plain bodyweight.
+    var firstField: Field { lift.equipment.hasWeight ? .weight : .reps }
+    /// What one tap of the +/− key moves.
+    var weightStep: Int { Loading.step(lift.equipment) }
 
     init() { reset() }
 
@@ -69,10 +82,11 @@ final class WorkoutSession {
         sets = Dictionary(uniqueKeysWithValues: lifts.map { lift in
             (lift.id, (0..<lift.sets).map { n in
                 let p = lift.previous(n)
-                return SetEntry(weight: lift.today, reps: lift.reps, prevWeight: p.0, prevReps: p.1)
+                return SetEntry(weight: lift.today, reps: lift.reps, prevWeight: p.0, prevReps: p.1,
+                                repsRight: lift.unilateral ? lift.reps : nil, prevRight: lift.unilateral ? p.1 : nil)
             })
         })
-        liftIndex = 0; activeSet = 0; field = .weight; buffer = ""
+        liftIndex = 0; activeSet = 0; buffer = ""; field = firstField
         restEndsAt = nil; goLabel = nil; newRecords = []
         startedAt = nil; finishedAt = nil
         liftStarts = [:]; pausedAt = nil; pausedTotal = 0
@@ -123,16 +137,53 @@ final class WorkoutSession {
 
     func suggestion(_ s: Suggestion, for lift: Lift) -> (weight: Int, reps: Int) {
         let l = last(lift)
-        let step = 5
+        let e = lift.equipment
+        // Bodyweight: beat it with a rep. Assisted: beat it with less help.
+        if e == .bodyweight {
+            switch s {
+            case .match: return l
+            case .beat: return (0, l.reps + 1)
+            case .adapt: return readiness >= 75 ? (0, l.reps + 1) : readiness >= 60 ? l : (0, max(1, l.reps - 2))
+            }
+        }
+        let up = e == .assisted ? Loading.nudge(l.weight, up: false, e) : Loading.nudge(l.weight, up: true, e)
+        let down = e == .assisted ? Loading.nudge(l.weight, up: true, e) : Loading.nudge(l.weight, up: false, e)
         switch s {
         case .match: return l
-        case .beat: return (l.weight + step, l.reps)
+        case .beat: return (up, l.reps)
         case .adapt:
-            if readiness >= 75 { return (l.weight + step, l.reps) }
+            if readiness >= 75 { return (up, l.reps) }
             if readiness >= 60 { return l }
-            let w = (Double(l.weight) * 0.95 / 5).rounded() * 5
-            return (Int(w), l.reps)
+            if e == .barbell {
+                let w = (Double(l.weight) * 0.95 / 5).rounded() * 5
+                return (Int(w), l.reps)
+            }
+            return (down, l.reps)
         }
+    }
+
+    /// A new best. Assisted lifts count less help; bodyweight counts reps.
+    private func isRecord(_ s: SetEntry, _ lift: Lift) -> Bool {
+        switch lift.equipment {
+        case .assisted: return lift.best > 0 && s.weight < lift.best
+        case .bodyweight: return lift.bestReps > 0 && s.reps > lift.bestReps
+        default:
+            guard lift.best > 0 else { return false }
+            let reps = lift.unilateral ? min(s.reps, s.repsRight ?? s.reps) : s.reps
+            let e1 = Double(s.weight) * (1 + Double(reps) / 30)
+            return e1 > Double(lift.e1rm) || s.weight > lift.best
+        }
+    }
+
+    /// Adds a lift from the library to today's workout and opens it.
+    func addLift(_ e: Exercise) {
+        let lift = Lift.fresh(e)
+        lifts.append(lift)
+        sets[lift.id] = (0..<lift.sets).map { _ in
+            SetEntry(weight: lift.today, reps: lift.reps, prevWeight: lift.today, prevReps: lift.reps,
+                     repsRight: lift.unilateral ? lift.reps : nil, prevRight: lift.unilateral ? lift.reps : nil)
+        }
+        select(lifts.count - 1)
     }
 
     /// One line on why Adapt picked what it did.
@@ -140,6 +191,7 @@ final class WorkoutSession {
         let a = suggestion(.adapt, for: lift)
         if readiness >= 75 { return "Readiness \(readiness). Adapt matches Beat today." }
         if readiness >= 60 { return "Readiness \(readiness). Same as last time today." }
+        if !lift.equipment.hasWeight { return "Readiness \(readiness). \(a.reps) reps today." }
         return CoachVoice.current.shortSleep(a.weight)
     }
 
@@ -150,6 +202,7 @@ final class WorkoutSession {
         for i in list.indices where !list[i].done {
             list[i].weight = v.weight
             list[i].reps = v.reps
+            if lift.unilateral { list[i].repsRight = v.reps }
         }
         sets[lift.id] = list
         buffer = ""
@@ -240,6 +293,7 @@ final class WorkoutSession {
     func close() {
         isActive = false
         showsDone = false
+        lifts = Mock.lifts
         reset()
     }
 
@@ -248,7 +302,7 @@ final class WorkoutSession {
     func select(_ index: Int) {
         liftIndex = max(0, min(lifts.count - 1, index))
         activeSet = currentSets.firstIndex { !$0.done } ?? max(0, currentSets.count - 1)
-        field = .weight
+        field = firstField
         buffer = ""
     }
 
@@ -263,8 +317,8 @@ final class WorkoutSession {
     func key(_ k: String) {
         switch k {
         case "⌫": buffer = String(buffer.dropLast())
-        case "+5": nudge(field == .weight ? 5 : 1)
-        case "−5": nudge(field == .weight ? -5 : -1)
+        case "+5": nudge(up: true)
+        case "−5": nudge(up: false)
         default:
             guard buffer.count < 4 else { return }
             buffer = (buffer == "0" ? "" : buffer) + k
@@ -272,16 +326,23 @@ final class WorkoutSession {
         if !buffer.isEmpty, let v = Int(buffer) { write(v) }
     }
 
-    private func nudge(_ d: Int) {
+    private func nudge(up: Bool) {
         buffer = ""
-        let s = currentSets[safe: activeSet]
-        let v = (field == .weight ? s?.weight : s?.reps) ?? 0
-        write(max(0, v + d))
+        guard let s = currentSets[safe: activeSet] else { return }
+        switch field {
+        case .weight: write(Loading.nudge(s.weight, up: up, lift.equipment))
+        case .reps: write(max(0, s.reps + (up ? 1 : -1)))
+        case .repsRight: write(max(0, (s.repsRight ?? s.reps) + (up ? 1 : -1)))
+        }
     }
 
     private func write(_ v: Int) {
         guard var list = sets[lift.id], list.indices.contains(activeSet) else { return }
-        if field == .weight { list[activeSet].weight = v } else { list[activeSet].reps = v }
+        switch field {
+        case .weight: list[activeSet].weight = v
+        case .reps: list[activeSet].reps = v
+        case .repsRight: list[activeSet].repsRight = v
+        }
         sets[lift.id] = list
     }
 
@@ -292,6 +353,7 @@ final class WorkoutSession {
         guard var list = sets[lift.id], list.indices.contains(n) else { return }
         list[n].weight = list[n].prevWeight
         list[n].reps = list[n].prevReps
+        if lift.unilateral { list[n].repsRight = list[n].prevRight ?? list[n].prevReps }
         sets[lift.id] = list
     }
 
@@ -306,8 +368,7 @@ final class WorkoutSession {
         list[n].done.toggle()
         var record = false
         if list[n].done {
-            let e1 = Double(list[n].weight) * (1 + Double(list[n].reps) / 30)
-            record = e1 > Double(lift.e1rm) || list[n].weight > lift.best
+            record = isRecord(list[n], lift)
             list[n].isRecord = record
             if record, !newRecords.contains(lift.name) { newRecords.append(lift.name) }
         } else {
@@ -324,7 +385,7 @@ final class WorkoutSession {
                 // A1 logged: straight to A2, same round, no rest.
                 liftIndex = other
                 activeSet = next
-                field = .weight
+                field = firstField
                 showGo("A2 · \(lifts[other].name)")
                 return record
             }
@@ -333,20 +394,20 @@ final class WorkoutSession {
                 startRest(label: "A1 · round \(next + 1)", seconds: pairRest[p.other] ?? 90)
                 liftIndex = other
                 activeSet = next
-                field = .weight
+                field = firstField
                 return record
             }
         }
 
         if let next = list.firstIndex(where: { !$0.done }) {
             activeSet = next
-            field = .weight
+            field = firstField
             startRest(label: "set \(next + 1)", seconds: restAfter(lift.id))
         } else if let nextLift = nextOpenLift() {
             startRest(label: lifts[nextLift].name, seconds: restAfter(lift.id))
             liftIndex = nextLift
             activeSet = (sets[lifts[nextLift].id] ?? []).firstIndex { !$0.done } ?? 0
-            field = .weight
+            field = firstField
         } else {
             cancelRest()
         }

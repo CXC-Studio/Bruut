@@ -7,6 +7,8 @@ struct LiveWorkoutView: View {
     @Environment(WorkoutSession.self) private var session
     @Environment(\.dismiss) private var dismiss
     @State private var confirmEnd = false
+    @State private var adding = false
+    @State private var picked = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.g4) {
@@ -46,6 +48,15 @@ struct LiveWorkoutView: View {
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("live-\(lift.id)")
                     }
+                    Button { adding = true } label: {
+                        Label("Add a lift", systemImage: "plus")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Sprint.coral)
+                            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("addLift")
                 }
             }
             .scrollIndicators(.hidden)
@@ -70,6 +81,12 @@ struct LiveWorkoutView: View {
         .padding(.horizontal, Space.gutter)
         .background(Sprint.bg)
         .sensoryFeedback(.selection, trigger: session.isPaused)
+        .sheet(isPresented: $adding, onDismiss: { if picked { dismiss() } }) {
+            ExerciseLibraryView { e in
+                session.addLift(e)
+                picked = true
+            }
+        }
         .confirmationDialog("End this workout?", isPresented: $confirmEnd, titleVisibility: .visible) {
             Button("Finish and save") { dismiss(); session.finish() }
             Button("Cancel", role: .cancel) {}
