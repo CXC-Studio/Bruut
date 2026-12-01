@@ -2,15 +2,15 @@ import Charts
 import SwiftUI
 import UserNotifications
 
-/// The fourteen first-run screens after the glow story: seven quick
+/// The thirteen first-run screens after the glow story: seven quick
 /// questions, Apple Health, your real nights, the build, the plan, the soft
-/// paywall, saving the program and the first workout. Answers stay on the phone.
+/// paywall and the first workout. Answers stay on the phone.
 struct OnboardingFlow: View {
     /// true when they tapped Start workout on the last screen.
     let done: (_ startNow: Bool) -> Void
 
     enum Step: Int, CaseIterable {
-        case welcome, name, goal, experience, days, equipment, lifts, health, recovery, building, reveal, paywall, save, first
+        case welcome, name, goal, experience, days, equipment, lifts, health, recovery, building, reveal, paywall, first
         /// The seven numbered questions show a progress bar.
         var question: Int? { (1...7).contains(rawValue) ? rawValue : nil }
     }
@@ -30,13 +30,11 @@ struct OnboardingFlow: View {
     @AppStorage("start-squat") private var squat = 265
     @AppStorage("start-deadlift") private var deadlift = 315
     @AppStorage("manualSleep") private var manualSleep = 1
-    @AppStorage("accountEmail") private var email = ""
     @State private var recovery = Recovery.shared
     @State private var built = 0.0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var askedNotifications = false
     @State private var notificationsOn = false
-    @State private var emailOpen = false
     @FocusState private var nameFocused: Bool
 
     var body: some View {
@@ -67,8 +65,7 @@ struct OnboardingFlow: View {
         case .reveal: revealScreen
         case .paywall:
             PaywallView(lead: name.isEmpty ? "Your bench plan is ready" : "\(name), your bench plan is ready",
-                        onClose: { go(.save) }, onBought: { go(.save) })
-        case .save: saveScreen
+                        onClose: { go(.first) }, onBought: { go(.first) })
         case .first: firstWorkout
         }
     }
@@ -168,16 +165,9 @@ struct OnboardingFlow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(.black.opacity(0.35), in: .rect(cornerRadius: Radius.panel, style: .continuous))
             Spacer()
-            VStack(spacing: Space.g2) {
-                Button("Get started") { advance() }
-                    .buttonStyle(.sprint())
-                    .accessibilityIdentifier("obGetStarted")
-                Button("I already have an account") { go(.save) }
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Sprint.muted)
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("obHaveAccount")
-            }
+            Button("Get started") { advance() }
+                .buttonStyle(.sprint())
+                .accessibilityIdentifier("obGetStarted")
         }
         .padding(.horizontal, Space.g4)
         .padding(.bottom, Space.g2)
@@ -748,108 +738,7 @@ struct OnboardingFlow: View {
         .padding(.bottom, Space.g2)
     }
 
-    // MARK: 13. Save
-
-    private var saveScreen: some View {
-        VStack(alignment: .leading, spacing: Space.g4) {
-            Spacer()
-            VStack(alignment: .leading, spacing: Space.g3) {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 24, weight: .heavy))
-                    .foregroundStyle(Sprint.coralInk)
-                    .frame(width: 56, height: 56)
-                    .background(Sprint.coral, in: .circle)
-                    .accessibilityHidden(true)
-                Text("Saved on this iPhone").font(.display(36)).textCase(.uppercase)
-                    .accessibilityAddTraits(.isHeader)
-                Text("Nothing is uploaded, so it doesn't move to a new phone yet.").tSub()
-            }
-            // What was just saved, so the screen shows the program it's
-            // protecting instead of a tick over empty space.
-            VStack(spacing: 0) {
-                savedRow("calendar", "Your program", "\(days) days a week, \(minutes) min sessions")
-                savedRow("scalemass", "Starting weights", "Bench \(firstSet(bench)) lb to start")
-                savedRow("list.bullet.rectangle", "Every set you log", "History, records and streaks", last: true)
-            }
-            .padding(.horizontal, Space.g4)
-            .background(Sprint.s1, in: .rect(cornerRadius: Radius.panel, style: .continuous))
-            .padding(.top, Space.g2)
-            Spacer()
-            if emailOpen {
-                HStack(spacing: Space.g2) {
-                    TextField("you@example.com", text: $email)
-                        .textContentType(.emailAddress)
-                        .keyboardType(.emailAddress)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .padding(.horizontal, Space.g4)
-                        .frame(height: 52)
-                        .background(Sprint.s1, in: .rect(cornerRadius: Radius.control, style: .continuous))
-                        .accessibilityIdentifier("obEmail")
-                    Button("Save") { advance() }
-                        .buttonStyle(.sprint(.primary, .medium))
-                        .disabled(!email.contains("@"))
-                }
-                .transition(.opacity)
-            }
-            VStack(spacing: Space.g2) {
-                Button {
-                    // Needs the Sign in with Apple capability on a paid
-                    // developer account. Until then this keeps the program on the phone.
-                    UserDefaults.standard.set(true, forKey: "wantsAppleAccount")
-                    advance()
-                } label: {
-                    Label("Sign in with Apple", systemImage: "apple.logo")
-                        .font(.system(size: 19, weight: .semibold))
-                        .foregroundStyle(.black)
-                        .frame(maxWidth: .infinity, minHeight: 52)
-                        .background(.white, in: .rect(cornerRadius: Radius.control, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("obApple")
-                if !emailOpen {
-                    Button { emailOpen = true } label: {
-                        Label("Continue with email", systemImage: "envelope")
-                    }
-                    .buttonStyle(.sprint(.secondary, .medium))
-                    .frame(maxWidth: .infinity)
-                    .accessibilityIdentifier("obEmailOpen")
-                }
-                Button("Not now") { advance() }
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Sprint.muted)
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("obNotNow")
-                Text("Accounts are coming. An email you add stays on this iPhone only.").tCap()
-            }
-        }
-        .padding(.horizontal, Space.g4)
-        .padding(.bottom, Space.g2)
-        .animation(Motion.calm, value: emailOpen)
-    }
-
-    private func savedRow(_ icon: String, _ title: String, _ sub: String, last: Bool = false) -> some View {
-        HStack(spacing: Space.g3) {
-            Image(systemName: icon)
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(Sprint.coral)
-                .frame(width: 34, height: 34)
-                .background(Sprint.coralSoft, in: .rect(cornerRadius: 10, style: .continuous))
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).tTitle()
-                Text(sub).tSub()
-            }
-            Spacer(minLength: 0)
-            Image(systemName: "lock.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(Sprint.faint)
-        }
-        .padding(.vertical, Space.g3)
-        .overlay(alignment: .bottom) {
-            if !last { Rectangle().fill(Sprint.line).frame(height: 1).padding(.leading, 46) }
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    // MARK: 14. First workout
+    // MARK: 13. First workout
 
     private var firstPlan: [(Exercise, String, Int?)] {
         let lib = ExerciseLibrary.named
@@ -916,6 +805,7 @@ struct OnboardingFlow: View {
                     .foregroundStyle(Sprint.muted)
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("obLater")
+                Text("Saved on this iPhone. Nothing is uploaded.").tCap()
             }
         }
         .padding(.horizontal, Space.g4)
@@ -1058,7 +948,7 @@ private struct LegendLabel: LabelStyle {
     }
 }
 
-/// First run: the glow story, then the fourteen screens. Tapping Start
+/// First run: the glow story, then the thirteen screens. Tapping Start
 /// workout at the end opens the logger on the plan they just built.
 struct FirstRunView: View {
     let done: () -> Void
