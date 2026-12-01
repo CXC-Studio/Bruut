@@ -23,7 +23,7 @@ struct SettingsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Space.g6) {
+            VStack(alignment: .leading, spacing: Space.g5) {
                 Text("Settings").tXL()
 
                 group("Training") {
@@ -223,10 +223,16 @@ struct SettingsView: View {
         .accessibilityIdentifier(id)
     }
 
+    /// Each group is its own card, like iOS Settings: the caps label above,
+    /// the rows inside on the raised surface.
     private func group<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(title).tCap().padding(.bottom, Space.g1)
-            content()
+        let shape = RoundedRectangle(cornerRadius: Radius.panel, style: .continuous)
+        return VStack(alignment: .leading, spacing: Space.g2) {
+            Caps(text: title).padding(.leading, Space.g1)
+            VStack(alignment: .leading, spacing: 0) { content() }
+                .padding(.horizontal, Space.g4)
+                .background(Sprint.s1, in: shape)
+                .overlay { shape.strokeBorder(Color.white.opacity(0.05), lineWidth: 1) }
         }
     }
 }
