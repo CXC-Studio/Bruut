@@ -263,10 +263,7 @@ struct TodayPlanCard: View {
             VStack(spacing: 0) {
                 ForEach(Array(lifts.enumerated()), id: \.element.id) { i, l in
                     HStack(spacing: Space.g3) {
-                        EquipmentIcon(kind: l.glyph, size: 18)
-                            .foregroundStyle(Sprint.muted)
-                            .frame(width: 34, height: 34)
-                            .background(Sprint.s2, in: .rect(cornerRadius: 10, style: .continuous))
+                        LiftThumb(name: l.name, glyph: l.glyph, size: 36)
                         Text(l.name).font(.subheadline.weight(.semibold))
                         Spacer()
                         Text(line(l)).font(.subheadline.weight(.bold)).monospacedDigit()

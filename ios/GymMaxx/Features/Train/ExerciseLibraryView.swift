@@ -134,10 +134,7 @@ struct ExerciseLibraryView: View {
         } label: {
             Row(divider: divider) {
                 HStack(spacing: Space.g3) {
-                    EquipmentIcon(kind: e.glyph, size: 18)
-                        .foregroundStyle(.white)
-                        .frame(width: 36, height: 36)
-                        .background(Sprint.s2, in: .rect(cornerRadius: Radius.small, style: .continuous))
+                    LiftThumb(name: e.name, glyph: e.glyph, size: 44)
                     if let gap {
                         TitleSub(title: e.name, sub: "No \(gap.title.lowercased()) at home")
                     } else {
