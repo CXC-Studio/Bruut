@@ -23,6 +23,11 @@ final class WorkoutSession {
     var showsDone = false
     var startedAt: Date?
     var finishedAt: Date?
+    /// When each lift's first set was logged, for the live checklist.
+    var liftStarts: [String: Date] = [:]
+    /// Pause stops the workout clock; time paused is left out of the total.
+    var pausedAt: Date?
+    var pausedTotal: TimeInterval = 0
 
     var liftIndex = 0
     var sets: [String: [SetEntry]] = [:]
@@ -68,7 +73,41 @@ final class WorkoutSession {
         liftIndex = 0; activeSet = 0; field = .weight; buffer = ""
         restEndsAt = nil; goLabel = nil; newRecords = []
         startedAt = nil; finishedAt = nil
+        liftStarts = [:]; pausedAt = nil; pausedTotal = 0
     }
+
+    // MARK: Clock and pause
+
+    var isPaused: Bool { pausedAt != nil }
+
+    /// The start time the clock counts from, moved later by any pauses.
+    var clockStart: Date? { startedAt.map { $0.addingTimeInterval(pausedTotal) } }
+
+    /// Seconds trained so far, pauses left out.
+    func elapsed(at now: Date = .now) -> TimeInterval {
+        guard let start = clockStart else { return 0 }
+        return max(0, (pausedAt ?? now).timeIntervalSince(start))
+    }
+
+    func togglePause() {
+        if let p = pausedAt {
+            pausedTotal += Date.now.timeIntervalSince(p)
+            pausedAt = nil
+        } else {
+            pausedAt = .now
+        }
+    }
+
+    /// Minutes left at about 2.5 min a set, rest included.
+    var minutesLeft: Int { Int((Double(setsTotal - setsDone) * 2.5).rounded()) }
+
+    /// Where a lift started, as time into the workout.
+    func startOffset(of id: String) -> String? {
+        guard let t = liftStarts[id], let start = clockStart else { return nil }
+        return max(0, t.timeIntervalSince(start)).clock
+    }
+
+    func isLiftDone(_ id: String) -> Bool { !(sets[id] ?? []).contains { !$0.done } }
 
     // MARK: Match, beat or adapt
 
@@ -188,6 +227,7 @@ final class WorkoutSession {
     }
 
     func finish() {
+        if pausedAt != nil { togglePause() }
         finishedAt = .now
         cancelRest()
         RestAlerts.shared.endActivity()
@@ -274,6 +314,7 @@ final class WorkoutSession {
         sets[lift.id] = list
 
         guard list[n].done else { return record }
+        if liftStarts[lift.id] == nil { liftStarts[lift.id] = .now }
 
         if let p = partner(of: lift.id), let other = index(of: p.other) {
             let otherSets = sets[p.other] ?? []

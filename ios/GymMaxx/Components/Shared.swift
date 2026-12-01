@@ -191,3 +191,15 @@ struct Countdown: View {
         }
     }
 }
+
+/// The workout clock: runs from the session's start, holds still while paused.
+struct WorkoutClock: View {
+    @Environment(WorkoutSession.self) private var session
+    var body: some View {
+        if session.isPaused || Motion.uiTesting {
+            Text(Motion.uiTesting && !session.isPaused ? "32:14" : session.elapsed().clock)
+        } else if let start = session.clockStart {
+            Text(start, style: .timer)
+        }
+    }
+}

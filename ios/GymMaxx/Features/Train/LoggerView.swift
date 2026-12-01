@@ -6,6 +6,7 @@ struct LoggerView: View {
     @Environment(WorkoutSession.self) private var session
     @State private var showsDetail = false
     @State private var confirmClose = false
+    @State private var showsLive = false
 
     private let keys: [NumberPad.Key] = [
         .init(id: "1"), .init(id: "2"), .init(id: "3"), .init(id: "−5", role: .fn),
@@ -38,6 +39,7 @@ struct LoggerView: View {
         .padding(.horizontal, Space.g3)
         .padding(.bottom, Space.g1)
         .background(Sprint.bg)
+        .sheet(isPresented: $showsLive) { LiveWorkoutView() }
         .sheet(isPresented: $showsDetail) {
             LiftDetailSheet(lift: session.lift, restEndsAt: session.restEndsAt)
         }
@@ -56,15 +58,22 @@ struct LoggerView: View {
         HStack(spacing: Space.g3) {
             IconButton(systemName: "chevron.down", label: "Minimise workout") { session.showsLogger = false }
                 .accessibilityIdentifier("minimiseWorkout")
-            HStack(spacing: 4) {
-                Text(Mock.workoutName)
-                Text("·")
-                if let start = session.startedAt {
-                    Elapsed(since: start).monospacedDigit()
+            Button { showsLive = true } label: {
+                HStack(spacing: 6) {
+                    Circle().fill(session.isPaused ? Sprint.muted : Sprint.coral).frame(width: 6, height: 6)
+                    Text(Mock.workoutName)
+                    Text("·")
+                    WorkoutClock().monospacedDigit()
+                    Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).foregroundStyle(Sprint.muted)
                 }
+                .font(.caption.weight(.semibold))
+                .frame(minHeight: 44)
+                .contentShape(.rect)
             }
-            .font(.caption.weight(.semibold))
+            .buttonStyle(.plain)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityLabel("Whole workout")
+            .accessibilityIdentifier("openLive")
             Button("Finish") { session.finish() }
                 .buttonStyle(.sprint(.secondary, .small))
                 .accessibilityIdentifier("finishWorkout")

@@ -130,8 +130,8 @@ private struct WorkoutAccessory: View {
     }
 
     @ViewBuilder private var subtitle: some View {
-        if session.isActive, let start = session.startedAt {
-            HStack(spacing: 4) { Text(Mock.workoutName); Text("·"); Elapsed(since: start) }
+        if session.isActive, session.startedAt != nil {
+            HStack(spacing: 4) { Text(Mock.workoutName); Text("·"); WorkoutClock(); if session.isPaused { Text("· paused") } }
         } else {
             Text("6 lifts · about 58 min")
         }
