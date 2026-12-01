@@ -74,6 +74,19 @@ final class RestAlerts {
         }
     }
 
+    /// Delete account and data: ends every rest Live Activity, including
+    /// any left from an earlier launch, and the pending alarm and alert.
+    func endAllActivities() {
+        pendingEnd = nil
+        disarmBackgroundAlert()
+        activity = nil
+        Task {
+            for a in Activity<RestActivityAttributes>.activities {
+                await a.end(nil, dismissalPolicy: .immediate)
+            }
+        }
+    }
+
     // MARK: App moving away and back
 
     func appMovedToBackground() {

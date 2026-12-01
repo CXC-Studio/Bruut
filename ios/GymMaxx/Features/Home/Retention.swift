@@ -246,6 +246,7 @@ struct RecapView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let recap: TrainingLog.Recap
     @State private var page = 0
+    @State private var card: Image?
     private let pages = 3
 
     private var shareText: String {
@@ -287,8 +288,18 @@ struct RecapView: View {
             Spacer(minLength: 0)
 
             HStack(spacing: Space.g3) {
-                ShareLink(item: shareText) { Label("Share", systemImage: "square.and.arrow.up") }
-                    .buttonStyle(.sprint(.secondary, .large))
+                Group {
+                    if let card {
+                        ShareLink(item: card, subject: Text("Week \(recap.weekNumber) on Bruut"), message: Text(shareText),
+                                  preview: SharePreview("Week \(recap.weekNumber) recap", image: card)) {
+                            Label("Share", systemImage: "square.and.arrow.up")
+                        }
+                    } else {
+                        ShareLink(item: shareText) { Label("Share", systemImage: "square.and.arrow.up") }
+                    }
+                }
+                .buttonStyle(.sprint(.secondary, .large))
+                .accessibilityIdentifier("shareRecap")
                 Button(page == pages - 1 ? "Done" : "Next") {
                     if page == pages - 1 { dismiss() } else { go(1) }
                 }
@@ -300,6 +311,15 @@ struct RecapView: View {
         .padding(.horizontal, Space.g5)
         .background(Sprint.bg.ignoresSafeArea())
         .sensoryFeedback(.selection, trigger: page)
+        .task { renderCard() }
+    }
+
+    /// The week as a story-size card (1080 by 1920), so a share lands as
+    /// a picture and not a line of text.
+    private func renderCard() {
+        let renderer = ImageRenderer(content: RecapShareCard(recap: recap).frame(width: 360, height: 640))
+        renderer.scale = 3
+        if let ui = renderer.uiImage { card = Image(uiImage: ui) }
     }
 
     private func go(_ delta: Int) {
@@ -404,5 +424,51 @@ struct RecapView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(Space.g3)
         .background(Sprint.s1, in: .rect(cornerRadius: Radius.control, style: .continuous))
+    }
+}
+
+/// The shareable week: the count huge, the streak flame, the records in
+/// gold and twelve weeks of bars. Drawn for a story, 9 by 16.
+struct RecapShareCard: View {
+    let recap: TrainingLog.Recap
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.g5) {
+            HStack {
+                Text("Week \(recap.weekNumber)").tCap().foregroundStyle(Sprint.coral)
+                Spacer()
+                Text("BRUUT").font(.display(18, .black)).foregroundStyle(.white)
+            }
+            Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("\(recap.sessions) of \(recap.target)")
+                    .font(.display(96, .black)).textCase(.uppercase)
+                    .lineLimit(1).minimumScaleFactor(0.5)
+                Text(recap.sessions >= recap.target ? "Sessions. Week done." : "Sessions this week").tTitle()
+            }
+            HStack(spacing: Space.g3) {
+                StreakFlame(state: .lit, size: 28)
+                Text("\(recap.streak)-week streak").font(.display(26, .black)).textCase(.uppercase)
+            }
+            if !recap.records.isEmpty {
+                VStack(alignment: .leading, spacing: Space.g2) {
+                    ForEach(recap.records.prefix(3), id: \.self) { r in
+                        HStack(spacing: Space.g2) {
+                            RecordMark(size: 18)
+                            Text(r).tTitle().foregroundStyle(Sprint.gold).lineLimit(1)
+                        }
+                    }
+                }
+            }
+            Text(recap.volumeChange >= 0 ? "Volume up \(recap.volumeChange)% on last week" : "Volume down \(-recap.volumeChange)% on last week")
+                .tSub()
+            Spacer(minLength: 0)
+            WeekColumns(weeks: TrainingLog.summary().weeks)
+                .frame(height: 64)
+        }
+        .padding(Space.g6)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Sprint.bg)
+        .environment(\.colorScheme, .dark)
     }
 }

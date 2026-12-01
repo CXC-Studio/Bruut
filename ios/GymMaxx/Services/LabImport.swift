@@ -112,7 +112,8 @@ enum LabParser {
     }
 }
 
-/// Saved panels, kept in a file in the app's own folder on the phone.
+/// Saved panels, kept in a protected file in the app's own folder on the
+/// phone. The file and its folder are left out of iCloud and computer backups.
 @Observable
 final class LabStore {
     nonisolated struct Panel: Codable, Identifiable {
@@ -132,13 +133,28 @@ final class LabStore {
     static let shared = LabStore()
     private(set) var panels: [Panel] = []
 
+    /// Labs get their own folder so it can be left out of backups.
+    private static var folder: URL {
+        URL.applicationSupportDirectory.appending(path: "Labs", directoryHint: .isDirectory)
+    }
+
     private var url: URL {
+        Self.folder.appending(path: "labs.json")
+    }
+
+    /// Where earlier builds kept the file, straight in Application Support.
+    private var legacyURL: URL {
         URL.applicationSupportDirectory.appending(path: "labs.json")
     }
 
     init() {
-        if !Motion.uiTesting, let data = try? Data(contentsOf: url), let saved = try? JSONDecoder().decode([Panel].self, from: data) {
+        guard !Motion.uiTesting else { return }
+        if let data = try? Data(contentsOf: url), let saved = try? JSONDecoder().decode([Panel].self, from: data) {
             panels = saved
+        } else if let data = try? Data(contentsOf: legacyURL), let saved = try? JSONDecoder().decode([Panel].self, from: data) {
+            // Move an earlier build's file into the excluded folder.
+            panels = saved
+            if write() { try? FileManager.default.removeItem(at: legacyURL) }
         }
     }
 
@@ -148,10 +164,42 @@ final class LabStore {
         })
         panels.insert(panel, at: 0)
         guard !Motion.uiTesting else { return }
-        try? FileManager.default.createDirectory(at: URL.applicationSupportDirectory, withIntermediateDirectories: true)
-        if let data = try? JSONEncoder().encode(panels) {
-            try? data.write(to: url, options: [.atomic, .completeFileProtection])
+        write()
+    }
+
+    /// Delete account and data: the panels in memory and every lab file on disk.
+    func eraseAll() {
+        panels = []
+        let fm = FileManager.default
+        try? fm.removeItem(at: url)
+        try? fm.removeItem(at: Self.folder)
+        try? fm.removeItem(at: legacyURL)
+    }
+
+    /// Writes the panels with full file protection, then marks the folder and
+    /// the file as excluded from backup. An atomic write replaces the file, so
+    /// the file is marked again after every write.
+    @discardableResult
+    private func write() -> Bool {
+        let fm = FileManager.default
+        var folder = Self.folder
+        do {
+            try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+            Self.excludeFromBackup(&folder)
+            let data = try JSONEncoder().encode(panels)
+            var file = url
+            try data.write(to: file, options: [.atomic, .completeFileProtection])
+            Self.excludeFromBackup(&file)
+            return true
+        } catch {
+            return false
         }
+    }
+
+    private static func excludeFromBackup(_ url: inout URL) {
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? url.setResourceValues(values)
     }
 }
 

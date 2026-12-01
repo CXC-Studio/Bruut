@@ -33,6 +33,7 @@ struct OnboardingFlow: View {
     @AppStorage("accountEmail") private var email = ""
     @State private var recovery = Recovery.shared
     @State private var built = 0.0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var askedNotifications = false
     @State private var notificationsOn = false
     @State private var emailOpen = false
@@ -573,18 +574,32 @@ struct OnboardingFlow: View {
                 gym < 2 ? "Plate math for your \(Plates.text(bar)) lb bar" : "Swaps for bands and bodyweight"]
     }
 
+    /// The plan builds in front of you: the week lays itself out day by
+    /// day, each training day stamping in with its split and a light tap,
+    /// while the steps behind it tick off. Continue arrives with the last
+    /// day. Reduce Motion shows the finished week.
     private var buildingScreen: some View {
-        VStack(alignment: .leading, spacing: Space.g6) {
+        let week = weekDays
+        let landed = Int((built * Double(week.count)).rounded(.down))
+        return VStack(alignment: .leading, spacing: Space.g6) {
             Spacer()
             VStack(alignment: .leading, spacing: Space.g2) {
-                Text("\(Int(built * 100))%")
-                    .font(.display(96, .heavy)).monospacedDigit()
-                    .foregroundStyle(Sprint.coral)
-                    .contentTransition(.numericText(value: built))
-                Text(name.isEmpty ? "Building your program" : "Building your program, \(name)").tSub()
-                Bar(value: built, height: 6)
+                HStack(alignment: .firstTextBaseline) {
+                    Text(name.isEmpty ? "Building your program" : "Building your program, \(name)").tCap()
+                        .foregroundStyle(Sprint.coral)
+                    Spacer()
+                    Text("\(Int(built * 100))%").tCap().monospacedDigit()
+                        .contentTransition(.numericText(value: built))
+                }
+                Text(built >= 1 ? "Your week is set" : "\(days) days a week")
+                    .font(.display(48, .black)).textCase(.uppercase)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .contentTransition(.opacity)
             }
             .accessibilityElement(children: .combine)
+
+            weekGrid(week, landed: landed)
+
             VStack(alignment: .leading, spacing: Space.g3) {
                 ForEach(Array(buildItems.enumerated()), id: \.offset) { i, item in
                     let on = built >= Double(i + 1) / Double(buildItems.count)
@@ -594,23 +609,66 @@ struct OnboardingFlow: View {
                             .foregroundStyle(on ? Sprint.coralInk : Sprint.faint)
                             .frame(width: 22, height: 22)
                             .background(on ? Sprint.coral : Sprint.s2, in: .circle)
-                        Text(item).tTitle().foregroundStyle(on ? .white : Sprint.faint)
+                            .scaleEffect(on ? 1 : 0.8)
+                        Text(item).tSub().foregroundStyle(on ? .white : Sprint.faint)
                     }
+                    .animation(Motion.uiTesting ? nil : .spring(duration: 0.3, bounce: 0.35), value: on)
                 }
             }
             Spacer()
             continueButton()
                 .opacity(built >= 1 ? 1 : 0)
+                .offset(y: built >= 1 ? 0 : 12)
                 .disabled(built < 1)
         }
         .padding(.horizontal, Space.g4)
         .padding(.bottom, Space.g2)
         .task { await build() }
         .sensoryFeedback(.success, trigger: built >= 1)
+        .sensoryFeedback(.impact(weight: .light, intensity: 0.6), trigger: landed)
+    }
+
+    /// Seven columns, Monday first. Training days drop in as coral tiles
+    /// with their split; rest days stay quiet.
+    private func weekGrid(_ week: [(String, String)], landed: Int) -> some View {
+        let names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+        return HStack(spacing: 6) {
+            ForEach(names, id: \.self) { d in
+                let index = week.firstIndex { $0.0 == d }
+                let on = index.map { $0 < landed } ?? false
+                VStack(spacing: Space.g2) {
+                    Text(String(d.prefix(1))).tCap().foregroundStyle(index == nil ? Sprint.faint : Sprint.muted)
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(index == nil ? Sprint.s1 : Sprint.s2)
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Sprint.coral)
+                            .scaleEffect(on ? 1 : 0.4)
+                            .opacity(on ? 1 : 0)
+                        if let index {
+                            Text(week[index].1)
+                                .font(.display(13, .black)).textCase(.uppercase)
+                                .foregroundStyle(Sprint.coralInk)
+                                .multilineTextAlignment(.center)
+                                .lineLimit(2).minimumScaleFactor(0.7)
+                                .padding(.horizontal, 3)
+                                .opacity(on ? 1 : 0)
+                        }
+                    }
+                    .frame(height: 112)
+                    .animation(Motion.uiTesting ? nil : .spring(duration: 0.35, bounce: 0.4), value: on)
+                }
+                .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(index.map { "\(d), \(week[$0].1)" } ?? "\(d), rest")
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("obWeekGrid")
     }
 
     private func build() async {
-        if Motion.uiTesting { built = 1; return }
+        if Motion.uiTesting || reduceMotion { built = 1; return }
         built = 0
         for _ in 0..<40 {
             try? await Task.sleep(for: .milliseconds(55))
@@ -702,9 +760,9 @@ struct OnboardingFlow: View {
                     .frame(width: 56, height: 56)
                     .background(Sprint.coral, in: .circle)
                     .accessibilityHidden(true)
-                Text("Save your program").font(.display(36)).textCase(.uppercase)
+                Text("Saved on this iPhone").font(.display(36)).textCase(.uppercase)
                     .accessibilityAddTraits(.isHeader)
-                Text("So your plan, lifts and history follow you to a new phone.").tSub()
+                Text("Your plan, lifts and history stay on this iPhone. Nothing is uploaded, so they don't move to a new phone yet.").tSub()
             }
             Spacer()
             if emailOpen {
@@ -752,7 +810,7 @@ struct OnboardingFlow: View {
                     .foregroundStyle(Sprint.muted)
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("obNotNow")
-                Text("Apple can hide your email from us.").tCap()
+                Text("Accounts are coming. An email you add stays on this iPhone only.").tCap()
             }
         }
         .padding(.horizontal, Space.g4)

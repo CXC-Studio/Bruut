@@ -42,4 +42,11 @@ nonisolated struct WidgetSnapshot: Codable, Hashable, Sendable {
         guard let data = try? JSONEncoder().encode(self) else { return }
         Self.defaults?.set(data, forKey: Self.key)
     }
+
+    /// Delete account and data: removes everything the app wrote to the App
+    /// Group, so the widgets fall back to the sample.
+    static func erase() {
+        defaults?.removeObject(forKey: key)
+        defaults?.removePersistentDomain(forName: group)
+    }
 }

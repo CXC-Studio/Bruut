@@ -189,12 +189,19 @@ struct LiftDetailSheet: View {
 
     private var how: some View {
         VStack(alignment: .leading, spacing: Space.g4) {
-            // What it works, drawn on the muscle map: main muscles bright,
-            // helpers dim. Stands in until filmed demos are approved.
+            // The lift itself, drawn: three poses on a slow loop. The
+            // muscle map sits under it and says what it works.
+            if let slug = ExerciseArt.slug(for: lift.name) {
+                ExerciseArtLoop(slug: slug)
+                    .frame(height: 220)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, Space.g3)
+                    .background(Sprint.s1, in: .rect(cornerRadius: Radius.panel, style: .continuous))
+            }
             HStack(alignment: .center, spacing: Space.g4) {
                 MuscleMapView(mode: .sets, week: Muscle.works(primary: lift.primary, secondary: lift.secondary),
                               selected: .constant(nil), interactive: false)
-                    .frame(height: 150)
+                    .frame(height: ExerciseArt.slug(for: lift.name) == nil ? 150 : 110)
                 VStack(alignment: .leading, spacing: Space.g2) {
                     Text("Works").tCap()
                     Text(lift.primary).font(.display(24, .heavy)).textCase(.uppercase).foregroundStyle(Sprint.coral)

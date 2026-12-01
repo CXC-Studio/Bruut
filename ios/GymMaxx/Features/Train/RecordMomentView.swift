@@ -67,6 +67,14 @@ struct RecordMomentView: View {
     @State private var rise = Motion.uiTesting
     /// The hero while it rolls up to the new number.
     @State private var rolled: Int?
+    /// The gold plate badge: hidden until the hit, then it slams in from
+    /// 1.4x with a small wiggle and one shimmer sweeps across it.
+    @State private var plate = Motion.uiTesting
+    @State private var plateScale: CGFloat = 1
+    @State private var plateTilt: Double = 0
+    @State private var shine: CGFloat = -1.2
+    /// Bumped by Replay so the headline builds again.
+    @State private var plays = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.g5) {
@@ -84,8 +92,10 @@ struct RecordMomentView: View {
             Spacer(minLength: 0)
 
             VStack(alignment: .leading, spacing: Space.g2) {
+                badge
+                    .padding(.bottom, Space.g2)
                 HStack(spacing: Space.g2) {
-                    Text("New record")
+                    LetterReveal("New record", stagger: 0.03, trigger: plays)
                         .font(.subheadline.weight(.heavy)).textCase(.uppercase).tracking(1.2)
                         .foregroundStyle(gold ? Sprint.gold : Sprint.muted)
                     // The PR tag slides in on the hit.
@@ -153,6 +163,28 @@ struct RecordMomentView: View {
         .accessibilityAddTraits(.isModal)
     }
 
+    /// The gold plate, with one sheen band that crosses it after the slam.
+    private var badge: some View {
+        let size: CGFloat = 64
+        return RecordMark(size: size)
+            .overlay {
+                Rectangle()
+                    .fill(LinearGradient(colors: [.clear, Color.white.opacity(0.7), .clear],
+                                         startPoint: .leading, endPoint: .trailing))
+                    .frame(width: size * 0.5, height: size * 1.4)
+                    .rotationEffect(.degrees(18))
+                    .offset(x: shine * size)
+                    .frame(width: size, height: size)
+                    .mask { RecordMark(size: size) }
+            }
+            .shadow(color: Sprint.gold.opacity(plate ? 0.4 : 0), radius: 16)
+            .scaleEffect(plateScale)
+            .rotationEffect(.degrees(plateTilt))
+            .opacity(plate ? 1 : 0)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
     private var nextLabel: String {
         if let end = session.restEndsAt, end > .now { return "Next set" }
         return session.isLiftDone(session.lift.id) ? "Next lift" : "Next set"
@@ -179,6 +211,7 @@ struct RecordMomentView: View {
     /// from a little under the old best; assistance shows without a roll.
     private func animateIn() {
         gold = false; burst = false; rise = false
+        plate = false; plateScale = reduceMotion ? 1 : 1.4; plateTilt = 0; shine = -1.2
         Task {
             if let best = moment.previous, let end = Int(moment.headline), end > best, !reduceMotion {
                 let start = max(0, best - max(6, min(18, (end - best) * 3)))
@@ -199,14 +232,37 @@ struct RecordMomentView: View {
     private func hit() {
         if reduceMotion {
             withAnimation(.easeOut(duration: 0.25)) { gold = true }
+            withAnimation(.easeOut(duration: 0.2)) { plate = true }
         } else {
             withAnimation(.spring(duration: 0.32, bounce: 0.45)) { gold = true }
             withAnimation(.easeOut(duration: 0.7)) { burst = true }
+            slam()
+        }
+    }
+
+    /// The plate lands from 1.4x: scale 1.4, 0.92, 1.0 on springs, with a
+    /// +6, -6, 0 degree wiggle at 125 ms a step, then one shimmer. About
+    /// 0.75 s after the hit, so the whole moment is about 1.2 s. Nothing
+    /// here blocks a tap.
+    private func slam() {
+        withAnimation(.easeOut(duration: 0.06)) { plate = true }
+        withAnimation(.spring(duration: 0.18, bounce: 0.2)) { plateScale = 0.92 }
+        withAnimation(.easeInOut(duration: 0.125)) { plateTilt = 6 }
+        Task {
+            try? await Task.sleep(for: .milliseconds(125))
+            withAnimation(.easeInOut(duration: 0.125)) { plateTilt = -6 }
+            try? await Task.sleep(for: .milliseconds(55))
+            withAnimation(.spring(duration: 0.35, bounce: 0.5)) { plateScale = 1 }
+            try? await Task.sleep(for: .milliseconds(70))
+            withAnimation(.easeInOut(duration: 0.125)) { plateTilt = 0 }
+            try? await Task.sleep(for: .milliseconds(100))
+            withAnimation(.easeInOut(duration: 0.45)) { shine = 1.2 }
         }
     }
 
     private func replay() {
         Feel.record()
+        plays += 1
         animateIn()
     }
 }

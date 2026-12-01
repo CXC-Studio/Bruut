@@ -4,6 +4,7 @@ import SwiftUI
 /// strip above the pad. Never a popup over your sets.
 struct LoggerView: View {
     @Environment(WorkoutSession.self) private var session
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showsDetail = false
     @State private var confirmClose = false
     @State private var confirmFinish = false
@@ -121,8 +122,18 @@ struct LoggerView: View {
                     Text(Mock.workoutName)
                     Text("·")
                     WorkoutClock().monospacedDigit()
+                    if session.volume > 0 {
+                        // Running volume: rolls up each time a set is ticked.
+                        Text("·")
+                        Text("\(session.volume.grouped) lb")
+                            .monospacedDigit()
+                            .contentTransition(.numericText(value: Double(session.volume)))
+                            .animation(reduceMotion || Motion.uiTesting ? nil : .snappy(duration: 0.3), value: session.volume)
+                            .accessibilityIdentifier("workoutVolume")
+                    }
                     Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).foregroundStyle(Sprint.muted)
                 }
+                .lineLimit(1)
                 .font(.caption.weight(.semibold))
                 .frame(minHeight: 44)
                 .contentShape(.rect)
@@ -229,7 +240,7 @@ private struct SetRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let index: Int
     let set: SetEntry
-    /// The coral outline lands on the next set 240 ms after a tick, once the
+    /// The coral outline lands on the next set 300 ms after a tick, once the
     /// sweep on the row above has finished.
     @State private var outlined = false
     /// Press and hold the weight to see it as a percent of your max.
@@ -298,7 +309,7 @@ private struct SetRow: View {
                         CheckGlyph()
                             .trim(from: 0, to: set.done ? 1 : 0)
                             .stroke(Sprint.coralInk, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-                            .animation(still ? nil : .easeOut(duration: 0.24).delay(0.06), value: set.done)
+                            .animation(still ? nil : .easeOut(duration: 0.22).delay(0.04), value: set.done)
                     }
                 }
                 .frame(width: 22, height: 22)
@@ -318,13 +329,13 @@ private struct SetRow: View {
             ZStack {
                 RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
                     .fill(active ? Sprint.s1 : Color.clear)
-                // The coral sweep, left to right in 220 ms.
+                // The coral sweep from the leading edge: a snappy 300 ms spring.
                 RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
-                    .fill(set.isRecord ? Sprint.goldSoft : Sprint.coral.opacity(0.12))
+                    .fill(set.isRecord ? Sprint.goldSoft : Sprint.coralSoft)
                     .mask(alignment: .leading) {
                         Rectangle().scaleEffect(x: set.done ? 1 : 0, anchor: .leading)
                     }
-                    .animation(still ? nil : .easeOut(duration: 0.22), value: set.done)
+                    .animation(still ? nil : .snappy(duration: 0.3), value: set.done)
             }
         }
         .overlay {
@@ -335,7 +346,7 @@ private struct SetRow: View {
         .task(id: active) {
             guard active else { outlined = false; return }
             if still || outlined { outlined = true; return }
-            try? await Task.sleep(for: .milliseconds(240))
+            try? await Task.sleep(for: .milliseconds(300))
             withAnimation(.easeOut(duration: 0.18)) { outlined = true }
         }
     }
@@ -515,8 +526,20 @@ private struct SupersetSwitch: View {
 
 /// Rest lives here: counts down above the pad, −15, +15 and Skip, then
 /// turns solid coral with the next set for a moment.
+///
+/// When a set is ticked the countdown grows out of the check column as a
+/// Liquid Glass capsule and settles above the pad. The digits roll down,
+/// the fill drains, both turn coral for the last 10 seconds, and at zero
+/// the capsule gives way to the Go strip with one spring pop.
 struct RestStrip: View {
     @Environment(WorkoutSession.self) private var session
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var still: Bool { reduceMotion || Motion.uiTesting }
+
+    /// The capsule's growth out of the check, and the pop at zero.
+    private static let grow = Animation.spring(duration: 0.42, bounce: 0.22)
+    private static let pop = Animation.spring(duration: 0.3, bounce: 0.3)
 
     var body: some View {
         ZStack(alignment: .leading) {
@@ -529,12 +552,10 @@ struct RestStrip: View {
                 .padding(.horizontal, Space.g4)
                 .frame(maxWidth: .infinity, minHeight: 48)
                 .background(Sprint.coral, in: .rect(cornerRadius: Radius.control, style: .continuous))
-                .transition(.opacity.combined(with: .scale(scale: 0.98)))
+                .transition(goTransition)
             } else if let end = session.restEndsAt, end > .now {
                 resting(end)
-                    // The rest bar rises from the bottom.
-                    .transition(.asymmetric(insertion: .offset(y: 28).combined(with: .opacity),
-                                            removal: .opacity))
+                    .transition(restTransition)
             } else if showsLoad && !session.buffer.isEmpty {
                 LoadStrip()
             } else if session.restPending {
@@ -547,8 +568,8 @@ struct RestStrip: View {
                 idle
             }
         }
-        .animation(Motion.calm, value: session.goLabel)
-        .animation(Motion.calm, value: session.restEndsAt)
+        .animation(stripAnimation(Self.pop), value: session.goLabel)
+        .animation(stripAnimation(Self.grow), value: session.restEndsAt)
         .animation(Motion.brisk, value: session.undoable?.set)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("restStrip")
@@ -556,16 +577,57 @@ struct RestStrip: View {
 
     private var showsLoad: Bool { session.field == .weight && session.lift.equipment.hasWeight }
 
+    /// None in UI tests, a short fade under Reduce Motion, else the spring.
+    private func stripAnimation(_ spring: Animation) -> Animation? {
+        if Motion.uiTesting { return nil }
+        if reduceMotion { return Animation.easeOut(duration: 0.2) }
+        return spring
+    }
+
+    /// The Go strip pops in once when rest runs out or is skipped.
+    private var goTransition: AnyTransition {
+        still ? AnyTransition.opacity : AnyTransition.scale(scale: 0.9).combined(with: AnyTransition.opacity)
+    }
+
+    /// The capsule grows from the top trailing corner, where the check
+    /// column sits above the pad, and drops into place. It swells a touch
+    /// as it fades at the end. Reduce Motion fades it in and out.
+    private var restTransition: AnyTransition {
+        if still { return AnyTransition.opacity }
+        let insertion = AnyTransition.scale(scale: 0.25, anchor: .topTrailing)
+            .combined(with: AnyTransition.offset(y: -44))
+            .combined(with: AnyTransition.opacity)
+        let removal = AnyTransition.scale(scale: 1.06).combined(with: AnyTransition.opacity)
+        return AnyTransition.asymmetric(insertion: insertion, removal: removal)
+    }
+
+    /// Ticks once a second from the start of rest. UI tests get a still
+    /// frame so the app goes idle between queries.
+    @ViewBuilder
     private func resting(_ end: Date) -> some View {
         let start = end.addingTimeInterval(-TimeInterval(session.restTotal))
+        if Motion.uiTesting {
+            restCapsule(start: start, end: end, left: max(0, Int(end.timeIntervalSinceNow.rounded(.up))))
+        } else {
+            TimelineView(.periodic(from: start, by: 1)) { context in
+                restCapsule(start: start, end: end, left: max(0, Int(end.timeIntervalSince(context.date).rounded(.up))))
+            }
+        }
+    }
+
+    private func restCapsule(start: Date, end: Date, left: Int) -> some View {
+        let closing = left <= 10
         return HStack(spacing: Space.g2) {
             if session.undoable != nil {
                 undoButton
             } else {
                 Text("Rest").font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
             }
-            Countdown(start: start, end: end)
+            Text(TimeInterval(left).clock)
                 .font(.display(24, .heavy)).monospacedDigit()
+                .foregroundStyle(closing ? Sprint.coral : Color.white)
+                .contentTransition(.numericText(countsDown: true))
+                .animation(still ? nil : .snappy(duration: 0.28), value: left)
                 .frame(width: 64, alignment: .leading)
             Spacer(minLength: 0)
             Button("−15") { session.adjustRest(-15) }.buttonStyle(.sprint(.secondary, .small)).accessibilityLabel("15 seconds less")
@@ -573,22 +635,36 @@ struct RestStrip: View {
             Button("Skip") { session.skipRest() }.buttonStyle(.sprint(.tint, .small)).accessibilityIdentifier("skipRest")
         }
         .padding(.leading, Space.g4)
-        .padding(.trailing, Space.g2)
+        .padding(.trailing, Space.g2 + 2)
         .frame(minHeight: 48)
         .background {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
-                    Sprint.s2
-                    if !Motion.uiTesting {
+                    Color.clear
+                    if Motion.uiTesting || reduceMotion {
+                        // Stepped once a second, no sliding.
+                        let total = max(1, end.timeIntervalSince(start))
+                        let fraction = max(0, min(1, Double(left) / total))
+                        Rectangle()
+                            .fill(drain(closing))
+                            .frame(width: geo.size.width * CGFloat(fraction))
+                    } else {
                         ProgressView(timerInterval: start...end, countsDown: true) { EmptyView() } currentValueLabel: { EmptyView() }
                             .progressViewStyle(.linear)
-                            .tint(Sprint.coral.opacity(0.35))
+                            .tint(drain(closing))
                             .scaleEffect(x: 1, y: geo.size.height / 4, anchor: .center)
                     }
                 }
             }
-            .clipShape(.rect(cornerRadius: Radius.control, style: .continuous))
+            .clipShape(.capsule)
+            .animation(still ? nil : .easeOut(duration: 0.25), value: closing)
         }
+        .glassEffect(.regular, in: .capsule)
+    }
+
+    /// The draining fill: quiet, then coral for the last 10 seconds.
+    private func drain(_ closing: Bool) -> Color {
+        closing ? Sprint.coral.opacity(0.4) : Color.white.opacity(0.12)
     }
 
     /// Undo the set just ticked. It stands in for the Rest label for a few

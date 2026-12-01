@@ -10,6 +10,7 @@ struct HomeView: View {
     @State private var recovery = Recovery.shared
     @Environment(\.openURL) private var openURL
     @AppStorage("recapSeenWeek") private var recapSeen = 0
+    @Environment(\.workoutZoom) private var workoutZoom
 
     /// Readiness says rest: under 50, or forced for screenshots.
     private var restRecommended: (readiness: Int, sleep: Double)? {
@@ -34,7 +35,7 @@ struct HomeView: View {
                 if firstDone {
                     if TrainingLog.isLapsed { ComebackCard().rise(1, $shown) }
 
-                    todayHero.rise(1, $shown)
+                    todayHero.workoutZoomSource(workoutZoom).rise(1, $shown)
 
                     if healthOff { healthOffCard.rise(2, $shown) }
 
@@ -48,7 +49,7 @@ struct HomeView: View {
                         RecapCard(recap: TrainingLog.recap()) { session.showsRecap = true }.rise(2, $shown)
                     }
                 } else {
-                    dayOneHero.rise(1, $shown)
+                    dayOneHero.workoutZoomSource(workoutZoom).rise(1, $shown)
                     if healthOff { healthOffCard.rise(2, $shown) }
                     FirstSessionsCard(done: 0).rise(2, $shown)
                 }
