@@ -303,7 +303,7 @@ struct TrainView: View {
                                 Image(systemName: "checkmark").font(.caption.weight(.heavy)).foregroundStyle(Sprint.coral)
                             }
                             Text("\(sets)").nM()
-                            Text("/ \(m.target.lowerBound)–\(m.target.upperBound)").font(.caption.weight(.semibold)).foregroundStyle(Sprint.faint)
+                            Text("/ \(m.target.lowerBound) to \(m.target.upperBound)").font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
                         }
                         GeometryReader { geo in
                             let w = geo.size.width
@@ -403,6 +403,7 @@ struct WorkoutPreview: View {
         .sheet(item: $pairing) { lift in
             PairSheet(lift: lift)
                 .presentationDetents([.height(340)])
+                .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $sharing) {
             ShareRoutineSheet().presentationDetents([.large])
@@ -477,6 +478,8 @@ struct WorkoutPreview: View {
                     Image(systemName: "link").font(.system(size: 13, weight: .bold)).foregroundStyle(Sprint.muted)
                         .frame(width: 32, height: 32)
                         .background(Sprint.s2, in: .circle)
+                        .frame(width: 44, height: 44)
+                        .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Superset \(lift.name) with another lift")
@@ -552,6 +555,7 @@ private struct PairSheet: View {
                         let on = (partnerID ?? neighbours.first?.id) == other.id
                         Button(other.name) { partnerID = other.id }
                             .buttonStyle(.sprint(on ? .tint : .secondary, .medium))
+                            .accessibilityAddTraits(on ? .isSelected : [])
                     }
                 }
             }

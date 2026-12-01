@@ -128,7 +128,7 @@ struct SettingsView: View {
                 }
 
                 VStack(alignment: .leading, spacing: Space.g2) {
-                    Text("About").tCap()
+                    Caps(text: "About").accessibilityAddTraits(.isHeader)
                     Text("Bruut \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")").tSub()
                     // The how-to drawings' license asks for this credit and a
                     // link to the license.
@@ -440,10 +440,8 @@ struct FeelSettingsView: View {
 
     private func section<Content: View>(_ title: String?, foot: String? = nil, @ViewBuilder _ content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: Space.g2) {
-            if let title { Text(title).tCap() }
-            VStack(spacing: 0) { content() }
-                .padding(.horizontal, Space.g4)
-                .background(Sprint.s1, in: .rect(cornerRadius: Radius.panel, style: .continuous))
+            if let title { Caps(text: title).accessibilityAddTraits(.isHeader) }
+            ListCard { content() }
             if let foot { Text(foot).tSub().padding(.horizontal, Space.g1) }
         }
     }

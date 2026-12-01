@@ -461,7 +461,7 @@ private struct WarmupRow: View {
             .scrollIndicators(.hidden)
             Button { withAnimation(Motion.calm) { _ = session.warmupsHidden.insert(session.lift.id) } } label: {
                 Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Sprint.muted)
-                    .frame(width: 32, height: 40).contentShape(.rect)
+                    .frame(width: 44, height: 44).contentShape(.rect)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Hide warm-ups")
@@ -487,7 +487,7 @@ private struct EffortRow: View {
                     Spacer(minLength: 0)
                     Button { withAnimation(Motion.calm) { session.ratingNote = nil } } label: {
                         Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Sprint.muted)
-                            .frame(width: 32, height: 32).contentShape(.rect)
+                            .frame(width: 44, height: 44).contentShape(.rect)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Dismiss")
@@ -560,11 +560,14 @@ private struct SupersetSwitch: View {
             }
             .foregroundStyle(on ? Sprint.coralInk : Color.white)
             .padding(.horizontal, Space.g3)
-            .frame(height: 28)
+            .frame(height: 30)
             .background(on ? Sprint.coral : Sprint.s2, in: .capsule)
+            .frame(minHeight: 44)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(tag), \(name)")
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 

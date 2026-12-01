@@ -285,9 +285,9 @@ struct MuscleLegend: View {
         HStack(spacing: Space.g3) {
             if mode == .sets {
                 item(MuscleShade.color(sets: 0), "0")
-                item(MuscleShade.color(sets: 1), "1–4")
-                item(MuscleShade.color(sets: 5), "5–9")
-                item(MuscleShade.color(sets: 10), "10–20")
+                item(MuscleShade.color(sets: 1), "1 to 4")
+                item(MuscleShade.color(sets: 5), "5 to 9")
+                item(MuscleShade.color(sets: 10), "10 to 20")
                 HStack(spacing: 4) {
                     HatchSwatch().frame(width: 10, height: 10)
                     Text("20+")

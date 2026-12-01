@@ -79,7 +79,9 @@ struct HeroStatTray: View {
                     Caps(text: stats[i].label)
                 }
                 .frame(maxWidth: .infinity)
-                .accessibilityElement(children: .combine)
+                .accessibilityElement(children: .ignore)
+                // A dash means no number yet; say that, not "en dash".
+                .accessibilityLabel("\(stats[i].label), \(stats[i].value == "–" ? "not set" : stats[i].value)")
             }
         }
         .padding(.vertical, Space.g3)

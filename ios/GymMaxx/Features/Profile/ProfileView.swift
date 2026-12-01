@@ -281,9 +281,9 @@ struct ProfileView: View {
     private var maxesWall: some View {
         VStack(alignment: .leading, spacing: Space.g3) {
             HStack {
-                Text("Estimated maxes").tCap()
+                Caps(text: "Estimated maxes").accessibilityAddTraits(.isHeader)
                 Spacer()
-                Text("lb").tCap()
+                Caps(text: "lb")
             }
             Grid(horizontalSpacing: Space.g3, verticalSpacing: Space.g3) {
                 GridRow { maxTile(.squat); maxTile(.bench) }
@@ -297,32 +297,40 @@ struct ProfileView: View {
         return VStack(alignment: .leading, spacing: 2) {
             Text(lift.rawValue).tCap()
             Text("\(value)").font(.display(40, .black)).monospacedDigit()
-            Text(lift == .bench ? "Goal \(benchGoal)" : lift.exercise).font(.caption.weight(.medium)).foregroundStyle(lift == .bench ? Sprint.coral : Sprint.faint)
+            Text(lift == .bench ? "Goal \(benchGoal)" : lift.exercise).font(.caption.weight(.medium)).foregroundStyle(lift == .bench ? Sprint.coral : Sprint.muted)
         }
         .padding(Space.g4)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Sprint.s1, in: .rect(cornerRadius: 18, style: .continuous))
+        .background(Sprint.s1, in: .rect(cornerRadius: Radius.panel, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).strokeBorder(Color.white.opacity(0.05), lineWidth: 1) }
         .accessibilityElement(children: .combine)
+    }
+
+    /// Counted from the same days the grid draws, so the two always agree.
+    private var calendarSummary: String {
+        let trained = Mock.calendar.filter { $0 > 0 }.count
+        let records = Mock.calendar.filter { $0 == 3 }.count
+        return "\(trained) workouts · \(records) records"
     }
 
     private var calendar: some View {
         VStack(alignment: .leading, spacing: Space.g2) {
             HStack {
-                Text("Last 5 weeks").tTitle()
+                Caps(text: "Last 5 weeks").accessibilityAddTraits(.isHeader)
                 Spacer()
-                Text("19 workouts · 4 records").tCap()
+                Caps(text: calendarSummary)
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 7), spacing: 6) {
                 ForEach(Array(Mock.calendar.enumerated()), id: \.offset) { _, c in
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill([Sprint.s1, Sprint.coral.opacity(0.45), Sprint.coral, Sprint.gold][c])
+                        .fill([Sprint.s2, Sprint.coral, Sprint.coral, Sprint.gold][c])
                         .aspectRatio(1, contentMode: .fit)
                 }
             }
             .accessibilityElement()
-            .accessibilityLabel("Workout calendar, last 5 weeks: 19 workouts, 4 records")
+            .accessibilityLabel("Workout calendar, last 5 weeks: \(calendarSummary)")
             HStack(spacing: Space.g3) {
-                legend(Sprint.coral, "Trained"); legend(Sprint.gold, "Record"); legend(Sprint.s1, "Rest")
+                legend(Sprint.coral, "Trained"); legend(Sprint.gold, "Record"); legend(Sprint.s2, "Rest")
             }
         }
     }

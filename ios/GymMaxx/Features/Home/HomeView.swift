@@ -367,6 +367,8 @@ private struct GlassChip<Content: View>: View {
             .padding(.trailing, 11)
             .frame(height: 34)
             .glassEffect(.regular, in: .capsule)
+            .frame(minHeight: 44)
+            .contentShape(.rect)
     }
 }
 
@@ -470,6 +472,7 @@ private struct MusclesTile: View {
 private struct DayTiles: View {
     var openSteps: () -> Void
     @AppStorage("waterOz") private var oz = 58
+    @State private var steps = StepsStore.shared
 
     private var target: Int { BodyNumbers.shared.savedTarget ?? Mock.calorieGoal }
     private static let water = Color(red: 0.4, green: 0.72, blue: 1)
@@ -480,11 +483,15 @@ private struct DayTiles: View {
                 tile(.symbol("flame"), "Calories", value: max(0, target - Mock.eaten).grouped, unit: "left",
                      sub: "\(Mock.eaten.grouped) of \(target.grouped)", fill: Double(Mock.eaten) / Double(target))
             } trailing: {
-                tile(.symbol("fork.knife"), "Protein", value: "52", unit: "g to go", sub: "148 of 200 g", fill: 148.0 / 200)
+                let p = Mock.macros[0]
+                tile(.symbol("fork.knife"), "Protein", value: "\(max(0, p.goal - p.value))", unit: "g to go",
+                     sub: "\(p.value) of \(p.goal) g", fill: Double(p.value) / Double(max(1, p.goal)))
             }
             StatCardRow {
                 Button(action: openSteps) {
-                    tile(.symbol("figure.walk"), "Steps", value: "8,421", unit: nil, sub: "Goal 10,000", fill: 0.84)
+                    // The same store the Steps screen reads, so the two always agree.
+                    tile(.symbol("figure.walk"), "Steps", value: steps.count.grouped, unit: nil,
+                         sub: "Goal \(steps.goal.goal.grouped)", fill: Double(steps.count) / Double(max(1, steps.goal.goal)))
                         .overlay(alignment: .topTrailing) {
                             Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(Sprint.faint)
                                 .padding(.top, 15).padding(.trailing, 12)
@@ -505,11 +512,12 @@ private struct DayTiles: View {
                                 .foregroundStyle(Sprint.coral)
                                 .frame(width: 32, height: 32)
                                 .background(Sprint.coralSoft, in: .circle)
-                                .contentShape(.circle)
+                                .frame(width: 44, height: 44)
+                                .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
                         .sensoryFeedback(.increase, trigger: oz)
-                        .padding(.top, 8).padding(.trailing, 8)
+                        .padding(.top, 2).padding(.trailing, 2)
                         .accessibilityLabel("Add 8 ounces of water")
                         .accessibilityIdentifier("addWater")
                     }

@@ -99,7 +99,7 @@ struct EatView: View {
                         Image(systemName: "chevron.right").font(.system(size: 9, weight: .heavy))
                     }
                     .tCap()
-                    .frame(minHeight: 32)
+                    .frame(minHeight: 44)
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
@@ -179,7 +179,7 @@ struct EatView: View {
                             }
                         }
                         .frame(width: 9, height: 9)
-                        Text(day.0).font(.system(size: 9, weight: .semibold)).foregroundStyle(day.1 == nil ? .white : Sprint.faint)
+                        Text(day.0).font(.caption2.weight(.semibold)).foregroundStyle(day.1 == nil ? .white : Sprint.muted)
                     }
                 }
             }

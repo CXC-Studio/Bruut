@@ -10,8 +10,8 @@ enum Sprint {
     static let s3 = Color(red: 0.165, green: 0.165, blue: 0.165)   // #2a2a2a
     static let line = Color(red: 0.149, green: 0.149, blue: 0.149) // #262626 hairline
     static let muted = Color(red: 0.604, green: 0.604, blue: 0.604)
-    /// Lowest-emphasis text. #7A7A7A keeps 4.5:1 on black and on panels.
-    static let faint = Color(red: 0.478, green: 0.478, blue: 0.478)
+    /// Lowest-emphasis text. #858585 keeps 4.5:1 on black, s1 and s2.
+    static let faint = Color(red: 0.522, green: 0.522, blue: 0.522)
 
     /// The one action colour: tap here, or done.
     static let coral = Color(red: 1.0, green: 0.42, blue: 0.29)
@@ -234,6 +234,9 @@ struct IconButton: View {
                 .font(.system(size: 15, weight: .bold))
                 .frame(width: 40, height: 40)
                 .background(Sprint.s2, in: .circle)
+                // 40 to see, 44 to hit.
+                .frame(width: 44, height: 44)
+                .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
@@ -333,12 +336,19 @@ struct ScreenHeader: View {
 struct Rise: ViewModifier {
     let index: Int
     @Binding var shown: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content
             .opacity(shown ? 1 : 0)
-            .offset(y: shown ? 0 : 16)
-            .animation(Motion.uiTesting ? nil : .spring(duration: 0.5, bounce: 0.15).delay(Double(index) * 0.055), value: shown)
+            .offset(y: shown || reduceMotion ? 0 : 16)
+            .animation(animation, value: shown)
+    }
+
+    private var animation: Animation? {
+        if Motion.uiTesting { return nil }
+        if reduceMotion { return .easeOut(duration: 0.2) }
+        return .spring(duration: 0.5, bounce: 0.15).delay(Double(index) * 0.055)
     }
 }
 

@@ -74,6 +74,7 @@ struct StepsView: View {
     @State private var showSource = false
     @State private var badge: LiftBadge?
     @State private var burst = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("stepGoalHitDay") private var celebrated = ""
     @AppStorage("stepCutDismissed") private var cutDismissed = 0.0
 
@@ -199,10 +200,16 @@ struct StepsView: View {
                 Spacer()
                 VStack(alignment: .trailing, spacing: 0) {
                     Text(hour == nil ? "This hour" : hourLabel(shown)).tCap()
+                    let count = hours.indices.contains(shown) ? hours[shown] : 0
                     HStack(alignment: .firstTextBaseline, spacing: 3) {
-                        RollNumber(hours.indices.contains(shown) ? hours[shown] : 0, font: .display(24, .heavy),
-                                   animation: .snappy(duration: 0.2))
-                        Text("/ \(StepRules.hourTarget)").tCap()
+                        RollNumber(count, font: .display(24, .heavy), animation: .snappy(duration: 0.2))
+                        Text("steps").tCap()
+                    }
+                    HStack(spacing: 3) {
+                        if count >= StepRules.hourTarget {
+                            Image(systemName: "checkmark").font(.caption2.weight(.heavy)).foregroundStyle(Sprint.green)
+                        }
+                        Text("Hour goal \(StepRules.hourTarget)").tCap()
                     }
                 }
             }
@@ -541,7 +548,8 @@ struct StepsView: View {
         guard store.goal.goal > 0, store.count >= store.goal.goal, celebrated != key, !Motion.uiTesting else { return }
         celebrated = key
         Feel.setDone()
-        withAnimation(.easeOut(duration: 0.8)) { burst = true }
+        // The ring only spreads out when motion is welcome; the haptic says it either way.
+        if !reduceMotion { withAnimation(.easeOut(duration: 0.8)) { burst = true } }
     }
 }
 

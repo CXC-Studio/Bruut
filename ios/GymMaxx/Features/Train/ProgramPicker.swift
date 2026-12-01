@@ -538,7 +538,6 @@ struct ProgramDayView: View {
                             Capsule()
                                 .fill(s.allOut ? Sprint.coral : Color.white.opacity(0.14))
                                 .frame(width: max(24, geo.size.width * CGFloat(s.weight) / CGFloat(top)), height: 8)
-                                .shadow(color: s.allOut ? Sprint.coral.opacity(0.5) : .clear, radius: 6)
                                 .frame(maxHeight: .infinity, alignment: .center)
                         }
                         .frame(height: 28)

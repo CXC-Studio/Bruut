@@ -166,6 +166,8 @@ struct HealthView: View {
                                     .frame(width: 32, height: 32)
                                     .foregroundStyle(item.taken ? Sprint.coralInk : Sprint.faint)
                                     .background(item.taken ? Sprint.coral : Sprint.s2, in: .circle)
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(.rect)
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Taken: \(item.name)")
@@ -454,7 +456,8 @@ private struct HealthWaterTile: View {
                     .foregroundStyle(Sprint.coral)
                     .frame(width: 32, height: 32)
                     .background(Sprint.coralSoft, in: .circle)
-                    .contentShape(.circle)
+                    .frame(width: 44, height: 44)
+                    .contentShape(.rect)
             }
             .buttonStyle(.plain)
             .sensoryFeedback(.increase, trigger: oz)

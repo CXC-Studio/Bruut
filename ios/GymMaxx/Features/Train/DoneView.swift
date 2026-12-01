@@ -25,10 +25,11 @@ struct DoneView: View {
         return max(1, session.elapsed(at: session.finishedAt ?? .now))
     }
 
-    private var minutes: Int { duration < 60 ? 56 : Int((duration / 60).rounded()) }
+    private var minutes: Int { duration < 60 ? (demo ? 56 : 1) : Int((duration / 60).rounded()) }
 
-    /// No sets ticked: the screen shows the demo numbers.
-    private var demo: Bool { session.setsDone == 0 }
+    /// No sets ticked in a screenshot run: the screen shows the demo numbers.
+    /// A real workout with nothing ticked shows its real zeros instead.
+    private var demo: Bool { session.setsDone == 0 && Motion.uiTesting }
 
     /// Each lift's heaviest done set, records first.
     private var topSets: [TopSet] {
@@ -37,7 +38,8 @@ struct DoneView: View {
             guard let top = done.max(by: { $0.weight * $0.reps < $1.weight * $1.reps }) else { return nil }
             return Self.topSet(lift.name, top, record: session.newRecords.contains(lift.name))
         }
-        guard !found.isEmpty else {
+        guard !found.isEmpty, !demo else {
+            guard demo else { return [] }
             return [TopSet(lift: "Bench Press", line: "230 × 5", record: true, detail: "Best set 230 × 5, a record"),
                     TopSet(lift: "Incline DB Press", line: "60 × 12", record: false, detail: "60 × 12, up 2 reps", up: true),
                     TopSet(lift: "Seated OHP", line: "135 × 8", record: false, detail: "Best set 135 × 8")]
@@ -59,9 +61,9 @@ struct DoneView: View {
         return TopSet(lift: name, line: line, record: false, detail: "Best set \(line)")
     }
 
-    private var recordCount: Int { max(session.newRecords.count, session.setsDone == 0 ? 1 : 0) }
-    private var sets: Int { session.setsDone > 0 ? session.setsDone : 19 }
-    private var volume: Int { session.volume > 0 ? session.volume : 13_900 }
+    private var recordCount: Int { max(session.newRecords.count, demo ? 1 : 0) }
+    private var sets: Int { demo ? 19 : session.setsDone }
+    private var volume: Int { demo ? 13_900 : session.volume }
 
     /// Lifts with at least one set ticked.
     private var exercises: Int {
@@ -224,6 +226,10 @@ struct DoneView: View {
         return VStack(alignment: .leading, spacing: Space.g2) {
             Caps(text: "Top sets")
             ListCard {
+                if lines.isEmpty {
+                    Text("No sets ticked this time. Nothing changes in your plan.").tSub()
+                        .padding(.vertical, Space.g4)
+                }
                 ForEach(Array(lines.enumerated()), id: \.offset) { i, line in
                     HStack(spacing: Space.g3) {
                         LiftThumb(name: line.lift, glyph: ExerciseLibrary.named(line.lift)?.glyph ?? .barbell, size: 40)
