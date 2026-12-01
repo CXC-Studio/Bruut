@@ -204,35 +204,50 @@ struct EatView: View {
         }
     }
 
+    private func mealIcon(_ name: String) -> String {
+        switch name {
+        case "Breakfast": "sunrise.fill"
+        case "Lunch": "sun.max.fill"
+        case "Dinner": "moon.stars.fill"
+        default: "carrot.fill"
+        }
+    }
+
+    /// Each meal is its own card: an icon, the name and its calories on
+    /// top, the foods inside, and + to add more.
     private func mealSection(_ meal: Mock.Meal) -> some View {
-        VStack(alignment: .leading, spacing: Space.g1) {
-            HStack {
-                Text(meal.name).tM()
+        let shape = RoundedRectangle(cornerRadius: Radius.panel, style: .continuous)
+        let imported = imports.foods(in: meal.name)
+        let empty = meal.foods.isEmpty && imported.isEmpty
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: Space.g3) {
+                Image(systemName: mealIcon(meal.name)).font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(empty ? Sprint.muted : Sprint.coral)
+                    .frame(width: 34, height: 34)
+                    .background(empty ? Sprint.s2 : Sprint.coralSoft, in: .rect(cornerRadius: 10, style: .continuous))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(meal.name).font(.display(19, .heavy)).textCase(.uppercase)
+                    Text(empty ? "Nothing yet" : "\(meal.kcal.grouped) kcal").tSub()
+                }
                 Spacer()
-                if meal.kcal > 0 { Text("\(meal.kcal.grouped) kcal").tCap() }
                 Button { opening = .search; addingTo = meal.name } label: {
                     Image(systemName: "plus").font(.system(size: 14, weight: .bold))
-                        .frame(width: 32, height: 32)
+                        .frame(width: 36, height: 36)
                         .foregroundStyle(Sprint.coral)
                         .background(Sprint.coralSoft, in: .circle)
+                        .frame(width: 44, height: 44)
+                        .contentShape(.circle)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Add to \(meal.name.lowercased())")
                 .accessibilityIdentifier("add-\(meal.name)")
             }
-            let imported = imports.foods(in: meal.name)
-            if meal.foods.isEmpty && imported.isEmpty {
-                Button { opening = .search; addingTo = meal.name } label: {
-                    Label("Add \(meal.name.lowercased())", systemImage: "plus")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Sprint.muted)
-                        .frame(maxWidth: .infinity, minHeight: 52)
-                        .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(Sprint.line, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
-                }
-                .buttonStyle(.plain)
-            } else {
+            .padding(.vertical, Space.g2)
+            if !empty {
+                Rectangle().fill(Sprint.line).frame(height: 1)
                 ForEach(Array(meal.foods.enumerated()), id: \.element.id) { i, f in
-                    Row(divider: i < meal.foods.count - 1) {
+                    Row(divider: i < meal.foods.count - 1 || !imported.isEmpty) {
                         TitleSub(title: f.name, sub: f.serving)
                     } trailing: {
                         Text("\(f.kcal)").font(.subheadline.weight(.semibold)).monospacedDigit()
@@ -250,6 +265,16 @@ struct EatView: View {
                     }
                     .accessibilityElement(children: .combine)
                 }
+            }
+        }
+        .padding(.horizontal, Space.g4)
+        .padding(.vertical, Space.g1)
+        .background(Sprint.s1, in: shape)
+        .overlay {
+            if empty {
+                shape.strokeBorder(Sprint.line, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+            } else {
+                shape.strokeBorder(Color.white.opacity(0.05), lineWidth: 1)
             }
         }
     }
