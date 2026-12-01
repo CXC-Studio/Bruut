@@ -83,6 +83,7 @@ struct HealthView: View {
                     .accessibilityElement(children: .combine)
                 }
             }
+            sleepChart
             VStack(spacing: 0) {
                 WaterRow(sub: "of 96 oz · lowest today")
                 StatRow(title: "Steps", sub: "Goal 10,000", value: "8,421", divider: false)
@@ -91,38 +92,29 @@ struct HealthView: View {
         }
     }
 
+    /// Two weeks of nights. White bars, amber under 6 hours, against the
+    /// dashed 8 hour goal.
+    private var sleepChart: some View {
+        let nights = Mock.sleepNights
+        let avg = nights.reduce(0, +) / Double(nights.count)
+        return TrendChart(kind: .sleep, points: TrendPoint.series(nights, dates: TrendPoint.dates(nights.count, every: 1)),
+                          caption: "Sleep", context: String(format: "Last night · 2-week average %.1f h", avg),
+                          contextTint: Sprint.muted, height: 130, identifier: "sleepChart")
+            .panel()
+    }
+
     // MARK: Body
 
     private var bodyPane: some View {
         let pts = Mock.weighIns
-        let avg = pts.indices.map { i -> Double in
-            let a = pts[max(0, i - 3)...i]; return a.reduce(0, +) / Double(a.count)
-        }
+        let change = (pts.first ?? 0) - (pts.last ?? 0)
+        let points = TrendPoint.series(pts, dates: TrendPoint.dates(pts.count, every: 2))
         return VStack(alignment: .leading, spacing: Space.g6) {
             VStack(alignment: .leading, spacing: Space.g2) {
-                HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
-                    Text("184.2").nXL()
-                    Text("lb").tTitle().foregroundStyle(Sprint.muted)
-                }
-                Text("Trend down 1.9 lb in 30 days").font(.caption.weight(.semibold)).foregroundStyle(Sprint.green)
-                Chart {
-                    ForEach(Array(pts.enumerated()), id: \.offset) { i, v in
-                        PointMark(x: .value("Day", i), y: .value("Weigh-in", v))
-                            .foregroundStyle(Sprint.faint).symbolSize(24)
-                    }
-                    ForEach(Array(avg.enumerated()), id: \.offset) { i, v in
-                        LineMark(x: .value("Day", i), y: .value("Trend", v))
-                            .interpolationMethod(.catmullRom)
-                            .foregroundStyle(Sprint.coral)
-                            .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                    }
-                }
-                .chartXAxis(.hidden)
-                .chartYAxis(.hidden)
-                .chartYScale(domain: 183.6...186.5)
-                .frame(height: 96)
-                .accessibilityLabel("Weight, last 30 days, trend down 1.9 lb")
-                Text("Dots are weigh-ins. The line is the trend, so one salty day won't move it.").tSub()
+                TrendChart(kind: .bodyweight, points: points, caption: "Bodyweight",
+                           context: String(format: "Latest · down %.1f lb in %d days", change, (pts.count - 1) * 2),
+                           contextTint: Sprint.muted, identifier: "bodyweightChart")
+                Text("Dots are weigh-ins. The line is your 7-day average, so one salty day won't move it.").tSub()
                 Button("Log weight") {}.buttonStyle(.sprint(.secondary, .medium))
             }
             VStack(spacing: 0) {

@@ -11,6 +11,9 @@ struct RecordMoment: Identifiable, Equatable {
     let gain: String
     let setLabel: String
     let monthCount: Int
+    /// The best this number had to beat, so the hero can roll past it.
+    /// Nil when lower is better (assistance), which shows without a roll.
+    let previous: Int?
 
     init(lift: Lift, set: SetEntry, number: Int, ofSets: Int, monthCount: Int) {
         liftName = lift.name
@@ -24,18 +27,21 @@ struct RecordMoment: Identifiable, Equatable {
             gain = "+\(max(1, reps - lift.bestReps))"
             over = "\(max(1, reps - lift.bestReps)) more than your best, from \(lift.bestWhen)"
             estMax = nil
+            previous = lift.bestReps
         case .assisted:
             headline = "\(set.weight)"
             unit = "lb assist × \(reps)"
             gain = "−\(max(0, lift.best - set.weight))"
             over = "\(max(0, lift.best - set.weight)) lb less help than your best, from \(lift.bestWhen)"
             estMax = nil
+            previous = nil
         default:
             headline = "\(set.weight)"
             unit = "\(lift.isPair ? "lb each" : "lb") × \(reps)"
             let diff = set.weight - lift.best
             let e1 = Int((Double(set.weight) * (1 + Double(reps) / 30)).rounded())
             estMax = e1
+            previous = diff > 0 ? lift.best : nil
             if diff > 0 {
                 gain = "+\(diff)"
                 over = "\(diff) lb over your best, from \(lift.bestWhen)"
@@ -59,6 +65,8 @@ struct RecordMomentView: View {
     @State private var gold = Motion.uiTesting
     @State private var burst = false
     @State private var rise = Motion.uiTesting
+    /// The hero while it rolls up to the new number.
+    @State private var rolled: Int?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.g5) {
@@ -76,13 +84,20 @@ struct RecordMomentView: View {
             Spacer(minLength: 0)
 
             VStack(alignment: .leading, spacing: Space.g2) {
-                Text("New record")
-                    .font(.subheadline.weight(.heavy)).textCase(.uppercase).tracking(1.2)
-                    .foregroundStyle(gold ? Sprint.gold : Sprint.muted)
+                HStack(spacing: Space.g2) {
+                    Text("New record")
+                        .font(.subheadline.weight(.heavy)).textCase(.uppercase).tracking(1.2)
+                        .foregroundStyle(gold ? Sprint.gold : Sprint.muted)
+                    // The PR tag slides in on the hit.
+                    RecordTag()
+                        .opacity(gold ? 1 : 0)
+                        .offset(x: gold || reduceMotion ? 0 : -10)
+                        .accessibilityHidden(true)
+                }
                 HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
-                    Text(moment.headline)
-                        .font(.display(120, .black)).monospacedDigit()
-                        .foregroundStyle(gold ? Sprint.gold : .white)
+                    RollNumber(rolled.map(String.init) ?? moment.headline, font: .display(120, .black),
+                               color: gold ? Sprint.gold : .white,
+                               animation: .spring(duration: 0.16, bounce: 0))
                         .scaleEffect(gold && !reduceMotion ? 1 : 0.94, anchor: .bottomLeading)
                         .shadow(color: Sprint.gold.opacity(gold ? 0.45 : 0), radius: 24)
                     Text(moment.unit).font(.display(28, .heavy)).foregroundStyle(Sprint.muted)
@@ -159,19 +174,34 @@ struct RecordMomentView: View {
         return "\(n)\(suffix)"
     }
 
-    /// Timed to pattern A: ticks 0 to 0.24 s, swell to 0.46 s, hit at 0.48 s.
+    /// Timed to pattern A: the number ticks up through 0.48 s and turns gold
+    /// the instant it passes the old best, on the hit. Weight records roll
+    /// from a little under the old best; assistance shows without a roll.
     private func animateIn() {
         gold = false; burst = false; rise = false
         Task {
-            try? await Task.sleep(for: .milliseconds(480))
-            if reduceMotion {
-                withAnimation(.easeOut(duration: 0.25)) { gold = true }
+            if let best = moment.previous, let end = Int(moment.headline), end > best, !reduceMotion {
+                let start = max(0, best - max(6, min(18, (end - best) * 3)))
+                rolled = start
+                try? await Task.sleep(for: .milliseconds(40))
+                await rollSteps(from: start, to: end, best: best, over: .milliseconds(480),
+                                set: { rolled = $0 }, passed: hit)
+                rolled = nil
             } else {
-                withAnimation(.spring(duration: 0.32, bounce: 0.45)) { gold = true }
-                withAnimation(.easeOut(duration: 0.7)) { burst = true }
+                try? await Task.sleep(for: .milliseconds(480))
+                hit()
             }
             try? await Task.sleep(for: .milliseconds(220))
             withAnimation(Motion.calm) { rise = true }
+        }
+    }
+
+    private func hit() {
+        if reduceMotion {
+            withAnimation(.easeOut(duration: 0.25)) { gold = true }
+        } else {
+            withAnimation(.spring(duration: 0.32, bounce: 0.45)) { gold = true }
+            withAnimation(.easeOut(duration: 0.7)) { burst = true }
         }
     }
 

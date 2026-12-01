@@ -63,9 +63,11 @@ struct DoneView: View {
             .accessibilityElement(children: .combine)
 
             HStack(spacing: Space.g2) {
-                tile("\(sets)", "Sets")
-                tile(volume >= 10_000 ? String(format: "%.1fk", Double(volume) / 1000) : volume.grouped, "lb moved")
-                tile("\(recordCount)", recordCount == 1 ? "Record" : "Records", gold: recordCount > 0)
+                // Totals roll up in order, 120 ms apart, one soft tick each.
+                // Records lands last, in gold.
+                tile("\(sets)", "Sets", order: 0)
+                tile(volume >= 10_000 ? String(format: "%.1fk", Double(volume) / 1000) : volume.grouped, "lb moved", order: 1)
+                tile("\(recordCount)", recordCount == 1 ? "Record" : "Records", gold: recordCount > 0, order: 2)
             }
 
             HStack(spacing: Space.g3) {
@@ -213,9 +215,11 @@ struct DoneView: View {
         return CGFloat(i) - CGFloat(count - 1) / 2
     }
 
-    private func tile(_ value: String, _ label: String, gold: Bool = false) -> some View {
+    private func tile(_ value: String, _ label: String, gold: Bool = false, order: Int) -> some View {
         VStack(alignment: .leading, spacing: Space.g1) {
-            Text(value).nM().foregroundStyle(gold ? Sprint.gold : .white)
+            RollNumber(value, from: RollNumber.zeroed(value), delay: .milliseconds(380 + 120 * order),
+                       font: .display(24, .heavy), color: gold ? Sprint.gold : .white,
+                       tick: { Feel.rollTick() })
             Text(label).tCap()
         }
         .frame(maxWidth: .infinity, alignment: .leading)

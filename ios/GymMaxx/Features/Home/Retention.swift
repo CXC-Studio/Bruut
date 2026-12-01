@@ -26,9 +26,11 @@ struct WeeklyStreakCard: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Weekly streak").tCap()
-                    Text(summary.streak == 1 ? "1 week" : "\(summary.streak) weeks")
-                        .font(.display(40, .black)).textCase(.uppercase)
-                        .contentTransition(.numericText())
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        RollNumber(summary.streak, font: .display(40, .black))
+                        Text(summary.streak == 1 ? "WEEK" : "WEEKS").font(.display(40, .black))
+                    }
+                    .accessibilityElement(children: .combine)
                 }
                 Spacer()
                 StreakFlame(state: left == 0 ? .lit : .building(Double(current?.sessions ?? 0) / Double(max(1, current?.target ?? 1))), size: 34)
