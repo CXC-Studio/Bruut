@@ -295,16 +295,21 @@ struct MarkerSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.g3) {
-            HStack {
-                TitleSub(title: marker.name, sub: "Range \(marker.rangeText) \(marker.unit)")
-                Spacer()
+            let tint = marker.inRange ? Sprint.green : Sprint.amber
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Caps(text: "Range \(marker.rangeText) \(marker.unit)", color: tint)
+                    Text(marker.name).tL().lineLimit(2).minimumScaleFactor(0.7)
+                }
+                Spacer(minLength: Space.g2)
                 CloseButton { dismiss() }
             }
+            VStack(alignment: .leading, spacing: Space.g3) {
             HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
-                Text(marker.display).nXL()
+                Text(marker.display).nXL().foregroundStyle(tint)
                 Text(marker.unit).tTitle().foregroundStyle(Sprint.muted)
                 Spacer()
-                Tag(text: marker.verdict, tint: marker.inRange ? Sprint.green : Sprint.amber)
+                Tag(text: marker.verdict, tint: tint)
             }
             Chart {
                 ForEach([marker.ok.lowerBound, marker.ok.upperBound].filter { $0 > marker.scale.lowerBound && $0 < marker.scale.upperBound }, id: \.self) { edge in
@@ -324,6 +329,16 @@ struct MarkerSheet: View {
             .chartYAxis(.hidden)
             .frame(height: 130)
             .accessibilityLabel("\(marker.name) across 3 panels")
+            }
+            .padding(Space.g4)
+            .background {
+                ZStack {
+                    Sprint.s1
+                    RadialGradient(colors: [tint.opacity(0.16), tint.opacity(0)], center: .topLeading, startRadius: 0, endRadius: 260)
+                }
+            }
+            .clipShape(.rect(cornerRadius: Radius.panel, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).strokeBorder(Color.white.opacity(0.05), lineWidth: 1) }
             if let context = Mock.liftingContext(marker.id) {
                 VStack(alignment: .leading, spacing: Space.g1) {
                     Text("For a lifter").tCap()
@@ -331,7 +346,7 @@ struct MarkerSheet: View {
                 }
                 .padding(Space.g3)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
+                .background(Sprint.s1, in: .rect(cornerRadius: Radius.control, style: .continuous))
             } else {
                 Text(marker.inRange ? "Steady across your last three panels." : "Moving toward range across your last three panels. Bring it up at your next checkup.")
                     .tSub()
