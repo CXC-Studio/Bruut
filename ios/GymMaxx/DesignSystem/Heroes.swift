@@ -19,8 +19,8 @@ struct Caps: View {
     }
 }
 
-/// The hero's surface: the card, a soft glow from the top left in the
-/// day's colour, and the day's gear drawn big and faint behind the name.
+/// The hero's surface: the flat card, and the day's gear drawn big and faint
+/// behind the name.
 struct HeroBackground: View {
     /// Not drawn: hero cards stay flat, with no glow. Kept so callers can say
     /// which tint the card belongs to.
