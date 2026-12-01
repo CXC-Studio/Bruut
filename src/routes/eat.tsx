@@ -11,7 +11,7 @@ import { today, meals, suggestedFoods } from "@/lib/mock";
 export const Route = createFileRoute("/eat")({
   head: () => ({
     meta: [
-      { title: "GymMaxx — Nutrition" },
+      { title: "Bruut · Nutrition" },
       { name: "description", content: "Track meals, macros, and food with surgical precision." },
     ],
   }),

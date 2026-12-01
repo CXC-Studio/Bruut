@@ -23,7 +23,7 @@ targets:
         NSAlarmKitUsageDescription: Bruut sounds an alarm when your rest is over, even with your phone on silent.
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.skyhuddle.gymmaxx
+        PRODUCT_BUNDLE_IDENTIFIER: com.skyhuddle.bruut
         SWIFT_VERSION: "6.0"
         SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
         SWIFT_APPROACHABLE_CONCURRENCY: "YES"
@@ -50,7 +50,7 @@ targets:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.skyhuddle.gymmaxx.widgets
+        PRODUCT_BUNDLE_IDENTIFIER: com.skyhuddle.bruut.widgets
         SWIFT_VERSION: "6.0"
         SWIFT_APPROACHABLE_CONCURRENCY: "YES"
         GENERATE_INFOPLIST_FILE: "YES"
@@ -64,7 +64,7 @@ targets:
       - target: GymMaxx
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.skyhuddle.gymmaxx.uitests
+        PRODUCT_BUNDLE_IDENTIFIER: com.skyhuddle.bruut.uitests
         SWIFT_VERSION: "5.0"
         GENERATE_INFOPLIST_FILE: "YES"
         TEST_TARGET_NAME: GymMaxx

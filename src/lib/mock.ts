@@ -1,4 +1,4 @@
-// Mock data for the GymMaxx premium UI demo.
+// Mock data for the Bruut premium UI demo.
 // All weights/volumes use lbs; small portions in oz.
 
 export const user = {

@@ -24,7 +24,7 @@ import { useState } from "react";
 export const Route = createFileRoute("/train")({
   head: () => ({
     meta: [
-      { title: "GymMaxx — Train" },
+      { title: "Bruut · Train" },
       { name: "description", content: "Track lifts, PRs, and progression with surgical precision." },
     ],
   }),

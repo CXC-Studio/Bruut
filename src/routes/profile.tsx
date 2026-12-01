@@ -23,7 +23,7 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/profile")({
   head: () => ({
     meta: [
-      { title: "GymMaxx — Profile" },
+      { title: "Bruut · Profile" },
       { name: "description", content: "Goals, badges, and your training identity." },
     ],
   }),
@@ -49,7 +49,7 @@ const links: { label: string; sub: string; icon: typeof Award; tint: keyof typeo
   { label: "Goals", sub: "Recomp · 175 lb · 12% BF", icon: Target, tint: "cyan" },
   { label: "Calendar", sub: "April · 19 sessions · 4 PRs", icon: Calendar, tint: "violet" },
   { label: "Progress Photos", sub: "12 photos · last 14d", icon: Camera, tint: "amber" },
-  { label: "Community", sub: "GymMaxx Inner Circle", icon: Users, tint: "mint" },
+  { label: "Community", sub: "Bruut Inner Circle", icon: Users, tint: "mint" },
   { label: "Doctor / Data Export", sub: "PDF · CSV · FHIR", icon: Download, tint: "rose" },
 ];
 
