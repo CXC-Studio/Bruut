@@ -55,11 +55,17 @@ struct ExerciseLibraryView: View {
                     }
                     .scrollIndicators(.hidden)
 
-                    ForEach(groups, id: \.muscle) { g in
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(g.muscle).tCap().padding(.top, Space.g2)
-                            ForEach(Array(g.lifts.enumerated()), id: \.element.id) { i, e in
-                                row(e, divider: i < g.lifts.count - 1)
+                    // Lazy, so only the rows on screen are built: 100+ lifts
+                    // otherwise open slowly and swamp VoiceOver's tree.
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(groups, id: \.muscle) { g in
+                            Section {
+                                ForEach(Array(g.lifts.enumerated()), id: \.element.id) { i, e in
+                                    row(e, divider: i < g.lifts.count - 1)
+                                }
+                            } header: {
+                                Text(g.muscle).tCap().padding(.top, Space.g6).padding(.bottom, Space.g1)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }
                     }
