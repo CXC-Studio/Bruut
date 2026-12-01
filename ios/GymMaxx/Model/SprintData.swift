@@ -2,7 +2,7 @@ import Foundation
 
 // Demo data, matching the approved Sprint mockups. Weights in lb, fluids in fl oz.
 
-struct LiftSession: Identifiable, Hashable {
+nonisolated struct LiftSession: Identifiable, Hashable, Codable, Sendable {
     let date: String
     let sets: [String]   // "225×6"
     var id: String { date }
@@ -21,13 +21,15 @@ struct Lift: Identifiable, Hashable {
     let sets: Int
     let reps: Int
     let today: Int
-    let best: Int
-    let bestReps: Int
-    let bestWhen: String
-    let e1rm: Int
+    // Best, est. max and history start as the plan's (or the demo's) and are
+    // replaced by what you logged on this phone, once there is any.
+    var best: Int
+    var bestReps: Int
+    var bestWhen: String
+    var e1rm: Int
     let gain: Int
     let trend: [Double]
-    let history: [LiftSession]
+    var history: [LiftSession]
     let repBests: [(reps: Int, weight: Int)]
     let volume: String
     let primary: String
@@ -40,6 +42,8 @@ struct Lift: Identifiable, Hashable {
     var hands: Int = 2
     /// One arm or leg at a time, logged left and right.
     var unilateral = false
+    /// False for a program's extra volume sets, which never count as records.
+    var keepsRecords = true
 
     var target: String { "\(sets) × \(reps)" }
     var lastLine: String {
