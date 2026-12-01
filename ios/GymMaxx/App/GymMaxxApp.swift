@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 @main
 struct GymMaxxApp: App {
@@ -23,15 +24,11 @@ struct GymMaxxApp: App {
             .tint(Sprint.coral)
             // UI tests: nothing animates, so queries never wait on motion.
             .transaction { if Motion.uiTesting { $0.disablesAnimations = true } }
-            .onOpenURL { url in
-                // bruut://start from the Today widget; shared routines otherwise.
-                if url.scheme == "bruut", url.host == "start" {
-                    if onboarded { session.start() }
-                } else {
-                    received = SharedRoutine(url: url)
-                }
-            }
+            .onOpenURL { route($0) }
             .task {
+                UNUserNotificationCenter.current().delegate = NotificationRouter.shared
+                NotificationRouter.shared.open = { route($0) }
+                Feel.installNotificationSounds()
                 WidgetSync.connect(session)
                 await Recovery.shared.refresh()
                 WidgetSync.publish(session)
@@ -47,6 +44,34 @@ struct GymMaxxApp: App {
                 }
             }
         }
+    }
+
+    /// bruut://start from the Today widget, bruut://recap from the Monday
+    /// notification; anything else is a shared routine.
+    private func route(_ url: URL) {
+        guard url.scheme == "bruut" else { received = SharedRoutine(url: url); return }
+        switch url.host {
+        case "start": if onboarded { session.start() }
+        case "recap": if onboarded { session.showsRecap = true }
+        case "home", "health", "comeback": break
+        default: received = SharedRoutine(url: url)
+        }
+    }
+}
+
+/// Opens what a tapped notification points to, and lets banners show
+/// while the app is open.
+final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = NotificationRouter()
+    var open: ((URL) -> Void)?
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        guard let link = response.notification.request.content.userInfo["url"] as? String, let url = URL(string: link) else { return }
+        await MainActor.run { NotificationRouter.shared.open?(url) }
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .list, .sound]
     }
 }
 

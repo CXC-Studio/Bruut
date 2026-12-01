@@ -22,8 +22,10 @@ enum WidgetSync {
         let verdict = (readiness ?? 0) >= 75 ? "Ready to push" : (readiness ?? 0) >= 60 ? "Ready to train" : "Take it lighter"
         let first = session.lifts.first
         let detail = [first.map { "\($0.name) \($0.today) × \($0.reps)" }, "\(session.lifts.count) lifts", "60 min"].compactMap { $0 }.joined(separator: " · ")
-        let week = Mock.week.map { $0.1 == .hit }
-        WidgetSnapshot(readiness: readiness, verdict: verdict, streak: Mock.streak, week: week,
+        let streak = TrainingLog.summary()
+        let current = streak.current
+        let week = (0..<(current?.target ?? TrainingLog.target)).map { $0 < (current?.sessions ?? 0) }
+        WidgetSnapshot(readiness: readiness, verdict: verdict, streak: streak.streak, week: week,
                        workoutName: Mock.workoutName, workoutDetail: detail, programWeek: 4).save()
         WidgetCenter.shared.reloadAllTimelines()
     }

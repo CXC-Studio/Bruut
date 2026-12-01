@@ -96,6 +96,8 @@ struct DoneView: View {
             .background(Sprint.s1, in: .rect(cornerRadius: 18, style: .continuous))
             .accessibilityElement(children: .combine)
 
+            streakRow
+
             if session.healthSave == .failed { notSavedCard }
 
             Spacer(minLength: 0)
@@ -112,13 +114,43 @@ struct DoneView: View {
         }
         .sprintScreen()
         .background(Sprint.bg)
-        .sensoryFeedback(.success, trigger: spread)
         .fullScreenCover(isPresented: $sharing) { ShareCardView(summary: summary) }
         .task {
+            // Pattern B and the chord, then the cards fan out on the seal tap.
+            Feel.finished()
+            if session.lockedWeek != nil {
+                Task { try? await Task.sleep(for: .seconds(1.4)); Feel.streak() }
+            }
             guard !Motion.uiTesting, !reduceMotion else { spread = true; return }
             try? await Task.sleep(for: .seconds(0.25))
             withAnimation(Motion.celebrate) { spread = true }
         }
+    }
+
+    /// Where this workout leaves the week, said once.
+    private var streakRow: some View {
+        let s = TrainingLog.summary()
+        let week = s.current
+        let locked = session.lockedWeek
+        let left = max(0, (week?.target ?? 0) - (week?.sessions ?? 0))
+        return HStack(spacing: Space.g3) {
+            Image(systemName: "flame.fill")
+                .font(.system(size: 13, weight: .heavy))
+                .foregroundStyle(locked != nil ? Sprint.coralInk : Sprint.coral)
+                .frame(width: 28, height: 28)
+                .background(locked != nil ? Sprint.coral : Sprint.coralSoft, in: .circle)
+                .symbolEffect(.bounce, value: locked ?? 0)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(locked.map { "Week locked in · \($0)-week streak" } ?? "This week: \(week?.sessions ?? 0) of \(week?.target ?? 0)").tTitle()
+                Text(locked != nil ? "Anything more this week is a bonus." : left == 0 ? "Week's target already hit." : left == 1 ? "One more by Sunday keeps the streak going." : "\(left) more by Sunday keeps the streak going.").tSub()
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, Space.g3)
+        .background(Sprint.s1, in: .rect(cornerRadius: 18, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("doneStreak")
     }
 
     /// Shown when Apple Health didn't take the workout. The log itself is
@@ -211,7 +243,7 @@ struct DoneView: View {
             sets: sets,
             records: records,
             liftLines: lines.isEmpty ? session.lifts.map { ($0.name, $0.target) } : lines,
-            streak: Mock.streak + 1
+            streak: TrainingLog.summary().streak
         )
     }
 }

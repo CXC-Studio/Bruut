@@ -27,14 +27,16 @@ struct WatchLift: Identifiable {
     let last: String
     var step: Double = 5
     var rest: Int = 150
+    /// Heaviest set so far; beating it plays the record haptic.
+    var best: Double = .infinity
 }
 
 @Observable
 final class WatchWorkout {
     var lifts: [WatchLift] = [
-        WatchLift(name: "Bench", sets: 4, weight: 230, reps: 6, last: "225 × 6"),
-        WatchLift(name: "Incline DB", sets: 3, weight: 80, reps: 10, last: "75 × 10", rest: 120),
-        WatchLift(name: "Seated OHP", sets: 4, weight: 140, reps: 8, last: "135 × 8"),
+        WatchLift(name: "Bench", sets: 4, weight: 230, reps: 6, last: "225 × 6", best: 245),
+        WatchLift(name: "Incline DB", sets: 3, weight: 80, reps: 10, last: "75 × 10", rest: 120, best: 85),
+        WatchLift(name: "Seated OHP", sets: 4, weight: 140, reps: 8, last: "135 × 8", best: 155),
     ]
     var liftIndex = 0
     var set = 1
@@ -44,8 +46,16 @@ final class WatchWorkout {
 
     var lift: WatchLift { lifts[liftIndex] }
 
+    /// Exact Watch haptics from the spec: directionUp for a record,
+    /// success for a set, success again when the workout is done.
     func log() {
-        WKInterfaceDevice.current().play(.success)
+        let device = WKInterfaceDevice.current()
+        if lift.weight > lift.best {
+            device.play(.directionUp)
+            lifts[liftIndex].best = lift.weight
+        } else {
+            device.play(.success)
+        }
         restTotal = Double(lift.rest)
         if set < lift.sets {
             set += 1
@@ -148,8 +158,12 @@ private struct RestRing: View {
                 }
                 .font(.caption.weight(.semibold))
             }
+            // A click at 3, 2, 1, then stop: a timer you control ending.
+            .onChange(of: Int(left.rounded(.up))) { _, s in
+                if (1...3).contains(s) { WKInterfaceDevice.current().play(.click) }
+            }
             .onChange(of: left <= 0) { _, done in
-                if done { WKInterfaceDevice.current().play(.notification); workout.skipRest() }
+                if done { WKInterfaceDevice.current().play(.stop); workout.skipRest() }
             }
         }
     }

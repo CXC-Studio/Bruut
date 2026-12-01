@@ -5,7 +5,7 @@ import UserNotifications
 /// it sends at most two a day, never before 7 AM or after 9 PM. Raw only
 /// reaches the Lock Screen when both Raw and "Raw in notifications" are on.
 enum NotificationKind: String, CaseIterable, Identifiable {
-    case rest, readiness, reminder, recap, stall, streak
+    case rest, readiness, reminder, recap, comeback, stall, streak
     var id: String { rawValue }
 
     var title: String {
@@ -13,7 +13,8 @@ enum NotificationKind: String, CaseIterable, Identifiable {
         case .rest: "Rest timer"
         case .readiness: "Readiness"
         case .reminder: "Workout reminder"
-        case .recap: "Weekly recap"
+        case .recap: "Monday recap"
+        case .comeback: "Comeback nudge"
         case .stall: "Stall alerts"
         case .streak: "Streak at risk"
         }
@@ -24,7 +25,8 @@ enum NotificationKind: String, CaseIterable, Identifiable {
         case .rest: "When rest ends, during a workout"
         case .readiness: "7 AM, only when it changes your plan"
         case .reminder: "30 min before your usual time"
-        case .recap: "Sunday 8 PM"
+        case .recap: "Monday 8 AM"
+        case .comeback: "Once, after a week off"
         case .stall: "When a lift is stuck 3 weeks"
         case .streak: "Off by default"
         }
@@ -62,7 +64,8 @@ enum NotificationPlanner {
         NotificationText(title: "Rest is up", plain: "Set 3: Bench 230 × 6.", raw: "Rest's over. The bar didn't get lighter while you scrolled.", time: "now"),
         NotificationText(title: "Readiness 58", plain: "Short night. Adapt picked 215 today.", raw: "Five hours of sleep. Lift like it. 215 today.", time: "7:05 AM"),
         NotificationText(title: "Push Day at 6", plain: "Your usual time. 6 lifts, about 60 min.", raw: "Push Day at 6. Your bench isn't going to press itself.", time: "5:30 PM"),
-        NotificationText(title: "Your week", plain: "4 workouts, 1 record, sets on target.", raw: "4 workouts. 1 record. Legs, we need to talk.", time: "Sun 8 PM"),
+        NotificationText(title: "Your week", plain: "4 of 4, 2 records. Both came after 7+ hours of sleep.", raw: "4 of 4. 2 records. Sleep did half the work.", time: "Mon 8 AM"),
+        NotificationText(title: "Busy week?", plain: "Here's a 25-minute session at 90% of your weights.", raw: "A week off. Your bench noticed. 25 minutes, lighter weights.", time: "6:30 PM"),
     ]
 
     static func rest(next: String) -> NotificationText {
@@ -89,6 +92,12 @@ enum NotificationPlanner {
                                 raw: "\(workouts) workouts. \(rec.prefix(1).uppercased() + rec.dropFirst()). " + (weakSpot.map { "\($0), we need to talk." } ?? "No notes."), time: "")
     }
 
+    static func comeback() -> NotificationText {
+        NotificationText(title: "Busy week?",
+                         plain: "Here's a 25-minute session at 90% of your weights.",
+                         raw: "A week off. Your bench noticed. 25 minutes, lighter weights.", time: "")
+    }
+
     static func stall(lift: String, swap: String) -> NotificationText {
         NotificationText(title: "\(lift) is stuck",
                          plain: "Three weeks at the same weight. Try \(swap) for a block.",
@@ -110,7 +119,7 @@ enum NotificationPlanner {
     /// Picks what may go out on one day: rest alerts don't count toward the
     /// cap; of the rest, the most useful two win.
     static func pick(_ wanted: [(NotificationKind, Date)]) -> [(NotificationKind, Date)] {
-        let priority: [NotificationKind] = [.readiness, .reminder, .stall, .recap, .streak]
+        let priority: [NotificationKind] = [.comeback, .readiness, .reminder, .stall, .recap, .streak]
         let others = wanted.filter { $0.0 != .rest && $0.0.isOn }
             .sorted { (priority.firstIndex(of: $0.0) ?? 9) < (priority.firstIndex(of: $1.0) ?? 9) }
         return wanted.filter { $0.0 == .rest && $0.0.isOn } + others.prefix(dailyCap)
@@ -122,11 +131,30 @@ enum NotificationPlanner {
         let content = UNMutableNotificationContent()
         content.title = text.title
         content.body = text.body(raw: usesRaw)
-        content.sound = .default
+        content.sound = kind == .rest ? restSound : .default
         if kind == .rest { content.interruptionLevel = .timeSensitive }
+        if kind == .comeback { content.userInfo = ["url": "bruut://comeback"] }
         let when = kind == .rest ? date : allowedTime(date)
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, when.timeIntervalSinceNow), repeats: false)
         try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+    }
+
+    /// Bruut's own rest sound, so the alert stands out even in Notification Summary.
+    static var restSound: UNNotificationSound {
+        UNNotificationSound(named: UNNotificationSoundName(Feel.installNotificationSounds()))
+    }
+
+    /// One nudge, 8 days after the last workout, at your usual time. Each
+    /// workout moves it, so it only ever fires once per lapse.
+    static func scheduleComeback(lastWorkout: Date) async {
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: ["comeback"])
+        guard NotificationKind.comeback.isOn else { return }
+        let usual = UserDefaults.standard.object(forKey: "usualHour") as? Int ?? 18
+        let cal = Calendar.current
+        guard let day = cal.date(byAdding: .day, value: 8, to: lastWorkout),
+              let when = cal.date(bySettingHour: max(quietEnd, usual - 1), minute: 30, second: 0, of: day) else { return }
+        await schedule(.comeback, comeback(), at: when, id: "comeback")
     }
 
     /// The weekly recap and the workout reminder, rebuilt whenever settings change.
@@ -134,11 +162,13 @@ enum NotificationPlanner {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: ["recap", "reminder"])
         if NotificationKind.recap.isOn {
-            let t = recap(workouts: 4, records: 1, weakSpot: "Legs")
+            let r = TrainingLog.recap()
+            let t = recap(workouts: r.sessions, records: r.records.count, weakSpot: nil)
             let content = UNMutableNotificationContent()
             content.title = t.title
-            content.body = t.body(raw: usesRaw)
-            var when = DateComponents(); when.weekday = 1; when.hour = 20
+            content.body = usesRaw ? t.raw : "\(r.sessions) of \(r.target), \(r.records.count == 1 ? "1 record" : "\(r.records.count) records"). How sleep lined up with your best sets."
+            content.userInfo = ["url": "bruut://recap"]
+            var when = DateComponents(); when.weekday = 2; when.hour = 8
             try? await center.add(UNNotificationRequest(identifier: "recap", content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: true)))
         }
         if NotificationKind.reminder.isOn {

@@ -915,6 +915,7 @@ struct FirstRunView: View {
             if storyDone {
                 OnboardingFlow { startNow in
                     UserDefaults.standard.set(false, forKey: "firstWorkoutDone")
+                    TrainingLog.startFresh()
                     if startNow, !FirstPlan.lifts.isEmpty {
                         session.lifts = FirstPlan.lifts
                         session.start()

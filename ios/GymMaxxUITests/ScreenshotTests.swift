@@ -104,6 +104,10 @@ final class ScreenshotTests: XCTestCase {
         _ = element("check-0").waitForExistence(timeout: 5)
         snap("08-logger")
         tap("check-0")
+        // 230 × 6 beats the bench's estimated max, so the gold moment shows.
+        _ = element("recordHero").waitForExistence(timeout: 5)
+        snap("08b-record-moment")
+        tap("recordNext")
         snap("09-logger-rest")
         tap("openLive")
         snap("09b-live-workout")
@@ -173,6 +177,10 @@ final class ScreenshotTests: XCTestCase {
         app.swipeUp(velocity: .slow)
         snap("21d-notification-preview")
         back()
+        tap("settingsFeel")
+        _ = element("restSound-bell").waitForExistence(timeout: 5)
+        snap("21f-sounds-haptics")
+        back()
         back()
         app.swipeDown(velocity: .fast)
         app.swipeDown(velocity: .fast)
@@ -206,6 +214,28 @@ final class ScreenshotTests: XCTestCase {
         snap("25-didnt-save")
         tap("saveWorkout")
 
+        // Coming back: weekly streak with a rest day, the Monday recap,
+        // the comeback after a week off, and the first 12 sessions
+        relaunch(["-restDay", "YES"])
+        _ = element("weeklyStreak").waitForExistence(timeout: 10)
+        snap("26-home-streak-rest-day")
+        tap("recapCard")
+        _ = element("recapPage0").waitForExistence(timeout: 5)
+        snap("27-recap-week")
+        tap("recapNext")
+        snap("27b-recap-sleep")
+        tap("recapNext")
+        snap("27c-recap-next-week")
+        tap("recapNext")
+
+        relaunch(["-lapsed", "YES"])
+        _ = element("comebackCard").waitForExistence(timeout: 10)
+        snap("28-comeback")
+
+        relaunch(["-firstSessions", "YES"])
+        _ = element("firstSessions").waitForExistence(timeout: 10)
+        snap("29-first-sessions")
+
         if !missed.isEmpty {
             let note = XCTAttachment(string: "Skipped steps: " + missed.joined(separator: ", "))
             note.name = "skipped-steps"
@@ -215,6 +245,13 @@ final class ScreenshotTests: XCTestCase {
     }
 
     // MARK: Helpers
+
+    @MainActor
+    private func relaunch(_ extra: [String]) {
+        app.terminate()
+        app.launchArguments = ["-uiTesting", "-onboarded", "YES", "-firstWorkoutDone", "YES", "-healthOff", "NO", "-waterOz", "58"] + extra
+        app.launch()
+    }
 
     @MainActor
     private func snap(_ name: String, settle: TimeInterval = 0.8) {

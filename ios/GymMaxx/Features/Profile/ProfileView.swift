@@ -15,6 +15,8 @@ struct ProfileView: View {
     private var benchNow: Int { Int((Double(bench) * 1.13).rounded()) }
     private var benchGoal: Int { Int((Double(benchNow) * 1.08 / 5).rounded(.up)) * 5 }
 
+    private var streak: TrainingLog.Summary { TrainingLog.summary() }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g6) {
@@ -27,8 +29,8 @@ struct ProfileView: View {
                 }
 
                 HStack(spacing: Space.g2) {
-                    tile("42", "Workouts")
-                    tile("\(Mock.streak)", "Day streak")
+                    tile("\(max(TrainingLog.sessionCount, 0))", "Workouts")
+                    tile("\(streak.streak)", "Week streak")
                     tile("9", "Records", gold: true)
                 }
 
@@ -53,14 +55,14 @@ struct ProfileView: View {
                 VStack(alignment: .leading, spacing: Space.g1) {
                     SectionHead(title: "Goals")
                     goal("Bench \(benchGoal)", "\(benchNow) now. On pace at 5 lb every 3 weeks.", min(1, Double(benchNow) / Double(max(1, benchGoal))), divider: true)
-                    goal("\(days) workouts a week", "3 of \(days) this week.", min(1, 3 / Double(max(1, days))), divider: false)
+                    goal("\(days) workouts a week", "\(streak.current?.sessions ?? 0) of \(days) this week.", min(1, Double(streak.current?.sessions ?? 0) / Double(max(1, days))), divider: false)
                 }
 
                 VStack(alignment: .leading, spacing: Space.g2) {
                     Label {
-                        Text("Longest streak is 31. One rest-day shield left this week, so a missed day won't reset it.")
+                        Text(streak.freezes == 0 ? "Four weeks on target earns a snowflake, which covers a missed week. They're never for sale." : "\(streak.freezes == 1 ? "One snowflake" : "Two snowflakes") saved. A missed week uses one, so the streak keeps going.")
                     } icon: {
-                        Image(systemName: "shield.fill").foregroundStyle(Sprint.coral)
+                        Image(systemName: "snowflake").foregroundStyle(Sprint.coral)
                     }
                     .tSub()
                 }

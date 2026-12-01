@@ -58,8 +58,9 @@ struct SettingsView: View {
                     .padding(.bottom, Space.g2)
                 }
 
-                group("Notifications") {
-                    link("Notifications", value: "\(NotificationKind.allCases.filter(\.isOn).count) on", id: "settingsNotifications", divider: false) { NotificationSettingsView() }
+                group("Notifications and sound") {
+                    link("Notifications", value: "\(NotificationKind.allCases.filter(\.isOn).count) on", id: "settingsNotifications") { NotificationSettingsView() }
+                    link("Sounds and haptics", value: Feel.restSound.title, id: "settingsFeel", divider: false) { FeelSettingsView() }
                 }
 
                 group("Connected apps") {
@@ -287,6 +288,124 @@ struct NotificationSettingsView: View {
         } set: { on in
             toggles[kind] = on
             UserDefaults.standard.set(on, forKey: kind.key)
+        }
+    }
+}
+
+/// Sounds and Haptics switches, the rest sound with volume, and the honest
+/// opt-in for ringing through Silent. Picking a sound plays it.
+struct FeelSettingsView: View {
+    @AppStorage(Feel.soundsKey) private var sounds = true
+    @AppStorage(Feel.hapticsKey) private var haptics = true
+    @AppStorage(Feel.restSoundKey) private var restSound = Feel.RestSound.bell.rawValue
+    @AppStorage(Feel.restVolumeKey) private var volume = 1
+    @AppStorage(Feel.alarmKey) private var alarm = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.g6) {
+                VStack(alignment: .leading, spacing: Space.g2) {
+                    Text("Sounds and haptics").tXL()
+                    Text("Sounds mix with your music and follow the Silent switch.").tSub()
+                }
+
+                section(nil) {
+                    toggle("Sounds", "speaker.wave.2.fill", Sprint.s3, $sounds, id: "feelSounds")
+                    toggle("Haptics", "waveform", Sprint.s3, $haptics, id: "feelHaptics", divider: false)
+                }
+
+                section("Rest timer sound") {
+                    ForEach(Feel.RestSound.allCases) { sound in
+                        Button {
+                            restSound = sound.rawValue
+                            Feel.preview(sound)
+                        } label: {
+                            Row {
+                                Text(sound.title).tTitle()
+                            } trailing: {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 14, weight: .heavy))
+                                    .foregroundStyle(Sprint.coral)
+                                    .opacity(restSound == sound.rawValue ? 1 : 0)
+                            }
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(restSound == sound.rawValue ? .isSelected : [])
+                        .accessibilityIdentifier("restSound-\(sound.rawValue)")
+                    }
+                    Row(divider: false) {
+                        Text("Volume").tTitle()
+                    } trailing: {
+                        Picker("Volume", selection: $volume) {
+                            Text("Low").tag(0)
+                            Text("Normal").tag(1)
+                            Text("High").tag(2)
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(width: 190)
+                        .accessibilityIdentifier("restVolume")
+                    }
+                }
+                .onChange(of: volume) { Feel.preview(Feel.restSound) }
+
+                section("When your phone is on Silent", foot: "Rings through Silent and Focus, and on your Watch. Apple shows it like an alarm, with a Stop button.") {
+                    toggle("Alarm-style rest timer", "alarm.fill", Sprint.coral, $alarm, id: "alarmRest", divider: false)
+                }
+                .onChange(of: alarm) { _, on in if on { RestAlarm.shared.prepare() } }
+
+                section(nil, foot: "A Fitness Focus can mute rest alerts. Allow Bruut there so the timer always reaches you.") {
+                    Button {
+                        if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
+                    } label: {
+                        Row(divider: false) {
+                            icon("moon.fill", Color(red: 0.37, green: 0.36, blue: 0.9), "Let Bruut through Focus")
+                        } trailing: {
+                            Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Sprint.faint)
+                        }
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("focusSettings")
+                }
+            }
+            .sprintScreen()
+            .padding(.bottom, Space.g8)
+        }
+        .scrollIndicators(.hidden)
+        .background(Sprint.bg)
+        .toolbarVisibility(.visible, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.inline)
+        .accessibilityIdentifier("feelSettings")
+    }
+
+    private func section<Content: View>(_ title: String?, foot: String? = nil, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: Space.g2) {
+            if let title { Text(title).tCap() }
+            VStack(spacing: 0) { content() }
+                .padding(.horizontal, Space.g4)
+                .background(Sprint.s1, in: .rect(cornerRadius: Radius.panel, style: .continuous))
+            if let foot { Text(foot).tSub().padding(.horizontal, Space.g1) }
+        }
+    }
+
+    private func toggle(_ title: String, _ symbol: String, _ tint: Color, _ value: Binding<Bool>, id: String, divider: Bool = true) -> some View {
+        Toggle(isOn: value) { icon(symbol, tint, title) }
+            .tint(Sprint.coral)
+            .padding(.vertical, Space.g3)
+            .overlay(alignment: .bottom) { if divider { Rectangle().fill(Sprint.line).frame(height: 1) } }
+            .accessibilityIdentifier(id)
+    }
+
+    private func icon(_ name: String, _ tint: Color, _ title: String) -> some View {
+        HStack(spacing: Space.g3) {
+            Image(systemName: name)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 30, height: 30)
+                .background(tint, in: .rect(cornerRadius: 8, style: .continuous))
+                .accessibilityHidden(true)
+            Text(title).tTitle()
         }
     }
 }

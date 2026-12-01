@@ -10,15 +10,16 @@ nonisolated struct WidgetSnapshot: Codable, Hashable, Sendable {
     /// nil when Apple Health has nothing, so the widget asks for a check-in.
     var readiness: Int?
     var verdict: String
+    /// Weeks in a row on target.
     var streak: Int
-    /// Last seven days, oldest first: true for a day with a workout.
+    /// This week's target, one entry a session: true once it's done.
     var week: [Bool]
     var workoutName: String
     var workoutDetail: String
     var programWeek: Int
 
-    static let sample = WidgetSnapshot(readiness: 84, verdict: "Ready to push", streak: 24,
-                                       week: [true, true, true, true, true, false, true],
+    static let sample = WidgetSnapshot(readiness: 84, verdict: "Ready to push", streak: 12,
+                                       week: [true, true, false, false],
                                        workoutName: "Push Day", workoutDetail: "Bench 230 × 6 · 6 lifts · 60 min", programWeek: 4)
 
     private static var defaults: UserDefaults? { UserDefaults(suiteName: group) }

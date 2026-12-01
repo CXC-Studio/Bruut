@@ -103,7 +103,7 @@ struct StreakWidget: Widget {
                 .widgetURL(URL(string: "bruut://home"))
         }
         .configurationDisplayName("Streak")
-        .description("Days in a row, and this week at a glance.")
+        .description("Weeks on target in a row, and this week's sessions.")
         .supportedFamilies([.systemSmall])
     }
 }
@@ -118,7 +118,8 @@ private struct StreakView: View {
                 Image(systemName: "flame.fill").font(.title3).foregroundStyle(coral)
                 Text("\(snap.streak)").font(display(52)).monospacedDigit()
             }
-            Text("days").font(.caption.weight(.semibold)).foregroundStyle(muted)
+            Text(snap.streak == 1 ? "week" : "weeks").font(.caption.weight(.semibold)).foregroundStyle(muted)
+            Text("\(snap.week.filter { $0 }.count) of \(snap.week.count) this week").font(.caption2.weight(.semibold)).foregroundStyle(muted)
             Spacer(minLength: 0)
             HStack(spacing: 4) {
                 ForEach(Array(snap.week.enumerated()), id: \.offset) { _, on in
