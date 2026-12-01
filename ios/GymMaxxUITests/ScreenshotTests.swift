@@ -470,6 +470,12 @@ final class ScreenshotTests: XCTestCase {
 
         // Profile after a few months of training, next to the new-account one in 20.
         relaunch([])
+        // Home on a normal trained day, top and bottom
+        _ = element("weeklyStreak").waitForExistence(timeout: 10)
+        snap("26a-home-trained")
+        app.swipeUp(velocity: .slow)
+        snap("26b-home-trained-lower")
+        top()
         tap("profileButton")
         _ = element("profileTryPro").waitForExistence(timeout: 5)
         snap("20c-profile-trained")

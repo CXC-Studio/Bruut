@@ -11,6 +11,8 @@ enum StatIcon: Equatable {
     case equipment(EquipmentGlyph.Kind)
     case record
     case clock
+    /// An SF Symbol, for Home's food, steps and water tiles.
+    case symbol(String)
 }
 
 /// A stat icon at a size. The record mark is always gold; the others take
@@ -28,6 +30,11 @@ struct StatIconView: View {
             RecordMark(size: size, outline: true)
         case .clock:
             Image(systemName: "clock")
+                .font(.system(size: size * 0.82, weight: weight))
+                .frame(width: size, height: size)
+                .accessibilityHidden(true)
+        case .symbol(let name):
+            Image(systemName: name)
                 .font(.system(size: size * 0.82, weight: weight))
                 .frame(width: size, height: size)
                 .accessibilityHidden(true)

@@ -112,47 +112,78 @@ struct WeekColumns: View {
 struct FirstSessionsCard: View {
     let done: Int
     private let goal = TrainingLog.firstGoal
-    private let milestones: [(Int, String)] = [(1, "First session"), (3, "Three in"), (7, "A week's habit"), (12, "Month one, done")]
+    private let milestones: [(Int, String)] = [(1, "First"), (3, "Three in"), (7, "Habit"), (12, "Month one")]
 
+    /// How far along the track the fill reaches: each gap between
+    /// milestones is an equal step, whatever its session count.
+    private var progress: Double {
+        let stops = milestones.map(\.0)
+        guard done > stops[0] else { return 0 }
+        for i in 0..<(stops.count - 1) where done <= stops[i + 1] {
+            let part = Double(done - stops[i]) / Double(stops[i + 1] - stops[i])
+            return (Double(i) + part) / Double(stops.count - 1)
+        }
+        return 1
+    }
+
+    /// One row and one track instead of a ring and a four-row list: the
+    /// count, the line, and four stops you can see coming.
     var body: some View {
-        VStack(spacing: Space.g4) {
-            HStack(spacing: Space.g4) {
-                ZStack {
-                    Circle().stroke(Sprint.s2, lineWidth: 10)
-                    Circle()
-                        .trim(from: 0, to: Double(done) / Double(goal))
-                        .stroke(Sprint.coral, style: StrokeStyle(lineWidth: 10, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                    VStack(spacing: -2) {
-                        Text("\(done)").font(.display(36, .black)).monospacedDigit().contentTransition(.numericText())
-                        Text("of \(goal)").tCap()
-                    }
+        VStack(alignment: .leading, spacing: Space.g4) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("First 12 sessions")
+                        .font(.caption2.weight(.bold)).tracking(0.6).textCase(.uppercase)
+                        .foregroundStyle(Sprint.coral)
+                    Text("Short sessions count.").tSub()
                 }
-                .frame(width: 96, height: 96)
-                VStack(alignment: .leading, spacing: Space.g1) {
-                    Text("Your first 12 sessions").tTitle()
-                    Text("Lifters who stick train most weeks in month one. Short sessions count.").tSub()
+                Spacer()
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Text("\(done)").font(.display(30, .black)).monospacedDigit().contentTransition(.numericText())
+                    UnitText("of \(goal)")
                 }
             }
-            VStack(spacing: 0) {
-                ForEach(Array(milestones.enumerated()), id: \.offset) { i, m in
-                    let hit = done >= m.0
-                    HStack(spacing: Space.g3) {
-                        Text("\(m.0)").font(.display(18, .heavy)).monospacedDigit()
+
+            VStack(spacing: Space.g2) {
+                HStack(spacing: 0) {
+                    ForEach(milestones.indices, id: \.self) { i in
+                        let m = milestones[i]
+                        let hit = done >= m.0
+                        Text("\(m.0)")
+                            .font(.display(15, .heavy)).monospacedDigit()
                             .foregroundStyle(hit ? Sprint.coralInk : Sprint.muted)
                             .frame(width: 30, height: 30)
                             .background(hit ? Sprint.coral : Sprint.s2, in: .circle)
-                        Text(m.1).tTitle().foregroundStyle(hit ? .white : Sprint.muted)
-                        Spacer()
-                        if hit { Image(systemName: "checkmark").font(.system(size: 13, weight: .heavy)).foregroundStyle(Sprint.coral) }
+                            .overlay { Circle().strokeBorder(hit ? Color.clear : Sprint.s3, lineWidth: 1.5) }
+                            .frame(maxWidth: .infinity)
                     }
-                    .padding(.vertical, Space.g2)
-                    if i < milestones.count - 1 { Divider().overlay(Sprint.line) }
+                }
+                .background {
+                    GeometryReader { g in
+                        let inset = g.size.width / CGFloat(milestones.count * 2)
+                        let span = g.size.width - inset * 2
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Sprint.s3).frame(height: 3)
+                            Capsule().fill(Sprint.coral).frame(width: span * progress, height: 3)
+                        }
+                        .frame(width: span)
+                        .offset(x: inset)
+                        .frame(maxHeight: .infinity)
+                    }
+                }
+                HStack(spacing: 0) {
+                    ForEach(milestones.indices, id: \.self) { i in
+                        let m = milestones[i]
+                        Text(m.1).font(.caption2.weight(.semibold))
+                            .foregroundStyle(done >= m.0 ? .white : Sprint.muted)
+                            .lineLimit(1).minimumScaleFactor(0.8)
+                            .frame(maxWidth: .infinity)
+                    }
                 }
             }
         }
         .panel()
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("Your first 12 sessions: \(done) done")
         .accessibilityIdentifier("firstSessions")
     }
@@ -217,23 +248,32 @@ struct RecapCard: View {
     let recap: TrainingLog.Recap
     let open: () -> Void
 
+    /// One slim row: a coral tile, the week in a line, and a way in.
     var body: some View {
         Button(action: open) {
             HStack(spacing: Space.g3) {
+                Image(systemName: "calendar")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(Sprint.coral)
+                    .frame(width: 40, height: 40)
+                    .background(Sprint.coralSoft, in: .rect(cornerRadius: 12, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Week \(recap.weekNumber) recap").tCap().foregroundStyle(Sprint.coral)
-                    Text("\(recap.sessions) of \(recap.target) · \(recap.records.count) \(recap.records.count == 1 ? "record" : "records")").tTitle()
-                    Text("How sleep lined up with your best sets, and next week's weights.").tSub().multilineTextAlignment(.leading)
+                    Text("Week \(recap.weekNumber) recap")
+                        .font(.caption2.weight(.bold)).tracking(0.6).textCase(.uppercase)
+                        .foregroundStyle(Sprint.coral)
+                    Text("\(recap.sessions) of \(recap.target) sessions · \(recap.records.count) \(recap.records.count == 1 ? "record" : "records")").tTitle()
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.system(size: 14, weight: .bold)).foregroundStyle(Sprint.muted)
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(Sprint.muted)
             }
-            .padding(Space.g4)
+            .padding(.horizontal, Space.g3)
+            .padding(.vertical, Space.g3)
             .background(Sprint.s1, in: .rect(cornerRadius: Radius.panel, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).stroke(Sprint.coral.opacity(0.3), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).strokeBorder(Sprint.coral.opacity(0.25), lineWidth: 1))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .accessibilityHint("Opens your week: sessions, sleep and next week's weights")
         .accessibilityIdentifier("recapCard")
     }
 }
