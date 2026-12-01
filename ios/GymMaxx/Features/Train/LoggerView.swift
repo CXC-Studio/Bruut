@@ -232,6 +232,8 @@ private struct SetRow: View {
     /// The coral outline lands on the next set 240 ms after a tick, once the
     /// sweep on the row above has finished.
     @State private var outlined = false
+    /// Press and hold the weight to see it as a percent of your max.
+    @State private var percentShown = false
 
     private var active: Bool { session.activeSet == index && !set.done }
     private var still: Bool { reduceMotion || Motion.uiTesting }
@@ -256,6 +258,19 @@ private struct SetRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             if session.lift.equipment.hasWeight {
                 cell("\(set.weight)", field: .weight, width: 64)
+                    .simultaneousGesture(LongPressGesture(minimumDuration: 0.35).onEnded { _ in
+                        guard session.lift.e1rm > 0, set.weight > 0 else { return }
+                        Feel.selection()
+                        percentShown = true
+                    })
+                    .popover(isPresented: $percentShown, arrowEdge: .top) {
+                        PercentOfMax(weight: set.weight, max: session.lift.e1rm)
+                            .presentationCompactAdaptation(.popover)
+                            .presentationBackground(Sprint.s2)
+                    }
+                    .accessibilityAction(named: "Percent of max") {
+                        if session.lift.e1rm > 0 { percentShown = true }
+                    }
             } else {
                 Text("BW").font(.display(18, .heavy)).foregroundStyle(Sprint.muted)
                     .frame(width: 64, height: 38)
@@ -347,6 +362,7 @@ private struct SetRow: View {
                 }
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("\(field == .weight ? "weight" : field == .repsRight ? "repsRight" : "reps")-\(index)")
         .accessibilityLabel(field == .weight ? session.lift.weightText(Int(text) ?? 0) : field == .repsRight ? "\(text) reps right" : session.lift.unilateral ? "\(text) reps left" : "\(text) reps")
     }
 }
@@ -767,7 +783,7 @@ private struct PlateStrip: View {
 }
 
 /// One side of a loaded bar: sleeve, collar, then plates by size.
-private struct BarSide: View {
+struct BarSide: View {
     let plates: [Double]
 
     var body: some View {

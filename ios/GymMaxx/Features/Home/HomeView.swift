@@ -96,7 +96,7 @@ struct HomeView: View {
                 .rise(3, $shown)
 
                 VStack(spacing: 0) {
-                    StatRow(title: "Calories", sub: "\(Mock.eaten.grouped) eaten of \(Mock.calorieGoal.grouped)", value: (Mock.calorieGoal - Mock.eaten).grouped, unit: "left")
+                    StatRow(title: "Calories", sub: "\(Mock.eaten.grouped) eaten of \((BodyNumbers.shared.savedTarget ?? Mock.calorieGoal).grouped)", value: ((BodyNumbers.shared.savedTarget ?? Mock.calorieGoal) - Mock.eaten).grouped, unit: "left")
                     StatRow(title: "Protein", sub: "148 of 200 g", value: "52", unit: "g to go")
                     WaterRow()
                     StatRow(title: "Steps", sub: "Goal 10,000", value: "8,421", divider: false)
