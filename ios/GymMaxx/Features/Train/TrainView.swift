@@ -47,46 +47,8 @@ struct TrainView: View {
                     .transition(.blurReplace)
                 }
 
-                if onWaves { todayCard }
-
-                NavigationLink(value: Route.programs) {
-                    HStack {
-                        Text(onWaves ? "Wave \(ProgramState.wave) · week \(ProgramState.week + 1) of 4" : "Week 4 of 8").tCap()
-                        Spacer()
-                        Text("Change program").font(.footnote.weight(.semibold)).foregroundStyle(Sprint.coral)
-                    }
-                    .frame(minHeight: 44)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .padding(.bottom, -Space.g5)
-                .accessibilityIdentifier("changeProgram")
-
-                let weeks = onWaves ? 4 : 8
-                let current = onWaves ? ProgramState.week : 3
-                HStack(spacing: Space.g1) {
-                    ForEach(0..<weeks, id: \.self) { i in
-                        Capsule().fill(i < current ? Sprint.coral : i == current ? Sprint.coral.opacity(0.5) : Sprint.s2)
-                            .frame(height: 6)
-                    }
-                }
-                .accessibilityElement()
-                .accessibilityLabel("Program progress: week \(current + 1) of \(weeks)")
-
-                if onWaves {
-                    VStack(spacing: 0) {
-                        ForEach(Array(MainLift.allCases.enumerated()), id: \.element.id) { i, lift in
-                            waveRow(lift, index: i)
-                        }
-                    }
-                } else {
-                    VStack(spacing: 0) {
-                        ForEach(Array(Mock.program.enumerated()), id: \.element.id) { i, day in
-                            programRow(day, last: i == Mock.program.count - 1)
-                        }
-                    }
-                }
-
+                todayCard
+                weekStrip
                 Button { browsing = true } label: {
                     Row(divider: false) {
                         HStack(spacing: Space.g3) {
@@ -131,29 +93,121 @@ struct TrainView: View {
         .sheet(isPresented: $browsing) { ExerciseLibraryView() }
     }
 
-    /// Today's program day: the lift, the top set at your training max,
-    /// and the readiness call, one tap from the full day.
-    private var todayCard: some View {
-        let lift = ProgramState.lift
-        let readiness = ProgramMath.Readiness(score: Recovery.shared.hasData ? Recovery.shared.readiness : Mock.readiness)
-        let top = ProgramMath.day(ProgramMath.waveWeek(ProgramState.week), tm: lift.trainingMax, readiness: readiness).last
-        return NavigationLink(value: Route.programDay) {
-            HStack(spacing: Space.g4) {
-                VStack(alignment: .leading, spacing: Space.g1) {
-                    Text("Today · Day \(ProgramState.day + 1)").tCap()
-                    Text(lift.rawValue).tL()
-                    if let top {
-                        Text("Top set \(top.weight) \(top.repsText) · \(readiness.tag)").tSub()
+    /// Today leads, with Start under it. The week list used to repeat
+    /// today's lift with a second Start; now the week is a strip below.
+    @ViewBuilder private var todayCard: some View {
+        if onWaves {
+            let lift = ProgramState.lift
+            let readiness = ProgramMath.Readiness(score: Recovery.shared.hasData ? Recovery.shared.readiness : Mock.readiness)
+            let top = ProgramMath.day(ProgramMath.waveWeek(ProgramState.week), tm: lift.trainingMax, readiness: readiness).last
+            VStack(alignment: .leading, spacing: Space.g4) {
+                NavigationLink(value: Route.programDay) {
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Today · Day \(ProgramState.day + 1)").tCap().foregroundStyle(Sprint.coral)
+                            Text(lift.rawValue).font(.display(52, .black)).textCase(.uppercase)
+                            if let top {
+                                Text("Top set \(top.weight) \(top.repsText) · \(readiness.tag)").tSub()
+                            }
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Sprint.faint)
+                            .padding(.top, Space.g1)
                     }
+                    .contentShape(.rect)
                 }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Sprint.faint)
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("programToday")
+
+                Button("Start \(lift.rawValue.lowercased()) day") { path.append(Route.programDay) }
+                    .buttonStyle(.sprint())
+                    .accessibilityIdentifier("waveStart")
             }
             .panel()
-            .contentShape(.rect)
+        } else if let today = Mock.program.first(where: { $0.state == .today }) {
+            VStack(alignment: .leading, spacing: Space.g4) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Today · \(today.day)").tCap().foregroundStyle(Sprint.coral)
+                    Text("\(today.name) day").font(.display(52, .black)).textCase(.uppercase)
+                    Text("6 lifts · about 58 min · bench 4 × 6 at 230").tSub()
+                }
+                Button("Start \(today.name.lowercased()) day") { path.append(Route.workout) }
+                    .buttonStyle(.sprint())
+                    .accessibilityIdentifier("trainStart")
+            }
+            .panel()
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("programToday")
+    }
+
+    /// The week as one strip: done days dim with a check, today in coral,
+    /// what's next with its top set. Program progress and the switch sit
+    /// under it, so the whole plan reads in one glance.
+    private var weekStrip: some View {
+        let weeks = onWaves ? 4 : 8
+        let current = onWaves ? ProgramState.week : 3
+        return VStack(alignment: .leading, spacing: Space.g3) {
+            HStack(spacing: 6) {
+                if onWaves {
+                    ForEach(Array(MainLift.allCases.enumerated()), id: \.element.id) { i, lift in
+                        let top = ProgramMath.day(ProgramMath.waveWeek(ProgramState.week), tm: lift.trainingMax, readiness: .green).last
+                        weekCell(label: "Day \(i + 1)", name: lift.rawValue,
+                                 state: i < ProgramState.day ? .past : i == ProgramState.day ? .today : .upcoming,
+                                 note: top.map { "\($0.weight)" } ?? "")
+                    }
+                } else {
+                    ForEach(Mock.program) { day in
+                        weekCell(label: day.day, name: day.name, state: day.state,
+                                 note: day.state == .upcoming && day.name != "Rest" ? "Next" : "")
+                    }
+                }
+            }
+            NavigationLink(value: Route.programs) {
+                HStack(spacing: Space.g3) {
+                    HStack(spacing: 3) {
+                        ForEach(0..<weeks, id: \.self) { i in
+                            Capsule().fill(i < current ? Sprint.coral : i == current ? Sprint.coral.opacity(0.5) : Sprint.s3)
+                                .frame(width: 14, height: 4)
+                        }
+                    }
+                    .accessibilityHidden(true)
+                    Text(onWaves ? "Wave \(ProgramState.wave) · week \(ProgramState.week + 1) of 4" : "Week 4 of 8").tCap()
+                    Spacer()
+                    Text("Change program").font(.footnote.weight(.semibold)).foregroundStyle(Sprint.coral)
+                }
+                .frame(minHeight: 44)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Program progress: week \(current + 1) of \(weeks). Change program")
+            .accessibilityIdentifier("changeProgram")
+        }
+    }
+
+    private func weekCell(label: String, name: String, state: Mock.ProgramDay.State, note: String) -> some View {
+        let today = state == .today
+        return VStack(spacing: 6) {
+            Text(label).font(.caption2.weight(.semibold)).foregroundStyle(today ? Sprint.coral : Sprint.faint)
+            Text(name).font(.display(15, .heavy)).textCase(.uppercase)
+                .lineLimit(1).minimumScaleFactor(0.6)
+                .foregroundStyle(state == .past ? Sprint.muted : .white)
+            Group {
+                switch state {
+                case .past: Image(systemName: "checkmark").font(.system(size: 11, weight: .heavy)).foregroundStyle(Sprint.muted)
+                case .today: Circle().fill(Sprint.coral).frame(width: 7, height: 7)
+                case .upcoming: Text(note).font(.caption2.weight(.semibold)).foregroundStyle(Sprint.faint).monospacedDigit()
+                }
+            }
+            .frame(height: 12)
+        }
+        .padding(.vertical, Space.g3)
+        .padding(.horizontal, 2)
+        .frame(maxWidth: .infinity)
+        .background(today ? Sprint.coralSoft : Sprint.s1, in: .rect(cornerRadius: 14, style: .continuous))
+        .overlay {
+            if today { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Sprint.coral.opacity(0.7), lineWidth: 1.5) }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(label), \(name), \(state == .past ? "done" : state == .today ? "today" : note)")
     }
 
     /// Weight moved each week for the last 8 weeks. This week's bar is pale
@@ -228,56 +282,6 @@ struct TrainView: View {
                 }
             }
         }
-    }
-
-    /// This week's four days: done, today, then what's next, each with its top set.
-    @ViewBuilder private func waveRow(_ lift: MainLift, index i: Int) -> some View {
-        let today = ProgramState.day
-        let top = ProgramMath.day(ProgramMath.waveWeek(ProgramState.week), tm: lift.trainingMax, readiness: .green).last
-        Row(divider: i < 3) {
-            HStack(spacing: Space.g4) {
-                Text("Day \(i + 1)").font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted).frame(width: 44, alignment: .leading)
-                Text(lift.rawValue).font(.display(22, .heavy)).textCase(.uppercase)
-                    .foregroundStyle(i < today ? Sprint.muted : Color.white)
-            }
-        } trailing: {
-            if i < today {
-                Label("Done", systemImage: "checkmark").font(.footnote.weight(.medium)).foregroundStyle(Sprint.muted)
-            } else if i == today {
-                Button("Start") { path.append(Route.programDay) }
-                    .buttonStyle(.sprint(.primary, .small))
-                    .accessibilityIdentifier("waveStart")
-            } else if let top {
-                Text("\(top.weight) \(top.repsText)").tSub().monospacedDigit()
-            }
-        }
-        .padding(.horizontal, i == today ? Space.g3 : 0)
-        .background(i == today ? Sprint.s1 : Color.clear, in: .rect(cornerRadius: Radius.control, style: .continuous))
-        .accessibilityElement(children: .combine)
-    }
-
-    @ViewBuilder private func programRow(_ day: Mock.ProgramDay, last: Bool) -> some View {
-        Row(divider: !last) {
-            HStack(spacing: Space.g4) {
-                Text(day.day).font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted).frame(width: 34, alignment: .leading)
-                Text(day.name).font(.display(22, .heavy)).textCase(.uppercase)
-                    .foregroundStyle(day.state == .past ? Sprint.muted : Color.white)
-            }
-        } trailing: {
-            switch day.state {
-            case .past:
-                Label(day.note, systemImage: "checkmark").labelStyle(.titleAndIcon)
-                    .font(.footnote.weight(.medium)).foregroundStyle(Sprint.muted)
-            case .today:
-                Button("Start") { path.append(Route.workout) }
-                    .buttonStyle(.sprint(.primary, .small))
-                    .accessibilityIdentifier("trainStart")
-            case .upcoming:
-                Text(day.note).tSub()
-            }
-        }
-        .padding(.horizontal, day.state == .today ? Space.g3 : 0)
-        .background(day.state == .today ? Sprint.s1 : Color.clear, in: .rect(cornerRadius: Radius.control, style: .continuous))
     }
 }
 
