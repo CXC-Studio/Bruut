@@ -137,6 +137,7 @@ struct RootView: View {
                     case .workout: WorkoutPreview()
                     case .programs: ProgramsView { path.wrappedValue = NavigationPath() }
                     case .programDay: ProgramDayView()
+                    case .muscles: MusclesView()
                     case .together: TrainTogetherView()
                     }
                 }

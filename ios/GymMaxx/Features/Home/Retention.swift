@@ -31,10 +31,8 @@ struct WeeklyStreakCard: View {
                         .contentTransition(.numericText())
                 }
                 Spacer()
-                Image(systemName: "flame.fill")
-                    .font(.system(size: 26, weight: .bold))
-                    .foregroundStyle(Sprint.coral)
-                    .symbolEffect(.bounce, value: summary.streak)
+                StreakFlame(state: left == 0 ? .lit : .building(Double(current?.sessions ?? 0) / Double(max(1, current?.target ?? 1))), size: 34)
+                    .animation(Motion.brisk, value: current?.sessions)
             }
             WeekColumns(weeks: summary.weeks)
             if let current {
@@ -346,6 +344,21 @@ struct RecapView: View {
             }
             Text(recap.records.isEmpty ? "No records this week. Consistency is what makes the next one."
                  : "New bests: \(recap.records.joined(separator: " and ")).").tSub()
+            if let badge = LiftBadge.all.first(where: { $0.id == "three-plates" }), !recap.records.isEmpty {
+                HStack(spacing: Space.g3) {
+                    PlateBadge(badge: badge, size: 52, showsProgress: false)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("New badge").font(.caption.weight(.bold)).foregroundStyle(Sprint.gold)
+                        Text(badge.name).tTitle()
+                        Text(badge.earned ?? "").tSub()
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(Space.g3)
+                .background(Sprint.goldSoft, in: .rect(cornerRadius: 18, style: .continuous))
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("recapBadge")
+            }
         }
         .accessibilityIdentifier("recapPage0")
     }
@@ -357,7 +370,7 @@ struct RecapView: View {
                 ForEach(Array(recap.nights.enumerated()), id: \.offset) { _, n in
                     VStack(spacing: Space.g1) {
                         if n.record {
-                            Image(systemName: "trophy.fill").font(.system(size: 11)).foregroundStyle(Sprint.gold)
+                            RecordMark(size: 16)
                         }
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
                             .fill(n.sleep >= 7 ? Sprint.coral : Sprint.amber.opacity(0.7))

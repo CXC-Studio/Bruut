@@ -3,7 +3,7 @@ import SwiftUI
 /// You: streak, calendar, what you're working toward, badges, settings.
 /// Opens from the avatar on every tab.
 struct ProfileView: View {
-    @State private var badge: Mock.Badge?
+    @State private var badge: LiftBadge?
     @AppStorage(CoachVoice.storageKey) private var voice = CoachVoice.plain.rawValue
     @AppStorage("userName") private var name = ""
     @AppStorage("start-bench") private var bench = 205
@@ -70,19 +70,26 @@ struct ProfileView: View {
                 calendar
 
                 VStack(alignment: .leading, spacing: Space.g3) {
-                    SectionHead(title: "Earned")
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.g3), count: 3), spacing: Space.g4) {
-                        ForEach(Mock.badges) { b in
+                    VStack(alignment: .leading, spacing: 2) {
+                        SectionHead(title: "Badges")
+                        Text("\(LiftBadge.earnedCount) of \(LiftBadge.all.count) earned").tSub()
+                    }
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.g3), count: 3), spacing: Space.g5) {
+                        ForEach(LiftBadge.all) { b in
                             Button { badge = b } label: {
                                 VStack(spacing: Space.g1) {
-                                    Medal(badge: b, size: 64)
-                                    Text(b.name).font(.caption.weight(.semibold)).foregroundStyle(.white).lineLimit(1)
-                                    Text(b.note).tCap().lineLimit(1)
+                                    PlateBadge(badge: b, size: 64)
+                                    Text(b.name).font(.caption.weight(.semibold))
+                                        .foregroundStyle(b.locked ? Sprint.muted : .white)
+                                        .multilineTextAlignment(.center)
+                                        .lineLimit(2)
                                 }
-                                .frame(maxWidth: .infinity)
+                                .frame(maxWidth: .infinity, alignment: .top)
                             }
                             .buttonStyle(.plain)
-                            .accessibilityIdentifier("badge-\(b.name)")
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(b.locked ? "\(b.name), locked. \(b.toGo)" : "\(b.name), earned. \(b.earned ?? "")")
+                            .accessibilityIdentifier("badge-\(b.id)")
                         }
                     }
                 }
@@ -207,23 +214,6 @@ struct ProfileView: View {
     }
 }
 
-/// Hexagon badge. Gold only for records.
-struct Medal: View {
-    let badge: Mock.Badge
-    var size: CGFloat = 64
-    private var tone: Color { badge.locked ? Sprint.faint : badge.gold ? Sprint.gold : Sprint.coral }
-
-    var body: some View {
-        ZStack {
-            Hexagon().fill(badge.locked ? Color.clear : tone.opacity(0.18))
-            Hexagon().stroke(tone, style: StrokeStyle(lineWidth: 2.5, dash: badge.locked ? [4, 4] : []))
-            Text(badge.mark).font(.display(size * 0.32, .black)).foregroundStyle(tone)
-        }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
-    }
-}
-
 struct Hexagon: Shape {
     nonisolated func path(in r: CGRect) -> Path {
         let w = r.width, h = r.height
@@ -240,27 +230,33 @@ struct Hexagon: Shape {
 }
 
 struct BadgeSheet: View {
-    let badge: Mock.Badge
+    let badge: LiftBadge
     @Environment(\.dismiss) private var dismiss
     @State private var appeared = Motion.uiTesting
 
     var body: some View {
         VStack(spacing: Space.g3) {
-            Medal(badge: badge, size: 96)
+            PlateBadge(badge: badge, size: 104, showsProgress: false)
                 .scaleEffect(appeared ? 1 : 0.6)
+                .rotationEffect(.degrees(appeared ? 0 : -40))
                 .opacity(appeared ? 1 : 0)
                 .padding(.vertical, Space.g4)
-            Text(badge.name).tL()
-            Text(badge.note).tSub()
-            Text(badge.detail).font(.subheadline).multilineTextAlignment(.center).frame(maxWidth: 280)
+            Text(badge.name).tL().multilineTextAlignment(.center)
+            Text(badge.locked ? badge.toGo : "Earned · \(badge.earned ?? "")").tSub()
+            Text(badge.rule).font(.subheadline).multilineTextAlignment(.center).frame(maxWidth: 280)
+            if badge.locked {
+                Bar(value: badge.progress, height: 6).frame(maxWidth: 200)
+            }
             Spacer(minLength: 0)
             HStack(spacing: Space.g3) {
                 Button("Close") { dismiss() }.buttonStyle(.sprint(.secondary, .medium)).frame(maxWidth: .infinity)
-                ShareLink(item: "\(badge.name) on Bruut") {
-                    Label("Share", systemImage: "square.and.arrow.up")
+                if !badge.locked {
+                    ShareLink(item: "\(badge.name) on Bruut") {
+                        Label("Share", systemImage: "square.and.arrow.up")
+                    }
+                    .buttonStyle(.sprint(.primary, .medium))
+                    .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.sprint(.primary, .medium))
-                .frame(maxWidth: .infinity)
             }
         }
         .padding(.horizontal, Space.g4)
@@ -268,7 +264,11 @@ struct BadgeSheet: View {
         .padding(.bottom, Space.g2)
         .presentationDetents([.medium])
         .presentationDragIndicator(.visible)
-        .onAppear { withAnimation(Motion.celebrate) { appeared = true } }
+        .onAppear {
+            // Earned plates land with the record haptic; locked ones just show.
+            if !badge.locked && !Motion.uiTesting { Feel.entered() }
+            withAnimation(Motion.celebrate) { appeared = true }
+        }
     }
 }
 

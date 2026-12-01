@@ -50,6 +50,8 @@ struct HomeView: View {
 
                     workoutPanel.rise(2, $shown)
 
+                    MusclesCard { path.append(Route.muscles) }.rise(3, $shown)
+
                     if showsRecapCard {
                         RecapCard(recap: TrainingLog.recap()) { session.showsRecap = true }.rise(3, $shown)
                     }
