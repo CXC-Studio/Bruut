@@ -18,36 +18,47 @@ struct AddFoodView: View {
         query.isEmpty ? Mock.recentFoods : Mock.recentFoods.filter { $0.name.localizedCaseInsensitiveContains(query) }
     }
 
+    /// A big tap target for the two ways to log without typing.
+    private func quickTile(_ title: String, _ sub: String, _ symbol: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: Space.g3) {
+                Image(systemName: symbol)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Sprint.coral)
+                    .frame(width: 40, height: 40)
+                    .background(Sprint.coralSoft, in: .rect(cornerRadius: 12, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                    Text(sub).font(.caption).foregroundStyle(Sprint.muted)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(Space.g3)
+            .background(Sprint.s1, in: .rect(cornerRadius: 18, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.white.opacity(0.05), lineWidth: 1) }
+            .contentShape(.rect(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityIdentifier(id)
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.g4) {
                     HStack(spacing: Space.g2) {
-                        HStack(spacing: Space.g2) {
-                            Image(systemName: "magnifyingglass").foregroundStyle(Sprint.muted)
-                            TextField("Search foods", text: $query)
-                                .textInputAutocapitalization(.never)
-                                .accessibilityIdentifier("foodSearch")
-                        }
-                        .padding(.horizontal, Space.g3)
-                        .frame(height: 44)
-                        .background(Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
-                        Button { scanning = true } label: {
-                            Image(systemName: "barcode.viewfinder").font(.system(size: 18, weight: .semibold))
-                                .frame(width: 44, height: 44)
-                                .background(Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Scan a barcode")
-                        .accessibilityIdentifier("scanBarcode")
-                        Button { photographing = true } label: {
-                            Image(systemName: "camera").font(.system(size: 17, weight: .semibold))
-                                .frame(width: 44, height: 44)
-                                .background(Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Photo of a meal")
-                        .accessibilityIdentifier("photoMeal")
+                        Image(systemName: "magnifyingglass").foregroundStyle(Sprint.muted)
+                        TextField("Search foods", text: $query)
+                            .textInputAutocapitalization(.never)
+                            .accessibilityIdentifier("foodSearch")
+                    }
+                    .padding(.horizontal, Space.g3)
+                    .frame(height: 48)
+                    .background(Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
+                    HStack(spacing: Space.g3) {
+                        quickTile("Scan a barcode", "Packaged food", "barcode.viewfinder", id: "scanBarcode") { scanning = true }
+                        quickTile("Snap a meal", "Photo, then check it", "camera.fill", id: "photoMeal") { photographing = true }
                     }
                     HStack(spacing: Space.g2) {
                         ForEach(["Recent", "Frequent", "My foods"], id: \.self) { f in
@@ -55,8 +66,8 @@ struct AddFoodView: View {
                                 .buttonStyle(.sprint(filter == f ? .tint : .secondary, .small))
                         }
                     }
-                    Text("From your history").tCap()
-                    VStack(spacing: 0) {
+                    Caps(text: "From your history")
+                    ListCard {
                         ForEach(Array(results.enumerated()), id: \.element.id) { i, food in
                             Row(divider: i < results.count - 1) {
                                 Button { serving = food } label: {

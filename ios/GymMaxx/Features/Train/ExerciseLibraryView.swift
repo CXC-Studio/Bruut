@@ -29,9 +29,9 @@ struct ExerciseLibraryView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.g4) {
-                    VStack(alignment: .leading, spacing: Space.g1) {
-                        Text(onPick == nil ? "Exercises" : "Add a lift").tXL()
-                        Text("\(ExerciseLibrary.all.count) lifts, \(ExerciseLibrary.dumbbell.count) with dumbbells").tSub()
+                    VStack(alignment: .leading, spacing: 2) {
+                        Caps(text: "\(ExerciseLibrary.all.count) lifts · \(ExerciseLibrary.dumbbell.count) with dumbbells", color: Sprint.coral)
+                        Text(onPick == nil ? "Exercises" : "Add a lift").font(.display(44, .heavy)).textCase(.uppercase)
                     }
 
                     HStack(spacing: 6) {
@@ -43,8 +43,8 @@ struct ExerciseLibraryView: View {
                             .accessibilityIdentifier("librarySearch")
                     }
                     .padding(.horizontal, Space.g3)
-                    .frame(height: 44)
-                    .background(Sprint.s1, in: .rect(cornerRadius: Radius.control, style: .continuous))
+                    .frame(height: 48)
+                    .background(Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
 
                     ScrollView(.horizontal) {
                         HStack(spacing: 6) {
@@ -71,18 +71,25 @@ struct ExerciseLibraryView: View {
 
                     // Lazy, so only the rows on screen are built: 100+ lifts
                     // otherwise open slowly and swamp VoiceOver's tree.
-                    LazyVStack(alignment: .leading, spacing: 0) {
+                    LazyVStack(alignment: .leading, spacing: Space.g5) {
                         ForEach(groups, id: \.muscle) { g in
-                            Section {
-                                ForEach(Array(g.lifts.enumerated()), id: \.element.id) { i, e in
-                                    row(e, divider: i < g.lifts.count - 1)
+                            VStack(alignment: .leading, spacing: Space.g2) {
+                                HStack {
+                                    Caps(text: g.muscle)
+                                    Spacer()
+                                    Text("\(g.lifts.count)").font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(Sprint.faint)
                                 }
-                            } header: {
-                                Text(g.muscle).tCap().padding(.top, Space.g6).padding(.bottom, Space.g1)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                .accessibilityElement(children: .combine)
+                                .accessibilityAddTraits(.isHeader)
+                                ListCard {
+                                    ForEach(Array(g.lifts.enumerated()), id: \.element.id) { i, e in
+                                        row(e, divider: i < g.lifts.count - 1)
+                                    }
+                                }
                             }
                         }
                     }
+                    .padding(.top, Space.g2)
 
                     if found.isEmpty {
                         VStack(alignment: .leading, spacing: Space.g1) {
