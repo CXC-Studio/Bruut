@@ -4,6 +4,7 @@ struct EatView: View {
     enum Mode: String, CaseIterable, Identifiable { case left = "Left", eaten = "Eaten"; var id: Self { self } }
     @State private var mode: Mode = .left
     @State private var addingTo: String?
+    private var imports = MealImports.shared
 
     private var bigNumber: Int { mode == .left ? Mock.caloriesLeft : Mock.eaten }
 
@@ -20,6 +21,7 @@ struct EatView: View {
                         .buttonStyle(.sprint(.tint, .small))
                         .accessibilityIdentifier("nudgeAdd")
                 }
+                importBar
                 ForEach(Mock.meals) { meal in mealSection(meal) }
             }
             .sprintScreen()
@@ -28,6 +30,7 @@ struct EatView: View {
         }
         .scrollIndicators(.hidden)
         .background(Sprint.bg)
+        .task { await imports.refresh() }
         .fullScreenCover(item: Binding(get: { addingTo.map(MealTarget.init) }, set: { addingTo = $0?.id })) { target in
             AddFoodView(meal: target.id)
         }
@@ -88,6 +91,20 @@ struct EatView: View {
         .panel()
     }
 
+    @ViewBuilder private var importBar: some View {
+        if !imports.connected {
+            HStack(spacing: Space.g3) {
+                Text("Log food in MyFitnessPal or Cal AI? Bring those meals in through Apple Health.").tSub()
+                Spacer(minLength: 0)
+                Button("Connect") { Task { await imports.connect() } }
+                    .buttonStyle(.sprint(.secondary, .small))
+                    .accessibilityIdentifier("connectMeals")
+            }
+        } else if let first = imports.foods.first {
+            Text("\(first.meal) came in from \(first.source) through Apple Health. Edits stay in Bruut.").tSub()
+        }
+    }
+
     private func mealSection(_ meal: Mock.Meal) -> some View {
         VStack(alignment: .leading, spacing: Space.g1) {
             HStack {
@@ -104,7 +121,8 @@ struct EatView: View {
                 .accessibilityLabel("Add to \(meal.name.lowercased())")
                 .accessibilityIdentifier("add-\(meal.name)")
             }
-            if meal.foods.isEmpty {
+            let imported = imports.foods(in: meal.name)
+            if meal.foods.isEmpty && imported.isEmpty {
                 Button { addingTo = meal.name } label: {
                     Label("Add \(meal.name.lowercased())", systemImage: "plus")
                         .font(.subheadline.weight(.semibold))
@@ -117,6 +135,17 @@ struct EatView: View {
                 ForEach(Array(meal.foods.enumerated()), id: \.element.id) { i, f in
                     Row(divider: i < meal.foods.count - 1) {
                         TitleSub(title: f.name, sub: f.serving)
+                    } trailing: {
+                        Text("\(f.kcal)").font(.subheadline.weight(.semibold)).monospacedDigit()
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                ForEach(imported) { f in
+                    Row(divider: false) {
+                        VStack(alignment: .leading, spacing: Space.g1) {
+                            Text(f.name).tTitle()
+                            Text("\(f.protein) g protein · \(Text("from \(f.source)").foregroundStyle(Sprint.coral))").tSub()
+                        }
                     } trailing: {
                         Text("\(f.kcal)").font(.subheadline.weight(.semibold)).monospacedDigit()
                     }

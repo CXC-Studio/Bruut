@@ -25,6 +25,7 @@ targets:
           - CFBundleURLName: com.skyhuddle.bruut.routine
             CFBundleURLSchemes: [bruut]
         NSCameraUsageDescription: Bruut uses the camera to scan food barcodes and take photos of meals. Photos stay on your phone.
+        NSHealthShareUsageDescription: Bruut reads sleep, heart rate and meals other apps saved, to pick today's weight and total your food. Read only.
         NSPhotoLibraryUsageDescription: Pick a meal photo or a lab report to read. Nothing leaves your phone.
     settings:
       base:
