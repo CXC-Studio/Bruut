@@ -82,6 +82,9 @@ final class ScreenshotTests: XCTestCase {
         tap("obLater")
         _ = element("startWorkout").waitForExistence(timeout: 5)
         snap("02-home")
+        tab("Start")
+        snap("02a-start-tab")
+        tab("Home")
 
         // Train, preview and lift details
         tab("Train")

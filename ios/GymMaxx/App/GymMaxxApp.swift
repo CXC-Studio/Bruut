@@ -97,7 +97,7 @@ final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate {
     }
 }
 
-enum AppTab: Hashable { case home, train, eat, health }
+enum AppTab: Hashable { case home, train, eat, health, start }
 
 struct RootView: View {
     @Environment(WorkoutSession.self) private var session
@@ -106,21 +106,31 @@ struct RootView: View {
     @State private var trainPath = NavigationPath()
     @State private var eatPath = NavigationPath()
     @State private var healthPath = NavigationPath()
+    @State private var startPath = NavigationPath()
 
     var body: some View {
         @Bindable var session = session
         TabView(selection: $tab) {
+            // One symbol family, all filled, all the same optical weight, and
+            // each one says what a lifter does there.
             Tab("Home", systemImage: "house.fill", value: AppTab.home) {
                 stack($homePath) { HomeView(path: $homePath) }
             }
-            Tab("Train", systemImage: "dumbbell.fill", value: AppTab.train) {
+            Tab("Train", systemImage: "figure.strengthtraining.traditional", value: AppTab.train) {
                 stack($trainPath) { TrainView(path: $trainPath) }
             }
             Tab("Eat", systemImage: "fork.knife", value: AppTab.eat) {
                 stack($eatPath) { EatView() }
             }
-            Tab("Health", systemImage: "heart.text.square.fill", value: AppTab.health) {
+            Tab("Health", systemImage: "heart.fill", value: AppTab.health) {
                 stack($healthPath) { HealthView() }
+            }
+            // Its own glass circle at the trailing edge, the way Music and
+            // Photos split search off: today's workout is one tap from anywhere.
+            Tab(value: AppTab.start, role: .search) {
+                stack($startPath) { WorkoutPreview() }
+            } label: {
+                Label(session.isActive ? "Workout" : "Start", systemImage: session.isActive ? "bolt.fill" : "play.fill")
             }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
@@ -151,8 +161,8 @@ struct RootView: View {
     }
 }
 
-/// Scrolling content fades out under the status bar and under the glass tab
-/// bar and workout accessory, so text never shows sharp behind them. Sits in
+/// Scrolling content fades out under the status bar, and dims a little under
+/// the glass tab bar and workout accessory. Sits in
 /// the stack's safe areas only, so it never dims content a screen shows.
 private struct EdgeFades: View {
     var body: some View {
@@ -163,10 +173,12 @@ private struct EdgeFades: View {
                                startPoint: .top, endPoint: .bottom)
                     .frame(height: g.safeAreaInsets.top + 10)
                 Spacer(minLength: 0)
-                LinearGradient(stops: [.init(color: Sprint.bg.opacity(0), location: 0), .init(color: Sprint.bg.opacity(0.78), location: 0.4),
-                                       .init(color: Sprint.bg.opacity(0.95), location: 1)],
+                // Light on purpose: the glass bar should bend the content under
+                // it, not sit on a black band.
+                LinearGradient(stops: [.init(color: Sprint.bg.opacity(0), location: 0), .init(color: Sprint.bg.opacity(0.35), location: 0.5),
+                                       .init(color: Sprint.bg.opacity(0.55), location: 1)],
                                startPoint: .top, endPoint: .bottom)
-                    .frame(height: g.safeAreaInsets.bottom + 28)
+                    .frame(height: g.safeAreaInsets.bottom + 20)
             }
             .ignoresSafeArea()
         }
