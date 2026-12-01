@@ -6,6 +6,10 @@ struct LoggerView: View {
     @Environment(WorkoutSession.self) private var session
     @State private var showsDetail = false
     @State private var confirmClose = false
+    @State private var confirmFinish = false
+
+    /// Sets not yet ticked across the whole workout.
+    private var setsLeft: Int { session.lifts.reduce(0) { total, lift in total + (session.sets[lift.id] ?? []).filter { !$0.done }.count } }
     @State private var showsLive = false
     @State private var network = Connectivity.shared
 
@@ -92,6 +96,14 @@ struct LoggerView: View {
         } message: {
             Text("It keeps running in the bar at the bottom if you leave it open.")
         }
+        // Finish sits next to the clock, so a stray tap shouldn't end a
+        // workout with sets still to do.
+        .confirmationDialog("Finish with \(setsLeft) \(setsLeft == 1 ? "set" : "sets") left?", isPresented: $confirmFinish, titleVisibility: .visible) {
+            Button("Finish and save") { session.finish() }
+            Button("Keep going", role: .cancel) {}
+        } message: {
+            Text("Sets you didn't tick aren't saved or counted.")
+        }
     }
 
     private var topBar: some View {
@@ -114,7 +126,9 @@ struct LoggerView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityLabel("Whole workout")
             .accessibilityIdentifier("openLive")
-            Button("Finish") { session.finish() }
+            Button("Finish") {
+                if setsLeft > 0 { confirmFinish = true } else { session.finish() }
+            }
                 .buttonStyle(.sprint(.secondary, .small))
                 .accessibilityIdentifier("finishWorkout")
         }
@@ -163,7 +177,7 @@ struct LoggerView: View {
                         Capsule()
                             .fill(i == session.liftIndex ? Sprint.coral : done ? Sprint.coral.opacity(0.45) : Sprint.s2)
                             .frame(height: 5)
-                            .frame(maxWidth: .infinity, minHeight: 20)
+                            .frame(maxWidth: .infinity, minHeight: 32)
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
@@ -193,6 +207,7 @@ struct LoggerView: View {
             }
         }
         .animation(Motion.calm, value: session.liftIndex)
+        .animation(Motion.brisk, value: session.activeSet)
     }
 }
 
@@ -239,6 +254,7 @@ private struct SetRow: View {
             } label: {
                 Image(systemName: "checkmark")
                     .font(.system(size: 16, weight: .heavy))
+                    .symbolEffect(.bounce.up, options: .speed(1.6), value: set.done)
                     .foregroundStyle(set.done ? (set.isRecord ? Color.black : Sprint.coralInk) : Sprint.faint)
                     .frame(width: 40, height: 40)
                     .background(set.done ? (set.isRecord ? Sprint.gold : Sprint.coral) : Sprint.s2, in: .rect(cornerRadius: Radius.small, style: .continuous))

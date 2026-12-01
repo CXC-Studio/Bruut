@@ -11,7 +11,7 @@ struct EatView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g6) {
-                ScreenHeader(small: "Mon, Nov 30", title: "Eat")
+                ScreenHeader(small: Day.today, title: "Eat")
                 week
                 hero
                 HStack(spacing: Space.g3) {

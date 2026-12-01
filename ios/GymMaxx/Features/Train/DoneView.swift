@@ -57,7 +57,7 @@ struct DoneView: View {
                     .textCase(.uppercase)
                     .multilineTextAlignment(.center)
                     .lineSpacing(-6)
-                Text("Mon, Nov 30 · \(session.lifts.count) lifts · \(sets) sets").tSub()
+                Text("\(Day.today) · \(session.lifts.count) lifts · \(sets) sets").tSub()
             }
             .frame(maxWidth: .infinity)
             .accessibilityElement(children: .combine)
@@ -235,7 +235,7 @@ struct DoneView: View {
         let records: [(String, String)] = topSets.filter(\.record).map { ($0.lift, "New best: \($0.line)") }
         return .init(
             workout: Mock.workoutName,
-            date: "Mon, Nov 30",
+            date: Day.today,
             muscles: "Chest, shoulders, triceps",
             volume: volume.grouped,
             time: duration < 60 ? "56:08" : duration.clock,

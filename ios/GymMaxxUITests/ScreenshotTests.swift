@@ -192,6 +192,7 @@ final class ScreenshotTests: XCTestCase {
         // Back to the workout and finish
         tap("workoutAccessory")
         tap("finishWorkout")
+        confirmFinish()
         _ = element("saveWorkout").waitForExistence(timeout: 5)
         snap("22-done")
         tap("saveWorkout")
@@ -210,6 +211,7 @@ final class ScreenshotTests: XCTestCase {
         _ = element("offlineBanner").waitForExistence(timeout: 5)
         snap("24-offline-logger")
         tap("finishWorkout")
+        confirmFinish()
         _ = element("notSavedCard").waitForExistence(timeout: 5)
         snap("25-didnt-save")
         tap("saveWorkout")
@@ -265,6 +267,12 @@ final class ScreenshotTests: XCTestCase {
     }
 
     @MainActor
+    /// Finishing with sets left asks first; say yes when it does.
+    private func confirmFinish() {
+        let yes = app.buttons["Finish and save"]
+        if yes.waitForExistence(timeout: 2) { yes.tap() }
+    }
+
     private func element(_ id: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: id).firstMatch
     }

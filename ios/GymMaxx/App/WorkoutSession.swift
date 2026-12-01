@@ -201,6 +201,7 @@ final class WorkoutSession {
     }
 
     func pick(_ s: Suggestion) {
+        if picks[lift.id] != s { Feel.selection() }
         picks[lift.id] = s
         let v = suggestion(s, for: lift)
         guard var list = sets[lift.id] else { return }
@@ -348,7 +349,9 @@ final class WorkoutSession {
     // MARK: Lifts
 
     func select(_ index: Int) {
-        liftIndex = max(0, min(lifts.count - 1, index))
+        let next = max(0, min(lifts.count - 1, index))
+        if next != liftIndex { Feel.selection() }
+        liftIndex = next
         activeSet = currentSets.firstIndex { !$0.done } ?? max(0, currentSets.count - 1)
         field = firstField
         buffer = ""
@@ -411,6 +414,7 @@ final class WorkoutSession {
         list[n].reps = list[n].prevReps
         if lift.unilateral { list[n].repsRight = list[n].prevRight ?? list[n].prevReps }
         sets[lift.id] = list
+        Feel.entered()
     }
 
     // MARK: Logging
@@ -486,10 +490,12 @@ final class WorkoutSession {
         let newEnd = max(Date.now.addingTimeInterval(1), end.addingTimeInterval(TimeInterval(seconds)))
         restTotal = max(1, restTotal + seconds)
         restEndsAt = newEnd
+        Feel.selection()
         scheduleRestEnd(label: pendingLabel)
     }
 
     func skipRest() {
+        Feel.skip()
         cancelRest()
         showGo(pendingLabel)
     }

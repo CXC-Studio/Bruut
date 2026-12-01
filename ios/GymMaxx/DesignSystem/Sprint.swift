@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Sprint design tokens. Content sits on solid black; Liquid Glass is only used
 /// on the navigation layer (tab bar, workout accessory, food tray, sheets).
@@ -9,7 +10,8 @@ enum Sprint {
     static let s3 = Color(red: 0.165, green: 0.165, blue: 0.165)   // #2a2a2a
     static let line = Color(red: 0.149, green: 0.149, blue: 0.149) // #262626 hairline
     static let muted = Color(red: 0.604, green: 0.604, blue: 0.604)
-    static let faint = Color(red: 0.388, green: 0.388, blue: 0.388)
+    /// Lowest-emphasis text. #7A7A7A keeps 4.5:1 on black and on panels.
+    static let faint = Color(red: 0.478, green: 0.478, blue: 0.478)
 
     /// The one action colour: tap here, or done.
     static let coral = Color(red: 1.0, green: 0.42, blue: 0.29)
@@ -56,9 +58,21 @@ enum Motion {
 // MARK: - Type
 
 extension Font {
-    /// Condensed italic display face used for titles and big numbers.
+    /// Condensed italic display face used for titles and big numbers. It
+    /// follows Dynamic Type like the system styles do, capped so a 120 pt
+    /// record number still fits on one line at the largest sizes.
     static func display(_ size: CGFloat, _ weight: Font.Weight = .black) -> Font {
-        Font.system(size: size, weight: weight).width(.condensed).italic()
+        let scaled = UIFontMetrics(forTextStyle: size >= 34 ? .largeTitle : .title2).scaledValue(for: size)
+        let cap: CGFloat = size >= 60 ? 1.15 : 1.35
+        return Font.system(size: min(scaled, size * cap), weight: weight).width(.condensed).italic()
+    }
+}
+
+/// Today's date the way every header shows it, like "Mon, Nov 30".
+enum Day {
+    static var today: String { header(.now) }
+    static func header(_ date: Date) -> String {
+        date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
     }
 }
 

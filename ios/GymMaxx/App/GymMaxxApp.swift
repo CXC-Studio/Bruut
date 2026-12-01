@@ -7,15 +7,24 @@ struct GymMaxxApp: App {
     @AppStorage("onboarded") private var onboarded = false
     @Environment(\.scenePhase) private var scenePhase
     @State private var received: SharedRoutine?
+    /// Set when onboarding finishes. A launch argument like -onboarded NO
+    /// outranks anything written to UserDefaults, so the stored flag alone
+    /// can't end a UI test's first run.
+    @State private var finishedFirstRun = false
 
     var body: some Scene {
         WindowGroup {
             Group {
-                if onboarded {
+                if onboarded || finishedFirstRun {
                     RootView()
                         .transition(.opacity)
                 } else {
-                    FirstRunView { withAnimation(Motion.calm) { onboarded = true } }
+                    FirstRunView {
+                        withAnimation(Motion.calm) {
+                            onboarded = true
+                            finishedFirstRun = true
+                        }
+                    }
                         .transition(.opacity)
                 }
             }
@@ -51,8 +60,8 @@ struct GymMaxxApp: App {
     private func route(_ url: URL) {
         guard url.scheme == "bruut" else { received = SharedRoutine(url: url); return }
         switch url.host {
-        case "start": if onboarded { session.start() }
-        case "recap": if onboarded { session.showsRecap = true }
+        case "start": if onboarded || finishedFirstRun { session.start() }
+        case "recap": if onboarded || finishedFirstRun { session.showsRecap = true }
         case "home", "health", "comeback": break
         default: received = SharedRoutine(url: url)
         }
