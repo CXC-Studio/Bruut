@@ -9,8 +9,8 @@ struct DoneView: View {
     @State private var sharing = false
 
     private var duration: TimeInterval {
-        guard let a = session.startedAt else { return 0 }
-        return max(1, (session.finishedAt ?? .now).timeIntervalSince(a))
+        guard session.startedAt != nil else { return 0 }
+        return max(1, session.elapsed(at: session.finishedAt ?? .now))
     }
 
     private var records: [(String, String)] {
