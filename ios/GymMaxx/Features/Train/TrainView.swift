@@ -103,6 +103,8 @@ struct TrainView: View {
 
                 muscleSets
 
+                if TrainingLog.logs.contains(where: { $0.volume > 0 }) { volumeChart }
+
                 VStack(alignment: .leading, spacing: Space.g2) {
                     SectionHead(title: "Records", link: "All lifts")
                     VStack(spacing: 0) {
@@ -152,6 +154,25 @@ struct TrainView: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("programToday")
+    }
+
+    /// Weight moved each week for the last 8 weeks. This week's bar is pale
+    /// and marked "so far" until Sunday.
+    private var volumeChart: some View {
+        let cal = TrainingLog.calendar
+        let thisWeek = cal.dateInterval(of: .weekOfYear, for: .now)?.start ?? .now
+        let starts = (0..<8).reversed().map { cal.date(byAdding: .weekOfYear, value: -$0, to: thisWeek) ?? thisWeek }
+        let logs = TrainingLog.logs
+        let totals = starts.map { start -> Double in
+            let end = cal.date(byAdding: .day, value: 7, to: start) ?? start
+            return Double(logs.filter { $0.date >= start && $0.date < end }.reduce(0) { $0 + $1.volume })
+        }
+        let last = starts.count >= 2 ? starts[starts.count - 2] : thisWeek
+        return TrendChart(kind: .volume, points: TrendPoint.series(totals, dates: starts, partialLast: true),
+                          caption: "Weekly volume",
+                          context: "Last full week · \(last.formatted(.dateTime.month(.abbreviated).day()))",
+                          contextTint: Sprint.muted, height: 140, identifier: "volumeChart")
+            .panel()
     }
 
     private var muscleSets: some View {

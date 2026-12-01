@@ -226,10 +226,15 @@ struct LoggerView: View {
 
 private struct SetRow: View {
     @Environment(WorkoutSession.self) private var session
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let index: Int
     let set: SetEntry
+    /// The coral outline lands on the next set 240 ms after a tick, once the
+    /// sweep on the row above has finished.
+    @State private var outlined = false
 
     private var active: Bool { session.activeSet == index && !set.done }
+    private var still: Bool { reduceMotion || Motion.uiTesting }
 
     var body: some View {
         HStack(spacing: Space.g2) {
@@ -265,43 +270,65 @@ private struct SetRow: View {
             Button {
                 withAnimation(Motion.brisk) { _ = session.log(index) }
             } label: {
-                Group {
+                ZStack {
                     if set.done && set.isRecord {
                         // The set that beat a record trades its check for the mark.
                         RecordMark(size: 30)
                             .transition(.scale(scale: 0.4).combined(with: .opacity))
                     } else {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 16, weight: .heavy))
-                            .symbolEffect(.bounce.up, options: .speed(1.6), value: set.done)
-                            .foregroundStyle(set.done ? Sprint.coralInk : Sprint.faint)
+                        // Set complete A: the box springs and the check draws itself.
+                        CheckGlyph()
+                            .stroke(Sprint.faint, style: StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round))
+                            .opacity(set.done ? 0 : 1)
+                        CheckGlyph()
+                            .trim(from: 0, to: set.done ? 1 : 0)
+                            .stroke(Sprint.coralInk, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                            .animation(still ? nil : .easeOut(duration: 0.24).delay(0.06), value: set.done)
                     }
                 }
-                    .frame(width: 40, height: 40)
-                    .background(set.done ? (set.isRecord ? Sprint.goldSoft : Sprint.coral) : Sprint.s2, in: .rect(cornerRadius: Radius.small, style: .continuous))
-                    .scaleEffect(set.done ? 1 : 0.94)
+                .frame(width: 22, height: 22)
+                .frame(width: 40, height: 40)
+                .background(set.done ? (set.isRecord ? Sprint.goldSoft : Sprint.coral) : Sprint.s2, in: .rect(cornerRadius: Radius.small, style: .continuous))
+                .scaleEffect(set.done ? 1 : 0.94)
+                .animation(still ? nil : .spring(duration: 0.34, bounce: 0.5), value: set.done)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(set.done ? "Set \(index + 1) logged" : "Log set \(index + 1)")
+            .accessibilityHint(set.done ? "Tap to undo" : "")
             .accessibilityIdentifier("check-\(index)")
         }
         .frame(minHeight: 48)
         .padding(.horizontal, Space.g2)
-        .background { RoundedRectangle(cornerRadius: Radius.control, style: .continuous).fill(rowFill) }
+        .background {
+            ZStack {
+                RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
+                    .fill(active ? Sprint.s1 : Color.clear)
+                // The coral sweep, left to right in 220 ms.
+                RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
+                    .fill(set.isRecord ? Sprint.goldSoft : Sprint.coral.opacity(0.12))
+                    .mask(alignment: .leading) {
+                        Rectangle().scaleEffect(x: set.done ? 1 : 0, anchor: .leading)
+                    }
+                    .animation(still ? nil : .easeOut(duration: 0.22), value: set.done)
+            }
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
+                .strokeBorder(Sprint.coral.opacity(0.85), lineWidth: 1.5)
+                .opacity(active && outlined ? 1 : 0)
+        }
+        .task(id: active) {
+            guard active else { outlined = false; return }
+            if still || outlined { outlined = true; return }
+            try? await Task.sleep(for: .milliseconds(240))
+            withAnimation(.easeOut(duration: 0.18)) { outlined = true }
+        }
     }
 
     private var lastText: String {
         let w = session.lift.equipment.hasWeight ? "\(set.prevWeight) × " : ""
         if session.lift.unilateral { return "\(w)\(set.prevReps)/\(set.prevRight ?? set.prevReps)" }
         return session.lift.equipment.hasWeight ? "\(w)\(set.prevReps)" : "\(set.prevReps) reps"
-    }
-
-    /// Logged sets take a coral wash, like Hevy and Strong tint a finished
-    /// row, so you can read progress down the table at a glance.
-    private var rowFill: Color {
-        if set.isRecord { return Sprint.goldSoft }
-        if set.done { return Sprint.coral.opacity(0.1) }
-        return active ? Sprint.s1 : Color.clear
     }
 
     private func cell(_ text: String, field: WorkoutSession.Field, width: CGFloat) -> some View {
@@ -489,8 +516,13 @@ struct RestStrip: View {
                 .transition(.opacity.combined(with: .scale(scale: 0.98)))
             } else if let end = session.restEndsAt, end > .now {
                 resting(end)
+                    // The rest bar rises from the bottom.
+                    .transition(.asymmetric(insertion: .offset(y: 28).combined(with: .opacity),
+                                            removal: .opacity))
             } else if showsLoad && !session.buffer.isEmpty {
                 LoadStrip()
+            } else if session.restPending {
+                idle
             } else if !session.liftStarted {
                 SuggestStrip()
             } else if showsLoad {
@@ -501,6 +533,7 @@ struct RestStrip: View {
         }
         .animation(Motion.calm, value: session.goLabel)
         .animation(Motion.calm, value: session.restEndsAt)
+        .animation(Motion.brisk, value: session.undoable?.set)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("restStrip")
     }
@@ -510,7 +543,11 @@ struct RestStrip: View {
     private func resting(_ end: Date) -> some View {
         let start = end.addingTimeInterval(-TimeInterval(session.restTotal))
         return HStack(spacing: Space.g2) {
-            Text("Rest").font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
+            if session.undoable != nil {
+                undoButton
+            } else {
+                Text("Rest").font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
+            }
             Countdown(start: start, end: end)
                 .font(.display(24, .heavy)).monospacedDigit()
                 .frame(width: 64, alignment: .leading)
@@ -538,12 +575,38 @@ struct RestStrip: View {
         }
     }
 
+    /// Undo the set just ticked. It stands in for the Rest label for a few
+    /// seconds after a tick, where the thumb already is.
+    private var undoButton: some View {
+        Button { withAnimation(Motion.brisk) { session.undoLast() } } label: {
+            Label("Undo", systemImage: "arrow.uturn.backward")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(Sprint.coral)
+                .labelStyle(.titleAndIcon)
+        }
+        .buttonStyle(.plain)
+        .frame(minHeight: 44)
+        .accessibilityLabel("Undo last set")
+        .accessibilityIdentifier("undoSet")
+        .transition(.opacity)
+    }
+
     private var idle: some View {
         HStack(spacing: Space.g2) {
-            Text("Rest").font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
+            if session.undoable != nil {
+                undoButton
+            } else {
+                Text("Rest").font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
+            }
             Text(TimeInterval(session.restAfter(session.lift.id)).clock).font(.display(24, .heavy)).monospacedDigit()
             Spacer()
-            Text(session.inSuperset ? "After both lifts" : "Starts when you log a set").tCap()
+            if session.restPending {
+                Button("Start rest") { session.startPendingRest() }
+                    .buttonStyle(.sprint(.tint, .small))
+                    .accessibilityIdentifier("startRest")
+            } else {
+                Text(session.inSuperset ? "After both lifts" : session.autoRest ? "Starts when you log a set" : "Tap Start after a set").tCap()
+            }
         }
         .padding(.horizontal, Space.g4)
         .frame(minHeight: 48)
@@ -719,5 +782,19 @@ private struct BarSide: View {
             Rectangle().fill(Sprint.faint).frame(height: 4)
         }
         .accessibilityHidden(true)
+    }
+}
+
+/// The logger's check on a 24 grid, drawn as one stroke so it can trim on:
+/// M5 12.5 l4.5 4.5 L19 7.5.
+nonisolated struct CheckGlyph: Shape {
+    func path(in rect: CGRect) -> Path {
+        let k = min(rect.width, rect.height) / 24
+        let ox = rect.midX - 12 * k, oy = rect.midY - 12 * k
+        var p = Path()
+        p.move(to: CGPoint(x: ox + 5 * k, y: oy + 12.5 * k))
+        p.addLine(to: CGPoint(x: ox + 9.5 * k, y: oy + 17 * k))
+        p.addLine(to: CGPoint(x: ox + 19 * k, y: oy + 7.5 * k))
+        return p
     }
 }

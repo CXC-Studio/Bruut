@@ -78,31 +78,8 @@ struct LiftDetailSheet: View {
 
     private var history: some View {
         VStack(alignment: .leading, spacing: Space.g5) {
-            VStack(alignment: .leading, spacing: Space.g2) {
-                HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
-                    CountUp(value: lift.e1rm, from: lift.trend.first.map { Int($0) }).nL()
-                    Text("lb estimated max").tSub()
-                }
-                Text("Up \(lift.gain) lb in 8 weeks").font(.caption.weight(.semibold)).foregroundStyle(Sprint.green)
-                Chart {
-                    ForEach(Array(lift.trend.enumerated()), id: \.offset) { i, v in
-                        LineMark(x: .value("Week", i), y: .value("Estimated max", v))
-                            .interpolationMethod(.catmullRom)
-                            .foregroundStyle(Sprint.coral)
-                            .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                    }
-                    if let last = lift.trend.last {
-                        PointMark(x: .value("Week", lift.trend.count - 1), y: .value("Estimated max", last))
-                            .foregroundStyle(Sprint.coral).symbolSize(70)
-                    }
-                }
-                .chartXAxis(.hidden)
-                .chartYAxis(.hidden)
-                .chartYScale(domain: yDomain)
-                .frame(height: 80)
-                .modifier(DrawIn())
-                .accessibilityLabel("Estimated max over 8 weeks, \(Int(lift.trend.first ?? 0)) to \(lift.e1rm) lb")
-            }
+            TrendChart(kind: .strength, points: strengthPoints, caption: "Estimated max",
+                       context: "Latest · up \(strengthGain) lb in 12 weeks", identifier: "strengthChart")
             .panel()
 
             VStack(spacing: 0) {
@@ -129,6 +106,19 @@ struct LiftDetailSheet: View {
         }
         .padding(.top, Space.g2)
     }
+
+    /// Twelve weeks of estimated max: climbs with plateaus between, so the
+    /// gold record dots fall where a lifter would expect them.
+    private var strengthPoints: [TrendPoint] {
+        let first = lift.trend.first ?? Double(lift.e1rm), last = Double(lift.e1rm)
+        let shape: [Double] = [0, 0.15, 0.12, 0.14, 0.4, 0.38, 0.36, 0.39, 0.7, 0.66, 0.68, 1]
+        let values = shape.map { (first + $0 * (last - first)).rounded() }
+        var best = values[0], records: Set<Int> = []
+        for (i, v) in values.enumerated() where i > 0 && v > best { records.insert(i); best = v }
+        return TrendPoint.series(values, dates: TrendPoint.dates(values.count, every: 7), records: records)
+    }
+
+    private var strengthGain: Int { Int(Double(lift.e1rm) - (lift.trend.first ?? Double(lift.e1rm))) }
 
     // MARK: Records
 

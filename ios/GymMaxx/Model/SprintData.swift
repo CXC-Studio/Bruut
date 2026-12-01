@@ -162,6 +162,8 @@ enum Mock {
         Vital(name: "Sleep", value: "7:24", unit: "h", normal: "6:50–7:40", ok: true),
         Vital(name: "Respiratory rate", value: "15.9", unit: "/min", normal: "14–15.5", ok: false),
     ]
+    /// Two weeks of nights in hours, last night last (7:24 matches Today).
+    static let sleepNights: [Double] = [7.4, 6.9, 7.8, 5.6, 7.2, 8.1, 7.0, 6.4, 7.6, 7.9, 5.8, 7.3, 7.1, 7.4]
     static let weighIns: [Double] = [186.1, 185.8, 186.0, 185.6, 185.3, 185.5, 185.0, 184.9, 185.0, 184.6, 184.5, 184.7, 184.2]
     struct Measure: Identifiable { let name: String; let value: String; let unit: String; let change: String; var id: String { name } }
     static let measures = [

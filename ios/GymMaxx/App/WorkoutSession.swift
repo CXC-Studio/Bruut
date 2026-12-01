@@ -73,6 +73,15 @@ final class WorkoutSession {
     private var restTask: Task<Void, Never>?
     private var tickTask: Task<Void, Never>?
     private var goTask: Task<Void, Never>?
+    /// The set just ticked, for Undo, as (lift position, set). Clears after
+    /// a few seconds or on the next tick.
+    var undoable: (lift: Int, set: Int)?
+    private var undoTask: Task<Void, Never>?
+    /// Settings: rest starts by itself when a set is logged.
+    static let autoRestKey = "autoRest"
+    var autoRest: Bool { UserDefaults.standard.object(forKey: Self.autoRestKey) as? Bool ?? true }
+    /// Auto-start is off and a set was just logged: the strip offers Start.
+    var restPending = false
 
     var lift: Lift { lifts[liftIndex] }
     var currentSets: [SetEntry] { sets[lift.id] ?? [] }
@@ -102,7 +111,7 @@ final class WorkoutSession {
             })
         })
         liftIndex = 0; activeSet = 0; buffer = ""; field = firstField
-        restEndsAt = nil; goLabel = nil; newRecords = []; recordMoment = nil
+        restEndsAt = nil; goLabel = nil; newRecords = []; recordMoment = nil; undoable = nil; restPending = false
         startedAt = nil; finishedAt = nil
         liftStarts = [:]; pausedAt = nil; pausedTotal = 0
         warmupsDone = [:]; warmupsHidden = []; ratingFor = nil; ratingNote = nil
@@ -518,7 +527,11 @@ final class WorkoutSession {
         }
         sets[lift.id] = list
 
-        guard list[n].done else { return record }
+        guard list[n].done else {
+            if undoable?.lift == liftIndex && undoable?.set == n { clearUndo() }
+            return record
+        }
+        offerUndo(lift: liftIndex, set: n)
         if liftStarts[lift.id] == nil { liftStarts[lift.id] = .now }
         if UserDefaults.standard.object(forKey: "rpeOn") as? Bool ?? true {
             ratingFor = (lift.id, n)
@@ -537,7 +550,7 @@ final class WorkoutSession {
             }
             if !p.isFirst, let next = otherSets.firstIndex(where: { !$0.done }) {
                 // A2 logged: rest once for the pair, then A1 next round.
-                startRest(label: "A1 · round \(next + 1)", seconds: pairRest[p.other] ?? 90)
+                restIfAuto(label: "A1 · round \(next + 1)", seconds: pairRest[p.other] ?? 90)
                 liftIndex = other
                 activeSet = next
                 field = firstField
@@ -548,9 +561,9 @@ final class WorkoutSession {
         if let next = list.firstIndex(where: { !$0.done }) {
             activeSet = next
             field = firstField
-            startRest(label: "set \(next + 1)", seconds: restAfter(lift.id))
+            restIfAuto(label: "set \(next + 1)", seconds: restAfter(lift.id))
         } else if let nextLift = nextOpenLift() {
-            startRest(label: lifts[nextLift].name, seconds: restAfter(lift.id))
+            restIfAuto(label: lifts[nextLift].name, seconds: restAfter(lift.id))
             liftIndex = nextLift
             activeSet = (sets[lifts[nextLift].id] ?? []).firstIndex { !$0.done } ?? 0
             field = firstField
@@ -560,9 +573,66 @@ final class WorkoutSession {
         return record
     }
 
+    // MARK: Undo
+
+    private func offerUndo(lift: Int, set: Int) {
+        undoable = (lift, set)
+        undoTask?.cancel()
+        undoTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(6))
+            guard !Task.isCancelled else { return }
+            withAnimation(Motion.calm) { self?.undoable = nil }
+        }
+    }
+
+    private func clearUndo() {
+        undoTask?.cancel()
+        undoable = nil
+    }
+
+    /// Puts the last ticked set back: not done, no record, rest cancelled,
+    /// and the set active again with its numbers as they were.
+    func undoLast() {
+        guard let u = undoable, lifts.indices.contains(u.lift) else { return }
+        clearUndo()
+        liftIndex = u.lift
+        guard var list = sets[lift.id], list.indices.contains(u.set) else { return }
+        list[u.set].done = false
+        list[u.set].isRecord = false
+        sets[lift.id] = list
+        if !list.contains(where: \.isRecord) { newRecords.removeAll { $0 == lift.name } }
+        activeSet = u.set
+        field = firstField
+        ratingFor = nil
+        recordMoment = nil
+        goTask?.cancel()
+        goLabel = nil
+        if restEndsAt != nil { cancelRest() }
+        restPending = false
+        Feel.skip()
+    }
+
     // MARK: Rest
 
+    /// Rest after a logged set, unless auto-start is off in Settings; then
+    /// the strip offers Start instead.
+    private func restIfAuto(label: String, seconds: Int) {
+        pendingLabel = label
+        if autoRest {
+            startRest(label: label, seconds: seconds)
+        } else {
+            if restEndsAt != nil { cancelRest() }
+            restPending = true
+        }
+    }
+
+    /// Starts the rest that auto-start would have, from the strip's button.
+    func startPendingRest() {
+        startRest(label: pendingLabel.isEmpty ? "set \(activeSet + 1)" : pendingLabel)
+    }
+
     func startRest(label: String, seconds: Int? = nil) {
+        restPending = false
         restTotal = seconds ?? restAfter(lift.id)
         restEndsAt = .now.addingTimeInterval(TimeInterval(restTotal))
         goLabel = nil

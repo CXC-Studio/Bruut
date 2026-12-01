@@ -13,6 +13,7 @@ struct SettingsView: View {
     @AppStorage("onboarded") private var onboarded = true
     @AppStorage("warmupsOn") private var warmupsOn = true
     @AppStorage("rpeOn") private var rpeOn = true
+    @AppStorage("autoRest") private var autoRest = true
     @AppStorage("levelsOn") private var levelsOn = true
     @State private var store = Store.shared
     @State private var paywall = false
@@ -46,6 +47,7 @@ struct SettingsView: View {
                             .fixedSize()
                             .accessibilityIdentifier("restStepper")
                     }
+                    smartToggle("Auto-start rest", autoRest ? "Starts the timer when you tick a set" : "Tap Start rest when you're ready", $autoRest, id: "settingsAutoRest")
                     smartToggle("Warm-up sets", "Worked out from your working weight and the plates you own", $warmupsOn, id: "settingsWarmups")
                     smartToggle("Rate effort", "One tap after a set: how many reps you had left", $rpeOn, id: "settingsRPE")
                     smartToggle("Strength levels", "Against competitive raw lifters at your body weight", $levelsOn, id: "settingsLevels")

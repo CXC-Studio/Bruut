@@ -62,6 +62,9 @@ enum Feel {
     /// Skipping rest: a soft tap, so it doesn't sound like the bell.
     static func skip() { impact(.soft, 0.5) }
 
+    /// A rolling total lands: one soft tick, never per digit.
+    static func rollTick() { impact(.soft, 0.4) }
+
     /// The splash: one heavy hit as the B lands.
     static func slam() { impact(.heavy, 1) }
 
