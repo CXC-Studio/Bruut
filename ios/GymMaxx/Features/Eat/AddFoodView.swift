@@ -153,6 +153,7 @@ struct AddFoodView: View {
         .glassEffect(.regular, in: .capsule)
         .padding(.horizontal, Space.g3)
         .padding(.bottom, Space.g2)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("plateTray")
     }
 
