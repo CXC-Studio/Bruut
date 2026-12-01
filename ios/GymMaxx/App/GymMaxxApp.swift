@@ -124,7 +124,7 @@ struct RootView: View {
             }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
-        .tabViewBottomAccessory { WorkoutAccessory() }
+        .workoutAccessory(session.isActive)
         .sensoryFeedback(.selection, trigger: tab)
         .fullScreenCover(isPresented: $session.showsLogger) { LoggerView() }
         .fullScreenCover(isPresented: $session.showsDone) { DoneView() }
@@ -175,8 +175,20 @@ private struct EdgeFades: View {
     }
 }
 
-/// Rides above the glass tab bar. A workout in progress is one tap away from
-/// every tab, with the rest countdown showing; otherwise it offers today's workout.
+private extension View {
+    /// The workout bar shows only while a workout is under way. Before the
+    /// user starts one, the tab bar stands alone.
+    @ViewBuilder func workoutAccessory(_ active: Bool) -> some View {
+        if #available(iOS 26.1, *) {
+            tabViewBottomAccessory(isEnabled: active) { WorkoutAccessory() }
+        } else {
+            tabViewBottomAccessory { if active { WorkoutAccessory() } }
+        }
+    }
+}
+
+/// Rides above the glass tab bar while a workout is in progress: one tap away
+/// from every tab, with the rest countdown showing.
 private struct WorkoutAccessory: View {
     @Environment(WorkoutSession.self) private var session
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
@@ -199,11 +211,6 @@ private struct WorkoutAccessory: View {
                         .foregroundStyle(Sprint.coral)
                         .frame(width: 52, alignment: .trailing)
                 }
-            } else {
-                Button("Start", systemImage: "play.fill") { session.start() }
-                    .labelStyle(.iconOnly)
-                    .font(.system(size: 15, weight: .bold))
-                    .accessibilityIdentifier("accessoryStart")
             }
         }
         .padding(.horizontal, Space.g4)
