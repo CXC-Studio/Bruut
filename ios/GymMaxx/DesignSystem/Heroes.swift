@@ -85,3 +85,20 @@ struct HeroStatTray: View {
         .background(Color.white.opacity(0.04), in: .rect(cornerRadius: 14, style: .continuous))
     }
 }
+
+/// A list's rows on the raised surface, like an iOS inset group. Rows keep
+/// their own dividers; the card only pads the sides.
+struct ListCard<Content: View>: View {
+    var vertical: CGFloat = 0
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Radius.panel, style: .continuous)
+        VStack(alignment: .leading, spacing: 0) { content }
+            .padding(.horizontal, Space.g4)
+            .padding(.vertical, vertical)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Sprint.s1, in: shape)
+            .overlay { shape.strokeBorder(Color.white.opacity(0.05), lineWidth: 1) }
+    }
+}

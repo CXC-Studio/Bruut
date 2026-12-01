@@ -88,16 +88,18 @@ struct HealthView: View {
         let pts = Mock.weighIns
         let change = (pts.first ?? 0) - (pts.last ?? 0)
         let points = TrendPoint.series(pts, dates: TrendPoint.dates(pts.count, every: 2))
-        return VStack(alignment: .leading, spacing: Space.g6) {
+        return VStack(alignment: .leading, spacing: Space.g4) {
             TrendWeightCard()
-            VStack(alignment: .leading, spacing: Space.g2) {
+            VStack(alignment: .leading, spacing: Space.g3) {
                 TrendChart(kind: .bodyweight, points: points, caption: "Scale weight",
                            context: String(format: "Latest · down %.1f lb in %d days", change, (pts.count - 1) * 2),
                            contextTint: Sprint.muted, identifier: "bodyweightChart")
                 Text("Dots are weigh-ins. The line is your 7-day average, so one salty day won't move it.").tSub()
                 Button("Log weight") {}.buttonStyle(.sprint(.secondary, .medium))
             }
-            VStack(spacing: 0) {
+            .panel()
+            Caps(text: "Measurements").padding(.leading, Space.g1).padding(.top, Space.g2)
+            ListCard {
                 ForEach(Array(Mock.measures.enumerated()), id: \.element.id) { i, m in
                     Row(divider: i < Mock.measures.count - 1) {
                         Text(m.name).tTitle()
@@ -110,7 +112,8 @@ struct HealthView: View {
                     .accessibilityElement(children: .combine)
                 }
             }
-            Text("Smart-scale body fat swings with water. Judge the month, not the morning.").tCap()
+            Text("Smart-scale body fat swings with water. Judge the month, not the morning.").tSub()
+                .padding(.horizontal, Space.g1)
         }
     }
 
@@ -119,25 +122,34 @@ struct HealthView: View {
     private var stack: some View {
         let taken = slots.flatMap(\.items).filter(\.taken).count
         let total = slots.flatMap(\.items).count
-        return VStack(alignment: .leading, spacing: Space.g6) {
-            VStack(alignment: .leading, spacing: Space.g2) {
+        return VStack(alignment: .leading, spacing: Space.g4) {
+            VStack(alignment: .leading, spacing: Space.g3) {
+                Caps(text: "Today", color: Sprint.coral)
                 HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
-                    Text("\(taken)").nL().contentTransition(.numericText(value: Double(taken)))
-                    Text("of \(total) taken today").tTitle()
+                    Text("\(taken)").font(.display(52, .black)).monospacedDigit()
+                        .contentTransition(.numericText(value: Double(taken)))
+                    Text("of \(total) taken").font(.title3.weight(.semibold)).foregroundStyle(Sprint.muted)
                 }
-                Bar(value: Double(taken) / Double(max(total, 1)))
+                GlowProgressBar(label: "Stack", value: Double(taken) / Double(max(total, 1)),
+                                detail: "\(total - taken) left", flare: taken, compact: true)
             }
+            .padding(Space.g4)
+            .background { HeroBackground(glow: Sprint.coral, ghost: .plate) }
+            .clipShape(.rect(cornerRadius: 24, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Color.white.opacity(0.06), lineWidth: 1) }
             .sensoryFeedback(.selection, trigger: taken)
             ForEach(slots.indices, id: \.self) { s in
-                VStack(alignment: .leading, spacing: Space.g1) {
+                ListCard {
                     HStack {
-                        Text(slots[s].name).tM()
+                        Text(slots[s].name).font(.display(19, .heavy)).textCase(.uppercase)
                         Spacer()
                         Button("Log all") {
                             withAnimation(Motion.brisk) { for i in slots[s].items.indices { slots[s].items[i].taken = true } }
                         }
                         .buttonStyle(.sprint(.secondary, .small))
                     }
+                    .padding(.vertical, Space.g3)
+                    Rectangle().fill(Sprint.line).frame(height: 1)
                     ForEach(slots[s].items.indices, id: \.self) { i in
                         let item = slots[s].items[i]
                         Row(divider: i < slots[s].items.count - 1) {
@@ -162,9 +174,10 @@ struct HealthView: View {
                     }
                 }
             }
-            Text("Evidence ratings are Bruut's own read of the research, by outcome. Bruut never sells supplements.").tCap()
-            SectionHead(title: "Protocols")
-            VStack(spacing: 0) {
+            Text("Evidence ratings are Bruut's own read of the research, by outcome. Bruut never sells supplements.").tSub()
+                .padding(.horizontal, Space.g1)
+            Caps(text: "Protocols").padding(.leading, Space.g1).padding(.top, Space.g2)
+            ListCard {
                 ForEach(Array(Mock.protocols.enumerated()), id: \.element.id) { i, p in
                     VStack(spacing: Space.g2) {
                         HStack {
@@ -187,17 +200,28 @@ struct HealthView: View {
     private var labs: some View {
         let watch = Mock.markers.filter { !$0.inRange }
         let fine = Mock.markers.filter(\.inRange)
-        return VStack(alignment: .leading, spacing: Space.g6) {
-            VStack(alignment: .leading, spacing: Space.g2) {
-                HStack(alignment: .firstTextBaseline, spacing: Space.g5) {
-                    HStack(alignment: .firstTextBaseline, spacing: Space.g2) { Text("\(fine.count)").nL().foregroundStyle(Sprint.green); Text("in range").tTitle() }
-                    HStack(alignment: .firstTextBaseline, spacing: Space.g2) { Text("\(watch.count)").nL().foregroundStyle(Sprint.amber); Text("to watch").tTitle() }
+        return VStack(alignment: .leading, spacing: Space.g4) {
+            VStack(alignment: .leading, spacing: Space.g4) {
+                HStack {
+                    Caps(text: "Last panel · Mar 18", color: Sprint.coral)
+                    Spacer(minLength: 0)
+                    Button("Add labs") { addingLabs = true }
+                        .buttonStyle(.sprint(.tint, .small))
+                        .accessibilityIdentifier("addLabs")
                 }
-                Text("Panel from Mar 18 · Quest · next one due in June").tSub()
-                Button("Add labs") { addingLabs = true }
-                    .buttonStyle(.sprint(.tint, .small))
-                    .accessibilityIdentifier("addLabs")
+                HStack(spacing: 0) {
+                    labCount(fine.count, "In range", Sprint.green)
+                    Rectangle().fill(Sprint.line).frame(width: 1, height: 44)
+                    labCount(watch.count, "To watch", Sprint.amber)
+                }
+                .padding(.vertical, Space.g3)
+                .background(Color.white.opacity(0.04), in: .rect(cornerRadius: 14, style: .continuous))
+                Text("From Quest. The next one is due in June.").tSub()
             }
+            .padding(Space.g4)
+            .background { HeroBackground(glow: watch.isEmpty ? Sprint.green : Sprint.amber, ghost: .plate) }
+            .clipShape(.rect(cornerRadius: 24, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Color.white.opacity(0.06), lineWidth: 1) }
             if let latest = LabStore.shared.panels.first {
                 VStack(alignment: .leading, spacing: Space.g1) {
                     Text("Added \(latest.added.formatted(.relative(presentation: .named)))").tCap()
@@ -206,8 +230,8 @@ struct HealthView: View {
                 }
                 .panel()
             }
-            VStack(alignment: .leading, spacing: Space.g1) {
-                SectionHead(title: "To watch")
+            Caps(text: "To watch").padding(.leading, Space.g1).padding(.top, Space.g2)
+            ListCard {
                 ForEach(Array(watch.enumerated()), id: \.element.id) { i, m in
                     Button { marker = m } label: {
                         VStack(spacing: Space.g2) {
@@ -227,8 +251,8 @@ struct HealthView: View {
                     .accessibilityIdentifier("marker-\(m.id)")
                 }
             }
-            VStack(alignment: .leading, spacing: Space.g1) {
-                SectionHead(title: "In range")
+            Caps(text: "In range").padding(.leading, Space.g1).padding(.top, Space.g2)
+            ListCard {
                 ForEach(Array(fine.enumerated()), id: \.element.id) { i, m in
                     Button { marker = m } label: {
                         Row(divider: i < fine.count - 1) {
@@ -249,8 +273,18 @@ struct HealthView: View {
                 Text("Skip hard training for 48 hours and tell the lab you take creatine. Both move CK and creatinine.").font(.subheadline)
             }
             .panel()
-            Text("Bruut explains. Your doctor interprets. Lab results stay on this phone.").tCap()
+            Text("Bruut explains. Your doctor interprets. Lab results stay on this phone.").tSub()
+                .padding(.horizontal, Space.g1)
         }
+    }
+
+    private func labCount(_ n: Int, _ label: String, _ tint: Color) -> some View {
+        VStack(spacing: 2) {
+            Text("\(n)").font(.display(40, .black)).monospacedDigit().foregroundStyle(tint)
+            Caps(text: label)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
     }
 }
 
