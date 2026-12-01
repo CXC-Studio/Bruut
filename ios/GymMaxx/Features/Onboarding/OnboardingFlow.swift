@@ -762,8 +762,18 @@ struct OnboardingFlow: View {
                     .accessibilityHidden(true)
                 Text("Saved on this iPhone").font(.display(36)).textCase(.uppercase)
                     .accessibilityAddTraits(.isHeader)
-                Text("Your plan, lifts and history stay on this iPhone. Nothing is uploaded, so they don't move to a new phone yet.").tSub()
+                Text("Nothing is uploaded, so it doesn't move to a new phone yet.").tSub()
             }
+            // What was just saved, so the screen shows the program it's
+            // protecting instead of a tick over empty space.
+            VStack(spacing: 0) {
+                savedRow("calendar", "Your program", "\(days) days a week, \(minutes) min sessions")
+                savedRow("scalemass", "Starting weights", "Bench \(firstSet(bench)) lb to start")
+                savedRow("list.bullet.rectangle", "Every set you log", "History, records and streaks", last: true)
+            }
+            .padding(.horizontal, Space.g4)
+            .background(Sprint.s1, in: .rect(cornerRadius: Radius.panel, style: .continuous))
+            .padding(.top, Space.g2)
             Spacer()
             if emailOpen {
                 HStack(spacing: Space.g2) {
@@ -816,6 +826,27 @@ struct OnboardingFlow: View {
         .padding(.horizontal, Space.g4)
         .padding(.bottom, Space.g2)
         .animation(Motion.calm, value: emailOpen)
+    }
+
+    private func savedRow(_ icon: String, _ title: String, _ sub: String, last: Bool = false) -> some View {
+        HStack(spacing: Space.g3) {
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(Sprint.coral)
+                .frame(width: 34, height: 34)
+                .background(Sprint.coralSoft, in: .rect(cornerRadius: 10, style: .continuous))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).tTitle()
+                Text(sub).tSub()
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "lock.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(Sprint.faint)
+        }
+        .padding(.vertical, Space.g3)
+        .overlay(alignment: .bottom) {
+            if !last { Rectangle().fill(Sprint.line).frame(height: 1).padding(.leading, 46) }
+        }
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: 14. First workout
