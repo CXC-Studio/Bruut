@@ -33,7 +33,10 @@ struct ProfileView: View {
                     }
                 }
 
-                totals
+                VStack(spacing: Space.g3) {
+                    totals
+                    monthlyRecap
+                }
 
                 maxesWall
 
@@ -190,6 +193,39 @@ struct ProfileView: View {
         }
         .padding(.vertical, Space.g4)
         .background(Sprint.s1, in: .rect(cornerRadius: Radius.panel, style: .continuous))
+    }
+
+    /// The latest month's recap, one tap from the lifetime totals.
+    private var monthlyRecap: some View {
+        let m = MonthRecap.latest
+        return NavigationLink { MonthlyRecapView() } label: {
+            HStack(spacing: Space.g3) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Monthly recap").tCap()
+                    Text(m.name).font(.display(22, .black)).textCase(.uppercase)
+                }
+                Spacer(minLength: Space.g2)
+                VStack(alignment: .trailing, spacing: 0) {
+                    Text("\(m.score)").font(.display(28, .black)).monospacedDigit()
+                    Text(m.scoreLine).font(.caption.weight(.semibold)).foregroundStyle(Sprint.coral).lineLimit(1)
+                }
+                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Sprint.faint)
+            }
+            .padding(.horizontal, Space.g4)
+            .padding(.vertical, Space.g3)
+            .background(alignment: .bottomTrailing) {
+                ZStack(alignment: .bottomTrailing) {
+                    RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).fill(Sprint.s1)
+                    CardGhost(icon: .record, size: 72)
+                }
+            }
+            .clipShape(.rect(cornerRadius: Radius.panel, style: .continuous))
+            .contentShape(.rect(cornerRadius: Radius.panel, style: .continuous))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Monthly recap, \(m.name). Strength score \(m.score). \(m.scoreLine).")
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("monthlyRecap")
     }
 
     private func total(_ value: String, _ label: String, gold: Bool = false) -> some View {
