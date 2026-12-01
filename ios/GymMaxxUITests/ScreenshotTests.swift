@@ -44,7 +44,7 @@ final class ScreenshotTests: XCTestCase {
         snap("01c-onboarding-3")
         tap("getStarted")
 
-        // The fourteen first-run screens
+        // The thirteen first-run screens
         _ = element("obGetStarted").waitForExistence(timeout: 5)
         snap("01d-ob-welcome", expect: "obGetStarted")
         tap("obGetStarted")
@@ -89,8 +89,6 @@ final class ScreenshotTests: XCTestCase {
         tap("plan-monthly")
         snap("01p-paywall-monthly", expect: "paywallBuy")
         tap("paywallClose")
-        snap("01q-ob-save", expect: "obNotNow")
-        tap("obNotNow")
         snap("01r-ob-first-workout", expect: "obAllowAlerts")
         tap("obAllowAlerts")
         snap("01s-ob-alerts-on")

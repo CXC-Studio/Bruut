@@ -74,7 +74,7 @@ final class RestAlerts {
         }
     }
 
-    /// Delete account and data: ends every rest Live Activity, including
+    /// Erase all data: ends every rest Live Activity, including
     /// any left from an earlier launch, and the pending alarm and alert.
     func endAllActivities() {
         pendingEnd = nil

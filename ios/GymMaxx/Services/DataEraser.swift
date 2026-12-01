@@ -2,7 +2,7 @@ import Foundation
 import UserNotifications
 import WidgetKit
 
-/// Delete account and data: everything Bruut keeps on the phone. Apple Health
+/// Erase all data: everything Bruut keeps on the phone. Apple Health
 /// is left alone; workouts saved there stay until you delete them in Health.
 /// The watch app keeps no store of its own yet, so there's nothing to reach there.
 enum DataEraser {

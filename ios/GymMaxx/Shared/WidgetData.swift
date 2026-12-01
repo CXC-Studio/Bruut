@@ -43,7 +43,7 @@ nonisolated struct WidgetSnapshot: Codable, Hashable, Sendable {
         Self.defaults?.set(data, forKey: Self.key)
     }
 
-    /// Delete account and data: removes everything the app wrote to the App
+    /// Erase all data: removes everything the app wrote to the App
     /// Group, so the widgets fall back to the sample.
     static func erase() {
         defaults?.removeObject(forKey: key)
