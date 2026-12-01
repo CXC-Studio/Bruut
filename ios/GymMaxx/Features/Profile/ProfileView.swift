@@ -176,7 +176,7 @@ struct BadgeSheet: View {
             Spacer(minLength: 0)
             HStack(spacing: Space.g3) {
                 Button("Close") { dismiss() }.buttonStyle(.sprint(.secondary, .medium)).frame(maxWidth: .infinity)
-                ShareLink(item: "\(badge.name) on GymMaxx") {
+                ShareLink(item: "\(badge.name) on Bruut") {
                     Label("Share", systemImage: "square.and.arrow.up")
                 }
                 .buttonStyle(.sprint(.primary, .medium))
