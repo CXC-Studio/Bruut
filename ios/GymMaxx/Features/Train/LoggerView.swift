@@ -87,6 +87,18 @@ struct LoggerView: View {
                 Spacer()
                 Text("Best \(session.lift.best)").tCap()
             }
+            if !session.liftStarted {
+                HStack(spacing: Space.g2) {
+                    Text("\(session.readiness)")
+                        .font(.caption.weight(.bold)).monospacedDigit()
+                        .foregroundStyle(session.readiness >= 60 ? Sprint.green : Sprint.amber)
+                        .padding(.horizontal, 5).frame(height: 20)
+                        .background((session.readiness >= 60 ? Sprint.green : Sprint.amber).opacity(0.16) as Color, in: .rect(cornerRadius: 6))
+                    Text(session.adaptWhy).tSub().lineLimit(1).minimumScaleFactor(0.85)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Readiness \(session.readiness). \(session.adaptWhy)")
+            }
             if let p = session.partner(of: session.lift.id) {
                 SupersetSwitch(partner: p.other, isFirst: p.isFirst)
             }
@@ -257,6 +269,12 @@ struct RestStrip: View {
                 .transition(.opacity.combined(with: .scale(scale: 0.98)))
             } else if let end = session.restEndsAt, end > .now {
                 resting(end)
+            } else if isBarbell && session.field == .weight && !session.buffer.isEmpty {
+                PlateStrip()
+            } else if !session.liftStarted {
+                SuggestStrip()
+            } else if isBarbell && session.field == .weight {
+                PlateStrip()
             } else {
                 idle
             }
@@ -266,6 +284,8 @@ struct RestStrip: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("restStrip")
     }
+
+    private var isBarbell: Bool { session.lift.kit == "Barbell" }
 
     private func resting(_ end: Date) -> some View {
         let start = end.addingTimeInterval(-TimeInterval(session.restTotal))
@@ -308,5 +328,95 @@ struct RestStrip: View {
         .padding(.horizontal, Space.g4)
         .frame(minHeight: 48)
         .background(Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
+    }
+}
+
+/// Before the first set: Match last time, Beat it, or Adapt to readiness.
+private struct SuggestStrip: View {
+    @Environment(WorkoutSession.self) private var session
+
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(Suggestion.allCases) { s in
+                let v = session.suggestion(s, for: session.lift)
+                let on = session.picks[session.lift.id] == s
+                Button { withAnimation(Motion.brisk) { session.pick(s) } } label: {
+                    VStack(spacing: 2) {
+                        Text(s.rawValue).font(.caption2.weight(.semibold))
+                            .foregroundStyle(on ? Sprint.coral : Sprint.muted)
+                        Text("\(v.weight) × \(v.reps)").font(.display(18, .heavy)).monospacedDigit()
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 42)
+                    .background(on ? Sprint.coralSoft : Color.clear, in: .rect(cornerRadius: 9, style: .continuous))
+                    .overlay {
+                        if on { RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Sprint.coral, lineWidth: 1.5) }
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(s.rawValue): \(v.weight) pounds for \(v.reps)")
+                .accessibilityAddTraits(on ? .isSelected : [])
+                .accessibilityIdentifier("suggest-\(s.rawValue)")
+            }
+        }
+        .padding(3)
+        .frame(minHeight: 48)
+        .background(Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
+    }
+}
+
+/// While entering a barbell weight: one side of the bar, and what changes from last time.
+private struct PlateStrip: View {
+    @Environment(WorkoutSession.self) private var session
+
+    var body: some View {
+        let now = Plates.perSide(Double(session.activeWeight))
+        let before = Plates.perSide(Double(session.last(session.lift).weight))
+        let made = Double(session.activeWeight) - now.left * 2
+        HStack(spacing: Space.g2) {
+            BarSide(plates: now.list)
+                .frame(width: 84, height: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(Plates.line(now.list)).font(.display(20, .heavy)).monospacedDigit().lineLimit(1)
+                Group {
+                    if now.left > 0.01 {
+                        Text("Can't make \(session.activeWeight). Closest is \(Plates.text(made))")
+                    } else {
+                        Text(Plates.change(from: before.list, to: now.list))
+                    }
+                }
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(Sprint.coral)
+                .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            Text("Bar 45").font(.caption2.weight(.semibold))
+                .padding(.horizontal, Space.g2).frame(height: 32)
+                .background(Sprint.s3, in: .rect(cornerRadius: 9, style: .continuous))
+        }
+        .padding(.horizontal, 6)
+        .frame(minHeight: 48)
+        .background(Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Plates a side: \(Plates.line(now.list))")
+        .accessibilityIdentifier("plateStrip")
+    }
+}
+
+/// One side of a loaded bar: sleeve, collar, then plates by size.
+private struct BarSide: View {
+    let plates: [Double]
+
+    var body: some View {
+        HStack(spacing: 1.5) {
+            Rectangle().fill(Sprint.faint).frame(width: 10, height: 4)
+            Rectangle().fill(Sprint.muted).frame(width: 3, height: 12)
+            ForEach(Array(plates.enumerated()), id: \.offset) { _, p in
+                RoundedRectangle(cornerRadius: 1.5)
+                    .fill(p >= 25 ? Color.white : Sprint.muted)
+                    .frame(width: p >= 25 ? 6 : 4, height: 10 + 28 * CGFloat(min(p, 45) / 45))
+            }
+            Rectangle().fill(Sprint.faint).frame(height: 4)
+        }
+        .accessibilityHidden(true)
     }
 }
