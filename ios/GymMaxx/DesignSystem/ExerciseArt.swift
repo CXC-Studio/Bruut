@@ -103,3 +103,31 @@ struct ExerciseArtLoop: View {
         }
     }
 }
+
+/// A lift's thumbnail for lists: the middle pose of its line art on a
+/// small tile, or its equipment icon where there's no drawing yet.
+struct LiftThumb: View {
+    let name: String
+    let glyph: EquipmentGlyph.Kind
+    var size: CGFloat = 40
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).fill(Sprint.s2)
+            if let slug = ExerciseArt.slug(for: name) {
+                Image(ExerciseArt.frame(slug, 2))
+                    .resizable()
+                    .renderingMode(.template)
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .foregroundStyle(Color.white.opacity(0.92))
+                    .padding(size * 0.1)
+            } else {
+                EquipmentIcon(kind: glyph, size: size * 0.45)
+                    .foregroundStyle(Sprint.muted)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}

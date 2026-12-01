@@ -448,6 +448,8 @@ struct WorkoutPreview: View {
             }
             Button { detail = lift } label: {
                 Row(divider: divider) {
+                    HStack(spacing: Space.g3) {
+                    LiftThumb(name: swapped[lift.id] ?? lift.name, glyph: lift.glyph, size: 44)
                     VStack(alignment: .leading, spacing: Space.g1) {
                         HStack(spacing: Space.g1) {
                             Text(swapped[lift.id] ?? lift.name).tTitle()
@@ -459,6 +461,7 @@ struct WorkoutPreview: View {
                             }
                         }
                         Text(swapped[lift.id].map { _ in "Swapped for 4 weeks. \(lift.name) comes back \(Stall.all[lift.id]?.retest ?? "")" } ?? lift.lastLine).tSub()
+                    }
                     }
                 } trailing: {
                     HStack(spacing: Space.g2) {

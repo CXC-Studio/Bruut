@@ -14,7 +14,6 @@ struct LoggerView: View {
     @State private var showsLive = false
     @State private var network = Connectivity.shared
     /// The coral glow behind everything rises for a moment when a set lands.
-    @State private var glowUp = false
 
     private var still: Bool { reduceMotion || Motion.uiTesting }
 
@@ -114,15 +113,7 @@ struct LoggerView: View {
         }
         .padding(.horizontal, Space.g3)
         .padding(.bottom, Space.g1)
-        .background { backGlow }
-        .onChange(of: session.setsDone) { old, new in
-            guard new > old, !still else { return }
-            withAnimation(.easeOut(duration: 0.27)) { glowUp = true }
-            Task {
-                try? await Task.sleep(for: .milliseconds(300))
-                withAnimation(.easeInOut(duration: 0.6)) { glowUp = false }
-            }
-        }
+        .background { Sprint.bg.ignoresSafeArea() }
         .sheet(isPresented: $showsLive) { LiveWorkoutView() }
         .sheet(isPresented: $showsDetail) {
             LiftDetailSheet(lift: session.lift, restEndsAt: session.restEndsAt)
@@ -164,24 +155,6 @@ struct LoggerView: View {
             .accessibilityIdentifier("workoutProgress")
     }
 
-    /// Solid black with a soft coral glow rising from the bottom edge. It
-    /// sits behind everything, so it never covers a number or a key.
-    private var backGlow: some View {
-        ZStack(alignment: .bottom) {
-            Sprint.bg
-            RadialGradient(gradient: Gradient(stops: [.init(color: Sprint.coral.opacity(0.34), location: 0),
-                                                      .init(color: Sprint.coral.opacity(0.11), location: 0.55),
-                                                      .init(color: Sprint.coral.opacity(0), location: 1)]),
-                           center: .bottom, startRadius: 0, endRadius: 230)
-                .frame(height: 240)
-                .frame(maxWidth: .infinity)
-                .scaleEffect(x: 1.4, y: glowUp ? 1.25 : 1, anchor: .bottom)
-                .opacity(glowUp ? 1 : 0.85)
-        }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
 
     private var topBar: some View {
         HStack(spacing: Space.g3) {
@@ -707,8 +680,7 @@ private struct UpNextCard: View {
             }
             Spacer(minLength: Space.g2)
             if let lift {
-                EquipmentIcon(kind: lift.glyph, size: 22)
-                    .foregroundStyle(Sprint.faint)
+                LiftThumb(name: lift.name, glyph: lift.glyph, size: 40)
             }
         }
         .padding(.horizontal, 14)
