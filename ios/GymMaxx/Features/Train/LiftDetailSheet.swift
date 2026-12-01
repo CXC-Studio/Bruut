@@ -134,9 +134,14 @@ struct LiftDetailSheet: View {
     private var records: some View {
         VStack(alignment: .leading, spacing: Space.g5) {
             VStack(spacing: 0) {
-                StatRow(title: "Heaviest set", sub: lift.bestWhen, value: "\(lift.best) × \(lift.bestReps)", unit: "lb")
-                StatRow(title: "Estimated max", sub: "From your best recent set", value: "\(lift.e1rm)", unit: "lb")
-                StatRow(title: "Most volume in a session", sub: "Weight × reps, all sets", value: lift.volume, unit: "lb", divider: false)
+                recordRow("Heaviest set", lift.bestWhen, "\(lift.best) × \(lift.bestReps)", kind: "Lifted")
+                recordRow("Estimated max", estimateSource, "\(estimate)", kind: "Estimated")
+                recordRow("Most volume in a session", "Weight × reps, all sets", lift.volume, kind: "Lifted", divider: false)
+            }
+            Text("Only sets of 10 reps or fewer count toward the estimate. Rate a set's effort and it counts the reps you had left. Estimated or lifted is always labelled.").tSub()
+            if levelsOn, let main = MainLift.allCases.first(where: { $0.exercise == lift.name || ($0 == .press && lift.name.contains("OHP")) }),
+               let level = SmartSets.level(lift: main.rawValue, estimated: estimate, bodyweight: Double(Loading.bodyweight)) {
+                StrengthLevelRow(lift: main.rawValue, level: level)
             }
             Text("Best weight for reps").tM()
             VStack(spacing: 0) {
@@ -153,6 +158,40 @@ struct LiftDetailSheet: View {
             }
         }
         .padding(.top, Space.g2)
+    }
+
+    @AppStorage("levelsOn") private var levelsOn = true
+
+    /// The best estimate from any logged set of 1 to 10 reps.
+    private var bestEstimate: (weight: Int, reps: Int, max: Int)? {
+        lift.repBests.compactMap { r -> (weight: Int, reps: Int, max: Int)? in
+            guard let m = SmartSets.estimatedMax(weight: r.weight, reps: r.reps) else { return nil }
+            return (weight: r.weight, reps: r.reps, max: m)
+        }
+        .max { $0.max < $1.max }
+    }
+    private var estimate: Int { max(lift.e1rm, bestEstimate?.max ?? 0) }
+    private var estimateSource: String {
+        guard let b = bestEstimate, b.max >= lift.e1rm else { return "From your best recent set" }
+        return "From \(b.weight) × \(b.reps)"
+    }
+
+    private func recordRow(_ title: String, _ sub: String, _ value: String, kind: String, divider: Bool = true) -> some View {
+        Row(divider: divider) {
+            VStack(alignment: .leading, spacing: Space.g1) {
+                HStack(spacing: 6) {
+                    Text(title).tTitle()
+                    Tag(text: kind, tint: kind == "Estimated" ? Sprint.muted : Sprint.gold)
+                }
+                Text(sub).tSub()
+            }
+        } trailing: {
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(value).nM()
+                UnitText("lb")
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: How to
@@ -191,5 +230,39 @@ struct LiftDetailSheet: View {
             .padding(Space.g3)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Sprint.s1, in: .rect(cornerRadius: Radius.control, style: .continuous))
+    }
+}
+
+/// Where a lift sits against competitive raw lifters at your body weight.
+struct StrengthLevelRow: View {
+    let lift: String
+    let level: SmartSets.Level
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.g2) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Strength level").tCap()
+                Spacer()
+                Text(level.name).font(.display(22, .heavy)).textCase(.uppercase)
+            }
+            HStack(spacing: 3) {
+                ForEach(SmartSets.levels.indices, id: \.self) { i in
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Sprint.s2)
+                            Capsule().fill(Sprint.coral)
+                                .frame(width: geo.size.width * (i < level.index ? 1 : i == level.index ? level.progress : 0))
+                        }
+                    }
+                    .frame(height: 6)
+                }
+            }
+            Text(level.index == SmartSets.levels.count - 1
+                 ? "At the top of the scale for your body weight."
+                 : "\(Int((level.progress * 100).rounded()))% of the way to \(level.next). Compared with competitive raw lifters at your body weight.").tSub()
+        }
+        .panel()
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("strengthLevel")
     }
 }

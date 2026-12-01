@@ -3,17 +3,54 @@ import SwiftUI
 struct TrainView: View {
     @Binding var path: NavigationPath
     @State private var fixAdded = false
-    @AppStorage("program") private var program = "Push Pull Legs"
+    @AppStorage("program") private var program = "Training Max Waves"
     @State private var browsing = false
+    @State private var waveDone = ProcessInfo.processInfo.arguments.contains("-waveDone") || UserDefaults.standard.bool(forKey: "waveDonePending")
+    @State private var deload = ProcessInfo.processInfo.arguments.contains("-deloadSuggested") || UserDefaults.standard.bool(forKey: "deloadSuggested")
+    @State private var welcomeDays: Int? = {
+        guard let d = TrainingLog.daysSinceLast(), d >= 7 else { return nil }
+        return d
+    }()
+
+    private var onWaves: Bool { TrainingProgram.named(program)?.kind == .waves }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g6) {
                 ScreenHeader(small: program, title: "Train")
 
+                if waveDone {
+                    WaveDoneCard {
+                        UserDefaults.standard.set(false, forKey: "waveDonePending")
+                        withAnimation(Motion.calm) { waveDone = false }
+                    }
+                    .transition(.blurReplace)
+                }
+                if let days = welcomeDays, onWaves {
+                    WelcomeBackCard(daysOff: days) { _ in
+                        withAnimation(Motion.calm) { welcomeDays = nil }
+                        path.append(Route.programDay)
+                    }
+                    .transition(.blurReplace)
+                }
+                if deload {
+                    DeloadCard {
+                        Feel.entered()
+                        UserDefaults.standard.set(3, forKey: "waveWeek")
+                        UserDefaults.standard.set(false, forKey: "deloadSuggested")
+                        withAnimation(Motion.calm) { deload = false }
+                    } notYet: {
+                        UserDefaults.standard.set(false, forKey: "deloadSuggested")
+                        withAnimation(Motion.calm) { deload = false }
+                    }
+                    .transition(.blurReplace)
+                }
+
+                if onWaves { todayCard }
+
                 NavigationLink(value: Route.programs) {
                     HStack {
-                        Text("Week 4 of 8").tCap()
+                        Text(onWaves ? "Wave \(ProgramState.wave) · week \(ProgramState.week + 1) of 4" : "Week 4 of 8").tCap()
                         Spacer()
                         Text("Change program").font(.footnote.weight(.semibold)).foregroundStyle(Sprint.coral)
                     }
@@ -79,6 +116,31 @@ struct TrainView: View {
         .scrollIndicators(.hidden)
         .background(Sprint.bg)
         .sheet(isPresented: $browsing) { ExerciseLibraryView() }
+    }
+
+    /// Today's program day: the lift, the top set at your training max,
+    /// and the readiness call, one tap from the full day.
+    private var todayCard: some View {
+        let lift = ProgramState.lift
+        let readiness = ProgramMath.Readiness(score: Recovery.shared.hasData ? Recovery.shared.readiness : Mock.readiness)
+        let top = ProgramMath.day(ProgramMath.waveWeek(ProgramState.week), tm: lift.trainingMax, readiness: readiness).last
+        return NavigationLink(value: Route.programDay) {
+            HStack(spacing: Space.g4) {
+                VStack(alignment: .leading, spacing: Space.g1) {
+                    Text("Today · Day \(ProgramState.day + 1)").tCap()
+                    Text(lift.rawValue).tL()
+                    if let top {
+                        Text("Top set \(top.weight) \(top.repsText) · \(readiness.tag)").tSub()
+                    }
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Sprint.faint)
+            }
+            .panel()
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("programToday")
     }
 
     private var muscleSets: some View {

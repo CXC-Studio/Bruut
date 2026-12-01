@@ -11,6 +11,9 @@ struct SettingsView: View {
     @AppStorage(CoachVoice.storageKey) private var voice = CoachVoice.plain.rawValue
     @AppStorage(Recovery.offKey) private var healthOff = false
     @AppStorage("onboarded") private var onboarded = true
+    @AppStorage("warmupsOn") private var warmupsOn = true
+    @AppStorage("rpeOn") private var rpeOn = true
+    @AppStorage("levelsOn") private var levelsOn = true
     @State private var store = Store.shared
     @State private var paywall = false
     @State private var confirmDelete = false
@@ -43,6 +46,9 @@ struct SettingsView: View {
                             .fixedSize()
                             .accessibilityIdentifier("restStepper")
                     }
+                    smartToggle("Warm-up sets", "Worked out from your working weight and the plates you own", $warmupsOn, id: "settingsWarmups")
+                    smartToggle("Rate effort", "One tap after a set: how many reps you had left", $rpeOn, id: "settingsRPE")
+                    smartToggle("Strength levels", "Against competitive raw lifters at your body weight", $levelsOn, id: "settingsLevels")
                     Row(divider: false) {
                         Text("Coach voice").tTitle()
                     } trailing: {
@@ -136,6 +142,14 @@ struct SettingsView: View {
         } message: {
             Text("This erases your workouts, program and settings from this phone. It can't be undone. A Pro subscription keeps billing until you cancel it in Settings.")
         }
+    }
+
+    private func smartToggle(_ title: String, _ sub: String, _ value: Binding<Bool>, id: String) -> some View {
+        Toggle(isOn: value) { TitleSub(title: title, sub: sub) }
+            .tint(Sprint.coral)
+            .padding(.vertical, Space.g3)
+            .overlay(alignment: .bottom) { Rectangle().fill(Sprint.line).frame(height: 1) }
+            .accessibilityIdentifier(id)
     }
 
     private func deleteEverything() {
