@@ -87,22 +87,22 @@ struct TrainView: View {
                         detail: "\(days) days off. Day \(ProgramState.day + 1) is waiting.", open: $bannerOpen) {
                 WelcomeBackCard(daysOff: days) { percent in
                     UserDefaults.standard.set(percent, forKey: "comebackPercent")
-                    close { welcomeDays = nil }
+                    dismissBanner { welcomeDays = nil }
                     path.append(Route.programDay)
                 }
             }
             .transition(.blurReplace)
         case .deload:
             TrainBanner(id: "deloadCard", icon: "leaf.fill", tint: Sprint.green, title: "A lighter week",
-                        detail: "Suggested: lifts stalled, readiness low", open: $bannerOpen) {
+                        detail: "Lifts stalled, readiness low", open: $bannerOpen) {
                 DeloadCard {
                     Feel.entered()
                     UserDefaults.standard.set(3, forKey: "waveWeek")
                     UserDefaults.standard.set(false, forKey: "deloadSuggested")
-                    close { deload = false }
+                    dismissBanner { deload = false }
                 } notYet: {
                     UserDefaults.standard.set(false, forKey: "deloadSuggested")
-                    close { deload = false }
+                    dismissBanner { deload = false }
                 }
             }
             .transition(.blurReplace)
@@ -112,7 +112,7 @@ struct TrainView: View {
                         detail: WaveDoneCard.summary, open: $bannerOpen) {
                 WaveDoneCard {
                     UserDefaults.standard.set(false, forKey: "waveDonePending")
-                    close { waveDone = false }
+                    dismissBanner { waveDone = false }
                 }
             }
             .transition(.blurReplace)
@@ -120,7 +120,7 @@ struct TrainView: View {
     }
 
     /// Takes the banner away; the next one, if any, comes in folded.
-    private func close(_ change: () -> Void) {
+    private func dismissBanner(_ change: () -> Void) {
         withAnimation(calm) {
             change()
             bannerOpen = false
