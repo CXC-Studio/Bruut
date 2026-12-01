@@ -179,11 +179,7 @@ private struct LiveLiftRow: View {
                     Text(lift.name).font(.subheadline.weight(.semibold))
                         .foregroundStyle(done || now ? Color.white : Sprint.muted)
                     if session.newRecords.contains(lift.name) {
-                        Label("PR", systemImage: "trophy.fill")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(Sprint.gold)
-                            .padding(.horizontal, 5).frame(height: 18)
-                            .background(Sprint.goldSoft, in: .rect(cornerRadius: 5))
+                        RecordTag()
                     }
                 }
                 Text(detail).tSub()

@@ -134,12 +134,10 @@ struct DoneView: View {
         let locked = session.lockedWeek
         let left = max(0, (week?.target ?? 0) - (week?.sessions ?? 0))
         return HStack(spacing: Space.g3) {
-            Image(systemName: "flame.fill")
-                .font(.system(size: 13, weight: .heavy))
-                .foregroundStyle(locked != nil ? Sprint.coralInk : Sprint.coral)
+            StreakFlame(state: locked != nil ? .lit : .building(Double(week?.sessions ?? 0) / Double(max(1, week?.target ?? 1))),
+                        size: 18, tint: locked != nil ? Sprint.coralInk : Sprint.coral)
                 .frame(width: 28, height: 28)
                 .background(locked != nil ? Sprint.coral : Sprint.coralSoft, in: .circle)
-                .symbolEffect(.bounce, value: locked ?? 0)
             VStack(alignment: .leading, spacing: 2) {
                 Text(locked.map { "Week locked in · \($0)-week streak" } ?? "This week: \(week?.sessions ?? 0) of \(week?.target ?? 0)").tTitle()
                 Text(locked != nil ? "Anything more this week is a bonus." : left == 0 ? "Week's target already hit." : left == 1 ? "One more by Sunday keeps the streak going." : "\(left) more by Sunday keeps the streak going.").tSub()

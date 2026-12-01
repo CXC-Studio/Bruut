@@ -158,7 +158,7 @@ struct TrainView: View {
         let scale = 20.0
         return VStack(alignment: .leading, spacing: Space.g3) {
             VStack(alignment: .leading, spacing: Space.g1) {
-                SectionHead(title: "Sets per muscle")
+                SectionHead(title: "Sets per muscle", link: "Map") { path.append(Route.muscles) }
                 Text("Last 7 days. The outline is your target.").tSub()
             }
             HStack(spacing: Space.g3) {
@@ -536,7 +536,14 @@ private struct SwapSheet: View {
                                     Text(s.name).tTitle()
                                     if i == 0 { Tag(text: "Best fit", tint: Sprint.coral) }
                                     if let kit = ExerciseLibrary.named(s.name)?.equipment {
-                                        Tag(text: kit.rawValue, tint: Sprint.muted)
+                                        HStack(spacing: 4) {
+                                            EquipmentIcon(kind: kit.glyph, filled: choice == i, size: 13)
+                                            Text(kit.rawValue)
+                                        }
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(choice == i ? Sprint.coral : Sprint.muted)
+                                        .padding(.horizontal, Space.g2).padding(.vertical, 3)
+                                        .background((choice == i ? Sprint.coral : Sprint.muted).opacity(0.16) as Color, in: .capsule)
                                     }
                                 }
                                 Text(s.why).tSub()

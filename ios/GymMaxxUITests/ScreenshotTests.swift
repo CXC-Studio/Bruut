@@ -176,8 +176,13 @@ final class ScreenshotTests: XCTestCase {
         tap("profileButton")
         snap("20-profile")
         app.swipeUp(velocity: .slow)
-        tap("badge-30-day streak")
+        snap("20b-badges")
+        tap("badge-three-plates")
         snap("21-badge")
+        let closeEarned = app.buttons["Close"].firstMatch
+        if closeEarned.waitForExistence(timeout: 3) { closeEarned.tap() }
+        tap("badge-four-plates")
+        snap("21g-badge-locked")
         let close = app.buttons["Close"].firstMatch
         if close.waitForExistence(timeout: 3) { close.tap() }
 
@@ -243,6 +248,16 @@ final class ScreenshotTests: XCTestCase {
         tap("recapNext")
         snap("27c-recap-next-week")
         tap("recapNext")
+
+        // The muscle map: sets this week, then recovery
+        tap("musclesCard")
+        _ = element("muscleMap").waitForExistence(timeout: 5)
+        snap("32-muscles-sets")
+        segment("Recovery")
+        snap("32b-muscles-recovery")
+        app.swipeUp(velocity: .slow)
+        snap("32c-muscles-list")
+        back()
 
         relaunch(["-lapsed", "YES", "-program", "Training Max Waves"])
         _ = element("comebackCard").waitForExistence(timeout: 10)

@@ -48,7 +48,7 @@ struct ExerciseLibraryView: View {
                         HStack(spacing: 6) {
                             chip("All", on: kit == nil) { kit = nil }
                             ForEach(Equipment.filters) { e in
-                                chip(e.rawValue, on: kit == e) { kit = kit == e ? nil : e }
+                                chip(e.rawValue, glyph: e.glyph, on: kit == e) { kit = kit == e ? nil : e }
                                     .accessibilityIdentifier("kit-\(e.rawValue)")
                             }
                         }
@@ -93,9 +93,12 @@ struct ExerciseLibraryView: View {
         }
     }
 
-    private func chip(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
+    private func chip(_ title: String, glyph: EquipmentGlyph.Kind? = nil, on: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title)
+            HStack(spacing: 5) {
+                if let glyph { EquipmentIcon(kind: glyph, filled: on, size: 15) }
+                Text(title)
+            }
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(on ? Sprint.coralInk : .white)
                 .padding(.horizontal, Space.g3)
@@ -114,12 +117,10 @@ struct ExerciseLibraryView: View {
         } label: {
             Row(divider: divider) {
                 HStack(spacing: Space.g3) {
-                    Image(systemName: e.equipment.icon)
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(e.equipment == .dumbbell ? Sprint.coral : Sprint.muted)
-                        .frame(width: 32, height: 32)
-                        .background(Sprint.s1, in: .circle)
-                        .accessibilityHidden(true)
+                    EquipmentIcon(kind: e.equipment.glyph, size: 18)
+                        .foregroundStyle(.white)
+                        .frame(width: 36, height: 36)
+                        .background(Sprint.s2, in: .rect(cornerRadius: Radius.small, style: .continuous))
                     TitleSub(title: e.name, sub: e.detail)
                 }
             } trailing: {

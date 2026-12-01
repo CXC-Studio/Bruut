@@ -155,8 +155,12 @@ struct LoggerView: View {
                 Spacer()
                 Text(session.lift.bestText).tCap()
             }
-            Label(session.lift.unilateral ? "\(session.lift.equipment.label) · left and right" : session.lift.isPair ? "Dumbbells · weight is per hand" : session.lift.equipment.label,
-                  systemImage: session.lift.equipment.icon)
+            Label {
+                Text(session.lift.unilateral ? "\(session.lift.equipment.label) · left and right" : session.lift.isPair ? "Dumbbells · weight is per hand" : session.lift.equipment.label)
+            } icon: {
+                EquipmentIcon(kind: session.lift.equipment.glyph, filled: true, size: 14)
+                    .foregroundStyle(Sprint.coral)
+            }
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(Sprint.muted)
                 .accessibilityIdentifier("liftKit")
@@ -261,12 +265,20 @@ private struct SetRow: View {
             Button {
                 withAnimation(Motion.brisk) { _ = session.log(index) }
             } label: {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 16, weight: .heavy))
-                    .symbolEffect(.bounce.up, options: .speed(1.6), value: set.done)
-                    .foregroundStyle(set.done ? (set.isRecord ? Color.black : Sprint.coralInk) : Sprint.faint)
+                Group {
+                    if set.done && set.isRecord {
+                        // The set that beat a record trades its check for the mark.
+                        RecordMark(size: 30)
+                            .transition(.scale(scale: 0.4).combined(with: .opacity))
+                    } else {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 16, weight: .heavy))
+                            .symbolEffect(.bounce.up, options: .speed(1.6), value: set.done)
+                            .foregroundStyle(set.done ? Sprint.coralInk : Sprint.faint)
+                    }
+                }
                     .frame(width: 40, height: 40)
-                    .background(set.done ? (set.isRecord ? Sprint.gold : Sprint.coral) : Sprint.s2, in: .rect(cornerRadius: Radius.small, style: .continuous))
+                    .background(set.done ? (set.isRecord ? Sprint.goldSoft : Sprint.coral) : Sprint.s2, in: .rect(cornerRadius: Radius.small, style: .continuous))
                     .scaleEffect(set.done ? 1 : 0.94)
             }
             .buttonStyle(.plain)
