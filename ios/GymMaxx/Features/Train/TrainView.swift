@@ -2,6 +2,7 @@ import SwiftUI
 
 struct TrainView: View {
     @Binding var path: NavigationPath
+    @State private var fixAdded = false
 
     var body: some View {
         ScrollView {
@@ -22,6 +23,8 @@ struct TrainView: View {
                         programRow(day, last: i == Mock.program.count - 1)
                     }
                 }
+
+                muscleSets
 
                 VStack(alignment: .leading, spacing: Space.g2) {
                     SectionHead(title: "Records", link: "All lifts")
@@ -46,6 +49,61 @@ struct TrainView: View {
         }
         .scrollIndicators(.hidden)
         .background(Sprint.bg)
+    }
+
+    private var muscleSets: some View {
+        let scale = 20.0
+        return VStack(alignment: .leading, spacing: Space.g3) {
+            VStack(alignment: .leading, spacing: Space.g1) {
+                SectionHead(title: "Sets per muscle")
+                Text("Last 7 days. The outline is your target.").tSub()
+            }
+            HStack(spacing: Space.g3) {
+                Text(fixAdded ? "Added two sets of RDLs to Tuesday." : "Hamstrings are short this week. Two sets of RDLs on Tuesday closes it.")
+                    .tSub()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if !fixAdded {
+                    Button { withAnimation(Motion.brisk) { fixAdded = true } } label: { Label("Add", systemImage: "plus") }
+                        .buttonStyle(.sprint(.tint, .small))
+                        .accessibilityIdentifier("addFix")
+                }
+            }
+            .panel()
+            VStack(spacing: 0) {
+                ForEach(Array(MuscleVolume.week.enumerated()), id: \.element.id) { i, m in
+                    let sets = m.name == "Hamstrings" && fixAdded ? m.sets + 2 : m.sets
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(m.name).tTitle()
+                            Spacer()
+                            if m.target.contains(sets) {
+                                Image(systemName: "checkmark").font(.caption.weight(.heavy)).foregroundStyle(Sprint.coral)
+                            }
+                            Text("\(sets)").nM()
+                            Text("/ \(m.target.lowerBound)–\(m.target.upperBound)").font(.caption.weight(.semibold)).foregroundStyle(Sprint.faint)
+                        }
+                        GeometryReader { geo in
+                            let w = geo.size.width
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(Sprint.s2)
+                                Capsule().fill(sets < m.target.lowerBound ? Sprint.faint : Sprint.coral)
+                                    .frame(width: w * min(1, Double(sets) / scale))
+                                RoundedRectangle(cornerRadius: 5)
+                                    .strokeBorder(Color.white.opacity(0.55), lineWidth: 1.5)
+                                    .frame(width: w * Double(m.target.upperBound - m.target.lowerBound) / scale, height: 14)
+                                    .offset(x: w * Double(m.target.lowerBound) / scale)
+                            }
+                        }
+                        .frame(height: 8)
+                        if !m.note.isEmpty { Text(m.note).tCap() }
+                    }
+                    .padding(.vertical, 10)
+                    .overlay(alignment: .bottom) { if i < MuscleVolume.week.count - 1 { Rectangle().fill(Sprint.line).frame(height: 1) } }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("\(m.name): \(sets) sets, target \(m.target.lowerBound) to \(m.target.upperBound)")
+                }
+            }
+        }
     }
 
     @ViewBuilder private func programRow(_ day: Mock.ProgramDay, last: Bool) -> some View {

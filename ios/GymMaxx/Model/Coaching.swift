@@ -101,3 +101,23 @@ struct Stall {
         ),
     ]
 }
+
+/// Hard sets per muscle over the last 7 days, against a target range.
+struct MuscleVolume: Identifiable {
+    let name: String
+    let sets: Int
+    let target: ClosedRange<Int>
+    var note: String = ""
+    var id: String { name }
+    var inRange: Bool { target.contains(sets) }
+    var short: Bool { sets < target.lowerBound }
+
+    static let week: [MuscleVolume] = [
+        .init(name: "Chest", sets: 13, target: 10...16),
+        .init(name: "Back", sets: 14, target: 10...16),
+        .init(name: "Shoulders", sets: 8, target: 10...16, note: "Today adds 7"),
+        .init(name: "Quads", sets: 12, target: 10...16),
+        .init(name: "Hamstrings", sets: 4, target: 10...16, note: "Tuesday adds 3"),
+        .init(name: "Triceps", sets: 7, target: 8...14, note: "Today adds 3"),
+    ]
+}
