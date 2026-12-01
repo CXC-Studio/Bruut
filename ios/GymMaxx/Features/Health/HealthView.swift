@@ -5,6 +5,7 @@ struct HealthView: View {
     enum Pane: String, CaseIterable, Identifiable { case today = "Today", body = "Body", stack = "Stack", labs = "Labs"; var id: Self { self } }
     @State private var pane: Pane = .today
     @State private var marker: Mock.Marker?
+    @State private var addingLabs = false
     @State private var slots = Mock.slots
     @State private var ring: Double = Motion.uiTesting ? 1 : 0
 
@@ -36,6 +37,7 @@ struct HealthView: View {
         .refreshable { try? await Task.sleep(for: .seconds(0.6)) }
         .background(Sprint.bg)
         .sheet(item: $marker) { MarkerSheet(marker: $0) }
+        .sheet(isPresented: $addingLabs) { LabImportView() }
     }
 
     // MARK: Today
@@ -215,6 +217,17 @@ struct HealthView: View {
                     HStack(alignment: .firstTextBaseline, spacing: Space.g2) { Text("\(watch.count)").nL().foregroundStyle(Sprint.amber); Text("to watch").tTitle() }
                 }
                 Text("Panel from Mar 18 · Quest · next one due in June").tSub()
+                Button("Add labs") { addingLabs = true }
+                    .buttonStyle(.sprint(.tint, .small))
+                    .accessibilityIdentifier("addLabs")
+            }
+            if let latest = LabStore.shared.panels.first {
+                VStack(alignment: .leading, spacing: Space.g1) {
+                    Text("Added \(latest.added.formatted(.relative(presentation: .named)))").tCap()
+                    Text("\(latest.source) · \(latest.readings.count) markers").tTitle()
+                    Text(latest.readings.prefix(4).map { "\($0.name) \($0.value.formatted()) \($0.unit)" }.joined(separator: " · ")).tSub()
+                }
+                .panel()
             }
             VStack(alignment: .leading, spacing: Space.g1) {
                 SectionHead(title: "To watch")
