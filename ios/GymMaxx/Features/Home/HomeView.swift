@@ -10,6 +10,22 @@ struct HomeView: View {
     @AppStorage("userName") private var name = ""
     @State private var recovery = Recovery.shared
     @Environment(\.openURL) private var openURL
+    @AppStorage("recapSeenWeek") private var recapSeen = 0
+
+    /// Readiness says rest: under 50, or forced for screenshots.
+    private var restRecommended: (readiness: Int, sleep: Double)? {
+        if ProcessInfo.processInfo.arguments.contains("-restDay") { return (41, 5.2) }
+        guard recovery.hasData, recovery.readiness < 50, let last = recovery.nights.last else { return nil }
+        return (recovery.readiness, last.sleep)
+    }
+
+    /// Monday and Tuesday, until you've opened it.
+    private var showsRecapCard: Bool {
+        if Motion.uiTesting { return true }
+        let cal = TrainingLog.calendar
+        let weekday = cal.component(.weekday, from: .now)
+        return (weekday == 2 || weekday == 3) && recapSeen != cal.component(.weekOfYear, from: .now) && TrainingLog.recap().sessions > 0
+    }
 
     var body: some View {
         ScrollView {
@@ -17,16 +33,27 @@ struct HomeView: View {
                 ScreenHeader(small: "Mon, Nov 30", title: firstDone ? "Today" : (name.isEmpty ? "Hey" : "Hey, \(name)")).rise(0, $shown)
 
                 if firstDone {
-                    VStack(alignment: .leading, spacing: Space.g3) {
-                        WeekStrip()
-                        Text("\(Text("\(Mock.streak)-day streak.").foregroundStyle(.white).fontWeight(.semibold)) Train today to make it \(Mock.streak + 1). Planned rest days never break it.")
-                            .tSub()
+                    if TrainingLog.isLapsed { ComebackCard().rise(1, $shown) }
+
+                    if TrainingLog.sessionCount < TrainingLog.firstGoal {
+                        FirstSessionsCard(done: TrainingLog.sessionCount).rise(1, $shown)
+                    } else {
+                        WeeklyStreakCard(summary: TrainingLog.summary()).rise(1, $shown)
                     }
-                    .rise(1, $shown)
+
+                    if let rest = restRecommended {
+                        RestDayCard(readiness: rest.readiness, sleep: rest.sleep)
+                            .rise(2, $shown)
+                            .onAppear { TrainingLog.noteRecommendedRest() }
+                    }
 
                     if healthOff { healthOffCard.rise(2, $shown) }
 
                     workoutPanel.rise(2, $shown)
+
+                    if showsRecapCard {
+                        RecapCard(recap: TrainingLog.recap()) { session.showsRecap = true }.rise(3, $shown)
+                    }
 
                     if !healthOff {
                         HStack(spacing: Space.g4) {
@@ -43,6 +70,7 @@ struct HomeView: View {
                     dayOneReadiness.rise(1, $shown)
                     dayOnePanel.rise(2, $shown)
                     if healthOff { healthOffCard.rise(3, $shown) }
+                    FirstSessionsCard(done: 0).rise(3, $shown)
                 }
 
                 VStack(alignment: .trailing, spacing: Space.g1) {
@@ -70,6 +98,11 @@ struct HomeView: View {
         .scrollIndicators(.hidden)
         .refreshable { try? await Task.sleep(for: .seconds(0.6)) }
         .background(Sprint.bg)
+        .fullScreenCover(isPresented: Binding(get: { session.showsRecap }, set: { session.showsRecap = $0 }), onDismiss: {
+            recapSeen = TrainingLog.calendar.component(.weekOfYear, from: .now)
+        }) {
+            RecapView(recap: TrainingLog.recap())
+        }
         .task {
             guard loading else { return }
             try? await Task.sleep(for: .seconds(0.35))

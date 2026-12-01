@@ -56,7 +56,9 @@ struct LoggerView: View {
                     case "last": session.fillFromLast(session.activeSet)
                     case "next":
                         switch session.field {
-                        case .weight: session.focus(session.activeSet, .reps)
+                        case .weight:
+                            Feel.entered()
+                            session.focus(session.activeSet, .reps)
                         case .reps where session.lift.unilateral: session.focus(session.activeSet, .repsRight)
                         default: session.log()
                         }
@@ -74,8 +76,15 @@ struct LoggerView: View {
         .sheet(isPresented: $showsDetail) {
             LiftDetailSheet(lift: session.lift, restEndsAt: session.restEndsAt)
         }
-        .sensoryFeedback(.impact(weight: .medium), trigger: session.setsDone)
-        .sensoryFeedback(.success, trigger: session.newRecords.count)
+        .overlay {
+            if let moment = session.recordMoment {
+                RecordMomentView(moment: moment)
+                    .transition(.opacity)
+                    .zIndex(2)
+            }
+        }
+        .animation(Motion.calm, value: session.recordMoment)
+        .onAppear { Feel.prepareLogger() }
         .confirmationDialog("End this workout?", isPresented: $confirmClose, titleVisibility: .visible) {
             Button("Finish and save") { session.finish() }
             Button("Keep it running") { session.showsLogger = false }

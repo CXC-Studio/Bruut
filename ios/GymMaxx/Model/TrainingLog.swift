@@ -1,0 +1,233 @@
+import Foundation
+
+/// One finished workout, kept on the phone for the streak, the first 12
+/// sessions and the Monday recap.
+nonisolated struct WorkoutLog: Codable, Hashable, Sendable {
+    var date: Date
+    var volume: Int
+    var records: [String]
+    /// Hours slept the night before, when Health had it.
+    var sleep: Double?
+    /// "Bench 215 × 5", the best set, for the recap.
+    var topSet: String?
+}
+
+/// A week of training against your weekly target. Rest days that readiness
+/// recommended lower that week's target, so recovering never costs you.
+struct TrainingWeek: Identifiable, Hashable {
+    enum State: Hashable { case hit, frozen, missed, current }
+    let start: Date
+    let sessions: Int
+    let target: Int
+    let state: State
+    var id: Date { start }
+}
+
+/// The weekly streak, the first 12 sessions and the comeback, from your log.
+/// Freezes are earned (one for every 4 weeks on target, up to 2) and used
+/// automatically on a missed week. They're never sold.
+@MainActor
+enum TrainingLog {
+    static let logKey = "workoutLog"
+    static let restDaysKey = "recommendedRestDays"
+    static let maxFreezes = 2
+    static let firstGoal = 12
+
+    private static var defaults: UserDefaults { .standard }
+
+    static var calendar: Calendar {
+        var c = Calendar(identifier: .gregorian)
+        c.firstWeekday = 2   // Monday
+        c.timeZone = .current
+        return c
+    }
+
+    /// Sessions a week you're aiming for, from onboarding.
+    static var target: Int { min(6, max(2, defaults.object(forKey: "daysPerWeek") as? Int ?? 4)) }
+
+    /// Workouts finished during a UI test run, on top of the demo history.
+    private static var testRun: [WorkoutLog] = []
+
+    static var logs: [WorkoutLog] {
+        if Motion.uiTesting || defaults.object(forKey: logKey) == nil, let seeded = seededIfNeeded() { return seeded + testRun }
+        guard let data = defaults.data(forKey: logKey), let list = try? JSONDecoder().decode([WorkoutLog].self, from: data) else { return testRun }
+        return list + testRun
+    }
+
+    static func save(_ list: [WorkoutLog]) {
+        guard let data = try? JSONEncoder().encode(list) else { return }
+        defaults.set(data, forKey: logKey)
+    }
+
+    /// Called when a workout is finished.
+    static func add(_ log: WorkoutLog) {
+        if Motion.uiTesting { testRun.append(log); return }
+        var list = logs
+        list.append(log)
+        save(list)
+    }
+
+    /// New accounts start with an empty log.
+    static func startFresh() { save([]) }
+
+    /// Remembers that readiness recommended rest today.
+    static func noteRecommendedRest(on day: Date = .now) {
+        guard !Motion.uiTesting else { return }
+        var days = defaults.array(forKey: restDaysKey) as? [Double] ?? []
+        let d = calendar.startOfDay(for: day).timeIntervalSince1970
+        guard !days.contains(d) else { return }
+        days.append(d)
+        defaults.set(Array(days.suffix(60)), forKey: restDaysKey)
+    }
+
+    // MARK: Weeks
+
+    struct Summary {
+        let weeks: [TrainingWeek]
+        let streak: Int
+        let freezes: Int
+        var current: TrainingWeek? { weeks.last.flatMap { $0.state == .current ? $0 : nil } }
+    }
+
+    static func summary(now: Date = .now, weeksBack: Int = 12) -> Summary {
+        summary(logs: logs, restDays: (defaults.array(forKey: restDaysKey) as? [Double] ?? []).map { Date(timeIntervalSince1970: $0) },
+                target: target, now: now, weeksBack: weeksBack)
+    }
+
+    static func summary(logs: [WorkoutLog], restDays: [Date], target: Int, now: Date, weeksBack: Int) -> Summary {
+        let cal = calendar
+        guard let thisWeek = cal.dateInterval(of: .weekOfYear, for: now)?.start else { return Summary(weeks: [], streak: 0, freezes: 0) }
+        guard let first = logs.map(\.date).min(), let firstWeek = cal.dateInterval(of: .weekOfYear, for: first)?.start else {
+            return Summary(weeks: [TrainingWeek(start: thisWeek, sessions: 0, target: target, state: .current)], streak: 0, freezes: 0)
+        }
+        var weeks: [TrainingWeek] = []
+        var streak = 0, freezes = 0, sinceEarned = 0
+        var start = firstWeek
+        while start <= thisWeek {
+            let end = cal.date(byAdding: .day, value: 7, to: start) ?? start
+            let sessions = Set(logs.filter { $0.date >= start && $0.date < end }.map { cal.startOfDay(for: $0.date) }).count
+            let rests = Set(restDays.filter { $0 >= start && $0 < end }.map { cal.startOfDay(for: $0) }).count
+            let goal = max(1, target - rests)
+            let state: TrainingWeek.State
+            if start == thisWeek {
+                state = .current
+                if sessions >= goal { streak += 1 }
+            } else if sessions >= goal {
+                state = .hit
+                streak += 1
+                sinceEarned += 1
+                if sinceEarned == 4 { freezes = min(maxFreezes, freezes + 1); sinceEarned = 0 }
+            } else if freezes > 0 {
+                state = .frozen
+                freezes -= 1
+                streak += 1
+            } else {
+                state = .missed
+                streak = 0
+                sinceEarned = 0
+            }
+            weeks.append(TrainingWeek(start: start, sessions: sessions, target: goal, state: state))
+            start = end
+        }
+        return Summary(weeks: Array(weeks.suffix(weeksBack)), streak: streak, freezes: freezes)
+    }
+
+    // MARK: First 12 and comeback
+
+    static var sessionCount: Int { logs.count }
+
+    /// Days since the last workout, nil with no history.
+    static func daysSinceLast(now: Date = .now) -> Int? {
+        guard let last = logs.map(\.date).max() else { return nil }
+        return calendar.dateComponents([.day], from: calendar.startOfDay(for: last), to: calendar.startOfDay(for: now)).day
+    }
+
+    /// A full week or more without training, after a streak worth keeping.
+    static var isLapsed: Bool { (daysSinceLast() ?? 0) >= 8 }
+
+    // MARK: Monday recap
+
+    struct Recap {
+        let weekNumber: Int
+        let sessions: Int
+        let target: Int
+        let streak: Int
+        let volumeChange: Int
+        let records: [String]
+        let nights: [(day: String, sleep: Double, record: Bool)]
+        var sleepLine: String {
+            let withSleep = nights.filter { $0.sleep > 0 }
+            guard !withSleep.isEmpty else { return "Wear your Watch to bed and this card shows how sleep moves your lifts." }
+            let good = withSleep.filter { $0.sleep >= 7 }
+            let recordNights = withSleep.filter(\.record)
+            if !recordNights.isEmpty, recordNights.allSatisfy({ $0.sleep >= 7 }) {
+                switch recordNights.count {
+                case 1: return "Your record came after a 7+ hour night."
+                case 2: return "Both records came on 7+ hour nights."
+                default: return "All \(recordNights.count) records came on 7+ hour nights."
+                }
+            }
+            if let low = withSleep.min(by: { $0.sleep < $1.sleep }), low.sleep < 7 {
+                return String(format: "%@ came after %.1f hours, and Adapt eased the weights.", low.day, low.sleep)
+            }
+            return "\(good.count) of \(withSleep.count) sessions came after 7+ hours."
+        }
+    }
+
+    /// Last full week, Monday to Sunday.
+    static func recap(now: Date = .now) -> Recap {
+        let cal = calendar
+        let thisWeek = cal.dateInterval(of: .weekOfYear, for: now)?.start ?? now
+        let lastWeek = cal.date(byAdding: .day, value: -7, to: thisWeek) ?? thisWeek
+        let before = cal.date(byAdding: .day, value: -7, to: lastWeek) ?? lastWeek
+        let all = logs
+        let week = all.filter { $0.date >= lastWeek && $0.date < thisWeek }.sorted { $0.date < $1.date }
+        let prior = all.filter { $0.date >= before && $0.date < lastWeek }
+        let vol = week.reduce(0) { $0 + $1.volume }, priorVol = prior.reduce(0) { $0 + $1.volume }
+        let change = priorVol > 0 ? Int((Double(vol - priorVol) / Double(priorVol) * 100).rounded()) : 0
+        let dayName = DateFormatter()
+        dayName.dateFormat = "EEE"
+        let s = summary(now: cal.date(byAdding: .day, value: -1, to: thisWeek) ?? now)
+        return Recap(weekNumber: cal.component(.weekOfYear, from: lastWeek),
+                     sessions: week.count, target: target, streak: s.streak,
+                     volumeChange: change, records: week.flatMap(\.records),
+                     nights: week.map { (day: dayName.string(from: $0.date), sleep: $0.sleep ?? 0, record: !$0.records.isEmpty) })
+    }
+
+    // MARK: Demo history
+
+    /// The simulator and screenshots start with 12 weeks of training so
+    /// every card has something to show. Real accounts start empty.
+    private static func seededIfNeeded() -> [WorkoutLog]? {
+        let args = ProcessInfo.processInfo.arguments
+        if args.contains("-firstWorkoutDone"), !defaults.bool(forKey: "firstWorkoutDone") { return [] }
+        if args.contains("-firstSessions") { return demo(weeks: [3, 2], lapsed: false) }
+        guard defaults.object(forKey: "firstWorkoutDone") as? Bool ?? true else { return nil }
+        return demo(weeks: [4, 4, 4, 4, 5, 3, 4, 4, 4, 5, 4, 2], lapsed: args.contains("-lapsed"))
+    }
+
+    private static func demo(weeks: [Int], lapsed: Bool) -> [WorkoutLog] {
+        let cal = calendar
+        let now = Date.now
+        var thisWeek = cal.dateInterval(of: .weekOfYear, for: now)?.start ?? now
+        if lapsed { thisWeek = cal.date(byAdding: .day, value: -14, to: thisWeek) ?? thisWeek }
+        let lifts = ["Bench Press", "Deadlift", "Back Squat", "Seated OHP", "Incline DB Press"]
+        let sleeps: [Double] = [7.8, 7.1, 5.9, 8.2, 7.4, 6.6]
+        let dayOffsets = [0, 1, 3, 5, 6]
+        var out: [WorkoutLog] = []
+        for (w, count) in weeks.enumerated() {
+            guard let start = cal.date(byAdding: .day, value: (w - weeks.count + 1) * 7, to: thisWeek) else { continue }
+            let isCurrent = w == weeks.count - 1 && !lapsed
+            for i in 0..<count {
+                guard var day = cal.date(byAdding: .day, value: dayOffsets[i % dayOffsets.count], to: start) else { continue }
+                day = cal.date(bySettingHour: 18, minute: 0, second: 0, of: day) ?? day
+                if isCurrent && day > now { continue }
+                let sleep = sleeps[(w + i) % sleeps.count]
+                let record = w == weeks.count - 2 && (i == 0 || i == 2) ? [lifts[i]] : []
+                out.append(WorkoutLog(date: day, volume: 12_400 + (w * 260) + i * 900, records: record, sleep: sleep,
+                                      topSet: record.isEmpty ? nil : i == 0 ? "Bench 215 × 5" : "Squat 285 × 3"))
+            }
+        }
+        return out
+    }
+}

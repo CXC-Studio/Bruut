@@ -24,6 +24,8 @@ final class WorkoutSession {
     var isActive = false
     var showsLogger = false
     var showsDone = false
+    /// The Monday recap, opened from Home or its notification.
+    var showsRecap = false
     var startedAt: Date?
     var finishedAt: Date?
     /// When each lift's first set was logged, for the live checklist.
@@ -45,6 +47,8 @@ final class WorkoutSession {
     /// Set label shown for 2.5 s after rest ends ("Go: set 3").
     var goLabel: String?
     var newRecords: [String] = []
+    /// The set that just beat a best, shown as the gold moment.
+    var recordMoment: RecordMoment?
 
     /// Supersets: the first lift's id maps to the second's. One set of
     /// each back to back, then rest once for the pair.
@@ -57,6 +61,7 @@ final class WorkoutSession {
     var pairRest: [String: Int] = ["lateral": 90]
 
     private var restTask: Task<Void, Never>?
+    private var tickTask: Task<Void, Never>?
     private var goTask: Task<Void, Never>?
 
     var lift: Lift { lifts[liftIndex] }
@@ -87,7 +92,7 @@ final class WorkoutSession {
             })
         })
         liftIndex = 0; activeSet = 0; buffer = ""; field = firstField
-        restEndsAt = nil; goLabel = nil; newRecords = []
+        restEndsAt = nil; goLabel = nil; newRecords = []; recordMoment = nil
         startedAt = nil; finishedAt = nil
         liftStarts = [:]; pausedAt = nil; pausedTotal = 0
     }
@@ -287,9 +292,27 @@ final class WorkoutSession {
     /// Whether the finished workout reached Apple Health.
     var healthSave: WorkoutSaver.Status = .waiting
 
+    /// Set when this workout hit the week's target: the streak it made.
+    var lockedWeek: Int?
+
     func finish() {
         if pausedAt != nil { togglePause() }
         finishedAt = .now
+        let before = TrainingLog.summary().current
+        let top = lifts.compactMap { lift -> (Lift, SetEntry)? in
+            guard newRecords.contains(lift.name), let s = (sets[lift.id] ?? []).filter(\.isRecord).max(by: { $0.weight < $1.weight }) else { return nil }
+            return (lift, s)
+        }.first
+        TrainingLog.add(WorkoutLog(date: .now, volume: volume, records: newRecords,
+                                   sleep: Recovery.shared.nights.last?.sleep,
+                                   topSet: top.map { "\($0.0.name) \($0.1.weight) × \($0.1.reps)" }))
+        let after = TrainingLog.summary()
+        if let b = before, let c = after.current, b.sessions < b.target, c.sessions >= c.target {
+            lockedWeek = after.streak
+        } else {
+            lockedWeek = nil
+        }
+        Task { await NotificationPlanner.scheduleComeback(lastWorkout: .now) }
         UserDefaults.standard.set(true, forKey: "firstWorkoutDone")
         saveToHealth()
         cancelRest()
@@ -341,11 +364,14 @@ final class WorkoutSession {
 
     func key(_ k: String) {
         switch k {
-        case "⌫": buffer = String(buffer.dropLast())
+        case "⌫":
+            Feel.backspace()
+            buffer = String(buffer.dropLast())
         case "+5": nudge(up: true)
         case "−5": nudge(up: false)
         default:
-            guard buffer.count < 4 else { return }
+            guard buffer.count < 4 else { Feel.error(); return }
+            Feel.key()
             buffer = (buffer == "0" ? "" : buffer) + k
         }
         if !buffer.isEmpty, let v = Int(buffer) { write(v) }
@@ -354,6 +380,11 @@ final class WorkoutSession {
     private func nudge(up: Bool) {
         buffer = ""
         guard let s = currentSets[safe: activeSet] else { return }
+        // A firmer tick only when the number passes last session's.
+        let before = field == .weight ? s.weight : field == .reps ? s.reps : (s.repsRight ?? s.reps)
+        let last = field == .weight ? s.prevWeight : field == .reps ? s.prevReps : (s.prevRight ?? s.prevReps)
+        let after = field == .weight ? Loading.nudge(s.weight, up: up, lift.equipment) : max(0, before + (up ? 1 : -1))
+        Feel.step(passedLast: up ? (before <= last && after > last) : (before >= last && after < last))
         switch field {
         case .weight: write(Loading.nudge(s.weight, up: up, lift.equipment))
         case .reps: write(max(0, s.reps + (up ? 1 : -1)))
@@ -396,6 +427,8 @@ final class WorkoutSession {
             record = isRecord(list[n], lift)
             list[n].isRecord = record
             if record, !newRecords.contains(lift.name) { newRecords.append(lift.name) }
+            // The bigger moment wins: a record replaces the set-done feedback.
+            if record { showRecord(list[n], number: n) } else { Feel.setDone() }
         } else {
             list[n].isRecord = false
         }
@@ -466,7 +499,17 @@ final class WorkoutSession {
     private func scheduleRestEnd(label: String) {
         pendingLabel = label
         restTask?.cancel()
+        tickTask?.cancel()
         guard let end = restEndsAt else { return }
+        tickTask = Task { [weak self] in
+            for mark in [10, 3, 2, 1] {
+                let wait = end.timeIntervalSinceNow - TimeInterval(mark)
+                guard wait > 0 else { continue }
+                try? await Task.sleep(for: .seconds(wait))
+                guard !Task.isCancelled, self?.restEndsAt == end else { return }
+                Feel.restTick(mark)
+            }
+        }
         RestAlerts.shared.restStarted(lift: lift.name, next: label, ends: end, total: restTotal, workoutStart: startedAt ?? .now)
         restTask = Task { [weak self] in
             let wait = end.timeIntervalSinceNow
@@ -481,8 +524,21 @@ final class WorkoutSession {
 
     private func cancelRest() {
         restTask?.cancel()
+        tickTask?.cancel()
         restEndsAt = nil
         RestAlerts.shared.restCancelled(workoutStart: startedAt ?? .now, lift: lift.name)
+    }
+
+    /// Shows the gold moment, timed to the record haptic. It stays until
+    /// Next set, so Share is still there when you reach for it.
+    private func showRecord(_ set: SetEntry, number: Int) {
+        Feel.record()
+        recordMoment = RecordMoment(lift: lift, set: set, number: number, ofSets: currentSets.count,
+                                    monthCount: newRecords.count + 3)
+    }
+
+    func dismissRecord() {
+        withAnimation(Motion.calm) { recordMoment = nil }
     }
 
     private func showGo(_ label: String) {

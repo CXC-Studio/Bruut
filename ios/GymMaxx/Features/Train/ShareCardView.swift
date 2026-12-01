@@ -164,7 +164,7 @@ struct ShareCard: View {
                     ForEach(0..<7, id: \.self) { i in
                         Circle().fill(i == 1 ? Sprint.s3 : Sprint.coral).frame(width: 8, height: 8)
                     }
-                    Text("\(Text("\(summary.streak)").fontWeight(.heavy))-day streak").font(.footnote.weight(.medium))
+                    Text("\(Text("\(summary.streak)").fontWeight(.heavy))-week streak").font(.footnote.weight(.medium))
                 }
             }
             if format != .story { Spacer(minLength: 0) }
