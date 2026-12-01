@@ -190,8 +190,10 @@ struct TrendChart: View {
             }
         }
         .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: kind == .sleep ? 7 : 4)) { _ in
-                AxisValueLabel(format: xFormat)
+            // Sleep labels every night; the rest get three dates set in from
+            // the ends, so the last one never runs off the plot and truncates.
+            AxisMarks(values: kind == .sleep ? points.map(\.date) : xTicks) { _ in
+                AxisValueLabel(format: xFormat, centered: true)
                     .font(.caption2.weight(.medium))
                     .foregroundStyle(Sprint.faint)
             }
@@ -217,6 +219,11 @@ struct TrendChart: View {
 
     private func ruleX(_ p: TrendPoint) -> PlottableValue<Date> {
         isBars ? PlottableValue.value("Date", p.date, unit: xUnit) : PlottableValue.value("Date", p.date)
+    }
+
+    private var xTicks: [Date] {
+        guard let a = points.first?.date, let b = points.last?.date, b > a else { return points.map(\.date) }
+        return [0.1, 0.5, 0.9].map { a.addingTimeInterval(b.timeIntervalSince(a) * $0) }
     }
 
     private var xFormat: Date.FormatStyle {

@@ -131,6 +131,22 @@ struct OnboardingFlow: View {
 
     // MARK: 1. Welcome
 
+    private func welcomeRow(_ icon: String, _ title: String, _ sub: String) -> some View {
+        HStack(alignment: .top, spacing: Space.g3) {
+            Image(systemName: icon)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(Sprint.coral)
+                .frame(width: 30, height: 30)
+                .background(Sprint.coralSoft, in: .circle)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.subheadline.weight(.semibold))
+                Text(sub).tSub()
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+
     private var welcome: some View {
         VStack(alignment: .leading, spacing: Space.g4) {
             Spacer()
@@ -142,20 +158,21 @@ struct OnboardingFlow: View {
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.75))
             }
-            HStack(alignment: .top, spacing: Space.g3) {
-                Circle().fill(Sprint.coral).frame(width: 8, height: 8).padding(.top, 6)
-                Text("Readiness from the sleep and HRV your iPhone already has. Ready today, not next week.")
-                    .tSub()
+            VStack(alignment: .leading, spacing: Space.g4) {
+                welcomeRow("heart.fill", "Readiness on day one", "From the sleep and HRV your iPhone already has.")
+                welcomeRow("dumbbell.fill", "The weight, picked for you", "Every set starts at a number. Tap to log it.")
+                welcomeRow("circle.grid.2x2.fill", "Plates per side, done", "For your bar and the plates your gym has.")
             }
             .padding(Space.g4)
-            .background(.black.opacity(0.35), in: .rect(cornerRadius: Radius.control, style: .continuous))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.black.opacity(0.35), in: .rect(cornerRadius: Radius.panel, style: .continuous))
             Spacer()
             VStack(spacing: Space.g2) {
                 Button("Get started") { advance() }
                     .buttonStyle(.sprint())
                     .accessibilityIdentifier("obGetStarted")
                 Button("I already have an account") { go(.save) }
-                    .font(.caption.weight(.semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Sprint.muted)
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("obHaveAccount")
