@@ -22,7 +22,8 @@ struct Shimmer: ViewModifier {
 
     func body(content: Content) -> some View {
         content.overlay {
-            if !reduceMotion {
+            // A sheen that never stops would keep UI tests from going idle.
+            if !reduceMotion && !Motion.uiTesting {
                 TimelineView(.animation) { context in
                     let t = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.6)
                     let x = min(1, t / 1.2)
