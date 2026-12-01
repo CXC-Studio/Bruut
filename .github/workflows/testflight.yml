@@ -1,0 +1,199 @@
+name: Upload to TestFlight
+
+# Runs only when someone presses "Run workflow" in the Actions tab.
+# It builds the iOS app from the branch you pick, signs it with the
+# App Store Connect API key in this repo's secrets, and uploads it to
+# TestFlight. Nothing here runs on a push.
+#
+# Secrets it needs (Settings > Secrets and variables > Actions):
+#   ASC_KEY_ID      Key ID of an App Store Connect team API key (Admin access)
+#   ASC_ISSUER_ID   Issuer ID shown above the keys list
+#   ASC_KEY_P8      The .p8 file: paste its text as is, or base64 of it
+#   APPLE_TEAM_ID   Your 10-character Apple Developer Team ID
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Branch with the iOS app to build
+        required: true
+        default: claude/project-thread-2idays
+      marketing_version:
+        description: Version shown in TestFlight, like 0.2.0 (blank keeps project.yml's)
+        required: false
+        default: ""
+      build_number:
+        description: Build number (blank uses this workflow's run number)
+        required: false
+        default: ""
+
+concurrency:
+  group: testflight
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    # Same runner as the iOS build workflow. Apple Silicon runners sat queued for this repo.
+    runs-on: macos-26-intel
+    timeout-minutes: 120
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - name: Check the secrets are set
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          missing=""
+          [ -n "$ASC_KEY_ID" ] || missing="$missing ASC_KEY_ID"
+          [ -n "$ASC_ISSUER_ID" ] || missing="$missing ASC_ISSUER_ID"
+          [ -n "$ASC_KEY_P8" ] || missing="$missing ASC_KEY_P8"
+          [ -n "$APPLE_TEAM_ID" ] || missing="$missing APPLE_TEAM_ID"
+          if [ -n "$missing" ]; then
+            echo "::error::Add these repository secrets first:$missing"
+            exit 1
+          fi
+
+      - name: Check out this workflow's helpers
+        uses: actions/checkout@v4
+        with:
+          path: ci
+          sparse-checkout: .github/testflight
+
+      - name: Check out the app
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+          path: app
+
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          brew install xcodegen
+
+      - name: Get the project ready for App Store Connect
+        working-directory: app/ios
+        run: ../../ci/.github/testflight/prepare.sh ../../ci/.github/testflight
+
+      - name: Generate Xcode project
+        working-directory: app/ios
+        run: xcodegen generate
+
+      - name: Export compliance
+        working-directory: app/ios
+        run: |
+          # The app makes no network calls of its own, so it uses no
+          # non-exempt encryption. This answers App Store Connect's export
+          # question on every build instead of asking it each upload.
+          PLIST=Support/GymMaxx-Info.plist
+          [ -f "$PLIST" ] || { echo "::error::$PLIST not found after xcodegen."; exit 1; }
+          plutil -replace ITSAppUsesNonExemptEncryption -bool NO "$PLIST"
+
+      - name: Install the API key
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          KEY="$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8"
+          if printf '%s' "$ASC_KEY_P8" | grep -q 'BEGIN PRIVATE KEY'; then
+            printf '%s\n' "$ASC_KEY_P8" > "$KEY"
+          else
+            printf '%s' "$ASC_KEY_P8" | base64 --decode > "$KEY"
+          fi
+          chmod 600 "$KEY"
+          grep -q 'BEGIN PRIVATE KEY' "$KEY" || { echo "::error::ASC_KEY_P8 isn't a .p8 key or base64 of one."; exit 1; }
+          echo "ASC_KEY_PATH=$KEY" >> "$GITHUB_ENV"
+
+      - name: Pick version and build number
+        id: ver
+        env:
+          IN_VERSION: ${{ inputs.marketing_version }}
+          IN_BUILD: ${{ inputs.build_number }}
+        run: |
+          BUILD="${IN_BUILD:-${{ github.run_number }}}"
+          [[ "$BUILD" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]] || { echo "::error::Build number must be digits, like 12."; exit 1; }
+          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
+          ARGS="CURRENT_PROJECT_VERSION=$BUILD"
+          if [ -n "$IN_VERSION" ]; then
+            [[ "$IN_VERSION" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]] || { echo "::error::Version must look like 0.2.0."; exit 1; }
+            ARGS="$ARGS MARKETING_VERSION=$IN_VERSION"
+          fi
+          echo "args=$ARGS" >> "$GITHUB_OUTPUT"
+
+      - name: Archive (Release, signed)
+        working-directory: app/ios
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild archive \
+            -project GymMaxx.xcodeproj \
+            -scheme GymMaxx \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath "$RUNNER_TEMP/Bruut.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CODE_SIGN_STYLE=Automatic \
+            ${{ steps.ver.outputs.args }} \
+            2>&1 | tee build/archive.log | xcbeautify --renderer github-actions
+
+      - name: Sign for App Store and upload to TestFlight
+        working-directory: app/ios
+        env:
+          APP_BRANCH: ${{ inputs.branch }}
+        run: |
+          set -o pipefail
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>${APPLE_TEAM_ID}</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/Bruut.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            2>&1 | tee build/export.log
+          {
+            echo "### Uploaded to TestFlight"
+            echo "Build ${{ steps.ver.outputs.build }} from $APP_BRANCH."
+            echo "App Store Connect processes it for a few minutes, then it shows in the TestFlight app."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Show why it failed
+        if: failure()
+        working-directory: app/ios
+        run: |
+          grep -hE "error:|Error Domain|ITMS-|requires a provisioning profile|No profiles|Cloud signing" build/*.log 2>/dev/null | sort -u | head -60 || true
+
+      - name: Keep the logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: testflight-logs
+          path: |
+            app/ios/build/*.log
+            ${{ runner.temp }}/export/*.log
+          if-no-files-found: ignore
+
+      - name: Remove the API key
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/AuthKey_*.p8
