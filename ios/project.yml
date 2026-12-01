@@ -41,6 +41,9 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.skyhuddle.bruut
+        # The app has no icon yet (the logo isn't settled), and the exercise
+        # art catalog would otherwise make actool look for one.
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
         SWIFT_VERSION: "6.0"
         SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
         SWIFT_APPROACHABLE_CONCURRENCY: "YES"
