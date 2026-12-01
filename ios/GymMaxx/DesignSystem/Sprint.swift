@@ -14,10 +14,10 @@ enum Sprint {
     /// The one action colour: tap here, or done.
     static let coral = Color(red: 1.0, green: 0.42, blue: 0.29)
     static let coralInk = Color(red: 0.12, green: 0.027, blue: 0.0)
-    static let coralSoft = coral.opacity(0.16)
+    static let coralSoft: Color = coral.opacity(0.16)
     /// Records only.
     static let gold = Color(red: 1.0, green: 0.79, blue: 0.30)
-    static let goldSoft = gold.opacity(0.16)
+    static let goldSoft: Color = gold.opacity(0.16)
     /// Health judgements only.
     static let green = Color(red: 0.37, green: 0.83, blue: 0.54)
     static let amber = Color(red: 1.0, green: 0.70, blue: 0.25)

@@ -33,7 +33,7 @@ struct LoggerView: View {
                 }
             }
             .padding(6)
-            .background(Sprint.s1.opacity(0.6), in: .rect(cornerRadius: Radius.panel, style: .continuous))
+            .background(Sprint.s1.opacity(0.6) as Color, in: .rect(cornerRadius: Radius.panel, style: .continuous))
         }
         .padding(.horizontal, Space.g3)
         .padding(.bottom, Space.g1)
@@ -153,7 +153,7 @@ private struct SetRow: View {
             } label: {
                 Image(systemName: "checkmark")
                     .font(.system(size: 16, weight: .heavy))
-                    .foregroundStyle(set.done ? (set.isRecord ? .black : Sprint.coralInk) : Sprint.faint)
+                    .foregroundStyle(set.done ? (set.isRecord ? Color.black : Sprint.coralInk) : Sprint.faint)
                     .frame(width: 40, height: 40)
                     .background(set.done ? (set.isRecord ? Sprint.gold : Sprint.coral) : Sprint.s2, in: .rect(cornerRadius: Radius.small, style: .continuous))
                     .scaleEffect(set.done ? 1 : 0.94)
