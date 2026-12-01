@@ -8,11 +8,13 @@ struct ExerciseLibraryView: View {
     var onPick: ((Exercise) -> Void)? = nil
     @State private var query = ""
     @State private var kit: Equipment?
+    @State private var station: Station?
 
     private var found: [Exercise] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
         return ExerciseLibrary.all.filter { e in
             (kit == nil || e.equipment.filterGroup == kit)
+                && (station.map { e.stations.contains($0) } ?? true)
                 && (q.isEmpty || e.name.lowercased().contains(q) || e.muscle.lowercased().contains(q))
         }
     }
@@ -55,6 +57,18 @@ struct ExerciseLibraryView: View {
                     }
                     .scrollIndicators(.hidden)
 
+                    // Stations: the rack, benches and machines a lift lives on.
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 6) {
+                            ForEach(Station.chips) { st in
+                                chip(st.title, glyph: st.glyph, on: station == st) { station = station == st ? nil : st }
+                                    .accessibilityIdentifier("station-\(st.rawValue)")
+                            }
+                        }
+                    }
+                    .scrollIndicators(.hidden)
+                    .padding(.top, -Space.g2)
+
                     // Lazy, so only the rows on screen are built: 100+ lifts
                     // otherwise open slowly and swamp VoiceOver's tree.
                     LazyVStack(alignment: .leading, spacing: 0) {
@@ -89,7 +103,9 @@ struct ExerciseLibraryView: View {
                 }
             }
             .animation(Motion.calm, value: kit)
+            .animation(Motion.calm, value: station)
             .sensoryFeedback(.selection, trigger: kit)
+            .sensoryFeedback(.selection, trigger: station)
         }
     }
 
@@ -117,12 +133,17 @@ struct ExerciseLibraryView: View {
         } label: {
             Row(divider: divider) {
                 HStack(spacing: Space.g3) {
-                    EquipmentIcon(kind: e.equipment.glyph, size: 18)
+                    EquipmentIcon(kind: e.glyph, size: 18)
                         .foregroundStyle(.white)
                         .frame(width: 36, height: 36)
                         .background(Sprint.s2, in: .rect(cornerRadius: Radius.small, style: .continuous))
-                    TitleSub(title: e.name, sub: e.detail)
+                    if let gap = HomeKit.missing(e) {
+                        TitleSub(title: e.name, sub: "No \(gap.title.lowercased()) at home")
+                    } else {
+                        TitleSub(title: e.name, sub: e.detail)
+                    }
                 }
+                .opacity(HomeKit.missing(e) == nil ? 1 : 0.5)
             } trailing: {
                 if onPick != nil {
                     Image(systemName: "plus").font(.footnote.weight(.bold)).foregroundStyle(Sprint.coral)

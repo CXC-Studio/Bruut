@@ -23,6 +23,7 @@ struct OnboardingFlow: View {
     @AppStorage("daysPerWeek") private var days = 4
     @AppStorage("sessionMinutes") private var minutes = 60
     @AppStorage("gymKind") private var gym = 0
+    @AppStorage(HomeKit.key) private var homeKit = ""
     @AppStorage(Loading.barKey) private var bar = 45.0
     @AppStorage(Loading.platesKey) private var platesText = ""
     @AppStorage("start-bench") private var bench = 205
@@ -295,65 +296,113 @@ struct OnboardingFlow: View {
     // MARK: 6. Equipment
 
     private var equipmentPicker: some View {
-        VStack(alignment: .leading, spacing: Space.g4) {
-            HStack(spacing: Space.g2) {
-                ForEach(Array(["Gym", "Home gym", "Bands only"].enumerated()), id: \.offset) { i, e in
-                    Button { gym = i } label: {
-                        Text(e)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(gym == i ? Sprint.coralInk : .white)
-                            .padding(.horizontal, Space.g4)
-                            .frame(height: 40)
-                            .background(gym == i ? Sprint.coral : Sprint.s2, in: .capsule)
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.g4) {
+                HStack(spacing: Space.g2) {
+                    ForEach(Array(["Gym", "Home gym", "Bands only"].enumerated()), id: \.offset) { i, e in
+                        Button { gym = i } label: {
+                            Text(e)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(gym == i ? Sprint.coralInk : .white)
+                                .padding(.horizontal, Space.g4)
+                                .frame(height: 40)
+                                .background(gym == i ? Sprint.coral : Sprint.s2, in: .capsule)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(gym == i ? .isSelected : [])
+                        .accessibilityIdentifier("gym-\(i)")
+                    }
+                }
+                if gym < 2 {
+                    VStack(alignment: .leading, spacing: Space.g3) {
+                        HStack {
+                            Text("Bar").tTitle()
+                            Spacer()
+                            Picker("Bar", selection: $bar) {
+                                ForEach([45.0, 35.0, 33.0, 25.0, 15.0], id: \.self) { Text("\(Plates.text($0)) lb").tag($0) }
+                            }
+                            .tint(Sprint.muted)
+                        }
+                        Divider().overlay(Sprint.line)
+                        Label {
+                            Text("Plates you can use").tTitle()
+                        } icon: {
+                            EquipmentIcon(kind: .plate, size: 17).foregroundStyle(Sprint.coral)
+                        }
+                        HStack(spacing: 6) {
+                            ForEach(Loading.allPlates, id: \.self) { p in
+                                let on = Loading.plates.contains(p)
+                                Button {
+                                    var list = Loading.plates
+                                    if let i = list.firstIndex(of: p) { if list.count > 1 { list.remove(at: i) } } else { list.append(p) }
+                                    Loading.storePlates(list)
+                                    platesText = UserDefaults.standard.string(forKey: Loading.platesKey) ?? ""
+                                } label: {
+                                    Text(Plates.text(p))
+                                        .font(.display(17, .heavy)).monospacedDigit()
+                                        .foregroundStyle(on ? Sprint.coralInk : Sprint.muted)
+                                        .frame(maxWidth: .infinity, minHeight: 44)
+                                        .background(on ? Sprint.coral : Sprint.s2, in: .rect(cornerRadius: Radius.small, style: .continuous))
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("\(Plates.text(p)) lb plates")
+                                .accessibilityAddTraits(on ? .isSelected : [])
+                            }
+                        }
+                        Text("The plate loader only uses what you tap. Dumbbells and stacks are in Settings.").tSub()
+                    }
+                    .padding(Space.g4)
+                    .background(Sprint.s1, in: .rect(cornerRadius: 16, style: .continuous))
+                    .transition(.opacity)
+                    if gym == 1 { homeGymGrid.transition(.opacity) }
+                } else {
+                    Text("Bruut will build around bands and bodyweight, with dumbbell and kettlebell swaps when you have them.").tSub()
+                }
+            }
+            .animation(Motion.calm, value: gym)
+            .sensoryFeedback(.selection, trigger: platesText)
+        }
+        .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize)
+    }
+
+    /// Home gym: what's in the garage, so lifts that need a missing rack or
+    /// bench are marked in the library.
+    private var homeGymGrid: some View {
+        let have = HomeKit.have(homeKit)
+        return VStack(alignment: .leading, spacing: Space.g3) {
+            Text("What's in your gym?").tTitle()
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
+                ForEach(HomeKit.choices, id: \.self) { k in
+                    let on = have.contains(k)
+                    Button {
+                        var next = have
+                        if on { next.remove(k) } else { next.insert(k) }
+                        homeKit = HomeKit.text(next)
+                    } label: {
+                        VStack(spacing: 6) {
+                            EquipmentIcon(kind: k, filled: on, size: 22)
+                            Text(k.title).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                        }
+                        .foregroundStyle(on ? Sprint.coral : Sprint.muted)
+                        .frame(maxWidth: .infinity, minHeight: 62)
+                        .background(on ? Sprint.coral.opacity(0.14) : Sprint.s2, in: .rect(cornerRadius: Radius.small, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
+                                .strokeBorder(on ? Sprint.coral.opacity(0.6) : .clear, lineWidth: 1)
+                        }
                     }
                     .buttonStyle(.plain)
-                    .accessibilityAddTraits(gym == i ? .isSelected : [])
-                    .accessibilityIdentifier("gym-\(i)")
+                    .accessibilityLabel(k.title)
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                    .accessibilityIdentifier("home-\(k.rawValue)")
                 }
             }
-            if gym < 2 {
-                VStack(alignment: .leading, spacing: Space.g3) {
-                    HStack {
-                        Text("Bar").tTitle()
-                        Spacer()
-                        Picker("Bar", selection: $bar) {
-                            ForEach([45.0, 35.0, 33.0, 25.0, 15.0], id: \.self) { Text("\(Plates.text($0)) lb").tag($0) }
-                        }
-                        .tint(Sprint.muted)
-                    }
-                    Divider().overlay(Sprint.line)
-                    Text("Plates you can use").tTitle()
-                    HStack(spacing: 6) {
-                        ForEach(Loading.allPlates, id: \.self) { p in
-                            let on = Loading.plates.contains(p)
-                            Button {
-                                var list = Loading.plates
-                                if let i = list.firstIndex(of: p) { if list.count > 1 { list.remove(at: i) } } else { list.append(p) }
-                                Loading.storePlates(list)
-                                platesText = UserDefaults.standard.string(forKey: Loading.platesKey) ?? ""
-                            } label: {
-                                Text(Plates.text(p))
-                                    .font(.display(17, .heavy)).monospacedDigit()
-                                    .foregroundStyle(on ? Sprint.coralInk : Sprint.muted)
-                                    .frame(maxWidth: .infinity, minHeight: 44)
-                                    .background(on ? Sprint.coral : Sprint.s2, in: .rect(cornerRadius: Radius.small, style: .continuous))
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("\(Plates.text(p)) lb plates")
-                            .accessibilityAddTraits(on ? .isSelected : [])
-                        }
-                    }
-                    Text("The plate loader only uses what you tap. Dumbbells and stacks are in Settings.").tSub()
-                }
-                .padding(Space.g4)
-                .background(Sprint.s1, in: .rect(cornerRadius: 16, style: .continuous))
-                .transition(.opacity)
-            } else {
-                Text("Bruut will build around bands and bodyweight, with dumbbell and kettlebell swaps when you have them.").tSub()
-            }
+            Text("Lifts that need something you don't have are marked in the library, so you know before you pick them.").tSub()
         }
-        .animation(Motion.calm, value: gym)
-        .sensoryFeedback(.selection, trigger: platesText)
+        .padding(Space.g4)
+        .background(Sprint.s1, in: .rect(cornerRadius: 16, style: .continuous))
+        .sensoryFeedback(.selection, trigger: homeKit)
     }
 
     // MARK: 7. Lifts

@@ -166,6 +166,83 @@ enum Loading {
     }
 }
 
+/// A station or special bar a lift needs beyond its kit: the rack, a bench,
+/// the leg press. It drives the library's station chips, the home gym check
+/// in onboarding, and gives those lifts their own icon (section 33).
+enum Station: String, CaseIterable, Identifiable, Sendable {
+    case rack, bench, incline, smith, legPress, latPulldown, pecDeck, landmine, trapBar, ezBar
+
+    var id: String { rawValue }
+
+    var glyph: EquipmentGlyph.Kind {
+        switch self {
+        case .rack: .rack
+        case .bench: .bench
+        case .incline: .incline
+        case .smith: .smith
+        case .legPress: .legpress
+        case .latPulldown: .latpull
+        case .pecDeck: .pecdeck
+        case .landmine: .landmine
+        case .trapBar: .trapbar
+        case .ezBar: .ezbar
+        }
+    }
+
+    var title: String { glyph.title }
+
+    /// Library chips, after the kit chips.
+    static let chips: [Station] = [.rack, .bench, .incline, .smith, .legPress]
+
+    /// Lifts that only make sense on that station get its icon in place of
+    /// the generic kit icon. A bench or rack is shared by too many lifts.
+    var ownsIcon: Bool { ![.rack, .bench, .incline].contains(self) }
+
+    static let byLift: [String: [Station]] = [
+        "bb-bench": [.rack, .bench], "bb-incline": [.rack, .incline], "bb-close": [.rack, .bench],
+        "bb-ohp": [.rack], "bb-seated-ohp": [.rack, .bench], "bb-squat": [.rack], "bb-front": [.rack],
+        "bb-thrust": [.bench], "bb-landmine": [.landmine], "bb-trap": [.trapBar],
+        "bb-ez-curl": [.ezBar], "bb-ez-skull": [.ezBar, .bench],
+        "db-bench": [.bench], "db-fly": [.bench], "db-pullover": [.bench], "db-squeeze": [.bench],
+        "db-incline": [.incline], "db-incline-fly": [.incline], "db-incline-curl": [.incline], "db-spider": [.incline],
+        "db-chest-row": [.incline], "db-seal": [.bench], "db-row": [.bench], "db-ohp": [.bench],
+        "db-skull": [.bench], "db-tate": [.bench], "db-concentration": [.bench],
+        "db-split": [.bench], "db-stepup": [.bench], "db-thrust": [.bench],
+        "c-pulldown": [.latPulldown], "m-pec": [.pecDeck], "m-legpress": [.legPress], "m-smith": [.smith],
+    ]
+}
+
+/// What a home gym has, picked in onboarding. A commercial gym has it all.
+enum HomeKit {
+    static let gymKey = "gymKind"
+    static let key = "homeKit"
+    /// What a typical garage gym starts with.
+    static let starter: Set<EquipmentGlyph.Kind> = [.rack, .bench, .incline]
+    /// The grid in onboarding: stations, bars and the belt.
+    static let choices: [EquipmentGlyph.Kind] = [.rack, .bench, .incline, .trapbar, .ezbar, .landmine, .latpull, .legpress, .belt]
+
+    static var isHome: Bool { UserDefaults.standard.integer(forKey: gymKey) == 1 }
+
+    static func have(_ text: String) -> Set<EquipmentGlyph.Kind> {
+        guard !text.isEmpty else { return starter }
+        return Set(text.split(separator: ",").compactMap { EquipmentGlyph.Kind(rawValue: String($0)) })
+    }
+
+    static var have: Set<EquipmentGlyph.Kind> { have(UserDefaults.standard.string(forKey: key) ?? "") }
+
+    static func text(_ set: Set<EquipmentGlyph.Kind>) -> String {
+        choices.filter(set.contains).map(\.rawValue).joined(separator: ",")
+    }
+
+    /// The first station this lift needs that the home gym doesn't have.
+    /// Nil at a commercial gym, or when nothing's missing.
+    static func missing(_ e: Exercise) -> Station? {
+        guard isHome else { return nil }
+        let owned = have
+        return e.stations.first { !owned.contains($0.glyph) && choices.contains($0.glyph) }
+    }
+}
+
 /// One entry in the exercise library.
 struct Exercise: Identifiable, Hashable, Sendable {
     enum Pattern: String, Sendable {
@@ -187,6 +264,14 @@ struct Exercise: Identifiable, Hashable, Sendable {
     /// One arm or leg at a time: logs left and right.
     var unilateral = false
 
+    var stations: [Station] { Station.byLift[id] ?? [] }
+
+    /// Its own icon when the lift lives on one station or bar, like the leg
+    /// press or trap bar; otherwise the kit's.
+    var glyph: EquipmentGlyph.Kind {
+        stations.first(where: \.ownsIcon)?.glyph ?? equipment.glyph
+    }
+
     var detail: String {
         var bits = [equipment.label]
         if unilateral { bits.append("each side") }
@@ -207,7 +292,7 @@ struct Exercise: Identifiable, Hashable, Sendable {
 
     var startWeight: Int {
         switch equipment {
-        case .barbell: pattern == .hinge || pattern == .squat ? 135 : 95
+        case .barbell: pattern == .hinge || pattern == .squat ? 135 : [.biceps, .triceps].contains(pattern) ? 55 : 95
         case .dumbbell: [.biceps, .triceps, .shoulderIso, .rearDelt].contains(pattern) ? 20 : 40
         case .kettlebell: 35
         case .cable: 30
@@ -239,6 +324,9 @@ enum ExerciseLibrary {
         E(id: "bb-thrust", name: "Hip Thrust", equipment: .barbell, muscle: "Glutes", pattern: .glutes),
         E(id: "bb-curl", name: "Barbell Curl", equipment: .barbell, muscle: "Biceps", pattern: .biceps),
         E(id: "bb-landmine", name: "Landmine Press", equipment: .barbell, muscle: "Shoulders", pattern: .verticalPush, unilateral: true),
+        E(id: "bb-trap", name: "Trap Bar Deadlift", equipment: .barbell, muscle: "Back", pattern: .hinge),
+        E(id: "bb-ez-curl", name: "EZ-Bar Curl", equipment: .barbell, muscle: "Biceps", pattern: .biceps),
+        E(id: "bb-ez-skull", name: "EZ-Bar Skull Crusher", equipment: .barbell, muscle: "Triceps", pattern: .triceps),
     ]
 
     static let dumbbell: [Exercise] = [
@@ -368,6 +456,14 @@ enum ExerciseLibrary {
 
 extension Lift {
     var equipment: Equipment { Equipment(kit: kit) }
+
+    /// The library lift's own icon, or the kit's for lifts not in it.
+    var glyph: EquipmentGlyph.Kind { ExerciseLibrary.named(name)?.glyph ?? equipment.glyph }
+
+    /// "Trap bar" or "Leg press" for lifts on their own station, else the kit.
+    var kitLabel: String {
+        ExerciseLibrary.named(name)?.stations.first(where: \.ownsIcon)?.title ?? equipment.label
+    }
 
     /// Volume for one set, counting both hands for a dumbbell pair and body
     /// weight for bodyweight lifts.

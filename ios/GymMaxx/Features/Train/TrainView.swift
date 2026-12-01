@@ -556,10 +556,10 @@ private struct SwapSheet: View {
                                 HStack(spacing: Space.g1) {
                                     Text(s.name).tTitle()
                                     if i == 0 { Tag(text: "Best fit", tint: Sprint.coral) }
-                                    if let kit = ExerciseLibrary.named(s.name)?.equipment {
+                                    if let lift = ExerciseLibrary.named(s.name) {
                                         HStack(spacing: 4) {
-                                            EquipmentIcon(kind: kit.glyph, filled: choice == i, size: 13)
-                                            Text(kit.rawValue)
+                                            EquipmentIcon(kind: lift.glyph, filled: choice == i, size: 13)
+                                            Text(lift.stations.first(where: \.ownsIcon)?.title ?? lift.equipment.rawValue)
                                         }
                                         .font(.caption.weight(.bold))
                                         .foregroundStyle(choice == i ? Sprint.coral : Sprint.muted)

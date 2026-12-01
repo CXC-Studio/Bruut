@@ -3,7 +3,9 @@ import SwiftUI
 // Bruut's own lifting icons (sections 23 to 25). Tabs and settings keep
 // Apple's SF Symbols; these cover what SF Symbols has no glyph for: the
 // bar, a single dumbbell, the bell, cable, machine, bands and bodyweight,
-// plus the record mark, the streak flame and the plate badges.
+// the stations and gear from section 33 (trap bar, EZ bar, rack, Smith, leg
+// press, lat pulldown, pec deck, landmine, benches, belt and plate), plus the
+// record mark, the streak flame and the plate badges.
 //
 // They are drawn as SwiftUI shapes on Apple's 24-point grid with round caps
 // and joins, so they sit on the same line as SF Symbols and follow their
@@ -47,6 +49,35 @@ nonisolated enum Glyph {
 nonisolated struct EquipmentGlyph: Shape {
     enum Kind: String, CaseIterable, Sendable {
         case barbell, dumbbell, kettlebell, cable, machine, bands, bodyweight
+        // Section 33: stations, bars and gear SF Symbols has no glyph for.
+        case trapbar, ezbar, rack, smith, legpress, latpull, pecdeck, landmine, bench, incline, belt, plate
+
+        /// Filled, these cut their inner lines back out.
+        var hasKnock: Bool { self == .machine || self == .belt || self == .plate }
+
+        var title: String {
+            switch self {
+            case .barbell: "Barbell"
+            case .dumbbell: "Dumbbell"
+            case .kettlebell: "Kettlebell"
+            case .cable: "Cable"
+            case .machine: "Machine"
+            case .bands: "Bands"
+            case .bodyweight: "Bodyweight"
+            case .trapbar: "Trap bar"
+            case .ezbar: "EZ bar"
+            case .rack: "Squat rack"
+            case .smith: "Smith machine"
+            case .legpress: "Leg press"
+            case .latpull: "Lat pulldown"
+            case .pecdeck: "Pec deck"
+            case .landmine: "Landmine"
+            case .bench: "Flat bench"
+            case .incline: "Incline bench"
+            case .belt: "Lifting belt"
+            case .plate: "Plates"
+            }
+        }
     }
     enum Layer: Sendable { case stroke, fill, knock }
 
@@ -70,6 +101,32 @@ nonisolated struct EquipmentGlyph: Shape {
         case (.bands, .fill): GlyphData.bandsFill
         case (.bodyweight, .stroke): GlyphData.bodyweightStroke
         case (.bodyweight, .fill): GlyphData.bodyweightFill
+        case (.trapbar, .stroke): GlyphData.trapbarStroke
+        case (.trapbar, .fill): GlyphData.trapbarFill
+        case (.ezbar, .stroke): GlyphData.ezbarStroke
+        case (.ezbar, .fill): GlyphData.ezbarFill
+        case (.rack, .stroke): GlyphData.rackStroke
+        case (.rack, .fill): GlyphData.rackFill
+        case (.smith, .stroke): GlyphData.smithStroke
+        case (.smith, .fill): GlyphData.smithFill
+        case (.legpress, .stroke): GlyphData.legpressStroke
+        case (.legpress, .fill): GlyphData.legpressFill
+        case (.latpull, .stroke): GlyphData.latpullStroke
+        case (.latpull, .fill): GlyphData.latpullFill
+        case (.pecdeck, .stroke): GlyphData.pecdeckStroke
+        case (.pecdeck, .fill): GlyphData.pecdeckFill
+        case (.landmine, .stroke): GlyphData.landmineStroke
+        case (.landmine, .fill): GlyphData.landmineFill
+        case (.bench, .stroke): GlyphData.benchStroke
+        case (.bench, .fill): GlyphData.benchFill
+        case (.incline, .stroke): GlyphData.inclineStroke
+        case (.incline, .fill): GlyphData.inclineFill
+        case (.belt, .stroke): GlyphData.beltStroke
+        case (.belt, .fill): GlyphData.beltFill
+        case (.belt, .knock): GlyphData.beltKnock
+        case (.plate, .stroke): GlyphData.plateStroke
+        case (.plate, .fill): GlyphData.plateFill
+        case (.plate, .knock): GlyphData.plateKnock
         default: []
         }
     }
@@ -94,9 +151,10 @@ struct EquipmentIcon: View {
             EquipmentGlyph(kind: kind, layer: .fill).fill(.foreground)
                 .opacity(filled ? 1 : 0)
             EquipmentGlyph(kind: kind).stroke(.foreground, style: line)
-            if kind == .machine {
-                // The filled stack keeps its plate lines by cutting them out.
-                EquipmentGlyph(kind: .machine, layer: .knock).stroke(Color.black, style: line)
+            if kind.hasKnock {
+                // Filled shapes keep their inner lines (the stack's plates,
+                // the belt's prong, the plate's hub) by cutting them out.
+                EquipmentGlyph(kind: kind, layer: .knock).stroke(Color.black, style: line)
                     .blendMode(.destinationOut)
                     .opacity(filled ? 1 : 0)
             }
