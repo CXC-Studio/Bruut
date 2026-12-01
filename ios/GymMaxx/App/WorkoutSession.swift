@@ -38,6 +38,11 @@ final class WorkoutSession {
 
     /// Supersets: the first lift's id maps to the second's. One set of
     /// each back to back, then rest once for the pair.
+    /// Today's readiness from sleep and HRV, 0 to 100.
+    var readiness = Mock.readiness
+    /// Match, Beat or Adapt per lift, remembered.
+    var picks: [String: Suggestion] = [:]
+
     var pairs: [String: String] = ["lateral": "push"]
     var pairRest: [String: Int] = ["lateral": 90]
 
@@ -64,6 +69,53 @@ final class WorkoutSession {
         restEndsAt = nil; goLabel = nil; newRecords = []
         startedAt = nil; finishedAt = nil
     }
+
+    // MARK: Match, beat or adapt
+
+    var liftStarted: Bool { currentSets.contains(\.done) }
+
+    /// Last time's top set for a lift.
+    func last(_ lift: Lift) -> (weight: Int, reps: Int) {
+        let p = lift.previous(0)
+        return (p.0, p.1)
+    }
+
+    func suggestion(_ s: Suggestion, for lift: Lift) -> (weight: Int, reps: Int) {
+        let l = last(lift)
+        let step = 5
+        switch s {
+        case .match: return l
+        case .beat: return (l.weight + step, l.reps)
+        case .adapt:
+            if readiness >= 75 { return (l.weight + step, l.reps) }
+            if readiness >= 60 { return l }
+            let w = (Double(l.weight) * 0.95 / 5).rounded() * 5
+            return (Int(w), l.reps)
+        }
+    }
+
+    /// One line on why Adapt picked what it did.
+    var adaptWhy: String {
+        let a = suggestion(.adapt, for: lift)
+        if readiness >= 75 { return "Readiness \(readiness). Adapt matches Beat today." }
+        if readiness >= 60 { return "Readiness \(readiness). Same as last time today." }
+        return CoachVoice.current.shortSleep(a.weight)
+    }
+
+    func pick(_ s: Suggestion) {
+        picks[lift.id] = s
+        let v = suggestion(s, for: lift)
+        guard var list = sets[lift.id] else { return }
+        for i in list.indices where !list[i].done {
+            list[i].weight = v.weight
+            list[i].reps = v.reps
+        }
+        sets[lift.id] = list
+        buffer = ""
+    }
+
+    /// Weight of the set being entered.
+    var activeWeight: Int { currentSets[safe: activeSet]?.weight ?? lift.today }
 
     // MARK: Supersets
 
