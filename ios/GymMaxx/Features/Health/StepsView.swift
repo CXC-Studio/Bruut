@@ -125,11 +125,10 @@ struct StepsView: View {
     }
 
     /// The dial, the status and the day's three numbers as one hero card,
-    /// the same surface as Home and Health: a soft glow from the top and
-    /// the numbers in a tray, instead of a bare ring over three boxes.
+    /// the same flat surface as Home and Health, with the numbers in a
+    /// tray, instead of a bare ring over three boxes.
     private var dialBlock: some View {
-        let glow = store.isNewBest ? Sprint.gold : Sprint.coral
-        return VStack(spacing: Space.g4) {
+        VStack(spacing: Space.g4) {
             ZStack {
                 StepDial(steps: store.count, goal: store.goal.goal, gold: store.isNewBest, size: 208)
                 Circle()
@@ -149,7 +148,6 @@ struct StepsView: View {
         .background {
             ZStack {
                 Sprint.s1
-                RadialGradient(colors: [glow.opacity(0.16), glow.opacity(0)], center: .top, startRadius: 0, endRadius: 300)
             }
             .accessibilityHidden(true)
         }

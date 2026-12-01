@@ -404,7 +404,6 @@ struct YourNumbersView: View {
         .background {
             ZStack {
                 Sprint.s1
-                if t.gold { RadialGradient(colors: [Sprint.gold.opacity(0.16), .clear], center: .topLeading, startRadius: 0, endRadius: 200) }
             }
         }
         .clipShape(.rect(cornerRadius: Radius.panel, style: .continuous))

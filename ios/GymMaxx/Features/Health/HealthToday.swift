@@ -124,7 +124,6 @@ struct VerdictCard: View {
                     Circle().trim(from: 0, to: ring * Double(call.readiness) / 100)
                         .stroke(tint, style: StrokeStyle(lineWidth: 12, lineCap: .round))
                         .rotationEffect(.degrees(-90))
-                        .shadow(color: tint.opacity(0.45), radius: 12)
                     VStack(spacing: 0) {
                         RollNumber(call.readiness, from: 0, font: .display(60, .heavy))
                         Text("Readiness")
@@ -188,7 +187,6 @@ struct VerdictCard: View {
         .background {
             ZStack {
                 Sprint.s1
-                RadialGradient(colors: [tint.opacity(0.18), tint.opacity(0)], center: .top, startRadius: 0, endRadius: 300)
             }
             .accessibilityHidden(true)
         }
