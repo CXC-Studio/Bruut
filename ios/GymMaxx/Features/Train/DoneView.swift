@@ -56,7 +56,7 @@ struct DoneView: View {
             Spacer()
 
             HStack(spacing: Space.g3) {
-                ShareLink(item: "Push Day done: \(records.count) records, \(Mock.streak + 1)-day streak. Logged with GymMaxx.") {
+                ShareLink(item: "Push Day done: \(records.count) records, \(Mock.streak + 1)-day streak. Logged with Bruut.") {
                     Image(systemName: "square.and.arrow.up").font(.system(size: 18, weight: .bold))
                         .frame(width: 56, height: 52)
                         .background(Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))

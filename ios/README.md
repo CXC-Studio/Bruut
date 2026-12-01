@@ -1,6 +1,6 @@
-# GymMaxx for iPhone (SwiftUI, Sprint design, Liquid Glass)
+# Bruut for iPhone (SwiftUI, Sprint design, Liquid Glass)
 
-Native app in the Sprint design from the round 3 mockups. Requires iOS 26 and Xcode 26.
+Native app (Bruut, formerly GymMaxx) in the Sprint design. Xcode targets and bundle IDs still use the old GymMaxx names from the round 3 mockups. Requires iOS 26 and Xcode 26.
 
 ## Build on a Mac
 ```bash
