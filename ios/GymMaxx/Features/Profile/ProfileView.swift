@@ -25,18 +25,8 @@ struct ProfileView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g6) {
-                HStack(spacing: Space.g4) {
-                    Avatar(size: 64)
-                    VStack(alignment: .leading, spacing: Space.g1) {
-                        Text(name.isEmpty ? "You" : name).tL()
-                        Text("Lifting since Oct 2026 · \(store.isPro ? "Pro" : "Free")").tSub()
-                    }
-                }
-
-                VStack(spacing: Space.g3) {
-                    totals
-                    monthlyRecap
-                }
+                identity
+                monthlyRecap
 
                 maxesWall
 
@@ -182,59 +172,82 @@ struct ProfileView: View {
         }
     }
 
-    /// Lifetime totals as one band, not three boxes.
-    private var totals: some View {
-        HStack(spacing: 0) {
-            total("\(max(TrainingLog.sessionCount, 0))", "Workouts")
-            Rectangle().fill(Sprint.line).frame(width: 1, height: 40)
-            total("\(streak.streak)", "Week streak")
-            Rectangle().fill(Sprint.line).frame(width: 1, height: 40)
-            total("\(TrainingLog.logs.reduce(0) { $0 + $1.records.count })", "Records", gold: TrainingLog.logs.contains { !$0.records.isEmpty })
+    /// Who you are and what you've done, as one hero: the avatar and name
+    /// on top, the lifetime totals in a tray under them.
+    private var identity: some View {
+        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        let records = TrainingLog.logs.reduce(0) { $0 + $1.records.count }
+        return VStack(alignment: .leading, spacing: Space.g4) {
+            HStack(spacing: Space.g4) {
+                Avatar(size: 64)
+                VStack(alignment: .leading, spacing: Space.g1) {
+                    Text(name.isEmpty ? "You" : name).font(.display(30, .black)).textCase(.uppercase)
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                    Text("Lifting since Oct 2026").tSub()
+                }
+                Spacer(minLength: 0)
+                Text(store.isPro ? "Pro" : "Free")
+                    .font(.caption.weight(.bold)).textCase(.uppercase).tracking(0.6)
+                    .foregroundStyle(store.isPro ? Sprint.gold : Sprint.muted)
+                    .padding(.horizontal, Space.g3).frame(height: 28)
+                    .glassEffect(.regular, in: .capsule)
+            }
+            HeroStatTray(stats: [("\(max(TrainingLog.sessionCount, 0))", "Workouts"),
+                                 ("\(streak.streak)", "Week streak"),
+                                 ("\(records)", "Records")])
         }
-        .padding(.vertical, Space.g4)
-        .background(Sprint.s1, in: .rect(cornerRadius: Radius.panel, style: .continuous))
+        .padding(Space.g4)
+        .background { HeroBackground(glow: Sprint.coral, ghost: .plate) }
+        .clipShape(shape)
+        .overlay { shape.strokeBorder(Color.white.opacity(0.06), lineWidth: 1) }
     }
 
-    /// The latest month's recap, one tap from the lifetime totals.
+    /// The latest month's recap as a feature card: the score big, how it
+    /// moved, and the month's weekly volume as small bars.
     private var monthlyRecap: some View {
         let m = MonthRecap.latest
+        let shape = RoundedRectangle(cornerRadius: Radius.panel, style: .continuous)
+        let peak = max(1, m.volumeBars.max() ?? 1)
         return NavigationLink(value: Route.monthlyRecap) {
-            HStack(spacing: Space.g3) {
+            HStack(alignment: .bottom, spacing: Space.g4) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Monthly recap").tCap()
-                    Text(m.name).font(.display(22, .black)).textCase(.uppercase)
+                    Caps(text: "\(m.name) recap", color: Sprint.coral)
+                    Text("\(m.score)").font(.display(46, .black)).monospacedDigit()
+                        .padding(.top, Space.g1)
+                    Text("Strength score, \(m.scoreLine.lowercased())")
+                        .font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted).lineLimit(1)
+                        .minimumScaleFactor(0.85)
                 }
-                Spacer(minLength: Space.g2)
-                VStack(alignment: .trailing, spacing: 0) {
-                    Text("\(m.score)").font(.display(28, .black)).monospacedDigit()
-                    Text(m.scoreLine).font(.caption.weight(.semibold)).foregroundStyle(Sprint.coral).lineLimit(1)
+                Spacer(minLength: 0)
+                VStack(alignment: .trailing, spacing: Space.g2) {
+                    Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Sprint.faint)
+                    HStack(alignment: .bottom, spacing: 3) {
+                        ForEach(m.volumeBars.indices, id: \.self) { i in
+                            let last = i == m.volumeBars.count - 1
+                            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                                .fill(last ? Sprint.coral : Sprint.coral.opacity(0.32))
+                                .frame(width: 7, height: 10 + 38 * CGFloat(m.volumeBars[i] / peak))
+                        }
+                    }
+                    .frame(height: 48, alignment: .bottom)
+                    .accessibilityHidden(true)
                 }
-                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Sprint.faint)
             }
-            .padding(.horizontal, Space.g4)
-            .padding(.vertical, Space.g3)
-            .background(alignment: .bottomTrailing) {
-                ZStack(alignment: .bottomTrailing) {
-                    RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).fill(Sprint.s1)
-                    CardGhost(icon: .record, size: 72)
+            .padding(Space.g4)
+            .background {
+                ZStack {
+                    Sprint.s1
+                    RadialGradient(colors: [Sprint.coral.opacity(0.16), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 220)
                 }
             }
-            .clipShape(.rect(cornerRadius: Radius.panel, style: .continuous))
-            .contentShape(.rect(cornerRadius: Radius.panel, style: .continuous))
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(Color.white.opacity(0.05), lineWidth: 1) }
+            .contentShape(shape)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Monthly recap, \(m.name). Strength score \(m.score). \(m.scoreLine).")
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("monthlyRecap")
-    }
-
-    private func total(_ value: String, _ label: String, gold: Bool = false) -> some View {
-        VStack(spacing: 2) {
-            Text(value).font(.display(34, .heavy)).monospacedDigit().foregroundStyle(gold ? Sprint.gold : .white)
-            Text(label).tCap()
-        }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
     }
 
     /// The four big lifts as a wall: what you'd tell someone who asks
