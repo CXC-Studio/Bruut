@@ -137,6 +137,7 @@ struct WorkoutPreview: View {
     @State private var detail: Lift?
     @State private var pairing: Lift?
     @State private var swapping: Stall?
+    @State private var sharing = false
     @State private var kept: Set<String> = []
     @State private var swapped: [String: String] = [:]
 
@@ -184,6 +185,15 @@ struct WorkoutPreview: View {
         .sheet(item: $pairing) { lift in
             PairSheet(lift: lift)
                 .presentationDetents([.height(340)])
+        }
+        .sheet(isPresented: $sharing) {
+            ShareRoutineSheet().presentationDetents([.large])
+        }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Share routine", systemImage: "square.and.arrow.up") { sharing = true }
+                    .accessibilityIdentifier("shareRoutineButton")
+            }
         }
         .toolbarVisibility(.visible, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)

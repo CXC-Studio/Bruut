@@ -115,13 +115,13 @@ enum LabParser {
 /// Saved panels, kept in a file in the app's own folder on the phone.
 @Observable
 final class LabStore {
-    struct Panel: Codable, Identifiable {
+    nonisolated struct Panel: Codable, Identifiable {
         var id = UUID()
         var source: String
         var added: Date
         var readings: [Saved]
     }
-    struct Saved: Codable, Hashable {
+    nonisolated struct Saved: Codable, Hashable {
         var markerID: String?
         var name: String
         var value: Double

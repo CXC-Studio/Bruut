@@ -5,6 +5,7 @@ struct GymMaxxApp: App {
     @State private var session = WorkoutSession()
     @AppStorage("onboarded") private var onboarded = false
     @Environment(\.scenePhase) private var scenePhase
+    @State private var received: SharedRoutine?
 
     var body: some Scene {
         WindowGroup {
@@ -22,6 +23,8 @@ struct GymMaxxApp: App {
             .tint(Sprint.coral)
             // UI tests: nothing animates, so queries never wait on motion.
             .transaction { if Motion.uiTesting { $0.disablesAnimations = true } }
+            .onOpenURL { url in received = SharedRoutine(url: url) }
+            .sheet(item: $received) { ReceivedRoutineView(routine: $0) }
             .onChange(of: scenePhase) { _, phase in
                 switch phase {
                 case .background: RestAlerts.shared.appMovedToBackground()
