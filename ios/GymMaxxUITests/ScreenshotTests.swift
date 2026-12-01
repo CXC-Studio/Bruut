@@ -253,6 +253,9 @@ final class ScreenshotTests: XCTestCase {
         app.swipeUp()
         snap("30b-lighter-week")
 
+        relaunch(["-splashHold", "YES"])
+        snap("31-splash", settle: 1.5)
+
         relaunch(["-firstSessions", "YES"])
         _ = element("firstSessions").waitForExistence(timeout: 10)
         snap("29-first-sessions")

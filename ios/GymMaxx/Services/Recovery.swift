@@ -101,6 +101,8 @@ final class Recovery {
 
     private(set) var nights: [Night] = []
     private(set) var asked = false
+    /// The first read has come back, with or without data.
+    private(set) var loaded = false
 
     /// Health either wasn't allowed or has nothing yet. Apple never says
     /// which, so both get the same fallback.
@@ -120,6 +122,7 @@ final class Recovery {
 
     func refresh() async {
         nights = (try? await reader.nights(7)) ?? []
+        loaded = true
         UserDefaults.standard.set(!hasData, forKey: Self.offKey)
         if hasData { UserDefaults.standard.set(readiness, forKey: "readinessToday") }
     }
