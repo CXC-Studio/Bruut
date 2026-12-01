@@ -109,7 +109,6 @@ struct RecordMomentView: View {
                                color: gold ? Sprint.gold : .white,
                                animation: .spring(duration: 0.16, bounce: 0))
                         .scaleEffect(gold && !reduceMotion ? 1 : 0.94, anchor: .bottomLeading)
-                        .shadow(color: Sprint.gold.opacity(gold ? 0.45 : 0), radius: 24)
                     Text(moment.unit).font(.display(28, .heavy)).foregroundStyle(Sprint.muted)
                 }
                 .minimumScaleFactor(0.6)
@@ -146,8 +145,6 @@ struct RecordMomentView: View {
         .background {
             ZStack {
                 Sprint.bg
-                RadialGradient(colors: [Sprint.gold.opacity(gold ? 0.28 : 0), .clear],
-                               center: .init(x: 0.3, y: 0.45), startRadius: 10, endRadius: 420)
                 if !reduceMotion {
                     Circle()
                         .stroke(Sprint.gold.opacity(burst ? 0 : 0.7), lineWidth: burst ? 2 : 10)
@@ -177,7 +174,6 @@ struct RecordMomentView: View {
                     .frame(width: size, height: size)
                     .mask { RecordMark(size: size) }
             }
-            .shadow(color: Sprint.gold.opacity(plate ? 0.4 : 0), radius: 16)
             .scaleEffect(plateScale)
             .rotationEffect(.degrees(plateTilt))
             .opacity(plate ? 1 : 0)
