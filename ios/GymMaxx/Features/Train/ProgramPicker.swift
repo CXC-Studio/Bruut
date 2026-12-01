@@ -586,7 +586,7 @@ extension Lift {
              best: keepsRecords ? best : 0, bestReps: keepsRecords ? bestReps : 0, bestWhen: bestWhen,
              e1rm: keepsRecords ? e1rm : 0, gain: gain, trend: trend, history: keepsRecords ? history : [], repBests: repBests,
              volume: volume, primary: primary, secondary: secondary, steps: steps, cue: cue, mistake: mistake,
-             restSeconds: rest, hands: hands, unilateral: unilateral)
+             restSeconds: rest, hands: hands, unilateral: unilateral, keepsRecords: keepsRecords)
     }
 }
 
