@@ -18,7 +18,7 @@ struct WeekStrip: View {
                         }
                         .frame(height: 30)
                     Text(day.0).font(.caption2.weight(.semibold))
-                        .foregroundStyle(day.1 == .today ? .white : Sprint.muted)
+                        .foregroundStyle(day.1 == .today ? Color.white : Sprint.muted)
                 }
             }
         }
@@ -30,7 +30,7 @@ struct WeekStrip: View {
         switch s {
         case .hit: Sprint.coral
         case .rest: Sprint.s2
-        case .today: todayDone ? Sprint.coral : .clear
+        case .today: todayDone ? Sprint.coral : Color.clear
         }
     }
 }
@@ -120,7 +120,7 @@ struct NumberPad: View {
                         .font(key.role == .digit ? .title3.weight(.semibold) : .subheadline.weight(.semibold))
                         .monospacedDigit()
                         .frame(maxWidth: .infinity, minHeight: height)
-                        .foregroundStyle(key.role == .go ? Sprint.coralInk : pressed.contains(key.id) ? Sprint.coral : .white)
+                        .foregroundStyle(key.role == .go ? Sprint.coralInk : pressed.contains(key.id) ? Sprint.coral : Color.white)
                         .background(background(key), in: .rect(cornerRadius: Radius.small, style: .continuous))
                 }
                 .buttonStyle(PadPress())

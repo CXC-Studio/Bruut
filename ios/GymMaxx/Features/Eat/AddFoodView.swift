@@ -140,6 +140,14 @@ struct ServingSheet: View {
     private var kcal: Int { Int((Double(food.kcal) / 6 * ounces).rounded()) }
     private var after: Int { Mock.caloriesLeft - kcal }
 
+    private var leavesText: Text {
+        let over = after < 0
+        let lead: Text = Text("Leaves \(after.grouped) kcal")
+            .foregroundStyle(over ? Sprint.amber : Color.white)
+            .fontWeight(.semibold)
+        return over ? Text("\(lead) · over today's goal") : lead
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: Space.g3) {
             HStack {
@@ -154,7 +162,7 @@ struct ServingSheet: View {
                 Text("\(kcal)").nM().contentTransition(.numericText(value: Double(kcal)))
                 UnitText("kcal")
             }
-            Text("\(Text("Leaves \(after.grouped) kcal").foregroundStyle(after < 0 ? Sprint.amber : .white).fontWeight(.semibold))\(after < 0 ? " · over today's goal" : "")")
+            leavesText
                 .tSub()
                 .accessibilityIdentifier("leavesAfter")
             NumberPad(keys: [

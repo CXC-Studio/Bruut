@@ -132,7 +132,7 @@ private struct SetRow: View {
     var body: some View {
         HStack(spacing: Space.g2) {
             Text("\(index + 1)").font(.display(20, .heavy)).monospacedDigit()
-                .foregroundStyle(set.done ? Sprint.muted : .white)
+                .foregroundStyle(set.done ? Sprint.muted : Color.white)
                 .frame(width: 28, alignment: .leading)
             Group {
                 if set.isRecord {
@@ -169,7 +169,7 @@ private struct SetRow: View {
 
     private var rowBackground: Color {
         if set.isRecord { return Sprint.goldSoft }
-        return active ? Sprint.s1 : .clear
+        return active ? Sprint.s1 : Color.clear
     }
 
     private func cell(_ text: String, field: WorkoutSession.Field, width: CGFloat) -> some View {
@@ -178,9 +178,9 @@ private struct SetRow: View {
             Text(text)
                 .font(.display(22, .heavy)).monospacedDigit()
                 .contentTransition(.numericText())
-                .foregroundStyle(set.done ? Sprint.muted : .white)
+                .foregroundStyle(set.done ? Sprint.muted : Color.white)
                 .frame(width: width, height: 38)
-                .background(set.done ? .clear : Sprint.s2, in: .rect(cornerRadius: Radius.small, style: .continuous))
+                .background(set.done ? Color.clear : Sprint.s2, in: .rect(cornerRadius: Radius.small, style: .continuous))
                 .overlay {
                     if focused {
                         RoundedRectangle(cornerRadius: Radius.small, style: .continuous).strokeBorder(Sprint.coral, lineWidth: 2)

@@ -79,7 +79,12 @@ final class RestAlerts {
         disarmBackgroundAlert()
         guard let activity else { return }
         self.activity = nil
-        Task { await activity.end(nil, dismissalPolicy: .immediate) }
+        let id = activity.id
+        Task {
+            for a in Activity<RestActivityAttributes>.activities where a.id == id {
+                await a.end(nil, dismissalPolicy: .immediate)
+            }
+        }
     }
 
     // MARK: App moving away and back
@@ -114,7 +119,12 @@ final class RestAlerts {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         let content = ActivityContent(state: state, staleDate: nil)
         if let activity {
-            Task { await activity.update(content) }
+            let id = activity.id
+            Task {
+                for a in Activity<RestActivityAttributes>.activities where a.id == id {
+                    await a.update(content)
+                }
+            }
         } else {
             let attributes = RestActivityAttributes(workoutName: Mock.workoutName, workoutStart: workoutStart)
             activity = try? Activity.request(attributes: attributes, content: content, pushType: nil)

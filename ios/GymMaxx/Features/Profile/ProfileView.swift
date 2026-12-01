@@ -135,7 +135,7 @@ struct Medal: View {
 
     var body: some View {
         ZStack {
-            Hexagon().fill(badge.locked ? .clear : tone.opacity(0.18))
+            Hexagon().fill(badge.locked ? Color.clear : tone.opacity(0.18))
             Hexagon().stroke(tone, style: StrokeStyle(lineWidth: 2.5, dash: badge.locked ? [4, 4] : []))
             Text(badge.mark).font(.display(size * 0.32, .black)).foregroundStyle(tone)
         }
@@ -145,7 +145,7 @@ struct Medal: View {
 }
 
 struct Hexagon: Shape {
-    func path(in r: CGRect) -> Path {
+    nonisolated func path(in r: CGRect) -> Path {
         let w = r.width, h = r.height
         return Path { p in
             p.move(to: CGPoint(x: w * 0.5, y: h * 0.05))

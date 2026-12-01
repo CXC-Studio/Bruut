@@ -53,7 +53,7 @@ struct TrainView: View {
             HStack(spacing: Space.g4) {
                 Text(day.day).font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted).frame(width: 34, alignment: .leading)
                 Text(day.name).font(.display(22, .heavy)).textCase(.uppercase)
-                    .foregroundStyle(day.state == .past ? Sprint.muted : .white)
+                    .foregroundStyle(day.state == .past ? Sprint.muted : Color.white)
             }
         } trailing: {
             switch day.state {
@@ -69,7 +69,7 @@ struct TrainView: View {
             }
         }
         .padding(.horizontal, day.state == .today ? Space.g3 : 0)
-        .background(day.state == .today ? Sprint.s1 : .clear, in: .rect(cornerRadius: Radius.control, style: .continuous))
+        .background(day.state == .today ? Sprint.s1 : Color.clear, in: .rect(cornerRadius: Radius.control, style: .continuous))
     }
 }
 

@@ -7,6 +7,11 @@ struct LiftDetailSheet: View {
     enum Pane: String, CaseIterable, Identifiable { case history = "History", records = "Records", how = "How to"; var id: Self { self } }
 
     let lift: Lift
+    private var yDomain: ClosedRange<Double> {
+        let lo = (lift.trend.min() ?? 0) - 3
+        let hi = (lift.trend.max() ?? 1) + 2
+        return lo...hi
+    }
     var footer = "Back to sets"
     var restEndsAt: Date?
     @State private var pane: Pane = .history
@@ -93,7 +98,7 @@ struct LiftDetailSheet: View {
                 }
                 .chartXAxis(.hidden)
                 .chartYAxis(.hidden)
-                .chartYScale(domain: (lift.trend.min() ?? 0) - 3 ... (lift.trend.max() ?? 1) + 2)
+                .chartYScale(domain: yDomain)
                 .frame(height: 80)
                 .accessibilityLabel("Estimated max over 8 weeks, \(Int(lift.trend.first ?? 0)) to \(lift.e1rm) lb")
             }
@@ -102,14 +107,14 @@ struct LiftDetailSheet: View {
             VStack(spacing: 0) {
                 ForEach(Array(lift.history.enumerated()), id: \.element.id) { i, s in
                     VStack(alignment: .leading, spacing: Space.g2) {
-                        Text(s.date).font(.footnote.weight(.semibold)).foregroundStyle(i == 0 ? .white : Sprint.muted)
+                        Text(s.date).font(.footnote.weight(.semibold)).foregroundStyle(i == 0 ? Color.white : Sprint.muted)
                         Grid(horizontalSpacing: Space.g2) {
                             GridRow {
                                 ForEach(Array(s.sets.enumerated()), id: \.offset) { j, set in
                                     Text(set.replacingOccurrences(of: "×", with: " × "))
                                         .font(.subheadline.weight(j == s.topIndex ? .bold : .medium))
                                         .monospacedDigit()
-                                        .foregroundStyle(j == s.topIndex ? .white : Sprint.muted)
+                                        .foregroundStyle(j == s.topIndex ? Color.white : Sprint.muted)
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                 }
                                 ForEach(s.sets.count..<max(4, s.sets.count), id: \.self) { _ in Color.clear.frame(height: 1) }
