@@ -20,24 +20,29 @@ struct LiftDetailSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: Space.g4) {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: Space.g1) {
-                        Text(lift.name).tL()
-                        HStack(spacing: Space.g2) {
-                            Text("\(lift.kit) · \(lift.primary.lowercased())").tSub()
-                            if let restEndsAt, restEndsAt > .now {
-                                Label { Countdown(start: .now, end: restEndsAt).monospacedDigit() } icon: { Image(systemName: "timer") }
-                                    .font(.caption.weight(.bold))
-                                    .padding(.horizontal, Space.g2).padding(.vertical, 3)
-                                    .foregroundStyle(Sprint.coral)
-                                    .background(Sprint.coralSoft, in: .capsule)
-                                    .accessibilityLabel("Rest running")
-                            }
-                        }
+                HStack(alignment: .center, spacing: Space.g3) {
+                    LiftThumb(name: lift.name, glyph: lift.glyph, size: 52)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Caps(text: "\(lift.kitLabel) · \(lift.primary)", color: Sprint.coral)
+                        Text(lift.name).font(.display(28, .heavy)).textCase(.uppercase)
+                            .lineLimit(2).minimumScaleFactor(0.7)
                     }
-                    Spacer()
+                    Spacer(minLength: Space.g2)
                     CloseButton { dismiss() }
                 }
+                if let restEndsAt, restEndsAt > .now {
+                    Label { Countdown(start: .now, end: restEndsAt).monospacedDigit() } icon: { Image(systemName: "timer") }
+                        .font(.caption.weight(.bold))
+                        .padding(.horizontal, Space.g2).padding(.vertical, 4)
+                        .foregroundStyle(Sprint.coral)
+                        .background(Sprint.coralSoft, in: .capsule)
+                        .accessibilityLabel("Rest running")
+                }
+                HeroStatTray(stats: [
+                    (value: "\(estimate)", label: "Est max lb"),
+                    (value: "\(lift.best) × \(lift.bestReps)", label: "Best set"),
+                    (value: strengthGain >= 0 ? "+\(strengthGain)" : "\(strengthGain)", label: "12 weeks"),
+                ])
                 Picker("Section", selection: $pane) {
                     ForEach(Pane.allCases) { Text($0.rawValue).tag($0) }
                 }
@@ -82,30 +87,49 @@ struct LiftDetailSheet: View {
                        context: "Latest · up \(strengthGain) lb in 12 weeks", identifier: "strengthChart")
             .panel()
 
-            VStack(spacing: 0) {
-                ForEach(Array(lift.history.enumerated()), id: \.element.id) { i, s in
-                    VStack(alignment: .leading, spacing: Space.g2) {
-                        Text(s.date).font(.footnote.weight(.semibold)).foregroundStyle(i == 0 ? Color.white : Sprint.muted)
-                        Grid(horizontalSpacing: Space.g2) {
-                            GridRow {
-                                ForEach(Array(s.sets.enumerated()), id: \.offset) { j, set in
-                                    Text(set.replacingOccurrences(of: "×", with: " × "))
-                                        .font(.subheadline.weight(j == s.topIndex ? .bold : .medium))
-                                        .monospacedDigit()
-                                        .foregroundStyle(j == s.topIndex ? Color.white : Sprint.muted)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                }
-                                ForEach(s.sets.count..<max(4, s.sets.count), id: \.self) { _ in Color.clear.frame(height: 1) }
-                            }
-                        }
+            VStack(alignment: .leading, spacing: Space.g2) {
+                Caps(text: "Sessions")
+                ListCard {
+                    ForEach(Array(lift.history.enumerated()), id: \.element.id) { i, s in
+                        session(s, latest: i == 0)
+                            .overlay(alignment: .bottom) { if i < lift.history.count - 1 { Rectangle().fill(Sprint.line).frame(height: 1) } }
                     }
-                    .padding(.vertical, Space.g3)
-                    .overlay(alignment: .bottom) { if i < lift.history.count - 1 { Rectangle().fill(Sprint.line).frame(height: 1) } }
                 }
             }
         }
         .padding(.top, Space.g2)
     }
+
+    /// One session: the date and its top set on one line, every set as a
+    /// chip under it with the top set lit.
+    private func session(_ s: LiftSession, latest: Bool) -> some View {
+        VStack(alignment: .leading, spacing: Space.g2) {
+            HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
+                Text(s.date).font(.subheadline.weight(.semibold))
+                    .foregroundStyle(latest ? Color.white : Sprint.muted)
+                if latest { Tag(text: "Latest", tint: Sprint.coral) }
+                Spacer(minLength: Space.g2)
+                if s.sets.indices.contains(s.topIndex) {
+                    Text(spaced(s.sets[s.topIndex])).font(.display(20, .heavy)).monospacedDigit()
+                        .foregroundStyle(latest ? Color.white : Sprint.muted)
+                }
+            }
+            HStack(spacing: Space.g1) {
+                ForEach(Array(s.sets.enumerated()), id: \.offset) { j, set in
+                    let top = j == s.topIndex
+                    Text(spaced(set))
+                        .font(.caption.weight(.semibold)).monospacedDigit()
+                        .foregroundStyle(top ? Sprint.coral : Sprint.muted)
+                        .padding(.horizontal, Space.g2).padding(.vertical, 4)
+                        .background(top ? Sprint.coralSoft : Sprint.s2, in: .capsule)
+                }
+            }
+        }
+        .padding(.vertical, Space.g3)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func spaced(_ set: String) -> String { set.replacingOccurrences(of: "×", with: " × ") }
 
     /// Twelve weeks of estimated max: climbs with plateaus between, so the
     /// gold record dots fall where a lifter would expect them.
@@ -124,7 +148,7 @@ struct LiftDetailSheet: View {
 
     private var records: some View {
         VStack(alignment: .leading, spacing: Space.g5) {
-            VStack(spacing: 0) {
+            ListCard {
                 recordRow("Heaviest set", lift.bestWhen, "\(lift.best) × \(lift.bestReps)", kind: "Lifted")
                 recordRow("Estimated max", estimateSource, "\(estimate)", kind: "Estimated")
                 recordRow("Most volume in a session", "Weight × reps, all sets", lift.volume, kind: "Lifted", divider: false)
@@ -134,17 +158,23 @@ struct LiftDetailSheet: View {
                let level = SmartSets.level(lift: main.rawValue, estimated: estimate, bodyweight: Double(Loading.bodyweight)) {
                 StrengthLevelRow(lift: main.rawValue, level: level)
             }
-            Text("Best weight for reps").tM()
-            VStack(spacing: 0) {
-                HStack { Text("Reps"); Spacer(); Text("Weight") }.tCap().padding(.bottom, Space.g2)
-                ForEach(Array(lift.repBests.enumerated()), id: \.offset) { i, r in
-                    HStack {
-                        Text("\(r.reps)").font(.subheadline.weight(.semibold)).monospacedDigit()
-                        Spacer()
-                        Text("\(r.weight) lb").font(.subheadline.weight(.semibold)).monospacedDigit()
+            VStack(alignment: .leading, spacing: Space.g2) {
+                Caps(text: "Best weight for reps")
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.g2), count: 3), spacing: Space.g2) {
+                    ForEach(Array(lift.repBests.enumerated()), id: \.offset) { _, r in
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                                Text("\(r.weight)").font(.display(26, .heavy)).monospacedDigit()
+                                UnitText("lb")
+                            }
+                            Caps(text: r.reps == 1 ? "1 rep" : "\(r.reps) reps")
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(Space.g3)
+                        .background(Sprint.s1, in: .rect(cornerRadius: 14, style: .continuous))
+                        .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.05), lineWidth: 1) }
+                        .accessibilityElement(children: .combine)
                     }
-                    .padding(.vertical, Space.g3)
-                    .overlay(alignment: .top) { Rectangle().fill(Sprint.line).frame(height: 1) }
                 }
             }
         }

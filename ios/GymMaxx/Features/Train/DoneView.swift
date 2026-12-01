@@ -100,17 +100,13 @@ struct DoneView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.g3) {
             ScrollView {
-                VStack(alignment: .leading, spacing: Space.g3) {
-                    header
-                    GlowProgressBar(label: "Workout", value: spread ? progress : 0,
-                                    detail: "\(liftsComplete) of \(session.lifts.count) exercises · \(sets) \(sets == 1 ? "set" : "sets")",
-                                    fillAnimation: .timingCurve(0.2, 0.8, 0.2, 1, duration: 1))
-                        .padding(.bottom, Space.g1)
-                        .accessibilityIdentifier("doneProgress")
-                    tiles
+                VStack(alignment: .leading, spacing: Space.g5) {
+                    hero
                     liftRows
-                    savedLine
-                    streakRow.staggerIn(10, spread)
+                    VStack(alignment: .leading, spacing: Space.g3) {
+                        streakRow.staggerIn(10, spread)
+                        savedLine
+                    }
                     if session.healthSave == .failed { notSavedCard }
                 }
                 .padding(.top, Space.g5)
@@ -155,14 +151,30 @@ struct DoneView: View {
         }
     }
 
+    /// One card for the whole session: the day said big, the bar filled to
+    /// the end, and the four numbers rolling in underneath.
+    private var hero: some View {
+        let record = recordCount > 0
+        return VStack(alignment: .leading, spacing: Space.g4) {
+            header
+            GlowProgressBar(label: "Workout", value: spread ? progress : 0,
+                            detail: "\(liftsComplete) of \(session.lifts.count) exercises · \(sets) \(sets == 1 ? "set" : "sets")",
+                            fillAnimation: .timingCurve(0.2, 0.8, 0.2, 1, duration: 1))
+                .accessibilityIdentifier("doneProgress")
+            tiles
+        }
+        .padding(Space.g4)
+        .background { HeroBackground(glow: record ? Sprint.gold : Sprint.coral, ghost: .plate) }
+        .clipShape(.rect(cornerRadius: 24, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Color.white.opacity(0.06), lineWidth: 1) }
+    }
+
     /// The workout, then the day said big and left-aligned like the rest of the app.
     private var header: some View {
         VStack(alignment: .leading, spacing: Space.g1) {
-            Text("\(Mock.workoutName) · done")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Sprint.coral)
+            Caps(text: "\(Mock.workoutName) · done", color: recordCount > 0 ? Sprint.gold : Sprint.coral)
             LetterReveal(title, delay: .milliseconds(100))
-                .font(.display(56, .black))
+                .font(.display(52, .black))
                 .textCase(.uppercase)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
@@ -170,34 +182,37 @@ struct DoneView: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// Time, volume, lifts and records, each with its icon faint in the corner.
+    /// Time, volume, exercises and records in one tray, each rolling in a
+    /// beat after the last.
     private var tiles: some View {
         let big = volume >= 1000
         let volumeText = big ? String(format: "%.1f", Double(volume) / 1000) : volume.grouped
-        return VStack(spacing: Space.g3) {
-            StatCardRow {
-                StatCard(icon: .clock, label: "Time", value: "\(minutes)", unit: "min",
-                         numberSize: 34, minHeight: 82, rollDelay: .milliseconds(380), tick: { Feel.rollTick() }) { EmptyView() }
-                    .staggerIn(2, spread)
-                    .accessibilityIdentifier("doneTime")
-            } trailing: {
-                StatCard(icon: .equipment(.plate), label: "Volume", value: volumeText, unit: big ? "k lb" : "lb",
-                         numberSize: 34, minHeight: 82, rollDelay: .milliseconds(500), tick: { Feel.rollTick() }) { EmptyView() }
-                    .staggerIn(3, spread)
-                    .accessibilityIdentifier("doneVolume")
-            }
-            StatCardRow {
-                StatCard(icon: .equipment(.dumbbell), label: "Exercises", value: "\(exercises)",
-                         numberSize: 34, minHeight: 82, rollDelay: .milliseconds(620), tick: { Feel.rollTick() }) { EmptyView() }
-                    .staggerIn(4, spread)
-                    .accessibilityIdentifier("doneExercises")
-            } trailing: {
-                StatCard(icon: .record, label: recordCount == 1 ? "Record" : "Records", value: "\(recordCount)",
-                         gold: recordCount > 0, numberSize: 34, minHeight: 82, rollDelay: .milliseconds(740), tick: { Feel.rollTick() }) { EmptyView() }
-                    .staggerIn(5, spread)
-                    .accessibilityIdentifier("doneRecords")
+        let stats: [(value: String, unit: String, label: String, gold: Bool, id: String)] = [
+            (value: "\(minutes)", unit: "min", label: "Time", gold: false, id: "doneTime"),
+            (value: volumeText, unit: big ? "k lb" : "lb", label: "Volume", gold: false, id: "doneVolume"),
+            (value: "\(exercises)", unit: "", label: "Exercises", gold: false, id: "doneExercises"),
+            (value: "\(recordCount)", unit: "", label: recordCount == 1 ? "Record" : "Records", gold: recordCount > 0, id: "doneRecords"),
+        ]
+        return HStack(spacing: 0) {
+            ForEach(stats.indices, id: \.self) { i in
+                if i > 0 { Rectangle().fill(Sprint.line).frame(width: 1, height: 34) }
+                VStack(spacing: 2) {
+                    HStack(alignment: .firstTextBaseline, spacing: 2) {
+                        RollNumber(stats[i].value, from: RollNumber.zeroed(stats[i].value), delay: .milliseconds(380 + 120 * i), font: .display(26, .heavy),
+                                   color: stats[i].gold ? Sprint.gold : .white, tick: { Feel.rollTick() })
+                        if !stats[i].unit.isEmpty { UnitText(stats[i].unit) }
+                    }
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    Caps(text: stats[i].label, color: stats[i].gold ? Sprint.gold : Sprint.muted)
+                }
+                .frame(maxWidth: .infinity)
+                .staggerIn(2 + i, spread)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier(stats[i].id)
             }
         }
+        .padding(.vertical, Space.g3)
+        .background(Color.white.opacity(0.04), in: .rect(cornerRadius: 14, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("doneTiles")
     }
@@ -207,34 +222,36 @@ struct DoneView: View {
     private var liftRows: some View {
         let lines = Array(topSets.prefix(6))
         let firstRecord = lines.firstIndex(where: \.record)
-        return VStack(spacing: Space.g2) {
-            ForEach(Array(lines.enumerated()), id: \.offset) { i, line in
-                HStack(spacing: Space.g3) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(line.lift).font(.body.weight(.semibold)).lineLimit(1)
-                        Text(line.detail).tSub().lineLimit(1).minimumScaleFactor(0.85)
+        return VStack(alignment: .leading, spacing: Space.g2) {
+            Caps(text: "Top sets")
+            ListCard {
+                ForEach(Array(lines.enumerated()), id: \.offset) { i, line in
+                    HStack(spacing: Space.g3) {
+                        LiftThumb(name: line.lift, glyph: ExerciseLibrary.named(line.lift)?.glyph ?? .barbell, size: 40)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(line.lift).font(.body.weight(.semibold)).lineLimit(1)
+                            Text(line.detail).tSub().lineLimit(1).minimumScaleFactor(0.85)
+                        }
+                        Spacer(minLength: Space.g2)
+                        if line.record {
+                            RecordMark(size: 18, outline: true)
+                                .frame(width: 32, height: 32)
+                                .background(Sprint.goldSoft, in: .circle)
+                        } else if line.up {
+                            Image(systemName: "arrow.up")
+                                .font(.system(size: 12, weight: .heavy))
+                                .foregroundStyle(Sprint.green)
+                                .frame(width: 32, height: 32)
+                                .background(Sprint.green.opacity(0.14) as Color, in: .circle)
+                                .accessibilityHidden(true)
+                        }
                     }
-                    Spacer(minLength: Space.g2)
-                    if line.record {
-                        RecordMark(size: 20, outline: true)
-                            .frame(width: 34, height: 34)
-                            .background(Sprint.goldSoft, in: .circle)
-                    } else if line.up {
-                        Image(systemName: "arrow.up")
-                            .font(.system(size: 13, weight: .heavy))
-                            .foregroundStyle(Sprint.green)
-                            .frame(width: 34, height: 34)
-                            .background(Sprint.green.opacity(0.14) as Color, in: .circle)
-                            .accessibilityHidden(true)
-                    }
+                    .padding(.vertical, Space.g3)
+                    .overlay(alignment: .bottom) { if i < lines.count - 1 { Rectangle().fill(Sprint.line).frame(height: 1) } }
+                    .staggerIn(6 + i, spread, step: 0.06)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier(i == firstRecord ? "doneRecord" : "doneLift-\(i)")
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, Space.g3)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Sprint.s1, in: .rect(cornerRadius: 18, style: .continuous))
-                .staggerIn(6 + i, spread, step: 0.06)
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier(i == firstRecord ? "doneRecord" : "doneLift-\(i)")
             }
         }
         .accessibilityElement(children: .contain)
