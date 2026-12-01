@@ -221,6 +221,12 @@ final class ScreenshotTests: XCTestCase {
         // You
         tap("profileButton")
         snap("20-profile")
+        reveal("monthlyRecap")
+        tap("monthlyRecap")
+        _ = element("monthlyRecapView").waitForExistence(timeout: 5)
+        snap("20a-monthly-recap")
+        tap("recapBack")
+        top()
         app.swipeUp(velocity: .slow)
         snap("20b-badges")
         tap("badge-three-plates")
