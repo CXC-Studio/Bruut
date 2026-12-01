@@ -133,7 +133,7 @@ final class ScreenshotTests: XCTestCase {
         snap("08b-record-moment")
         tap("recordNext")
         snap("09-logger-rest")
-        tap("openLive")
+        press("openLive")
         snap("09b-live-workout")
         tap("backToLift")
         tap("liftTitle")
@@ -146,7 +146,7 @@ final class ScreenshotTests: XCTestCase {
         tap("key-8")
         tap("key-5")
         snap("10b-logger-dumbbell-pair")
-        tap("openLive")
+        press("openLive")
         tap("addLift")
         snap("10c-exercise-library")
         reveal("exercise-bb-trap")
@@ -179,7 +179,8 @@ final class ScreenshotTests: XCTestCase {
         tap("logPlate")
         Thread.sleep(forTimeInterval: 1.0)
         if element("plateTray").exists { tap("logPlate"); Thread.sleep(forTimeInterval: 1.0) }
-        if element("plateTray").exists { app.swipeDown(velocity: .fast) }
+        if element("plateTray").exists { tap("close") }
+        _ = element("foodSearch").waitForNonExistence(timeout: 3)
 
         // Health
         tab("Health")
@@ -237,6 +238,14 @@ final class ScreenshotTests: XCTestCase {
             // Back by the edge swipe if the button's tap was lost.
             let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
             edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)))
+        }
+        if element("monthlyRecapView").waitForExistence(timeout: 1.5) {
+            // Still there: tapping the selected tab pops its stack to the
+            // root, then the avatar opens Profile again.
+            let selected = app.tabBars.buttons.matching(NSPredicate(format: "isSelected == true")).firstMatch
+            if selected.exists { selected.tap(); Thread.sleep(forTimeInterval: 0.8) }
+            tap("profileButton")
+            missed.append("recapBack")
         }
         top()
         app.swipeUp(velocity: .slow)
@@ -545,6 +554,15 @@ final class ScreenshotTests: XCTestCase {
         // Glass trays and sheets can report a visible button as not
         // hittable; tap its centre instead of skipping it.
         if e.isHittable { e.tap() } else { e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+    }
+
+    /// Taps in place, with no scroll first. A swipe down over the logger
+    /// minimises it, so the logger's own top bar is pressed this way.
+    @MainActor
+    private func press(_ id: String, timeout: TimeInterval = 5) {
+        let e = element(id)
+        guard e.waitForExistence(timeout: timeout) else { missed.append(id); return }
+        e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
 
     /// A button at the bottom of a scroll view can sit under the workout

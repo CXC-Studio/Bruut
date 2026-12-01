@@ -203,9 +203,25 @@ struct ProfileView: View {
                     .padding(.horizontal, Space.g3).frame(height: 28)
                     .glassEffect(.regular, in: .capsule)
             }
-            HeroStatTray(stats: [("\(max(TrainingLog.sessionCount, 0))", "Workouts"),
-                                 ("\(streak.streak)", "Week streak"),
-                                 ("\(records)", "Records")])
+            if TrainingLog.sessionCount > 0 {
+                HeroStatTray(stats: [("\(TrainingLog.sessionCount)", "Workouts"),
+                                     ("\(streak.streak)", "Week streak"),
+                                     ("\(records)", "Records")])
+            } else {
+                // No zeros in a row: say what fills the tray instead.
+                HStack(spacing: Space.g3) {
+                    Image(systemName: "figure.strengthtraining.traditional")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Sprint.coral)
+                        .frame(width: 34, height: 34)
+                        .background(Sprint.coralSoft, in: .circle)
+                    Text("Your workouts, streak and records show here after your first session.").tSub()
+                    Spacer(minLength: 0)
+                }
+                .padding(Space.g3)
+                .background(Color.white.opacity(0.04), in: .rect(cornerRadius: 14, style: .continuous))
+                .accessibilityElement(children: .combine)
+            }
         }
         .padding(Space.g4)
         .background { HeroBackground(glow: Sprint.coral, ghost: .plate) }
