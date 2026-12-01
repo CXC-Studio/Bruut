@@ -21,38 +21,43 @@ struct WeeklyStreakCard: View {
         return "\(more) by Sunday. \(snow)"
     }
 
+    /// One line, not a chart: the streak, this week's sessions as dots,
+    /// and what's left. The 12-week chart lives in the weekly recap.
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.g4) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Weekly streak").tCap()
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        RollNumber(summary.streak, font: .display(40, .black))
-                        Text(summary.streak == 1 ? "WEEK" : "WEEKS").font(.display(40, .black))
-                    }
-                    .accessibilityElement(children: .combine)
+        HStack(spacing: Space.g3) {
+            StreakFlame(state: left == 0 ? .lit : .building(Double(current?.sessions ?? 0) / Double(max(1, current?.target ?? 1))), size: 30)
+                .animation(Motion.brisk, value: current?.sessions)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    RollNumber(summary.streak, font: .display(26, .black))
+                    Text("WEEK STREAK").font(.display(26, .black))
                 }
-                Spacer()
-                StreakFlame(state: left == 0 ? .lit : .building(Double(current?.sessions ?? 0) / Double(max(1, current?.target ?? 1))), size: 34)
-                    .animation(Motion.brisk, value: current?.sessions)
+                Text(shortNote).tSub()
             }
-            WeekColumns(weeks: summary.weeks)
+            Spacer(minLength: 0)
             if let current {
-                VStack(alignment: .leading, spacing: Space.g2) {
-                    HStack {
-                        Text("This week").tTitle()
-                        Spacer()
-                        Text("\(current.sessions) of \(current.target)").tTitle().monospacedDigit()
+                HStack(spacing: 5) {
+                    ForEach(0..<current.target, id: \.self) { i in
+                        Circle()
+                            .fill(i < current.sessions ? Sprint.coral : Sprint.s3)
+                            .frame(width: 10, height: 10)
                     }
-                    Bar(value: Double(min(current.sessions, current.target)) / Double(max(1, current.target)), height: 6)
                 }
             }
-            Text(note).tSub()
         }
-        .panel()
+        .padding(.horizontal, Space.g4)
+        .padding(.vertical, Space.g3)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Sprint.s1, in: .rect(cornerRadius: Radius.panel, style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Weekly streak, \(summary.streak) weeks. This week \(current?.sessions ?? 0) of \(current?.target ?? 0). \(note)")
         .accessibilityIdentifier("weeklyStreak")
+    }
+
+    private var shortNote: String {
+        let snow = summary.freezes == 0 ? "" : summary.freezes == 1 ? " · 1 snowflake" : " · 2 snowflakes"
+        if left == 0 { return "Week locked in" + snow }
+        return (left == 1 ? "One more" : "\(spelled(left).capitalized) more") + " by Sunday" + snow
     }
 
     private func spelled(_ n: Int) -> String {
@@ -99,31 +104,6 @@ struct WeekColumns: View {
     private func fill(_ w: TrainingWeek, notch: Int) -> Color {
         guard notch < w.sessions else { return Sprint.s2 }
         return w.state == .missed ? Sprint.muted.opacity(0.5) : Sprint.coral
-    }
-}
-
-/// When readiness says rest, say plainly that the streak is safe.
-struct RestDayCard: View {
-    let readiness: Int
-    let sleep: Double
-
-    var body: some View {
-        HStack(alignment: .top, spacing: Space.g3) {
-            Image(systemName: "moon.fill")
-                .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(Color(red: 0.62, green: 0.6, blue: 1))
-                .frame(width: 34, height: 34)
-                .background(Color(red: 0.37, green: 0.36, blue: 0.9).opacity(0.18), in: .circle)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Rest today. Your streak is safe.").tTitle()
-                Text(String(format: "Readiness %d after %.1f h of sleep. Recommended rest never counts against you.", readiness, sleep)).tSub()
-            }
-        }
-        .padding(Space.g4)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Sprint.s1, in: .rect(cornerRadius: Radius.panel, style: .continuous))
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("restDayCard")
     }
 }
 
@@ -343,6 +323,10 @@ struct RecapView: View {
                 stat("\(recap.sessions)", "sessions")
                 stat(recap.volumeChange >= 0 ? "+\(recap.volumeChange)%" : "\(recap.volumeChange)%", "volume")
                 stat("\(recap.records.count)", recap.records.count == 1 ? "record" : "records", gold: !recap.records.isEmpty)
+            }
+            VStack(alignment: .leading, spacing: Space.g2) {
+                Text("Last 12 weeks").tCap()
+                WeekColumns(weeks: TrainingLog.summary().weeks)
             }
             Text(recap.records.isEmpty ? "No records this week. Consistency is what makes the next one."
                  : "New bests: \(recap.records.joined(separator: " and ")).").tSub()
