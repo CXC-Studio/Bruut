@@ -6,6 +6,9 @@ import WidgetKit
 struct GymMaxxWidgets: WidgetBundle {
     var body: some Widget {
         RestLiveActivity()
+        ReadinessWidget()
+        StreakWidget()
+        TodayWidget()
     }
 }
 
@@ -47,7 +50,11 @@ struct RestLiveActivity: Widget {
                                 EmptyView()
                             } currentValueLabel: { EmptyView() }
                                 .tint(coral)
-                            Text("Next: \(context.state.next)").font(.caption.weight(.semibold)).foregroundStyle(muted)
+                            HStack {
+                                Text("Next: \(context.state.next)").font(.caption.weight(.semibold)).foregroundStyle(muted).lineLimit(1)
+                                Spacer(minLength: 4)
+                                RestButtons(compact: true)
+                            }
                         }
                         .padding(.horizontal, 4)
                     }
@@ -62,8 +69,16 @@ struct RestLiveActivity: Widget {
                     .foregroundStyle(context.state.resting ? coral : .white)
                     .frame(width: 44, alignment: .trailing)
             } minimal: {
-                Image(systemName: context.state.resting ? "timer" : "dumbbell.fill")
-                    .foregroundStyle(coral)
+                if context.state.resting, context.state.restEnds > context.state.restStarts {
+                    // A coral ring that empties as rest runs out.
+                    ProgressView(timerInterval: context.state.restStarts...context.state.restEnds, countsDown: true) {
+                        EmptyView()
+                    } currentValueLabel: { EmptyView() }
+                        .progressViewStyle(.circular)
+                        .tint(coral)
+                } else {
+                    Image(systemName: "dumbbell.fill").foregroundStyle(coral)
+                }
             }
             .keylineTint(coral)
         }
@@ -112,8 +127,36 @@ private struct LockScreenView: View {
                     EmptyView()
                 } currentValueLabel: { EmptyView() }
                     .tint(coral)
+                RestButtons(compact: false)
             }
         }
         .padding(16)
+    }
+}
+
+/// +30s and Skip rest. They run in the app, on the same timer as the logger.
+private struct RestButtons: View {
+    var compact: Bool
+    var body: some View {
+        HStack(spacing: 8) {
+            Button(intent: AddRestIntent()) {
+                Text("+30s")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: compact ? nil : .infinity, minHeight: compact ? 30 : 40)
+                    .padding(.horizontal, compact ? 10 : 0)
+            }
+            .tint(Color.white.opacity(0.18))
+            Button(intent: SkipRestIntent()) {
+                Label("Skip rest", systemImage: "forward.end.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .labelStyle(.titleAndIcon)
+                    .frame(maxWidth: compact ? nil : .infinity, minHeight: compact ? 30 : 40)
+                    .padding(.horizontal, compact ? 10 : 0)
+            }
+            .tint(coral)
+            .foregroundStyle(.black)
+        }
+        .buttonStyle(.borderedProminent)
+        .buttonBorderShape(.roundedRectangle(radius: 12))
     }
 }

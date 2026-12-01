@@ -30,6 +30,49 @@ final class ScreenshotTests: XCTestCase {
         tap("glowNext")
         snap("01c-onboarding-3")
         tap("getStarted")
+
+        // The fourteen first-run screens
+        _ = element("obGetStarted").waitForExistence(timeout: 5)
+        snap("01d-ob-welcome")
+        tap("obGetStarted")
+        let nameField = element("obName")
+        if nameField.waitForExistence(timeout: 5) {
+            nameField.tap()
+            nameField.typeText("Skyler")
+        }
+        snap("01e-ob-name")
+        tap("obContinue")
+        snap("01f-ob-goal")
+        tap("obContinue")
+        snap("01g-ob-experience")
+        tap("obContinue")
+        tap("days-4")
+        snap("01h-ob-days")
+        tap("obContinue")
+        snap("01i-ob-equipment")
+        tap("obContinue")
+        snap("01j-ob-lifts")
+        tap("obContinue")
+        snap("01k-ob-health")
+        tap("obContinue")
+        _ = element("obReadiness").waitForExistence(timeout: 5)
+        snap("01l-ob-recovery")
+        tap("obContinue")
+        snap("01m-ob-building")
+        tap("obContinue")
+        snap("01n-ob-reveal")
+        tap("obStartProgram")
+        _ = element("paywallBuy").waitForExistence(timeout: 5)
+        snap("01o-paywall-yearly")
+        tap("plan-monthly")
+        snap("01p-paywall-monthly")
+        tap("paywallClose")
+        snap("01q-ob-save")
+        tap("obNotNow")
+        snap("01r-ob-first-workout")
+        tap("obAllowAlerts")
+        snap("01s-ob-alerts-on")
+        tap("obLater")
         _ = element("startWorkout").waitForExistence(timeout: 5)
         snap("02-home")
 
@@ -120,11 +163,47 @@ final class ScreenshotTests: XCTestCase {
         let close = app.buttons["Close"].firstMatch
         if close.waitForExistence(timeout: 3) { close.tap() }
 
+        // Settings, notifications and the paywall from Profile
+        app.swipeUp(velocity: .fast)
+        tap("openSettings")
+        _ = element("settingsNotifications").waitForExistence(timeout: 5)
+        snap("21b-settings")
+        tap("settingsNotifications")
+        snap("21c-notifications")
+        app.swipeUp(velocity: .slow)
+        snap("21d-notification-preview")
+        back()
+        back()
+        app.swipeDown(velocity: .fast)
+        app.swipeDown(velocity: .fast)
+        tap("profileTryPro")
+        _ = element("paywallBuy").waitForExistence(timeout: 5)
+        snap("21e-paywall-from-profile")
+        tap("paywallClose")
+
         // Back to the workout and finish
         tap("workoutAccessory")
         tap("finishWorkout")
         _ = element("saveWorkout").waitForExistence(timeout: 5)
         snap("22-done")
+        tap("saveWorkout")
+
+        // Day one, with Apple Health off, offline, and a workout Health didn't take
+        app.terminate()
+        app.launchArguments = ["-uiTesting", "-onboarded", "YES", "-firstWorkoutDone", "NO", "-healthOff", "YES",
+                               "-forceOffline", "YES", "-forceSyncFail", "YES", "-waterOz", "58"]
+        app.launch()
+        _ = element("dayOneStart").waitForExistence(timeout: 10)
+        snap("23-day-one")
+        app.swipeUp(velocity: .slow)
+        snap("23b-health-off")
+        app.swipeDown(velocity: .fast)
+        tap("dayOneStart")
+        _ = element("offlineBanner").waitForExistence(timeout: 5)
+        snap("24-offline-logger")
+        tap("finishWorkout")
+        _ = element("notSavedCard").waitForExistence(timeout: 5)
+        snap("25-didnt-save")
         tap("saveWorkout")
 
         if !missed.isEmpty {

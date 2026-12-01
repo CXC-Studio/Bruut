@@ -7,6 +7,7 @@ struct LoggerView: View {
     @State private var showsDetail = false
     @State private var confirmClose = false
     @State private var showsLive = false
+    @State private var network = Connectivity.shared
 
     /// The +/− keys move by whatever the kit moves by: 5 lb on a bar, the
     /// next pair on a dumbbell rack, the next bell, one pin on a stack.
@@ -22,10 +23,29 @@ struct LoggerView: View {
         ]
     }
 
+    private var offlineBanner: some View {
+        HStack(spacing: Space.g3) {
+            Image(systemName: "icloud.slash")
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(Sprint.muted)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("You're offline").tTitle()
+                Text("Every set still saves on this phone.").tSub()
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Space.g4)
+        .padding(.vertical, Space.g3)
+        .glassEffect(.regular, in: .rect(cornerRadius: Radius.control, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("offlineBanner")
+    }
+
     var body: some View {
         @Bindable var session = session
         VStack(spacing: Space.g3) {
             topBar
+            if !network.online { offlineBanner.transition(.move(edge: .top).combined(with: .opacity)) }
             liftHeader
             setTable
             Spacer(minLength: 0)

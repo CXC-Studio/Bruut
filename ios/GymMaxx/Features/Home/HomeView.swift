@@ -5,30 +5,45 @@ struct HomeView: View {
     @State private var shown = Motion.uiTesting
     @State private var loading = !Motion.uiTesting
     @Binding var path: NavigationPath
+    @AppStorage("firstWorkoutDone") private var firstDone = true
+    @AppStorage(Recovery.offKey) private var healthOff = false
+    @AppStorage("userName") private var name = ""
+    @State private var recovery = Recovery.shared
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g6) {
-                ScreenHeader(small: "Mon, Nov 30", title: "Today").rise(0, $shown)
+                ScreenHeader(small: "Mon, Nov 30", title: firstDone ? "Today" : (name.isEmpty ? "Hey" : "Hey, \(name)")).rise(0, $shown)
 
-                VStack(alignment: .leading, spacing: Space.g3) {
-                    WeekStrip()
-                    Text("\(Text("\(Mock.streak)-day streak.").foregroundStyle(.white).fontWeight(.semibold)) Train today to make it \(Mock.streak + 1). Planned rest days never break it.")
-                        .tSub()
-                }
-                .rise(1, $shown)
-
-                workoutPanel.rise(2, $shown)
-
-                HStack(spacing: Space.g4) {
-                    Text("84").nXL().contentTransition(.numericText())
-                    VStack(alignment: .leading, spacing: Space.g1) {
-                        Text("Ready to train").tTitle()
-                        Text("Sleep and HRV are above your normal. Water is lowest.").tSub()
+                if firstDone {
+                    VStack(alignment: .leading, spacing: Space.g3) {
+                        WeekStrip()
+                        Text("\(Text("\(Mock.streak)-day streak.").foregroundStyle(.white).fontWeight(.semibold)) Train today to make it \(Mock.streak + 1). Planned rest days never break it.")
+                            .tSub()
                     }
+                    .rise(1, $shown)
+
+                    if healthOff { healthOffCard.rise(2, $shown) }
+
+                    workoutPanel.rise(2, $shown)
+
+                    if !healthOff {
+                        HStack(spacing: Space.g4) {
+                            Text("\(recovery.hasData ? recovery.readiness : 84)").nXL().contentTransition(.numericText())
+                            VStack(alignment: .leading, spacing: Space.g1) {
+                                Text(recovery.hasData ? recovery.verdict : "Ready to train").tTitle()
+                                Text(recovery.hasData ? recovery.why : "Sleep and HRV are above your normal. Water is lowest.").tSub()
+                            }
+                        }
+                        .accessibilityElement(children: .combine)
+                        .rise(3, $shown)
+                    }
+                } else {
+                    dayOneReadiness.rise(1, $shown)
+                    dayOnePanel.rise(2, $shown)
+                    if healthOff { healthOffCard.rise(3, $shown) }
                 }
-                .accessibilityElement(children: .combine)
-                .rise(3, $shown)
 
                 VStack(alignment: .trailing, spacing: Space.g1) {
                     InsightCard()
@@ -82,5 +97,73 @@ struct HomeView: View {
                 .accessibilityIdentifier("seeLifts")
         }
         .panel()
+    }
+
+    // MARK: Day one and Health off
+
+    private var dayOneReadiness: some View {
+        VStack(alignment: .leading, spacing: Space.g3) {
+            HStack {
+                Text("Readiness").tCap()
+                Spacer()
+                Text(recovery.hasData ? "Today" : "Tomorrow").tCap()
+            }
+            if recovery.hasData {
+                HStack(spacing: Space.g4) {
+                    ReadinessRing(value: recovery.readiness, size: 56)
+                    TitleSub(title: recovery.verdict, sub: recovery.why)
+                }
+            } else {
+                HStack(spacing: Space.g4) {
+                    Circle()
+                        .stroke(Sprint.s3, style: StrokeStyle(lineWidth: 6, dash: [4, 6]))
+                        .frame(width: 56, height: 56)
+                        .accessibilityHidden(true)
+                    TitleSub(title: "Needs one night of sleep", sub: "Wear your Watch to bed and your score shows up here in the morning.")
+                }
+            }
+        }
+        .panel()
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("dayOneReadiness")
+    }
+
+    private var dayOnePanel: some View {
+        VStack(alignment: .leading, spacing: Space.g3) {
+            Text("Day one").tCap().foregroundStyle(Sprint.coral)
+            Text("Your first workout builds everything here").font(.display(28, .heavy)).textCase(.uppercase)
+            Text("Log it once and Bruut starts suggesting weights next time.").tSub()
+            Button("Start a workout") {
+                if !FirstPlan.lifts.isEmpty, !session.isActive { session.lifts = FirstPlan.lifts }
+                session.start()
+            }
+            .buttonStyle(.sprint())
+            .accessibilityIdentifier("dayOneStart")
+            Button("Pick a program") { path.append(Route.programs) }
+                .buttonStyle(.sprint(.secondary, .medium))
+                .frame(maxWidth: .infinity)
+                .accessibilityIdentifier("dayOnePrograms")
+        }
+        .panel()
+    }
+
+    private var healthOffCard: some View {
+        VStack(alignment: .leading, spacing: Space.g3) {
+            HStack {
+                Text("Readiness").tCap()
+                Spacer()
+                Tag(text: "Off", tint: Sprint.muted)
+            }
+            TitleSub(title: "Bruut can't see your sleep or heart rate",
+                     sub: "Weights still come from your logs, so nothing breaks. Turn Health on and Adapt starts reading your recovery.")
+            Button("Open Health settings") {
+                if let url = URL(string: "x-apple-health://") { openURL(url) }
+            }
+            .buttonStyle(.sprint(.tint, .medium))
+            .accessibilityIdentifier("openHealthSettings")
+        }
+        .panel()
+        .overlay(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).stroke(Sprint.amber.opacity(0.35), lineWidth: 1))
+        .accessibilityIdentifier("healthOffCard")
     }
 }

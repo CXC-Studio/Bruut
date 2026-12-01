@@ -239,7 +239,10 @@ final class WorkoutSession {
 
     func restAfter(_ id: String) -> Int {
         if let p = partner(of: id) { return pairRest[p.isFirst ? id : p.other] ?? 90 }
-        return lifts.first { $0.id == id }?.restSeconds ?? 150
+        // Big lifts use the rest you set in Settings; the rest keep their own.
+        let main = UserDefaults.standard.object(forKey: "restMain") as? Int ?? 150
+        guard let lift = lifts.first(where: { $0.id == id }) else { return main }
+        return lift.restSeconds == 150 ? main : lift.restSeconds
     }
 
     func makeSuperset(_ a: String, with b: String, rest: Int) {
@@ -281,13 +284,35 @@ final class WorkoutSession {
         showsLogger = true
     }
 
+    /// Whether the finished workout reached Apple Health.
+    var healthSave: WorkoutSaver.Status = .waiting
+
     func finish() {
         if pausedAt != nil { togglePause() }
         finishedAt = .now
+        UserDefaults.standard.set(true, forKey: "firstWorkoutDone")
+        saveToHealth()
         cancelRest()
         RestAlerts.shared.endActivity()
         showsLogger = false
         showsDone = true
+    }
+
+    func saveToHealth() {
+        healthSave = .waiting
+        let start = startedAt ?? .now, end = finishedAt ?? .now
+        Task { healthSave = await WorkoutSaver.save(start: start, end: end) }
+    }
+
+    /// The workout as plain text, for when it couldn't be saved anywhere else.
+    var summaryText: String {
+        var out = ["\(Mock.workoutName), \((finishedAt ?? .now).formatted(date: .abbreviated, time: .shortened))"]
+        for lift in lifts {
+            let done = (sets[lift.id] ?? []).filter(\.done)
+            guard !done.isEmpty else { continue }
+            out.append("\(lift.name): " + done.map { "\($0.weight)×\($0.reps)" }.joined(separator: ", "))
+        }
+        return out.joined(separator: "\n")
     }
 
     func close() {

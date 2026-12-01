@@ -1,0 +1,314 @@
+import StoreKit
+import SwiftUI
+import UserNotifications
+
+/// One level under Profile, in plain grouped lists.
+struct SettingsView: View {
+    @Environment(WorkoutSession.self) private var session
+    @AppStorage("units") private var units = "lb"
+    @AppStorage(Loading.barKey) private var bar = 45.0
+    @AppStorage("restMain") private var restMain = 150
+    @AppStorage(CoachVoice.storageKey) private var voice = CoachVoice.plain.rawValue
+    @AppStorage(Recovery.offKey) private var healthOff = false
+    @AppStorage("onboarded") private var onboarded = true
+    @State private var store = Store.shared
+    @State private var paywall = false
+    @State private var confirmDelete = false
+    @State private var manage = false
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.g6) {
+                Text("Settings").tXL()
+
+                group("Training") {
+                    Row {
+                        TitleSub(title: "Units", sub: units == "lb" ? "Pounds everywhere" : "Kilograms are on the way")
+                    } trailing: {
+                        Picker("Units", selection: $units) {
+                            Text("lb").tag("lb")
+                            Text("kg").tag("kg")
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(width: 110)
+                        .disabled(true)
+                    }
+                    link("Bar and plates", value: "\(Plates.text(bar)) lb bar", id: "settingsEquipment") { EquipmentSettingsView() }
+                    Row {
+                        TitleSub(title: "Rest timer", sub: "Big lifts. Accessories keep their own.")
+                    } trailing: {
+                        Stepper(Duration.seconds(restMain).formatted(.time(pattern: .minuteSecond)), value: $restMain, in: 60...300, step: 15)
+                            .font(.subheadline.weight(.semibold)).monospacedDigit()
+                            .fixedSize()
+                            .accessibilityIdentifier("restStepper")
+                    }
+                    Row(divider: false) {
+                        Text("Coach voice").tTitle()
+                    } trailing: {
+                        Picker("Coach voice", selection: $voice) {
+                            ForEach(CoachVoice.allCases) { Text($0.rawValue).tag($0.rawValue) }
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(width: 124)
+                    }
+                    NavigationLink { CoachVoiceView() } label: {
+                        Text("Hear both voices").font(.footnote.weight(.semibold)).foregroundStyle(Sprint.coral)
+                    }
+                    .padding(.bottom, Space.g2)
+                }
+
+                group("Notifications") {
+                    link("Notifications", value: "\(NotificationKind.allCases.filter(\.isOn).count) on", id: "settingsNotifications", divider: false) { NotificationSettingsView() }
+                }
+
+                group("Connected apps") {
+                    Button { if let url = URL(string: "x-apple-health://") { openURL(url) } } label: {
+                        Row {
+                            icon("heart.fill", Color(red: 1, green: 0.22, blue: 0.37), "Apple Health")
+                        } trailing: {
+                            HStack(spacing: Space.g2) {
+                                Text(healthOff ? "Off" : "On").tSub().foregroundStyle(healthOff ? Sprint.muted : Sprint.green)
+                                chevron
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    Row(divider: false) {
+                        icon("figure.run", Color(red: 0.99, green: 0.30, blue: 0.01), "Strava")
+                    } trailing: {
+                        Tag(text: "Soon", tint: Sprint.muted)
+                    }
+                }
+
+                group("Bruut Pro") {
+                    Row {
+                        TitleSub(title: store.isPro ? "Pro is on" : "Free", sub: store.isPro ? "Adapt, every program, full history" : "Logging stays free. Pro adds Adapt and every program.")
+                    } trailing: {
+                        if store.isPro {
+                            Button("Manage") { manage = true }.buttonStyle(.sprint(.secondary, .small))
+                        } else {
+                            Button("Try Pro") { paywall = true }.buttonStyle(.sprint(.tint, .small))
+                                .accessibilityIdentifier("settingsTryPro")
+                        }
+                    }
+                    Button("Restore purchases") { Task { await store.restore() } }
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Sprint.coral)
+                        .frame(minHeight: 44)
+                }
+
+                group("Your data") {
+                    ShareLink(item: WorkoutExport.file(session), preview: SharePreview("Bruut workouts.csv")) {
+                        Row {
+                            icon("square.and.arrow.up", Sprint.s3, "Export workouts")
+                        } trailing: {
+                            HStack(spacing: Space.g2) { Text("CSV").tSub(); chevron }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("exportCSV")
+                    Button { confirmDelete = true } label: {
+                        Row(divider: false) {
+                            icon("xmark", Sprint.s3, "Delete account and data")
+                        } trailing: { EmptyView() }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("deleteAccount")
+                }
+
+                Text("Bruut \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")").tCap()
+            }
+            .sprintScreen()
+            .padding(.bottom, Space.g8)
+        }
+        .scrollIndicators(.hidden)
+        .background(Sprint.bg)
+        .toolbarVisibility(.visible, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.inline)
+        .fullScreenCover(isPresented: $paywall) {
+            PaywallView(onClose: { paywall = false }, onBought: { paywall = false })
+        }
+        .manageSubscriptionsSheet(isPresented: $manage)
+        .confirmationDialog("Delete your account and data?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete everything", role: .destructive) { deleteEverything() }
+        } message: {
+            Text("This erases your workouts, program and settings from this phone. It can't be undone. A Pro subscription keeps billing until you cancel it in Settings.")
+        }
+    }
+
+    private func deleteEverything() {
+        if let id = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: id) }
+        WidgetSnapshot.sample.save()
+        session.close()
+        onboarded = false
+    }
+
+    private var chevron: some View {
+        Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Sprint.faint)
+    }
+
+    private func icon(_ name: String, _ tint: Color, _ title: String) -> some View {
+        HStack(spacing: Space.g3) {
+            Image(systemName: name)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 30, height: 30)
+                .background(tint, in: .rect(cornerRadius: 8, style: .continuous))
+                .accessibilityHidden(true)
+            Text(title).tTitle()
+        }
+    }
+
+    private func link<D: View>(_ title: String, value: String, id: String, divider: Bool = true, @ViewBuilder _ destination: @escaping () -> D) -> some View {
+        NavigationLink { destination() } label: {
+            Row(divider: divider) {
+                Text(title).tTitle()
+            } trailing: {
+                HStack(spacing: Space.g2) { Text(value).tSub(); chevron }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(id)
+    }
+
+    private func group<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title).tCap().padding(.bottom, Space.g1)
+            content()
+        }
+    }
+}
+
+/// Six switches, the cap and quiet hours in one line, and a Lock Screen
+/// preview in whichever voice will actually show.
+struct NotificationSettingsView: View {
+    @AppStorage(CoachVoice.storageKey) private var voice = CoachVoice.plain.rawValue
+    @AppStorage(NotificationPlanner.rawKey) private var rawNotifications = false
+    @State private var toggles: [NotificationKind: Bool] = Dictionary(uniqueKeysWithValues: NotificationKind.allCases.map { ($0, $0.isOn) })
+    @State private var denied = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.g5) {
+                VStack(alignment: .leading, spacing: Space.g2) {
+                    Text("Notifications").tXL()
+                    Text("Never more than 2 a day outside a workout. Nothing before 7 AM or after 9 PM.").tSub()
+                }
+
+                if denied {
+                    HStack(spacing: Space.g3) {
+                        Image(systemName: "bell.slash.fill").foregroundStyle(Sprint.amber)
+                        Text("Notifications are off for Bruut in iOS Settings, so none of these will show.").tSub()
+                        Spacer(minLength: 0)
+                        Button("Open") {
+                            if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
+                        }
+                        .buttonStyle(.sprint(.tint, .small))
+                    }
+                    .panel()
+                }
+
+                VStack(spacing: 0) {
+                    ForEach(NotificationKind.allCases) { kind in
+                        Toggle(isOn: binding(kind)) {
+                            TitleSub(title: kind.title, sub: kind.when)
+                        }
+                        .tint(Sprint.coral)
+                        .padding(.vertical, Space.g3)
+                        .overlay(alignment: .bottom) { Rectangle().fill(Sprint.line).frame(height: 1) }
+                        .accessibilityIdentifier("notify-\(kind.rawValue)")
+                    }
+                    Toggle(isOn: $rawNotifications) {
+                        TitleSub(title: "Raw in notifications", sub: voice == CoachVoice.raw.rawValue ? "Off keeps your lock screen plain" : "Turn on Raw in Coach voice first")
+                    }
+                    .tint(Sprint.coral)
+                    .disabled(voice != CoachVoice.raw.rawValue)
+                    .padding(.vertical, Space.g3)
+                    .accessibilityIdentifier("rawNotifications")
+                }
+
+                VStack(alignment: .leading, spacing: Space.g3) {
+                    HStack {
+                        Text("On your Lock Screen").tTitle()
+                        Spacer()
+                        Text(NotificationPlanner.usesRaw ? "Raw" : "Plain").tCap()
+                    }
+                    ForEach(NotificationPlanner.samples, id: \.self) { n in
+                        HStack(alignment: .top, spacing: Space.g3) {
+                            Text("B")
+                                .font(.display(16, .heavy))
+                                .foregroundStyle(Sprint.coralInk)
+                                .frame(width: 30, height: 30)
+                                .background(Sprint.coral, in: .rect(cornerRadius: 8, style: .continuous))
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack {
+                                    Text(n.title).font(.subheadline.weight(.semibold))
+                                    Spacer()
+                                    Text(n.time).font(.caption2).foregroundStyle(Sprint.muted)
+                                }
+                                Text(n.body(raw: NotificationPlanner.usesRaw)).font(.subheadline)
+                                    .contentTransition(.opacity)
+                            }
+                        }
+                        .padding(Space.g3)
+                        .glassEffect(.regular, in: .rect(cornerRadius: 18, style: .continuous))
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+                .padding(Space.g4)
+                .background(
+                    LinearGradient(colors: [Color(red: 0.25, green: 0.12, blue: 0.10), Color(red: 0.07, green: 0.07, blue: 0.12)], startPoint: .top, endPoint: .bottom),
+                    in: .rect(cornerRadius: Radius.panel, style: .continuous)
+                )
+                .animation(Motion.calm, value: rawNotifications)
+                .animation(Motion.calm, value: voice)
+                .accessibilityIdentifier("notificationPreview")
+            }
+            .sprintScreen()
+            .padding(.bottom, Space.g8)
+        }
+        .scrollIndicators(.hidden)
+        .background(Sprint.bg)
+        .toolbarVisibility(.visible, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            guard !Motion.uiTesting else { return }
+            let settings = await UNUserNotificationCenter.current().notificationSettings()
+            denied = settings.authorizationStatus == .denied
+        }
+        .onChange(of: toggles) { Task { await NotificationPlanner.refreshRecurring() } }
+        .onChange(of: rawNotifications) { Task { await NotificationPlanner.refreshRecurring() } }
+    }
+
+    private func binding(_ kind: NotificationKind) -> Binding<Bool> {
+        Binding {
+            toggles[kind] ?? kind.onByDefault
+        } set: { on in
+            toggles[kind] = on
+            UserDefaults.standard.set(on, forKey: kind.key)
+        }
+    }
+}
+
+/// Every logged set as CSV: date, workout, lift, set, weight, reps.
+enum WorkoutExport {
+    static func file(_ session: WorkoutSession) -> URL {
+        var rows = ["date,workout,lift,set,weight_lb,reps"]
+        // Past sessions from each lift's history, then anything done today.
+        for lift in session.lifts {
+            for past in lift.history {
+                for (i, set) in past.sets.enumerated() {
+                    let parts = set.components(separatedBy: "×")
+                    rows.append("\"\(past.date)\",\(Mock.workoutName),\"\(lift.name)\",\(i + 1),\(parts.first ?? ""),\(parts.last ?? "")")
+                }
+            }
+            for (i, set) in (session.sets[lift.id] ?? []).enumerated() where set.done {
+                rows.append("\"Today\",\(Mock.workoutName),\"\(lift.name)\",\(i + 1),\(set.weight),\(set.totalReps)")
+            }
+        }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Bruut workouts.csv")
+        try? rows.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
+        return url
+    }
+}

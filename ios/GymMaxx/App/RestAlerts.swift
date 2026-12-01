@@ -134,11 +134,13 @@ final class RestAlerts {
     // MARK: Notification fallback
 
     private func scheduleNotification(at date: Date, next: String) {
+        guard NotificationKind.rest.isOn else { return }
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: [notificationID])
         let content = UNMutableNotificationContent()
-        content.title = "Rest's up"
-        content.body = "Go: \(next)"
+        let text = NotificationPlanner.rest(next: next)
+        content.title = text.title
+        content.body = text.body(raw: NotificationPlanner.usesRaw)
         content.sound = .default
         content.interruptionLevel = .timeSensitive
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, date.timeIntervalSinceNow), repeats: false)

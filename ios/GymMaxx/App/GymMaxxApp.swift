@@ -14,7 +14,7 @@ struct GymMaxxApp: App {
                     RootView()
                         .transition(.opacity)
                 } else {
-                    OnboardingView { withAnimation(Motion.calm) { onboarded = true } }
+                    FirstRunView { withAnimation(Motion.calm) { onboarded = true } }
                         .transition(.opacity)
                 }
             }
@@ -23,12 +23,26 @@ struct GymMaxxApp: App {
             .tint(Sprint.coral)
             // UI tests: nothing animates, so queries never wait on motion.
             .transaction { if Motion.uiTesting { $0.disablesAnimations = true } }
-            .onOpenURL { url in received = SharedRoutine(url: url) }
+            .onOpenURL { url in
+                // bruut://start from the Today widget; shared routines otherwise.
+                if url.scheme == "bruut", url.host == "start" {
+                    if onboarded { session.start() }
+                } else {
+                    received = SharedRoutine(url: url)
+                }
+            }
+            .task {
+                WidgetSync.connect(session)
+                await Recovery.shared.refresh()
+                WidgetSync.publish(session)
+            }
             .sheet(item: $received) { ReceivedRoutineView(routine: $0) }
             .onChange(of: scenePhase) { _, phase in
                 switch phase {
                 case .background: RestAlerts.shared.appMovedToBackground()
-                case .active: RestAlerts.shared.appCameBack()
+                case .active:
+                    RestAlerts.shared.appCameBack()
+                    WidgetSync.publish(session)
                 default: break
                 }
             }
