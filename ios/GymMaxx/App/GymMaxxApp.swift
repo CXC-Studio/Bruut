@@ -147,6 +147,31 @@ struct RootView: View {
                     }
                 }
         }
+        .overlay { EdgeFades() }
+    }
+}
+
+/// Scrolling content fades out under the status bar and under the glass tab
+/// bar and workout accessory, so text never shows sharp behind them. Sits in
+/// the stack's safe areas only, so it never dims content a screen shows.
+private struct EdgeFades: View {
+    var body: some View {
+        GeometryReader { g in
+            VStack(spacing: 0) {
+                LinearGradient(stops: [.init(color: Sprint.bg, location: 0), .init(color: Sprint.bg.opacity(0.85), location: 0.55),
+                                       .init(color: Sprint.bg.opacity(0), location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: g.safeAreaInsets.top + 10)
+                Spacer(minLength: 0)
+                LinearGradient(stops: [.init(color: Sprint.bg.opacity(0), location: 0), .init(color: Sprint.bg.opacity(0.78), location: 0.4),
+                                       .init(color: Sprint.bg.opacity(0.95), location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: g.safeAreaInsets.bottom + 28)
+            }
+            .ignoresSafeArea()
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
