@@ -78,6 +78,9 @@ struct WorkoutPreview: View {
     @Environment(WorkoutSession.self) private var session
     @State private var detail: Lift?
     @State private var pairing: Lift?
+    @State private var swapping: Stall?
+    @State private var kept: Set<String> = []
+    @State private var swapped: [String: String] = [:]
 
     var body: some View {
         ScrollView {
@@ -92,6 +95,9 @@ struct WorkoutPreview: View {
                             supersetBlock(group.first, second)
                         } else {
                             liftRow(group.first, tag: nil, divider: true)
+                            if let stall = Stall.all[group.first.id], !kept.contains(stall.liftID), swapped[stall.liftID] == nil {
+                                stallCard(stall, name: group.first.name)
+                            }
                         }
                     }
                 }
@@ -111,6 +117,11 @@ struct WorkoutPreview: View {
         }
         .sheet(item: $detail) { lift in
             LiftDetailSheet(lift: lift, footer: "Close")
+        }
+        .sheet(item: $swapping) { stall in
+            SwapSheet(stall: stall, name: session.lifts.first { $0.id == stall.liftID }?.name ?? "") { pick in
+                withAnimation(Motion.calm) { swapped[stall.liftID] = pick }
+            }
         }
         .sheet(item: $pairing) { lift in
             PairSheet(lift: lift)
@@ -145,7 +156,18 @@ struct WorkoutPreview: View {
             }
             Button { detail = lift } label: {
                 Row(divider: divider) {
-                    TitleSub(title: lift.name, sub: lift.lastLine)
+                    VStack(alignment: .leading, spacing: Space.g1) {
+                        HStack(spacing: Space.g1) {
+                            Text(swapped[lift.id] ?? lift.name).tTitle()
+                            if Stall.all[lift.id] != nil && swapped[lift.id] == nil {
+                                Label("Stuck", systemImage: "arrow.right")
+                                    .font(.caption2.weight(.bold))
+                                    .padding(.horizontal, 6).frame(height: 20)
+                                    .background(Sprint.s2, in: .rect(cornerRadius: 6))
+                            }
+                        }
+                        Text(swapped[lift.id].map { "Swapped for 4 weeks. \(lift.name) comes back \(Stall.all[lift.id]?.retest ?? "")" } ?? lift.lastLine).tSub()
+                    }
                 } trailing: {
                     HStack(spacing: Space.g2) {
                         Text(lift.target).font(.display(20, .heavy)).monospacedDigit()
@@ -166,6 +188,25 @@ struct WorkoutPreview: View {
                 .accessibilityIdentifier("pair-\(lift.id)")
             }
         }
+    }
+
+    private func stallCard(_ stall: Stall, name: String) -> some View {
+        VStack(alignment: .leading, spacing: Space.g2) {
+            Text(CoachVoice.current.stalled(name, weeks: stall.weeks)).tTitle()
+            Text(stall.detail).tSub()
+            HStack(spacing: Space.g2) {
+                Button { swapping = stall } label: { Label("See swaps", systemImage: "arrow.triangle.2.circlepath") }
+                    .buttonStyle(.sprint(.primary, .small))
+                    .accessibilityIdentifier("seeSwaps")
+                Button("Keep it") { withAnimation(Motion.calm) { _ = kept.insert(stall.liftID) } }
+                    .buttonStyle(.sprint(.secondary, .small))
+            }
+            .padding(.top, Space.g1)
+        }
+        .padding(Space.g4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Sprint.s1, in: .rect(cornerRadius: Radius.panel, style: .continuous))
+        .padding(.vertical, Space.g2)
     }
 
     private func supersetBlock(_ a: Lift, _ b: Lift) -> some View {
@@ -238,6 +279,60 @@ private struct PairSheet: View {
         }
         .padding(Space.g4)
         .frame(maxHeight: .infinity, alignment: .top)
+        .background(Sprint.bg)
+    }
+}
+
+extension Stall: Identifiable { var id: String { liftID } }
+
+/// Three swaps that train the same thing, best fit first.
+private struct SwapSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let stall: Stall
+    let name: String
+    var onSwap: (String) -> Void
+    @State private var choice = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.g4) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: Space.g1) {
+                    Text("Swap \(name)").tL()
+                    Text("For 4 weeks, then you test it again").tSub()
+                }
+                Spacer()
+                IconButton(systemName: "xmark", label: "Close") { dismiss() }
+            }
+            VStack(spacing: 0) {
+                ForEach(Array(stall.swaps.enumerated()), id: \.offset) { i, s in
+                    Button { choice = i } label: {
+                        HStack(alignment: .top, spacing: Space.g3) {
+                            Circle()
+                                .strokeBorder(choice == i ? Sprint.coral : Sprint.s3, lineWidth: choice == i ? 7 : 2)
+                                .frame(width: 22, height: 22)
+                            VStack(alignment: .leading, spacing: Space.g1) {
+                                HStack(spacing: Space.g1) {
+                                    Text(s.name).tTitle()
+                                    if i == 0 { Tag(text: "Best fit", tint: Sprint.coral) }
+                                }
+                                Text(s.why).tSub()
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.vertical, Space.g3)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(choice == i ? .isSelected : [])
+                }
+            }
+            Text("\(name) comes back on \(stall.retest). If you beat 135 × 8, it stays.").tSub()
+            Spacer()
+            Button("Swap for 4 weeks") { onSwap(stall.swaps[choice].name); dismiss() }
+                .buttonStyle(.sprint())
+                .accessibilityIdentifier("confirmSwap")
+        }
+        .padding(Space.g4)
         .background(Sprint.bg)
     }
 }

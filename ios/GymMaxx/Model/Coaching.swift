@@ -79,3 +79,25 @@ enum CoachVoice: String, CaseIterable, Identifiable {
          ("Missed a day", v.missedDay())]
     }
 }
+
+/// A lift that hasn't moved, and what to swap it for.
+struct Stall {
+    let liftID: String
+    let weeks: Int
+    let detail: String
+    let swaps: [(name: String, why: String)]
+    let retest: String
+
+    static let all: [String: Stall] = [
+        "ohp": Stall(
+            liftID: "ohp", weeks: 3,
+            detail: "135 × 8 four sessions running. A 4 week swap usually fixes it.",
+            swaps: [
+                ("Standing OHP", "Same press on your feet. Legs and core get you past the sticking point."),
+                ("Seated DB Press", "Each arm works alone, so the weaker side catches up."),
+                ("Landmine Press", "Easier on the shoulders, and you can still go heavy."),
+            ],
+            retest: "Mon, Dec 28"
+        ),
+    ]
+}
