@@ -107,6 +107,43 @@ jobs:
           grep -q 'BEGIN PRIVATE KEY' "$KEY" || { echo "::error::ASC_KEY_P8 isn't a .p8 key or base64 of one."; exit 1; }
           echo "ASC_KEY_PATH=$KEY" >> "$GITHUB_ENV"
 
+      # Asks App Store Connect directly, so a wrong key, Key ID or Issuer ID
+      # is named here instead of surfacing as a signing error later.
+      # Prints shapes and Apple's answer only, never the values.
+      - name: Check the API key with Apple
+        run: |
+          bad=""
+          [[ "$ASC_KEY_ID" =~ ^[A-Z0-9]{10}$ ]] || bad="$bad\n  ASC_KEY_ID should be 10 capital letters and digits (it is in the file name AuthKey_XXXXXXXXXX.p8); yours is ${#ASC_KEY_ID} characters."
+          [[ "$ASC_ISSUER_ID" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]] || bad="$bad\n  ASC_ISSUER_ID should be 36 characters in five groups with dashes (shown above the Team Keys list); yours is ${#ASC_ISSUER_ID} characters."
+          [[ "$APPLE_TEAM_ID" =~ ^[A-Z0-9]{10}$ ]] || bad="$bad\n  APPLE_TEAM_ID should be 10 capital letters and digits; yours is ${#APPLE_TEAM_ID} characters."
+          if [ -n "$bad" ]; then
+            printf "These secrets have the wrong shape (check for spaces or a swapped value):$bad\n"
+            echo "::error::One or more App Store Connect secrets have the wrong shape. See this step's log."
+            exit 1
+          fi
+          TOKEN=$(ruby -ropenssl -rbase64 -rjson -e '
+            key = OpenSSL::PKey.read(File.read(ENV["ASC_KEY_PATH"]))
+            b = ->(s) { Base64.urlsafe_encode64(s, padding: false) }
+            h = b.(JSON.generate({ alg: "ES256", kid: ENV["ASC_KEY_ID"], typ: "JWT" }))
+            now = Time.now.to_i
+            p = b.(JSON.generate({ iss: ENV["ASC_ISSUER_ID"], iat: now, exp: now + 600, aud: "appstoreconnect-v1" }))
+            der = key.sign(OpenSSL::Digest.new("SHA256"), "#{h}.#{p}")
+            r, s = OpenSSL::ASN1.decode(der).value.map { |i| i.value.to_s(2).rjust(32, 0.chr) }
+            puts "#{h}.#{p}.#{b.(r + s)}"
+          ') || { echo "::error::ASC_KEY_P8 could not be read as a private key."; exit 1; }
+          echo "::add-mask::$TOKEN"
+          CODE=$(curl -sS -g -o "$RUNNER_TEMP/asc.json" -w '%{http_code}' -H "Authorization: Bearer $TOKEN" \
+            'https://api.appstoreconnect.apple.com/v1/apps?filter[bundleId]=com.skyhuddle.bruut&fields[apps]=bundleId,name')
+          echo "App Store Connect answered: HTTP $CODE"
+          if [ "$CODE" != "200" ]; then
+            jq -r '.errors[]? | "  \(.status) \(.code): \(.title). \(.detail)"' "$RUNNER_TEMP/asc.json" || true
+            echo "::error::Apple refused the API key (HTTP $CODE). The Key ID, Issuer ID and .p8 must all come from the same active Team key."
+            exit 1
+          fi
+          COUNT=$(jq '.data | length' "$RUNNER_TEMP/asc.json")
+          echo "The key works. App records with bundle ID com.skyhuddle.bruut: $COUNT"
+          [ "$COUNT" -ge 1 ] || echo "::warning::No app record for com.skyhuddle.bruut in App Store Connect yet. The upload needs one."
+
       - name: Pick version and build number
         id: ver
         env:
