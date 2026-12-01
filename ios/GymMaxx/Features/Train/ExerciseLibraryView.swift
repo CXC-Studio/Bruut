@@ -31,7 +31,7 @@ struct ExerciseLibraryView: View {
                 VStack(alignment: .leading, spacing: Space.g4) {
                     VStack(alignment: .leading, spacing: 2) {
                         Caps(text: "\(ExerciseLibrary.all.count) lifts · \(ExerciseLibrary.dumbbell.count) with dumbbells", color: Sprint.coral)
-                        Text(onPick == nil ? "Exercises" : "Add a lift").font(.display(44, .heavy)).textCase(.uppercase)
+                        Text(onPick == nil ? "Exercises" : "Add a lift").tXL()
                     }
 
                     HStack(spacing: 6) {

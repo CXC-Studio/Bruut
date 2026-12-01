@@ -249,7 +249,7 @@ struct NotificationSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g5) {
                 VStack(alignment: .leading, spacing: Space.g2) {
-                    Text("Notifications").tXL()
+                    Text("Notifications").tXL().lineLimit(1).minimumScaleFactor(0.7)
                     Text("Never more than 2 a day outside a workout. Nothing before 7 AM or after 9 PM.").tSub()
                 }
 
@@ -266,30 +266,33 @@ struct NotificationSettingsView: View {
                     .panel()
                 }
 
-                VStack(spacing: 0) {
-                    ForEach(NotificationKind.allCases) { kind in
-                        Toggle(isOn: binding(kind)) {
-                            TitleSub(title: kind.title, sub: kind.when)
+                VStack(alignment: .leading, spacing: Space.g2) {
+                    Caps(text: "Send me").padding(.leading, Space.g1)
+                    ListCard {
+                        ForEach(NotificationKind.allCases) { kind in
+                            Toggle(isOn: binding(kind)) {
+                                TitleSub(title: kind.title, sub: kind.when)
+                            }
+                            .tint(Sprint.coral)
+                            .padding(.vertical, Space.g3)
+                            .overlay(alignment: .bottom) { Rectangle().fill(Sprint.line).frame(height: 1) }
+                            .accessibilityIdentifier("notify-\(kind.rawValue)")
+                        }
+                        Toggle(isOn: $rawNotifications) {
+                            TitleSub(title: "Raw in notifications", sub: voice == CoachVoice.raw.rawValue ? "Off keeps your lock screen plain" : "Turn on Raw in Coach voice first")
                         }
                         .tint(Sprint.coral)
+                        .disabled(voice != CoachVoice.raw.rawValue)
                         .padding(.vertical, Space.g3)
-                        .overlay(alignment: .bottom) { Rectangle().fill(Sprint.line).frame(height: 1) }
-                        .accessibilityIdentifier("notify-\(kind.rawValue)")
+                        .accessibilityIdentifier("rawNotifications")
                     }
-                    Toggle(isOn: $rawNotifications) {
-                        TitleSub(title: "Raw in notifications", sub: voice == CoachVoice.raw.rawValue ? "Off keeps your lock screen plain" : "Turn on Raw in Coach voice first")
-                    }
-                    .tint(Sprint.coral)
-                    .disabled(voice != CoachVoice.raw.rawValue)
-                    .padding(.vertical, Space.g3)
-                    .accessibilityIdentifier("rawNotifications")
                 }
 
                 VStack(alignment: .leading, spacing: Space.g3) {
                     HStack {
-                        Text("On your Lock Screen").tTitle()
+                        Caps(text: "On your Lock Screen", color: .white)
                         Spacer()
-                        Text(NotificationPlanner.usesRaw ? "Raw" : "Plain").tCap()
+                        Caps(text: NotificationPlanner.usesRaw ? "Raw" : "Plain")
                     }
                     ForEach(NotificationPlanner.samples, id: \.self) { n in
                         HStack(alignment: .top, spacing: Space.g3) {
@@ -361,7 +364,7 @@ struct FeelSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g6) {
                 VStack(alignment: .leading, spacing: Space.g2) {
-                    Text("Sounds and haptics").tXL()
+                    Text("Sounds and haptics").tXL().lineLimit(1).minimumScaleFactor(0.7)
                     Text("Sounds mix with your music and follow the Silent switch.").tSub()
                 }
 
