@@ -77,6 +77,8 @@ struct RootView: View {
                     switch route {
                     case .profile: ProfileView()
                     case .workout: WorkoutPreview()
+                    case .programs: ProgramPickerView()
+                    case .together: TrainTogetherView()
                     }
                 }
         }

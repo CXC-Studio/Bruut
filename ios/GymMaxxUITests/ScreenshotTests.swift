@@ -23,8 +23,12 @@ final class ScreenshotTests: XCTestCase {
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
 
         // Onboarding and Home
-        _ = element("getStarted").waitForExistence(timeout: 10)
+        _ = element("glowNext").waitForExistence(timeout: 10)
         snap("01-onboarding")
+        tap("glowNext")
+        snap("01b-onboarding-2")
+        tap("glowNext")
+        snap("01c-onboarding-3")
         tap("getStarted")
         _ = element("startWorkout").waitForExistence(timeout: 5)
         snap("02-home")
@@ -32,8 +36,18 @@ final class ScreenshotTests: XCTestCase {
         // Train, preview and lift details
         tab("Train")
         snap("03-train")
+        tap("changeProgram")
+        snap("03b-program-picker")
+        tap("program-0")
+        snap("03c-program-upper-lower")
+        back()
         tap("trainStart")
         snap("04-preview")
+        tap("trainTogether")
+        snap("04b-train-together")
+        tap("together-Theo")
+        snap("04c-train-together-added")
+        back()
         tap("lift-bench")
         snap("05-lift-history")
         segment("Records")
@@ -48,6 +62,9 @@ final class ScreenshotTests: XCTestCase {
         snap("08-logger")
         tap("check-0")
         snap("09-logger-rest")
+        tap("openLive")
+        snap("09b-live-workout")
+        tap("backToLift")
         tap("liftTitle")
         snap("10-lift-over-logger")
         tap("close")
@@ -128,6 +145,14 @@ final class ScreenshotTests: XCTestCase {
         guard e.waitForExistence(timeout: timeout) else { missed.append(id); return }
         if !e.isHittable { app.swipeDown(velocity: .fast) }
         e.tap()
+    }
+
+    /// The navigation bar's back button.
+    @MainActor
+    private func back() {
+        let b = app.navigationBars.buttons.element(boundBy: 0)
+        guard b.waitForExistence(timeout: 3) else { missed.append("back"); return }
+        b.tap()
     }
 
     /// Picks a segment in the screen's segmented control.

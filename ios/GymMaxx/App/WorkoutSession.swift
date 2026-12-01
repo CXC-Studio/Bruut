@@ -28,6 +28,8 @@ final class WorkoutSession {
     /// Pause stops the workout clock; time paused is left out of the total.
     var pausedAt: Date?
     var pausedTotal: TimeInterval = 0
+    /// Who you're lifting with tonight (Train together), by handle.
+    var crew: [GymFriend] = GymFriend.sample.filter(\.joined)
 
     var liftIndex = 0
     var sets: [String: [SetEntry]] = [:]
