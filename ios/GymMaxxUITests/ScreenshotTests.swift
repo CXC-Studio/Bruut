@@ -166,6 +166,9 @@ final class ScreenshotTests: XCTestCase {
         // Dumbbells: weight per hand, which pair to grab, and one-arm lifts left and right
         openLive()
         tap("live-incline")
+        // The pad stays down until a cell is tapped: open it on set 1's weight.
+        _ = element("backToLift").waitForNonExistence(timeout: 3)
+        tap("weight-0")
         tap("key-8")
         tap("key-5")
         snap("10b-logger-dumbbell-pair", expect: "liftTitle", label: "Incline")

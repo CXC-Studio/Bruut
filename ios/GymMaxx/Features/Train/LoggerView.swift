@@ -249,6 +249,7 @@ struct LoggerView: View {
                 .padding(.horizontal, 2)
             }
             .scrollIndicators(.hidden)
+            .frame(height: 50)
             .onChange(of: session.liftIndex) { _, now in
                 withAnimation(still ? nil : Motion.calm) { proxy.scrollTo(now, anchor: .center) }
             }
@@ -719,6 +720,7 @@ private struct SetRow: View {
         .buttonStyle(.plain)
         .accessibilityIdentifier("\(field == .weight ? "weight" : field == .repsRight ? "repsRight" : "reps")-\(index)")
         .accessibilityLabel(field == .weight ? session.lift.weightText(Int(text) ?? 0) : field == .repsRight ? "\(text) reps right" : session.lift.unilateral ? "\(text) reps left" : "\(text) reps")
+        .accessibilityHint(set.done ? "Logged. Untick the set to change it." : "Opens the number pad")
     }
 }
 
@@ -868,135 +870,39 @@ private struct SupersetSwitch: View {
     }
 }
 
-/// The current lift's sets as pills under the table: ticked sets show a
-/// coral check and what you did, the one you're on is outlined coral, and
-/// the rest wait dimmed.
-private struct SetPills: View {
-    @Environment(WorkoutSession.self) private var session
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var still: Bool { reduceMotion || Motion.uiTesting }
-
-    /// The set you're on: the focused one, or else the first not ticked.
-    private var current: Int? {
-        let list = session.currentSets
-        if list.indices.contains(session.activeSet), !list[session.activeSet].done { return session.activeSet }
-        return list.firstIndex { !$0.done }
-    }
+/// What comes after this lift, once its sets are all in: one 44 pt row,
+/// tap to go to it.
+private struct UpNextRow: View {
+    let lift: Lift
+    let sets: Int
+    let action: () -> Void
 
     var body: some View {
-        let list = session.currentSets
-        let now = current
-        HStack(spacing: 6) {
-            ForEach(Array(list.enumerated()), id: \.element.id) { i, set in
-                pill(i, set, now: now == i)
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("setPills")
-    }
-
-    private func done(_ set: SetEntry) -> String {
-        let lift = session.lift
-        if !lift.equipment.hasWeight { return "\(set.reps) reps" }
-        if lift.unilateral { return "\(set.weight) × \(set.reps)/\(set.repsRight ?? set.reps)" }
-        return "\(set.weight) × \(set.reps)"
-    }
-
-    private func pill(_ i: Int, _ set: SetEntry, now: Bool) -> some View {
-        let ink = set.isRecord ? Color(red: 0.14, green: 0.10, blue: 0) : Sprint.coralInk
-        return HStack(spacing: 5) {
-            ZStack {
-                Circle().fill(set.done ? (set.isRecord ? Sprint.gold : Sprint.coral) : now ? Sprint.coralSoft : Sprint.s3)
-                Text("\(i + 1)")
-                    .font(.caption2.weight(.bold)).monospacedDigit()
-                    .foregroundStyle(now ? Sprint.coral : Color.white)
-                    .opacity(set.done ? 0 : 1)
-                CheckGlyph()
-                    .trim(from: 0, to: set.done ? 1 : 0)
-                    .stroke(ink, style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
-                    .frame(width: 11, height: 11)
-                    .animation(still ? nil : .easeOut(duration: 0.22).delay(0.05), value: set.done)
-            }
-            .frame(width: 16, height: 16)
-            .scaleEffect(set.done ? 1 : 0.92)
-            Text(set.done ? done(set) : "Set \(i + 1)")
-                .font(.caption.weight(.semibold)).monospacedDigit()
-                .foregroundStyle(set.done ? Color.white : now ? Sprint.coral : Sprint.muted)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-        }
-        .padding(.horizontal, 6)
-        .frame(maxWidth: .infinity, minHeight: 32)
-        .background(now ? Sprint.coral.opacity(0.08) as Color : Sprint.s2, in: .rect(cornerRadius: Radius.small, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
-                .strokeBorder(Sprint.coral, lineWidth: 1.5)
-                .opacity(now ? 1 : 0)
-        }
-        .opacity(set.done || now ? 1 : 0.55)
-        .animation(still ? nil : .spring(duration: 0.34, bounce: 0.3), value: set.done)
-        .animation(still ? nil : .easeOut(duration: 0.18), value: now)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(set.done ? "Set \(i + 1), \(done(set)), done" : now ? "Set \(i + 1), current" : "Set \(i + 1), to do")
-        .accessibilityIdentifier("setPill-\(i)")
-    }
-}
-
-/// What comes after this lift: the next lift with sets left and how many.
-private struct UpNextCard: View {
-    @Environment(WorkoutSession.self) private var session
-
-    private var next: Lift? {
-        let lifts = session.lifts
-        let i = session.liftIndex
-        let open: (Lift) -> Bool = { lift in (session.sets[lift.id] ?? []).contains { !$0.done } }
-        if i + 1 < lifts.count, let later = lifts[(i + 1)...].first(where: open) { return later }
-        if i > 0, let earlier = lifts[..<i].first(where: open) { return earlier }
-        return nil
-    }
-
-    private func setCount(_ lift: Lift) -> Int {
-        let n = (session.sets[lift.id] ?? []).count
-        return n > 0 ? n : lift.sets
-    }
-
-    var body: some View {
-        let lift = next
-        HStack(spacing: Space.g3) {
-            VStack(alignment: .leading, spacing: 2) {
+        Button(action: action) {
+            HStack(spacing: Space.g3) {
                 Text("Up next").tCap()
-                Group {
-                    if let lift {
-                        let n = setCount(lift)
-                        Text("\(lift.name) · \(n) \(n == 1 ? "set" : "sets")")
-                    } else {
-                        Text("Then you're done")
-                    }
-                }
-                .font(.body.weight(.semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                Text("\(lift.name) · \(sets) \(sets == 1 ? "set" : "sets")")
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Spacer(minLength: Space.g2)
+                LiftThumb(name: lift.name, glyph: lift.glyph, size: 32)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(Sprint.muted)
             }
-            Spacer(minLength: Space.g2)
-            if let lift {
-                LiftThumb(name: lift.name, glyph: lift.glyph, size: 40)
-            }
+            .padding(.horizontal, Space.g3)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(Sprint.s1, in: .rect(cornerRadius: Radius.control, style: .continuous))
+            .contentShape(.rect)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, Space.g3)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Sprint.s1.opacity(0.82) as Color, in: .rect(cornerRadius: 18, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.06), lineWidth: 1)
-        }
-        .accessibilityElement(children: .combine)
+        .buttonStyle(.plain)
+        .accessibilityLabel("Up next: \(lift.name), \(sets) \(sets == 1 ? "set" : "sets")")
         .accessibilityIdentifier("upNext")
     }
 }
 
-/// Rest lives here: counts down above the pad, −15, +15 and Skip, then
+/// Rest lives here: counts down in the dock, −15, +15 and Skip, then
 /// turns solid coral with the next set for a moment.
 ///
 /// When a set is ticked the countdown grows out of the check column as a

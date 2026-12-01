@@ -70,6 +70,9 @@ final class PerformanceTests: XCTestCase {
         tap("previewStart")
         _ = element("check-0").waitForExistence(timeout: 5)
         watch("logger taps") {
+            // The pad comes up when a cell is tapped, and stays up for the
+            // next set when this one is ticked from its row.
+            tap("weight-0")
             for k in ["key-1", "key-8", "key-5", "key-2", "key-3", "key-0"] { tap(k) }
             tap("check-0")
             Thread.sleep(forTimeInterval: 0.4)
