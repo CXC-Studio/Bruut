@@ -7,7 +7,8 @@ struct HealthView: View {
     @State private var marker: Mock.Marker?
     @State private var addingLabs = false
     @State private var slots = Mock.slots
-    @State private var ring: Double = Motion.uiTesting ? 1 : 0
+    @State private var deload = ProcessInfo.processInfo.arguments.contains("-deloadSuggested") || UserDefaults.standard.bool(forKey: "deloadSuggested")
+    private let call = HealthCall.today
 
     var body: some View {
         ScrollView {
@@ -44,51 +45,27 @@ struct HealthView: View {
 
     private var today: some View {
         VStack(alignment: .leading, spacing: Space.g6) {
-            HStack(spacing: Space.g4) {
-                ZStack {
-                    Circle().stroke(Sprint.s2, lineWidth: 8)
-                    Circle().trim(from: 0, to: ring * Double(Mock.readiness) / 100)
-                        .stroke(Sprint.green, style: StrokeStyle(lineWidth: 8, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                    Text("\(Mock.readiness)").nL()
+            if deload {
+                HealthDeloadCard {
+                    Feel.entered()
+                    UserDefaults.standard.set(3, forKey: "waveWeek")
+                    UserDefaults.standard.set(false, forKey: "deloadSuggested")
+                    withAnimation(Motion.calm) { deload = false }
+                } snooze: {
+                    UserDefaults.standard.set(false, forKey: "deloadSuggested")
+                    withAnimation(Motion.calm) { deload = false }
                 }
-                .frame(width: 96, height: 96)
-                .task {
-                    guard ring == 0 else { return }
-                    withAnimation(.spring(duration: 0.9, bounce: 0)) { ring = 1 }
-                }
-                VStack(alignment: .leading, spacing: Space.g1) {
-                    Text("Ready").font(.display(30, .heavy)).textCase(.uppercase).foregroundStyle(Sprint.green)
-                    Text("HRV and sleep are above your normal. Fine to push today.").tSub()
-                }
+                .transition(.blurReplace)
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("Readiness \(Mock.readiness), ready. HRV and sleep are above your normal.")
-
-            VStack(spacing: 0) {
-                ForEach(Array(Mock.vitals.enumerated()), id: \.element.id) { i, v in
-                    Row(divider: i < Mock.vitals.count - 1) {
-                        TitleSub(title: v.name, sub: "Your normal \(v.normal)")
-                    } trailing: {
-                        HStack(spacing: Space.g2) {
-                            HStack(alignment: .firstTextBaseline, spacing: 3) { Text(v.value).nM(); UnitText(v.unit) }
-                            Image(systemName: v.ok ? "checkmark" : "exclamationmark")
-                                .font(.system(size: 10, weight: .black))
-                                .frame(width: 20, height: 20)
-                                .foregroundStyle(v.ok ? Sprint.green : Sprint.amber)
-                                .background((v.ok ? Sprint.green : Sprint.amber).opacity(0.16) as Color, in: .circle)
-                                .accessibilityLabel(v.ok ? "Normal" : "Above your normal")
-                        }
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-            }
+            VerdictCard(call: call)
+            ReadingsPanel(readings: call.readings)
+            StepsSummaryCard()
+            SleepScoreCard()
             sleepChart
             VStack(spacing: 0) {
                 WaterRow(sub: "of 96 oz · lowest today")
-                StatRow(title: "Steps", sub: "Goal 10,000", value: "8,421", divider: false)
             }
-            Text("From Apple Health · synced 2 min ago").tCap()
+            Text("From Apple Health · synced 2 min ago · stays on this phone").tCap()
         }
     }
 
@@ -110,8 +87,9 @@ struct HealthView: View {
         let change = (pts.first ?? 0) - (pts.last ?? 0)
         let points = TrendPoint.series(pts, dates: TrendPoint.dates(pts.count, every: 2))
         return VStack(alignment: .leading, spacing: Space.g6) {
+            TrendWeightCard()
             VStack(alignment: .leading, spacing: Space.g2) {
-                TrendChart(kind: .bodyweight, points: points, caption: "Bodyweight",
+                TrendChart(kind: .bodyweight, points: points, caption: "Scale weight",
                            context: String(format: "Latest · down %.1f lb in %d days", change, (pts.count - 1) * 2),
                            contextTint: Sprint.muted, identifier: "bodyweightChart")
                 Text("Dots are weigh-ins. The line is your 7-day average, so one salty day won't move it.").tSub()
@@ -130,6 +108,7 @@ struct HealthView: View {
                     .accessibilityElement(children: .combine)
                 }
             }
+            Text("Smart-scale body fat swings with water. Judge the month, not the morning.").tCap()
         }
     }
 
@@ -160,7 +139,10 @@ struct HealthView: View {
                     ForEach(slots[s].items.indices, id: \.self) { i in
                         let item = slots[s].items[i]
                         Row(divider: i < slots[s].items.count - 1) {
-                            TitleSub(title: item.name, sub: item.dose)
+                            VStack(alignment: .leading, spacing: 4) {
+                                TitleSub(title: item.name, sub: item.dose)
+                                EvidenceChip(name: item.name)
+                            }
                         } trailing: {
                             Button {
                                 withAnimation(Motion.brisk) { slots[s].items[i].taken.toggle() }
@@ -178,6 +160,7 @@ struct HealthView: View {
                     }
                 }
             }
+            Text("Evidence ratings are Bruut's own read of the research, by outcome. Bruut never sells supplements.").tCap()
             SectionHead(title: "Protocols")
             VStack(spacing: 0) {
                 ForEach(Array(Mock.protocols.enumerated()), id: \.element.id) { i, p in
@@ -259,6 +242,12 @@ struct HealthView: View {
                     .accessibilityIdentifier("marker-\(m.id)")
                 }
             }
+            VStack(alignment: .leading, spacing: Space.g2) {
+                Text("Before your next draw").tCap()
+                Text("Skip hard training for 48 hours and tell the lab you take creatine. Both move CK and creatinine.").font(.subheadline)
+            }
+            .panel()
+            Text("Bruut explains. Your doctor interprets. Lab results stay on this phone.").tCap()
         }
     }
 }
@@ -299,13 +288,24 @@ struct MarkerSheet: View {
             .chartYAxis(.hidden)
             .frame(height: 130)
             .accessibilityLabel("\(marker.name) across 3 panels")
-            Text(marker.inRange ? "Steady across your last three panels." : "Moving toward range across your last three panels. Bring it up at your next checkup.")
-                .tSub()
+            if let context = Mock.liftingContext(marker.id) {
+                VStack(alignment: .leading, spacing: Space.g1) {
+                    Text("For a lifter").tCap()
+                    Text(context).font(.subheadline)
+                }
+                .padding(Space.g3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
+            } else {
+                Text(marker.inRange ? "Steady across your last three panels." : "Moving toward range across your last three panels. Bring it up at your next checkup.")
+                    .tSub()
+            }
+            Text("Bruut explains. Your doctor interprets.").tCap()
             Spacer(minLength: 0)
         }
         .padding(.horizontal, Space.g4)
         .padding(.top, Space.g5)
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
     }
 }

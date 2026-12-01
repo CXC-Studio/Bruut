@@ -201,6 +201,8 @@ enum Mock {
         Marker(id: "vd", name: "Vitamin D", value: 58, display: "58", unit: "ng/mL", rangeText: "30 to 100", scale: 0...120, ok: 30...100, history: [(44, "Aug 30"), (51, "Dec 2"), (58, "Mar 18")]),
         Marker(id: "hdl", name: "HDL", value: 62, display: "62", unit: "mg/dL", rangeText: "Over 40", scale: 0...100, ok: 40...100, history: [(58, "Aug 30"), (60, "Dec 2"), (62, "Mar 18")]),
         Marker(id: "a1c", name: "HbA1c", value: 5.2, display: "5.2", unit: "%", rangeText: "Under 5.7", scale: 4...7, ok: 4...5.7, history: [(5.3, "Aug 30"), (5.2, "Dec 2"), (5.2, "Mar 18")]),
+        Marker(id: "ck", name: "Creatine kinase (CK)", value: 612, display: "612", unit: "U/L", rangeText: "30 to 220", scale: 0...800, ok: 30...220, history: [(240, "Aug 30"), (188, "Dec 2"), (612, "Mar 18")]),
+        Marker(id: "cre", name: "Creatinine", value: 1.28, display: "1.28", unit: "mg/dL", rangeText: "0.7 to 1.2", scale: 0.4...1.8, ok: 0.7...1.2, history: [(1.12, "Aug 30"), (1.21, "Dec 2"), (1.28, "Mar 18")]),
     ]
 
     // MARK: Profile
