@@ -442,7 +442,24 @@ struct ProgramDayView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.g5) {
+        VStack(alignment: .leading, spacing: Space.g4) {
+            dayHero
+            HStack(spacing: Space.g3) {
+                Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(Sprint.coral)
+                    .frame(width: 36, height: 36)
+                    .background(Sprint.coralSoft, in: .rect(cornerRadius: 10, style: .continuous))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Caps(text: "Then big volume")
+                    Text("\(volume.sets) × \(volume.reps) at \(volume.weight) lb").font(.subheadline.weight(.semibold)).monospacedDigit()
+                        .contentTransition(.numericText())
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(Space.g3)
+            .background(Sprint.s1, in: .rect(cornerRadius: 18, style: .continuous))
+            .accessibilityElement(children: .combine)
             VStack(alignment: .leading, spacing: Space.g2) {
                 Text("Preview readiness").tCap()
                 Picker("Readiness", selection: $readiness.animation(Motion.calm)) {
@@ -451,39 +468,6 @@ struct ProgramDayView: View {
                 .pickerStyle(.segmented)
                 .accessibilityIdentifier("dayReadiness")
             }
-            HStack(alignment: .top, spacing: Space.g3) {
-                Circle().fill(tint).frame(width: 10, height: 10).padding(.top, 5)
-                Text(line).font(.subheadline.weight(.semibold))
-            }
-            VStack(alignment: .leading, spacing: Space.g2) {
-                HStack {
-                    Text("\(lift.rawValue) · Week \(ProgramState.week + 1)").tTitle()
-                    Spacer()
-                    Text(effective.tag).font(.caption.weight(.bold))
-                        .foregroundStyle(effective == .green ? Sprint.muted : Sprint.coral)
-                        .padding(.horizontal, Space.g2).frame(height: 24)
-                        .background(effective == .green ? Sprint.s2 : Sprint.coralSoft, in: .capsule)
-                }
-                VStack(spacing: 0) {
-                    ForEach(Array(sets.enumerated()), id: \.offset) { i, s in
-                        Row(divider: true) {
-                            Text("\(i + 1)").font(.display(20, .heavy)).foregroundStyle(Sprint.muted)
-                        } trailing: {
-                            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                                Text("\(s.weight)").nM().contentTransition(.numericText(value: Double(s.weight)))
-                                Text(s.repsText).font(.subheadline.weight(.semibold)).foregroundStyle(s.allOut ? Sprint.coral : Sprint.muted)
-                            }
-                        }
-                    }
-                    Row(divider: false) {
-                        Text("Big Volume").tTitle()
-                    } trailing: {
-                        Text("\(volume.sets) × \(volume.reps) at \(volume.weight)").font(.subheadline.weight(.semibold)).monospacedDigit()
-                            .contentTransition(.numericText())
-                    }
-                }
-            }
-            .accessibilityElement(children: .combine)
             Text("A light day never counts as a miss, so your max won't reset over one bad night.").tSub()
             Spacer(minLength: 0)
             HStack(spacing: Space.g3) {
@@ -506,6 +490,58 @@ struct ProgramDayView: View {
         .toolbarVisibility(.visible, for: .navigationBar)
         .navigationTitle("Today · Day \(ProgramState.day + 1)")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// The day as a hero: the lift big, the readiness call under it, and
+    /// the sets as a ladder, each bar as long as its weight, the all-out
+    /// set in coral.
+    private var dayHero: some View {
+        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        let top = max(1, sets.map(\.weight).max() ?? 1)
+        return VStack(alignment: .leading, spacing: Space.g4) {
+            VStack(alignment: .leading, spacing: Space.g1) {
+                HStack {
+                    Caps(text: "Week \(ProgramState.week + 1) · \(effective.tag)", color: effective == .green ? Sprint.coral : tint)
+                    Spacer(minLength: 0)
+                }
+                Text(lift.rawValue).font(.display(56, .black)).textCase(.uppercase)
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                HStack(alignment: .top, spacing: Space.g2) {
+                    Circle().fill(tint).frame(width: 8, height: 8).padding(.top, 6)
+                    Text(line).tSub()
+                }
+            }
+            VStack(spacing: Space.g2) {
+                ForEach(Array(sets.enumerated()), id: \.offset) { i, s in
+                    HStack(spacing: Space.g3) {
+                        Text("\(i + 1)").font(.display(15, .heavy)).foregroundStyle(Sprint.muted)
+                            .frame(width: 16)
+                        GeometryReader { geo in
+                            Capsule()
+                                .fill(s.allOut ? Sprint.coral : Color.white.opacity(0.14))
+                                .frame(width: max(24, geo.size.width * CGFloat(s.weight) / CGFloat(top)), height: 8)
+                                .shadow(color: s.allOut ? Sprint.coral.opacity(0.5) : .clear, radius: 6)
+                                .frame(maxHeight: .infinity, alignment: .center)
+                        }
+                        .frame(height: 28)
+                        HStack(alignment: .firstTextBaseline, spacing: 3) {
+                            Text("\(s.weight)").font(.display(24, .heavy)).monospacedDigit()
+                                .contentTransition(.numericText(value: Double(s.weight)))
+                            Text(s.repsText).font(.subheadline.weight(.semibold)).foregroundStyle(s.allOut ? Sprint.coral : Sprint.muted)
+                        }
+                        .frame(minWidth: 96, alignment: .trailing)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("Set \(i + 1), \(s.weight) pounds, \(s.repsText)")
+                }
+            }
+            .padding(Space.g3)
+            .background(Color.white.opacity(0.04), in: .rect(cornerRadius: 14, style: .continuous))
+        }
+        .padding(Space.g4)
+        .background { HeroBackground(glow: tint, ghost: .barbell) }
+        .clipShape(shape)
+        .overlay { shape.strokeBorder(Color.white.opacity(0.06), lineWidth: 1) }
     }
 
     private func start() {
