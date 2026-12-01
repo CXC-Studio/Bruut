@@ -5,8 +5,11 @@ struct EatView: View {
     @State private var mode: Mode = .left
     @State private var addingTo: String?
     private var imports = MealImports.shared
+    @State private var numbers = BodyNumbers.shared
 
-    private var bigNumber: Int { mode == .left ? Mock.caloriesLeft : Mock.eaten }
+    /// Your target once you've set one in Your numbers, else the plan's.
+    private var goal: Int { numbers.savedTarget ?? Mock.calorieGoal }
+    private var bigNumber: Int { mode == .left ? goal - Mock.eaten + Mock.burned : Mock.eaten }
 
     var body: some View {
         ScrollView {
@@ -14,6 +17,7 @@ struct EatView: View {
                 ScreenHeader(small: Day.today, title: "Eat")
                 week
                 hero
+                MaintenanceNudge(target: goal)
                 HStack(spacing: Space.g3) {
                     Text("\(Text("52 g protein to go.").foregroundStyle(.white).fontWeight(.semibold)) A 6 oz chicken breast covers it.").tSub()
                     Spacer(minLength: 0)
@@ -67,14 +71,25 @@ struct EatView: View {
                 .pickerStyle(.segmented)
                 .frame(width: 150)
                 Spacer()
-                Text("Goal \(Mock.calorieGoal.grouped)").tCap()
+                NavigationLink { TargetsCalc() } label: {
+                    HStack(spacing: 3) {
+                        Text("Goal \(goal.grouped)")
+                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .heavy))
+                    }
+                    .tCap()
+                    .frame(minHeight: 44)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Goal \(goal.grouped) calories. Change targets")
+                .accessibilityIdentifier("eatTargets")
             }
             VStack(alignment: .leading, spacing: Space.g1) {
                 HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
                     Text(bigNumber.grouped).nXL().contentTransition(.numericText(value: Double(bigNumber)))
                     Text(mode == .left ? "kcal left" : "kcal eaten").tTitle().foregroundStyle(Sprint.muted)
                 }
-                Text("\(Mock.calorieGoal.grouped) − \(Mock.eaten.grouped) eaten + \(Mock.burned) burned").tSub()
+                Text("\(goal.grouped) − \(Mock.eaten.grouped) eaten + \(Mock.burned) burned").tSub()
             }
             VStack(spacing: Space.g2) {
                 ForEach(Mock.macros) { m in

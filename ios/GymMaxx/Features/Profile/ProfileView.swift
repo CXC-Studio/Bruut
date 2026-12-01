@@ -58,6 +58,22 @@ struct ProfileView: View {
                     goal("\(days) workouts a week", "\(streak.current?.sessions ?? 0) of \(days) this week.", min(1, Double(streak.current?.sessions ?? 0) / Double(max(1, days))), divider: false)
                 }
 
+                NavigationLink { YourNumbersView() } label: {
+                    HStack(spacing: Space.g3) {
+                        Image(systemName: "function")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(Sprint.coral)
+                            .frame(width: 32, height: 32)
+                            .background(Sprint.coralSoft, in: .circle)
+                        TitleSub(title: "Your numbers", sub: "Maintenance, targets, max, DOTS")
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Sprint.faint)
+                    }
+                    .panel()
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("yourNumbers")
+
                 VStack(alignment: .leading, spacing: Space.g2) {
                     Label {
                         Text(streak.freezes == 0 ? "Four weeks on target earns a snowflake, which covers a missed week. They're never for sale." : "\(streak.freezes == 1 ? "One snowflake" : "Two snowflakes") saved. A missed week uses one, so the streak keeps going.")
