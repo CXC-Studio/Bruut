@@ -6,6 +6,7 @@ struct DoneView: View {
     @Environment(WorkoutSession.self) private var session
     @State private var streak = Mock.streak
     @State private var filled = false
+    @State private var sharing = false
 
     private var duration: TimeInterval {
         guard let a = session.startedAt else { return 0 }
@@ -56,12 +57,14 @@ struct DoneView: View {
             Spacer()
 
             HStack(spacing: Space.g3) {
-                ShareLink(item: "Push Day done: \(records.count) records, \(Mock.streak + 1)-day streak. Logged with Bruut.") {
+                Button { sharing = true } label: {
                     Image(systemName: "square.and.arrow.up").font(.system(size: 18, weight: .bold))
                         .frame(width: 56, height: 52)
                         .background(Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
                 }
+                .buttonStyle(.plain)
                 .accessibilityLabel("Share")
+                .accessibilityIdentifier("shareWorkout")
                 Button("Save workout") { session.close() }
                     .buttonStyle(.sprint())
                     .accessibilityIdentifier("saveWorkout")
@@ -71,11 +74,33 @@ struct DoneView: View {
         .sprintScreen()
         .background(Sprint.bg)
         .sensoryFeedback(.success, trigger: streak)
+        .fullScreenCover(isPresented: $sharing) { ShareCardView(summary: summary) }
         .task {
             guard !Motion.uiTesting else { filled = true; streak = Mock.streak + 1; return }
             try? await Task.sleep(for: .seconds(0.6))
             withAnimation(Motion.celebrate) { filled = true; streak = Mock.streak + 1 }
         }
+    }
+
+    private var summary: ShareCardView.Summary {
+        let lines: [(String, String)] = session.lifts.compactMap { lift in
+            let done = (session.sets[lift.id] ?? []).filter(\.done)
+            guard let top = done.max(by: { $0.weight * $0.reps < $1.weight * $1.reps }) else { return nil }
+            return (lift.name, "\(top.weight) × \(top.reps)")
+        }
+        let doneSets = session.setsDone
+        return .init(
+            workout: Mock.workoutName,
+            date: "Mon, Nov 30",
+            muscles: "Chest, shoulders, triceps",
+            volume: session.volume > 0 ? session.volume.grouped : "13,900",
+            time: duration < 60 ? "56:08" : duration.clock,
+            lifts: lines.isEmpty ? session.lifts.count : lines.count,
+            sets: doneSets > 0 ? doneSets : session.setsTotal,
+            records: records,
+            liftLines: lines.isEmpty ? session.lifts.map { ($0.name, $0.target) } : lines,
+            streak: Mock.streak + 1
+        )
     }
 
     private func fact(_ label: String, _ value: String) -> some View {
