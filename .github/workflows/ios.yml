@@ -68,7 +68,8 @@ jobs:
       - name: List every compiler error
         if: failure()
         working-directory: ios
-        run: grep -E ":[0-9]+:[0-9]+: error:" build/raw.log | sed "s|.*/ios/||" | sort -u | head -80 || true
+        run: |
+          grep -E ":[0-9]+:[0-9]+: error:" build/raw.log | sed "s|.*/ios/||" | sort -u | head -80 || true
 
       - name: Upload screenshots
         if: always()
