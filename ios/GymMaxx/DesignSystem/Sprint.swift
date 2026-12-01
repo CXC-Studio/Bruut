@@ -280,8 +280,9 @@ struct RangeBar: View {
 
 struct Avatar: View {
     var size: CGFloat = 40
+    @AppStorage("userName") private var name = ""
     var body: some View {
-        Text("S")
+        Text(name.first.map { String($0).uppercased() } ?? "S")
             .font(.system(size: size * 0.38, weight: .bold))
             .foregroundStyle(.black)
             .frame(width: size, height: size)

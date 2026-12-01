@@ -100,7 +100,7 @@ struct OnboardingView: View {
             Button {
                 if last { done() } else { withAnimation(Motion.calm) { page += 1 } }
             } label: {
-                Text(last ? "Get started" : "Next")
+                Text(last ? "Continue" : "Next")
                     .font(.display(21, .heavy))
                     .textCase(.uppercase)
                     .foregroundStyle(.black)

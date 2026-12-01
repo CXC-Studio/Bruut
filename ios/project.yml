@@ -3,7 +3,10 @@ options:
   bundleIdPrefix: com.skyhuddle
   deploymentTarget:
     iOS: "26.0"
+    watchOS: "26.0"
   createIntermediateGroups: true
+fileGroups:
+  - StoreKit/Bruut.storekit
 settings:
   base:
     MARKETING_VERSION: "0.2.0"
@@ -25,8 +28,15 @@ targets:
           - CFBundleURLName: com.skyhuddle.bruut.routine
             CFBundleURLSchemes: [bruut]
         NSCameraUsageDescription: Bruut uses the camera to scan food barcodes and take photos of meals. Photos stay on your phone.
-        NSHealthShareUsageDescription: Bruut reads sleep, heart rate and meals other apps saved, to pick today's weight and total your food. Read only.
+        NSHealthShareUsageDescription: Bruut reads sleep, heart rate and meals other apps saved, to pick today's weight and total your food.
+        NSHealthUpdateUsageDescription: Bruut saves your finished workouts to Apple Health so they count in Fitness.
         NSPhotoLibraryUsageDescription: Pick a meal photo or a lab report to read. Nothing leaves your phone.
+    entitlements:
+      path: Support/GymMaxx.entitlements
+      properties:
+        com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.access: []
+        com.apple.security.application-groups: [group.com.skyhuddle.bruut]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.skyhuddle.bruut
@@ -46,6 +56,10 @@ targets:
     sources:
       - GymMaxxWidgets
       - GymMaxx/Shared
+    entitlements:
+      path: Support/GymMaxxWidgets.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.skyhuddle.bruut]
     info:
       path: Support/GymMaxxWidgets-Info.plist
       properties:
@@ -62,6 +76,21 @@ targets:
         GENERATE_INFOPLIST_FILE: "YES"
         SKIP_INSTALL: "YES"
         TARGETED_DEVICE_FAMILY: "1"
+  BruutWatch:
+    type: application
+    platform: watchOS
+    sources: [BruutWatch]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.skyhuddle.bruut.watchkitapp
+        SWIFT_VERSION: "6.0"
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        SWIFT_APPROACHABLE_CONCURRENCY: "YES"
+        GENERATE_INFOPLIST_FILE: "YES"
+        INFOPLIST_KEY_CFBundleDisplayName: Bruut
+        INFOPLIST_KEY_WKCompanionAppBundleIdentifier: com.skyhuddle.bruut
+        INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp: "NO"
+        TARGETED_DEVICE_FAMILY: "4"
   GymMaxxUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -80,5 +109,11 @@ schemes:
       targets:
         GymMaxx: all
         GymMaxxUITests: [test]
+    run:
+      storeKitConfiguration: StoreKit/Bruut.storekit
     test:
       targets: [GymMaxxUITests]
+  BruutWatch:
+    build:
+      targets:
+        BruutWatch: all

@@ -1,0 +1,30 @@
+import Foundation
+import WidgetKit
+
+/// Keeps the Home Screen widgets and the Live Activity buttons in step with the app.
+enum WidgetSync {
+    static func connect(_ session: WorkoutSession) {
+        RestControl.handler = { [weak session] action in
+            guard let session else { return }
+            switch action {
+            case .add30: session.adjustRest(30)
+            case .skip: session.skipRest()
+            }
+        }
+    }
+
+    /// Writes what the widgets show, then asks WidgetKit to redraw them.
+    static func publish(_ session: WorkoutSession) {
+        let defaults = UserDefaults.standard
+        let healthOff = defaults.bool(forKey: Recovery.offKey)
+        let score = defaults.object(forKey: "readinessToday") as? Int
+        let readiness = healthOff ? nil : (score ?? 84)
+        let verdict = (readiness ?? 0) >= 75 ? "Ready to push" : (readiness ?? 0) >= 60 ? "Ready to train" : "Take it lighter"
+        let first = session.lifts.first
+        let detail = [first.map { "\($0.name) \($0.today) × \($0.reps)" }, "\(session.lifts.count) lifts", "60 min"].compactMap { $0 }.joined(separator: " · ")
+        let week = Mock.week.map { $0.1 == .hit }
+        WidgetSnapshot(readiness: readiness, verdict: verdict, streak: Mock.streak, week: week,
+                       workoutName: Mock.workoutName, workoutDetail: detail, programWeek: 4).save()
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+}

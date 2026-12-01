@@ -5,6 +5,15 @@ import SwiftUI
 struct ProfileView: View {
     @State private var badge: Mock.Badge?
     @AppStorage(CoachVoice.storageKey) private var voice = CoachVoice.plain.rawValue
+    @AppStorage("userName") private var name = ""
+    @AppStorage("start-bench") private var bench = 205
+    @AppStorage("daysPerWeek") private var days = 4
+    @State private var store = Store.shared
+    @State private var paywall = false
+
+    /// The onboarding goal: five-rep max to a one-rep estimate, then about 8%.
+    private var benchNow: Int { Int((Double(bench) * 1.13).rounded()) }
+    private var benchGoal: Int { Int((Double(benchNow) * 1.08 / 5).rounded(.up)) * 5 }
 
     var body: some View {
         ScrollView {
@@ -12,18 +21,44 @@ struct ProfileView: View {
                 HStack(spacing: Space.g4) {
                     Avatar(size: 64)
                     VStack(alignment: .leading, spacing: Space.g1) {
-                        Text("Sam").tL()
-                        Text("Recomp · lean bulk").tSub()
+                        Text(name.isEmpty ? "You" : name).tL()
+                        Text("Lifting since Oct 2026 · \(store.isPro ? "Pro" : "Free")").tSub()
                     }
                 }
 
-                VStack(alignment: .leading, spacing: Space.g2) {
-                    HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
-                        Text("\(Mock.streak)").nXL().foregroundStyle(Sprint.coral)
-                        Text("day streak").tTitle()
+                HStack(spacing: Space.g2) {
+                    tile("42", "Workouts")
+                    tile("\(Mock.streak)", "Day streak")
+                    tile("9", "Records", gold: true)
+                }
+
+                if !store.isPro {
+                    Button { paywall = true } label: {
+                        HStack(spacing: Space.g3) {
+                            Image(systemName: "bolt.fill")
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundStyle(Sprint.coralInk)
+                                .frame(width: 32, height: 32)
+                                .background(Sprint.coral, in: .circle)
+                            TitleSub(title: "Try Bruut Pro free for \(Store.trialDays) days", sub: "Adapt picks today's weight from your recovery.")
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Sprint.faint)
+                        }
+                        .panel()
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("profileTryPro")
+                }
+
+                VStack(alignment: .leading, spacing: Space.g1) {
+                    SectionHead(title: "Goals")
+                    goal("Bench \(benchGoal)", "\(benchNow) now. On pace at 5 lb every 3 weeks.", min(1, Double(benchNow) / Double(max(1, benchGoal))), divider: true)
+                    goal("\(days) workouts a week", "3 of \(days) this week.", min(1, 3 / Double(max(1, days))), divider: false)
+                }
+
+                VStack(alignment: .leading, spacing: Space.g2) {
                     Label {
-                        Text("Longest is 31. One rest-day shield left this week, so a missed day won't reset it.")
+                        Text("Longest streak is 31. One rest-day shield left this week, so a missed day won't reset it.")
                     } icon: {
                         Image(systemName: "shield.fill").foregroundStyle(Sprint.coral)
                     }
@@ -31,12 +66,6 @@ struct ProfileView: View {
                 }
 
                 calendar
-
-                VStack(alignment: .leading, spacing: Space.g1) {
-                    SectionHead(title: "Working toward")
-                    goal("100 workouts", "86 of 100", 0.86, divider: true)
-                    goal("1,000 lb total", "Squat, bench, deadlift: 965 lb", 0.965, divider: false)
-                }
 
                 VStack(alignment: .leading, spacing: Space.g3) {
                     SectionHead(title: "Earned")
@@ -81,9 +110,18 @@ struct ProfileView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("equipmentSettings")
-                    setting("Units", "lb, oz")
-                    setting("Apple Health", "Connected")
-                    setting("Notifications", "Rest alarm, streak", divider: false)
+                    NavigationLink { SettingsView() } label: {
+                        Row(divider: false) {
+                            Text("Settings").tTitle()
+                        } trailing: {
+                            HStack(spacing: Space.g2) {
+                                Text("Units, rest, alerts, data").tSub()
+                                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Sprint.faint)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("openSettings")
                 }
             }
             .sprintScreen()
@@ -95,10 +133,25 @@ struct ProfileView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Settings", systemImage: "gearshape") {}
+                NavigationLink { SettingsView() } label: { Image(systemName: "gearshape") }
+                    .accessibilityLabel("Settings")
             }
         }
         .sheet(item: $badge) { BadgeSheet(badge: $0) }
+        .fullScreenCover(isPresented: $paywall) {
+            PaywallView(onClose: { paywall = false }, onBought: { paywall = false })
+        }
+    }
+
+    private func tile(_ value: String, _ label: String, gold: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value).nM().foregroundStyle(gold ? Sprint.gold : .white)
+            Text(label).tCap()
+        }
+        .padding(Space.g3)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Sprint.s1, in: .rect(cornerRadius: Radius.control, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 
     private var calendar: some View {

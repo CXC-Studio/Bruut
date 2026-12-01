@@ -8,6 +8,7 @@ struct DoneView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var spread = false
     @State private var sharing = false
+    @State private var copied = false
 
     struct TopSet: Hashable { let lift: String; let line: String; let record: Bool }
 
@@ -95,6 +96,8 @@ struct DoneView: View {
             .background(Sprint.s1, in: .rect(cornerRadius: 18, style: .continuous))
             .accessibilityElement(children: .combine)
 
+            if session.healthSave == .failed { notSavedCard }
+
             Spacer(minLength: 0)
 
             HStack(spacing: Space.g2) {
@@ -116,6 +119,37 @@ struct DoneView: View {
             try? await Task.sleep(for: .seconds(0.25))
             withAnimation(Motion.celebrate) { spread = true }
         }
+    }
+
+    /// Shown when Apple Health didn't take the workout. The log itself is
+    /// already safe on the phone.
+    private var notSavedCard: some View {
+        VStack(alignment: .leading, spacing: Space.g3) {
+            HStack(spacing: Space.g3) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(Sprint.amber)
+                    .frame(width: 28, height: 28)
+                    .background(Sprint.amber.opacity(0.16), in: .circle)
+                Text("Didn't reach Apple Health").tTitle()
+            }
+            Text("Your workout is safe in Bruut. Health didn't take it, so it won't count in Fitness until it does.").tSub()
+            HStack(spacing: Space.g2) {
+                Button { session.saveToHealth() } label: { Label("Try again", systemImage: "arrow.clockwise") }
+                    .buttonStyle(.sprint(.secondary, .small))
+                    .accessibilityIdentifier("retryHealthSave")
+                Button { UIPasteboard.general.string = session.summaryText; copied = true } label: {
+                    Label(copied ? "Copied" : "Copy as text", systemImage: copied ? "checkmark" : "doc.on.doc")
+                }
+                .buttonStyle(.sprint(.secondary, .small))
+            }
+        }
+        .padding(Space.g4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Sprint.s1, in: .rect(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Sprint.amber.opacity(0.35), lineWidth: 1))
+        .sensoryFeedback(.success, trigger: copied)
+        .accessibilityIdentifier("notSavedCard")
     }
 
     /// Three cards fanned out, the record (or best set) in the middle and on top.
