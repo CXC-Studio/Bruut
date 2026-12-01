@@ -373,7 +373,7 @@ final class BodyNumbers {
     var bestSets: [BestSet] {
         if isSample {
             return [BestSet(lift: "Squat", weight: 315, reps: 5, when: "Nov 26"),
-                    BestSet(lift: "Bench Press", weight: 225, reps: 5, when: "Nov 28"),
+                    BestSet(lift: "Bench Press", weight: 225, reps: 6, when: "Nov 28"),
                     BestSet(lift: "Deadlift", weight: 405, reps: 4, when: "Nov 21")]
         }
         func start(_ key: String, _ fallback: Int) -> Int { (defaults.object(forKey: key) as? Int) ?? fallback }
@@ -414,5 +414,6 @@ final class BodyNumbers {
 
     /// DOTS from the best estimated maxes, month by month. Only the sample has
     /// a history until the log keeps per-lift maxes.
-    var dotsHistory: [Double] { isSample ? [315, 317, 316, 321, 323, 325, 327, 329] : [] }
+    /// Sample trend that ends on today's score, so the line meets the number.
+    var dotsHistory: [Double] { isSample ? [-16, -14, -15, -10, -8, -5, -2, 0].map { (score(.dots) ?? 0) + $0 } : [] }
 }

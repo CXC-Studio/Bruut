@@ -12,7 +12,12 @@ struct ProfileView: View {
     @State private var paywall = false
 
     /// The onboarding goal: five-rep max to a one-rep estimate, then about 8%.
-    private var benchNow: Int { Int((Double(bench) * 1.13).rounded()) }
+    private var benchNow: Int {
+        // The logged estimate where there is one, so Profile, Health and
+        // Your numbers all quote the same bench max.
+        let logged = MainLift.bench.estimated
+        return logged > 0 ? logged : Int((Double(bench) * 1.13).rounded())
+    }
     private var benchGoal: Int { Int((Double(benchNow) * 1.08 / 5).rounded(.up)) * 5 }
 
     private var streak: TrainingLog.Summary { TrainingLog.summary() }
@@ -31,7 +36,7 @@ struct ProfileView: View {
                 HStack(spacing: Space.g2) {
                     tile("\(max(TrainingLog.sessionCount, 0))", "Workouts")
                     tile("\(streak.streak)", "Week streak")
-                    tile("9", "Records", gold: true)
+                    tile("\(TrainingLog.logs.reduce(0) { $0 + $1.records.count })", "Records", gold: TrainingLog.logs.contains { !$0.records.isEmpty })
                 }
 
                 if !store.isPro {
