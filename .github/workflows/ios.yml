@@ -26,6 +26,8 @@ jobs:
         run: |
           xcodebuild -version
           brew install xcodegen
+          # Keep compiling after the first error so one run shows them all.
+          defaults write com.apple.dt.Xcode IDEBuildingContinueBuildingAfterErrors -bool YES
 
       - name: Generate Xcode project
         working-directory: ios
@@ -54,13 +56,19 @@ jobs:
           TEST_RUNNER_SCREENSHOT_DIR: ${{ github.workspace }}/ios/screenshots
         run: |
           set -o pipefail
+          mkdir -p build
           xcodebuild test \
             -project GymMaxx.xcodeproj \
             -scheme GymMaxx \
             -destination "id=${{ steps.sim.outputs.udid }}" \
             -resultBundlePath build/GymMaxx.xcresult \
             CODE_SIGNING_ALLOWED=NO \
-            | xcbeautify --renderer github-actions
+            2>&1 | tee build/raw.log | xcbeautify --renderer github-actions
+
+      - name: List every compiler error
+        if: failure()
+        working-directory: ios
+        run: grep -E ":[0-9]+:[0-9]+: error:" build/raw.log | sed "s|.*/ios/||" | sort -u | head -80 || true
 
       - name: Upload screenshots
         if: always()
