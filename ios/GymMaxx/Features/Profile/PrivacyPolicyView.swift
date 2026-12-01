@@ -136,7 +136,6 @@ struct PrivacyPolicyView: View {
                     "Food and water: foods you log with calories and protein, and water. Bruut uses these to show your daily totals against your targets.",
                     "Supplements: the supplements you choose to track.",
                     "Settings: units, rest timer, sounds, haptics, coach voice and notification choices.",
-                    "Email (optional): if you enter an email during setup, it is kept on your phone only.",
                 ]),
                 .sub("Apple Health (only what you allow)"),
                 .text("Bruut asks for Apple Health access, and you choose each type on Apple's permission screen. Bruut works without it."),
@@ -186,7 +185,7 @@ struct PrivacyPolicyView: View {
             PolicySection(title: "How long data is kept and how to delete it", blocks: [
                 .bullets([
                     "Bruut keeps your data on your phone until you delete it.",
-                    "Delete in the app: Settings, Your data, Delete account and data erases your workouts, program, lab results and settings from the phone. This can't be undone.",
+                    "Delete in the app: Settings, Erase all data erases your workouts, program, lab results and settings from the phone. This can't be undone.",
                     "Delete the app: removing Bruut from your phone removes everything Bruut stored on it.",
                     "Apple Health: workouts Bruut saved to Health stay there until you delete them in the Health app.",
                     "Turn off access: you can stop Bruut reading Health data, or using the camera, photos or notifications, at any time in iOS Settings, under Privacy & Security and Notifications.",

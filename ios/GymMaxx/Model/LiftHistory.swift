@@ -94,7 +94,7 @@ enum LiftHistory {
         }
     }
 
-    /// New accounts and Delete account start with no history.
+    /// New installs and Erase all data start with no history.
     static func erase() {
         defaults.removeObject(forKey: key)
         cached = nil

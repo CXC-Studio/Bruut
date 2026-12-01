@@ -167,7 +167,7 @@ final class LabStore {
         write()
     }
 
-    /// Delete account and data: the panels in memory and every lab file on disk.
+    /// Erase all data: the panels in memory and every lab file on disk.
     func eraseAll() {
         panels = []
         let fm = FileManager.default
