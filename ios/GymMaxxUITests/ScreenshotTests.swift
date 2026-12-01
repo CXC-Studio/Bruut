@@ -457,6 +457,7 @@ final class ScreenshotTests: XCTestCase {
         snap("20c-profile-trained")
 
         if !missed.isEmpty {
+            print("SKIPPED STEPS: " + missed.joined(separator: ", "))
             let note = XCTAttachment(string: "Skipped steps: " + missed.joined(separator: ", "))
             note.name = "skipped-steps"
             note.lifetime = .keepAlways
@@ -504,8 +505,10 @@ final class ScreenshotTests: XCTestCase {
         // The swipe can close a sheet and take the element with it.
         guard e.exists else { missed.append(id); return }
         clearOfBars(e)
-        guard e.exists, e.isHittable else { missed.append(id); return }
-        e.tap()
+        guard e.exists else { missed.append(id); return }
+        // Glass trays and sheets can report a visible button as not
+        // hittable; tap its centre instead of skipping it.
+        if e.isHittable { e.tap() } else { e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
     }
 
     /// A button at the bottom of a scroll view can sit under the workout

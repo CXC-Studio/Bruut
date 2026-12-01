@@ -57,7 +57,9 @@ struct DoneView: View {
                     .textCase(.uppercase)
                     .multilineTextAlignment(.center)
                     .lineSpacing(-6)
-                Text("\(Day.today) · \(session.lifts.count) lifts · \(sets) sets").tSub()
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.7)
+                Text("\(Day.today) · \(session.lifts.count == 1 ? "1 lift" : "\(session.lifts.count) lifts") · \(sets == 1 ? "1 set" : "\(sets) sets")").tSub()
             }
             .frame(maxWidth: .infinity)
             .accessibilityElement(children: .combine)
@@ -65,7 +67,7 @@ struct DoneView: View {
             HStack(spacing: Space.g2) {
                 // Totals roll up in order, 120 ms apart, one soft tick each.
                 // Records lands last, in gold.
-                tile("\(sets)", "Sets", order: 0)
+                tile("\(sets)", sets == 1 ? "Set" : "Sets", order: 0)
                 tile(volume >= 10_000 ? String(format: "%.1fk", Double(volume) / 1000) : volume.grouped, "lb moved", order: 1)
                 tile("\(recordCount)", recordCount == 1 ? "Record" : "Records", gold: recordCount > 0, order: 2)
             }
