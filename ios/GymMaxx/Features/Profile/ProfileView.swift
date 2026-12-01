@@ -40,10 +40,12 @@ struct ProfileView: View {
                     .tSub()
                 }
 
-                VStack(alignment: .leading, spacing: Space.g1) {
-                    SectionHead(title: "Goals")
+                VStack(alignment: .leading, spacing: Space.g2) {
+                    Caps(text: "Goals")
+                    ListCard {
                     goal("Bench \(benchGoal)", "\(benchNow) now. On pace at 5 lb every 3 weeks.", min(1, Double(benchNow) / Double(max(1, benchGoal))), divider: true)
                     goal("\(days) workouts a week", "\(streak.current?.sessions ?? 0) of \(days) this week.", min(1, Double(streak.current?.sessions ?? 0) / Double(max(1, days))), divider: false)
+                    }
                 }
 
                 if !store.isPro {
@@ -78,9 +80,14 @@ struct ProfileView: View {
                 }
 
                 VStack(alignment: .leading, spacing: Space.g3) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        SectionHead(title: "Badges")
-                        Text("\(LiftBadge.earnedCount) of \(LiftBadge.all.count) earned").tSub()
+                    HStack(alignment: .firstTextBaseline) {
+                        Caps(text: "Badges")
+                        Spacer()
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            Text("\(LiftBadge.earnedCount)").font(.display(22, .heavy)).foregroundStyle(Sprint.gold)
+                            Text("of \(LiftBadge.all.count) earned").tSub()
+                        }
+                        .accessibilityElement(children: .combine)
                     }
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.g3), count: 3), spacing: Space.g5) {
                         ForEach(LiftBadge.all) { b in
@@ -100,12 +107,16 @@ struct ProfileView: View {
                             .accessibilityIdentifier("badge-\(b.id)")
                         }
                     }
+                    .padding(.vertical, Space.g4)
+                    .padding(.horizontal, Space.g3)
+                    .background(Sprint.s1, in: .rect(cornerRadius: Radius.panel, style: .continuous))
+                    .overlay { RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).strokeBorder(Color.white.opacity(0.05), lineWidth: 1) }
                 }
 
-                VStack(spacing: 0) {
+                ListCard {
                     NavigationLink { YourNumbersView() } label: {
                         Row {
-                            Text("Your numbers").tTitle()
+                            navTitle("Your numbers", "chart.bar.fill")
                         } trailing: {
                             HStack(spacing: Space.g2) {
                                 Text("Maintenance, targets, max").tSub()
@@ -117,7 +128,7 @@ struct ProfileView: View {
                     .accessibilityIdentifier("yourNumbers")
                     NavigationLink { CoachVoiceView() } label: {
                         Row {
-                            Text("Coach voice").tTitle()
+                            navTitle("Coach voice", "waveform")
                         } trailing: {
                             HStack(spacing: Space.g2) {
                                 Text(voice).tSub()
@@ -129,7 +140,7 @@ struct ProfileView: View {
                     .accessibilityIdentifier("coachVoice")
                     NavigationLink { EquipmentSettingsView() } label: {
                         Row {
-                            Text("Equipment").tTitle()
+                            navTitle("Equipment", "dumbbell.fill")
                         } trailing: {
                             HStack(spacing: Space.g2) {
                                 Text("Bar, plates, dumbbells").tSub()
@@ -141,7 +152,7 @@ struct ProfileView: View {
                     .accessibilityIdentifier("equipmentSettings")
                     NavigationLink { SettingsView() } label: {
                         Row(divider: false) {
-                            Text("Settings").tTitle()
+                            navTitle("Settings", "gearshape.fill")
                         } trailing: {
                             HStack(spacing: Space.g2) {
                                 Text("Units, rest, alerts, data").tSub()
@@ -305,9 +316,27 @@ struct ProfileView: View {
         HStack(spacing: 4) { RoundedRectangle(cornerRadius: 3).fill(c).frame(width: 9, height: 9); Text(t) }.tCap()
     }
 
+    /// A row title with its icon in a small tile, like an iOS settings row.
+    private func navTitle(_ t: String, _ symbol: String) -> some View {
+        HStack(spacing: Space.g3) {
+            Image(systemName: symbol)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Sprint.coral)
+                .frame(width: 32, height: 32)
+                .background(Sprint.coralSoft, in: .rect(cornerRadius: 9, style: .continuous))
+                .accessibilityHidden(true)
+            Text(t).tTitle()
+        }
+    }
+
     private func goal(_ t: String, _ s: String, _ p: Double, divider: Bool) -> some View {
         VStack(spacing: Space.g2) {
-            HStack { TitleSub(title: t, sub: s); Spacer(); Text("\(Int((p * 100).rounded()))%").tCap() }
+            HStack(alignment: .firstTextBaseline) {
+                TitleSub(title: t, sub: s)
+                Spacer()
+                Text("\(Int((p * 100).rounded()))%").font(.display(22, .heavy)).monospacedDigit()
+                    .foregroundStyle(p >= 1 ? Sprint.green : .white)
+            }
             Bar(value: p, height: 4)
         }
         .padding(.vertical, Space.g3)
@@ -352,13 +381,22 @@ struct BadgeSheet: View {
 
     var body: some View {
         VStack(spacing: Space.g3) {
-            PlateBadge(badge: badge, size: 104, showsProgress: false)
+            PlateBadge(badge: badge, size: 112, showsProgress: false)
                 .scaleEffect(appeared ? 1 : 0.6)
                 .rotationEffect(.degrees(appeared ? 0 : -40))
                 .opacity(appeared ? 1 : 0)
                 .padding(.vertical, Space.g4)
-            Text(badge.name).tL().multilineTextAlignment(.center)
-            Text(badge.locked ? badge.toGo : "Earned · \(badge.earned ?? "")").tSub()
+                .background {
+                    if !badge.locked {
+                        RadialGradient(colors: [Sprint.gold.opacity(0.28), Sprint.gold.opacity(0)], center: .center, startRadius: 0, endRadius: 120)
+                            .frame(width: 260, height: 260)
+                            .opacity(appeared ? 1 : 0)
+                            .accessibilityHidden(true)
+                    }
+                }
+            Caps(text: badge.locked ? "Locked" : "Earned · \(badge.earned ?? "")", color: badge.locked ? Sprint.muted : Sprint.gold)
+            Text(badge.name).font(.display(32, .heavy)).textCase(.uppercase).multilineTextAlignment(.center)
+            if badge.locked { Text(badge.toGo).tSub() }
             Text(badge.rule).font(.subheadline).multilineTextAlignment(.center).frame(maxWidth: 280)
             if badge.locked {
                 Bar(value: badge.progress, height: 6).frame(maxWidth: 200)
