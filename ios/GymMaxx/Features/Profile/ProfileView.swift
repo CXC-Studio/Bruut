@@ -451,44 +451,54 @@ struct CoachVoiceView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Space.g6) {
-                VStack(alignment: .leading, spacing: Space.g2) {
+            VStack(alignment: .leading, spacing: Space.g5) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Caps(text: "How Bruut talks to you", color: Sprint.coral)
                     Text("Coach voice").tXL()
-                    Text("How Bruut talks to you in the app.").tSub()
                 }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
+
+                HStack(spacing: Space.g3) {
+                    ForEach(CoachVoice.allCases) { v in voiceCard(v) }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("voicePicker")
+
                 VStack(alignment: .leading, spacing: Space.g2) {
-                    Picker("Voice", selection: $voice) {
-                        ForEach(CoachVoice.allCases) { Text($0.rawValue).tag($0.rawValue) }
-                    }
-                    .pickerStyle(.segmented)
-                    .accessibilityIdentifier("voicePicker")
-                    Text(current == .raw ? "Raw jokes about the situation, never about you. No swearing." : "Plain says what's next and nothing else.").tSub()
-                }
-                VStack(spacing: 0) {
-                    ForEach(Array(CoachVoice.samples(current).enumerated()), id: \.offset) { i, m in
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(m.0).tCap()
-                            if current == .raw {
-                                Text(m.1).font(.display(19, .heavy)).textCase(.uppercase)
-                            } else {
-                                Text(m.1).font(.subheadline.weight(.semibold))
+                    Caps(text: "What you'll hear").accessibilityAddTraits(.isHeader)
+                    ListCard {
+                        ForEach(Array(CoachVoice.samples(current).enumerated()), id: \.offset) { i, m in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Caps(text: m.0)
+                                if current == .raw {
+                                    Text(m.1).font(.display(20, .heavy)).textCase(.uppercase)
+                                } else {
+                                    Text(m.1).font(.subheadline.weight(.semibold))
+                                }
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, Space.g3)
+                            .overlay(alignment: .bottom) { if i < 4 { Rectangle().fill(Sprint.line).frame(height: 1) } }
+                            .accessibilityElement(children: .combine)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.vertical, 10)
-                        .overlay(alignment: .bottom) { if i < 4 { Rectangle().fill(Sprint.line).frame(height: 1) } }
                     }
+                    .animation(Motion.calm, value: voice)
                 }
-                .animation(Motion.calm, value: voice)
-                Toggle(isOn: $rawNotifications) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Raw in notifications").tTitle()
-                        Text("Off keeps your lock screen plain").tSub()
+
+                ListCard {
+                    Toggle(isOn: $rawNotifications) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Raw in notifications").tTitle()
+                            Text(current == .plain ? "Pick Raw first" : "Off keeps your lock screen plain").tSub()
+                        }
                     }
+                    .tint(Sprint.coral)
+                    .disabled(current == .plain)
+                    .padding(.vertical, Space.g3)
                 }
-                .tint(Sprint.coral)
-                .disabled(current == .plain)
-                Text("Nothing Raw ever goes on a share card.").tCap()
+                Label("Nothing Raw ever goes on a share card.", systemImage: "square.and.arrow.up")
+                    .font(.caption).foregroundStyle(Sprint.faint)
             }
             .sprintScreen()
             .padding(.bottom, Space.g8)
@@ -500,6 +510,56 @@ struct CoachVoiceView: View {
     }
 }
 
+
+extension CoachVoiceView {
+    /// A whole card per voice, with one line in that voice, so you pick by hearing it.
+    fileprivate func voiceCard(_ v: CoachVoice) -> some View {
+        let on = current == v
+        let line = CoachVoice.samples(v).first?.1 ?? ""
+        return Button {
+            guard !on else { return }
+            withAnimation(Motion.brisk) { voice = v.rawValue }
+            Feel.selection()
+        } label: {
+            VStack(alignment: .leading, spacing: Space.g3) {
+                HStack {
+                    Text(v.rawValue).font(.display(26, .heavy)).textCase(.uppercase)
+                        .foregroundStyle(on ? .white : Sprint.muted)
+                    Spacer(minLength: 0)
+                    Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(on ? Sprint.coral : Sprint.faint)
+                        .contentTransition(.symbolEffect(.replace))
+                }
+                Text(v == .raw ? line.uppercased() : line)
+                    .font(v == .raw ? .display(15, .heavy) : .footnote.weight(.semibold))
+                    .foregroundStyle(on ? .white : Sprint.muted)
+                    .lineLimit(4)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Caps(text: v == .raw ? "Jokes, never at you" : "Just what's next", color: on ? Sprint.coral : Sprint.faint)
+            }
+            .padding(Space.g4)
+            .frame(maxWidth: .infinity, minHeight: 172, alignment: .topLeading)
+            .background {
+                ZStack {
+                    Sprint.s1
+                    if on { RadialGradient(colors: [Sprint.coral.opacity(0.2), .clear], center: .topLeading, startRadius: 0, endRadius: 220) }
+                }
+            }
+            .clipShape(.rect(cornerRadius: Radius.panel, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: Radius.panel, style: .continuous)
+                    .strokeBorder(on ? Sprint.coral : Color.white.opacity(0.06), lineWidth: on ? 1.5 : 1)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+        .accessibilityIdentifier("voice-\(v.rawValue)")
+    }
+}
 
 /// A vertical line through the middle of its frame, for the ticket seam.
 private struct Line: Shape {
