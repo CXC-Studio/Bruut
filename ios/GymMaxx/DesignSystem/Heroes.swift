@@ -22,13 +22,14 @@ struct Caps: View {
 /// The hero's surface: the card, a soft glow from the top left in the
 /// day's colour, and the day's gear drawn big and faint behind the name.
 struct HeroBackground: View {
+    /// Not drawn: hero cards stay flat, with no glow. Kept so callers can say
+    /// which tint the card belongs to.
     let glow: Color
     let ghost: EquipmentGlyph.Kind
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
             Sprint.s1
-            RadialGradient(colors: [glow.opacity(0.2), glow.opacity(0)], center: .topLeading, startRadius: 0, endRadius: 280)
             EquipmentIcon(kind: ghost, size: 150, weight: .light)
                 .foregroundStyle(Color.white)
                 .opacity(0.05)

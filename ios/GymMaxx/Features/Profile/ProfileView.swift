@@ -264,7 +264,6 @@ struct ProfileView: View {
             .background {
                 ZStack {
                     Sprint.s1
-                    RadialGradient(colors: [Sprint.coral.opacity(0.16), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 220)
                 }
             }
             .clipShape(shape)
@@ -402,14 +401,6 @@ struct BadgeSheet: View {
                 .rotationEffect(.degrees(appeared ? 0 : -40))
                 .opacity(appeared ? 1 : 0)
                 .padding(.vertical, Space.g4)
-                .background {
-                    if !badge.locked {
-                        RadialGradient(colors: [Sprint.gold.opacity(0.28), Sprint.gold.opacity(0)], center: .center, startRadius: 0, endRadius: 120)
-                            .frame(width: 260, height: 260)
-                            .opacity(appeared ? 1 : 0)
-                            .accessibilityHidden(true)
-                    }
-                }
             Caps(text: badge.locked ? "Locked" : "Earned · \(badge.earned ?? "")", color: badge.locked ? Sprint.muted : Sprint.gold)
             Text(badge.name).font(.display(32, .heavy)).textCase(.uppercase).multilineTextAlignment(.center)
             if badge.locked { Text(badge.toGo).tSub() }
@@ -544,7 +535,6 @@ extension CoachVoiceView {
             .background {
                 ZStack {
                     Sprint.s1
-                    if on { RadialGradient(colors: [Sprint.coral.opacity(0.2), .clear], center: .topLeading, startRadius: 0, endRadius: 220) }
                 }
             }
             .clipShape(.rect(cornerRadius: Radius.panel, style: .continuous))

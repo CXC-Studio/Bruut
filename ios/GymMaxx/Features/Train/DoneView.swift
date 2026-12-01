@@ -131,7 +131,6 @@ struct DoneView: View {
                 .accessibilityIdentifier("shareWorkout")
                 Button("Done") { session.close() }
                     .buttonStyle(.sprint())
-                    .shadow(color: Sprint.coral.opacity(0.35), radius: 15, y: 8)
                     .accessibilityIdentifier("saveWorkout")
             }
             .padding(.bottom, Space.g2)

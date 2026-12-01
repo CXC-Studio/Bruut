@@ -334,7 +334,6 @@ struct MarkerSheet: View {
             .background {
                 ZStack {
                     Sprint.s1
-                    RadialGradient(colors: [tint.opacity(0.16), tint.opacity(0)], center: .topLeading, startRadius: 0, endRadius: 260)
                 }
             }
             .clipShape(.rect(cornerRadius: Radius.panel, style: .continuous))

@@ -116,7 +116,6 @@ struct EatView: View {
                         .stroke(LinearGradient(colors: [Sprint.coral.opacity(0.75), Sprint.coral], startPoint: .top, endPoint: .bottom),
                                 style: StrokeStyle(lineWidth: 12, lineCap: .round))
                         .rotationEffect(.degrees(-90))
-                        .shadow(color: Sprint.coral.opacity(0.45), radius: 8)
                     VStack(spacing: 0) {
                         Text(bigNumber.grouped).font(.display(52, .black)).monospacedDigit()
                             .contentTransition(.numericText(value: Double(bigNumber)))
@@ -158,7 +157,6 @@ struct EatView: View {
         .background {
             ZStack {
                 Sprint.s1
-                RadialGradient(colors: [Sprint.coral.opacity(0.18), .clear], center: .top, startRadius: 0, endRadius: 260)
             }
         }
         .clipShape(shape)
