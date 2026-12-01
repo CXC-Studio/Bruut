@@ -126,7 +126,8 @@ struct ExerciseLibraryView: View {
     }
 
     private func row(_ e: Exercise, divider: Bool) -> some View {
-        Button {
+        let gap = HomeKit.missing(e)
+        return Button {
             guard let onPick else { return }
             onPick(e)
             dismiss()
@@ -137,13 +138,13 @@ struct ExerciseLibraryView: View {
                         .foregroundStyle(.white)
                         .frame(width: 36, height: 36)
                         .background(Sprint.s2, in: .rect(cornerRadius: Radius.small, style: .continuous))
-                    if let gap = HomeKit.missing(e) {
+                    if let gap {
                         TitleSub(title: e.name, sub: "No \(gap.title.lowercased()) at home")
                     } else {
                         TitleSub(title: e.name, sub: e.detail)
                     }
                 }
-                .opacity(HomeKit.missing(e) == nil ? 1 : 0.5)
+                .opacity(gap == nil ? 1 : 0.5)
             } trailing: {
                 if onPick != nil {
                     Image(systemName: "plus").font(.footnote.weight(.bold)).foregroundStyle(Sprint.coral)

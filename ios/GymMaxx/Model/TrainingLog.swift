@@ -35,12 +35,14 @@ enum TrainingLog {
 
     private static var defaults: UserDefaults { .standard }
 
-    static var calendar: Calendar {
+    /// Built once: a Calendar is costly to make and this one is read on
+    /// every Home redraw. It follows the phone's time zone as it changes.
+    static let calendar: Calendar = {
         var c = Calendar(identifier: .gregorian)
         c.firstWeekday = 2   // Monday
-        c.timeZone = .current
+        c.timeZone = .autoupdatingCurrent
         return c
-    }
+    }()
 
     /// Sessions a week you're aiming for, from onboarding.
     static var target: Int { min(6, max(2, defaults.object(forKey: "daysPerWeek") as? Int ?? 4)) }
@@ -49,10 +51,27 @@ enum TrainingLog {
     private static var testRun: [WorkoutLog] = []
 
     static var logs: [WorkoutLog] {
-        if Motion.uiTesting || defaults.object(forKey: logKey) == nil, let seeded = seededIfNeeded() { return seeded + testRun }
-        guard let data = defaults.data(forKey: logKey), let list = try? JSONDecoder().decode([WorkoutLog].self, from: data) else { return testRun }
+        // Home, Train and Profile read this many times a redraw, so the
+        // decoded list is kept until the saved bytes, the first-workout
+        // flag or the day change.
+        let data = defaults.data(forKey: logKey)
+        let firstDone = defaults.object(forKey: "firstWorkoutDone") as? Bool
+        let day = calendar.startOfDay(for: .now)
+        if let c = cached, c.data == data, c.firstDone == firstDone, c.day == day { return c.list + testRun }
+        let list: [WorkoutLog]
+        if Motion.uiTesting || data == nil, let seeded = seededIfNeeded() {
+            list = seeded
+        } else if let data, let decoded = try? JSONDecoder().decode([WorkoutLog].self, from: data) {
+            list = decoded
+        } else {
+            list = []
+        }
+        cached = Cached(data: data, firstDone: firstDone, day: day, list: list)
         return list + testRun
     }
+
+    private struct Cached { let data: Data?; let firstDone: Bool?; let day: Date; let list: [WorkoutLog] }
+    private static var cached: Cached?
 
     static func save(_ list: [WorkoutLog]) {
         guard let data = try? JSONEncoder().encode(list) else { return }
@@ -185,14 +204,18 @@ enum TrainingLog {
         let prior = all.filter { $0.date >= before && $0.date < lastWeek }
         let vol = week.reduce(0) { $0 + $1.volume }, priorVol = prior.reduce(0) { $0 + $1.volume }
         let change = priorVol > 0 ? Int((Double(vol - priorVol) / Double(priorVol) * 100).rounded()) : 0
-        let dayName = DateFormatter()
-        dayName.dateFormat = "EEE"
         let s = summary(now: cal.date(byAdding: .day, value: -1, to: thisWeek) ?? now)
         return Recap(weekNumber: cal.component(.weekOfYear, from: lastWeek),
                      sessions: week.count, target: target, streak: s.streak,
                      volumeChange: change, records: week.flatMap(\.records),
-                     nights: week.map { (day: dayName.string(from: $0.date), sleep: $0.sleep ?? 0, record: !$0.records.isEmpty) })
+                     nights: week.map { (day: Self.dayName.string(from: $0.date), sleep: $0.sleep ?? 0, record: !$0.records.isEmpty) })
     }
+
+    private static let dayName: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "EEE"
+        return f
+    }()
 
     // MARK: Demo history
 

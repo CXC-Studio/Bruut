@@ -34,7 +34,7 @@ struct GymMaxxApp: App {
             }
             .overlay {
                 if splash {
-                    SplashView { withAnimation(.easeOut(duration: 0.2)) { splash = false } }
+                    SplashView { withAnimation(.easeOut(duration: 0.15)) { splash = false } }
                         .transition(.opacity)
                 }
             }
@@ -47,9 +47,12 @@ struct GymMaxxApp: App {
             .task {
                 UNUserNotificationCenter.current().delegate = NotificationRouter.shared
                 NotificationRouter.shared.open = { route($0) }
-                Feel.installNotificationSounds()
                 WidgetSync.connect(session)
                 await Recovery.shared.refresh()
+                // Chores wait until the splash and first frames have run:
+                // nothing on screen needs them yet.
+                try? await Task.sleep(for: .seconds(1.2))
+                Feel.installNotificationSounds()
                 WidgetSync.publish(session)
             }
             .sheet(item: $received) { ReceivedRoutineView(routine: $0) }
