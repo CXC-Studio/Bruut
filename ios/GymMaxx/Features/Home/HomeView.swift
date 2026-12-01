@@ -72,7 +72,7 @@ struct HomeView: View {
                             Text("\(recovery.hasData ? recovery.readiness : 84)").nXL().contentTransition(.numericText())
                             VStack(alignment: .leading, spacing: Space.g1) {
                                 Text("Readiness").tCap()
-                                Text(recovery.hasData ? recovery.verdict : "Ready to train").tTitle()
+                                Text(recovery.hasData ? recovery.verdict : "Train as planned").tTitle()
                                 Text(recovery.hasData ? recovery.why : "Sleep and HRV are above your normal. Water is lowest.").tSub()
                             }
                         }
@@ -127,10 +127,13 @@ struct HomeView: View {
                 Text(Mock.workoutName).tL()
                 Text("6 lifts · about 58 min · bench 4 × 6 at 230").tSub()
             }
-            Button(session.isActive ? "Back to workout" : "Start push day") {
+            // On a recommended rest day the rest card leads, so the start
+            // button steps down to secondary instead of competing with it.
+            let resting = restRecommended != nil && !session.isActive
+            Button(session.isActive ? "Back to workout" : (resting ? "Train anyway" : "Start push day")) {
                 session.start()
             }
-            .buttonStyle(.sprint())
+            .buttonStyle(.sprint(resting ? .secondary : .primary))
             .sensoryFeedback(.start, trigger: session.isActive)
             .accessibilityIdentifier("startWorkout")
 
@@ -174,7 +177,7 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: Space.g3) {
             Text("Day one").tCap().foregroundStyle(Sprint.coral)
             Text("Your first workout builds everything here").font(.display(28, .heavy)).textCase(.uppercase)
-            Text("Log it once and Bruut starts suggesting weights next time.").tSub()
+            Text("Log it once. Next time, Bruut picks the weights.").tSub()
             Button("Start a workout") {
                 if !FirstPlan.lifts.isEmpty, !session.isActive { session.lifts = FirstPlan.lifts }
                 session.start()

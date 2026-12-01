@@ -142,7 +142,7 @@ final class Recovery {
         return Int(min(99, max(20, score)).rounded())
     }
 
-    var verdict: String { readiness >= 75 ? "Ready to push" : readiness >= 60 ? "Ready to train" : "Take it lighter" }
+    var verdict: String { readiness >= 75 ? "Go heavy" : readiness >= 60 ? "Train as planned" : "Take it lighter" }
 
     var why: String {
         guard let last = nights.last else { return "" }

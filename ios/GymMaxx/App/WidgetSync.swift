@@ -19,7 +19,7 @@ enum WidgetSync {
         let healthOff = defaults.bool(forKey: Recovery.offKey)
         let score = defaults.object(forKey: "readinessToday") as? Int
         let readiness = healthOff ? nil : (score ?? 84)
-        let verdict = (readiness ?? 0) >= 75 ? "Ready to push" : (readiness ?? 0) >= 60 ? "Ready to train" : "Take it lighter"
+        let verdict = (readiness ?? 0) >= 75 ? "Go heavy" : (readiness ?? 0) >= 60 ? "Train as planned" : "Take it lighter"
         let first = session.lifts.first
         let detail = [first.map { "\($0.name) \($0.today) × \($0.reps)" }, "\(session.lifts.count) lifts", "60 min"].compactMap { $0 }.joined(separator: " · ")
         let streak = TrainingLog.summary()
