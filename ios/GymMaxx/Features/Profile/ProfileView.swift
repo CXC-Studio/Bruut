@@ -198,7 +198,7 @@ struct ProfileView: View {
     /// The latest month's recap, one tap from the lifetime totals.
     private var monthlyRecap: some View {
         let m = MonthRecap.latest
-        return NavigationLink { MonthlyRecapView() } label: {
+        return NavigationLink(value: Route.monthlyRecap) {
             HStack(spacing: Space.g3) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Monthly recap").tCap()

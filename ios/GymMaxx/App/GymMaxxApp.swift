@@ -159,6 +159,7 @@ struct RootView: View {
                     case .muscles: MusclesView()
                     case .together: TrainTogetherView()
                     case .steps: StepsView()
+                    case .monthlyRecap: MonthlyRecapView()
                     }
                 }
         }

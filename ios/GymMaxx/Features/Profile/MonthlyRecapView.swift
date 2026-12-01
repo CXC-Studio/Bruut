@@ -116,9 +116,12 @@ struct MonthlyRecapView: View {
     // MARK: Header
 
     private var header: some View {
-        HStack(spacing: Space.g2) {
+        HStack(spacing: 0) {
             IconButton(systemName: "chevron.left", label: "Back") { dismiss() }
                 .accessibilityIdentifier("recapBack")
+            // A clear gap on each side, so the back arrow never reads as
+            // part of the month pill.
+            Spacer(minLength: Space.g4)
             HStack(spacing: 0) {
                 monthArrow(-1)
                 ZStack {
@@ -138,8 +141,9 @@ struct MonthlyRecapView: View {
                 monthArrow(1)
             }
             .padding(.horizontal, Space.g1)
-            .frame(height: 44)
+            .frame(width: 196, height: 44)
             .glassEffect(.regular, in: .capsule)
+            Spacer(minLength: Space.g4)
             ShareLink(item: shareText) {
                 Image(systemName: "square.and.arrow.up")
                     .font(.system(size: 15, weight: .bold))

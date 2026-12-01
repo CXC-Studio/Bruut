@@ -355,4 +355,5 @@ enum Route: Hashable {
     case muscles
     case together
     case steps
+    case monthlyRecap
 }
