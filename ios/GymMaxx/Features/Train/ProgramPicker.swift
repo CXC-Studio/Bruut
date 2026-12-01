@@ -115,7 +115,7 @@ struct ProgramsView: View {
             VStack(alignment: .leading, spacing: Space.g5) {
                 VStack(alignment: .leading, spacing: 2) {
                     Caps(text: "\(TrainingProgram.all.count) programs", color: Sprint.coral)
-                    Text("Programs").font(.display(44, .heavy)).textCase(.uppercase)
+                    Text("Programs").tXL()
                 }
                 ScrollView(.horizontal) {
                     HStack(spacing: 6) {
