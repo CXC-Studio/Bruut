@@ -19,6 +19,10 @@ enum DataEraser {
         // Lab results, in memory and on disk.
         LabStore.shared.eraseAll()
 
+        // The workout in progress on disk, and every logged set.
+        SavedWorkout.delete()
+        LiftHistory.erase()
+
         // Settings, the workout log, the program and everything else in UserDefaults.
         if let id = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: id) }
 

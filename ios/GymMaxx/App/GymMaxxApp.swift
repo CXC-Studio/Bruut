@@ -58,7 +58,11 @@ struct GymMaxxApp: App {
             .sheet(item: $received) { ReceivedRoutineView(routine: $0) }
             .onChange(of: scenePhase) { _, phase in
                 switch phase {
-                case .background: RestAlerts.shared.appMovedToBackground()
+                // iOS can end the app from either; the workout in progress is on disk first.
+                case .inactive: session.saveNow()
+                case .background:
+                    session.saveNow()
+                    RestAlerts.shared.appMovedToBackground()
                 case .active:
                     RestAlerts.shared.appCameBack()
                     WidgetSync.publish(session)
