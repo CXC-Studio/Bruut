@@ -87,6 +87,26 @@ final class RestAlerts {
         }
     }
 
+    /// After a relaunch. With a workout to pick back up, keeps the Live
+    /// Activity that belongs to it, so the next rest updates that one
+    /// instead of starting a second. Every other rest activity is ended.
+    func reattach(workoutStart: Date?) {
+        guard !testing else { return }
+        let all = Activity<RestActivityAttributes>.activities
+        let mine = workoutStart.flatMap { start in
+            all.first { $0.activityState == .active && abs($0.attributes.workoutStart.timeIntervalSince(start)) < 1 }
+        }
+        activity = mine
+        let keep = mine?.id
+        let extras = all.map { $0.id }.filter { $0 != keep }
+        guard !extras.isEmpty else { return }
+        Task {
+            for a in Activity<RestActivityAttributes>.activities where extras.contains(a.id) {
+                await a.end(nil, dismissalPolicy: .immediate)
+            }
+        }
+    }
+
     // MARK: App moving away and back
 
     func appMovedToBackground() {

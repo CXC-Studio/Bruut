@@ -39,15 +39,16 @@ struct RecordMoment: Identifiable, Equatable {
             headline = "\(set.weight)"
             unit = "\(lift.isPair ? "lb each" : "lb") × \(reps)"
             let diff = set.weight - lift.best
-            let e1 = Int((Double(set.weight) * (1 + Double(reps) / 30)).rounded())
+            // The same estimate the record check uses: sets of 1 to 10 only.
+            let e1 = SmartSets.estimatedMax(weight: set.weight, reps: reps)
             estMax = e1
             previous = diff > 0 ? lift.best : nil
             if diff > 0 {
                 gain = "+\(diff)"
                 over = "\(diff) lb over your best, from \(lift.bestWhen)"
             } else {
-                gain = "+\(max(1, e1 - lift.e1rm))"
-                over = "Your strongest set yet: est. max up \(max(1, e1 - lift.e1rm)) lb"
+                gain = "+\(max(1, (e1 ?? 0) - lift.e1rm))"
+                over = "Your strongest set yet: est. max up \(max(1, (e1 ?? 0) - lift.e1rm)) lb"
             }
         }
     }
