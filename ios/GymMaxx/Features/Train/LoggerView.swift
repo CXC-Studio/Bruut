@@ -275,8 +275,11 @@ private struct SetRow: View {
         return session.lift.equipment.hasWeight ? "\(w)\(set.prevReps)" : "\(set.prevReps) reps"
     }
 
+    /// Logged sets take a coral wash, like Hevy and Strong tint a finished
+    /// row, so you can read progress down the table at a glance.
     private var rowFill: Color {
         if set.isRecord { return Sprint.goldSoft }
+        if set.done { return Sprint.coral.opacity(0.1) }
         return active ? Sprint.s1 : Color.clear
     }
 
