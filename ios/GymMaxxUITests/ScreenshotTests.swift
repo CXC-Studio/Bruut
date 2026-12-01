@@ -106,6 +106,7 @@ final class ScreenshotTests: XCTestCase {
         // Switch to push pull legs for the rest of the walk, the way a
         // person would: picker, program page, Start program.
         tap("changeProgram")
+        reveal("program-4")
         tap("program-4")
         tap("startProgram")
         tap("trainStart")
@@ -185,7 +186,8 @@ final class ScreenshotTests: XCTestCase {
         // Health
         tab("Health")
         snap("15-health-today")
-        reveal("readings")
+        // The readings sit in the hero now; 15b is the plan and the day below it.
+        app.swipeUp(velocity: .slow)
         snap("15b-health-readings")
         reveal("sleepScore")
         snap("15c-health-sleep")
@@ -248,7 +250,7 @@ final class ScreenshotTests: XCTestCase {
             missed.append("recapBack")
         }
         top()
-        app.swipeUp(velocity: .slow)
+        reveal("badge-three-plates")
         snap("20b-badges")
         tap("badge-three-plates")
         snap("21-badge")
@@ -421,6 +423,17 @@ final class ScreenshotTests: XCTestCase {
         // Your numbers: the hub, each calculator, then Eat's nudge and Train's percent.
         relaunch(["-program", "6-Day Push Pull Legs"])
         tap("profileButton")
+        tap("coachVoice")
+        _ = element("voicePicker").waitForExistence(timeout: 5)
+        snap("38-coach-voice")
+        tap("voice-Raw")
+        snap("38b-coach-voice-raw")
+        tap("voice-Plain")
+        back()
+        tap("equipmentSettings")
+        _ = element("barPicker").waitForExistence(timeout: 5)
+        snap("38c-equipment")
+        back()
         tap("yourNumbers")
         _ = element("calcTile-maintenance").waitForExistence(timeout: 5)
         snap("37-your-numbers", settle: 1.2)
@@ -571,13 +584,15 @@ final class ScreenshotTests: XCTestCase {
     @MainActor
     private func clearOfBars(_ e: XCUIElement) {
         let acc = element("workoutAccessory")
-        guard acc.exists, acc.isHittable else { return }
+        let accFrame = acc.exists && acc.isHittable ? acc.frame : .null
         let bar = app.tabBars.firstMatch
-        let barFrame = bar.exists ? bar.frame : .null
+        let barFrame = bar.exists && bar.isHittable ? bar.frame : .null
+        guard !accFrame.isNull || !barFrame.isNull else { return }
+        let limit = min(accFrame.isNull ? .infinity : accFrame.minY, barFrame.isNull ? .infinity : barFrame.minY)
         for _ in 0..<4 {
             let f = e.frame
-            if acc.frame.contains(f) || barFrame.contains(f) { return }
-            if f.maxY <= acc.frame.minY - 8 { return }
+            if accFrame.contains(f) || barFrame.contains(f) { return }
+            if f.maxY <= limit - 8 { return }
             app.swipeUp(velocity: .slow)
         }
     }

@@ -247,48 +247,168 @@ struct YourNumbersView: View {
         ]
     }
 
+    private func find(_ p: Page) -> (Int, Tile) {
+        let all = tiles
+        let i = all.firstIndex { $0.page == p } ?? 0
+        return (i, all[i])
+    }
+
     var body: some View {
         let columns = Array(repeating: GridItem(.flexible(), spacing: Space.g3, alignment: .top), count: type.isAccessibilitySize ? 1 : 2)
         CalcScreen {
-            VStack(alignment: .leading, spacing: Space.g2) {
-                CalcHeader(cap: "Profile", title: "Your numbers")
-                Text(numbers.isSample && !Motion.uiTesting ? "A sample lifter until Apple Health has your numbers." : "From Apple Health and your log.").tSub()
+            VStack(alignment: .leading, spacing: 2) {
+                Caps(text: numbers.isSample && !Motion.uiTesting ? "Sample lifter for now" : "From Apple Health and your log", color: Sprint.coral)
+                Text("Your numbers").tXL().lineLimit(1).minimumScaleFactor(0.75)
             }
-            LazyVGrid(columns: columns, spacing: Space.g3) {
-                ForEach(Array(tiles.enumerated()), id: \.element.id) { i, t in
-                    NavigationLink { page(t.page) } label: { tile(t, index: i) }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("calcTile-\(t.page.rawValue)")
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+
+            link(.target) { i, t in hero(t, index: i) }
+
+            section("Fuel") {
+                ListCard {
+                    ForEach(Array([Page.maintenance, .protein, .steps].enumerated()), id: \.element) { k, p in
+                        link(p) { i, t in row(t, index: i, symbol: symbol(p), divider: k < 2) }
+                    }
                 }
             }
+
+            section("Strength") {
+                LazyVGrid(columns: columns, spacing: Space.g3) {
+                    link(.max) { i, t in tile(t, index: i) }
+                    link(.score) { i, t in tile(t, index: i) }
+                }
+            }
+
+            section("Body") {
+                LazyVGrid(columns: columns, spacing: Space.g3) {
+                    link(.bodyFat) { i, t in tile(t, index: i) }
+                    link(.ffmi) { i, t in tile(t, index: i) }
+                }
+            }
+
             if numbers.isSample && !Motion.uiTesting {
                 Button("Connect Apple Health") { Task { await numbers.connect() } }
                     .buttonStyle(.sprint(.secondary, .medium))
             }
-            Text("Everything here stays on your phone.").tCap()
+            Label("Everything here stays on your phone.", systemImage: "lock.fill")
+                .font(.caption).foregroundStyle(Sprint.faint)
         }
         .task { if !numbers.loaded { await numbers.refresh() } }
     }
 
+    private func symbol(_ p: Page) -> String {
+        switch p {
+        case .maintenance: "flame.fill"
+        case .protein: "fork.knife"
+        case .steps: "figure.walk"
+        default: "number"
+        }
+    }
+
+    private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: Space.g2) {
+            Caps(text: title).accessibilityAddTraits(.isHeader)
+            content()
+        }
+    }
+
+    private func link<L: View>(_ p: Page, @ViewBuilder label: (Int, Tile) -> L) -> some View {
+        let (i, t) = find(p)
+        return NavigationLink { page(p) } label: { label(i, t) }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("calcTile-\(p.rawValue)")
+    }
+
+    /// The day's calorie target, big, with the maintenance it comes from.
+    private func hero(_ t: Tile, index: Int) -> some View {
+        VStack(alignment: .leading, spacing: Space.g3) {
+            HStack {
+                Caps(text: "\(t.title) · \(t.sub)", color: Sprint.coral)
+                Spacer(minLength: Space.g2)
+                Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Sprint.faint)
+            }
+            if let v = t.value {
+                HStack(alignment: .lastTextBaseline, spacing: Space.g1) {
+                    RollNumber(v, from: RollNumber.zeroed(v), font: .display(64, .heavy), color: .white)
+                        .padding(.trailing, 5)
+                    Text("kcal a day").font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted).fixedSize()
+                }
+            } else {
+                Text("Needs weight and height").tTitle()
+            }
+            let m = find(.maintenance).1, pr = find(.protein).1
+            HeroStatTray(stats: [
+                (value: m.value ?? "–", label: "Maintenance"),
+                (value: pr.value.map { "\($0) g" } ?? "–", label: "Protein"),
+            ])
+        }
+        .padding(Space.g4)
+        .background { HeroBackground(glow: Sprint.coral, ghost: .plate) }
+        .clipShape(.rect(cornerRadius: 24, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Color.white.opacity(0.06), lineWidth: 1) }
+        .contentShape(.rect)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(t.title), \(t.value ?? "not set") kilocalories a day. \(t.sub)")
+        .accessibilityHint("Opens the calculator")
+    }
+
+    private func row(_ t: Tile, index: Int, symbol: String, divider: Bool) -> some View {
+        Row(divider: divider) {
+            HStack(spacing: Space.g3) {
+                Image(systemName: symbol)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Sprint.coral)
+                    .frame(width: 36, height: 36)
+                    .background(Sprint.coralSoft, in: .rect(cornerRadius: 10, style: .continuous))
+                TitleSub(title: t.title, sub: t.sub)
+            }
+        } trailing: {
+            HStack(alignment: .lastTextBaseline, spacing: 3) {
+                if let v = t.value {
+                    RollNumber(v, from: RollNumber.zeroed(v), delay: .milliseconds(70 * index),
+                               font: .display(22, .heavy), color: .white)
+                    if !t.unit.isEmpty { Text(t.unit).font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted).fixedSize() }
+                } else {
+                    Text("–").font(.display(22, .heavy)).foregroundStyle(Sprint.faint)
+                }
+                Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Sprint.faint)
+                    .padding(.leading, Space.g1)
+            }
+        }
+        .contentShape(.rect)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(t.title), \(t.value ?? "not set") \(t.unit). \(t.sub)")
+        .accessibilityHint("Opens the calculator")
+    }
+
     private func tile(_ t: Tile, index: Int) -> some View {
         VStack(alignment: .leading, spacing: Space.g2) {
-            Text(t.title).tCap().lineLimit(1)
+            Caps(text: t.title, color: t.gold ? Sprint.gold : Sprint.muted)
+            Spacer(minLength: 0)
             if let v = t.value {
                 HStack(alignment: .lastTextBaseline, spacing: 3) {
                     RollNumber(v, from: RollNumber.zeroed(v), delay: .milliseconds(70 * index),
-                               font: .display(30, .heavy), color: t.gold ? Sprint.gold : .white)
-                        .padding(.trailing, 2)
+                               font: .display(38, .heavy), color: t.gold ? Sprint.gold : .white)
+                        .padding(.trailing, 3)
                     if !t.unit.isEmpty { Text(t.unit).font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted).fixedSize() }
                 }
             } else {
-                Text("–").font(.display(30, .heavy)).foregroundStyle(Sprint.faint)
+                Text("–").font(.display(38, .heavy)).foregroundStyle(Sprint.faint)
             }
             Text(t.sub).font(.caption).foregroundStyle(Sprint.muted)
                 .lineLimit(2).fixedSize(horizontal: false, vertical: true)
         }
-        .padding(Space.g3)
-        .frame(maxWidth: .infinity, minHeight: 104, alignment: .topLeading)
-        .background(Sprint.s1, in: .rect(cornerRadius: Radius.control, style: .continuous))
+        .padding(Space.g4)
+        .frame(maxWidth: .infinity, minHeight: 132, alignment: .topLeading)
+        .background {
+            ZStack {
+                Sprint.s1
+                if t.gold { RadialGradient(colors: [Sprint.gold.opacity(0.16), .clear], center: .topLeading, startRadius: 0, endRadius: 200) }
+            }
+        }
+        .clipShape(.rect(cornerRadius: Radius.panel, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).strokeBorder(Color.white.opacity(0.05), lineWidth: 1) }
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(t.title), \(t.value ?? "not set") \(t.unit). \(t.sub)")
