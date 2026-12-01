@@ -79,6 +79,10 @@ jobs:
           grep -E ":[0-9]+:[0-9]+: error:" build/raw.log | sed "s|.*/ios/||" | sort -u | head -80 || true
           echo "Last UI test steps before the failure:"
           grep -E "^ +t = " build/raw.log | tail -40 || true
+          echo "Test failures and crashes:"
+          grep -nE "error: -\[|Failed|failed|crash|Crash|Early unexpected exit|Restarting after|signal|Terminating app" build/raw.log | grep -v "Compiling\|warning:" | tail -30 || true
+          echo "Last lines of the raw log:"
+          tail -n 40 build/raw.log | cut -c1-300 || true
 
       - name: Upload screenshots
         if: always() && env.SPEED_ONLY != 'true'
