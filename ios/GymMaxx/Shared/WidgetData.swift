@@ -17,10 +17,16 @@ nonisolated struct WidgetSnapshot: Codable, Hashable, Sendable {
     var workoutName: String
     var workoutDetail: String
     var programWeek: Int
+    /// Today's steps, the goal and the hourly bars, for the Lock Screen.
+    var steps: Int? = nil
+    var stepGoal: Int? = nil
+    var stepHours: [Int]? = nil
 
     static let sample = WidgetSnapshot(readiness: 84, verdict: "Ready to push", streak: 12,
                                        week: [true, true, false, false],
-                                       workoutName: "Push Day", workoutDetail: "Bench 230 × 6 · 6 lifts · 60 min", programWeek: 4)
+                                       workoutName: "Push Day", workoutDetail: "Bench 230 × 6 · 6 lifts · 60 min", programWeek: 4,
+                                       steps: 8_421, stepGoal: 10_000,
+                                       stepHours: [0, 0, 0, 0, 0, 0, 120, 640, 910, 380, 260, 540, 1_180, 420, 310, 280, 650, 1_290, 441, 0, 0, 0, 0, 0])
 
     private static var defaults: UserDefaults? { UserDefaults(suiteName: group) }
 

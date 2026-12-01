@@ -396,6 +396,10 @@ final class WorkoutSession {
         TrainingLog.add(WorkoutLog(date: .now, volume: volume, records: newRecords,
                                    sleep: Recovery.shared.nights.last?.sleep,
                                    topSet: top.map { "\($0.0.name) \($0.1.weight) × \($0.1.reps)" }))
+        // Heavy legs today: tomorrow's step goal bends down and still counts.
+        let legSets = lifts.filter { ["quads", "hamstrings", "glutes"].contains($0.primary.lowercased()) }
+            .reduce(0) { $0 + (sets[$1.id] ?? []).filter(\.done).count }
+        if legSets >= 6 { UserDefaults.standard.set(Date.now, forKey: StepsStore.heavyLegsKey) }
         let after = TrainingLog.summary()
         if let b = before, let c = after.current, b.sessions < b.target, c.sessions >= c.target {
             lockedWeek = after.streak

@@ -162,9 +162,40 @@ final class ScreenshotTests: XCTestCase {
         // Health
         tab("Health")
         snap("15-health-today")
-        app.swipeUp(velocity: .slow)
-        snap("15b-health-sleep")
-        app.swipeDown(velocity: .fast)
+        reveal("readings")
+        snap("15b-health-readings")
+        reveal("sleepScore")
+        snap("15c-health-sleep")
+        reveal("sleepChart")
+        snap("15d-health-sleep-chart")
+
+        // Steps
+        top()
+        reveal("stepsCard")
+        tap("stepsCard")
+        _ = element("stepDial").waitForExistence(timeout: 5)
+        snap("34-steps")
+        reveal("stepHours")
+        snap("34b-steps-hours")
+        reveal("stepSource")
+        tap("stepSource")
+        snap("34c-steps-source")
+        reveal("stepGoal")
+        snap("34d-steps-goal")
+        reveal("stepCut")
+        snap("34e-steps-cut")
+        reveal("stepTrends")
+        snap("34f-steps-trends")
+        reveal("stepAward-steps-best")
+        snap("34g-steps-awards")
+        tap("stepAward-steps-best")
+        snap("34h-steps-award")
+        let closeAward = app.buttons["Close"].firstMatch
+        if closeAward.waitForExistence(timeout: 3) { closeAward.tap() } else { app.swipeDown(velocity: .fast) }
+        top()
+        back()
+
+        top()
         segment("Body")
         snap("16-health-body")
         segment("Stack")
@@ -292,11 +323,52 @@ final class ScreenshotTests: XCTestCase {
         tap("close")
         back()
         tab("Health")
-        app.swipeUp(velocity: .slow)
+        reveal("sleepChart")
         snap("33c-sleep-scrub")
-        app.swipeDown(velocity: .fast)
+        top()
         segment("Body")
+        reveal("bodyweightChart")
         snap("33d-bodyweight-scrub")
+
+        // Steps on a big day: laps past 2x and turns gold for a new best.
+        relaunch(["-stepsBest", "YES"])
+        tab("Health")
+        reveal("stepsCard")
+        tap("stepsCard")
+        _ = element("stepDial").waitForExistence(timeout: 5)
+        snap("34i-steps-best")
+        back()
+
+        // The day after heavy legs: the goal bends.
+        relaunch(["-stepDay", "legDay"])
+        tab("Health")
+        reveal("stepsCard")
+        tap("stepsCard")
+        reveal("stepGoal")
+        snap("34j-steps-leg-day")
+        back()
+
+        // Today's call when readings agree something's off.
+        relaunch(["-verdict", "hold", "-legsYesterday", "YES"])
+        tab("Health")
+        snap("35-health-hold")
+        reveal("readings")
+        snap("35b-health-hold-readings")
+        relaunch(["-verdict", "back-off"])
+        tab("Health")
+        snap("35c-health-back-off")
+        relaunch(["-deloadSuggested", "YES", "-program", "Training Max Waves"])
+        tab("Health")
+        _ = element("healthDeload").waitForExistence(timeout: 5)
+        snap("36-health-deload")
+        top()
+        segment("Stack")
+        snap("36b-health-stack-evidence")
+        segment("Labs")
+        reveal("marker-ck")
+        tap("marker-ck")
+        snap("36c-lab-ck")
+        tap("close")
 
         relaunch(["-splashHold", "YES"])
         snap("31-splash", settle: 1.5)
@@ -351,6 +423,24 @@ final class ScreenshotTests: XCTestCase {
         guard e.waitForExistence(timeout: timeout) else { missed.append(id); return }
         if !e.isHittable { app.swipeDown(velocity: .fast) }
         e.tap()
+    }
+
+    /// Scrolls up until the element sits in the top half of the screen.
+    @MainActor
+    private func reveal(_ id: String, swipes: Int = 8) {
+        let e = element(id)
+        let height = app.frame.height
+        for _ in 0..<swipes {
+            if e.exists, e.isHittable, e.frame.minY < height * 0.55 { return }
+            app.swipeUp(velocity: .slow)
+        }
+        if !e.exists { missed.append(id) }
+    }
+
+    /// Back to the top of the scroll view.
+    @MainActor
+    private func top() {
+        for _ in 0..<3 { app.swipeDown(velocity: .fast) }
     }
 
     /// The navigation bar's back button.

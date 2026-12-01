@@ -354,4 +354,5 @@ enum Route: Hashable {
     case programDay
     case muscles
     case together
+    case steps
 }

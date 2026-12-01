@@ -10,6 +10,7 @@ struct GymMaxxWidgets: WidgetBundle {
         ReadinessWidget()
         StreakWidget()
         TodayWidget()
+        StepsWidget()
     }
 }
 
