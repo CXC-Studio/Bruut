@@ -178,8 +178,7 @@ final class ScreenshotTests: XCTestCase {
         snap("15b-health-readings")
         reveal("sleepScore")
         snap("15c-health-sleep")
-        reveal("sleepChart")
-        snap("15d-health-sleep-chart")
+        // The sleep chart sits at the bottom with the score, so 15c shows both.
 
         // Steps
         top()
@@ -196,10 +195,8 @@ final class ScreenshotTests: XCTestCase {
         snap("34d-steps-goal")
         reveal("stepCut")
         snap("34e-steps-cut")
-        reveal("stepTrends")
-        snap("34f-steps-trends")
+        // Trends and awards sit at the bottom with the cut, so 34e shows all three.
         reveal("stepAward-steps-best")
-        snap("34g-steps-awards")
         tap("stepAward-steps-best")
         snap("34h-steps-award")
         let closeAward = app.buttons["Close"].firstMatch
@@ -498,7 +495,25 @@ final class ScreenshotTests: XCTestCase {
         let e = element(id)
         guard e.waitForExistence(timeout: timeout) else { missed.append(id); return }
         if !e.isHittable { app.swipeDown(velocity: .fast) }
+        clearOfBars(e)
         e.tap()
+    }
+
+    /// A button at the bottom of a scroll view can sit under the workout
+    /// accessory or the tab bar, where a tap lands on the bar instead. Scroll
+    /// it up into the clear first. Elements that belong to the bars stay put.
+    @MainActor
+    private func clearOfBars(_ e: XCUIElement) {
+        let acc = element("workoutAccessory")
+        guard acc.exists, acc.isHittable else { return }
+        let bar = app.tabBars.firstMatch
+        let barFrame = bar.exists ? bar.frame : .null
+        for _ in 0..<4 {
+            let f = e.frame
+            if acc.frame.contains(f) || barFrame.contains(f) { return }
+            if f.maxY <= acc.frame.minY - 8 { return }
+            app.swipeUp(velocity: .slow)
+        }
     }
 
     /// Scrolls up until the element sits in the top half of the screen.
