@@ -62,7 +62,7 @@ final class PerformanceTests: XCTestCase {
         app.navigationBars.buttons.element(boundBy: 0).tapIfThere()
 
         tab("Train")
-        tap("trainStart")
+        tap("trainPlan")
         tap("lift-bench")
         watch("lift history") { fling(3) }
         tap("close")
