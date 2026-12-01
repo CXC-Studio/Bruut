@@ -12,6 +12,8 @@ struct PaywallView: View {
     @State private var store = Store.shared
     @State private var plan: Store.Plan = .yearly
     @State private var failed = false
+    @State private var showsPrivacy = false
+    @Environment(\.openURL) private var openURL
 
     private var trial: Bool { plan == .yearly && store.trialEligible }
 
@@ -78,6 +80,8 @@ struct PaywallView: View {
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
                     .contentTransition(.opacity)
+
+                legalLinks
             }
         }
         .padding(.horizontal, Space.g4)
@@ -86,6 +90,9 @@ struct PaywallView: View {
         .animation(Motion.calm, value: plan)
         .sensoryFeedback(.selection, trigger: plan)
         .task { await store.load() }
+        .sheet(isPresented: $showsPrivacy) {
+            PrivacyPolicyView(onClose: { showsPrivacy = false })
+        }
         .alert("That didn't go through", isPresented: $failed) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -100,6 +107,25 @@ struct PaywallView: View {
         return plan == .yearly
             ? "\(store.price(.yearly)) a year, starting today. Renews yearly until you cancel in Settings. Logging stays free."
             : "\(store.price(.monthly)) a month, starting today. Renews monthly until you cancel in Settings. Logging stays free."
+    }
+
+    /// Apple asks for both on a subscription screen. Terms open Apple's
+    /// standard EULA; the policy shows in the app until it has a page.
+    private var legalLinks: some View {
+        HStack(spacing: Space.g5) {
+            if let terms = Legal.termsURL {
+                Button("Terms of Use") { openURL(terms) }
+                    .accessibilityIdentifier("paywallTerms")
+            }
+            Button("Privacy Policy") {
+                if let url = Legal.privacyURL { openURL(url) } else { showsPrivacy = true }
+            }
+            .accessibilityIdentifier("paywallPrivacy")
+        }
+        .buttonStyle(.plain)
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(Sprint.muted)
+        .frame(maxWidth: .infinity, minHeight: 32)
     }
 
     private var timeline: some View {

@@ -237,6 +237,15 @@ final class ScreenshotTests: XCTestCase {
         tap("openSettings")
         _ = element("settingsNotifications").waitForExistence(timeout: 5)
         snap("21b-settings")
+        reveal("privacyPolicy")
+        tap("privacyPolicy")
+        _ = element("privacyPolicyView").waitForExistence(timeout: 5)
+        snap("21c-privacy-policy")
+        back()
+        reveal("aboutCredits")
+        app.swipeUp(velocity: .slow)
+        snap("21c2-about")
+        top()
         tap("settingsNotifications")
         snap("21c-notifications")
         app.swipeUp(velocity: .slow)
@@ -560,8 +569,14 @@ final class ScreenshotTests: XCTestCase {
     /// Picks a segment in the screen's segmented control.
     @MainActor
     private func segment(_ label: String) {
+        // Health's sections are a custom bar, the rest are segmented controls.
+        let pane = app.buttons["pane-\(label)"].firstMatch
+        if pane.exists { pane.tap(); return }
         let b = app.segmentedControls.buttons[label].firstMatch
-        guard b.waitForExistence(timeout: 5) else { missed.append(label); return }
+        guard b.waitForExistence(timeout: 5) else {
+            if pane.waitForExistence(timeout: 2) { pane.tap(); return }
+            missed.append(label); return
+        }
         b.tap()
     }
 

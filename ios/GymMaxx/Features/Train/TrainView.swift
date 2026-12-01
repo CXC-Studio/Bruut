@@ -62,6 +62,7 @@ struct TrainView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("exerciseLibrary")
+                .scrollTilt()
 
                 muscleSets
 
@@ -80,6 +81,7 @@ struct TrainView: View {
                                 }
                             }
                             .accessibilityElement(children: .combine)
+                            .scrollTilt()
                         }
                     }
                 }
@@ -227,6 +229,7 @@ struct TrainView: View {
                           context: "Last full week · \(last.formatted(.dateTime.month(.abbreviated).day()))",
                           contextTint: Sprint.muted, height: 140, identifier: "volumeChart")
             .panel()
+            .scrollTilt()
     }
 
     private var muscleSets: some View {
@@ -279,6 +282,7 @@ struct TrainView: View {
                     .overlay(alignment: .bottom) { if i < MuscleVolume.week.count - 1 { Rectangle().fill(Sprint.line).frame(height: 1) } }
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel("\(m.name): \(sets) sets, target \(m.target.lowerBound) to \(m.target.upperBound)")
+                    .scrollTilt()
                 }
             }
         }
@@ -591,4 +595,26 @@ private struct SwapSheet: View {
         .padding(Space.g4)
         .background(Sprint.bg)
     }
+}
+
+/// Off-center rows and cards lean back a little as they scroll in and out:
+/// up to 8 degrees of tilt and down to 0.96 scale at the edges, flat in the
+/// middle. Reduce Motion and UI tests keep them flat.
+private struct ScrollTilt: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// 0 keeps everything flat.
+    private var amount: Double { reduceMotion || Motion.uiTesting ? 0 : 1 }
+
+    func body(content: Content) -> some View {
+        content.scrollTransition(.interactive, axis: .vertical) { [k = self.amount] effect, phase in
+            effect
+                .scaleEffect(CGFloat(1 - 0.04 * abs(phase.value) * k))
+                .rotation3DEffect(.degrees(phase.value * 8 * k), axis: (x: 1, y: 0, z: 0))
+        }
+    }
+}
+
+private extension View {
+    func scrollTilt() -> some View { modifier(ScrollTilt()) }
 }

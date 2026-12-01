@@ -14,11 +14,7 @@ struct HealthView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g6) {
                 ScreenHeader(small: Day.today, title: "Health")
-                Picker("Section", selection: $pane.animation(Motion.calm)) {
-                    ForEach(Pane.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("healthPane")
+                PaneBar(selection: $pane)
 
                 Group {
                     switch pane {
@@ -309,3 +305,44 @@ struct MarkerSheet: View {
         .presentationDragIndicator(.visible)
     }
 }
+
+/// Health's four sections as one solid track with a sliding pill: bigger
+/// targets and bolder type than the system segmented control, in Sprint's
+/// own type. The pill slides; a selection tick plays on each change.
+private struct PaneBar: View {
+    @Binding var selection: HealthView.Pane
+    @Namespace private var pill
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(HealthView.Pane.allCases) { p in
+                let on = p == selection
+                Button {
+                    withAnimation(.spring(duration: 0.32, bounce: 0.18)) { selection = p }
+                } label: {
+                    Text(p.rawValue)
+                        .font(.display(17, on ? .heavy : .bold))
+                        .textCase(.uppercase)
+                        .foregroundStyle(on ? Sprint.coralInk : Sprint.muted)
+                        .frame(maxWidth: .infinity, minHeight: 40)
+                        .background {
+                            if on {
+                                Capsule().fill(Sprint.coral)
+                                    .matchedGeometryEffect(id: "pill", in: pill)
+                            }
+                        }
+                        .contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+                .accessibilityIdentifier("pane-\(p.rawValue)")
+            }
+        }
+        .padding(4)
+        .background(Sprint.s1, in: .capsule)
+        .sensoryFeedback(.selection, trigger: selection)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("healthPane")
+    }
+}
+

@@ -117,6 +117,7 @@ struct SettingsView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("exportCSV")
+                    privacyPolicyRow
                     Button { confirmDelete = true } label: {
                         Row(divider: false) {
                             icon("xmark", Sprint.s3, "Delete account and data")
@@ -126,7 +127,20 @@ struct SettingsView: View {
                     .accessibilityIdentifier("deleteAccount")
                 }
 
-                Text("Bruut \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")").tCap()
+                VStack(alignment: .leading, spacing: Space.g2) {
+                    Text("About").tCap()
+                    Text("Bruut \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")").tSub()
+                    // The how-to drawings' license asks for this credit and a
+                    // link to the license.
+                    Text(ExerciseArt.credit).tSub()
+                        .fixedSize(horizontal: false, vertical: true)
+                    Link("CC BY-SA 4.0 license", destination: ExerciseArt.licenseURL)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Sprint.coral)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("aboutCredits")
             }
             .sprintScreen()
             .padding(.bottom, Space.g8)
@@ -142,7 +156,7 @@ struct SettingsView: View {
         .confirmationDialog("Delete your account and data?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete everything", role: .destructive) { deleteEverything() }
         } message: {
-            Text("This erases your workouts, program and settings from this phone. It can't be undone. A Pro subscription keeps billing until you cancel it in Settings.")
+            Text("This erases your workouts, program, lab results and settings from this phone. It can't be undone. Workouts Bruut saved to Apple Health stay there. A Pro subscription keeps billing until you cancel it in Settings.")
         }
     }
 
@@ -155,10 +169,30 @@ struct SettingsView: View {
     }
 
     private func deleteEverything() {
-        if let id = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: id) }
-        WidgetSnapshot.sample.save()
+        DataEraser.eraseAll()
         session.close()
         onboarded = false
+    }
+
+    /// Opens the hosted policy once there is one; until then, the copy in the app.
+    @ViewBuilder private var privacyPolicyRow: some View {
+        if let url = Legal.privacyURL {
+            Button { openURL(url) } label: { privacyPolicyLabel }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("privacyPolicy")
+        } else {
+            NavigationLink { PrivacyPolicyView() } label: { privacyPolicyLabel }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("privacyPolicy")
+        }
+    }
+
+    private var privacyPolicyLabel: some View {
+        Row {
+            icon("hand.raised.fill", Sprint.s3, "Privacy Policy")
+        } trailing: {
+            chevron
+        }
     }
 
     private var chevron: some View {

@@ -107,6 +107,8 @@ struct RootView: View {
     @State private var eatPath = NavigationPath()
     @State private var healthPath = NavigationPath()
     @State private var startPath = NavigationPath()
+    /// Home's workout card zooms open into the live workout.
+    @Namespace private var workoutZoom
 
     var body: some View {
         @Bindable var session = session
@@ -136,8 +138,11 @@ struct RootView: View {
         .tabBarMinimizeBehavior(.onScrollDown)
         .workoutAccessory(session.isActive)
         .sensoryFeedback(.selection, trigger: tab)
-        .fullScreenCover(isPresented: $session.showsLogger) { LoggerView() }
+        .fullScreenCover(isPresented: $session.showsLogger) {
+            LoggerView().navigationTransition(.zoom(sourceID: WorkoutZoom.id, in: workoutZoom))
+        }
         .fullScreenCover(isPresented: $session.showsDone) { DoneView() }
+        .environment(\.workoutZoom, workoutZoom)
         .onAppear { Perf.rootAppeared() }
     }
 
@@ -245,6 +250,24 @@ private struct WorkoutAccessory: View {
             HStack(spacing: 4) { Text(Mock.workoutName); Text("·"); WorkoutClock(); if session.isPaused { Text("· paused") } }
         } else {
             Text("6 lifts · about 58 min")
+        }
+    }
+}
+
+/// The zoom from Home's workout card into the live workout.
+enum WorkoutZoom { static let id = "todayWorkout" }
+
+extension EnvironmentValues {
+    @Entry var workoutZoom: Namespace.ID? = nil
+}
+
+extension View {
+    /// Marks the view the live workout zooms out of, when a zoom is set up.
+    @ViewBuilder func workoutZoomSource(_ ns: Namespace.ID?) -> some View {
+        if let ns {
+            matchedTransitionSource(id: WorkoutZoom.id, in: ns) { $0.clipShape(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous)) }
+        } else {
+            self
         }
     }
 }
