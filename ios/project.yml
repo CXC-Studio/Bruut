@@ -21,6 +21,8 @@ targets:
       properties:
         NSSupportsLiveActivities: true
         NSAlarmKitUsageDescription: Bruut sounds an alarm when your rest is over, even with your phone on silent.
+        NSCameraUsageDescription: Bruut uses the camera to scan food barcodes and take photos of meals. Photos stay on your phone.
+        NSPhotoLibraryUsageDescription: Pick a meal photo or a lab report to read. Nothing leaves your phone.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.skyhuddle.bruut
