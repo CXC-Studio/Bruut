@@ -4,6 +4,7 @@ struct TrainView: View {
     @Binding var path: NavigationPath
     @State private var fixAdded = false
     @AppStorage("program") private var program = "Push Pull Legs"
+    @State private var browsing = false
 
     var body: some View {
         ScrollView {
@@ -38,6 +39,20 @@ struct TrainView: View {
                     }
                 }
 
+                Button { browsing = true } label: {
+                    Row(divider: false) {
+                        HStack(spacing: Space.g3) {
+                            Image(systemName: "dumbbell.fill").font(.system(size: 14, weight: .bold)).foregroundStyle(Sprint.coral)
+                                .frame(width: 32, height: 32).background(Sprint.s1, in: .circle)
+                            TitleSub(title: "Exercise library", sub: "\(ExerciseLibrary.all.count) lifts: barbell, dumbbells, bells, cables, machines, bodyweight")
+                        }
+                    } trailing: {
+                        Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Sprint.faint)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("exerciseLibrary")
+
                 muscleSets
 
                 VStack(alignment: .leading, spacing: Space.g2) {
@@ -63,6 +78,7 @@ struct TrainView: View {
         }
         .scrollIndicators(.hidden)
         .background(Sprint.bg)
+        .sheet(isPresented: $browsing) { ExerciseLibraryView() }
     }
 
     private var muscleSets: some View {
@@ -154,6 +170,7 @@ struct WorkoutPreview: View {
     @State private var sharing = false
     @State private var kept: Set<String> = []
     @State private var swapped: [String: String] = [:]
+    @State private var adding = false
 
     var body: some View {
         ScrollView {
@@ -173,6 +190,15 @@ struct WorkoutPreview: View {
                             }
                         }
                     }
+                    Button { adding = true } label: {
+                        Label("Add a lift", systemImage: "plus")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Sprint.coral)
+                            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("previewAddLift")
                 }
             }
             .sprintScreen()
@@ -190,6 +216,14 @@ struct WorkoutPreview: View {
         }
         .sheet(item: $detail) { lift in
             LiftDetailSheet(lift: lift, footer: "Close")
+        }
+        .sheet(isPresented: $adding) {
+            ExerciseLibraryView { e in
+                withAnimation(Motion.calm) {
+                    session.addLift(e)
+                    session.select(0)
+                }
+            }
         }
         .sheet(item: $swapping) { stall in
             SwapSheet(stall: stall, name: session.lifts.first { $0.id == stall.liftID }?.name ?? "") { pick in
@@ -402,6 +436,9 @@ private struct SwapSheet: View {
                                 HStack(spacing: Space.g1) {
                                     Text(s.name).tTitle()
                                     if i == 0 { Tag(text: "Best fit", tint: Sprint.coral) }
+                                    if let kit = ExerciseLibrary.named(s.name)?.equipment {
+                                        Tag(text: kit.rawValue, tint: Sprint.muted)
+                                    }
                                 }
                                 Text(s.why).tSub()
                             }

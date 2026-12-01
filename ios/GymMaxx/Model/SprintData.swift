@@ -36,13 +36,17 @@ struct Lift: Identifiable, Hashable {
     let cue: String
     let mistake: String
     var restSeconds: Int = 150
+    /// Dumbbells or bells held at once: two for a pair, one for a goblet squat.
+    var hands: Int = 2
+    /// One arm or leg at a time, logged left and right.
+    var unilateral = false
 
     var target: String { "\(sets) × \(reps)" }
     var lastLine: String {
         guard let last = history.first else { return "" }
         let w = last.sets.first?.split(separator: "×").first ?? ""
         let r = last.sets.compactMap { $0.split(separator: "×").last }.joined(separator: ", ")
-        return "Today \(today) lb · last \(w) × \(r)"
+        return "Today \(weightText(today)) · last \(w) × \(r)"
     }
     /// Last time's weight and reps for set n.
     func previous(_ n: Int) -> (Int, Int) {

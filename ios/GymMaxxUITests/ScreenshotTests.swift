@@ -68,6 +68,21 @@ final class ScreenshotTests: XCTestCase {
         tap("liftTitle")
         snap("10-lift-over-logger")
         tap("close")
+
+        // Dumbbells: weight per hand, which pair to grab, and one-arm lifts left and right
+        tap("openLive")
+        tap("live-incline")
+        tap("key-8")
+        tap("key-5")
+        snap("10b-logger-dumbbell-pair")
+        tap("openLive")
+        tap("addLift")
+        snap("10c-exercise-library")
+        tap("kit-Dumbbells")
+        snap("10d-library-dumbbells")
+        tap("exercise-db-row")
+        _ = element("liftKit").waitForExistence(timeout: 5)
+        snap("10e-logger-single-arm")
         tap("minimiseWorkout")
         snap("11-workout-accessory")
 

@@ -8,12 +8,19 @@ struct LoggerView: View {
     @State private var confirmClose = false
     @State private var showsLive = false
 
-    private let keys: [NumberPad.Key] = [
-        .init(id: "1"), .init(id: "2"), .init(id: "3"), .init(id: "−5", role: .fn),
-        .init(id: "4"), .init(id: "5"), .init(id: "6"), .init(id: "+5", role: .fn),
+    /// The +/− keys move by whatever the kit moves by: 5 lb on a bar, the
+    /// next pair on a dumbbell rack, the next bell, one pin on a stack.
+    private var keys: [NumberPad.Key] {
+        let step = session.weightStep
+        let down = session.field != .weight ? "−1" : session.lift.equipment == .kettlebell ? "Lighter" : "−\(step)"
+        let up = session.field != .weight ? "+1" : session.lift.equipment == .kettlebell ? "Heavier" : "+\(step)"
+        return [
+        .init(id: "1"), .init(id: "2"), .init(id: "3"), .init(id: "−5", label: down, role: .fn),
+        .init(id: "4"), .init(id: "5"), .init(id: "6"), .init(id: "+5", label: up, role: .fn),
         .init(id: "7"), .init(id: "8"), .init(id: "9"), .init(id: "last", label: "Last", role: .fn),
         .init(id: "⌫", role: .fn), .init(id: "0"), .init(id: "next", label: "Next", role: .go),
-    ]
+        ]
+    }
 
     var body: some View {
         @Bindable var session = session
@@ -28,7 +35,11 @@ struct LoggerView: View {
                     switch key {
                     case "last": session.fillFromLast(session.activeSet)
                     case "next":
-                        if session.field == .weight { session.focus(session.activeSet, .reps) } else { session.log() }
+                        switch session.field {
+                        case .weight: session.focus(session.activeSet, .reps)
+                        case .reps where session.lift.unilateral: session.focus(session.activeSet, .repsRight)
+                        default: session.log()
+                        }
                     default: session.key(key)
                     }
                 }
@@ -94,8 +105,13 @@ struct LoggerView: View {
                 .accessibilityLabel("\(session.lift.name): history, records and how to")
                 .accessibilityIdentifier("liftTitle")
                 Spacer()
-                Text("Best \(session.lift.best)").tCap()
+                Text(session.lift.bestText).tCap()
             }
+            Label(session.lift.unilateral ? "\(session.lift.equipment.label) · left and right" : session.lift.isPair ? "Dumbbells · weight is per hand" : session.lift.equipment.label,
+                  systemImage: session.lift.equipment.icon)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Sprint.muted)
+                .accessibilityIdentifier("liftKit")
             if !session.liftStarted {
                 HStack(spacing: Space.g2) {
                     Text("\(session.readiness)")
@@ -133,8 +149,13 @@ struct LoggerView: View {
             HStack(spacing: Space.g2) {
                 Text("Set").frame(width: 28, alignment: .leading)
                 Text("Last").frame(maxWidth: .infinity, alignment: .leading)
-                Text("lb").frame(width: 64)
-                Text("Reps").frame(width: 56)
+                Text(session.lift.weightHeader).frame(width: 64)
+                if session.lift.unilateral {
+                    Text("L").frame(width: 44)
+                    Text("R").frame(width: 44)
+                } else {
+                    Text("Reps").frame(width: 56)
+                }
                 Color.clear.frame(width: 40, height: 1)
             }
             .tCap()
@@ -162,16 +183,28 @@ private struct SetRow: View {
                 if set.isRecord {
                     Tag(text: "Record")
                 } else {
-                    Button("\(set.prevWeight) × \(set.prevReps)") { session.fillFromLast(index) }
+                    Button(lastText) { session.fillFromLast(index) }
                         .font(.subheadline.weight(.medium)).monospacedDigit()
                         .foregroundStyle(Sprint.muted)
+                        .lineLimit(1).minimumScaleFactor(0.8)
                         .buttonStyle(.plain)
-                        .accessibilityLabel("Copy last time, \(set.prevWeight) pounds for \(set.prevReps)")
+                        .accessibilityLabel("Copy last time, \(session.lift.weightText(set.prevWeight)) for \(set.prevReps)")
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            cell("\(set.weight)", field: .weight, width: 64)
-            cell("\(set.reps)", field: .reps, width: 56)
+            if session.lift.equipment.hasWeight {
+                cell("\(set.weight)", field: .weight, width: 64)
+            } else {
+                Text("BW").font(.display(18, .heavy)).foregroundStyle(Sprint.muted)
+                    .frame(width: 64, height: 38)
+                    .accessibilityLabel("Body weight")
+            }
+            if session.lift.unilateral {
+                cell("\(set.reps)", field: .reps, width: 44)
+                cell("\(set.repsRight ?? set.reps)", field: .repsRight, width: 44)
+            } else {
+                cell("\(set.reps)", field: .reps, width: 56)
+            }
             Button {
                 withAnimation(Motion.brisk) { _ = session.log(index) }
             } label: {
@@ -189,6 +222,12 @@ private struct SetRow: View {
         .frame(minHeight: 48)
         .padding(.horizontal, Space.g2)
         .background { RoundedRectangle(cornerRadius: Radius.control, style: .continuous).fill(rowFill) }
+    }
+
+    private var lastText: String {
+        let w = session.lift.equipment.hasWeight ? "\(set.prevWeight) × " : ""
+        if session.lift.unilateral { return "\(w)\(set.prevReps)/\(set.prevRight ?? set.prevReps)" }
+        return session.lift.equipment.hasWeight ? "\(w)\(set.prevReps)" : "\(set.prevReps) reps"
     }
 
     private var rowFill: Color {
@@ -212,7 +251,7 @@ private struct SetRow: View {
                 }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(field == .weight ? "\(text) pounds" : "\(text) reps")
+        .accessibilityLabel(field == .weight ? session.lift.weightText(Int(text) ?? 0) : field == .repsRight ? "\(text) reps right" : session.lift.unilateral ? "\(text) reps left" : "\(text) reps")
     }
 }
 
@@ -278,12 +317,12 @@ struct RestStrip: View {
                 .transition(.opacity.combined(with: .scale(scale: 0.98)))
             } else if let end = session.restEndsAt, end > .now {
                 resting(end)
-            } else if isBarbell && session.field == .weight && !session.buffer.isEmpty {
-                PlateStrip()
+            } else if showsLoad && !session.buffer.isEmpty {
+                LoadStrip()
             } else if !session.liftStarted {
                 SuggestStrip()
-            } else if isBarbell && session.field == .weight {
-                PlateStrip()
+            } else if showsLoad {
+                LoadStrip()
             } else {
                 idle
             }
@@ -294,7 +333,7 @@ struct RestStrip: View {
         .accessibilityIdentifier("restStrip")
     }
 
-    private var isBarbell: Bool { session.lift.kit == "Barbell" }
+    private var showsLoad: Bool { session.field == .weight && session.lift.equipment.hasWeight }
 
     private func resting(_ end: Date) -> some View {
         let start = end.addingTimeInterval(-TimeInterval(session.restTotal))
@@ -353,7 +392,7 @@ private struct SuggestStrip: View {
                     VStack(spacing: 2) {
                         Text(s.rawValue).font(.caption2.weight(.semibold))
                             .foregroundStyle(on ? Sprint.coral : Sprint.muted)
-                        Text("\(v.weight) × \(v.reps)").font(.display(18, .heavy)).monospacedDigit()
+                        Text(session.lift.equipment.hasWeight ? "\(v.weight) × \(v.reps)" : "\(v.reps) reps").font(.display(18, .heavy)).monospacedDigit()
                     }
                     .frame(maxWidth: .infinity, minHeight: 42)
                     .background(on ? Sprint.coralSoft : Color.clear, in: .rect(cornerRadius: 9, style: .continuous))
@@ -362,7 +401,7 @@ private struct SuggestStrip: View {
                     }
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("\(s.rawValue): \(v.weight) pounds for \(v.reps)")
+                .accessibilityLabel("\(s.rawValue): \(session.lift.weightText(v.weight)) for \(v.reps)")
                 .accessibilityAddTraits(on ? .isSelected : [])
                 .accessibilityIdentifier("suggest-\(s.rawValue)")
             }
@@ -373,13 +412,94 @@ private struct SuggestStrip: View {
     }
 }
 
+/// What to load or grab for the weight being entered. Barbells get the
+/// plate loader; dumbbells say which pair to grab; bells say which bell;
+/// cables and machines say where the pin goes; bodyweight says what's added.
+private struct LoadStrip: View {
+    @Environment(WorkoutSession.self) private var session
+
+    var body: some View {
+        let lift = session.lift
+        let w = session.activeWeight
+        let last = session.last(lift).weight
+        switch lift.equipment {
+        case .barbell:
+            PlateStrip()
+        case .dumbbell:
+            let pair = Loading.dumbbellPair(for: w)
+            strip(icon: "dumbbell.fill", count: lift.isPair ? 2 : 1,
+                  title: lift.isPair ? "Grab the \(pair)s" : "Grab one \(pair)",
+                  note: pair != w ? "No \(w)s on the rack. Closest is \(pair)" : change(w, last, unit: lift.isPair ? "a hand" : ""),
+                  badge: lift.isPair ? "\(pair * 2) lb total" : "Rack to \(Loading.dumbbellMax)")
+        case .kettlebell:
+            let bell = Loading.kettlebell(for: w)
+            strip(icon: "figure.strengthtraining.functional", count: lift.isPair ? 2 : 1,
+                  title: lift.isPair ? "Grab two \(bell)s" : "Grab the \(bell) lb bell",
+                  note: bell != w ? "Bells jump in sizes. Closest is \(bell)" : "About \(Int((Double(bell) / 2.2046).rounded())) kg",
+                  badge: lift.isPair ? "\(bell * 2) lb total" : nil)
+        case .cable, .machine:
+            let pin = Loading.pin(for: w, lift.equipment)
+            strip(icon: lift.equipment.icon, count: 1,
+                  title: "Pin at \(pin)",
+                  note: pin != w ? "Stack moves in \(Loading.step(lift.equipment))s. Closest is \(pin)" : change(w, last, unit: ""),
+                  badge: "Steps of \(Loading.step(lift.equipment))")
+        case .weighted:
+            strip(icon: "figure.core.training", count: 1,
+                  title: w == 0 ? "Body weight only" : "Add \(w) on the belt",
+                  note: "Moving \(Loading.bodyweight + w) lb with your body weight",
+                  badge: nil)
+        case .assisted:
+            strip(icon: "figure.core.training", count: 1,
+                  title: "Set the assist to \(w)",
+                  note: w < last ? "Less help than last time" : "Less assist is harder",
+                  badge: "You lift \(max(0, Loading.bodyweight - w))")
+        case .bodyweight:
+            EmptyView()
+        }
+    }
+
+    private func change(_ w: Int, _ last: Int, unit: String) -> String {
+        let per = unit.isEmpty ? "" : " \(unit)"
+        if w == last { return "Same as last time" }
+        return w > last ? "Up \(w - last)\(per) from last time" : "Down \(last - w)\(per) from last time"
+    }
+
+    private func strip(icon: String, count: Int, title: String, note: String, badge: String?) -> some View {
+        HStack(spacing: Space.g2) {
+            HStack(spacing: 2) {
+                ForEach(0..<count, id: \.self) { _ in
+                    Image(systemName: icon).font(.system(size: 18, weight: .bold))
+                }
+            }
+            .foregroundStyle(.white)
+            .frame(width: 56, height: 40)
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.display(20, .heavy)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+                Text(note).font(.caption2.weight(.semibold)).foregroundStyle(Sprint.coral).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            if let badge {
+                Text(badge).font(.caption2.weight(.semibold)).lineLimit(1)
+                    .padding(.horizontal, Space.g2).frame(height: 32)
+                    .background(Sprint.s3, in: .rect(cornerRadius: 9, style: .continuous))
+            }
+        }
+        .padding(.horizontal, 6)
+        .frame(minHeight: 48)
+        .background(Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("loadStrip")
+    }
+}
+
 /// While entering a barbell weight: one side of the bar, and what changes from last time.
 private struct PlateStrip: View {
     @Environment(WorkoutSession.self) private var session
 
     var body: some View {
-        let now = Plates.perSide(Double(session.activeWeight))
-        let before = Plates.perSide(Double(session.last(session.lift).weight))
+        let now = Plates.perSide(Double(session.activeWeight), bar: Loading.bar, plates: Loading.plates)
+        let before = Plates.perSide(Double(session.last(session.lift).weight), bar: Loading.bar, plates: Loading.plates)
         let made = Double(session.activeWeight) - now.left * 2
         HStack(spacing: Space.g2) {
             BarSide(plates: now.list)
@@ -398,7 +518,7 @@ private struct PlateStrip: View {
                 .lineLimit(1)
             }
             Spacer(minLength: 0)
-            Text("Bar 45").font(.caption2.weight(.semibold))
+            Text("Bar \(Plates.text(Loading.bar))").font(.caption2.weight(.semibold))
                 .padding(.horizontal, Space.g2).frame(height: 32)
                 .background(Sprint.s3, in: .rect(cornerRadius: 9, style: .continuous))
         }

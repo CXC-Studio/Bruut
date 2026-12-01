@@ -95,6 +95,7 @@ struct Stall {
             swaps: [
                 ("Standing OHP", "Same press on your feet. Legs and core get you past the sticking point."),
                 ("Seated DB Press", "Each arm works alone, so the weaker side catches up."),
+                ("Arnold Press", "Dumbbells again, with a turn that adds front delt work."),
                 ("Landmine Press", "Easier on the shoulders, and you can still go heavy."),
             ],
             retest: "Mon, Dec 28"
