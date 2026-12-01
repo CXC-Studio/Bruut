@@ -114,8 +114,8 @@ struct ProgramsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g5) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Train").tCap()
-                    Text("Programs").tXL()
+                    Caps(text: "\(TrainingProgram.all.count) programs", color: Sprint.coral)
+                    Text("Programs").font(.display(44, .heavy)).textCase(.uppercase)
                 }
                 ScrollView(.horizontal) {
                     HStack(spacing: 6) {
@@ -139,26 +139,31 @@ struct ProgramsView: View {
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("program-0")
 
-                VStack(spacing: 0) {
-                    ForEach(Array(rest.enumerated()), id: \.element.id) { i, p in
-                        NavigationLink { ProgramDetailView(program: p, onFinish: onFinish) } label: {
-                            Row(divider: i < rest.count - 1) {
-                                VStack(alignment: .leading, spacing: Space.g1) {
-                                    HStack(spacing: 6) {
-                                        Text(p.name).tTitle()
-                                        if p.name == current { Tag(text: "Yours") }
+                VStack(alignment: .leading, spacing: Space.g2) {
+                    Caps(text: "More programs")
+                    ListCard {
+                        ForEach(Array(rest.enumerated()), id: \.element.id) { i, p in
+                            NavigationLink { ProgramDetailView(program: p, onFinish: onFinish) } label: {
+                                Row(divider: i < rest.count - 1) {
+                                    VStack(alignment: .leading, spacing: Space.g1) {
+                                        HStack(spacing: 6) {
+                                            Text(p.name).tTitle()
+                                            if p.name == current { Tag(text: "Yours") }
+                                        }
+                                        Text(p.who).tSub()
                                     }
-                                    Text(p.who).tSub()
-                                }
-                            } trailing: {
-                                HStack(spacing: Space.g2) {
-                                    Text(p.daysText).tCap()
-                                    Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Sprint.faint)
+                                } trailing: {
+                                    HStack(spacing: Space.g2) {
+                                        Text(p.daysText).font(.caption.weight(.bold)).foregroundStyle(Sprint.muted)
+                                            .padding(.horizontal, Space.g2).frame(height: 24)
+                                            .background(Sprint.s2, in: .capsule)
+                                        Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Sprint.faint)
+                                    }
                                 }
                             }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("program-\(i + 1)")
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("program-\(i + 1)")
                     }
                 }
                 .animation(Motion.calm, value: filter)
@@ -174,22 +179,28 @@ struct ProgramsView: View {
     }
 
     private var pickedCard: some View {
-        VStack(alignment: .leading, spacing: Space.g3) {
-            Text("Picked for you · \(daysPerWeek) days, \(goalText)").font(.caption.weight(.semibold)).foregroundStyle(Sprint.coral)
-            Text(picked.name).tL()
-            Text(picked.blurb).tSub()
-            HStack(spacing: 6) {
-                ForEach([picked.daysText, "\(picked.minutes) min", "Barbell", picked.level], id: \.self) { t in
-                    Text(t).font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
-                        .padding(.horizontal, Space.g2).frame(height: 26)
-                        .background(Sprint.s2, in: .capsule)
-                }
+        VStack(alignment: .leading, spacing: Space.g4) {
+            HStack {
+                Caps(text: "Picked for you · \(daysPerWeek) days, \(goalText)", color: Sprint.coral)
+                Spacer(minLength: Space.g2)
+                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Sprint.faint)
             }
+            VStack(alignment: .leading, spacing: Space.g1) {
+                Text(picked.name).font(.display(36, .heavy)).textCase(.uppercase)
+                    .lineLimit(2).minimumScaleFactor(0.7)
+                Text(picked.blurb).tSub()
+            }
+            HeroStatTray(stats: [
+                (value: picked.days.lowerBound == picked.days.upperBound ? "\(picked.days.lowerBound)" : "\(picked.days.lowerBound) to \(picked.days.upperBound)", label: "Days a week"),
+                (value: "\(picked.minutes)", label: "Minutes"),
+                (value: picked.level, label: "Level"),
+            ])
         }
-        .panel()
-        .overlay {
-            RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).strokeBorder(Sprint.coral.opacity(0.5), lineWidth: 1)
-        }
+        .padding(Space.g4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background { HeroBackground(glow: Sprint.coral, ghost: .barbell) }
+        .clipShape(.rect(cornerRadius: 24, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Sprint.coral.opacity(0.35), lineWidth: 1) }
         .contentShape(.rect)
     }
 }
@@ -220,18 +231,25 @@ struct ProgramDetailView: View {
                     Text(program.blurb).tSub()
                 }
 
-                VStack(alignment: .leading, spacing: Space.g3) {
-                    Text("How it moves").tM()
-                    ForEach(Array(program.rules.enumerated()), id: \.offset) { i, r in
+                VStack(alignment: .leading, spacing: Space.g2) {
+                    Caps(text: "How it moves")
+                    VStack(alignment: .leading, spacing: Space.g4) {
+                        ForEach(Array(program.rules.enumerated()), id: \.offset) { i, r in
+                            HStack(alignment: .firstTextBaseline, spacing: Space.g3) {
+                                Text("\(i + 1)").font(.display(24, .heavy)).foregroundStyle(Sprint.coral).frame(width: 20)
+                                Text(r).font(.subheadline)
+                            }
+                        }
+                        Rectangle().fill(Sprint.line).frame(height: 1)
                         HStack(alignment: .firstTextBaseline, spacing: Space.g3) {
-                            Text("\(i + 1)").font(.display(20, .heavy)).foregroundStyle(Sprint.coral).frame(width: 18)
-                            Text(r).font(.subheadline)
+                            Image(systemName: "arrow.uturn.backward").font(.caption.weight(.bold)).foregroundStyle(Sprint.muted).frame(width: 20)
+                            Text(program.miss).tSub()
                         }
                     }
-                    HStack(alignment: .firstTextBaseline, spacing: Space.g3) {
-                        Image(systemName: "arrow.uturn.backward").font(.caption.weight(.bold)).foregroundStyle(Sprint.muted).frame(width: 18)
-                        Text(program.miss).tSub()
-                    }
+                    .padding(Space.g4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Sprint.s1, in: .rect(cornerRadius: Radius.panel, style: .continuous))
+                    .overlay { RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).strokeBorder(Color.white.opacity(0.05), lineWidth: 1) }
                 }
 
                 if program.kind == .waves { waveTable } else { weekRow }
@@ -279,13 +297,13 @@ struct ProgramDetailView: View {
         let sets = ProgramMath.day(ProgramMath.waveWeek(week), tm: tm, readiness: .green)
         let plan = ProgramMath.waveWeek(week)
         return VStack(alignment: .leading, spacing: Space.g3) {
-            Text("Bench, at a \(tm) max").tTitle()
+            Caps(text: "Bench, at a \(tm) max")
             Picker("Week", selection: $week.animation(Motion.calm)) {
                 Text("W1").tag(0); Text("W2").tag(1); Text("W3").tag(2); Text("Deload").tag(3)
             }
             .pickerStyle(.segmented)
             .accessibilityIdentifier("programWeek")
-            VStack(spacing: 0) {
+            ListCard {
                 ForEach(Array(sets.enumerated()), id: \.offset) { i, s in
                     Row(divider: i < sets.count - 1) {
                         Text("\(plan[i].percent)%").font(.subheadline.weight(.semibold)).foregroundStyle(Sprint.muted).monospacedDigit()
