@@ -110,6 +110,9 @@ struct LoggerView: View {
         let downSpoken = !onWeight ? "One rep fewer" : bell ? "Next bell down" : "\(step) pounds less"
         let upSpoken = !onWeight ? "One rep more" : bell ? "Next bell up" : "\(step) pounds more"
         let logs = onLastField
+        let nextLabel: String = logs ? "Log" : "Next"
+        let nextSymbol: String? = logs ? "checkmark" : nil
+        let nextSpoken: String = logs ? "Log set \(session.activeSet + 1)" : "Next"
         return [
             .init(id: "1"), .init(id: "2"), .init(id: "3"), .init(id: "−5", label: down, role: .fn, spoken: downSpoken),
             .init(id: "4"), .init(id: "5"), .init(id: "6"), .init(id: "+5", label: up, role: .fn, spoken: upSpoken),
@@ -117,8 +120,7 @@ struct LoggerView: View {
             .init(id: "hide", role: .fn, symbol: "keyboard.chevron.compact.down", spoken: "Hide number pad"),
             .init(id: "0"),
             .init(id: "⌫", role: .fn),
-            .init(id: "next", label: logs ? "Log" : "Next", role: .go, symbol: logs ? "checkmark" : nil,
-                  spoken: logs ? "Log set \(session.activeSet + 1)" : "Next"),
+            .init(id: "next", label: nextLabel, role: .go, symbol: nextSymbol, spoken: nextSpoken),
         ]
     }
 
