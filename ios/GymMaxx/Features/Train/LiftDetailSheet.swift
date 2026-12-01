@@ -17,6 +17,14 @@ struct LiftDetailSheet: View {
     @State private var pane: Pane = .history
     @Environment(\.dismiss) private var dismiss
 
+    /// `startPane` picks the section it opens on: the logger's drawing opens How to.
+    init(lift: Lift, footer: String = "Back to sets", restEndsAt: Date? = nil, startPane: Pane = .history) {
+        self.lift = lift
+        self.footer = footer
+        self.restEndsAt = restEndsAt
+        _pane = State(initialValue: startPane)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: Space.g4) {

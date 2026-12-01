@@ -104,8 +104,16 @@ struct Tag: View {
 
 /// Shared number pad. Same keys in the logger and the serving sheet.
 struct NumberPad: View {
-    struct Key: Identifiable { let id: String; var label: String? = nil; var role: Role = .digit
-        enum Role { case digit, fn, go } }
+    struct Key: Identifiable {
+        let id: String
+        var label: String? = nil
+        var role: Role = .digit
+        /// An SF Symbol drawn on the key, before the label when it has one.
+        var symbol: String? = nil
+        /// What VoiceOver reads, when the label alone doesn't say what the key does.
+        var spoken: String? = nil
+        enum Role { case digit, fn, go }
+    }
     let keys: [Key]
     var columns = 4
     var height: CGFloat = 44
@@ -116,9 +124,11 @@ struct NumberPad: View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: columns), spacing: 6) {
             ForEach(keys) { key in
                 Button { tap(key.id) } label: {
-                    Text(key.label ?? key.id)
+                    face(key)
                         .font(key.role == .digit ? .title3.weight(.semibold) : .subheadline.weight(.semibold))
                         .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                         .frame(maxWidth: .infinity, minHeight: height)
                         .foregroundStyle(key.role == .go ? Sprint.coralInk : pressed.contains(key.id) ? Sprint.coral : Color.white)
                         .background(background(key), in: .rect(cornerRadius: Radius.small, style: .continuous))
@@ -127,6 +137,24 @@ struct NumberPad: View {
                 .accessibilityLabel(accessibility(key))
                 .accessibilityIdentifier("key-\(key.id)")
             }
+        }
+        // The keys keep their height, so the text stops growing before it clips.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+
+    @ViewBuilder
+    private func face(_ key: Key) -> some View {
+        if let symbol = key.symbol {
+            if let label = key.label {
+                HStack(spacing: 5) {
+                    Image(systemName: symbol)
+                    Text(label)
+                }
+            } else {
+                Image(systemName: symbol)
+            }
+        } else {
+            Text(key.label ?? key.id)
         }
     }
 
@@ -139,12 +167,11 @@ struct NumberPad: View {
     }
 
     private func accessibility(_ k: Key) -> String {
+        if let spoken = k.spoken { return spoken }
         switch k.id {
-        case "⌫": "Delete"
-        case "+5": "Plus 5"
-        case "−5": "Minus 5"
-        case "last": "Same as last time"
-        default: k.label ?? k.id
+        case "⌫": return "Delete"
+        case "last": return "Same as last time"
+        default: return k.label ?? k.id
         }
     }
 }

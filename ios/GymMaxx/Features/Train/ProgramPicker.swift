@@ -619,22 +619,90 @@ extension Lift {
 
 // MARK: - Cards on Train
 
-/// End of a wave: maxes go up on their own and say why.
+/// A Train interstitial folded to one row, about 64 pt: an icon, a title,
+/// one line of detail and a chevron. A tap opens the card's content in
+/// place under the row. Train shows one of these at a time, above the hero,
+/// so the hero and its Start stay on screen.
+struct TrainBanner<Content: View>: View {
+    /// The card's identifier; the row itself is "banner-" plus it.
+    let id: String
+    let icon: String
+    let tint: Color
+    let title: String
+    let detail: String
+    @Binding var open: Bool
+    @ViewBuilder var content: Content
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                Feel.selection()
+                withAnimation(reduceMotion ? nil : Motion.calm) { open.toggle() }
+            } label: {
+                HStack(spacing: Space.g3) {
+                    Image(systemName: icon).font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(tint)
+                        .frame(width: 36, height: 36)
+                        .background(tint.opacity(0.16), in: .rect(cornerRadius: Radius.small, style: .continuous))
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title).tTitle().lineLimit(1)
+                        Text(detail).tSub().lineLimit(1)
+                    }
+                    Spacer(minLength: Space.g2)
+                    Image(systemName: "chevron.down").font(.footnote.weight(.bold)).foregroundStyle(Sprint.faint)
+                        .rotationEffect(.degrees(open ? 180 : 0))
+                        .accessibilityHidden(true)
+                }
+                .padding(.horizontal, Space.g4)
+                .padding(.vertical, Space.g2)
+                .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(open ? "Open" : "Folded")
+            .accessibilityHint(open ? "Folds the card" : "Opens the card")
+            .accessibilityIdentifier("banner-\(id)")
+            if open {
+                content
+                    .padding(.horizontal, Space.g4)
+                    .padding(.bottom, Space.g4)
+                    .transition(.opacity)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Sprint.s1, in: .rect(cornerRadius: Radius.panel, style: .continuous))
+        .clipShape(.rect(cornerRadius: Radius.panel, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(id)
+    }
+}
+
+/// End of a wave: maxes go up on their own and say why. The content of a
+/// TrainBanner, whose row carries the title.
 struct WaveDoneCard: View {
     var dismiss: () -> Void
-    private var results: [ProgramMath.WaveResult] {
+
+    static var results: [ProgramMath.WaveResult] {
         [ProgramMath.endWave(lift: "Squat", lower: true, tm: 285, topReps: 7),
          ProgramMath.endWave(lift: "Bench", lower: false, tm: 230, topReps: 4),
          ProgramMath.endWave(lift: "Deadlift", lower: true, tm: 340, topReps: 6),
          ProgramMath.endWave(lift: "Press", lower: false, tm: 140, topReps: 2)]
     }
 
+    /// The banner's line, like "3 maxes up, press resets".
+    static var summary: String {
+        let r = results
+        let up = r.filter { !$0.reset }.count
+        let resets = r.filter(\.reset).map { $0.lift.lowercased() }
+        let ups = up == 1 ? "1 max up" : "\(up) maxes up"
+        return resets.isEmpty ? "Maxes up on all \(r.count) lifts" : "\(ups), \(resets.joined(separator: " and ")) resets"
+    }
+
     var body: some View {
+        let results = Self.results
         VStack(alignment: .leading, spacing: Space.g3) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Wave \(max(1, ProgramState.wave - 1)) done").tCap()
-                Text("Maxes go up").tL()
-            }
             VStack(spacing: 0) {
                 ForEach(Array(results.enumerated()), id: \.offset) { i, r in
                     Row(divider: i < results.count - 1) {
@@ -662,13 +730,11 @@ struct WaveDoneCard: View {
             .buttonStyle(.sprint(.secondary, .medium))
             .accessibilityIdentifier("startWave")
         }
-        .panel()
-        .accessibilityIdentifier("waveDone")
     }
 }
 
 /// A lighter week, suggested early when lifts stall and readiness is low.
-/// Always asks first.
+/// Always asks first. The content of a TrainBanner.
 struct DeloadCard: View {
     var take: () -> Void
     var notYet: () -> Void
@@ -676,11 +742,6 @@ struct DeloadCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.g3) {
-            HStack(spacing: Space.g2) {
-                Image(systemName: "leaf.fill").font(.caption.weight(.bold)).foregroundStyle(Sprint.green)
-                Text("Suggested").tCap()
-            }
-            Text("A lighter week").tL()
             Text("Bench and press have stalled for 2 weeks, and readiness was low 3 of the last 7 days.").tSub()
             HStack(spacing: Space.g2) {
                 fact("Volume", "40% fewer sets")
@@ -699,11 +760,11 @@ struct DeloadCard: View {
             .accessibilityLabel("Readiness over the last 14 days, falling from 78 to 41")
             HStack(spacing: Space.g3) {
                 Button("Not yet", action: notYet).buttonStyle(.sprint(.secondary, .medium))
-                Button("Take it", action: take).buttonStyle(.sprint(.tint, .medium)).accessibilityIdentifier("takeDeload")
+                    .accessibilityIdentifier("deloadNotYet")
+                Button("Take it", action: take).buttonStyle(.sprint(.secondary, .medium))
+                    .accessibilityIdentifier("takeDeload")
             }
         }
-        .panel()
-        .accessibilityIdentifier("deloadCard")
     }
 
     private func fact(_ label: String, _ value: String) -> some View {
@@ -718,7 +779,8 @@ struct DeloadCard: View {
 }
 
 /// After a week or more off: the program waits on its day, and offers a
-/// lighter restart that climbs back in two sessions.
+/// lighter restart that climbs back in two sessions. The content of a
+/// TrainBanner.
 struct WelcomeBackCard: View {
     let daysOff: Int
     @State private var percent = 90
@@ -728,11 +790,6 @@ struct WelcomeBackCard: View {
         let plan = ProgramMath.day(ProgramMath.waveWeek(ProgramState.week), tm: ProgramState.lift.trainingMax, readiness: .green)
         let top = ProgramMath.round(Double(plan.last?.weight ?? 0) * Double(percent) / 100)
         VStack(alignment: .leading, spacing: Space.g3) {
-            HStack(spacing: Space.g2) {
-                Image(systemName: "calendar").font(.caption.weight(.bold)).foregroundStyle(Sprint.coral)
-                Text("\(daysOff) days off").tCap()
-            }
-            Text("Welcome back").tL()
             Text("No problem. Your program waits on day \(ProgramState.day + 1), not on a calendar date.").tSub()
             Picker("Start at", selection: $percent.animation(Motion.calm)) {
                 Text("100%").tag(100); Text("90%").tag(90); Text("80%").tag(80)
@@ -746,11 +803,9 @@ struct WelcomeBackCard: View {
                 Text("\(top)").nM().contentTransition(.numericText(value: Double(top)))
             }
             Button("Pick up day \(ProgramState.day + 1)") { start(percent) }
-                .buttonStyle(.sprint(.primary, .medium))
+                .buttonStyle(.sprint(.secondary, .medium))
                 .accessibilityIdentifier("pickUpDay")
         }
-        .panel()
-        .accessibilityIdentifier("welcomeBack")
     }
 }
 
