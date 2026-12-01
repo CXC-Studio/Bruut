@@ -179,10 +179,10 @@ private struct SetRow: View {
         }
         .frame(minHeight: 48)
         .padding(.horizontal, Space.g2)
-        .background(rowBackground, in: .rect(cornerRadius: Radius.control, style: .continuous))
+        .background { RoundedRectangle(cornerRadius: Radius.control, style: .continuous).fill(rowFill) }
     }
 
-    private var rowBackground: Color {
+    private var rowFill: Color {
         if set.isRecord { return Sprint.goldSoft }
         return active ? Sprint.s1 : Color.clear
     }

@@ -30,6 +30,15 @@ struct HomeView: View {
                 .accessibilityElement(children: .combine)
                 .rise(3, $shown)
 
+                VStack(alignment: .trailing, spacing: Space.g1) {
+                    InsightCard()
+                    NavigationLink("All insights") { InsightsListView() }
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Sprint.coral)
+                        .accessibilityIdentifier("allInsights")
+                }
+                .rise(3, $shown)
+
                 VStack(spacing: 0) {
                     StatRow(title: "Calories", sub: "\(Mock.eaten.grouped) eaten of \(Mock.calorieGoal.grouped)", value: (Mock.calorieGoal - Mock.eaten).grouped, unit: "left")
                     StatRow(title: "Protein", sub: "148 of 200 g", value: "52", unit: "g to go")
