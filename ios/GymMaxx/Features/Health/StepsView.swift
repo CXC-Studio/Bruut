@@ -84,7 +84,6 @@ struct StepsView: View {
             VStack(alignment: .leading, spacing: Space.g6) {
                 header
                 dialBlock
-                stats
                 hourly
                 goalCard
                 if let cut = store.cutCheck, Date.now.timeIntervalSince1970 - cutDismissed > 7 * 86_400 {
@@ -125,20 +124,37 @@ struct StepsView: View {
         }
     }
 
+    /// The dial, the status and the day's three numbers as one hero card,
+    /// the same surface as Home and Health: a soft glow from the top and
+    /// the numbers in a tray, instead of a bare ring over three boxes.
     private var dialBlock: some View {
-        VStack(spacing: Space.g3) {
+        let glow = store.isNewBest ? Sprint.gold : Sprint.coral
+        return VStack(spacing: Space.g4) {
             ZStack {
-                StepDial(steps: store.count, goal: store.goal.goal, gold: store.isNewBest, size: 220)
+                StepDial(steps: store.count, goal: store.goal.goal, gold: store.isNewBest, size: 208)
                 Circle()
                     .stroke(Sprint.coral.opacity(burst ? 0 : 0.6), lineWidth: burst ? 1 : 8)
-                    .frame(width: 236, height: 236)
+                    .frame(width: 224, height: 224)
                     .scaleEffect(burst ? 1.35 : 0.95)
                     .allowsHitTesting(false)
             }
             .frame(maxWidth: .infinity)
+            .padding(.top, Space.g3)
             .accessibilityIdentifier("stepDial")
-            Text(status).tSub().multilineTextAlignment(.center).frame(maxWidth: .infinity)
+            Text(status).tTitle().multilineTextAlignment(.center).frame(maxWidth: .infinity)
+            stats
         }
+        .padding(Space.g4)
+        .frame(maxWidth: .infinity)
+        .background {
+            ZStack {
+                Sprint.s1
+                RadialGradient(colors: [glow.opacity(0.16), glow.opacity(0)], center: .top, startRadius: 0, endRadius: 300)
+            }
+            .accessibilityHidden(true)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).strokeBorder(Color.white.opacity(0.06), lineWidth: 1) }
     }
 
     private var status: String {
@@ -150,21 +166,25 @@ struct StepsView: View {
     }
 
     private var stats: some View {
-        HStack(spacing: Space.g2) {
-            stat(String(format: "%.1f", store.today.miles), "miles")
-            stat("\(store.today.floors)", "floors")
-            stat("\(store.today.activeKcal)", "active kcal")
+        HStack(spacing: 0) {
+            stat(String(format: "%.1f", store.today.miles), "Miles")
+            Rectangle().fill(Sprint.line).frame(width: 1, height: 30)
+            stat("\(store.today.floors)", "Floors")
+            Rectangle().fill(Sprint.line).frame(width: 1, height: 30)
+            stat("\(store.today.activeKcal)", "Active kcal")
         }
+        .padding(.vertical, Space.g3)
+        .background(Color.white.opacity(0.04), in: .rect(cornerRadius: 14, style: .continuous))
     }
 
     private func stat(_ value: String, _ label: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(value).nM()
-            Text(label).tCap()
+        VStack(spacing: 2) {
+            Text(value).font(.display(24, .heavy)).monospacedDigit()
+            Text(label)
+                .font(.caption2.weight(.bold)).tracking(0.6).textCase(.uppercase)
+                .foregroundStyle(Sprint.muted)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(Space.g3)
-        .background(Sprint.s1, in: .rect(cornerRadius: Radius.control, style: .continuous))
+        .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
     }
 
@@ -193,7 +213,7 @@ struct StepsView: View {
                     .foregroundStyle(Color.white.opacity(0.35))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
                 ForEach(Array(hours.enumerated()), id: \.offset) { h, v in
-                    BarMark(x: .value("Hour", h), y: .value("Steps", v), width: .ratio(0.62))
+                    BarMark(x: .value("Hour", h), y: .value("Steps", v), width: .fixed(8))
                         .cornerRadius(2)
                         .foregroundStyle(v >= StepRules.hourTarget ? Sprint.coral : Color.white.opacity(0.3))
                         .opacity(hour == nil || hour == h ? 1 : 0.35)
