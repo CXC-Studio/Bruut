@@ -125,6 +125,7 @@ struct RootView: View {
         .sensoryFeedback(.selection, trigger: tab)
         .fullScreenCover(isPresented: $session.showsLogger) { LoggerView() }
         .fullScreenCover(isPresented: $session.showsDone) { DoneView() }
+        .onAppear { Perf.rootAppeared() }
     }
 
     private func stack<Content: View>(_ path: Binding<NavigationPath>, @ViewBuilder _ content: () -> Content) -> some View {
