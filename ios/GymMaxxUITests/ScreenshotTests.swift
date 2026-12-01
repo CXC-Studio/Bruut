@@ -383,7 +383,7 @@ final class ScreenshotTests: XCTestCase {
         tap("close")
 
         // Your numbers: the hub, each calculator, then Eat's nudge and Train's percent.
-        relaunch([])
+        relaunch(["-program", "6-Day Push Pull Legs"])
         tap("profileButton")
         tap("yourNumbers")
         _ = element("calcTile-maintenance").waitForExistence(timeout: 5)

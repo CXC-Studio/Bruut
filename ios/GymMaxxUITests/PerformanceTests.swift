@@ -22,7 +22,7 @@ final class PerformanceTests: XCTestCase {
         options.iterationCount = 5
         measure(metrics: [XCTApplicationLaunchMetric(waitUntilResponsive: true)], options: options) {
             let a = XCUIApplication()
-            a.launchArguments = ["-uiTesting", "-onboarded", "YES"]
+            a.launchArguments = ["-uiTesting", "-onboarded", "YES", "-program", "6-Day Push Pull Legs"]
             a.launch()
         }
     }
@@ -82,7 +82,7 @@ final class PerformanceTests: XCTestCase {
     @MainActor
     private func launch() {
         app = XCUIApplication()
-        app.launchArguments = ["-uiTesting", "-onboarded", "YES", "-measure"]
+        app.launchArguments = ["-uiTesting", "-onboarded", "YES", "-program", "6-Day Push Pull Legs", "-measure"]
         app.launch()
         _ = app.staticTexts["perfMeter"].waitForExistence(timeout: 15)
         Thread.sleep(forTimeInterval: 1.5)

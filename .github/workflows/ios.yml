@@ -20,7 +20,7 @@ jobs:
       contents: write
     # Apple Silicon (macos-26) runners sat queued for this repo; Intel ones start promptly.
     runs-on: macos-26-intel
-    timeout-minutes: 150
+    timeout-minutes: 175
     env:
       SPEED_ONLY: ${{ contains(github.event.head_commit.message, '[speed only]') }}
     steps:
@@ -105,19 +105,26 @@ jobs:
       - name: Measure speed (Release build)
         if: success()
         continue-on-error: true
-        timeout-minutes: 60
+        timeout-minutes: 140
         working-directory: ios
         run: |
           mkdir -p build
-          xcodebuild test \
-            -project GymMaxx.xcodeproj \
-            -scheme GymMaxx \
-            -configuration Release \
-            -destination "id=${{ steps.sim.outputs.udid }}" \
-            -only-testing:GymMaxxUITests/PerformanceTests \
-            CODE_SIGNING_ALLOWED=NO \
-            > build/perf.log 2>&1 || true
-          grep -E "PERF |measured \[" build/perf.log | sed -E "s/.*(PERF )/\1/" | sort -u > build/perf-summary.txt || true
+          if [ "$SPEED_ONLY" = "true" ] && [ -f Scripts/speed-ab.txt ]; then
+            # Before and after side by side on this one Simulator.
+            read -r BEFORE AFTER < Scripts/speed-ab.txt
+            Scripts/speed-ab.sh "${{ steps.sim.outputs.udid }}" "$BEFORE" "$AFTER" 2 > build/perf.log 2>&1 || true
+            cat build/perf.log | tail -60
+          else
+            xcodebuild test \
+              -project GymMaxx.xcodeproj \
+              -scheme GymMaxx \
+              -configuration Release \
+              -destination "id=${{ steps.sim.outputs.udid }}" \
+              -only-testing:GymMaxxUITests/PerformanceTests \
+              CODE_SIGNING_ALLOWED=NO \
+              > build/perf.log 2>&1 || true
+            grep -E "PERF |measured \[" build/perf.log | sed -E "s/.*(PERF )/\1/" | sort -u > build/perf-summary.txt || true
+          fi
           {
             echo "### Speed (Simulator, Release build)"
             echo '```'
