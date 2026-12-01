@@ -414,11 +414,19 @@ struct ProgramDayView: View {
 
     private var lift: MainLift { ProgramState.lift }
     private var effective: ProgramMath.Readiness { asWritten ? .green : readiness }
-    private var sets: [ProgramMath.DaySet] { ProgramMath.day(ProgramMath.waveWeek(ProgramState.week), tm: lift.trainingMax, readiness: effective) }
+    /// Set by Welcome back: the first day after a break runs at 80 to 100%.
+    @State private var comeback = UserDefaults.standard.integer(forKey: "comebackPercent")
+    private var scale: Double { (1...99).contains(comeback) ? Double(comeback) / 100 : 1 }
+    private var sets: [ProgramMath.DaySet] {
+        ProgramMath.day(ProgramMath.waveWeek(ProgramState.week), tm: lift.trainingMax, readiness: effective).map {
+            ProgramMath.DaySet(weight: ProgramMath.round(Double($0.weight) * scale), reps: $0.reps, allOut: $0.allOut, capped: $0.capped)
+        }
+    }
     private var volume: (sets: Int, reps: Int, weight: Int) { ProgramMath.bigVolume(tm: lift.trainingMax, readiness: effective) }
 
     private var line: String {
-        switch effective {
+        if scale < 1 { return "First day back at \(comeback)%. Full weights again next session." }
+        return switch effective {
         case .green: asWritten && readiness != .green ? "Running it as written, your call." : "Slept well and HRV is normal. Run it as written."
         case .amber: "Short night. Same weights, top set capped, volume trimmed."
         case .red: "HRV well under your normal. 10% lighter, no all-out set."
@@ -501,6 +509,7 @@ struct ProgramDayView: View {
     }
 
     private func start() {
+        UserDefaults.standard.removeObject(forKey: "comebackPercent")
         guard let e = ExerciseLibrary.named(lift.exercise) else { session.start(); return }
         // The logged lift keeps its history, so the all-out set can still
         // be a record. A lift Bruut hasn't seen starts from the library.
@@ -635,7 +644,8 @@ struct WelcomeBackCard: View {
     var start: (Int) -> Void
 
     var body: some View {
-        let first = ProgramMath.round(Double(MainLift.squat.trainingMax) * 0.9 * Double(percent) / 100)
+        let plan = ProgramMath.day(ProgramMath.waveWeek(ProgramState.week), tm: ProgramState.lift.trainingMax, readiness: .green)
+        let top = ProgramMath.round(Double(plan.last?.weight ?? 0) * Double(percent) / 100)
         VStack(alignment: .leading, spacing: Space.g3) {
             HStack(spacing: Space.g2) {
                 Image(systemName: "calendar").font(.caption.weight(.bold)).foregroundStyle(Sprint.coral)
@@ -648,11 +658,11 @@ struct WelcomeBackCard: View {
             }
             .pickerStyle(.segmented)
             .accessibilityIdentifier("welcomePercent")
-            Text("Bruut suggests 90% after a week or more off. It climbs back in two sessions.").tSub()
+            Text("Bruut suggests 90% after a week or more off. Full weights again the session after.").tSub()
             HStack {
-                Text("\(ProgramState.lift.rawValue) · first set").tTitle()
+                Text("\(ProgramState.lift.rawValue) · top set").tTitle()
                 Spacer()
-                Text("\(first)").nM().contentTransition(.numericText(value: Double(first)))
+                Text("\(top)").nM().contentTransition(.numericText(value: Double(top)))
             }
             Button("Pick up day \(ProgramState.day + 1)") { start(percent) }
                 .buttonStyle(.sprint(.primary, .medium))

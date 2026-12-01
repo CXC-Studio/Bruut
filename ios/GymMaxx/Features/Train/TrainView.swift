@@ -27,7 +27,8 @@ struct TrainView: View {
                     .transition(.blurReplace)
                 }
                 if let days = welcomeDays, onWaves {
-                    WelcomeBackCard(daysOff: days) { _ in
+                    WelcomeBackCard(daysOff: days) { percent in
+                        UserDefaults.standard.set(percent, forKey: "comebackPercent")
                         withAnimation(Motion.calm) { welcomeDays = nil }
                         path.append(Route.programDay)
                     }
@@ -61,18 +62,28 @@ struct TrainView: View {
                 .padding(.bottom, -Space.g5)
                 .accessibilityIdentifier("changeProgram")
 
+                let weeks = onWaves ? 4 : 8
+                let current = onWaves ? ProgramState.week : 3
                 HStack(spacing: Space.g1) {
-                    ForEach(0..<8, id: \.self) { i in
-                        Capsule().fill(i < 3 ? Sprint.coral : i == 3 ? Sprint.coral.opacity(0.5) : Sprint.s2)
+                    ForEach(0..<weeks, id: \.self) { i in
+                        Capsule().fill(i < current ? Sprint.coral : i == current ? Sprint.coral.opacity(0.5) : Sprint.s2)
                             .frame(height: 6)
                     }
                 }
                 .accessibilityElement()
-                .accessibilityLabel("Program progress: week 4 of 8")
+                .accessibilityLabel("Program progress: week \(current + 1) of \(weeks)")
 
-                VStack(spacing: 0) {
-                    ForEach(Array(Mock.program.enumerated()), id: \.element.id) { i, day in
-                        programRow(day, last: i == Mock.program.count - 1)
+                if onWaves {
+                    VStack(spacing: 0) {
+                        ForEach(Array(MainLift.allCases.enumerated()), id: \.element.id) { i, lift in
+                            waveRow(lift, index: i)
+                        }
+                    }
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(Array(Mock.program.enumerated()), id: \.element.id) { i, day in
+                            programRow(day, last: i == Mock.program.count - 1)
+                        }
                     }
                 }
 
@@ -196,6 +207,32 @@ struct TrainView: View {
                 }
             }
         }
+    }
+
+    /// This week's four days: done, today, then what's next, each with its top set.
+    @ViewBuilder private func waveRow(_ lift: MainLift, index i: Int) -> some View {
+        let today = ProgramState.day
+        let top = ProgramMath.day(ProgramMath.waveWeek(ProgramState.week), tm: lift.trainingMax, readiness: .green).last
+        Row(divider: i < 3) {
+            HStack(spacing: Space.g4) {
+                Text("Day \(i + 1)").font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted).frame(width: 44, alignment: .leading)
+                Text(lift.rawValue).font(.display(22, .heavy)).textCase(.uppercase)
+                    .foregroundStyle(i < today ? Sprint.muted : Color.white)
+            }
+        } trailing: {
+            if i < today {
+                Label("Done", systemImage: "checkmark").font(.footnote.weight(.medium)).foregroundStyle(Sprint.muted)
+            } else if i == today {
+                Button("Start") { path.append(Route.programDay) }
+                    .buttonStyle(.sprint(.primary, .small))
+                    .accessibilityIdentifier("waveStart")
+            } else if let top {
+                Text("\(top.weight) \(top.repsText)").tSub().monospacedDigit()
+            }
+        }
+        .padding(.horizontal, i == today ? Space.g3 : 0)
+        .background(i == today ? Sprint.s1 : Color.clear, in: .rect(cornerRadius: Radius.control, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder private func programRow(_ day: Mock.ProgramDay, last: Bool) -> some View {

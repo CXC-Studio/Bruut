@@ -93,6 +93,11 @@ final class ScreenshotTests: XCTestCase {
         segment("Red")
         snap("03f-program-day-red")
         back()
+        // Switch to push pull legs for the rest of the walk, the way a
+        // person would: picker, program page, Start program.
+        tap("changeProgram")
+        tap("program-4")
+        tap("startProgram")
         tap("trainStart")
         snap("04-preview")
         tap("trainTogether")
@@ -239,14 +244,14 @@ final class ScreenshotTests: XCTestCase {
         snap("27c-recap-next-week")
         tap("recapNext")
 
-        relaunch(["-lapsed", "YES"])
+        relaunch(["-lapsed", "YES", "-program", "Training Max Waves"])
         _ = element("comebackCard").waitForExistence(timeout: 10)
         snap("28-comeback")
         tab("Train")
         _ = element("welcomeBack").waitForExistence(timeout: 5)
         snap("28b-program-welcome-back")
 
-        relaunch(["-waveDone", "YES", "-deloadSuggested", "YES"])
+        relaunch(["-waveDone", "YES", "-deloadSuggested", "YES", "-program", "Training Max Waves"])
         tab("Train")
         _ = element("waveDone").waitForExistence(timeout: 10)
         snap("30-wave-done")
@@ -335,5 +340,8 @@ final class ScreenshotTests: XCTestCase {
         if !b.waitForExistence(timeout: 3) { b = app.buttons[label].firstMatch }
         guard b.waitForExistence(timeout: 3) else { missed.append("tab \(label)"); return }
         b.tap()
+        // A tap that lands while a sheet is still closing is lost; try once more.
+        Thread.sleep(forTimeInterval: 0.6)
+        if b.exists, !b.isSelected { b.tap() }
     }
 }
