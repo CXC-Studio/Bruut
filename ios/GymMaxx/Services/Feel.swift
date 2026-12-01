@@ -48,9 +48,17 @@ enum Feel {
     /// ±1 step; a firmer tick only when passing last session's number.
     static func step(passedLast: Bool) {
         guard hapticsOn else { return }
-        if passedLast { impact(.medium, 0.8) } else { selection.selectionChanged() }
+        if passedLast { impact(.medium, 0.8) } else { selectionGenerator.selectionChanged() }
     }
     static func entered() { impact(.medium, 0.7) }
+    /// Picking one of a few: a suggestion, the next lift, ±15 s of rest.
+    static func selection() {
+        guard hapticsOn, !Motion.uiTesting else { return }
+        selectionGenerator.selectionChanged()
+        selectionGenerator.prepare()
+    }
+    /// Skipping rest: a soft tap, so it doesn't sound like the bell.
+    static func skip() { impact(.soft, 0.5) }
 
     /// A plate going on, heavier for a heavier plate.
     static func plateOn(_ plate: Double) {
@@ -114,7 +122,7 @@ enum Feel {
 
     // MARK: Haptics
 
-    private static let selection = UISelectionFeedbackGenerator()
+    private static let selectionGenerator = UISelectionFeedbackGenerator()
     private static let notify = UINotificationFeedbackGenerator()
     private static var impacts: [UIImpactFeedbackGenerator.FeedbackStyle: UIImpactFeedbackGenerator] = [:]
 

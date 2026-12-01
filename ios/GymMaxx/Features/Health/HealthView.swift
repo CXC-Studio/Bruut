@@ -12,7 +12,7 @@ struct HealthView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g6) {
-                ScreenHeader(small: "Mon, Nov 30", title: "Health")
+                ScreenHeader(small: Day.today, title: "Health")
                 Picker("Section", selection: $pane.animation(Motion.calm)) {
                     ForEach(Pane.allCases) { Text($0.rawValue).tag($0) }
                 }
@@ -34,7 +34,7 @@ struct HealthView: View {
             .padding(.bottom, Space.g8)
         }
         .scrollIndicators(.hidden)
-        .refreshable { try? await Task.sleep(for: .seconds(0.6)) }
+        .refreshable { await Recovery.shared.refresh() }
         .background(Sprint.bg)
         .sheet(item: $marker) { MarkerSheet(marker: $0) }
         .sheet(isPresented: $addingLabs) { LabImportView() }

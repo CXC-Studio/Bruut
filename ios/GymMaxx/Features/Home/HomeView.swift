@@ -3,7 +3,6 @@ import SwiftUI
 struct HomeView: View {
     @Environment(WorkoutSession.self) private var session
     @State private var shown = Motion.uiTesting
-    @State private var loading = !Motion.uiTesting
     @Binding var path: NavigationPath
     @AppStorage("firstWorkoutDone") private var firstDone = true
     @AppStorage(Recovery.offKey) private var healthOff = false
@@ -30,7 +29,7 @@ struct HomeView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g6) {
-                ScreenHeader(small: "Mon, Nov 30", title: firstDone ? "Today" : (name.isEmpty ? "Hey" : "Hey, \(name)")).rise(0, $shown)
+                ScreenHeader(small: Day.today, title: firstDone ? "Today" : (name.isEmpty ? "Hey" : "Hey, \(name)")).rise(0, $shown)
 
                 if firstDone {
                     if TrainingLog.isLapsed { ComebackCard().rise(1, $shown) }
@@ -59,6 +58,7 @@ struct HomeView: View {
                         HStack(spacing: Space.g4) {
                             Text("\(recovery.hasData ? recovery.readiness : 84)").nXL().contentTransition(.numericText())
                             VStack(alignment: .leading, spacing: Space.g1) {
+                                Text("Readiness").tCap()
                                 Text(recovery.hasData ? recovery.verdict : "Ready to train").tTitle()
                                 Text(recovery.hasData ? recovery.why : "Sleep and HRV are above your normal. Water is lowest.").tSub()
                             }
@@ -93,22 +93,18 @@ struct HomeView: View {
             .sprintScreen()
             .padding(.top, Space.g2)
             .padding(.bottom, Space.g8)
-            .redacted(reason: loading ? .placeholder : [])
         }
         .scrollIndicators(.hidden)
-        .refreshable { try? await Task.sleep(for: .seconds(0.6)) }
+        .refreshable { await recovery.refresh() }
         .background(Sprint.bg)
         .fullScreenCover(isPresented: Binding(get: { session.showsRecap }, set: { session.showsRecap = $0 }), onDismiss: {
             recapSeen = TrainingLog.calendar.component(.weekOfYear, from: .now)
         }) {
             RecapView(recap: TrainingLog.recap())
         }
-        .task {
-            guard loading else { return }
-            try? await Task.sleep(for: .seconds(0.35))
-            loading = false
-            shown = true
-        }
+        // Content is local, so there's nothing to wait for: the blocks rise
+        // in on first appear, with no placeholder pause.
+        .onAppear { shown = true }
     }
 
     private var workoutPanel: some View {
