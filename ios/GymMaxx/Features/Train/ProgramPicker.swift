@@ -423,24 +423,71 @@ struct TrainingMaxView: View {
 
 // MARK: - The day
 
+/// Today's program day, worked out in one place so the Train hero's Start
+/// and the day page's Start begin the same session.
+enum ProgramToday {
+    /// Readiness from sleep and HRV. Under -uiTesting only, the screenshot
+    /// walk can pass -dayReadiness Red (or Amber) to show a lighter day.
+    static var readiness: ProgramMath.Readiness {
+        if Motion.uiTesting, let forced = UserDefaults.standard.string(forKey: "dayReadiness"),
+           let r = ProgramMath.Readiness(rawValue: forced) {
+            return r
+        }
+        return ProgramMath.Readiness(score: Recovery.shared.hasData ? Recovery.shared.readiness : Mock.readiness)
+    }
+
+    /// Set by Welcome back: the first day after a break runs at 80 to 100%.
+    static var comeback: Int { UserDefaults.standard.integer(forKey: "comebackPercent") }
+
+    /// The main sets, with readiness and any comeback percent applied.
+    static func sets(readiness: ProgramMath.Readiness, comeback: Int) -> [ProgramMath.DaySet] {
+        let scale = (1...99).contains(comeback) ? Double(comeback) / 100 : 1
+        return ProgramMath.day(ProgramMath.waveWeek(ProgramState.week), tm: ProgramState.lift.trainingMax, readiness: readiness).map {
+            ProgramMath.DaySet(weight: ProgramMath.round(Double($0.weight) * scale), reps: $0.reps, allOut: $0.allOut, capped: $0.capped)
+        }
+    }
+
+    static func volume(readiness: ProgramMath.Readiness) -> (sets: Int, reps: Int, weight: Int) {
+        ProgramMath.bigVolume(tm: ProgramState.lift.trainingMax, readiness: readiness)
+    }
+
+    /// Starts today's lifts in the logger. A workout already under way just
+    /// opens again.
+    static func start(_ session: WorkoutSession, readiness: ProgramMath.Readiness, comeback: Int) {
+        guard !session.isActive else { session.showsLogger = true; return }
+        let lift = ProgramState.lift
+        let plan = sets(readiness: readiness, comeback: comeback)
+        let extra = volume(readiness: readiness)
+        UserDefaults.standard.removeObject(forKey: "comebackPercent")
+        guard let e = ExerciseLibrary.named(lift.exercise) else { session.start(); return }
+        // The logged lift keeps its history, so the all-out set can still
+        // be a record. A lift Bruut hasn't seen starts from the library.
+        let base = Mock.lifts.first { $0.name == lift.exercise } ?? Lift.planned(e, scheme: "3 × 5", weight: nil)
+        let main = base.programmed(id: base.id, name: base.name, sets: plan.count, reps: plan.last?.reps ?? 5,
+                                   today: plan.last?.weight ?? 0, rest: 180)
+        let volumeLift = base.programmed(id: "\(base.id)-volume", name: "\(base.name), volume", sets: extra.sets,
+                                         reps: extra.reps, today: extra.weight, rest: 90, keepsRecords: false)
+        session.start(program: [
+            (lift: main, sets: plan.map { (weight: $0.weight, reps: $0.reps) }),
+            (lift: volumeLift, sets: Array(repeating: (weight: extra.weight, reps: extra.reps), count: extra.sets)),
+        ])
+    }
+}
+
 /// Readiness protects, never pushes. Green runs the plan, amber keeps the
 /// weights and trims volume, red takes 10% off and drops the all-out set.
 struct ProgramDayView: View {
     @Environment(WorkoutSession.self) private var session
-    @State private var readiness: ProgramMath.Readiness = ProgramMath.Readiness(score: Recovery.shared.hasData ? Recovery.shared.readiness : Mock.readiness)
+    private let readiness = ProgramToday.readiness
     @State private var asWritten = false
 
     private var lift: MainLift { ProgramState.lift }
     private var effective: ProgramMath.Readiness { asWritten ? .green : readiness }
     /// Set by Welcome back: the first day after a break runs at 80 to 100%.
-    @State private var comeback = UserDefaults.standard.integer(forKey: "comebackPercent")
+    @State private var comeback = ProgramToday.comeback
     private var scale: Double { (1...99).contains(comeback) ? Double(comeback) / 100 : 1 }
-    private var sets: [ProgramMath.DaySet] {
-        ProgramMath.day(ProgramMath.waveWeek(ProgramState.week), tm: lift.trainingMax, readiness: effective).map {
-            ProgramMath.DaySet(weight: ProgramMath.round(Double($0.weight) * scale), reps: $0.reps, allOut: $0.allOut, capped: $0.capped)
-        }
-    }
-    private var volume: (sets: Int, reps: Int, weight: Int) { ProgramMath.bigVolume(tm: lift.trainingMax, readiness: effective) }
+    private var sets: [ProgramMath.DaySet] { ProgramToday.sets(readiness: effective, comeback: comeback) }
+    private var volume: (sets: Int, reps: Int, weight: Int) { ProgramToday.volume(readiness: effective) }
 
     private var line: String {
         if scale < 1 { return "First day back at \(comeback)%. Full weights again next session." }
@@ -478,14 +525,6 @@ struct ProgramDayView: View {
             .padding(Space.g3)
             .background(Sprint.s1, in: .rect(cornerRadius: 18, style: .continuous))
             .accessibilityElement(children: .combine)
-            VStack(alignment: .leading, spacing: Space.g2) {
-                Text("Preview readiness").tCap()
-                Picker("Readiness", selection: $readiness.animation(Motion.calm)) {
-                    ForEach(ProgramMath.Readiness.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("dayReadiness")
-            }
             Text("A light day never counts as a miss, so your max won't reset over one bad night.").tSub()
             Spacer(minLength: 0)
             HStack(spacing: Space.g3) {
@@ -563,19 +602,7 @@ struct ProgramDayView: View {
     }
 
     private func start() {
-        UserDefaults.standard.removeObject(forKey: "comebackPercent")
-        guard let e = ExerciseLibrary.named(lift.exercise) else { session.start(); return }
-        // The logged lift keeps its history, so the all-out set can still
-        // be a record. A lift Bruut hasn't seen starts from the library.
-        let base = Mock.lifts.first { $0.name == lift.exercise } ?? Lift.planned(e, scheme: "3 × 5", weight: nil)
-        let main = base.programmed(id: base.id, name: base.name, sets: sets.count, reps: sets.last?.reps ?? 5,
-                                   today: sets.last?.weight ?? 0, rest: 180)
-        let volumeLift = base.programmed(id: "\(base.id)-volume", name: "\(base.name), volume", sets: volume.sets,
-                                         reps: volume.reps, today: volume.weight, rest: 90, keepsRecords: false)
-        session.start(program: [
-            (lift: main, sets: sets.map { (weight: $0.weight, reps: $0.reps) }),
-            (lift: volumeLift, sets: Array(repeating: (weight: volume.weight, reps: volume.reps), count: volume.sets)),
-        ])
+        ProgramToday.start(session, readiness: effective, comeback: comeback)
     }
 }
 
