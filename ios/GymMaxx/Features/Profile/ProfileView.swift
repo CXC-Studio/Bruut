@@ -33,10 +33,24 @@ struct ProfileView: View {
                     }
                 }
 
-                HStack(spacing: Space.g2) {
-                    tile("\(max(TrainingLog.sessionCount, 0))", "Workouts")
-                    tile("\(streak.streak)", "Week streak")
-                    tile("\(TrainingLog.logs.reduce(0) { $0 + $1.records.count })", "Records", gold: TrainingLog.logs.contains { !$0.records.isEmpty })
+                totals
+
+                maxesWall
+
+                VStack(alignment: .leading, spacing: Space.g3) {
+                    calendar
+                    Label {
+                        Text(streak.freezes == 0 ? "Four weeks on target earns a snowflake, which covers a missed week. They're never for sale." : "\(streak.freezes == 1 ? "One snowflake" : "Two snowflakes") saved. A missed week uses one, so the streak keeps going.")
+                    } icon: {
+                        Image(systemName: "snowflake").foregroundStyle(Sprint.coral)
+                    }
+                    .tSub()
+                }
+
+                VStack(alignment: .leading, spacing: Space.g1) {
+                    SectionHead(title: "Goals")
+                    goal("Bench \(benchGoal)", "\(benchNow) now. On pace at 5 lb every 3 weeks.", min(1, Double(benchNow) / Double(max(1, benchGoal))), divider: true)
+                    goal("\(days) workouts a week", "\(streak.current?.sessions ?? 0) of \(days) this week.", min(1, Double(streak.current?.sessions ?? 0) / Double(max(1, days))), divider: false)
                 }
 
                 if !store.isPro {
@@ -70,39 +84,6 @@ struct ProfileView: View {
                     .accessibilityIdentifier("profileTryPro")
                 }
 
-                VStack(alignment: .leading, spacing: Space.g1) {
-                    SectionHead(title: "Goals")
-                    goal("Bench \(benchGoal)", "\(benchNow) now. On pace at 5 lb every 3 weeks.", min(1, Double(benchNow) / Double(max(1, benchGoal))), divider: true)
-                    goal("\(days) workouts a week", "\(streak.current?.sessions ?? 0) of \(days) this week.", min(1, Double(streak.current?.sessions ?? 0) / Double(max(1, days))), divider: false)
-                }
-
-                NavigationLink { YourNumbersView() } label: {
-                    HStack(spacing: Space.g3) {
-                        Image(systemName: "function")
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundStyle(Sprint.coral)
-                            .frame(width: 32, height: 32)
-                            .background(Sprint.coralSoft, in: .circle)
-                        TitleSub(title: "Your numbers", sub: "Maintenance, targets, max, DOTS")
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Sprint.faint)
-                    }
-                    .panel()
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("yourNumbers")
-
-                VStack(alignment: .leading, spacing: Space.g2) {
-                    Label {
-                        Text(streak.freezes == 0 ? "Four weeks on target earns a snowflake, which covers a missed week. They're never for sale." : "\(streak.freezes == 1 ? "One snowflake" : "Two snowflakes") saved. A missed week uses one, so the streak keeps going.")
-                    } icon: {
-                        Image(systemName: "snowflake").foregroundStyle(Sprint.coral)
-                    }
-                    .tSub()
-                }
-
-                calendar
-
                 VStack(alignment: .leading, spacing: Space.g3) {
                     VStack(alignment: .leading, spacing: 2) {
                         SectionHead(title: "Badges")
@@ -129,6 +110,18 @@ struct ProfileView: View {
                 }
 
                 VStack(spacing: 0) {
+                    NavigationLink { YourNumbersView() } label: {
+                        Row {
+                            Text("Your numbers").tTitle()
+                        } trailing: {
+                            HStack(spacing: Space.g2) {
+                                Text("Maintenance, targets, max").tSub()
+                                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Sprint.faint)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("yourNumbers")
                     NavigationLink { CoachVoiceView() } label: {
                         Row {
                             Text("Coach voice").tTitle()
@@ -186,14 +179,54 @@ struct ProfileView: View {
         }
     }
 
-    private func tile(_ value: String, _ label: String, gold: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(value).nM().foregroundStyle(gold ? Sprint.gold : .white)
+    /// Lifetime totals as one band, not three boxes.
+    private var totals: some View {
+        HStack(spacing: 0) {
+            total("\(max(TrainingLog.sessionCount, 0))", "Workouts")
+            Rectangle().fill(Sprint.line).frame(width: 1, height: 40)
+            total("\(streak.streak)", "Week streak")
+            Rectangle().fill(Sprint.line).frame(width: 1, height: 40)
+            total("\(TrainingLog.logs.reduce(0) { $0 + $1.records.count })", "Records", gold: TrainingLog.logs.contains { !$0.records.isEmpty })
+        }
+        .padding(.vertical, Space.g4)
+        .background(Sprint.s1, in: .rect(cornerRadius: Radius.panel, style: .continuous))
+    }
+
+    private func total(_ value: String, _ label: String, gold: Bool = false) -> some View {
+        VStack(spacing: 2) {
+            Text(value).font(.display(34, .heavy)).monospacedDigit().foregroundStyle(gold ? Sprint.gold : .white)
             Text(label).tCap()
         }
-        .padding(Space.g3)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The four big lifts as a wall: what you'd tell someone who asks
+    /// what you bench. Bench shows its goal under it.
+    private var maxesWall: some View {
+        VStack(alignment: .leading, spacing: Space.g3) {
+            HStack {
+                Text("Estimated maxes").tCap()
+                Spacer()
+                Text("lb").tCap()
+            }
+            Grid(horizontalSpacing: Space.g3, verticalSpacing: Space.g3) {
+                GridRow { maxTile(.squat); maxTile(.bench) }
+                GridRow { maxTile(.deadlift); maxTile(.press) }
+            }
+        }
+    }
+
+    private func maxTile(_ lift: MainLift) -> some View {
+        let value = lift == .bench ? benchNow : lift.estimated
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(lift.rawValue).tCap()
+            Text("\(value)").font(.display(40, .black)).monospacedDigit()
+            Text(lift == .bench ? "Goal \(benchGoal)" : lift.exercise).font(.caption.weight(.medium)).foregroundStyle(lift == .bench ? Sprint.coral : Sprint.faint)
+        }
+        .padding(Space.g4)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Sprint.s1, in: .rect(cornerRadius: Radius.control, style: .continuous))
+        .background(Sprint.s1, in: .rect(cornerRadius: 18, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 
