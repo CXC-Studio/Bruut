@@ -173,7 +173,7 @@ private struct SetRow: View {
             cell("\(set.weight)", field: .weight, width: 64)
             cell("\(set.reps)", field: .reps, width: 56)
             Button {
-                withAnimation(Motion.brisk) { session.log(index) }
+                withAnimation(Motion.brisk) { _ = session.log(index) }
             } label: {
                 Image(systemName: "checkmark")
                     .font(.system(size: 16, weight: .heavy))
