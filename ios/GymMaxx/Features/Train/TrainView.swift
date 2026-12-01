@@ -254,7 +254,7 @@ struct WorkoutPreview: View {
                                     .background(Sprint.s2, in: .rect(cornerRadius: 6))
                             }
                         }
-                        Text(swapped[lift.id].map { "Swapped for 4 weeks. \(lift.name) comes back \(Stall.all[lift.id]?.retest ?? "")" } ?? lift.lastLine).tSub()
+                        Text(swapped[lift.id].map { _ in "Swapped for 4 weeks. \(lift.name) comes back \(Stall.all[lift.id]?.retest ?? "")" } ?? lift.lastLine).tSub()
                     }
                 } trailing: {
                     HStack(spacing: Space.g2) {

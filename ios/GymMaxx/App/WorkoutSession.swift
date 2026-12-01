@@ -113,7 +113,7 @@ final class WorkoutSession {
 
     // MARK: Match, beat or adapt
 
-    var liftStarted: Bool { currentSets.contains(\.done) }
+    var liftStarted: Bool { currentSets.contains(where: \.done) }
 
     /// Last time's top set for a lift.
     func last(_ lift: Lift) -> (weight: Int, reps: Int) {
