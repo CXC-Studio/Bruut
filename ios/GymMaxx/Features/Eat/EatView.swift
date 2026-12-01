@@ -4,6 +4,7 @@ struct EatView: View {
     enum Mode: String, CaseIterable, Identifiable { case left = "Left", eaten = "Eaten"; var id: Self { self } }
     @State private var mode: Mode = .left
     @State private var addingTo: String?
+    @State private var opening: AddFoodView.Opening = .search
     private var imports = MealImports.shared
     @State private var numbers = BodyNumbers.shared
 
@@ -15,16 +16,16 @@ struct EatView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g6) {
                 ScreenHeader(small: Day.today, title: "Eat")
-                week
                 hero
-                MaintenanceNudge(target: goal)
+                quickLog
                 HStack(spacing: Space.g3) {
                     Text("\(Text("52 g protein to go.").foregroundStyle(.white).fontWeight(.semibold)) A 6 oz chicken breast covers it.").tSub()
                     Spacer(minLength: 0)
-                    Button("Add") { addingTo = "Dinner" }
+                    Button("Add") { opening = .search; addingTo = "Dinner" }
                         .buttonStyle(.sprint(.tint, .small))
                         .accessibilityIdentifier("nudgeAdd")
                 }
+                MaintenanceNudge(target: goal)
                 importBar
                 ForEach(Mock.meals) { meal in mealSection(meal) }
             }
@@ -36,74 +37,124 @@ struct EatView: View {
         .background(Sprint.bg)
         .task { await imports.refresh() }
         .fullScreenCover(item: Binding(get: { addingTo.map(MealTarget.init) }, set: { addingTo = $0?.id })) { target in
-            AddFoodView(meal: target.id)
+            AddFoodView(meal: target.id, opening: opening)
         }
     }
 
-    private var week: some View {
+    /// The meal you're most likely logging, from the time of day.
+    private var nowMeal: String {
+        let h = Calendar.current.component(.hour, from: .now)
+        return h < 11 ? "Breakfast" : h < 15 ? "Lunch" : h < 21 ? "Dinner" : "Snacks"
+    }
+
+    /// Logging one tap from the top of Eat: search, barcode or a photo,
+    /// into the meal for this time of day.
+    private var quickLog: some View {
         HStack(spacing: Space.g2) {
-            ForEach(Array(Mock.eatWeek.enumerated()), id: \.offset) { _, day in
-                VStack(spacing: Space.g1) {
-                    Group {
-                        if let hit = day.1 {
-                            Circle().fill(hit ? Sprint.green : Color.clear)
-                                .overlay(Circle().strokeBorder(hit ? Color.clear : Sprint.faint, lineWidth: 1.5))
-                        } else {
-                            Circle().strokeBorder(Sprint.coral, style: StrokeStyle(lineWidth: 2, dash: [3, 3]))
-                        }
-                    }
-                    .frame(width: 10, height: 10)
-                    .frame(maxWidth: .infinity, minHeight: 30)
-                    Text(day.0).font(.caption2.weight(.semibold)).foregroundStyle(day.1 == nil ? .white : Sprint.muted)
-                }
-            }
+            quickButton("Search", icon: "magnifyingglass", id: "quickSearch", tinted: true) { opening = .search }
+            quickButton("Scan", icon: "barcode.viewfinder", id: "quickScan") { opening = .scan }
+            quickButton("Photo", icon: "camera", id: "quickPhoto") { opening = .photo }
         }
-        .accessibilityElement()
-        .accessibilityLabel("This week: on target 5 of 6 days")
     }
 
+    private func quickButton(_ title: String, icon: String, id: String, tinted: Bool = false, _ set: @escaping () -> Void) -> some View {
+        Button {
+            set()
+            addingTo = nowMeal
+        } label: {
+            Label(title, systemImage: icon)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(tinted ? Sprint.coralInk : .white)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .background(tinted ? Sprint.coral : Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title == "Search" ? "Search foods for \(nowMeal.lowercased())" : title == "Scan" ? "Scan a barcode" : "Photo of a meal")
+        .accessibilityIdentifier(id)
+    }
+
+    /// One number, tap it to flip between left and eaten. Macros sit as
+    /// three columns under it, and the week's on-target days close the card.
     private var hero: some View {
-        VStack(alignment: .leading, spacing: Space.g4) {
-            HStack {
-                Picker("Show", selection: $mode.animation(Motion.calm)) {
-                    ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
+        VStack(alignment: .leading, spacing: Space.g5) {
+            HStack(alignment: .top) {
+                Button {
+                    withAnimation(Motion.calm) { mode = mode == .left ? .eaten : .left }
+                } label: {
+                    VStack(alignment: .leading, spacing: Space.g1) {
+                        HStack(spacing: 4) {
+                            Text(mode == .left ? "Calories left" : "Calories eaten").tCap()
+                            Image(systemName: "arrow.left.arrow.right").font(.system(size: 9, weight: .heavy)).foregroundStyle(Sprint.faint)
+                        }
+                        Text(bigNumber.grouped).font(.display(72, .black)).monospacedDigit()
+                            .contentTransition(.numericText(value: Double(bigNumber)))
+                        Text("\(goal.grouped) − \(Mock.eaten.grouped) eaten + \(Mock.burned) burned").tSub()
+                    }
+                    .contentShape(.rect)
                 }
-                .pickerStyle(.segmented)
-                .frame(width: 150)
-                Spacer()
+                .buttonStyle(.plain)
+                .sensoryFeedback(.selection, trigger: mode)
+                .accessibilityHint("Switches between calories left and calories eaten")
+                .accessibilityIdentifier("eatToggle")
+                Spacer(minLength: 0)
                 NavigationLink { TargetsCalc() } label: {
                     HStack(spacing: 3) {
                         Text("Goal \(goal.grouped)")
                         Image(systemName: "chevron.right").font(.system(size: 9, weight: .heavy))
                     }
                     .tCap()
-                    .frame(minHeight: 44)
+                    .frame(minHeight: 44, alignment: .top)
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Goal \(goal.grouped) calories. Change targets")
                 .accessibilityIdentifier("eatTargets")
             }
-            VStack(alignment: .leading, spacing: Space.g1) {
-                HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
-                    Text(bigNumber.grouped).nXL().contentTransition(.numericText(value: Double(bigNumber)))
-                    Text(mode == .left ? "kcal left" : "kcal eaten").tTitle().foregroundStyle(Sprint.muted)
-                }
-                Text("\(goal.grouped) − \(Mock.eaten.grouped) eaten + \(Mock.burned) burned").tSub()
-            }
-            VStack(spacing: Space.g2) {
+            HStack(alignment: .top, spacing: Space.g4) {
                 ForEach(Mock.macros) { m in
-                    HStack(spacing: Space.g3) {
-                        Text(m.name).tCap().frame(width: 52, alignment: .leading)
-                        Bar(value: Double(m.value) / Double(m.goal))
-                        Text(mode == .left ? "\(m.goal - m.value) g left" : "\(m.value) of \(m.goal) g").tCap()
-                            .frame(width: 80, alignment: .trailing)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(m.name).tCap()
+                        HStack(alignment: .firstTextBaseline, spacing: 2) {
+                            Text("\(mode == .left ? m.goal - m.value : m.value)").font(.display(26, .heavy)).monospacedDigit()
+                                .contentTransition(.numericText())
+                            UnitText(mode == .left ? "g left" : "of \(m.goal)")
+                        }
+                        Bar(value: Double(m.value) / Double(m.goal), height: 4)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityElement(children: .combine)
                 }
             }
+            Rectangle().fill(Sprint.line).frame(height: 1)
+            week
         }
         .panel()
+    }
+
+    private var week: some View {
+        HStack(spacing: Space.g3) {
+            Text("On target 5 of 6 days").tCap()
+            Spacer(minLength: 0)
+            HStack(spacing: 6) {
+                ForEach(Array(Mock.eatWeek.enumerated()), id: \.offset) { _, day in
+                    VStack(spacing: 3) {
+                        Group {
+                            if let hit = day.1 {
+                                Circle().fill(hit ? Sprint.green : Color.clear)
+                                    .overlay(Circle().strokeBorder(hit ? Color.clear : Sprint.faint, lineWidth: 1.5))
+                            } else {
+                                Circle().strokeBorder(Sprint.coral, style: StrokeStyle(lineWidth: 2, dash: [3, 3]))
+                            }
+                        }
+                        .frame(width: 9, height: 9)
+                        Text(day.0).font(.system(size: 9, weight: .semibold)).foregroundStyle(day.1 == nil ? .white : Sprint.faint)
+                    }
+                }
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel("This week: on target 5 of 6 days")
     }
 
     @ViewBuilder private var importBar: some View {
@@ -126,7 +177,7 @@ struct EatView: View {
                 Text(meal.name).tM()
                 Spacer()
                 if meal.kcal > 0 { Text("\(meal.kcal.grouped) kcal").tCap() }
-                Button { addingTo = meal.name } label: {
+                Button { opening = .search; addingTo = meal.name } label: {
                     Image(systemName: "plus").font(.system(size: 14, weight: .bold))
                         .frame(width: 32, height: 32)
                         .foregroundStyle(Sprint.coral)
@@ -138,7 +189,7 @@ struct EatView: View {
             }
             let imported = imports.foods(in: meal.name)
             if meal.foods.isEmpty && imported.isEmpty {
-                Button { addingTo = meal.name } label: {
+                Button { opening = .search; addingTo = meal.name } label: {
                     Label("Add \(meal.name.lowercased())", systemImage: "plus")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Sprint.muted)

@@ -3,6 +3,9 @@ import SwiftUI
 /// Search with history first, one-tap + into a glass plate, log several at once.
 struct AddFoodView: View {
     let meal: String
+    /// Opens straight into the scanner or the camera from Eat's quick-log row.
+    var opening: Opening = .search
+    enum Opening { case search, scan, photo }
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
     @State private var filter = "Recent"
@@ -102,6 +105,13 @@ struct AddFoodView: View {
             .sensoryFeedback(.increase, trigger: plate.count)
             .sheet(item: $serving) { food in
                 ServingSheet(food: food, meal: meal) { add(food) }
+            }
+            .onAppear {
+                switch opening {
+                case .scan: scanning = true
+                case .photo: photographing = true
+                case .search: break
+                }
             }
             .fullScreenCover(isPresented: $scanning) {
                 ScanFoodView { food in if !plate.contains(food) { plate.append(food) } }
