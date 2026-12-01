@@ -27,7 +27,7 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/health")({
   head: () => ({
     meta: [
-      { title: "GymMaxx — Health" },
+      { title: "Bruut · Health" },
       { name: "description", content: "Body, supplements, protocols, and biomarkers in one premium dashboard." },
     ],
   }),

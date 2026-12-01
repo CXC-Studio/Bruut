@@ -28,7 +28,7 @@ import { user, today, todayWorkout, dailyScore, streaks } from "@/lib/mock";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "GymMaxx — Today" },
+      { title: "Bruut · Today" },
       { name: "description", content: "Your daily performance system: training, nutrition, supplements, and recovery." },
     ],
   }),
