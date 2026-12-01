@@ -233,6 +233,11 @@ final class ScreenshotTests: XCTestCase {
         _ = element("monthlyRecapView").waitForExistence(timeout: 5)
         snap("20a-monthly-recap")
         tap("recapBack")
+        if element("monthlyRecapView").waitForExistence(timeout: 1.5) {
+            // Back by the edge swipe if the button's tap was lost.
+            let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
+            edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)))
+        }
         top()
         app.swipeUp(velocity: .slow)
         snap("20b-badges")

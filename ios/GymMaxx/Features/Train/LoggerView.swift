@@ -158,8 +158,8 @@ struct LoggerView: View {
     private var progressBar: some View {
         let count = session.lifts.count
         return GlowProgressBar(label: "Workout progress", value: progress,
-                               detail: "\(liftsDone) of \(count) \(count == 1 ? "exercise" : "exercises")",
-                               flare: session.setsDone)
+                               detail: "\(liftsDone) of \(count) done",
+                               flare: session.setsDone, compact: true)
             .padding(.horizontal, Space.g1)
             .accessibilityIdentifier("workoutProgress")
     }

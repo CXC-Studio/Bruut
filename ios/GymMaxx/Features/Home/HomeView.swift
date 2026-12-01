@@ -270,7 +270,7 @@ struct HomeView: View {
             }
             .frame(minHeight: 34)
 
-            Text("Your first workout builds everything here").font(.display(34, .black)).textCase(.uppercase)
+            Text("Your first workout builds everything here").font(.display(32, .black)).textCase(.uppercase)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, Space.g3)
             Text("Log it once. Next time, Bruut picks the weights.").tSub()

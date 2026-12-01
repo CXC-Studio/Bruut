@@ -230,6 +230,8 @@ struct GlowProgressBar: View {
     let detail: String
     /// Change it (up) to flare the knob, like when a set is ticked.
     var flare: Int = 0
+    /// One row: detail, track, percent. For screens where height is tight.
+    var compact: Bool = false
     var fillAnimation: Animation = .spring(duration: 0.7, bounce: 0.25)
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -246,16 +248,7 @@ struct GlowProgressBar: View {
     private static let warm = Color(red: 1.0, green: 0.56, blue: 0.44)
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.g2) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(label).font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted)
-                Spacer(minLength: Space.g2)
-                RollNumber("\(percent)%", font: .display(22, .black), color: Sprint.coral)
-                    .shadow(color: Sprint.coral.opacity(0.55), radius: 7)
-            }
-            track
-            Text(detail).tSub().lineLimit(1).minimumScaleFactor(0.85)
-        }
+        content
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .accessibilityValue("\(percent) percent. \(detail)")
@@ -270,6 +263,31 @@ struct GlowProgressBar: View {
         .onAppear {
             guard !still else { return }
             breathing = true
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        if compact {
+            HStack(spacing: Space.g3) {
+                Text(detail)
+                    .font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted)
+                    .lineLimit(1).fixedSize()
+                track
+                RollNumber("\(percent)%", font: .display(17, .black), color: Sprint.coral)
+                    .shadow(color: Sprint.coral.opacity(0.55), radius: 6)
+                    .frame(minWidth: 40, alignment: .trailing)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: Space.g2) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(label).font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted)
+                    Spacer(minLength: Space.g2)
+                    RollNumber("\(percent)%", font: .display(22, .black), color: Sprint.coral)
+                        .shadow(color: Sprint.coral.opacity(0.55), radius: 7)
+                }
+                track
+                Text(detail).tSub().lineLimit(1).minimumScaleFactor(0.85)
+            }
         }
     }
 
