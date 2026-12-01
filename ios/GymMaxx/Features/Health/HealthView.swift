@@ -74,7 +74,7 @@ struct HealthView: View {
                                 .font(.system(size: 10, weight: .black))
                                 .frame(width: 20, height: 20)
                                 .foregroundStyle(v.ok ? Sprint.green : Sprint.amber)
-                                .background((v.ok ? Sprint.green : Sprint.amber).opacity(0.16), in: .circle)
+                                .background((v.ok ? Sprint.green : Sprint.amber).opacity(0.16) as Color, in: .circle)
                                 .accessibilityLabel(v.ok ? "Normal" : "Above your normal")
                         }
                     }

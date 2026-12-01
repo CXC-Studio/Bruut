@@ -98,7 +98,7 @@ struct Tag: View {
             .padding(.horizontal, Space.g2)
             .padding(.vertical, 3)
             .foregroundStyle(tint)
-            .background(tint.opacity(0.16), in: .capsule)
+            .background(tint.opacity(0.16) as Color, in: .capsule)
     }
 }
 
