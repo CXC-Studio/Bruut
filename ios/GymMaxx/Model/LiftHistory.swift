@@ -28,7 +28,7 @@ nonisolated struct LiftBest: Codable, Hashable, Sendable {
     /// "Nov 18", or "earlier today" once a set in this workout raised it.
     var when: String
 
-    static let none = LiftBest(weight: 0, reps: 0, e1rm: 0, when: "")
+    static let empty = LiftBest(weight: 0, reps: 0, e1rm: 0, when: "")
     /// Nothing to beat yet: a new lift, or one that never counts records.
     var isEmpty: Bool { weight == 0 && reps == 0 && e1rm == 0 }
 }
@@ -72,7 +72,7 @@ enum LiftHistory {
                 log.error("Couldn't read lift history: \(error.localizedDescription, privacy: .public)")
             }
         }
-        let grouped = Dictionary(grouping: list) { name($0.lift) }
+        let grouped = Dictionary(grouping: list, by: { name($0.lift) })
         cached = Cached(data: data, byLift: grouped)
         return grouped
     }
@@ -116,16 +116,19 @@ enum LiftHistory {
         guard !mine.isEmpty else { return lift }
         var out = lift
         var seen: Set<String> = []
-        let workouts = Dictionary(grouping: mine) { $0.date }.sorted { $0.key > $1.key }
-        out.history = workouts.map { date, sets in
+        let byWorkout = Dictionary(grouping: mine, by: { $0.date })
+        var sessions: [LiftSession] = []
+        for date in byWorkout.keys.sorted(by: >) {
             // Two workouts on one day still get their own row.
             var label = sessionDay.string(from: date)
             if seen.contains(label) { label += ", " + sessionTime.string(from: date) }
             seen.insert(label)
-            return LiftSession(date: label, sets: sets.sorted { $0.position < $1.position }.map { "\($0.weight)×\($0.reps)" })
+            let list = (byWorkout[date] ?? []).sorted { $0.position < $1.position }
+            sessions.append(LiftSession(date: label, sets: list.map { "\($0.weight)×\($0.reps)" }))
         }
+        out.history = sessions
         guard lift.keepsRecords else { return out }
-        var b = LiftBest.none
+        var b = LiftBest.empty
         for s in mine.sorted(by: { $0.date < $1.date }) {
             let reps = lift.unilateral ? min(s.reps, s.repsRight ?? s.reps) : s.reps
             b = raise(b, weight: s.weight, reps: reps, rule: rule(lift), when: bestDay.string(from: s.date))
@@ -177,13 +180,21 @@ enum LiftHistory {
         var b = best
         switch rule {
         case .assist:
-            if b.isEmpty || weight < b.weight { b.weight = weight; b.reps = reps }
-            else if weight == b.weight, reps > b.reps { b.reps = reps }
+            if b.isEmpty || weight < b.weight {
+                b.weight = weight
+                b.reps = reps
+            } else if weight == b.weight, reps > b.reps {
+                b.reps = reps
+            }
         case .reps:
             if reps > b.reps { b.reps = reps }
         case .load:
-            if weight > b.weight || b.isEmpty { b.weight = weight; b.reps = reps }
-            else if weight == b.weight, reps > b.reps { b.reps = reps }
+            if b.isEmpty || weight > b.weight {
+                b.weight = weight
+                b.reps = reps
+            } else if weight == b.weight, reps > b.reps {
+                b.reps = reps
+            }
             if let e1 = SmartSets.estimatedMax(weight: weight, reps: reps), e1 > b.e1rm { b.e1rm = e1 }
         }
         if b != best { b.when = when }
