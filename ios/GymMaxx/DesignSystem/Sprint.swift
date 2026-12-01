@@ -257,7 +257,8 @@ struct RangeBar: View {
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width
-            func x(_ v: Double) -> CGFloat { w * CGFloat((v - lower) / (upper - lower)) }
+            let span = max(upper - lower, 0.0001)
+            let x: (Double) -> CGFloat = { v in w * CGFloat((v - lower) / span) }
             ZStack(alignment: .leading) {
                 Capsule().fill(Sprint.s2).frame(height: 6)
                 Capsule().fill(Sprint.green.opacity(0.55))
