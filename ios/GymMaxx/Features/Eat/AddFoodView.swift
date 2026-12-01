@@ -8,6 +8,8 @@ struct AddFoodView: View {
     @State private var filter = "Recent"
     @State private var plate: [Mock.Food] = []
     @State private var serving: Mock.Food?
+    @State private var scanning = false
+    @State private var photographing = false
 
     private var results: [Mock.Food] {
         query.isEmpty ? Mock.recentFoods : Mock.recentFoods.filter { $0.name.localizedCaseInsensitiveContains(query) }
@@ -27,13 +29,22 @@ struct AddFoodView: View {
                         .padding(.horizontal, Space.g3)
                         .frame(height: 44)
                         .background(Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
-                        Button {} label: {
+                        Button { scanning = true } label: {
                             Image(systemName: "barcode.viewfinder").font(.system(size: 18, weight: .semibold))
                                 .frame(width: 44, height: 44)
                                 .background(Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Scan a barcode")
+                        .accessibilityIdentifier("scanBarcode")
+                        Button { photographing = true } label: {
+                            Image(systemName: "camera").font(.system(size: 17, weight: .semibold))
+                                .frame(width: 44, height: 44)
+                                .background(Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Photo of a meal")
+                        .accessibilityIdentifier("photoMeal")
                     }
                     HStack(spacing: Space.g2) {
                         ForEach(["Recent", "Frequent", "My foods"], id: \.self) { f in
@@ -91,6 +102,12 @@ struct AddFoodView: View {
             .sensoryFeedback(.increase, trigger: plate.count)
             .sheet(item: $serving) { food in
                 ServingSheet(food: food, meal: meal) { add(food) }
+            }
+            .fullScreenCover(isPresented: $scanning) {
+                ScanFoodView { food in if !plate.contains(food) { plate.append(food) } }
+            }
+            .sheet(isPresented: $photographing) {
+                PhotoMealView { foods in plate.append(contentsOf: foods.filter { !plate.contains($0) }) }
             }
         }
     }
