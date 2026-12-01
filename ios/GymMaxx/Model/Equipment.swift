@@ -441,9 +441,11 @@ enum ExerciseLibrary {
         E(id: "a-dip", name: "Assisted Dip", equipment: .assisted, muscle: "Triceps", pattern: .verticalPush),
     ]
 
-    static func named(_ name: String) -> Exercise? {
-        all.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }
-    }
+    /// Looked up on every logger and list row, so it's a dictionary, not a scan.
+    static func named(_ name: String) -> Exercise? { byName[name.lowercased()] }
+
+    private static let byName: [String: Exercise] =
+        Dictionary(all.map { ($0.name.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
 
     /// Lifts that train the same thing with other kit, dumbbells first.
     static func alternatives(to name: String, limit: Int = 4) -> [Exercise] {

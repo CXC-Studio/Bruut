@@ -26,9 +26,13 @@ enum WidgetSync {
         let current = streak.current
         let week = (0..<(current?.target ?? TrainingLog.target)).map { $0 < (current?.sessions ?? 0) }
         let old = WidgetSnapshot.load()
-        WidgetSnapshot(readiness: readiness, verdict: verdict, streak: streak.streak, week: week,
-                       workoutName: Mock.workoutName, workoutDetail: detail, programWeek: 4,
-                       steps: old.steps, stepGoal: old.stepGoal, stepHours: old.stepHours).save()
+        let fresh = WidgetSnapshot(readiness: readiness, verdict: verdict, streak: streak.streak, week: week,
+                                   workoutName: Mock.workoutName, workoutDetail: detail, programWeek: 4,
+                                   steps: old.steps, stepGoal: old.stepGoal, stepHours: old.stepHours)
+        // WidgetKit rations reloads, and each one wakes the extension: only
+        // ask when something the widgets show has changed.
+        guard fresh != old || !WidgetSnapshot.isStored else { return }
+        fresh.save()
         WidgetCenter.shared.reloadAllTimelines()
     }
 }

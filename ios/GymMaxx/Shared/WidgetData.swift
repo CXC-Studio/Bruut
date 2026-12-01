@@ -30,6 +30,9 @@ nonisolated struct WidgetSnapshot: Codable, Hashable, Sendable {
 
     private static var defaults: UserDefaults? { UserDefaults(suiteName: group) }
 
+    /// True once the app has written a snapshot (load() falls back to the sample).
+    static var isStored: Bool { defaults?.data(forKey: key) != nil }
+
     static func load() -> WidgetSnapshot {
         guard let data = defaults?.data(forKey: key), let snap = try? JSONDecoder().decode(WidgetSnapshot.self, from: data) else { return .sample }
         return snap

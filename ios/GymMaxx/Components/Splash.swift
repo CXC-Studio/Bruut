@@ -122,9 +122,9 @@ struct SplashView: View {
             withAnimation(.spring(duration: 0.3, bounce: 0)) { shown = i }
             await wait(40)
         }
-        await wait(140)
-        withAnimation(.easeIn(duration: 0.2)) { leaving = true }
-        await wait(200)
+        await wait(100)
+        withAnimation(.easeIn(duration: 0.16)) { leaving = true }
+        await wait(160)
         finish()
     }
 
