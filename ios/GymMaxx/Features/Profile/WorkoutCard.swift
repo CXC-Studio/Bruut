@@ -84,7 +84,7 @@ extension CalendarWorkout {
     }
 }
 
-/// A lift's thumbnail from its name: its line art, else its kit's icon.
+/// A lift's thumbnail from its name: its demonstration's poster, else its kit's icon.
 struct LiftNameThumb: View {
     let name: String
     var size: CGFloat = 40

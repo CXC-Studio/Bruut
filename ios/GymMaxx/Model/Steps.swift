@@ -261,8 +261,12 @@ final class StepsStore {
     /// Goals apply forward: each day's goal is kept the day it's set, so
     /// changing the floor never rewrites history or breaks the streak.
     private static let goalLogKey = "stepGoalLog"
-    private func dayKey(_ d: Date) -> String { d.formatted(.iso8601.year().month().day()) }
+    /// The goal log's key for a day.
+    func dayKey(_ d: Date) -> String { d.formatted(.iso8601.year().month().day()) }
     private func loggedGoal(_ d: Date) -> Int? { (defaults.dictionary(forKey: Self.goalLogKey) as? [String: Int])?[dayKey(d)] }
+    /// Every goal kept so far, by `dayKey`. Read once for long histories:
+    /// each read decodes the whole log.
+    var goalLog: [String: Int] { (defaults.dictionary(forKey: Self.goalLogKey) as? [String: Int]) ?? [:] }
     private func logGoal(_ g: Int) {
         var log = (defaults.dictionary(forKey: Self.goalLogKey) as? [String: Int]) ?? [:]
         log[dayKey(.now)] = g

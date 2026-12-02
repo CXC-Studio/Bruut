@@ -1,5 +1,3 @@
-import HealthKit
-import Observation
 import SwiftUI
 
 // Step awards: six medals worked out from your steps in Apple Health.
@@ -40,69 +38,6 @@ nonisolated struct StepAward: Identifiable, Hashable, Sendable {
     var locked: Bool { earned == nil }
 }
 
-/// Daily steps and distance from Apple Health, as far back as ten years,
-/// for the all-time awards. The Steps store only keeps ten weeks.
-@Observable
-final class StepAwardHistory {
-    static let shared = StepAwardHistory()
-
-    struct Day: Hashable {
-        let date: Date
-        let steps: Int
-        /// Walking and running distance, when Health has it.
-        let miles: Double?
-    }
-
-    private(set) var days: [Day] = []
-    private(set) var loaded = false
-    @ObservationIgnored private var loadedAt: Date?
-
-    /// Reads Health again unless it did so in the last ten minutes.
-    func load(force: Bool = false) async {
-        if !force, let at = loadedAt, Date.now.timeIntervalSince(at) < 600 { return }
-        loadedAt = .now
-        if Motion.uiTesting {
-            // The screenshot walk's lifter: the sample steps, 60 weeks back.
-            let demo = (try? await MockSteps().days(420)) ?? []
-            days = demo.map { Day(date: $0.0, steps: $0.1, miles: nil) }
-            loaded = true
-            return
-        }
-        guard HKHealthStore.isHealthDataAvailable() else {
-            loaded = true
-            return
-        }
-        let store = HKHealthStore()
-        let cal = Calendar.current
-        let today = cal.startOfDay(for: .now)
-        guard let from = cal.date(byAdding: .year, value: -10, to: today) else { return }
-        let steps = (try? await Self.daily(store, HKQuantityType(.stepCount), .count(), from: from)) ?? [:]
-        let miles = (try? await Self.daily(store, HKQuantityType(.distanceWalkingRunning), .mile(), from: from)) ?? [:]
-        days = steps.keys.sorted().map { d in
-            Day(date: d, steps: Int(steps[d] ?? 0), miles: miles[d])
-        }
-        loaded = true
-    }
-
-    /// One sum a day, keyed by the start of the day. Days with no samples
-    /// are left out.
-    private static func daily(_ store: HKHealthStore, _ type: HKQuantityType, _ unit: HKUnit, from: Date) async throws -> [Date: Double] {
-        let cal = Calendar.current
-        let range = HKQuery.predicateForSamples(withStart: from, end: .now)
-        let query = HKStatisticsCollectionQueryDescriptor(
-            predicate: .quantitySample(type: type, predicate: range),
-            options: .cumulativeSum, anchorDate: from, intervalComponents: DateComponents(day: 1))
-        let collection = try await query.result(for: store)
-        var out: [Date: Double] = [:]
-        collection.enumerateStatistics(from: from, to: .now) { stats, _ in
-            if let v = stats.sumQuantity()?.doubleValue(for: unit) {
-                out[cal.startOfDay(for: stats.startDate)] = v
-            }
-        }
-        return out
-    }
-}
-
 // MARK: - Working them out
 
 enum StepAwards {
@@ -116,14 +51,14 @@ enum StepAwards {
     }
 
     /// The six awards from what Health and the Steps store hold.
-    static func all(store: StepsStore, history: StepAwardHistory) -> [StepAward] {
+    static func all(store: StepsStore, history: StepHistory) -> [StepAward] {
         let days = timeline(store: store, history: history)
         return [best(days), bigDay(days), perfectMonth(store), marathonWeek(days), centuryMonth(days), million(days)]
     }
 
     /// Every day from the first one with steps to today, oldest first,
     /// with no gaps. Today comes from the live count.
-    static func timeline(store: StepsStore, history: StepAwardHistory) -> [Day] {
+    static func timeline(store: StepsStore, history: StepHistory) -> [Day] {
         let cal = Calendar.current
         var steps: [Date: Int] = [:]
         var miles: [Date: Double] = [:]
@@ -539,7 +474,7 @@ nonisolated struct BeadRingShape: Shape {
 /// fixed-height cells, medal sizes that follow Dynamic Type.
 struct StepAwardsSection: View {
     @State private var store = StepsStore.shared
-    @State private var history = StepAwardHistory.shared
+    @State private var history = StepHistory.shared
     @State private var open: StepAward?
     @ScaledMetric(relativeTo: .body) private var medalBase: CGFloat = 64
     @ScaledMetric(relativeTo: .caption2) private var statusHeight: CGFloat = 14

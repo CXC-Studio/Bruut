@@ -155,17 +155,10 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: Space.g2) {
                     Text("About").tCap()
                     Text("Bruut \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")").tSub()
-                    // The how-to drawings' license asks for this credit and a
-                    // link to the license.
-                    Text(ExerciseArt.credit).tSub()
-                        .fixedSize(horizontal: false, vertical: true)
-                    Link("CC BY-SA 4.0 license", destination: ExerciseArt.licenseURL)
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Sprint.coral)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("aboutCredits")
+                .accessibilityIdentifier("about")
             }
             .sprintScreen()
             .padding(.bottom, Space.g8)
