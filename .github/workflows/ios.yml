@@ -23,8 +23,10 @@ jobs:
   build:
     permissions:
       contents: read
-    # Apple Silicon (macos-26) runners sat queued for this repo; Intel ones start promptly.
-    runs-on: macos-26-intel
+    # GitHub's Xcode 27 image (Apple Silicon, macOS 27): builds with the
+    # iOS 27 SDK. The app still installs on iOS 26 (deploymentTarget in
+    # ios/project.yml). macos-26-intel is the old image, Xcode 26 only.
+    runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -47,7 +49,11 @@ jobs:
 
       - name: Toolchain
         run: |
+          # Newest Xcode 27 on the image, so the iOS 27 SDK is the latest one.
+          XCODE=$(ls -d /Applications/Xcode_27*.app | grep -vi beta | sort -V | tail -n 1)
+          sudo xcode-select -s "$XCODE"
           xcodebuild -version
+          xcodebuild -showsdks | grep -i "iphoneos" || true
           brew install xcodegen
           # Keep compiling after the first error so one run shows them all.
           defaults write com.apple.dt.Xcode IDEBuildingContinueBuildingAfterErrors -bool YES
@@ -62,7 +68,7 @@ jobs:
           UDID=$(xcrun simctl list devices available -j | python3 -c '
           import json, sys
           devices = json.load(sys.stdin)["devices"]
-          ios = sorted(((k, d) for k, v in devices.items() if "iOS-26" in k for d in v if d["name"].startswith("iPhone")), key=lambda kd: (kd[0], kd[1]["name"]))
+          ios = sorted(((k, d) for k, v in devices.items() if "iOS-27" in k for d in v if d["name"].startswith("iPhone")), key=lambda kd: (kd[0], kd[1]["name"]))
           pro = [d for k, d in ios if d["name"].endswith(" Pro")]
           pick = (pro or [d for k, d in ios])[-1]
           print(pick["udid"])
