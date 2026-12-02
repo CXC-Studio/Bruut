@@ -16,6 +16,7 @@ struct LiftDetailSheet: View {
     @State private var pane: Pane = .history
     /// Built once per sheet; the time machine scrubs over it.
     @State private var series: LiftSeries
+    @State private var showLoad = false
     @Environment(\.dismiss) private var dismiss
 
     /// `startPane` picks the section it opens on: the logger's drawing opens How to.
@@ -38,6 +39,12 @@ struct LiftDetailSheet: View {
                             .lineLimit(2).minimumScaleFactor(0.7)
                     }
                     Spacer(minLength: Space.g2)
+                    if Self.showsLoad(lift) {
+                        // Look only: the rack or the loaded bar for today's weight.
+                        IconButton(systemName: lift.equipment == .dumbbell ? "dumbbell.fill" : "scalemass.fill",
+                                   label: loadLabel) { showLoad = true }
+                            .accessibilityIdentifier("liftLoad")
+                    }
                     CloseButton { dismiss() }
                 }
                 if let restEndsAt, restEndsAt > .now {
@@ -83,9 +90,23 @@ struct LiftDetailSheet: View {
         }
         .background(Sprint.bg)
         .onChange(of: lift.id) { series = LiftSeries.forSheet(lift) }
+        .sheet(isPresented: $showLoad) {
+            LoadDetailSheet(lift: lift, weight: lift.today)
+        }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(28)
+    }
+
+    // MARK: Load
+
+    /// Barbell and dumbbell lifts with a weight get the load sheet, look only.
+    static func showsLoad(_ lift: Lift) -> Bool {
+        (lift.equipment == .barbell || lift.equipment == .dumbbell) && (lift.today > 0)
+    }
+
+    private var loadLabel: String {
+        lift.equipment == .barbell ? "Plates for \(lift.today) pounds" : "Dumbbells for \(lift.today) pounds"
     }
 
     // MARK: Header numbers
