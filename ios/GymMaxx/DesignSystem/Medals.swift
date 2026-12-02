@@ -340,7 +340,7 @@ nonisolated struct MedalGlyphShape: Shape {
     func path(in rect: CGRect) -> Path {
         let s = min(rect.width, rect.height) / 24
         func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * s, y: rect.minY + y * s) }
-        func box(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ r: CGFloat = 1) -> CGRect {
+        func box(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGRect {
             CGRect(x: rect.minX + x * s, y: rect.minY + y * s, width: w * s, height: h * s)
         }
         func poly(_ pts: [(CGFloat, CGFloat)]) -> Path {
@@ -474,7 +474,8 @@ struct Medal: View {
     private var lockedArt: some View {
         let f = spec.family
         let u = size / 100
-        let edge = (compact ? 2.4 : 1.6) * u
+        let edgeBase: CGFloat = compact ? 2.4 : 1.6
+        let edge = edgeBase * u
         return ZStack {
             if f == .rosette {
                 MedalTailShape().stroke(MedalPalette.lockedEdge, style: StrokeStyle(lineWidth: edge, lineJoin: .round))
@@ -501,9 +502,12 @@ struct Medal: View {
         let u = size / 100
         let digits = spec.numeral.filter { $0 != "." && $0 != "," }.count
         let lengthScale: CGFloat = digits >= 4 ? 0.8 : (digits == 3 ? 0.92 : 1)
-        let fs = (compact ? 36 : 30) * lengthScale * (lay.width / 0.56) * u
-        let showsCaption = spec.caption != nil && size >= 90
-        let cy = lay.cy * size + (compact ? 0 : (showsCaption ? -1 : 2) * u)
+        let base: CGFloat = compact ? 36 : 30
+        let fs: CGFloat = base * lengthScale * (lay.width / 0.56) * u
+        let showsCaption = (spec.caption != nil) && (size >= 90)
+        let nudge: CGFloat = compact ? 0 : (showsCaption ? -1 : 2)
+        let cy: CGFloat = lay.cy * size + nudge * u
+        let pipGap: CGFloat = showsCaption ? 15 : 8.5
         let ink = locked ? MedalPalette.dim.ink : inks.ink
         return ZStack {
             if !compact {
@@ -532,7 +536,7 @@ struct Medal: View {
             }
             if !compact && spec.rungs > 1 {
                 pips(ink: ink, u: u)
-                    .position(x: size / 2, y: cy + fs * 0.36 + (showsCaption ? 15 : 8.5) * u)
+                    .position(x: size / 2, y: cy + fs * 0.36 + pipGap * u)
             }
         }
         .frame(width: size, height: size)
