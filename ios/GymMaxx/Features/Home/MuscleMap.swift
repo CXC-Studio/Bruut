@@ -1002,7 +1002,7 @@ struct MusclesTile: View {
                 HStack(alignment: .center, spacing: Space.g2) {
                     MuscleMapView(mode: .sets, week: summary.week, selected: .constant(nil), interactive: false,
                                   sides: [Self.side(summary)])
-                        .frame(width: 50, height: 100)
+                        .frame(width: 54, height: 100)
                     VStack(alignment: .leading, spacing: Space.g2) {
                         if !summary.hasHistory {
                             Text("Log a workout to see what it worked.")
