@@ -27,11 +27,13 @@ nonisolated struct CalendarWorkout: Hashable, Sendable, Identifiable {
     let lifts: [String]
     /// Working sets ticked.
     let sets: Int
+    /// The workout's saved name; nil in logs saved before names were kept.
+    let name: String?
 
     var id: Date { start }
 
     init(start: Date, finished: Date? = nil, volume: Int = 0, records: [String] = [],
-         topSet: String? = nil, lifts: [String] = [], sets: Int = 0) {
+         topSet: String? = nil, lifts: [String] = [], sets: Int = 0, name: String? = nil) {
         self.start = start
         self.finished = finished
         self.volume = volume
@@ -39,6 +41,7 @@ nonisolated struct CalendarWorkout: Hashable, Sendable, Identifiable {
         self.topSet = topSet
         self.lifts = lifts
         self.sets = sets
+        self.name = name
     }
 
     /// A log entry with the sets saved under the same workout time.
@@ -53,7 +56,7 @@ nonisolated struct CalendarWorkout: Hashable, Sendable, Identifiable {
             }
         }
         self.init(start: log.date, finished: log.finished, volume: log.volume, records: log.records,
-                  topSet: log.topSet, lifts: names, sets: sets.count)
+                  topSet: log.topSet, lifts: names, sets: sets.count, name: log.name)
     }
 
     /// Start to finish, when both were saved and it looks like a real
@@ -64,9 +67,10 @@ nonisolated struct CalendarWorkout: Hashable, Sendable, Identifiable {
         return d >= 60 && d <= 6 * 3600 ? d : nil
     }
 
-    /// Workouts don't keep a name, so one is named by its lifts:
-    /// "Bench Press + 4 more". "Workout" when no sets were saved.
+    /// The saved name when there is one. Older workouts are named by their
+    /// lifts: "Bench Press + 4 more", or "Workout" when no sets were saved.
     var title: String {
+        if let name, !name.isEmpty { return name }
         guard let first = lifts.first else { return "Workout" }
         return lifts.count == 1 ? first : "\(first) + \(lifts.count - 1) more"
     }
