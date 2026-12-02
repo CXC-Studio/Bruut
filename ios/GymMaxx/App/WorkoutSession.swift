@@ -653,7 +653,8 @@ final class WorkoutSession {
         case "⌫":
             Feel.backspace()
             buffer = String(buffer.dropLast())
-            if let v = Int(buffer) { value = v } else if buffer.isEmpty { value = 0 }
+            // Like a set: emptied, the number stays as it was.
+            if let v = Int(buffer) { value = v }
         case "+5", "−5":
             buffer = ""
             Feel.step(passedLast: false)

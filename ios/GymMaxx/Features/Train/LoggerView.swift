@@ -69,14 +69,18 @@ struct LoggerView: View {
         return list.firstIndex { !$0.done }
     }
 
-    /// The pad shows only over a set that can still change.
+    /// The pad shows only over a set (or warm-up) that can still change.
     private var padVisible: Bool {
-        padShown && session.currentSets[safe: session.activeSet]?.done == false
+        guard padShown else { return false }
+        if session.warmupFocus != nil { return session.focusedWarmup?.done == false }
+        return session.currentSets[safe: session.activeSet]?.done == false
     }
 
-    /// The last field of a set: Next on it logs the set.
+    /// The last field of a set: Next on it logs the set. A warm-up has
+    /// one reps box, whatever the lift.
     private var onLastField: Bool {
-        session.field == .repsRight || (session.field == .reps && !session.lift.unilateral)
+        if session.warmupFocus != nil { return session.editingField == .reps }
+        return session.field == .repsRight || (session.field == .reps && !session.lift.unilateral)
     }
 
     /// What comes after this lift: the next lift with sets left.
@@ -104,7 +108,9 @@ struct LoggerView: View {
 
     /// The row the pad is filling in, so it can be scrolled clear of the pad.
     private var focusTarget: String? {
-        padVisible ? LoggerID.row(session.lift.id, session.activeSet) : nil
+        guard padVisible else { return nil }
+        if let f = session.warmupFocus { return LoggerID.warmup(f.lift, f.index) }
+        return LoggerID.row(session.lift.id, session.activeSet)
     }
 
     /// The +/− keys move by whatever the kit moves by: 5 lb on a bar, the
@@ -113,7 +119,7 @@ struct LoggerView: View {
     /// reads Log ✓ and logs the set.
     private var keys: [NumberPad.Key] {
         let step = session.weightStep
-        let onWeight = session.field == .weight
+        let onWeight = session.editingField == .weight
         let kit = session.lift.equipment
         let walks = kit == .kettlebell || kit == .dumbbell
         let thing = kit == .dumbbell ? "pair" : "bell"
@@ -124,7 +130,7 @@ struct LoggerView: View {
         let logs = onLastField
         let nextLabel: String = logs ? "Log" : "Next"
         let nextSymbol: String? = logs ? "checkmark" : nil
-        let nextSpoken: String = logs ? "Log set \(session.activeSet + 1)" : "Next"
+        let nextSpoken: String = !logs ? "Next" : session.warmupFocus != nil ? "Log warm-up" : "Log set \(session.activeSet + 1)"
         return [
             .init(id: "1"), .init(id: "2"), .init(id: "3"), .init(id: "−5", label: down, role: .fn, spoken: downSpoken),
             .init(id: "4"), .init(id: "5"), .init(id: "6"), .init(id: "+5", label: up, role: .fn, spoken: upSpoken),
@@ -226,7 +232,10 @@ struct LoggerView: View {
         }
         .onChange(of: padVisible) { _, visible in
             // The set it was on got ticked from its row: nothing left to type.
-            if !visible { padShown = false }
+            if !visible {
+                padShown = false
+                session.endWarmupEdit()
+            }
         }
         // Any log, from the pad, a row's check or the dock, puts the pad
         // away so the dock's log button and rest come back.
@@ -639,10 +648,30 @@ struct LoggerView: View {
     private func hidePad() {
         guard padShown else { return }
         session.buffer = ""
+        session.endWarmupEdit()
         withAnimation(padAnimation) { padShown = false }
     }
 
     private func padKey(_ key: String) {
+        // A warm-up: Next goes weight to reps, then ticks it. Previous has
+        // nothing to copy.
+        if let f = session.warmupFocus {
+            switch key {
+            case "hide": hidePad()
+            case "last": Feel.error()
+            case "next":
+                guard session.focusedWarmup?.done == false else { hidePad(); return }
+                if f.field == .weight {
+                    Feel.entered()
+                    session.focusWarmup(f.index, .reps, lift: f.lift)
+                } else {
+                    hidePad()
+                    session.toggleWarmup(f.index, lift: f.lift)
+                }
+            default: session.key(key)
+            }
+            return
+        }
         switch key {
         case "last": session.fillFromLast(session.activeSet)
         case "hide": hidePad()
@@ -668,6 +697,7 @@ struct LoggerView: View {
 private enum LoggerID {
     static func section(_ lift: String) -> String { "lift-\(lift)" }
     static func row(_ lift: String, _ n: Int) -> String { "row-\(lift)-\(n)" }
+    static func warmup(_ lift: String, _ n: Int) -> String { "warmrow-\(lift)-\(n)" }
 }
 
 /// UI tests find the current lift's controls by their plain names
@@ -828,12 +858,30 @@ private struct LiftSection: View {
             }
             .disabled(!session.canSetTargets(lift))
             .accessibilityIdentifier(tagged("liftTargets", lift, current))
-            if session.warmupsHidden.contains(lift.id) {
-                Button {
-                    Motion.perform(Motion.glide, reduceMotion: reduceMotion) { _ = session.warmupsHidden.remove(lift.id) }
+            // Warm-ups for this workout: added, taken off again, or (with
+            // the suggestion on in Settings) hidden.
+            let warm = session.warmupRows(for: lift)
+            if session.warmupSets[lift.id] != nil {
+                Button(role: .destructive) {
+                    Motion.perform(Motion.glide, reduceMotion: reduceMotion) { session.removeWarmups(from: lift.id) }
                 } label: {
-                    Label("Show warm-ups", systemImage: "flame")
+                    Label("Remove warm-up sets", systemImage: "minus.circle")
                 }
+                .accessibilityIdentifier(tagged("removeWarmups", lift, current))
+            } else if warm.suggested && !warm.rows.isEmpty {
+                Button {
+                    Motion.perform(Motion.glide, reduceMotion: reduceMotion) { session.removeWarmups(from: lift.id) }
+                } label: {
+                    Label("Hide warm-ups", systemImage: "eye.slash")
+                }
+                .accessibilityIdentifier(tagged("hideWarmupsMenu", lift, current))
+            } else {
+                Button {
+                    Motion.perform(Motion.glide, reduceMotion: reduceMotion) { session.addWarmups(to: lift.id) }
+                } label: {
+                    Label("Add warm-up sets", systemImage: "flame")
+                }
+                .accessibilityIdentifier(tagged("addWarmups", lift, current))
             }
             // The same as dragging its thumbnail along the strip.
             if index > 0 {
@@ -862,18 +910,21 @@ private struct LiftSection: View {
     /// to remove), then Add set.
     private var table: some View {
         let sets = list
-        let warmups: [SmartSets.Warmup] = session.warmupsHidden.contains(lift.id) || session.started(lift.id) ? [] : session.warmups(for: lift)
+        let warm = session.warmupRows(for: lift)
         let removable = WorkoutSession.canRemove(from: sets)
+        // The pad on a warm-up outlines that, not the set the dock logs.
+        let editingSets = editing && session.warmupFocus == nil
         return VStack(spacing: Space.g1) {
             SetHeader(lift: lift)
-            if !warmups.isEmpty {
-                WarmupSection(lift: lift, current: current, warmups: warmups, open: $warmupsOpen)
+            if !warm.rows.isEmpty {
+                WarmupSection(lift: lift, current: current, rows: warm.rows, suggested: warm.suggested,
+                              open: $warmupsOpen, swiped: $swiped, editing: editing, adopt: adopt, onEdit: showPad)
                     .transition(.opacity)
             }
             ForEach(Array(sets.enumerated()), id: \.element.id) { i, set in
                 SwipeToRemove(id: set.id, enabled: removable, open: $swiped, label: "Remove set \(i + 1)",
                               onRemove: { remove(i) }) {
-                    SetRow(lift: lift, current: current, index: i, set: set, editing: editing && current,
+                    SetRow(lift: lift, current: current, index: i, set: set, editing: editingSets && current,
                            adopt: adopt, onEdit: showPad)
                 }
                 .id(LoggerID.row(lift.id, i))
@@ -888,23 +939,42 @@ private struct LiftSection: View {
         .animation(still ? nil : Motion.settle, value: sets.count)
     }
 
-    /// One more set at the end, from the last set's numbers.
+    /// One more set at the end, from the last set's numbers; beside it,
+    /// one more warm-up (a W row to fill in).
     private var addSetButton: some View {
-        Button {
-            withAnimation(still ? nil : Motion.settle) { session.addSet(to: lift.id) }
-        } label: {
-            Label("Add set", systemImage: "plus")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color.white)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .background(Sprint.s1, in: .rect(cornerRadius: Radius.control, style: .continuous))
-                .contentShape(.rect)
+        HStack(spacing: Space.g2) {
+            Button {
+                withAnimation(still ? nil : Motion.settle) { session.addSet(to: lift.id) }
+            } label: {
+                Label("Add set", systemImage: "plus")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.white)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(Sprint.s1, in: .rect(cornerRadius: Radius.control, style: .continuous))
+                    .contentShape(.rect)
+            }
+            .pressFeel()
+            .accessibilityLabel("Add a set to \(lift.name)")
+            .accessibilityIdentifier(tagged("addSet", lift, current))
+            Button {
+                withAnimation(still ? nil : Motion.settle) { session.addWarmup(to: lift.id) }
+            } label: {
+                Label("Warm-up", systemImage: "plus")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Sprint.amber)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.horizontal, Space.g3)
+                    .frame(minHeight: 44)
+                    .background(Sprint.s1, in: .rect(cornerRadius: Radius.control, style: .continuous))
+                    .contentShape(.rect)
+            }
+            .pressFeel()
+            .accessibilityLabel("Add a warm-up set to \(lift.name)")
+            .accessibilityIdentifier(tagged("addWarmup", lift, current))
         }
-        .pressFeel()
         .padding(.horizontal, SetGrid.inset)
         .padding(.top, 2)
-        .accessibilityLabel("Add a set to \(lift.name)")
-        .accessibilityIdentifier(tagged("addSet", lift, current))
     }
 }
 
@@ -1213,70 +1283,88 @@ private struct SetRow: View {
     }
 }
 
-/// Warm-ups as one row above set 1: a W badge, "Warm-up · 3 sets" and a
-/// chevron. Open, each warm-up is a row in the same grid, with the plates
-/// a side or the pair to grab where Previous goes. Tick them as you go;
-/// they never count toward volume or records and start no rest. The ✕
-/// hides them for this lift (the ••• menu brings them back).
+/// Warm-ups above set 1, in the same grid, each with what to load where
+/// Previous goes, its own boxes and check. Tick them as you go; they never
+/// count toward volume, records or set numbers and start no rest.
+/// - Suggested (Suggest warm-up sets on in Settings): folded into one row,
+///   a W badge, "Warm-up · 3 sets" and a chevron, until opened. The ✕
+///   hides them for this lift.
+/// - Added for this workout (the ••• menu, or Add warm-up set): open.
+/// Tap a box to type into it, the same pad as a set; swipe a row left to
+/// remove it.
 private struct WarmupSection: View {
     @Environment(WorkoutSession.self) private var session
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let lift: Lift
     /// The lift the dock is on: its controls keep their plain test names.
     let current: Bool
-    let warmups: [SmartSets.Warmup]
+    let rows: [WarmupEntry]
+    /// The suggestion, folded until opened; else rows added for this workout.
+    let suggested: Bool
     @Binding var open: Bool
+    @Binding var swiped: UUID?
+    /// The number pad is up.
+    let editing: Bool
+    let adopt: () -> Void
+    let onEdit: () -> Void
 
     var body: some View {
-        let done = session.warmupsDone[lift.id] ?? []
+        let done = rows.filter(\.done).count
         let gap = SetGrid.gap(lift.unilateral)
         VStack(spacing: Space.g1) {
-            HStack(spacing: gap) {
-                Button {
-                    withAnimation(reduceMotion || Motion.uiTesting ? nil : Motion.glide) { open.toggle() }
-                } label: {
-                    HStack(spacing: gap) {
-                        Text("W")
-                            .font(.display(18, .heavy))
-                            .foregroundStyle(Sprint.amber)
-                            .frame(width: SetGrid.badge, height: SetGrid.height)
-                            .background(Sprint.amber.opacity(0.16) as Color, in: .rect(cornerRadius: Radius.small, style: .continuous))
-                        Text(summary(done: done.count))
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Color.white)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(Sprint.muted)
-                            .rotationEffect(.degrees(open ? 180 : 0))
-                        Spacer(minLength: 0)
-                    }
-                    .frame(minHeight: SetGrid.height)
-                    .contentShape(.rect)
-                }
-                .pressFeel()
-                .accessibilityLabel("Warm-up, \(warmups.count) \(warmups.count == 1 ? "set" : "sets"), \(done.count) done")
-                .accessibilityValue(open ? "Open" : "Closed")
-                .accessibilityHint(open ? "Hides the warm-up sets" : "Shows the warm-up sets")
-                .accessibilityIdentifier(tagged("warmupToggle", lift, current))
-                Button {
-                    Motion.perform(Motion.glide, reduceMotion: reduceMotion) { _ = session.warmupsHidden.insert(lift.id) }
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(Sprint.muted)
-                        .frame(width: SetGrid.check, height: SetGrid.height)
+            if suggested {
+                HStack(spacing: gap) {
+                    Button {
+                        withAnimation(reduceMotion || Motion.uiTesting ? nil : Motion.glide) { open.toggle() }
+                    } label: {
+                        HStack(spacing: gap) {
+                            Text("W")
+                                .font(.display(18, .heavy))
+                                .foregroundStyle(Sprint.amber)
+                                .frame(width: SetGrid.badge, height: SetGrid.height)
+                                .background(Sprint.amber.opacity(0.16) as Color, in: .rect(cornerRadius: Radius.small, style: .continuous))
+                            Text(summary(done: done))
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Color.white)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundStyle(Sprint.muted)
+                                .rotationEffect(.degrees(open ? 180 : 0))
+                            Spacer(minLength: 0)
+                        }
+                        .frame(minHeight: SetGrid.height)
                         .contentShape(.rect)
+                    }
+                    .pressFeel()
+                    .accessibilityLabel("Warm-up, \(rows.count) \(rows.count == 1 ? "set" : "sets"), \(done) done")
+                    .accessibilityValue(open ? "Open" : "Closed")
+                    .accessibilityHint(open ? "Hides the warm-up sets" : "Shows the warm-up sets")
+                    .accessibilityIdentifier(tagged("warmupToggle", lift, current))
+                    Button {
+                        Motion.perform(Motion.glide, reduceMotion: reduceMotion) { session.removeWarmups(from: lift.id) }
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(Sprint.muted)
+                            .frame(width: SetGrid.check, height: SetGrid.height)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Hide warm-ups")
+                    .accessibilityIdentifier(tagged("hideWarmups", lift, current))
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Hide warm-ups")
-                .accessibilityIdentifier(tagged("hideWarmups", lift, current))
+                .padding(.horizontal, SetGrid.inset)
             }
-            .padding(.horizontal, SetGrid.inset)
-            if open {
-                ForEach(Array(warmups.enumerated()), id: \.element.id) { i, w in
-                    WarmupSetRow(lift: lift, current: current, index: i, warmup: w, done: done.contains(i))
+            if open || !suggested {
+                ForEach(Array(rows.enumerated()), id: \.element.id) { i, w in
+                    SwipeToRemove(id: w.id, enabled: true, open: $swiped, label: "Remove warm-up \(i + 1)",
+                                  onRemove: { withAnimation(Motion.settle) { session.removeWarmup(i, from: lift.id) } }) {
+                        WarmupSetRow(lift: lift, current: current, index: i, warmup: w, editing: editing,
+                                     adopt: adopt, onEdit: onEdit)
+                    }
+                    .id(LoggerID.warmup(lift.id, i))
                 }
             }
         }
@@ -1285,13 +1373,14 @@ private struct WarmupSection: View {
     }
 
     private func summary(done: Int) -> String {
-        let base = "Warm-up · \(warmups.count) \(warmups.count == 1 ? "set" : "sets")"
+        let base = "Warm-up · \(rows.count) \(rows.count == 1 ? "set" : "sets")"
         return done > 0 ? "\(base) · \(done) done" : base
     }
 }
 
-/// One warm-up in the set grid: smaller than a working set, its load in
-/// quiet boxes you don't type into, and a check of its own.
+/// One warm-up in the set grid: a W badge, what to load, its weight and
+/// reps in boxes (tap one to type into it) and a check of its own. A
+/// one-side lift's warm-up has one reps number for both sides.
 private struct WarmupSetRow: View {
     @Environment(WorkoutSession.self) private var session
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1299,10 +1388,14 @@ private struct WarmupSetRow: View {
     let lift: Lift
     let current: Bool
     let index: Int
-    let warmup: SmartSets.Warmup
-    let done: Bool
+    let warmup: WarmupEntry
+    /// The number pad is up.
+    let editing: Bool
+    let adopt: () -> Void
+    let onEdit: () -> Void
 
     private var still: Bool { reduceMotion || Motion.uiTesting }
+    private var done: Bool { warmup.done }
 
     var body: some View {
         let oneSide = lift.unilateral
@@ -1310,7 +1403,8 @@ private struct WarmupSetRow: View {
             Text("W\(index + 1)")
                 .font(.caption.weight(.heavy))
                 .foregroundStyle(Sprint.amber)
-                .frame(width: SetGrid.badge)
+                .frame(width: SetGrid.badge, height: 36)
+                .background(Sprint.amber.opacity(0.12) as Color, in: .rect(cornerRadius: Radius.small, style: .continuous))
             Text(hint(lift))
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(Sprint.faint)
@@ -1319,19 +1413,18 @@ private struct WarmupSetRow: View {
                 // Centred under PREVIOUS, like the working sets.
                 .frame(maxWidth: .infinity, alignment: typeSize.isAccessibilitySize ? .leading : .center)
             if typeSize.isAccessibilitySize {
-                Text(lift.equipment.hasWeight ? "\(warmup.weight) × \(warmup.reps)" : "\(warmup.reps) reps")
-                    .font(.numeral(18))
-                    .foregroundStyle(Sprint.muted)
+                HStack(spacing: 4) {
+                    if lift.equipment.hasWeight {
+                        box("\(warmup.weight)", field: .weight, width: SetGrid.box)
+                        Text("×").foregroundStyle(Sprint.muted)
+                    }
+                    box("\(warmup.reps)", field: .reps, width: SetGrid.side)
+                }
             } else {
                 if lift.equipment.hasWeight {
-                    box("\(warmup.weight)", width: oneSide ? SetGrid.sideWeight : SetGrid.box)
+                    box("\(warmup.weight)", field: .weight, width: oneSide ? SetGrid.sideWeight : SetGrid.box)
                 }
-                if oneSide {
-                    box("\(warmup.reps)", width: SetGrid.side)
-                    box("\(warmup.reps)", width: SetGrid.side)
-                } else {
-                    box("\(warmup.reps)", width: SetGrid.box)
-                }
+                box("\(warmup.reps)", field: .reps, width: oneSide ? SetGrid.side * 2 + SetGrid.gap(oneSide) : SetGrid.box)
             }
             Button { session.toggleWarmup(index, lift: lift.id) } label: {
                 ZStack {
@@ -1356,13 +1449,17 @@ private struct WarmupSetRow: View {
         }
         .padding(.horizontal, SetGrid.inset)
         .frame(minHeight: SetGrid.height)
+        .background(Sprint.bg)
     }
 
     /// Where Previous goes: the plates a side, or what to pick up.
     private func hint(_ lift: Lift) -> String {
         switch lift.equipment {
         case .barbell:
-            return warmup.plates.isEmpty || warmup.plates == "Bar" ? "Bar only" : "\(warmup.plates) a side"
+            if warmup.plates.isEmpty {
+                return warmup.weight <= Int(Loading.bar) ? "Bar only" : "\(Plates.line(Plates.perSide(Double(warmup.weight), bar: Loading.bar, plates: Loading.plates).list)) a side"
+            }
+            return warmup.plates == "Bar" ? "Bar only" : "\(warmup.plates) a side"
         case .dumbbell:
             return lift.hands == 2 ? "Pair of \(warmup.weight)s" : "One \(warmup.weight)"
         case .kettlebell:
@@ -1380,18 +1477,34 @@ private struct WarmupSetRow: View {
         return place.isEmpty ? load : "\(load), \(place)"
     }
 
-    private func box(_ text: String, width: CGFloat) -> some View {
-        Text(text)
-            .font(.numeral(18))
-            .foregroundStyle(done ? Sprint.muted : Color.white)
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-            .frame(width: width, height: 36)
-            .overlay {
-                RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
-                    .strokeBorder(Sprint.stroke, lineWidth: 1)
-            }
-            .accessibilityHidden(true)
+    /// A quiet box you can type into: the pad's 2 pt outline while it's
+    /// filling this one in. A ticked warm-up keeps its numbers.
+    private func box(_ text: String, field: WorkoutSession.Field, width: CGFloat) -> some View {
+        let focused = editing && session.warmupFocus == WorkoutSession.WarmupFocus(lift: lift.id, index: index, field: field)
+        return Button {
+            guard !done else { return }
+            adopt()
+            session.focusWarmup(index, field, lift: lift.id)
+            onEdit()
+        } label: {
+            Text(text)
+                .font(.numeral(18))
+                .contentTransition(.numericText())
+                .foregroundStyle(done ? Sprint.muted : Color.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(width: width, height: 36)
+                .overlay {
+                    RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
+                        .strokeBorder(focused ? Color.white : Sprint.stroke, lineWidth: focused ? 2 : 1)
+                }
+                .frame(height: SetGrid.height)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(field == .weight ? "Warm-up \(index + 1) weight, \(lift.weightText(Int(text) ?? 0))" : "Warm-up \(index + 1), \(text) reps")
+        .accessibilityHint(done ? "Ticked. Untick it to change it." : "Opens the number pad")
+        .accessibilityIdentifier(tagged("warmup\(field == .weight ? "Weight" : "Reps")-\(index)", lift, current))
     }
 }
 
@@ -1618,7 +1731,7 @@ struct RestStrip: View {
         .accessibilityIdentifier("restStrip")
     }
 
-    private var showsLoad: Bool { session.field == .weight && session.lift.equipment.hasWeight }
+    private var showsLoad: Bool { session.editingField == .weight && session.lift.equipment.hasWeight }
 
     /// None in UI tests, a short fade under Reduce Motion, else the spring.
     private func stripAnimation(_ spring: Animation) -> Animation? {
