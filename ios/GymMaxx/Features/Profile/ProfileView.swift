@@ -336,57 +336,12 @@ struct ProfileView: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// Five weeks, Monday first, from the workout log: 0 rest, 2 trained,
-    /// 3 a record that day, −1 still to come. The screenshot walk keeps
-    /// the demo month.
-    private var calendarDays: (days: [Int], workouts: Int, records: Int) {
-        if Motion.uiTesting { return (Mock.calendar, 19, 4) }
-        let cal = TrainingLog.calendar
-        let today = cal.startOfDay(for: .now)
-        guard let thisWeek = cal.dateInterval(of: .weekOfYear, for: today)?.start,
-              let start = cal.date(byAdding: .day, value: -28, to: thisWeek) else { return ([], 0, 0) }
-        let logs = TrainingLog.logs.filter { $0.date >= start }
-        var days: [Int] = []
-        for i in 0..<35 {
-            guard let day = cal.date(byAdding: .day, value: i, to: start), day <= today else {
-                days.append(-1)
-                continue
-            }
-            let that = logs.filter { cal.isDate($0.date, inSameDayAs: day) }
-            days.append(that.isEmpty ? 0 : that.contains { !$0.records.isEmpty } ? 3 : 2)
-        }
-        return (days, logs.count, logs.reduce(0) { $0 + $1.records.count })
-    }
-
+    /// The last five weeks as a small grid, from the workout log and the
+    /// saved sets (WorkoutHeatmapCard). UI test runs show the demo log
+    /// TrainingLog seeds, through the same path.
     private var calendar: some View {
-        let c = calendarDays
-        let summary = "\(c.workouts) \(c.workouts == 1 ? "workout" : "workouts") · \(c.records) \(c.records == 1 ? "record" : "records")"
-        return VStack(alignment: .leading, spacing: Space.g2) {
-            HStack {
-                Text("Last 5 weeks").tTitle()
-                Spacer()
-                Text(summary).tCap()
-            }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 7), spacing: 6) {
-                ForEach(Array(c.days.enumerated()), id: \.offset) { _, d in
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(d < 0 ? Sprint.s1.opacity(0.35) : [Sprint.s1, Sprint.coral.opacity(0.45), Sprint.coral, Sprint.gold][min(d, 3)])
-                        .aspectRatio(1, contentMode: .fit)
-                }
-            }
-            .accessibilityElement()
-            .accessibilityLabel("Workout calendar, last 5 weeks: \(summary)")
-            HStack(spacing: Space.g3) {
-                legend(Sprint.coral, "Trained"); legend(Sprint.gold, "Record"); legend(Sprint.s1, "Rest")
-            }
-            if c.workouts == 0 {
-                Text("Each workout you finish fills in its day.").tSub()
-            }
-        }
-    }
-
-    private func legend(_ c: Color, _ t: String) -> some View {
-        HStack(spacing: 4) { RoundedRectangle(cornerRadius: 3).fill(c).frame(width: 9, height: 9); Text(t) }.tCap()
+        WorkoutHeatmapCard(heatmap: WorkoutHeatmap.make(logs: TrainingLog.logs, sets: LiftHistory.all,
+                                                        calendar: TrainingLog.calendar, now: .now))
     }
 
     /// A row title with its icon in a small tile, like an iOS settings row.

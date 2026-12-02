@@ -61,7 +61,8 @@ struct HomeView: View {
 
                 VStack(alignment: .leading, spacing: Space.g3) {
                     SectionLabel(text: "Today's numbers")
-                    DayTiles(openEat: { path.append(Route.eat) }, openSteps: { path.append(Route.steps) })
+                    DayTiles(openEat: { path.append(Route.eat) }, openSteps: { path.append(Route.steps) },
+                             openWater: { path.append(Route.water) })
                 }
                 .rise(3, $shown)
 
@@ -502,39 +503,17 @@ private struct MusclesTile: View {
 
 /// Four stat cards in section 38's style: icon and caps label, the
 /// number big, a thin bar and the target under it. Calories and protein
-/// open Eat, Steps opens its own screen, and Water keeps its plus where
-/// your thumb is. Every number is today's from Apple Health or from you;
-/// without one the tile shows a dash and what fills it.
+/// open Eat, Steps opens its own screen, and Water is its own card with
+/// the bottle and the quick add where your thumb is. Every number is
+/// today's from Apple Health or from you; without one the tile shows a
+/// dash and what fills it.
 private struct DayTiles: View {
     var openEat: () -> Void
     var openSteps: () -> Void
-    @AppStorage("waterOz") private var oz = Motion.uiTesting ? 58 : 0
-    /// The day the water count belongs to, so it starts again at 0 each day.
-    @AppStorage("waterDay") private var waterDay = ""
+    var openWater: () -> Void
     @State private var steps = StepsStore.shared
     @State private var meals = MealImports.shared
     @State private var numbers = BodyNumbers.shared
-
-    private static let water = Color(red: 0.4, green: 0.72, blue: 1)
-
-    /// Today as year-month-day in the phone's time zone.
-    private static func dayKey() -> String {
-        let c = Calendar.current.dateComponents([.year, .month, .day], from: .now)
-        return "\(c.year ?? 0)-\(c.month ?? 0)-\(c.day ?? 0)"
-    }
-
-    /// Water logged today; yesterday's count doesn't carry over.
-    private var waterToday: Int { Motion.uiTesting || waterDay == Self.dayKey() ? oz : 0 }
-
-    /// Starts the count again on a new day, before showing or adding.
-    private func rollWaterDay() {
-        guard !Motion.uiTesting else { return }
-        let today = Self.dayKey()
-        if waterDay != today {
-            oz = 0
-            waterDay = today
-        }
-    }
 
     var body: some View {
         let target = FoodToday.target
@@ -587,28 +566,11 @@ private struct DayTiles: View {
                 .accessibilityAddTraits(.isButton)
                 .accessibilityIdentifier("stepsTile")
             } trailing: {
-                tile(.symbol("drop"), "Water", value: "\(waterToday)", unit: "oz", sub: "of 96 oz", fill: Double(waterToday) / 96, tint: Self.water)
-                    .overlay(alignment: .topTrailing) {
-                        Button {
-                            rollWaterDay()
-                            withAnimation(Motion.brisk) { oz = min(oz + 8, 160) }
-                        } label: {
-                            Image(systemName: "plus")
-                                .font(.system(size: 14, weight: .heavy))
-                                .foregroundStyle(Sprint.coral)
-                                .frame(width: 32, height: 32)
-                                .background(Sprint.coralSoft, in: .circle)
-                                .contentShape(.circle)
-                        }
-                        .buttonStyle(.plain)
-                        .sensoryFeedback(.increase, trigger: oz)
-                        .padding(.top, 8).padding(.trailing, 8)
-                        .accessibilityLabel("Add 8 ounces of water")
-                        .accessibilityIdentifier("addWater")
-                    }
+                // The bottle, today against the goal and the quick add
+                // ("addWater"); Steps stretches to its height.
+                WaterCard(open: openWater)
             }
         }
-        .onAppear { rollWaterDay() }
         .task {
             // Reads only: Home never asks for Health access. Each tile shows
             // a dash until its number is in.

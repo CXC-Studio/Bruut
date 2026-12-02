@@ -55,29 +55,6 @@ struct StatRow: View {
     }
 }
 
-/// Water row with a +8 oz button and a bar under it. Shared by Home and Health.
-struct WaterRow: View {
-    var sub = "of 96 oz"
-    @AppStorage("waterOz") private var oz = 58
-    var body: some View {
-        VStack(spacing: Space.g2) {
-            HStack {
-                TitleSub(title: "Water", sub: "\(oz) \(sub)")
-                Spacer()
-                Button("+8 oz") {
-                    withAnimation(Motion.brisk) { oz = min(oz + 8, 160) }
-                }
-                .buttonStyle(.sprint(.tint, .small))
-                .sensoryFeedback(.increase, trigger: oz)
-                .accessibilityIdentifier("addWater")
-            }
-            Bar(value: Double(oz) / 96, height: 4)
-        }
-        .padding(.vertical, Space.g3)
-        .overlay(alignment: .bottom) { Rectangle().fill(Sprint.line).frame(height: 1) }
-    }
-}
-
 /// Close button used in sheets and full-screen views.
 struct CloseButton: View {
     var label = "Close"

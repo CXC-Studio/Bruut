@@ -1,0 +1,412 @@
+import Foundation
+
+/// One lift's real history, the way the strength time machine reads it:
+/// one point per workout, never anything in between.
+///
+/// - Top set: the session's heaviest weight, ties going to the most reps
+///   (the least help for assisted lifts, the most reps for bodyweight). A
+///   one-side lift counts its weaker side's reps.
+/// - Est. 1RM: the session's best estimate, only from sets of 1 to 10 reps,
+///   worked out by `SmartSets.estimatedMax` like everywhere else. A session
+///   with no such set has no estimate and no point on that chart.
+/// - Volume: weight × reps over every set, counted by `Lift.volume(of:)`,
+///   the same as the workout summary and the log: both hands for a pair of
+///   dumbbells, one for a single bell or a one-side lift.
+///
+/// Dumbbell weights stay per hand ("75 lb each"); only volume is a total.
+/// Built once per lift and kept in view state, so scrubbing never sorts or
+/// groups anything.
+struct LiftSeries {
+    /// What the chart plots. Each has one meaning, never a blend.
+    nonisolated enum Metric: String, CaseIterable, Identifiable, Sendable {
+        case topSet, estimate, volume
+        var id: Self { self }
+
+        var title: String {
+            switch self {
+            case .topSet: "Top set"
+            case .estimate: "Est. 1RM"
+            case .volume: "Volume"
+            }
+        }
+    }
+
+    /// How far back the chart looks, counted from today.
+    nonisolated enum Span: String, CaseIterable, Identifiable, Sendable {
+        case threeMonths, year, all
+        var id: Self { self }
+
+        var short: String {
+            switch self {
+            case .threeMonths: "3M"
+            case .year: "1Y"
+            case .all: "All"
+            }
+        }
+
+        var spoken: String {
+            switch self {
+            case .threeMonths: "Last 3 months"
+            case .year: "Last year"
+            case .all: "All time"
+            }
+        }
+
+        /// The first moment inside the span, or nil for all time.
+        func start(now: Date, calendar: Calendar) -> Date? {
+            switch self {
+            case .threeMonths: return calendar.date(byAdding: .month, value: -3, to: now)
+            case .year: return calendar.date(byAdding: .year, value: -1, to: now)
+            case .all: return nil
+            }
+        }
+    }
+
+    /// A set's weight and the reps that count: the weaker side's for a
+    /// one-side lift.
+    nonisolated struct SetLine: Hashable, Sendable {
+        let weight: Int
+        let reps: Int
+    }
+
+    /// One workout's sets of this lift.
+    nonisolated struct Session: Identifiable, Hashable, Sendable {
+        /// The workout's own time, shared by all its sets.
+        let date: Date
+        let top: SetLine
+        /// Best estimated max from sets of 1 to 10 reps; nil when none.
+        let estimate: Int?
+        /// The set the estimate came from.
+        let estimateFrom: SetLine?
+        let volume: Int
+        let setCount: Int
+        /// A set in it was saved as a record.
+        let record: Bool
+        /// The sets in the order they were done.
+        let sets: [LoggedSet]
+        var id: Date { date }
+    }
+
+    /// One plotted session for one metric and span. `id` is its place in
+    /// the span, oldest first.
+    nonisolated struct Point: Identifiable, Hashable, Sendable {
+        let id: Int
+        let session: Session
+        let value: Double
+        /// Against the session before it, inside the span or not. Nil for
+        /// the first session ever with this metric.
+        let change: Double?
+        /// Against the first point in the span; 0 for the first point.
+        let sinceFirst: Double
+        var date: Date { session.date }
+    }
+
+    let lift: Lift
+    let rule: LiftHistory.Rule
+    /// Oldest first.
+    let sessions: [Session]
+
+    var isEmpty: Bool { sessions.isEmpty }
+
+    // MARK: Building
+
+    /// The series for the lift sheet: this phone's sets, or under UI tests
+    /// a fixed demo history drawn from the demo lift's trend, so the
+    /// screenshots show the time machine with the same numbers every run.
+    static func forSheet(_ lift: Lift) -> LiftSeries {
+        build(Motion.uiTesting ? demoSets(for: lift) : LiftHistory.sets(for: lift.name), lift: lift)
+    }
+
+    static func build(_ sets: [LoggedSet], lift: Lift) -> LiftSeries {
+        let rule = LiftHistory.rule(lift)
+        let estimates = hasEstimate(lift, rule)
+        let byWorkout = Dictionary(grouping: sets, by: { $0.date })
+        var sessions: [Session] = []
+        for date in byWorkout.keys.sorted() {
+            let list = (byWorkout[date] ?? []).sorted { $0.position < $1.position }
+            if let s = session(date: date, sets: list, lift: lift, rule: rule, estimates: estimates) {
+                sessions.append(s)
+            }
+        }
+        return LiftSeries(lift: lift, rule: rule, sessions: sessions)
+    }
+
+    private static func session(date: Date, sets: [LoggedSet], lift: Lift, rule: LiftHistory.Rule, estimates: Bool) -> Session? {
+        let lines = sets.map { line($0, lift: lift) }
+        guard let top = top(of: lines, rule: rule) else { return nil }
+        var estimate: Int?
+        var from: SetLine?
+        if estimates {
+            for l in lines {
+                if let e = SmartSets.estimatedMax(weight: l.weight, reps: l.reps), e > (estimate ?? 0) {
+                    estimate = e
+                    from = l
+                }
+            }
+        }
+        let volume = sets.reduce(0) { $0 + lift.volume(of: setEntry($1)) }
+        return Session(date: date, top: top, estimate: estimate, estimateFrom: from, volume: volume,
+                       setCount: sets.count, record: sets.contains { $0.record }, sets: sets)
+    }
+
+    /// The reps that count: the weaker side's for a one-side lift.
+    static func line(_ s: LoggedSet, lift: Lift) -> SetLine {
+        SetLine(weight: s.weight, reps: lift.unilateral ? min(s.reps, s.repsRight ?? s.reps) : s.reps)
+    }
+
+    func line(_ s: LoggedSet) -> SetLine { Self.line(s, lift: lift) }
+
+    /// A saved set as the logger's set, so volume is counted by the same
+    /// code as the workout summary.
+    private static func setEntry(_ s: LoggedSet) -> SetEntry {
+        SetEntry(weight: s.weight, reps: s.reps, prevWeight: 0, prevReps: 0, repsRight: s.repsRight)
+    }
+
+    /// True when `a` is a better top set than `b`.
+    static func isBetter(_ a: SetLine, than b: SetLine, rule: LiftHistory.Rule) -> Bool {
+        switch rule {
+        case .load: return a.weight > b.weight || (a.weight == b.weight && a.reps > b.reps)
+        case .assist: return a.weight < b.weight || (a.weight == b.weight && a.reps > b.reps)
+        case .reps: return a.reps > b.reps || (a.reps == b.reps && a.weight > b.weight)
+        }
+    }
+
+    /// The best set by the lift's rule, from sets with reps where there are
+    /// any. The first of equal sets wins.
+    static func top(of lines: [SetLine], rule: LiftHistory.Rule) -> SetLine? {
+        let counted = lines.filter { $0.reps > 0 }
+        var best: SetLine?
+        for l in counted.isEmpty ? lines : counted {
+            if let b = best, !isBetter(l, than: b, rule: rule) { continue }
+            best = l
+        }
+        return best
+    }
+
+    private static func hasEstimate(_ lift: Lift, _ rule: LiftHistory.Rule) -> Bool {
+        rule == .load && lift.equipment != .weighted
+    }
+
+    // MARK: Metrics
+
+    /// An estimated max only means something for a lift that moves a load.
+    var hasEstimate: Bool { Self.hasEstimate(lift, rule) }
+
+    var metrics: [Metric] { hasEstimate ? Metric.allCases : [.topSet, .volume] }
+
+    func value(_ metric: Metric, of s: Session) -> Double? {
+        switch metric {
+        case .topSet: return Double(rule == .reps ? s.top.reps : s.top.weight)
+        case .estimate: return s.estimate.map { Double($0) }
+        case .volume: return Double(s.volume)
+        }
+    }
+
+    // MARK: Spans
+
+    func sessions(in span: Span, now: Date = .now, calendar: Calendar = .current) -> [Session] {
+        guard let start = span.start(now: now, calendar: calendar) else { return sessions }
+        return sessions.filter { $0.date >= start }
+    }
+
+    /// The shortest span with at least two sessions in it, so a sparse
+    /// history still shows a line; all time when nothing shorter has two.
+    func defaultSpan(now: Date = .now, calendar: Calendar = .current) -> Span {
+        for span in [Span.threeMonths, .year] where sessions(in: span, now: now, calendar: calendar).count >= 2 {
+            return span
+        }
+        return .all
+    }
+
+    /// The plotted sessions for a metric and span, oldest first, each with
+    /// its change against the session before and the first in the span.
+    /// Sessions with no value for the metric are left out, never filled in.
+    func points(_ metric: Metric, in span: Span, now: Date = .now, calendar: Calendar = .current) -> [Point] {
+        let start = span.start(now: now, calendar: calendar)
+        var out: [Point] = []
+        var previous: Double?
+        var first: Double?
+        for s in sessions {
+            guard let v = value(metric, of: s) else { continue }
+            if start.map({ s.date >= $0 }) ?? true {
+                let base = first ?? v
+                first = base
+                out.append(Point(id: out.count, session: s, value: v, change: previous.map { v - $0 }, sinceFirst: v - base))
+            }
+            previous = v
+        }
+        return out
+    }
+
+    // MARK: Bests
+
+    /// The session with the best top set ever, the first time it was done.
+    var bestSet: Session? {
+        var best: Session?
+        for s in sessions {
+            if let b = best, !Self.isBetter(s.top, than: b.top, rule: rule) { continue }
+            best = s
+        }
+        return best
+    }
+
+    /// The session with the highest estimated max, the first time it was reached.
+    var bestEstimate: Session? {
+        var best: Session?
+        for s in sessions {
+            guard let e = s.estimate else { continue }
+            if let b = best?.estimate, e <= b { continue }
+            best = s
+        }
+        return best
+    }
+
+    var mostVolume: Session? {
+        var best: Session?
+        for s in sessions where s.volume > (best?.volume ?? -1) { best = s }
+        return best
+    }
+
+    /// The heaviest weight for each rep count logged, done for at least
+    /// that many reps. A count that a higher count already matches is left
+    /// out: 225 for 6 also says 225 for 5. Lifts that move a load only.
+    var repBests: [SetLine] {
+        guard rule == .load else { return [] }
+        let lines = sessions.flatMap { s in s.sets.map { line($0) } }.filter { $0.reps > 0 && $0.weight > 0 }
+        let counts = Set(lines.map(\.reps)).sorted(by: >)
+        var kept: [SetLine] = []
+        var heaviest = 0
+        for r in counts {
+            let w = lines.filter { $0.reps >= r }.map(\.weight).max() ?? 0
+            if w > heaviest {
+                kept.append(SetLine(weight: w, reps: r))
+                heaviest = w
+            }
+        }
+        return Array(kept.reversed().prefix(9))
+    }
+
+    /// Change in estimated max over the last `weeks`: the newest session's
+    /// estimate against the first one's inside the window. Nil without two
+    /// sessions with an estimate in it.
+    func estimateChange(weeks: Int = 12, now: Date = .now, calendar: Calendar = .current) -> Int? {
+        guard let start = calendar.date(byAdding: .day, value: -7 * weeks, to: now) else { return nil }
+        let inWindow = sessions.filter { $0.date >= start }.compactMap(\.estimate)
+        guard inWindow.count >= 2, let first = inWindow.first, let last = inWindow.last else { return nil }
+        return last - first
+    }
+
+    // MARK: Words
+
+    /// The unit after a metric's number.
+    func unit(_ metric: Metric) -> String {
+        switch metric {
+        case .topSet:
+            switch lift.equipment {
+            case .bodyweight: return "reps"
+            case .assisted: return "lb assist"
+            case .weighted: return "lb added"
+            default: return lift.isPair ? "lb each" : "lb"
+            }
+        case .estimate: return lift.isPair ? "lb each" : "lb"
+        case .volume: return "lb"
+        }
+    }
+
+    /// The caption over the header's number. Estimates say so; a pair's
+    /// volume says both bells count.
+    func caption(_ metric: Metric) -> String {
+        switch metric {
+        case .topSet: return "Top set"
+        case .estimate: return "Est. 1RM · estimate"
+        case .volume:
+            guard lift.isPair else { return "Volume · weight × reps" }
+            return lift.equipment == .kettlebell ? "Volume · both bells" : "Volume · both dumbbells"
+        }
+    }
+
+    /// "75 lb each × 10", "225 lb × 5", "+25 lb × 8", "40 lb assist × 6", "12 reps".
+    func setText(_ l: SetLine) -> String {
+        lift.equipment == .bodyweight ? "\(l.reps) reps" : "\(lift.weightText(l.weight)) × \(l.reps)"
+    }
+
+    /// "75 × 10", or "12 reps" for bodyweight.
+    func compactSet(_ l: SetLine) -> String {
+        lift.equipment == .bodyweight ? "\(l.reps) reps" : "\(l.weight) × \(l.reps)"
+    }
+
+    /// The same set for VoiceOver: "75 pounds each, 10 reps".
+    func spokenSet(_ l: SetLine) -> String {
+        guard lift.equipment != .bodyweight else { return "\(l.reps) reps" }
+        let weight = lift.weightText(l.weight).replacingOccurrences(of: "lb", with: "pounds")
+        return "\(weight), \(l.reps) \(l.reps == 1 ? "rep" : "reps")"
+    }
+
+    /// A set in a session row: "75×10", "50×8/10" left and right, "12".
+    func chipText(_ s: LoggedSet) -> String {
+        let reps = lift.unilateral ? "\(s.reps)/\(s.repsRight ?? s.reps)" : "\(s.reps)"
+        switch lift.equipment {
+        case .bodyweight: return reps
+        case .weighted: return "+\(s.weight)×\(reps)"
+        default: return "\(s.weight)×\(reps)"
+        }
+    }
+
+    /// "1,250"
+    static func valueText(_ v: Double) -> String { Int(v.rounded()).formatted() }
+
+    /// "+5", "−1,250", or nil when nothing changed.
+    static func delta(_ d: Double) -> String? {
+        let n = Int(d.rounded())
+        guard n != 0 else { return nil }
+        return (n > 0 ? "+" : "−") + abs(n).formatted()
+    }
+
+    /// "Fri, Nov 27", with the year when it isn't this year's.
+    static func dayText(_ date: Date, now: Date = .now) -> String {
+        if Calendar.current.isDate(date, equalTo: now, toGranularity: .year) {
+            return date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+        }
+        return date.formatted(.dateTime.month(.abbreviated).day().year())
+    }
+
+    /// "Nov 27", with the year when it isn't this year's.
+    static func shortDay(_ date: Date, now: Date = .now) -> String {
+        if Calendar.current.isDate(date, equalTo: now, toGranularity: .year) {
+            return date.formatted(.dateTime.month(.abbreviated).day())
+        }
+        return date.formatted(.dateTime.month(.abbreviated).day().year())
+    }
+
+    static func spokenDay(_ date: Date) -> String {
+        date.formatted(.dateTime.weekday(.wide).month(.wide).day().year())
+    }
+
+    // MARK: UI test demo
+
+    /// A fixed history for UI tests only, made from the demo lift's trend:
+    /// a session every 9 days ending two days ago, the top set worked back
+    /// from each trend value, a record wherever the top weight first goes
+    /// up. Never shown outside `-uiTesting`.
+    static func demoSets(for lift: Lift, now: Date = .now) -> [LoggedSet] {
+        guard lift.equipment.hasWeight, !lift.trend.isEmpty else { return [] }
+        let cal = Calendar.current
+        let end = cal.date(byAdding: .hour, value: 18, to: cal.startOfDay(for: now)) ?? now
+        let reps = max(1, lift.reps)
+        let count = lift.trend.count
+        var out: [LoggedSet] = []
+        var heaviest = 0
+        for (i, e1) in lift.trend.enumerated() {
+            let date = cal.date(byAdding: .day, value: -2 - 9 * (count - 1 - i), to: end) ?? end
+            let top = max(5, Int((e1 / (1 + Double(min(reps, 10)) / 30) / 5).rounded()) * 5)
+            let record = i > 0 && top > heaviest
+            heaviest = max(heaviest, top)
+            for j in 0..<max(1, lift.sets) {
+                let r = max(1, reps - j / 2)
+                out.append(LoggedSet(lift: lift.name, date: date, position: j, weight: j < 2 ? top : top - 5, reps: r,
+                                     repsRight: lift.unilateral ? r : nil, rpe: nil, record: record && j == 0))
+            }
+        }
+        return out
+    }
+}

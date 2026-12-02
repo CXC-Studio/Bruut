@@ -1,0 +1,195 @@
+import SwiftUI
+
+/// Water's settings as rows, for Settings' Water group and the tracker's
+/// settings sheet: the daily goal (a stepper, or tap the number to type
+/// one), the unit, the quick add, and saving to Apple Health. The caller
+/// draws the card around them.
+struct WaterSettingsRows: View {
+    @State private var water = WaterStore.shared
+    @State private var typingGoal = false
+    @State private var goalDraft = ""
+    /// Waiting on Apple's permission sheet.
+    @State private var enabling = false
+
+    /// The goal's limits in the display unit, inside `WaterStore.goalRange`.
+    private var goalRange: ClosedRange<Double> {
+        let unit = water.unit
+        let low = unit.amount(fromMilliliters: WaterStore.goalRange.lowerBound).rounded(.up)
+        let high = unit.amount(fromMilliliters: WaterStore.goalRange.upperBound).rounded(.down)
+        return low...max(low, high)
+    }
+
+    private var goalStep: Double { water.unit == .ounces ? 4 : 100 }
+
+    private var goalBinding: Binding<Double> {
+        Binding {
+            water.unit.rounded(water.goalMilliliters)
+        } set: { value in
+            water.setGoal(value)
+        }
+    }
+
+    private var unitBinding: Binding<WaterUnit> {
+        Binding {
+            water.unit
+        } set: { unit in
+            water.setUnit(unit)
+        }
+    }
+
+    /// The preset the quick add matches, or -1 for none.
+    private var quickAddBinding: Binding<Int> {
+        Binding {
+            water.presetMilliliters.firstIndex { abs($0 - water.quickAddMilliliters) < 0.5 } ?? -1
+        } set: { index in
+            let presets = water.unit.presets
+            guard presets.indices.contains(index) else { return }
+            water.setQuickAdd(presets[index])
+        }
+    }
+
+    private var healthBinding: Binding<Bool> {
+        Binding {
+            enabling || water.healthStatus == .on || water.healthStatus == .denied
+        } set: { on in
+            if on {
+                enabling = true
+                Task {
+                    await water.enableHealthSync()
+                    enabling = false
+                }
+            } else {
+                water.disableHealthSync()
+            }
+        }
+    }
+
+    private var healthSub: String {
+        switch water.healthStatus {
+        case .off: "Each drink you log is also saved to Apple Health as water."
+        case .on: "Each drink you log, change or delete is kept in step in Apple Health."
+        case .denied: "Allow in Settings > Health > Bruut"
+        case .unavailable: "Apple Health isn't available on this device. Water stays in Bruut."
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Row {
+                TitleSub(title: "Daily goal", sub: "Logged water doesn't change")
+            } trailing: {
+                HStack(spacing: Space.g2) {
+                    Button {
+                        goalDraft = WaterEntrySheet.text(for: water.unit.rounded(water.goalMilliliters), unit: water.unit)
+                        typingGoal = true
+                    } label: {
+                        Text(water.goalText)
+                            .font(.subheadline.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                            .fixedSize()
+                            .padding(.horizontal, Space.g3)
+                            .frame(minHeight: 32)
+                            .background(Sprint.s2, in: .capsule)
+                            .hitSlop44()
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Daily goal, \(water.unit.spoken(water.goalMilliliters))")
+                    .accessibilityHint("Type a new goal")
+                    .accessibilityIdentifier("waterGoalField")
+
+                    Stepper("Daily goal", value: goalBinding, in: goalRange, step: goalStep)
+                        .labelsHidden()
+                        .fixedSize()
+                        .accessibilityIdentifier("waterGoalStepper")
+                }
+            }
+
+            Row {
+                Text("Unit").tTitle()
+            } trailing: {
+                Picker("Unit", selection: unitBinding) {
+                    ForEach(WaterUnit.allCases) { unit in
+                        Text(unit.label).tag(unit)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 112)
+                .accessibilityIdentifier("waterUnit")
+            }
+
+            VStack(alignment: .leading, spacing: Space.g2) {
+                TitleSub(title: "Quick add", sub: "What Home's water button logs in one tap")
+                Picker("Quick add", selection: quickAddBinding) {
+                    ForEach(Array(water.unit.presets.enumerated()), id: \.offset) { index, amount in
+                        Text(water.unit.format(water.unit.inMilliliters(amount), style: .preset)).tag(index)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("waterQuickAdd")
+            }
+            .padding(.vertical, Space.g3)
+            .overlay(alignment: .bottom) { Rectangle().fill(Sprint.line).frame(height: 1) }
+
+            Toggle(isOn: healthBinding) {
+                VStack(alignment: .leading, spacing: Space.g1) {
+                    Text("Save water to Apple Health").tTitle()
+                    HStack(alignment: .firstTextBaseline, spacing: Space.g1) {
+                        if water.healthStatus == .denied {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(Sprint.warning)
+                                .accessibilityHidden(true)
+                        }
+                        Text(healthSub).tSub()
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            .tint(Sprint.coral)
+            .disabled(water.healthStatus == .unavailable || enabling)
+            .padding(.vertical, Space.g3)
+            .accessibilityIdentifier("waterHealth")
+        }
+        .alert("Daily goal", isPresented: $typingGoal) {
+            TextField(water.unit.label, text: $goalDraft)
+                .keyboardType(.decimalPad)
+            Button("Save") {
+                if let value = WaterEntrySheet.parse(goalDraft), value > 0 { water.setGoal(value) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("In \(water.unit == .ounces ? "ounces" : "milliliters"), from \(Int(goalRange.lowerBound)) to \(Int(goalRange.upperBound)).")
+        }
+    }
+}
+
+/// The tracker's settings control opens this: the same rows as Settings.
+struct WaterSettingsSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                WaterSettingsRows()
+                    .padding(.horizontal, Space.g4)
+                    .background(Sprint.s1, in: .rect(cornerRadius: Radius.panel, style: .continuous))
+                    .sprintStroke(radius: Radius.panel)
+                    .padding(.horizontal, Space.gutter)
+                    .padding(.top, Space.g2)
+                    .padding(.bottom, Space.g6)
+            }
+            .scrollIndicators(.hidden)
+            .navigationTitle("Water settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                        .accessibilityIdentifier("waterSettingsDone")
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}

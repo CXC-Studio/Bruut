@@ -562,4 +562,6 @@ enum Route: Hashable {
     case monthlyRecap
     /// Eat, pushed from Home's calories and protein tiles.
     case eat
+    /// The water tracker, pushed from Home's water card and Health's water tile.
+    case water
 }
