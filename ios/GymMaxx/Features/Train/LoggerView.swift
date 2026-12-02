@@ -150,12 +150,11 @@ struct LoggerView: View {
                 .presentationDetents([.large])
                 .presentationBackground(Sprint.bg)
         }
+        // Opens at the medium detent; the sheet sets its own detents.
         .sheet(isPresented: $showsLoadDetail) {
             LoadDetailSheet(lift: session.lift, weight: session.activeWeight) { picked in
                 session.pickWeight(picked)
             }
-            .presentationDetents([.medium])
-            .presentationBackground(Sprint.bg)
         }
         .onAppear {
             shownLift = session.liftIndex
@@ -1307,12 +1306,15 @@ private struct UpNextRow: View {
 /// turns solid coral with the next set for a moment.
 ///
 /// When a set is ticked the countdown grows out of the check column as a
-/// Liquid Glass capsule and settles above the pad. The digits roll down,
-/// the fill drains, both turn coral for the last 10 seconds, and at zero
-/// the capsule gives way to the Go strip with one spring pop.
+/// Liquid Glass capsule and settles above the pad. The digits roll, a thin
+/// track along the bottom drains, both turn coral for the last 10 seconds,
+/// and at zero the capsule gives way to the Go strip with one spring pop.
+/// ±15 springs the digits and the track to their new place.
 struct RestStrip: View {
     @Environment(WorkoutSession.self) private var session
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Tapping the load strip: the load sheet.
+    var onLoad: (() -> Void)? = nil
 
     private var still: Bool { reduceMotion || Motion.uiTesting }
 
@@ -1336,11 +1338,11 @@ struct RestStrip: View {
                 resting(end)
                     .transition(restTransition)
             } else if showsLoad && !session.buffer.isEmpty {
-                LoadStrip()
+                load
             } else if session.restPending {
                 idle
             } else if showsLoad {
-                LoadStrip()
+                load
             } else {
                 idle
             }
@@ -1378,22 +1380,40 @@ struct RestStrip: View {
         return AnyTransition.asymmetric(insertion: insertion, removal: removal)
     }
 
+    /// What to load for the weight, tap for the load sheet.
+    private var load: some View {
+        LoadStrip()
+            .contentShape(.rect)
+            .onTapGesture { onLoad?() }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint("Opens the weight picker")
+            .accessibilityAction { onLoad?() }
+    }
+
     /// Ticks once a second from the start of rest. UI tests get a still
     /// frame so the app goes idle between queries.
     @ViewBuilder
     private func resting(_ end: Date) -> some View {
         let start = end.addingTimeInterval(-TimeInterval(session.restTotal))
         if Motion.uiTesting {
-            restCapsule(start: start, end: end, left: max(0, Int(end.timeIntervalSinceNow.rounded(.up))))
+            let now = Date.now
+            restCapsule(start: start, end: end, now: now, left: max(0, Int(end.timeIntervalSince(now).rounded(.up))))
         } else {
             TimelineView(.periodic(from: start, by: 1)) { context in
-                restCapsule(start: start, end: end, left: max(0, Int(end.timeIntervalSince(context.date).rounded(.up))))
+                restCapsule(start: start, end: end, now: context.date,
+                            left: max(0, Int(end.timeIntervalSince(context.date).rounded(.up))))
             }
         }
     }
 
-    private func restCapsule(start: Date, end: Date, left: Int) -> some View {
+    private func restCapsule(start: Date, end: Date, now: Date, left: Int) -> some View {
         let closing = left <= 10
+        // The track aims one second ahead and gets there on a 1 s linear
+        // animation, so it drains smoothly on one update a second. Reduce
+        // Motion steps it once a second instead.
+        let total = max(1, end.timeIntervalSince(start))
+        let aim = still ? now : now.addingTimeInterval(1)
+        let fraction = max(0, min(1, end.timeIntervalSince(aim) / total))
         return HStack(spacing: Space.g2) {
             if session.undoable != nil {
                 undoButton
@@ -1403,7 +1423,9 @@ struct RestStrip: View {
             Text(TimeInterval(left).clock)
                 .font(.display(24, .heavy)).monospacedDigit()
                 .foregroundStyle(closing ? Sprint.coral : Color.white)
-                .contentTransition(.numericText(countsDown: true))
+                .contentTransition(.numericText(value: Double(left)))
+                // ±15 springs the digits; the inner one wins when both change.
+                .animation(still ? nil : EquipmentMotion.select, value: end)
                 .animation(still ? nil : .snappy(duration: 0.28), value: left)
                 .frame(width: 64, alignment: .leading)
             Spacer(minLength: 0)
@@ -1414,34 +1436,13 @@ struct RestStrip: View {
         .padding(.leading, Space.g4)
         .padding(.trailing, Space.g2 + 2)
         .frame(minHeight: 48)
-        .background {
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Color.clear
-                    if Motion.uiTesting || reduceMotion {
-                        // Stepped once a second, no sliding.
-                        let total = max(1, end.timeIntervalSince(start))
-                        let fraction = max(0, min(1, Double(left) / total))
-                        Rectangle()
-                            .fill(drain(closing))
-                            .frame(width: geo.size.width * CGFloat(fraction))
-                    } else {
-                        ProgressView(timerInterval: start...end, countsDown: true) { EmptyView() } currentValueLabel: { EmptyView() }
-                            .progressViewStyle(.linear)
-                            .tint(drain(closing))
-                            .scaleEffect(x: 1, y: geo.size.height / 4, anchor: .center)
-                    }
-                }
-            }
-            .clipShape(.capsule)
-            .animation(still ? nil : .easeOut(duration: 0.25), value: closing)
+        .overlay(alignment: .bottom) {
+            // Inset past the capsule's round ends, just above its bottom edge.
+            RestTrack(fraction: fraction, closing: closing, tick: now, end: end, still: still)
+                .padding(.horizontal, Space.g5)
+                .padding(.bottom, 4)
         }
         .glassEffect(.regular, in: .capsule)
-    }
-
-    /// The draining fill: quiet, then coral for the last 10 seconds.
-    private func drain(_ closing: Bool) -> Color {
-        closing ? Sprint.coral.opacity(0.4) : Color.white.opacity(0.12)
     }
 
     /// Undo the set just ticked. It stands in for the Rest label for a few
@@ -1480,6 +1481,37 @@ struct RestStrip: View {
         .padding(.horizontal, Space.g4)
         .frame(minHeight: 48)
         .background(Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
+    }
+}
+
+/// Rest's progress: a flat 3 pt track that drains along the bottom of the
+/// rest capsule. Quiet white, coral for the last 10 seconds. Each second
+/// it runs a 1 s linear step to the next second's length, so it moves
+/// smoothly without redrawing every frame; ±15 springs it instead.
+private struct RestTrack: View {
+    let fraction: Double
+    let closing: Bool
+    /// The timeline's second: a change is the steady drain.
+    let tick: Date
+    /// When rest ends: a change is an adjustment.
+    let end: Date
+    let still: Bool
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.white.opacity(0.1))
+                Capsule()
+                    .fill(closing ? Sprint.coral : Color.white.opacity(0.55))
+                    .frame(width: geo.size.width * CGFloat(fraction))
+                    // An adjustment springs; the inner one wins when both change.
+                    .animation(still ? nil : EquipmentMotion.select, value: end)
+                    .animation(still ? nil : Animation.linear(duration: 1), value: tick)
+            }
+        }
+        .frame(height: 3)
+        .animation(still ? nil : Animation.easeOut(duration: 0.25), value: closing)
+        .accessibilityHidden(true)
     }
 }
 
@@ -1558,6 +1590,10 @@ private struct LoadStrip: View {
                     .padding(.horizontal, Space.g2).frame(height: 32)
                     .background(Sprint.s3, in: .rect(cornerRadius: 9, style: .continuous))
             }
+            Image(systemName: "chevron.right")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(Sprint.muted)
+                .accessibilityHidden(true)
         }
         .padding(.horizontal, 6)
         .frame(minHeight: 48)
@@ -1599,6 +1635,10 @@ private struct PlateStrip: View {
             Text("Bar \(Plates.text(Loading.bar))").font(.caption2.weight(.semibold))
                 .padding(.horizontal, Space.g2).frame(height: 32)
                 .background(Sprint.s3, in: .rect(cornerRadius: 9, style: .continuous))
+            Image(systemName: "chevron.right")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(Sprint.muted)
+                .accessibilityHidden(true)
         }
         .padding(.horizontal, 6)
         .frame(minHeight: 48)

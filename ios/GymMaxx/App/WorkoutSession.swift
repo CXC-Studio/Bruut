@@ -744,7 +744,7 @@ final class WorkoutSession {
         TrainingLog.add(WorkoutLog(date: began, volume: result.volume, records: result.records.map(\.lift),
                                    sleep: Recovery.shared.lastNight?.sleep,
                                    topSet: result.records.first.map { "\($0.lift) \($0.set)" },
-                                   finished: stamp))
+                                   finished: stamp, name: title))
         // Every ticked set, for next time's Last, suggestions and records.
         var logged: [LoggedSet] = []
         for lift in lifts {
@@ -1428,8 +1428,9 @@ final class WorkoutSession {
     private func showNextRecord() {
         guard recordBanner == nil, !recordsHeld, !recordQueue.isEmpty else { return }
         let next = recordQueue.removeFirst()
-        // A bit shorter when another is waiting, so they queue briefly.
-        let hold: Duration = recordQueue.isEmpty ? .seconds(5) : .milliseconds(3500)
+        // A bit shorter when another is waiting, so they queue briefly. UI
+        // tests keep it up long enough to screenshot and tap.
+        let hold: Duration = Motion.uiTesting ? .seconds(20) : (recordQueue.isEmpty ? .seconds(5) : .milliseconds(3500))
         withAnimation(Motion.brisk) { recordBanner = next }
         let id = next.id
         bannerTask?.cancel()

@@ -77,8 +77,7 @@ final class PerformanceTests: XCTestCase {
             for k in ["key-1", "key-8", "key-5", "key-2", "key-3", "key-0"] { tap(k) }
             tap("check-0")
             Thread.sleep(forTimeInterval: 0.4)
-            // A heavy enough set is a record: its moment covers the logger.
-            if element("recordNext").waitForExistence(timeout: 1) { tap("recordNext") }
+            // A record only adds a banner to the dock; nothing to dismiss.
             tap("weight-1")
             for k in ["key-2", "key-2", "key-5"] { tap(k) }
         }

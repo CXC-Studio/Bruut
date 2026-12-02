@@ -17,6 +17,10 @@ nonisolated struct WorkoutLog: Codable, Hashable, Sendable {
     var topSet: String?
     /// When it was finished; nil in logs saved before 3 Dec 2026.
     var finished: Date? = nil
+    /// The workout's name ("Push Day", the program day's), as the Done
+    /// screen showed it. Nil in logs saved before 3 Dec 2026, which still
+    /// read: a missing key decodes as nil, so the store's version stays 1.
+    var name: String? = nil
 }
 
 /// A week of training against your weekly target. Rest days that readiness
