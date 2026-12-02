@@ -477,6 +477,16 @@ struct LiftSeries {
         session.sets.firstIndex { line($0) == session.top }
     }
 
+    /// Change in estimated max over the last `weeks`: the newest session's
+    /// estimate against the first one's inside the window. Nil without two
+    /// sessions with an estimate in it.
+    func estimateChange(weeks: Int = 12, now: Date = .now, calendar: Calendar = .current) -> Int? {
+        guard let start = calendar.date(byAdding: .day, value: -7 * weeks, to: now) else { return nil }
+        let inWindow = sessions.filter { $0.date >= start }.compactMap(\.estimate)
+        guard inWindow.count >= 2, let first = inWindow.first, let last = inWindow.last else { return nil }
+        return last - first
+    }
+
     // MARK: Words
 
     /// The unit after a metric's number.

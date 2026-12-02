@@ -57,8 +57,8 @@ private func near(_ a: Double?, _ b: Double, _ tolerance: Double = 0.000_1) -> B
 }
 
 @MainActor
-private func makeStore(_ defaults: UserDefaults, health: FakeBodyHealth = FakeBodyHealth(), now: Date = storeDay(100)) -> BodyStore {
-    BodyStore(defaults: defaults, calendar: storeCalendar(), units: .imperial, now: { now }, health: health)
+private func makeStore(_ defaults: UserDefaults, health: FakeBodyHealth? = nil, now: Date = storeDay(100)) -> BodyStore {
+    BodyStore(defaults: defaults, calendar: storeCalendar(), units: .imperial, now: { now }, health: health ?? FakeBodyHealth())
 }
 
 @MainActor
