@@ -1188,24 +1188,57 @@ final class WorkoutSession {
 
     /// Sends what the Live Activity should show now. Starts it the first
     /// time (with the app in front), and sends nothing when nothing changed.
-    func publishActivity() {
+    /// `renew` sends it even so, for a fresh stale date (Keep going).
+    func publishActivity(renew: Bool = false) {
         guard isActive, finishedAt == nil, !Motion.uiTesting, let start = startedAt else { return }
-        WorkoutLiveActivity.shared.publish(activityState(finished: false), workoutName: title, workoutStart: start)
+        noteActivityLog()
+        WorkoutLiveActivity.shared.publish(activityState(finished: false), workoutName: title, workoutStart: start,
+                                           renew: renew)
+    }
+
+    /// Sets ticked at the last publish, and when that count last changed:
+    /// the Live Activity's "No set logged for 45 min". Unknown (nil) until
+    /// a change is seen after a launch, rather than guessed.
+    @ObservationIgnored private var activityLogged: (done: Int, at: Date?)?
+
+    private func noteActivityLog(now: Date = .now) {
+        let done = setsDone
+        if let seen = activityLogged {
+            // More ticked: just now. Fewer: unticked, or a new workout at 0.
+            if seen.done != done { activityLogged = (done, done > seen.done ? now : (done == 0 ? nil : seen.at)) }
+        } else {
+            activityLogged = (done, nil)
+        }
+    }
+
+    /// The lift the record in `activityRecord` was set on: the one shown,
+    /// or else the lift holding that record set.
+    private var activityRecordLift: String? {
+        guard let record = activityRecord else { return nil }
+        let holding = lifts.filter { l in
+            (sets[l.id] ?? []).contains { $0.done && $0.isRecord && Self.setLine($0, lift: l) == record }
+        }
+        return (holding.first { $0.id == lift.id } ?? holding.last)?.name
     }
 
     private func activityState(finished: Bool, now: Date = .now) -> WorkoutActivityAttributes.ContentState {
-        Self.activityState(lift: lift, sets: currentSets, activeSet: activeSet, restEndsAt: restEndsAt,
-                           restTotal: restTotal, record: activityRecord, done: setsDone, total: setsTotal,
-                           finished: finished, now: now)
+        let duration = finished ? summary.map { Int($0.duration.rounded()) } : nil
+        let records = finished ? (summary?.records.count ?? newRecords.count) : newRecords.count
+        return Self.activityState(lift: lift, sets: currentSets, activeSet: activeSet, restEndsAt: restEndsAt,
+                                  restTotal: restTotal, record: activityRecord, done: setsDone, total: setsTotal,
+                                  finished: finished, now: now, recordLift: activityRecordLift, volume: volume,
+                                  records: records, duration: duration, lastLogged: activityLogged?.at)
     }
 
     /// What the Live Activity shows, from the workout as it stands: the
     /// lift you're on, its set about to be logged ("set 2 of 4", "230 × 6"),
-    /// rest while it's running, a record just logged, and sets done of all.
+    /// rest while it's running, a record just logged, and sets done of all;
+    /// for the finished card the volume, records and time trained.
     /// Pure, so it can be tested without ActivityKit.
     static func activityState(lift: Lift, sets list: [SetEntry], activeSet: Int, restEndsAt: Date?, restTotal: Int,
                               record: String?, done: Int, total: Int, finished: Bool,
-                              now: Date) -> WorkoutActivityAttributes.ContentState {
+                              now: Date, recordLift: String? = nil, volume: Int? = nil, records: Int? = nil,
+                              duration: Int? = nil, lastLogged: Date? = nil) -> WorkoutActivityAttributes.ContentState {
         let open: Int? = (list[safe: activeSet]?.done == false) ? activeSet : list.firstIndex { !$0.done }
         let restEnd: Date? = restEndsAt.flatMap { $0 > now ? $0 : nil }
         let phase: WorkoutActivityAttributes.ContentState.Phase
@@ -1223,7 +1256,9 @@ final class WorkoutSession {
         let restStart = restEnd.map { $0.addingTimeInterval(-TimeInterval(max(1, restTotal))) }
         return WorkoutActivityAttributes.ContentState(
             phase: phase, lift: lift.name, set: shown + 1, of: list.count, load: load,
-            restStarts: restStart, restEnds: restEnd, record: record, done: done, total: total)
+            restStarts: restStart, restEnds: restEnd, record: record, done: done, total: total,
+            liftDone: list.filter(\.done).count, recordLift: record == nil ? nil : (recordLift ?? lift.name),
+            volume: volume, records: records, duration: finished ? duration : nil, lastLogged: lastLogged)
     }
 
     // MARK: Order
