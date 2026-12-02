@@ -1,54 +1,19 @@
 import SwiftUI
 
-// Home's boards, in the widget language the calendar and Profile use
-// (BoardKit): a near-black board with a tag header over a hairline, the
-// day's plan as hairline rows, and one full-bleed band at the bottom when
-// there's a state or an action. Coral is only ever the START band; green
-// is trained, gold a record, steel rest and deload.
+// Home's boards, built from the shared kit (DesignSystem/Board.swift,
+// Bands.swift, BoardRows.swift): the day's plan as lift rows, and this
+// week on one board. Coral is only ever the START band; green is trained,
+// gold a record, steel rest and deload.
 
 // MARK: - Plan rows
 
-/// One lift of today's plan: an equipment glyph tile, the name, sets × reps
-/// and the top weight as the number. A dumbbell pair says "each".
-struct PlanRow: View {
-    let lift: Lift
-    var divider = true
-
-    var body: some View {
-        HStack(spacing: Space.g3) {
-            EquipmentIcon(kind: lift.equipment.glyph, filled: true, size: 17, weight: .semibold)
-                .foregroundStyle(Color.white.opacity(0.9))
-                .frame(width: 32, height: 32)
-                .background(Sprint.s2, in: .rect(cornerRadius: 9, style: .continuous))
-            Text(lift.name)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
-            Spacer(minLength: Space.g2)
-            Text(lift.target)
-                .font(.footnote.weight(.medium))
-                .monospacedDigit()
-                .foregroundStyle(Sprint.muted)
-                .fixedSize()
-            VStack(alignment: .trailing, spacing: -2) {
-                Text(Self.top(lift))
-                    .font(.numeral(22))
-                    .foregroundStyle(Color.white)
-                    .lineLimit(1)
-                if lift.isPair, lift.today > 0 {
-                    Text("each").font(.system(size: 9, weight: .semibold)).foregroundStyle(Sprint.muted)
-                }
-            }
-            .frame(minWidth: 46, alignment: .trailing)
-        }
-        .padding(.horizontal, Space.g4)
-        .frame(minHeight: 46)
-        .overlay(alignment: .bottom) {
-            if divider { BoardRule().padding(.leading, Space.g4 + 32 + Space.g3) }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(lift.name), \(lift.sets) sets of \(lift.reps)\(Self.spokenTop(lift))")
+extension LiftRow {
+    /// One lift of today's plan, as Home lists it: sets × reps and the top
+    /// weight, "each" for a dumbbell pair.
+    init(lift: Lift, divider: Bool = true) {
+        self.init(name: lift.name, glyph: lift.equipment.glyph, scheme: lift.target, weight: Self.top(lift),
+                  unit: lift.isPair && lift.today > 0 ? "each" : nil, divider: divider,
+                  spoken: "\(lift.name), \(lift.sets) sets of \(lift.reps)\(Self.spokenTop(lift))")
     }
 
     /// "230", "BW", "+25"; a dash before a weight is known.
@@ -64,110 +29,6 @@ struct PlanRow: View {
         switch lift.equipment {
         case .bodyweight: return ", body weight"
         default: return lift.today > 0 ? ", \(lift.weightText(lift.today))" : ""
-        }
-    }
-}
-
-// MARK: - Bands
-
-/// The one action band: coral, full width, the verb in the display face
-/// and a play mark. Only ever one on a screen.
-struct StartBand: View {
-    let title: String
-    var detail: String? = nil
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: Space.g3) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(title)
-                        .font(.display(30, .black))
-                        .textCase(.uppercase)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                    if let detail {
-                        Text(detail).font(.footnote.weight(.semibold)).opacity(0.8).lineLimit(1)
-                    }
-                }
-                Spacer(minLength: Space.g2)
-                Image(systemName: "play.fill").font(.system(size: 20, weight: .black))
-            }
-            .foregroundStyle(Sprint.coralInk)
-            .padding(.horizontal, Space.g4)
-            .frame(maxWidth: .infinity, minHeight: 60)
-            .background(Sprint.coral)
-            .contentShape(.rect)
-        }
-        .pressFeel()
-    }
-}
-
-/// A state band: green TRAINED, gold NEW RECORD, steel REST DAY or DELOAD.
-/// The title says the state, one line says what it means, one pictogram.
-struct StateBand: View {
-    enum Kind { case trained, record, rest, deload }
-    let kind: Kind
-    let title: String
-    let line: String
-    var compact = false
-
-    var body: some View {
-        let ink = Self.ink(kind)
-        HStack(alignment: .bottom, spacing: Space.g3) {
-            VStack(alignment: .leading, spacing: compact ? 2 : 6) {
-                Text(title)
-                    .font(.display(compact ? 24 : 42, .black))
-                    .textCase(.uppercase)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                Text(line)
-                    .font(.footnote.weight(.semibold))
-                    .opacity(0.85)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-            pictogram(ink)
-                .padding(.bottom, compact ? 2 : 6)
-        }
-        .foregroundStyle(ink)
-        .padding(.horizontal, Space.g4)
-        .padding(.top, compact ? Space.g2 : Space.g4)
-        .padding(.bottom, compact ? Space.g2 : 15)
-        .frame(maxWidth: .infinity, minHeight: compact ? 52 : 100, alignment: .bottomLeading)
-        .background {
-            ZStack(alignment: .topTrailing) {
-                Self.fill(kind)
-                if kind == .record { BoardPlateRings(color: ink.opacity(0.12)) }
-            }
-            .clipped()
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(title). \(line)")
-    }
-
-    @ViewBuilder private func pictogram(_ ink: Color) -> some View {
-        switch kind {
-        case .trained: Image(systemName: "checkmark").font(.system(size: compact ? 22 : 34, weight: .black))
-        case .record: BoardPlate(size: compact ? 26 : 40, color: ink)
-        case .rest: Image(systemName: "moon.fill").font(.system(size: compact ? 20 : 30, weight: .bold)).opacity(0.9)
-        case .deload: Image(systemName: "chart.bar.fill").font(.system(size: compact ? 18 : 26, weight: .bold)).opacity(0.9)
-        }
-    }
-
-    static func fill(_ k: Kind) -> Color {
-        switch k {
-        case .trained: Sprint.done
-        case .record: Sprint.gold
-        case .rest, .deload: BoardPalette.steel
-        }
-    }
-
-    static func ink(_ k: Kind) -> Color {
-        switch k {
-        case .trained: BoardPalette.greenInk
-        case .record: BoardPalette.goldInk
-        case .rest, .deload: Color.white
         }
     }
 }
@@ -205,11 +66,9 @@ struct WeekBoard: View {
                             }
                         }
                     }
-                    HStack(spacing: 6) {
-                        ForEach(days) { d in cell(d) }
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.top, Space.g3)
+                    WeekSquares(days: squares)
+                        .padding(.horizontal, 14)
+                        .padding(.top, Space.g3)
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text("\(done) of \(target)").font(.numeral(20))
                         Text(left == 0 ? "Week locked in" : (left == 1 ? "1 more by Sunday" : "\(left) more by Sunday"))
@@ -240,41 +99,21 @@ struct WeekBoard: View {
         .boardCard()
     }
 
-    private func cell(_ d: HomeWeekDay) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
-        return VStack(spacing: 4) {
-            Text(d.letter)
-                .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(d.isToday ? Color.white : Sprint.muted)
-            ZStack {
-                shape.fill(cellFill(d.kind))
-                switch d.kind {
-                case .trained:
-                    Image(systemName: "checkmark").font(.system(size: 13, weight: .black)).foregroundStyle(BoardPalette.greenInk)
-                case .record:
-                    BoardPlate(size: 16, color: BoardPalette.goldInk)
-                case .rest:
-                    Image(systemName: "moon.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.white.opacity(0.8))
-                case .open, .today, .future:
-                    EmptyView()
-                }
-            }
-            .frame(height: 34)
-            .overlay {
-                if d.isToday { shape.strokeBorder(Color.white, lineWidth: 1.5) }
-            }
+    private var squares: [WeekSquare] {
+        days.enumerated().map { pair in
+            WeekSquare(id: pair.offset, letter: pair.element.letter, kind: Self.square(pair.element.kind),
+                       isToday: pair.element.isToday)
         }
-        .frame(maxWidth: .infinity)
     }
 
-    private func cellFill(_ k: HomeWeekDay.Kind) -> Color {
+    private static func square(_ k: HomeWeekDay.Kind) -> WeekSquare.Kind {
         switch k {
-        case .trained: Sprint.done
-        case .record: Sprint.gold
-        case .rest: BoardPalette.steel
-        case .open: BoardPalette.restCell
-        case .today: Sprint.s2
-        case .future: Color.white.opacity(0.035)
+        case .trained: .trained
+        case .record: .record
+        case .rest: .rest
+        case .open: .open
+        case .today: .today
+        case .future: .future
         }
     }
 

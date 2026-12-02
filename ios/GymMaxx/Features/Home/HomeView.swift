@@ -163,27 +163,8 @@ struct HomeView: View {
     /// One slim row instead of a title: the date, stamped in once, and the
     /// avatar that opens Profile. 44 pt, so the plan starts right under it.
     private var topRow: some View {
-        HStack(alignment: .center, spacing: Space.g3) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(name.isEmpty ? "Today" : "Hey, \(name)").tCap()
-                Text(Date.now.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
-                    .font(.display(28, .black))
-                    .textCase(.uppercase)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .stampIn(enabled: true)
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: Space.g2)
-            // Your profile photo, or the monogram (ProfileAvatar), as on
-            // every tab's header.
-            NavigationLink(value: Route.profile) { Avatar() }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Your profile")
-                .accessibilityIdentifier("profileButton")
-        }
-        .frame(minHeight: 44)
+        RootHeader(small: name.isEmpty ? "Today" : "Hey, \(name)",
+                   title: Date.now.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
     }
 
     // MARK: Today board
@@ -212,7 +193,7 @@ struct HomeView: View {
                 }
                 .pressFeel()
                 .accessibilityIdentifier("dayOnePrograms")
-                StartBand(title: "Start") {
+                ActionBand(title: "Start") {
                     // Outside UI tests the onboarding plan is already
                     // today's plan, saved, so it survives a relaunch.
                     if Motion.uiTesting, !FirstPlan.lifts.isEmpty, !session.isActive { session.lifts = FirstPlan.lifts }
@@ -227,7 +208,7 @@ struct HomeView: View {
                            ? "Empty workout · add your first lift"
                            : "\(session.setsDone) of \(session.setsTotal) sets done · \(session.lift.name) now")
                 if !session.isEmptyWorkout { rows(session.lifts) }
-                StartBand(title: "Resume") { session.start() }
+                ActionBand(title: "Resume") { session.start() }
                     .accessibilityLabel("Back to workout")
                     .accessibilityIdentifier("startWorkout")
             }
@@ -258,7 +239,7 @@ struct HomeView: View {
                            ? "A busy week happens. Start light and get the rhythm back."
                            : "\(lifts.count == 1 ? "One lift" : "\(lifts.count) lifts") at 90% of last time. One reminder per missed week, then Bruut goes quiet.")
                 if !lifts.isEmpty { rows(lifts, opens: false) }
-                StartBand(title: "Start comeback") {
+                ActionBand(title: "Start comeback") {
                     // The comeback's own lifts, without changing today's plan.
                     if !session.isActive, !lifts.isEmpty {
                         session.start(lifts: lifts, name: "Comeback")
@@ -273,12 +254,12 @@ struct HomeView: View {
         case .plan(let deload):
             board(tag: "Today") {
                 if deload {
-                    StateBand(kind: .deload, title: "Deload week", line: "Same lifts, lighter. Recovery is the work.", compact: true)
+                    StateBand(kind: .deload, title: "Deload week", line: "Same lifts, lighter. Recovery is the work.", size: .compact)
                         .accessibilityIdentifier("homeDeload")
                 }
                 titleBlock(workout.title, planLine(workout))
                 rows(workout.items.map(\.shown))
-                StartBand(title: workout.isProgramDay ? "Start \(workout.name.lowercased())" : "Start") { session.start(workout) }
+                ActionBand(title: workout.isProgramDay ? "Start \(workout.name.lowercased())" : "Start") { session.start(workout) }
                     .accessibilityLabel("Start workout")
                     .accessibilityIdentifier("startWorkout")
             }
@@ -343,7 +324,7 @@ struct HomeView: View {
         let more = lifts.count - shown.count
         let list = VStack(spacing: 0) {
             ForEach(Array(shown.enumerated()), id: \.element.id) { i, lift in
-                PlanRow(lift: lift, divider: (i < shown.count - 1) || (more > 0))
+                LiftRow(lift: lift, divider: (i < shown.count - 1) || (more > 0))
             }
             if more > 0 {
                 HStack {

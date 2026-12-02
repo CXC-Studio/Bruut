@@ -58,6 +58,10 @@ enum Motion {
     /// Gap between items in a staggered entrance (the launch rise).
     static let stagger: Double = 0.055
 
+    /// The press-down dip on anything tappable (`PressFeel`): quicker and a
+    /// touch springier than `snap`.
+    static let press = Animation.spring(duration: 0.22, bounce: 0.25)
+
     // MARK: Older names, kept as exact aliases
 
     /// Same as `glide`.

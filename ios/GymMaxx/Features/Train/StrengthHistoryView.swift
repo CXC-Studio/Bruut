@@ -120,7 +120,7 @@ struct StrengthHistoryView: View {
 
     private var hero: some View {
         let best = series.best(heroMetric)
-        return LiftBoard(heroTag) {
+        return Board(heroTag) {
             Text("All time").boardTag(14).foregroundStyle(Sprint.muted)
         } content: {
             VStack(alignment: .leading, spacing: 0) {
@@ -165,13 +165,13 @@ struct StrengthHistoryView: View {
     }
 
     @ViewBuilder private var heroStats: some View {
-        BoardStat(mark: .symbol("calendar"), value: "\(series.sessions.count)",
+        IconStat(mark: .symbol("calendar"), value: "\(series.sessions.count)",
                   label: series.sessions.count == 1 ? "session" : "sessions", size: 20)
         if let last = series.sessions.last {
-            BoardStat(mark: .symbol("clock"), value: LiftSeries.shortDay(last.date), label: "last", size: 20)
+            IconStat(mark: .symbol("clock"), value: LiftSeries.shortDay(last.date), label: "last", size: 20)
         }
         if series.lift.keepsRecords {
-            BoardStat(mark: .plate, value: "\(recordCount)", label: recordCount == 1 ? "record" : "records",
+            IconStat(mark: .plate, value: "\(recordCount)", label: recordCount == 1 ? "record" : "records",
                       gold: recordCount > 0, size: 20)
         }
     }
@@ -231,7 +231,7 @@ struct StrengthHistoryView: View {
     // MARK: Time machine
 
     private var machine: some View {
-        LiftBoard("Time machine") {
+        Board("Time machine") {
             Text(thinned?.note ?? (points.count > 1 ? "Drag to go back" : ""))
                 .boardTag(14)
                 .foregroundStyle(Sprint.muted)
@@ -262,7 +262,7 @@ struct StrengthHistoryView: View {
         ScrollView(.horizontal) {
             HStack(spacing: Space.tile) {
                 ForEach(metrics) { m in
-                    BoardChip(title: m.title, selected: metric == m) { metric = m }
+                    Chip(title: m.title, selected: metric == m) { metric = m }
                         .accessibilityIdentifier("metric-\(m.rawValue)")
                 }
             }
@@ -275,7 +275,7 @@ struct StrengthHistoryView: View {
         ScrollView(.horizontal) {
             HStack(spacing: Space.tile) {
                 ForEach(keyWeights, id: \.self) { w in
-                    BoardChip(title: series.lift.weightText(w), selected: weight == w, small: true) { weight = w }
+                    Chip(title: series.lift.weightText(w), selected: weight == w, small: true) { weight = w }
                         .accessibilityLabel("Reps at \(series.lift.weightText(w).replacingOccurrences(of: "lb", with: "pounds"))")
                         .accessibilityIdentifier("repsAt-\(w)")
                 }
@@ -288,7 +288,7 @@ struct StrengthHistoryView: View {
     private var spanRow: some View {
         HStack(spacing: Space.tile) {
             ForEach(LiftSeries.Span.allCases) { s in
-                BoardChip(title: s.short, selected: span == s, small: true) { span = s }
+                Chip(title: s.short, selected: span == s, small: true) { span = s }
                     .accessibilityLabel(s.spoken)
                     .accessibilityIdentifier("span-\(s.rawValue)")
             }

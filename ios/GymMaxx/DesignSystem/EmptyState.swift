@@ -168,6 +168,79 @@ nonisolated enum NeutralFigurePaths {
     }
 }
 
+/// "Nothing here yet": an icon, a title, one line and an optional action in
+/// the secondary button style. Replaces the ad hoc empty states in the
+/// exercise library, monthly recap, profile, Eat and Train Together.
+///
+/// `EmptyState(art:title:...)` shows one real object from the app's art in
+/// place of the icon (below): the bare bar, a dumbbell, the
+/// empty bottle, the dimmed gold plate or the neutral muscle figure. Keep it
+/// to the few first-run screens a new lifter sees; the rest use a symbol.
+struct EmptyState: View {
+    /// An SF Symbol name. With `art`, the art's stand-in symbol.
+    let systemImage: String
+    let title: String
+    /// The one line under the title; empty for none.
+    let message: String
+    var actionTitle: String? = nil
+    var action: (() -> Void)? = nil
+    /// A rendered object drawn in place of the symbol.
+    var art: EmptyArt? = nil
+
+    /// An SF Symbol, a title, a line and an optional action.
+    init(systemImage: String, title: String, message: String,
+         actionTitle: String? = nil, action: (() -> Void)? = nil) {
+        self.systemImage = systemImage
+        self.title = title
+        self.message = message
+        self.actionTitle = actionTitle
+        self.action = action
+        self.art = nil
+    }
+
+    /// One real object, a short title, an optional line and one action:
+    /// `EmptyState(art: .dumbbell, title: "Your first set lands here")`.
+    init(art: EmptyArt, title: String, message: String? = nil,
+         actionTitle: String? = nil, action: (() -> Void)? = nil) {
+        self.systemImage = art.symbol
+        self.title = title
+        self.message = message ?? ""
+        self.actionTitle = actionTitle
+        self.action = action
+        self.art = art
+    }
+
+    var body: some View {
+        VStack(spacing: Space.g3) {
+            if let art {
+                EmptyArtView(art: art)
+                    .padding(.bottom, Space.g1)
+            } else {
+                Image(systemName: systemImage)
+                    .font(.title2.weight(.semibold))
+                    .foregroundStyle(Sprint.muted)
+                    .accessibilityHidden(true)
+            }
+            VStack(spacing: Space.g1) {
+                Text(title).tTitle()
+                if !message.isEmpty {
+                    Text(message).tSub()
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if let actionTitle, let action {
+                Button(actionTitle, action: action)
+                    .buttonStyle(.sprint(.secondary, .medium))
+                    .padding(.top, Space.g1)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, Space.g6)
+        .accessibilityElement(children: .contain)
+    }
+}
+
 #Preview("Empty states") {
     ScrollView {
         VStack(spacing: Space.g4) {

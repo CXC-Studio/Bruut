@@ -186,31 +186,9 @@ struct LiftDetailSheet: View {
     /// History, Records, How to: heavy caps over a hairline, the picked one
     /// white with a bar under it. Pinned while the section scrolls.
     private var tabs: some View {
-        HStack(spacing: 0) {
-            ForEach(Pane.allCases) { p in
-                Button { choose(p) } label: {
-                    VStack(spacing: 0) {
-                        Text(p.rawValue)
-                            .boardTag(17)
-                            .foregroundStyle(pane == p ? Color.white : Sprint.muted)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                        Rectangle()
-                            .fill(pane == p ? Color.white : Color.clear)
-                            .frame(height: 2)
-                    }
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(pane == p ? [.isSelected, .isButton] : .isButton)
-                .accessibilityIdentifier("pane-\(p.rawValue)")
-            }
-        }
-        .padding(.horizontal, Space.gutter)
-        .background(Sprint.bg)
-        .overlay(alignment: .bottom) { BoardRule() }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Section")
-        .accessibilityIdentifier("liftPane")
+        PageTabs(options: Pane.allCases, selected: pane, title: { $0.rawValue },
+                 identifier: { "pane-\($0.rawValue)" }) { choose($0) }
+            .accessibilityIdentifier("liftPane")
     }
 
     private func choose(_ p: Pane) {
@@ -239,58 +217,5 @@ struct LiftDetailSheet: View {
             }
             .id(lift.id)
         }
-    }
-}
-
-// MARK: - Board pieces for the lift sheet
-
-/// One board on the lift sheet: a tag header with something on the right,
-/// a hairline, then the content edge to edge. Built from BoardKit's header
-/// and surface, the calendar's language.
-struct LiftBoard<Trailing: View, Content: View>: View {
-    let tag: String
-    let trailing: Trailing
-    let content: Content
-
-    init(_ tag: String, @ViewBuilder trailing: () -> Trailing, @ViewBuilder content: () -> Content) {
-        self.tag = tag
-        self.trailing = trailing()
-        self.content = content()
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            BoardHeader {
-                Text(tag).boardTag().accessibilityAddTraits(.isHeader)
-            } trailing: {
-                trailing
-            }
-            content
-        }
-        .boardCard()
-    }
-}
-
-/// A board's chip: grey at rest, white with black text when picked
-/// (picked is a state, not an action, so never coral). 44 pt to tap.
-struct BoardChip: View {
-    let title: String
-    var selected = false
-    var small = false
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(small ? .footnote.weight(.bold) : .subheadline.weight(.bold))
-                .lineLimit(1)
-                .padding(.horizontal, small ? 10 : Space.g3)
-                .frame(minHeight: small ? 30 : 34)
-                .foregroundStyle(selected ? Color.black : Color.white)
-                .background(selected ? Color.white : Sprint.s2, in: .capsule)
-                .hitArea44()
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

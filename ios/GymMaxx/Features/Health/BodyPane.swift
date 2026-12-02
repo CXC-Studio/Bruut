@@ -59,7 +59,8 @@ struct BodyPane: View {
                     ProgressView().tint(Sprint.muted)
                     Text("Reading Apple Health").tSub()
                 }
-                .card()
+                .padding(Space.g4)
+                .boardCard()
             }
             BodyMeasurementsCard(store: store,
                                  log: { sheet = .measure },
@@ -93,7 +94,9 @@ struct BodyPane: View {
     private var hero: some View {
         let trend = store.trend ?? 0
         return VStack(alignment: .leading, spacing: 0) {
-            BodyCardHeader(title: "Weight") {
+            BoardHeader {
+                Text("Weight").boardTag().accessibilityAddTraits(.isHeader)
+            } trailing: {
                 Button { sheet = .trendInfo } label: {
                     Image(systemName: "questionmark")
                         .font(.system(size: 13, weight: .heavy))
@@ -125,20 +128,20 @@ struct BodyPane: View {
                 Spacer(minLength: Space.g2)
                 VStack(alignment: .leading, spacing: 9) {
                     if let latest = store.latest {
-                        IconStat(symbol: "scalemass", value: BodyFormat.one(units.mass(latest.value)),
+                        IconStat(mark: .symbol("scalemass"), value: BodyFormat.one(units.mass(latest.value)),
                                  label: BodyDates.relative(latest.date, calendar: store.calendar))
                     }
                     Button { sheet = .goal } label: {
                         if let goal = store.goal {
-                            IconStat(symbol: "flag.checkered", value: BodyFormat.one(units.mass(goal)), label: "goal", tint: Sprint.green)
+                            IconStat(mark: .symbol("flag.checkered"), value: BodyFormat.one(units.mass(goal)), label: "goal", tint: Sprint.green)
                         } else {
-                            IconStat(symbol: "flag.checkered", value: "Set", label: "goal")
+                            IconStat(mark: .symbol("flag.checkered"), value: "Set", label: "goal")
                         }
                     }
                     .pressFeel()
                     .accessibilityHint("Sets your goal weight")
                     .accessibilityIdentifier("bodyGoal")
-                    IconStat(symbol: "calendar", value: "\(weighInsIn30)", label: "in 30 days")
+                    IconStat(mark: .symbol("calendar"), value: "\(weighInsIn30)", label: "in 30 days")
                 }
                 .padding(.bottom, 4)
             }
@@ -155,10 +158,7 @@ struct BodyPane: View {
                 .padding(Space.g4)
                 .accessibilityIdentifier("logWeight")
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background { BodyHeroSurface() }
-        .clipShape(.rect(cornerRadius: Radius.card, style: .continuous))
-        .sprintStroke(radius: Radius.card)
+        .boardCard()
     }
 
     /// "Down 0.4 lb a week, from 41 weigh-ins" or how long until there's a rate.
@@ -246,7 +246,9 @@ struct BodyPane: View {
 
     private var emptyHero: some View {
         VStack(alignment: .leading, spacing: 0) {
-            BodyCardHeader(title: "Weight") { EmptyView() }
+            BoardHeader {
+                Text("Weight").boardTag().accessibilityAddTraits(.isHeader)
+            } trailing: { EmptyView() }
             VStack(alignment: .leading, spacing: Space.g3) {
                 EmptyTrendArt()
                     .frame(height: 64)
@@ -272,10 +274,7 @@ struct BodyPane: View {
             }
             .padding(Space.g4)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background { BodyHeroSurface() }
-        .clipShape(.rect(cornerRadius: Radius.card, style: .continuous))
-        .sprintStroke(radius: Radius.card)
+        .boardCard()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("weightEmpty")
     }
@@ -285,7 +284,9 @@ struct BodyPane: View {
     private var recent: some View {
         let rows = Array(store.readings.suffix(5).reversed())
         return VStack(alignment: .leading, spacing: 0) {
-            BodyCardHeader(title: "Weigh-ins") {
+            BoardHeader {
+                Text("Weigh-ins").boardTag().accessibilityAddTraits(.isHeader)
+            } trailing: {
                 Text("\(store.readings.count)")
                     .font(.display(16, .heavy))
                     .foregroundStyle(Sprint.muted)
@@ -318,8 +319,7 @@ struct BodyPane: View {
                 .accessibilityIdentifier("showAllWeighIns")
             }
         }
-        .background(Sprint.s1, in: .rect(cornerRadius: Radius.card, style: .continuous))
-        .sprintStroke(radius: Radius.card)
+        .boardCard()
     }
 
     private func open(_ r: BodyReading) {
@@ -336,72 +336,12 @@ struct BodyPane: View {
         if store.healthStatus != .unavailable {
             BodyHealthToggle(store: store)
                 .padding(.horizontal, Space.g4)
-                .background(Sprint.s1, in: .rect(cornerRadius: Radius.card, style: .continuous))
-                .sprintStroke(radius: Radius.card)
+                .boardCard()
         }
     }
 }
 
 // MARK: - Pieces
-
-/// A card's tag header: condensed caps on the left, anything on the
-/// right, a hairline under it.
-struct BodyCardHeader<Trailing: View>: View {
-    let title: String
-    @ViewBuilder var trailing: Trailing
-
-    var body: some View {
-        HStack {
-            Text(title)
-                .font(.display(17, .heavy))
-                .textCase(.uppercase)
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: Space.g2)
-            trailing
-        }
-        .padding(.horizontal, Space.g4)
-        .frame(minHeight: 46)
-        .overlay(alignment: .bottom) { Rectangle().fill(Color.white.opacity(0.10)).frame(height: 0.5) }
-    }
-}
-
-/// The hero's surface: the flat card with the floor grain. No glow.
-struct BodyHeroSurface: View {
-    var body: some View {
-        ZStack {
-            Sprint.s1
-            GrainLayer()
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
-/// A small icon, a number and a word: "185.2 today, 7:40 am".
-struct IconStat: View {
-    let symbol: String
-    let value: String
-    let label: String
-    var tint: Color = Sprint.muted
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: symbol)
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(tint)
-                .frame(width: 16)
-                .accessibilityHidden(true)
-            Text(value).font(.numeral(21)).foregroundStyle(tint == Sprint.muted ? Color.white : tint)
-            Text(label)
-                .font(.caption2.weight(.bold))
-                .tracking(0.5)
-                .textCase(.uppercase)
-                .foregroundStyle(Sprint.muted)
-                .lineLimit(1)
-        }
-        .accessibilityElement(children: .combine)
-    }
-}
 
 /// One weigh-in: when, where from, the weight and the change since the one before.
 struct WeighInRow: View {
@@ -563,7 +503,8 @@ struct BodyWeightChart: View {
                 Spacer(minLength: 0)
             }
         }
-        .card()
+        .padding(Space.g4)
+        .boardCard()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("bodyweightChart")
         .onAppear {

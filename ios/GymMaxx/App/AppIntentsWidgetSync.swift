@@ -112,7 +112,7 @@ enum HomeWidgets {
     }
 
     static func planLift(_ lift: Lift) -> TodaySnapshot.PlanLift {
-        TodaySnapshot.PlanLift(name: lift.name, sets: lift.sets, reps: lift.reps, top: PlanRow.top(lift),
+        TodaySnapshot.PlanLift(name: lift.name, sets: lift.sets, reps: lift.reps, top: LiftRow.top(lift),
                                glyph: LiftGlyph.key(kit: lift.kit, name: lift.name))
     }
 
