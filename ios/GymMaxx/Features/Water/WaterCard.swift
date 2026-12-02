@@ -128,7 +128,9 @@ struct WaterUndoButton: View {
 /// be grey turn near-white once the card floods, so they read on the water.
 ///
 /// The quick add logs at once, with a light haptic, and shows Undo in the
-/// status line for 5 s. The bottle, the numbers and More open the tracker.
+/// status line for 5 s; − beside it takes the same glass off today (newest
+/// drinks first, never below zero) with the same Undo. The bottle, the
+/// numbers and ••• open the tracker.
 struct WaterCard: View {
     var open: () -> Void
 
@@ -138,6 +140,8 @@ struct WaterCard: View {
     /// Goes up with each quick add, restarting Undo's 5 s.
     @State private var undoToken = 0
     @State private var lastAdded: Double = 0
+    /// The last quick change took water off (Undo puts it back).
+    @State private var lastWasRemoval = false
     /// Where the bottle stands in the card, for the scene behind.
     @State private var bottleFrame: CGRect = .zero
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -145,7 +149,7 @@ struct WaterCard: View {
 
     private static let bottleHeight: CGFloat = 96
 
-    private var undoVisible: Bool { undoShown && water.canUndo }
+    private var undoVisible: Bool { undoShown && water.canUndoLast }
 
     /// Past the goal the card holds water.
     private var flooded: Bool { water.progress > 1.0005 }
@@ -281,50 +285,57 @@ struct WaterCard: View {
                 .opacity(undoVisible ? 0 : 1)
                 .accessibilityHidden(undoVisible)
             if undoVisible {
-                WaterUndoButton(spoken: "Undo \(water.unit.spoken(lastAdded))") { undo() }
+                WaterUndoButton(spoken: lastWasRemoval
+                                ? "Undo removing \(water.unit.spoken(lastAdded))"
+                                : "Undo \(water.unit.spoken(lastAdded))") { undo() }
                     .transition(.opacity)
             }
         }
     }
 
-    /// The quick add, coral, and More. More is a word when it fits and
-    /// a symbol when the tile is narrow.
+    /// The quick add (coral, the one primary action), − for the same glass
+    /// off, and ••• for the tracker: three 44 pt targets that fit the half
+    /// tile, the add taking what the other two leave.
     private var actions: some View {
-        ViewThatFits(in: .horizontal) {
-            actionRow(moreAsWord: true)
-            actionRow(moreAsWord: false)
-        }
-    }
-
-    private func actionRow(moreAsWord: Bool) -> some View {
-        HStack(spacing: Space.g2) {
+        HStack(spacing: 6) {
             Button(action: quickAdd) {
                 Text(water.quickAddText.uppercased())
+                    .font(.subheadline.weight(.semibold))
                     .monospacedDigit()
-                    .minimumScaleFactor(0.8)
-                    .frame(maxWidth: .infinity)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .foregroundStyle(Sprint.onAccent)
+                    .padding(.horizontal, 6)
+                    .frame(maxWidth: .infinity, minHeight: Space.minHit)
+                    .background(Sprint.coral, in: .rect(cornerRadius: Radius.control, style: .continuous))
+                    .contentShape(.rect)
             }
-            .buttonStyle(.sprint(.primary, .medium))
+            .pressFeel()
             .accessibilityLabel("Add \(water.unit.spoken(water.quickAddMilliliters, style: .preset)) of water")
             .accessibilityIdentifier("addWater")
 
+            Button(action: quickRemove) {
+                Image(systemName: "minus")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: Space.minHit, height: Space.minHit)
+                    .background(Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
+                    .contentShape(.rect)
+            }
+            .pressFeel()
+            .disabled(!water.canRemove)
+            .opacity(water.canRemove ? 1 : 0.4)
+            .accessibilityLabel("Remove \(water.unit.spoken(water.quickAddMilliliters, style: .preset)) of water")
+            .accessibilityHint("Takes it off today's newest drinks")
+            .accessibilityIdentifier("removeWater")
+
             Button(action: open) {
-                Group {
-                    if moreAsWord {
-                        Text("More")
-                            .font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, Space.g3)
-                            .fixedSize()
-                    } else {
-                        Image(systemName: "ellipsis")
-                            .font(.system(size: 16, weight: .bold))
-                            .frame(width: 20)
-                    }
-                }
-                .foregroundStyle(.white)
-                .frame(minWidth: Space.minHit, minHeight: Space.minHit)
-                .background(Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
-                .contentShape(.rect)
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: Space.minHit, height: Space.minHit)
+                    .background(Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
+                    .contentShape(.rect)
             }
             .pressFeel()
             .accessibilityLabel("More")
@@ -340,12 +351,23 @@ struct WaterCard: View {
         let added: WaterEntry? = moments.perform({ water.addQuick() })
         guard let entry = added else { return }
         lastAdded = entry.milliliters
+        lastWasRemoval = false
+        withAnimation(fade) { undoShown = true }
+        undoToken += 1
+    }
+
+    /// Takes the usual glass off today, with the same Undo.
+    private func quickRemove() {
+        let removed: Double = moments.perform({ water.removeQuick() })
+        guard removed > 0 else { return }
+        lastAdded = removed
+        lastWasRemoval = true
         withAnimation(fade) { undoShown = true }
         undoToken += 1
     }
 
     private func undo() {
-        _ = moments.perform { water.undoLastAdd() }
+        _ = moments.perform { water.undo() }
         withAnimation(fade) { undoShown = false }
     }
 }
