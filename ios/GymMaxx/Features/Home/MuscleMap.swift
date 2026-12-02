@@ -149,8 +149,8 @@ enum MuscleShade {
     static let moderate = Color(red: 0.953, green: 0.612, blue: 0.620)
     /// 10 or more: coral, the target.
     static let high = Color(red: 1.0, green: 0.42, blue: 0.29)
-    /// The inner ring on a plate over 20 sets: #FFE0D6.
-    static let ring = Color(red: 1.0, green: 0.878, blue: 0.839)
+    /// The thin inner ring on a plate over 20 sets: #FFC9B8, a pale coral.
+    static let ring = Color(red: 1.0, green: 0.788, blue: 0.722)
 
     // Recovery: the status scale (neutral, pale amber, amber), never coral
     // or red, and no olive or brown step. Fresh is the neutral plate.
@@ -380,7 +380,8 @@ nonisolated struct MusclePaint {
         // 330 pt), never under 0.6 pt.
         let gapWidth = max(0.0051, 0.6 / s)
         let gap = StrokeStyle(lineWidth: gapWidth, lineJoin: .round)
-        let ringWidth = 2 * (gapWidth + 1.3 / s)
+        // A 0.8 pt band, 0.6 pt inside the gap.
+        let ringWidth = 2 * (gapWidth / 2 + 1.4 / s)
         let ringInset = 2 * (gapWidth / 2 + 0.6 / s)
         let silhouette = body.first ?? Path()
         let plates = shapes
