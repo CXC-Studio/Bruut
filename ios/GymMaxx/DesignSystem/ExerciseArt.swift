@@ -5,7 +5,7 @@ import SwiftUI
 // Bruut is making its own lift demonstrations. Until a lift has one, every
 // place that would show it draws an in-house placeholder from the lift's
 // equipment glyph: a bold solid glyph tile when small (lists, the logger)
-// and a "Demonstration coming soon" panel when large (How to).
+// and the glyph alone on a dark disc, with no text, when large (How to).
 //
 // To add a demonstration:
 // 1. Put its frames in an asset catalog under Resources (for example a new
@@ -79,7 +79,8 @@ struct ExerciseArtLoop: View {
         return d
     }
 
-    private var label: String { demo == nil ? "Demonstration coming soon" : "Demonstration" }
+    /// VoiceOver hears the lift's kit ("Barbell") on the placeholder.
+    private var label: String { demo == nil ? ExerciseArt.glyph(for: slug).title : "Demonstration" }
 
     var body: some View {
         Group {
@@ -145,8 +146,7 @@ struct ExerciseArtLoop: View {
 
 /// What a demonstration's place shows until Bruut's own exists: the lift's
 /// equipment glyph. On a small tile (the logger's), the solid glyph in the
-/// tint; on a large one (How to), the glyph on a disc over "Demonstration
-/// coming soon".
+/// tint; on a large one (How to), the glyph alone on a dark disc, no text.
 struct DemonstrationPlaceholder: View {
     let glyph: EquipmentGlyph.Kind
     var tint: Color = .white
@@ -156,7 +156,7 @@ struct DemonstrationPlaceholder: View {
             let side: CGFloat = min(geo.size.width, geo.size.height)
             Group {
                 if geo.size.height >= 120 {
-                    large
+                    large(side)
                 } else {
                     EquipmentIcon(kind: glyph, filled: true, size: side * 0.62, weight: .bold)
                         .foregroundStyle(tint)
@@ -167,25 +167,17 @@ struct DemonstrationPlaceholder: View {
         }
     }
 
-    private var large: some View {
-        VStack(spacing: Space.g3) {
-            ZStack {
-                Circle().fill(Sprint.s2)
-                EquipmentIcon(kind: glyph, filled: true, size: 40, weight: .bold)
-                    .foregroundStyle(Sprint.muted)
-                    .environment(\.dynamicTypeSize, .large)
-            }
-            .frame(width: 84, height: 84)
-            VStack(spacing: 2) {
-                Text("Demonstration coming soon")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                Text("Bruut is making its own.").tSub()
-            }
-            .multilineTextAlignment(.center)
-            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    /// The disc fills most of the panel's height, so the panel reads as the
+    /// lift's kit, not an empty box.
+    private func large(_ side: CGFloat) -> some View {
+        let disc: CGFloat = min(side * 0.72, 168)
+        return ZStack {
+            Circle().fill(Sprint.s2)
+            EquipmentIcon(kind: glyph, filled: true, size: disc * 0.5, weight: .bold)
+                .foregroundStyle(Sprint.muted)
+                .environment(\.dynamicTypeSize, .large)
         }
-        .padding(.horizontal, Space.g4)
+        .frame(width: disc, height: disc)
     }
 }
 
