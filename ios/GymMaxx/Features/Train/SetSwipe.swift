@@ -29,7 +29,7 @@ struct SwipeToRemove<Content: View>: View {
     @State private var armed = false
 
     /// How far an open row sits: room for Remove.
-    private let reveal: CGFloat = 96
+    private var reveal: CGFloat { 96 }
 
     private var isOpen: Bool { open == id }
     private var still: Bool { reduceMotion || Motion.uiTesting }
