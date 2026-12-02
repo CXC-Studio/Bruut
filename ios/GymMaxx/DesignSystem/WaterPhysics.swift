@@ -338,7 +338,7 @@ nonisolated struct WaterPhysics: Sendable {
     /// While past the goal: one drop gathers at the rim and slides down the
     /// outside, and the light runs along the wet rim. Nothing otherwise.
     mutating func drip() {
-        guard !calm, isOverflowing, rivulets.count < K.maxRivulets else { return }
+        guard !calm, isOverflowing, (rivulets.count < K.maxRivulets) else { return }
         let u = spillPosition(spillSide)
         let width = 0.9 + random() * 0.4
         let phase = random() * 6.28

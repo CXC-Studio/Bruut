@@ -32,6 +32,7 @@ centred at y = YBASE - z*cos(ELEV). The Swift renderer uses that same model.
 import argparse
 import json
 import math
+import os
 import sys
 
 # ---------------------------------------------------------------- geometry
@@ -47,7 +48,7 @@ LIP = (WALL + BEAD) / 2               # rim roundover radius: a full round over 
 FLOOR_Z = 12.0                        # top of the thick base
 RIM_Z = 188.0                         # top of the rim
 FULL_Z = RIM_Z - LIP                  # brim: water flush with the rim's inner edge
-RIM_POWER = float(__import__('os').environ.get('RIM_POWER', '1.6'))
+RIM_POWER = float(os.environ.get("RIM_POWER", "1.6"))  # back rim strips: the outline
 YBASE = BOX_H - 2.0 - R * E           # bottom front point sits 2 mm above the box bottom
 
 
