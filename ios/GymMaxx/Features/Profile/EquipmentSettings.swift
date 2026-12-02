@@ -119,7 +119,7 @@ struct EquipmentSettingsView: View {
                         }
                     } label: {
                         HStack(alignment: .lastTextBaseline, spacing: Space.g1) {
-                            Text(Plates.text(bar)).font(.display(56, .heavy)).monospacedDigit()
+                            Text(Plates.text(bar)).font(.numeral(56))
                                 .foregroundStyle(.white)
                                 .contentTransition(.numericText())
                                 .padding(.trailing, 4)
@@ -136,7 +136,7 @@ struct EquipmentSettingsView: View {
                 VStack(alignment: .trailing, spacing: 2) {
                     Caps(text: "Smallest jump")
                     Text("\(Plates.text((plates.min() ?? 2.5) * 2)) lb")
-                        .font(.display(24, .heavy)).monospacedDigit()
+                        .font(.numeral(24))
                         .contentTransition(.numericText())
                 }
                 .padding(.top, Space.g1)
@@ -156,15 +156,15 @@ struct EquipmentSettingsView: View {
         .background { HeroBackground(glow: Sprint.coral, ghost: .barbell) }
         .clipShape(.rect(cornerRadius: 24, style: .continuous))
         .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Color.white.opacity(0.06), lineWidth: 1) }
-        .animation(Motion.brisk, value: bar)
-        .animation(Motion.brisk, value: platesText)
+        .animation(Motion.settle, value: bar)
+        .animation(Motion.settle, value: platesText)
     }
 
     private func plateChip(_ p: Double) -> some View {
         let on = plates.contains(p)
         return Button { toggle(p) } label: {
             Text(Plates.text(p))
-                .font(.display(18, .heavy)).monospacedDigit()
+                .font(.numeral(18))
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .foregroundStyle(on ? Sprint.coralInk : Sprint.muted)
                 .frame(maxWidth: .infinity, minHeight: 52)
@@ -225,7 +225,7 @@ struct EquipmentSettingsView: View {
                 addRow
             }
         }
-        .animation(Motion.brisk, value: rackText)
+        .animation(Motion.settle, value: rackText)
     }
 
     /// The size drawn in the section header: the middle of the sizes you have.
@@ -284,7 +284,7 @@ struct EquipmentSettingsView: View {
             save(edited)
         } label: {
             Text(text)
-                .font(.display(18, .heavy)).monospacedDigit()
+                .font(.numeral(18))
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .foregroundStyle(on ? Sprint.coralInk : Sprint.muted)
                 .frame(maxWidth: .infinity, minHeight: 44)
