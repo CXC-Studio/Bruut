@@ -225,6 +225,77 @@ nonisolated struct HeatmapDay: Hashable, Sendable, Identifiable {
         guard trained, !liftNames.isEmpty else { return false }
         return workouts.count > 1 || !workouts[0].isNamedByLifts
     }
+
+    // MARK: The state band
+
+    /// The day's state, which picks the band's colour: green trained, gold
+    /// record, steel rest, neutral for today with nothing yet and days to come.
+    nonisolated enum Band: Hashable, Sendable { case trained, record, rest, today, future }
+
+    var band: Band {
+        if isFuture { return .future }
+        if trained { return hasRecord ? .record : .trained }
+        return isToday ? .today : .rest
+    }
+
+    /// The band's title: "Trained", "New record", "Rest day", "Nothing
+    /// yet", "Still to come".
+    var bandTitle: String {
+        switch band {
+        case .trained: return "Trained"
+        case .record: return recordLifts.count > 1 ? "New records" : "New record"
+        case .rest: return "Rest day"
+        case .today: return "Nothing yet"
+        case .future: return "Still to come"
+        }
+    }
+
+    /// Lifts that set a record across the day's workouts, each once.
+    var recordLifts: [LiftSets] {
+        var out: [LiftSets] = []
+        for g in workouts.flatMap({ $0.recordLifts }) where !out.contains(where: { $0.id == g.id }) {
+            out.append(g)
+        }
+        return out
+    }
+
+    /// A trained day's line: "Push Day · 16 sets · 21,300 lb · 48 min",
+    /// or "2 workouts · 26 sets · …" for a busy day.
+    func trainedLine(locale: Locale = .autoupdatingCurrent) -> String {
+        guard trained else { return "" }
+        var parts = [workouts.count > 1 ? countLabel(workouts.count, "workout") : workouts[0].title]
+        if sets > 0 { parts.append(countLabel(sets, "set")) }
+        if volume > 0 { parts.append("\(WorkoutText.number(volume, locale: locale)) lb") }
+        if let d = duration { parts.append(WorkoutText.duration(d)) }
+        return parts.joined(separator: " · ")
+    }
+
+    /// A record day's line: the lift and its record set, "Bench Press ·
+    /// 235 lb × 5", with "+ 1 more" when several lifts set one. `styles`
+    /// says how each lift's weight reads, by lowercased name. Older logs
+    /// with no saved sets fall back to the log's best set.
+    func recordLine(styles: [String: SetStyle] = [:]) -> String {
+        let lifts = recordLifts
+        guard let first = lifts.first else { return "" }
+        let summary = LiftSummary(first, style: styles[first.id] ?? .load, record: true)
+        var line: String
+        if let set = summary.recordSet ?? summary.top {
+            line = "\(first.name) · \(summary.setText(set))"
+        } else if let best = workouts.compactMap({ $0.topSet }).first {
+            line = best
+        } else {
+            line = first.name
+        }
+        if lifts.count > 1 { line += " + \(lifts.count - 1) more" }
+        return line
+    }
+
+    /// A rest day's line, against the weekly target: "3 of 4 days trained
+    /// that week", or "this week" for the current one.
+    static func restLine(weekDays: Int, target: Int, thisWeek: Bool) -> String {
+        let when = thisWeek ? "this week" : "that week"
+        return "\(weekDays) of \(target) days trained \(when)"
+    }
 }
 
 /// The last few weeks as columns of seven days, oldest week first, the
@@ -248,6 +319,15 @@ nonisolated struct WorkoutHeatmap: Hashable, Sendable {
     var latestTrained: HeatmapDay? { days.last(where: \.trained) }
     /// The busiest day's volume, which the greens are graded against.
     var peakVolume: Int { days.map(\.volume).max() ?? 0 }
+    /// Days with a record.
+    var recordDays: Int { days.filter(\.hasRecord).count }
+
+    /// The line under the card's count: "workouts · 3 days this week".
+    var heroCaption: String {
+        if workouts == 0 { return "Finished workouts fill in their day" }
+        let noun = workouts == 1 ? "workout" : "workouts"
+        return daysThisWeek == 0 ? noun : "\(noun) · \(countLabel(daysThisWeek, "day")) this week"
+    }
 
     /// "12 workouts · 3 days this week", under a "Last 5 weeks" label. This
     /// week counts days, like the weekly goal, so two workouts in a day
@@ -331,6 +411,28 @@ nonisolated struct CalendarMonth: Hashable, Sendable, Identifiable {
     var volume: Int { days.reduce(0) { $0 + $1.volume } }
     var daysTrained: Int { days.filter(\.trained).count }
     var peakVolume: Int { days.map(\.volume).max() ?? 0 }
+    /// Days with a record.
+    var recordDays: Int { days.filter(\.hasRecord).count }
+
+    /// The line under the month's count: "workouts · 11 days trained".
+    var heroCaption: String {
+        if workoutCount == 0 { return "No workouts this month" }
+        let noun = workoutCount == 1 ? "workout" : "workouts"
+        return "\(noun) · \(countLabel(daysTrained, "day")) trained"
+    }
+
+    /// Days trained in the calendar week holding `day`, across every month
+    /// given (a week can start in the month before).
+    static func daysTrained(inWeekOf day: Date, months: [CalendarMonth], calendar: Calendar) -> Int {
+        guard let week = calendar.dateInterval(of: .weekOfYear, for: day) else { return 0 }
+        var seen: Set<Date> = []
+        for m in months {
+            for d in m.days where d.trained && (d.date >= week.start) && (d.date < week.end) {
+                seen.insert(d.date)
+            }
+        }
+        return seen.count
+    }
 
     /// "9 workouts · 2 records".
     var summary: String {
