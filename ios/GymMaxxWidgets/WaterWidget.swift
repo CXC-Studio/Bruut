@@ -9,8 +9,6 @@ import WidgetKit
 
 private let coral = Color(red: 1.0, green: 0.42, blue: 0.29)
 private let coralInk = Color(red: 0.12, green: 0.027, blue: 0.0)
-private let waterBlue = Color(red: 0.4, green: 0.72, blue: 1.0)
-private let goalGreen = Color(red: 0.37, green: 0.83, blue: 0.54)
 private let muted = Color(white: 0.6)
 
 private func display(_ size: CGFloat) -> Font {
@@ -50,12 +48,13 @@ struct WaterWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: WaterSnapshot.widgetKind, provider: WaterProvider()) { entry in
             WaterWidgetView(entry: entry)
-                .containerBackground(Color.black, for: .widget)
+                .containerBackground(for: .widget) { CardBackground() }
                 .widgetURL(BruutScreen.water.url)
         }
         .configurationDisplayName("Water")
         .description("Today's water against your goal, and a glass in one tap.")
         .supportedFamilies([.systemSmall, .accessoryCircular, .accessoryRectangular])
+        .contentMarginsDisabled()
     }
 }
 
@@ -87,49 +86,84 @@ private struct WaterWidgetView: View {
 
     // MARK: Home Screen
 
+    /// 11 and 12: the band rises with the water, blue, then green once the
+    /// goal is met, when the + glass button goes. The number sits on the
+    /// band once it's tall enough, else on the card.
     private var small: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("WATER").font(.caption2.weight(.bold)).foregroundStyle(muted)
-                Spacer(minLength: 0)
-                Image(systemName: "drop.fill").font(.caption).foregroundStyle(waterBlue)
+        VStack(spacing: 0) {
+            CardHeader(size: .small, line: false) {
+                TagText(text: reached ? "Goal" : "Water", size: 14)
             }
-            Spacer(minLength: 0)
-            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text(number).font(display(34)).monospacedDigit().minimumScaleFactor(0.6).lineLimit(1)
-                if let snap = entry.snap {
-                    Text("/ \(snap.format(snap.goal))")
-                        .font(.caption.weight(.semibold)).foregroundStyle(muted).lineLimit(1).minimumScaleFactor(0.7)
-                }
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(spoken)
-            FillBar(progress: progress, tint: reached ? goalGreen : waterBlue)
-                .frame(height: 6)
-            if let snap = entry.snap {
-                Button(intent: AddGlassIntent()) {
-                    Text(snap.glassText)
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(renderingMode == .fullColor ? coralInk : Color.white)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 30)
-                        .background {
-                            if renderingMode == .fullColor {
-                                Capsule().fill(coral)
-                            } else {
-                                // An outline, so the text keeps a contrast.
-                                Capsule().fill(Color.white.opacity(0.16))
-                                    .overlay(Capsule().strokeBorder(Color.white, lineWidth: 1.5))
-                            }
+            GeometryReader { g in
+                let level = reached ? 1 : min(max(progress, 0), 1)
+                let band = g.size.height * level
+                let fullColor = renderingMode == .fullColor
+                let onBand = band >= 74
+                let ink: Color = onBand && fullColor ? (reached ? WidgetStyle.greenInk : WidgetStyle.infoInk) : .white
+                ZStack(alignment: .bottomLeading) {
+                    BandFill(color: reached ? WidgetStyle.green : WidgetStyle.info)
+                        .frame(height: band)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    VStack(alignment: .leading, spacing: 3) {
+                        DisplayText(number, size: 50, color: ink)
+                        Text(goalLine)
+                            .font(WidgetStyle.sub(12, .semibold))
+                            .foregroundStyle(onBand ? ink : muted)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                    .padding(.leading, WidgetStyle.gutterSmall)
+                    .padding(.bottom, WidgetStyle.bandBottomSmall)
+                    .padding(.trailing, 44)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(spoken)
+                    Group {
+                        if reached {
+                            CheckGlyph(size: 26, color: ink)
+                        } else {
+                            SymbolGlyph(name: "drop.fill", size: 22, color: onBand ? ink : WidgetStyle.info)
                         }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    .padding(.trailing, 14)
+                    .padding(.bottom, 16)
+                    if let snap = entry.snap, !reached {
+                        glassButton(snap)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                            .padding(.trailing, 12)
+                            .padding(.top, 8)
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Add \(snap.format(snap.glass, preset: true))")
-            } else {
-                Text("Open Bruut to set up water").font(.caption2.weight(.semibold)).foregroundStyle(muted).lineLimit(2)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+
+    /// "of 100 oz", "of 100 oz · done", or what to do first.
+    private var goalLine: String {
+        guard let snap = entry.snap else { return "Open Bruut to set up" }
+        return "of \(snap.format(snap.goal))" + (reached ? " · done" : "")
+    }
+
+    /// + glass: the one action, coral.
+    private func glassButton(_ snap: WaterSnapshot) -> some View {
+        Button(intent: AddGlassIntent()) {
+            Text(snap.glassText.uppercased())
+                .font(WidgetStyle.display(17, .heavy))
+                .foregroundStyle(renderingMode == .fullColor ? coralInk : Color.white)
+                .padding(.horizontal, 10)
+                .frame(height: 30)
+                .background {
+                    if renderingMode == .fullColor {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous).fill(coral)
+                    } else {
+                        // An outline, so the text keeps a contrast.
+                        RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.16))
+                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white, lineWidth: 1.5))
+                    }
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Add \(snap.format(snap.glass, preset: true))")
     }
 
     // MARK: Lock Screen
@@ -175,25 +209,6 @@ private struct WaterWidgetView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Add \(snap.format(snap.glass, preset: true))")
-            }
-        }
-    }
-}
-
-/// Today's level as a bar: a still image of the fill, since a widget can't
-/// run the bottle's physics.
-private struct FillBar: View {
-    let progress: Double
-    let tint: Color
-
-    var body: some View {
-        GeometryReader { g in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.12))
-                Capsule()
-                    .fill(tint)
-                    .frame(width: g.size.width * min(max(progress, 0), 1))
-                    .widgetAccentable()
             }
         }
     }
