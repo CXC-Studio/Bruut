@@ -162,7 +162,7 @@ struct YearInIronView: View {
                 }
                 .accessibilityElement(children: .combine)
             }
-            Text("About \(WorkoutText.number(recap.volume / max(1, recap.workouts))) lb a workout. A dumbbell pair counts both bells.")
+            Text("About \(WorkoutText.number(recap.volume / max(1, recap.workouts))) lb a workout. A dumbbell pair counts both bells, and a bodyweight set your body weight.")
                 .tSub()
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -311,7 +311,10 @@ struct YearInIronView: View {
     private var sharePage: some View {
         VStack(alignment: .leading, spacing: Space.g5) {
             headline("That was \(String(recap.year))", "Share\nyour year")
+            // The card at its export size, shown at 60%.
             YearShareCard(recap: recap)
+                .frame(width: 360, height: 640)
+                .scaleEffect(0.6)
                 .frame(width: 216, height: 384)
                 .clipShape(.rect(cornerRadius: Radius.panel, style: .continuous))
                 .sprintStroke(radius: Radius.panel)

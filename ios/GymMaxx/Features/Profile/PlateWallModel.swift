@@ -48,7 +48,7 @@ struct RecordPlate: Identifiable, Hashable {
 
     var id: String { "\(lift.lowercased())|\(Int(date.timeIntervalSinceReferenceDate.rounded()))" }
 
-    /// "14 Nov 2026", as the plate's tag shows it.
+    /// "Nov 14, 2026", as the plate's tag shows it.
     var dateText: String { PlateWall.tagText(date) }
 }
 
@@ -218,9 +218,11 @@ enum PlateWall {
 
     /// One workout's sets for a lift, in set order, workouts oldest first.
     private static func byWorkout(_ sets: [LoggedSet]) -> [(date: Date, sets: [LoggedSet])] {
-        Dictionary(grouping: sets, by: { $0.date })
-            .map { (date: $0.key, sets: $0.value.sorted { $0.position < $1.position }) }
-            .sorted { $0.date < $1.date }
+        let groups = Dictionary(grouping: sets, by: { (s: LoggedSet) in s.date })
+        let list: [(date: Date, sets: [LoggedSet])] = groups.map { (entry: (key: Date, value: [LoggedSet])) in
+            (date: entry.key, sets: entry.value.sorted { (a: LoggedSet, b: LoggedSet) in a.position < b.position })
+        }
+        return list.sorted { (a: (date: Date, sets: [LoggedSet]), b: (date: Date, sets: [LoggedSet])) in a.date < b.date }
     }
 
     /// One set folded into a best, as `LiftHistory.apply` does it.
@@ -281,7 +283,7 @@ enum PlateWall {
         date.formatted(.dateTime.month(.abbreviated).day())
     }
 
-    /// "14 Nov 2026".
+    /// The day with its year, in the phone's order: "Nov 14, 2026".
     static func tagText(_ date: Date) -> String {
         date.formatted(.dateTime.day().month(.abbreviated).year())
     }
