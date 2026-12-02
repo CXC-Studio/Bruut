@@ -67,11 +67,14 @@ struct MarkView: View {
     }
 }
 
+/// A header's size: medium and large widgets, small widgets, the Live
+/// Activity banner.
+enum HeaderSize { case medium, small, live }
+
 /// The header every card shares: BRUUT left, a caps tag (and anything
 /// else) right, an optional hairline under it.
 struct CardHeader<Trailing: View>: View {
-    enum Size { case medium, small, live }
-    var size: Size = .medium
+    var size: HeaderSize = .medium
     var line = true
     @ViewBuilder var trailing: Trailing
 

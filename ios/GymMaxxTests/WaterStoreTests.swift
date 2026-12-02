@@ -740,5 +740,159 @@ struct WaterStoreTests {
         try #require(offline.add(12) != nil)
         #expect(offline.todayText == "20")
     }
+    // MARK: Taking water off
+
+    @Test func removingAGlassTakesTheNewestDrink() throws {
+        let scratch = scratchDefaults()
+        defer { scratch.defaults.removePersistentDomain(forName: scratch.name) }
+        let d = scratch.defaults
+        let clock = WaterClock(waterDate(ny, 2027, 6, 1, 9))
+        let store = makeWater(d, clock)
+
+        let first = try #require(store.add(8))
+        clock.now = clock.now.addingTimeInterval(60)
+        _ = try #require(store.add(12))
+        let removed = store.removeAmount(12)
+        #expect(near(removed, 12 * ozMl))
+        #expect(store.entries.map(\.id) == [first.id])
+        #expect(near(store.todayMilliliters, 8 * ozMl))
+        #expect(store.lastChange?.kind == .removed)
+        #expect(near(store.lastChange?.deltaMilliliters, -12 * ozMl))
+        // Saved, not just shown.
+        #expect(near(makeWater(d, clock).todayMilliliters, 8 * ozMl))
+    }
+
+    @Test func removingMoreThanTheNewestDrinkTrimsTheOneBefore() throws {
+        let scratch = scratchDefaults()
+        defer { scratch.defaults.removePersistentDomain(forName: scratch.name) }
+        let clock = WaterClock(waterDate(ny, 2027, 6, 1, 9))
+        let store = makeWater(scratch.defaults, clock)
+
+        let first = try #require(store.add(8))
+        clock.now = clock.now.addingTimeInterval(60)
+        _ = try #require(store.add(12))
+        let removed = store.removeAmount(16)
+        #expect(near(removed, 16 * ozMl))
+        // The 12 went whole; the 8 kept 4 and its time.
+        #expect(store.entries.count == 1)
+        #expect(store.entries.first?.id == first.id)
+        #expect(store.entries.first?.date == first.date)
+        #expect(near(store.entries.first?.milliliters, 4 * ozMl))
+        #expect(store.todayText == "4")
+    }
+
+    @Test func removingNeverGoesBelowZero() throws {
+        let scratch = scratchDefaults()
+        defer { scratch.defaults.removePersistentDomain(forName: scratch.name) }
+        let clock = WaterClock(waterDate(ny, 2027, 6, 1, 9))
+        let store = makeWater(scratch.defaults, clock)
+
+        // Yesterday's water is never touched.
+        let yesterday = try #require(store.add(16, at: waterDate(ny, 2027, 5, 31, 20)))
+        _ = try #require(store.add(8))
+        #expect(store.canRemove)
+        let removed = store.removeAmount(12)
+        #expect(near(removed, 8 * ozMl))
+        #expect(store.todayMilliliters == 0)
+        #expect(!store.canRemove)
+        #expect(store.entries.map(\.id) == [yesterday.id])
+
+        // Nothing left today: nothing happens, nothing is recorded.
+        let count = store.changeCount
+        #expect(store.removeAmount(12) == 0)
+        #expect(store.changeCount == count)
+        #expect(store.removeAmount(-3) == 0)
+        #expect(store.removeAmount(.nan) == 0)
+    }
+
+    @Test func undoPutsARemovalBack() throws {
+        let scratch = scratchDefaults()
+        defer { scratch.defaults.removePersistentDomain(forName: scratch.name) }
+        let d = scratch.defaults
+        let clock = WaterClock(waterDate(ny, 2027, 6, 1, 9))
+        let store = makeWater(d, clock)
+
+        let first = try #require(store.add(8))
+        clock.now = clock.now.addingTimeInterval(60)
+        let second = try #require(store.add(12))
+        store.removeAmount(16)
+        #expect(store.canUndoLast)
+        #expect(store.undo())
+        #expect(store.lastChange?.kind == .restored)
+        #expect(near(store.lastChange?.deltaMilliliters, 16 * ozMl))
+        #expect(store.entries.map(\.id) == [first.id, second.id])
+        #expect(near(store.entries.first?.milliliters, 8 * ozMl))
+        #expect(near(store.todayMilliliters, 20 * ozMl))
+        #expect(near(makeWater(d, clock).todayMilliliters, 20 * ozMl))
+        // The next undo takes back the newest add, as before.
+        #expect(store.undo())
+        #expect(store.entries.map(\.id) == [first.id])
+
+        // A deleted drink comes back too.
+        #expect(store.remove(first.id))
+        #expect(store.undo())
+        #expect(store.entries.map(\.id) == [first.id])
+    }
+
+    @Test func resetTodayClearsOnlyTodayAndCanBeUndone() throws {
+        let scratch = scratchDefaults()
+        defer { scratch.defaults.removePersistentDomain(forName: scratch.name) }
+        let d = scratch.defaults
+        let clock = WaterClock(waterDate(ny, 2027, 6, 1, 9))
+        let store = makeWater(d, clock)
+
+        let yesterday = try #require(store.add(16, at: waterDate(ny, 2027, 5, 31, 20)))
+        // Far too much by tapping.
+        for _ in 0..<10 { store.addQuick() }
+        #expect(store.reachedGoal)
+        #expect(store.resetToday())
+        #expect(store.todayMilliliters == 0)
+        #expect(!store.reachedGoal)
+        #expect(store.remainingText == "100 oz")
+        #expect(store.entries.map(\.id) == [yesterday.id])
+        #expect(store.lastChange?.kind == .removed)
+        #expect(near(store.lastChange?.deltaMilliliters, -120 * ozMl))
+        #expect(makeWater(d, clock).todayMilliliters == 0)
+        #expect(!store.resetToday())
+
+        #expect(store.undo())
+        #expect(near(store.todayMilliliters, 120 * ozMl))
+        #expect(store.todayEntries.count == 10)
+    }
+
+    @Test func removingKeepsHealthInStep() async throws {
+        let scratch = scratchDefaults()
+        defer { scratch.defaults.removePersistentDomain(forName: scratch.name) }
+        let clock = WaterClock(waterDate(ny, 2027, 6, 1, 9))
+        let health = FakeWaterHealth()
+        let store = makeWater(scratch.defaults, clock, health: health)
+        #expect(await store.enableHealthSync())
+
+        let first = try #require(store.add(8))
+        clock.now = clock.now.addingTimeInterval(60)
+        let second = try #require(store.add(12))
+        await store.waitForHealthSync()
+        let firstSample = try #require(store.entries.first(where: { $0.id == first.id })?.healthSampleID)
+        let secondSample = try #require(store.entries.first(where: { $0.id == second.id })?.healthSampleID)
+
+        // 16 off: the 12's sample is deleted, the 8's replaced by a 4.
+        store.removeAmount(16)
+        await store.waitForHealthSync()
+        #expect(health.deleted.contains(secondSample))
+        #expect(health.deleted.contains(firstSample))
+        #expect(health.saved.count == 1)
+        #expect(near(health.saved.values.first, 4 * ozMl))
+
+        // Reset deletes what is left.
+        #expect(store.resetToday())
+        await store.waitForHealthSync()
+        #expect(health.saved.isEmpty)
+
+        // Undo saves it again.
+        #expect(store.undo())
+        await store.waitForHealthSync()
+        #expect(health.saved.count == 1)
+        #expect(near(health.saved.values.first, 4 * ozMl))
+    }
 }
 #endif
