@@ -133,6 +133,7 @@ struct WaterCard: View {
     @State private var undoToken = 0
     @State private var lastAdded: Double = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.zoomNamespace) private var zoom
 
     private static let bottleHeight: CGFloat = 96
 
@@ -189,6 +190,7 @@ struct WaterCard: View {
                 .clipShape(shape)
         }
         .overlay { shape.strokeBorder(Color.white.opacity(0.05), lineWidth: 1) }
+        .zoomSource(ZoomID.water, in: zoom, cornerRadius: 18)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("waterCard")
         .task(id: undoToken) {

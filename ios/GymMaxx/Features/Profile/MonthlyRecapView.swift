@@ -275,13 +275,6 @@ struct MonthlyRecapView: View {
             Text(month.heroLabel).font(.subheadline.weight(.medium)).foregroundStyle(Sprint.muted)
             RollNumber("\(month.heroValue)", from: RollNumber.zeroed("\(month.heroValue)"), delay: .milliseconds(120),
                        font: .numeral(78, .black), tick: { Feel.rollTick() })
-                .background {
-                    Ellipse()
-                        .fill(Sprint.coral.opacity(0.22))
-                        .frame(width: 190, height: 110)
-                        .blur(radius: 34)
-                        .allowsHitTesting(false)
-                }
             Text(month.heroLine)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Sprint.coral)
@@ -408,7 +401,6 @@ private struct VolumeBars: View {
                     .fill(last ? Sprint.coral : Sprint.coral.opacity(0.35) as Color)
                     .frame(height: grown ? max(3, CGFloat(v / 60) * 30) : 3)
                     .frame(maxWidth: .infinity)
-                    .shadow(color: last ? Sprint.coral.opacity(0.5) as Color : Color.clear, radius: 5)
                     .animation(animation(k), value: grown)
                     .animation(animation(k), value: v)
             }
