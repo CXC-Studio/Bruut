@@ -251,7 +251,7 @@ struct LoggerView: View {
     private var liftStrip: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
-                HStack(spacing: Space.g1) {
+                HStack(spacing: 0) {
                     ForEach(Array(session.lifts.enumerated()), id: \.element.id) { i, lift in
                         liftThumb(i, lift)
                             .id(i)
@@ -282,7 +282,7 @@ struct LoggerView: View {
                 LiftThumb(name: lift.name, glyph: lift.glyph, size: side)
                     .overlay {
                         RoundedRectangle(cornerRadius: side * 0.28, style: .continuous)
-                            .strokeBorder(Sprint.coral, lineWidth: 2)
+                            .strokeBorder(Color.white, lineWidth: 2)
                             .opacity(current ? 1 : 0)
                     }
                 Capsule()
@@ -295,7 +295,7 @@ struct LoggerView: View {
                     }
                     .animation(still ? nil : Motion.brisk, value: fraction)
             }
-            .frame(minWidth: 40, minHeight: 44)
+            .frame(minWidth: 44, minHeight: 44)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -314,7 +314,7 @@ struct LoggerView: View {
                 ScrollView {
                     VStack(spacing: Space.g3) {
                         ZStack(alignment: .top) {
-                            VStack(spacing: Space.g3) {
+                            VStack(spacing: Space.g2) {
                                 liftHeader
                                 setTable
                             }
@@ -328,7 +328,6 @@ struct LoggerView: View {
                                 .transition(.opacity)
                         }
                     }
-                    .padding(.top, Space.g1)
                     .padding(.bottom, Space.g2)
                     .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .top)
                     .contentShape(.rect)
@@ -348,37 +347,34 @@ struct LoggerView: View {
         }
     }
 
-    /// The drawing (tap for how to), the name (tap for history) with the best
-    /// beside it, the kit and today's readiness under it, and the lift's
-    /// ••• menu. Before the first set, one quiet line says where the sets
-    /// start and why.
+    /// About 56 pt: the drawing (tap for how to), the name on one line (tap
+    /// for history) with the lift's ••• menu trailing, and one line under it:
+    /// the kit, then today's readiness before the first set, else the best.
+    /// Before the first set, one quiet line says where the sets start and why.
     private var liftHeader: some View {
         VStack(alignment: .leading, spacing: Space.g2) {
-            HStack(alignment: .top, spacing: Space.g2) {
+            HStack(alignment: .center, spacing: Space.g3) {
                 artTile
-                    .padding(.trailing, Space.g1)
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
-                        Button {
-                            detailPane = .history
-                            showsDetail = true
-                        } label: {
-                            Text(session.lift.name)
-                                .font(.display(26, .black)).textCase(.uppercase)
-                                .lineLimit(1).minimumScaleFactor(0.6)
-                                .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
-                                .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("\(session.lift.name): history, records and how to")
-                        .accessibilityIdentifier("liftTitle")
-                        Text(session.lift.bestText).tCap().lineLimit(1).fixedSize()
+                VStack(alignment: .leading, spacing: 1) {
+                    Button {
+                        detailPane = .history
+                        showsDetail = true
+                    } label: {
+                        Text(session.lift.name)
+                            .font(.display(22, .black)).textCase(.uppercase)
+                            .lineLimit(1).minimumScaleFactor(0.6)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(.rect)
                     }
+                    .buttonStyle(.plain)
+                    .hitSlop44()
+                    .accessibilityLabel("\(session.lift.name): history, records and how to")
+                    .accessibilityIdentifier("liftTitle")
                     subline
                     // Worded against last time, so never for a new lift or a program's sets.
                     if !session.liftStarted, let note = session.targetNotes[session.lift.id] {
                         Text(note)
-                            .font(.footnote)
+                            .font(.caption)
                             .foregroundStyle(Sprint.faint)
                             .lineLimit(1).minimumScaleFactor(0.85)
                             .accessibilityIdentifier("targetReason")
@@ -386,6 +382,7 @@ struct LoggerView: View {
                 }
                 liftMenu
             }
+            .frame(minHeight: 56)
             if let p = session.partner(of: session.lift.id) {
                 SupersetSwitch(partner: p.other, isFirst: p.isFirst)
             }
@@ -432,13 +429,13 @@ struct LoggerView: View {
             Group {
                 if let slug = ExerciseArt.slug(for: lift.name) {
                     ZStack {
-                        RoundedRectangle(cornerRadius: 72 * 0.28, style: .continuous).fill(Sprint.s2)
+                        RoundedRectangle(cornerRadius: 48 * 0.28, style: .continuous).fill(Sprint.s2)
                         ExerciseArtLoop(slug: slug, tint: Color.white.opacity(0.92), posesSideBySide: false)
-                            .padding(7)
+                            .padding(4)
                     }
-                    .frame(width: 72, height: 72)
+                    .frame(width: 48, height: 48)
                 } else {
-                    LiftThumb(name: lift.name, glyph: lift.glyph, size: 72)
+                    LiftThumb(name: lift.name, glyph: lift.glyph, size: 48)
                 }
             }
             .contentShape(.rect)
@@ -448,21 +445,26 @@ struct LoggerView: View {
         .accessibilityIdentifier("liftArt")
     }
 
-    /// Kit, and before the first set today's readiness, on one line.
+    /// Kit, then before the first set today's readiness, else the best, on
+    /// one 13 pt line.
     private var subline: some View {
         let lift = session.lift
         let kit = lift.unilateral ? "\(lift.kitLabel) · left and right" : lift.isPair ? "Dumbbells · per hand" : lift.kitLabel
         // No readiness today (no recent Apple Health data): nothing shown.
-        let readiness = session.readiness
+        let readiness: TodayReadiness? = session.liftStarted ? nil : session.readiness
+        let hasBest = lift.best != 0 || lift.bestReps != 0
         return HStack(spacing: 5) {
             EquipmentIcon(kind: lift.glyph, filled: true, size: 13)
-                .foregroundStyle(Sprint.coral)
+                .foregroundStyle(Sprint.muted)
             Text(kit)
-            if !session.liftStarted, let readiness {
+            if let readiness {
                 Text("·")
                 Text("Readiness \(readiness.score) · \(readiness.band.word)")
                     .monospacedDigit()
                     .foregroundStyle(readiness.band.tint)
+            } else if hasBest {
+                Text("·")
+                Text(lift.bestText).monospacedDigit()
             }
         }
         .font(.footnote.weight(.semibold))
@@ -505,16 +507,23 @@ struct LoggerView: View {
 
     // MARK: Dock
 
-    /// Rest, then either the button that logs the set you're on or, while a
-    /// cell is being filled in, the number pad.
+    /// A record banner for a few seconds after a record set, rest, then
+    /// either the button that logs the set you're on or, while a cell is
+    /// being filled in, the number pad. The banner has its own row, so it
+    /// never covers Log set or the rest controls.
     private var dock: some View {
         VStack(spacing: 6) {
+            if let moment = session.recordBanner {
+                RecordBanner(moment: moment) { openRecordBanner() }
+                    .id(moment.id)
+                    .transition(AnyTransition.opacity)
+            }
             // Only with Log effort on in Settings. It never stands between
             // you and the next set, and goes by itself.
             if let rating = session.ratingFor {
                 EffortRow(set: rating.set).transition(.move(edge: .bottom).combined(with: .opacity))
             }
-            RestStrip()
+            RestStrip(onLoad: { showsLoadDetail = true })
             if padVisible {
                 NumberPad(keys: keys, height: 46) { key in padKey(key) }
                     .transition(padTransition)
@@ -526,6 +535,13 @@ struct LoggerView: View {
         .padding(6)
         .background(Sprint.s1.opacity(0.6) as Color, in: .rect(cornerRadius: Radius.panel, style: .continuous))
         .animation(Motion.calm, value: session.ratingFor != nil)
+        .animation(still ? nil : Motion.calm, value: session.recordBanner?.id)
+    }
+
+    /// The banner gives way to the whole record, as a sheet.
+    private func openRecordBanner() {
+        guard let moment = session.openRecordBanner() else { return }
+        openRecord = moment
     }
 
     /// Log set 2 · 230 × 6. Once the lift is done it moves to the next one,
