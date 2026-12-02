@@ -58,6 +58,11 @@ enum Progression {
         var bells: [Int] = Loading.kettlebells
     }
 
+    /// The kit as Settings has it now. The only part of this file that reads settings.
+    static func kit(for equipment: Equipment) -> Kit {
+        Kit(equipment: equipment, step: Loading.step(equipment), rack: Loading.dumbbellRack)
+    }
+
     /// The sets to start from, why, and which choice they came from.
     struct Plan: Hashable {
         var sets: [Numbers]
