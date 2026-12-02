@@ -894,5 +894,51 @@ struct WaterStoreTests {
         #expect(health.saved.count == 1)
         #expect(near(health.saved.values.first, 4 * ozMl))
     }
+    // MARK: The day, condensed
+
+    @Test func runsOfTheSameAmountBecomeOneRow() {
+        let cal = ny
+        let t = { (h: Int, m: Int) in waterDate(cal, 2027, 6, 1, h, m) }
+        let entries = [
+            WaterEntry(date: t(7, 5), milliliters: 8 * ozMl),
+            WaterEntry(date: t(14, 10), milliliters: 12 * ozMl),
+            WaterEntry(date: t(14, 20), milliliters: 12 * ozMl),
+            WaterEntry(date: t(14, 40), milliliters: 12 * ozMl),
+            WaterEntry(date: t(16, 0), milliliters: 16 * ozMl),
+        ]
+        let runs = WaterDaySummary.runs(entries.shuffled())
+        #expect(runs.count == 3)
+        // Newest first; the three 12s in a row are one.
+        #expect(near(runs[0].milliliters, 16 * ozMl))
+        #expect(runs[1].count == 3)
+        #expect(runs[1].first.date == t(14, 10))
+        #expect(runs[1].latest.date == t(14, 40))
+        #expect(near(runs[1].total, 36 * ozMl))
+        #expect(runs[2].count == 1)
+
+        let hours = WaterDaySummary.hourly(entries, calendar: cal)
+        #expect(hours.count == 24)
+        #expect(near(hours[14], 36 * ozMl))
+        #expect(near(hours[7], 8 * ozMl))
+        #expect(hours[3] == 0)
+
+        let totals = WaterDaySummary.totals(entries)
+        #expect(totals.count == 5)
+        #expect(near(totals.average, 12 * ozMl))
+        #expect(totals.first == t(7, 5))
+        #expect(WaterDaySummary.totals([]).count == 0)
+    }
+
+    @Test func aHundredDrinksStayAFewRows() {
+        let cal = ny
+        let entries = (0..<100).map { i in
+            WaterEntry(date: waterDate(cal, 2027, 6, 1, 6).addingTimeInterval(Double(i) * 300),
+                       milliliters: (i % 10 < 6 ? 12 : 8) * ozMl)
+        }
+        let runs = WaterDaySummary.runs(entries)
+        // 100 drinks in runs of six 12s and four 8s: 20 rows, not 100.
+        #expect(runs.count == 20)
+        #expect(runs.reduce(0) { $0 + $1.count } == 100)
+    }
 }
 #endif
