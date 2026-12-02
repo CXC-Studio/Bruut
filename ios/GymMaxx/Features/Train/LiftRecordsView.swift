@@ -10,7 +10,7 @@ struct LiftRecordsView: View {
     let board: LiftRecordBoard
 
     @AppStorage("levelsOn") private var levelsOn = true
-    @State private var open: RecordPlate?
+    @State private var openPlate: RecordPlate?
     @State private var showsWall = false
     @State private var allRecords = false
     @State private var allReps = false
@@ -37,7 +37,7 @@ struct LiftRecordsView: View {
                 wallLink
             }
         }
-        .sheet(item: $open) { plate in
+        .sheet(item: $openPlate) { plate in
             PlateDetailSheet(plate: plate)
         }
         .sheet(isPresented: $showsWall) {
@@ -103,7 +103,7 @@ struct LiftRecordsView: View {
                         BoardRule()
                         HStack(spacing: Space.g2) {
                             Button {
-                                open = plate
+                                openPlate = plate
                             } label: {
                                 Label("Open plate", systemImage: "circle.circle")
                             }
@@ -425,7 +425,7 @@ struct LiftRecordsView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 ForEach(Array(rows.enumerated()), id: \.element.id) { i, plate in
-                    Button { open = plate } label: {
+                    Button { openPlate = plate } label: {
                         HStack(alignment: .center, spacing: Space.g3) {
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(plate.date.formatted(.dateTime.month(.abbreviated).day()))

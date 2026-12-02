@@ -30,7 +30,7 @@ struct LiftDetailSheet: View {
     @State private var board: LiftRecordBoard
     @State private var showLoad = false
     /// A swap from How to, opened as its own sheet.
-    @State private var swap: Lift?
+    @State private var swapLift: Lift?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -72,7 +72,7 @@ struct LiftDetailSheet: View {
                             case .history: history(proxy)
                             case .records: LiftRecordsView(series: series, board: board)
                             case .how:
-                                LiftHowToView(lift: lift) { e in swap = LiftHistory.apply(Lift.fresh(e)) }
+                                LiftHowToView(lift: lift) { e in swapLift = LiftHistory.apply(Lift.fresh(e)) }
                             }
                         }
                         .padding(.horizontal, Space.gutter)
@@ -104,7 +104,7 @@ struct LiftDetailSheet: View {
         .sheet(isPresented: $showLoad) {
             LoadDetailSheet(lift: lift, weight: lift.today)
         }
-        .sheet(item: $swap) { other in
+        .sheet(item: $swapLift) { other in
             LiftDetailSheet(lift: other, footer: "Close")
         }
         .presentationDetents([.large])
