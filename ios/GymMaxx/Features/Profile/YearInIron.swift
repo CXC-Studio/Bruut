@@ -126,12 +126,13 @@ struct YearInIronView: View {
         .accessibilityAddTraits(.isHeader)
     }
 
-    /// A big rolled number with its label under it.
+    /// A big rolled number with its label under it. Longer numbers get a
+    /// smaller size, since a rolling number never shrinks to fit.
     private func bigNumber(_ value: String, _ label: String, color: Color = .white) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let size: CGFloat = value.count <= 4 ? 96 : (value.count <= 6 ? 72 : 52)
+        return VStack(alignment: .leading, spacing: 0) {
             RollNumber(value, from: RollNumber.zeroed(value), delay: .milliseconds(200),
-                       font: .display(96, .black), color: color, tick: { Feel.rollTick() })
-                .minimumScaleFactor(0.5)
+                       font: .display(size, .black), color: color, tick: { Feel.rollTick() })
             Text(label).tTitle().foregroundStyle(Sprint.muted)
         }
         .accessibilityElement(children: .ignore)
@@ -263,7 +264,7 @@ struct YearInIronView: View {
                         HStack(spacing: Space.g3) {
                             Text(s.slot.name).tSub().frame(width: 84, alignment: .leading)
                             Bar(value: Double(s.workouts) / Double(max(1, recap.workouts)),
-                                tint: s.slot == slot ? Color.white : Sprint.s3, height: 6)
+                                tint: s.slot == slot ? Color.white : Sprint.faint, height: 6)
                             Text("\(s.workouts)").tSub().monospacedDigit().frame(minWidth: 28, alignment: .trailing)
                         }
                         .accessibilityElement(children: .combine)

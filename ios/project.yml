@@ -41,9 +41,12 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.skyhuddle.bruut
-        # The app has no icon yet (the logo isn't settled), and the exercise
-        # art catalog would otherwise make actool look for one.
-        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        # The icon and the alternates you earn (Settings > App icon) live in
+        # Resources/AppIcons.xcassets, made by Scripts/app-icon/build.py. The
+        # names must match AppIconChoice.iconName in Model/AppIconStore.swift.
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIconBlackout AppIconGold AppIconIron AppIconChalk"
+        ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: "NO"
         SWIFT_VERSION: "6.0"
         SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
         SWIFT_APPROACHABLE_CONCURRENCY: "YES"
@@ -92,6 +95,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.skyhuddle.bruut.watchkitapp
+        # BruutWatch/Assets.xcassets, the main icon on watchOS's circle.
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SWIFT_VERSION: "6.0"
         SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
         SWIFT_APPROACHABLE_CONCURRENCY: "YES"

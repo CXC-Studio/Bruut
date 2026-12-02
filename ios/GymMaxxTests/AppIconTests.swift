@@ -4,8 +4,8 @@ import Testing
 import UIKit
 @testable import GymMaxx
 
-private func workout(_ records: [String] = []) -> WorkoutLog {
-    WorkoutLog(date: TestDay.one, volume: 10_000, records: records)
+private func workout(_ records: [String] = [], on date: Date = TestDay.one) -> WorkoutLog {
+    WorkoutLog(date: date, volume: 10_000, records: records)
 }
 
 /// The earned app icons: the unlock rules (pure), the counts they read, and
@@ -55,7 +55,8 @@ struct AppIconTests {
     // MARK: Counts
 
     @Test func progressCountsWorkoutsAndEveryRecord() {
-        let p = IconProgress(logs: [workout(["Bench", "Squat"]), workout(), workout(["Deadlift"])])
+        let p = IconProgress(logs: [workout(["Bench", "Squat"], on: TestDay.one), workout(on: TestDay.two),
+                                     workout(["Deadlift"], on: TestDay.three)])
         #expect(p.workouts == 3)
         #expect(p.records == 3)
         #expect(IconProgress(logs: []) == IconProgress(workouts: 0, records: 0))
@@ -63,7 +64,7 @@ struct AppIconTests {
 
     @Test func progressReadsTheSavedLog() {
         withTrainingLog { _ in
-            TrainingLog.save([workout(["Bench"]), workout(["Squat", "Row"])])
+            TrainingLog.save([workout(["Bench"], on: TestDay.one), workout(["Squat", "Row"], on: TestDay.two)])
             let p = IconProgress(logs: TrainingLog.logs)
             #expect(p.workouts == TrainingLog.sessionCount)
             #expect(p.records == 3)

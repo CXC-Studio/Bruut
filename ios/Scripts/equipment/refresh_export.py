@@ -178,10 +178,8 @@ def font(size, bold=False):
 def barbell(cat, rects, travel, stage, slide=None):
     """The barbell at scale 1, S px per pt, with plates up to `stage`;
     `slide` = (stage, t) draws that stage's plates t of the way on."""
-    aspect_w = WIDTH_PT * S
-    cw = aspect_w
-    ch = round(cw * (rects["bar"][3] / rects["bar"][3]) / ASPECT)
-    img = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
+    cw = WIDTH_PT * S
+    ch = round(cw / ASPECT)
 
     def put(key, off, a):
         x, y, w, h = rects[key]
@@ -268,9 +266,7 @@ def sheet(cat, rects, travel, path, reference=None):
         ("12 Reduce Motion: pulling, static fade", 80, 0, dict(reduce=True)),
         ("13 Reduce Motion: refreshing", 0, 2, dict(refreshing=True, reduce=True)),
         ("14 White plates sliding on", LOCK, 2, dict(slide=(2, 0.45))),
-        ("15 Pull 50 while refreshing would fit", 0, 2, dict(refreshing=True, lifted=False)),
     ]
-    frames = frames[:-1]
     tiles = [frame(cat, rects, travel, f[0], f[1], f[2], **(f[3] if len(f) > 3 else {})) for f in frames]
     cols = 3
     tw, th = tiles[0].size
