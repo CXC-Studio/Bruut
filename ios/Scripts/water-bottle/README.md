@@ -1,6 +1,6 @@
 # Water bottle shell
 
-The water tracker's bottle (`WaterBottleView`, in
+The water tracker's bottle (`WaterSceneView`, in
 `GymMaxx/DesignSystem/WaterBottle.swift`) is the gym bottle with its lid
 off, drawn as two still images with water drawn live in SwiftUI between
 and over them:

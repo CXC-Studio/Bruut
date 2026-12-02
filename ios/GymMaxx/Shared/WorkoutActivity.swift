@@ -43,6 +43,22 @@ nonisolated struct WorkoutActivityAttributes: ActivityAttributes {
         /// Sets ticked, of all the workout's sets.
         var done: Int
         var total: Int
+        // Added for the state set (Dec 2026). Optional with no value by
+        // default, so a state from an older build still decodes and the
+        // memberwise init keeps its old shape.
+        /// The shown lift's sets ticked, for its own dots on its last set.
+        var liftDone: Int? = nil
+        /// The lift the record in `record` was set on: the shown lift can
+        /// already be the next one.
+        var recordLift: String? = nil
+        /// Weight moved so far, ticked sets only, in lb.
+        var volume: Int? = nil
+        /// Records set in this workout.
+        var records: Int? = nil
+        /// Time trained once finished, pauses left out, in seconds.
+        var duration: Int? = nil
+        /// When the last set was ticked, for "No set logged for 45 min".
+        var lastLogged: Date? = nil
 
         /// Rest is shown only while it hasn't run out.
         func isResting(at now: Date) -> Bool {
@@ -55,11 +71,11 @@ nonisolated struct WorkoutActivityAttributes: ActivityAttributes {
     var workoutStart: Date
 }
 
-/// When an activity goes stale, so iOS greys out a forgotten one: at the
-/// end of rest (the view then shows the set as ready again), else a few
-/// hours after the last change.
+/// When an activity goes stale: at the end of rest (the view then shows
+/// GO, the set to log now), else 45 minutes after the last change, when it
+/// asks "Still training?" with Keep going and Finish.
 nonisolated enum WorkoutActivityTiming {
-    static let forgottenAfter: TimeInterval = 3 * 60 * 60
+    static let forgottenAfter: TimeInterval = 45 * 60
     /// The finished card stays this long, then goes.
     static let finishedLingers: TimeInterval = 2 * 60
 
@@ -70,6 +86,49 @@ nonisolated enum WorkoutActivityTiming {
             if let end = state.restEnds, end > now { return end }
             return now.addingTimeInterval(forgottenAfter)
         case .ready, .allIn: return now.addingTimeInterval(forgottenAfter)
+        }
+    }
+}
+
+// MARK: - Looks
+
+/// Which of the activity's looks to draw, from its state and whether it has
+/// gone stale. Pure, so the choice is tested without ActivityKit.
+nonisolated enum LiveLook: Hashable, Sendable {
+    /// A set to log, LOG SET beside it.
+    case setReady
+    /// The lift's last set: its own dots, the tag reads LAST SET.
+    case lastSet
+    /// Rest running: the steel band and its countdown.
+    case resting
+    /// Rest between lifts: the countdown and the next lift's first set.
+    case nextLift
+    /// Rest ran out: the coral band that is LOG SET.
+    case go
+    /// The last set logged was a record: the gold band, the next set under it.
+    case record
+    /// Every set ticked: FINISH.
+    case allIn
+    /// Nothing changed for a while: Keep going or Finish.
+    case stillTraining
+    /// Finished and saved: the green band and the numbers.
+    case complete
+
+    static func pick(_ s: WorkoutActivityAttributes.ContentState, isStale: Bool) -> LiveLook {
+        switch s.phase {
+        case .finished:
+            return .complete
+        case .resting:
+            // The activity goes stale at the end of rest.
+            if isStale || s.restEnds == nil { return .go }
+            if s.record != nil { return .record }
+            return (s.set == 1 && s.done > 0) ? .nextLift : .resting
+        case .allIn:
+            return isStale ? .stillTraining : .allIn
+        case .ready:
+            if isStale { return .stillTraining }
+            if s.record != nil { return .record }
+            return (s.of > 1 && s.set == s.of) ? .lastSet : .setReady
         }
     }
 }
@@ -85,6 +144,11 @@ nonisolated enum WorkoutActivityTiming {
 enum WorkoutControl {
     nonisolated enum Action: Sendable {
         case log, lessRest, moreRest, skipRest
+        /// "Still training?" answered yes: the activity is sent again, fresh.
+        case keepGoing
+        /// Finish, from the activity: only a workout with every set ticked
+        /// is finished there; any other opens Bruut to ask first.
+        case finish
     }
 
     static var handler: (@MainActor (Action) -> Void)?
@@ -136,6 +200,27 @@ nonisolated struct SkipWorkoutRestIntent: LiveActivityIntent {
     init() {}
     func perform() async throws -> some IntentResult {
         await WorkoutControl.run(.skipRest)
+        return .result()
+    }
+}
+
+nonisolated struct KeepGoingIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource { "Keep going" }
+    static var isDiscoverable: Bool { false }
+    init() {}
+    func perform() async throws -> some IntentResult {
+        await WorkoutControl.run(.keepGoing)
+        return .result()
+    }
+}
+
+/// FINISH, shown only once every set is ticked, so nothing needs asking.
+nonisolated struct FinishWorkoutIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource { "Finish workout" }
+    static var isDiscoverable: Bool { false }
+    init() {}
+    func perform() async throws -> some IntentResult {
+        await WorkoutControl.run(.finish)
         return .result()
     }
 }
