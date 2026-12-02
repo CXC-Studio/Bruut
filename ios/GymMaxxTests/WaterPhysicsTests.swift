@@ -234,46 +234,66 @@ struct WaterPhysicsTests {
 
     // MARK: Tilt and volume
 
+    @Test func theSurfaceTablesConserveVolume() {
+        // Wherever the table puts the surface, the bottle's real profile
+        // holds the asked-for volume under it: through the body, the
+        // shoulder and the neck, upright and leaning.
+        for tilt in [0.0, 0.12, 0.2, 0.35, 0.5, -0.3] {
+            for volume in [0.05, 0.2, 0.4, 0.6, 0.8, 0.9, 0.95] {
+                let h = WaterBottleShape.height(volume: volume, tilt: tilt)
+                let held = WaterBottleShape.volume(center: h, tilt: tilt)
+                #expect(abs(held - volume) < 0.003, "volume \(volume) at \(tilt)")
+            }
+        }
+        // The neck is narrower than the body, so the last tenth rises
+        // faster than the first.
+        let low = WaterBottleShape.height(volume: 0.1, tilt: 0)
+        let high = 1 - WaterBottleShape.height(volume: 0.9, tilt: 0)
+        #expect(high > low)
+        // Upright it holds everything; leaning it holds less.
+        #expect(abs(WaterBottleShape.capacity(tilt: 0) - 1) < 1e-9)
+        #expect(WaterBottleShape.capacity(tilt: 0.4) < 0.99)
+    }
+
     @Test func aTiltedSurfaceHoldsTheSameVolume() {
         let angle = 25.0 * .pi / 180
-        #expect(abs(WaterPhysics.volume(level: 0.4, tilt: 0) - 0.4) < 1e-6)
-        #expect(abs(WaterPhysics.volume(level: 0.4, tilt: angle) - 0.4) < 1e-3)
-        #expect(abs(WaterPhysics.volume(level: 0.4, tilt: -angle) - 0.4) < 1e-3)
-
         var sim = WaterPhysics(level: 0.4)
+        let upright = sim.surfaceHeight
         sim.setTiltTarget(angle)
         run(&sim, 4)
         #expect(abs(sim.tilt) > 0.2)
-        // Leaning moves no water: same level at the axis, nothing spilled.
+        // Leaning moves no water: the same volume, nothing spilled.
         #expect(abs(sim.level - 0.4) < 0.001)
         #expect(sim.spilled < 1e-9)
-        #expect(abs(WaterPhysics.volume(level: sim.level, tilt: sim.tilt) - 0.4) < 0.002)
+        #expect(abs(WaterBottleShape.volume(center: sim.surfaceHeight, tilt: sim.tilt) - 0.4) < 0.003)
+        // In the straight body the axis height barely moves.
+        #expect(abs(sim.surfaceHeight - upright) < 0.01)
         #expect(sim.isAtRest)
     }
 
-    @Test func tiltingANearlyFullGlassSpillsOnlyForShow() {
-        var sim = WaterPhysics(level: 0.97)
-        sim.setTiltTarget(0.44)
+    @Test func tiltingANearlyFullBottleSpillsOnlyForShow() {
+        var sim = WaterPhysics(level: 0.995)
+        sim.setTiltTarget(.pi / 2)
         var accounted = true
-        var withinGlass = true
+        var withinBottle = true
         run(&sim, 3) {
-            // Nothing is made or lost: what is held, waiting at the brim
-            // and gone over adds up to at least what was there.
-            if $0.held + $0.reserve + $0.spilled < 0.97 - 1e-9 { accounted = false }
-            if $0.level > $0.capacity + 1e-9 { withinGlass = false }
+            // Nothing is made or lost: what is held, waiting at the lip and
+            // gone over adds up to at least what was there.
+            if $0.held + $0.reserve + $0.spilled < 0.995 - 1e-9 { accounted = false }
+            if $0.level > $0.capacity + 1e-9 { withinBottle = false }
         }
         #expect(accounted)
-        #expect(withinGlass)
-        #expect(sim.spilled > 0.01)
-        #expect(sim.level < 0.95)
+        #expect(withinBottle)
+        #expect(sim.spilled > 0.02)
+        #expect(sim.level < 0.975)
         // The log is untouched.
-        #expect(sim.target == 0.97)
-        #expect(abs(sim.total - 0.97) < 1e-12)
+        #expect(sim.target == 0.995)
+        #expect(abs(sim.total - 0.995) < 1e-12)
 
-        // Upright again, the glass shows the logged amount and goes still.
+        // Upright again, the bottle shows the logged amount and goes still.
         sim.setTiltTarget(0)
         run(&sim, 6)
-        #expect(abs(sim.level - 0.97) < 0.001)
+        #expect(abs(sim.level - 0.995) < 0.001)
         #expect(sim.isAtRest)
     }
 
@@ -387,6 +407,83 @@ struct WaterPhysicsTests {
         // Junk is ignored.
         filter.add(x: .nan, y: 0, dt: 1.0 / 60)
         #expect(abs(filter.x - 0.5) < 0.001)
+    }
+    // MARK: The pool in the card
+
+    private func run(_ pool: inout WaterPool, _ seconds: Double, _ each: (WaterPool) -> Void = { _ in }) {
+        let steps = Int((seconds / WaterPool.K.dt).rounded())
+        for _ in 0..<steps {
+            pool.step(WaterPool.K.dt)
+            each(pool)
+        }
+    }
+
+    @Test func theCardIsDryUpToTheGoalAndThePoolGrowsWithTheSurplus() {
+        #expect(WaterPool.depth(forSurplus: 0, maxDepth: 26) == 0)
+        #expect(WaterPool.depth(forSurplus: -0.3, maxDepth: 26) == 0)
+        let small = WaterPool.depth(forSurplus: 0.05, maxDepth: 26)
+        let half = WaterPool.depth(forSurplus: 0.5, maxDepth: 26)
+        let double = WaterPool.depth(forSurplus: 1, maxDepth: 26)
+        let lots = WaterPool.depth(forSurplus: 4, maxDepth: 26)
+        // Visible from the first sip over, modest at most.
+        #expect(small > 8)
+        #expect(small < half)
+        #expect(half < double)
+        #expect(abs(double - 26) < 1e-9)
+        #expect(abs(lots - 26) < 1e-9)
+    }
+
+    @Test func thePoolRisesOnceTheOverflowArrives() {
+        var pool = WaterPool(depth: 0, width: 360)
+        pool.setTarget(10, delay: WaterPool.K.arrival)
+        run(&pool, 1.0)
+        #expect(pool.depth == 0)
+        var highest = 0.0
+        var negative = false
+        run(&pool, 3) {
+            highest = max(highest, $0.depth)
+            if $0.depth < 0 { negative = true }
+        }
+        #expect(abs(pool.depth - 10) < 0.1)
+        #expect(highest <= 10 + 1e-6)
+        #expect(!negative)
+        run(&pool, 3)
+        #expect(pool.isAtRest)
+    }
+
+    @Test func aLeaningPoolKeepsItsVolumeAndStaysLow() {
+        var pool = WaterPool(depth: 15, width: 360)
+        let area = 15.0 * 360
+        pool.setTiltTarget(0.4)
+        var kept = true
+        var deepest = 0.0
+        var shallowest = 100.0
+        run(&pool, 4) { p in
+            if abs(p.area() - area) > area * 0.002 { kept = false }
+            for i in 0...50 {
+                let d = p.surface(at: Double(i) / 50)
+                deepest = max(deepest, d)
+                shallowest = min(shallowest, d)
+            }
+        }
+        #expect(kept)
+        #expect(abs(pool.rise) > 10)
+        // The deep side never climbs past about twice the mean (the text
+        // above keeps clear of that), the shallow side never runs dry.
+        #expect(deepest <= 15 * 1.98)
+        #expect(shallowest > 0)
+    }
+
+    @Test func reduceMotionKeepsThePoolFlatAndStill() {
+        var pool = WaterPool(depth: 0, width: 360, calm: true)
+        pool.setTiltTarget(0.4)
+        pool.setTarget(12, delay: 0)
+        pool.splash(at: 0.2, strength: 1)
+        run(&pool, 4)
+        #expect(pool.tiltTarget == 0)
+        #expect(abs(pool.rise) < 1e-9)
+        #expect(pool.packets.isEmpty)
+        #expect(abs(pool.depth - 12) < 0.05)
     }
 }
 #endif

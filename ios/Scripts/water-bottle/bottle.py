@@ -1,8 +1,8 @@
-"""Bruut water bottle: procedural Cycles render of the open glass vessel.
+"""Bruut water bottle: procedural Cycles render of the open bottle shell.
 
-An open-mouthed, straight-walled glass with a heavy base and a rounded,
-fire-polished rim: no lid, so the app can pour water in through the mouth
-and let it overflow over the rim.
+The gym bottle without its lid: a heavy glass body, a rounded shoulder and a
+short neck ending in a rolled lip around an open mouth, so the app can pour
+water in through the mouth and let it run over the lip.
 
 Run with the bpy module (no blender binary needed):
 
@@ -12,17 +12,18 @@ Run with the bpy module (no blender binary needed):
     /opt/bpyenv/bin/python bottle.py --mode profile --out profile.json
 
 Modes
-  back       back half of the glass (the far wall, the far half of the rim
+  back       back half of the glass (the far wall, the far half of the lip
              and of the base), film transparent, transmissive glass
              transparent: what sits BEHIND the liquid.
-  front      near half of the glass, the near half of the rim and the
+  front      near half of the glass, the near half of the lip and the
              etched scale, same film settings: what sits IN FRONT of the
              liquid.
-  reference  the whole glass with physically shaded water at --fill, on
-             black, for tuning the procedural liquid against ground truth.
-  profile    writes the vessel's numbers and silhouettes as JSON in the
-             design box (100 x 240 units, y down), which the Swift code
-             embeds.
+  reference  the whole bottle with physically shaded water at --fill (a
+             share of the volume), on black, for tuning the procedural
+             liquid against ground truth.
+  profile    writes the bottle's numbers, silhouettes and volume tables as
+             JSON in the design box (100 x 240 units, y down), which the
+             Swift code embeds (see the README).
 
 Geometry is in millimetres (1 design unit = 1 mm); Blender units are metres.
 The camera is orthographic, raised ELEV degrees, so every horizontal circle
@@ -37,19 +38,30 @@ import sys
 
 # ---------------------------------------------------------------- geometry
 BOX_W, BOX_H = 100.0, 240.0          # design box, mm (aspect 5:12)
-E = 0.15                              # sin(elevation): ellipse ry/rx
+E = 0.12                              # sin(elevation): ellipse ry/rx
 ELEV = math.asin(E)
 COS = math.cos(ELEV)
-R = 44.0                              # outer radius
-WALL = 2.4                            # side wall thickness
-RI = R - WALL                         # cavity radius
-BEAD = 1.0                            # the rolled lip stands this far proud of the wall
-LIP = (WALL + BEAD) / 2               # rim roundover radius: a full round over the lip
-FLOOR_Z = 12.0                        # top of the thick base
-RIM_Z = 188.0                         # top of the rim
-FULL_Z = RIM_Z - LIP                  # brim: water flush with the rim's inner edge
-RIM_POWER = float(os.environ.get("RIM_POWER", "1.6"))  # back rim strips: the outline
+R = 46.0                              # body outer radius
+WALL = 2.2                            # side wall thickness
+RI = R - WALL                         # cavity radius in the body
+FLOOR_Z = 9.0                         # top of the thick base
+BODY_TOP_Z = 138.0                    # straight wall ends, shoulder starts
+NECK_R = 31.5                         # neck outer radius
+NECK_WALL = 3.0
+MOUTH_R = NECK_R - NECK_WALL          # the open mouth
+BEAD = 1.2                            # the rolled lip stands this far proud of the neck
+LIP_Z = 186.0                         # top of the lip
+LIP = (NECK_WALL + BEAD) / 2          # lip roundover radius: a full round over the bead
+FULL_Z = LIP_Z - LIP                  # brim: water flush with the lip's inner edge
+RIM_POWER = float(os.environ.get("RIM_POWER", "3.0"))  # back rim strips: the outline
 YBASE = BOX_H - 2.0 - R * E           # bottom front point sits 2 mm above the box bottom
+
+# volume tables
+N_ETA = 121                           # slabs from the floor to the brim
+N_X = 64                              # columns across
+N_VOL = 49                            # volumes 0, 1/48, ... 1
+N_TILT = 11                           # surface angles 0, 0.05, ... 0.5 rad
+MAX_TILT = 0.5
 
 
 def bezier(p0, p1, p2, p3, n):
@@ -67,27 +79,42 @@ def arc(cx, cz, rad, a0, a1, n):
 
 
 def outer_profile():
-    """(r, z) from the bottom centre up the outside to the top of the rim."""
-    pts = [(0.0, 0.8), (R - 10, 0.0)]                     # a shallow punt
-    pts += arc(R - 7, 7, 7, -math.pi / 2, 0, 12)[1:]      # bottom corner
-    pts += [(R, RIM_Z - 10.0)]
+    """(r, z) from the bottom centre up the outside to the top of the lip."""
+    pts = [(0.0, 0.6), (R - 9, 0.0)]                      # a hint of a punt
+    pts += arc(R - 8, 8, 8, -math.pi / 2, 0, 10)[1:]      # bottom corner
+    pts += [(R, BODY_TOP_Z)]
+    pts += bezier((R, BODY_TOP_Z), (R, BODY_TOP_Z + 14), (NECK_R + 3, BODY_TOP_Z + 20), (NECK_R, BODY_TOP_Z + 25), 18)[1:]
+    pts += [(NECK_R, LIP_Z - 9.0)]
     # the rolled lip: swells out by BEAD, then rounds over into the mouth
-    pts += bezier((R, RIM_Z - 10.0), (R, RIM_Z - 7.5), (R + BEAD, RIM_Z - 6.5), (R + BEAD, RIM_Z - 4.5), 10)[1:]
-    pts += [(R + BEAD, RIM_Z - LIP)]
-    pts += arc(RI + LIP, RIM_Z - LIP, LIP, 0, math.pi / 2, 12)[1:]
+    pts += bezier((NECK_R, LIP_Z - 9.0), (NECK_R, LIP_Z - 6.8), (NECK_R + BEAD, LIP_Z - 6.2), (NECK_R + BEAD, LIP_Z - 4.4), 10)[1:]
+    pts += [(NECK_R + BEAD, LIP_Z - LIP)]
+    pts += arc(MOUTH_R + LIP, LIP_Z - LIP, LIP, 0, math.pi / 2, 12)[1:]
     return pts
 
 
 def inner_profile():
-    """(r, z) from the top of the rim down the cavity to the floor centre."""
-    pts = arc(RI + LIP, RIM_Z - LIP, LIP, math.pi / 2, math.pi, 12)[1:]
-    pts += [(RI, FLOOR_Z + 5)]
-    pts += arc(RI - 5, FLOOR_Z + 5, 5, 0, -math.pi / 2, 10)[1:]
+    """(r, z) from the top of the lip down the cavity to the floor centre."""
+    pts = arc(MOUTH_R + LIP, LIP_Z - LIP, LIP, math.pi / 2, math.pi, 12)[1:]
+    pts += [(MOUTH_R, BODY_TOP_Z + 24)]
+    pts += bezier((MOUTH_R, BODY_TOP_Z + 24), (MOUTH_R + 3, BODY_TOP_Z + 19), (RI, BODY_TOP_Z + 13), (RI, BODY_TOP_Z - 1), 18)[1:]
+    pts += [(RI, FLOOR_Z + 6)]
+    pts += arc(RI - 6, FLOOR_Z + 6, 6, 0, -math.pi / 2, 10)[1:]
     pts += [(0.0, FLOOR_Z)]
     return pts
 
 
-def silhouette(profile, samples=161, open_top=False):
+def radius_at(profile, z):
+    """Largest radius of a profile at height z (0 if it does not reach z)."""
+    best = 0.0
+    for (r0, z0), (r1, z1) in zip(profile, profile[1:]):
+        lo, hi = min(z0, z1), max(z0, z1)
+        if lo <= z <= hi:
+            r = r0 if hi == lo else r0 + (r1 - r0) * (z - z0) / (z1 - z0)
+            best = max(best, r)
+    return best
+
+
+def silhouette(profile, samples=161):
     """Union of the projected rings as x -> (top, bottom), design coords."""
     rings = []
     for (r0, z0), (r1, z1) in zip(profile, profile[1:]):
@@ -112,22 +139,86 @@ def silhouette(profile, samples=161, open_top=False):
     return cols
 
 
+# ---------------------------------------------------------------- volume
+# Heights are eta = (z - FLOOR_Z) / (FULL_Z - FLOOR_Z): 0 at the floor, 1 at
+# the brim. Radii are in body cavity radii (RI = 1). A surface leaning at
+# angle t is the plane eta = h + s * x with s = tan(t) / ASPECT. The volume
+# under it is summed over N_ETA slabs (each a disc of the cavity's radius)
+# and N_X columns across, every column's depth in its slab clamped to the
+# slab: the same sum as WaterBottleShape.volume in WaterPhysics.swift.
+ASPECT = (FULL_Z - FLOOR_Z) / RI
+
+
+def cavity_radii():
+    prof = inner_profile()
+    out = []
+    for i in range(N_ETA):
+        eta = (i + 0.5) / N_ETA
+        z = FLOOR_Z + eta * (FULL_Z - FLOOR_Z)
+        out.append(radius_at(prof, z) / RI)
+    return out
+
+
+def make_volume(radii):
+    import numpy as np
+    r = np.array(radii)
+    rmax = r.max()
+    xs = (np.arange(N_X) + 0.5) / N_X * 2 * rmax - rmax                  # column centres
+    chord = 2 * np.sqrt(np.clip(r[:, None] ** 2 - xs[None, :] ** 2, 0, None))  # [slab, column]
+    lo = np.arange(N_ETA)[:, None] / N_ETA
+    d = 1.0 / N_ETA
+    total = (chord * d).sum()
+
+    def volume(h, tilt):
+        s = math.tan(tilt) / ASPECT
+        plane = h + s * xs[None, :]
+        depth = np.clip(plane - lo, 0, d)
+        return float((chord * depth).sum() / total)
+    return volume
+
+
+def solve_height(volume, v, tilt):
+    # lo: the plane just clear of the floor everywhere; hi: well above the brim
+    lo = -abs(math.tan(tilt)) / ASPECT * 1.0 - 1e-6
+    hi = 2.0
+    for _ in range(60):
+        mid = (lo + hi) / 2
+        if volume(mid, tilt) < v:
+            lo = mid
+        else:
+            hi = mid
+    return (lo + hi) / 2
+
+
 def profile_json():
-    # The cavity below the brim: the liquid is clipped to its walls and floor
-    # (the mouth is open, so the Swift side ignores its top).
-    cav_prof = [(RI, FULL_Z)] + [(r, z) for r, z in inner_profile() if z <= FULL_Z]
-    cav = silhouette(cav_prof[::-1])
+    cav = silhouette(inner_profile()[::-1])
     out = silhouette(outer_profile())
     y = lambda z: round(YBASE - z * COS, 4)
+    radii = cavity_radii()
+    volume = make_volume(radii)
+    mouth = MOUTH_R / RI
+    heights, capacity = [], []
+    for j in range(N_TILT):
+        t = MAX_TILT * j / (N_TILT - 1)
+        heights.append([round(solve_height(volume, i / (N_VOL - 1), t), 5) for i in range(N_VOL)])
+        capacity.append(round(volume(1 - math.tan(t) / ASPECT * mouth, t), 5))
+    # the open mouth: the clip runs straight up between the lip's inner edges
+    cav = [(x, -20.0 if abs(x - BOX_W / 2) < MOUTH_R else t, b) for x, t, b in cav]
+    outer_r = [round(radius_at(outer_profile(), z), 3) for z in [LIP_Z * k / 96 for k in range(97)]]
     return {
         "box": [BOX_W, BOX_H], "e": E, "ybase": round(YBASE, 4), "cos": round(COS, 6),
-        "R": R, "RI": RI, "floorZ": FLOOR_Z, "fullZ": FULL_Z, "rimZ": RIM_Z,
-        "floorY": y(FLOOR_Z), "fullY": y(FULL_Z), "rimY": y(RIM_Z), "baseY": y(4.0),
-        "aspect": round((FULL_Z - FLOOR_Z) / RI, 4),
-        "rimFill": round((RIM_Z - FLOOR_Z) / (FULL_Z - FLOOR_Z), 4),
-        "outsideRun": round((RIM_Z - 4.0) / (FULL_Z - FLOOR_Z), 4),
-        "topFill": round((y(FLOOR_Z) + 6.0) / (y(FLOOR_Z) - y(FULL_Z)), 4),
-        "cavity": [(x, b) for x, _, b in cav], "outer": out,
+        "R": R, "RI": RI, "mouthR": MOUTH_R, "lipR": NECK_R + BEAD, "neckR": NECK_R,
+        "floorZ": FLOOR_Z, "fullZ": FULL_Z, "lipZ": LIP_Z,
+        "floorY": y(FLOOR_Z), "fullY": y(FULL_Z), "lipY": y(LIP_Z),
+        "aspect": round(ASPECT, 5), "mouth": round(mouth, 5),
+        "lipFill": round((LIP_Z - FLOOR_Z) / (FULL_Z - FLOOR_Z), 5),
+        "outsideRun": round((LIP_Z - 4.0) / (FULL_Z - FLOOR_Z), 5),
+        "topFill": round((y(FLOOR_Z) + 6.0) / (y(FLOOR_Z) - y(FULL_Z)), 5),
+        "radii": [round(v, 5) for v in radii],
+        "heights": heights, "capacity": capacity,
+        "outerR": outer_r,
+        "ticks": [round(FLOOR_Z + solve_height(volume, i / 8, 0) * (FULL_Z - FLOOR_Z), 3) for i in range(1, 8)],
+        "cavity": cav, "outer": out,
     }
 
 
@@ -203,15 +294,19 @@ def build(mode, fill):
     etch, _ = principled("Etch", **{"Base Color": (0.85, 0.87, 0.9, 1), "Roughness": 0.65,
                                     "Transmission Weight": 0.0, "Alpha": 0.55})
 
-    # ---- glass (one closed profile: outside up, over the rim, inside down)
+    # ---- glass (one closed profile: outside up, over the lip, inside down)
     prof = outer_profile() + inner_profile()
     body = lathe("Glass", prof, segs=256)
     body.data.materials.append(glass)
 
-    # ---- etched scale on the near side, right of centre: 1/8 steps
+    # ---- etched scale on the near side, right of centre: eighths of the
+    # volume, on the straight part of the body only
+    volume = make_volume(cavity_radii())
     ticks = []
     for i in range(1, 8):
-        z = FLOOR_Z + (FULL_Z - FLOOR_Z) * i / 8
+        z = FLOOR_Z + solve_height(volume, i / 8, 0) * (FULL_Z - FLOOR_Z)
+        if z > BODY_TOP_Z - 6:
+            continue
         major = i % 2 == 0
         span = math.radians(13 if major else 7)
         centre = math.radians(-90 + 34)          # -90 deg faces the camera
@@ -237,12 +332,13 @@ def build(mode, fill):
 
     # ---- water (reference only)
     if mode == "reference" and fill > 0.001:
-        lz = FLOOR_Z + (FULL_Z - FLOOR_Z) * fill
+        volume = make_volume(cavity_radii())
+        lz = FLOOR_Z + (FULL_Z - FLOOR_Z) * solve_height(volume, min(1, fill), 0)
         wp = [(0.0, FLOOR_Z + 0.02)]
         for r, z in inner_profile()[::-1]:
             if FLOOR_Z < z < lz and r > 0:
                 wp.append((r - 0.03, z))
-        wp += [(RI - 0.03, lz), (0.0, lz)]
+        wp += [(radius_at(inner_profile(), lz) - 0.03, lz), (0.0, lz)]
         water = lathe("Water", wp)
         wm = bpy.data.materials.new("Water")
         wm.use_nodes = True
@@ -287,7 +383,7 @@ def build(mode, fill):
     cam.rotation_euler = (math.pi / 2 - ELEV, 0, 0)
 
     # ---- lights: studio on black
-    def area(name, loc, size, power, shape="RECTANGLE", size_y=None, color=(1, 1, 1), target=(0, 0, 0.10)):
+    def area(name, loc, size, power, shape="RECTANGLE", size_y=None, color=(1, 1, 1), target=(0, 0, 0.11)):
         ld = bpy.data.lights.new(name, "AREA")
         ld.shape = shape
         ld.size = size
@@ -303,20 +399,20 @@ def build(mode, fill):
         return ob
 
     # key softbox, front left: the broad soft streak on the left
-    area("Key", (-0.42, -0.30, 0.14), 0.20, 10, size_y=0.70)
+    area("Key", (-0.42, -0.30, 0.16), 0.20, 10, size_y=0.70)
     # narrow strip, front left: the crisp streak inside the soft one
-    area("Strip", (-0.26, -0.40, 0.12), 0.010, 4.5, size_y=0.75)
+    area("Strip", (-0.26, -0.40, 0.14), 0.010, 4.5, size_y=0.75)
     # fill strip, front right: the dim streak near the right edge
-    area("Fill", (0.40, -0.18, 0.12), 0.03, 1.2, size_y=0.70)
+    area("Fill", (0.40, -0.18, 0.14), 0.03, 1.2, size_y=0.70)
     # rim strips behind: the fine bright outline on both edges
-    area("RimL", (-0.30, 0.38, 0.12), 0.025, RIM_POWER, size_y=0.75)
-    area("RimR", (0.30, 0.38, 0.12), 0.025, RIM_POWER * 0.8, size_y=0.75)
-    # overhead strip in front: the bright bead along the near rim
-    area("Top", (-0.04, -0.20, 0.50), 0.55, 3.0, size_y=0.035, target=(0, 0, 0.18))
-    # overhead strip behind: the far rim and the inside of the mouth
-    area("TopBack", (0.03, 0.22, 0.48), 0.45, 1.6, size_y=0.03, target=(0, 0, 0.18))
-    # soft overhead wash: the floor and the base through the mouth
-    area("Wash", (0.0, 0.10, 0.70), 0.60, 1.4, shape="DISK")
+    area("RimL", (-0.30, 0.38, 0.14), 0.025, RIM_POWER, size_y=0.75)
+    area("RimR", (0.30, 0.38, 0.14), 0.025, RIM_POWER * 0.8, size_y=0.75)
+    # overhead: the shoulder's arc and the bead of light along the near lip
+    area("Top", (-0.04, -0.22, 0.52), 0.55, 3.2, size_y=0.035)
+    # overhead behind: the far lip and the inside of the mouth
+    area("TopBack", (0.03, 0.22, 0.50), 0.45, 1.4, size_y=0.03, target=(0, 0, 0.17))
+    # soft overhead wash, no hard shape in the glass
+    area("Wash", (0.0, 0.10, 0.70), 0.60, 2.0, shape="DISK")
 
     world = bpy.data.worlds.new("World")
     scene.world = world

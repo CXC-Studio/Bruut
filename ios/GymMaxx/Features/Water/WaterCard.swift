@@ -182,6 +182,12 @@ struct WaterCard: View {
         .padding(.trailing, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Sprint.s1, in: shape)
+        .overlay {
+            // Past the goal, a thin still line of water on the card's floor,
+            // in the padding under the buttons: the tracker's pool, cheaply.
+            WaterPoolStill(surplus: water.progress - 1)
+                .clipShape(shape)
+        }
         .overlay { shape.strokeBorder(Color.white.opacity(0.05), lineWidth: 1) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("waterCard")

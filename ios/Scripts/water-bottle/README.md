@@ -1,49 +1,60 @@
 # Water bottle shell
 
 The water tracker's bottle (`WaterBottleView`, in
-`GymMaxx/DesignSystem/WaterBottle.swift`) is an open glass, no lid, drawn
-as two still images with water drawn live in SwiftUI between and over
-them:
+`GymMaxx/DesignSystem/WaterBottle.swift`) is the gym bottle with its lid
+off, drawn as two still images with water drawn live in SwiftUI between
+and over them:
 
 | Layer | What it is | Source |
 | --- | --- | --- |
-| `WaterBottleBack` | far half of the glass, its rim and base | Cycles render, this folder |
+| `WaterBottleBack` | far half of the glass, its lip and base | Cycles render, this folder |
 | water | water, surface, ripples, bubbles, the stream pouring in | `WaterLiquidRenderer` + `WaterPhysics` |
-| `WaterBottleFront` | near half of the glass, its rim and the etched scale | Cycles render, this folder |
-| spill | the film over the rim and the runs down the outside | `WaterSpillRenderer` + `WaterPhysics` |
+| `WaterBottleFront` | near half of the glass, its lip and the etched scale | Cycles render, this folder |
+| spill | the film over the lip and the runs down the outside | `WaterSpillRenderer` + `WaterPhysics` |
+
+On the tracker the bottle stands on the floor of the card that holds the
+numbers; past the goal the overflow collects there as a pool
+(`WaterPoolView` in `GymMaxx/DesignSystem/WaterPool.swift`).
 
 The images live in `GymMaxx/Resources/WaterBottle.xcassets` at @2x (720 px
 tall) and @3x (1080 px tall). The Home card's small bottle reuses them.
 
-## The glass
+## The bottle
 
-A straight-walled glass, 88 mm across, with a heavy 12 mm base and a
-rolled lip that stands 1 mm proud of the wall and rounds over into the
-mouth. It is a cylinder on purpose: a tilted plane through a cylinder
-holds the same volume, so the water can stay level with the world as the
-phone tilts without the amount changing, and "full" is simply the brim.
-Fill 0 is the floor, fill 1 the brim (water flush with the rim's inner
-edge); past the goal the water stands a little proud of the rim and runs
-over it. The 40 mm above the rim are left clear for the stream that pours
-in when a drink is logged.
+A heavy glass body 92 mm across with a 9 mm base, a rounded shoulder, and
+a short neck ending in a rolled lip (1.2 mm proud of the neck, rounded over
+into the mouth) around a 57 mm open mouth. The etched scale marks eighths
+of the volume on the straight part of the body.
+
+Fill is volume: 0 is empty, 1 is full to the brim (the mouth's inner
+edge). Because the shoulder and neck narrow, the surface's height is not
+proportional to the volume, so `profile` mode exports the cavity's radius
+at 121 heights and a table of where the surface stands for 49 volumes at 11
+leans (0 to 0.5 rad), solved against a slab-and-column sum of the real
+profile; `WaterBottleShape` in `WaterPhysics.swift` interpolates the
+table and has the same sum for the tests. It also exports how much stays
+in at each lean (the surface touching the lip on the low side), which is
+where a tilted, nearly full bottle starts to run over. The 48 mm above the
+lip are left clear for the stream that pours in when a drink is logged.
 
 ## How the render works
 
-`bottle.py` builds the glass from code in Blender (no downloaded models or
+`bottle.py` builds the bottle from code in Blender (no downloaded models or
 HDRIs): it is a lathe of one closed (radius, height) profile, up the
-outside, over the rounded lip and down the inside, so it has real wall
-thickness, a thick base and a believable rim. Lighting is a studio rig of
+outside, over the rolled lip and down the inside, so it has real wall
+thickness, a thick base and a believable lip. Lighting is a studio rig of
 area lights on a black world: a broad softbox and a narrow strip on the
 left (the soft and crisp vertical streaks), a dim fill on the right, two
 rim strips behind (the fine outline), a thin strip overhead in front (the
-bead of light along the near rim) and one behind (the far rim and the
-inside of the mouth).
+arc on the shoulder and the light along the near lip) and one behind (the
+far lip and the inside of the mouth).
 
-The camera is orthographic and raised 8.6 degrees, so a circle of radius r
-at height z lands on screen as an ellipse rx = r, ry = 0.15 r, centred at
-y = 231.4 - 0.9887 z (design units, the 100 x 240 box, 1 unit = 1 mm). The
+The camera is orthographic and raised 6.9 degrees, so a circle of radius r
+at height z lands on screen as an ellipse rx = r, ry = 0.12 r, centred at
+y = 232.48 - 0.9928 z (design units, the 100 x 240 box, 1 unit = 1 mm). The
 Swift code uses the same projection, so the drawn water sits exactly
-inside the rendered glass and the runs follow its outside.
+inside the rendered glass and the runs follow its outside down the neck,
+over the shoulder and down the body.
 
 The shell is split at the plane through the axis square to the view: the
 far half renders into the back image, the near half (with the scale) into
@@ -66,16 +77,16 @@ minutes each on 4 CPU cores), writes `profile.json`, then `downsample.py`
 scales the layers to 1080 and 720 px in premultiplied alpha (supersampling:
 clean edges, no grain). Copy `WaterBottleBack@2x.png`, `@3x`,
 `WaterBottleFront@2x.png` and `@3x` over the files in the asset catalog's
-two image sets. `RIM_POWER` (default 1.6) sets the back rim strips, which
+two image sets. `RIM_POWER` (default 3.0) sets the back rim strips, which
 draw the outline.
 
 Other modes:
 
 ```sh
-# The whole glass with physically shaded water at a fill, on black: the
-# ground truth the liquid colours were tuned against.
+# The whole bottle with physically shaded water at a fill (a share of the
+# volume), on black: the ground truth the liquid colours were tuned against.
 $BPY bottle.py --mode reference --fill 0.5 --height 900 --samples 128 --out ref50.png
-# The glass's numbers and silhouettes as JSON.
+# The bottle's numbers, silhouettes and volume tables as JSON.
 $BPY bottle.py --mode profile --out profile.json
 ```
 
@@ -84,8 +95,12 @@ If you change the profile (anything in the geometry block at the top of
 `profile.json`:
 
 - `WaterBottleGeometry` in `WaterBottle.swift`: `cavity` from the
-  `cavity` list ((x, bottom) per column, flattened), and `floorY`,
-  `fullY`, `rimY`, `baseY` (`ybase`), `cavityRadius` (`RI`),
-  `outerRadius` (`R`), `ellipse` (`e`), `cosElevation` (`cos`), `rimZ`
-  and `fillHeight` (`fullZ - floorZ`).
-- `WaterPhysics.K`: `aspect`, `rimFill`, `topFill` and `outsideRun`.
+  `cavity` list ((x, top, bottom) per column, flattened), `outerRadii`
+  from `outerR`, and `floorY`, `fullY`, `rimY` (`lipY`), `baseY`
+  (`ybase`), `cavityRadius` (`RI`), `outerRadius` (`R`), `mouthRadius`,
+  `lipRadius` (`lipR`), `ellipse` (`e`), `cosElevation` (`cos`), `rimZ`
+  (`lipZ`) and `fillHeight` (`fullZ - floorZ`).
+- `WaterBottleShape` in `WaterPhysics.swift`: `radii`, `heights`
+  (row by row) and `capacities` (`capacity`).
+- `WaterPhysics.K`: `aspect`, `rimFill` (`lipFill`), `topFill`,
+  `outsideRun` and `mouth`.
