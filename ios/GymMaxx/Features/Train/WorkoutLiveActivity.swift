@@ -1,0 +1,98 @@
+import ActivityKit
+import Foundation
+
+/// Runs the whole-workout Live Activity from the app: starts it with the
+/// workout, updates it whenever what it shows changes (only then: an
+/// identical state isn't sent again), ends it on finish or discard, and
+/// after a relaunch picks the running one back up instead of starting a
+/// second. Every leftover, including the old rest-only activities, is
+/// ended. `WorkoutSession` decides what it shows; this only talks to
+/// ActivityKit.
+@MainActor
+final class WorkoutLiveActivity {
+    static let shared = WorkoutLiveActivity()
+
+    typealias State = WorkoutActivityAttributes.ContentState
+
+    private var activityID: String?
+    private var last: State?
+
+    /// Starts the activity, or updates the one running.
+    func publish(_ state: State, workoutName: String, workoutStart: Date) {
+        guard !Motion.uiTesting, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        let content = ActivityContent(state: state, staleDate: WorkoutActivityTiming.staleDate(for: state, now: .now))
+        if let id = activityID, Activity<WorkoutActivityAttributes>.activities.contains(where: { $0.id == id }) {
+            guard state != last else { return }
+            last = state
+            Task {
+                for a in Activity<WorkoutActivityAttributes>.activities where a.id == id {
+                    await a.update(content)
+                }
+            }
+            return
+        }
+        // None yet, or the person swiped it away: a new one. This only works
+        // with the app in front, which is where a workout starts.
+        let attributes = WorkoutActivityAttributes(workoutName: workoutName, workoutStart: workoutStart)
+        guard let made = try? Activity.request(attributes: attributes, content: content, pushType: nil) else { return }
+        activityID = made.id
+        last = state
+    }
+
+    /// The workout is over. Finished: the last state stays a couple of
+    /// minutes, then goes. Thrown away (nil): it goes now.
+    func end(final state: State?) {
+        let id = activityID
+        activityID = nil
+        last = nil
+        Task {
+            for a in Activity<WorkoutActivityAttributes>.activities where id == nil || a.id == id {
+                if let state {
+                    let policy = ActivityUIDismissalPolicy.after(Date.now.addingTimeInterval(WorkoutActivityTiming.finishedLingers))
+                    await a.end(ActivityContent(state: state, staleDate: nil), dismissalPolicy: policy)
+                } else {
+                    await a.end(nil, dismissalPolicy: .immediate)
+                }
+            }
+        }
+    }
+
+    /// Erase all data: every workout and rest activity goes.
+    func endAll() {
+        activityID = nil
+        last = nil
+        Task {
+            for a in Activity<WorkoutActivityAttributes>.activities {
+                await a.end(nil, dismissalPolicy: .immediate)
+            }
+            for a in Activity<RestActivityAttributes>.activities {
+                await a.end(nil, dismissalPolicy: .immediate)
+            }
+        }
+    }
+
+    /// After a launch: keeps the activity that belongs to the workout being
+    /// picked back up (same start), so updates go to it, and ends the rest,
+    /// along with any rest-only activity an older build left.
+    func reattach(workoutStart: Date?) {
+        guard !Motion.uiTesting else { return }
+        let all = Activity<WorkoutActivityAttributes>.activities
+        let mine = workoutStart.flatMap { start in
+            all.first { a in
+                a.activityState != .ended && a.activityState != .dismissed
+                    && abs(a.attributes.workoutStart.timeIntervalSince(start)) < 1
+            }
+        }
+        activityID = mine?.id
+        last = nil
+        let keep = mine?.id
+        Task {
+            for a in Activity<WorkoutActivityAttributes>.activities where a.id != keep {
+                await a.end(nil, dismissalPolicy: .immediate)
+            }
+            for a in Activity<RestActivityAttributes>.activities {
+                await a.end(nil, dismissalPolicy: .immediate)
+            }
+        }
+    }
+}

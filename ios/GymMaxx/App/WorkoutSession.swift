@@ -172,6 +172,10 @@ final class WorkoutSession {
     /// can't untick the set it just logged.
     private(set) var logLocked = false
     private var justLogged: (lift: String, set: Int)?
+    /// When the lockout began. The app can be suspended mid-lockout after a
+    /// Lock Screen log, before its timer clears it: a later tap checks the
+    /// clock instead.
+    private var lockedAt: Date?
     private var lockTask: Task<Void, Never>?
     /// The set whose tick started the rest that's running, so unticking it
     /// stops that rest.
@@ -192,6 +196,9 @@ final class WorkoutSession {
     var autoRest: Bool { UserDefaults.standard.object(forKey: Self.autoRestKey) as? Bool ?? true }
     /// Auto-start is off and a set was just logged: the strip offers Start.
     var restPending = false
+    /// The last set logged was a record: that set as the Live Activity
+    /// shows it ("235 × 5"), until the next log.
+    private var activityRecord: String?
 
     var lift: Lift { lifts[liftIndex] }
     var currentSets: [SetEntry] { sets[lift.id] ?? [] }
@@ -214,6 +221,10 @@ final class WorkoutSession {
     init() {
         usePlan(Self.todaysPlan())
         restoreSaved()
+        // The Live Activity's buttons run in this process, even on a cold
+        // launch from the Lock Screen, where this session is made (from the
+        // saved workout) before any screen is.
+        WorkoutControl.handler = { [weak self] action in self?.performLive(action) }
     }
 
     func reset() {
@@ -787,6 +798,8 @@ final class WorkoutSession {
         cancelRest()
         clearRecords()
         RestAlerts.shared.endActivity()
+        // The Lock Screen says it's saved for a couple of minutes, then goes.
+        WorkoutLiveActivity.shared.end(final: activityState(finished: true))
         showsLogger = false
         showsDone = true
     }
@@ -833,6 +846,7 @@ final class WorkoutSession {
         clearRecords()
         discardSaved()
         RestAlerts.shared.endActivity()
+        WorkoutLiveActivity.shared.end(final: nil)
         fromProgram = false
         showsLogger = false
         showsDone = false
@@ -994,6 +1008,8 @@ final class WorkoutSession {
         saveTask = nil
         guard isActive, finishedAt == nil, !Motion.uiTesting else { return }
         SavedWorkout.save(snapshot)
+        // Whatever was saved is what the Lock Screen shows.
+        publishActivity()
     }
 
     private func discardSaved() {
@@ -1061,6 +1077,7 @@ final class WorkoutSession {
             // Rest ran out while the app was gone: the Lock Screen goes back to the clock.
             cancelRest()
         }
+        publishActivity()
     }
 
     // MARK: Lifts
@@ -1087,6 +1104,84 @@ final class WorkoutSession {
         buffer = ""
         carry = nil
         saveSoon()
+    }
+
+    // MARK: Live Activity
+
+    /// The set the dock's button (and the Lock Screen's) logs: the one
+    /// you're on, or else the lift's first one not ticked.
+    var openSet: Int? {
+        if let set = currentSets[safe: activeSet], !set.done { return activeSet }
+        return currentSets.firstIndex { !$0.done }
+    }
+
+    /// A button on the Lock Screen or in the Dynamic Island. LOG SET logs
+    /// the set shown exactly as the logger's button does: the same
+    /// double-tap lockout, records, rest and auto-advance. The workout is
+    /// written to disk at once (the app may be suspended again straight
+    /// after) and the activity shows the result.
+    func performLive(_ action: WorkoutControl.Action) {
+        guard isActive, finishedAt == nil else { return }
+        switch action {
+        case .log:
+            if logLocked, let at = lockedAt, Date.now.timeIntervalSince(at) >= 0.7 {
+                logLocked = false
+                justLogged = nil
+            }
+            // The lift you're on is all in but another isn't: go on to it.
+            if openSet == nil, let next = nextOpenLift() { makeCurrent(next) }
+            if !logLocked, let n = openSet {
+                _ = log(n)
+            }
+        case .lessRest:
+            if restEndsAt != nil { adjustRest(-15) }
+        case .moreRest:
+            if restEndsAt != nil { adjustRest(15) }
+        case .skipRest:
+            if restEndsAt != nil { skipRest() }
+        }
+        saveNow()
+        publishActivity()
+    }
+
+    /// Sends what the Live Activity should show now. Starts it the first
+    /// time (with the app in front), and sends nothing when nothing changed.
+    func publishActivity() {
+        guard isActive, finishedAt == nil, !Motion.uiTesting, let start = startedAt else { return }
+        WorkoutLiveActivity.shared.publish(activityState(finished: false), workoutName: title, workoutStart: start)
+    }
+
+    private func activityState(finished: Bool, now: Date = .now) -> WorkoutActivityAttributes.ContentState {
+        Self.activityState(lift: lift, sets: currentSets, activeSet: activeSet, restEndsAt: restEndsAt,
+                           restTotal: restTotal, record: activityRecord, done: setsDone, total: setsTotal,
+                           finished: finished, now: now)
+    }
+
+    /// What the Live Activity shows, from the workout as it stands: the
+    /// lift you're on, its set about to be logged ("set 2 of 4", "230 × 6"),
+    /// rest while it's running, a record just logged, and sets done of all.
+    /// Pure, so it can be tested without ActivityKit.
+    static func activityState(lift: Lift, sets list: [SetEntry], activeSet: Int, restEndsAt: Date?, restTotal: Int,
+                              record: String?, done: Int, total: Int, finished: Bool,
+                              now: Date) -> WorkoutActivityAttributes.ContentState {
+        let open: Int? = (list[safe: activeSet]?.done == false) ? activeSet : list.firstIndex { !$0.done }
+        let restEnd: Date? = restEndsAt.flatMap { $0 > now ? $0 : nil }
+        let phase: WorkoutActivityAttributes.ContentState.Phase
+        if finished {
+            phase = .finished
+        } else if restEnd != nil {
+            phase = .resting
+        } else if open == nil {
+            phase = .allIn
+        } else {
+            phase = .ready
+        }
+        let shown = open ?? max(0, list.count - 1)
+        let load = open.flatMap { list[safe: $0] }.map { setLine($0, lift: lift) } ?? ""
+        let restStart = restEnd.map { $0.addingTimeInterval(-TimeInterval(max(1, restTotal))) }
+        return WorkoutActivityAttributes.ContentState(
+            phase: phase, lift: lift.name, set: shown + 1, of: list.count, load: load,
+            restStarts: restStart, restEnds: restEnd, record: record, done: done, total: total)
     }
 
     // MARK: Order
@@ -1381,6 +1476,7 @@ final class WorkoutSession {
             // The bar goes up with every ticked set, so only a better one fires again.
             bests[lift.id] = LiftHistory.raised(before, by: list[n], lift: lift)
             if record, !newRecords.contains(lift.name) { newRecords.append(lift.name) }
+            activityRecord = record ? Self.setLine(list[n], lift: lift) : nil
             // The bigger moment wins: a record's banner lands with its own
             // hit in place of the set-done feedback. Otherwise the tock
             // climbs a step for each set of this lift already in.
@@ -1394,6 +1490,7 @@ final class WorkoutSession {
             list[n].isRecord = false
             list[n].rpe = nil
             withdrawRecord(for: list[n].id)
+            activityRecord = nil
         }
         sets[lift.id] = list
         saveSoon()
@@ -1472,6 +1569,7 @@ final class WorkoutSession {
     private func lockLogging(lift: String, set: Int) {
         justLogged = (lift, set)
         logLocked = true
+        lockedAt = .now
         lockTask?.cancel()
         lockTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(700))
@@ -1599,6 +1697,7 @@ final class WorkoutSession {
             // Woken late after the app was away: the alarm already rang.
             if Date.now.timeIntervalSince(end) < 2 { RestAlerts.shared.restEndedInForeground() }
             self.showGo(label)
+            self.publishActivity()
         }
     }
 
