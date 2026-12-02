@@ -27,6 +27,10 @@ struct DoneView: View {
     @State private var plateSquash: CGFloat = 1
     @State private var plateOpacity: Double = Motion.uiTesting ? 1 : 0
     @State private var recordTextShown = Motion.uiTesting
+    /// The entrance, and the award's landing when there is one, are done:
+    /// only then may a newly earned badge's moment show, so it never
+    /// covers the record plate.
+    @State private var badgesReady = false
 
     private struct Kept {
         let summary: WorkoutSummary
@@ -58,6 +62,7 @@ struct DoneView: View {
                         records(plate, others: k.report.otherRecords)
                     }
                     lifts(k.report)
+                    if k.summary.sets > 0 { musclesLink }
                     if !k.report.next.isEmpty {
                         nextTime(k.report.next)
                     }
@@ -79,8 +84,14 @@ struct DoneView: View {
         .onAppear {
             if kept == nil { kept = k }
         }
-        .task { await enter(hasPlate: k.report.plate != nil, short: k.summary.sets <= 2) }
+        .task {
+            await enter(hasPlate: k.report.plate != nil, short: k.summary.sets <= 2)
+            badgesReady = true
+        }
         .task { await markRolled() }
+        // Badges this workout earned, after the screen (and its award) has
+        // landed, and never over the share card.
+        .badgeMoments(badgesReady ? LiftBadge.all.map(\.info) : [], ready: badgesReady && !sharing)
     }
 
     // MARK: Header
@@ -371,6 +382,31 @@ struct DoneView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("doneNext")
+    }
+
+    // MARK: Muscles
+
+    /// A quiet way to the muscle map: closes the Done screen and opens it.
+    private var musclesLink: some View {
+        Button {
+            session.close()
+            AppNavigator.shared.request = .muscles
+        } label: {
+            HStack(spacing: Space.g1) {
+                Text("See what it worked")
+                Image(systemName: "chevron.right").font(.caption.weight(.bold))
+                Spacer(minLength: 0)
+            }
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Sprint.muted)
+            .frame(minHeight: 44)
+            .padding(.horizontal, Space.g1)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("See what it worked")
+        .accessibilityHint("Closes this and opens the muscle map")
+        .accessibilityIdentifier("doneMuscles")
     }
 
     // MARK: Week and saving
