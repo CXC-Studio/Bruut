@@ -111,6 +111,59 @@ struct LiftRow: View {
     }
 }
 
+// MARK: - Board row
+
+/// A plain row on a board: an optional icon tile, a title with an optional
+/// detail line, a value on the right and a chevron when it opens something.
+/// 48 tall, 56 with a detail line, a hairline under it from the title. For
+/// settings, tools, readings, supplements and labs. The caller wraps it in
+/// a `Button` or `NavigationLink` with `.pressFeel()` when it's tappable.
+struct BoardRow: View {
+    var icon: String? = nil
+    let title: String
+    var detail: String? = nil
+    var value: String? = nil
+    var chevron = false
+    var divider = true
+
+    var body: some View {
+        HStack(spacing: Space.g3) {
+            if let icon {
+                Image(systemName: icon)
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(Color.white)
+                    .frame(width: 30, height: 30)
+                    .background(Sprint.s2, in: .rect(cornerRadius: 9, style: .continuous))
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.white)
+                if let detail {
+                    Text(detail).font(.caption.weight(.medium)).foregroundStyle(Sprint.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: Space.g2)
+            if let value {
+                Text(value).font(.footnote.weight(.medium)).foregroundStyle(Sprint.muted).lineLimit(1)
+            }
+            if chevron {
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Sprint.faint)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(minHeight: detail == nil ? 48 : 56)
+        .overlay(alignment: .bottom) {
+            if divider { BoardRule().padding(.leading, 14) }
+        }
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 // MARK: - Icon stat
 
 /// One small stat: an icon, the number, a tiny label. Gold only for
