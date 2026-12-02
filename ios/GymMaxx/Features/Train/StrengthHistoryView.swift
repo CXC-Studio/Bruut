@@ -151,17 +151,19 @@ struct StrengthHistoryView: View {
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
-            // Follows the finger with no animation; settles once on release.
-            HistoryLoadVisual(lift: series.lift, weight: p.session.top.weight)
-                .frame(width: 92, height: 64)
-                .animation(nil, value: p.session.top.weight)
-                .phaseAnimator([false, true], trigger: settles) { content, dipped in
-                    content
-                        .scaleEffect(dipped ? 0.94 : 1)
-                        .offset(y: dipped ? 2 : 0)
-                } animation: { dipped in
-                    dipped ? Animation.easeOut(duration: 0.08) : Animation.spring(duration: 0.32, bounce: 0.28)
-                }
+            if HistoryLoadVisual.draws(series.lift) {
+                // Follows the finger with no animation; settles once on release.
+                HistoryLoadVisual(lift: series.lift, weight: p.session.top.weight)
+                    .frame(width: 92, height: 64)
+                    .animation(nil, value: p.session.top.weight)
+                    .phaseAnimator([false, true], trigger: settles) { content, dipped in
+                        content
+                            .scaleEffect(dipped ? 0.94 : 1)
+                            .offset(y: dipped ? 2 : 0)
+                    } animation: { dipped in
+                        dipped ? Animation.easeOut(duration: 0.08) : Animation.spring(duration: 0.32, bounce: 0.28)
+                    }
+            }
         }
     }
 
@@ -380,10 +382,11 @@ struct StrengthHistoryView: View {
     // MARK: Empty span
 
     private var emptySpan: some View {
-        VStack(spacing: Space.g3) {
-            Text(unplotted > 0
-                 ? "No set of 1 to 10 reps in this range, so there's no estimate."
-                 : "No sessions in the \(span.spoken.lowercased()).")
+        let message: String = unplotted > 0
+            ? "No set of 1 to 10 reps in this range, so there's no estimate."
+            : "No sessions in the \(span.spoken.lowercased())."
+        return VStack(spacing: Space.g3) {
+            Text(message)
                 .tSub()
                 .multilineTextAlignment(.center)
             if span != .all {
@@ -419,12 +422,15 @@ struct StrengthHistoryView: View {
                 }
             }
             if unplotted > 0, metric == .estimate {
-                Text(unplotted == 1
-                     ? "1 session had no set of 1 to 10 reps, so it has no estimate."
-                     : "\(unplotted) sessions had no set of 1 to 10 reps, so they have no estimate.")
-                    .tSub()
+                Text(unplottedNote).tSub()
             }
         }
+    }
+
+    private var unplottedNote: String {
+        unplotted == 1
+            ? "1 session had no set of 1 to 10 reps, so it has no estimate."
+            : "\(unplotted) sessions had no set of 1 to 10 reps, so they have no estimate."
     }
 
     private func sessionRow(_ i: Int) -> some View {
@@ -528,6 +534,12 @@ struct HistoryLoadVisual: View {
     let lift: Lift
     let weight: Int
 
+    /// Whether there's anything to draw for this kit. The header leaves the
+    /// slot out when there isn't.
+    static func draws(_ lift: Lift) -> Bool {
+        lift.equipment == .barbell || lift.equipment == .dumbbell
+    }
+
     var body: some View {
         Group {
             switch lift.equipment {
@@ -541,7 +553,6 @@ struct HistoryLoadVisual: View {
             }
         }
         .accessibilityHidden(true)
-        .accessibilityIdentifier("historyLoad")
     }
 }
 

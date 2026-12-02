@@ -11,10 +11,10 @@ import SwiftUI
 enum HeatmapPalette {
     /// A day with nothing logged: the control grey, quiet on the card.
     static let rest = Sprint.s2
-    /// A trained day: coral at 65% over the card (s1), made opaque so it
-    /// reads the same on any surface. 3.40:1 against the card, 3.08:1
-    /// against a rest day, and the gold dot on it 3.54:1.
-    static let trained = Color(red: 0.678, green: 0.300, blue: 0.216)
+    /// A trained day: the "done" green at 55% over the card (s1), made opaque
+    /// so it reads the same on any surface. About 3.7:1 against the card,
+    /// 4.9:1 under a white day number, and the gold dot on it about 3.1:1.
+    static let trained = Color(red: 0.231, green: 0.492, blue: 0.332)
     /// Days still to come: an outline, no fill.
     static let future = Color.white.opacity(0.08)
     /// Today's outline: 6.5:1 on the card, 5.9:1 on a rest day.

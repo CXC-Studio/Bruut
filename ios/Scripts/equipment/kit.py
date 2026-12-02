@@ -34,13 +34,14 @@ EXPOSURE = 0.0
 # subject size so a small and a large subject get the same exposure.
 #   name      position (r, u, b)     size (w, h)   power  role
 RIG = [
-    ("Key",    (-1.25, 1.35, 1.05),  (1.40, 1.00), 260, "broad softbox, upper left front"),
+    ("Key",    (-1.25, 1.35, 1.05),  (1.40, 1.00), 210, "broad softbox, upper left front"),
     ("KeyEdge", (-0.55, 1.10, 1.45), (0.10, 1.10), 70, "narrow strip inside the key: crisp edge line on metal"),
     ("Fill",   (1.90, -0.10, 1.40),  (1.80, 1.40), 30, "big dim fill, right: keeps the shadow side readable"),
-    ("Kick",   (2.10, 0.60, 0.20),   (0.12, 1.40), 80, "strip, right side: rakes the end faces and bevels"),
-    ("RimL",   (-1.45, 0.55, -1.35), (0.08, 2.20), 190, "strip behind left: silhouette edge"),
-    ("RimR",   (1.45, 0.75, -1.30),  (0.08, 2.20), 150, "strip behind right: silhouette edge"),
-    ("Top",    (0.10, 2.30, 0.10),   (2.40, 0.16), 95, "overhead strip: top edges and bevels"),
+    ("Side",   (1.80, -0.35, -0.35), (0.90, 1.40), 40, "softbox right, level: the satin sheen on end faces"),
+    ("RimL",   (-1.45, 0.55, -1.35), (0.08, 2.20), 230, "strip behind left: silhouette edge"),
+    ("RimLow", (-0.95, -0.85, -1.90), (0.06, 1.40), 160, "strip low left behind: lower silhouette"),
+    ("RimR",   (1.45, 0.75, -1.30),  (0.08, 2.20), 170, "strip behind right: silhouette edge"),
+    ("Top",    (0.10, 2.30, 0.10),   (2.40, 0.16), 60, "overhead strip: top edges and bevels"),
 ]
 # Ambient: a near-black studio with a slightly lighter ceiling, so metal
 # picks up a gradient rather than pure black between the softboxes.
@@ -212,9 +213,14 @@ class Materials:
     def _rubber():
         m, nt, b = _principled("Rubber", **{
             "Base Color": (0.009, 0.009, 0.010, 1), "Roughness": 0.46,
-            "Specular IOR Level": 0.42, "Coat Weight": 0.0})
+            "Specular IOR Level": 0.34, "Coat Weight": 0.0})
         n = _noise(nt, 900.0, detail=2.0)
-        _bump(nt, b, n.outputs["Fac"], 0.12, 0.0004)
+        n3 = _noise(nt, 7.0, detail=2.0)
+        mix = nt.nodes.new("ShaderNodeMath"); mix.operation = "MULTIPLY_ADD"
+        mix.inputs[1].default_value = 0.15
+        nt.links.new(n3.outputs["Fac"], mix.inputs[0])
+        nt.links.new(n.outputs["Fac"], mix.inputs[2])
+        _bump(nt, b, mix.outputs[0], 0.12, 0.0004)
         # roughness varies a little across the moulding: no plastic-flat faces
         n2 = _noise(nt, 18.0, detail=3.0)
         mr = nt.nodes.new("ShaderNodeMapRange")

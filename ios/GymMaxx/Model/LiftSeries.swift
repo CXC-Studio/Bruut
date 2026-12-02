@@ -132,8 +132,8 @@ struct LiftSeries {
     }
 
     private static func session(date: Date, sets: [LoggedSet], lift: Lift, rule: LiftHistory.Rule, estimates: Bool) -> Session? {
-        let lines = sets.map { line($0, lift: lift) }
-        guard let top = top(of: lines, rule: rule) else { return nil }
+        let lines = sets.map { Self.line($0, lift: lift) }
+        guard let best = Self.top(of: lines, rule: rule) else { return nil }
         var estimate: Int?
         var from: SetLine?
         if estimates {
@@ -145,7 +145,7 @@ struct LiftSeries {
             }
         }
         let volume = sets.reduce(0) { $0 + lift.volume(of: setEntry($1)) }
-        return Session(date: date, top: top, estimate: estimate, estimateFrom: from, volume: volume,
+        return Session(date: date, top: best, estimate: estimate, estimateFrom: from, volume: volume,
                        setCount: sets.count, record: sets.contains { $0.record }, sets: sets)
     }
 
@@ -398,12 +398,12 @@ struct LiftSeries {
         var heaviest = 0
         for (i, e1) in lift.trend.enumerated() {
             let date = cal.date(byAdding: .day, value: -2 - 9 * (count - 1 - i), to: end) ?? end
-            let top = max(5, Int((e1 / (1 + Double(min(reps, 10)) / 30) / 5).rounded()) * 5)
-            let record = i > 0 && top > heaviest
-            heaviest = max(heaviest, top)
+            let heavy = max(5, Int((e1 / (1 + Double(min(reps, 10)) / 30) / 5).rounded()) * 5)
+            let record = i > 0 && heavy > heaviest
+            heaviest = max(heaviest, heavy)
             for j in 0..<max(1, lift.sets) {
                 let r = max(1, reps - j / 2)
-                out.append(LoggedSet(lift: lift.name, date: date, position: j, weight: j < 2 ? top : top - 5, reps: r,
+                out.append(LoggedSet(lift: lift.name, date: date, position: j, weight: j < 2 ? heavy : heavy - 5, reps: r,
                                      repsRight: lift.unilateral ? r : nil, rpe: nil, record: record && j == 0))
             }
         }
