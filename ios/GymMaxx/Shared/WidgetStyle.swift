@@ -82,16 +82,15 @@ nonisolated enum WidgetStyle {
 
 nonisolated enum WidgetText {
     /// The header's short tag for a workout: "Push Day" → "PUSH",
-    /// "Upper B" → "UPPER B", a long name → its first word.
+    /// "Upper B" → "UPPER B", "Your workout" → "WORKOUT", a long name →
+    /// its first word. Nothing → "WORKOUT".
     static func tag(_ name: String) -> String {
         var t = name.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        for suffix in [" DAY", " WORKOUT"] where t.hasSuffix(suffix) && t.count > suffix.count {
-            t = String(t.dropLast(suffix.count))
-        }
-        if t.count > 10, let first = t.split(separator: " ").first {
-            t = String(first)
-        }
-        return String(t.prefix(12))
+        if t.hasSuffix(" DAY"), t.count > 4 { t = String(t.dropLast(4)) }
+        if t.hasPrefix("YOUR "), t.count > 5 { t = String(t.dropFirst(5)) }
+        if t.count > 10, let first = t.split(separator: " ").first { t = String(first) }
+        t = String(t.prefix(12))
+        return t.isEmpty ? "WORKOUT" : t
     }
 
     /// "48:05", "1:02:10": time trained, the way the system timer shows it.
@@ -128,7 +127,7 @@ nonisolated enum LiftGlyph {
         func has(_ words: [String]) -> Bool { words.contains { n.contains($0) } }
         if has(["plank", "crunch", "sit-up", "sit up", "ab ", "abs", "leg raise", "core", "rollout"]) { return core }
         if has(["squat", "lunge", "leg press", "leg ext", "leg curl", "calf", "split", "step-up", "step up", "hip thrust", "glute"]) { return legs }
-        if has(["row", "pull", "chin", "lat ", "pulldown", "deadlift", "rdl", "shrug", "face"]) { return pull }
+        if has(["row", "pull", "chin", "lat ", "pulldown", "deadlift", "rdl", "shrug"]) { return pull }
         if has(["curl", "raise", "fly", "flye", "kickback", "dumbbell", " db", "db ", "pushdown", "extension"]) { return dumbbell }
         if has(["bench", "press", "dip", "push"]) { return barbell }
         return dumbbell

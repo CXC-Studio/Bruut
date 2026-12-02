@@ -12,9 +12,11 @@ and over them:
 | `WaterBottleFront` | near half of the glass, its lip and the etched scale | Cycles render, this folder |
 | spill | the film over the lip and the runs down the outside | `WaterSpillRenderer` + `WaterPhysics` |
 
-On the tracker the bottle stands on the floor of the card that holds the
-numbers; past the goal the overflow collects there as a pool
-(`WaterPoolView` in `GymMaxx/DesignSystem/WaterPool.swift`).
+The bottle is drawn as the background of the card that holds the numbers
+(`WaterSceneView`), and the card is its container: past the goal the
+overflow floods the card from the bottom up, behind the text and buttons
+(`WaterPool` in `GymMaxx/DesignSystem/WaterPool.swift`), on the tracker
+and on the Home card.
 
 The images live in `GymMaxx/Resources/WaterBottle.xcassets` at @2x (720 px
 tall) and @3x (1080 px tall). The Home card's small bottle reuses them.
