@@ -42,11 +42,23 @@ COS = math.cos(ELEV)
 R = 44.0                              # outer radius
 WALL = 3.0                            # side wall thickness
 RI = R - WALL                         # cavity radius
-LIP = WALL / 2                        # rim roundover radius: a full round
+BEAD = 1.0                            # the rolled lip stands this far proud of the wall
+LIP = (WALL + BEAD) / 2               # rim roundover radius: a full round over the lip
 FLOOR_Z = 12.0                        # top of the thick base
 RIM_Z = 188.0                         # top of the rim
 FULL_Z = RIM_Z - LIP                  # brim: water flush with the rim's inner edge
+CAP_CUT = True
 YBASE = BOX_H - 2.0 - R * E           # bottom front point sits 2 mm above the box bottom
+
+
+def bezier(p0, p1, p2, p3, n):
+    out = []
+    for i in range(n + 1):
+        t = i / n
+        a, b, c, d = (1 - t) ** 3, 3 * (1 - t) ** 2 * t, 3 * (1 - t) * t ** 2, t ** 3
+        out.append((a * p0[0] + b * p1[0] + c * p2[0] + d * p3[0],
+                    a * p0[1] + b * p1[1] + c * p2[1] + d * p3[1]))
+    return out
 
 
 def arc(cx, cz, rad, a0, a1, n):
@@ -57,14 +69,17 @@ def outer_profile():
     """(r, z) from the bottom centre up the outside to the top of the rim."""
     pts = [(0.0, 0.8), (R - 10, 0.0)]                     # a shallow punt
     pts += arc(R - 7, 7, 7, -math.pi / 2, 0, 12)[1:]      # bottom corner
-    pts += [(R, RIM_Z - LIP)]
-    pts += arc(R - LIP, RIM_Z - LIP, LIP, 0, math.pi / 2, 10)[1:]
+    pts += [(R, RIM_Z - 10.0)]
+    # the rolled lip: swells out by BEAD, then rounds over into the mouth
+    pts += bezier((R, RIM_Z - 10.0), (R, RIM_Z - 7.5), (R + BEAD, RIM_Z - 6.5), (R + BEAD, RIM_Z - 4.5), 10)[1:]
+    pts += [(R + BEAD, RIM_Z - LIP)]
+    pts += arc(RI + LIP, RIM_Z - LIP, LIP, 0, math.pi / 2, 12)[1:]
     return pts
 
 
 def inner_profile():
     """(r, z) from the top of the rim down the cavity to the floor centre."""
-    pts = arc(R - LIP, RIM_Z - LIP, LIP, math.pi / 2, math.pi, 10)[1:]
+    pts = arc(RI + LIP, RIM_Z - LIP, LIP, math.pi / 2, math.pi, 12)[1:]
     pts += [(RI, FLOOR_Z + 5)]
     pts += arc(RI - 5, FLOOR_Z + 5, 5, 0, -math.pi / 2, 10)[1:]
     pts += [(0.0, FLOOR_Z)]
@@ -168,6 +183,11 @@ def build(mode, fill):
         geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
         bmesh.ops.bisect_plane(bm, geom=geom, plane_co=(0, 0, 0), plane_no=(0, 1, 0),
                                clear_outer=keep_front, clear_inner=not keep_front)
+        if CAP_CUT:
+            # Close the cut, so the wall's cross-section at the silhouette is
+            # solid glass rather than an open edge.
+            bmesh.ops.holes_fill(bm, edges=[e for e in bm.edges if e.is_boundary], sides=0)
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         bm.to_mesh(ob.data)
         bm.free()
         for p in ob.data.polygons:

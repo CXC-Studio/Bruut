@@ -72,7 +72,6 @@ struct StepsView: View {
     @State private var day: Date?
     @State private var range: Range = .week
     @State private var showSource = false
-    @State private var badge: LiftBadge?
     @State private var burst = false
     @AppStorage("stepGoalHitDay") private var celebrated = ""
     @AppStorage("stepCutDismissed") private var cutDismissed = 0.0
@@ -91,7 +90,7 @@ struct StepsView: View {
                 }
                 trends
                 streakCard
-                awards
+                StepAwardsSection()
                 recap
             }
             .sprintScreen()
@@ -99,15 +98,17 @@ struct StepsView: View {
             .padding(.bottom, Space.g8)
         }
         .scrollIndicators(.hidden)
+        .bruutRefresh {
+            await StepsStore.shared.refresh()
+            await StepAwardHistory.shared.load(force: true)
+        }
         .background(Sprint.bg)
         .toolbarVisibility(.visible, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $badge) { BadgeSheet(badge: $0) }
         .task {
             if !store.loaded { await store.connect() }
             celebrateIfNeeded()
         }
-        .refreshable { await store.refresh() }
     }
 
     // MARK: Header and dial
@@ -468,50 +469,6 @@ struct StepsView: View {
         }
         .panel()
         .accessibilityIdentifier("stepStreak")
-    }
-
-    // MARK: Awards
-
-    private var stepAwards: [LiftBadge] {
-        let best = store.best
-        let kText = best.map { String(format: "%.1fk", Double($0.steps) / 1000) } ?? "0"
-        let miles = Double(store.history.filter { Calendar.current.isDate($0.date, equalTo: .now, toGranularity: .month) }
-            .map(\.steps).reduce(0, +)) / 2_100
-        return [
-            LiftBadge(id: "steps-best", name: "Best day", mark: .text(kText), tone: .gold,
-                      rule: "Your most steps in a day. Gold only ever means a record.",
-                      earned: best.map { "\($0.steps.formatted()) · \($0.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))" }),
-            LiftBadge(id: "steps-month", name: "Perfect month", mark: .text("30"), tone: .coral,
-                      rule: "Hit your goal every day of a month. Leg days and saves count.", earned: "November"),
-            LiftBadge(id: "steps-million", name: "Million steps", mark: .text("1M"), tone: .coral,
-                      rule: "1,000,000 steps since you joined Bruut.", earned: "Oct 30"),
-            LiftBadge(id: "steps-marathon", name: "Marathon month", mark: .text("26.2"), tone: .white,
-                      rule: "Walk 26.2 miles this month.", earned: nil,
-                      progress: min(1, miles / 26.2), toGo: String(format: "%.1f of 26.2 miles this month", min(26.2, miles))),
-        ]
-    }
-
-    private var awards: some View {
-        VStack(alignment: .leading, spacing: Space.g3) {
-            Text("Awards").tM()
-            HStack(alignment: .top, spacing: Space.g2) {
-                ForEach(stepAwards) { b in
-                    Button { badge = b } label: {
-                        VStack(spacing: Space.g1) {
-                            PlateBadge(badge: b, size: 58)
-                            Text(b.name).font(.caption.weight(.semibold))
-                                .foregroundStyle(b.locked ? Sprint.muted : .white)
-                                .multilineTextAlignment(.center).lineLimit(2)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .top)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(b.locked ? "\(b.name), locked. \(b.toGo)" : "\(b.name), earned. \(b.earned ?? "")")
-                    .accessibilityIdentifier("stepAward-\(b.id)")
-                }
-            }
-        }
     }
 
     // MARK: Recap

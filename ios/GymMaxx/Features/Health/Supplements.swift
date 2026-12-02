@@ -158,7 +158,7 @@ final class SupplementStore {
     private static var demo: [SupplementEntry] {
         let today = dayKey(.now)
         let added = Calendar.current.date(byAdding: .day, value: -30, to: .now) ?? .now
-        return Mock.slots.flatMap { slot in
+        return Mock.slots.flatMap { slot -> [SupplementEntry] in
             let s: SupplementSlot = slot.name == "Morning" ? .morning : slot.name == "Night" ? .night : .training
             return slot.items.map { item in
                 SupplementEntry(name: item.name, dose: item.dose, slot: s, added: added,
@@ -365,7 +365,7 @@ struct SupplementsPane: View {
             ListCard {
                 ForEach(Array(shown.enumerated()), id: \.element.id) { i, ref in
                     Button { reading = ref } label: {
-                        Row(divider: i < shown.count - 1 || all.count > 5) {
+                        Row(divider: (i < shown.count - 1) || (all.count > 5)) {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(ref.name).tTitle()
                                 EvidenceChip(name: ref.name)

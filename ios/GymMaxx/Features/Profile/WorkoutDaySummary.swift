@@ -49,7 +49,7 @@ nonisolated enum SetStyle: Hashable, Sendable {
 }
 
 /// One set as the detail screen lists it.
-nonisolated struct SetRow: Hashable, Sendable, Identifiable {
+nonisolated struct WorkoutSetRow: Hashable, Sendable, Identifiable {
     /// From 1.
     let number: Int
     /// "185 lb × 5", "12 reps", "50 lb each × 10/9".
@@ -162,11 +162,12 @@ nonisolated struct LiftSummary: Hashable, Sendable, Identifiable {
         return "\(countLabel(n, "set")) · top \(setText(top))"
     }
 
-    /// Every set for the detail screen, the top set and record sets marked.
-    var rows: [SetRow] {
-        let best = top
+    /// Every set for the detail screen, the top set (when there's more than
+    /// one set) and record sets marked.
+    var rows: [WorkoutSetRow] {
+        let best = sets.count > 1 ? top : nil
         var topTaken = false
-        var out: [SetRow] = []
+        var out: [WorkoutSetRow] = []
         for (i, s) in sets.enumerated() {
             var isTop = false
             if !topTaken, let best, s == best {
@@ -176,7 +177,7 @@ nonisolated struct LiftSummary: Hashable, Sendable, Identifiable {
             var spoken = "Set \(i + 1), \(spokenSet(s))"
             if let rpe = s.rpe { spoken += ", RPE \(WorkoutText.rpe(rpe))" }
             if s.record { spoken += ", record" }
-            out.append(SetRow(number: i + 1, text: setText(s), record: s.record, isTop: isTop,
+            out.append(WorkoutSetRow(number: i + 1, text: setText(s), record: s.record, isTop: isTop,
                               rpe: s.rpe.map { WorkoutText.rpe($0) }, spoken: spoken))
         }
         return out

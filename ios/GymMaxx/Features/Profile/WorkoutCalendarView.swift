@@ -1,109 +1,127 @@
 import SwiftUI
 
-/// Every month you've trained, newest first: the month's grid in the same
-/// squares as the Profile heatmap, a line of totals, and its workouts.
-/// Tapping a trained day highlights its workouts and scrolls to them.
-/// Pushed from Profile's heatmap.
+/// The workout calendar, a month at a time: the month's grid (trained days
+/// green, deeper for bigger days, a gold dot for a record, today ringed)
+/// with the month's totals under it, then the picked day's workouts, one
+/// card each, showing what was actually done. Chevrons or a sideways swipe
+/// move between months. Pushed from Profile's heatmap.
 struct WorkoutCalendarView: View {
-    /// A day to open on, highlighted, from the heatmap's picked day.
+    /// A day to open on, from the heatmap's picked day.
     var focus: Date? = nil
 
-    /// Built when the screen appears, not when Profile draws the link.
-    @State private var months: [CalendarMonth]?
-    @State private var highlighted: Date?
+    /// Oldest first, the current month last. Built when the screen appears,
+    /// not when Profile draws the link.
+    @State private var months: [CalendarMonth] = []
+    @State private var index = 0
+    @State private var selected: Date?
+    /// The busiest day's volume across every month, which the greens are
+    /// graded against, so a month reads the same wherever you scroll from.
+    @State private var peak = 0
+    /// Which way the last month change went, for the slide.
+    @State private var forward = true
+    /// A day square's side, from the grid's width.
+    @State private var side: CGFloat = 38
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
-    private static let cell: CGFloat = 34
+    private var month: CalendarMonth? { months.indices.contains(index) ? months[index] : nil }
+
+    private var selectedDay: HeatmapDay? {
+        guard let selected, let month else { return nil }
+        return month.days.first { $0.date == selected }
+    }
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: Space.g6) {
-                    if let months {
-                        if months.isEmpty {
-                            EmptyState(systemImage: "calendar",
-                                       title: "No workouts yet",
-                                       message: "Each workout you finish fills in its day here.")
-                                .card()
-                        } else {
-                            ForEach(months) { month in
-                                section(month, proxy: proxy)
-                            }
-                        }
-                    }
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.g5) {
+                if let month {
+                    monthCard(month)
+                    daySection(month)
                 }
-                .sprintScreen()
-                .padding(.top, Space.g2)
-                .padding(.bottom, Space.g8)
             }
-            .onAppear { load(proxy) }
+            .sprintScreen()
+            .padding(.top, Space.g2)
+            .padding(.bottom, Space.g8)
         }
         .scrollIndicators(.hidden)
         .background(Sprint.bg)
         .navigationTitle("Calendar")
         .toolbarVisibility(.visible, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear(perform: load)
     }
 
-    private func load(_ proxy: ScrollViewProxy) {
-        guard months == nil else { return }
+    private func load() {
+        guard months.isEmpty else { return }
         let cal = TrainingLog.calendar
-        let list = CalendarMonth.months(logs: TrainingLog.logs, sets: LiftHistory.all, calendar: cal, now: .now)
+        let now = Date.now
+        let list = CalendarMonth.browsable(logs: TrainingLog.logs, sets: LiftHistory.all, calendar: cal, now: now)
+        let day = CalendarMonth.initialDay(focus: focus, in: list, today: cal.startOfDay(for: now), calendar: cal)
         months = list
-        guard let focus else { return }
-        let day = cal.startOfDay(for: focus)
-        highlighted = day
-        // Its first workout, else the top of its month.
-        let target: String?
-        if let first = list.flatMap(\.days).first(where: { $0.date == day })?.workouts.first {
-            target = Self.rowID(first)
-        } else if let month = list.first(where: { $0.days.contains { $0.date == day } }) {
-            target = Self.monthID(month)
-        } else {
-            target = nil
-        }
-        guard let target else { return }
-        // After the months are laid out.
-        Task {
-            try? await Task.sleep(for: .milliseconds(50))
-            proxy.scrollTo(target, anchor: .center)
-        }
+        peak = list.flatMap { $0.days }.map(\.volume).max() ?? 0
+        index = list.firstIndex { m in m.days.contains { $0.date == day } } ?? max(0, list.count - 1)
+        selected = day
     }
 
-    // MARK: A month
+    // MARK: The month
 
-    private func section(_ month: CalendarMonth, proxy: ScrollViewProxy) -> some View {
+    private func monthCard(_ month: CalendarMonth) -> some View {
         VStack(alignment: .leading, spacing: Space.g3) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(month.start.formatted(.dateTime.month(.wide).year()))
+            monthHeader(month)
+            grid(month)
+            Hairline()
+            monthStats(month)
+        }
+        .card()
+    }
+
+    private func monthHeader(_ month: CalendarMonth) -> some View {
+        let name = month.start.formatted(.dateTime.month(.wide).year())
+        return HStack(spacing: Space.g1) {
+            ZStack(alignment: .leading) {
+                Text(name)
                     .font(.displayS)
                     .textCase(.uppercase)
-                Spacer(minLength: Space.g2)
-                Text(month.summary).tCap()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .id(month.start)
+                    .transition(slide)
             }
-            .accessibilityElement(children: .combine)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .clipped()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(name)
             .accessibilityAddTraits(.isHeader)
-            .id(Self.monthID(month))
-
-            grid(month, proxy: proxy)
-
-            let workouts = month.workouts
-            if workouts.isEmpty {
-                Text("No workouts this month.").tSub()
-            } else {
-                let busy = busyDays(workouts)
-                ListCard {
-                    ForEach(Array(workouts.enumerated()), id: \.element.id) { i, w in
-                        row(w, showsTime: busy.contains(TrainingLog.calendar.startOfDay(for: w.start)),
-                            divider: i < workouts.count - 1)
-                            .id(Self.rowID(w))
-                    }
-                }
-            }
+            .accessibilityIdentifier("calendarMonth")
+            monthArrow(-1)
+            monthArrow(1)
         }
     }
 
-    private func grid(_ month: CalendarMonth, proxy: ScrollViewProxy) -> some View {
+    private func monthArrow(_ step: Int) -> some View {
+        let enabled = months.indices.contains(index + step)
+        return Button { move(step) } label: {
+            Image(systemName: step < 0 ? "chevron.left" : "chevron.right")
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(Color.white)
+                .frame(width: 36, height: 36)
+                .background(Sprint.s2, in: .circle)
+                .hitArea44()
+        }
+        .buttonStyle(.plain)
+        .opacity(enabled ? 1 : 0.3)
+        .disabled(!enabled)
+        .accessibilityLabel(step < 0 ? "Previous month" : "Next month")
+        .accessibilityIdentifier(step < 0 ? "calendarPrev" : "calendarNext")
+    }
+
+    /// The month slides in from the side you're heading to. Reduce Motion fades.
+    private var slide: AnyTransition {
+        if reduceMotion { return AnyTransition.opacity }
+        return AnyTransition.push(from: forward ? .trailing : .leading)
+    }
+
+    private func grid(_ month: CalendarMonth) -> some View {
         let initials = weekdayInitials(TrainingLog.calendar)
         return VStack(spacing: Space.g1) {
             HStack(spacing: 0) {
@@ -111,124 +129,174 @@ struct WorkoutCalendarView: View {
                     Text(c < initials.count ? initials[c] : "")
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(Sprint.faint)
+                        .dynamicTypeSize(...DynamicTypeSize.xLarge)
                         .frame(maxWidth: .infinity)
                 }
             }
             .accessibilityHidden(true)
-            ForEach(month.rows.indices, id: \.self) { r in
-                HStack(spacing: 0) {
-                    ForEach(0..<7, id: \.self) { c in
-                        dayCell(month.rows[r][c], proxy: proxy)
-                            .frame(maxWidth: .infinity)
+            ZStack(alignment: .top) {
+                VStack(spacing: 2) {
+                    ForEach(month.rows.indices, id: \.self) { r in
+                        HStack(spacing: 0) {
+                            ForEach(0..<7, id: \.self) { c in
+                                dayCell(month.rows[r][c])
+                            }
+                        }
                     }
                 }
+                .id(month.start)
+                .transition(slide)
             }
+            .clipped()
         }
-        .card()
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.width
+        } action: { width in
+            side = max(28, min(40, (width / 7).rounded(.down) - 6))
+        }
+        // Sideways swipes change the month; the page still scrolls up and down.
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 24)
+                .onEnded { value in
+                    let dx = value.translation.width
+                    let dy = value.translation.height
+                    guard (abs(dx) > 50), (abs(dx) > abs(dy) * 1.5) else { return }
+                    move(dx < 0 ? 1 : -1)
+                }
+        )
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(month.start.formatted(.dateTime.month(.wide).year())) calendar")
+        .accessibilityLabel("\(month.start.formatted(.dateTime.month(.wide).year())), \(spokenStats(month))")
+        .accessibilityAction(named: "Previous month") { move(-1) }
+        .accessibilityAction(named: "Next month") { move(1) }
     }
 
     @ViewBuilder
-    private func dayCell(_ day: HeatmapDay?, proxy: ScrollViewProxy) -> some View {
+    private func dayCell(_ day: HeatmapDay?) -> some View {
         if let day {
-            let cell = HeatmapCell(level: day.level, isToday: day.isToday,
-                                   isSelected: highlighted == day.date, size: Self.cell,
-                                   label: "\(TrainingLog.calendar.component(.day, from: day.date))")
-            if day.trained {
-                Button { select(day, proxy: proxy) } label: {
-                    cell
-                        .frame(width: Space.minHit, height: Space.minHit)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(day.spoken)
-                .accessibilityHint("Shows this day's workouts.")
-                .accessibilityAddTraits(highlighted == day.date ? .isSelected : [])
-            } else {
-                // Rest days and days to come say nothing to VoiceOver; the
-                // workout list below carries every trained day.
-                cell
-                    .frame(height: Space.minHit)
-                    .accessibilityHidden(true)
+            let isSelected = selected == day.date
+            Button { select(day.date) } label: {
+                HeatmapCell(level: day.level, tier: day.tier(peak: peak), isToday: day.isToday,
+                            isSelected: isSelected, size: side,
+                            label: "\(TrainingLog.calendar.component(.day, from: day.date))")
+                    .frame(maxWidth: .infinity, minHeight: Space.minHit)
+                    .contentShape(.rect)
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel(day.spoken)
+            .accessibilityHint(day.trained ? "Shows this day's workouts." : "")
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
         } else {
             Color.clear
-                .frame(height: Space.minHit)
+                .frame(maxWidth: .infinity, minHeight: Space.minHit)
                 .accessibilityHidden(true)
         }
     }
 
-    private func select(_ day: HeatmapDay, proxy: ScrollViewProxy) {
-        if highlighted != day.date { Feel.selection() }
-        highlighted = day.date
-        guard let first = day.workouts.first else { return }
-        withAnimation(reduceMotion ? nil : Motion.calm) {
-            proxy.scrollTo(Self.rowID(first), anchor: .center)
+    /// Workouts, sets, pounds lifted and records: a value over a label in
+    /// even columns, two rows of two at the largest text sizes.
+    private func monthStats(_ month: CalendarMonth) -> some View {
+        let stats = month.stats()
+        let columns = Array(repeating: GridItem(.flexible(), spacing: Space.g2, alignment: .leading),
+                            count: typeSize.isAccessibilitySize ? 2 : stats.count)
+        return LazyVGrid(columns: columns, alignment: .leading, spacing: Space.g3) {
+            ForEach(stats) { stat in
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(stat.value)
+                        .font(.display(TypeScale.s, .heavy))
+                        .monospacedDigit()
+                        .foregroundStyle(stat.isRecord ? Sprint.gold : Color.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .contentTransition(.numericText())
+                    Caps(text: stat.label)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(stat.spoken)
+            }
         }
     }
 
-    // MARK: A workout
+    private func spokenStats(_ month: CalendarMonth) -> String {
+        month.stats().map(\.spoken).joined(separator: ", ")
+    }
 
-    private func row(_ w: CalendarWorkout, showsTime: Bool, divider: Bool) -> some View {
-        let on = highlighted == TrainingLog.calendar.startOfDay(for: w.start)
-        return VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
-                Text(w.title).tTitle().lineLimit(1)
-                Spacer(minLength: Space.g2)
-                if !w.records.isEmpty {
-                    Tag(text: countLabel(w.records.count, "record"))
+    // MARK: The picked day
+
+    @ViewBuilder
+    private func daySection(_ month: CalendarMonth) -> some View {
+        if let day = selectedDay {
+            VStack(alignment: .leading, spacing: Space.g3) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(day.longDate)
+                        .font(.title3.weight(.bold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let totals = day.totalsLine {
+                        Text(totals).tSub()
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.top, Space.g1)
+
+                if day.trained {
+                    ForEach(day.workouts) { workout in
+                        NavigationLink { WorkoutDetailView(workout: workout) } label: {
+                            WorkoutCard(workout: workout)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(workout.spoken)
+                        .accessibilityHint("Opens every set of this workout.")
+                        .accessibilityIdentifier("workoutCard")
+                    }
+                } else {
+                    emptyDay(day)
                 }
             }
-            Text(line(w, showsTime: showsTime)).tSub()
-                .fixedSize(horizontal: false, vertical: true)
+            .id(day.date)
+        } else {
+            EmptyState(systemImage: "calendar",
+                       title: "No workouts this month",
+                       message: "Swipe or use the arrows to see another month.")
+                .card()
         }
-        .padding(.vertical, Space.g3)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            if on {
-                RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
-                    .fill(Sprint.accentSoft)
-                    .padding(.horizontal, -Space.g2)
+    }
+
+    private func emptyDay(_ day: HeatmapDay) -> some View {
+        Group {
+            if day.isFuture {
+                EmptyState(systemImage: "calendar.badge.clock",
+                           title: "Still to come",
+                           message: "Workouts you finish on \(Day.header(day.date)) will show here.")
+            } else if day.isToday {
+                EmptyState(systemImage: "figure.strengthtraining.traditional",
+                           title: "Nothing logged yet",
+                           message: "Finish a workout today and it shows here.")
+            } else {
+                EmptyState(systemImage: "moon.zzz",
+                           title: "Rest day",
+                           message: "No workout logged on \(Day.header(day.date)).")
             }
         }
-        .overlay(alignment: .bottom) {
-            if divider { Rectangle().fill(Sprint.line).frame(height: 1) }
+        .card()
+    }
+
+    // MARK: Actions
+
+    private func select(_ date: Date) {
+        guard selected != date else { return }
+        Feel.selection()
+        selected = date
+    }
+
+    private func move(_ step: Int) {
+        let target = index + step
+        guard months.indices.contains(target) else { return }
+        forward = step > 0
+        Feel.selection()
+        let today = TrainingLog.calendar.startOfDay(for: .now)
+        withAnimation(reduceMotion ? nil : Motion.calm) {
+            index = target
+            selected = months[target].defaultDay(today: today)
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    /// "Tue, Nov 24 · 6 lifts · 18 sets · 14,200 lb", with the time when
-    /// the day had more than one workout.
-    private func line(_ w: CalendarWorkout, showsTime: Bool) -> String {
-        var date = Day.header(w.start)
-        if showsTime { date += ", " + w.start.formatted(date: .omitted, time: .shortened) }
-        var parts = [date]
-        if !w.lifts.isEmpty { parts.append(countLabel(w.lifts.count, "lift")) }
-        if w.sets > 0 { parts.append(countLabel(w.sets, "set")) }
-        if let d = w.duration { parts.append("\(Int((d / 60).rounded())) min") }
-        if w.volume > 0 { parts.append("\(w.volume.grouped) lb") }
-        return parts.joined(separator: " · ")
-    }
-
-    /// Days with two or more workouts, whose rows show the time.
-    private func busyDays(_ workouts: [CalendarWorkout]) -> Set<Date> {
-        let cal = TrainingLog.calendar
-        var seen: Set<Date> = []
-        var busy: Set<Date> = []
-        for w in workouts {
-            let day = cal.startOfDay(for: w.start)
-            if seen.contains(day) { busy.insert(day) } else { seen.insert(day) }
-        }
-        return busy
-    }
-
-    private static func rowID(_ w: CalendarWorkout) -> String {
-        "workout-\(Int(w.start.timeIntervalSinceReferenceDate.rounded()))"
-    }
-
-    private static func monthID(_ m: CalendarMonth) -> String {
-        "month-\(Int(m.start.timeIntervalSinceReferenceDate.rounded()))"
     }
 }

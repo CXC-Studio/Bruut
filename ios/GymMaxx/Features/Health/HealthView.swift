@@ -6,15 +6,13 @@ struct HealthView: View {
         case today = "Today", body = "Body", stack = "Stack", labs = "Labs"
         var id: Self { self }
 
-        /// Health shows only real data. Stack (and its protocols) has no
-        /// way to add your own yet, so only UI tests (-uiTesting) see it,
-        /// with the demo. Labs stays: a lab import is yours and is saved.
-        static var shown: [Pane] { Motion.uiTesting ? allCases : [.today, .body, .labs] }
+        /// Every pane shows only real data. Stack is the supplements you
+        /// add yourself (it starts empty), Labs the panels you import.
+        static var shown: [Pane] { allCases }
     }
     @State private var pane: Pane = .today
     @State private var marker: Mock.Marker?
     @State private var addingLabs = false
-    @State private var slots = Mock.slots
     @State private var deload = ProcessInfo.processInfo.arguments.contains("-deloadSuggested") || UserDefaults.standard.bool(forKey: "deloadSuggested")
     @State private var recovery = Recovery.shared
     @State private var weights = BodyWeights.shared
@@ -34,7 +32,7 @@ struct HealthView: View {
                     switch pane {
                     case .today: today
                     case .body: if Motion.uiTesting { bodyPane } else { realBody }
-                    case .stack: stack
+                    case .stack: SupplementsPane()
                     case .labs: if Motion.uiTesting { labs } else { realLabs }
                     }
                 }
@@ -45,9 +43,11 @@ struct HealthView: View {
             .padding(.bottom, Space.g8)
         }
         .scrollIndicators(.hidden)
-        .plateRefresh {
+        .bruutRefresh {
             await Recovery.shared.refresh()
             await BodyWeights.shared.refresh()
+            await StepsStore.shared.refresh()
+            await MainActor.run { SupplementStore.shared.reload() }
         }
         .task { await BodyWeights.shared.refresh() }
         .background(Sprint.bg)
@@ -260,86 +260,6 @@ struct HealthView: View {
             }
             Text("Smart-scale body fat swings with water. Judge the month, not the morning.").tSub()
                 .padding(.horizontal, Space.g1)
-        }
-    }
-
-    // MARK: Stack
-
-    private var stack: some View {
-        let taken = slots.flatMap(\.items).filter(\.taken).count
-        let total = slots.flatMap(\.items).count
-        return VStack(alignment: .leading, spacing: Space.g4) {
-            VStack(alignment: .leading, spacing: Space.g3) {
-                Caps(text: "Today", color: Sprint.coral)
-                HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
-                    Text("\(taken)").font(.display(52, .black)).monospacedDigit()
-                        .contentTransition(.numericText(value: Double(taken)))
-                    Text("of \(total) taken").font(.title3.weight(.semibold)).foregroundStyle(Sprint.muted)
-                }
-                HStack(spacing: Space.g3) {
-                    Bar(value: Double(taken) / Double(max(total, 1)), height: 6)
-                    Text("\(total - taken) left").tCap()
-                }
-            }
-            .padding(Space.g4)
-            .background { HeroBackground(glow: Sprint.coral, ghost: .plate) }
-            .clipShape(.rect(cornerRadius: 24, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Color.white.opacity(0.06), lineWidth: 1) }
-            .sensoryFeedback(.selection, trigger: taken)
-            ForEach(slots.indices, id: \.self) { s in
-                ListCard {
-                    HStack {
-                        Text(slots[s].name).font(.display(19, .heavy)).textCase(.uppercase)
-                        Spacer()
-                        Button("Log all") {
-                            withAnimation(Motion.brisk) { for i in slots[s].items.indices { slots[s].items[i].taken = true } }
-                        }
-                        .buttonStyle(.sprint(.secondary, .small))
-                    }
-                    .padding(.vertical, Space.g3)
-                    Rectangle().fill(Sprint.line).frame(height: 1)
-                    ForEach(slots[s].items.indices, id: \.self) { i in
-                        let item = slots[s].items[i]
-                        Row(divider: i < slots[s].items.count - 1) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                TitleSub(title: item.name, sub: item.dose)
-                                EvidenceChip(name: item.name)
-                            }
-                        } trailing: {
-                            Button {
-                                withAnimation(Motion.brisk) { slots[s].items[i].taken.toggle() }
-                            } label: {
-                                Image(systemName: "checkmark")
-                                    .font(.system(size: 13, weight: .heavy))
-                                    .frame(width: 32, height: 32)
-                                    .foregroundStyle(item.taken ? Sprint.coralInk : Sprint.faint)
-                                    .background(item.taken ? Sprint.coral : Sprint.s2, in: .circle)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Taken: \(item.name)")
-                            .accessibilityAddTraits(item.taken ? .isSelected : [])
-                        }
-                    }
-                }
-            }
-            Text("Evidence ratings are Bruut's own read of the research, by outcome. Bruut never sells supplements.").tSub()
-                .padding(.horizontal, Space.g1)
-            Caps(text: "Protocols").padding(.leading, Space.g1).padding(.top, Space.g2)
-            ListCard {
-                ForEach(Array(Mock.protocols.enumerated()), id: \.element.id) { i, p in
-                    VStack(spacing: Space.g2) {
-                        HStack {
-                            TitleSub(title: p.name, sub: p.detail)
-                            Spacer()
-                            Text("Week \(p.week) of \(p.of)").tCap()
-                        }
-                        Bar(value: Double(p.week) / Double(p.of), height: 4)
-                    }
-                    .padding(.vertical, Space.g3)
-                    .overlay(alignment: .bottom) { if i < Mock.protocols.count - 1 { Rectangle().fill(Sprint.line).frame(height: 1) } }
-                    .accessibilityElement(children: .combine)
-                }
-            }
         }
     }
 
