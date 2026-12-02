@@ -66,7 +66,7 @@ the other renders, so reflections between the two halves stay in.
 ## Regenerating
 
 Needs Blender's Python module (`import bpy`, built with Cycles and
-OpenImageDenoise) and Pillow.
+OpenImageDenoise), NumPy (for the volume tables) and Pillow.
 
 ```sh
 BPY=/opt/bpyenv/bin/python sh render_all.sh /tmp/bottle-out

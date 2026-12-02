@@ -679,9 +679,11 @@ nonisolated enum WaterLiquidRenderer {
         var left: [CGPoint] = [], right: [CGPoint] = [], mid: [CGPoint] = [], widths: [CGFloat] = []
         for i in 0...n {
             let y = yTop + (yEnd - yTop) * CGFloat(i) / CGFloat(n)
-            // Past the walls it runs down the inside of the wall.
-            let wide = CGFloat(WaterBottleShape.radius(atHeight: Double(min(1, max(0, G.fill(atY: y))))))
-            let limit = 0.82 * ri * wide
+            // Inside the bottle, past the walls it runs down the inside of
+            // the wall; above the mouth it falls free.
+            let height = G.fill(atY: y)
+            let wide = CGFloat(WaterBottleShape.radius(atHeight: Double(min(1, max(0, height)))))
+            let limit: CGFloat = height <= 1 ? 0.82 * ri * wide : 100
             let x = min(cx + limit, max(cx - limit, cx + (y - G.rimY) * t))
             // Thins as it speeds up, and wobbles a touch.
             let fall = Double(max(0, y - source))

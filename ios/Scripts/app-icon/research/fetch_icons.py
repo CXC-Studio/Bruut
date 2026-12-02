@@ -30,7 +30,7 @@ APPS = [
     ("drmuscle", "Dr. Muscle", "dr muscle", "dr-muscle"),
     ("macrofactor", "MacroFactor", "macrofactor", "macrofactor"),
     ("rp", "RP Hypertrophy", "rp hypertrophy", "rp-hypertrophy"),
-    ("gymshark", "Gymshark Training", "gymshark training", "gymshark"),
+    ("gymshark", "Gymshark Training", "gymshark training fitness app", "gymshark-training"),
     ("ntc", "Nike Training Club", "nike training club", "nike-training-club"),
     ("peloton", "Peloton", "peloton", "peloton"),
     ("strava", "Strava", "strava", "strava"),
@@ -43,7 +43,7 @@ APPS = [
     ("centr", "Centr", "centr", "centr"),
     ("sweat", "Sweat", "sweat kayla itsines", "sweat"),
     ("freeletics", "Freeletics", "freeletics", "freeletics"),
-    ("fitness", "Apple Fitness", "apple fitness", "/fitness/"),
+    ("fitness", "Apple Fitness", "apple fitness", "apple-fitness"),
     ("liftoff", "Liftoff", "liftoff workout", "liftoff"),
     ("setgraph", "Setgraph", "setgraph", "setgraph"),
     ("gymbook", "GymBook", "gymbook", "gymbook"),
@@ -52,8 +52,8 @@ APPS = [
     ("gravl", "Gravl", "gravl", "gravl"),
     ("lyfta", "Lyfta", "lyfta", "lyfta"),
     ("athlytic", "Athlytic", "athlytic", "athlytic"),
-    ("train", "Train Fitness", "train fitness ai gym", "train"),
-    ("motion", "Motion (lifting)", "motion lifting workout", "motion"),
+    ("train", "Train Fitness", "train fitness gym tracker", "train-fitness"),
+    ("motion", "Motion (lifting)", "motion lifting", "motion-lift"),
 ]
 
 
@@ -69,13 +69,13 @@ def main():
     out = sys.argv[1]
     os.makedirs(out, exist_ok=True)
     found, missing = {}, []
+    only = set(sys.argv[2:])
     for key, name, term, hint in APPS:
+        if only and key not in only:
+            continue
         html = get("https://apps.apple.com/us/iphone/search?term=" + urllib.parse.quote(term))
         links = list(dict.fromkeys(re.findall(r"/us/app/[a-z0-9-]*/id\d+", html)))
-        if hint.startswith("/"):
-            hits = [l for l in links if l.split("/")[3] == hint.strip("/")]
-        else:
-            hits = [l for l in links if hint in l]
+        hits = [l for l in links if hint in l]
         if not hits:
             missing.append((name, links[:3]))
             print("MISSING", name, links[:3])
