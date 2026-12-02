@@ -41,6 +41,46 @@ nonisolated enum WidgetStyle {
     /// −15, +15, Skip and the other quiet buttons; a band on a tinted screen.
     static let ghost = Color.white.opacity(0.16)
 
+    // MARK: Round 3: the state language (Ink + the closing ring)
+
+    /// Rest, deload, saved: the state word and glyph. #B9C2CD (= Sprint.steelInk)
+    static let steelInk = Color(red: 0.725, green: 0.761, blue: 0.804)
+    /// The line under a state word: white 78%.
+    static let stateLine = Color.white.opacity(0.78)
+    /// A ring's track: white 10%. A set track's to-come segment: white 12%.
+    static let ringTrack = Color.white.opacity(0.10)
+    static let segTodo = Color.white.opacity(0.12)
+    /// Quiet keys (−, −15, +15, Skip, Keep going, Open Bruut): white 10%.
+    static let key = Color.white.opacity(0.10)
+    /// The state disc: its tint at 14%.
+    static func disc(_ tint: Color) -> Color { tint.opacity(0.14) }
+
+    /// Upright compressed numerals: every number in every widget. Fixed
+    /// size: widgets don't scale.
+    static func numeral(_ size: CGFloat, _ weight: Font.Weight = .heavy) -> Font {
+        .system(size: size, weight: weight).width(.compressed).monospacedDigit()
+    }
+
+    /// Mark slot diameters per surface.
+    static let slotSmall: CGFloat = 44
+    static let slotHero: CGFloat = 60
+    static let slotRow: CGFloat = 32
+    static let slotInline: CGFloat = 18
+    static let slotAccessory: CGFloat = 76
+    static let slotAccessoryRow: CGFloat = 30
+    static let slotCompact: CGFloat = 20
+    static let slotMinimal: CGFloat = 24
+    static let slotButton: CGFloat = 24
+
+    /// The inset coral button: 12 in from the card's sides and bottom.
+    static let buttonInset: CGFloat = 12
+    static let buttonSmall: CGFloat = 36
+    static let buttonMedium: CGFloat = 40
+    static let buttonLarge: CGFloat = 48
+    static let buttonLive: CGFloat = 50
+    static let buttonLiveRadius: CGFloat = 14
+    static let buttonIslandRadius: CGFloat = 25
+
     // MARK: Type: seven steps and nothing between
 
     static let d64: CGFloat = 64

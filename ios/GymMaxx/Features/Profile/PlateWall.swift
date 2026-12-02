@@ -1,10 +1,13 @@
 import SwiftUI
 
-// The Plate Wall: every record you've set as a gold plate, one board a
-// lift, the newest plate first. A hero board leads with the count in gold
-// and the newest plate. Flick along a lift's plates and each one ticks as
-// it settles at the front. Tap a plate for the set, what it beat and a
-// share card. Plates come only from saved sets (PlateWallModel).
+// The Plate Wall: every record you've set as an engraved gold plate hung
+// on a steel bar, one bar a lift, the newest plate first. A hero board
+// leads with the count in gold and the newest plate; each lift's rack sits
+// under its board header. Flick along a bar and the plates snap into place
+// one at a time with a selection tick, swinging a little on their pegs
+// with the flick and settling when it stops (still under Reduce Motion).
+// Tap a plate for the set, what it beat and a share card. Plates come only
+// from saved sets (PlateWallModel).
 
 // MARK: - The screen
 
@@ -27,12 +30,7 @@ struct PlateWallView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g3) {
                 if racks.isEmpty {
-                    EmptyState(art: .goldPlate,
-                               title: "Your first record lands here",
-                               message: "Beat a best from an earlier workout and its gold plate hangs here, engraved with the set and the day.")
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, Space.g8)
-                        .accessibilityIdentifier("plateWallEmpty")
+                    BarePegBoard()
                 } else {
                     PlateWallHero(plates: plates, racks: racks)
                     ForEach(racks) { rack in
@@ -120,41 +118,75 @@ private struct PlateWallHero: View {
     }
 }
 
-// MARK: - One lift
+// MARK: - One lift's rack
 
-/// One lift's plates on a board: small gold plates with the set in gold
-/// numerals under each. Swipe along: each plate ticks as it settles at
-/// the front.
+/// One lift's plates hung on a steel bar, under the lift's board header.
+/// The bar stays put; the pegs and plates scroll along it and snap plate
+/// by plate, with a selection tick as each settles at the front. A flick
+/// tilts the plates on their pegs against the motion; when the bar comes
+/// to rest they swing back and settle. Reduce Motion (and the screenshot
+/// walk) keeps them still.
 private struct PlateRackBoard: View {
     let rack: PlateRack
     let zoom: Namespace.ID
     let open: (RecordPlate) -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var focus: String?
+    /// How far the plates lean on their pegs, in degrees.
+    @State private var tilt: Double = 0
 
     var body: some View {
+        let still = reduceMotion || Motion.uiTesting
         Board(rack.lift) {
             Text(countLabel(rack.plates.count, "plate")).boardTag(14).foregroundStyle(Sprint.muted)
         } content: {
-            ScrollView(.horizontal) {
-                LazyHStack(alignment: .top, spacing: Space.g4) {
-                    ForEach(rack.plates) { plate in
-                        Button { open(plate) } label: {
-                            SmallPlate(plate: plate, zoom: zoom)
+            ZStack(alignment: .top) {
+                PlateRod()
+                    .padding(.horizontal, 10)
+                    .padding(.top, PlateRackMetrics.rodTop)
+                ScrollView(.horizontal) {
+                    LazyHStack(alignment: .top, spacing: Space.g5) {
+                        ForEach(rack.plates) { plate in
+                            Button { open(plate) } label: {
+                                HungPlate(plate: plate, zoom: zoom, tilt: still ? 0 : tilt)
+                            }
+                            .pressFeel()
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(PlateWall.spoken(plate))
+                            .accessibilityHint("Opens the record")
+                            .accessibilityAddTraits(.isButton)
+                            .accessibilityAction(named: "Next plate") { step(from: plate, by: 1) }
+                            .accessibilityAction(named: "Previous plate") { step(from: plate, by: -1) }
+                            .accessibilityIdentifier("plate-\(plate.id)")
                         }
-                        .pressFeel()
-                        .accessibilityLabel("\(plate.lift), \(plate.fullText), \(plate.dateText). \(plate.kindTitle).")
-                        .accessibilityHint("Opens the record")
-                        .accessibilityIdentifier("plate-\(plate.id)")
                     }
+                    .scrollTargetLayout()
                 }
-                .scrollTargetLayout()
+                .scrollIndicators(.hidden)
+                .scrollTargetBehavior(.viewAligned)
+                .scrollPosition(id: $focus, anchor: .leading)
+                .contentMargins(.horizontal, 14, for: .scrollContent)
+                // A swinging plate and its shadow may pass the bar's frame;
+                // the board's own corners still clip the rack.
+                .scrollClipDisabled()
+                .onScrollGeometryChange(for: CGFloat.self) { geo in
+                    geo.contentOffset.x
+                } action: { old, new in
+                    guard !still else { return }
+                    // Lean against the motion, eased so a frame's jump
+                    // never jerks the plates.
+                    let target = max(-7, min(7, -(new - old) * 0.45))
+                    tilt = tilt * 0.6 + target * 0.4
+                }
+                .onScrollPhaseChange { _, phase in
+                    guard !still, phase == .idle else { return }
+                    // Let go: they swing past upright once or twice and settle.
+                    withAnimation(.spring(response: 0.55, dampingFraction: 0.32)) { tilt = 0 }
+                }
             }
-            .scrollIndicators(.hidden)
-            .scrollTargetBehavior(.viewAligned)
-            .scrollPosition(id: $focus, anchor: .leading)
-            .contentMargins(.horizontal, 14, for: .scrollContent)
-            .padding(.vertical, 14)
+            .padding(.top, Space.g3)
+            .padding(.bottom, Space.g4)
         }
         .onAppear {
             // Start on the newest plate, so the first flick ticks too.
@@ -162,41 +194,162 @@ private struct PlateRackBoard: View {
         }
         .onChange(of: focus) { old, new in
             // A tick each time a plate settles at the front, not when the
-            // row first lays out.
+            // bar first lays out.
             if old != nil, new != nil, old != new { Feel.selection() }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("plateRack-\(rack.id)")
     }
+
+    /// VoiceOver's Next and Previous plate: slide the bar one plate along.
+    private func step(from plate: RecordPlate, by delta: Int) {
+        guard let i = rack.plates.firstIndex(where: { $0.id == plate.id }) else { return }
+        let next = i + delta
+        guard rack.plates.indices.contains(next) else { return }
+        withAnimation(reduceMotion ? nil : Motion.glide) { focus = rack.plates[next].id }
+    }
 }
 
-/// A plate on a lift's board: the small gold award, the set in gold
-/// numerals, the day under it.
-private struct SmallPlate: View {
+/// The rack's sizes, shared by the bar, the pegs and the plates.
+private enum PlateRackMetrics {
+    /// The plate's side: big enough to read the engraving.
+    static let side: CGFloat = 136
+    /// From the top of the rack to the top of the bar.
+    static let rodTop: CGFloat = 6
+    static let rodHeight: CGFloat = 8
+    /// The peg, from its cap on the bar to where the rim sits on it.
+    static let peg: CGFloat = 24
+}
+
+/// A plate on its peg: the real engraved award hanging from the peg's top,
+/// a neutral contact shadow under it, and its date on a small steel tag on
+/// a string below.
+private struct HungPlate: View {
     let plate: RecordPlate
     /// The record sheet zooms out of the plate itself.
     var zoom: Namespace.ID? = nil
-
-    private static let side: CGFloat = 60
+    /// Degrees from upright, swinging about the peg's top.
+    var tilt: Double = 0
 
     var body: some View {
-        VStack(spacing: Space.g1) {
-            GoldPlateView(compact: true)
-                .frame(width: Self.side, height: Self.side)
-                .zoomSource(plate.id, in: zoom, cornerRadius: Self.side / 2)
-            Text(plate.setText)
-                .font(.numeralMicro)
-                .foregroundStyle(Sprint.gold)
+        let side = PlateRackMetrics.side
+        VStack(spacing: 0) {
+            PlatePeg()
+                .frame(width: 12, height: PlateRackMetrics.peg)
+            VStack(spacing: 0) {
+                GoldPlateView(title: plate.lift, detail: plate.setText)
+                    .frame(width: side, height: side)
+                    .shadow(color: Color.black.opacity(0.55), radius: 5, x: 0, y: 4)
+                    .zoomSource(plate.id, in: zoom, cornerRadius: side / 2)
+                    // The peg runs behind the rim, so the plate hangs on it.
+                    .padding(.top, -10)
+                DateTag(text: PlateWall.dayText(plate.date))
+            }
+            // Swings from the peg, so the pivot is the top of this stack.
+            .rotationEffect(.degrees(tilt), anchor: .top)
+        }
+        .frame(width: side)
+        .frame(minHeight: Space.minHit)
+        .contentShape(.rect)
+    }
+}
+
+/// The date on a small steel tag, hung from the plate by a short string.
+private struct DateTag: View {
+    let text: String
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Rectangle()
+                .fill(Sprint.steelInk.opacity(0.35))
+                .frame(width: 1, height: 8)
+            Text(text)
+                .font(.caption2.weight(.bold))
+                .textCase(.uppercase)
+                .tracking(0.5)
+                .monospacedDigit()
+                .foregroundStyle(Sprint.steelInk)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-            Text(PlateWall.dayText(plate.date))
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(Sprint.muted)
-                .lineLimit(1)
+                .padding(.horizontal, 7)
+                .frame(minHeight: 20)
+                .background(BoardPalette.steel, in: .rect(cornerRadius: Radius.tag, style: .continuous))
         }
-        .frame(minWidth: 72)
-        .frame(minHeight: 44)
-        .contentShape(.rect)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The steel bar the pegs stand on: flat, in the kit's steel, one hairline
+/// of light along its top edge.
+private struct PlateRod: View {
+    var body: some View {
+        Capsule()
+            .fill(BoardPalette.steel)
+            .frame(height: PlateRackMetrics.rodHeight)
+            .overlay(alignment: .top) {
+                Capsule().fill(Color.white.opacity(0.10)).frame(height: 1).padding(.horizontal, 6)
+            }
+            .accessibilityHidden(true)
+    }
+}
+
+/// One peg: a short steel post with a cap where it meets the bar.
+private struct PlatePeg: View {
+    var body: some View {
+        VStack(spacing: 0) {
+            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                .fill(Sprint.steelInk.opacity(0.55))
+                .frame(width: 12, height: 5)
+            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                .fill(Sprint.steelInk.opacity(0.32))
+                .frame(maxWidth: 7, maxHeight: .infinity)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// No records yet: a board with a bare peg on an empty bar, and what will
+/// hang there.
+private struct BarePegBoard: View {
+    var body: some View {
+        Board("Plate Wall") {
+            Text("No records yet").boardTag(14).foregroundStyle(Sprint.muted)
+        } content: {
+            VStack(spacing: Space.g4) {
+                ZStack(alignment: .top) {
+                    PlateRod()
+                        .padding(.horizontal, Space.g6)
+                        .padding(.top, PlateRackMetrics.rodTop)
+                    VStack(spacing: 0) {
+                        PlatePeg()
+                            .frame(width: 12, height: 40)
+                        // Where the first plate will hang: its outline, dashed.
+                        Circle()
+                            .strokeBorder(Sprint.steelInk.opacity(0.25), style: StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
+                            .frame(width: 96, height: 96)
+                            .padding(.top, -6)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .accessibilityHidden(true)
+                VStack(spacing: Space.g2) {
+                    Text("Your first record lands here")
+                        .font(.displaySection)
+                        .textCase(.uppercase)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("Beat a best from an earlier workout and its gold plate hangs on this peg, engraved with the set and the day.")
+                        .tSub()
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 14)
+                .accessibilityElement(children: .combine)
+            }
+            .padding(.top, Space.g3)
+            .padding(.bottom, Space.g5)
+        }
+        .accessibilityIdentifier("plateWallEmpty")
     }
 }
 
@@ -412,5 +565,19 @@ struct PlateShareCard: View {
         .background(Sprint.bg)
         .environment(\.colorScheme, .dark)
         .dynamicTypeSize(.large)
+    }
+}
+
+// MARK: - Spoken
+
+extension PlateWall {
+    /// What VoiceOver says for a hung plate: "Bench Press, 235 pounds for
+    /// 5, December 16, record. Heaviest weight."
+    static func spoken(_ plate: RecordPlate) -> String {
+        let set = plate.fullText
+            .replacingOccurrences(of: " lb", with: " pounds")
+            .replacingOccurrences(of: " × ", with: " for ")
+        let day = plate.date.formatted(.dateTime.month(.wide).day())
+        return "\(plate.lift), \(set), \(day), record. \(plate.kindTitle)."
     }
 }
