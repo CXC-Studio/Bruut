@@ -1,4 +1,4 @@
-name: iOS build & screenshots
+name: iOS build
 
 on:
   push:
@@ -8,8 +8,8 @@ on:
     paths: ["ios/**", ".github/workflows/ios.yml"]
   workflow_dispatch:
 
-# A commit whose message has [speed only] just measures speed (no screenshot
-# walk), in its own group, so a baseline and a full run can go side by side.
+# A push compiles the app, the UI tests and the Watch app. A commit whose
+# message has [speed only] measures speed instead, in its own group.
 concurrency:
   group: ios-${{ github.ref }}-${{ contains(github.event.head_commit.message, '[speed only]') && 'speed' || 'full' }}
   cancel-in-progress: true
@@ -17,10 +17,10 @@ concurrency:
 jobs:
   build:
     permissions:
-      contents: write
+      contents: read
     # Apple Silicon (macos-26) runners sat queued for this repo; Intel ones start promptly.
     runs-on: macos-26-intel
-    timeout-minutes: 175
+    timeout-minutes: 60
     env:
       SPEED_ONLY: ${{ contains(github.event.head_commit.message, '[speed only]') }}
     steps:
@@ -37,7 +37,7 @@ jobs:
         working-directory: ios
         run: xcodegen generate
 
-      - name: Pick and boot simulator
+      - name: Pick a simulator
         id: sim
         run: |
           UDID=$(xcrun simctl list devices available -j | python3 -c '
@@ -50,25 +50,25 @@ jobs:
           sys.stderr.write("Simulator: " + pick["name"] + "\n")
           ')
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
-          xcrun simctl boot "$UDID"
-          xcrun simctl bootstatus "$UDID" -b
-          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
+          # Only a speed run launches the app; a build needs no booted Simulator.
+          if [ "$SPEED_ONLY" = "true" ]; then
+            xcrun simctl boot "$UDID"
+            xcrun simctl bootstatus "$UDID" -b
+          fi
 
-      - name: Build and capture screenshots
-        id: shots
+      # Compiles the app and the UI tests; nothing is run. The screenshot walk
+      # was turned off on 2 Dec 2026: it took 40 to 100 minutes a push. The
+      # test still lives in GymMaxxUITests/ScreenshotTests.swift.
+      - name: Build the app
         if: env.SPEED_ONLY != 'true'
         working-directory: ios
-        env:
-          TEST_RUNNER_SCREENSHOT_DIR: ${{ github.workspace }}/ios/screenshots
         run: |
           set -o pipefail
           mkdir -p build
-          xcodebuild test \
+          xcodebuild build-for-testing \
             -project GymMaxx.xcodeproj \
             -scheme GymMaxx \
             -destination "id=${{ steps.sim.outputs.udid }}" \
-            -resultBundlePath build/GymMaxx.xcresult \
-            -skip-testing:GymMaxxUITests/PerformanceTests \
             CODE_SIGNING_ALLOWED=NO \
             2>&1 | tee build/raw.log | xcbeautify --renderer github-actions
 
@@ -77,47 +77,11 @@ jobs:
         working-directory: ios
         run: |
           grep -E ":[0-9]+:[0-9]+: error:" build/raw.log | sed "s|.*/ios/||" | sort -u | head -80 || true
-          echo "Screenshot walk steps that missed or caught the wrong screen:"
-          grep -oE "Screenshot walk: .*" build/raw.log | sort -u | head -80 || true
-          echo "Last UI test steps before the failure:"
-          grep -E "^ +t = " build/raw.log | tail -40 || true
-          echo "Test failures and crashes:"
-          grep -nE "error: -\[|Failed|failed|crash|Crash|Early unexpected exit|Restarting after|signal|Terminating app" build/raw.log | grep -v "Compiling\|warning:" | tail -30 || true
           echo "Last lines of the raw log:"
           tail -n 40 build/raw.log | cut -c1-300 || true
 
-      - name: Upload screenshots
-        if: always() && env.SPEED_ONLY != 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: screenshots
-          path: ios/screenshots
-          if-no-files-found: warn
-
-      # Also after a failed walk: the test only writes screenshots it checked,
-      # so the good ones still land. A full pass replaces the folder; a failed
-      # one keeps the old preview for each screen it couldn't take. The job
-      # stays red either way.
-      - name: Commit preview screenshots
-        if: ${{ !cancelled() && (steps.shots.outcome == 'success' || steps.shots.outcome == 'failure') && github.event_name == 'push' && env.SPEED_ONLY != 'true' }}
-        run: |
-          shopt -s nullglob
-          shots=(ios/screenshots/*.png)
-          if [ ${#shots[@]} -eq 0 ]; then echo "No screenshots to commit"; exit 0; fi
-          if [ "${{ steps.shots.outcome }}" = "success" ]; then rm -rf ios/Previews; fi
-          mkdir -p ios/Previews
-          for f in "${shots[@]}"; do
-            sips -s format jpeg -s formatOptions 72 --resampleWidth 590 "$f" --out "ios/Previews/$(basename "${f%.png}").jpg" >/dev/null
-          done
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add ios/Previews
-          git diff --cached --quiet && exit 0
-          git commit -m "Update Simulator previews [skip ci]"
-          git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}"
-
       - name: Measure speed (Release build)
-        if: success()
+        if: success() && env.SPEED_ONLY == 'true'
         continue-on-error: true
         timeout-minutes: 140
         working-directory: ios
@@ -149,7 +113,7 @@ jobs:
           grep -E "error:|Test Case .*(passed|failed)" build/perf.log | head -40 || true
 
       - name: Upload speed results
-        if: always()
+        if: always() && env.SPEED_ONLY == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: speed-${{ github.sha }}
@@ -171,10 +135,3 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             2>&1 | tee build/watch.log | xcbeautify --renderer github-actions \
             || { grep -E ":[0-9]+:[0-9]+: error:" build/watch.log | sed "s|.*/ios/||" | sort -u | head -40; exit 1; }
-
-      - name: Upload test results
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: xcresult
-          path: ios/build/GymMaxx.xcresult
