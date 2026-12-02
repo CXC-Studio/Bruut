@@ -15,7 +15,6 @@ struct HealthView: View {
     @State private var addingLabs = false
     @State private var deload = ProcessInfo.processInfo.arguments.contains("-deloadSuggested") || UserDefaults.standard.bool(forKey: "deloadSuggested")
     @State private var recovery = Recovery.shared
-    @State private var weights = BodyWeights.shared
     @State private var labStore = LabStore.shared
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -32,7 +31,7 @@ struct HealthView: View {
                 Group {
                     switch pane {
                     case .today: today
-                    case .body: if Motion.uiTesting { bodyPane } else { realBody }
+                    case .body: BodyPane()
                     case .stack: SupplementsPane()
                     case .labs: if Motion.uiTesting { labs } else { realLabs }
                     }
@@ -46,11 +45,11 @@ struct HealthView: View {
         .scrollIndicators(.hidden)
         .bruutRefresh {
             await Recovery.shared.refresh()
-            await BodyWeights.shared.refresh()
+            await BodyStore.shared.refresh()
             await StepsStore.shared.refresh()
             await MainActor.run { SupplementStore.shared.reload() }
         }
-        .task { await BodyWeights.shared.refresh() }
+        .task { await BodyStore.shared.refresh() }
         .bruutBackground()
         .minimizingTopBar()
         .sheet(item: $marker) { MarkerSheet(marker: $0) }
@@ -172,7 +171,7 @@ struct HealthView: View {
         if recovery.needsAccess {
             Task {
                 await recovery.connect()
-                await BodyWeights.shared.refresh()
+                await BodyStore.shared.refresh()
             }
         } else if let url = URL(string: "x-apple-health://") {
             openURL(url)
@@ -180,90 +179,7 @@ struct HealthView: View {
     }
 
     // MARK: Body
-
-    /// Weigh-ins and body fat from Apple Health, or how to add them.
-    private var realBody: some View {
-        VStack(alignment: .leading, spacing: Space.g4) {
-            if weights.weighIns.isEmpty {
-                if weights.loaded {
-                    HealthEmptyPanel(title: "No weigh-ins yet",
-                                     detail: "Log a weight in the Health app, or weigh in on a scale that saves to it, and your trend shows here.",
-                                     actionTitle: recovery.needsAccess ? "Connect Apple Health" : "Log a weight in Health",
-                                     action: { nextStep() }) {
-                        Image(systemName: "scalemass").font(.system(size: 20, weight: .semibold)).foregroundStyle(Sprint.muted)
-                            .frame(width: 40, height: 40)
-                    }
-                    .accessibilityIdentifier("weightEmpty")
-                } else {
-                    HStack(spacing: Space.g3) {
-                        ProgressView().tint(Sprint.muted)
-                        Text("Reading Apple Health").tSub()
-                    }
-                    .panel()
-                }
-            } else {
-                let pts = weights.weighIns
-                let points = TrendPoint.series(pts.map(\.lb), dates: pts.map(\.date))
-                let since = pts.first?.date.formatted(.dateTime.month(.abbreviated).day()) ?? ""
-                VStack(alignment: .leading, spacing: Space.g3) {
-                    TrendChart(kind: .bodyweight, points: points, caption: "Scale weight",
-                               context: "\(pts.count) weigh-ins since \(since)",
-                               contextTint: Sprint.muted, identifier: "bodyweightChart")
-                    if let trend = weights.trend {
-                        Text(String(format: "Your 7-day average is %.1f lb.", trend)).font(.subheadline.weight(.semibold))
-                    }
-                    Text("Dots are weigh-ins. The line is your 7-day average, so one salty day won't move it.").tSub()
-                    Button("Log a weight in Health") { nextStep() }.buttonStyle(.sprint(.secondary, .medium))
-                }
-                .panel()
-            }
-            if let fat = weights.bodyFat {
-                ListCard {
-                    Row(divider: false) {
-                        Text("Body fat").tTitle()
-                    } trailing: {
-                        HStack(alignment: .firstTextBaseline, spacing: 3) { Text(String(format: "%.1f", fat)).nM(); UnitText("%") }
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-                Text("Smart-scale body fat swings with water. Judge the month, not the morning.").tSub()
-                    .padding(.horizontal, Space.g1)
-            }
-        }
-    }
-
-    private var bodyPane: some View {
-        let pts = Mock.weighIns
-        let change = (pts.first ?? 0) - (pts.last ?? 0)
-        let points = TrendPoint.series(pts, dates: TrendPoint.dates(pts.count, every: 2))
-        return VStack(alignment: .leading, spacing: Space.g4) {
-            TrendWeightCard()
-            VStack(alignment: .leading, spacing: Space.g3) {
-                TrendChart(kind: .bodyweight, points: points, caption: "Scale weight",
-                           context: String(format: "Latest · down %.1f lb in %d days", change, (pts.count - 1) * 2),
-                           contextTint: Sprint.muted, identifier: "bodyweightChart")
-                Text("Dots are weigh-ins. The line is your 7-day average, so one salty day won't move it.").tSub()
-                Button("Log weight") {}.buttonStyle(.sprint(.secondary, .medium))
-            }
-            .panel()
-            Caps(text: "Measurements").padding(.leading, Space.g1).padding(.top, Space.g2)
-            ListCard {
-                ForEach(Array(Mock.measures.enumerated()), id: \.element.id) { i, m in
-                    Row(divider: i < Mock.measures.count - 1) {
-                        Text(m.name).tTitle()
-                    } trailing: {
-                        HStack(spacing: Space.g3) {
-                            HStack(alignment: .firstTextBaseline, spacing: 3) { Text(m.value).nM(); UnitText(m.unit) }
-                            Text(m.change).font(.caption.weight(.semibold)).foregroundStyle(Sprint.green).frame(minWidth: 34, alignment: .trailing)
-                        }
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-            }
-            Text("Smart-scale body fat swings with water. Judge the month, not the morning.").tSub()
-                .padding(.horizontal, Space.g1)
-        }
-    }
+    // The Body pane lives in BodyPane.swift.
 
     // MARK: Labs
 

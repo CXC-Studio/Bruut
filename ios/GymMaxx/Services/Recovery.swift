@@ -28,11 +28,14 @@ struct HealthKitRecovery: RecoveryReader {
     private let resting = HKQuantityType(.restingHeartRate)
 
     /// One request covers everything Health and readiness read: sleep, HRV,
-    /// resting heart rate, workouts, and weigh-ins for the Body pane.
+    /// resting heart rate, workouts, and weigh-ins, body fat and waist for
+    /// the Body pane. Saving weight is asked for only when you turn on
+    /// "Save to Apple Health" there (HealthKitBodySync).
     func requestAccess() async throws {
         guard HKHealthStore.isHealthDataAvailable() else { return }
         let read: Set<HKObjectType> = [sleep, hrv, resting, HKObjectType.workoutType(),
-                                       HKQuantityType(.bodyMass), HKQuantityType(.bodyFatPercentage)]
+                                       HKQuantityType(.bodyMass), HKQuantityType(.bodyFatPercentage),
+                                       HKQuantityType(.waistCircumference)]
         let share: Set<HKSampleType> = [HKObjectType.workoutType()]
         try await store.requestAuthorization(toShare: share, read: read)
     }
@@ -262,53 +265,6 @@ final class Recovery {
     static func hm(_ hours: Double) -> String {
         let m = Int((hours * 60).rounded())
         return "\(m / 60):\(String(format: "%02d", m % 60))"
-    }
-}
-
-/// Weigh-ins and body fat from Apple Health, for Health's Body pane. Read
-/// only. Under UI tests the Body pane shows the demo instead.
-@Observable
-final class BodyWeights {
-    static let shared = BodyWeights()
-
-    struct WeighIn: Identifiable, Hashable {
-        let date: Date
-        let lb: Double
-        var id: Date { date }
-    }
-
-    /// The last 90 days, oldest first.
-    private(set) var weighIns: [WeighIn] = []
-    /// Latest body fat in the window, 0 to 100.
-    private(set) var bodyFat: Double?
-    private(set) var loaded = false
-
-    func refresh() async {
-        guard !Motion.uiTesting, HKHealthStore.isHealthDataAvailable() else {
-            loaded = true
-            return
-        }
-        let store = HKHealthStore()
-        let mass = HKQuantityType(.bodyMass)
-        let fat = HKQuantityType(.bodyFatPercentage)
-        let from = Calendar.current.date(byAdding: .day, value: -90, to: .now) ?? .now
-        let window = HKQuery.predicateForSamples(withStart: from, end: .now)
-        let massQuery = HKSampleQueryDescriptor(predicates: [.quantitySample(type: mass, predicate: window)],
-                                                sortDescriptors: [SortDescriptor(\.startDate)])
-        let fatQuery = HKSampleQueryDescriptor(predicates: [.quantitySample(type: fat, predicate: window)],
-                                               sortDescriptors: [SortDescriptor(\.startDate, order: .reverse)], limit: 1)
-        let samples = (try? await massQuery.result(for: store)) ?? []
-        weighIns = samples.map { WeighIn(date: $0.startDate, lb: $0.quantity.doubleValue(for: .pound())) }
-        let fats = (try? await fatQuery.result(for: store)) ?? []
-        bodyFat = fats.first.map { $0.quantity.doubleValue(for: .percent()) * 100 }
-        loaded = true
-    }
-
-    /// The average of the last week of weigh-ins, in lb.
-    var trend: Double? {
-        guard let last = weighIns.last else { return nil }
-        let week = weighIns.filter { $0.date > last.date.addingTimeInterval(-7 * 86_400) }
-        return Recovery.mean(week.map(\.lb))
     }
 }
 

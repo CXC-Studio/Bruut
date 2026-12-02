@@ -32,7 +32,8 @@ final class StepChartModel {
         // or today's normal goal for days from before Bruut kept one.
         for d in history.days {
             let day = cal.startOfDay(for: d.date)
-            out[day] = StepDayValue(date: day, steps: d.steps, goal: log[store.dayKey(day)] ?? normal)
+            let kept = log.isEmpty ? nil : log[store.dayKey(day)]
+            out[day] = StepDayValue(date: day, steps: d.steps, goal: kept ?? normal)
         }
         // The store's ten weeks know leg days, sick days and saves.
         for d in store.history {
@@ -227,19 +228,19 @@ struct StepChartCard: View {
                     Text(r.rawValue)
                         .font(.subheadline.weight(on ? .bold : .semibold))
                         .foregroundStyle(on ? Color.black : Sprint.muted)
-                        .frame(maxWidth: .infinity, minHeight: 32)
+                        .frame(maxWidth: .infinity, minHeight: 36)
                         .background(on ? Color.white : Color.clear, in: .capsule)
                         .contentShape(.capsule)
                 }
                 .buttonStyle(.plain)
                 .frame(minHeight: Space.minHit)
+                .contentShape(.rect)
                 .accessibilityAddTraits(on ? .isSelected : [])
                 .accessibilityIdentifier("stepRange-\(r.rawValue)")
             }
         }
-        .padding(.horizontal, 3)
+        .padding(.horizontal, 4)
         .background(Color.white.opacity(0.08), in: .capsule)
-        .frame(height: Space.minHit)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Range")
     }
@@ -288,7 +289,8 @@ struct StepChartCard: View {
     private func readoutTrailing(_ p: StepPeriod, previous: StepPeriod?, bar: StepBar?) -> some View {
         if let bar {
             if bar.met {
-                Label(range == .day ? "\(StepRules.hourTarget)+" : "Goal met", systemImage: "checkmark")
+                let metText: String = range == .day ? "\(StepRules.hourTarget)+" : "Goal met"
+                Label(metText, systemImage: "checkmark")
                     .font(.footnote.weight(.bold))
                     .foregroundStyle(Sprint.done)
                     .labelStyle(.titleAndIcon)
@@ -375,7 +377,11 @@ struct StepChartCard: View {
         let labelKeys = Array(labels.keys).sorted { (Int($0) ?? 0) < (Int($1) ?? 0) }
         let width = barWidth(count: p.bars.count)
         let goal = p.goalLine
-        let goalText = goal.map { "Goal \(StepAwards.compact($0))" } ?? ""
+        // The goal is labelled on the axis, in white, where the dashed line
+        // meets it; the automatic labels near it step aside.
+        let goalValue = goal ?? -1
+        let goalLabel = goal.map { StepAwards.compact($0) } ?? ""
+        let goalMarks = goal.map { [$0] } ?? []
         let currentKey = p.bars.first { $0.isCurrent }.map { "\($0.index)" }
         return Chart {
             ForEach(p.bars) { b in
@@ -388,11 +394,6 @@ struct StepChartCard: View {
                 RuleMark(y: .value("Goal", goal))
                     .foregroundStyle(rule)
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
-                    .annotation(position: .top, alignment: .leading, spacing: 2) {
-                        Text(goalText)
-                            .font(.system(size: 9.5, weight: .bold))
-                            .foregroundStyle(faint)
-                    }
             }
         }
         .chartXScale(domain: keys)
@@ -401,9 +402,18 @@ struct StepChartCard: View {
             AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { v in
                 AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2, 3])).foregroundStyle(Color.white.opacity(0.1))
                 AxisValueLabel {
-                    if let n = v.as(Int.self) { Text(n >= 1000 ? "\(n / 1000)k" : "\(n)") }
+                    if let n = v.as(Int.self), !((goalValue > 0) && (abs(n - goalValue) * 5 < goalValue)) {
+                        Text(n >= 1000 ? "\(n / 1000)K" : "\(n)")
+                    }
                 }
                 .font(.caption2).foregroundStyle(faint)
+            }
+            AxisMarks(position: .trailing, values: goalMarks) { _ in
+                AxisValueLabel {
+                    Text(goalLabel)
+                        .font(.caption2.weight(.heavy))
+                        .foregroundStyle(Color.white)
+                }
             }
         }
         .chartXAxis {

@@ -21,6 +21,9 @@ struct BodyStats: Hashable {
     var trendPerWeek: Double?
     /// Days of food and weigh-ins behind the adaptive number.
     var days = 0
+    /// Days with food logged in the window, for `days` once Bruut's own
+    /// weigh-ins are counted in (BodyStore.overlay).
+    var foodDays = 0
 
     static let empty = BodyStats()
 
@@ -96,6 +99,7 @@ struct HealthKitBody: BodyReader {
             if let v = stats.sumQuantity()?.doubleValue(for: .kilocalorie()), v > 400 { kcal.append(v) }
         }
         if !kcal.isEmpty { s.eatenAverage = kcal.reduce(0, +) / Double(kcal.count) }
+        s.foodDays = kcal.count
         let weighDays = Set(points.map { cal.startOfDay(for: $0.0) }).count
         s.days = min(kcal.count, weighDays >= 6 ? kcal.count : 0)
         return s
@@ -251,6 +255,10 @@ enum BodyKeys {
 final class BodyNumbers {
     static let shared = BodyNumbers()
 
+    /// What the reader gave: Apple Health alone, or the sample.
+    private var healthStats = BodyStats.empty
+    /// Health's numbers with the weigh-ins and body fat you log in Bruut on
+    /// top (BodyStore.overlay). Everything that uses body weight reads this.
     private(set) var stats = BodyStats.empty
     private(set) var loaded = false
 
@@ -267,8 +275,17 @@ final class BodyNumbers {
     }
 
     func refresh() async {
-        if let s = try? await reader.read() { stats = s }
+        if let s = try? await reader.read() { healthStats = s }
+        if !isSample { await BodyStore.shared.refreshIfNeeded() }
+        restack()
         loaded = true
+    }
+
+    /// Puts Bruut's own weigh-ins and body fat back on top of Health's.
+    /// BodyStore calls this after every change.
+    func restack() {
+        let next = isSample ? healthStats : BodyStore.shared.overlay(healthStats)
+        if next != stats { stats = next }
     }
 
     private var defaults: UserDefaults { .standard }
