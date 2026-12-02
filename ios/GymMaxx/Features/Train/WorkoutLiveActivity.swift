@@ -17,12 +17,13 @@ final class WorkoutLiveActivity {
     private var activityID: String?
     private var last: State?
 
-    /// Starts the activity, or updates the one running.
-    func publish(_ state: State, workoutName: String, workoutStart: Date) {
+    /// Starts the activity, or updates the one running. `renew` sends an
+    /// unchanged state again, for its new stale date ("Keep going").
+    func publish(_ state: State, workoutName: String, workoutStart: Date, renew: Bool = false) {
         guard !Motion.uiTesting, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         let content = ActivityContent(state: state, staleDate: WorkoutActivityTiming.staleDate(for: state, now: .now))
         if let id = activityID, Activity<WorkoutActivityAttributes>.activities.contains(where: { $0.id == id }) {
-            guard state != last else { return }
+            guard renew || state != last else { return }
             last = state
             Task {
                 for a in Activity<WorkoutActivityAttributes>.activities where a.id == id {
