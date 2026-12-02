@@ -1,9 +1,12 @@
 import SwiftUI
 
-// A finished workout in the calendar: the card under the month grid (name,
-// time, each lift with its sets written compactly, totals) and the full
-// detail it opens (every set of every lift). Both read the workout log and
-// the saved sets only.
+// A finished workout in the calendar, in the widget language: a board with
+// the workout's name and time as the header, one hairline row per lift
+// (tile, name, sets, the top weight as the number, a gold plate on the
+// record lift), the battle strip against last time when the same named
+// workout was done before, and the totals underneath. Tapping it opens the
+// full detail (every set of every lift). Both read the workout log and the
+// saved sets only.
 
 // MARK: - Lift lookups
 
@@ -37,14 +40,23 @@ extension CalendarWorkout {
         return "\(begin) – \(finished.formatted(date: .omitted, time: .shortened))"
     }
 
+    /// The header's time tag: "6:30 PM · 48 min", "11:59 PM · Under 1 min",
+    /// "Finished 6:30 PM".
+    var timeTag: String {
+        let begin = start.formatted(date: .omitted, time: .shortened)
+        guard finished != nil else { return "Finished \(begin)" }
+        guard let time = durationText else { return begin }
+        return "\(begin) · \(time)"
+    }
+
+    /// "Wed 16 Dec", the date as a tag.
+    var tagDate: String { start.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)) }
+
     /// "Tue, Dec 1 · 6:30 PM – 7:12 PM".
     var dateLine: String { "\(Day.header(start)) · \(timeLine)" }
 
     /// The record count shown in the totals: lifts that set one.
-    var recordCount: Int {
-        let fromSets = Set(liftSets.filter { isRecord($0.name) }.map(\.id))
-        return max(records.count, fromSets.count)
-    }
+    var recordCount: Int { recordLifts.count }
 
     /// What VoiceOver reads for the card: "Push Day, 6:30 PM to 7:12 PM.
     /// Bench Press, 4 sets of 5 at 185 pounds, record. 8 sets, 11,550
@@ -61,6 +73,15 @@ extension CalendarWorkout {
         if !totals.isEmpty { lines.append(totals.joined(separator: ", ")) }
         return lines.joined(separator: ". ")
     }
+
+    /// The battle strip, read aloud: "Volume 21,300 pounds, up 2,900 on
+    /// Push Day, Thursday, December 3".
+    func spokenBattle(vs then: CalendarWorkout) -> String {
+        let delta = volume - then.volume
+        let change = delta == 0 ? "the same as" : delta > 0 ? "up \(WorkoutText.number(delta)) on" : "down \(WorkoutText.number(-delta)) on"
+        let when = then.start.formatted(.dateTime.weekday(.wide).month(.wide).day())
+        return "Volume \(WorkoutText.number(volume)) pounds, \(change) \(then.title), \(when)"
+    }
 }
 
 /// A lift's thumbnail from its name: its line art, else its kit's icon.
@@ -73,141 +94,6 @@ struct LiftNameThumb: View {
     }
 }
 
-// MARK: - The card
-
-/// One workout under the month grid. Neutral card, the lifts it held, the
-/// totals underneath. Opens `WorkoutDetailView`.
-struct WorkoutCard: View {
-    let workout: CalendarWorkout
-    /// Lifts listed before "+ 2 more lifts".
-    var maxLifts = 5
-
-    var body: some View {
-        let lifts = workout.summaries
-        VStack(alignment: .leading, spacing: 0) {
-            header
-            if !lifts.isEmpty {
-                VStack(alignment: .leading, spacing: Space.g3) {
-                    ForEach(lifts.prefix(maxLifts)) { lift in
-                        LiftLineRow(lift: lift)
-                    }
-                    if lifts.count > maxLifts {
-                        Text("+ \(countLabel(lifts.count - maxLifts, "more lift"))")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(Sprint.muted)
-                            .padding(.leading, 40 + Space.g3)
-                    }
-                }
-                .padding(.vertical, Space.g3)
-                .overlay(alignment: .top) { Hairline() }
-                .padding(.top, Space.g3)
-            } else if let top = workout.topSet {
-                Text("Best set: \(top)")
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(Sprint.muted)
-                    .padding(.vertical, Space.g3)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .overlay(alignment: .top) { Hairline() }
-                    .padding(.top, Space.g3)
-            }
-            WorkoutTotals(workout: workout)
-                .padding(.top, Space.g3)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(alignment: .top) { Hairline() }
-                .padding(.top, lifts.isEmpty && workout.topSet == nil ? Space.g3 : 0)
-        }
-        .card()
-        .contentShape(.rect)
-    }
-
-    private var header: some View {
-        HStack(alignment: .top, spacing: Space.g2) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(workout.title)
-                    .font(.headline)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(workout.timeLine).tSub()
-            }
-            Spacer(minLength: Space.g2)
-            Image(systemName: "chevron.right")
-                .font(.footnote.weight(.bold))
-                .foregroundStyle(Sprint.faint)
-                .padding(.top, 3)
-        }
-    }
-}
-
-/// One lift in a card: thumbnail, name with its record tag, its sets.
-struct LiftLineRow: View {
-    let lift: LiftSummary
-    var thumb: CGFloat = 40
-
-    var body: some View {
-        HStack(spacing: Space.g3) {
-            LiftNameThumb(name: lift.name, size: thumb)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: Space.g2) {
-                    Text(lift.name)
-                        .tTitle()
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if lift.record { RecordTag().fixedSize() }
-                }
-                Text(lift.compact)
-                    .font(.footnote.weight(.medium))
-                    .monospacedDigit()
-                    .foregroundStyle(Sprint.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(lift.spoken)
-    }
-}
-
-/// The totals under a workout: sets, volume, time and records, each a
-/// value over a small label. Wraps under each other at the largest text.
-struct WorkoutTotals: View {
-    let workout: CalendarWorkout
-
-    private var items: [(value: String, label: String, gold: Bool)] {
-        var out: [(value: String, label: String, gold: Bool)] = []
-        if workout.sets > 0 { out.append((value: "\(workout.sets)", label: workout.sets == 1 ? "Set" : "Sets", gold: false)) }
-        if workout.volume > 0 { out.append((value: "\(workout.volume.grouped) lb", label: "Volume", gold: false)) }
-        if let time = workout.durationText { out.append((value: time, label: "Time", gold: false)) }
-        let records = workout.recordCount
-        if records > 0 { out.append((value: "\(records)", label: records == 1 ? "Record" : "Records", gold: true)) }
-        return out
-    }
-
-    var body: some View {
-        let list = items
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: Space.g6) {
-                ForEach(list.indices, id: \.self) { i in stat(list[i]) }
-            }
-            VStack(alignment: .leading, spacing: Space.g2) {
-                ForEach(list.indices, id: \.self) { i in stat(list[i]) }
-            }
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private func stat(_ s: (value: String, label: String, gold: Bool)) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(s.value)
-                .font(.subheadline.weight(.semibold))
-                .monospacedDigit()
-                .foregroundStyle(s.gold ? Sprint.gold : Color.white)
-                .lineLimit(1)
-            Caps(text: s.label)
-        }
-        .fixedSize()
-    }
-}
-
 /// A 1 pt rule across a card.
 struct Hairline: View {
     var body: some View {
@@ -215,11 +101,237 @@ struct Hairline: View {
     }
 }
 
+// MARK: - The board
+
+/// One workout under the day's band: name and time header, a row per lift,
+/// the battle strip when there's a last time, the totals. Opens
+/// `WorkoutDetailView`.
+struct WorkoutCard: View {
+    let workout: CalendarWorkout
+    /// The last earlier workout of the same name, for the battle strip.
+    var lastTime: CalendarWorkout? = nil
+    /// Lifts listed before "+ 2 more lifts".
+    var maxLifts = 6
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let lifts = workout.summaries
+        VStack(spacing: 0) {
+            BoardHeader {
+                Text(workout.title)
+                    .boardTag(19)
+                    .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+                    .minimumScaleFactor(0.75)
+            } trailing: {
+                HStack(spacing: 6) {
+                    Text(workout.timeTag).boardTag(14).foregroundStyle(Sprint.muted)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.heavy))
+                        .foregroundStyle(Sprint.faint)
+                }
+                .fixedSize()
+            }
+            if lifts.isEmpty {
+                Text(workout.topSet.map { "Best set: \($0)" } ?? "Sets weren't kept for this workout.")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Sprint.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, Space.g3)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(lifts.prefix(maxLifts).enumerated()), id: \.element.id) { i, lift in
+                        LiftBoardRow(lift: lift)
+                            .overlay(alignment: .top) {
+                                if i > 0 { BoardRule().padding(.horizontal, 14) }
+                            }
+                    }
+                    if lifts.count > maxLifts {
+                        Text("+ \(countLabel(lifts.count - maxLifts, "more lift"))")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Sprint.muted)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.leading, 14 + 32 + 12)
+                            .padding(.bottom, Space.g2)
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+            if let lastTime {
+                BattleStrip(now: workout, then: lastTime)
+            }
+            BoardTotals(workout: workout)
+        }
+        .boardCard()
+        .contentShape(.rect)
+    }
+}
+
+/// One lift as a board row: tile, name, sets, the top weight as the
+/// number, a gold plate when it set a record. Name above the numbers at
+/// the largest text sizes.
+struct LiftBoardRow: View {
+    let lift: LiftSummary
+    var thumb: CGFloat = 32
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let line = lift.board
+        HStack(spacing: Space.g3) {
+            LiftNameThumb(name: lift.name, size: thumb)
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 2) {
+                    name
+                    HStack(alignment: .firstTextBaseline, spacing: Space.g3) {
+                        sets(line)
+                        number(line)
+                    }
+                }
+                Spacer(minLength: 0)
+            } else {
+                name.frame(maxWidth: .infinity, alignment: .leading)
+                sets(line).frame(minWidth: 58, alignment: .leading)
+                number(line).frame(minWidth: 46, alignment: .trailing)
+            }
+            Group {
+                if lift.record { BoardPlate(size: 15) } else { Color.clear.frame(width: 15, height: 15) }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 6)
+        .frame(minHeight: 46)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(lift.spoken)
+    }
+
+    private var name: some View {
+        Text(lift.name)
+            .font(.subheadline.weight(.medium))
+            .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+    }
+
+    private func sets(_ line: BoardLine) -> some View {
+        Text(line.sets)
+            .font(.footnote.weight(.medium))
+            .monospacedDigit()
+            .foregroundStyle(Sprint.muted)
+            .lineLimit(1)
+    }
+
+    private func number(_ line: BoardLine) -> some View {
+        VStack(alignment: .trailing, spacing: 0) {
+            Text(line.number)
+                .font(.numeral(24))
+                .foregroundStyle(lift.record ? Sprint.gold : Color.white)
+                .lineLimit(1)
+            if let unit = line.unit {
+                Text(unit)
+                    .font(.system(size: 8.5, weight: .semibold))
+                    .tracking(0.5)
+                    .textCase(.uppercase)
+                    .foregroundStyle(Sprint.muted)
+            }
+        }
+        .fixedSize()
+    }
+}
+
+/// You against last time, on volume: the last session's number on the
+/// left, this one's on the right, the gap in the middle, green when up.
+struct BattleStrip: View {
+    let now: CalendarWorkout
+    let then: CalendarWorkout
+
+    var body: some View {
+        let delta = now.volume - then.volume
+        HStack(alignment: .bottom, spacing: Space.g2) {
+            side(then.tagDate, WorkoutText.number(then.volume), alignment: .leading)
+            Spacer(minLength: 0)
+            VStack(spacing: 2) {
+                tiny("Volume vs last time")
+                Text(delta == 0 ? "Same" : "\(WorkoutText.signed(delta)) lb")
+                    .font(.numeral(30, .black, slanted: true))
+                    .textCase(.uppercase)
+                    .foregroundStyle(delta > 0 ? Sprint.done : Color.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            Spacer(minLength: 0)
+            side("This time", WorkoutText.number(now.volume), alignment: .trailing)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .overlay(alignment: .top) { BoardRule() }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(now.spokenBattle(vs: then))
+    }
+
+    private func side(_ label: String, _ value: String, alignment: HorizontalAlignment) -> some View {
+        VStack(alignment: alignment, spacing: 3) {
+            tiny(label)
+            Text(value).font(.numeral(22)).lineLimit(1)
+        }
+        .fixedSize()
+    }
+
+    private func tiny(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 9.5, weight: .semibold))
+            .tracking(0.6)
+            .textCase(.uppercase)
+            .foregroundStyle(Sprint.muted)
+            .lineLimit(1)
+    }
+}
+
+/// The totals under a board: sets, pounds, time and records as icon
+/// stats. Tighter, then stacked, when they don't fit on one line.
+struct BoardTotals: View {
+    let workout: CalendarWorkout
+    var ruled = true
+
+    private var stats: [BoardStat] {
+        var out: [BoardStat] = []
+        if workout.sets > 0 {
+            out.append(BoardStat(mark: .symbol("list.bullet"), value: "\(workout.sets)", label: workout.sets == 1 ? "set" : "sets", size: 19))
+        }
+        if workout.volume > 0 {
+            out.append(BoardStat(mark: .symbol("chart.bar.fill"), value: workout.volume.grouped, label: "lb", size: 19))
+        }
+        if let elapsed = workout.elapsed {
+            let minutes = Int((elapsed / 60).rounded())
+            out.append(elapsed < 60
+                       ? BoardStat(mark: .symbol("clock"), value: "<1", label: "min", size: 19)
+                       : BoardStat(mark: .symbol("clock"), value: "\(minutes)", label: "min", size: 19))
+        }
+        let records = workout.recordCount
+        if records > 0 {
+            out.append(BoardStat(mark: .plate, value: "\(records)", label: records == 1 ? "record" : "records", gold: true, size: 19))
+        }
+        return out
+    }
+
+    var body: some View {
+        let list = stats
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 18) { ForEach(list.indices, id: \.self) { list[$0] } }
+            HStack(spacing: 10) { ForEach(list.indices, id: \.self) { list[$0] } }
+            VStack(alignment: .leading, spacing: Space.g2) { ForEach(list.indices, id: \.self) { list[$0] } }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .background(Color.white.opacity(0.025))
+        .overlay(alignment: .top) { if ruled { BoardRule() } }
+    }
+}
+
 // MARK: - Detail
 
-/// Everything one workout held: its totals, then every lift with every set,
-/// the top set and record sets marked. Pushed from a calendar card. Share
-/// opens the story cards for it, drawn from the log.
+/// Everything one workout held: a board header with its date and time, the
+/// name, the totals, then every lift with every set, the top set and record
+/// sets marked. Pushed from a calendar board. Share opens the story cards
+/// for it, drawn from the log.
 struct WorkoutDetailView: View {
     let workout: CalendarWorkout
     @State private var sharing = false
@@ -227,19 +339,25 @@ struct WorkoutDetailView: View {
     var body: some View {
         let lifts = workout.summaries
         ScrollView {
-            VStack(alignment: .leading, spacing: Space.g4) {
-                VStack(alignment: .leading, spacing: Space.g1) {
-                    Text(workout.dateLine).tCap()
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 0) {
+                    BoardHeader {
+                        Text(workout.tagDate).boardTag()
+                    } trailing: {
+                        Text(workout.timeTag).boardTag(14).foregroundStyle(Sprint.muted)
+                    }
                     Text(workout.title)
-                        .font(.displayM)
+                        .font(.display(34, .black))
                         .textCase(.uppercase)
                         .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 14)
+                        .padding(.top, 14)
+                        .padding(.bottom, Space.g3)
+                        .accessibilityAddTraits(.isHeader)
+                    BoardTotals(workout: workout)
                 }
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isHeader)
-
-                WorkoutTotals(workout: workout)
-                    .card()
+                .boardCard()
 
                 if lifts.isEmpty {
                     EmptyState(systemImage: "list.bullet.rectangle",
@@ -256,7 +374,7 @@ struct WorkoutDetailView: View {
             .padding(.bottom, Space.g8)
         }
         .scrollIndicators(.hidden)
-        .background(Sprint.bg)
+        .bruutBackground()
         .navigationTitle("Workout")
         .toolbarVisibility(.visible, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
@@ -275,13 +393,18 @@ struct WorkoutDetailView: View {
     }
 
     private func liftCard(_ lift: LiftSummary) -> some View {
-        VStack(alignment: .leading, spacing: Space.g3) {
-            LiftLineRow(lift: lift, thumb: 44)
-            VStack(spacing: 0) {
-                ForEach(lift.rows) { row in setRow(row) }
+        VStack(spacing: 0) {
+            LiftBoardRow(lift: lift, thumb: 36)
+                .padding(.vertical, 4)
+                .overlay(alignment: .bottom) { BoardRule() }
+            ForEach(lift.rows) { row in
+                setRow(row)
+                    .overlay(alignment: .top) {
+                        if row.number > 1 { BoardRule().padding(.horizontal, 14) }
+                    }
             }
         }
-        .card()
+        .boardCard()
     }
 
     private func setRow(_ row: WorkoutSetRow) -> some View {
@@ -294,6 +417,7 @@ struct WorkoutDetailView: View {
             Text(row.text)
                 .font(.subheadline.weight(.semibold))
                 .monospacedDigit()
+                .foregroundStyle(row.record ? Sprint.gold : Color.white)
                 .fixedSize(horizontal: false, vertical: true)
             if let rpe = row.rpe {
                 Text("RPE \(rpe)").tCap()
@@ -305,10 +429,8 @@ struct WorkoutDetailView: View {
                 Caps(text: "Top set")
             }
         }
+        .padding(.horizontal, 14)
         .frame(minHeight: 40)
-        .overlay(alignment: .top) {
-            if row.number > 1 { Hairline() }
-        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(row.spoken)
     }

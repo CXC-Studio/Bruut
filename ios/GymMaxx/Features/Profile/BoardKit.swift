@@ -80,7 +80,7 @@ struct BoardSurface: ViewModifier {
             .background {
                 ZStack {
                     BoardPalette.surface
-                    RadialGradient(colors: [BoardPalette.smoke.opacity(0.22), BoardPalette.smoke.opacity(0.06), .clear],
+                    RadialGradient(colors: [BoardPalette.smoke.opacity(0.26), BoardPalette.smoke.opacity(0.08), .clear],
                                    center: .topLeading, startRadius: 0, endRadius: 320)
                     RadialGradient(colors: [Color.black.opacity(0.45), .clear],
                                    center: .bottomTrailing, startRadius: 0, endRadius: 260)
@@ -142,15 +142,17 @@ struct BoardRule: View {
 
 /// The record plate: a weight plate drawn solid in one ink, the record
 /// pictogram on a gold band and beside a gold number.
-struct PlateGlyph: View {
+struct BoardPlate: View {
     var size: CGFloat = 16
     var color: Color = Sprint.gold
 
     var body: some View {
         ZStack {
-            Circle().strokeBorder(color, lineWidth: size * 0.15)
-            Circle().strokeBorder(color, lineWidth: size * 0.055).padding(size * 0.25)
-            Circle().fill(color).frame(width: size * 0.22, height: size * 0.22)
+            // The widgets' plate: an outer ring and an inner ring round the hub.
+            Circle().strokeBorder(color, lineWidth: size * 3.4 / 24)
+                .frame(width: size * 22 / 24, height: size * 22 / 24)
+            Circle().strokeBorder(color, lineWidth: size * 4 / 24)
+                .frame(width: size * 12.8 / 24, height: size * 12.8 / 24)
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
@@ -158,7 +160,7 @@ struct PlateGlyph: View {
 }
 
 /// Faint plate rings running off the gold band's corner.
-struct PlateRings: View {
+struct BoardPlateRings: View {
     var color: Color
 
     var body: some View {
@@ -191,7 +193,7 @@ struct BoardStat: View {
                         .font(.system(size: size * 0.62, weight: .bold))
                         .foregroundStyle(Sprint.muted)
                 case .plate:
-                    PlateGlyph(size: size * 0.68, color: Sprint.gold)
+                    BoardPlate(size: size * 0.68, color: gold ? Sprint.gold : Sprint.muted)
                 }
             }
             .frame(width: size * 0.8)
@@ -258,7 +260,7 @@ struct DayBand: View {
             .background {
                 ZStack(alignment: .topTrailing) {
                     BoardPalette.band(band)
-                    if band == .record { PlateRings(color: ink.opacity(0.12)) }
+                    if band == .record { BoardPlateRings(color: ink.opacity(0.12)) }
                 }
                 .clipped()
             }
@@ -275,7 +277,7 @@ struct DayBand: View {
         case .trained:
             Image(systemName: "checkmark").font(.system(size: 34, weight: .black))
         case .record:
-            PlateGlyph(size: 42, color: ink)
+            BoardPlate(size: 42, color: ink)
         case .rest:
             Image(systemName: "moon.fill").font(.system(size: 30, weight: .bold)).opacity(0.9)
         case .today, .future:

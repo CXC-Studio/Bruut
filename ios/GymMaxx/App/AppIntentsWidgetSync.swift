@@ -3,17 +3,20 @@ import Observation
 import SwiftUI
 import WidgetKit
 
-/// Keeps the heatmap and water widgets in step with the app, takes in
-/// glasses logged from a widget or control, and logs water for the Log
-/// Water intent. Watches the workout session and WaterStore through
-/// Observation, so neither needs a hook of its own.
+/// Keeps the heatmap, water, Today's Workout and State widgets in step
+/// with the app, takes in glasses logged from a widget or control, and
+/// logs water for the Log Water intent. Watches the workout session and
+/// WaterStore through Observation, so neither needs a hook of its own.
 enum HomeWidgets {
     private static var connected = false
+    /// The app's one workout session, for today's plan.
+    private static weak var session: WorkoutSession?
 
     /// Once, when the app's views are up.
     static func connect(_ session: WorkoutSession) {
         guard !connected else { return }
         connected = true
+        Self.session = session
         // From now on a "+ glass" run in the app goes straight into the store.
         WaterIntake.handler = {
             WaterStore.shared.addQuick()
@@ -30,6 +33,7 @@ enum HomeWidgets {
         drainWaterInbox()
         publishWater()
         publishHeatmap()
+        if let session { publishToday(session) }
     }
 
     // MARK: Heatmap
@@ -57,9 +61,69 @@ enum HomeWidgets {
             Task { @MainActor in
                 guard let session else { return }
                 publishHeatmap()
+                publishToday(session)
                 watchWorkouts(session)
             }
         }
+    }
+
+    // MARK: Today
+
+    /// Today's plan, and whether today was trained, set a record, is a
+    /// recommended rest day or a deload week, for Today's Workout and State.
+    static func publishToday(_ session: WorkoutSession, now: Date = .now) {
+        guard !Motion.uiTesting else { return }
+        let cal = TrainingLog.calendar
+        let day = cal.startOfDay(for: now)
+        let onWaves = TrainingProgram.named(UserDefaults.standard.string(forKey: "program") ?? "Training Max Waves")?.kind == .waves
+        let lifts = session.lifts.prefix(TodaySnapshot.maxLifts).map { lift in
+            TodaySnapshot.PlanLift(name: lift.name, sets: lift.sets, reps: lift.reps,
+                                   top: topText(lift), glyph: LiftGlyph.symbol(for: lift.name))
+        }
+        let snapshot = TodaySnapshot(day: day, name: session.title,
+                                     programWeek: onWaves ? ProgramState.week + 1 : 0,
+                                     deload: onWaves && ProgramState.week == 3,
+                                     lifts: Array(lifts), trained: trainedToday(day, calendar: cal),
+                                     record: recordToday(day, calendar: cal),
+                                     restDay: recommendedRest(day, calendar: cal))
+        // WidgetKit rations reloads: only ask when something shown changed.
+        guard snapshot != TodaySnapshot.load() else { return }
+        snapshot.save()
+        WidgetCenter.shared.reloadTimelines(ofKind: TodaySnapshot.todayKind)
+        WidgetCenter.shared.reloadTimelines(ofKind: TodaySnapshot.stateKind)
+    }
+
+    /// "230", "BW" for a plain bodyweight lift, "+25" weighted; nothing
+    /// before a weight is known.
+    private static func topText(_ lift: Lift) -> String {
+        switch lift.equipment {
+        case .bodyweight: return "BW"
+        case .weighted: return lift.today > 0 ? "+\(lift.today)" : "BW"
+        default: return lift.today > 0 ? "\(lift.today)" : ""
+        }
+    }
+
+    /// The last workout saved today: its name, time, sets, volume, records.
+    private static func trainedToday(_ day: Date, calendar: Calendar) -> TodaySnapshot.Trained? {
+        guard let log = TrainingLog.logs.filter({ calendar.isDate($0.date, inSameDayAs: day) }).max(by: { $0.date < $1.date })
+        else { return nil }
+        let sets = LiftHistory.all.filter { $0.date == log.date }.count
+        let seconds = log.finished.map { max(0, Int($0.timeIntervalSince(log.date))) }
+        return TodaySnapshot.Trained(name: log.name ?? "Workout", seconds: seconds, sets: sets,
+                                     volume: log.volume, records: log.records.count)
+    }
+
+    /// Today's first record set: "Bench Press · 235 × 5".
+    private static func recordToday(_ day: Date, calendar: Calendar) -> String? {
+        guard let set = LiftHistory.all.filter({ $0.record && calendar.isDate($0.date, inSameDayAs: day) })
+            .min(by: { ($0.date, $0.position) < ($1.date, $1.position) }) else { return nil }
+        let line = set.weight > 0 ? "\(set.weight) × \(set.reps)" : "\(set.reps) reps"
+        return "\(set.lift) · \(line)"
+    }
+
+    private static func recommendedRest(_ day: Date, calendar: Calendar) -> Bool {
+        let days = TrainingLog.defaults.array(forKey: TrainingLog.restDaysKey) as? [Double] ?? []
+        return days.contains { calendar.isDate(Date(timeIntervalSince1970: $0), inSameDayAs: day) }
     }
 
     // MARK: Water
