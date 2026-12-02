@@ -1,0 +1,799 @@
+import Foundation
+import Observation
+import UIKit
+import os
+
+// MARK: - Entries and units
+
+/// One drink. Stored in millilitres whatever the display unit, so the unit
+/// can change freely without touching history.
+nonisolated struct WaterEntry: Identifiable, Codable, Hashable, Sendable {
+    var id: UUID
+    var date: Date
+    var milliliters: Double
+    /// The sample saved to Apple Health for this entry, when there is one.
+    var healthSampleID: UUID?
+
+    init(id: UUID = UUID(), date: Date, milliliters: Double, healthSampleID: UUID? = nil) {
+        self.id = id
+        self.date = date
+        self.milliliters = milliliters
+        self.healthSampleID = healthSampleID
+    }
+}
+
+/// How an amount is rounded for display.
+nonisolated enum WaterRounding: Sendable {
+    /// Totals, entries, goals: whole oz, or whole ml.
+    case exact
+    /// Preset and quick-add labels: whole oz, or ml to the nearest 10.
+    case preset
+}
+
+/// The unit amounts are shown and typed in. Storage is always millilitres.
+nonisolated enum WaterUnit: String, Codable, CaseIterable, Identifiable, Sendable {
+    case ounces
+    case milliliters
+
+    /// One US fluid ounce.
+    static let millilitersPerOunce = 29.5735
+
+    var id: String { rawValue }
+
+    /// "oz" or "ml".
+    var label: String {
+        switch self {
+        case .ounces: "oz"
+        case .milliliters: "ml"
+        }
+    }
+
+    /// The quick-add presets in this unit.
+    var presets: [Double] {
+        switch self {
+        case .ounces: [8, 12, 16, 24]
+        case .milliliters: [250, 350, 500, 750]
+        }
+    }
+
+    /// The presets in millilitres, in the same order as `presets`.
+    var presetMilliliters: [Double] { presets.map { milliliters(from: $0) } }
+
+    /// 12 oz or 350 ml.
+    var defaultQuickAdd: Double { presets[1] }
+
+    /// 100 oz, or its round metric equivalent, 3000 ml.
+    var defaultGoal: Double {
+        switch self {
+        case .ounces: 100
+        case .milliliters: 3000
+        }
+    }
+
+    /// Ounces in the US, millilitres everywhere else.
+    static func defaultUnit(for locale: Locale) -> WaterUnit {
+        locale.measurementSystem == .us ? .ounces : .milliliters
+    }
+
+    /// An amount in this unit, in millilitres.
+    func milliliters(from amount: Double) -> Double {
+        switch self {
+        case .ounces: amount * Self.millilitersPerOunce
+        case .milliliters: amount
+        }
+    }
+
+    /// Millilitres in this unit, unrounded.
+    func amount(fromMilliliters ml: Double) -> Double {
+        switch self {
+        case .ounces: ml / Self.millilitersPerOunce
+        case .milliliters: ml
+        }
+    }
+
+    /// Millilitres in this unit, rounded the way they're shown.
+    func rounded(_ ml: Double, style: WaterRounding = .exact) -> Double {
+        let value = amount(fromMilliliters: ml)
+        switch (self, style) {
+        case (.ounces, _): return value.rounded()
+        case (.milliliters, .exact): return value.rounded()
+        case (.milliliters, .preset): return (value / 10).rounded() * 10
+        }
+    }
+
+    /// The number alone, like "58" or "1,050".
+    func number(_ ml: Double, style: WaterRounding = .exact) -> String {
+        let value = rounded(ml, style: style)
+        guard value.isFinite, abs(value) < 1_000_000_000 else { return "0" }
+        return Int(value).formatted()
+    }
+
+    /// The number and the unit, like "58 oz" or "350 ml".
+    func format(_ ml: Double, style: WaterRounding = .exact) -> String {
+        number(ml, style: style) + " " + label
+    }
+
+    /// For VoiceOver, like "12 ounces" or "350 milliliters".
+    func spoken(_ ml: Double, style: WaterRounding = .exact) -> String {
+        let value = rounded(ml, style: style)
+        let one = value == 1
+        let name: String
+        switch self {
+        case .ounces: name = one ? "ounce" : "ounces"
+        case .milliliters: name = one ? "milliliter" : "milliliters"
+        }
+        return number(ml, style: style) + " " + name
+    }
+}
+
+/// What the last change did, for the bottle's splash. `sequence` equals the
+/// store's `changeCount` when it was made.
+nonisolated struct WaterChange: Equatable, Sendable {
+    nonisolated enum Kind: String, Sendable {
+        case added, edited, removed, undone
+    }
+
+    let sequence: Int
+    let kind: Kind
+    let entryID: UUID
+    /// How much today's total moved: positive for water in, negative out.
+    /// Zero when the entry belongs to another day.
+    let deltaMilliliters: Double
+    /// The entry belongs (or belonged) to today.
+    let isToday: Bool
+    /// Today's fill, 0...1, before and after.
+    let fromFraction: Double
+    let toFraction: Double
+    /// Today's progress after, uncapped.
+    let progress: Double
+}
+
+/// One day of history.
+nonisolated struct WaterDay: Identifiable, Hashable, Sendable {
+    /// The start of the day in the calendar it was grouped with.
+    let day: Date
+    /// Oldest first.
+    let entries: [WaterEntry]
+    var id: Date { day }
+    var milliliters: Double { entries.reduce(0) { $0 + $1.milliliters } }
+}
+
+/// Saving water to Apple Health.
+nonisolated enum WaterHealthStatus: String, Sendable {
+    /// Not turned on.
+    case off
+    /// Turned on and allowed: entries are saved to Health.
+    case on
+    /// Turned on, but Health doesn't allow it. Settings > Health > Bruut.
+    case denied
+    /// No Health on this device (or a UI test). Everything stays local.
+    case unavailable
+}
+
+// MARK: - The store
+
+/// Water you drank: every entry, today's total against your goal, and the
+/// settings that go with it. The one source for Home, Health and the tracker.
+///
+/// - Entries are kept in UserDefaults through `HistoryStore` under
+///   `waterEntries` (versioned, with a backup, never written over when
+///   unreadable). Entries older than `retentionDays` are dropped on save.
+/// - Days are grouped by the calendar's start of day, so DST days and a
+///   time-zone change group correctly. Call `sceneDidBecomeActive()` when
+///   the app comes back; the shared store also follows midnight and
+///   time-zone changes while open.
+/// - Under -uiTesting the store shows the `-waterOz` launch argument as
+///   demo entries and writes nothing.
+@MainActor
+@Observable
+final class WaterStore {
+    static let shared: WaterStore = {
+        if Motion.uiTesting {
+            let ounces = WaterStore.launchArgumentOunces(ProcessInfo.processInfo.arguments) ?? 0
+            return WaterStore(demoOunces: ounces, health: OfflineWaterSync())
+        }
+        // The unit tests run inside the app: never touch its real storage.
+        if GymMaxxApp.hostsUnitTests {
+            return WaterStore(demoOunces: 0, health: OfflineWaterSync())
+        }
+        let store = WaterStore()
+        store.observeSystemClock()
+        return store
+    }()
+
+    // Storage keys.
+    static let entriesKey = "waterEntries"
+    static let goalKey = "waterGoalMl"
+    static let unitKey = "waterUnit"
+    static let quickAddKey = "waterQuickAddMl"
+    static let healthSyncKey = "waterHealthSync"
+    static let legacyMigratedKey = "waterLegacyMigrated"
+    /// The old Home and Health counter, in whole ounces, and its day.
+    static let legacyCountKey = "waterOz"
+    static let legacyDayKey = "waterDay"
+
+    /// The shape of the saved entries. Raise it when `WaterEntry` changes
+    /// in a way older builds can't read.
+    static let version = 1
+
+    // Limits.
+    /// Days of history kept, counted back from the start of today.
+    static let retentionDays = 400
+    /// One entry: at least 1 ml, at most 5 litres (about 169 oz).
+    static let entryRange: ClosedRange<Double> = 1...5_000
+    /// The goal: 0.5 to 10 litres (about 17 to 338 oz). Clamped.
+    static let goalRange: ClosedRange<Double> = 500...10_000
+    /// An entry may be dated this far after now, for clock skew.
+    static let futureTolerance: TimeInterval = 5 * 60
+    /// Adds that undo can reach, newest last.
+    static let undoDepth = 50
+
+    private static let log = Logger(subsystem: "com.skyhuddle.bruut", category: "water")
+
+    /// Every entry kept, oldest first.
+    private(set) var entries: [WaterEntry] = []
+    /// The start of today. Moves on with `refreshDay()`.
+    private(set) var today: Date
+    /// The calendar days are grouped by. The app uses the phone's,
+    /// which follows time-zone changes.
+    private(set) var calendar: Calendar
+    private(set) var goalMilliliters: Double
+    private(set) var unit: WaterUnit
+    /// The preferred quick add, in millilitres.
+    private(set) var quickAddMilliliters: Double
+    private(set) var healthStatus: WaterHealthStatus = .off
+    /// Goes up by one with every add, edit, removal and undo. Watch it to
+    /// play the splash; `lastChange` says what happened.
+    private(set) var changeCount = 0
+    private(set) var lastChange: WaterChange?
+    /// Entries added this session that undo can take back, newest last.
+    private var undoStack: [UUID] = []
+
+    /// Demo data from -uiTesting: shown, never saved.
+    let isDemo: Bool
+    private let defaults: UserDefaults
+    private let clock: () -> Date
+    private let health: any WaterHealthSync
+    private let history: HistoryStore<WaterEntry>
+
+    @ObservationIgnored private var syncGeneration: [UUID: Int] = [:]
+    @ObservationIgnored private var syncTasks: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var clockObservers: [any NSObjectProtocol] = []
+
+    /// - Parameters:
+    ///   - defaults: where entries and settings are kept.
+    ///   - calendar: groups entries into days.
+    ///   - locale: picks the default unit on first run.
+    ///   - now: the clock.
+    ///   - demoOunces: set for UI tests: today shows this much, nothing is saved.
+    ///   - health: Apple Health; nil means the real one.
+    init(defaults: UserDefaults = .standard,
+         calendar: Calendar = .autoupdatingCurrent,
+         locale: Locale = .autoupdatingCurrent,
+         now: @escaping () -> Date = { Date() },
+         demoOunces: Double? = nil,
+         health: (any WaterHealthSync)? = nil) {
+        let store = HistoryStore<WaterEntry>(key: Self.entriesKey, version: Self.version, defaults: defaults, log: Self.log)
+        let current = now()
+        self.defaults = defaults
+        self.calendar = calendar
+        self.clock = now
+        self.health = health ?? HealthKitWaterSync()
+        self.history = store
+        self.isDemo = demoOunces != nil
+        self.today = calendar.startOfDay(for: current)
+
+        if let demoOunces {
+            let demoUnit = WaterUnit.ounces
+            self.unit = demoUnit
+            self.goalMilliliters = demoUnit.milliliters(from: demoUnit.defaultGoal)
+            self.quickAddMilliliters = demoUnit.milliliters(from: demoUnit.defaultQuickAdd)
+            self.entries = Self.demoEntries(ounces: demoOunces, now: current, calendar: calendar)
+        } else {
+            let savedUnit = WaterUnit(rawValue: defaults.string(forKey: Self.unitKey) ?? "")
+            let startUnit = savedUnit ?? WaterUnit.defaultUnit(for: locale)
+            self.unit = startUnit
+            self.goalMilliliters = Self.storedAmount(defaults, key: Self.goalKey, range: Self.goalRange)
+                ?? startUnit.milliliters(from: startUnit.defaultGoal)
+            self.quickAddMilliliters = Self.storedAmount(defaults, key: Self.quickAddKey, range: Self.entryRange)
+                ?? startUnit.milliliters(from: startUnit.defaultQuickAdd)
+            self.entries = store.load()
+                .filter { $0.milliliters.isFinite && $0.milliliters > 0 }
+                .sorted { $0.date < $1.date }
+        }
+
+        healthStatus = currentHealthStatus()
+        migrateLegacyCounter()
+    }
+
+    // MARK: Today
+
+    var todayEntries: [WaterEntry] { entries(on: today) }
+    var todayMilliliters: Double { total(on: today) }
+
+    /// Today against the goal, uncapped: 1.2 at 120%.
+    var progress: Double { todayMilliliters / max(goalMilliliters, 1) }
+    /// For the bottle: 0...1. Over the goal stays full.
+    var fillFraction: Double { min(max(progress, 0), 1) }
+    /// Never negative.
+    var remainingMilliliters: Double { max(0, goalMilliliters - todayMilliliters) }
+    var reachedGoal: Bool { todayMilliliters >= goalMilliliters }
+
+    /// Undo has an add from this session to take back.
+    var canUndo: Bool { !undoStack.isEmpty }
+
+    // MARK: Days
+
+    /// The entries on the day holding `day`, oldest first.
+    func entries(on day: Date) -> [WaterEntry] {
+        let start = calendar.startOfDay(for: day)
+        guard let end = calendar.date(byAdding: .day, value: 1, to: start) else { return [] }
+        return entries.filter { $0.date >= start && $0.date < end }
+    }
+
+    /// Millilitres drunk on the day holding `day`.
+    func total(on day: Date) -> Double {
+        entries(on: day).reduce(0) { $0 + $1.milliliters }
+    }
+
+    /// The last `count` days, today last, with empty days included. For charts.
+    func days(_ count: Int) -> [WaterDay] {
+        guard count > 0 else { return [] }
+        return (0..<count).reversed().compactMap { back in
+            guard let day = calendar.date(byAdding: .day, value: -back, to: today) else { return nil }
+            let start = calendar.startOfDay(for: day)
+            return WaterDay(day: start, entries: entries(on: start))
+        }
+    }
+
+    /// Every day with an entry, newest first. For the history list.
+    var loggedDays: [WaterDay] {
+        // Grouping keeps each day's entries in their (date) order.
+        let grouped = Dictionary(grouping: entries) { calendar.startOfDay(for: $0.date) }
+        return grouped
+            .map { WaterDay(day: $0.key, entries: $0.value) }
+            .sorted { $0.day > $1.day }
+    }
+
+    func isToday(_ date: Date) -> Bool { calendar.startOfDay(for: date) == today }
+
+    /// Moves "today" on when the date has changed. Call it when the app
+    /// becomes active; adds, edits and removals call it first too.
+    func refreshDay() {
+        let start = calendar.startOfDay(for: clock())
+        if start != today { today = start }
+    }
+
+    /// For the app's scenePhase `.active`: the day may have changed, and
+    /// Health access may have changed in Settings.
+    func sceneDidBecomeActive() {
+        refreshDay()
+        refreshHealthStatus()
+    }
+
+    /// Groups days by another calendar, like after a time-zone change. The
+    /// app's own calendar follows the phone and needn't call this.
+    func updateCalendar(_ calendar: Calendar) {
+        self.calendar = calendar
+        refreshDay()
+    }
+
+    /// Follows midnight and time-zone changes while the app is open. The
+    /// shared store does this; others don't need to.
+    func observeSystemClock() {
+        guard clockObservers.isEmpty else { return }
+        let center = NotificationCenter.default
+        let names: [Notification.Name] = [.NSCalendarDayChanged, .NSSystemTimeZoneDidChange,
+                                          UIApplication.significantTimeChangeNotification]
+        for name in names {
+            let token = center.addObserver(forName: name, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated {
+                    WaterStore.shared.refreshDay()
+                }
+            }
+            clockObservers.append(token)
+        }
+    }
+
+    // MARK: Logging
+
+    /// Validates an amount typed or tapped in `unit`: finite, at least 1 ml,
+    /// at most 5 litres.
+    static func isValid(_ amount: Double, unit: WaterUnit) -> Bool {
+        guard amount.isFinite, amount > 0 else { return false }
+        return entryRange.contains(unit.milliliters(from: amount))
+    }
+
+    /// Adds a drink. `unit` defaults to the display unit and `date` to now.
+    /// Each call is its own entry. Nil, and nothing saved, when the amount
+    /// isn't valid or the date is in the future or past the kept history.
+    @discardableResult
+    func add(_ amount: Double, unit: WaterUnit? = nil, at date: Date? = nil) -> WaterEntry? {
+        refreshDay()
+        let inUnit = unit ?? self.unit
+        guard Self.isValid(amount, unit: inUnit) else { return nil }
+        let when = date ?? clock()
+        guard isAllowed(when) else { return nil }
+
+        let before = fillFraction
+        let entry = WaterEntry(date: when, milliliters: inUnit.milliliters(from: amount))
+        insert(entry)
+        undoStack.append(entry.id)
+        if undoStack.count > Self.undoDepth { undoStack.removeFirst(undoStack.count - Self.undoDepth) }
+        persist()
+        record(.added, entry: entry, delta: isToday(entry.date) ? entry.milliliters : 0, before: before)
+        saveToHealth(entry)
+        return entry
+    }
+
+    /// Adds the preferred quick add.
+    @discardableResult
+    func addQuick() -> WaterEntry? {
+        add(quickAddMilliliters, unit: .milliliters)
+    }
+
+    /// Changes an entry's amount (in `unit`, or the display unit) and/or
+    /// date. False, and nothing changed, when the entry is gone or the new
+    /// values aren't valid. Its Health sample is replaced.
+    @discardableResult
+    func update(_ id: UUID, amount: Double? = nil, unit: WaterUnit? = nil, date: Date? = nil) -> Bool {
+        refreshDay()
+        guard let index = entries.firstIndex(where: { $0.id == id }) else { return false }
+        let old = entries[index]
+        var new = old
+        if let amount {
+            let inUnit = unit ?? self.unit
+            guard Self.isValid(amount, unit: inUnit) else { return false }
+            new.milliliters = inUnit.milliliters(from: amount)
+        }
+        if let date {
+            guard isAllowed(date) else { return false }
+            new.date = date
+        }
+        guard new.milliliters != old.milliliters || new.date != old.date else { return true }
+
+        let before = fillFraction
+        let oldToday = isToday(old.date) ? old.milliliters : 0
+        new.healthSampleID = nil
+        entries.remove(at: index)
+        insert(new)
+        persist()
+        let newToday = isToday(new.date) ? new.milliliters : 0
+        record(.edited, entry: new, delta: newToday - oldToday, before: before)
+        replaceInHealth(oldSample: old.healthSampleID, entry: new)
+        return true
+    }
+
+    /// Deletes an entry and its Health sample. False when it was already gone.
+    @discardableResult
+    func remove(_ id: UUID) -> Bool {
+        removeEntry(id, kind: .removed) != nil
+    }
+
+    /// Takes back the newest add of this session that's still there: the
+    /// saved entry and its Health sample, not just the total.
+    @discardableResult
+    func undoLastAdd() -> WaterEntry? {
+        while let id = undoStack.popLast() {
+            if let removed = removeEntry(id, kind: .undone) { return removed }
+        }
+        return nil
+    }
+
+    // MARK: Settings
+
+    /// Sets the daily goal, in `unit` or the display unit. Clamped to
+    /// `goalRange`; false for a non-finite or non-positive amount. Entries
+    /// are untouched.
+    @discardableResult
+    func setGoal(_ amount: Double, unit: WaterUnit? = nil) -> Bool {
+        guard amount.isFinite, amount > 0 else { return false }
+        let ml = (unit ?? self.unit).milliliters(from: amount)
+        let clamped = min(max(ml, Self.goalRange.lowerBound), Self.goalRange.upperBound)
+        goalMilliliters = clamped
+        if !isDemo { defaults.set(clamped, forKey: Self.goalKey) }
+        return true
+    }
+
+    /// Changes the display unit. Entries and the goal keep their millilitres;
+    /// a preset quick add moves to the same preset in the new unit.
+    func setUnit(_ newUnit: WaterUnit) {
+        guard newUnit != unit else { return }
+        if let i = unit.presetMilliliters.firstIndex(where: { abs($0 - quickAddMilliliters) < 0.5 }) {
+            quickAddMilliliters = newUnit.presetMilliliters[i]
+            if !isDemo { defaults.set(quickAddMilliliters, forKey: Self.quickAddKey) }
+        }
+        unit = newUnit
+        if !isDemo { defaults.set(newUnit.rawValue, forKey: Self.unitKey) }
+    }
+
+    /// Sets the preferred quick add, in `unit` or the display unit. False
+    /// when the amount isn't valid.
+    @discardableResult
+    func setQuickAdd(_ amount: Double, unit: WaterUnit? = nil) -> Bool {
+        let inUnit = unit ?? self.unit
+        guard Self.isValid(amount, unit: inUnit) else { return false }
+        quickAddMilliliters = inUnit.milliliters(from: amount)
+        if !isDemo { defaults.set(quickAddMilliliters, forKey: Self.quickAddKey) }
+        return true
+    }
+
+    // MARK: Display, in the current unit
+
+    /// "58 oz".
+    func format(_ ml: Double) -> String { unit.format(ml) }
+    /// "58".
+    func number(_ ml: Double) -> String { unit.number(ml) }
+    /// "+12 oz" or "+350 ml".
+    func presetText(_ ml: Double) -> String { "+" + unit.format(ml, style: .preset) }
+    /// The presets for the current unit, in millilitres.
+    var presetMilliliters: [Double] { unit.presetMilliliters }
+
+    /// "58".
+    var todayText: String { number(todayMilliliters) }
+    /// "100 oz".
+    var goalText: String { format(goalMilliliters) }
+    /// "42 oz".
+    var remainingText: String { format(remainingMilliliters) }
+    /// "120 / 100 oz".
+    var progressText: String { number(todayMilliliters) + " / " + format(goalMilliliters) }
+    /// "120%".
+    var percentText: String { "\(percent)%" }
+    var percent: Int {
+        let value = (progress * 100).rounded()
+        return value.isFinite ? Int(min(value, 100_000)) : 0
+    }
+    /// "+12 oz".
+    var quickAddText: String { presetText(quickAddMilliliters) }
+    /// "58 of 100 ounces, 58 percent of your goal".
+    var accessibilitySummary: String {
+        "\(number(todayMilliliters)) of \(unit.spoken(goalMilliliters)), \(percent) percent of your goal"
+    }
+
+    // MARK: Apple Health
+
+    /// Entries are being saved to Apple Health.
+    var healthSyncEnabled: Bool { healthStatus == .on }
+
+    /// Turns on "Save water to Apple Health": asks for dietary water, write
+    /// only, then saves today's entries that aren't there yet. False when
+    /// Health is unavailable or the user said no; water still works locally.
+    @discardableResult
+    func enableHealthSync() async -> Bool {
+        guard !isDemo, health.isAvailable else {
+            healthStatus = .unavailable
+            return false
+        }
+        let granted = await health.requestAuthorization()
+        defaults.set(true, forKey: Self.healthSyncKey)
+        healthStatus = granted ? .on : .denied
+        if granted {
+            for entry in todayEntries where entry.healthSampleID == nil { saveToHealth(entry) }
+        }
+        return granted
+    }
+
+    /// Stops saving new entries. What's in Health stays there.
+    func disableHealthSync() {
+        if !isDemo { defaults.set(false, forKey: Self.healthSyncKey) }
+        healthStatus = currentHealthStatus()
+    }
+
+    /// Re-reads whether Health allows saving, after a visit to Settings.
+    func refreshHealthStatus() {
+        let status = currentHealthStatus()
+        if status != healthStatus { healthStatus = status }
+    }
+
+    /// Waits for Health saves and deletions in flight. For tests.
+    func waitForHealthSync() async {
+        while let first = syncTasks.first {
+            await first.value.value
+            syncTasks[first.key] = nil
+        }
+    }
+
+    // MARK: Erase
+
+    /// Erase all data: no entries, default settings. What was saved stays
+    /// in the backup key until the defaults domain is cleared.
+    func eraseAll() {
+        entries = []
+        undoStack = []
+        lastChange = nil
+        syncGeneration = [:]
+        if !isDemo {
+            history.remove()
+            for key in [Self.goalKey, Self.unitKey, Self.quickAddKey, Self.healthSyncKey] {
+                defaults.removeObject(forKey: key)
+            }
+        }
+        let startUnit = isDemo ? WaterUnit.ounces : WaterUnit.defaultUnit(for: .autoupdatingCurrent)
+        unit = startUnit
+        goalMilliliters = startUnit.milliliters(from: startUnit.defaultGoal)
+        quickAddMilliliters = startUnit.milliliters(from: startUnit.defaultQuickAdd)
+        healthStatus = currentHealthStatus()
+        refreshDay()
+    }
+
+    // MARK: UI tests
+
+    /// The -waterOz launch argument, in ounces.
+    nonisolated static func launchArgumentOunces(_ arguments: [String]) -> Double? {
+        guard let i = arguments.firstIndex(of: "-waterOz"), i + 1 < arguments.count,
+              let value = Double(arguments[i + 1]), value.isFinite, value >= 0 else { return nil }
+        return value
+    }
+
+    /// `ounces` as a few drinks spread over today before now: 58 is
+    /// 16 + 12 + 16 + 14.
+    static func demoEntries(ounces: Double, now: Date, calendar: Calendar) -> [WaterEntry] {
+        guard ounces > 0 else { return [] }
+        let pattern: [Double] = [16, 12, 16, 14]
+        var amounts: [Double] = []
+        var left = min(ounces, 400)
+        var i = 0
+        while left > 0.0001 {
+            let next = min(pattern[i % pattern.count], left)
+            amounts.append(next)
+            left -= next
+            i += 1
+        }
+        let start = calendar.startOfDay(for: now)
+        let span = max(0, now.timeIntervalSince(start))
+        return amounts.enumerated().map { n, oz in
+            let at = start.addingTimeInterval(span * Double(n + 1) / Double(amounts.count + 1))
+            return WaterEntry(date: at, milliliters: WaterUnit.ounces.milliliters(from: oz))
+        }
+    }
+
+    // MARK: - Private
+
+    private var retentionCutoff: Date {
+        calendar.date(byAdding: .day, value: -Self.retentionDays, to: today) ?? .distantPast
+    }
+
+    /// Not in the future (beyond a little skew) and within kept history.
+    private func isAllowed(_ date: Date) -> Bool {
+        date.timeIntervalSince(clock()) <= Self.futureTolerance && date >= retentionCutoff
+    }
+
+    /// Inserts in date order, after entries with the same date.
+    private func insert(_ entry: WaterEntry) {
+        let index = entries.firstIndex { $0.date > entry.date } ?? entries.endIndex
+        entries.insert(entry, at: index)
+    }
+
+    @discardableResult
+    private func removeEntry(_ id: UUID, kind: WaterChange.Kind) -> WaterEntry? {
+        refreshDay()
+        guard let index = entries.firstIndex(where: { $0.id == id }) else { return nil }
+        let before = fillFraction
+        let old = entries.remove(at: index)
+        undoStack.removeAll { $0 == id }
+        persist()
+        record(kind, entry: old, delta: isToday(old.date) ? -old.milliliters : 0, before: before)
+        // A save still in flight for it finds no generation, and deletes
+        // its own sample when it lands.
+        syncGeneration[id] = nil
+        if let sample = old.healthSampleID { deleteFromHealth(sample) }
+        return old
+    }
+
+    private func record(_ kind: WaterChange.Kind, entry: WaterEntry, delta: Double, before: Double) {
+        changeCount += 1
+        lastChange = WaterChange(sequence: changeCount, kind: kind, entryID: entry.id,
+                                 deltaMilliliters: delta, isToday: isToday(entry.date),
+                                 fromFraction: before, toFraction: fillFraction, progress: progress)
+    }
+
+    /// Saves the entries, dropping any past the kept history. Demo data is
+    /// never saved.
+    @discardableResult
+    private func persist() -> Bool {
+        guard !isDemo else { return true }
+        let cutoff = retentionCutoff
+        if entries.contains(where: { $0.date < cutoff }) {
+            entries.removeAll { $0.date < cutoff }
+        }
+        let saved = history.save(entries)
+        if !saved { Self.log.error("Water entries weren't saved") }
+        return saved
+    }
+
+    private static func storedAmount(_ defaults: UserDefaults, key: String, range: ClosedRange<Double>) -> Double? {
+        guard defaults.object(forKey: key) != nil else { return nil }
+        let value = defaults.double(forKey: key)
+        guard value.isFinite, range.contains(value) else { return nil }
+        return value
+    }
+
+    // MARK: Legacy counter
+
+    /// The old counter's day key: year-month-day, unpadded, in `calendar`.
+    static func legacyDayStamp(_ date: Date, calendar: Calendar) -> String {
+        let c = calendar.dateComponents([.year, .month, .day], from: date)
+        return "\(c.year ?? 0)-\(c.month ?? 0)-\(c.day ?? 0)"
+    }
+
+    /// Once: today's count from the old `waterOz` counter becomes one entry
+    /// dated now, then the old keys are removed.
+    private func migrateLegacyCounter() {
+        guard !isDemo, !defaults.bool(forKey: Self.legacyMigratedKey) else { return }
+        let current = clock()
+        if defaults.object(forKey: Self.legacyCountKey) != nil,
+           defaults.string(forKey: Self.legacyDayKey) == Self.legacyDayStamp(current, calendar: calendar) {
+            // The old buttons stopped at 160 oz.
+            let ounces = min(Double(defaults.integer(forKey: Self.legacyCountKey)), 160)
+            if Self.isValid(ounces, unit: .ounces) {
+                insert(WaterEntry(date: current, milliliters: WaterUnit.ounces.milliliters(from: ounces)))
+                // Try again next launch rather than lose the count.
+                guard persist() else { return }
+                Self.log.info("Moved today's water counter into an entry")
+            }
+        }
+        defaults.removeObject(forKey: Self.legacyCountKey)
+        defaults.removeObject(forKey: Self.legacyDayKey)
+        defaults.set(true, forKey: Self.legacyMigratedKey)
+    }
+
+    // MARK: Health sync
+
+    private func currentHealthStatus() -> WaterHealthStatus {
+        if isDemo || !health.isAvailable { return .unavailable }
+        guard defaults.bool(forKey: Self.healthSyncKey) else { return .off }
+        return health.isAuthorized() ? .on : .denied
+    }
+
+    @discardableResult
+    private func bumpGeneration(_ id: UUID) -> Int {
+        let next = (syncGeneration[id] ?? 0) + 1
+        syncGeneration[id] = next
+        return next
+    }
+
+    /// Saves one sample for the entry and keeps its UUID on the entry. If
+    /// the entry changed or went while saving, the sample is deleted again.
+    private func saveToHealth(_ entry: WaterEntry) {
+        guard healthSyncEnabled, !isDemo else { return }
+        let generation = bumpGeneration(entry.id)
+        let id = entry.id
+        let ml = entry.milliliters
+        let date = entry.date
+        let token = UUID()
+        syncTasks[token] = Task { [weak self] in
+            await self?.finishSave(entryID: id, milliliters: ml, date: date, generation: generation)
+            self?.syncTasks[token] = nil
+        }
+    }
+
+    private func finishSave(entryID: UUID, milliliters: Double, date: Date, generation: Int) async {
+        guard let sampleID = await health.save(milliliters: milliliters, at: date, entryID: entryID) else { return }
+        guard syncGeneration[entryID] == generation,
+              let index = entries.firstIndex(where: { $0.id == entryID }) else {
+            _ = await health.delete(sampleID: sampleID)
+            return
+        }
+        entries[index].healthSampleID = sampleID
+        persist()
+    }
+
+    private func deleteFromHealth(_ sampleID: UUID) {
+        guard !isDemo else { return }
+        let token = UUID()
+        syncTasks[token] = Task { [weak self] in
+            _ = await self?.health.delete(sampleID: sampleID)
+            self?.syncTasks[token] = nil
+        }
+    }
+
+    /// An edit: the old sample goes, and a new one is saved when sync is on.
+    private func replaceInHealth(oldSample: UUID?, entry: WaterEntry) {
+        if let oldSample { deleteFromHealth(oldSample) }
+        if healthSyncEnabled {
+            saveToHealth(entry)
+        } else {
+            bumpGeneration(entry.id)
+        }
+    }
+}
