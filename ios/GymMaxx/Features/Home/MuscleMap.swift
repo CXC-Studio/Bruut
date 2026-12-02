@@ -924,7 +924,7 @@ struct MusclesView: View {
         VStack(alignment: .leading, spacing: Space.g1) {
             HStack(spacing: Space.g2) {
                 Text(mode == .sets ? "Last \(window.title) · hard sets" : "Right now · recovery").tCap()
-                if mode == .recovery { Tag(text: "Estimate", tint: Sprint.amber) }
+                if mode == .recovery { StateTag(text: "Estimate") }
             }
             Text("Muscles").font(.display(40, .black)).textCase(.uppercase)
                 .accessibilityAddTraits(.isHeader)
@@ -932,13 +932,16 @@ struct MusclesView: View {
     }
 
     /// Every control in sight: what the colours mean (Trained or Recovery)
-    /// and, for Trained, the window as two segments, never a hidden menu.
+    /// as the kit's segmented track, and, for Trained, the window as two
+    /// chips, never a hidden menu. Each segment is `pane-Trained` /
+    /// `pane-Recovery`, the names the screenshot walk taps.
     private var controls: some View {
         VStack(alignment: .leading, spacing: Space.g2) {
-            Picker("View", selection: $mode) {
-                ForEach(MuscleMode.allCases) { Text($0.rawValue).tag($0) }
+            SegmentedTrack(options: MuscleMode.allCases, selected: mode,
+                           title: { $0.rawValue }, identifier: { "pane-\($0.rawValue)" },
+                           label: "View") { m in
+                mode = m
             }
-            .pickerStyle(.segmented)
             .accessibilityIdentifier("muscleMode")
 
             if mode == .sets {
@@ -993,24 +996,14 @@ struct MusclesView: View {
 
     private var still: Bool { reduceMotion || Motion.uiTesting }
 
-    /// A window segment: grey at rest, white when picked (a state, not an
-    /// action, so never coral). 44 pt to tap.
+    /// A window chip: the kit's chip, grey at rest, white when picked (a
+    /// state, not an action, so never coral). 44 pt to tap.
     private func windowChip(_ w: MuscleWindow) -> some View {
-        let on = window == w
-        return Button {
+        Chip(title: w.title, selected: window == w, small: true) {
+            guard window != w else { return }
+            Feel.selection()
             Motion.perform(Motion.settle, reduceMotion: reduceMotion) { window = w }
-        } label: {
-            Text(w.title)
-                .font(.footnote.weight(.bold))
-                .lineLimit(1)
-                .padding(.horizontal, Space.g3)
-                .frame(minHeight: 32)
-                .foregroundStyle(on ? Color.black : Color.white)
-                .background(on ? Color.white : Sprint.s2, in: .capsule)
-                .hitArea44()
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityIdentifier("muscleWindow-\(w.days)")
     }
 
@@ -1209,7 +1202,7 @@ struct MusclesView: View {
                     } trailing: {
                         HStack(spacing: Space.g2) {
                             Text(value(m, s))
-                                .font(mode == .sets ? Font.numeral(20) : Font.footnote.weight(.semibold))
+                                .font(mode == .sets ? Font.numeralStat : Font.footnote.weight(.semibold))
                                 .monospacedDigit()
                                 .foregroundStyle(.white)
                             Image(systemName: "chevron.right")
@@ -1276,8 +1269,10 @@ enum MuscleDates {
 
 // MARK: - Detail
 
-/// A muscle's sheet: sets in the window, when it was last trained, the
-/// recovery estimate, and every lift that worked it with its sets.
+/// A muscle's sheet, an object sheet (design-system.md §3): the muscle in a
+/// 56 tile, its name in the display face, the window as a tag and the ×;
+/// then the sets and last-trained stats, the recovery estimate, and every
+/// lift that worked it with its sets, on boards.
 struct MuscleDetailSheet: View {
     let muscle: Muscle
     let summary: MuscleSummary
@@ -1287,15 +1282,8 @@ struct MuscleDetailSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g4) {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Last \(summary.window.title)").tCap()
-                        Text(muscle.name).tL()
-                    }
-                    Spacer()
-                    CloseButton { dismiss() }
-                }
-                hero
+                header
+                stats
                 VStack(alignment: .leading, spacing: Space.g1) {
                     Text(MuscleShade.setsLine(summary.sets(muscle))).tTitle()
                     Label(recoveryLine, systemImage: summary.state(muscle) == .fresh ? "checkmark.circle" : "clock")
@@ -1305,45 +1293,77 @@ struct MuscleDetailSheet: View {
                 if lines.isEmpty {
                     Text("No sets worked \(muscle.name.lowercased()) in the last \(summary.window.title).").tSub()
                 } else {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Caps(text: "Exercises")
-                            .padding(.bottom, Space.g1)
-                        ForEach(lines) { line in
-                            liftRow(line, last: line.id == lines.last?.id)
-                        }
-                    }
+                    exercises
                 }
             }
-            .padding(Space.g4)
+            .padding(.horizontal, Space.gutter)
+            .padding(.top, Space.g4)
+            .padding(.bottom, Space.g6)
         }
         .scrollIndicators(.hidden)
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
+        .bruutSheet([.medium, .large])
         .accessibilityIdentifier("muscleDetail")
     }
 
-    /// HeroStatTray's look, with the sets number rolling up from zero as
-    /// the sheet opens (RollNumber stays still under Reduce Motion).
-    private var hero: some View {
-        let sets = MuscleShade.setsText(summary.sets(muscle))
-        return HStack(spacing: 0) {
-            VStack(spacing: 2) {
-                RollNumber(sets, from: RollNumber.zeroed(sets), delay: .milliseconds(150), font: .numeral(24))
-                Caps(text: summary.window == .month ? "Sets a week" : "Hard sets")
+    /// The object header: the muscle outlined on its side of the figure in
+    /// a 56 tile, the name, the window tag, and the ×.
+    private var header: some View {
+        HStack(alignment: .top, spacing: Space.g3) {
+            tile
+            VStack(alignment: .leading, spacing: 6) {
+                Text(muscle.name)
+                    .font(.displayScreen)
+                    .textCase(.uppercase)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.75)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                StateTag(text: "Last \(summary.window.title)")
             }
-            .frame(maxWidth: .infinity)
-            .accessibilityElement(children: .combine)
-            Rectangle().fill(Sprint.line).frame(width: 1, height: 30)
-            VStack(spacing: 2) {
-                Text(lastTrained).font(.numeral(24))
-                    .lineLimit(1).minimumScaleFactor(0.7)
-                Caps(text: "Last trained")
-            }
-            .frame(maxWidth: .infinity)
-            .accessibilityElement(children: .combine)
+            Spacer(minLength: Space.g2)
+            CloseButton { dismiss() }
         }
-        .padding(.vertical, Space.g3)
-        .background(Color.white.opacity(0.04), in: .rect(cornerRadius: 14, style: .continuous))
+    }
+
+    private var tile: some View {
+        let side = MuscleShapes.side(showing: muscle, current: .front)
+        let height: CGFloat = 48
+        return ZStack {
+            RoundedRectangle(cornerRadius: 56 * 0.28, style: .continuous).fill(Sprint.s2)
+            MuscleMapView(mode: .sets, week: summary.week, selected: .constant(Optional(muscle)), interactive: false,
+                          sides: [side], averaged: summary.window == .month, identifier: "muscleDetailFigure")
+                .frame(width: (height * CGFloat(MuscleArt.aspect)).rounded(.up), height: height)
+        }
+        .frame(width: 56, height: 56)
+        .accessibilityHidden(true)
+    }
+
+    /// The two numbers, a centred stat grid on one board.
+    private var stats: some View {
+        HStack(spacing: 0) {
+            StatCell(label: summary.window == .month ? "Sets a week" : "Hard sets",
+                     value: MuscleShade.setsText(summary.sets(muscle)), valueSize: 30)
+                .accessibilityElement(children: .combine)
+            Rectangle().fill(BoardPalette.rule).frame(width: 0.5)
+                .accessibilityHidden(true)
+            StatCell(label: "Last trained", value: lastTrained, valueSize: 30)
+                .accessibilityElement(children: .combine)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .boardCard()
+    }
+
+    /// Every lift that worked the muscle, one row each.
+    private var exercises: some View {
+        Board("Exercises") {
+            Text("\(lines.count)").boardTag(14).foregroundStyle(Sprint.muted)
+        } content: {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(lines) { line in
+                    liftRow(line, last: line.id == lines.last?.id)
+                }
+            }
+        }
     }
 
     private var lastTrained: String {
@@ -1377,10 +1397,11 @@ struct MuscleDetailSheet: View {
                 Text(v).tSub()
             }
         }
+        .padding(.horizontal, 14)
         .padding(.vertical, Space.g3)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .bottom) {
-            if !last { Rectangle().fill(Sprint.line).frame(height: 1) }
+            if !last { BoardRule().padding(.leading, 14) }
         }
         .accessibilityElement(children: .combine)
     }

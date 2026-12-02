@@ -1,8 +1,8 @@
 import SwiftUI
 
 // Train's own board pieces. The shared kit (boards, bands, the lift row,
-// tags and quiet buttons) is in DesignSystem; these are Train's quick
-// links, the program week and the sets per muscle.
+// tags, quiet buttons and the week's squares) is in DesignSystem; these
+// are Train's quick links, its week and the sets per muscle.
 
 /// One quick link: a tiny caps label, the real number in heavy figures, a
 /// unit under it, and a chevron. Gold only for records.
@@ -25,12 +25,12 @@ struct QuickTile: View {
             }
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Text(value)
-                    .font(.numeral(30))
+                    .font(.numeralTile)
                     .foregroundStyle(gold ? Sprint.gold : .white)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 Text(label)
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.system(size: 11, weight: .semibold))
                     .tracking(0.5)
                     .textCase(.uppercase)
                     .foregroundStyle(Sprint.muted)
@@ -41,7 +41,7 @@ struct QuickTile: View {
         .padding(.horizontal, 14)
         .padding(.vertical, Space.g3)
         .frame(maxWidth: .infinity, minHeight: 76, alignment: .topLeading)
-        .boardCard(radius: 18)
+        .boardCard()
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(tag), \(value) \(label)")
@@ -49,49 +49,31 @@ struct QuickTile: View {
     }
 }
 
-/// The week as seven squares, Monday first: green with a tick on a day you
-/// trained, today outlined, a faint letter on a day the program plans.
-struct TrainWeekCells: View {
-    /// Days trained this week, 0 for Monday.
-    let trained: Set<Int>
-    let today: Int
-    /// The program's week, a letter per day, "-" for rest.
-    let plan: [Character]
-
-    private static let letters = ["M", "T", "W", "T", "F", "S", "S"]
-    private static let names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
-
-    var body: some View {
-        HStack(spacing: 6) {
-            ForEach(0..<7, id: \.self) { i in
-                let done = trained.contains(i)
-                let planned = (i < plan.count) && (plan[i] != "-")
-                let past = (i < today)
-                VStack(spacing: 5) {
-                    Text(Self.letters[i])
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(i == today ? .white : Sprint.faint)
-                    ZStack {
-                        RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
-                            .fill(done ? Sprint.done : (past ? BoardPalette.restCell : BoardPalette.neutral))
-                        if done {
-                            Image(systemName: "checkmark").font(.system(size: 13, weight: .heavy)).foregroundStyle(BoardPalette.greenInk)
-                        } else if planned {
-                            Text(String(plan[i])).font(.display(15, .heavy))
-                                .foregroundStyle(past ? Sprint.faint : Color.white.opacity(0.8))
-                        }
-                        if i == today {
-                            RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
-                                .strokeBorder(Color.white.opacity(0.8), lineWidth: 1.5)
-                        }
-                    }
-                    .frame(height: 38)
-                }
-                .frame(maxWidth: .infinity)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(Self.names[i])\(i == today ? ", today" : ""), \(done ? "trained" : planned ? "planned" : "rest")")
+extension WeekSquares {
+    /// Train's week, Monday first: green with a tick on a day you trained,
+    /// today outlined, and the program's letter on a day it plans that
+    /// isn't done.
+    /// - Parameters:
+    ///   - trained: days trained this week, 0 for Monday.
+    ///   - today: today's index, 0 for Monday.
+    ///   - plan: the program's week, a letter per day, "-" for rest.
+    init(trained: Set<Int>, today: Int, plan: [Character]) {
+        let letters = ["M", "T", "W", "T", "F", "S", "S"]
+        let days: [WeekSquare] = (0..<7).map { (i: Int) -> WeekSquare in
+            let planned: String? = ((i < plan.count) && (plan[i] != "-")) ? String(plan[i]) : nil
+            let kind: WeekSquare.Kind
+            if trained.contains(i) {
+                kind = .trained
+            } else if i < today {
+                kind = .open
+            } else if i == today {
+                kind = .today
+            } else {
+                kind = .future
             }
+            return WeekSquare(id: i, letter: letters[i], kind: kind, isToday: i == today, plan: planned)
         }
+        self.init(days: days, height: 34)
     }
 }
 

@@ -86,7 +86,7 @@ extension CalendarWorkout {
 
 // MARK: - The board
 
-/// One workout under the day's band: name and time header, a row per lift,
+/// One workout under the picked day: name and time header, a row per lift,
 /// the battle strip when there's a last time, the totals. Opens
 /// `WorkoutDetailView`.
 struct WorkoutCard: View {
@@ -176,7 +176,7 @@ struct BattleStrip: View {
             VStack(spacing: 2) {
                 tiny("Volume vs last time")
                 Text(delta == 0 ? "Same" : "\(WorkoutText.signed(delta)) lb")
-                    .font(.numeral(30, .black, slanted: true))
+                    .font(.numeralTile)
                     .textCase(.uppercase)
                     .foregroundStyle(delta > 0 ? Sprint.done : Color.white)
                     .lineLimit(1)
@@ -273,7 +273,7 @@ struct WorkoutDetailView: View {
                         Text(workout.timeTag).boardTag(14).foregroundStyle(Sprint.muted)
                     }
                     Text(workout.title)
-                        .font(.display(34, .black))
+                        .font(.displayTitle)
                         .textCase(.uppercase)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -290,7 +290,8 @@ struct WorkoutDetailView: View {
                                title: "No sets saved",
                                message: workout.topSet.map { "Best set: \($0). Sets weren't kept for this workout." }
                                    ?? "Sets weren't kept for this workout.")
-                        .card()
+                        .padding(.horizontal, Space.g4)
+                        .boardCard()
                 } else {
                     ForEach(lifts) { lift in liftCard(lift) }
                 }
@@ -313,8 +314,9 @@ struct WorkoutDetailView: View {
                 .accessibilityIdentifier("sharePastWorkout")
             }
         }
-        .fullScreenCover(isPresented: $sharing) {
+        .sheet(isPresented: $sharing) {
             ShareCardView(workout: StoryWorkout.past(workout))
+                .bruutSheet()
         }
     }
 

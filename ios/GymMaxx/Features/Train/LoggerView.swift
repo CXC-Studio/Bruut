@@ -42,8 +42,9 @@ struct LoggerView: View {
     @State private var quietSwitch = false
     /// The next place the page should scroll to.
     @State private var scrollRequest: ScrollRequest?
-    /// The dock's glass: the rest strip and the Log button share it.
-    @Namespace private var glass
+    /// The kit the library opens on: Barbell from the empty workout's
+    /// route, else every lift.
+    @State private var libraryKit: Equipment?
     /// A thumbnail being dragged over: it shows where the lift will land.
     @State private var dropTarget: String?
 
@@ -166,7 +167,7 @@ struct LoggerView: View {
                 }
             }
         }
-        .background { Sprint.bg.ignoresSafeArea() }
+        .bruutBackground()
         // A record set: the gold award falls over the whole logger, dock
         // and pad included, and lands with a hit. It takes no touches.
         .overlay {
@@ -177,9 +178,10 @@ struct LoggerView: View {
             }
         }
         .animation(still ? nil : Motion.glide, value: network.online)
-        .sheet(isPresented: $showsLive) { LiveWorkoutView() }
+        .sheet(isPresented: $showsLive) { LiveWorkoutView().bruutSheet() }
         .sheet(isPresented: $showsLibrary) {
-            ExerciseLibraryView(onPick: { e in session.addLift(e) }, title: session.isEmptyWorkout ? "First lift" : "Add a lift")
+            ExerciseLibraryView(onPick: { e in session.addLift(e) }, title: session.isEmptyWorkout ? "First lift" : "Add a lift",
+                                startKit: libraryKit)
         }
         .sheet(item: $detailLift) { lift in
             LiftDetailSheet(lift: lift, restEndsAt: session.restEndsAt, startPane: detailPane)
@@ -187,13 +189,11 @@ struct LoggerView: View {
         }
         .sheet(item: $targetsLift) { lift in
             TargetsSheet(lift: lift)
-                .presentationDetents([.medium, .large])
-                .presentationBackground(Sprint.bg)
+                .bruutSheet([.medium, .large])
         }
         .sheet(item: $openRecord, onDismiss: { session.recordSheetClosed() }) { moment in
             RecordMomentView(moment: moment)
-                .presentationDetents([.large])
-                .presentationBackground(Sprint.bg)
+                .bruutSheet([.large])
         }
         // Opens at the medium detent; the sheet sets its own detents.
         .sheet(isPresented: $showsLoadDetail) {
@@ -271,18 +271,28 @@ struct LoggerView: View {
 
     /// One 44 pt bar: minimise, the workout's lifts across all the room
     /// there is (scroll along, the one you're on outlined), offline when it
-    /// is, and Finish.
+    /// is, and Finish. ⌄ and Finish are quiet (white 8%): the only fill
+    /// under the thumb is LOG SET.
     private var topBar: some View {
         HStack(spacing: Space.g2) {
-            IconButton(systemName: "chevron.down", label: "Minimise workout") { session.showsLogger = false }
-                .frame(width: 44, height: 44)
-                .accessibilityIdentifier("minimiseWorkout")
+            Button { session.showsLogger = false } label: {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(Color.white)
+                    .frame(width: 36, height: 36)
+                    .background(Color.white.opacity(0.08), in: .circle)
+                    .frame(width: 44, height: 44)
+                    .contentShape(.rect)
+            }
+            .pressFeel()
+            .accessibilityLabel("Minimise workout")
+            .accessibilityIdentifier("minimiseWorkout")
             liftStrip
             if !network.online {
                 offlineIcon.transition(.opacity)
             }
             Button("Finish") { finishTapped() }
-                .buttonStyle(.sprint(.secondary, .small))
+                .buttonStyle(.sprint(.quiet, .small))
                 .fixedSize()
                 .accessibilityIdentifier("finishWorkout")
         }
@@ -290,40 +300,44 @@ struct LoggerView: View {
         .padding(.top, Space.g1)
     }
 
-    /// Under the bar: the workout's name, sets done of all, and the clock;
-    /// paused shows a pause mark. The whole line opens the whole workout.
+    /// Under the bar: the workout's name as a tag, sets done of all, and the
+    /// clock (paused shows a pause mark), then the workout's set track: one
+    /// segment per set, by lift. The whole line opens the whole workout.
     private var workoutLine: some View {
         Button { showsLive = true } label: {
-            HStack(spacing: Space.g2) {
-                Text(session.title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Text("\(session.setsDone)/\(session.setsTotal) sets")
-                    .font(.footnote.weight(.semibold)).monospacedDigit()
-                    .foregroundStyle(Sprint.muted)
-                    .lineLimit(1)
-                    .fixedSize()
-                Spacer(minLength: Space.g2)
-                HStack(spacing: 4) {
-                    if session.isPaused {
-                        Image(systemName: "pause.fill")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(Sprint.muted)
-                    }
-                    WorkoutClock()
-                        .monospacedDigit()
+            VStack(spacing: 3) {
+                HStack(spacing: Space.g2) {
+                    Text(session.title)
+                        .boardTag()
+                        .foregroundStyle(Color.white)
+                        .minimumScaleFactor(0.7)
+                    Text("\(session.setsDone) of \(session.setsTotal) sets")
+                        .font(.footnote.weight(.semibold)).monospacedDigit()
+                        .foregroundStyle(Sprint.muted)
                         .lineLimit(1)
+                        .fixedSize()
+                    Spacer(minLength: Space.g2)
+                    HStack(spacing: 4) {
+                        if session.isPaused {
+                            Image(systemName: "pause.fill")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(Sprint.muted)
+                        }
+                        WorkoutClock()
+                            .font(.numeralStat)
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(session.isPaused ? Sprint.muted : Color.white)
+                    .fixedSize()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(Sprint.muted)
                 }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(session.isPaused ? Sprint.muted : Color.white)
-                .fixedSize()
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(Sprint.muted)
+                .frame(height: 30)
+                SetTrack.workout(session)
             }
-            .padding(.horizontal, Space.g1)
+            .padding(.horizontal, 2)
+            .padding(.bottom, 1)
             .frame(maxWidth: .infinity, minHeight: 36)
             // Taps land across at least 44 pt of height.
             .contentShape(MinHitShape())
@@ -373,12 +387,12 @@ struct LoggerView: View {
     /// The strip's last tile: add a lift to this workout. In an empty
     /// workout it's the only one.
     private var addLiftTile: some View {
-        Button { showsLibrary = true } label: {
+        Button { openLibrary(nil) } label: {
             Image(systemName: "plus")
                 .font(.system(size: 15, weight: .bold))
                 .foregroundStyle(Color.white)
                 .frame(width: 34, height: 34)
-                .background(Sprint.s2, in: .rect(cornerRadius: 34 * 0.28, style: .continuous))
+                .background(Color.white.opacity(0.08), in: .rect(cornerRadius: 34 * 0.28, style: .continuous))
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(.rect)
         }
@@ -395,15 +409,17 @@ struct LoggerView: View {
         let side: CGFloat = 34
         let id = lift.id
         return Button { selectLift(i) } label: {
-            VStack(spacing: 3) {
+            VStack(spacing: 5) {
                 LiftThumb(name: lift.name, glyph: lift.glyph, size: side)
                     .overlay {
-                        RoundedRectangle(cornerRadius: side * 0.28, style: .continuous)
+                        // The lift you're on: a 2 pt white outline 3 pt out.
+                        RoundedRectangle(cornerRadius: side * 0.28 + 3, style: .continuous)
                             .strokeBorder(Color.white, lineWidth: 2)
+                            .padding(-3)
                             .opacity(current ? 1 : 0)
                     }
                 Capsule()
-                    .fill(Sprint.s2)
+                    .fill(Color.white.opacity(0.12))
                     .frame(width: side, height: 3)
                     .overlay(alignment: .leading) {
                         Capsule()
@@ -449,21 +465,15 @@ struct LoggerView: View {
 
     // MARK: The lifts
 
-    /// Every lift, one after the other, a hairline between them. A tap
-    /// anywhere but the rows puts the pad away and closes a swiped row.
+    /// Every lift, one board each, 14 apart. A tap anywhere but the rows
+    /// puts the pad away and closes a swiped row.
     private var content: some View {
         ScrollView {
-            VStack(spacing: Space.g4) {
+            VStack(spacing: 14) {
                 if session.isEmptyWorkout {
                     emptyPrompt
                 }
                 ForEach(Array(session.lifts.enumerated()), id: \.element.id) { i, lift in
-                    if i > 0 {
-                        Rectangle()
-                            .fill(Sprint.line)
-                            .frame(height: 1)
-                            .accessibilityHidden(true)
-                    }
                     LiftSection(
                         index: i,
                         lift: lift,
@@ -497,28 +507,40 @@ struct LoggerView: View {
         .scrollBounceBehavior(.basedOnSize)
     }
 
-    /// An empty workout, before its first lift: one quiet line saying what
-    /// to do. The dock's button opens the library.
+    /// An empty workout, before its first lift: one board saying what to
+    /// do, the bare bar, and two quiet ways into the library. The dock's
+    /// ADD FIRST LIFT sits where LOG SET will be.
     private var emptyPrompt: some View {
-        VStack(spacing: Space.g2) {
-            Image(systemName: "dumbbell.fill")
-                .font(.system(size: 28, weight: .bold))
+        Board("First lift") {
+            Text("Nothing logged yet")
+                .boardTag(14)
                 .foregroundStyle(Sprint.muted)
-                .accessibilityHidden(true)
-            Text("Empty workout")
-                .font(.display(24, .black)).textCase(.uppercase)
-                .foregroundStyle(Color.white)
-            Text("Add your first lift. Add the rest as you go; it's named after what you train.")
-                .font(.subheadline)
-                .foregroundStyle(Sprint.muted)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+        } content: {
+            VStack(spacing: 0) {
+                EmptyState(art: .bar, title: "Just the bar",
+                           message: "Add your first lift. Add the rest as you go; the workout is named after what you train.")
+                HStack(spacing: Space.g2) {
+                    Button { openLibrary(nil) } label: {
+                        QuietButton(title: "Search lifts", icon: "magnifyingglass")
+                    }
+                    .buttonStyle(.plain)
+                    Button { openLibrary(.barbell) } label: {
+                        QuietButton(title: "Barbell", icon: "dumbbell.fill")
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.top, -Space.g2)
+                .padding(.bottom, Space.g4)
+            }
         }
-        .frame(maxWidth: .infinity)
-        .padding(.top, Space.g8)
-        .padding(.horizontal, Space.g4)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("emptyWorkout")
+    }
+
+    /// The library, on every lift or one kit.
+    private func openLibrary(_ kit: Equipment?) {
+        libraryKit = kit
+        showsLibrary = true
     }
 
     private func warmupsBinding(_ id: String) -> Binding<Bool> {
@@ -532,18 +554,21 @@ struct LoggerView: View {
 
     // MARK: Dock
 
-    /// A record banner for a few seconds after a record set, rest, then
-    /// either the button that logs the set you're on or, while a cell is
-    /// being filled in, the number pad. The banner has its own row, so it
-    /// never covers Log set or the rest controls.
+    /// One board, its sections flush inside it, top to bottom: the record
+    /// (for a few seconds after a record set) or the up-on-last-time line,
+    /// the effort row when it's on, rest (idle, running, or what to load
+    /// while the pad is on a weight), then either the button that logs the
+    /// set you're on or, while a cell is being filled in, the number pad.
+    /// No state is a fill here: the only colour surface is the coral
+    /// action (or the pad's go key). 108 tall at idle, 136 or so resting.
     private var dock: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 0) {
             if let moment = session.recordBanner {
                 RecordBanner(moment: moment) { openRecordBanner() }
                     .id(moment.id)
                     .transition(AnyTransition.opacity)
             } else if let note = session.upNote {
-                UpOnLastTime(text: note.text)
+                UpOnLastTime(text: note.text, detail: note.detail)
                     .id(note.id)
                     .transition(AnyTransition.opacity)
             }
@@ -552,29 +577,23 @@ struct LoggerView: View {
             if let rating = session.ratingFor {
                 EffortRow(set: rating.set).transition(.move(edge: .bottom).combined(with: .opacity))
             }
-            // Rest and the Log button share one glass group: on a log the
-            // rest strip melts up out of the button, and when rest is over
-            // it sinks back into it. The button never leaves, so the next
-            // set is still one tap away.
-            GlassEffectContainer(spacing: 6) {
-                VStack(spacing: 6) {
-                    // Nothing to rest after until there's a lift.
-                    if !session.isEmptyWorkout {
-                        RestStrip(onLoad: { showsLoadDetail = true }, glass: glass)
-                    }
-                    if padVisible {
-                        NumberPad(keys: keys, height: 46) { key in padKey(key) }
-                            .transition(padTransition)
-                    } else {
-                        primaryAction
-                            .transition(AnyTransition.opacity)
-                    }
-                }
+            // Nothing to rest after until there's a lift. On a log the rest
+            // band rises out of the button; when rest is over it sinks back
+            // into it. The button never leaves, so the next set is one tap.
+            if !session.isEmptyWorkout {
+                RestStrip(onLoad: { showsLoadDetail = true }, next: restNext)
+            }
+            if padVisible {
+                NumberPad(keys: keys, height: 46) { key in padKey(key) }
+                    .padding(6)
+                    .transition(padTransition)
+            } else {
+                primaryAction
+                    .transition(AnyTransition.opacity)
             }
         }
-        .padding(6)
-        .background(Sprint.s1.opacity(0.6) as Color, in: .rect(cornerRadius: Radius.panel, style: .continuous))
-        .animation(Motion.glide, value: session.ratingFor != nil)
+        .boardCard(radius: 22)
+        .animation(still ? nil : Motion.glide, value: session.ratingFor != nil)
         .animation(still ? nil : Motion.glide, value: session.recordBanner?.id)
     }
 
@@ -584,37 +603,57 @@ struct LoggerView: View {
         openRecord = moment
     }
 
-    /// Log set 2 · 230 × 6. Once the lift is done it moves to the next one,
-    /// and once the workout is done it finishes it.
+    /// Under the rest countdown: what comes next. "next · set 3 · 230 × 6",
+    /// or the next lift once this one is done.
+    private var restNext: String? {
+        if let n = openSet, let set = session.currentSets[safe: n] {
+            return "next · set \(n + 1) · \(setText(set))"
+        }
+        return upNext.map { "next · \($0.lift.name)" }
+    }
+
+    /// The lift you're on: sets ticked of its sets, for the ring in LOG SET.
+    private var liftProgress: Double {
+        let list = session.currentSets
+        guard !list.isEmpty else { return 0 }
+        return Double(list.filter(\.done).count) / Double(list.count)
+    }
+
+    /// LOG SET 2 · 230 × 6 ✓, with this lift's ring. When rest has just
+    /// ended it reads GO · LOG SET 3 for as long as the session's go label
+    /// is up. Once the lift is done it moves to the next one, and once the
+    /// workout is done it finishes it. One coral element, always here.
     @ViewBuilder
     private var primaryAction: some View {
         if session.isEmptyWorkout {
             // No LOG SET until there's a lift to log.
-            Button { showsLibrary = true } label: {
-                Label("Add a lift", systemImage: "plus")
+            Button { openLibrary(nil) } label: {
+                ActionButtonLabel(title: "Add first lift", trailing: .plus, dock: true)
             }
-            .buttonStyle(.sprint())
+            .pressFeel()
+            .accessibilityLabel("Add a lift")
             .accessibilityIdentifier("addFirstLift")
         } else if let n = openSet, let set = session.currentSets[safe: n] {
             Button { logFromDock(n) } label: {
-                Text("Log set \(n + 1) · \(setText(set))")
-                    .minimumScaleFactor(0.6)
+                ActionButtonLabel(title: session.goLabel != nil ? "Go · Log set \(n + 1)" : "Log set \(n + 1)",
+                                  note: setText(set), trailing: .check, ring: liftProgress, dock: true)
             }
-            .buttonStyle(.sprint())
+            .pressFeel()
             .accessibilityLabel("Log set \(n + 1) of \(session.lift.name): \(spokenSet(set))")
             .accessibilityIdentifier("logSet")
         } else if let next = upNext {
             Button { selectLift(next.index) } label: {
-                Text("Next: \(next.lift.name)")
-                    .minimumScaleFactor(0.6)
+                ActionButtonLabel(title: "Next: \(next.lift.name)", trailing: .play, dock: true)
             }
-            .buttonStyle(.sprint())
+            .pressFeel()
+            .accessibilityLabel("Next: \(next.lift.name)")
             .accessibilityIdentifier("nextLift")
         } else {
             Button { finishTapped() } label: {
-                Text("Finish workout")
+                ActionButtonLabel(title: "Finish workout", trailing: .check, dock: true)
             }
-            .buttonStyle(.sprint())
+            .pressFeel()
+            .accessibilityLabel("Finish workout")
             .accessibilityIdentifier("dockFinish")
         }
     }
@@ -768,10 +807,11 @@ private func tagged(_ base: String, _ lift: Lift, _ current: Bool) -> String {
     current ? base : "\(base)-\(lift.id)"
 }
 
-/// One lift on the page: about 56 pt of header (the drawing, tap for how
-/// to; the name, tap for history; the lift's ••• menu; one line of kit and
-/// readiness or best), then the set table with its warm-ups folded above
-/// set 1, and Add set at the end. The current lift's next set is marked.
+/// One lift on the page, as a board: a 60 pt header (the drawing, tap for
+/// how to; the name, tap for history; one line of kit and best; the lift's
+/// state; the ••• menu), then the set table with its warm-ups folded above
+/// set 1, and Add set and Warm-up in its footer. The current lift's next
+/// set is marked.
 private struct LiftSection: View {
     @Environment(WorkoutSession.self) private var session
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -802,27 +842,45 @@ private struct LiftSection: View {
         "\(lift.id).\(pane.rawValue)"
     }
 
+    /// The set the dock logs on this lift: the one you're on, else the first
+    /// not ticked.
+    private var nextSet: Int? {
+        if let set = list[safe: session.activeSet], !set.done { return session.activeSet }
+        return list.firstIndex { !$0.done }
+    }
+
+    private var finished: Bool { !list.isEmpty && !list.contains { !$0.done } }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.g2) {
+        VStack(alignment: .leading, spacing: 0) {
             header
+            BoardRule()
             if current, let p = session.partner(of: lift.id) {
                 SupersetSwitch(partner: p.other, isFirst: p.isFirst)
+                    .padding(.horizontal, 14)
+                    .padding(.top, Space.g1)
             }
             table
+                .padding(.horizontal, 4)
+                .padding(.top, Space.g1)
+            footer
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .boardCard()
         .accessibilityElement(children: .contain)
     }
 
     // MARK: Header
 
+    /// 60 tall: the drawing (tap for how to), the name (tap for history)
+    /// and the kit and best under it, the lift's state on the right (SET 2
+    /// OF 4 on the one you're on, Done, or 3 × 10 to come), and •••.
     private var header: some View {
         HStack(alignment: .center, spacing: Space.g3) {
             artTile
             VStack(alignment: .leading, spacing: 1) {
                 Button { openDetail(.history) } label: {
                     Text(lift.name)
-                        .font(.display(22, .black)).textCase(.uppercase)
+                        .font(.displaySection).textCase(.uppercase)
                         .foregroundStyle(Color.white)
                         .lineLimit(1).minimumScaleFactor(0.6)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -843,68 +901,78 @@ private struct LiftSection: View {
                         .accessibilityIdentifier(tagged("targetReason", lift, current))
                 }
             }
+            liftState
             liftMenu
         }
-        .frame(minHeight: 56)
+        .padding(.leading, 10)
+        .padding(.vertical, 6)
+        .frame(minHeight: 60)
         .accessibilityAction(named: "Move up") { if index > 0 { move(-1) } }
         .accessibilityAction(named: "Move down") { if index < session.lifts.count - 1 { move(1) } }
     }
 
-    /// The lift drawn: the current one plays its rep, the others hold the
-    /// middle pose. Lifts without a drawing show their kit.
+    /// The lift's state on the right of its header: where the dock is on
+    /// the lift you're on, a green Done tag once every set is in, else its
+    /// sets × reps to come.
+    @ViewBuilder
+    private var liftState: some View {
+        if finished {
+            StateTag(text: "Done", tint: Sprint.done, ink: BoardPalette.greenInk)
+                .fixedSize()
+                .accessibilityLabel("Done")
+        } else if current, let n = nextSet {
+            Text("Set \(n + 1) of \(list.count)")
+                .boardTag(15)
+                .foregroundStyle(Color.white)
+                .fixedSize()
+        } else {
+            Text("\(list.count) × \(lift.reps)")
+                .boardTag(14)
+                .foregroundStyle(Sprint.muted)
+                .fixedSize()
+        }
+    }
+
+    /// The lift drawn on a 40 pt tile: the current one plays its rep, the
+    /// others hold the middle pose. Lifts without a drawing show their kit.
     private var artTile: some View {
         Button { openDetail(.how) } label: {
             Group {
                 if current, let slug = ExerciseArt.slug(for: lift.name) {
                     ZStack {
-                        RoundedRectangle(cornerRadius: 48 * 0.28, style: .continuous).fill(Sprint.s2)
+                        RoundedRectangle(cornerRadius: 40 * 0.28, style: .continuous).fill(Sprint.s2)
                         ExerciseArtLoop(slug: slug, tint: Color.white.opacity(0.92), posesSideBySide: false)
-                            .padding(4)
+                            .padding(3)
                     }
-                    .frame(width: 48, height: 48)
+                    .frame(width: 40, height: 40)
                 } else {
-                    LiftThumb(name: lift.name, glyph: lift.glyph, size: 48)
+                    LiftThumb(name: lift.name, glyph: lift.glyph, size: 40)
                 }
             }
             .contentShape(.rect)
         }
         .pressFeel()
         .matchedTransitionSource(id: Self.zoomID(lift, .how), in: detailZoom)
+        .hitSlop44()
         .accessibilityLabel("How to do \(lift.name)")
         .accessibilityIdentifier(tagged("liftArt", lift, current))
     }
 
-    /// A tick once every set is in, the kit, then for the current lift
-    /// before its first set today's readiness, else the best, on one line.
+    /// The kit, then the best, on one line: "Barbell · Best 245".
     private var subline: some View {
         let kit = lift.unilateral ? "\(lift.kitLabel) · left and right" : lift.isPair ? "Dumbbells · per hand" : lift.kitLabel
-        // No readiness today (no recent Apple Health data): nothing shown.
-        let readiness: TodayReadiness? = (current && !session.started(lift.id)) ? session.readiness : nil
         let hasBest = lift.best != 0 || lift.bestReps != 0
-        let finished = !list.isEmpty && !list.contains { !$0.done }
-        return HStack(spacing: 5) {
-            if finished {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(Sprint.done)
-                    .accessibilityLabel("Done")
-            }
-            EquipmentIcon(kind: lift.glyph, filled: true, size: 13)
-                .foregroundStyle(Sprint.muted)
+        return HStack(spacing: 4) {
             Text(kit)
-            if let readiness {
-                Text("·")
-                Text("Readiness \(readiness.score) · \(readiness.band.word)")
-                    .monospacedDigit()
-                    .foregroundStyle(readiness.band.tint)
-            } else if hasBest {
+            if hasBest {
                 Text("·")
                 Text(lift.bestText).monospacedDigit()
             }
         }
-        .font(.footnote.weight(.semibold))
+        .font(.system(size: 12.5, weight: .semibold))
         .foregroundStyle(Sprint.muted)
         .lineLimit(1)
+        .minimumScaleFactor(0.85)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(tagged("liftKit", lift, current))
     }
@@ -967,8 +1035,8 @@ private struct LiftSection: View {
     // MARK: Sets
 
     /// SET · PREVIOUS · LB · REPS · ✓, the warm-up row when there are
-    /// warm-ups and no working set is in yet, one row per set (swipe left
-    /// to remove), then Add set.
+    /// warm-ups and no working set is in yet, then one row per set (swipe
+    /// left to remove).
     private var table: some View {
         let sets = list
         let warm = session.warmupRows(for: lift)
@@ -991,62 +1059,71 @@ private struct LiftSection: View {
                 .id(LoggerID.row(lift.id, i))
                 .transition(still ? AnyTransition.opacity : AnyTransition.move(edge: .leading).combined(with: AnyTransition.opacity))
             }
-            addSetButton
         }
         // Taps between the rows' controls keep the pad up.
         .contentShape(.rect)
         .onTapGesture {}
-        .animation(Motion.settle, value: session.activeSet)
+        .animation(still ? nil : Motion.settle, value: session.activeSet)
         .animation(still ? nil : Motion.settle, value: sets.count)
     }
 
-    /// One more set at the end, from the last set's numbers; beside it,
-    /// one more warm-up (a W row to fill in).
-    private var addSetButton: some View {
-        HStack(spacing: Space.g2) {
-            Button {
-                withAnimation(still ? nil : Motion.settle) { session.addSet(to: lift.id) }
-            } label: {
-                Label("Add set", systemImage: "plus")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color.white)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(Sprint.s1, in: .rect(cornerRadius: Radius.control, style: .continuous))
-                    .contentShape(.rect)
+    /// The board's footer, under a hairline: one more set at the end, from
+    /// the last set's numbers (it fills the width), and beside it one more
+    /// warm-up (a W row to fill in). Both quiet: 40 tall, white 8%, r12.
+    private var footer: some View {
+        VStack(spacing: 0) {
+            BoardRule()
+                .padding(.top, Space.g2)
+            HStack(spacing: Space.g2) {
+                Button {
+                    withAnimation(still ? nil : Motion.settle) { session.addSet(to: lift.id) }
+                } label: {
+                    Label("Add set", systemImage: "plus")
+                        .frame(maxWidth: .infinity)
+                        .modifier(QuietKey())
+                }
+                .pressFeel()
+                .accessibilityLabel("Add a set to \(lift.name)")
+                .accessibilityIdentifier(tagged("addSet", lift, current))
+                Button {
+                    withAnimation(still ? nil : Motion.settle) { session.addWarmup(to: lift.id) }
+                } label: {
+                    Label("Warm-up", systemImage: "plus")
+                        .fixedSize()
+                        .padding(.horizontal, Space.g3)
+                        .modifier(QuietKey())
+                }
+                .pressFeel()
+                .accessibilityLabel("Add a warm-up set to \(lift.name)")
+                .accessibilityIdentifier(tagged("addWarmup", lift, current))
             }
-            .pressFeel()
-            .accessibilityLabel("Add a set to \(lift.name)")
-            .accessibilityIdentifier(tagged("addSet", lift, current))
-            Button {
-                withAnimation(still ? nil : Motion.settle) { session.addWarmup(to: lift.id) }
-            } label: {
-                Label("Warm-up", systemImage: "plus")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Sprint.amber)
-                    .lineLimit(1)
-                    .fixedSize()
-                    .padding(.horizontal, Space.g3)
-                    .frame(minHeight: 44)
-                    .background(Sprint.s1, in: .rect(cornerRadius: Radius.control, style: .continuous))
-                    .contentShape(.rect)
-            }
-            .pressFeel()
-            .accessibilityLabel("Add a warm-up set to \(lift.name)")
-            .accessibilityIdentifier(tagged("addWarmup", lift, current))
+            .padding(Space.g2)
         }
-        .padding(.horizontal, SetGrid.inset)
-        .padding(.top, 2)
     }
 }
 
-/// The set table's columns. Rows sit 16 pt in from each screen edge (the
-/// page's 12 plus each row's 4), so a row is 361 pt wide on a 393 pt phone
-/// and 343 on a 375 pt one:
+/// A quiet key on a board's footer: white on 8%, 40 tall, r12, tappable
+/// across 44.
+private struct QuietKey: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Color.white)
+            .lineLimit(1)
+            .frame(minHeight: 40)
+            .background(Color.white.opacity(0.08), in: .rect(cornerRadius: 12, style: .continuous))
+            .contentShape(MinHitShape())
+    }
+}
+
+/// The set table's columns. A row's contents sit 20 pt in from each screen
+/// edge (the page's 12, the lift board's 4 and each row's 4), so they are
+/// 353 pt wide on a 393 pt phone and 335 on a 375 pt one:
 ///
 ///                  SET  PREVIOUS      LB   REPS   ✓    gaps
-///   Two-hand rows  44   105 / 87      68   68     44   8
-///   One side       44    87 / 69      60   48+48  44   6   (LB · L · R)
-///   Bodyweight     44   181 / 163     –    68     44   8
+///   Two-hand rows  44    97 / 79      68   68     44   8
+///   One side       44    79 / 61      60   48+48  44   6   (LB · L · R)
+///   Bodyweight     44   173 / 155     –    68     44   8
 ///
 /// Badge, boxes and check are all 44 tall; a row is 48, so rows sit 52 apart.
 private enum SetGrid {
@@ -1088,13 +1165,13 @@ private struct SetHeader: View {
                 }
                 Image(systemName: "checkmark").frame(width: SetGrid.check)
             }
-            .font(.caption2.weight(.semibold))
-            .tracking(0.6)
+            .font(.system(size: 11, weight: .semibold))
+            .tracking(0.77)
             .foregroundStyle(Sprint.muted)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
             .padding(.horizontal, SetGrid.inset)
-            .frame(minHeight: 20)
+            .frame(minHeight: 24)
             .accessibilityHidden(true)
         }
     }
@@ -1103,8 +1180,11 @@ private struct SetHeader: View {
 /// One working set: the set number, last time's numbers (tap to copy them
 /// in), weight and reps in outlined boxes, and the check. The set the dock
 /// logs (the current lift's next set) is marked: its number in a white
-/// square and a lighter, outlined row. A logged set sweeps green from the
-/// left, gold on a record. At accessibility text sizes it takes two lines.
+/// square, a white-7% row and a white-55% outline. A logged set sweeps a
+/// green 10% wash in from the left, its boxes lose their outline and its
+/// numbers drop to white 62%, and the check tile goes solid green; a record
+/// is a gold 14% wash, gold numbers and a gold tile with the plate. At
+/// accessibility text sizes it takes two lines.
 /// Any of it used on a lift that isn't current makes that lift current
 /// first, so the pad and the dock follow the row you touched.
 private struct SetRow: View {
@@ -1160,12 +1240,12 @@ private struct SetRow: View {
         .background {
             ZStack {
                 RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
-                    .fill(active ? Sprint.s1 : Sprint.bg)
+                    .fill(Color.white.opacity(active ? 0.07 : 0))
                 RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
-                    .strokeBorder(Color.white.opacity(active ? 0.28 : 0), lineWidth: 1)
+                    .strokeBorder(Color.white.opacity(active ? 0.55 : 0), lineWidth: 1.5)
                 // The sweep from the leading edge: a quick snap.
                 RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
-                    .fill(set.isRecord ? Sprint.goldSoft : Sprint.done.opacity(0.16))
+                    .fill(set.isRecord ? Sprint.gold.opacity(0.14) : Sprint.done.opacity(0.10))
                     .mask(alignment: .leading) {
                         Rectangle().scaleEffect(x: set.done ? 1 : 0, anchor: .leading)
                     }
@@ -1207,7 +1287,7 @@ private struct SetRow: View {
                     session.fillFromLast(index)
                 } label: {
                     Text(prefix + previousText)
-                        .font(.subheadline.weight(.medium)).monospacedDigit()
+                        .font(.numeral(19, .bold))
                         .foregroundStyle(Sprint.muted)
                         .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                         .minimumScaleFactor(0.75)
@@ -1276,7 +1356,7 @@ private struct SetRow: View {
         } label: {
             ZStack {
                 if set.done && set.isRecord {
-                    RecordMark(size: 30)
+                    BoardPlate(size: 22, color: BoardPalette.goldInk)
                         .transition(.scale(scale: 0.4).combined(with: .opacity))
                 } else {
                     CheckGlyph()
@@ -1284,13 +1364,13 @@ private struct SetRow: View {
                         .opacity(set.done ? 0 : 1)
                     CheckGlyph()
                         .trim(from: 0, to: set.done ? 1 : 0)
-                        .stroke(Sprint.bg, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                        .stroke(BoardPalette.greenInk, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
                         .animation(still ? nil : Motion.fade.delay(0.04), value: set.done)
                 }
             }
             .frame(width: 22, height: 22)
             .frame(width: SetGrid.check, height: SetGrid.height)
-            .background(set.done ? (set.isRecord ? Sprint.goldSoft : Sprint.done) : Sprint.s2,
+            .background(set.done ? (set.isRecord ? Sprint.gold : Sprint.done) : Sprint.s2,
                         in: .rect(cornerRadius: Radius.small, style: .continuous))
             .scaleEffect(set.done ? 1 : 0.94)
             .animation(still ? nil : Motion.settle, value: set.done)
@@ -1324,8 +1404,8 @@ private struct SetRow: View {
                         .foregroundStyle(Sprint.muted)
                 }
                 Text(text)
-                    .bigNumber(22)
-                    .foregroundStyle(set.done ? Sprint.muted : Color.white)
+                    .bigNumber(24)
+                    .foregroundStyle(set.done ? (set.isRecord ? Sprint.gold : Color.white.opacity(0.62)) : Color.white)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
@@ -1381,9 +1461,9 @@ private struct WarmupSection: View {
                         HStack(spacing: gap) {
                             Text("W")
                                 .font(.display(18, .heavy))
-                                .foregroundStyle(Sprint.amber)
+                                .foregroundStyle(Color.white)
                                 .frame(width: SetGrid.badge, height: SetGrid.height)
-                                .background(Sprint.amber.opacity(0.16) as Color, in: .rect(cornerRadius: Radius.small, style: .continuous))
+                                .background(BoardPalette.steel, in: .rect(cornerRadius: Radius.small, style: .continuous))
                             Text(summary(done: done))
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(Color.white)
@@ -1463,9 +1543,9 @@ private struct WarmupSetRow: View {
         HStack(spacing: SetGrid.gap(oneSide)) {
             Text("W\(index + 1)")
                 .font(.caption.weight(.heavy))
-                .foregroundStyle(Sprint.amber)
+                .foregroundStyle(Color.white)
                 .frame(width: SetGrid.badge, height: 36)
-                .background(Sprint.amber.opacity(0.12) as Color, in: .rect(cornerRadius: Radius.small, style: .continuous))
+                .background(BoardPalette.steel, in: .rect(cornerRadius: Radius.small, style: .continuous))
             Text(hint(lift))
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(Sprint.faint)
@@ -1494,7 +1574,7 @@ private struct WarmupSetRow: View {
                         .opacity(done ? 0 : 1)
                     CheckGlyph()
                         .trim(from: 0, to: done ? 1 : 0)
-                        .stroke(Sprint.bg, style: StrokeStyle(lineWidth: 2.8, lineCap: .round, lineJoin: .round))
+                        .stroke(BoardPalette.greenInk, style: StrokeStyle(lineWidth: 2.8, lineCap: .round, lineJoin: .round))
                         .animation(still ? nil : Motion.fade, value: done)
                 }
                 .frame(width: 18, height: 18)
@@ -1510,7 +1590,6 @@ private struct WarmupSetRow: View {
         }
         .padding(.horizontal, SetGrid.inset)
         .frame(minHeight: SetGrid.height)
-        .background(Sprint.bg)
     }
 
     /// Where Previous goes: the plates a side, or what to pick up.
@@ -1551,7 +1630,7 @@ private struct WarmupSetRow: View {
             Text(text)
                 .font(.numeral(18))
                 .contentTransition(.numericText())
-                .foregroundStyle(done ? Sprint.muted : Color.white)
+                .foregroundStyle(done ? Color.white.opacity(0.62) : Color.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .frame(width: width, height: 36)
@@ -1666,17 +1745,19 @@ private struct EffortRow: View {
                 Text("How hard was set \(set + 1)?").font(.footnote.weight(.semibold))
                 Spacer()
                 Button("Skip") { Motion.perform(Motion.glide, reduceMotion: reduceMotion) { session.dismissRating() } }
-                    .font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
-                    .frame(minHeight: 32)
+                    .buttonStyle(.sprint(.quiet, .small))
+                    .fixedSize()
                     .accessibilityIdentifier("skipEffort")
             }
-            HStack(spacing: 3) {
+            HStack(spacing: 4) {
                 ForEach(SmartSets.rpeValues, id: \.self) { v in
                     Button { Motion.perform(Motion.settle, reduceMotion: reduceMotion) { session.rate(v) } } label: {
                         Text(SmartSets.rpeText(v))
                             .font(.footnote.weight(.bold)).monospacedDigit()
+                            .foregroundStyle(Color.white)
                             .frame(maxWidth: .infinity, minHeight: 36)
-                            .background(Sprint.s2, in: .rect(cornerRadius: 8, style: .continuous))
+                            .background(Color.white.opacity(0.08), in: .rect(cornerRadius: 8, style: .continuous))
+                            .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("RPE \(SmartSets.rpeText(v)), \(SmartSets.repsLeft(v))")
@@ -1684,9 +1765,10 @@ private struct EffortRow: View {
                 }
             }
         }
-        .padding(.horizontal, Space.g3)
+        .padding(.horizontal, 14)
         .padding(.vertical, Space.g2)
-        .background(Sprint.s2.opacity(0.5) as Color, in: .rect(cornerRadius: Radius.control, style: .continuous))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .bottom) { BoardRule() }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("effortRow")
     }
@@ -1714,67 +1796,52 @@ private struct SupersetSwitch: View {
         .accessibilityIdentifier("supersetSwitch")
     }
 
+    /// The lift you're on is white, like any picked chip.
     private func chip(_ tag: String, id: String) -> some View {
         let on = session.lift.id == id
         let name = session.lifts.first { $0.id == id }?.name ?? id
-        return Button {
+        return Chip(title: "\(tag) · \(name)", selected: on, small: true) {
             if let i = session.lifts.firstIndex(where: { $0.id == id }) {
                 Motion.perform(Motion.glide, reduceMotion: reduceMotion) { session.select(i) }
             }
-        } label: {
-            HStack(spacing: 4) {
-                Text(tag).font(.caption.weight(.heavy))
-                Text(name).font(.caption.weight(.semibold)).lineLimit(1)
-            }
-            .foregroundStyle(on ? Sprint.coralInk : Color.white)
-            .padding(.horizontal, Space.g3)
-            .frame(height: 28)
-            .background(on ? Sprint.coral : Sprint.s2, in: .capsule)
         }
-        .pressFeel()
         .accessibilityLabel("\(tag), \(name)")
     }
 }
 
-/// Rest lives here: counts down in the dock, −15, +15 and Skip, then
-/// turns solid coral with the next set for a moment.
+/// Rest lives here, as the dock's section above the action. Idle, one 46 pt
+/// row: the clock, REST, the time and when it starts (or Start rest).
+/// Running, the kit's `RestBand`: no fill, steel-ink REST, white digits to
+/// the end, −15, +15 and Skip as quiet keys, a steel drain line. While the
+/// pad is on a weight, what to load. When rest is over the band sinks back
+/// into LOG SET, which reads GO · LOG SET 3 for a moment.
 ///
-/// When a set is ticked the countdown grows out of the check column as a
-/// Liquid Glass capsule and settles above the pad. The digits roll and
-/// turn coral for the last 10 seconds, and at zero the capsule gives way to
-/// the Go strip with one spring pop. ±15 springs the digits. Undo (or the
-/// Rest label), the time, −15, +15 and Skip sit evenly across the capsule,
-/// centred on one line.
+/// On a log the band rises out of the button (one button below) into
+/// place, a touch narrow, and at the end sinks back into it: a plain
+/// offset, scale and fade. Reduce Motion cross-fades.
 struct RestStrip: View {
     @Environment(WorkoutSession.self) private var session
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Tapping the load strip: the load sheet.
     var onLoad: (() -> Void)? = nil
-    /// The dock's glass group, so the rest capsule morphs as one piece of glass.
-    var glass: Namespace.ID? = nil
+    /// What comes after rest: "next · set 3 · 230 × 6".
+    var next: String? = nil
 
     private var still: Bool { reduceMotion || Motion.uiTesting }
 
-    /// The capsule melting out of the Log button (under 0.35 s, and
-    /// interruptible like any spring), and the pop at zero.
+    /// The band rising out of the Log button (under 0.35 s, and
+    /// interruptible like any spring).
     private static let grow = Motion.settle
-    private static let pop = Motion.snap
 
     var body: some View {
         ZStack(alignment: .leading) {
-            if let go = session.goLabel {
-                HStack {
-                    Text(go).font(.display(22, .black)).textCase(.uppercase)
-                    Spacer()
+            if let end = session.restEndsAt, end > .now {
+                RestBand(end: end, total: session.restTotal, next: next,
+                         adjust: { seconds in session.adjustRest(seconds) },
+                         skip: { session.skipRest() }) {
+                    if session.undoable != nil { undoButton }
                 }
-                .foregroundStyle(Sprint.coralInk)
-                .padding(.horizontal, Space.g4)
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .background(Sprint.coral, in: .rect(cornerRadius: Radius.control, style: .continuous))
-                .transition(goTransition)
-            } else if let end = session.restEndsAt, end > .now {
-                resting(end)
-                    .transition(restTransition)
+                .transition(restTransition)
             } else if showsLoad && !session.buffer.isEmpty {
                 load
             } else if session.restPending {
@@ -1785,30 +1852,17 @@ struct RestStrip: View {
                 idle
             }
         }
-        .animation(stripAnimation(Self.pop), value: session.goLabel)
-        .animation(stripAnimation(Self.grow), value: session.restEndsAt)
-        .animation(Motion.settle, value: session.undoable?.set)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .animation(Motion.animation(Self.grow, reduceMotion: reduceMotion), value: session.restEndsAt)
+        .animation(still ? nil : Motion.settle, value: session.undoable?.set)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("restStrip")
     }
 
     private var showsLoad: Bool { session.editingField == .weight && session.lift.equipment.hasWeight }
 
-    /// None in UI tests, a short fade under Reduce Motion, else the spring.
-    private func stripAnimation(_ spring: Animation) -> Animation? {
-        Motion.animation(spring, reduceMotion: reduceMotion)
-    }
-
-    /// The Go strip pops in once when rest runs out or is skipped.
-    private var goTransition: AnyTransition {
-        still ? AnyTransition.opacity : AnyTransition.scale(scale: 0.9).combined(with: AnyTransition.opacity)
-    }
-
-    /// The capsule starts where the Log button is (one button and one gap
-    /// below) and rises out of it into place, a touch narrow, like glass
-    /// pulled off the button; at the end it sinks back down into it. The
-    /// button draws over it on the way, so it reads as coming out from
-    /// under. Reduce Motion cross-fades.
+    /// The band starts where the Log button is and rises out of it into
+    /// place; at the end it sinks back down into it. Reduce Motion fades.
     private var restTransition: AnyTransition {
         if still { return AnyTransition.opacity }
         return AnyTransition.offset(y: Self.meltDrop)
@@ -1816,9 +1870,9 @@ struct RestStrip: View {
             .combined(with: AnyTransition.opacity)
     }
 
-    /// From the rest strip's place down to the Log button's: a 52 pt
-    /// button and the dock's 6 pt gap.
-    private static let meltDrop: CGFloat = 58
+    /// From the rest band's place down to the Log button's: the 50 pt
+    /// button and its 6 pt inset above and below.
+    private static let meltDrop: CGFloat = 62
 
     /// What to load for the weight, tap for the load sheet.
     private var load: some View {
@@ -1830,87 +1884,20 @@ struct RestStrip: View {
             .accessibilityAction { onLoad?() }
     }
 
-    /// Ticks once a second from the start of rest. UI tests get a still
-    /// frame so the app goes idle between queries.
-    @ViewBuilder
-    private func resting(_ end: Date) -> some View {
-        let start = end.addingTimeInterval(-TimeInterval(session.restTotal))
-        if Motion.uiTesting {
-            restCapsule(end: end, left: max(0, Int(end.timeIntervalSince(Date.now).rounded(.up))))
-        } else {
-            TimelineView(.periodic(from: start, by: 1)) { context in
-                restCapsule(end: end, left: max(0, Int(end.timeIntervalSince(context.date).rounded(.up))))
-            }
-        }
-    }
-
-    /// Five things on one line with the same gap between each: Undo (or
-    /// Rest), the time, −15, +15, Skip. The time keeps its width as the
-    /// digits change, so nothing beside it shuffles.
-    private func restCapsule(end: Date, left: Int) -> some View {
-        let closing = left <= 10
-        return HStack(alignment: .center, spacing: 0) {
-            lead
-            Spacer(minLength: Space.g2)
-            Text(TimeInterval(left).clock)
-                .font(.numeral(24))
-                .foregroundStyle(closing ? Sprint.coral : Color.white)
-                .contentTransition(.numericText(value: Double(left)))
-                // ±15 springs the digits; the inner one wins when both change.
-                // The countdown keeps its own tuned timings, not motion tokens.
-                .animation(still ? nil : EquipmentMotion.select, value: end)
-                .animation(still ? nil : .snappy(duration: 0.28), value: left)
-                .lineLimit(1)
-                .fixedSize()
-                .frame(minWidth: 56)
-            Spacer(minLength: Space.g2)
-            Button("−15") { session.adjustRest(-15) }
-                .buttonStyle(.sprint(.secondary, .small))
-                .fixedSize()
-                .accessibilityLabel("15 seconds less")
-            Spacer(minLength: Space.g2)
-            Button("+15") { session.adjustRest(15) }
-                .buttonStyle(.sprint(.secondary, .small))
-                .fixedSize()
-                .accessibilityLabel("15 seconds more")
-            Spacer(minLength: Space.g2)
-            Button("Skip") { session.skipRest() }
-                .buttonStyle(.sprint(.tint, .small))
-                .fixedSize()
-                .accessibilityIdentifier("skipRest")
-        }
-        .padding(.horizontal, Space.g4)
-        .padding(.vertical, Space.g1)
-        .frame(maxWidth: .infinity, minHeight: 56)
-        .glassEffect(.regular, in: .capsule)
-        .modifier(DockGlassID(id: "rest", namespace: glass))
-    }
-
-    /// Undo for a few seconds after a tick, where the thumb already is,
-    /// else the word Rest.
-    @ViewBuilder
-    private var lead: some View {
-        if session.undoable != nil {
-            undoButton
-        } else {
-            Text("Rest")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Sprint.muted)
-                .fixedSize()
-        }
-    }
-
-    /// Undo the set just ticked.
+    /// Undo the set just ticked: a white-10% capsule where REST sits, for a
+    /// few seconds after a tick.
     private var undoButton: some View {
         Button { Motion.perform(Motion.settle, reduceMotion: reduceMotion) { session.undoLast() } } label: {
             Label("Undo", systemImage: "arrow.uturn.backward")
-                .font(.subheadline.weight(.semibold))
+                .font(.caption.weight(.semibold))
                 .foregroundStyle(Color.white)
                 .labelStyle(.titleAndIcon)
                 .lineLimit(1)
                 .fixedSize()
-                .frame(minHeight: 44)
-                .contentShape(.rect)
+                .padding(.horizontal, 10)
+                .frame(height: 24)
+                .background(Color.white.opacity(0.10), in: .capsule)
+                .contentShape(MinHitShape())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Undo last set")
@@ -1918,18 +1905,34 @@ struct RestStrip: View {
         .transition(.opacity)
     }
 
+    /// 46 tall: the clock and REST (or Undo), the rest time, and when it
+    /// starts, or Start rest when it waits for a tap.
     private var idle: some View {
-        HStack(alignment: .center, spacing: 0) {
-            lead
-            Spacer(minLength: Space.g3)
+        HStack(alignment: .center, spacing: Space.g2) {
+            if session.undoable != nil {
+                undoButton
+            } else {
+                HStack(spacing: 5) {
+                    Image(systemName: "timer").font(.system(size: 11, weight: .bold))
+                    Text("Rest")
+                        .font(.system(size: 11, weight: .bold))
+                        .tracking(0.8)
+                        .textCase(.uppercase)
+                }
+                .foregroundStyle(Sprint.muted)
+                .fixedSize()
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Rest")
+            }
             Text(TimeInterval(session.restAfter(session.lift.id)).clock)
-                .font(.numeral(24))
+                .font(.numeralStat)
+                .foregroundStyle(Color.white)
                 .lineLimit(1)
                 .fixedSize()
-            Spacer(minLength: Space.g3)
+            Spacer(minLength: Space.g2)
             if session.restPending {
                 Button("Start rest") { session.startPendingRest() }
-                    .buttonStyle(.sprint(.tint, .small))
+                    .buttonStyle(.sprint(.quiet, .small))
                     .fixedSize()
                     .accessibilityIdentifier("startRest")
             } else {
@@ -1939,15 +1942,17 @@ struct RestStrip: View {
                     .minimumScaleFactor(0.8)
             }
         }
-        .padding(.horizontal, Space.g4)
-        .frame(minHeight: 48)
-        .background(Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
+        .padding(.horizontal, 14)
+        .frame(maxWidth: .infinity, minHeight: 46)
+        .overlay(alignment: .bottom) { BoardRule() }
     }
 }
 
-/// What to load or grab for the weight being entered. Barbells get the
-/// plate loader; dumbbells say which pair to grab; bells say which bell;
-/// cables and machines say where the pin goes; bodyweight says what's added.
+/// What to load or grab for the weight being entered, as a 58 pt dock row.
+/// Barbells get the plate loader; dumbbells say which pair to grab; bells
+/// say which bell; cables and machines say where the pin goes; bodyweight
+/// says what's added. The change from last time is a muted line, the kit a
+/// steel tag, and the row opens the load sheet.
 private struct LoadStrip: View {
     @Environment(WorkoutSession.self) private var session
 
@@ -2001,7 +2006,7 @@ private struct LoadStrip: View {
     }
 
     private func strip(icon: String, count: Int, title: String, note: String, badge: String?) -> some View {
-        HStack(spacing: Space.g2) {
+        HStack(spacing: Space.g3) {
             HStack(spacing: 2) {
                 ForEach(0..<count, id: \.self) { _ in
                     Image(systemName: icon).font(.system(size: 18, weight: .bold))
@@ -2011,32 +2016,33 @@ private struct LoadStrip: View {
             .frame(width: 56, height: 40)
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.numeral(20)).lineLimit(1).minimumScaleFactor(0.8)
-                Text(note).font(.caption2.weight(.semibold)).foregroundStyle(Sprint.coral).lineLimit(1).minimumScaleFactor(0.7)
+                Text(title).font(.numeralRow).lineLimit(1).minimumScaleFactor(0.7)
+                Text(note).font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted).lineLimit(1).minimumScaleFactor(0.7)
             }
+            .layoutPriority(1)
             Spacer(minLength: 0)
             if let badge {
-                Text(badge).font(.caption2.weight(.semibold)).lineLimit(1)
-                    .padding(.horizontal, Space.g2).frame(height: 32)
-                    .background(Sprint.s3, in: .rect(cornerRadius: 9, style: .continuous))
+                StateTag(text: badge).fixedSize()
             }
             Image(systemName: "chevron.right")
                 .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(Sprint.muted)
                 .accessibilityHidden(true)
         }
-        .padding(.horizontal, 6)
-        .frame(minHeight: 48)
-        .background(Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
+        .padding(.leading, 10)
+        .padding(.trailing, 14)
+        .frame(maxWidth: .infinity, minHeight: 58)
+        .overlay(alignment: .bottom) { BoardRule() }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("loadStrip")
     }
 }
 
 /// While entering a barbell weight: the bar drawn in 3D with the plates
-/// that go on each side (they slide on and off as the weight changes),
-/// the plates as numbers, and one short line on what changes from last
-/// time. The line shrinks a little before it would cut off.
+/// that go on each side (they slide on and off as the weight changes), the
+/// plates as numbers with A SIDE beside them, one short muted line on what
+/// changes from last time, and the bar as a steel tag. The line shrinks a
+/// little before it would cut off.
 private struct PlateStrip: View {
     @Environment(WorkoutSession.self) private var session
 
@@ -2050,36 +2056,44 @@ private struct PlateStrip: View {
         let made = Double(weight) - now.left * 2
         let note: String = now.left > 0.01
             ? "Can't make \(weight) · closest \(Plates.text(made))"
-            : hasLast ? Plates.change(from: before.list, to: now.list) : "A side · first time"
-        HStack(spacing: Space.g2) {
+            : hasLast ? Plates.change(from: before.list, to: now.list) : "First time on this lift"
+        HStack(spacing: Space.g3) {
             BarbellLoadView(perSide: now.list, barWeight: Int(Loading.bar), animated: true)
                 .frame(width: 64, height: 46)
             VStack(alignment: .leading, spacing: 2) {
-                Text(Plates.line(now.list))
-                    .font(.numeral(20))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(Plates.line(now.list))
+                        .font(.numeralRow)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    if !now.list.isEmpty {
+                        Text("A side")
+                            .font(.system(size: 11, weight: .bold))
+                            .tracking(0.8)
+                            .textCase(.uppercase)
+                            .foregroundStyle(Sprint.muted)
+                            .fixedSize()
+                    }
+                }
                 Text(note)
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(Sprint.coral)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Sprint.muted)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
             .layoutPriority(1)
             Spacer(minLength: 0)
-            Text("Bar \(Plates.text(Loading.bar))").font(.caption2.weight(.semibold))
-                .lineLimit(1)
+            StateTag(text: "Bar \(Plates.text(Loading.bar))")
                 .fixedSize()
-                .padding(.horizontal, Space.g2).frame(height: 32)
-                .background(Sprint.s3, in: .rect(cornerRadius: 9, style: .continuous))
             Image(systemName: "chevron.right")
                 .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(Sprint.muted)
                 .accessibilityHidden(true)
         }
-        .padding(.horizontal, 6)
-        .frame(minHeight: 48)
-        .background(Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
+        .padding(.leading, 8)
+        .padding(.trailing, 14)
+        .frame(maxWidth: .infinity, minHeight: 58)
+        .overlay(alignment: .bottom) { BoardRule() }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Plates a side: \(Plates.line(now.list)). \(note)")
         .accessibilityIdentifier("plateStrip")
@@ -2120,41 +2134,34 @@ nonisolated struct CheckGlyph: Shape {
     }
 }
 
-/// Ties a piece of the dock's glass to its group, so it morphs as one
-/// shape when it changes size. Nothing without a group.
-private struct DockGlassID: ViewModifier {
-    let id: String
-    let namespace: Namespace.ID?
-
-    func body(content: Content) -> some View {
-        if let namespace {
-            content.glassEffectID(id, in: namespace)
-        } else {
-            content
-        }
-    }
-}
-
-/// Beat last time without a record: one quiet line in the dock, white on
-/// the control grey with an up arrow. Gold stays for all-time bests.
+/// Beat last time without a record: one quiet 36 pt row in the dock, a
+/// green up mark and the line in white. Gold stays for all-time bests.
 private struct UpOnLastTime: View {
     let text: String
+    var detail: String? = nil
 
     var body: some View {
         HStack(spacing: Space.g2) {
-            Image(systemName: "arrow.up.right")
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(Sprint.muted)
+            Image(systemName: "arrowtriangle.up.fill")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(Sprint.done)
             Text(text)
                 .font(.footnote.weight(.semibold)).monospacedDigit()
                 .foregroundStyle(Color.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             Spacer(minLength: 0)
+            if let detail {
+                Text(detail)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Sprint.muted)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
         }
-        .padding(.horizontal, Space.g3)
+        .padding(.horizontal, 14)
         .frame(maxWidth: .infinity, minHeight: 36)
-        .background(Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
+        .overlay(alignment: .bottom) { BoardRule() }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("upOnLastTime")
     }

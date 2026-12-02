@@ -68,6 +68,10 @@ enum Feel {
     /// The splash: one heavy hit as the B lands.
     static func slam() { impact(.heavy, 1) }
 
+    /// Equipment's mechanical clunk: one rigid tap at `intensity` (a plate
+    /// on the bar, a dumbbell picked). Follows the Haptics setting.
+    static func clunk(_ intensity: CGFloat) { impact(.rigid, intensity) }
+
     /// A plate going on, heavier for a heavier plate.
     static func plateOn(_ plate: Double) {
         let intensity: CGFloat = plate >= 45 ? 1 : plate >= 25 ? 0.8 : plate >= 10 ? 0.6 : plate >= 5 ? 0.45 : 0.35
@@ -91,6 +95,13 @@ enum Feel {
     static func finished() {
         playPattern(Patterns.finish)
         play(.chord, gain: 0.8)
+    }
+
+    /// A small thing worked: a short session saved, text copied, a card
+    /// saved to Photos. One plain success tap, no sound.
+    static func success() {
+        guard hapticsOn, !Motion.uiTesting else { return }
+        notify.notificationOccurred(.success)
     }
 
     static func streak() {

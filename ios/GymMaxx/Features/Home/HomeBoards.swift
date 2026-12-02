@@ -87,7 +87,7 @@ struct WeekBoard: View {
                         .padding(.horizontal, 14)
                         .padding(.top, Space.g3)
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text("\(done) of \(target)").font(.numeral(20))
+                        Text("\(done) of \(target)").font(.numeralStat)
                         Text(left == 0 ? "Week locked in" : (left == 1 ? "1 more by Sunday" : "\(left) more by Sunday"))
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(left == 0 ? Sprint.done : Sprint.muted)
@@ -147,7 +147,7 @@ struct WeekBoard: View {
                         Capsule().fill(i < done ? Sprint.done : Sprint.s3).frame(height: 5)
                     }
                 }
-                Text("\(done) of \(goal)").font(.numeral(16)).fixedSize()
+                Text("\(done) of \(goal)").font(.numeralMicro).fixedSize()
             }
             .padding(.horizontal, 14)
             .frame(minHeight: 40)

@@ -85,16 +85,6 @@ struct WaterTrackerView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarVisibility(.visible, for: .navigationBar)
         .toolbar {
-            ToolbarItem(placement: .principal) {
-                VStack(spacing: 0) {
-                    Text("Water").font(.headline)
-                    Text(Day.header(water.today))
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(Sprint.muted)
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isHeader)
-            }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button { showsSettings = true } label: {
@@ -133,9 +123,9 @@ struct WaterTrackerView: View {
 
     // MARK: Hero
 
-    /// The tag header, then the bottle on the card's floor and the numbers
-    /// beside it, over the scene that draws the bottle and, past the goal,
-    /// floods the card.
+    /// The tag header with the day on the right, then the bottle on the
+    /// card's floor and the numbers beside it, over the scene that draws
+    /// the bottle and, past the goal, floods the card.
     private var heroCard: some View {
         let bottleWidth = Self.bottleHeight * WaterBottleGeometry.aspect
         return VStack(spacing: 0) {
@@ -144,8 +134,8 @@ struct WaterTrackerView: View {
                     .boardTag()
                     .foregroundStyle(.white)
             } trailing: {
-                Text("Goal " + water.goalText)
-                    .boardTag(13)
+                Text(Day.header(water.today))
+                    .boardTag(14)
                     .foregroundStyle(ink)
             }
             HStack(alignment: .top, spacing: Space.g3) {
@@ -182,9 +172,23 @@ struct WaterTrackerView: View {
     }
 
     /// "64", "/ 100 OZ", "64% of daily goal", "36 oz remaining": each
-    /// number once, beside the bottle.
+    /// number once, beside the bottle. At the goal, GOAL REACHED in green
+    /// with the closed ring sits over the number; the bottle stays the
+    /// gauge, so there's no ring before it.
     private var progress: some View {
         VStack(alignment: .leading, spacing: 2) {
+            if water.reachedGoal {
+                HStack(alignment: .center, spacing: Space.g2) {
+                    Text("Goal reached")
+                        .font(.displaySection)
+                        .textCase(.uppercase)
+                        .foregroundStyle(Sprint.done)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                    MarkView(mark: .ring(progress: 1), size: .row)
+                }
+                .padding(.bottom, Space.g1)
+            }
             Text(water.todayText)
                 .font(.numeral(64, .black))
                 .foregroundStyle(.white)
@@ -220,12 +224,13 @@ struct WaterTrackerView: View {
         .accessibilityIdentifier("waterProgress")
     }
 
-    /// "Goal reached", "Goal reached · 10 oz over" past it, or what is left.
+    /// What is left, or past the goal how far over ("10 oz over"); GOAL
+    /// REACHED itself is the line over the number.
     private var statusText: String {
         guard water.reachedGoal else { return "\(water.remainingText) remaining" }
         let over = water.todayMilliliters - water.goalMilliliters
-        guard water.unit.rounded(over) > 0 else { return "Goal reached" }
-        return "Goal reached · \(water.format(over)) over"
+        guard water.unit.rounded(over) > 0 else { return "Right on the goal" }
+        return "\(water.format(over)) over"
     }
 
     // MARK: Presets

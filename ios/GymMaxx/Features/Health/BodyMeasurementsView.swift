@@ -326,20 +326,17 @@ struct MeasurementsEntrySheet: View {
                         ForEach(Array(BodyPart.allCases.enumerated()), id: \.element) { i, part in
                             row(part)
                                 .overlay(alignment: .bottom) {
-                                    if i < BodyPart.allCases.count - 1 {
-                                        Rectangle().fill(Color.white.opacity(0.10)).frame(height: 0.5)
-                                    }
+                                    if i < BodyPart.allCases.count - 1 { BoardRule() }
                                 }
                         }
                     }
                     .padding(.horizontal, Space.g4)
-                    .background(Sprint.s1, in: .rect(cornerRadius: Radius.card, style: .continuous))
-                    .sprintStroke(radius: Radius.card)
+                    .boardCard()
                     Text("Fill in any you measured; blanks are skipped. Measure on the same day of the week, in the morning, tape snug but not pressing.")
                         .tSub()
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(.horizontal, Space.g4)
+                .padding(.horizontal, Space.gutter)
                 .padding(.bottom, Space.g6)
             }
             .scrollDismissesKeyboard(.interactively)
@@ -367,8 +364,7 @@ struct MeasurementsEntrySheet: View {
                 }
             }
         }
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
+        .bruutSheet()
     }
 
     /// The figure with the focused part lit, and how to measure it.
@@ -389,7 +385,9 @@ struct MeasurementsEntrySheet: View {
             .animation(.snappy(duration: 0.2), value: shownPart)
             Spacer(minLength: 0)
         }
-        .card()
+        .padding(Space.g4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .boardCard()
         .accessibilityElement(children: .combine)
     }
 
@@ -651,7 +649,7 @@ struct BodyPartSheet: View {
         }
         .sheet(item: $editing) { MeasurementEditSheet(store: store, id: $0.id) }
         .sheet(item: $viewing) { HealthReadingSheet(reading: $0, units: units, isWeight: false, site: site) }
-        .presentationDragIndicator(.visible)
+        .bruutSheet()
     }
 
     private func open(_ r: BodyReading) {
@@ -782,11 +780,7 @@ struct MeasurementEditSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.g4) {
-            HStack {
-                Text(entry?.site.title ?? "Measurement").tM()
-                Spacer()
-                CloseButton { dismiss() }
-            }
+            FormSheetBar(title: entry?.site.title ?? "Measurement", identifier: "measurementCancel") { dismiss() }
             if let e = entry {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     TextField("–", text: $text)
@@ -827,11 +821,9 @@ struct MeasurementEditSheet: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(Space.g4)
-        .padding(.top, Space.g2)
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
-        .bruutBackground()
+        .padding(.horizontal, Space.gutter)
+        .padding(.vertical, Space.g4)
+        .bruutSheet([.medium, .large])
         .onAppear { focused = true }
     }
 }

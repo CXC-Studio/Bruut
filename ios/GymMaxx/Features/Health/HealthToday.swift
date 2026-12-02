@@ -124,147 +124,92 @@ struct HealthCall {
     }
 }
 
-// MARK: - Today's call card
+// MARK: - Today's call board
 
-/// Today's call as the hero, the way a recovery app leads: the score big in
-/// its ring and centred, the word and what it does to the workout under it,
-/// then the four readings that made the call. The long why folds away.
+/// Today's call as a board, the way the Ink states say it: READINESS over
+/// the word in its colour (green Ready, amber Hold and Back off), what it
+/// does to the workout under it, and the score as a white number beside
+/// the gauge disc. A score is not progress, so it is never a ring. The
+/// long why folds away at the foot.
 struct VerdictCard: View {
     let call: HealthCall
-    @State private var ring: Double = Motion.uiTesting ? 1 : 0
     @State private var showsWhy = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    var body: some View {
-        let tint = call.verdict.tint
-        VStack(spacing: Space.g4) {
-            VStack(spacing: Space.g3) {
-                ZStack {
-                    Circle().stroke(Sprint.s2, lineWidth: 12)
-                    Circle().trim(from: 0, to: ring * Double(call.readiness) / 100)
-                        .stroke(tint, style: StrokeStyle(lineWidth: 12, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                    VStack(spacing: 0) {
-                        RollNumber(call.readiness, from: 0, font: .numeral(60))
-                        Text("Readiness")
-                            .font(.caption2.weight(.bold)).tracking(0.6).textCase(.uppercase)
-                            .foregroundStyle(Sprint.muted)
-                    }
-                }
-                .frame(width: 168, height: 168)
-                .task {
-                    guard ring == 0 else { return }
-                    if reduceMotion { ring = 1; return }
-                    withAnimation(Motion.reveal) { ring = 1 }
-                }
+    /// The app's readiness band as the kit's gauge mark.
+    static func gauge(_ band: ReadinessBand) -> ReadinessGauge {
+        switch band {
+        case .ready: .ready
+        case .hold: .hold
+        case .backOff: .backOff
+        }
+    }
 
-                VStack(spacing: Space.g1) {
-                    HStack(spacing: Space.g2) {
-                        Image(systemName: call.verdict.symbol).font(.system(size: 26, weight: .bold))
-                        Text(call.verdict.word).font(.display(40, .heavy)).textCase(.uppercase)
+    var body: some View {
+        let gauge = Self.gauge(call.verdict)
+        VStack(alignment: .leading, spacing: 0) {
+            BoardHeader {
+                Text("Readiness").boardTag().accessibilityAddTraits(.isHeader)
+            } trailing: {
+                Text("Today").boardTag(14).foregroundStyle(Sprint.muted)
+            }
+            VStack(spacing: 0) {
+                StateHeadline(kind: gauge.kind, title: call.verdict.word, line: call.plan, size: .hero) {
+                    HStack(spacing: Space.g3) {
+                        RollNumber(call.readiness, from: 0, font: .numeralBig)
+                        GaugeDisc(gauge: gauge, size: .row)
                     }
-                    .foregroundStyle(tint)
-                    Text(call.plan).tTitle().multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .padding(.top, Space.g2)
-            .accessibilityElement(children: .combine)
+            .accessibilityElement(children: .ignore)
             .accessibilityLabel("Readiness \(call.readiness), \(call.verdict.word). \(call.plan)")
             .accessibilityIdentifier("verdict")
-
-            if !call.readings.isEmpty {
-                HStack(spacing: 0) {
-                    ForEach(Array(call.readings.enumerated()), id: \.element.id) { i, r in
-                        if i > 0 { Rectangle().fill(Sprint.line).frame(width: 1, height: 44) }
-                        DriverColumn(reading: r)
-                    }
-                }
-                .padding(.vertical, Space.g3)
-                .background(Color.white.opacity(0.04), in: .rect(cornerRadius: 14, style: .continuous))
-            }
-
-            VStack(spacing: Space.g2) {
-                Button {
-                    Motion.perform(Motion.settle, reduceMotion: reduceMotion) { showsWhy.toggle() }
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(showsWhy ? "Hide why" : "Why this call")
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 10, weight: .heavy))
-                            .rotationEffect(.degrees(showsWhy ? 180 : 0))
-                    }
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Sprint.coral)
-                    .frame(minHeight: 32)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("verdictWhy")
-                if showsWhy {
-                    Text(call.reason).tSub().multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .transition(.opacity.combined(with: .move(edge: .top)))
-                }
-                Text("Guidance from your sleep, HRV and resting heart rate trends. Not a diagnosis.")
-                    .tCap().multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            why
         }
-        .padding(Space.g4)
-        .frame(maxWidth: .infinity)
-        .background {
-            ZStack {
-                Sprint.s1
-            }
-            .accessibilityHidden(true)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).strokeBorder(Color.white.opacity(0.06), lineWidth: 1) }
-    }
-}
-
-/// One reading in the hero's row: the short name, the number, and where it
-/// sits against your normal.
-private struct DriverColumn: View {
-    let reading: Reading
-
-    private var short: String {
-        switch reading.name {
-        case "Resting heart rate": "Rest HR"
-        case "Breathing rate": "Breath"
-        default: reading.name
-        }
+        .boardCard()
     }
 
-    private var status: (String, Color) {
-        if reading.expected != nil { return ("Expected", Sprint.muted) }
-        if reading.value < reading.normal.lowerBound { return ("Low", Sprint.amber) }
-        if reading.value > reading.normal.upperBound { return ("High", Sprint.amber) }
-        return ("Normal", Sprint.green)
-    }
-
-    var body: some View {
-        VStack(spacing: 3) {
-            Text(short)
-                .font(.caption2.weight(.bold)).tracking(0.4).textCase(.uppercase)
+    /// "Why this call", muted, and the reason under it when it's open.
+    private var why: some View {
+        VStack(alignment: .leading, spacing: Space.g2) {
+            Button {
+                Motion.perform(Motion.settle, reduceMotion: reduceMotion) { showsWhy.toggle() }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(showsWhy ? "Hide why" : "Why this call")
+                    Image(systemName: "chevron.down")
+                        .font(.caption2.weight(.heavy))
+                        .rotationEffect(.degrees(showsWhy ? 180 : 0))
+                }
+                .font(.footnote.weight(.semibold))
                 .foregroundStyle(Sprint.muted)
-                .lineLimit(1).minimumScaleFactor(0.8)
-            Text(reading.display).bigNumber(22)
-                .foregroundStyle(reading.counts ? Sprint.amber : .white)
-            HStack(spacing: 4) {
-                Circle().fill(status.1).frame(width: 6, height: 6)
-                Text(status.0).font(.caption2.weight(.semibold)).foregroundStyle(status.1)
+                .frame(minHeight: Space.minHit)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("verdictWhy")
+            if showsWhy {
+                VStack(alignment: .leading, spacing: Space.g2) {
+                    Text(call.reason)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(StateTone.line)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("Guidance from your sleep, HRV and resting heart rate trends. Not a diagnosis.")
+                        .tCap()
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.bottom, Space.g3)
+                .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(reading.name) \(reading.display) \(reading.unit), \(status.0)")
+        .padding(.horizontal, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .top) { BoardRule() }
     }
 }
 
 /// What today's call does to the workout, lift by lift, and which muscles
-/// are ready. Its own card now, so the call reads first.
+/// are ready. Its own board, so the call reads first.
 struct TodayPlanCard: View {
     let call: HealthCall
 
@@ -274,154 +219,229 @@ struct TodayPlanCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.g3) {
-            HStack(alignment: .center) {
-                Text(Mock.workoutName)
-                    .font(.caption2.weight(.bold)).tracking(0.6).textCase(.uppercase)
-                    .foregroundStyle(Sprint.muted)
-                Spacer()
-                Text(change)
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(call.verdict == .ready ? Sprint.green : call.verdict.tint)
-                    .padding(.horizontal, 8)
-                    .frame(height: 22)
-                    .background((call.verdict == .ready ? Sprint.green : call.verdict.tint).opacity(0.14) as Color, in: .capsule)
-            }
-            VStack(spacing: 0) {
-                ForEach(Array(lifts.enumerated()), id: \.element.id) { i, l in
-                    HStack(spacing: Space.g3) {
-                        LiftThumb(name: l.name, glyph: l.glyph, size: 36)
-                        Text(l.name).font(.subheadline.weight(.semibold))
-                        Spacer()
-                        Text(line(l)).font(.subheadline.weight(.bold)).monospacedDigit()
-                            .foregroundStyle(call.verdict == .ready ? Color.white : call.verdict.tint)
-                    }
-                    .padding(.vertical, Space.g2)
-                    .overlay(alignment: .bottom) {
-                        if i < lifts.count - 1 { Rectangle().fill(Sprint.line).frame(height: 1).padding(.leading, 46) }
-                    }
-                    .accessibilityElement(children: .combine)
+        VStack(alignment: .leading, spacing: 0) {
+            BoardHeader {
+                Text(Mock.workoutName).boardTag().accessibilityAddTraits(.isHeader)
+            } trailing: {
+                if call.verdict == .ready {
+                    StateTag(text: change)
+                } else {
+                    StateTag(text: change, tint: Sprint.amber, ink: Color.black)
                 }
+            }
+            ForEach(Array(lifts.enumerated()), id: \.element.id) { i, l in
+                LiftRow(name: l.name, glyph: l.glyph, scheme: scheme(l), weight: weight(l), divider: i < lifts.count - 1)
             }
             HStack(alignment: .top, spacing: Space.g2) {
                 Image(systemName: "figure.strengthtraining.traditional")
-                    .font(.system(size: 12, weight: .bold)).foregroundStyle(Sprint.green)
-                    .padding(.top, 2)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Sprint.done)
+                    .padding(.top, 1)
+                    .accessibilityHidden(true)
                 Text("Chest and triceps are fresh. Quads are still recovering from Thursday.").tSub()
                     .fixedSize(horizontal: false, vertical: true)
             }
+            .padding(.horizontal, 14)
+            .padding(.vertical, Space.g3)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .top) { BoardRule() }
         }
-        .panel()
+        .boardCard()
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("todayPlan")
     }
 
-    private func line(_ l: Lift) -> String {
+    private func scheme(_ l: Lift) -> String {
         switch call.verdict {
-        case .ready: "\(l.sets) × \(l.reps) · \(l.today)"
-        case .hold: "\(max(1, l.sets - 1)) × \(l.reps) · \(l.today)"
-        case .backOff: "3 × 3 · \(ProgramMath.round(Double(l.today) * 0.6))"
+        case .ready: "\(l.sets) × \(l.reps)"
+        case .hold: "\(max(1, l.sets - 1)) × \(l.reps)"
+        case .backOff: "3 × 3"
         }
+    }
+
+    private func weight(_ l: Lift) -> String {
+        call.verdict == .backOff ? "\(ProgramMath.round(Double(l.today) * 0.6))" : "\(l.today)"
     }
 }
 
-/// One question, one row of answers. Sore legs explain what changes.
+/// One question, one row of chips. Sore legs explain what changes.
 struct LegsCheckCard: View {
     @AppStorage("legsFeel") private var legs = ""
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.g3) {
-            Text("How do your legs feel?").tTitle()
-            HStack(spacing: Space.g2) {
-                ForEach(["Fresh", "OK", "Sore"], id: \.self) { f in
-                    Button {
-                        Feel.selection()
-                        Motion.perform(Motion.settle, reduceMotion: reduceMotion) { legs = legs == f ? "" : f }
-                    } label: {
-                        Text(f).font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity, minHeight: 40)
-                            .foregroundStyle(legs == f ? Sprint.coralInk : .white)
-                            .background(legs == f ? Sprint.coral : Sprint.s2, in: .capsule)
+        Board("Legs") {
+            EmptyView()
+        } content: {
+            VStack(alignment: .leading, spacing: Space.g3) {
+                Text("How do your legs feel?").tTitle()
+                HStack(spacing: Space.g2) {
+                    ForEach(["Fresh", "OK", "Sore"], id: \.self) { f in
+                        Chip(title: f, selected: legs == f) {
+                            Feel.selection()
+                            Motion.perform(Motion.settle, reduceMotion: reduceMotion) { legs = legs == f ? "" : f }
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(legs == f ? .isSelected : [])
+                }
+                if legs == "Sore" {
+                    Text("Today is upper body, so the plan stands. Your step goal is already eased for recovery.").tSub()
+                        .fixedSize(horizontal: false, vertical: true)
+                        .transition(.blurReplace)
                 }
             }
-            if legs == "Sore" {
-                Text("Today is upper body, so the plan stands. Your step goal is already eased for recovery.").tSub()
-                    .transition(.blurReplace)
-            }
+            .padding(14)
         }
-        .panel()
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("legsCheck")
     }
 }
 
-// MARK: - Readings against your normal
+// MARK: - Last night against your normal
 
+/// Last night's readings as rows on one board: each one's change against
+/// your normal (green when it's the better way, muted otherwise) and the
+/// number in white.
 struct ReadingsPanel: View {
     let readings: [Reading]
     var note = "Bruut changes your plan only when two readings agree. One odd night is just a night."
 
+    /// Sleep first, then the heart, the way the night reads.
+    private var ordered: [Reading] {
+        let order = ["Sleep", "HRV", "Resting heart rate", "Breathing rate"]
+        return readings.sorted { (order.firstIndex(of: $0.name) ?? order.count) < (order.firstIndex(of: $1.name) ?? order.count) }
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.g3) {
-            HStack {
-                Text("Against your normal").tM()
-                Spacer()
-                Text("Last 30 days").tCap()
+        let rows = ordered
+        VStack(alignment: .leading, spacing: 0) {
+            BoardHeader {
+                Text("Last night").boardTag().accessibilityAddTraits(.isHeader)
+            } trailing: {
+                Text("Vs your normal").boardTag(14).foregroundStyle(Sprint.muted)
             }
-            ForEach(readings) { r in ReadingRow(reading: r) }
+            ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
+                ReadingRow(reading: r, divider: i < rows.count - 1)
+            }
             Text(note).tCap()
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 14)
+                .padding(.vertical, Space.g3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .top) { BoardRule() }
         }
-        .panel()
+        .boardCard()
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("readings")
     }
 }
 
+/// One reading on the board: its glyph tile, the name, the change against
+/// your normal (▲ or ▼, green when it's the better way) and the value.
 struct ReadingRow: View {
     let reading: Reading
+    var divider = true
 
-    private var tint: Color {
-        if reading.expected != nil { return Sprint.muted }
-        return reading.off ? Sprint.amber : Sprint.green
+    private var short: String {
+        switch reading.name {
+        case "Resting heart rate": "Resting HR"
+        default: reading.name
+        }
+    }
+
+    private var icon: String {
+        switch reading.name {
+        case "Sleep": "moon.fill"
+        case "HRV": "waveform.path.ecg"
+        case "Breathing rate": "lungs.fill"
+        default: "heart.fill"
+        }
+    }
+
+    /// More is better for HRV and sleep; less for heart and breathing rate.
+    private var higherIsBetter: Bool { reading.name == "HRV" || reading.name == "Sleep" }
+
+    /// Last night against the middle of your normal.
+    private var delta: Double {
+        reading.value - (reading.normal.lowerBound + reading.normal.upperBound) / 2
+    }
+
+    /// "▲ 32 min", "▼ 3", or nil when it rounds to your normal.
+    private var change: (text: String, better: Bool)? {
+        let size = abs(delta)
+        let amount: String
+        if reading.unit == "h" {
+            let minutes = Int((size * 60).rounded())
+            guard minutes > 0 else { return nil }
+            amount = minutes >= 60 ? "\(minutes / 60) h \(minutes % 60)" : "\(minutes) min"
+        } else if reading.unit == "/min" {
+            guard size >= 0.05 else { return nil }
+            amount = String(format: "%.1f", size)
+        } else {
+            let whole = Int(size.rounded())
+            guard whole > 0 else { return nil }
+            amount = "\(whole)"
+        }
+        let up = delta > 0
+        return ((up ? "▲ " : "▼ ") + amount, up == higherIsBetter)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(reading.name).tTitle()
-                Spacer()
-                HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text(reading.display).nM().foregroundStyle(reading.counts ? Sprint.amber : .white)
-                    UnitText(reading.unit)
+        HStack(spacing: Space.g3) {
+            Image(systemName: icon)
+                .font(.footnote.weight(.bold))
+                .foregroundStyle(Color.white)
+                .frame(width: 30, height: 30)
+                .background(Sprint.s2, in: .rect(cornerRadius: 9, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(short).font(.subheadline.weight(.semibold)).foregroundStyle(Color.white)
+                    .lineLimit(1)
+                if let expected = reading.expected {
+                    Text(expected).font(.caption.weight(.medium)).foregroundStyle(Sprint.muted)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            GeometryReader { g in
-                let w = g.size.width
-                let span = reading.scale.upperBound - reading.scale.lowerBound
-                let x: (Double) -> CGFloat = { v in
-                    CGFloat((min(max(v, reading.scale.lowerBound), reading.scale.upperBound) - reading.scale.lowerBound) / span) * w
-                }
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Sprint.s2).frame(height: 6)
-                    Capsule().fill(Sprint.green.opacity(0.28))
-                        .frame(width: x(reading.normal.upperBound) - x(reading.normal.lowerBound), height: 6)
-                        .offset(x: x(reading.normal.lowerBound))
-                    Circle().fill(tint)
-                        .overlay(Circle().stroke(Sprint.s1, lineWidth: 2))
-                        .frame(width: 12, height: 12)
-                        .offset(x: x(reading.value) - 6)
-                }
-                .frame(height: 12)
+            Spacer(minLength: Space.g2)
+            if let change {
+                Text(change.text)
+                    .font(.footnote.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(change.better ? Sprint.done : Sprint.muted)
+                    .lineLimit(1)
+            } else {
+                Text("= normal")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Sprint.muted)
+                    .lineLimit(1)
             }
-            .frame(height: 12)
-            Text(reading.expected ?? "Your normal \(reading.normalText)")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(reading.expected != nil ? Sprint.muted : Sprint.faint)
+            value
         }
-        .padding(.vertical, Space.g1)
+        .padding(.horizontal, 14)
+        .frame(minHeight: reading.expected == nil ? 48 : 56)
+        .overlay(alignment: .bottom) {
+            if divider { BoardRule().padding(.leading, 14) }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(reading.name) \(reading.display) \(reading.unit). Your normal \(reading.normalText). \(reading.expected ?? (reading.off ? "Outside your normal" : "Inside your normal"))")
+    }
+
+    /// The number in white: sleep as "7 h 24", the rest with their unit.
+    @ViewBuilder private var value: some View {
+        if reading.unit == "h" {
+            let minutes = Int((reading.value * 60).rounded())
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text("\(minutes / 60)").font(.numeralStat)
+                UnitText("h")
+                Text(String(format: "%02d", minutes % 60)).font(.numeralStat)
+            }
+            .foregroundStyle(Color.white)
+            .fixedSize()
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(reading.display).font(.numeralStat).foregroundStyle(Color.white)
+                UnitText(reading.unit)
+            }
+            .fixedSize()
+        }
     }
 }
 
@@ -446,113 +466,45 @@ struct SleepScoreCard: View {
         let week = Mock.sleepNights.suffix(7)
         let avg = week.reduce(0, +) / Double(max(1, week.count))
         let legs = StepsStore.shared.legsRecovering || ProcessInfo.processInfo.arguments.contains("-legsYesterday")
-        VStack(alignment: .leading, spacing: Space.g3) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Sleep score").tM()
-                Spacer()
+        Board("Sleep score") {
+            Text(band).boardTag(14).foregroundStyle(Sprint.muted)
+        } content: {
+            VStack(alignment: .leading, spacing: Space.g3) {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    RollNumber(score, font: .numeral(30))
-                    Text(band).tCap()
+                    RollNumber(score, font: .numeralBig)
+                    Text("of 100").tCap()
                 }
-            }
-            ForEach(parts.indices, id: \.self) { i in
-                let p = parts[i]
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text(p.0).font(.subheadline)
-                        Spacer()
-                        Text("\(p.1) of \(p.2)").font(.subheadline.weight(.semibold)).monospacedDigit()
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Sleep score \(score) of 100, \(band)")
+                ForEach(parts.indices, id: \.self) { i in
+                    let p = parts[i]
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text(p.0).font(.subheadline)
+                            Spacer()
+                            Text("\(p.1) of \(p.2)").font(.subheadline.weight(.semibold)).monospacedDigit()
+                        }
+                        Bar(value: Double(p.1) / Double(p.2), tint: Color.white, height: 4)
                     }
-                    Bar(value: Double(p.1) / Double(p.2), height: 4)
+                    .accessibilityElement(children: .combine)
                 }
-                .accessibilityElement(children: .combine)
+                Text(legs ? "Tonight you need 8:20, up 25 minutes after yesterday's squats." : "Tonight you need 7:55. Lights out by 10:50 for a 6:45 alarm.")
+                    .font(.subheadline.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("This week averaged \(Recovery.hm(avg)). Judge the week, not one night.").tSub()
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Text(legs ? "Tonight you need 8:20, up 25 minutes after yesterday's squats." : "Tonight you need 7:55. Lights out by 10:50 for a 6:45 alarm.")
-                .font(.subheadline.weight(.semibold))
-            Text("This week averaged \(hm(avg)). Judge the week, not one night.").tSub()
+            .padding(14)
         }
-        .panel()
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sleepScore")
-    }
-
-    private func hm(_ h: Double) -> String {
-        let m = Int((h * 60).rounded())
-        return "\(m / 60):\(String(format: "%02d", m % 60))"
-    }
-}
-
-// MARK: - Trend weight
-
-/// The 7-day trend as the headline, the scale small, the weekly rate
-/// against your cut band, and whether strength held.
-struct TrendWeightCard: View {
-    private let band: ClosedRange<Double> = 0.5...1.0
-
-    var body: some View {
-        let w = Mock.weighIns
-        let trendNow = avg(w.suffix(4))
-        let trendThen = avg(w.prefix(4))
-        let days = Double((w.count - 4) * 2)
-        let rate = days > 0 ? (trendThen - trendNow) / days * 7 : 0
-        let fell = trendThen - trendNow
-        let bench = Mock.lifts.first { $0.id == "bench" }
-        let onPace = band.contains((rate * 10).rounded() / 10)
-        VStack(alignment: .leading, spacing: Space.g3) {
-            Text("Trend weight").tCap()
-            HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
-                Text(String(format: "%.1f", trendNow)).nL()
-                Text("lb").tTitle().foregroundStyle(Sprint.muted)
-                Spacer()
-                Text(String(format: "Scale %.1f this morning", w.last ?? 0)).tCap()
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text(onPace ? "On pace" : rate < band.lowerBound ? "Slower than planned" : "Faster than planned")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(onPace ? Sprint.green : Sprint.amber)
-                    Spacer()
-                    Text(String(format: "%.1f lb a week", rate)).font(.subheadline.weight(.semibold)).monospacedDigit()
-                }
-                GeometryReader { g in
-                    let x: (Double) -> CGFloat = { CGFloat(min(max($0, 0), 1.5) / 1.5) * g.size.width }
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Sprint.s2).frame(height: 6)
-                        Capsule().fill(Sprint.green.opacity(0.28))
-                            .frame(width: x(band.upperBound) - x(band.lowerBound), height: 6)
-                            .offset(x: x(band.lowerBound))
-                        Circle().fill(onPace ? Sprint.green : Sprint.amber)
-                            .overlay(Circle().stroke(Sprint.s1, lineWidth: 2))
-                            .frame(width: 12, height: 12)
-                            .offset(x: x(rate) - 6)
-                    }
-                    .frame(height: 12)
-                }
-                .frame(height: 12)
-                Text("Your cut band is 0.5 to 1.0 lb a week, the pace that keeps strength.").tCap()
-            }
-            if let bench {
-                HStack(spacing: Space.g2) {
-                    Image(systemName: "checkmark").font(.system(size: 11, weight: .black))
-                        .frame(width: 22, height: 22)
-                        .foregroundStyle(Sprint.green)
-                        .background(Sprint.green.opacity(0.16), in: .circle)
-                    Text(String(format: "Strength held. Bench est. max is %d while trend weight fell %.1f lb.", bench.e1rm, fell))
-                        .font(.subheadline)
-                }
-                .accessibilityElement(children: .combine)
-            }
-        }
-        .panel()
-        .accessibilityIdentifier("trendWeight")
-    }
-
-    private func avg<C: Collection>(_ c: C) -> Double where C.Element == Double {
-        c.isEmpty ? 0 : c.reduce(0, +) / Double(c.count)
     }
 }
 
 // MARK: - Deload, only when three things agree
 
+/// A deload suggestion: DELOAD WEEK in steel ink with the bars disc, the
+/// three things that agree, Snooze and the one coral Plan deload week.
 struct HealthDeloadCard: View {
     var plan: () -> Void
     var snooze: () -> Void
@@ -564,33 +516,32 @@ struct HealthDeloadCard: View {
     ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.g3) {
-            Text("All three agree").tCap()
-            Text("Time for a deload week").tL()
-            VStack(spacing: 0) {
-                ForEach(Array(checks.enumerated()), id: \.offset) { i, c in
-                    Row(divider: i < checks.count - 1) {
-                        HStack(spacing: Space.g2) {
-                            Image(systemName: "checkmark").font(.system(size: 11, weight: .black))
-                                .frame(width: 22, height: 22)
-                                .foregroundStyle(Sprint.coralInk)
-                                .background(Sprint.coral, in: .circle)
-                            Text(c.0).tTitle()
-                        }
-                    } trailing: {
-                        Text(c.1).font(.subheadline).foregroundStyle(Sprint.muted)
-                    }
-                    .accessibilityElement(children: .combine)
-                }
+        VStack(alignment: .leading, spacing: 0) {
+            BoardHeader {
+                Text("Deload").boardTag().accessibilityAddTraits(.isHeader)
+            } trailing: {
+                Text("All three agree").boardTag(14).foregroundStyle(Sprint.muted)
             }
-            Text("Bruut only suggests a deload when load, recovery and strength all point the same way. One bad week isn't enough.").tSub()
+            StateHeadline(kind: .deload, title: "Deload week", line: "Load, recovery and strength all point the same way.", size: .compact)
+            BoardRule()
+            ForEach(Array(checks.enumerated()), id: \.offset) { _, c in
+                BoardRow(icon: "checkmark", title: c.0, value: c.1)
+            }
+            Text("Bruut only suggests a deload when load, recovery and strength all point the same way. One bad week isn't enough.")
+                .tSub()
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 14)
+                .padding(.vertical, Space.g3)
             HStack(spacing: Space.g2) {
                 Button("Snooze", action: snooze).buttonStyle(.sprint(.secondary, .medium))
-                Button("Plan deload week", action: plan).buttonStyle(.sprint(.tint, .medium))
+                Button("Plan deload week", action: plan).buttonStyle(.sprint(.primary, .medium))
                     .accessibilityIdentifier("planDeload")
             }
+            .padding(.horizontal, 14)
+            .padding(.bottom, 14)
         }
-        .panel()
+        .boardCard()
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("healthDeload")
     }
 }
@@ -681,24 +632,16 @@ enum Evidence {
     }
 }
 
+/// A supplement's evidence grade as a small steel tag: STRONG, SOME or
+/// WEAK (weak in muted ink). VoiceOver reads the outcome with it.
 struct EvidenceChip: View {
     let name: String
 
     var body: some View {
         if let e = Evidence.of(name) {
-            let tint: Color = e.grade == .strong ? Sprint.green : e.grade == .some ? Sprint.amber : Sprint.muted
-            HStack(spacing: 4) {
-                HStack(spacing: 2) {
-                    ForEach(0..<3, id: \.self) { i in
-                        Capsule()
-                            .fill(i < (e.grade == .strong ? 3 : e.grade == .some ? 2 : 1) ? tint : Sprint.s3)
-                            .frame(width: 3, height: 9)
-                    }
-                }
-                Text("\(e.grade.rawValue) · \(e.outcome)").font(.caption.weight(.semibold)).foregroundStyle(tint)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Evidence \(e.grade.rawValue.lowercased()) for \(e.outcome)")
+            StateTag(text: e.grade.rawValue, ink: e.grade == .weak ? Sprint.muted : Color.white)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Evidence \(e.grade.rawValue.lowercased()) for \(e.outcome)")
         }
     }
 }

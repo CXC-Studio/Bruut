@@ -188,7 +188,7 @@ struct BodyPane: View {
                          tint: tone == .toward ? Sprint.green : change == nil ? Sprint.faint : Color.white,
                          labelSize: 11, inset: Space.g3)
                 .overlay(alignment: .leading) {
-                    if days != 7 { Rectangle().fill(Sprint.line).frame(width: 1).padding(.vertical, Space.g3) }
+                    if days != 7 { Rectangle().fill(BoardPalette.rule).frame(width: 0.5).padding(.vertical, Space.g3) }
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Trend over \(days) days")
@@ -197,8 +197,8 @@ struct BodyPane: View {
             }
         }
         .background(Color.white.opacity(0.03))
-        .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 0.5) }
-        .overlay(alignment: .bottom) { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 0.5) }
+        .overlay(alignment: .top) { BoardRule() }
+        .overlay(alignment: .bottom) { BoardRule() }
         .accessibilityIdentifier("bodyChanges")
     }
 
@@ -758,11 +758,7 @@ struct TrendInfoSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g4) {
-                HStack(alignment: .top) {
-                    Text("Trend weight").tL()
-                    Spacer()
-                    CloseButton { dismiss() }
-                }
+                SheetHeader(title: "Trend weight") { dismiss() }
                 Text("The scale moves a pound or two a day with water, salt, food and the bathroom. Fat and muscle don't move that fast. Your trend weight is what's left when you average the noise out.")
                     .font(.body)
                     .fixedSize(horizontal: false, vertical: true)
@@ -772,7 +768,9 @@ struct TrendInfoSheet: View {
                     infoRow("3", "One heavy morning moves the trend a tenth as much. A real change shows within about two weeks.")
                     infoRow("4", "The changes (7, 30, 90 days) and the weekly rate are the trend's, not the scale's.")
                 }
-                .card()
+                .padding(Space.g4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .boardCard()
                 Text("It's the same idea as The Hacker's Diet, Happy Scale and MacroFactor: an exponentially weighted moving average. The dots on the chart are your weigh-ins; the line is the trend.")
                     .tSub()
                     .fixedSize(horizontal: false, vertical: true)
@@ -780,17 +778,16 @@ struct TrendInfoSheet: View {
                     .tSub()
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(Space.g4)
-            .padding(.top, Space.g2)
+            .padding(.horizontal, Space.gutter)
+            .padding(.top, Space.g4)
+            .padding(.bottom, Space.g4)
         }
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
-        .bruutBackground()
+        .bruutSheet([.medium, .large])
     }
 
     private func infoRow(_ n: String, _ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.g3) {
-            Text(n).font(.numeral(20)).foregroundStyle(Sprint.muted).frame(width: 18)
+            Text(n).font(.numeralStat).foregroundStyle(Sprint.muted).frame(width: 18)
             Text(text).font(.subheadline).fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
@@ -809,13 +806,9 @@ struct HealthReadingSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.g4) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Caps(text: "From \(reading.sourceName)")
-                    Text(BodyDates.short(reading.date)).tM()
-                }
-                Spacer()
-                CloseButton { dismiss() }
+            VStack(alignment: .leading, spacing: 2) {
+                Caps(text: "From \(reading.sourceName)")
+                SheetHeader(title: BodyDates.short(reading.date)) { dismiss() }
             }
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(valueText).bigNumber(64)
@@ -830,11 +823,9 @@ struct HealthReadingSheet: View {
             .buttonStyle(.sprint(.secondary, .medium))
             Spacer(minLength: 0)
         }
-        .padding(Space.g4)
-        .padding(.top, Space.g2)
-        .presentationDetents([.medium])
-        .presentationDragIndicator(.visible)
-        .bruutBackground()
+        .padding(.horizontal, Space.gutter)
+        .padding(.vertical, Space.g4)
+        .bruutSheet([.medium, .large])
     }
 
     private var valueText: String {

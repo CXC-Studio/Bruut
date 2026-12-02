@@ -19,42 +19,48 @@ struct ScanFoodView: View {
     }
 
     var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            if cameraWorks {
-                BarcodeScanner { found in
-                    guard code == nil else { return }
-                    lookUp(found)
+        NavigationStack {
+            ZStack {
+                Color.black.ignoresSafeArea()
+                if cameraWorks {
+                    BarcodeScanner { found in
+                        guard code == nil else { return }
+                        lookUp(found)
+                    }
+                    .ignoresSafeArea()
+                    RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.9), lineWidth: 3)
+                        .frame(width: 260, height: 150)
+                        .accessibilityHidden(true)
+                } else {
+                    noCamera
                 }
-                .ignoresSafeArea()
-                RoundedRectangle(cornerRadius: Radius.panel, style: .continuous)
-                    .strokeBorder(Sprint.coral, lineWidth: 3)
-                    .frame(width: 260, height: 150)
-                    .accessibilityHidden(true)
-            } else {
-                noCamera
-            }
-            VStack {
-                HStack {
-                    IconButton(systemName: "xmark", label: "Close") { dismiss() }
-                        .accessibilityIdentifier("closeScan")
+                VStack {
                     Spacer()
+                    result
                 }
-                Spacer()
-                result
+                .padding(Space.gutter)
             }
-            .padding(Space.g4)
+            .foregroundStyle(Color.white)
+            .navigationTitle("Scan a barcode")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                        .accessibilityIdentifier("closeScan")
+                }
+            }
         }
-        .foregroundStyle(Color.white)
-        .sensoryFeedback(.success, trigger: food)
     }
 
     private var noCamera: some View {
         VStack(spacing: Space.g4) {
             Image(systemName: "barcode.viewfinder").font(.system(size: 48, weight: .semibold)).foregroundStyle(Sprint.muted)
-            Text("Type the barcode").tM()
+                .accessibilityHidden(true)
+            Text("Type the barcode").font(.displaySection).textCase(.uppercase)
             TextField("Numbers under the bars", text: $typed)
                 .keyboardType(.numberPad)
+                .font(.numeralStat)
                 .padding(.horizontal, Space.g3)
                 .frame(height: 44)
                 .background(Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
@@ -64,7 +70,7 @@ struct ScanFoodView: View {
                     .buttonStyle(.sprint(.secondary, .medium))
                     .disabled(typed.count < 8)
                 Button("Try a sample") { lookUp(MockBarcodeLookup.sample) }
-                    .buttonStyle(.sprint(.tint, .medium))
+                    .buttonStyle(.sprint(.quiet, .medium))
                     .accessibilityIdentifier("sampleBarcode")
             }
         }
@@ -75,22 +81,31 @@ struct ScanFoodView: View {
         if looking {
             ProgressView().tint(Color.white).padding(Space.g4)
         } else if let food {
-            VStack(alignment: .leading, spacing: Space.g3) {
-                TitleSub(title: food.name, sub: "\(food.serving) · \(food.macros)")
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text("\(food.kcal)").nL()
-                    UnitText("kcal")
+            VStack(alignment: .leading, spacing: 0) {
+                BoardHeader {
+                    Text("Found").boardTag().accessibilityAddTraits(.isHeader)
+                } trailing: {
+                    Button("Scan again") { reset() }
+                        .buttonStyle(.sprint(.quiet, .small))
                 }
-                HStack(spacing: Space.g2) {
-                    Button("Scan again") { reset() }.buttonStyle(.sprint(.secondary, .medium))
-                    Button("Add to plate") { onAdd(food); dismiss() }
-                        .buttonStyle(.sprint(.primary, .medium))
-                        .accessibilityIdentifier("addScanned")
+                VStack(alignment: .leading, spacing: Space.g1) {
+                    Text(food.name).font(.subheadline.weight(.semibold))
+                    Text("\(food.serving) · \(food.macros)").tSub()
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text(food.kcal.grouped).font(.numeralBig)
+                        UnitText("kcal")
+                    }
+                    .accessibilityElement(children: .combine)
                 }
+                .padding(.horizontal, 14)
+                .padding(.vertical, Space.g3)
+                ActionButton(title: "Add to plate", detail: "\(food.kcal.grouped) kcal", trailing: .check) {
+                    onAdd(food)
+                    dismiss()
+                }
+                .accessibilityIdentifier("addScanned")
             }
-            .padding(Space.g4)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .glassEffect(.regular, in: .rect(cornerRadius: Radius.panel, style: .continuous))
+            .boardCard()
             .transition(.move(edge: .bottom).combined(with: .opacity))
         } else if missed {
             VStack(alignment: .leading, spacing: Space.g3) {
@@ -98,9 +113,8 @@ struct ScanFoodView: View {
                 Text("Search for it by name, or add it from the label.").tSub()
                 Button("Scan again") { reset() }.buttonStyle(.sprint(.secondary, .medium))
             }
-            .padding(Space.g4)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .glassEffect(.regular, in: .rect(cornerRadius: Radius.panel, style: .continuous))
+            .padding(14)
+            .boardCard()
         }
     }
 
@@ -110,6 +124,7 @@ struct ScanFoodView: View {
         missed = false
         Task {
             let found = try? await FoodServices.barcode.food(for: barcode)
+            if found != nil { Feel.entered() }
             Motion.perform(Motion.glide, reduceMotion: reduceMotion) {
                 looking = false
                 food = found

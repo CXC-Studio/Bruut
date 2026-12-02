@@ -1,9 +1,10 @@
 import SwiftUI
 
 /// First run only. The wordmark rises, then three short pages read like a
-/// story: each word lights up in turn over a glow that rises from the
-/// bottom. Skip is always there. With Reduce Motion, each sentence shows
-/// whole and the glow holds still.
+/// story: each word lights up in turn, white on black, no glow. Skip is
+/// always there. The coral Next is the page's one action and the only
+/// coral fill; the all-coral wordmark is the brand mark, never a fill.
+/// With Reduce Motion, each sentence shows whole.
 struct OnboardingView: View {
     let done: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -37,24 +38,16 @@ struct OnboardingView: View {
         }
         .task { await playIntro() }
         .task(id: page) { await light() }
-        .sensoryFeedback(.selection, trigger: page)
     }
 
     // MARK: Intro
 
+    /// The brand wordmark, the same letters as the splash, rising in one
+    /// letter at a time.
     private var wordmark: some View {
-        HStack(spacing: 0) {
-            ForEach(Array("BRUUT".enumerated()), id: \.offset) { i, c in
-                Text(String(c))
-                    .font(.display(64))
-                    .foregroundStyle(i == 2 || i == 3 ? Sprint.coral : Color.white)
-                    .opacity(markShown ? 1 : 0)
-                    .offset(y: markShown || reduceMotion ? 0 : 24)
-                    .animation((reduceMotion ? Motion.fade : Motion.glide).delay(Double(i) * Motion.stagger), value: markShown)
-            }
-        }
-        .accessibilityElement()
-        .accessibilityLabel("Bruut")
+        BrandWordmark(height: 56, shown: markShown ? 5 : 0,
+                      animation: reduceMotion ? Motion.fade : Motion.glide,
+                      reduceMotion: reduceMotion)
     }
 
     private func playIntro() async {
@@ -69,23 +62,25 @@ struct OnboardingView: View {
     private var story: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: Space.g3) {
-                HStack(spacing: 4) {
+                HStack(spacing: Space.g1) {
                     ForEach(0..<pages.count, id: \.self) { i in
                         GeometryReader { geo in
                             ZStack(alignment: .leading) {
-                                Capsule().fill(Color.white.opacity(0.22))
+                                Capsule().fill(Color.white.opacity(0.16))
                                 Capsule().fill(Color.white).frame(width: geo.size.width * progress(i))
                             }
                         }
-                        .frame(height: 3)
+                        .frame(height: 4)
                     }
                 }
                 .accessibilityElement()
                 .accessibilityLabel("Page \(page + 1) of \(pages.count)")
                 Button("Skip", action: done)
+                    .buttonStyle(.plain)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Sprint.muted)
                     .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(.rect)
                     .accessibilityIdentifier("skipOnboarding")
             }
             .padding(.top, Space.g2)
@@ -95,38 +90,37 @@ struct OnboardingView: View {
 
             Spacer(minLength: 0)
 
-            Button {
-                if last { done() } else { withAnimation(Motion.glide) { page += 1 } }
-            } label: {
-                Text(last ? "Continue" : "Next")
-                    .font(.display(21, .heavy))
-                    .textCase(.uppercase)
-                    .foregroundStyle(.black)
-                    .frame(maxWidth: .infinity, minHeight: 52)
-                    .background(Color.white, in: .rect(cornerRadius: Radius.control, style: .continuous))
-                    .contentTransition(.opacity)
+            // The page's one action, in the kit's inset coral (style D),
+            // 16 from the screen's edges like every onboarding step.
+            ActionButton(title: last ? "Continue" : "Next") {
+                if last {
+                    done()
+                } else {
+                    Feel.selection()
+                    withAnimation(Motion.glide) { page += 1 }
+                }
             }
-            .buttonStyle(.plain)
-            .padding(.bottom, Space.g4)
             .accessibilityIdentifier(last ? "getStarted" : "glowNext")
+            .padding(.horizontal, -Space.g3)
+            .padding(.bottom, Space.g1)
         }
         .padding(.horizontal, Space.g4)
     }
 
-    /// One Text, so the words wrap like a sentence. Lit words turn white,
-    /// with their icon in coral; the rest wait in a dim grey.
+    /// One Text, so the words wrap like a sentence. Lit words and their
+    /// icons turn white; the rest wait in a dim grey.
     private var sentence: some View {
         var out = Text("")
         for (i, w) in words.enumerated() {
             let on = i < lit
             var piece = Text(w.text.uppercased()).foregroundStyle(on ? Color.white : Color.white.opacity(0.16))
             if let icon = w.icon {
-                piece = Text("\(Text(Image(systemName: icon)).foregroundStyle(on ? Sprint.coral : Color.white.opacity(0.16))) \(piece)")
+                piece = Text("\(Text(Image(systemName: icon)).foregroundStyle(on ? Color.white : Color.white.opacity(0.16))) \(piece)")
             }
             out = Text("\(out)\(piece)\(i < words.count - 1 ? " " : "")")
         }
         return out
-            .font(.display(40, .heavy))
+            .font(.displayHero)
             .lineSpacing(-2)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityLabel(words.map(\.text).joined(separator: " "))

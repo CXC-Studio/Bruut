@@ -66,7 +66,10 @@ nonisolated struct SharedRoutine: Codable, Identifiable, Equatable {
     }
 }
 
-/// Share today's routine by QR, Messages, AirDrop or a copied link.
+/// Share today's routine by QR, Messages, AirDrop or a copied link. A form
+/// sheet (design-system.md §3): the system inline bar with Cancel on the
+/// leading side, the QR and the weights switch on boards, and Share link as
+/// the coral primary at the foot.
 struct ShareRoutineSheet: View {
     @Environment(WorkoutSession.self) private var session
     @Environment(\.dismiss) private var dismiss
@@ -75,43 +78,77 @@ struct ShareRoutineSheet: View {
     private var routine: SharedRoutine { .from(session.lifts, name: session.title, weights: weights) }
 
     var body: some View {
-        VStack(spacing: Space.g4) {
-            HStack {
-                VStack(alignment: .leading, spacing: Space.g1) {
-                    Text("Share \(session.title)").tTitle()
-                    Text("\(session.lifts.count) lifts with sets, reps and rest").tSub()
-                }
-                Spacer()
-                IconButton(systemName: "xmark", label: "Close") { dismiss() }
-            }
-            if let url = routine.url {
-                VStack(spacing: Space.g2) {
-                    QRCode(text: url.absoluteString)
-                        .frame(width: 168, height: 168)
-                        .accessibilityLabel("QR code for this routine")
-                    Text("Scan with the iPhone camera").tCap()
-                }
-                Toggle(isOn: $weights) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Include my weights").tTitle()
-                        Text(weights ? "They see your numbers" : "Off: they start from their own numbers").tSub()
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Space.g3) {
+                    if let url = routine.url {
+                        code(url)
+                        weightsBoard
+                    } else {
+                        Text("This routine is too long to share as a link.").tSub()
                     }
                 }
-                .tint(Sprint.coral)
-                .padding(.vertical, Space.g2)
-                .overlay(alignment: .top) { Rectangle().fill(Sprint.line).frame(height: 1) }
-                .overlay(alignment: .bottom) { Rectangle().fill(Sprint.line).frame(height: 1) }
-                .accessibilityIdentifier("includeWeights")
-                ShareLink(item: url, subject: Text(session.title), message: Text("Try my \(session.title) on Bruut")) {
-                    Label("Share link", systemImage: "square.and.arrow.up")
+                .padding(.horizontal, Space.gutter)
+                .padding(.top, Space.g2)
+                .padding(.bottom, Space.g4)
+            }
+            .scrollIndicators(.hidden)
+            .background(Sprint.bg)
+            .navigationTitle("Share \(session.title)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
                 }
-                .buttonStyle(.sprint())
-                .accessibilityIdentifier("shareRoutine")
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if let url = routine.url {
+                    ShareLink(item: url, subject: Text(session.title), message: Text("Try my \(session.title) on Bruut")) {
+                        Label("Share link", systemImage: "square.and.arrow.up")
+                    }
+                    .buttonStyle(.sprint(.primary))
+                    .accessibilityIdentifier("shareRoutine")
+                    .padding(.horizontal, Space.gutter)
+                    .padding(.vertical, Space.g2)
+                    .background(Sprint.bg)
+                }
             }
         }
-        .padding(Space.g4)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .background(Sprint.bg)
+        .bruutSheet([.large])
+    }
+
+    /// The QR on its board, with what travels in it.
+    private func code(_ url: URL) -> some View {
+        Board("Scan") {
+            Text("\(session.lifts.count) \(session.lifts.count == 1 ? "lift" : "lifts")")
+                .boardTag(14).foregroundStyle(Sprint.muted)
+        } content: {
+            VStack(spacing: Space.g2) {
+                QRCode(text: url.absoluteString)
+                    .frame(width: 168, height: 168)
+                    .accessibilityLabel("QR code for this routine")
+                Text("Scan with the iPhone camera. Sets, reps and rest go along.").tCap()
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(14)
+        }
+    }
+
+    /// Whether your weights go along: off by default. On reads green.
+    private var weightsBoard: some View {
+        Toggle(isOn: $weights) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Include my weights").tTitle()
+                Text(weights ? "They see your numbers" : "Off: they start from their own numbers").tSub()
+            }
+        }
+        .tint(Sprint.done)
+        .padding(.horizontal, 14)
+        .frame(minHeight: 64)
+        .boardCard()
+        .accessibilityIdentifier("includeWeights")
     }
 }
 
@@ -177,22 +214,20 @@ struct ReceivedRoutineView: View {
                 VStack(alignment: .leading, spacing: Space.g6) {
                     VStack(alignment: .leading, spacing: Space.g2) {
                         Text("Shared by \(routine.from)").tCap()
-                        Text(routine.name).tXL()
+                        Text(routine.name)
+                            .font(.displayScreen)
+                            .textCase(.uppercase)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.75)
+                            .accessibilityAddTraits(.isHeader)
                         Text("\(routine.items.count) lifts · \(routine.items.first?.weight == nil ? "\(routine.from)'s weights stay private" : "with \(routine.from)'s weights")").tSub()
                     }
-                    VStack(spacing: 0) {
-                        ForEach(Array(routine.items.enumerated()), id: \.offset) { i, item in
-                            Row(divider: i < routine.items.count - 1) {
-                                VStack(alignment: .leading, spacing: Space.g1) {
-                                    Text(item.name).tTitle()
-                                    if let w = mine(item) {
-                                        Text("You: \(w) lb from your history").tSub()
-                                    } else {
-                                        Text("New to you. Start light").font(.footnote.weight(.medium)).foregroundStyle(Sprint.muted)
-                                    }
-                                }
-                            } trailing: {
-                                Text("\(item.sets) × \(item.reps)").font(.numeral(20))
+                    Board("Lifts") {
+                        Text("\(routine.items.count)").boardTag(14).foregroundStyle(Sprint.muted)
+                    } content: {
+                        VStack(spacing: 0) {
+                            ForEach(Array(routine.items.enumerated()), id: \.offset) { i, item in
+                                itemRow(item, divider: i < routine.items.count - 1)
                             }
                         }
                     }
@@ -201,6 +236,7 @@ struct ReceivedRoutineView: View {
                 .padding(.bottom, 100)
             }
             .background(Sprint.bg)
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Close", systemImage: "xmark") { dismiss() }
@@ -224,9 +260,34 @@ struct ReceivedRoutineView: View {
                 .buttonStyle(.sprint(added ? .secondary : .primary))
                 .disabled(added || busy || lifts.isEmpty)
                 .accessibilityIdentifier("useSharedRoutine")
-                .padding(.horizontal, Space.g3)
-                .padding(.bottom, Space.g2)
+                .padding(.horizontal, Space.gutter)
+                .padding(.vertical, Space.g2)
+                .background(Sprint.bg)
             }
         }
+        .bruutSheet([.large])
+    }
+
+    /// One shared lift on the board: the name, your own weight or "new to
+    /// you", and the sender's sets × reps.
+    private func itemRow(_ item: SharedRoutine.Item, divider: Bool) -> some View {
+        HStack(spacing: Space.g3) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.name).tTitle()
+                if let w = mine(item) {
+                    Text("You: \(w) lb from your history").tSub()
+                } else {
+                    Text("New to you. Start light").tSub()
+                }
+            }
+            Spacer(minLength: Space.g2)
+            Text("\(item.sets) × \(item.reps)").font(.numeralStat)
+        }
+        .padding(.horizontal, 14)
+        .frame(minHeight: 56)
+        .overlay(alignment: .bottom) {
+            if divider { BoardRule().padding(.leading, 14) }
+        }
+        .accessibilityElement(children: .combine)
     }
 }

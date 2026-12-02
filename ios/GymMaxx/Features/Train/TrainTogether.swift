@@ -37,17 +37,24 @@ struct TrainTogetherView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g4) {
-                VStack(alignment: .leading, spacing: Space.g4) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Caps(text: "Train together")
-                        Text(session.crew.isEmpty ? "Just you" : "\(session.crew.count + 1) lifting")
-                            .font(.display(44, .heavy)).textCase(.uppercase)
-                            .contentTransition(.numericText())
-                        Text("Same lifts, each with your own weights.").tSub()
+                VStack(alignment: .leading, spacing: 0) {
+                    BoardHeader {
+                        Text("Train together").boardTag().accessibilityAddTraits(.isHeader)
+                    } trailing: {
+                        Text(session.crew.isEmpty ? "Solo" : "\(session.crew.count + 1) in")
+                            .boardTag(14).foregroundStyle(Sprint.muted)
                     }
-                    avatarRow
+                    VStack(alignment: .leading, spacing: Space.g4) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(session.crew.isEmpty ? "Just you" : "\(session.crew.count + 1) lifting")
+                                .font(.displayHero).textCase(.uppercase)
+                                .contentTransition(.numericText())
+                            Text("Same lifts, each with your own weights.").tSub()
+                        }
+                        avatarRow
+                    }
+                    .padding(14)
                 }
-                .padding(Space.g4)
                 .boardCard()
 
                 if adding {
@@ -57,19 +64,12 @@ struct TrainTogetherView: View {
 
                 if !session.crew.isEmpty {
                     VStack(alignment: .leading, spacing: Space.g2) {
-                        Caps(text: "Tonight")
-                        ListCard {
-                            ForEach(Array(session.lifts.prefix(3).enumerated()), id: \.element.id) { i, lift in
-                                Row(divider: i < min(3, session.lifts.count) - 1) {
-                                    HStack(spacing: Space.g3) {
-                                        LiftThumb(name: lift.name, glyph: lift.glyph, size: 40)
-                                        TitleSub(title: lift.name, sub: lift.target)
-                                    }
-                                } trailing: {
-                                    HStack(alignment: .firstTextBaseline, spacing: 3) {
-                                        Text("\(lift.today)").font(.numeral(20))
-                                        UnitText("lb")
-                                    }
+                        Board("Tonight") {
+                            Text("\(min(3, session.lifts.count))").boardTag(14).foregroundStyle(Sprint.muted)
+                        } content: {
+                            VStack(spacing: 0) {
+                                ForEach(Array(session.lifts.prefix(3).enumerated()), id: \.element.id) { i, lift in
+                                    tonightRow(lift, divider: i < min(3, session.lifts.count) - 1)
                                 }
                             }
                         }
@@ -87,7 +87,26 @@ struct TrainTogetherView: View {
         .navigationBarTitleDisplayMode(.inline)
         .animation(Motion.settle, value: session.crew)
         .animation(Motion.settle, value: adding)
-        .sensoryFeedback(.selection, trigger: session.crew.count)
+    }
+
+    /// One of tonight's lifts on the board: the tile, the name and target,
+    /// and your weight.
+    private func tonightRow(_ lift: Lift, divider: Bool) -> some View {
+        HStack(spacing: Space.g3) {
+            LiftThumb(name: lift.name, glyph: lift.glyph, size: 34)
+            TitleSub(title: lift.name, sub: lift.target)
+            Spacer(minLength: Space.g2)
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text("\(lift.today)").font(.numeralRow)
+                UnitText("lb")
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(minHeight: 56)
+        .overlay(alignment: .bottom) {
+            if divider { BoardRule().padding(.leading, 14) }
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private var avatarRow: some View {
@@ -124,7 +143,7 @@ struct TrainTogetherView: View {
             .foregroundStyle(.black)
             .frame(width: 48, height: 48)
             .background(tone, in: .circle)
-            .overlay(Circle().stroke(Sprint.s1, lineWidth: 3))
+            .overlay(Circle().stroke(BoardPalette.surface, lineWidth: 3))
             .accessibilityHidden(true)
     }
 
@@ -151,7 +170,8 @@ struct TrainTogetherView: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(isIn(f) ? Sprint.done : .white)
                         .frame(minWidth: 72, minHeight: 32)
-                        .background(isIn(f) ? Sprint.done.opacity(0.16) : Color.white.opacity(0.1), in: .capsule)
+                        // In is a green word, never a green fill.
+                        .background(Color.white.opacity(0.1), in: .capsule)
                         .frame(minHeight: 44)
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("together-\(f.name)")
@@ -162,12 +182,12 @@ struct TrainTogetherView: View {
                 Text("No one by that name yet.").tSub().padding(.vertical, Space.g2)
             }
         }
-        .padding(Space.g4)
-        .background(Sprint.s1, in: .rect(cornerRadius: Radius.panel, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).strokeBorder(Color.white.opacity(0.05), lineWidth: 1) }
+        .padding(14)
+        .boardCard()
     }
 
     private func toggle(_ f: GymFriend) {
+        Feel.selection()
         if isIn(f) {
             session.crew.removeAll { $0.id == f.id }
         } else {

@@ -85,21 +85,15 @@ struct PlanEditorSheet: View {
             .background(Sprint.bg)
             .navigationTitle("Edit today")
             .navigationBarTitleDisplayMode(.inline)
+            // A form sheet (design-system.md §3): Cancel on the leading
+            // side, no trailing Done, and the save as the coral primary at
+            // the foot.
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        session.applyEdits(draft, name: name)
-                        Feel.entered()
-                        dismiss()
-                    }
-                    .fontWeight(.semibold)
-                    .disabled(draft.isEmpty)
-                    .accessibilityIdentifier("planSave")
-                }
             }
+            .safeAreaInset(edge: .bottom, spacing: 0) { saveFoot }
             .sheet(item: $picking) { pick in
                 ExerciseLibraryView { e in
                     switch pick {
@@ -120,6 +114,24 @@ struct PlanEditorSheet: View {
             draft = session.lifts
             name = session.title == TodayPlan.defaultName ? "" : session.title
         }
+        .bruutSheet([.large])
+    }
+
+    /// The one coral action: saves the plan Start opens, now and next time.
+    private var saveFoot: some View {
+        Button("Save \(draft.count) \(draft.count == 1 ? "lift" : "lifts")") {
+            session.applyEdits(draft, name: name)
+            Feel.entered()
+            dismiss()
+        }
+        .buttonStyle(.sprint(.primary))
+        .disabled(draft.isEmpty)
+        .opacity(draft.isEmpty ? 0.4 : 1)
+        .accessibilityIdentifier("planSave")
+        .padding(.horizontal, Space.gutter)
+        .padding(.top, Space.g2)
+        .padding(.bottom, Space.g2)
+        .background(Sprint.bg)
     }
 
     private func row(_ lift: Lift) -> some View {

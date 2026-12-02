@@ -8,7 +8,8 @@ import SwiftUI
 
 // The streak itself is on Home's week board (WeekBoard, HomeBoards.swift).
 
-/// One column a week, one notch a session, a snowflake for a frozen week.
+/// One column a week, one notch a session (green when done), a snowflake
+/// on steel for a frozen week, this week outlined in white.
 struct WeekColumns: View {
     let weeks: [TrainingWeek]
 
@@ -19,9 +20,9 @@ struct WeekColumns: View {
                     if week.state == .frozen {
                         Image(systemName: "snowflake")
                             .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(Color(red: 0.55, green: 0.8, blue: 1))
+                            .foregroundStyle(Sprint.steelInk)
                             .frame(maxWidth: .infinity, minHeight: 40)
-                            .background(Color(red: 0.55, green: 0.8, blue: 1).opacity(0.14), in: .rect(cornerRadius: 5, style: .continuous))
+                            .background(BoardPalette.steel, in: .rect(cornerRadius: 5, style: .continuous))
                     } else {
                         ForEach((0..<week.target).reversed(), id: \.self) { i in
                             RoundedRectangle(cornerRadius: 2.5, style: .continuous)
@@ -35,7 +36,7 @@ struct WeekColumns: View {
                 .overlay {
                     if week.state == .current {
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .strokeBorder(Sprint.coral.opacity(0.6), style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
+                            .strokeBorder(Color.white.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
                     }
                 }
             }
@@ -45,8 +46,8 @@ struct WeekColumns: View {
     }
 
     private func fill(_ w: TrainingWeek, notch: Int) -> Color {
-        guard notch < w.sessions else { return Sprint.s2 }
-        return w.state == .missed ? Sprint.muted.opacity(0.5) : Sprint.coral
+        guard notch < w.sessions else { return Color.white.opacity(0.12) }
+        return w.state == .missed ? Sprint.muted.opacity(0.5) : Sprint.done
     }
 }
 
@@ -98,28 +99,14 @@ struct RecapCard: View {
     let open: () -> Void
 
     /// One slim board row: the week in a line and a way in. No coral: on
-    /// Home the START band is the one action.
+    /// Home the START action is the one action.
     var body: some View {
         Button(action: open) {
-            HStack(spacing: Space.g3) {
-                Image(systemName: "calendar")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(Color.white)
-                    .frame(width: 40, height: 40)
-                    .background(Sprint.s2, in: .rect(cornerRadius: 12, style: .continuous))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Week \(recap.weekNumber) recap")
-                        .font(.caption2.weight(.bold)).tracking(0.6).textCase(.uppercase)
-                        .foregroundStyle(Sprint.muted)
-                    Text("\(recap.sessions) of \(recap.target) sessions · \(recap.records.count) \(recap.records.count == 1 ? "record" : "records")").tTitle()
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(Sprint.muted)
-            }
-            .padding(.horizontal, Space.g3)
-            .padding(.vertical, Space.g3)
-            .boardCard()
-            .contentShape(.rect)
+            BoardRow(icon: "calendar", title: "Week \(recap.weekNumber) recap",
+                     detail: "\(recap.sessions) of \(recap.target) sessions · \(countLabel(recap.records.count, "record"))",
+                     chevron: true, divider: false)
+                .boardCard()
+                .contentShape(.rect)
         }
         .pressFeel()
         .accessibilityHint("Opens your week: sessions, sleep and next week's weights")
@@ -127,9 +114,9 @@ struct RecapCard: View {
     }
 }
 
-/// Three story cards every Monday: what you did, how sleep lined up with
-/// your best sets, and next week's weights. Tap the right side or Next to
-/// go on, the left side to go back.
+/// Three pages of boards every Monday: what you did, how sleep lined up
+/// with your best sets, and next week's weights. Tap the right side or
+/// Next to go on, the left side to go back. Share is the one action.
 struct RecapView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -143,38 +130,47 @@ struct RecapView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.g5) {
+        VStack(alignment: .leading, spacing: Space.g3) {
             HStack(spacing: 4) {
                 ForEach(0..<pages, id: \.self) { i in
-                    Capsule().fill(i <= page ? Color.white : Sprint.s3).frame(height: 3)
+                    Rectangle()
+                        .fill(i <= page ? Color.white : Color.white.opacity(0.12))
+                        .frame(height: 3)
                 }
             }
-            .padding(.top, Space.g3)
+            .padding(.top, Space.g2)
             .accessibilityHidden(true)
 
-            HStack {
-                Spacer()
+            HStack(spacing: Space.g3) {
+                Text("Week \(recap.weekNumber)")
+                    .boardTag()
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
                 IconButton(systemName: "xmark", label: "Close recap") { dismiss() }
                     .accessibilityIdentifier("closeRecap")
             }
 
-            ZStack(alignment: .topLeading) {
-                switch page {
-                case 0: whatYouDid
-                case 1: sleepAndLifting
-                default: nextWeek
+            ScrollView {
+                Group {
+                    switch page {
+                    case 0: whatYouDid
+                    case 1: sleepAndLifting
+                    default: nextWeek
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, Space.g1)
+                .padding(.bottom, Space.g4)
             }
+            .scrollIndicators(.hidden)
+            .scrollBounceBehavior(.basedOnSize)
             .id(page)
             .transition(reduceMotion ? .opacity : .asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity),
                                                               removal: .move(edge: .leading).combined(with: .opacity)))
-            .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(.rect)
             .gesture(SpatialTapGesture().onEnded { e in
                 if e.location.x < 110 { go(-1) } else { go(1) }
             })
-
-            Spacer(minLength: 0)
 
             HStack(spacing: Space.g3) {
                 Group {
@@ -187,19 +183,18 @@ struct RecapView: View {
                         ShareLink(item: shareText) { Label("Share", systemImage: "square.and.arrow.up") }
                     }
                 }
-                .buttonStyle(.sprint(.secondary, .large))
+                .buttonStyle(.sprint(.primary, .large))
                 .accessibilityIdentifier("shareRecap")
                 Button(page == pages - 1 ? "Done" : "Next") {
                     if page == pages - 1 { dismiss() } else { go(1) }
                 }
-                .buttonStyle(.sprint())
+                .buttonStyle(.sprint(.secondary, .large))
                 .accessibilityIdentifier("recapNext")
             }
             .padding(.bottom, Space.g3)
         }
-        .padding(.horizontal, Space.g5)
+        .padding(.horizontal, Space.gutter)
         .bruutBackground()
-        .sensoryFeedback(.selection, trigger: page)
         .task { renderCard() }
     }
 
@@ -214,47 +209,42 @@ struct RecapView: View {
     private func go(_ delta: Int) {
         let next = page + delta
         guard next >= 0, next < pages else { if next >= pages { dismiss() }; return }
+        Feel.selection()
         Motion.perform(Motion.glide, reduceMotion: reduceMotion) { page = next }
     }
 
-    private func headline(_ cap: String, _ title: String) -> some View {
-        VStack(alignment: .leading, spacing: Space.g2) {
-            Text(cap).tCap().foregroundStyle(Sprint.coral)
-            Text(title).font(.display(52, .black)).textCase(.uppercase).lineSpacing(-8)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
+    private func count(_ n: Int) -> String { "\(n) of \(pages)" }
+
+    // MARK: Page 1: the week
 
     private var whatYouDid: some View {
-        VStack(alignment: .leading, spacing: Space.g5) {
-            headline("Week \(recap.weekNumber) recap", "\(recap.sessions) of \(recap.target).\nStreak: \(recap.streak) weeks")
-            HStack(spacing: Space.g2) {
-                stat("\(recap.sessions)", "sessions")
-                stat(recap.volumeChange >= 0 ? "+\(recap.volumeChange)%" : "\(recap.volumeChange)%", "volume")
-                stat("\(recap.records.count)", recap.records.count == 1 ? "record" : "records", gold: !recap.records.isEmpty)
-            }
-            VStack(alignment: .leading, spacing: Space.g2) {
-                Text("Last 12 weeks").tCap()
+        VStack(alignment: .leading, spacing: Space.g3) {
+            WeekStateBoard(recap: recap, count: count(1))
+            RecapBoard(tag: "Last 12 weeks") {
                 WeekColumns(weeks: TrainingLog.summary().weeks)
+                    .padding(14)
             }
-            Text(recap.records.isEmpty ? "No records this week. Consistency is what makes the next one."
-                 : "New bests: \(recap.records.joined(separator: " and ")).").tSub()
+            RecapRecordsBoard(records: recap.records)
             if let badge = weekBadge {
-                HStack(spacing: Space.g3) {
-                    LiftMedal(badge: badge, size: 52, showsProgress: false)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("New badge").font(.caption.weight(.bold)).foregroundStyle(Sprint.gold)
-                        Text(badge.name).tTitle()
-                        Text(badge.earned ?? "").tSub()
+                RecapBoard(tag: "New badge") {
+                    HStack(spacing: Space.g3) {
+                        LiftMedal(badge: badge, size: 44, showsProgress: false)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(badge.name).tTitle()
+                            if let earned = badge.earned {
+                                Text(earned).tSub().fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        Spacer(minLength: 0)
                     }
-                    Spacer(minLength: 0)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, Space.g3)
                 }
-                .padding(Space.g3)
-                .background(Sprint.goldSoft, in: .rect(cornerRadius: 18, style: .continuous))
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("recapBadge")
             }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("recapPage0")
     }
 
@@ -285,32 +275,39 @@ struct RecapView: View {
         return Array(tops.sorted { $0.weight > $1.weight }.prefix(3))
     }
 
-    private func hours(_ h: Double) -> String { h > 0 ? String(format: "%.1f h", h) : "–" }
+    // MARK: Page 2: sleep
 
     private var sleepAndLifting: some View {
-        VStack(alignment: .leading, spacing: Space.g5) {
-            headline("Recovery and lifting", "Sleep before\nyour sessions")
-            HStack(alignment: .bottom, spacing: Space.g4) {
-                ForEach(Array(recap.nights.enumerated()), id: \.offset) { _, n in
-                    VStack(spacing: Space.g1) {
-                        if n.record {
-                            RecordMark(size: 16)
-                        }
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(n.sleep <= 0 ? Sprint.s3 : n.sleep >= 7 ? Sprint.coral : Sprint.amber.opacity(0.7))
-                            .frame(width: 34, height: max(8, CGFloat(n.sleep) * 14))
-                        Text(n.day).tCap()
-                        Text(hours(n.sleep)).font(.caption2.weight(.semibold)).foregroundStyle(Sprint.muted)
+        RecapBoard(tag: "Recovery and lifting", trailing: count(2)) {
+            VStack(alignment: .leading, spacing: Space.g4) {
+                Text("Sleep before your sessions")
+                    .font(.displaySection)
+                    .textCase(.uppercase)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                SleepBars(nights: recap.nights)
+                HStack(spacing: Space.g4) {
+                    Label("7 h or more", systemImage: "checkmark")
+                        .foregroundStyle(Sprint.done)
+                    Label("Under 7 h", systemImage: "moon.zzz.fill")
+                        .foregroundStyle(Sprint.amber)
+                    HStack(spacing: Space.g1) {
+                        BoardPlate(size: 11)
+                        Text("Record").foregroundStyle(Sprint.gold)
                     }
                 }
+                .font(.caption.weight(.semibold))
+                .labelStyle(.titleAndIcon)
+                .accessibilityHidden(true)
+                Text(recap.sleepLine).tSub().fixedSize(horizontal: false, vertical: true)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(recap.nights.map { $0.sleep > 0 ? String(format: "%@, %.1f hours", $0.day, $0.sleep) : "\($0.day), no sleep data" }.joined(separator: ". "))
-            Text(recap.sleepLine).tSub()
+            .padding(14)
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("recapPage1")
     }
+
+    // MARK: Page 3: next week
 
     @ViewBuilder private var nextWeek: some View {
         if Motion.uiTesting { sampleNextWeek } else { topSetsPage }
@@ -319,92 +316,221 @@ struct RecapView: View {
     /// Real accounts: last week's heaviest set of each lift, from the log.
     private var topSetsPage: some View {
         let tops = weekTopSets
-        return VStack(alignment: .leading, spacing: Space.g5) {
-            headline("Week \(recap.weekNumber)", "Your top sets")
+        return RecapBoard(tag: "Your top sets", trailing: count(3)) {
             if tops.isEmpty {
-                Text("No sets were logged that week, so there's nothing to beat yet.").tSub()
+                Text("No sets were logged that week, so there's nothing to beat yet.")
+                    .tSub()
+                    .padding(14)
             } else {
                 VStack(spacing: 0) {
                     ForEach(Array(tops.enumerated()), id: \.offset) { i, s in
-                        HStack {
-                            Text(s.lift).tTitle()
-                            Spacer()
-                            Text("\(s.weight) × \(s.reps)")
-                                .font(.numeral(24))
-                        }
-                        .padding(.vertical, Space.g3)
-                        .accessibilityElement(children: .combine)
-                        if i < tops.count - 1 { Divider().overlay(Sprint.line) }
+                        LiftRow(name: s.lift, glyph: LiftKit.lift(named: s.lift)?.glyph ?? .barbell,
+                                scheme: "× \(s.reps)", weight: "\(s.weight)", divider: i < tops.count - 1,
+                                spoken: "\(s.lift), \(s.weight) pounds for \(s.reps)")
                     }
+                    BoardRule()
+                    Text("The heaviest set of each lift you logged that week.")
+                        .tSub()
+                        .padding(14)
                 }
-                Text("The heaviest set of each lift you logged that week.").tSub()
             }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("recapPage2")
     }
 
     /// The screenshot walk's mockup page.
     private var sampleNextWeek: some View {
-        VStack(alignment: .leading, spacing: Space.g5) {
-            headline("Next week", "Push, Legs, Pull\nat these weights")
+        let lifts = Array(Mock.lifts.prefix(3))
+        return RecapBoard(tag: "Next week", trailing: count(3)) {
             VStack(spacing: 0) {
-                ForEach(Array(Mock.lifts.prefix(3).enumerated()), id: \.element.id) { i, lift in
-                    HStack {
-                        Text(lift.name).tTitle()
-                        Spacer()
-                        Text(lift.target).tSub().monospacedDigit()
-                        Text("\(Loading.nudge(lift.today, up: true, lift.equipment))")
-                            .font(.numeral(24))
-                            .frame(width: 60, alignment: .trailing)
-                    }
-                    .padding(.vertical, Space.g3)
-                    if i < 2 { Divider().overlay(Sprint.line) }
+                Text("Push, Legs, Pull at these weights")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14)
+                    .padding(.top, Space.g3)
+                    .padding(.bottom, Space.g1)
+                ForEach(Array(lifts.enumerated()), id: \.element.id) { i, lift in
+                    LiftRow(name: lift.name, glyph: lift.glyph, scheme: lift.target,
+                            weight: "\(Loading.nudge(lift.today, up: true, lift.equipment))",
+                            divider: i < lifts.count - 1)
                 }
+                BoardRule()
+                Text("Adapt adjusts each one on the day from your readiness.")
+                    .tSub()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(14)
             }
-            Text("Adapt adjusts each one on the day from your readiness.").tSub()
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("recapPage2")
-    }
-
-    private func stat(_ value: String, _ label: String, gold: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(value).font(.numeral(36, .black)).foregroundStyle(gold ? Sprint.gold : .white)
-            Text(label).tCap()
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(Space.g3)
-        .background(Sprint.s1, in: .rect(cornerRadius: Radius.control, style: .continuous))
     }
 }
 
-/// The shareable week: the count huge, the streak flame, the records in
-/// gold and twelve weeks of bars. Drawn for a story, 9 by 16.
+// MARK: - Recap boards
+
+/// A recap board: a tag, an optional count on the right, the content.
+private struct RecapBoard<Content: View>: View {
+    let tag: String
+    var trailing: String = ""
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        Board(tag) {
+            if !trailing.isEmpty {
+                Text(trailing).boardTag(14).foregroundStyle(Sprint.muted)
+            }
+        } content: {
+            VStack(alignment: .leading, spacing: 0) { content }
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// The week as a state: green "Week done" with a closed ring at the
+/// target, white with the ring still open short of it; then volume,
+/// records and the streak as a centred stat grid.
+private struct WeekStateBoard: View {
+    let recap: TrainingLog.Recap
+    let count: String
+
+    private var done: Bool { recap.sessions >= recap.target }
+
+    var body: some View {
+        Board("Week \(recap.weekNumber) recap") {
+            Text(count).boardTag(14).foregroundStyle(Sprint.muted)
+        } content: {
+            StateHeadline(kind: done ? .trained : .open,
+                          title: done ? "Week done" : "\(recap.sessions) of \(recap.target)",
+                          line: "\(recap.sessions) of \(recap.target) sessions · \(recap.streak)-week streak",
+                          mark: .ring(progress: Double(recap.sessions) / Double(max(1, recap.target)),
+                                      value: "\(recap.sessions)", unit: "of \(recap.target)"))
+            BoardRule()
+            HStack(spacing: 0) {
+                StatCell(label: "Volume", value: volumeText, valueSize: 30,
+                         tint: recap.volumeChange > 0 ? Sprint.done : .white)
+                divider
+                StatCell(label: recap.records.count == 1 ? "Record" : "Records", value: "\(recap.records.count)",
+                         valueSize: 30, tint: recap.records.isEmpty ? .white : Sprint.gold)
+                divider
+                StatCell(label: "Streak", value: "\(recap.streak)", unit: recap.streak == 1 ? "week" : "weeks",
+                         valueSize: 30)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var volumeText: String {
+        recap.volumeChange > 0 ? "+\(recap.volumeChange)%" : recap.volumeChange < 0 ? "−\(-recap.volumeChange)%" : "0%"
+    }
+
+    private var divider: some View {
+        Rectangle().fill(BoardPalette.rule).frame(width: 0.5)
+    }
+}
+
+/// The week's records as gold rows, or a line when there were none.
+private struct RecapRecordsBoard: View {
+    let records: [String]
+
+    var body: some View {
+        RecapBoard(tag: "Records", trailing: records.isEmpty ? "" : "\(records.count)") {
+            if records.isEmpty {
+                Text("No records this week. Consistency is what makes the next one.")
+                    .tSub()
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(14)
+            } else {
+                ForEach(Array(records.enumerated()), id: \.offset) { i, r in
+                    HStack(spacing: Space.g3) {
+                        Text(r)
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(1)
+                        Spacer(minLength: Space.g2)
+                        BoardPlate(size: 15)
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 48)
+                    .overlay(alignment: .bottom) {
+                        if i < records.count - 1 { BoardRule().padding(.leading, 14) }
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(r), a new best")
+                }
+            }
+        }
+    }
+}
+
+/// The nights before each session: green at 7 hours or more, amber under,
+/// a plate over a night that led to a record.
+private struct SleepBars: View {
+    let nights: [(day: String, sleep: Double, record: Bool)]
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: Space.g4) {
+            ForEach(Array(nights.enumerated()), id: \.offset) { _, n in
+                VStack(spacing: Space.g1) {
+                    if n.record {
+                        BoardPlate(size: 16)
+                    }
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .fill(n.sleep <= 0 ? Color.white.opacity(0.12) : n.sleep >= 7 ? Sprint.done : Sprint.amber)
+                        .frame(width: 30, height: max(8, CGFloat(n.sleep) * 14))
+                    Text(n.day).tCap()
+                    Text(hours(n.sleep))
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(Sprint.muted)
+                        .monospacedDigit()
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(nights.map { $0.sleep > 0 ? String(format: "%@, %.1f hours", $0.day, $0.sleep) : "\($0.day), no sleep data" }.joined(separator: ". "))
+    }
+
+    private func hours(_ h: Double) -> String { h > 0 ? String(format: "%.1f h", h) : "–" }
+}
+
+/// The shareable week: the count huge, the streak, the records in gold
+/// and twelve weeks of bars. Drawn for a story, 9 by 16, at fixed sizes:
+/// the card is a picture, so it doesn't grow with the phone's text size.
 struct RecapShareCard: View {
     let recap: TrainingLog.Recap
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.g5) {
             HStack {
-                Text("Week \(recap.weekNumber)").tCap().foregroundStyle(Sprint.coral)
+                Text("Week \(recap.weekNumber)").font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
                 Spacer()
-                Text("BRUUT").font(.display(18, .black)).foregroundStyle(.white)
+                // The brand mark, coral on the black card (fixed size).
+                BrandWordmark(height: 14)
             }
             Spacer(minLength: 0)
             VStack(alignment: .leading, spacing: 0) {
                 Text("\(recap.sessions) of \(recap.target)")
-                    .font(.display(96, .black)).textCase(.uppercase)
+                    .font(YearShareCard.figures(96))
+                    .foregroundStyle(recap.sessions >= recap.target ? Sprint.done : Color.white)
                     .lineLimit(1).minimumScaleFactor(0.5)
                 Text(recap.sessions >= recap.target ? "Sessions. Week done." : "Sessions this week").tTitle()
             }
-            HStack(spacing: Space.g3) {
-                StreakFlame(state: .lit, size: 28)
-                Text("\(recap.streak)-week streak").font(.display(26, .black)).textCase(.uppercase)
+            HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
+                StreakFlame(state: .lit, size: 26, tint: Sprint.done)
+                    .alignmentGuide(.firstTextBaseline) { d in d[.bottom] - 3 }
+                Text("\(recap.streak)")
+                    .font(YearShareCard.figures(30))
+                    .foregroundStyle(.white)
+                Text("week streak")
+                    .font(YearShareCard.face(22))
+                    .textCase(.uppercase)
+                    .foregroundStyle(.white)
             }
             if !recap.records.isEmpty {
                 VStack(alignment: .leading, spacing: Space.g2) {
                     ForEach(recap.records.prefix(3), id: \.self) { r in
                         HStack(spacing: Space.g2) {
-                            RecordMark(size: 18)
+                            BoardPlate(size: 16)
                             Text(r).tTitle().foregroundStyle(Sprint.gold).lineLimit(1)
                         }
                     }
@@ -420,5 +546,6 @@ struct RecapShareCard: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .bruutBackground()
         .environment(\.colorScheme, .dark)
+        .dynamicTypeSize(.large)
     }
 }

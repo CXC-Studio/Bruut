@@ -142,6 +142,23 @@ final class SupplementStore {
         return (taken, possible)
     }
 
+    /// The same seven days one by one, oldest first: each day's ticks
+    /// against the supplements on your list that day.
+    var lastSevenDaysByDay: [(taken: Int, possible: Int)] {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: .now)
+        return (0..<7).reversed().map { (back: Int) -> (taken: Int, possible: Int) in
+            guard let day = cal.date(byAdding: .day, value: -back, to: today) else { return (0, 0) }
+            let key = Self.dayKey(day)
+            var taken = 0, possible = 0
+            for e in items where cal.startOfDay(for: e.added) <= day {
+                possible += 1
+                if e.takenDays.contains(key) { taken += 1 }
+            }
+            return (taken, possible)
+        }
+    }
+
     private func prune(_ i: Int) {
         guard let cutoff = Calendar.current.date(byAdding: .day, value: -60, to: .now) else { return }
         let floor = Self.dayKey(cutoff)
@@ -170,8 +187,9 @@ final class SupplementStore {
 
 // MARK: - The pane
 
-/// Health's Stack pane: today's ticks, your supplements by time of day,
-/// and an evidence guide you can add from.
+/// Health's Stack pane: today's stack on one board (the count, a row per
+/// supplement with a check tile to tick it), the last seven days, and an
+/// evidence guide you can add from.
 struct SupplementsPane: View {
     @State private var store = SupplementStore.shared
     @State private var editor: SupplementEntry?
@@ -180,23 +198,18 @@ struct SupplementsPane: View {
     @State private var showsAllGuide = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// Your list in the day's order: morning, before training, night, any time.
+    private var ordered: [SupplementEntry] {
+        SupplementSlot.allCases.flatMap { slot in store.items.filter { $0.slot == slot } }
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.g4) {
+        VStack(alignment: .leading, spacing: Space.boardGap) {
             if store.items.isEmpty {
-                emptyHero
+                emptyBoard
             } else {
-                hero
-                ForEach(SupplementSlot.allCases) { slot in
-                    let items = store.items.filter { $0.slot == slot }
-                    if !items.isEmpty { slotCard(slot, items) }
-                }
-                Button {
-                    editor = SupplementEntry(name: "", dose: "", slot: .morning)
-                } label: {
-                    Label("Add a supplement", systemImage: "plus")
-                }
-                .buttonStyle(.sprint(.secondary, .medium))
-                .accessibilityIdentifier("addSupplement")
+                stackBoard
+                if store.lastSevenDays.possible > store.items.count { weekBoard }
             }
             guide
             Text("Evidence grades are Bruut's own read of the research, by outcome. They aren't medical advice: check with your doctor, especially if you take medicine. Bruut never sells supplements.")
@@ -220,128 +233,146 @@ struct SupplementsPane: View {
         }
     }
 
-    // MARK: Hero
+    // MARK: Today's stack
 
-    private var emptyHero: some View {
-        VStack(alignment: .leading, spacing: Space.g3) {
-            Image(systemName: "pills")
-                .font(.system(size: 22, weight: .semibold))
-                .foregroundStyle(Sprint.muted)
-                .frame(width: 48, height: 48)
-                .background(Sprint.s2, in: .circle)
-                .accessibilityHidden(true)
-            Text("Your supplements").tM()
-            Text("Add what you take and when. Tick each one off as you take it, and Bruut keeps the last 60 days on this phone. Nothing is suggested, sold or shared.")
-                .tSub()
-                .fixedSize(horizontal: false, vertical: true)
-            Button {
-                editor = SupplementEntry(name: "", dose: "", slot: .morning)
-            } label: {
-                Label("Add a supplement", systemImage: "plus")
-            }
-            .buttonStyle(.sprint(.primary, .medium))
-            .accessibilityIdentifier("addSupplement")
+    /// "Add supplement", quiet, at the foot of the stack board.
+    private var addButton: some View {
+        Button {
+            editor = SupplementEntry(name: "", dose: "", slot: .morning)
+        } label: {
+            QuietButton(title: "Add supplement", icon: "plus")
         }
-        .card(.hero, ghost: .plate)
+        .buttonStyle(.plain)
+        .padding(.horizontal, 14)
+        .padding(.vertical, Space.g1)
+        .accessibilityIdentifier("addSupplement")
+    }
+
+    private var emptyBoard: some View {
+        Board("Today's stack") {
+            EmptyView()
+        } content: {
+            EmptyState(systemImage: "pills", title: "Your supplements",
+                       message: "Add what you take and when. Tick each one off as you take it, and Bruut keeps the last 60 days on this phone. Nothing is suggested, sold or shared.")
+                .padding(.horizontal, 14)
+            BoardRule()
+            addButton
+        }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("stackEmpty")
     }
 
-    private var hero: some View {
+    private var stackBoard: some View {
         let taken = store.takenToday
         let total = store.items.count
-        let week = store.lastSevenDays
-        let done = taken == total
-        return VStack(alignment: .leading, spacing: Space.g3) {
-            HStack(alignment: .firstTextBaseline) {
-                Caps(text: "Today")
-                Spacer(minLength: Space.g2)
-                if week.possible > total {
-                    Text("Last 7 days \(week.taken) of \(week.possible)").tCap().monospacedDigit()
-                }
+        let items = ordered
+        return VStack(alignment: .leading, spacing: 0) {
+            BoardHeader {
+                Text("Today's stack").boardTag().accessibilityAddTraits(.isHeader)
+            } trailing: {
+                Text(taken == total ? "All taken" : "\(taken) of \(total) taken")
+                    .boardTag(14)
+                    .foregroundStyle(taken == total ? Sprint.done : Sprint.muted)
             }
-            HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
-                Text("\(taken)").font(.numeral(52, .black))
-                    .foregroundStyle(done ? Sprint.green : Color.white)
-                    .contentTransition(.numericText(value: Double(taken)))
-                Text("of \(total) taken").font(.title3.weight(.semibold)).foregroundStyle(Sprint.muted)
+            HeroNumber(value: "\(taken)", unit: "of \(total) taken")
+                .padding(.horizontal, 14)
+                .padding(.top, Space.g3)
+                .padding(.bottom, Space.g1)
+                .accessibilityIdentifier("stackHero")
+            ForEach(items) { item in
+                row(item)
             }
-            HStack(spacing: Space.g3) {
-                Bar(value: Double(taken) / Double(max(total, 1)), tint: Sprint.green, height: 6)
-                Text(done ? "All done" : "\(total - taken) left").tCap().fixedSize()
-            }
+            addButton
         }
-        .card(.hero, ghost: .plate)
-        .sensoryFeedback(.selection, trigger: taken)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("stackHero")
+        .boardCard()
     }
 
-    // MARK: A time of day
-
-    private func slotCard(_ slot: SupplementSlot, _ items: [SupplementEntry]) -> some View {
-        let allTaken = items.allSatisfy { store.isTaken($0) }
-        return ListCard {
-            HStack(spacing: Space.g2) {
-                Image(systemName: slot.symbol).font(.footnote.weight(.bold)).foregroundStyle(Sprint.muted)
-                    .accessibilityHidden(true)
-                Text(slot.title).font(.display(19, .heavy)).textCase(.uppercase)
-                Spacer(minLength: Space.g2)
-                if allTaken {
-                    Label("Done", systemImage: "checkmark")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(Sprint.green)
-                } else {
-                    Button("Log all") {
-                        Motion.perform(Motion.settle, reduceMotion: reduceMotion) { store.markAll(slot) }
-                    }
-                    .buttonStyle(.sprint(.secondary, .small))
-                    .accessibilityLabel("Log all \(slot.title.lowercased())")
-                }
-            }
-            .padding(.vertical, Space.g3)
-            Rectangle().fill(Sprint.line).frame(height: 1)
-            ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
-                row(item, divider: i < items.count - 1)
-            }
-        }
+    /// "5 g · morning": the dose and when, in muted.
+    private func detail(_ item: SupplementEntry) -> String {
+        [item.dose, item.slot.title.lowercased()].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    private func row(_ item: SupplementEntry, divider: Bool) -> some View {
+    /// One supplement: its pill tile, the name, the dose and time, the
+    /// evidence tag, and the check tile on the right (green with a dark tick
+    /// once taken today). Tap the row to edit it.
+    private func row(_ item: SupplementEntry) -> some View {
         let on = store.isTaken(item)
-        return Row(divider: divider) {
+        return HStack(spacing: Space.g2) {
             Button { editor = item } label: {
-                VStack(alignment: .leading, spacing: 4) {
-                    TitleSub(title: item.name, sub: item.dose.isEmpty ? nil : item.dose)
+                HStack(spacing: Space.g3) {
+                    Image(systemName: "pills.fill")
+                        .font(.footnote.weight(.bold))
+                        .foregroundStyle(Color.white)
+                        .frame(width: 30, height: 30)
+                        .background(Sprint.s2, in: .rect(cornerRadius: 9, style: .continuous))
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.name)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color.white)
+                            .lineLimit(1)
+                        if !detail(item).isEmpty {
+                            Text(detail(item))
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(Sprint.muted)
+                                .lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: Space.g2)
                     EvidenceChip(name: item.name)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(minHeight: 56)
                 .contentShape(.rect)
             }
             .pressFeel()
             .accessibilityHint("Edit or delete")
-        } trailing: {
             Button {
+                Feel.warmupDone()
                 Motion.perform(Motion.settle, reduceMotion: reduceMotion) { store.toggle(item.id) }
             } label: {
                 Image(systemName: "checkmark")
-                    .font(.system(size: 14, weight: .heavy))
-                    .foregroundStyle(on ? Color.black : Sprint.dim)
-                    .frame(width: 34, height: 34)
-                    .background(on ? Sprint.green : Sprint.s2, in: .circle)
+                    .font(.subheadline.weight(.heavy))
+                    .foregroundStyle(on ? BoardPalette.greenInk : Sprint.muted)
+                    .frame(width: 36, height: 36)
+                    .background(on ? Sprint.done : Color.white.opacity(0.08),
+                                in: .rect(cornerRadius: Radius.small, style: .continuous))
                     .frame(width: Space.minHit, height: Space.minHit)
-                    .contentShape(.circle)
+                    .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .sensoryFeedback(.impact(weight: .light), trigger: on)
             .accessibilityLabel("Taken today: \(item.name)")
             .accessibilityAddTraits(on ? .isSelected : [])
             .accessibilityIdentifier("taken-\(item.name)")
         }
+        .padding(.leading, 14)
+        .padding(.trailing, Space.g2)
+        .overlay(alignment: .bottom) { BoardRule().padding(.leading, 14) }
         .contextMenu {
             Button("Edit", systemImage: "pencil") { editor = item }
             Button("Delete", systemImage: "trash", role: .destructive) {
                 Motion.perform(Motion.glide, reduceMotion: reduceMotion) { store.delete(item.id) }
             }
+        }
+    }
+
+    // MARK: This week
+
+    /// The last seven days as squares, oldest first: green when every
+    /// supplement was ticked, part-filled for some, empty for none.
+    private var weekBoard: some View {
+        let week = store.lastSevenDays
+        let days = store.lastSevenDaysByDay
+        return Board("This week") {
+            Text("\(week.taken) of \(week.possible)").boardTag(14).foregroundStyle(Sprint.muted)
+        } content: {
+            HStack(spacing: 6) {
+                ForEach(days.indices, id: \.self) { i in
+                    StackDayCell(taken: days[i].taken, possible: days[i].possible)
+                }
+            }
+            .padding(14)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Last 7 days: \(week.taken) of \(week.possible) taken")
         }
     }
 
@@ -354,54 +385,103 @@ struct SupplementsPane: View {
     private var guide: some View {
         let all = Evidence.library
         let shown = showsAllGuide ? all : Array(all.prefix(5))
-        return VStack(alignment: .leading, spacing: Space.g2) {
-            VStack(alignment: .leading, spacing: 2) {
-                Caps(text: "Evidence guide")
-                Text("Common supplements, graded by what studies show. For reference only: Bruut doesn't tell you to take any of them.")
-                    .tSub()
-                    .fixedSize(horizontal: false, vertical: true)
+        return VStack(alignment: .leading, spacing: 0) {
+            BoardHeader {
+                Text("Evidence guide").boardTag().accessibilityAddTraits(.isHeader)
+            } trailing: {
+                Text("\(all.count) graded").boardTag(14).foregroundStyle(Sprint.muted)
             }
-            .padding(.horizontal, Space.g1)
-            .padding(.top, Space.g2)
-            ListCard {
-                ForEach(Array(shown.enumerated()), id: \.element.id) { i, ref in
-                    Button { reading = ref } label: {
-                        Row(divider: (i < shown.count - 1) || (all.count > 5)) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(ref.name).tTitle()
-                                EvidenceChip(name: ref.name)
-                            }
-                        } trailing: {
-                            if listed(ref) {
-                                Text("On your list").tCap()
-                            } else {
-                                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Sprint.faint)
-                            }
-                        }
-                    }
-                    .pressFeel()
-                    .accessibilityIdentifier("evidence-\(ref.name)")
+            Text("Common supplements, graded by what studies show. For reference only: Bruut doesn't tell you to take any of them.")
+                .tSub()
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 14)
+                .padding(.vertical, Space.g3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .bottom) { BoardRule() }
+            ForEach(Array(shown.enumerated()), id: \.element.id) { i, ref in
+                Button { reading = ref } label: {
+                    guideRow(ref, divider: (i < shown.count - 1) || (all.count > 5))
                 }
-                if all.count > 5 {
-                    Button {
-                        Motion.perform(Motion.glide, reduceMotion: reduceMotion) { showsAllGuide.toggle() }
-                    } label: {
-                        Text(showsAllGuide ? "Show fewer" : "Show all \(all.count)")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Color.white)
-                            .frame(maxWidth: .infinity, minHeight: Space.minHit)
-                            .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
+                .pressFeel()
+                .accessibilityIdentifier("evidence-\(ref.name)")
+            }
+            if all.count > 5 {
+                Button {
+                    Motion.perform(Motion.glide, reduceMotion: reduceMotion) { showsAllGuide.toggle() }
+                } label: {
+                    Text(showsAllGuide ? "Show fewer" : "Show all \(all.count)")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Color.white)
+                        .frame(maxWidth: .infinity, minHeight: Space.minHit)
+                        .contentShape(.rect)
                 }
+                .buttonStyle(.plain)
             }
         }
+        .boardCard()
+    }
+
+    private func guideRow(_ ref: Evidence.Reference, divider: Bool) -> some View {
+        HStack(spacing: Space.g3) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(ref.name)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.white)
+                Text(ref.outcome.prefix(1).uppercased() + String(ref.outcome.dropFirst()))
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(Sprint.muted)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: Space.g2)
+            if listed(ref) {
+                Text("On your list").tCap()
+            } else {
+                EvidenceChip(name: ref.name)
+            }
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(Sprint.faint)
+                .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 14)
+        .frame(minHeight: 56)
+        .overlay(alignment: .bottom) {
+            if divider { BoardRule().padding(.leading, 14) }
+        }
+        .contentShape(.rect)
+    }
+}
+
+/// One day of the last seven: green when everything was ticked, filled
+/// from the bottom by the share ticked, the board's grey when nothing was,
+/// and fainter still before anything was on your list.
+private struct StackDayCell: View {
+    let taken: Int
+    let possible: Int
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        let share = possible > 0 ? min(1, Double(taken) / Double(possible)) : 0
+        shape
+            .fill(possible == 0 ? Color.white.opacity(0.035) : BoardPalette.restCell)
+            .overlay {
+                GeometryReader { g in
+                    Rectangle()
+                        .fill(share >= 1 ? Sprint.done : Sprint.done.opacity(0.5))
+                        .frame(height: g.size.height * share)
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                }
+            }
+            .clipShape(shape)
+            .frame(maxWidth: .infinity)
+            .frame(height: 40)
     }
 }
 
 // MARK: - Add and edit
 
-/// Name, dose and time of day. Typing a known name shows its evidence.
+/// Name, dose and time of day, as a form sheet: Cancel on the left, the
+/// coral Save at the foot. Typing a known name shows its evidence.
 struct SupplementEditor: View {
     let isNew: Bool
     @State private var draft: SupplementEntry
@@ -432,33 +512,9 @@ struct SupplementEditor: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.g5) {
+                    nameField
                     VStack(alignment: .leading, spacing: Space.g2) {
-                        Caps(text: "Name")
-                        TextField("Creatine, vitamin D3…", text: $draft.name)
-                            .textInputAutocapitalization(.words)
-                            .autocorrectionDisabled()
-                            .submitLabel(.next)
-                            .focused($focus, equals: .name)
-                            .onSubmit { focus = .dose }
-                            .modifier(EditorField())
-                            .accessibilityIdentifier("supplementName")
-                        if !suggestions.isEmpty {
-                            ScrollView(.horizontal) {
-                                HStack(spacing: Space.g2) {
-                                    ForEach(suggestions) { ref in
-                                        Button(ref.name) {
-                                            draft.name = ref.name
-                                            focus = .dose
-                                        }
-                                        .buttonStyle(.sprint(.secondary, .small))
-                                    }
-                                }
-                            }
-                            .scrollIndicators(.hidden)
-                        }
-                    }
-                    VStack(alignment: .leading, spacing: Space.g2) {
-                        Caps(text: "Dose")
+                        fieldLabel("Dose")
                         TextField("5 g, 1 capsule…", text: $draft.dose)
                             .submitLabel(.done)
                             .focused($focus, equals: .dose)
@@ -466,37 +522,19 @@ struct SupplementEditor: View {
                             .modifier(EditorField())
                             .accessibilityIdentifier("supplementDose")
                     }
-                    VStack(alignment: .leading, spacing: Space.g2) {
-                        Caps(text: "When")
-                        ListCard {
-                            ForEach(Array(SupplementSlot.allCases.enumerated()), id: \.element) { i, slot in
-                                Button {
-                                    draft.slot = slot
-                                    Feel.selection()
-                                } label: {
-                                    Row(divider: i < SupplementSlot.allCases.count - 1) {
-                                        Label(slot.title, systemImage: slot.symbol).tTitle()
-                                    } trailing: {
-                                        if draft.slot == slot {
-                                            Image(systemName: "checkmark").font(.body.weight(.bold))
-                                        }
-                                    }
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityAddTraits(draft.slot == slot ? .isSelected : [])
-                            }
-                        }
-                    }
+                    slots
                     if let reference {
-                        VStack(alignment: .leading, spacing: Space.g2) {
-                            Caps(text: "What the research says")
+                        Board("What the research says") {
                             EvidenceChip(name: reference.name)
-                            Text(reference.note).font(.subheadline)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Text("Doses studied: \(reference.studied).").tSub()
-                                .fixedSize(horizontal: false, vertical: true)
+                        } content: {
+                            VStack(alignment: .leading, spacing: Space.g2) {
+                                Text(reference.note).font(.subheadline)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Text("Doses studied: \(reference.studied).").tSub()
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .padding(14)
                         }
-                        .card()
                     }
                     if !isNew {
                         Button("Delete \(trimmedName.isEmpty ? "this supplement" : trimmedName)", role: .destructive) {
@@ -518,16 +556,16 @@ struct SupplementEditor: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Close", systemImage: "xmark") { dismiss() }
+                    Button("Cancel") { dismiss() }
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                Button(isNew ? "Add" : "Save") {
+                Button("Save") {
                     store.save(draft)
                     Feel.entered()
                     dismiss()
                 }
-                .buttonStyle(.sprint())
+                .buttonStyle(.sprint(.primary, .large))
                 .disabled(trimmedName.isEmpty)
                 .opacity(trimmedName.isEmpty ? 0.4 : 1)
                 .padding(.horizontal, Space.g3)
@@ -543,9 +581,87 @@ struct SupplementEditor: View {
                 Text("Its ticks go with it.")
             }
         }
+        .bruutSheet()
         .onAppear {
             if isNew && draft.name.isEmpty { focus = .name }
         }
+    }
+
+    private func fieldLabel(_ text: String) -> some View {
+        Text(text).boardTag(14).foregroundStyle(Sprint.muted)
+    }
+
+    private var nameField: some View {
+        VStack(alignment: .leading, spacing: Space.g2) {
+            fieldLabel("Name")
+            TextField("Creatine, vitamin D3…", text: $draft.name)
+                .textInputAutocapitalization(.words)
+                .autocorrectionDisabled()
+                .submitLabel(.next)
+                .focused($focus, equals: .name)
+                .onSubmit { focus = .dose }
+                .modifier(EditorField())
+                .accessibilityIdentifier("supplementName")
+            if !suggestions.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack(spacing: Space.g2) {
+                        ForEach(suggestions) { ref in
+                            Chip(title: ref.name, small: true) {
+                                Feel.selection()
+                                draft.name = ref.name
+                                focus = .dose
+                            }
+                        }
+                    }
+                }
+                .scrollIndicators(.hidden)
+            }
+        }
+    }
+
+    /// When in the day, as rows on a board; the picked one carries a white tick.
+    private var slots: some View {
+        VStack(alignment: .leading, spacing: Space.g2) {
+            fieldLabel("When")
+            VStack(spacing: 0) {
+                ForEach(Array(SupplementSlot.allCases.enumerated()), id: \.element) { i, slot in
+                    Button {
+                        draft.slot = slot
+                        Feel.selection()
+                    } label: {
+                        slotRow(slot, divider: i < SupplementSlot.allCases.count - 1)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(draft.slot == slot ? .isSelected : [])
+                }
+            }
+            .boardCard()
+        }
+    }
+
+    private func slotRow(_ slot: SupplementSlot, divider: Bool) -> some View {
+        HStack(spacing: Space.g3) {
+            Image(systemName: slot.symbol)
+                .font(.footnote.weight(.bold))
+                .foregroundStyle(Color.white)
+                .frame(width: 30, height: 30)
+                .background(Sprint.s2, in: .rect(cornerRadius: 9, style: .continuous))
+                .accessibilityHidden(true)
+            Text(slot.title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.white)
+            Spacer(minLength: Space.g2)
+            if draft.slot == slot {
+                Image(systemName: "checkmark")
+                    .font(.body.weight(.bold))
+                    .foregroundStyle(Color.white)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(minHeight: 48)
+        .overlay(alignment: .bottom) {
+            if divider { BoardRule().padding(.leading, 14) }
+        }
+        .contentShape(.rect)
     }
 }
 
@@ -563,8 +679,8 @@ private struct EditorField: ViewModifier {
 
 // MARK: - One supplement's evidence
 
-/// What the research says about one supplement, with a way to add it to
-/// your own list.
+/// What the research says about one supplement, as an info sheet, with a
+/// way to add it to your own list.
 struct EvidenceSheet: View {
     let reference: Evidence.Reference
     /// Already on your list, so there's nothing to add.
@@ -580,31 +696,27 @@ struct EvidenceSheet: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Space.g4) {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: Space.g1) {
-                        Caps(text: "Evidence · \(reference.outcome)")
-                        Text(reference.name).tL()
+            VStack(alignment: .leading, spacing: Space.boardGap) {
+                SheetHeader(title: reference.name) { dismiss() }
+                Board("Evidence") {
+                    EvidenceChip(name: reference.name)
+                } content: {
+                    VStack(alignment: .leading, spacing: Space.g2) {
+                        Text("Graded for \(reference.outcome)").tCap()
+                        Text(reference.note).font(.body)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    Spacer(minLength: Space.g2)
-                    CloseButton { dismiss() }
+                    .padding(14)
+                    BoardRule()
+                    BoardRow(title: "Doses studied", detail: reference.studied, divider: false)
                 }
-                EvidenceChip(name: reference.name)
-                Text(reference.note).font(.body)
-                    .fixedSize(horizontal: false, vertical: true)
-                VStack(alignment: .leading, spacing: Space.g1) {
-                    Caps(text: "Doses studied")
-                    Text(reference.studied).font(.subheadline.weight(.semibold))
-                }
-                .card()
                 Text("Bruut's own read of the research. Not medical advice: check with your doctor first, especially if you take medicine.")
                     .tSub()
                     .fixedSize(horizontal: false, vertical: true)
                 if onList {
                     Label("On your list", systemImage: "checkmark")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Sprint.green)
+                        .foregroundStyle(Sprint.done)
                         .frame(maxWidth: .infinity, minHeight: Space.minHit)
                 } else {
                     Button("I take this", action: add)
@@ -613,13 +725,11 @@ struct EvidenceSheet: View {
                         .accessibilityIdentifier("addFromEvidence")
                 }
             }
-            .padding(.horizontal, Space.g4)
-            .padding(.top, Space.g5)
+            .sprintScreen()
+            .padding(.top, Space.g4)
             .padding(.bottom, Space.g4)
         }
         .scrollIndicators(.hidden)
-        .background(Sprint.bg)
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
+        .bruutSheet([.medium, .large])
     }
 }

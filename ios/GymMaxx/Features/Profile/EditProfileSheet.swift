@@ -65,9 +65,7 @@ struct EditProfileSheet: View {
                 }
             }
         }
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
-        .presentationBackground(Sprint.bg)
+        .bruutSheet()
         // Half-made changes are dropped by Cancel, never by a stray swipe.
         .interactiveDismissDisabled(pending != nil || removing || cropping != nil)
         .onAppear {
@@ -121,11 +119,6 @@ struct EditProfileSheet: View {
 
                 nameField
 
-                Button("Save") { save() }
-                    .buttonStyle(.sprint(.primary))
-                    .disabled(loading)
-                    .accessibilityIdentifier("saveProfile")
-
                 Label("Your photo stays on this phone. Bruut never uploads or shares it, and Erase all data removes it.",
                       systemImage: "lock.fill")
                     .font(.caption)
@@ -138,6 +131,16 @@ struct EditProfileSheet: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .scrollIndicators(.hidden)
+        // The save is the sheet's one coral action, at its foot.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Button("Save") { save() }
+                .buttonStyle(.sprint(.primary))
+                .disabled(loading)
+                .padding(.horizontal, Space.gutter)
+                .padding(.top, Space.g2)
+                .padding(.bottom, Space.g3)
+                .accessibilityIdentifier("saveProfile")
+        }
     }
 
     /// The avatar as it will look, big. Tap it to pick a photo too.

@@ -1,9 +1,9 @@
 import SwiftUI
 
-// Profile's own cards, all in the board kit (BoardKit.swift): estimated
-// maxes, the Plate Wall entry, the badge row, the monthly recap and the
-// tools list. Every number comes from this phone's log; nothing here is
-// sample data outside UI test runs.
+// Profile's own cards, all in the board kit (Board.swift, BoardRows.swift):
+// estimated maxes, the Plate Wall entry, the badge row and the monthly
+// recap. The tools list is `BoardRow`s in ProfileView. Every number comes
+// from this phone's log; nothing here is sample data outside UI test runs.
 
 // MARK: - Strength trend (pure)
 
@@ -158,20 +158,17 @@ struct ProfileRecordsBoard: View {
     let plates: [RecordPlate]
 
     var body: some View {
-        VStack(spacing: 0) {
-            BoardHeader {
-                Text("Plate Wall").boardTag()
-            } trailing: {
-                HStack(spacing: 6) {
-                    if !plates.isEmpty {
-                        BoardPlate(size: 13)
-                        Text(countLabel(plates.count, "record")).boardTag(14).foregroundStyle(Sprint.gold)
-                    }
-                    Image(systemName: "chevron.right")
-                        .font(.footnote.weight(.bold))
-                        .foregroundStyle(Sprint.faint)
+        Board("Plate Wall") {
+            HStack(spacing: 6) {
+                if !plates.isEmpty {
+                    BoardPlate(size: 13)
+                    Text(countLabel(plates.count, "record")).boardTag(14).foregroundStyle(Sprint.gold)
                 }
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(Sprint.faint)
             }
+        } content: {
             if plates.isEmpty {
                 HStack(spacing: Space.g3) {
                     BoardPlate(size: 30, color: Sprint.s3)
@@ -182,30 +179,12 @@ struct ProfileRecordsBoard: View {
                 }
                 .padding(14)
             } else {
-                ForEach(Array(plates.prefix(3).enumerated()), id: \.element.id) { i, plate in
-                    if i > 0 { BoardRule().padding(.leading, 14) }
-                    HStack(spacing: Space.g3) {
-                        BoardPlate(size: 15)
-                        Text(plate.lift)
-                            .tTitle()
-                            .lineLimit(1)
-                        Spacer(minLength: Space.g2)
-                        Text(plate.setText)
-                            .font(.numeral(20))
-                            .monospacedDigit()
-                            .lineLimit(1)
-                        Text(plate.date.formatted(.dateTime.month(.abbreviated).day()))
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(Sprint.faint)
-                            .lineLimit(1)
-                            .frame(minWidth: 44, alignment: .trailing)
-                    }
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: Space.minHit)
+                let newest = Array(plates.prefix(3))
+                ForEach(Array(newest.enumerated()), id: \.element.id) { i, plate in
+                    ProfileRecordRow(plate: plate, divider: i < newest.count - 1)
                 }
             }
         }
-        .boardCard()
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
@@ -215,6 +194,39 @@ struct ProfileRecordsBoard: View {
     private var spoken: String {
         guard let newest = plates.first else { return "Plate Wall, no records yet." }
         return "Plate Wall, \(countLabel(plates.count, "record")). Newest: \(newest.lift) \(newest.fullText), \(newest.dateText)."
+    }
+}
+
+/// One record on Profile's Plate Wall board, in the board row's measures:
+/// the gold plate where a row's icon goes, the lift, the set in gold and
+/// the date. 48 tall, a hairline under it from the inset.
+private struct ProfileRecordRow: View {
+    let plate: RecordPlate
+    var divider = true
+
+    var body: some View {
+        HStack(spacing: Space.g3) {
+            BoardPlate(size: 15)
+            Text(plate.lift)
+                .tTitle()
+                .lineLimit(1)
+            Spacer(minLength: Space.g2)
+            Text(plate.setText)
+                .font(.numeralStat)
+                .foregroundStyle(Sprint.gold)
+                .monospacedDigit()
+                .lineLimit(1)
+            Text(plate.date.formatted(.dateTime.month(.abbreviated).day()))
+                .font(.caption.weight(.medium))
+                .foregroundStyle(Sprint.faint)
+                .lineLimit(1)
+                .frame(minWidth: 44, alignment: .trailing)
+        }
+        .padding(.horizontal, 14)
+        .frame(minHeight: 48)
+        .overlay(alignment: .bottom) {
+            if divider { BoardRule().padding(.leading, 14) }
+        }
     }
 }
 
@@ -315,7 +327,7 @@ struct MonthRecapBoard: View {
             HStack(alignment: .bottom, spacing: Space.g4) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(month.heroValue)")
-                        .bigNumber(52, .black, slanted: true)
+                        .bigNumber(52, .black)
                         .lineLimit(1)
                     Text(month.heroLabel)
                         .font(.system(size: 10, weight: .semibold))
@@ -346,49 +358,5 @@ struct MonthRecapBoard: View {
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Monthly recap, \(month.name). \(month.heroLabel) \(month.heroValue). \(month.heroLine).")
-    }
-}
-
-// MARK: - Tools
-
-/// A row in the tools list: a small icon tile, the title, a short value,
-/// a chevron. 52 pt tall, a hairline under all but the last.
-struct ToolRow: View {
-    let title: String
-    let symbol: String
-    var value: String? = nil
-    var divider = true
-
-    var body: some View {
-        HStack(spacing: Space.g3) {
-            Image(systemName: symbol)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(0.85))
-                .frame(width: 30, height: 30)
-                .background(Color.white.opacity(0.08), in: .rect(cornerRadius: 8, style: .continuous))
-                .accessibilityHidden(true)
-            Text(title)
-                .tTitle()
-                .foregroundStyle(Color.white)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: Space.g2)
-            if let value {
-                Text(value)
-                    .tSub()
-                    .multilineTextAlignment(.trailing)
-                    .lineLimit(2)
-            }
-            Image(systemName: "chevron.right")
-                .font(.footnote.weight(.bold))
-                .foregroundStyle(Sprint.faint)
-                .accessibilityHidden(true)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, Space.g2)
-        .frame(minHeight: 52)
-        .overlay(alignment: .bottom) {
-            if divider { BoardRule().padding(.leading, 56) }
-        }
-        .contentShape(.rect)
     }
 }

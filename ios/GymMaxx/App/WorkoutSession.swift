@@ -164,6 +164,8 @@ final class WorkoutSession {
     struct UpNote: Equatable {
         let id = UUID()
         let text: String
+        /// Which set it was, for the right of the row: "Bench Press · set 2".
+        var detail: String? = nil
         static func == (a: Self, b: Self) -> Bool { a.id == b.id }
     }
 
@@ -1893,7 +1895,7 @@ final class WorkoutSession {
                 celebrate(list[n], number: n, over: before, of: list.count, tock: tock)
             } else {
                 SetSounds.setDone(step: tock.step, lastOfLift: tock.last)
-                noteIfUp(list[n])
+                noteIfUp(list[n], number: n + 1)
             }
         } else {
             list[n].isRecord = false
@@ -2162,12 +2164,12 @@ final class WorkoutSession {
 
     /// A set that beats last time's top set without being a record: the
     /// quiet note, once per lift. Nothing for a lift with no last time.
-    private func noteIfUp(_ set: SetEntry) {
+    private func noteIfUp(_ set: SetEntry, number: Int) {
         guard !upNoted.contains(lift.id), !lift.history.isEmpty else { return }
         let trend = CompletionReport.trend(set, lift: lift)
         guard trend.kind == .up else { return }
         upNoted.insert(lift.id)
-        withAnimation(Motion.brisk) { upNote = UpNote(text: "Up on last time · \(trend.short)") }
+        withAnimation(Motion.brisk) { upNote = UpNote(text: "Up on last time · \(trend.short)", detail: "\(lift.name) · set \(number)") }
         upNoteTask?.cancel()
         upNoteTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(3))

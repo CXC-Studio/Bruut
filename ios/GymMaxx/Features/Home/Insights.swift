@@ -28,23 +28,35 @@ struct Insight: Identifiable {
     ]
 }
 
-/// The one insight that reaches Home, under readiness. Its copy is the
-/// sample insight, so Home shows it only while `Insight.all` has one
-/// (the screenshot walk).
+/// The one insight that reaches Home, under readiness, as a board: the tag
+/// in white, the date on the right, what Bruut saw, its tone in words and
+/// a quiet "See why". Its copy is the sample insight, so Home shows it
+/// only while `Insight.all` has one (the screenshot walk).
 struct InsightCard: View {
     @State private var showsWhy = false
 
     var body: some View {
         Button { showsWhy = true } label: {
-            VStack(alignment: .leading, spacing: Space.g2) {
-                Label("Bruut noticed", systemImage: "info.circle")
-                    .font(.caption.weight(.semibold)).foregroundStyle(Sprint.coral)
-                Text("Bench has stalled for 3 weeks").tTitle()
-                Text("Protein has averaged 151 of your 200 g, and you've slept about 6 hours before push days.").tSub()
-                    .multilineTextAlignment(.leading)
-                Text("See why").font(.footnote.weight(.semibold)).foregroundStyle(Sprint.coral)
+            Board("Bruut noticed") {
+                Text("Today").boardTag(14).foregroundStyle(Sprint.muted)
+            } content: {
+                VStack(alignment: .leading, spacing: Space.g2) {
+                    Text("Bench has stalled for 3 weeks").tTitle()
+                    Text("Protein has averaged 151 of your 200 g, and you've slept about 6 hours before push days.")
+                        .tSub()
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(alignment: .center, spacing: Space.g3) {
+                        ToneStrip(tone: .watch)
+                        Spacer(minLength: Space.g2)
+                        QuietButton(title: "See why", icon: "chevron.right")
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, Space.g3)
+                .padding(.bottom, Space.g2)
             }
-            .panel()
+            .contentShape(.rect)
         }
         .pressFeel()
         .accessibilityIdentifier("insightCard")
@@ -52,8 +64,8 @@ struct InsightCard: View {
     }
 }
 
-/// Why a lift stalled: the flat stretch, what moved with it, how sure we
-/// are, and three things to try for 2 weeks.
+/// Why a lift stalled, as an info sheet: the flat stretch, what moved with
+/// it, how sure we are, and three things to try for 2 weeks.
 struct WhySheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var tried: Set<Int> = []
@@ -66,85 +78,67 @@ struct WhySheet: View {
     ]
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Space.g5) {
-                    VStack(alignment: .leading, spacing: Space.g1) {
-                        Text("Bruut noticed").font(.caption.weight(.semibold)).foregroundStyle(Sprint.coral)
-                        Text("Why bench stalled").tL()
-                    }
-                    VStack(alignment: .leading, spacing: Space.g2) {
-                        HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
-                            Text("270").nL()
-                            Text("lb estimated max since Nov 9").tSub()
-                        }
-                        chart
-                    }
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text("What changed").tM().padding(.bottom, Space.g2)
-                        factor(.watch, "Protein", "151 g", "A day for 3 weeks. It was 196 g while bench was climbing.")
-                        factor(.watch, "Sleep before push days", "6:04", "Was 7:25. Your best bench sessions followed 7 hours or more.")
-                        factor(.flat, "Same target 6 times", "230 × 6", "The weight hasn't moved since Nov 9, so neither has the max.")
-                        factor(.good, "Not the cause", "", "Weekly sets, bodyweight and HRV are all steady.")
-                    }
-                    HStack(spacing: Space.g2) {
-                        HStack(spacing: 3) {
-                            ForEach(0..<3, id: \.self) { i in
-                                Capsule().fill(i < 2 ? Sprint.coral : Sprint.s3).frame(width: 14, height: 6)
-                            }
-                        }
-                        Text("Medium confidence: 9 bench sessions, 21 nights and 19 days of food.").tSub()
-                    }
-                    .accessibilityElement(children: .combine)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text("Try this for 2 weeks").tM().padding(.bottom, Space.g2)
-                        ForEach(Array(tries.enumerated()), id: \.offset) { i, t in
-                            HStack(spacing: Space.g3) {
-                                dot(Sprint.coralSoft, Image(systemName: "plus"), ink: Sprint.coral)
-                                TitleSub(title: t.0, sub: t.1)
-                                Spacer(minLength: 0)
-                                Button(tried.contains(i) ? "Added" : t.2) { _ = tried.insert(i) }
-                                    .buttonStyle(.sprint(tried.contains(i) ? .secondary : .tint, .small))
-                                    .disabled(tried.contains(i))
-                            }
-                            .padding(.vertical, Space.g3)
-                        }
-                    }
-                    Text("Patterns, not proof. Bruut shows what moved alongside your lift, and checks back in 2 weeks.").tSub()
-                }
-                .sprintScreen()
-                .padding(.bottom, 100)
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.g3) {
+                SheetHeader(title: "Why bench stalled") { dismiss() }
+                    .padding(.top, Space.g4)
+                trendBoard
+                changedBoard
+                confidence
+                triesBoard
+                Text("Patterns, not proof. Bruut shows what moved alongside your lift, and checks back in 2 weeks.")
+                    .tSub()
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, Space.g1)
             }
-            .scrollIndicators(.hidden)
-            .background(Sprint.bg)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Close", systemImage: "xmark") { dismiss() }
-                }
+            .sprintScreen()
+            .padding(.bottom, Space.g8)
+        }
+        .scrollIndicators(.hidden)
+        .bruutBackground()
+        .safeAreaInset(edge: .bottom) {
+            Button("Start the 2-week plan") { dismiss() }
+                .buttonStyle(.sprint(.secondary, .large))
+                .padding(.horizontal, Space.gutter)
+                .padding(.vertical, Space.g2)
+                .background(Sprint.bg)
+        }
+        .bruutSheet([.medium, .large])
+    }
+
+    private var trendBoard: some View {
+        Board("Bruut noticed") {
+            Text("Since Nov 9").boardTag(14).foregroundStyle(Sprint.muted)
+        } content: {
+            VStack(alignment: .leading, spacing: Space.g2) {
+                HeroNumber(value: "270", unit: "lb estimated max")
+                chart
             }
-            .safeAreaInset(edge: .bottom) {
-                Button("Start the 2-week plan") { dismiss() }
-                    .buttonStyle(.sprint())
-                    .padding(.horizontal, Space.g3)
-                    .padding(.bottom, Space.g2)
-            }
+            .padding(14)
         }
     }
 
     private var chart: some View {
-        Chart {
-            RectangleMark(xStart: .value("From", 5), xEnd: .value("To", trend.count - 1), yStart: .value("Low", 240), yEnd: .value("High", 276))
-                .foregroundStyle(Sprint.amber.opacity(0.10))
+        // Charts' builders run off the main actor: read the colours here.
+        let amber = Sprint.amber
+        let line = Color.white
+        let values = trend
+        return Chart {
+            RectangleMark(xStart: .value("From", 5), xEnd: .value("To", values.count - 1), yStart: .value("Low", 240), yEnd: .value("High", 276))
+                .foregroundStyle(amber.opacity(0.10))
                 .annotation(position: .overlay, alignment: .topLeading) {
-                    Text("3 weeks flat").font(.caption2.weight(.semibold)).foregroundStyle(Sprint.amber).padding(4)
+                    Label("3 weeks flat", systemImage: "pause.fill")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(amber)
+                        .padding(4)
                 }
-            ForEach(Array(trend.enumerated()), id: \.offset) { i, v in
+            ForEach(Array(values.enumerated()), id: \.offset) { i, v in
                 LineMark(x: .value("Week", i), y: .value("Max", v))
-                    .foregroundStyle(Sprint.coral)
-                    .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                    .foregroundStyle(line)
+                    .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
             }
-            PointMark(x: .value("Week", trend.count - 1), y: .value("Max", trend.last ?? 0))
-                .foregroundStyle(Sprint.amber)
+            PointMark(x: .value("Week", values.count - 1), y: .value("Max", values.last ?? 0))
+                .foregroundStyle(amber)
         }
         .chartYScale(domain: 240.0...276.0)
         .chartXAxis(.hidden)
@@ -154,46 +148,160 @@ struct WhySheet: View {
         .accessibilityLabel("Estimated max rose from 246 to 270 pounds, then stayed at 270 for 3 weeks")
     }
 
-    private func factor(_ tone: Insight.Tone, _ title: String, _ value: String, _ sub: String) -> some View {
-        HStack(spacing: Space.g3) {
-            ToneDot(tone: tone)
-            TitleSub(title: title, sub: sub)
-            Spacer(minLength: 0)
-            if !value.isEmpty { Text(value).nM() }
+    private var changedBoard: some View {
+        Board("What changed") {
+            EmptyView()
+        } content: {
+            VStack(spacing: 0) {
+                factor(.watch, "Protein", "151 g", "A day for 3 weeks. It was 196 g while bench was climbing.")
+                factor(.watch, "Sleep before push days", "6:04", "Was 7:25. Your best bench sessions followed 7 hours or more.")
+                factor(.flat, "Same target 6 times", "230 × 6", "The weight hasn't moved since Nov 9, so neither has the max.")
+                factor(.good, "Not the cause", "", "Weekly sets, bodyweight and HRV are all steady.", divider: false)
+            }
         }
-        .padding(.vertical, Space.g3)
-        .overlay(alignment: .bottom) { Rectangle().fill(Sprint.line).frame(height: 1) }
+    }
+
+    private var confidence: some View {
+        HStack(spacing: Space.g2) {
+            HStack(spacing: 3) {
+                ForEach(0..<3, id: \.self) { i in
+                    Rectangle()
+                        .fill(i < 2 ? Color.white : Color.white.opacity(0.12))
+                        .frame(width: 14, height: 5)
+                }
+            }
+            Text("Medium confidence: 9 bench sessions, 21 nights and 19 days of food.")
+                .tSub()
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, Space.g1)
         .accessibilityElement(children: .combine)
     }
 
-    private func dot(_ fill: Color, _ icon: Image, ink: Color) -> some View {
-        icon.font(.system(size: 11, weight: .heavy)).foregroundStyle(ink)
-            .frame(width: 24, height: 24)
-            .background(fill, in: .circle)
+    private var triesBoard: some View {
+        Board("Try this for 2 weeks") {
+            EmptyView()
+        } content: {
+            VStack(spacing: 0) {
+                ForEach(Array(tries.enumerated()), id: \.offset) { i, t in
+                    let done = tried.contains(i)
+                    HStack(spacing: Space.g3) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(t.0).font(.subheadline.weight(.semibold))
+                            Text(t.1).font(.caption.weight(.medium)).foregroundStyle(Sprint.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: Space.g2)
+                        Button {
+                            Feel.selection()
+                            _ = tried.insert(i)
+                        } label: {
+                            QuietButton(title: done ? "Added" : t.2, icon: done ? "checkmark" : "plus")
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(done)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, Space.g2)
+                    .overlay(alignment: .bottom) {
+                        if i < tries.count - 1 { BoardRule().padding(.leading, 14) }
+                    }
+                }
+            }
+        }
+    }
+
+    private func factor(_ tone: Insight.Tone, _ title: String, _ value: String, _ sub: String, divider: Bool = true) -> some View {
+        HStack(spacing: Space.g3) {
+            ToneDot(tone: tone)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.subheadline.weight(.semibold))
+                Text(sub).font(.caption.weight(.medium)).foregroundStyle(Sprint.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            if !value.isEmpty {
+                Text(value).font(.numeralRow).lineLimit(1).fixedSize()
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, Space.g3)
+        .overlay(alignment: .bottom) {
+            if divider { BoardRule().padding(.leading, 14) }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
-/// Amber for watch, green for good, grey for steady.
+/// An insight's tone as a glyph on a 14% disc of its colour: a pause in
+/// amber for one to watch, a check in green for good news, an equals in
+/// steel for steady.
 struct ToneDot: View {
     let tone: Insight.Tone
 
     var body: some View {
-        let fill: Color = tone == .watch ? Sprint.amber : tone == .good ? Sprint.green : Sprint.s3
-        Group {
-            switch tone {
-            case .watch: Text("!").font(.caption.weight(.heavy))
-            case .good: Image(systemName: "checkmark").font(.system(size: 11, weight: .heavy))
-            case .flat: Text("=").font(.caption.weight(.heavy))
-            }
-        }
-        .foregroundStyle(tone == .flat ? Color.white : Color.black)
-        .frame(width: 24, height: 24)
-        .background(fill, in: .circle)
-        .accessibilityHidden(true)
+        let tint = ToneStrip.tint(tone)
+        Image(systemName: ToneStrip.symbol(tone))
+            .font(.system(size: 10, weight: .heavy))
+            .foregroundStyle(tint)
+            .frame(width: 24, height: 24)
+            .background(tint.opacity(0.14), in: .circle)
+            .accessibilityHidden(true)
     }
 }
 
-/// Every insight, good news included, filtered by area.
+/// An insight's tone in a line: four short segments and the word, green
+/// (worked), amber (stalled) or white (steady), with its glyph, so it never
+/// relies on colour alone.
+struct ToneStrip: View {
+    let tone: Insight.Tone
+
+    var body: some View {
+        let tint = Self.tint(tone)
+        let lit = tone == .watch ? 3 : 4
+        HStack(spacing: Space.g2) {
+            HStack(spacing: 3) {
+                ForEach(0..<4, id: \.self) { i in
+                    Rectangle()
+                        .fill(i < lit ? tint : Color.white.opacity(0.12))
+                        .frame(width: 14, height: 5)
+                }
+            }
+            Label(Self.word(tone), systemImage: Self.symbol(tone))
+                .labelStyle(.titleAndIcon)
+                .font(.caption.weight(.bold))
+                .foregroundStyle(tint)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Self.word(tone))
+    }
+
+    static func tint(_ tone: Insight.Tone) -> Color {
+        switch tone {
+        case .watch: Sprint.amber
+        case .good: Sprint.done
+        case .flat: Sprint.steelInk
+        }
+    }
+
+    static func symbol(_ tone: Insight.Tone) -> String {
+        switch tone {
+        case .watch: "pause.fill"
+        case .good: "checkmark"
+        case .flat: "equal"
+        }
+    }
+
+    static func word(_ tone: Insight.Tone) -> String {
+        switch tone {
+        case .watch: "Stalled"
+        case .good: "Worked"
+        case .flat: "Steady"
+        }
+    }
+}
+
+/// Every insight, good news included, filtered by area: one board each.
 struct InsightsListView: View {
     @State private var area: Insight.Area?
     @State private var showsWhy = false
@@ -202,37 +310,19 @@ struct InsightsListView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Space.g5) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Bruut noticed").tCap()
-                    Text("Insights").tXL()
-                }
+            VStack(alignment: .leading, spacing: Space.g3) {
                 ScrollView(.horizontal) {
                     HStack(spacing: 6) {
-                        chip("All", on: area == nil) { area = nil }
+                        Chip(title: "All", selected: area == nil, small: true) { pick(nil) }
                         ForEach(Insight.Area.allCases, id: \.self) { a in
-                            chip(a.rawValue, on: area == a) { area = a }
+                            Chip(title: a.rawValue, selected: area == a, small: true) { pick(a) }
                         }
                     }
                 }
                 .scrollIndicators(.hidden)
-                VStack(spacing: 0) {
-                    ForEach(Array(shown.enumerated()), id: \.element.id) { i, n in
-                        Button { if n.hasWhy { showsWhy = true } } label: {
-                            HStack(alignment: .top, spacing: Space.g3) {
-                                ToneDot(tone: n.tone)
-                                VStack(alignment: .leading, spacing: Space.g1) {
-                                    Text("\(n.area.rawValue) · \(n.when)").tCap()
-                                    Text(n.title).tTitle()
-                                    Text(n.detail).tSub().multilineTextAlignment(.leading)
-                                }
-                                Spacer(minLength: 0)
-                            }
-                            .padding(.vertical, Space.g3)
-                            .overlay(alignment: .bottom) { if i < shown.count - 1 { Rectangle().fill(Sprint.line).frame(height: 1) } }
-                            .contentShape(.rect)
-                        }
-                        .pressFeel()
+                VStack(spacing: Space.g3) {
+                    ForEach(shown) { n in
+                        InsightBoard(insight: n) { showsWhy = true }
                     }
                 }
                 .sprintAnimation(Motion.glide, value: area)
@@ -240,27 +330,67 @@ struct InsightsListView: View {
                     Text("Nothing yet. Insights come from your own logs once there's enough to see a pattern.").tSub()
                         .accessibilityIdentifier("insightsEmpty")
                 } else {
-                    Text("One insight at a time reaches Home, only when it changes what you do next. The rest wait here.").tSub()
+                    Text("One insight at a time reaches Home, only when it changes what you do next. The rest wait here.")
+                        .tSub()
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .sprintScreen()
+            .padding(.top, Space.g2)
             .padding(.bottom, Space.g8)
         }
         .scrollIndicators(.hidden)
         .bruutBackground()
+        .navigationTitle("Insights")
         .toolbarVisibility(.visible, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showsWhy) { WhySheet() }
     }
 
-    private func chip(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title).font(.footnote.weight(.semibold))
-                .foregroundStyle(on ? Color.black : Sprint.muted)
-                .padding(.horizontal, Space.g3)
-                .frame(height: 32)
-                .background(on ? Color.white : Sprint.s2, in: .capsule)
+    private func pick(_ a: Insight.Area?) {
+        guard a != area else { return }
+        Feel.selection()
+        area = a
+    }
+}
+
+/// One insight on its own board: "Bruut noticed" and the date, the area,
+/// what it saw, its tone, and "See why" when there's more.
+private struct InsightBoard: View {
+    let insight: Insight
+    let why: () -> Void
+
+    var body: some View {
+        Board("Bruut noticed") {
+            Text(insight.when).boardTag(14).foregroundStyle(Sprint.muted)
+        } content: {
+            VStack(alignment: .leading, spacing: Space.g2) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(insight.area.rawValue).tCap()
+                    Text(insight.title).tTitle()
+                    Text(insight.detail)
+                        .tSub()
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+                HStack(alignment: .center, spacing: Space.g3) {
+                    ToneStrip(tone: insight.tone)
+                    Spacer(minLength: Space.g2)
+                    if insight.hasWhy {
+                        Button(action: why) {
+                            QuietButton(title: "See why", icon: "chevron.right")
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .frame(minHeight: 44)
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, Space.g3)
+            .padding(.bottom, Space.g2)
         }
-        .buttonStyle(.plain)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("insight-\(insight.id)")
     }
 }

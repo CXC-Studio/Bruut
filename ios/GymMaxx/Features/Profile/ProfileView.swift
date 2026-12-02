@@ -154,37 +154,38 @@ struct ProfileView: View {
     /// Pro (until you have it), the calculators, the coach's voice, your
     /// gear and Settings: the one way into Settings from Profile.
     private var tools: some View {
-        VStack(spacing: 0) {
+        Board("Tools") {
+            EmptyView()
+        } content: {
             if !store.isPro {
                 Button { paywall = true } label: {
-                    ToolRow(title: "Bruut Pro", symbol: "bolt.fill", value: "\(Store.trialDays) days free")
+                    BoardRow(icon: "bolt.fill", title: "Bruut Pro", value: "\(Store.trialDays) days free", chevron: true)
                 }
                 .pressFeel()
                 .accessibilityLabel("Try Bruut Pro free for \(Store.trialDays) days. Adapt picks today's weight from your recovery.")
                 .accessibilityIdentifier("profileTryPro")
             }
             NavigationLink { YourNumbersView() } label: {
-                ToolRow(title: "Your numbers", symbol: "chart.bar.fill", value: "Calories, maxes")
+                BoardRow(icon: "chart.bar.fill", title: "Your numbers", value: "Calories, maxes", chevron: true)
             }
             .pressFeel()
             .accessibilityIdentifier("yourNumbers")
             NavigationLink { CoachVoiceView() } label: {
-                ToolRow(title: "Coach voice", symbol: "waveform", value: voice)
+                BoardRow(icon: "waveform", title: "Coach voice", value: voice, chevron: true)
             }
             .pressFeel()
             .accessibilityIdentifier("coachVoice")
             NavigationLink { EquipmentSettingsView() } label: {
-                ToolRow(title: "Equipment", symbol: "dumbbell.fill", value: "Bar and plates")
+                BoardRow(icon: "dumbbell.fill", title: "Equipment", value: "Bar and plates", chevron: true)
             }
             .pressFeel()
             .accessibilityIdentifier("equipmentSettings")
             NavigationLink { SettingsView() } label: {
-                ToolRow(title: "Settings", symbol: "gearshape.fill", value: "Units, alerts, data", divider: false)
+                BoardRow(icon: "gearshape.fill", title: "Settings", value: "Units, alerts, data", chevron: true, divider: false)
             }
             .pressFeel()
             .accessibilityIdentifier("openSettings")
         }
-        .boardCard()
     }
 }
 
@@ -192,122 +193,4 @@ struct ProfileView: View {
 enum ProfileZoom {
     static let plateWall = "zoom.plateWall"
     static let yearInIron = "zoom.yearInIron"
-}
-
-/// Plain or Raw, with the same five moments in each voice.
-struct CoachVoiceView: View {
-    @AppStorage(CoachVoice.storageKey) private var voice = CoachVoice.plain.rawValue
-    @AppStorage("coachVoiceNotifications") private var rawNotifications = false
-
-    private var current: CoachVoice { CoachVoice(rawValue: voice) ?? .plain }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Space.g5) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Caps(text: "How Bruut talks to you", color: Sprint.coral)
-                    Text("Coach voice").tXL()
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isHeader)
-
-                HStack(spacing: Space.g3) {
-                    ForEach(CoachVoice.allCases) { v in voiceCard(v) }
-                }
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("voicePicker")
-
-                VStack(alignment: .leading, spacing: Space.g2) {
-                    Caps(text: "What you'll hear").accessibilityAddTraits(.isHeader)
-                    ListCard {
-                        ForEach(Array(CoachVoice.samples(current).enumerated()), id: \.offset) { i, m in
-                            VStack(alignment: .leading, spacing: 4) {
-                                Caps(text: m.0)
-                                if current == .raw {
-                                    Text(m.1).font(.display(20, .heavy)).textCase(.uppercase)
-                                } else {
-                                    Text(m.1).font(.subheadline.weight(.semibold))
-                                }
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.vertical, Space.g3)
-                            .overlay(alignment: .bottom) { if i < 4 { Rectangle().fill(Sprint.line).frame(height: 1) } }
-                            .accessibilityElement(children: .combine)
-                        }
-                    }
-                    .animation(Motion.glide, value: voice)
-                }
-
-                ListCard {
-                    Toggle(isOn: $rawNotifications) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Raw in notifications").tTitle()
-                            Text(current == .plain ? "Pick Raw first" : "Off keeps your lock screen plain").tSub()
-                        }
-                    }
-                    .tint(Sprint.coral)
-                    .disabled(current == .plain)
-                    .padding(.vertical, Space.g3)
-                }
-                Label("Nothing Raw ever goes on a share card.", systemImage: "square.and.arrow.up")
-                    .font(.caption).foregroundStyle(Sprint.faint)
-            }
-            .sprintScreen()
-            .padding(.bottom, Space.g8)
-        }
-        .scrollIndicators(.hidden)
-        .background(Sprint.bg)
-        .toolbarVisibility(.visible, for: .navigationBar)
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
-
-extension CoachVoiceView {
-    /// A whole card per voice, with one line in that voice, so you pick by hearing it.
-    fileprivate func voiceCard(_ v: CoachVoice) -> some View {
-        let on = current == v
-        let line = CoachVoice.samples(v).first?.1 ?? ""
-        return Button {
-            guard !on else { return }
-            withAnimation(Motion.settle) { voice = v.rawValue }
-            Feel.selection()
-        } label: {
-            VStack(alignment: .leading, spacing: Space.g3) {
-                HStack {
-                    Text(v.rawValue).font(.display(26, .heavy)).textCase(.uppercase)
-                        .foregroundStyle(on ? .white : Sprint.muted)
-                    Spacer(minLength: 0)
-                    Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(on ? Sprint.coral : Sprint.faint)
-                        .contentTransition(.symbolEffect(.replace))
-                }
-                Text(v == .raw ? line.uppercased() : line)
-                    .font(v == .raw ? .display(15, .heavy) : .footnote.weight(.semibold))
-                    .foregroundStyle(on ? .white : Sprint.muted)
-                    .lineLimit(4)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-                Caps(text: v == .raw ? "Jokes, never at you" : "Just what's next", color: on ? Sprint.coral : Sprint.faint)
-            }
-            .padding(Space.g4)
-            .frame(maxWidth: .infinity, minHeight: 172, alignment: .topLeading)
-            .background {
-                ZStack {
-                    Sprint.s1
-                }
-            }
-            .clipShape(.rect(cornerRadius: Radius.panel, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: Radius.panel, style: .continuous)
-                    .strokeBorder(on ? Sprint.coral : Color.white.opacity(0.06), lineWidth: on ? 1.5 : 1)
-            }
-            .contentShape(.rect)
-        }
-        .pressFeel()
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
-        .accessibilityIdentifier("voice-\(v.rawValue)")
-    }
 }

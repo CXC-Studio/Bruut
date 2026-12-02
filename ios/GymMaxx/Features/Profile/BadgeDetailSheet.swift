@@ -137,10 +137,7 @@ struct BadgeShareCard: View {
                     .tracking(1.2)
                     .foregroundStyle(Sprint.muted)
             }
-            Text("BRUUT")
-                .font(.system(size: 18, weight: .black).width(.condensed).italic())
-                .tracking(2)
-                .foregroundStyle(Color.white.opacity(0.7))
+            BrandWordmark(height: 13)
                 .padding(.top, 6)
         }
         .padding(32)

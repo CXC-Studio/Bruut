@@ -12,35 +12,19 @@ private func feet(_ cm: Double) -> String {
     return "\(inches / 12)′\(inches % 12)″"
 }
 
-/// Coral eyebrow over a big italic title.
-private struct CalcHeader: View {
-    let cap: String
-    let title: String
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(cap).font(.caption.weight(.semibold)).foregroundStyle(Sprint.coral)
-            Text(title).tXL().lineLimit(2).minimumScaleFactor(0.75)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
-    }
-}
-
-/// A result: digits that roll, then the unit on the same baseline. The
-/// trailing pad leaves room for the italic lean so the last digit never
-/// touches the unit. At the largest text sizes the unit drops below.
+/// A result: digits that roll, then the unit on the same baseline. At the
+/// largest text sizes the unit drops below.
 private struct CalcNumber: View {
     let text: String
     var unit = ""
-    var size: CGFloat = 64
+    var font: Font = .numeralHero
     var color: Color = .white
     var rollIn = true
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        let number = RollNumber(text, from: rollIn ? RollNumber.zeroed(text) : nil,
-                                font: .numeral(size), color: color)
-            .padding(.trailing, size * 0.07)
+        let number = RollNumber(text, from: rollIn ? RollNumber.zeroed(text) : nil, font: font, color: color)
+            .padding(.trailing, 2)
         Group {
             if type.isAccessibilitySize && !unit.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
@@ -62,12 +46,13 @@ private struct CalcNumber: View {
     }
 }
 
-/// One line of working: what it is, where it came from, the value.
+/// One line of working on a board: what it is, where it came from, the
+/// value. The line it adds up to is a size bigger.
 private struct MathRow: View {
     let title: String
     var sub: String?
     let value: String
-    var accent = false
+    var total = false
     var divider = true
 
     var body: some View {
@@ -77,44 +62,49 @@ private struct MathRow: View {
                 if let sub { Text(sub).tCap() }
             }
             Spacer(minLength: Space.g2)
-            Text(value).font(.numeral(22))
-                .foregroundStyle(accent ? Sprint.coral : .white)
-                .padding(.trailing, 2)
+            Text(value)
+                .font(total ? .numeralRow : .numeralStat)
+                .foregroundStyle(Color.white)
                 .fixedSize()
         }
+        .padding(.horizontal, 14)
         .padding(.vertical, Space.g3)
-        .overlay(alignment: .bottom) { if divider { Rectangle().fill(Sprint.line).frame(height: 1) } }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .bottom) { if divider { BoardRule().padding(.leading, 14) } }
         .accessibilityElement(children: .combine)
     }
 }
 
-/// Where an input came from: Apple Health or your profile.
-private struct InputChip: View {
+/// An input read from Apple Health: a muted heart, what it is, the value.
+private struct InputRow: View {
+    let title: String
     let value: String
-    var cap: String?
-    var health = true
+    var divider = true
 
     var body: some View {
-        HStack(spacing: Space.g2) {
-            Image(systemName: health ? "heart.fill" : "person.fill")
-                .font(.system(size: 9, weight: .bold))
-                .foregroundStyle(health ? Color.white : Sprint.muted)
-                .frame(width: 18, height: 18)
-                .background(health ? Color(red: 1, green: 0.22, blue: 0.37) : Sprint.s3, in: .rect(cornerRadius: 5, style: .continuous))
-            Text(value).font(.footnote.weight(.semibold)).monospacedDigit()
-            if let cap { Text(cap).font(.caption).foregroundStyle(Sprint.muted) }
-            Spacer(minLength: 0)
+        HStack(spacing: Space.g3) {
+            Image(systemName: "heart.fill")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(Sprint.muted)
+                .frame(width: 18)
+                .accessibilityHidden(true)
+            Text(title).tTitle()
+            Spacer(minLength: Space.g2)
+            Text(value)
+                .font(.footnote.weight(.semibold))
+                .monospacedDigit()
+                .lineLimit(1)
         }
-        .lineLimit(1)
-        .padding(.horizontal, Space.g3)
-        .frame(minHeight: 40)
-        .background(Sprint.s1, in: .rect(cornerRadius: Radius.small, style: .continuous))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(value) \(cap ?? ""), from \(health ? "Apple Health" : "your profile")")
+        .padding(.horizontal, 14)
+        .frame(minHeight: 44)
+        .overlay(alignment: .bottom) { if divider { BoardRule().padding(.leading, 14) } }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(title) \(value), from Apple Health")
     }
 }
 
-/// The one coral action on a calculator. It turns into a check once used.
+/// The one coral action on a calculator. Once used it goes grey with a
+/// green check, so the screen has no coral left to press.
 private struct UseButton: View {
     let title: String
     let doneTitle: String
@@ -127,42 +117,54 @@ private struct UseButton: View {
             if done { action(); Feel.finished() } else { Feel.selection() }
         } label: {
             HStack(spacing: Space.g2) {
-                if done { Image(systemName: "checkmark").font(.system(size: 16, weight: .heavy)).transition(.scale.combined(with: .opacity)) }
+                if done {
+                    Image(systemName: "checkmark")
+                        .font(.body.weight(.heavy))
+                        .foregroundStyle(Sprint.done)
+                        .transition(.scale.combined(with: .opacity))
+                }
                 Text(done ? doneTitle : title)
             }
         }
-        .buttonStyle(.sprint(done ? .tint : .primary))
+        .buttonStyle(.sprint(done ? .secondary : .primary))
     }
 }
 
-/// Screen frame for every calculator.
+/// Screen frame for every calculator: the title in the nav bar only, the
+/// boards straight under it.
 private struct CalcScreen<Content: View>: View {
+    let title: String
     @ViewBuilder var content: Content
+
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Space.g5) { content }
+            VStack(alignment: .leading, spacing: Space.g3) { content }
                 .sprintScreen()
-                .padding(.top, Space.g2)
+                .padding(.top, Space.g1)
                 .padding(.bottom, Space.g8)
         }
         .scrollIndicators(.hidden)
-        .background(Sprint.bg)
+        .bruutBackground()
+        .navigationTitle(title)
         .toolbarVisibility(.visible, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
     }
 }
 
-private extension View {
-    /// The softer card used inside a calculator: s1 at the control radius.
-    func calcCard() -> some View {
-        padding(.horizontal, Space.g4)
-            .padding(.vertical, Space.g1)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Sprint.s1, in: .rect(cornerRadius: Radius.panel, style: .continuous))
+/// The muted line at the top of a calculator: where its numbers come from.
+private struct ContextLine: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .tSub()
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, Space.g1)
     }
 }
 
-/// Short choice buttons in a row, like 0.5% a week.
+/// Short choice buttons in a row, like 0.5% a week. The picked one is
+/// white with black text.
 private struct ChoiceRow<T: Hashable>: View {
     let options: [T]
     let label: (T) -> String
@@ -181,14 +183,10 @@ private struct ChoiceRow<T: Hashable>: View {
                     Text(label(o))
                         .font(.footnote.weight(.semibold)).monospacedDigit()
                         .lineLimit(1).minimumScaleFactor(0.8)
-                        .foregroundStyle(on ? Color.white : Sprint.muted)
+                        .foregroundStyle(on ? Color.black : Sprint.muted)
                         .padding(.horizontal, Space.g2)
                         .frame(maxWidth: .infinity, minHeight: 40)
-                        .background(on ? Sprint.coralSoft : Sprint.s1, in: .rect(cornerRadius: Radius.small, style: .continuous))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
-                                .strokeBorder(on ? Sprint.coral : Color.clear, lineWidth: 1.5)
-                        }
+                        .background(on ? Color.white : Sprint.s2, in: .rect(cornerRadius: Radius.key, style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(on ? .isSelected : [])
@@ -200,17 +198,19 @@ private struct ChoiceRow<T: Hashable>: View {
 
 // MARK: - Your numbers
 
-/// Eight live tiles, each opening its calculator. Inputs fill in from Apple
-/// Health and the log, so there's nothing to type.
+/// Maintenance as the hero board, then every calculator as a row. Inputs
+/// fill in from Apple Health and the log, so there's nothing to type.
 struct YourNumbersView: View {
     @State private var numbers = BodyNumbers.shared
     /// The strength-score goal Pound for pound's "Aim for" sets, like "DOTS 412".
     @AppStorage(BodyKeys.scoreGoal) private var scoreGoal = ""
-    @Environment(\.dynamicTypeSize) private var type
-    /// Each calculator grows out of its tile.
+    /// Each calculator grows out of its row.
     @Namespace private var zoom
 
     enum Page: String { case maintenance, target, bodyFat, ffmi, max, score, protein, steps }
+
+    /// The calculators under the hero, in this order.
+    private static let rows: [Page] = [.target, .protein, .steps, .max, .score, .bodyFat, .ffmi]
 
     private struct Tile: Identifiable {
         let page: Page
@@ -218,8 +218,13 @@ struct YourNumbersView: View {
         let value: String?
         let unit: String
         let sub: String
-        var gold = false
         var id: Page { page }
+
+        /// The value as the row shows it, like "2,450 kcal".
+        var valueText: String {
+            guard let value else { return "–" }
+            return unit.isEmpty ? value : unit == "%" ? "\(value)%" : "\(value) \(unit)"
+        }
     }
 
     private var tiles: [Tile] {
@@ -242,9 +247,9 @@ struct YourNumbersView: View {
             Tile(page: .bodyFat, title: "Body fat", value: n.stats.bodyFat.map(n0), unit: "%", sub: n.stats.bodyFatSource ?? "Add it in Health"),
             Tile(page: .ffmi, title: "FFMI", value: ffmi.map(n1), unit: "", sub: bmi.map { "BMI says \(n1($0))" } ?? "Needs height"),
             Tile(page: .max, title: "Bench max", value: bench.map { _ in n0(Double(n.estimatedMax("Bench"))) }, unit: "lb",
-                 sub: bench.map { "\($0.weight) × \($0.reps) · \($0.when)" } ?? ""),
+                 sub: bench.map { "\($0.weight) × \($0.reps) · \($0.when)" } ?? "Log a bench set"),
             Tile(page: .score, title: "DOTS", value: dots.map(n0), unit: "",
-                 sub: scoreGoal.isEmpty ? "Total \(n0(Double(n.totalLb))) lb" : "Goal: \(scoreGoal)", gold: true),
+                 sub: scoreGoal.isEmpty ? "Total \(n0(Double(n.totalLb))) lb" : "Goal: \(scoreGoal)"),
             Tile(page: .protein, title: "Protein", value: t.map { n0(Double($0.protein)) }, unit: "g",
                  sub: n.goal == .cut ? "1 g per lb on a cut" : "0.8 g per lb"),
             Tile(page: .steps, title: "Steps burn", value: burn.map(n0), unit: "kcal",
@@ -252,43 +257,20 @@ struct YourNumbersView: View {
         ]
     }
 
-    private func find(_ p: Page) -> (Int, Tile) {
+    private func find(_ p: Page) -> Tile {
         let all = tiles
-        let i = all.firstIndex { $0.page == p } ?? 0
-        return (i, all[i])
+        return all.first { $0.page == p } ?? all[0]
     }
 
     var body: some View {
-        let columns = Array(repeating: GridItem(.flexible(), spacing: Space.g3, alignment: .top), count: type.isAccessibilitySize ? 1 : 2)
-        CalcScreen {
-            VStack(alignment: .leading, spacing: 2) {
-                Caps(text: numbers.isSample && !Motion.uiTesting ? "Sample lifter for now" : "From Apple Health and your log", color: Sprint.coral)
-                Text("Your numbers").tXL().lineLimit(1).minimumScaleFactor(0.75)
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
+        CalcScreen(title: "Your numbers") {
+            link(.maintenance, radius: Radius.card) { hero($0) }
 
-            link(.target) { i, t in hero(t, index: i) }
-
-            section("Fuel") {
-                ListCard {
-                    ForEach(Array([Page.maintenance, .protein, .steps].enumerated()), id: \.element) { k, p in
-                        link(p) { i, t in row(t, index: i, symbol: symbol(p), divider: k < 2) }
-                    }
-                }
-            }
-
-            section("Strength") {
-                LazyVGrid(columns: columns, spacing: Space.g3) {
-                    link(.max) { i, t in tile(t, index: i) }
-                    link(.score) { i, t in tile(t, index: i) }
-                }
-            }
-
-            section("Body") {
-                LazyVGrid(columns: columns, spacing: Space.g3) {
-                    link(.bodyFat) { i, t in tile(t, index: i) }
-                    link(.ffmi) { i, t in tile(t, index: i) }
+            Board("Calculators") {
+                EmptyView()
+            } content: {
+                ForEach(Array(Self.rows.enumerated()), id: \.element) { k, p in
+                    link(p, radius: 0) { row($0, symbol: symbol(p), divider: k < Self.rows.count - 1) }
                 }
             }
 
@@ -298,6 +280,7 @@ struct YourNumbersView: View {
             }
             Label("Everything here stays on your phone.", systemImage: "lock.fill")
                 .font(.caption).foregroundStyle(Sprint.faint)
+                .padding(.horizontal, Space.g1)
         }
         .task { if !numbers.loaded { await numbers.refresh() } }
     }
@@ -305,122 +288,80 @@ struct YourNumbersView: View {
     private func symbol(_ p: Page) -> String {
         switch p {
         case .maintenance: "flame.fill"
+        case .target: "target"
         case .protein: "fork.knife"
         case .steps: "figure.walk"
-        default: "number"
+        case .max: "dumbbell.fill"
+        case .score: "trophy.fill"
+        case .bodyFat: "percent"
+        case .ffmi: "figure.strengthtraining.traditional"
         }
     }
 
-    private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
-        VStack(alignment: .leading, spacing: Space.g2) {
-            Caps(text: title).accessibilityAddTraits(.isHeader)
-            content()
-        }
-    }
-
-    private func link<L: View>(_ p: Page, @ViewBuilder label: (Int, Tile) -> L) -> some View {
-        let (i, t) = find(p)
-        return NavigationLink {
+    private func link<L: View>(_ p: Page, radius: CGFloat, @ViewBuilder label: (Tile) -> L) -> some View {
+        NavigationLink {
             page(p).zoomDestination(p, in: zoom)
         } label: {
-            label(i, t).zoomSource(p, in: zoom, cornerRadius: p == .target ? 24 : Radius.panel)
+            label(find(p)).zoomSource(p, in: zoom, cornerRadius: radius)
         }
         .pressFeel()
         .accessibilityIdentifier("calcTile-\(p.rawValue)")
     }
 
-    /// The day's calorie target, big, with the maintenance it comes from.
-    private func hero(_ t: Tile, index: Int) -> some View {
-        VStack(alignment: .leading, spacing: Space.g3) {
-            HStack {
-                Caps(text: "\(t.title) · \(t.sub)", color: Sprint.coral)
-                Spacer(minLength: Space.g2)
-                Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Sprint.faint)
-            }
-            if let v = t.value {
-                HStack(alignment: .lastTextBaseline, spacing: Space.g1) {
-                    RollNumber(v, from: RollNumber.zeroed(v), font: .numeral(64), color: .white)
-                        .padding(.trailing, 5)
-                    Text("kcal a day").font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted).fixedSize()
-                }
-            } else {
-                Text("Needs weight and height").tTitle()
-            }
-            let m = find(.maintenance).1, pr = find(.protein).1
-            HeroStatTray(stats: [
-                (value: m.value ?? "–", label: "Maintenance"),
-                (value: pr.value.map { "\($0) g" } ?? "–", label: "Protein"),
-            ])
+    /// Where the hero's number comes from, said once under it.
+    private var heroLine: String {
+        let n = numbers
+        if n.adaptive != nil {
+            let formula = n.formula.map { " The formula says \(n0($0))." } ?? ""
+            return "From \(n.stats.days) days of weight and food.\(formula)"
         }
-        .padding(Space.g4)
-        .background { HeroBackground(glow: Sprint.coral, ghost: .plate) }
-        .clipShape(.rect(cornerRadius: 24, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Color.white.opacity(0.06), lineWidth: 1) }
-        .contentShape(.rect)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(t.title), \(t.value ?? "not set") kilocalories a day. \(t.sub)")
-        .accessibilityHint("Opens the calculator")
+        if n.formula != nil {
+            return "Formula for now. Log food and weigh in, and it switches to your real number after two weeks."
+        }
+        return "Add your weight, height and age in Apple Health."
     }
 
-    private func row(_ t: Tile, index: Int, symbol: String, divider: Bool) -> some View {
-        Row(divider: divider) {
-            HStack(spacing: Space.g3) {
-                Image(systemName: symbol)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Sprint.coral)
-                    .frame(width: 36, height: 36)
-                    .background(Sprint.coralSoft, in: .rect(cornerRadius: 10, style: .continuous))
-                TitleSub(title: t.title, sub: t.sub)
+    /// What you burn in a day, big, with where it comes from.
+    private func hero(_ t: Tile) -> some View {
+        let source = numbers.isSample && !Motion.uiTesting ? "Sample lifter" : "From Apple Health"
+        return VStack(alignment: .leading, spacing: 0) {
+            BoardHeader {
+                Text(t.title).boardTag()
+            } trailing: {
+                HStack(spacing: 6) {
+                    Text(source).boardTag(14).foregroundStyle(Sprint.muted)
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.bold))
+                        .foregroundStyle(Sprint.faint)
+                }
             }
-        } trailing: {
-            HStack(alignment: .lastTextBaseline, spacing: 3) {
+            VStack(alignment: .leading, spacing: Space.g1) {
                 if let v = t.value {
-                    RollNumber(v, from: RollNumber.zeroed(v), delay: .milliseconds(70 * index),
-                               font: .numeral(22), color: .white)
-                    if !t.unit.isEmpty { Text(t.unit).font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted).fixedSize() }
+                    HeroNumber(value: v, unit: "kcal a day")
                 } else {
-                    Text("–").font(.display(22, .heavy)).foregroundStyle(Sprint.faint)
+                    Text("Needs weight and height").tTitle()
                 }
-                Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Sprint.faint)
-                    .padding(.leading, Space.g1)
+                Text(heroLine)
+                    .tSub()
+                    .fixedSize(horizontal: false, vertical: true)
             }
+            .padding(.horizontal, 14)
+            .padding(.top, Space.g2)
+            .padding(.bottom, 14)
         }
+        .boardCard()
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(t.title), \(t.value ?? "not set") \(t.unit). \(t.sub)")
+        .accessibilityLabel("\(t.title), \(t.value ?? "not set") kilocalories a day. \(heroLine)")
         .accessibilityHint("Opens the calculator")
     }
 
-    private func tile(_ t: Tile, index: Int) -> some View {
-        VStack(alignment: .leading, spacing: Space.g2) {
-            Caps(text: t.title, color: t.gold ? Sprint.gold : Sprint.muted)
-            Spacer(minLength: 0)
-            if let v = t.value {
-                HStack(alignment: .lastTextBaseline, spacing: 3) {
-                    RollNumber(v, from: RollNumber.zeroed(v), delay: .milliseconds(70 * index),
-                               font: .numeral(38), color: t.gold ? Sprint.gold : .white)
-                        .padding(.trailing, 3)
-                    if !t.unit.isEmpty { Text(t.unit).font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted).fixedSize() }
-                }
-            } else {
-                Text("–").font(.display(38, .heavy)).foregroundStyle(Sprint.faint)
-            }
-            Text(t.sub).font(.caption).foregroundStyle(Sprint.muted)
-                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(Space.g4)
-        .frame(maxWidth: .infinity, minHeight: 132, alignment: .topLeading)
-        .background {
-            ZStack {
-                Sprint.s1
-            }
-        }
-        .clipShape(.rect(cornerRadius: Radius.panel, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).strokeBorder(Color.white.opacity(0.05), lineWidth: 1) }
-        .contentShape(.rect)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(t.title), \(t.value ?? "not set") \(t.unit). \(t.sub)")
-        .accessibilityHint("Opens the calculator")
+    private func row(_ t: Tile, symbol: String, divider: Bool) -> some View {
+        BoardRow(icon: symbol, title: t.title, detail: t.sub.isEmpty ? nil : t.sub, value: t.valueText,
+                 chevron: true, divider: divider)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(t.title), \(t.value ?? "not set") \(t.unit). \(t.sub)")
+            .accessibilityHint("Opens the calculator")
     }
 
     @ViewBuilder private func page(_ p: Page) -> some View {
@@ -445,24 +386,32 @@ struct MaintenanceCalc: View {
     private var value: Double? { mode == .adaptive ? numbers.adaptive : numbers.formula }
 
     var body: some View {
-        let n = numbers
-        CalcScreen {
-            CalcHeader(cap: "Maintenance", title: "What you burn")
-            Picker("Method", selection: $mode) { ForEach(Mode.allCases) { Text($0.rawValue).tag($0) } }
-                .pickerStyle(.segmented)
-                .onChange(of: mode) { Feel.selection() }
-            if let value {
-                CalcNumber(text: n0(value), unit: "kcal a day")
-            } else {
-                Text(mode == .adaptive ? "Two weeks of food and weigh-ins in Health turns this on." : "Needs your weight, height and age in Health.").tSub()
+        CalcScreen(title: "Maintenance") {
+            ContextLine(text: "What you burn in a day, from Apple Health and your log.")
+
+            Board("What you burn") {
+                EmptyView()
+            } content: {
+                VStack(alignment: .leading, spacing: Space.g3) {
+                    // `pane-` ids: the screenshot walk picks a method by them.
+                    SegmentedTrack(options: Mode.allCases, selected: mode, title: { $0.rawValue },
+                                   identifier: { "pane-\($0.rawValue)" }, label: "Method") { picked in
+                        withAnimation(Motion.glide) { mode = picked }
+                    }
+                    if let value {
+                        CalcNumber(text: n0(value), unit: "kcal a day")
+                    } else {
+                        Text(mode == .adaptive ? "Two weeks of food and weigh-ins in Health turns this on." : "Needs your weight, height and age in Health.")
+                            .tSub()
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(14)
             }
+
             breakdown
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: Space.g2), GridItem(.flexible())], spacing: Space.g2) {
-                if let lb = n.lb { InputChip(value: "\(n1(lb)) lb", cap: "trend") }
-                if let cm = n.stats.heightCm { InputChip(value: feet(cm)) }
-                if let age = n.stats.age { InputChip(value: "\(age)", cap: "yrs") }
-                if let s = n.stats.stepsToday { InputChip(value: n0(Double(s)), cap: "steps") }
-            }
+            inputs
+
             if let value {
                 UseButton(title: "Use as my calorie base", doneTitle: "Calorie base set", done: $done) {
                     UserDefaults.standard.set(Int(value), forKey: BodyKeys.calorieBase)
@@ -480,25 +429,58 @@ struct MaintenanceCalc: View {
         return "Formulas often miss by 10% either way. This one runs \(abs(gap)) \(gap >= 0 ? "high" : "low") next to your log."
     }
 
+    private func note(_ text: String) -> some View {
+        Text(text)
+            .tCap()
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+    }
+
+    /// The working, line by line, for the method picked.
     @ViewBuilder private var breakdown: some View {
         let n = numbers
-        VStack(alignment: .leading, spacing: 0) {
-            if mode == .adaptive, let eaten = n.stats.eatenAverage, let trend = n.stats.trendPerWeek, let a = n.adaptive {
+        if mode == .adaptive, let eaten = n.stats.eatenAverage, let trend = n.stats.trendPerWeek, let a = n.adaptive {
+            Board("The working") {
+                EmptyView()
+            } content: {
                 MathRow(title: "You ate", sub: "\(n.stats.days)-day average", value: n0(eaten))
                 MathRow(title: "Trend weight", sub: "lb a week", value: (trend < 0 ? "−" : "+") + n1(abs(trend)))
-                MathRow(title: "So you burn", value: n0(a), accent: true, divider: false)
-                Text("From \(n.stats.days) days of food and weigh-ins. It sharpens every week you log.").tCap()
-                    .padding(.bottom, Space.g3)
-            } else if mode == .formula, let r = n.resting, let f = n.formula {
+                MathRow(title: "So you burn", value: n0(a), total: true)
+                note("From \(n.stats.days) days of food and weigh-ins. It sharpens every week you log.")
+            }
+        } else if mode == .formula, let r = n.resting, let f = n.formula {
+            Board("The working") {
+                EmptyView()
+            } content: {
                 MathRow(title: "Resting", sub: "Mifflin-St Jeor formula", value: n0(r))
-                MathRow(title: "Activity", sub: "\(n0(Double(n.stats.stepsToday ?? 0))) steps, \(n.liftDays) lifts a week", value: "× \(n.activity.formatted(.number.precision(.fractionLength(2))))")
-                MathRow(title: "Estimate", value: n0(f), accent: true, divider: false)
-                Text(formulaNote(f)).tCap()
-                .padding(.bottom, Space.g3)
+                MathRow(title: "Activity", sub: "\(n0(Double(n.stats.stepsToday ?? 0))) steps, \(n.liftDays) lifts a week",
+                        value: "× \(n.activity.formatted(.number.precision(.fractionLength(2))))")
+                MathRow(title: "Estimate", value: n0(f), total: true)
+                note(formulaNote(f))
             }
         }
-        .calcCard()
-        .animation(Motion.glide, value: mode)
+    }
+
+    /// What it reads from Apple Health.
+    @ViewBuilder private var inputs: some View {
+        let n = numbers
+        let candidates: [(String, String)?] = [
+            n.lb.map { ("Trend weight", "\(n1($0)) lb") },
+            n.stats.heightCm.map { ("Height", feet($0)) },
+            n.stats.age.map { ("Age", "\($0) yrs") },
+            n.stats.stepsToday.map { ("Steps today", n0(Double($0))) },
+        ]
+        let rows = candidates.compactMap { $0 }
+        if !rows.isEmpty {
+            Board("From Apple Health") {
+                EmptyView()
+            } content: {
+                ForEach(Array(rows.enumerated()), id: \.offset) { i, r in
+                    InputRow(title: r.0, value: r.1, divider: i < rows.count - 1)
+                }
+            }
+        }
     }
 }
 
@@ -512,48 +494,81 @@ struct TargetsCalc: View {
 
     var body: some View {
         let n = numbers
-        CalcScreen {
-            CalcHeader(cap: "Targets", title: "Cut, hold or bulk")
-            Picker("Goal", selection: $goal) { ForEach(BodyGoal.allCases) { Text($0.rawValue).tag($0) } }
-                .pickerStyle(.segmented)
-                .onChange(of: goal) { _, g in
-                    rate = g.rates.first ?? 0
-                    done = false
-                    Feel.selection()
+        CalcScreen(title: "Targets") {
+            ContextLine(text: "Cut, hold or bulk, worked out from your maintenance.")
+
+            Board("Your goal") {
+                EmptyView()
+            } content: {
+                VStack(alignment: .leading, spacing: Space.g3) {
+                    // `pane-` ids: the screenshot walk picks a goal by them.
+                    SegmentedTrack(options: BodyGoal.allCases, selected: goal, title: { $0.rawValue },
+                                   identifier: { "pane-\($0.rawValue)" }, label: "Goal") { picked in
+                        withAnimation(Motion.glide) { goal = picked }
+                    }
+                    if goal.rates.isEmpty {
+                        Text("Eat at maintenance. Bruut nudges you if your trend drifts.")
+                            .tSub()
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(minHeight: 40, alignment: .leading)
+                    } else {
+                        ChoiceRow(options: goal.rates, label: { "\(pct($0))% a week" }, selection: $rate, id: { "rate-\(pct($0))" })
+                    }
                 }
-            if goal.rates.isEmpty {
-                Text("Eat at maintenance. Bruut nudges you if your trend drifts.").tSub()
-                    .frame(minHeight: 40, alignment: .leading)
-            } else {
-                ChoiceRow(options: goal.rates, label: { "\(pct($0))% a week" }, selection: $rate, id: { "rate-\(pct($0))" })
-                    .onChange(of: rate) { done = false }
+                .padding(14)
             }
+            .onChange(of: goal) { _, g in
+                rate = g.rates.first ?? 0
+                done = false
+            }
+            .onChange(of: rate) { done = false }
+
             if let t = n.targets(goal: goal, rate: rate), let lb = n.lb {
-                VStack(alignment: .leading, spacing: Space.g1) {
-                    CalcNumber(text: n0(Double(t.kcal)), unit: "kcal a day", size: 56)
-                    Text(goal == .hold ? "Same as your maintenance"
-                         : "\(n0(Double(t.delta))) \(goal == .cut ? "under" : "over") maintenance, about \(n1(t.lbPerWeek)) lb a week").tSub()
-                }
-                macroBar(t)
-                HStack(spacing: Space.g2) {
-                    macro("Protein", t.protein, Sprint.coral)
-                    macro("Carbs", t.carbs, .white)
-                    macro("Fat", t.fat, Sprint.faint)
-                }
-                goalCard(t, lb: lb)
+                result(t)
+                pace(t, lb: lb)
                     .animation(Motion.glide, value: goal)
                 UseButton(title: "Set as my goals", doneTitle: "Goals set", done: $done) {
                     numbers.save(t, goal: goal, rate: rate)
                 }
                 .accessibilityIdentifier("setGoals")
             } else {
-                Text("Needs your maintenance first: weight, height and age in Health.").tSub()
+                ContextLine(text: "Needs your maintenance first: weight, height and age in Health.")
             }
         }
     }
 
+    /// The day's calories, big, the split under them, and the three macros
+    /// as a stat grid.
+    private func result(_ t: Targets) -> some View {
+        Board("Daily target") {
+            EmptyView()
+        } content: {
+            VStack(alignment: .leading, spacing: Space.g1) {
+                CalcNumber(text: n0(Double(t.kcal)), unit: "kcal a day")
+                Text(goal == .hold ? "Same as your maintenance"
+                     : "\(n0(Double(t.delta))) \(goal == .cut ? "under" : "over") maintenance, about \(n1(t.lbPerWeek)) lb a week")
+                    .tSub()
+                    .fixedSize(horizontal: false, vertical: true)
+                macroBar(t)
+                    .padding(.top, Space.g2)
+            }
+            .padding(14)
+            BoardRule()
+            HStack(spacing: 0) {
+                macro("Protein", t.protein)
+                Rectangle().fill(BoardPalette.rule).frame(width: 0.5).accessibilityHidden(true)
+                macro("Carbs", t.carbs)
+                Rectangle().fill(BoardPalette.rule).frame(width: 0.5).accessibilityHidden(true)
+                macro("Fat", t.fat)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// Protein, carbs and fat by calories, in the grid's order: white, then
+    /// two greys. Nothing here is the action, so nothing is coral.
     private func macroBar(_ t: Targets) -> some View {
-        let parts: [(Double, Color)] = [(Double(t.protein * 4), Sprint.coral), (Double(t.carbs * 4), .white), (Double(t.fat * 9), Sprint.faint)]
+        let parts: [(Double, Color)] = [(Double(t.protein * 4), Color.white), (Double(t.carbs * 4), Color.white.opacity(0.55)), (Double(t.fat * 9), Color.white.opacity(0.25))]
         let total = max(1, parts.map(\.0).reduce(0, +))
         return GeometryReader { geo in
             let w = geo.size.width - 6
@@ -568,25 +583,14 @@ struct TargetsCalc: View {
         .accessibilityHidden(true)
     }
 
-    private func macro(_ name: String, _ grams: Int, _ tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: Space.g1) {
-            HStack(spacing: 5) {
-                Circle().fill(tint).frame(width: 6, height: 6)
-                Text(name).tCap().lineLimit(1).minimumScaleFactor(0.8)
-            }
-            HStack(alignment: .lastTextBaseline, spacing: 3) {
-                RollNumber(grams, from: 0, font: .numeral(28)).padding(.trailing, 2)
-                Text("g").font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
-            }
-        }
-        .padding(Space.g3)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Sprint.s1, in: .rect(cornerRadius: Radius.control, style: .continuous))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(name) \(grams) grams")
+    private func macro(_ name: String, _ grams: Int) -> some View {
+        StatCell(label: name, value: "\(grams)", unit: "g", valueSize: 30)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(name) \(grams) grams")
     }
 
-    private func goalCard(_ t: Targets, lb: Double) -> some View {
+    /// When you get there, and the one thing to know about the pace.
+    private func pace(_ t: Targets, lb: Double) -> some View {
         let g = numbers.goalWeight
         let title: Text
         let sub: String
@@ -607,14 +611,19 @@ struct TargetsCalc: View {
             title = Text("\(Text("About \(n1(t.lbPerWeek * 4.3)) lb a month").fontWeight(.bold)) of trend gain")
             sub = rate > 0.25 ? "Faster bulks add more fat for the same muscle." : "Slow and steady keeps most of the gain as muscle."
         }
-        return VStack(alignment: .leading, spacing: Space.g1) {
-            title.font(.subheadline)
-            Text(sub).tCap()
+        return Board("Pace") {
+            EmptyView()
+        } content: {
+            VStack(alignment: .leading, spacing: Space.g1) {
+                title.font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(sub).tCap()
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .accessibilityElement(children: .combine)
         }
-        .padding(Space.g4)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Sprint.s1, in: .rect(cornerRadius: Radius.control, style: .continuous))
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -641,37 +650,51 @@ struct BodyCompCalc: View {
 
     var body: some View {
         let n = numbers
-        CalcScreen {
-            CalcHeader(cap: "Body", title: "BMI vs FFMI")
+        CalcScreen(title: "BMI vs FFMI") {
+            ContextLine(text: "BMI can't see muscle. FFMI counts only lean mass for your height.")
             if let kg = n.kg, let m = n.meters {
                 let bmi = BodyMath.bmi(kg: kg, m: m)
                 let ffmi = BodyMath.ffmi(kg: kg, bodyFat: bf, m: m)
-                HStack(spacing: Space.g3) {
-                    card("BMI", n1(bmi), bmiWord(bmi), accent: false)
-                    card("FFMI", n1(ffmi), BodyMath.ffmiWord(ffmi), accent: true)
-                }
-                scale(ffmi)
-                VStack(alignment: .leading, spacing: Space.g2) {
-                    Text("Body fat from").tCap()
-                    HStack(spacing: Space.g2) {
-                        ForEach(Array(sources.enumerated()), id: \.offset) { i, s in sourceButton(i, s) }
+                Board("Body composition") {
+                    EmptyView()
+                } content: {
+                    HStack(spacing: 0) {
+                        cell("BMI", n1(bmi), bmiWord(bmi), tint: Sprint.muted)
+                        Rectangle().fill(BoardPalette.rule).frame(width: 0.5).accessibilityHidden(true)
+                        cell("FFMI", n1(ffmi), BodyMath.ffmiWord(ffmi), tint: Color.white)
                     }
-                    if !n.isSample {
-                        HStack {
-                            Text("Your guess").tSub()
-                            Spacer()
-                            Stepper("\(Int(manual))%", value: $manual, in: 5...40, step: 1)
-                                .labelsHidden()
-                                .onChange(of: manual) { source = sources.count - 1; Feel.key() }
-                            Text("\(Int(manual))%").font(.numeral(20)).frame(minWidth: 44, alignment: .trailing)
+                    .fixedSize(horizontal: false, vertical: true)
+                    BoardRule()
+                    scale(ffmi)
+                        .padding(14)
+                }
+
+                Board("Body fat from") {
+                    EmptyView()
+                } content: {
+                    VStack(alignment: .leading, spacing: Space.g3) {
+                        HStack(spacing: Space.g2) {
+                            ForEach(Array(sources.enumerated()), id: \.offset) { i, s in sourceButton(i, s) }
+                        }
+                        if !n.isSample {
+                            HStack {
+                                Text("Your guess").tSub()
+                                Spacer()
+                                Stepper("\(Int(manual))%", value: $manual, in: 5...40, step: 1)
+                                    .labelsHidden()
+                                    .onChange(of: manual) { source = sources.count - 1; Feel.key() }
+                                Text("\(Int(manual))%").font(.numeralStat).frame(minWidth: 44, alignment: .trailing)
+                            }
                         }
                     }
+                    .padding(14)
                 }
-                Text(note(bmi: bmi)).tSub()
+
+                ContextLine(text: note(bmi: bmi))
                     .contentTransition(.opacity)
                     .animation(Motion.glide, value: source)
             } else {
-                Text("Needs your weight and height in Apple Health.").tSub()
+                ContextLine(text: "Needs your weight and height in Apple Health.")
             }
         }
     }
@@ -680,28 +703,16 @@ struct BodyCompCalc: View {
         v < 18.5 ? "Says underweight" : v < 25 ? "Says healthy" : v < 30 ? "Says overweight" : "Says obese"
     }
 
-    private func card(_ name: String, _ value: String, _ word: String, accent: Bool) -> some View {
-        VStack(alignment: .leading, spacing: Space.g1) {
-            Text(name).font(.caption.weight(.semibold)).foregroundStyle(accent ? Sprint.coral : Sprint.muted)
-            RollNumber(value, from: RollNumber.zeroed(value), font: .numeral(48), color: accent ? .white : Sprint.muted)
-                .padding(.trailing, 4)
-            Text(word).tCap().lineLimit(1).minimumScaleFactor(0.8)
-                .contentTransition(.opacity)
-        }
-        .padding(Space.g4)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(accent ? Sprint.coralSoft.opacity(0.5) : Sprint.s1, in: .rect(cornerRadius: Radius.control, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
-                .strokeBorder(accent ? Sprint.coral : Color.clear, lineWidth: 1.5)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(name) \(value). \(word)")
+    private func cell(_ name: String, _ value: String, _ word: String, tint: Color) -> some View {
+        StatCell(label: name, value: value, sub: word, valueSize: 40, tint: tint)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(name) \(value). \(word)")
     }
 
-    /// 16 to 26 across. Typical, trained, very muscular, rare.
+    /// 16 to 26 across. Typical, trained, very muscular, rare, in greys
+    /// that get whiter as they get rarer.
     private func scale(_ ffmi: Double) -> some View {
-        let zones: [(Double, Double, Color)] = [(16, 20, Sprint.s3), (20, 22, Sprint.coral.opacity(0.45)), (22, 25, Sprint.coral.opacity(0.75)), (25, 26, Sprint.coral)]
+        let zones: [(Double, Double, Color)] = [(16, 20, Sprint.s3), (20, 22, Color.white.opacity(0.3)), (22, 25, Color.white.opacity(0.55)), (25, 26, Color.white.opacity(0.85))]
         let x: (Double, CGFloat) -> CGFloat = { v, w in w * CGFloat((min(max(v, 16), 26) - 16) / 10) }
         return VStack(alignment: .leading, spacing: Space.g2) {
             GeometryReader { geo in
@@ -761,17 +772,12 @@ struct BodyCompCalc: View {
         } label: {
             VStack(spacing: 2) {
                 Text(s.name).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
-                    .foregroundStyle(on ? Color.white : Sprint.muted)
-                Text("\(Int(s.bf))%").font(.numeral(20))
-                    .foregroundStyle(on ? Color.white : Sprint.muted)
+                Text("\(Int(s.bf))%").font(.numeralStat)
                     .padding(.trailing, 2)
             }
+            .foregroundStyle(on ? Color.black : Sprint.muted)
             .frame(maxWidth: .infinity, minHeight: 56)
-            .background(on ? Sprint.coralSoft : Sprint.s1, in: .rect(cornerRadius: Radius.small, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
-                    .strokeBorder(on ? Sprint.coral : Color.clear, lineWidth: 1.5)
-            }
+            .background(on ? Color.white : Sprint.s2, in: .rect(cornerRadius: Radius.key, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
@@ -805,30 +811,52 @@ struct MaxCalc: View {
     private func at(_ p: Int) -> Int { Int(BodyMath.round(max1 * Double(p) / 100, to: 5)) }
 
     var body: some View {
-        CalcScreen {
-            CalcHeader(cap: cap, title: "Your max")
-            HStack(spacing: Space.g2) {
-                stepper("Weight", value: weight, id: "weight", minus: { weight = Swift.max(45, weight - 5) }, plus: { weight = Swift.min(800, weight + 5) })
-                stepper("Reps", value: reps, id: "reps", minus: { reps = Swift.max(1, reps - 1) }, plus: { reps = Swift.min(15, reps + 1) })
+        CalcScreen(title: "Your max") {
+            ContextLine(text: cap)
+
+            Board("Your set") {
+                EmptyView()
+            } content: {
+                HStack(spacing: 0) {
+                    stepper("Weight", value: weight, id: "weight", minus: { weight = Swift.max(45, weight - 5) }, plus: { weight = Swift.min(800, weight + 5) })
+                    Rectangle().fill(BoardPalette.rule).frame(width: 0.5).accessibilityHidden(true)
+                    stepper("Reps", value: reps, id: "reps", minus: { reps = Swift.max(1, reps - 1) }, plus: { reps = Swift.min(15, reps + 1) })
+                }
+                .fixedSize(horizontal: false, vertical: true)
             }
-            VStack(alignment: .leading, spacing: Space.g1) {
-                CalcNumber(text: n0(max1.rounded(.down)), unit: "lb est. max", size: 56, rollIn: false)
-                Text(reps == 1 ? "A single is your max" : "Epley: \(weight) × (1 + \(reps) ÷ 30)").tSub()
-                    .monospacedDigit()
+
+            Board("Estimated max") {
+                EmptyView()
+            } content: {
+                VStack(alignment: .leading, spacing: Space.g2) {
+                    CalcNumber(text: n0(max1.rounded(.down)), unit: "lb est. max", rollIn: false)
+                    Text(reps == 1 ? "A single is your max" : "Epley: \(weight) × (1 + \(reps) ÷ 30)")
+                        .tSub()
+                        .monospacedDigit()
+                    if reps > 10 {
+                        // Amber words with an icon: a caution, never a slab.
+                        Label("Past 10 reps the estimate drifts. Log a heavier set to tighten it.", systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Sprint.amber)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .transition(.opacity.combined(with: .move(edge: .top)))
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
             }
-            if reps > 10 {
-                Label("Past 10 reps the estimate drifts. Log a heavier set to tighten it.", systemImage: "exclamationmark.triangle.fill")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Sprint.amber)
-                    .padding(Space.g3)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Sprint.amber.opacity(0.12), in: .rect(cornerRadius: Radius.small, style: .continuous))
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+
+            Board("Percent of max") {
+                Text("\(percent)%").boardTag(14).foregroundStyle(Sprint.muted).monospacedDigit()
+            } content: {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: type.isAccessibilitySize ? 3 : 6), spacing: 6) {
+                    ForEach(Self.percents, id: \.self) { p in percentButton(p) }
+                }
+                .padding(14)
+                BoardRule()
+                plates
             }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: type.isAccessibilitySize ? 3 : 6), spacing: 6) {
-                ForEach(Self.percents, id: \.self) { p in percentButton(p) }
-            }
-            plates
+
             UseButton(title: "Make \(goal) my goal", doneTitle: "Goal set: \(goal) lb", done: $done) {
                 UserDefaults.standard.set(goal, forKey: BodyKeys.maxGoal)
             }
@@ -843,8 +871,8 @@ struct MaxCalc: View {
     }
 
     private var cap: String {
-        guard let b = best else { return lift }
-        return b.when == "From setup" ? "\(b.lift) · from setup" : "\(b.lift) · from your \(b.when) set"
+        guard let b = best else { return "\(lift). Set a weight and reps." }
+        return b.when == "From setup" ? "\(b.lift), from your setup answer." : "\(b.lift), from your \(b.when) set."
     }
 
     /// About 5% over today's estimate, to the nearest 5.
@@ -855,24 +883,23 @@ struct MaxCalc: View {
             Text(name).tCap()
             HStack(spacing: Space.g1) {
                 roundButton("minus", "\(name) down", id: "\(id)Down") { minus(); Feel.key() }
-                RollNumber(value, font: .numeral(28))
+                RollNumber(value, font: .numeralTile)
                     .padding(.trailing, 2)
                     .frame(maxWidth: .infinity)
                 roundButton("plus", "\(name) up", id: "\(id)Up") { plus(); if id == "reps" && reps > 10 { Feel.error() } else { Feel.key() } }
             }
         }
-        .padding(Space.g3)
+        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Sprint.s1, in: .rect(cornerRadius: Radius.control, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(name) \(value)")
     }
 
     private func roundButton(_ symbol: String, _ label: String, id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 13, weight: .heavy))
+            Image(systemName: symbol).font(.footnote.weight(.heavy))
                 .frame(width: 32, height: 32)
-                .background(Sprint.s3, in: .circle)
+                .background(Sprint.s2, in: .circle)
                 .frame(width: 44, height: 44)
                 .contentShape(.rect)
         }
@@ -882,6 +909,8 @@ struct MaxCalc: View {
         .accessibilityIdentifier(id)
     }
 
+    /// A percent of the estimate: the weight, the reps it's good for. The
+    /// picked one is white with black figures.
     private func percentButton(_ p: Int) -> some View {
         let on = p == percent
         return Button {
@@ -890,18 +919,16 @@ struct MaxCalc: View {
             Feel.selection()
         } label: {
             VStack(spacing: 2) {
-                Text("\(p)%").font(.caption2.weight(.bold)).foregroundStyle(on ? Sprint.coral : Sprint.muted)
-                RollNumber(at(p), font: .numeral(20))
+                Text("\(p)%").font(.caption2.weight(.bold))
+                    .foregroundStyle(on ? Color.black : Sprint.muted)
+                RollNumber(at(p), font: .numeralStat, color: on ? Color.black : Color.white)
                     .padding(.trailing, 1)
-                Text("×\(BodyMath.reps(atPercent: Double(p)))").font(.caption2.weight(.semibold)).foregroundStyle(Sprint.faint)
+                Text("×\(BodyMath.reps(atPercent: Double(p)))").font(.caption2.weight(.semibold))
+                    .foregroundStyle(on ? Color.black.opacity(0.6) : Sprint.faint)
             }
             .lineLimit(1)
             .frame(maxWidth: .infinity, minHeight: 64)
-            .background(on ? Sprint.coralSoft : Sprint.s1, in: .rect(cornerRadius: Radius.small, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
-                    .strokeBorder(on ? Sprint.coral : Color.clear, lineWidth: 1.5)
-            }
+            .background(on ? Color.white : Sprint.s2, in: .rect(cornerRadius: Radius.key, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(p) percent, \(at(p)) pounds, about \(BodyMath.reps(atPercent: Double(p))) reps")
@@ -919,15 +946,14 @@ struct MaxCalc: View {
                     .frame(width: 120, alignment: .leading)
                     .animation(Motion.settle, value: side.list)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(Plates.line(side.list)).font(.numeral(20))
+                    Text(Plates.line(side.list)).font(.numeralStat)
                         .lineLimit(2).minimumScaleFactor(0.8)
                     Text("on a \(Plates.text(Loading.bar)) lb bar").tCap()
                 }
             }
         }
-        .padding(Space.g4)
+        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Sprint.s1, in: .rect(cornerRadius: Radius.control, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(percent) percent is \(total) pounds. Each side: \(Plates.line(side.list))")
     }
@@ -942,54 +968,78 @@ struct ScoreCalc: View {
 
     var body: some View {
         let n = numbers
-        CalcScreen {
-            CalcHeader(cap: "Strength score", title: "Pound for pound")
-            Picker("Score", selection: $kind) { ForEach(BodyNumbers.Score.allCases) { Text($0.rawValue).tag($0) } }
-                .pickerStyle(.segmented)
-                .onChange(of: kind) { Feel.selection(); done = false }
-            if let s = n.score(kind) {
-                VStack(alignment: .leading, spacing: Space.g1) {
-                    CalcNumber(text: kind.decimals ? n1(s) : n0(s), unit: "points", color: Sprint.gold)
-                        .id(kind)
-                    Text(kind.note).tSub()
+        let score = n.score(kind)
+        CalcScreen(title: "Strength score") {
+            ContextLine(text: "Pound for pound, from your estimated maxes and your trend weight.")
+
+            Board("Pound for pound") {
+                EmptyView()
+            } content: {
+                VStack(alignment: .leading, spacing: Space.g3) {
+                    // `pane-` ids: the screenshot walk picks a score by them.
+                    SegmentedTrack(options: BodyNumbers.Score.allCases, selected: kind, title: { $0.rawValue },
+                                   identifier: { "pane-\($0.rawValue)" }, label: "Score") { picked in
+                        withAnimation(Motion.glide) { kind = picked }
+                        done = false
+                    }
+                    if let s = score {
+                        VStack(alignment: .leading, spacing: Space.g1) {
+                            CalcNumber(text: kind.decimals ? n1(s) : n0(s), unit: "points")
+                                .id(kind)
+                            Text(kind.note)
+                                .tSub()
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    } else {
+                        Text("Needs your bodyweight in Apple Health.").tSub()
+                    }
                 }
-                VStack(spacing: 0) {
+                .padding(14)
+            }
+
+            if let s = score {
+                Board("From your maxes") {
+                    EmptyView()
+                } content: {
                     MathRow(title: "Squat", value: "\(n0(Double(n.estimatedMax("Squat")))) lb")
                     MathRow(title: "Bench", value: "\(n0(Double(n.estimatedMax("Bench")))) lb")
                     MathRow(title: "Deadlift", value: "\(n0(Double(n.estimatedMax("Deadlift")))) lb")
-                    MathRow(title: "Total", value: "\(n0(Double(n.totalLb))) lb", accent: true)
+                    MathRow(title: "Total", value: "\(n0(Double(n.totalLb))) lb", total: true)
                     MathRow(title: "Bodyweight, trend", value: "\(n1(n.lb ?? 0)) lb", divider: false)
                 }
-                .calcCard()
                 trend
-                Text("Built for meet totals. From gym maxes it's an estimate.").tCap()
+                ContextLine(text: "Built for meet totals. From gym maxes it's an estimate.")
                 let aim = kind.decimals ? n1(BodyMath.round(s * 1.05, to: 0.5)) : n0(BodyMath.round(s * 1.05, to: 5))
                 UseButton(title: "Aim for \(aim) \(kind.rawValue)", doneTitle: "Goal set: \(aim)", done: $done) {
                     UserDefaults.standard.set("\(kind.rawValue) \(aim)", forKey: BodyKeys.scoreGoal)
                 }
                 .accessibilityIdentifier("scoreGoal")
-            } else {
-                Text("Needs your bodyweight in Apple Health.").tSub()
             }
         }
     }
 
-    @ViewBuilder private var trend: some View {
+    private var trend: some View {
         let h = numbers.dotsHistory
-        VStack(alignment: .leading, spacing: Space.g2) {
-            Text("Best estimated maxes, last 90 days").tCap()
-            if h.count > 1, let lo = h.min(), let hi = h.max() {
-                Spark(values: h, lo: lo, hi: hi)
-                    .stroke(Sprint.gold, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
-                    .frame(height: 48)
-                    .overlay(alignment: .topTrailing) {
-                        Circle().fill(Sprint.gold).frame(width: 8, height: 8).offset(x: 4, y: -4)
-                    }
-                    .accessibilityHidden(true)
-                Text("Up \(Int(h.last! - h.first!)) points since September").tSub()
-            } else {
-                Text("Your score builds as you log heavy sets.").tSub()
+        return Board("Last 90 days") {
+            EmptyView()
+        } content: {
+            VStack(alignment: .leading, spacing: Space.g2) {
+                Text("Best estimated maxes").tCap()
+                if h.count > 1, let lo = h.min(), let hi = h.max(), let first = h.first, let last = h.last {
+                    Spark(values: h, lo: lo, hi: hi)
+                        .stroke(Color.white, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                        .frame(height: 48)
+                        .overlay(alignment: .topTrailing) {
+                            Circle().fill(Color.white).frame(width: 8, height: 8).offset(x: 4, y: -4)
+                        }
+                        .accessibilityHidden(true)
+                    Text("Up \(Int(last - first)) points since September").tSub()
+                } else {
+                    Text("Your score builds as you log heavy sets.").tSub()
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
         }
     }
 }
@@ -1012,48 +1062,53 @@ nonisolated private struct Spark: Shape {
 
 // MARK: - In Eat and Train
 
-/// Eat's weekly question when adaptive maintenance moves.
+/// Eat's weekly question when adaptive maintenance moves: a board with one
+/// row and two quiet answers. Eat's own coral stays its only action.
 struct MaintenanceNudge: View {
     /// The target Eat shows now.
     let target: Int
     @State private var numbers = BodyNumbers.shared
     @State private var answer: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         if let answer {
             Label(answer, systemImage: "checkmark.circle.fill")
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(Sprint.muted)
+                .padding(.horizontal, 14)
                 .transition(.opacity)
         } else if let move = numbers.maintenanceMove {
             let shift = move.to - move.from
-            VStack(alignment: .leading, spacing: Space.g3) {
-                VStack(alignment: .leading, spacing: Space.g1) {
-                    Text("Your maintenance moved").tTitle()
-                    Text("\(move.from.grouped) to \(move.to.grouped) from last week's food and weigh-ins. Your target \(shift < 0 ? "drops" : "rises") \(abs(shift)) to stay on pace.").tSub()
-                }
+            VStack(alignment: .leading, spacing: 0) {
+                BoardRow(icon: shift < 0 ? "chart.line.downtrend.xyaxis" : "chart.line.uptrend.xyaxis",
+                         title: "Your maintenance moved",
+                         detail: "\(move.from.grouped) to \(move.to.grouped) from last week's food and weigh-ins. Your target \(shift < 0 ? "drops" : "rises") \(abs(shift)) to stay on pace.",
+                         divider: false)
+                    .padding(.vertical, Space.g2)
                 HStack(spacing: Space.g2) {
                     Button("Update") {
                         numbers.answerNudge(update: true, target: target)
                         Feel.finished()
-                        withAnimation(Motion.glide) { answer = "Target updated to \((target + shift).grouped). Next check is in a week." }
+                        Motion.perform(Motion.glide, reduceMotion: reduceMotion) {
+                            answer = "Target updated to \((target + shift).grouped). Next check is in a week."
+                        }
                     }
-                    .buttonStyle(.sprint(.primary, .small))
+                    .buttonStyle(.sprint(.secondary, .small))
                     .accessibilityIdentifier("nudgeUpdate")
                     Button("Keep \(target.grouped)") {
                         numbers.answerNudge(update: false, target: target)
                         Feel.selection()
-                        withAnimation(Motion.glide) { answer = "Kept \(target.grouped). Bruut asks again next week." }
+                        Motion.perform(Motion.glide, reduceMotion: reduceMotion) {
+                            answer = "Kept \(target.grouped). Bruut asks again next week."
+                        }
                     }
-                    .buttonStyle(.sprint(.secondary, .small))
+                    .buttonStyle(.sprint(.quiet, .small))
                 }
+                .padding(.horizontal, 14)
+                .padding(.bottom, 14)
             }
-            .padding(Space.g4)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Sprint.s1, in: .rect(cornerRadius: Radius.control, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(Sprint.coral.opacity(0.5), lineWidth: 1)
-            }
+            .boardCard()
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("maintenanceNudge")
         }
@@ -1070,7 +1125,7 @@ struct PercentOfMax: View {
         VStack(alignment: .leading, spacing: 2) {
             Text("\(p)% of \(max)").font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
             HStack(alignment: .lastTextBaseline, spacing: 3) {
-                Text("\(weight)").font(.numeral(28)).foregroundStyle(Sprint.coral)
+                Text("\(weight)").font(.numeralTile).foregroundStyle(Color.white)
                     .padding(.trailing, 2)
                 Text("lb").font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
             }

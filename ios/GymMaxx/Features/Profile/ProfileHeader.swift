@@ -2,9 +2,10 @@ import SwiftUI
 
 // Who you are, at the top of Profile: your photo (tap to change it), your
 // name, when you started, and three numbers from your log. In the board
-// language: one dark card, a hairline over the numbers, gold only on the
-// record count. At accessibility sizes the photo sits over the name, the
-// name wraps instead of shrinking, and the numbers stack as rows.
+// language: one dark card, a hairline over the numbers (a centred stat
+// grid of `StatCell`s), gold only on the record count. At accessibility
+// sizes the photo sits over the name, the name wraps instead of
+// shrinking, and the numbers stack as rows.
 
 // MARK: - Avatar
 
@@ -126,7 +127,7 @@ struct ProfileHeader: View {
             photoButton
             VStack(alignment: .leading, spacing: Space.g1) {
                 Text(title)
-                    .font(.display(30, .black))
+                    .font(.displayScreen)
                     .textCase(.uppercase)
                     .lineLimit(big ? nil : 2)
                     .minimumScaleFactor(big ? 1 : 0.8)
@@ -183,42 +184,26 @@ struct ProfileHeader: View {
 
     // MARK: Numbers
 
-    /// Three columns split by hairlines, the default sizes.
+    /// Three columns split by hairlines, the default sizes: a stat grid,
+    /// so each column is the kit's centred `StatCell`.
     private var columns: some View {
         HStack(alignment: .top, spacing: 0) {
             ForEach(stats.indices, id: \.self) { i in
                 if i > 0 {
                     Rectangle().fill(BoardPalette.rule).frame(width: 0.5).accessibilityHidden(true)
                 }
-                // Centred in its column, like every stat grid (`StatCell`).
                 column(stats[i])
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .padding(.horizontal, Space.g2)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
-        .padding(.vertical, 14)
     }
 
     private func column(_ s: ProfileStat) -> some View {
-        VStack(alignment: .center, spacing: 3) {
-            Text(s.value)
-                .bigNumber(34, .heavy)
-                .foregroundStyle(color(s.tone))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            label(s)
-            if let sub = s.sub {
-                Text(sub)
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(Sprint.muted)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .multilineTextAlignment(.center)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(s.spoken ?? spoken(s))
+        StatCell(label: s.label, value: s.value, sub: s.sub, valueSize: 30, tint: color(s.tone),
+                 labelSize: 11, inset: Space.g3,
+                 plate: s.plate ? (s.tone == .gold ? Sprint.gold : Sprint.muted) : nil)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(s.spoken ?? spoken(s))
     }
 
     /// Accessibility sizes: one row a number, the label beside it.
@@ -229,7 +214,7 @@ struct ProfileHeader: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
                         Text(stats[i].value)
-                            .bigNumber(34, .heavy)
+                            .bigNumber(30, .heavy)
                             .foregroundStyle(color(stats[i].tone))
                         label(stats[i])
                     }
@@ -250,7 +235,7 @@ struct ProfileHeader: View {
         HStack(spacing: 4) {
             if s.plate { BoardPlate(size: 10, color: s.tone == .gold ? Sprint.gold : Sprint.muted) }
             Text(s.label)
-                .font(.system(size: 9.5, weight: .semibold))
+                .font(.system(size: 11, weight: .semibold))
                 .tracking(0.6)
                 .textCase(.uppercase)
                 .foregroundStyle(Sprint.muted)

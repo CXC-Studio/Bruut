@@ -175,3 +175,11 @@ struct BoardPlateRings: View {
         .accessibilityHidden(true)
     }
 }
+
+// MARK: - Spacing
+
+extension Space {
+    /// The space between boards on a screen: 14. (`Board` is generic, so
+    /// the constant lives here rather than as `Board.gap`.)
+    static let boardGap: CGFloat = 14
+}

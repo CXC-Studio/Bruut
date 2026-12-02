@@ -159,7 +159,11 @@ struct ProgramsView: View {
                 ScrollView(.horizontal) {
                     HStack(spacing: 6) {
                         ForEach(Array(filters.enumerated()), id: \.offset) { i, f in
-                            Button { Motion.perform(Motion.settle, reduceMotion: reduceMotion) { filter = i } } label: {
+                            Button {
+                                guard filter != i else { return }
+                                Feel.selection()
+                                Motion.perform(Motion.settle, reduceMotion: reduceMotion) { filter = i }
+                            } label: {
                                 Text(f).font(.footnote.weight(.semibold))
                                     .foregroundStyle(filter == i ? Color.black : Color.white)
                                     .padding(.horizontal, Space.g4).frame(height: 34)
@@ -174,7 +178,6 @@ struct ProgramsView: View {
                     }
                 }
                 .scrollIndicators(.hidden)
-                .sensoryFeedback(.selection, trigger: filter)
 
                 NavigationLink {
                     ProgramDetailView(program: picked, onFinish: onFinish)
@@ -429,10 +432,10 @@ struct ProgramDetailView: View {
             } trailing: {
                 Text("Your weights").boardTag(14).foregroundStyle(Sprint.muted)
             }
-            Picker("Week", selection: $week.animation(Motion.glide)) {
-                Text("W1").tag(0); Text("W2").tag(1); Text("W3").tag(2); Text("Deload").tag(3)
+            SegmentedTrack(options: [0, 1, 2, 3], selected: week,
+                           title: { $0 == 3 ? "Deload" : "W\($0 + 1)" }, label: "Week") { pick in
+                withAnimation(Motion.glide) { week = pick }
             }
-            .pickerStyle(.segmented)
             .padding(14)
             .accessibilityIdentifier("programWeek")
             ForEach(Array(sets.enumerated()), id: \.offset) { i, s in
@@ -524,10 +527,10 @@ struct TrainingMaxView: View {
             }
             VStack(alignment: .leading, spacing: Space.g2) {
                 Text("Train from").tTitle()
-                Picker("Train from", selection: $percent.animation(Motion.glide)) {
-                    Text("85%").tag(85); Text("90%").tag(90)
+                SegmentedTrack(options: [85, 90], selected: percent, title: { "\($0)%" },
+                               label: "Train from") { pick in
+                    withAnimation(Motion.glide) { percent = pick }
                 }
-                .pickerStyle(.segmented)
                 .accessibilityIdentifier("tmPercent")
                 Text("90% is the usual start. 85% gives more room to climb.").tSub()
             }
@@ -994,10 +997,10 @@ struct WelcomeBackCard: View {
         let top = ProgramMath.round(Double(plan.last?.weight ?? 0) * Double(percent) / 100)
         VStack(alignment: .leading, spacing: Space.g3) {
             Text("No problem. Your program waits on day \(ProgramState.day + 1), not on a calendar date.").tSub()
-            Picker("Start at", selection: $percent.animation(Motion.glide)) {
-                Text("100%").tag(100); Text("90%").tag(90); Text("80%").tag(80)
+            SegmentedTrack(options: [100, 90, 80], selected: percent, title: { "\($0)%" },
+                           label: "Start at") { pick in
+                withAnimation(Motion.glide) { percent = pick }
             }
-            .pickerStyle(.segmented)
             .accessibilityIdentifier("welcomePercent")
             Text("Bruut suggests 90% after a week or more off. Full weights again the session after.").tSub()
             HStack {

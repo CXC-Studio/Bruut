@@ -101,7 +101,9 @@ struct HomeView: View {
 
                 todayBoard(today, trained: done, workout: workout)
                     .workoutZoomSource(workoutZoom)
-                    .sensoryFeedback(.start, trigger: session.isActive)
+                    .onChange(of: session.isActive) { _, active in
+                        if active { Feel.entered() }
+                    }
                     .rise(1, $shown)
 
                 WeekBoard(summary: TrainingLog.summary(), days: weekDays, sessions: TrainingLog.sessionCount) {
@@ -126,14 +128,22 @@ struct HomeView: View {
                 // Insights aren't worked out from your data yet, so only the
                 // screenshot walk shows the sample one.
                 if !Insight.all.isEmpty {
-                    VStack(alignment: .leading, spacing: Space.g3) {
-                        SectionLabel(text: "Insight") {
-                            NavigationLink("See all") { InsightsListView() }
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(Color.white)
-                                .accessibilityIdentifier("allInsights")
-                        }
+                    // The card carries its own "Bruut noticed" tag; the
+                    // list of every insight is one quiet link under it.
+                    VStack(alignment: .leading, spacing: Space.g1) {
                         InsightCard()
+                        NavigationLink { InsightsListView() } label: {
+                            HStack(spacing: 3) {
+                                Text("See all insights")
+                                Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold))
+                            }
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Sprint.muted)
+                            .frame(maxWidth: .infinity, minHeight: Space.minHit, alignment: .trailing)
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("allInsights")
                     }
                     .rise(4, $shown)
                 }
@@ -221,11 +231,7 @@ struct HomeView: View {
         case .trained(let record):
             board(tag: "Today") {
                 if let trained {
-                    // A closed ring for done; a record outranks it with the plate.
-                    StateHeadline(kind: record ? .record : .trained, title: record ? "New record" : "Trained",
-                                  line: record ? Self.recordLine(trained) : trained.line,
-                                  mark: record ? .plate : .ring(progress: 1))
-                        .accessibilityIdentifier("trainedBand")
+                    trainedHeadline(trained, record: record)
                     // The day's shape: every set green, a record set gold.
                     if !trained.lifts.isEmpty { trainedTrack(trained) }
                 }
@@ -285,6 +291,25 @@ struct HomeView: View {
         }
     }
 
+    /// TRAINED with the closed ring and the day's minutes, sets and pounds
+    /// in white under the word; NEW RECORD with the plate (a record
+    /// outranks done) and the line naming the record.
+    private func trainedHeadline(_ t: HomeTrained, record: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if record {
+                StateHeadline(kind: .record, title: "New record", line: Self.recordLine(t), mark: .plate)
+            } else {
+                StateHeadline(kind: .trained, title: "Trained", mark: .ring(progress: 1))
+                TrainedStats(trained: t)
+                    .padding(.horizontal, Space.g4)
+                    .padding(.bottom, Space.g3)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(record ? "New record. \(Self.recordLine(t))" : "Trained. \(t.line)")
+        .accessibilityIdentifier("trainedBand")
+    }
+
     /// The day's set track under TRAINED or NEW RECORD: "18 of 18 sets" on
     /// the left, the lifts or the records on the right.
     private func trainedTrack(_ t: HomeTrained) -> some View {
@@ -333,7 +358,7 @@ struct HomeView: View {
         HStack(alignment: .center, spacing: Space.g3) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.display(34, .black))
+                    .font(.displayTitle)
                     .textCase(.uppercase)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
@@ -485,11 +510,11 @@ struct HomeView: View {
 
 // MARK: - Home pieces
 
-/// No readiness today: a small quiet tag on the hero's top line, an icon
-/// and what readiness is waiting for ("Readiness after 3 nights"), with an
-/// info mark. Informational, not a control: no glass, no fill to press, but
-/// it opens the explainer. 44 pt to tap without making the row taller. The
-/// same tag on day one and every day after, never a number.
+/// No readiness today: the kit's steel state tag on the board's header
+/// saying what readiness is waiting for ("Readiness after 3 nights"), with
+/// an info mark. A waiting state, not a control: no fill to press, but it
+/// opens the explainer. 44 pt to tap without making the 44 pt header
+/// taller. The same tag on day one and every day after, never a number.
 private struct ReadinessTag: View {
     let recovery: Recovery
     let identifier: String
@@ -499,24 +524,13 @@ private struct ReadinessTag: View {
         let text: String = Self.text(recovery)
         Button(action: action) {
             HStack(spacing: 5) {
-                Image(systemName: Self.icon(recovery))
-                    .font(.system(size: 11, weight: .semibold))
-                Text(text)
-                    .font(.caption.weight(.semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
+                StateTag(text: text)
                 Image(systemName: "info.circle")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(Sprint.faint)
             }
-            .foregroundStyle(Sprint.muted)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 4)
-            .frame(minHeight: 24)
-            .background(Color.white.opacity(0.05), in: .capsule)
             .frame(minHeight: 44)
             .contentShape(.rect)
-            .padding(.vertical, -5)
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
@@ -536,14 +550,11 @@ private struct ReadinessTag: View {
         if recovery.lastNight == nil { return "Last night not logged" }
         return "Night \(min(recovery.nights.count, nightsNeeded)) of \(nightsNeeded)"
     }
-
-    static func icon(_ recovery: Recovery) -> String {
-        recovery.needsAccess ? "heart" : "moon.zzz"
-    }
 }
 
 /// What readiness needs, from the tag: Recovery's own words for why there's
-/// none today, the three things it reads, and the one next step.
+/// none today, the three things it reads, and the one next step. An info
+/// sheet: the kit's header with its ×, then the reasons on a board.
 private struct ReadinessExplainer: View {
     let recovery: Recovery
     @Environment(\.dismiss) private var dismiss
@@ -556,21 +567,10 @@ private struct ReadinessExplainer: View {
         let counted: Int = min(recovery.nights.count, needed)
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g4) {
-                HStack(spacing: Space.g3) {
-                    Image(systemName: ReadinessTag.icon(recovery))
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(Sprint.muted)
-                        .frame(width: 44, height: 44)
-                        .background(Sprint.s2, in: .circle)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Caps(text: "Readiness")
-                        Text(state.title).font(.display(26, .black)).textCase(.uppercase)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                VStack(alignment: .leading, spacing: 2) {
+                    Caps(text: "Readiness")
+                    SheetHeader(title: state.title) { dismiss() }
                 }
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isHeader)
 
                 Text(state.detail).tSub()
                     .fixedSize(horizontal: false, vertical: true)
@@ -595,12 +595,12 @@ private struct ReadinessExplainer: View {
                 }
                 .padding(Space.g4)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.white.opacity(0.04), in: .rect(cornerRadius: 14, style: .continuous))
+                .boardCard()
 
                 Text("Until then, workouts run as written.").tSub()
             }
-            .padding(.horizontal, Space.g5)
-            .padding(.top, Space.g6)
+            .padding(.horizontal, Space.gutter)
+            .padding(.top, Space.g4)
         }
         .scrollBounceBehavior(.basedOnSize)
         .safeAreaInset(edge: .bottom) {
@@ -618,23 +618,55 @@ private struct ReadinessExplainer: View {
                         .buttonStyle(.sprint(.secondary))
                 }
             }
-            .padding(.horizontal, Space.g5)
+            .padding(.horizontal, Space.gutter)
             .padding(.bottom, Space.g3)
         }
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
+        .bruutSheet([.medium, .large])
         .accessibilityIdentifier("readinessExplainer")
     }
 
     private func need(_ icon: String, _ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.g3) {
             Image(systemName: icon)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.footnote.weight(.semibold))
                 .foregroundStyle(Sprint.muted)
                 .frame(width: 18)
                 .accessibilityHidden(true)
             Text(text).font(.subheadline.weight(.medium))
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// The plain trained day's numbers under TRAINED, in white: minutes, sets
+/// and pounds lifted, only the ones there are.
+private struct TrainedStats: View {
+    let trained: HomeTrained
+
+    var body: some View {
+        // One row; stacked when the text is too big for it.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Space.g4) {
+                stats
+                Spacer(minLength: 0)
+            }
+            VStack(alignment: .leading, spacing: Space.g1) { stats }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private var stats: some View {
+        if let minutes = trained.minutes, minutes > 0 {
+            IconStat(mark: .symbol("stopwatch"), value: "\(minutes)", label: "min", size: 20, tint: Color.white)
+        }
+        if trained.sets > 0 {
+            IconStat(mark: .symbol("square.stack.3d.up.fill"), value: "\(trained.sets)",
+                     label: trained.sets == 1 ? "set" : "sets", size: 20, tint: Color.white)
+        }
+        if trained.volume > 0 {
+            IconStat(mark: .symbol("chart.bar.fill"),
+                     value: trained.volume.formatted(.number.grouping(.automatic)),
+                     label: "lb", size: 20, tint: Color.white)
         }
     }
 }
@@ -659,17 +691,17 @@ extension SectionLabel where Trailing == EmptyView {
     init(text: String) { self.init(text: text) { EmptyView() } }
 }
 
-/// Four stat cards in section 38's style: icon and caps label, the
-/// number big, a thin bar and the target under it. Calories and protein
-/// open Eat, Steps opens its own screen, and Water is its own card with
-/// the bottle and the quick add where your thumb is. Every number is
-/// today's from Apple Health or from you; without one the tile shows a
-/// dash and what fills it.
+/// The day's numbers as half boards: calories and protein (each opens
+/// Eat), then Steps (its own screen) and Water, its own card with the
+/// bottle and the quick add where your thumb is. Each food board is the
+/// tag with its icon, the number, a thin bar (white for calories, green
+/// for protein) and the target under it. Every number is today's from
+/// Apple Health or from you; without one the board shows a dash and what
+/// fills it.
 private struct DayTiles: View {
     var openEat: () -> Void
     var openSteps: () -> Void
     var openWater: () -> Void
-    @Environment(\.zoomNamespace) private var zoom
     @State private var steps = StepsStore.shared
     @State private var meals = MealImports.shared
     @State private var numbers = BodyNumbers.shared
@@ -681,34 +713,30 @@ private struct DayTiles: View {
         let protein = FoodToday.protein
         let hasFood = FoodToday.hasFood
         VStack(spacing: Space.g3) {
-            StatCardRow {
+            pair {
                 Button(action: openEat) {
-                    tile(.symbol("flame"), "Calories",
-                         value: target.map { FoodToday.left(target: $0, eaten: eaten).grouped } ?? "–",
-                         unit: target == nil ? nil : "left",
-                         sub: target.map { hasFood ? "\(eaten.grouped) of \($0.grouped)" : "Nothing counted yet" } ?? "Set a target",
-                         fill: target.map { Double(eaten) / Double(max(1, $0)) } ?? 0)
-                        .overlay(alignment: .topTrailing) { chevron }
-                        .contentShape(.rect)
+                    FoodBoard(icon: "flame", title: "Calories",
+                              value: target.map { FoodToday.left(target: $0, eaten: eaten).grouped } ?? "–",
+                              unit: target == nil ? nil : "left",
+                              sub: target.map { hasFood ? "\(eaten.grouped) of \($0.grouped)" : "Nothing counted yet" } ?? "Set a target",
+                              fill: target.map { Double(eaten) / Double(max(1, $0)) } ?? 0,
+                              tint: Color.white)
                 }
                 .pressFeel()
-                .accessibilityAddTraits(.isButton)
                 .accessibilityIdentifier("caloriesTile")
             } trailing: {
                 Button(action: openEat) {
-                    tile(.symbol("fork.knife"), "Protein",
-                         value: proteinTarget.map { "\(max(0, $0 - protein))" } ?? "–",
-                         unit: proteinTarget == nil ? nil : "g to go",
-                         sub: proteinTarget.map { hasFood ? "\(protein) of \($0) g" : "Nothing counted yet" } ?? "Set a target",
-                         fill: proteinTarget.map { Double(protein) / Double(max(1, $0)) } ?? 0)
-                        .overlay(alignment: .topTrailing) { chevron }
-                        .contentShape(.rect)
+                    FoodBoard(icon: "fork.knife", title: "Protein",
+                              value: proteinTarget.map { "\(max(0, $0 - protein))" } ?? "–",
+                              unit: proteinTarget == nil ? nil : "g to go",
+                              sub: proteinTarget.map { hasFood ? "\(protein) of \($0) g" : "Nothing counted yet" } ?? "Set a target",
+                              fill: proteinTarget.map { Double(protein) / Double(max(1, $0)) } ?? 0,
+                              tint: Sprint.done)
                 }
                 .pressFeel()
-                .accessibilityAddTraits(.isButton)
                 .accessibilityIdentifier("proteinTile")
             }
-            StatCardRow {
+            pair {
                 StepsTile(open: openSteps)
             } trailing: {
                 // The bottle, today against the goal and the quick add
@@ -725,19 +753,53 @@ private struct DayTiles: View {
         }
     }
 
-    private var chevron: some View {
-        Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(Sprint.faint)
-            .padding(.top, 15).padding(.trailing, 12)
-    }
-
-    private func tile(_ icon: StatIcon, _ title: String, value: String, unit: String?, sub: String, fill: Double,
-                      tint: Color = Sprint.coral) -> some View {
-        StatCard(icon: icon, label: title, value: value, unit: unit, minHeight: 118) {
-            VStack(alignment: .leading, spacing: 6) {
-                Bar(value: fill, tint: tint, height: 4)
-                Text(sub).font(.caption.weight(.medium)).foregroundStyle(Sprint.muted).monospacedDigit()
-                    .lineLimit(1).minimumScaleFactor(0.8)
-            }
+    /// Two half boards side by side at the same height.
+    private func pair<A: View, B: View>(@ViewBuilder _ leading: () -> A,
+                                        @ViewBuilder trailing: () -> B) -> some View {
+        HStack(alignment: .top, spacing: Space.g3) {
+            leading().frame(maxHeight: .infinity)
+            trailing().frame(maxHeight: .infinity)
         }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// One food number on a half board: the number in tile figures with its
+/// unit, a thin bar toward the target, and the target under it. Never
+/// coral: the bar is white for calories and green for protein.
+private struct FoodBoard: View {
+    let icon: String
+    let title: String
+    let value: String
+    let unit: String?
+    let sub: String
+    let fill: Double
+    let tint: Color
+
+    var body: some View {
+        HalfBoard(icon: icon, title: title) {
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(value)
+                    .font(.numeralTile)
+                    .foregroundStyle(Color.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .contentTransition(.numericText())
+                if let unit { UnitText(unit) }
+            }
+            Spacer(minLength: 0)
+            Bar(value: fill, tint: tint, height: 4)
+            Text(sub)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(Sprint.muted)
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .contentShape(.rect)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue("\(value)\(unit.map { " \($0)" } ?? ""), \(sub)")
+        .accessibilityAddTraits(.isButton)
     }
 }

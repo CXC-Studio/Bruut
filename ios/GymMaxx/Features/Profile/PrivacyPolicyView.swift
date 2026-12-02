@@ -17,45 +17,48 @@ enum Legal {
     static let minimumAge = 13
 }
 
-/// The privacy policy, in the app. Pushed from Settings, or shown as a sheet
-/// from the paywall with a close button.
+/// The privacy policy, in the app: one board per section under the inline
+/// title. Pushed from Settings, or shown as a sheet from the paywall, where
+/// there's no nav bar, so it draws its own title and close button.
 struct PrivacyPolicyView: View {
     /// Set when shown as a sheet, so there's a way out.
     var onClose: (() -> Void)? = nil
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Space.g6) {
+            VStack(alignment: .leading, spacing: Space.g3) {
                 if let onClose {
-                    HStack {
-                        Spacer()
+                    HStack(alignment: .center, spacing: Space.g3) {
+                        Text("Privacy Policy")
+                            .font(.displaySection)
+                            .textCase(.uppercase)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                            .accessibilityAddTraits(.isHeader)
+                        Spacer(minLength: Space.g2)
                         IconButton(systemName: "xmark", label: "Close", action: onClose)
                             .accessibilityIdentifier("privacyClose")
                     }
+                    .frame(minHeight: 44)
                     .padding(.top, Space.g4)
                 }
 
-                VStack(alignment: .leading, spacing: Space.g2) {
-                    Text("Privacy Policy").tXL()
-                        .accessibilityAddTraits(.isHeader)
-                    Text("Effective \(Legal.effective)").tSub()
-                }
+                Text("Effective \(Legal.effective)").tSub()
+                    .padding(.horizontal, Space.g1)
 
                 paragraph("\(Legal.entity) (\"we\", \"us\") makes Bruut, an iPhone and Apple Watch app for lifting, food and recovery. This policy explains what Bruut collects, why, where it's kept, and the choices you have.")
+                    .padding(.horizontal, Space.g1)
+                    .padding(.bottom, Space.g1)
 
                 ForEach(sections) { section in
-                    VStack(alignment: .leading, spacing: Space.g3) {
-                        Text(section.title).tM()
-                            .accessibilityAddTraits(.isHeader)
+                    board(section.title) {
                         ForEach(Array(section.blocks.enumerated()), id: \.offset) { _, block in
                             blockView(block)
                         }
                     }
                 }
 
-                VStack(alignment: .leading, spacing: Space.g3) {
-                    Text("Contact us").tM()
-                        .accessibilityAddTraits(.isHeader)
+                board("Contact us") {
                     paragraph(Legal.entity)
                     if let address = Legal.mailingAddress { paragraph(address) }
                     if let email = Legal.contactEmail {
@@ -66,13 +69,34 @@ struct PrivacyPolicyView: View {
                 }
             }
             .sprintScreen()
+            .padding(.top, Space.g1)
             .padding(.bottom, Space.g8)
         }
         .scrollIndicators(.hidden)
-        .background(Sprint.bg)
+        .bruutBackground()
+        .navigationTitle("Privacy Policy")
         .toolbarVisibility(.visible, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("privacyPolicyView")
+    }
+
+    /// One section: its title as the board's tag, the text on the inset.
+    private func board<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            BoardHeader {
+                Text(title)
+                    .boardTag()
+                    .minimumScaleFactor(0.7)
+                    .accessibilityAddTraits(.isHeader)
+            } trailing: {
+                EmptyView()
+            }
+            VStack(alignment: .leading, spacing: Space.g3) {
+                content()
+            }
+            .padding(14)
+        }
+        .boardCard()
     }
 
     // MARK: Pieces
@@ -94,7 +118,7 @@ struct PrivacyPolicyView: View {
         case .text(let text):
             paragraph(text)
         case .sub(let title):
-            Text(title).font(.headline)
+            Text(title).font(.headline).foregroundStyle(Color.white)
                 .padding(.top, Space.g1)
                 .accessibilityAddTraits(.isHeader)
         case .bullets(let items):

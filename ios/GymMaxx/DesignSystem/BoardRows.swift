@@ -94,7 +94,7 @@ struct LiftRow: View {
                 .fixedSize()
             if let unit {
                 Text(unit)
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.system(size: 10, weight: .semibold))
                     .tracking(0.5)
                     .textCase(.uppercase)
                     .foregroundStyle(Sprint.muted)
@@ -199,7 +199,7 @@ struct IconStat: View {
                 .lineLimit(1)
                 .contentTransition(.numericText())
             Text(label)
-                .font(.system(size: 9.5, weight: .semibold))
+                .font(.system(size: 11, weight: .semibold))
                 .tracking(0.6)
                 .textCase(.uppercase)
                 .foregroundStyle(Sprint.muted)
@@ -229,16 +229,22 @@ struct StatCell: View {
     var subTint: Color = Sprint.muted
     var labelSize: CGFloat = 10
     var inset: CGFloat = 14
+    /// The record plate beside the label, in this colour (Profile's
+    /// "Records" in gold); nil for none.
+    var plate: Color? = nil
 
     var body: some View {
         VStack(alignment: .center, spacing: 2) {
-            Text(label)
-                .font(.system(size: labelSize, weight: .semibold))
-                .tracking(0.6)
-                .textCase(.uppercase)
-                .foregroundStyle(Sprint.muted)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+            HStack(spacing: 4) {
+                if let plate { BoardPlate(size: 10, color: plate) }
+                Text(label)
+                    .font(.system(size: labelSize, weight: .semibold))
+                    .tracking(0.6)
+                    .textCase(.uppercase)
+                    .foregroundStyle(Sprint.muted)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(value)
                     .bigNumber(valueSize, .heavy)
@@ -261,6 +267,52 @@ struct StatCell: View {
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         .padding(inset)
+    }
+}
+
+// MARK: - Half board
+
+/// A half-width board for one of the day's numbers (Home's calories,
+/// protein and steps, Health's steps): the tag with its icon in the
+/// header, a chevron when the board opens something, then the content on
+/// the 14 pt inset. Two sit side by side and stretch to the same height.
+/// The caller wraps it in a `Button` with `.pressFeel()` and says what it
+/// is to VoiceOver.
+struct HalfBoard<Content: View>: View {
+    let icon: String
+    let title: String
+    var chevron = true
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            BoardHeader {
+                HStack(spacing: 6) {
+                    Image(systemName: icon)
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(Sprint.muted)
+                        .accessibilityHidden(true)
+                    Text(title).boardTag()
+                        .minimumScaleFactor(0.8)
+                }
+            } trailing: {
+                if chevron {
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(Sprint.faint)
+                        .accessibilityHidden(true)
+                }
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                content
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, Space.g3)
+            .padding(.bottom, 14)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .boardCard()
     }
 }
 
@@ -318,19 +370,41 @@ struct WeekSquare: Identifiable, Equatable {
     let letter: String
     let kind: Kind
     var isToday = false
+    /// The plan's letter for the day (Train's week: "A", "B"), drawn on an
+    /// open, today or future square.
+    var plan: String? = nil
 }
 
 /// The week as seven squares, Monday first: green with a tick for a day
 /// trained, gold with the plate for a record, steel with a moon for rest,
-/// today outlined in white.
+/// today outlined in white, and the plan's letter on a day still to train.
 struct WeekSquares: View {
     let days: [WeekSquare]
     var height: CGFloat = 34
 
+    private static let names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
     var body: some View {
         HStack(spacing: 6) {
-            ForEach(days) { d in cell(d) }
+            ForEach(Array(days.enumerated()), id: \.element.id) { i, d in
+                cell(d)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(spoken(d, name: days.count == 7 ? Self.names[i] : d.letter))
+            }
         }
+    }
+
+    /// "Wednesday, today, planned": the day, then what it holds.
+    private func spoken(_ d: WeekSquare, name: String) -> String {
+        let state: String
+        switch d.kind {
+        case .trained: state = "trained"
+        case .record: state = "trained, a record"
+        case .rest: state = "rest day"
+        case .open: state = d.plan == nil ? "nothing logged" : "planned, not trained"
+        case .today, .future: state = d.plan == nil ? "nothing planned" : "planned"
+        }
+        return "\(name)\(d.isToday ? ", today" : ""), \(state)"
     }
 
     private func cell(_ d: WeekSquare) -> some View {
@@ -349,7 +423,13 @@ struct WeekSquares: View {
                 case .rest:
                     Image(systemName: "moon.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.white.opacity(0.8))
                 case .open, .today, .future:
-                    EmptyView()
+                    if let plan = d.plan {
+                        Text(plan)
+                            .font(.display(15, .heavy))
+                            .foregroundStyle(Color.white.opacity(0.8))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                    }
                 }
             }
             .frame(height: height)

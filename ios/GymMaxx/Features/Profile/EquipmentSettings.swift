@@ -1,7 +1,9 @@
 import SwiftUI
 
-/// The dumbbell rack, bar and plates, stacks and body weight. The plate
-/// loader, the dumbbell strip and the +/− keys all read these.
+/// The bar, the plates on the floor, the dumbbell rack, stacks and body
+/// weight, as boards under the inline title. The plate loader, the dumbbell
+/// strip and the +/− keys all read these. What you have is white; picking
+/// is never coral.
 struct EquipmentSettingsView: View {
     @AppStorage(Loading.barKey) private var bar = 45.0
     @AppStorage(Loading.platesKey) private var platesText = ""
@@ -27,59 +29,48 @@ struct EquipmentSettingsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Space.g5) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Caps(text: "Only weights you can load", color: Sprint.coral)
-                    Text("Equipment").tXL()
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: Space.g3) {
+                Text("Bruut only plans weights you can load.")
+                    .tSub()
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, Space.g1)
+
+                barBoard
+
+                platesBoard
 
                 dumbbellSection
 
-                barbellHero
-
-                group("Cables and machines") {
-                    Row {
-                        TitleSub(title: "Cable stack", sub: "Weight per pin")
-                    } trailing: {
-                        Picker("Cable stack", selection: $cableStep) {
-                            Text("5").tag(5); Text("10").tag(10); Text("15").tag(15)
-                        }
-                        .pickerStyle(.segmented)
-                        .frame(width: 140)
+                BoardGroup(title: "Cables and machines") {
+                    BoardControlRow(title: "Cable stack", sub: "Weight per pin") {
+                        SegmentedTrack(options: [5, 10, 15], selected: cableStep, title: { "\($0)" }, label: "Cable stack") { cableStep = $0 }
+                            .frame(width: 150)
                     }
-                    Row(divider: false) {
-                        TitleSub(title: "Machine stack", sub: "Weight per pin")
-                    } trailing: {
-                        Picker("Machine stack", selection: $machineStep) {
-                            Text("5").tag(5); Text("10").tag(10); Text("20").tag(20)
-                        }
-                        .pickerStyle(.segmented)
-                        .frame(width: 140)
+                    BoardControlRow(title: "Machine stack", sub: "Weight per pin", divider: false) {
+                        SegmentedTrack(options: [5, 10, 20], selected: machineStep, title: { "\($0)" }, label: "Machine stack") { machineStep = $0 }
+                            .frame(width: 150)
                     }
                 }
 
-                group("Bodyweight lifts") {
-                    Row(divider: false) {
-                        TitleSub(title: "Your weight", sub: "Counts toward volume on pull-ups, dips and push-ups")
-                    } trailing: {
+                BoardGroup(title: "Bodyweight lifts") {
+                    BoardControlRow(title: "Your weight", sub: "Counts toward volume on pull-ups, dips and push-ups", divider: false) {
                         Stepper("\(bodyweight) lb", value: $bodyweight, in: 80...400)
-                            .font(.subheadline.weight(.semibold)).monospacedDigit()
+                            .font(.subheadline.weight(.semibold))
+                            .monospacedDigit()
                             .fixedSize()
                     }
                 }
             }
             .sprintScreen()
+            .padding(.top, Space.g1)
             .padding(.bottom, Space.g8)
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
-        .background(Sprint.bg)
+        .bruutBackground()
+        .navigationTitle("Equipment")
         .toolbarVisibility(.visible, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
-        .sensoryFeedback(.selection, trigger: platesText)
-        .sensoryFeedback(.selection, trigger: rackText)
         .onAppear {
             // Pins the rack built from the old setting, so it's saved as a list.
             if DumbbellRack(storageText: rackText) == nil, let text = Loading.dumbbellRack.storageText {
@@ -91,87 +82,98 @@ struct EquipmentSettingsView: View {
     private func toggle(_ p: Double) {
         var list = plates
         if let i = list.firstIndex(of: p) {
-            guard list.count > 1 else { return }
+            guard list.count > 1 else { Feel.error(); return }
             list.remove(at: i)
         } else {
             list.append(p)
         }
         Loading.storePlates(list)
         platesText = UserDefaults.standard.string(forKey: Loading.platesKey) ?? ""
+        Feel.selection()
     }
 
-    private func group<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: Space.g2) {
-            Caps(text: title).accessibilityAddTraits(.isHeader)
-            ListCard { content() }
-        }
-    }
+    // MARK: Bar and plates
 
-    /// The bar, the plates on the floor, and the smallest jump they make.
-    private var barbellHero: some View {
-        VStack(alignment: .leading, spacing: Space.g4) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Caps(text: "Your bar", color: Sprint.coral)
-                    Menu {
-                        Picker("Bar", selection: $bar) {
-                            ForEach([45.0, 35.0, 33.0, 25.0, 15.0], id: \.self) { Text("\(Plates.text($0)) lb").tag($0) }
+    private static let bars: [Double] = [45, 35, 33, 25, 15]
+
+    /// The bar as chips, the picked one white.
+    private var barBoard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            BoardHeader {
+                Text("Your bar").boardTag().accessibilityAddTraits(.isHeader)
+            } trailing: {
+                Text("\(Plates.text(bar)) lb").boardTag(14).foregroundStyle(Sprint.muted)
+                    .contentTransition(.numericText())
+            }
+            ScrollView(.horizontal) {
+                HStack(spacing: Space.g2) {
+                    ForEach(Self.bars, id: \.self) { b in
+                        Chip(title: "\(Plates.text(b)) lb", selected: bar == b) {
+                            guard bar != b else { return }
+                            Feel.selection()
+                            withAnimation(Motion.settle) { bar = b }
                         }
-                    } label: {
-                        HStack(alignment: .lastTextBaseline, spacing: Space.g1) {
-                            Text(Plates.text(bar)).font(.numeral(56))
-                                .foregroundStyle(.white)
-                                .contentTransition(.numericText())
-                                .padding(.trailing, 4)
-                            Text("lb").font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted)
-                            Image(systemName: "chevron.up.chevron.down")
-                                .font(.caption.weight(.bold)).foregroundStyle(Sprint.coral)
-                                .padding(.leading, 2)
-                        }
+                        .accessibilityIdentifier("bar-\(Plates.text(b))")
                     }
-                    .accessibilityLabel("Bar, \(Plates.text(bar)) pounds")
-                    .accessibilityIdentifier("barPicker")
                 }
+                .padding(.horizontal, 14)
+                .padding(.vertical, Space.g2)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Bar, \(Plates.text(bar)) pounds")
+                .accessibilityIdentifier("barPicker")
+            }
+            .scrollIndicators(.hidden)
+        }
+        .boardCard()
+    }
+
+    /// The plates on the floor as keys: white with black numerals when you
+    /// have them, grey with muted numerals when you don't. And the smallest
+    /// jump they make.
+    private var platesBoard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            BoardHeader {
+                Text("Plates you own").boardTag().accessibilityAddTraits(.isHeader)
+            } trailing: {
+                Text("per side").boardTag(14).foregroundStyle(Sprint.muted)
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.g2), count: 3), spacing: Space.g2) {
+                ForEach(Loading.allPlates, id: \.self) { p in
+                    plateKey(p)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, Space.g3)
+            HStack(alignment: .firstTextBaseline) {
+                Text("Tap a plate you don't have.").tSub()
                 Spacer(minLength: Space.g2)
-                VStack(alignment: .trailing, spacing: 2) {
-                    Caps(text: "Smallest jump")
-                    Text("\(Plates.text((plates.min() ?? 2.5) * 2)) lb")
-                        .font(.numeral(24))
-                        .contentTransition(.numericText())
-                }
-                .padding(.top, Space.g1)
-                .accessibilityElement(children: .combine)
+                Text("Smallest jump \(Plates.text((plates.min() ?? 2.5) * 2)) lb")
+                    .font(.footnote.weight(.semibold))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
             }
-
-            VStack(alignment: .leading, spacing: Space.g2) {
-                Caps(text: "Plates you have · tap to change")
-                HStack(spacing: 6) {
-                    ForEach(Loading.allPlates, id: \.self) { p in
-                        plateChip(p)
-                    }
-                }
-            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, Space.g3)
+            .accessibilityElement(children: .combine)
         }
-        .padding(Space.g4)
-        .background { HeroBackground(glow: Sprint.coral, ghost: .barbell) }
-        .clipShape(.rect(cornerRadius: 24, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Color.white.opacity(0.06), lineWidth: 1) }
-        .animation(Motion.settle, value: bar)
+        .boardCard()
         .animation(Motion.settle, value: platesText)
     }
 
-    private func plateChip(_ p: Double) -> some View {
+    private func plateKey(_ p: Double) -> some View {
         let on = plates.contains(p)
         return Button { toggle(p) } label: {
             Text(Plates.text(p))
-                .font(.numeral(18))
+                .font(.numeralStat)
                 .lineLimit(1).minimumScaleFactor(0.7)
-                .foregroundStyle(on ? Sprint.coralInk : Sprint.muted)
+                .foregroundStyle(on ? Color.black : Sprint.muted)
                 .frame(maxWidth: .infinity, minHeight: 52)
-                .background(on ? Sprint.coral : Color.white.opacity(0.06), in: .rect(cornerRadius: Radius.small, style: .continuous))
+                .background(on ? Color.white : Sprint.s2, in: .rect(cornerRadius: Radius.key, style: .continuous))
+                .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .pressFeel()
         .accessibilityLabel("\(Plates.text(p)) lb plates")
+        .accessibilityValue(on ? "You have these" : "Not on your floor")
         .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityIdentifier("plate-\(Plates.text(p))")
     }
@@ -179,52 +181,63 @@ struct EquipmentSettingsView: View {
     // MARK: Dumbbells
 
     private func save(_ new: DumbbellRack) {
-        guard let text = new.storageText else { return }
+        guard let text = new.storageText, text != rackText else { return }
         rackText = text
+        Feel.selection()
     }
 
     /// The rack's name and one-line summary with a preset menu, every size
-    /// as a chip (filled when you have it, outlined when your gym is
-    /// missing it), and a field to add a size of your own.
+    /// as a key (white when you have it, dashed when your gym is missing
+    /// it), and a field to add a size of your own.
     private var dumbbellSection: some View {
         let rack = self.rack
-        return VStack(alignment: .leading, spacing: Space.g2) {
-            HStack(alignment: .center, spacing: Space.g2) {
-                Caps(text: "Dumbbells").accessibilityAddTraits(.isHeader)
-                Spacer(minLength: Space.g2)
-                // A small rendered pair from the middle of your rack: a
-                // label for the section, not a hero.
-                DumbbellArtView(weight: Self.headerSize(rack), pair: true)
-                    .frame(width: 64)
-                    .accessibilityHidden(true)
-            }
-            ListCard {
-                Row {
-                    TitleSub(title: rack.name, sub: rack.summary)
-                        .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier("dumbbellSummary")
-                } trailing: {
-                    presetMenu(rack)
+        let sizes = rack.pounds
+        return VStack(alignment: .leading, spacing: 0) {
+            BoardHeader {
+                Text("Dumbbells").boardTag().accessibilityAddTraits(.isHeader)
+            } trailing: {
+                if let low = sizes.min(), let high = sizes.max() {
+                    Text(low == high ? "\(low) lb" : "\(low) – \(high) lb").boardTag(14).foregroundStyle(Sprint.muted)
                 }
+            }
 
-                VStack(alignment: .leading, spacing: Space.g2) {
-                    Text(rack.leavesOutHalfSizes
-                         ? "Pounds per hand. Tap a size your gym is missing. Half sizes like 7.5 come with 2.5 lb logging."
-                         : "Pounds per hand. Tap a size your gym is missing.")
-                        .tCap()
-                        .fixedSize(horizontal: false, vertical: true)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: chipWidth), spacing: 6)], spacing: 6) {
-                        ForEach(rack.slots, id: \.self) { t in
-                            sizeChip(t, in: rack)
-                        }
+            HStack(spacing: Space.g3) {
+                // A small rendered pair from the middle of your rack, where
+                // a row's icon goes.
+                DumbbellArtView(weight: Self.headerSize(rack), pair: true)
+                    .frame(width: 44)
+                    .accessibilityHidden(true)
+                TitleSub(title: rack.name, sub: rack.summary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("dumbbellSummary")
+                Spacer(minLength: Space.g2)
+                presetMenu(rack)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, Space.g2)
+            .frame(minHeight: 56)
+            .overlay(alignment: .bottom) { BoardRule().padding(.leading, 14) }
+
+            VStack(alignment: .leading, spacing: Space.g2) {
+                Text(rack.leavesOutHalfSizes
+                     ? "Pounds per hand. Tap a size your gym is missing. Half sizes like 7.5 come with 2.5 lb logging."
+                     : "Pounds per hand. Tap a size your gym is missing.")
+                    .tCap()
+                    .fixedSize(horizontal: false, vertical: true)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: chipWidth), spacing: 6)], spacing: 6) {
+                    ForEach(rack.slots, id: \.self) { t in
+                        sizeChip(t, in: rack)
                     }
                 }
-                .padding(.vertical, Space.g3)
-                .overlay(alignment: .bottom) { Rectangle().fill(Sprint.line).frame(height: 1) }
-
-                addRow
             }
+            .padding(.horizontal, 14)
+            .padding(.vertical, Space.g3)
+            .overlay(alignment: .bottom) { BoardRule().padding(.leading, 14) }
+
+            addRow
         }
+        .boardCard()
         .animation(Motion.settle, value: rackText)
     }
 
@@ -265,7 +278,7 @@ struct EquipmentSettingsView: View {
                     .font(.caption.weight(.bold))
             }
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(Sprint.coral)
+            .foregroundStyle(Color.white)
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(.rect)
         }
@@ -277,27 +290,27 @@ struct EquipmentSettingsView: View {
     private func sizeChip(_ tenths: Int, in rack: DumbbellRack) -> some View {
         let on = !rack.missing.contains(tenths)
         let text = DumbbellRack.text(tenths)
-        let shape = RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Radius.key, style: .continuous)
         return Button {
             var edited = rack
             edited.toggle(tenths)
             save(edited)
         } label: {
             Text(text)
-                .font(.numeral(18))
+                .font(.numeralMicro)
                 .lineLimit(1).minimumScaleFactor(0.7)
-                .foregroundStyle(on ? Sprint.coralInk : Sprint.muted)
+                .foregroundStyle(on ? Color.black : Sprint.muted)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .background {
                     if on {
-                        shape.fill(Sprint.coral)
+                        shape.fill(Color.white)
                     } else {
                         shape.strokeBorder(Sprint.faint, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
                     }
                 }
                 .contentShape(shape)
         }
-        .buttonStyle(.plain)
+        .pressFeel()
         .contextMenu {
             Button("Remove from list", systemImage: "trash", role: .destructive) {
                 var edited = rack
@@ -318,9 +331,7 @@ struct EquipmentSettingsView: View {
     }
 
     private var addRow: some View {
-        Row(divider: false) {
-            TitleSub(title: "Add a size", sub: addNote ?? "A pair your gym has that isn't listed")
-        } trailing: {
+        BoardControlRow(title: "Add a size", sub: addNote ?? "A pair your gym has that isn't listed", divider: false) {
             HStack(spacing: Space.g2) {
                 TextField("lb", text: $newSize)
                     .keyboardType(.numberPad)
@@ -329,11 +340,11 @@ struct EquipmentSettingsView: View {
                     .multilineTextAlignment(.center)
                     .frame(width: fieldWidth)
                     .frame(minHeight: 44)
-                    .background(Sprint.s2, in: .rect(cornerRadius: Radius.small, style: .continuous))
+                    .background(Sprint.s2, in: .rect(cornerRadius: Radius.key, style: .continuous))
                     .accessibilityLabel("New size, pounds per hand")
                     .accessibilityIdentifier("dumbbellNewSize")
                 Button("Add", action: addSize)
-                    .buttonStyle(.sprint(.tint, .medium))
+                    .buttonStyle(.sprint(.secondary, .medium))
                     .disabled(Int(newSize) == nil)
                     .accessibilityLabel("Add size")
                     .accessibilityIdentifier("dumbbellAdd")

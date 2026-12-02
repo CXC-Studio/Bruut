@@ -36,11 +36,52 @@ nonisolated struct BrandGlyph: Shape {
     }
 }
 
+/// The wordmark from the brand kit: BRUUT in the flat brand letters on the
+/// 11 degree slant, all five letters coral, like the widgets. The coral is
+/// the brand mark, not an action: it is never a fill, so the screen's
+/// coral button stays its only coral surface. On a coloured or
+/// photographic surface (a sticker over a photo) pass `ink: .white`.
+/// `shown` brings it in letter by letter (nil shows all five); each letter
+/// rises into place with `animation`, one `Motion.stagger` after the last.
+/// Its size is fixed (shapes, not type), so share images stay exact.
+struct BrandWordmark: View {
+    var height: CGFloat = 64
+    /// The letters' colour where coral can't be used; nil is coral.
+    var ink: Color? = nil
+    var shown: Int? = nil
+    var animation: Animation? = nil
+    var reduceMotion = false
+
+    private static let letters: [BrandGlyph.Letter] = [.b, .r, .u, .u, .t]
+
+    var body: some View {
+        let color = ink ?? Sprint.coral
+        let stagger = Motion.stagger
+        HStack(spacing: height * 0.09) {
+            ForEach(Array(Self.letters.enumerated()), id: \.offset) { i, l in
+                let on = shown.map { i < $0 } ?? true
+                BrandGlyph(letter: l)
+                    .fill(color, style: FillStyle(eoFill: true))
+                    .frame(width: BrandGlyph.width(l) * height / 100, height: height)
+                    .opacity(on ? 1 : 0)
+                    .offset(y: on || reduceMotion ? 0 : height * 0.35)
+                    .animation(animation?.delay(Double(i) * stagger), value: on)
+            }
+        }
+        .transformEffect(CGAffineTransform(a: 1, b: 0, c: -0.194, d: 1, tx: height * 0.097, ty: 0))
+        .accessibilityElement()
+        .accessibilityLabel("Bruut")
+    }
+}
+
 /// Cold-start splash, "Scan", about 1.2 s. A still grid of Bruut's own
-/// equipment icons sits at about 8% white. A coral light sweeps across it
+/// equipment icons sits at about 8% white. A white light sweeps across it
 /// along the 11 degree slant and lights each icon it passes, like light on
-/// chrome. The B slams in on a coral tile as the light crosses the middle
-/// (one heavy haptic), the tile cuts away and the name slides out, then the
+/// chrome. The light is the loader, so it is white: coral stays on the
+/// wordmark, all five letters coral like the widgets. The B slams in in
+/// coral ink on a coral tile (the app icon) as the light crosses the middle
+/// (one heavy haptic), the tile cuts away leaving the B coral, the name
+/// slides out, then the
 /// view zooms through the B's top counter into Home. A tap skips it.
 /// Reduce Motion: the icons stay still, the mark fades in and Home fades
 /// up, with no slam haptic.
@@ -61,7 +102,7 @@ struct SplashView: View {
     @State private var finished = false
 
     private let height: CGFloat = 64
-    private let letters: [(BrandGlyph.Letter, Color)] = [(.r, .white), (.u, Sprint.coral), (.u, Sprint.coral), (.t, .white)]
+    private let letters: [(BrandGlyph.Letter, Color)] = [(.r, Sprint.coral), (.u, Sprint.coral), (.u, Sprint.coral), (.t, Sprint.coral)]
 
     var body: some View {
         ZStack {
@@ -72,10 +113,10 @@ struct SplashView: View {
             ZStack {
                 ScanGrid(color: .white, lineWidth: 1.6)
                     .opacity(0.085)
-                ScanGrid(color: Sprint.coral, lineWidth: 1.9)
+                ScanGrid(color: .white, lineWidth: 1.9)
                     .mask { SweepBand(x: sweep, width: 0.34, color: .black) }
-                    .opacity(lit ? 1 : 0)
-                SweepBand(x: sweep, width: 0.28, color: Sprint.coral.opacity(0.13))
+                    .opacity(lit ? 0.9 : 0)
+                SweepBand(x: sweep, width: 0.28, color: Color.white.opacity(0.08))
                     .opacity(lit ? 1 : 0)
                 RadialGradient(colors: [.clear, Sprint.bg.opacity(0.75)], center: .center, startRadius: 140, endRadius: 560)
             }
@@ -105,7 +146,9 @@ struct SplashView: View {
                     .frame(width: height * 1.5, height: height * 1.5)
                     .scaleEffect(cut ? 0.4 : 1)
                     .opacity(cut ? 0 : 1)
-                glyph(.b, color: cut ? .white : .black)
+                // Coral never sits on coral: on the tile the B takes the
+                // tile's ink, then turns coral as the tile cuts away.
+                glyph(.b, color: cut ? Sprint.coral : Sprint.coralInk)
             }
             .frame(width: BrandGlyph.width(.b) * height / 100, height: height)
             .scaleEffect(tileIn ? (settled ? 1 : 0.96) : 1.18)
