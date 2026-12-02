@@ -598,7 +598,10 @@ private struct HistoryDumbbell: View {
     let pair: Bool
 
     var body: some View {
-        Canvas { ctx, size in
+        // Read on the main actor here: the nested draw function below is not.
+        let muted = Sprint.muted
+        let faint = Sprint.faint
+        return Canvas { ctx, size in
             // 0 for a 5 lb bell, 1 at 120 lb and over.
             let t = CGFloat(min(max(weight, 5), 120) - 5) / 115
             let headH = 22 + 26 * t
@@ -615,12 +618,12 @@ private struct HistoryDumbbell: View {
                 }
                 g.fill(Path(roundedRect: head(x), cornerRadius: 3 * k), with: .color(Color.white))
                 x += headW * k
-                g.fill(Path(CGRect(x: x, y: midY - 5 * k, width: collar * k, height: 10 * k)), with: .color(Sprint.muted))
+                g.fill(Path(CGRect(x: x, y: midY - 5 * k, width: collar * k, height: 10 * k)), with: .color(muted))
                 x += collar * k
                 g.fill(Path(roundedRect: CGRect(x: x, y: midY - 2.5 * k, width: handle * k, height: 5 * k), cornerRadius: 2.5 * k),
-                       with: .color(Sprint.faint))
+                       with: .color(faint))
                 x += handle * k
-                g.fill(Path(CGRect(x: x, y: midY - 5 * k, width: collar * k, height: 10 * k)), with: .color(Sprint.muted))
+                g.fill(Path(CGRect(x: x, y: midY - 5 * k, width: collar * k, height: 10 * k)), with: .color(muted))
                 x += collar * k
                 g.fill(Path(roundedRect: head(x), cornerRadius: 3 * k), with: .color(Color.white))
             }
