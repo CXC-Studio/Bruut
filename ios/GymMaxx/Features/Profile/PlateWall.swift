@@ -11,6 +11,8 @@ import SwiftUI
 struct PlateWallView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var selected: RecordPlate?
+    /// A plate grows into its record.
+    @Namespace private var zoom
 
     private let plates: [RecordPlate]
     private let racks: [PlateRack]
@@ -42,7 +44,7 @@ struct PlateWallView: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.horizontal, Space.gutter)
                         ForEach(racks) { rack in
-                            PlateRackRow(rack: rack) { selected = $0 }
+                            PlateRackRow(rack: rack, zoom: zoom) { selected = $0 }
                         }
                     }
                     .padding(.bottom, Space.g8)
@@ -50,9 +52,12 @@ struct PlateWallView: View {
                 .scrollIndicators(.hidden)
             }
         }
-        .background(Sprint.bg)
+        .bruutBackground()
         .toolbarVisibility(.hidden, for: .navigationBar)
-        .sheet(item: $selected) { PlateDetailSheet(plate: $0) }
+        .sheet(item: $selected) { plate in
+            PlateDetailSheet(plate: plate)
+                .zoomDestination(plate.id, in: zoom)
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("plateWallView")
     }
@@ -91,6 +96,7 @@ struct PlateWallView: View {
 /// pegs as they pass (still under Reduce Motion).
 private struct PlateRackRow: View {
     let rack: PlateRack
+    let zoom: Namespace.ID
     let open: (RecordPlate) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -124,9 +130,9 @@ private struct PlateRackRow: View {
                     LazyHStack(alignment: .top, spacing: Space.g5) {
                         ForEach(rack.plates) { plate in
                             Button { open(plate) } label: {
-                                HungPlate(plate: plate, side: Self.side)
+                                HungPlate(plate: plate, side: Self.side, zoom: zoom)
                             }
-                            .buttonStyle(.plain)
+                            .pressFeel()
                             .scrollTransition(.interactive, axis: .horizontal) { content, phase in
                                 content
                                     .rotationEffect(.degrees(phase.value * -swing), anchor: .top)
@@ -163,6 +169,8 @@ private struct PlateRackRow: View {
 private struct HungPlate: View {
     let plate: RecordPlate
     let side: CGFloat
+    /// The record sheet zooms out of the plate itself.
+    var zoom: Namespace.ID? = nil
 
     var body: some View {
         VStack(spacing: 0) {
@@ -170,6 +178,7 @@ private struct HungPlate: View {
                 .frame(width: 8, height: 22)
             GoldPlateView(title: plate.lift, detail: plate.setText)
                 .frame(width: side, height: side)
+                .zoomSource(plate.id, in: zoom, cornerRadius: side / 2)
                 // The peg runs behind the rim, so the plate hangs on it.
                 .padding(.top, -8)
             Text(plate.dateText)
@@ -283,7 +292,7 @@ struct PlateDetailSheet: View {
                         .font(.subheadline.weight(.heavy)).textCase(.uppercase).tracking(1.2)
                         .foregroundStyle(Sprint.gold)
                     Text(plate.fullText)
-                        .font(.display(34, .heavy)).monospacedDigit()
+                        .font(.numeral(34))
                         .lineLimit(1).minimumScaleFactor(0.6)
                     Text(plate.date.formatted(.dateTime.weekday(.wide).day().month(.wide).year()))
                         .tSub()
@@ -318,7 +327,7 @@ struct PlateDetailSheet: View {
             .padding(.horizontal, Space.g5)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .background { Sprint.bg.ignoresSafeArea() }
+        .bruutBackground()
         .presentationDragIndicator(.visible)
         .task { render() }
         .accessibilityIdentifier("plateDetail")
@@ -351,7 +360,7 @@ struct PlateDetailSheet: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label).tCap()
             Text(value)
-                .font(.display(26, .heavy)).monospacedDigit()
+                .font(.numeral(26))
                 .foregroundStyle(gold ? Sprint.gold : Color.white)
                 .lineLimit(1).minimumScaleFactor(0.6)
             if !detail.isEmpty {
@@ -380,7 +389,8 @@ struct PlateDetailSheet: View {
 
     private func impact() {
         EquipmentMotion.clunk(45)
-        withAnimation(EquipmentMotion.animation(Motion.calm, reduceMotion: reduceMotion)) { landed = true }
+        // The drop itself (PlateDrop) keeps its own physical timing.
+        withAnimation(EquipmentMotion.animation(Motion.glide, reduceMotion: reduceMotion)) { landed = true }
     }
 
     /// The plate as a story-size picture (1080 by 1920).
@@ -415,7 +425,7 @@ struct PlateShareCard: View {
                     .lineLimit(2).minimumScaleFactor(0.6)
                     .foregroundStyle(Color.white)
                 Text(plate.fullText)
-                    .font(YearShareCard.face(26)).monospacedDigit()
+                    .font(YearShareCard.figures(26))
                     .foregroundStyle(Color.white)
                 if !plate.before.isEmpty {
                     Text("Previous best \(plate.before)")

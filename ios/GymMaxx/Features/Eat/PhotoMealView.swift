@@ -12,6 +12,7 @@ struct PhotoMealView: View {
     @State private var kept: Set<UUID> = []
     @State private var thinking = false
     @State private var showsCamera = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var total: Int { guesses.filter { kept.contains($0.id) }.reduce(0) { $0 + $1.food.kcal } }
 
@@ -121,7 +122,7 @@ struct PhotoMealView: View {
             }
             .opacity(on ? 1 : 0.55)
         }
-        .buttonStyle(.plain)
+        .pressFeel()
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
@@ -131,7 +132,7 @@ struct PhotoMealView: View {
         guesses = []
         Task {
             let found = (try? await FoodServices.photo.estimate(ui)) ?? []
-            withAnimation(Motion.calm) {
+            Motion.perform(Motion.glide, reduceMotion: reduceMotion) {
                 thinking = false
                 guesses = found
                 kept = Set(found.filter { $0.confidence >= 0.5 }.map(\.id))

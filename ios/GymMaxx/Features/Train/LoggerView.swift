@@ -16,6 +16,8 @@ struct LoggerView: View {
     /// The lift whose sheet is open: its name opens History, its drawing How to.
     @State private var detailLift: Lift?
     @State private var detailPane: LiftDetailSheet.Pane = .history
+    /// The lift's sheet zooms out of the name or drawing that opened it.
+    @Namespace private var detailZoom
     @State private var confirmFinish = false
     @State private var showsLive = false
     @State private var network = Connectivity.shared
@@ -92,9 +94,7 @@ struct LoggerView: View {
 
     /// The pad rises from the bottom on a spring; Reduce Motion fades it.
     private var padAnimation: Animation? {
-        if Motion.uiTesting { return nil }
-        if reduceMotion { return Animation.easeOut(duration: 0.2) }
-        return Animation.spring(duration: 0.38, bounce: 0.12)
+        Motion.animation(Motion.settle, reduceMotion: reduceMotion)
     }
 
     private var padTransition: AnyTransition {
@@ -151,7 +151,7 @@ struct LoggerView: View {
             .padding(.bottom, Space.g1)
             .onChange(of: scrollRequest) { _, request in
                 guard let request else { return }
-                withAnimation(request.animated && !still ? Motion.calm : nil) {
+                withAnimation(request.animated && !still ? Motion.glide : nil) {
                     proxy.scrollTo(request.id, anchor: request.anchor)
                 }
             }
@@ -166,10 +166,11 @@ struct LoggerView: View {
                     .transition(.identity)
             }
         }
-        .animation(still ? nil : Motion.calm, value: network.online)
+        .animation(still ? nil : Motion.glide, value: network.online)
         .sheet(isPresented: $showsLive) { LiveWorkoutView() }
         .sheet(item: $detailLift) { lift in
             LiftDetailSheet(lift: lift, restEndsAt: session.restEndsAt, startPane: detailPane)
+                .navigationTransition(.zoom(sourceID: LiftSection.zoomID(lift, detailPane), in: detailZoom))
         }
         .sheet(item: $targetsLift) { lift in
             TargetsSheet(lift: lift)
@@ -339,7 +340,7 @@ struct LoggerView: View {
             .frame(height: 44)
             .onAppear { proxy.scrollTo(session.liftIndex, anchor: .center) }
             .onChange(of: session.liftIndex) { _, now in
-                withAnimation(still ? nil : Motion.calm) { proxy.scrollTo(now, anchor: .center) }
+                withAnimation(still ? nil : Motion.glide) { proxy.scrollTo(now, anchor: .center) }
             }
         }
         .accessibilityElement(children: .contain)
@@ -369,7 +370,7 @@ struct LoggerView: View {
                             .fill(Sprint.done)
                             .frame(width: side * fraction, height: 3)
                     }
-                    .animation(still ? nil : Motion.brisk, value: fraction)
+                    .animation(still ? nil : Motion.settle, value: fraction)
             }
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(.rect)
@@ -432,6 +433,7 @@ struct LoggerView: View {
                             detailPane = pane
                             detailLift = lift
                         },
+                        detailZoom: detailZoom,
                         openTargets: { targetsLift = lift },
                         remove: { n in removeSet(n, of: lift.id) },
                         move: { by in _ = moveLift(lift.id, to: i + by) }
@@ -498,8 +500,8 @@ struct LoggerView: View {
         }
         .padding(6)
         .background(Sprint.s1.opacity(0.6) as Color, in: .rect(cornerRadius: Radius.panel, style: .continuous))
-        .animation(Motion.calm, value: session.ratingFor != nil)
-        .animation(still ? nil : Motion.calm, value: session.recordBanner?.id)
+        .animation(Motion.glide, value: session.ratingFor != nil)
+        .animation(still ? nil : Motion.glide, value: session.recordBanner?.id)
     }
 
     /// The banner gives way to the whole record, as a sheet.
@@ -570,7 +572,7 @@ struct LoggerView: View {
     private func selectLift(_ i: Int) {
         hidePad()
         let same = i == session.liftIndex
-        withAnimation(Motion.calm) { session.select(i) }
+        Motion.perform(Motion.glide, reduceMotion: reduceMotion) { session.select(i) }
         if same, let lift = session.lifts[safe: i] {
             scroll(to: LoggerID.section(lift.id), anchor: .top)
         }
@@ -588,7 +590,7 @@ struct LoggerView: View {
         if WorkoutSession.moved(ids, from: from, to: target).firstIndex(of: current) != session.liftIndex {
             quietSwitch = true
         }
-        withAnimation(still ? nil : Motion.calm) { session.moveLift(id, to: target) }
+        withAnimation(still ? nil : Motion.glide) { session.moveLift(id, to: target) }
         return true
     }
 
@@ -609,13 +611,13 @@ struct LoggerView: View {
     /// tap of a double tap is dropped until the first has landed.
     private func logFromDock(_ n: Int) {
         guard !session.logLocked, session.currentSets[safe: n]?.done == false else { return }
-        withAnimation(Motion.brisk) { _ = session.log(n) }
+        Motion.perform(Motion.settle, reduceMotion: reduceMotion) { _ = session.log(n) }
     }
 
     /// Swipe to remove: the pad goes first, since the rows below move up.
     private func removeSet(_ n: Int, of id: String) {
         hidePad()
-        withAnimation(still ? nil : Motion.brisk) { _ = session.removeSet(n, from: id) }
+        withAnimation(still ? nil : Motion.settle) { _ = session.removeSet(n, from: id) }
     }
 
     private func showPad() {
@@ -681,6 +683,8 @@ private struct LiftSection: View {
     let adopt: () -> Void
     let showPad: () -> Void
     let openDetail: (LiftDetailSheet.Pane) -> Void
+    /// Where the lift's sheet zooms from.
+    let detailZoom: Namespace.ID
     let openTargets: () -> Void
     let remove: (Int) -> Void
     /// Moves this lift one place: −1 up, +1 down.
@@ -689,6 +693,12 @@ private struct LiftSection: View {
     private var still: Bool { reduceMotion || Motion.uiTesting }
     private var current: Bool { index == session.liftIndex }
     private var list: [SetEntry] { session.sets[lift.id] ?? [] }
+
+    /// The zoom source for a lift's sheet: its name for History, its
+    /// drawing for How to.
+    static func zoomID(_ lift: Lift, _ pane: LiftDetailSheet.Pane) -> String {
+        "\(lift.id).\(pane.rawValue)"
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.g2) {
@@ -717,6 +727,7 @@ private struct LiftSection: View {
                         .contentShape(.rect)
                 }
                 .pressFeel()
+                .matchedTransitionSource(id: Self.zoomID(lift, .history), in: detailZoom)
                 .hitSlop44()
                 .accessibilityLabel("\(lift.name): history, records and how to")
                 .accessibilityIdentifier(tagged("liftTitle", lift, current))
@@ -756,6 +767,7 @@ private struct LiftSection: View {
             .contentShape(.rect)
         }
         .pressFeel()
+        .matchedTransitionSource(id: Self.zoomID(lift, .how), in: detailZoom)
         .accessibilityLabel("How to do \(lift.name)")
         .accessibilityIdentifier(tagged("liftArt", lift, current))
     }
@@ -807,7 +819,7 @@ private struct LiftSection: View {
             .accessibilityIdentifier(tagged("liftTargets", lift, current))
             if session.warmupsHidden.contains(lift.id) {
                 Button {
-                    withAnimation(Motion.calm) { _ = session.warmupsHidden.remove(lift.id) }
+                    Motion.perform(Motion.glide, reduceMotion: reduceMotion) { _ = session.warmupsHidden.remove(lift.id) }
                 } label: {
                     Label("Show warm-ups", systemImage: "flame")
                 }
@@ -861,14 +873,14 @@ private struct LiftSection: View {
         // Taps between the rows' controls keep the pad up.
         .contentShape(.rect)
         .onTapGesture {}
-        .animation(Motion.brisk, value: session.activeSet)
-        .animation(still ? nil : Motion.brisk, value: sets.count)
+        .animation(Motion.settle, value: session.activeSet)
+        .animation(still ? nil : Motion.settle, value: sets.count)
     }
 
     /// One more set at the end, from the last set's numbers.
     private var addSetButton: some View {
         Button {
-            withAnimation(still ? nil : Motion.brisk) { session.addSet(to: lift.id) }
+            withAnimation(still ? nil : Motion.settle) { session.addSet(to: lift.id) }
         } label: {
             Label("Add set", systemImage: "plus")
                 .font(.subheadline.weight(.semibold))
@@ -1009,13 +1021,13 @@ private struct SetRow: View {
                     .fill(active ? Sprint.s1 : Sprint.bg)
                 RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
                     .strokeBorder(Color.white.opacity(active ? 0.28 : 0), lineWidth: 1)
-                // The sweep from the leading edge: a snappy 300 ms spring.
+                // The sweep from the leading edge: a quick snap.
                 RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
                     .fill(set.isRecord ? Sprint.goldSoft : Sprint.done.opacity(0.16))
                     .mask(alignment: .leading) {
                         Rectangle().scaleEffect(x: set.done ? 1 : 0, anchor: .leading)
                     }
-                    .animation(still ? nil : .snappy(duration: 0.3), value: set.done)
+                    .animation(still ? nil : Motion.snap, value: set.done)
             }
         }
     }
@@ -1024,7 +1036,7 @@ private struct SetRow: View {
     /// the dock logs next.
     private var badge: some View {
         Text("\(index + 1)")
-            .font(.display(18, .heavy)).monospacedDigit()
+            .font(.numeral(18))
             .foregroundStyle(active ? Sprint.bg : set.done ? Sprint.muted : Color.white)
             .frame(width: SetGrid.badge, height: SetGrid.height)
             .background(active ? Color.white : Sprint.s2, in: .rect(cornerRadius: Radius.small, style: .continuous))
@@ -1115,7 +1127,7 @@ private struct SetRow: View {
     /// and the check draws itself; a record trades the check for the mark.
     private var check: some View {
         Button {
-            withAnimation(Motion.brisk) {
+            Motion.perform(Motion.settle, reduceMotion: reduceMotion) {
                 adopt()
                 _ = session.log(index)
             }
@@ -1131,7 +1143,7 @@ private struct SetRow: View {
                     CheckGlyph()
                         .trim(from: 0, to: set.done ? 1 : 0)
                         .stroke(Sprint.bg, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-                        .animation(still ? nil : .easeOut(duration: 0.22).delay(0.04), value: set.done)
+                        .animation(still ? nil : Motion.fade.delay(0.04), value: set.done)
                 }
             }
             .frame(width: 22, height: 22)
@@ -1139,7 +1151,7 @@ private struct SetRow: View {
             .background(set.done ? (set.isRecord ? Sprint.goldSoft : Sprint.done) : Sprint.s2,
                         in: .rect(cornerRadius: Radius.small, style: .continuous))
             .scaleEffect(set.done ? 1 : 0.94)
-            .animation(still ? nil : .spring(duration: 0.34, bounce: 0.5), value: set.done)
+            .animation(still ? nil : Motion.settle, value: set.done)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -1170,8 +1182,7 @@ private struct SetRow: View {
                         .foregroundStyle(Sprint.muted)
                 }
                 Text(text)
-                    .font(.display(22, .heavy)).monospacedDigit()
-                    .contentTransition(.numericText())
+                    .bigNumber(22)
                     .foregroundStyle(set.done ? Sprint.muted : Color.white)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
@@ -1211,7 +1222,7 @@ private struct WarmupSection: View {
         VStack(spacing: Space.g1) {
             HStack(spacing: gap) {
                 Button {
-                    withAnimation(reduceMotion || Motion.uiTesting ? nil : Motion.calm) { open.toggle() }
+                    withAnimation(reduceMotion || Motion.uiTesting ? nil : Motion.glide) { open.toggle() }
                 } label: {
                     HStack(spacing: gap) {
                         Text("W")
@@ -1239,7 +1250,7 @@ private struct WarmupSection: View {
                 .accessibilityHint(open ? "Hides the warm-up sets" : "Shows the warm-up sets")
                 .accessibilityIdentifier(tagged("warmupToggle", lift, current))
                 Button {
-                    withAnimation(Motion.calm) { _ = session.warmupsHidden.insert(lift.id) }
+                    Motion.perform(Motion.glide, reduceMotion: reduceMotion) { _ = session.warmupsHidden.insert(lift.id) }
                 } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 11, weight: .bold))
@@ -1298,7 +1309,7 @@ private struct WarmupSetRow: View {
                 .frame(maxWidth: .infinity, alignment: typeSize.isAccessibilitySize ? .leading : .center)
             if typeSize.isAccessibilitySize {
                 Text(lift.equipment.hasWeight ? "\(warmup.weight) × \(warmup.reps)" : "\(warmup.reps) reps")
-                    .font(.display(18, .heavy)).monospacedDigit()
+                    .font(.numeral(18))
                     .foregroundStyle(Sprint.muted)
             } else {
                 if lift.equipment.hasWeight {
@@ -1319,7 +1330,7 @@ private struct WarmupSetRow: View {
                     CheckGlyph()
                         .trim(from: 0, to: done ? 1 : 0)
                         .stroke(Sprint.bg, style: StrokeStyle(lineWidth: 2.8, lineCap: .round, lineJoin: .round))
-                        .animation(still ? nil : .easeOut(duration: 0.22), value: done)
+                        .animation(still ? nil : Motion.fade, value: done)
                 }
                 .frame(width: 18, height: 18)
                 .frame(width: SetGrid.check, height: 36)
@@ -1360,7 +1371,7 @@ private struct WarmupSetRow: View {
 
     private func box(_ text: String, width: CGFloat) -> some View {
         Text(text)
-            .font(.display(18, .heavy)).monospacedDigit()
+            .font(.numeral(18))
             .foregroundStyle(done ? Sprint.muted : Color.white)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
@@ -1430,7 +1441,7 @@ private struct TargetsSheet: View {
                 }
                 Spacer(minLength: Space.g2)
                 Text(numbers)
-                    .font(.display(20, .heavy)).monospacedDigit()
+                    .font(.numeral(20))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 Image(systemName: "checkmark")
@@ -1459,6 +1470,7 @@ private struct TargetsSheet: View {
 /// saved with the set and nothing else: no weight changes because of it.
 /// It never blocks logging and goes by itself after a few seconds.
 private struct EffortRow: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(WorkoutSession.self) private var session
     /// The set it's asking about.
     let set: Int
@@ -1468,14 +1480,14 @@ private struct EffortRow: View {
             HStack {
                 Text("How hard was set \(set + 1)?").font(.footnote.weight(.semibold))
                 Spacer()
-                Button("Skip") { withAnimation(Motion.calm) { session.dismissRating() } }
+                Button("Skip") { Motion.perform(Motion.glide, reduceMotion: reduceMotion) { session.dismissRating() } }
                     .font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
                     .frame(minHeight: 32)
                     .accessibilityIdentifier("skipEffort")
             }
             HStack(spacing: 3) {
                 ForEach(SmartSets.rpeValues, id: \.self) { v in
-                    Button { withAnimation(Motion.brisk) { session.rate(v) } } label: {
+                    Button { Motion.perform(Motion.settle, reduceMotion: reduceMotion) { session.rate(v) } } label: {
                         Text(SmartSets.rpeText(v))
                             .font(.footnote.weight(.bold)).monospacedDigit()
                             .frame(maxWidth: .infinity, minHeight: 36)
@@ -1497,6 +1509,7 @@ private struct EffortRow: View {
 
 /// A1/A2 switch shown while the current lift is in a superset.
 private struct SupersetSwitch: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(WorkoutSession.self) private var session
     let partner: String
     let isFirst: Bool
@@ -1521,7 +1534,7 @@ private struct SupersetSwitch: View {
         let name = session.lifts.first { $0.id == id }?.name ?? id
         return Button {
             if let i = session.lifts.firstIndex(where: { $0.id == id }) {
-                withAnimation(Motion.calm) { session.select(i) }
+                Motion.perform(Motion.glide, reduceMotion: reduceMotion) { session.select(i) }
             }
         } label: {
             HStack(spacing: 4) {
@@ -1559,8 +1572,8 @@ struct RestStrip: View {
 
     /// The capsule melting out of the Log button (under 0.35 s, and
     /// interruptible like any spring), and the pop at zero.
-    private static let grow = Animation.spring(duration: 0.32, bounce: 0.12)
-    private static let pop = Animation.spring(duration: 0.3, bounce: 0.3)
+    private static let grow = Motion.settle
+    private static let pop = Motion.snap
 
     var body: some View {
         ZStack(alignment: .leading) {
@@ -1589,7 +1602,7 @@ struct RestStrip: View {
         }
         .animation(stripAnimation(Self.pop), value: session.goLabel)
         .animation(stripAnimation(Self.grow), value: session.restEndsAt)
-        .animation(Motion.brisk, value: session.undoable?.set)
+        .animation(Motion.settle, value: session.undoable?.set)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("restStrip")
     }
@@ -1598,9 +1611,7 @@ struct RestStrip: View {
 
     /// None in UI tests, a short fade under Reduce Motion, else the spring.
     private func stripAnimation(_ spring: Animation) -> Animation? {
-        if Motion.uiTesting { return nil }
-        if reduceMotion { return Animation.easeOut(duration: 0.2) }
-        return spring
+        Motion.animation(spring, reduceMotion: reduceMotion)
     }
 
     /// The Go strip pops in once when rest runs out or is skipped.
@@ -1657,10 +1668,11 @@ struct RestStrip: View {
             lead
             Spacer(minLength: Space.g2)
             Text(TimeInterval(left).clock)
-                .font(.display(24, .heavy)).monospacedDigit()
+                .font(.numeral(24))
                 .foregroundStyle(closing ? Sprint.coral : Color.white)
                 .contentTransition(.numericText(value: Double(left)))
                 // ±15 springs the digits; the inner one wins when both change.
+                // The countdown keeps its own tuned timings, not motion tokens.
                 .animation(still ? nil : EquipmentMotion.select, value: end)
                 .animation(still ? nil : .snappy(duration: 0.28), value: left)
                 .lineLimit(1)
@@ -1705,7 +1717,7 @@ struct RestStrip: View {
 
     /// Undo the set just ticked.
     private var undoButton: some View {
-        Button { withAnimation(Motion.brisk) { session.undoLast() } } label: {
+        Button { Motion.perform(Motion.settle, reduceMotion: reduceMotion) { session.undoLast() } } label: {
             Label("Undo", systemImage: "arrow.uturn.backward")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Color.white)
@@ -1726,7 +1738,7 @@ struct RestStrip: View {
             lead
             Spacer(minLength: Space.g3)
             Text(TimeInterval(session.restAfter(session.lift.id)).clock)
-                .font(.display(24, .heavy)).monospacedDigit()
+                .font(.numeral(24))
                 .lineLimit(1)
                 .fixedSize()
             Spacer(minLength: Space.g3)
@@ -1814,7 +1826,7 @@ private struct LoadStrip: View {
             .frame(width: 56, height: 40)
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.display(20, .heavy)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+                Text(title).font(.numeral(20)).lineLimit(1).minimumScaleFactor(0.8)
                 Text(note).font(.caption2.weight(.semibold)).foregroundStyle(Sprint.coral).lineLimit(1).minimumScaleFactor(0.7)
             }
             Spacer(minLength: 0)
@@ -1859,7 +1871,7 @@ private struct PlateStrip: View {
                 .frame(width: 64, height: 46)
             VStack(alignment: .leading, spacing: 2) {
                 Text(Plates.line(now.list))
-                    .font(.display(20, .heavy)).monospacedDigit()
+                    .font(.numeral(20))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 Text(note)

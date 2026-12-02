@@ -72,7 +72,7 @@ struct PlateLoaderView: View {
             Button { startTyping() } label: {
                 VStack(spacing: 2) {
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        RollNumber(weight, font: .display(44, .heavy), color: .white)
+                        RollNumber(weight, font: .numeral(44), color: .white)
                         Text(LoadUnit.symbol(unit)).tTitle().foregroundStyle(Sprint.muted)
                     }
                     Text(BarLoad.split(bar: stack.bar, list: stack.perSide)).tCap()

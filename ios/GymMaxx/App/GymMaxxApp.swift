@@ -135,6 +135,13 @@ struct RootView: View {
     @State private var startPath = NavigationPath()
     /// Home's workout card zooms open into the live workout.
     @Namespace private var workoutZoom
+    /// One zoom namespace per tab's stack (`zoomNamespace`), so a screen
+    /// open in two tabs at once never finds the other tab's source.
+    @Namespace private var homeZoom
+    @Namespace private var trainZoom
+    @Namespace private var eatZoom
+    @Namespace private var healthZoom
+    @Namespace private var startZoom
 
     var body: some View {
         @Bindable var session = session
@@ -142,21 +149,21 @@ struct RootView: View {
             // One symbol family, all filled, all the same optical weight, and
             // each one says what a lifter does there.
             Tab("Home", systemImage: "house.fill", value: AppTab.home) {
-                stack($homePath) { HomeView(path: $homePath) }
+                stack($homePath, homeZoom) { HomeView(path: $homePath) }
             }
             Tab("Train", systemImage: "figure.strengthtraining.traditional", value: AppTab.train) {
-                stack($trainPath) { TrainView(path: $trainPath) }
+                stack($trainPath, trainZoom) { TrainView(path: $trainPath) }
             }
             Tab("Eat", systemImage: "fork.knife", value: AppTab.eat) {
-                stack($eatPath) { EatView() }
+                stack($eatPath, eatZoom) { EatView() }
             }
             Tab("Health", systemImage: "heart.fill", value: AppTab.health) {
-                stack($healthPath) { HealthView() }
+                stack($healthPath, healthZoom) { HealthView() }
             }
             // Its own glass circle at the trailing edge, the way Music and
             // Photos split search off: today's workout is one tap from anywhere.
             Tab(value: AppTab.start, role: Self.startRole) {
-                stack($startPath) { WorkoutPreview() }
+                stack($startPath, startZoom) { WorkoutPreview() }
             } label: {
                 Label(session.isActive ? "Workout" : "Start", systemImage: session.isActive ? "bolt.fill" : "play.fill")
             }
@@ -192,7 +199,8 @@ struct RootView: View {
         }
     }
 
-    private func stack<Content: View>(_ path: Binding<NavigationPath>, @ViewBuilder _ content: () -> Content) -> some View {
+    private func stack<Content: View>(_ path: Binding<NavigationPath>, _ zoom: Namespace.ID,
+                                      @ViewBuilder _ content: () -> Content) -> some View {
         NavigationStack(path: path) {
             content()
                 .toolbarVisibility(.hidden, for: .navigationBar)
@@ -205,13 +213,14 @@ struct RootView: View {
                     case .muscles: MusclesView()
                     case .together: TrainTogetherView()
                     case .steps: StepsView()
-                    case .monthlyRecap: MonthlyRecapView()
+                    case .monthlyRecap: MonthlyRecapView().zoomDestination(ZoomID.monthlyRecap, in: zoom)
                     case .eat: EatView()
                     case .water: WaterTrackerView()
                     }
                 }
                 .navigationDestination(for: CalendarLink.self) { _ in WorkoutCalendarView() }
         }
+        .environment(\.zoomNamespace, zoom)
         .overlay { EdgeFades() }
     }
 }
@@ -321,6 +330,49 @@ extension View {
     @ViewBuilder func workoutZoomSource(_ ns: Namespace.ID?) -> some View {
         if let ns {
             matchedTransitionSource(id: WorkoutZoom.id, in: ns) { $0.clipShape(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous)) }
+        } else {
+            self
+        }
+    }
+}
+
+// MARK: - Zoom transitions (F4)
+//
+// A screen grows out of the tile that opened it. RootView gives each tab's
+// navigation stack its own namespace as `\.zoomNamespace`; a source reads it
+// from the environment and marks itself with `.zoomSource(id, in:)`, and
+// the destination says the same id with `.zoomDestination(id, in:)`, in its
+// own file for a NavigationLink, a sheet or a cover, or in `stack(_:_:_:)`
+// above for a `Route`. A view that opens its own detail (a sheet, a cover,
+// a NavigationLink with a closure) can use a local `@Namespace` instead.
+// With no namespace both are no-ops, so previews and sheets outside a stack
+// keep the plain transition.
+
+/// Zoom ids for destinations declared in `RootView.stack`.
+enum ZoomID {
+    /// Profile's monthly recap card into the recap.
+    static let monthlyRecap = "zoom.monthlyRecap"
+}
+
+extension EnvironmentValues {
+    /// The zoom namespace of the tab stack a view is in. Nil outside one.
+    @Entry var zoomNamespace: Namespace.ID? = nil
+}
+
+extension View {
+    /// Marks the view a screen zooms out of, clipped to a card's corners.
+    @ViewBuilder func zoomSource(_ id: some Hashable, in ns: Namespace.ID?, cornerRadius: CGFloat = Radius.card) -> some View {
+        if let ns {
+            matchedTransitionSource(id: id, in: ns) { $0.clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)) }
+        } else {
+            self
+        }
+    }
+
+    /// Makes this pushed or presented screen zoom out of the source with `id`.
+    @ViewBuilder func zoomDestination(_ id: some Hashable, in ns: Namespace.ID?) -> some View {
+        if let ns {
+            navigationTransition(.zoom(sourceID: id, in: ns))
         } else {
             self
         }

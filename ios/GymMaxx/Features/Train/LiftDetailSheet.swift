@@ -81,7 +81,7 @@ struct LiftDetailSheet: View {
                 .transition(.opacity)
             }
             .scrollIndicators(.hidden)
-            .animation(Motion.calm, value: pane)
+            .animation(Motion.glide, value: pane)
 
             Button(footer) { dismiss() }
                 .buttonStyle(.sprint())
@@ -131,7 +131,7 @@ struct LiftDetailSheet: View {
     }
 
     private var noHistory: some View {
-        EmptyState(systemImage: "chart.xyaxis.line", title: "No history yet",
+        EmptyState(art: .dumbbell, title: "Your first set lands here",
                    message: "Log this lift to start its history.")
             .accessibilityIdentifier("liftNoHistory")
     }
@@ -195,7 +195,7 @@ struct LiftDetailSheet: View {
                         ForEach(bests, id: \.reps) { r in
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(alignment: .firstTextBaseline, spacing: 3) {
-                                    Text("\(r.weight)").font(.display(26, .heavy)).monospacedDigit()
+                                    Text("\(r.weight)").font(.numeral(26))
                                     UnitText(lift.isPair ? "lb each" : "lb")
                                 }
                                 Caps(text: r.reps == 1 ? "1 rep" : "\(r.reps)+ reps")

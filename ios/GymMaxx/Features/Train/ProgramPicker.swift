@@ -116,10 +116,13 @@ enum ProgramState {
 /// Programs: one pick from your onboarding answers on top, then the rest,
 /// filtered by days a week.
 struct ProgramsView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var onFinish: () -> Void = {}
     @AppStorage("program") private var current = "Training Max Waves"
     @AppStorage("daysPerWeek") private var daysPerWeek = 4
     @State private var filter = 0
+    /// The program page zooms out of the card or row that opened it.
+    @Namespace private var zoom
 
     private let filters = ["All", "3 days", "4 days", "5+ days"]
 
@@ -159,7 +162,7 @@ struct ProgramsView: View {
                 ScrollView(.horizontal) {
                     HStack(spacing: 6) {
                         ForEach(Array(filters.enumerated()), id: \.offset) { i, f in
-                            Button { withAnimation(Motion.brisk) { filter = i } } label: {
+                            Button { Motion.perform(Motion.settle, reduceMotion: reduceMotion) { filter = i } } label: {
                                 Text(f).font(.footnote.weight(.semibold))
                                     .foregroundStyle(filter == i ? Sprint.coralInk : Color.white)
                                     .padding(.horizontal, Space.g4).frame(height: 36)
@@ -174,15 +177,24 @@ struct ProgramsView: View {
                 .scrollIndicators(.hidden)
                 .sensoryFeedback(.selection, trigger: filter)
 
-                NavigationLink { ProgramDetailView(program: picked, onFinish: onFinish) } label: { pickedCard }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("program-0")
+                NavigationLink {
+                    ProgramDetailView(program: picked, onFinish: onFinish)
+                        .navigationTransition(.zoom(sourceID: picked.id, in: zoom))
+                } label: {
+                    pickedCard
+                }
+                .pressFeel()
+                .matchedTransitionSource(id: picked.id, in: zoom)
+                .accessibilityIdentifier("program-0")
 
                 VStack(alignment: .leading, spacing: Space.g2) {
                     Caps(text: "More programs")
                     ListCard {
                         ForEach(Array(rest.enumerated()), id: \.element.id) { i, p in
-                            NavigationLink { ProgramDetailView(program: p, onFinish: onFinish) } label: {
+                            NavigationLink {
+                                ProgramDetailView(program: p, onFinish: onFinish)
+                                    .navigationTransition(.zoom(sourceID: p.id, in: zoom))
+                            } label: {
                                 Row(divider: i < rest.count - 1) {
                                     VStack(alignment: .leading, spacing: Space.g1) {
                                         HStack(spacing: 6) {
@@ -200,12 +212,13 @@ struct ProgramsView: View {
                                     }
                                 }
                             }
-                            .buttonStyle(.plain)
+                            .pressFeel()
+                            .matchedTransitionSource(id: p.id, in: zoom)
                             .accessibilityIdentifier("program-\(i + 1)")
                         }
                     }
                 }
-                .animation(Motion.calm, value: filter)
+                .animation(Motion.glide, value: filter)
             }
             .sprintScreen()
             .padding(.top, Space.g2)
@@ -337,7 +350,7 @@ struct ProgramDetailView: View {
         let plan = ProgramMath.waveWeek(week)
         return VStack(alignment: .leading, spacing: Space.g3) {
             Caps(text: "Bench, at a \(tm) max")
-            Picker("Week", selection: $week.animation(Motion.calm)) {
+            Picker("Week", selection: $week.animation(Motion.glide)) {
                 Text("W1").tag(0); Text("W2").tag(1); Text("W3").tag(2); Text("Deload").tag(3)
             }
             .pickerStyle(.segmented)
@@ -386,6 +399,7 @@ struct ProgramDetailView: View {
 /// No max test on day one: Bruut already has an estimate for each lift, so
 /// this is a check, not a form.
 struct TrainingMaxView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let program: TrainingProgram
     var onFinish: () -> Void = {}
     @AppStorage("program") private var current = "Training Max Waves"
@@ -417,7 +431,7 @@ struct TrainingMaxView: View {
             }
             VStack(alignment: .leading, spacing: Space.g2) {
                 Text("Train from").tTitle()
-                Picker("Train from", selection: $percent.animation(Motion.calm)) {
+                Picker("Train from", selection: $percent.animation(Motion.glide)) {
                     Text("85%").tag(85); Text("90%").tag(90)
                 }
                 .pickerStyle(.segmented)
@@ -449,7 +463,7 @@ struct TrainingMaxView: View {
     private func stepButton(_ icon: String, _ label: String, _ action: @escaping () -> Void) -> some View {
         Button {
             Feel.selection()
-            withAnimation(Motion.brisk) { action() }
+            Motion.perform(Motion.settle, reduceMotion: reduceMotion) { action() }
         } label: {
             Image(systemName: icon).font(.system(size: 13, weight: .bold))
                 .frame(width: 44, height: 44)
@@ -529,6 +543,7 @@ enum ProgramToday {
 /// Readiness protects, never pushes. Green runs the plan, amber keeps the
 /// weights and trims volume, red takes 10% off and drops the all-out set.
 struct ProgramDayView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(WorkoutSession.self) private var session
     private let readiness = ProgramToday.readiness
     private let hasReadiness = ProgramToday.hasReadiness
@@ -585,7 +600,7 @@ struct ProgramDayView: View {
                 if readiness != .green {
                     Button(asWritten ? "Use readiness" : "As written") {
                         Feel.selection()
-                        withAnimation(Motion.calm) { asWritten.toggle() }
+                        Motion.perform(Motion.glide, reduceMotion: reduceMotion) { asWritten.toggle() }
                     }
                     .buttonStyle(.sprint(.secondary))
                     .accessibilityIdentifier("asWritten")
@@ -636,7 +651,7 @@ struct ProgramDayView: View {
                         }
                         .frame(height: 28)
                         HStack(alignment: .firstTextBaseline, spacing: 3) {
-                            Text("\(s.weight)").font(.display(24, .heavy)).monospacedDigit()
+                            Text("\(s.weight)").font(.numeral(24))
                                 .contentTransition(.numericText(value: Double(s.weight)))
                             Text(s.repsText).font(.subheadline.weight(.semibold)).foregroundStyle(s.allOut ? Sprint.coral : Sprint.muted)
                         }
@@ -692,7 +707,7 @@ struct TrainBanner<Content: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
                 Feel.selection()
-                withAnimation(reduceMotion ? nil : Motion.calm) { open.toggle() }
+                withAnimation(reduceMotion ? nil : Motion.glide) { open.toggle() }
             } label: {
                 HStack(spacing: Space.g3) {
                     Image(systemName: icon).font(.system(size: 14, weight: .bold))
@@ -874,7 +889,7 @@ struct WelcomeBackCard: View {
         let top = ProgramMath.round(Double(plan.last?.weight ?? 0) * Double(percent) / 100)
         VStack(alignment: .leading, spacing: Space.g3) {
             Text("No problem. Your program waits on day \(ProgramState.day + 1), not on a calendar date.").tSub()
-            Picker("Start at", selection: $percent.animation(Motion.calm)) {
+            Picker("Start at", selection: $percent.animation(Motion.glide)) {
                 Text("100%").tag(100); Text("90%").tag(90); Text("80%").tag(80)
             }
             .pickerStyle(.segmented)

@@ -144,6 +144,7 @@ struct QRCode: View {
 /// What the person who opens a shared routine sees: the plan, with their
 /// own weights filled in from their history.
 struct ReceivedRoutineView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dismiss) private var dismiss
     let routine: SharedRoutine
     @State private var added = false
@@ -176,7 +177,7 @@ struct ReceivedRoutineView: View {
                                     }
                                 }
                             } trailing: {
-                                Text("\(item.sets) × \(item.reps)").font(.display(20, .heavy)).monospacedDigit()
+                                Text("\(item.sets) × \(item.reps)").font(.numeral(20))
                             }
                         }
                     }
@@ -192,7 +193,7 @@ struct ReceivedRoutineView: View {
             }
             .safeAreaInset(edge: .bottom) {
                 Button(added ? "Added to your workouts" : "Add to my workouts") {
-                    withAnimation(Motion.brisk) { added = true }
+                    Motion.perform(Motion.settle, reduceMotion: reduceMotion) { added = true }
                 }
                 .buttonStyle(.sprint(added ? .secondary : .primary))
                 .disabled(added)

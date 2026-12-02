@@ -78,7 +78,7 @@ struct YearInIronView: View {
             .padding(.bottom, Space.g3)
         }
         .padding(.horizontal, Space.g5)
-        .background(Sprint.bg.ignoresSafeArea())
+        .bruutBackground()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("yearInIronView")
         .task { renderCard() }
@@ -96,7 +96,7 @@ struct YearInIronView: View {
         guard next < pages.count else { dismiss(); return }
         direction = delta
         Feel.selection()
-        withAnimation(still ? nil : Motion.calm) { page = next }
+        withAnimation(still ? nil : Motion.glide) { page = next }
     }
 
     // MARK: Pages
@@ -132,7 +132,7 @@ struct YearInIronView: View {
         let size: CGFloat = value.count <= 4 ? 96 : (value.count <= 6 ? 72 : 52)
         return VStack(alignment: .leading, spacing: 0) {
             RollNumber(value, from: RollNumber.zeroed(value), delay: .milliseconds(200),
-                       font: .display(size, .black), color: color, tick: { Feel.rollTick() })
+                       font: .numeral(size, .black), color: color, tick: { Feel.rollTick() })
             Text(label).tTitle().foregroundStyle(Sprint.muted)
         }
         .accessibilityElement(children: .ignore)
@@ -178,7 +178,7 @@ struct YearInIronView: View {
                         .frame(width: 72, height: 72)
                         .background(Sprint.s1, in: .rect(cornerRadius: Radius.panel, style: .continuous))
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("\(top.sets)").font(.display(56, .black)).monospacedDigit()
+                        Text("\(top.sets)").font(.numeral(56, .black))
                         Text("sets across \(countLabel(top.workouts, "workout"))").tTitle().foregroundStyle(Sprint.muted)
                     }
                     .accessibilityElement(children: .combine)
@@ -212,7 +212,7 @@ struct YearInIronView: View {
                             }
                             Spacer(minLength: Space.g2)
                             Text(item.gain)
-                                .font(.display(20, .heavy)).monospacedDigit()
+                                .font(.numeral(20))
                                 .foregroundStyle(Sprint.gold)
                         }
                         .padding(.vertical, Space.g3)
@@ -480,7 +480,7 @@ struct YearShareCard: View {
             }
             Spacer(minLength: 0)
             Text(String(recap.year))
-                .font(Self.face(72))
+                .font(Self.figures(72))
                 .foregroundStyle(Color.white)
             VStack(alignment: .leading, spacing: 8) {
                 stat("\(recap.workouts)", recap.workouts == 1 ? "workout" : "workouts")
@@ -515,10 +515,16 @@ struct YearShareCard: View {
         Font.system(size: size, weight: .black).width(.condensed).italic()
     }
 
+    /// The card's numbers at a fixed size: compressed, upright, fixed-width
+    /// figures, like `Font.numeral` without the Dynamic Type scaling.
+    static func figures(_ size: CGFloat) -> Font {
+        Font.system(size: size, weight: .black).width(.compressed).monospacedDigit()
+    }
+
     private func stat(_ value: String, _ label: String, gold: Bool = false) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(value)
-                .font(Self.face(30)).monospacedDigit()
+                .font(Self.figures(30))
                 .foregroundStyle(gold ? Sprint.gold : Color.white)
             Text(label)
                 .font(.footnote.weight(.semibold))
@@ -533,6 +539,8 @@ struct YearShareCard: View {
 /// saying when it will be.
 struct YearInIronCard: View {
     let status: YearInIronStatus
+    /// Where the Year in Iron cover zooms out of the card, when Profile sets one up.
+    var zoom: Namespace.ID? = nil
     let open: () -> Void
 
     var body: some View {
@@ -559,8 +567,9 @@ struct YearInIronCard: View {
                 }
                 .card(.hero, ghost: .plate)
                 .contentShape(.rect)
+                .zoomSource(ProfileZoom.yearInIron, in: zoom)
             }
-            .buttonStyle(.plain)
+            .pressFeel()
             .accessibilityElement(children: .combine)
             .accessibilityLabel("Year in Iron, your \(String(year)) in training")
             .accessibilityHint("Opens your year as pages")

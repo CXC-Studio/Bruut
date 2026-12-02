@@ -46,7 +46,7 @@ struct InsightCard: View {
             }
             .panel()
         }
-        .buttonStyle(.plain)
+        .pressFeel()
         .accessibilityIdentifier("insightCard")
         .sheet(isPresented: $showsWhy) { WhySheet() }
     }
@@ -232,10 +232,10 @@ struct InsightsListView: View {
                             .overlay(alignment: .bottom) { if i < shown.count - 1 { Rectangle().fill(Sprint.line).frame(height: 1) } }
                             .contentShape(.rect)
                         }
-                        .buttonStyle(.plain)
+                        .pressFeel()
                     }
                 }
-                .animation(Motion.calm, value: area)
+                .sprintAnimation(Motion.glide, value: area)
                 if Insight.all.isEmpty {
                     Text("Nothing yet. Insights come from your own logs once there's enough to see a pattern.").tSub()
                         .accessibilityIdentifier("insightsEmpty")
@@ -247,7 +247,7 @@ struct InsightsListView: View {
             .padding(.bottom, Space.g8)
         }
         .scrollIndicators(.hidden)
-        .background(Sprint.bg)
+        .bruutBackground()
         .toolbarVisibility(.visible, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showsWhy) { WhySheet() }

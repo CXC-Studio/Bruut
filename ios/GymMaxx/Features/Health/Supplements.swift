@@ -178,6 +178,7 @@ struct SupplementsPane: View {
     @State private var reading: Evidence.Reference?
     @State private var pendingAdd: String?
     @State private var showsAllGuide = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.g4) {
@@ -259,7 +260,7 @@ struct SupplementsPane: View {
                 }
             }
             HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
-                Text("\(taken)").font(.display(52, .black)).monospacedDigit()
+                Text("\(taken)").font(.numeral(52, .black))
                     .foregroundStyle(done ? Sprint.green : Color.white)
                     .contentTransition(.numericText(value: Double(taken)))
                 Text("of \(total) taken").font(.title3.weight(.semibold)).foregroundStyle(Sprint.muted)
@@ -291,7 +292,7 @@ struct SupplementsPane: View {
                         .foregroundStyle(Sprint.green)
                 } else {
                     Button("Log all") {
-                        withAnimation(Motion.brisk) { store.markAll(slot) }
+                        Motion.perform(Motion.settle, reduceMotion: reduceMotion) { store.markAll(slot) }
                     }
                     .buttonStyle(.sprint(.secondary, .small))
                     .accessibilityLabel("Log all \(slot.title.lowercased())")
@@ -316,11 +317,11 @@ struct SupplementsPane: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .pressFeel()
             .accessibilityHint("Edit or delete")
         } trailing: {
             Button {
-                withAnimation(Motion.brisk) { store.toggle(item.id) }
+                Motion.perform(Motion.settle, reduceMotion: reduceMotion) { store.toggle(item.id) }
             } label: {
                 Image(systemName: "checkmark")
                     .font(.system(size: 14, weight: .heavy))
@@ -339,7 +340,7 @@ struct SupplementsPane: View {
         .contextMenu {
             Button("Edit", systemImage: "pencil") { editor = item }
             Button("Delete", systemImage: "trash", role: .destructive) {
-                withAnimation(Motion.calm) { store.delete(item.id) }
+                Motion.perform(Motion.glide, reduceMotion: reduceMotion) { store.delete(item.id) }
             }
         }
     }
@@ -378,12 +379,12 @@ struct SupplementsPane: View {
                             }
                         }
                     }
-                    .buttonStyle(.plain)
+                    .pressFeel()
                     .accessibilityIdentifier("evidence-\(ref.name)")
                 }
                 if all.count > 5 {
                     Button {
-                        withAnimation(Motion.calm) { showsAllGuide.toggle() }
+                        Motion.perform(Motion.glide, reduceMotion: reduceMotion) { showsAllGuide.toggle() }
                     } label: {
                         Text(showsAllGuide ? "Show fewer" : "Show all \(all.count)")
                             .font(.subheadline.weight(.semibold))

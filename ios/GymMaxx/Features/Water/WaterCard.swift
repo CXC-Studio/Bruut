@@ -140,7 +140,7 @@ struct WaterCard: View {
 
     private var fade: Animation? {
         if Motion.uiTesting { return nil }
-        return reduceMotion ? .easeOut(duration: 0.2) : Motion.brisk
+        return Motion.animation(Motion.settle, reduceMotion: reduceMotion)
     }
 
     var body: some View {
@@ -149,7 +149,7 @@ struct WaterCard: View {
             HStack(alignment: .top, spacing: Space.g2) {
                 VStack(alignment: .leading, spacing: 2) {
                     Button(action: open) { heading.contentShape(.rect) }
-                        .buttonStyle(.plain)
+                        .pressFeel()
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel("Water today")
                         .accessibilityValue(water.accessibilitySummary)
@@ -169,7 +169,7 @@ struct WaterCard: View {
                         .frame(height: Self.bottleHeight)
                         .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .pressFeel()
                 // The summary button already says all this and opens the same screen.
                 .accessibilityHidden(true)
             }
@@ -228,8 +228,7 @@ struct WaterCard: View {
 
     private var total: some View {
         Text(water.todayText)
-            .font(.display(30, .black))
-            .monospacedDigit()
+            .font(.numeral(30, .black))
             .lineLimit(1)
             .minimumScaleFactor(0.7)
             .contentTransition(.numericText(value: water.todayMilliliters))
@@ -238,9 +237,8 @@ struct WaterCard: View {
 
     private var goal: some View {
         Text("/ " + water.goalText)
-            .font(.display(16, .heavy))
+            .font(.numeral(16))
             .textCase(.uppercase)
-            .monospacedDigit()
             .foregroundStyle(Sprint.muted)
             .lineLimit(1)
             .minimumScaleFactor(0.8)
@@ -304,7 +302,7 @@ struct WaterCard: View {
                 .background(Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .pressFeel()
             .accessibilityLabel("More")
             .accessibilityHint("Opens the water tracker")
             .accessibilityIdentifier("openWater")

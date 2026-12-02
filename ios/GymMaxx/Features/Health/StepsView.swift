@@ -38,7 +38,7 @@ struct StepDial: View {
         .task {
             guard drawn == 0 else { return }
             if reduceMotion { drawn = 1; return }
-            withAnimation(.spring(duration: 1.1, bounce: 0)) { drawn = 1 }
+            withAnimation(Motion.reveal) { drawn = 1 }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(goal > 0 ? "\(steps.formatted()) steps of \(goal.formatted())" : "\(steps.formatted()) steps, goal paused")
@@ -51,7 +51,7 @@ struct StepDial: View {
 
     private var center: some View {
         VStack(spacing: 2) {
-            RollNumber(steps, from: 0, font: .display(size * 0.24, .heavy), color: gold ? Sprint.gold : .white)
+            RollNumber(steps, from: 0, font: .numeral(size * 0.24), color: gold ? Sprint.gold : .white)
             Text(goal > 0 ? "of \(goal.formatted())" : "Goal paused").tCap()
             if progress >= 1 {
                 Text(progress >= 2 ? "\(Int(progress))x goal" : "Goal hit")
@@ -75,6 +75,7 @@ struct StepsView: View {
     @State private var burst = false
     @AppStorage("stepGoalHitDay") private var celebrated = ""
     @AppStorage("stepCutDismissed") private var cutDismissed = 0.0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     enum Range: String, CaseIterable, Identifiable { case week = "Week", month = "Month"; var id: Self { self } }
 
@@ -102,7 +103,7 @@ struct StepsView: View {
             await StepsStore.shared.refresh()
             await StepAwardHistory.shared.load(force: true)
         }
-        .background(Sprint.bg)
+        .bruutBackground()
         .toolbarVisibility(.visible, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
         .minimizingTopBar()
@@ -179,7 +180,7 @@ struct StepsView: View {
 
     private func stat(_ value: String, _ label: String) -> some View {
         VStack(spacing: 2) {
-            Text(value).font(.display(24, .heavy)).monospacedDigit()
+            Text(value).bigNumber(24)
             Text(label)
                 .font(.caption2.weight(.bold)).tracking(0.6).textCase(.uppercase)
                 .foregroundStyle(Sprint.muted)
@@ -202,8 +203,8 @@ struct StepsView: View {
                 VStack(alignment: .trailing, spacing: 0) {
                     Text(hour == nil ? "This hour" : hourLabel(shown)).tCap()
                     HStack(alignment: .firstTextBaseline, spacing: 3) {
-                        RollNumber(hours.indices.contains(shown) ? hours[shown] : 0, font: .display(24, .heavy),
-                                   animation: .snappy(duration: 0.2))
+                        RollNumber(hours.indices.contains(shown) ? hours[shown] : 0, font: .numeral(24),
+                                   animation: Motion.snap)
                         Text("/ \(StepRules.hourTarget)").tCap()
                     }
                 }
@@ -241,7 +242,7 @@ struct StepsView: View {
             .onChange(of: hour) { _, h in if h != nil { Feel.selection() } }
             .accessibilityIdentifier("stepHours")
 
-            Button { withAnimation(Motion.brisk) { showSource.toggle() } } label: {
+            Button { Motion.perform(Motion.settle, reduceMotion: reduceMotion) { showSource.toggle() } } label: {
                 Text(showSource
                      ? "Watch \(store.today.watch.formatted()) + iPhone \(store.today.phone.formatted()). Apple Health counts each step once, which is why other apps can disagree."
                      : "From Apple Health · Watch and iPhone, counted once")
@@ -354,12 +355,12 @@ struct StepsView: View {
                 Button("Set floor to \(max(store.floor, 10_000).formatted())") {
                     store.floor = max(store.floor, 10_000)
                     Feel.entered()
-                    withAnimation(Motion.calm) { cutDismissed = Date.now.timeIntervalSince1970 }
+                    Motion.perform(Motion.glide, reduceMotion: reduceMotion) { cutDismissed = Date.now.timeIntervalSince1970 }
                     Task { await store.refresh() }
                 }
                 .buttonStyle(.sprint(.primary, .medium))
                 .accessibilityIdentifier("setStepFloor")
-                Button("Not now") { withAnimation(Motion.calm) { cutDismissed = Date.now.timeIntervalSince1970 } }
+                Button("Not now") { Motion.perform(Motion.glide, reduceMotion: reduceMotion) { cutDismissed = Date.now.timeIntervalSince1970 } }
                     .buttonStyle(.sprint(.secondary, .medium))
             }
         }
@@ -379,7 +380,7 @@ struct StepsView: View {
             HStack {
                 Text("Trends").tM()
                 Spacer()
-                Picker("Range", selection: $range.animation(Motion.calm)) {
+                Picker("Range", selection: $range.animation(Motion.animation(Motion.glide, reduceMotion: reduceMotion))) {
                     ForEach(Range.allCases) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
@@ -388,7 +389,7 @@ struct StepsView: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(picked.map { $0.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) } ?? "Average").tCap()
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    RollNumber(picked?.steps ?? avg, font: .display(32, .heavy), animation: .snappy(duration: 0.22))
+                    RollNumber(picked?.steps ?? avg, font: .numeral(32), animation: Motion.snap)
                     Text("steps").tCap()
                     if let p = picked, p.kind == .legDay { Tag(text: "Leg day", tint: Sprint.coral) }
                 }
@@ -435,7 +436,7 @@ struct StepsView: View {
         VStack(alignment: .leading, spacing: Space.g3) {
             HStack(alignment: .firstTextBaseline) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    RollNumber(store.streak, font: .display(34, .heavy))
+                    RollNumber(store.streak, font: .numeral(34))
                     Text("week streak").tTitle()
                 }
                 Spacer()
@@ -499,7 +500,7 @@ struct StepsView: View {
         guard store.goal.goal > 0, store.count >= store.goal.goal, celebrated != key, !Motion.uiTesting else { return }
         celebrated = key
         Feel.setDone()
-        withAnimation(.easeOut(duration: 0.8)) { burst = true }
+        Motion.perform(Motion.reveal, reduceMotion: reduceMotion) { burst = true }
     }
 }
 
@@ -515,7 +516,7 @@ struct StepsSummaryCard: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Steps").tCap()
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        RollNumber(store.count, font: .display(28, .heavy))
+                        RollNumber(store.count, font: .numeral(28))
                         Text(store.goal.goal > 0 ? "of \(store.goal.goal.formatted())" : "paused").tCap()
                     }
                     Text(store.kind == .normal ? hourLine : store.goal.reason).tSub().lineLimit(2)
@@ -526,7 +527,7 @@ struct StepsSummaryCard: View {
             .panel()
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .pressFeel()
         .accessibilityIdentifier("stepsCard")
         .task { if !store.loaded { await store.connect() } }
     }

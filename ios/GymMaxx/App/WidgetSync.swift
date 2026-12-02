@@ -1,17 +1,12 @@
 import Foundation
 import WidgetKit
 
-/// Keeps the Home Screen widgets and the Live Activity buttons in step with the app.
+/// Keeps the Home Screen widgets in step with the app.
 enum WidgetSync {
-    static func connect(_ session: WorkoutSession) {
-        RestControl.handler = { [weak session] action in
-            guard let session else { return }
-            switch action {
-            case .add30: session.adjustRest(30)
-            case .skip: session.skipRest()
-            }
-        }
-    }
+    /// Nothing to connect any more: the Live Activity's buttons go through
+    /// `WorkoutControl` (Shared/WorkoutActivity.swift). Kept only for the
+    /// call at launch in GymMaxxApp; remove the two together.
+    static func connect(_ session: WorkoutSession) {}
 
     /// Writes what the widgets show, then asks WidgetKit to redraw them.
     static func publish(_ session: WorkoutSession) {

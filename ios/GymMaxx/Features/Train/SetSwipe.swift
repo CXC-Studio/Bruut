@@ -37,7 +37,7 @@ struct SwipeToRemove<Content: View>: View {
     private var offset: CGFloat { min(0, base + drag) }
     /// Letting go past this removes the set without the tap.
     private var fullSwipe: CGFloat { max(reveal + 64, width * 0.6) }
-    private var settle: Animation? { still ? nil : Animation.spring(duration: 0.3, bounce: 0) }
+    private var settle: Animation? { still ? nil : Motion.snap }
 
     var body: some View {
         content()

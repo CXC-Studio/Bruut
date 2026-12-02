@@ -7,6 +7,7 @@ import VisionKit
 struct ScanFoodView: View {
     var onAdd: (Mock.Food) -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var code: String?
     @State private var food: Mock.Food?
     @State private var looking = false
@@ -109,7 +110,7 @@ struct ScanFoodView: View {
         missed = false
         Task {
             let found = try? await FoodServices.barcode.food(for: barcode)
-            withAnimation(Motion.calm) {
+            Motion.perform(Motion.glide, reduceMotion: reduceMotion) {
                 looking = false
                 food = found
                 missed = found == nil
@@ -118,7 +119,7 @@ struct ScanFoodView: View {
     }
 
     private func reset() {
-        withAnimation(Motion.calm) { code = nil; food = nil; missed = false; typed = "" }
+        Motion.perform(Motion.glide, reduceMotion: reduceMotion) { code = nil; food = nil; missed = false; typed = "" }
     }
 }
 

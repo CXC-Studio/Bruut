@@ -29,6 +29,7 @@ enum DataEraser {
 
         // Settings, the workout log, the program and everything else in UserDefaults.
         if let id = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: id) }
+        SupplementStore.shared.reload()
 
         // What the widgets read through the App Group. They fall back to empty dashes.
         WidgetSnapshot.erase()
