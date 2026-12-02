@@ -9,34 +9,58 @@ import XCTest
 /// clocks so it goes idle between queries.
 ///
 /// A step that can't find its element, or a screenshot that isn't of the
-/// screen it's named for, fails the test where it happens, but the walk
-/// carries on (continueAfterFailure) so every other screenshot is still
-/// taken. A screenshot is only written to SCREENSHOT_DIR once it checks out:
-/// its `expect` element is on screen, and it isn't pixel for pixel the same
-/// as an earlier one (which means the steps between them did nothing). A
-/// wrong one is still attached to the test result, named "(wrong screen)".
+/// screen it's named for, fails the test where it happens. A screenshot is
+/// only written to SCREENSHOT_DIR once it checks out: its `expect` element is
+/// on screen, and it isn't pixel for pixel the same as an earlier one (which
+/// means the steps between them did nothing). A wrong one is still attached
+/// to the test result, named "(wrong screen)".
+///
+/// The walk is cut into sections. The first miss in a section stops it: the
+/// rest of its steps are skipped at once, without waits or swipes, and each
+/// screenshot it skips fails the test and isn't saved. The next section then
+/// starts over from a known state, usually a relaunch, so one wrong turn
+/// can't cascade through the walk or burn minutes on steps that can't work.
 final class ScreenshotTests: XCTestCase {
     private var app: XCUIApplication!
     private var dir = ""
     /// Steps that didn't happen. Each one has also failed the test.
     private var missed: [String] = []
-    /// Steps that needed a second go but got there. They don't fail the test.
+    /// Things worth knowing that didn't fail the test.
     private var notes: [String] = []
+    /// Sections that stopped, and why.
+    private var stoppedSections: [String] = []
     /// Every screenshot so far by its hash, to catch a step that changed nothing.
     private var shotNames: [Data: String] = [:]
+
+    /// The section the walk is in, why it stopped if it did, and how many
+    /// of its steps were skipped since.
+    private var current = ""
+    private var stopped: String?
+    private var skippedSteps = 0
+    private var skipping: Bool { stopped != nil }
+
+    private var screenCache: CGRect?
+
+    /// A finished account: what most of the walk relaunches into.
+    private static let trained = ["-uiTesting", "-onboarded", "YES", "-firstWorkoutDone", "YES", "-healthOff", "NO", "-waterOz", "58"]
+    /// The account the first walk makes in onboarding, before its first
+    /// workout. Used to start a section over when the one before it stopped.
+    private static let newAccount = ["-uiTesting", "-onboarded", "YES", "-firstWorkoutDone", "NO", "-waterOz", "58"]
+    private static let ppl = ["-program", "6-Day Push Pull Legs"]
+    private static let largeText = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
 
     @MainActor
     func testCaptureScreens() throws {
         continueAfterFailure = true
         app = XCUIApplication()
-        app.launchArguments = ["-uiTesting", "-onboarded", "NO", "-waterOz", "58"]
-        app.launch()
-
         dir = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"] ?? NSTemporaryDirectory()
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
 
         // Onboarding and Home
-        _ = element("glowNext").waitForExistence(timeout: 10)
+        section("Story")
+        app.launchArguments = ["-uiTesting", "-onboarded", "NO", "-waterOz", "58"]
+        app.launch()
+        waitFor("glowNext", 10)
         snap("01-onboarding", expect: "glowNext")
         tap("glowNext")
         snap("01b-onboarding-2")
@@ -45,16 +69,17 @@ final class ScreenshotTests: XCTestCase {
         tap("getStarted")
 
         // The thirteen first-run screens
-        _ = element("obGetStarted").waitForExistence(timeout: 5)
+        section("First run") {
+            launch(["-uiTesting", "-onboarded", "NO", "-waterOz", "58"])
+            waitFor("glowNext", 10)
+            tap("glowNext")
+            tap("glowNext")
+            tap("getStarted")
+        }
+        waitFor("obGetStarted", 5)
         snap("01d-ob-welcome", expect: "obGetStarted")
         tap("obGetStarted")
-        let nameField = element("obName")
-        if nameField.waitForExistence(timeout: 5) {
-            nameField.tap()
-            nameField.typeText("Sam")
-        } else {
-            miss("obName: the name field never showed")
-        }
+        enter("Sam", into: "obName")
         snap("01e-ob-name", expect: "obName")
         tap("obContinue")
         snap("01f-ob-goal")
@@ -77,14 +102,14 @@ final class ScreenshotTests: XCTestCase {
         tap("obContinue")
         snap("01k-ob-health")
         tap("obContinue")
-        _ = element("obReadiness").waitForExistence(timeout: 5)
+        waitFor("obReadiness", 5)
         snap("01l-ob-recovery", expect: "obReadiness")
         tap("obContinue")
         snap("01m-ob-building")
         tap("obContinue")
         snap("01n-ob-reveal", expect: "obStartProgram")
         tap("obStartProgram")
-        _ = element("paywallBuy").waitForExistence(timeout: 5)
+        waitFor("paywallBuy", 5)
         snap("01o-paywall-yearly", expect: "paywallBuy")
         tap("plan-monthly")
         snap("01p-paywall-monthly", expect: "paywallBuy")
@@ -93,13 +118,19 @@ final class ScreenshotTests: XCTestCase {
         tap("obAllowAlerts")
         snap("01s-ob-alerts-on")
         tap("obLater")
-        _ = element("startWorkout").waitForExistence(timeout: 5)
-        snap("02-home", expect: "startWorkout")
+
+        // Home on day one: no workout logged yet, so the hero is the day-one
+        // card and its button is Start a workout (dayOneStart), not the
+        // trained hero's Start (startWorkout).
+        section("Home") { launch(Self.newAccount) }
+        waitFor("dayOneStart", 5)
+        snap("02-home", expect: "dayOneStart")
         tab("Start")
         snap("02a-start-tab", expect: "previewStart")
         tab("Home")
 
         // Train, preview and lift details
+        section("Programs") { launch(Self.newAccount) }
         tab("Train")
         snap("03-train", expect: "changeProgram")
         tap("changeProgram")
@@ -117,11 +148,16 @@ final class ScreenshotTests: XCTestCase {
         tap("programToday")
         snap("03e-program-day", expect: "programStart")
         back()
+
         // Switch to push pull legs for the rest of the walk, the way a
         // person would: picker, program page, Start program. The programs
         // list and the program page both run under the tab bar, and Start
         // program sits at the very foot of its page: tap() scrolls each one
         // clear of the bar first, so the tap can't land on the Eat tab.
+        section("Push pull legs") {
+            launch(Self.newAccount)
+            tab("Train")
+        }
         tap("changeProgram")
         reveal("program-4")
         tap("program-4")
@@ -145,15 +181,20 @@ final class ScreenshotTests: XCTestCase {
         tap("close")
 
         // Logger and rest
+        section("Logger") {
+            launch(Self.newAccount + Self.ppl)
+            tab("Train")
+            tap("trainPlan", timeout: 8)
+        }
         tap("previewStart")
-        _ = element("check-0").waitForExistence(timeout: 5)
+        waitFor("check-0", 5)
         snap("08-logger", expect: "check-0")
         tap("check-0")
         // 230 × 6 beats the bench's estimated max, so the gold moment shows.
-        _ = element("recordHero").waitForExistence(timeout: 5)
+        waitFor("recordHero", 5)
         snap("08b-record-moment", expect: "recordHero")
         tap("recordNext")
-        _ = element("recordHero").waitForNonExistence(timeout: 3)
+        waitGone("recordHero")
         snap("09-logger-rest", expect: "skipRest")
         openLive()
         snap("09b-live-workout", expect: "backToLift")
@@ -161,13 +202,19 @@ final class ScreenshotTests: XCTestCase {
         tap("liftTitle")
         snap("10-lift-over-logger", expect: "liftPane")
         tap("close")
-        _ = element("liftPane").waitForNonExistence(timeout: 3)
+        waitGone("liftPane")
 
         // Dumbbells: weight per hand, which pair to grab, and one-arm lifts left and right
+        section("Dumbbells") {
+            launch(Self.newAccount + Self.ppl)
+            tab("Train")
+            // The hero's Start opens the logger in one tap.
+            tap("trainStart", timeout: 8)
+        }
         openLive()
         tap("live-incline")
         // The pad stays down until a cell is tapped: open it on set 1's weight.
-        _ = element("backToLift").waitForNonExistence(timeout: 3)
+        waitGone("backToLift")
         tap("weight-0")
         tap("key-8")
         tap("key-5")
@@ -186,12 +233,13 @@ final class ScreenshotTests: XCTestCase {
         snap("10d-library-dumbbells", expect: "kit-Dumbbells")
         reveal("exercise-db-row")
         tap("exercise-db-row")
-        _ = element("liftKit").waitForExistence(timeout: 5)
+        waitFor("liftKit", 5)
         snap("10e-logger-single-arm", expect: "liftTitle", label: "Row")
         tap("minimiseWorkout")
         snap("11-workout-accessory", expect: "workoutAccessory")
 
         // Eat, add food, serving
+        section("Eat") { launch(Self.newAccount + Self.ppl) }
         tab("Eat")
         snap("12-eat", expect: "add-Dinner")
         tap("add-Dinner")
@@ -203,19 +251,21 @@ final class ScreenshotTests: XCTestCase {
         tap("addServing")
         // Wait for the serving sheet to close: a tap while it slides away is
         // lost, and the add sheet then covers the tab bar for Health.
-        _ = element("addServing").waitForNonExistence(timeout: 3)
-        Thread.sleep(forTimeInterval: 0.4)
+        waitGone("addServing")
+        pause(0.4)
         tap("logPlate")
-        Thread.sleep(forTimeInterval: 1.0)
-        if element("plateTray").exists { tap("logPlate"); Thread.sleep(forTimeInterval: 1.0) }
-        if element("plateTray").exists { tap("close") }
-        _ = element("foodSearch").waitForNonExistence(timeout: 3)
+        pause(1.0)
+        if !skipping, element("plateTray").exists { tap("logPlate"); pause(1.0) }
+        if !skipping, element("plateTray").exists { tap("close") }
+        waitGone("foodSearch")
 
-        // Health
+        // Health. Eat was scrolled down to Dinner, so the tab bar has shrunk
+        // to Eat and the workout bar: tab() scrolls up to bring Health back.
+        section("Health") { launch(Self.newAccount + Self.ppl) }
         tab("Health")
         snap("15-health-today", expect: "readings")
         // The readings sit in the hero now; 15b is the plan and the day below it.
-        app.swipeUp(velocity: .slow)
+        swipeUp()
         snap("15b-health-readings")
         reveal("sleepScore")
         // One swipe can already bring the sleep score up, and then 15c is 15b.
@@ -226,7 +276,7 @@ final class ScreenshotTests: XCTestCase {
         top()
         reveal("stepsCard")
         tap("stepsCard")
-        _ = element("stepDial").waitForExistence(timeout: 5)
+        waitFor("stepDial", 5)
         snap("34-steps", expect: "stepDial")
         reveal("stepHours")
         snap("34b-steps-hours", expect: "stepHours")
@@ -241,11 +291,14 @@ final class ScreenshotTests: XCTestCase {
         reveal("stepAward-steps-best")
         tap("stepAward-steps-best")
         snap("34h-steps-award")
-        let closeAward = app.buttons["Close"].firstMatch
-        if closeAward.waitForExistence(timeout: 3) { closeAward.tap() } else { app.swipeDown(velocity: .fast) }
+        closeSheet(swipeIfNoButton: true)
         top()
         back()
 
+        section("Health panes") {
+            launch(Self.newAccount + Self.ppl)
+            tab("Health")
+        }
         top()
         segment("Body")
         snap("16-health-body", expect: "pane-Body")
@@ -258,103 +311,98 @@ final class ScreenshotTests: XCTestCase {
         tap("close")
 
         // You
+        section("Profile") { launch(Self.newAccount + Self.ppl) }
         tap("profileButton")
         snap("20-profile", expect: "monthlyRecap")
         reveal("monthlyRecap")
         tap("monthlyRecap")
-        _ = element("monthlyRecapView").waitForExistence(timeout: 5)
+        waitFor("monthlyRecapView", 5)
         snap("20a-monthly-recap", expect: "monthlyRecapView")
-        tap("recapBack")
-        if element("monthlyRecapView").waitForExistence(timeout: 1.5) {
-            // Back by the edge swipe if the button's tap was lost.
-            let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
-            edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)))
-        }
-        if element("monthlyRecapView").waitForExistence(timeout: 1.5) {
-            // Still there: tapping the selected tab pops its stack to the
-            // root, then the avatar opens Profile again.
-            let selected = app.tabBars.buttons.matching(NSPredicate(format: "isSelected == true")).firstMatch
-            if selected.exists { selected.tap(); Thread.sleep(forTimeInterval: 0.8) }
-            tap("profileButton")
-            notes.append("recapBack: left the monthly recap by the tab bar instead")
-        }
+        leaveMonthlyRecap()
         top()
         reveal("badge-three-plates")
         snap("20b-badges", expect: "badge-three-plates")
         tap("badge-three-plates")
         snap("21-badge")
-        let closeEarned = app.buttons["Close"].firstMatch
-        if closeEarned.waitForExistence(timeout: 3) { closeEarned.tap() }
+        closeSheet(swipeIfNoButton: false)
         tap("badge-four-plates")
         snap("21g-badge-locked")
-        let close = app.buttons["Close"].firstMatch
-        if close.waitForExistence(timeout: 3) { close.tap() }
+        closeSheet(swipeIfNoButton: false)
 
         // Settings, notifications and the paywall from Profile
-        app.swipeUp(velocity: .fast)
+        section("Settings") {
+            launch(Self.newAccount + Self.ppl)
+            tap("profileButton")
+        }
+        swipeUp(.fast)
         tap("openSettings")
-        _ = element("settingsNotifications").waitForExistence(timeout: 5)
+        waitFor("settingsNotifications", 5)
         snap("21b-settings", expect: "settingsNotifications")
         reveal("privacyPolicy")
         tap("privacyPolicy")
-        _ = element("privacyPolicyView").waitForExistence(timeout: 5)
+        waitFor("privacyPolicyView", 5)
         snap("21c-privacy-policy", expect: "privacyPolicyView")
         back()
         reveal("aboutCredits")
-        app.swipeUp(velocity: .slow)
+        swipeUp()
         snap("21c2-about", expect: "aboutCredits")
         top()
         tap("settingsNotifications")
         snap("21c-notifications")
-        app.swipeUp(velocity: .slow)
+        swipeUp()
         snap("21d-notification-preview")
         back()
         tap("settingsFeel")
-        _ = element("restSound-bell").waitForExistence(timeout: 5)
+        waitFor("restSound-bell", 5)
         snap("21f-sounds-haptics", expect: "restSound-bell")
         back()
         back()
-        app.swipeDown(velocity: .fast)
-        app.swipeDown(velocity: .fast)
+        top()
         tap("profileTryPro")
-        _ = element("paywallBuy").waitForExistence(timeout: 5)
+        waitFor("paywallBuy", 5)
         snap("21e-paywall-from-profile", expect: "paywallBuy")
         tap("paywallClose")
 
-        // Back to the workout and finish
-        tap("workoutAccessory")
+        // Back to the workout and finish. Started over, there's no workout
+        // running: start one from the Start tab, which opens the logger.
+        section("Finish") {
+            launch(Self.newAccount + Self.ppl)
+            tab("Start")
+            tap("previewStart")
+        }
+        if !skipping, !element("finishWorkout").exists { tap("workoutAccessory") }
         tap("finishWorkout")
         confirmFinish()
-        _ = element("saveWorkout").waitForExistence(timeout: 5)
+        waitFor("saveWorkout", 5)
         snap("22-done", expect: "saveWorkout")
         tap("saveWorkout")
 
         // Day one, with Apple Health off, offline, and a workout Health didn't take
-        app.terminate()
-        app.launchArguments = ["-uiTesting", "-onboarded", "YES", "-firstWorkoutDone", "NO", "-healthOff", "YES",
-                               "-forceOffline", "YES", "-forceSyncFail", "YES", "-waterOz", "58"]
-        app.launch()
-        _ = element("dayOneStart").waitForExistence(timeout: 10)
+        section("Day one")
+        launch(["-uiTesting", "-onboarded", "YES", "-firstWorkoutDone", "NO", "-healthOff", "YES",
+                "-forceOffline", "YES", "-forceSyncFail", "YES", "-waterOz", "58"])
+        waitFor("dayOneStart", 10)
         snap("23-day-one", expect: "dayOneStart")
-        app.swipeUp(velocity: .slow)
+        swipeUp()
         snap("23b-health-off")
-        app.swipeDown(velocity: .fast)
+        swipeDown()
         tap("dayOneStart")
-        _ = element("offlineBanner").waitForExistence(timeout: 5)
+        waitFor("offlineBanner", 5)
         snap("24-offline-logger", expect: "offlineBanner")
         tap("finishWorkout")
         confirmFinish()
-        _ = element("notSavedCard").waitForExistence(timeout: 5)
+        waitFor("notSavedCard", 5)
         snap("25-didnt-save", expect: "notSavedCard")
         tap("saveWorkout")
 
         // Coming back: weekly streak with a rest day, the Monday recap,
         // the comeback after a week off, and the first 12 sessions
+        section("Streak and recap")
         relaunch(["-restDay", "YES"])
-        _ = element("weeklyStreak").waitForExistence(timeout: 10)
+        waitFor("weeklyStreak", 10)
         snap("26-home-streak-rest-day", expect: "weeklyStreak")
         tap("recapCard")
-        _ = element("recapPage0").waitForExistence(timeout: 5)
+        waitFor("recapPage0", 5)
         snap("27-recap-week", expect: "recapPage0")
         tap("recapNext")
         snap("27b-recap-sleep")
@@ -363,31 +411,34 @@ final class ScreenshotTests: XCTestCase {
         tap("recapNext")
 
         // The muscle map: sets this week, then recovery
+        section("Muscles") { relaunch(["-restDay", "YES"]) }
         tap("musclesCard")
-        _ = element("muscleMap").waitForExistence(timeout: 5)
+        waitFor("muscleMap", 5)
         snap("32-muscles-sets", expect: "muscleMap")
         segment("Recovery")
         snap("32b-muscles-recovery", expect: "muscleMap")
-        app.swipeUp(velocity: .slow)
+        swipeUp()
         snap("32c-muscles-list")
         back()
 
+        section("Comeback")
         relaunch(["-lapsed", "YES", "-program", "Training Max Waves"])
-        _ = element("comebackCard").waitForExistence(timeout: 10)
+        waitFor("comebackCard", 10)
         snap("28-comeback", expect: "comebackCard")
         tab("Train")
         // Train shows one card at a time above the hero, folded to a row
         // (banner-...) that opens in place.
-        _ = element("welcomeBack").waitForExistence(timeout: 5)
+        waitFor("welcomeBack", 5)
         snap("28b-program-welcome-back", expect: "welcomeBack")
         tap("banner-welcomeBack")
         snap("28c-welcome-back-open", expect: "pickUpDay")
 
         // With both waiting, the lighter week comes first (it changes this
         // week's weights); Not yet brings the finished wave up next.
+        section("Wave done")
         relaunch(["-waveDone", "YES", "-deloadSuggested", "YES", "-program", "Training Max Waves"])
         tab("Train")
-        _ = element("deloadCard").waitForExistence(timeout: 10)
+        waitFor("deloadCard", 10)
         tap("banner-deloadCard")
         snap("30b-lighter-week", expect: "takeDeload")
         tap("deloadNotYet")
@@ -397,26 +448,29 @@ final class ScreenshotTests: XCTestCase {
         // The day page on a red day: 10% lighter, no all-out set, and As
         // written to overrule it. The page has no readiness picker, so the
         // launch sets it (-dayReadiness only works under -uiTesting).
+        section("Red day")
         relaunch(["-program", "Training Max Waves", "-dayReadiness", "Red"])
         tab("Train")
         tap("programToday")
         snap("03f-program-day-red", expect: "asWritten")
 
         // Charts held mid-scrub: the header rewrites in place.
+        section("Train charts")
         relaunch(["-chartScrub", "YES"])
         tab("Train")
-        app.swipeUp(velocity: .slow)
-        app.swipeUp(velocity: .slow)
-        _ = element("volumeChart").waitForExistence(timeout: 5)
+        swipeUp()
+        swipeUp()
+        waitFor("volumeChart", 5)
         snap("33-volume-scrub", expect: "volumeChart")
-        app.swipeDown(velocity: .fast)
-        app.swipeDown(velocity: .fast)
+        top()
         tap("trainPlan")
         tap("lift-bench")
-        _ = element("strengthChart").waitForExistence(timeout: 5)
+        waitFor("strengthChart", 5)
         snap("33b-strength-scrub", expect: "strengthChart")
         tap("close")
         back()
+
+        section("Health charts") { relaunch(["-chartScrub", "YES"]) }
         tab("Health")
         reveal("sleepChart")
         snap("33c-sleep-scrub", expect: "sleepChart")
@@ -426,15 +480,17 @@ final class ScreenshotTests: XCTestCase {
         snap("33d-bodyweight-scrub", expect: "bodyweightChart")
 
         // Steps on a big day: laps past 2x and turns gold for a new best.
+        section("Steps best")
         relaunch(["-stepsBest", "YES"])
         tab("Health")
         reveal("stepsCard")
         tap("stepsCard")
-        _ = element("stepDial").waitForExistence(timeout: 5)
+        waitFor("stepDial", 5)
         snap("34i-steps-best", expect: "stepDial")
         back()
 
         // The day after heavy legs: the goal bends.
+        section("Leg day")
         relaunch(["-stepDay", "legDay"])
         tab("Health")
         reveal("stepsCard")
@@ -444,17 +500,22 @@ final class ScreenshotTests: XCTestCase {
         back()
 
         // Today's call when readings agree something's off.
+        section("Hold")
         relaunch(["-verdict", "hold", "-legsYesterday", "YES"])
         tab("Health")
         snap("35-health-hold", expect: "readings")
         reveal("readings")
         snap("35b-health-hold-readings", expect: "readings")
+
+        section("Back off")
         relaunch(["-verdict", "back-off"])
         tab("Health")
         snap("35c-health-back-off", expect: "readings")
+
+        section("Health deload")
         relaunch(["-deloadSuggested", "YES", "-program", "Training Max Waves"])
         tab("Health")
-        _ = element("healthDeload").waitForExistence(timeout: 5)
+        waitFor("healthDeload", 5)
         snap("36-health-deload", expect: "healthDeload")
         top()
         segment("Stack")
@@ -466,102 +527,145 @@ final class ScreenshotTests: XCTestCase {
         tap("close")
 
         // Your numbers: the hub, each calculator, then Eat's nudge and Train's percent.
-        relaunch(["-program", "6-Day Push Pull Legs"])
+        section("Coach voice and equipment")
+        relaunch(Self.ppl)
         tap("profileButton")
         tap("coachVoice")
-        _ = element("voicePicker").waitForExistence(timeout: 5)
+        waitFor("voicePicker", 5)
         snap("38-coach-voice", expect: "voicePicker")
         tap("voice-Raw")
         snap("38b-coach-voice-raw", expect: "voicePicker")
         tap("voice-Plain")
         back()
         tap("equipmentSettings")
-        _ = element("barPicker").waitForExistence(timeout: 5)
+        waitFor("barPicker", 5)
         snap("38c-equipment", expect: "barPicker")
         back()
+
+        section("Your numbers") {
+            relaunch(Self.ppl)
+            tap("profileButton")
+        }
         tap("yourNumbers")
-        _ = element("calcTile-maintenance").waitForExistence(timeout: 5)
+        waitFor("calcTile-maintenance", 5)
         snap("37-your-numbers", expect: "calcTile-maintenance", settle: 1.2)
         tap("calcTile-maintenance")
-        snap("37b-maintenance")
+        snap("37b-maintenance", expect: "useCalorieBase")
         segment("Formula")
-        snap("37b2-maintenance-formula")
+        snap("37b2-maintenance-formula", expect: "useCalorieBase")
         back()
         tap("calcTile-target")
-        snap("37c-targets")
+        snap("37c-targets", expect: "setGoals")
         tap("rate-1")
-        snap("37c2-targets-fast-cut")
+        snap("37c2-targets-fast-cut", expect: "rate-1")
         segment("Bulk")
-        snap("37c3-targets-bulk")
+        snap("37c3-targets-bulk", expect: "setGoals")
         back()
+
+        // The tiles sit in lazy grids: one below the screen isn't built
+        // (so it can't be found) until it's scrolled to. reveal() first.
+        section("Body composition") {
+            relaunch(Self.ppl)
+            openYourNumbers()
+        }
+        reveal("calcTile-ffmi")
         tap("calcTile-ffmi")
-        snap("37d-bmi-ffmi")
+        snap("37d-bmi-ffmi", expect: "bf-1")
         tap("bf-1")
-        snap("37d2-bmi-ffmi-tape")
+        snap("37d2-bmi-ffmi-tape", expect: "bf-1")
         back()
+
+        section("Max") {
+            relaunch(Self.ppl)
+            openYourNumbers()
+        }
+        top()
+        reveal("calcTile-max")
         tap("calcTile-max")
-        snap("37e-max")
+        snap("37e-max", expect: "repsUp")
         for _ in 0..<7 { tap("repsUp") }
         tap("pct-70")
-        snap("37e2-max-high-reps")
+        snap("37e2-max-high-reps", expect: "pct-70")
         back()
+
+        section("Strength score") {
+            relaunch(Self.ppl)
+            openYourNumbers()
+        }
         reveal("calcTile-score")
         tap("calcTile-score")
-        snap("37f-strength-score")
+        snap("37f-strength-score", expect: "scoreGoal")
         segment("IPF GL")
-        snap("37f2-strength-score-gl")
+        snap("37f2-strength-score-gl", expect: "scoreGoal")
         back()
         back()
+
+        section("Eat nudge") { relaunch(Self.ppl) }
         tab("Eat")
-        _ = element("maintenanceNudge").waitForExistence(timeout: 5)
+        waitFor("maintenanceNudge", 5)
         snap("37g-eat-nudge", expect: "maintenanceNudge")
+
+        section("Percent of max") { relaunch(Self.ppl) }
         tab("Train")
         // The hero's Start opens the logger in one tap.
         tap("trainStart")
-        let weight = element("weight-0")
-        if weight.waitForExistence(timeout: 5) {
-            weight.press(forDuration: 0.8)
-            _ = element("percentOfMax").waitForExistence(timeout: 3)
-            snap("37h-train-percent", expect: "percentOfMax")
-        } else {
-            miss("weight-0: the logger didn't open, so 37h-train-percent wasn't taken")
+        if !skipping {
+            let weight = element("weight-0")
+            if weight.waitForExistence(timeout: 5) {
+                weight.press(forDuration: 0.8)
+                waitFor("percentOfMax", 3)
+                snap("37h-train-percent", expect: "percentOfMax")
+            } else {
+                miss("weight-0: the logger didn't open, so 37h-train-percent wasn't taken")
+            }
         }
 
-        // The largest text sizes: nothing clips or touches.
-        relaunch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
-        tap("profileButton")
-        tap("yourNumbers")
-        _ = element("calcTile-maintenance").waitForExistence(timeout: 5)
+        // The largest text sizes: nothing clips or touches. One column, so
+        // even the max tile starts below the screen.
+        section("Large text")
+        relaunch(Self.largeText)
+        openYourNumbers()
         snap("37i-your-numbers-ax-xl", expect: "calcTile-maintenance", settle: 1.2)
+        reveal("calcTile-max")
         tap("calcTile-max")
-        snap("37j-max-ax-xl")
+        snap("37j-max-ax-xl", expect: "repsUp")
         back()
+
+        section("Large text score") {
+            relaunch(Self.largeText)
+            openYourNumbers()
+        }
         reveal("calcTile-score")
         tap("calcTile-score")
-        snap("37k-score-ax-xl")
+        snap("37k-score-ax-xl", expect: "scoreGoal")
 
+        section("Splash")
         relaunch(["-splashHold", "YES"])
         snap("31-splash", settle: 1.5)
 
+        section("First sessions")
         relaunch(["-firstSessions", "YES"])
-        _ = element("firstSessions").waitForExistence(timeout: 10)
+        waitFor("firstSessions", 10)
         snap("29-first-sessions", expect: "firstSessions")
 
         // Profile after a few months of training, next to the new-account one in 20.
+        section("Trained")
         relaunch([])
         // Home on a normal trained day, top and bottom
-        _ = element("weeklyStreak").waitForExistence(timeout: 10)
+        waitFor("weeklyStreak", 10)
         snap("26a-home-trained", expect: "weeklyStreak")
-        app.swipeUp(velocity: .slow)
+        swipeUp()
         snap("26b-home-trained-lower")
         top()
         tap("profileButton")
-        _ = element("profileTryPro").waitForExistence(timeout: 5)
+        waitFor("profileTryPro", 5)
         snap("20c-profile-trained", expect: "profileTryPro")
+        endSection()
 
         var summary: [String] = []
+        if !stoppedSections.isEmpty { summary.append("Sections that stopped: " + stoppedSections.joined(separator: "; ")) }
         if !missed.isEmpty { summary.append("Missed (each failed the test): " + missed.joined(separator: "; ")) }
-        if !notes.isEmpty { summary.append("Needed a second go: " + notes.joined(separator: "; ")) }
+        if !notes.isEmpty { summary.append("Notes: " + notes.joined(separator: "; ")) }
         if !summary.isEmpty {
             print("SCREENSHOT WALK\n" + summary.joined(separator: "\n"))
             let note = XCTAttachment(string: summary.joined(separator: "\n"))
@@ -571,21 +675,68 @@ final class ScreenshotTests: XCTestCase {
         }
     }
 
-    // MARK: Helpers
+    // MARK: Sections
+
+    /// Starts a section. When the section before it stopped, `recover` runs
+    /// first to put the app where this section begins; a section whose
+    /// first step is a relaunch needs none.
+    @MainActor
+    private func section(_ name: String, recover: () -> Void = {}) {
+        let startOver = skipping
+        endSection()
+        current = name
+        guard startOver else { return }
+        notes.append("\(name): started over, as the section before it stopped")
+        recover()
+    }
+
+    private func endSection() {
+        if let why = stopped {
+            stoppedSections.append("\(current) at \"\(why)\"" + (skippedSteps > 0 ? ", \(skippedSteps) steps skipped" : ""))
+        }
+        stopped = nil
+        skippedSteps = 0
+    }
+
+    /// Counts a step skipped because its section stopped. Returns false, for taps.
+    @discardableResult
+    private func skipStep() -> Bool {
+        skippedSteps += 1
+        return false
+    }
+
+    // MARK: Launching
 
     @MainActor
-    private func relaunch(_ extra: [String]) {
+    private func launch(_ args: [String]) {
         app.terminate()
-        app.launchArguments = ["-uiTesting", "-onboarded", "YES", "-firstWorkoutDone", "YES", "-healthOff", "NO", "-waterOz", "58"] + extra
+        app.launchArguments = args
         app.launch()
     }
 
+    @MainActor
+    private func relaunch(_ extra: [String]) {
+        launch(Self.trained + extra)
+    }
+
+    /// Profile, then Your numbers, from a tab's root.
+    @MainActor
+    private func openYourNumbers() {
+        tap("profileButton")
+        tap("yourNumbers")
+        waitFor("calcTile-maintenance", 5)
+    }
+
+    // MARK: Checks
+
     /// Records a step that didn't happen: the test fails at the walk's line
-    /// for it, and the walk carries on. Returns false, for `guard`s.
+    /// for it. Unless `stops` is false, the section stops here and its other
+    /// steps are skipped. Returns false, for `guard`s.
     @discardableResult
-    private func miss(_ what: String, file: StaticString = #filePath, line: UInt = #line) -> Bool {
+    private func miss(_ what: String, stops: Bool = true, file: StaticString = #filePath, line: UInt = #line) -> Bool {
         missed.append(what)
         XCTFail("Screenshot walk: \(what)", file: file, line: line)
+        if stops, stopped == nil { stopped = what }
         return false
     }
 
@@ -593,23 +744,32 @@ final class ScreenshotTests: XCTestCase {
     ///
     /// - expect: an element that only this screen has. If it doesn't show up,
     ///   the shot fails the test and isn't saved, so a wrong screen never
-    ///   replaces a preview.
-    /// - label: text the expected element's label must contain, for screens
-    ///   that share an element (the logger on different lifts).
+    ///   replaces a preview, and the section stops.
+    /// - label: text the expected element's label must contain, ignoring
+    ///   case, for screens that share an element (the logger on different lifts).
     /// - allowSame: this shot may legitimately match the one before it.
     ///
     /// A shot that's pixel for pixel an earlier one also fails: the steps
     /// between them changed nothing. It's saved only if `expect` vouched for it.
+    /// In a section that has stopped, the shot isn't taken: it fails at once.
     @MainActor
     private func snap(_ name: String, expect id: String? = nil, label: String? = nil, allowSame: Bool = false,
-                      settle: TimeInterval = 0.8, file: StaticString = #filePath, line: UInt = #line) {
+                      settle: TimeInterval = 0.6, file: StaticString = #filePath, line: UInt = #line) {
+        if let why = stopped {
+            skippedSteps += 1
+            missed.append("\(name): skipped")
+            XCTFail("Screenshot walk: \(name): skipped, as \(current) stopped at \"\(why)\"; not saved", file: file, line: line)
+            return
+        }
         Thread.sleep(forTimeInterval: settle)
         var problem: String?
+        var stopsSection = false
         if let id {
             let e = element(id)
-            if !e.waitForExistence(timeout: 5) {
+            if !e.waitForExistence(timeout: 4) {
                 problem = "expected \(id) on screen and it isn't there"
-            } else if let label, !e.label.contains(label) {
+                stopsSection = true
+            } else if let label, !e.label.localizedCaseInsensitiveContains(label) {
                 problem = "expected \(id) to read \"\(label)\", it reads \"\(e.label)\""
             }
         }
@@ -628,7 +788,7 @@ final class ScreenshotTests: XCTestCase {
         attachment.lifetime = .keepAlways
         add(attachment)
 
-        if let problem { miss("\(name): \(problem)\(save ? "" : "; not saved")", file: file, line: line) }
+        if let problem { miss("\(name): \(problem)\(save ? "" : "; not saved")", stops: stopsSection, file: file, line: line) }
         guard save else { return }
         do {
             try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
@@ -637,15 +797,111 @@ final class ScreenshotTests: XCTestCase {
         }
     }
 
-    @MainActor
-    /// Finishing with sets left asks first; say yes when it does.
-    private func confirmFinish() {
-        let yes = app.buttons["Finish and save"]
-        if yes.waitForExistence(timeout: 2) { yes.tap() }
-    }
+    // MARK: Steps
 
     private func element(_ id: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: id).firstMatch
+    }
+
+    /// The element's frame in one query, or nil when it isn't there.
+    /// Reading `frame` on a missing element would fail the test instead.
+    @MainActor
+    private func frameOf(_ e: XCUIElement) -> CGRect? {
+        (try? e.snapshot())?.frame
+    }
+
+    /// The app's frame, read once: every query costs a snapshot of the app.
+    @MainActor
+    private var screen: CGRect {
+        if let s = screenCache { return s }
+        let s = app.frame
+        screenCache = s
+        return s
+    }
+
+    /// Waits for an element that a step brings up. Not a check: a snap's
+    /// `expect` is. Skipped in a stopped section.
+    @MainActor
+    @discardableResult
+    private func waitFor(_ id: String, _ timeout: TimeInterval = 4) -> Bool {
+        if skipping { return skipStep() }
+        return element(id).waitForExistence(timeout: timeout)
+    }
+
+    @MainActor
+    private func waitGone(_ id: String, _ timeout: TimeInterval = 3) {
+        if skipping { skipStep(); return }
+        _ = element(id).waitForNonExistence(timeout: timeout)
+    }
+
+    private func pause(_ seconds: TimeInterval) {
+        if skipping { return }
+        Thread.sleep(forTimeInterval: seconds)
+    }
+
+    @MainActor
+    private func swipeUp(_ velocity: XCUIGestureVelocity = .slow) {
+        if skipping { skipStep(); return }
+        app.swipeUp(velocity: velocity)
+    }
+
+    @MainActor
+    private func swipeDown() {
+        if skipping { skipStep(); return }
+        app.swipeDown(velocity: .fast)
+    }
+
+    @MainActor
+    private func enter(_ text: String, into id: String, file: StaticString = #filePath, line: UInt = #line) {
+        if skipping { skipStep(); return }
+        let field = element(id)
+        guard field.waitForExistence(timeout: 5) else { miss("\(id): the field never showed", file: file, line: line); return }
+        field.tap()
+        field.typeText(text)
+    }
+
+    /// Closes a sheet by its Close button, or swipes it down when it has none.
+    @MainActor
+    private func closeSheet(swipeIfNoButton: Bool) {
+        if skipping { skipStep(); return }
+        let close = app.buttons["Close"].firstMatch
+        if close.waitForExistence(timeout: 2) {
+            close.tap()
+        } else if swipeIfNoButton {
+            app.swipeDown(velocity: .fast)
+        }
+    }
+
+    /// Back from the monthly recap to Profile: its back button, else the
+    /// edge swipe, else the tab bar (tapping the selected tab pops its
+    /// stack) and the avatar again. None of these stop the section.
+    @MainActor
+    private func leaveMonthlyRecap() {
+        if skipping { skipStep(); return }
+        let recapBack = element("recapBack")
+        if recapBack.waitForExistence(timeout: 3) {
+            recapBack.tap()
+        } else {
+            notes.append("recapBack: not found, left the monthly recap another way")
+        }
+        if element("monthlyRecapView").exists {
+            let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
+            edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)))
+        }
+        if element("monthlyRecapView").exists {
+            let selected = app.tabBars.buttons.matching(NSPredicate(format: "isSelected == true")).firstMatch
+            if selected.exists { selected.tap(); Thread.sleep(forTimeInterval: 0.8) }
+            tap("profileButton")
+            notes.append("recapBack: left the monthly recap by the tab bar instead")
+        }
+    }
+
+    /// Finishing with sets left asks first; say yes when it does.
+    @MainActor
+    private func confirmFinish() {
+        if skipping { skipStep(); return }
+        let yes = app.buttons["Finish and save"]
+        if yes.waitForExistence(timeout: 2) { yes.tap() }
     }
 
     /// Taps the element with this accessibility identifier. It's scrolled
@@ -654,18 +910,20 @@ final class ScreenshotTests: XCTestCase {
     /// refused and fails the test.
     @MainActor
     @discardableResult
-    private func tap(_ id: String, timeout: TimeInterval = 5, file: StaticString = #filePath, line: UInt = #line) -> Bool {
+    private func tap(_ id: String, timeout: TimeInterval = 4, file: StaticString = #filePath, line: UInt = #line) -> Bool {
+        if skipping { return skipStep() }
         let e = element(id)
         guard e.waitForExistence(timeout: timeout) else { return miss("tap \(id): not found", file: file, line: line) }
         // The workout bar is itself a bar: it never needs clearing.
-        if id != "workoutAccessory" { bringIntoClear(e, id) }
         // A scroll can close a sheet and take the element with it.
-        guard e.exists else { return miss("tap \(id): gone after scrolling to it", file: file, line: line) }
+        if id != "workoutAccessory", !bringIntoClear(e, id) {
+            return miss("tap \(id): gone after scrolling to it", file: file, line: line)
+        }
         if e.isHittable { e.tap(); return true }
         // Glass trays and sheets can report a visible button as not
         // hittable; tap its centre instead, but only when nothing that
         // takes taps sits over that point.
-        let f = e.frame
+        guard let f = frameOf(e) else { return miss("tap \(id): gone before the tap", file: file, line: line) }
         let centre = CGPoint(x: f.midX, y: f.midY)
         guard !covered(centre, tapping: id) else {
             return miss("tap \(id): covered or off screen at \(String(describing: f))", file: file, line: line)
@@ -678,7 +936,8 @@ final class ScreenshotTests: XCTestCase {
     /// minimises it, so the logger's own top bar is pressed this way.
     @MainActor
     @discardableResult
-    private func press(_ id: String, timeout: TimeInterval = 5, file: StaticString = #filePath, line: UInt = #line) -> Bool {
+    private func press(_ id: String, timeout: TimeInterval = 4, file: StaticString = #filePath, line: UInt = #line) -> Bool {
+        if skipping { return skipStep() }
         let e = element(id)
         guard e.waitForExistence(timeout: timeout) else { return miss("press \(id): not found", file: file, line: line) }
         if e.isHittable { e.tap() } else { e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
@@ -690,9 +949,10 @@ final class ScreenshotTests: XCTestCase {
     /// the logger is opened again from the workout bar and pressed once more.
     @MainActor
     private func openLive(file: StaticString = #filePath, line: UInt = #line) {
+        if skipping { skipStep(); return }
         for attempt in 1...2 {
             guard loggerShowing(file: file, line: line) else { return }
-            press("openLive", file: file, line: line)
+            guard press("openLive", file: file, line: line) else { return }
             if element("backToLift").waitForExistence(timeout: 4) {
                 if attempt > 1 { notes.append("openLive needed a second press") }
                 return
@@ -723,7 +983,7 @@ final class ScreenshotTests: XCTestCase {
     /// of the screen when neither is up (a sheet or the logger covers them).
     @MainActor
     private func clearBottom() -> CGFloat {
-        var y = app.frame.maxY
+        var y = screen.maxY
         let bar = app.tabBars.firstMatch
         if bar.exists, bar.isHittable { y = min(y, bar.frame.minY) }
         let acc = element("workoutAccessory")
@@ -734,7 +994,7 @@ final class ScreenshotTests: XCTestCase {
     /// Where content stops hiding under the status bar or a navigation bar.
     @MainActor
     private func clearTop() -> CGFloat {
-        var y = app.frame.minY + 60
+        var y = screen.minY + 60
         for nav in app.navigationBars.allElementsBoundByIndex where nav.isHittable {
             y = max(y, nav.frame.maxY)
         }
@@ -752,7 +1012,7 @@ final class ScreenshotTests: XCTestCase {
     /// on the tab bar, the workout bar or a navigation bar it isn't part of.
     @MainActor
     private func covered(_ p: CGPoint, tapping id: String) -> Bool {
-        guard app.frame.contains(p) else { return true }
+        guard screen.contains(p) else { return true }
         var bars = [app.tabBars.firstMatch, element("workoutAccessory")]
         if !inNavigationBar(id) { bars += app.navigationBars.allElementsBoundByIndex }
         return bars.contains { $0.exists && $0.isHittable && $0.frame.contains(p) }
@@ -762,53 +1022,80 @@ final class ScreenshotTests: XCTestCase {
     /// up when it runs under the tab bar or off the bottom, down when it's
     /// scrolled away under the top, and along a row of chips when it's off
     /// the side. Stops early when a swipe doesn't move it (it doesn't scroll).
+    /// The bars are only looked up for an element near the top or bottom
+    /// edge: each lookup is a query, and most taps are nowhere near them.
+    /// Returns false when the element is gone.
     @MainActor
-    private func bringIntoClear(_ e: XCUIElement, _ id: String) {
-        let screen = app.frame
+    private func bringIntoClear(_ e: XCUIElement, _ id: String) -> Bool {
+        let s = screen
         var sideways = 0
         for _ in 0..<5 {
-            guard e.exists else { return }
-            let f = e.frame
-            if f.maxY > clearBottom() - 8 {
+            guard let f = frameOf(e) else { return false }
+            if f.maxY > s.maxY - 200, f.maxY > clearBottom() - 8 {
                 app.swipeUp(velocity: .slow)
-            } else if !e.isHittable, f.midY < clearTop(), !inNavigationBar(id) {
+            } else if f.midY < s.minY + 150, !e.isHittable, f.midY < clearTop(), !inNavigationBar(id) {
                 app.swipeDown(velocity: .fast)
-            } else if f.maxX > screen.maxX + 1 || f.minX < screen.minX - 1, sideways < 3 {
+            } else if f.maxX > s.maxX + 1 || f.minX < s.minX - 1, sideways < 3 {
                 sideways += 1
-                let y = min(max(f.midY, screen.minY + 1), screen.maxY - 1) / screen.height
-                let left = f.maxX > screen.maxX + 1
+                let y = min(max(f.midY, s.minY + 1), s.maxY - 1) / s.height
+                let left = f.maxX > s.maxX + 1
                 let from = app.coordinate(withNormalizedOffset: CGVector(dx: left ? 0.85 : 0.15, dy: y))
                 let to = app.coordinate(withNormalizedOffset: CGVector(dx: left ? 0.35 : 0.65, dy: y))
                 from.press(forDuration: 0.05, thenDragTo: to)
             } else {
-                return
+                return true
             }
-            guard e.exists else { return }
-            if e.frame == f { return }
+            guard let after = frameOf(e) else { return false }
+            if after == f { return true }
         }
+        return true
+    }
+
+    /// The screen as it is now, to tell whether a swipe moved anything.
+    @MainActor
+    private func pixels() -> Data {
+        XCUIScreen.main.screenshot().pngRepresentation
     }
 
     /// Scrolls up until the element sits in the top half of the screen.
+    /// Stops as soon as a swipe changes nothing (the end of the page), so a
+    /// missing element costs a swipe or two, not eight.
     @MainActor
     private func reveal(_ id: String, swipes: Int = 8, file: StaticString = #filePath, line: UInt = #line) {
+        if skipping { skipStep(); return }
         let e = element(id)
-        let height = app.frame.height
+        let s = screen
+        let limit = s.minY + s.height * 0.55
+        var before: Data?
         for _ in 0..<swipes {
-            if e.exists, e.isHittable, e.frame.minY < height * 0.55 { return }
+            if let f = frameOf(e), f.minY < limit, f.maxY > s.minY, e.isHittable { return }
+            let start = before ?? pixels()
             app.swipeUp(velocity: .slow)
+            let after = pixels()
+            if after == start { break }
+            before = after
         }
-        if !e.exists { miss("reveal \(id): not found after \(swipes) swipes", file: file, line: line) }
+        if !e.exists { miss("reveal \(id): not found by the end of the page", file: file, line: line) }
     }
 
-    /// Back to the top of the scroll view.
+    /// Back to the top of the scroll view: up to three swipes, stopping
+    /// once one changes nothing.
     @MainActor
     private func top() {
-        for _ in 0..<3 { app.swipeDown(velocity: .fast) }
+        if skipping { skipStep(); return }
+        var before = pixels()
+        for _ in 0..<3 {
+            app.swipeDown(velocity: .fast)
+            let after = pixels()
+            if after == before { return }
+            before = after
+        }
     }
 
     /// The navigation bar's back button.
     @MainActor
     private func back(file: StaticString = #filePath, line: UInt = #line) {
+        if skipping { skipStep(); return }
         let b = app.navigationBars.buttons.element(boundBy: 0)
         guard b.waitForExistence(timeout: 3) else { miss("back: no navigation bar button", file: file, line: line); return }
         b.tap()
@@ -817,30 +1104,53 @@ final class ScreenshotTests: XCTestCase {
     /// Picks a segment in the screen's segmented control.
     @MainActor
     private func segment(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
+        if skipping { skipStep(); return }
         // Health's sections are a custom bar, the rest are segmented controls.
         let pane = app.buttons["pane-\(label)"].firstMatch
         if pane.exists { pane.tap(); return }
         let b = app.segmentedControls.buttons[label].firstMatch
-        guard b.waitForExistence(timeout: 5) else {
-            if pane.waitForExistence(timeout: 2) { pane.tap(); return }
+        guard b.waitForExistence(timeout: 3) else {
+            if pane.waitForExistence(timeout: 1) { pane.tap(); return }
             miss("segment \(label): not found", file: file, line: line); return
         }
         b.tap()
     }
 
-    /// Switches tab. The glass bar shrinks on scroll; scrolling up brings it back.
+    /// Switches tab. The glass bar shrinks to the open tab (and the workout
+    /// bar) while a screen scrolls down, and the other tabs leave it: they
+    /// can't be found, let alone tapped. Scrolling back up brings them back,
+    /// and so does tapping the shrunken bar; each is tried in turn.
     @MainActor
-    private func tab(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
-        var b = app.tabBars.buttons[label].firstMatch
-        if !b.waitForExistence(timeout: 3) || !b.isHittable {
-            app.swipeDown(velocity: .fast)
-            b = app.tabBars.buttons[label].firstMatch
+    @discardableResult
+    private func tab(_ label: String, file: StaticString = #filePath, line: UInt = #line) -> Bool {
+        if skipping { return skipStep() }
+        let inBar = app.tabBars.buttons[label].firstMatch
+        let anywhere = app.buttons[label].firstMatch
+        let ways: [(note: String, act: () -> Void)] = [
+            ("", {}),
+            ("scrolled up", { self.app.swipeDown(velocity: .fast) }),
+            ("tapped the shrunken tab bar", { self.expandTabBar() }),
+            ("scrolled up twice more", { self.app.swipeDown(velocity: .fast); self.app.swipeDown(velocity: .fast) }),
+        ]
+        for (i, way) in ways.enumerated() {
+            way.act()
+            let found = inBar.waitForExistence(timeout: i == 0 ? 2 : 1)
+            let b = found ? inBar : anywhere
+            guard b.exists, b.isHittable else { continue }
+            b.tap()
+            if i > 1 { notes.append("tab \(label): \(way.note) to bring it back") }
+            // A tap that lands while a sheet is still closing is lost; try once more.
+            Thread.sleep(forTimeInterval: 0.5)
+            if found, inBar.exists, !inBar.isSelected { inBar.tap() }
+            return true
         }
-        if !b.waitForExistence(timeout: 3) { b = app.buttons[label].firstMatch }
-        guard b.waitForExistence(timeout: 3) else { miss("tab \(label): not found", file: file, line: line); return }
-        b.tap()
-        // A tap that lands while a sheet is still closing is lost; try once more.
-        Thread.sleep(forTimeInterval: 0.6)
-        if b.exists, !b.isSelected { b.tap() }
+        return miss("tab \(label): not found, even after scrolling up and tapping the tab bar", file: file, line: line)
+    }
+
+    /// Taps the shrunken tab bar (the open tab), which opens it out again.
+    @MainActor
+    private func expandTabBar() {
+        let shown = app.tabBars.buttons.firstMatch
+        if shown.exists, shown.isHittable { shown.tap() }
     }
 }
