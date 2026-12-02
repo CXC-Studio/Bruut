@@ -97,19 +97,20 @@ struct RecapCard: View {
     let recap: TrainingLog.Recap
     let open: () -> Void
 
-    /// One slim row: a coral tile, the week in a line, and a way in.
+    /// One slim board row: the week in a line and a way in. No coral: on
+    /// Home the START band is the one action.
     var body: some View {
         Button(action: open) {
             HStack(spacing: Space.g3) {
                 Image(systemName: "calendar")
                     .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(Sprint.coral)
+                    .foregroundStyle(Color.white)
                     .frame(width: 40, height: 40)
-                    .background(Sprint.coralSoft, in: .rect(cornerRadius: 12, style: .continuous))
+                    .background(Sprint.s2, in: .rect(cornerRadius: 12, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Week \(recap.weekNumber) recap")
                         .font(.caption2.weight(.bold)).tracking(0.6).textCase(.uppercase)
-                        .foregroundStyle(Sprint.coral)
+                        .foregroundStyle(Sprint.muted)
                     Text("\(recap.sessions) of \(recap.target) sessions · \(recap.records.count) \(recap.records.count == 1 ? "record" : "records")").tTitle()
                 }
                 Spacer(minLength: 0)
@@ -117,8 +118,7 @@ struct RecapCard: View {
             }
             .padding(.horizontal, Space.g3)
             .padding(.vertical, Space.g3)
-            .background(Sprint.s1, in: .rect(cornerRadius: Radius.panel, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).strokeBorder(Sprint.coral.opacity(0.25), lineWidth: 1))
+            .boardCard()
             .contentShape(.rect)
         }
         .pressFeel()
