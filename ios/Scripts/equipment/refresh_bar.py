@@ -1,27 +1,31 @@
-"""The pull-to-refresh barbell: a whole Olympic bar seen from the front and a
-little to the right, in layers the app stacks as plates slide on.
+"""The pull-to-refresh barbell: Bruut's barbell glyph made real. A short bar
+seen exactly side-on (orthographic, camera perpendicular to the bar, bar
+level and centred), a coral plate and a smaller off-white plate each side,
+seen edge-on as rounded rubber slabs, on a knurled steel bar.
 
 Run with the bpy module, for example:
 
     BPY=/opt/bpyenv/bin/python
-    $BPY refresh_bar.py --layer bar --width 1080 --out raw/refresh_bar.png
-    $BPY refresh_bar.py --layer R45 --width 1080 --out raw/refresh_R45.png
+    $BPY refresh_bar.py --layer bar --width 936 --out raw/refresh_bar.png
+    $BPY refresh_bar.py --layer Rcoral --width 936 --out raw/refresh_Rcoral.png
 
-Layers: `bar` (the empty bar), and per side (L, R) `45`, `25`, `10` and
-`collar`, each at its loaded place on the sleeve (45 against the shoulder,
-then 25, then 10, then the collar). The camera is orthographic, so a layer
-sliding along the sleeve is an exact 2D translation of its image.
+Layers: `bar` (shaft, shoulders, sleeves) and per side (L, R) `coral` (the
+big inner plate, against the shoulder) and `white` (the outer plate, against
+the coral one). The camera is orthographic and side-on, so a plate sliding
+along the sleeve is an exact horizontal translation of its image, and no
+layer overlaps another's pixels except the bar under the plates: the app
+draws bar, then coral, then white.
 
-Draw order in the app, back to front: bar, left collar, 10, 25, 45, then
-right 45, 25, 10, collar. The camera sits on the +X side, so along any ray
-a larger X is nearer: that order is exact for the plates, and the bar is a
-holdout in every plate and collar render (the parts of the bar in front of
-a plate cut it out), so the bar can be drawn once, underneath.
+Lighting is for where it lives, floating at the top of a black screen: one
+broad soft key above the front (light from the top of the screen), a dim fill
+from below the front so the undersides hold, and thin symmetric rims behind
+so the silhouettes separate from black. No floor, no floor shadow, nothing
+off-axis: left and right are lit the same. The white plates are rendered with
+the coral plates in the scene (hidden from the camera), so the contact
+shading where they meet is real.
 
-Materials, lights and colour come from kit.py; plates and collar from
-equipment.py, so this bar matches the bar end and the dumbbells. Every render
-writes <out>.json with the canvas size and the projected sleeve axes.
-`refresh_export.py` turns them into the asset catalogue and Swift constants.
+Materials come from kit.py (knurl, chrome, sleeve, rubber). Colours are the
+app's: coral is Sprint.coral (#FF6B4A), the outer plate off-white.
 """
 import argparse
 import json
@@ -35,134 +39,130 @@ import bpy            # noqa: E402
 
 import kit            # noqa: E402
 from kit import MM, Materials, assign  # noqa: E402
-import equipment as eq  # noqa: E402
 
-# A training bar: a little shorter between the shoulders than the 1310 mm
-# competition bar, so the plates read bigger at refresh size. Same sleeves.
-SHOULDER_X = 560.0          # shoulder face (where the 45 stops), each side
-VIEW = dict(az=24.0, el=10.0)
-LOAD = ["p45", "p25", "p10"]
+# Geometry, mm. Stylised like the glyph: a short bar, chunky plates.
+SHAFT_HALF = 300.0          # shoulder flange inner face, each side
+SHAFT_R = 16.0
+FLANGE_T = 18.0
+FLANGE_R = 34.0
+SLEEVE_R = 25.0
+CORAL = dict(D=440.0, t=72.0, fillet=13.0)
+WHITE = dict(D=290.0, t=58.0, fillet=11.0)
+SLEEVE_PAST = 16.0          # sleeve end beyond the outer plate
+HOLE_R = 25.6
 
 
-def build_side(side):
-    """Shoulder and sleeve for one side (+1 right, -1 left), and a shaft
-    half. Profiles are eq.bar_end's."""
-    obs = []
-    prof = [(0, -46), (17.5, -46), (18.5, -45), (18.5, -41), (29.0, -40.5), (31.5, -38),
-            (33.5, -36), (33.5, -2.0), (32.0, -0.4), (30.0, 0.0), (0, 0)]
-    obs.append(assign(kit.lathe("Shoulder", prof, segs=160), Materials.get("chrome")))
-    L = eq.SLEEVE_LEN
-    R = eq.SLEEVE_R
-    prof = [(0, -1), (R, -1), (R, L - 2.5), (R - 1.2, L - 0.4),
-            (R - 2.5, L), (19.0, L), (18.2, L - 2.2), (0, L - 2.2)]
-    obs.append(assign(kit.lathe("Sleeve", prof, segs=192), Materials.get("sleeve")))
-    for k, xr in enumerate((L - 22, L - 30)):
-        g = kit.lathe(f"Groove{k}", [(R + 0.05, xr - 0.6), (R + 0.05, xr + 0.6),
-                                     (R - 0.4, xr + 0.2), (R - 0.4, xr - 0.2)], segs=192)
-        obs.append(assign(g, Materials.get("chrome")))
-    obs.append(assign(kit.lathe("Bolt", [(0, L - 2.2), (7.0, L - 2.2), (7.0, L - 0.6), (6.0, L), (0, L)], segs=64),
-                      Materials.get("chrome")))
-    for ob in obs:
-        place(ob, side, SHOULDER_X)
-    return obs
+def srgb_to_linear(c):
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+# Sprint.coral is (1.0, 0.42, 0.29) in sRGB. RUBBER_GAIN trims the base
+# colour so the lit plate lands on the token on screen (see refresh_export's
+# colour check); 1.0 is the token itself.
+CORAL_RGB = tuple(srgb_to_linear(c) for c in (1.0, 0.42, 0.29))
+WHITE_RGB = tuple(srgb_to_linear(c) for c in (0.93, 0.92, 0.90))
+
+# Lights in camera space (right, up, toward camera) in multiples of the
+# subject size, same format as kit.RIG. Symmetric left/right.
+LIGHTS = [
+    ("TopKey", (0.0, 1.55, 1.05), (2.6, 0.9), 150, "broad softbox above the front: the top of the screen"),
+    ("UnderFill", (0.0, -1.35, 1.30), (2.6, 0.7), 26, "dim fill below the front: undersides hold"),
+    ("BackL", (-1.05, 0.35, -1.55), (0.10, 1.6), 120, "thin rim behind left"),
+    ("BackR", (1.05, 0.35, -1.55), (0.10, 1.6), 120, "thin rim behind right"),
+    ("BackTop", (0.0, 1.25, -1.30), (2.4, 0.10), 70, "thin rim behind the top edges"),
+]
+
+
+def loads():
+    """Each plate's inner face (mm from the centre) and the sleeve end."""
+    coral = SHAFT_HALF + FLANGE_T
+    white = coral + CORAL["t"]
+    end = white + WHITE["t"] + SLEEVE_PAST
+    return dict(coral=coral, white=white, end=end)
 
 
 def place(ob, side, x):
-    """Lay a lathe object (built round local Z from z = 0 outward) on the bar:
-    its z = 0 at |x| on `side`, local +Z pointing away from the centre."""
+    """A lathe object (built round local Z from z = 0 outward) on the bar,
+    z = 0 at |x| on `side`, local +Z pointing away from the centre."""
     ob.rotation_euler = (0, side * math.pi / 2, 0)
     ob.location.x = side * x * MM
+    return ob
 
 
-def full_bar():
+def bar():
     obs = []
-    # the shaft: plain turned ends, knurled grip in between, a centre knurl
-    h = SHOULDER_X - 44.0
-    obs.append(assign(kit.cylinder_x("ShaftL", eq.SHAFT_R, -h, -h + 120, segs=128), Materials.get("shaft")))
-    obs.append(assign(kit.cylinder_x("ShaftR", eq.SHAFT_R, h - 120, h, segs=128), Materials.get("shaft")))
-    obs.append(assign(kit.cylinder_x("KnurlL", eq.SHAFT_R, -h + 120, -80, segs=128), Materials.get("knurl")))
-    obs.append(assign(kit.cylinder_x("Mid", eq.SHAFT_R, -80, 80, segs=128), Materials.get("shaft")))
-    obs.append(assign(kit.cylinder_x("KnurlR", eq.SHAFT_R, 80, h - 120, segs=128), Materials.get("knurl")))
-    for side in (1, -1):
-        obs += build_side(side)
+    # knurled grip in the middle, plain turned steel either side of it
+    obs.append(assign(kit.cylinder_x("Knurl", SHAFT_R, -SHAFT_HALF + 70, SHAFT_HALF - 70, segs=128),
+                      Materials.get("knurl")))
+    for s in (1, -1):
+        a, b = sorted((s * (SHAFT_HALF - 70.5), s * (SHAFT_HALF + 1)))
+        obs.append(assign(kit.cylinder_x(f"Shaft{s}", SHAFT_R, a, b, segs=128), Materials.get("shaft")))
+        # shoulder flange: a chamfered chrome collar the plates stop on
+        prof = [(0, 0), (SHAFT_R + 1.5, 0), (FLANGE_R - 3, 0.4), (FLANGE_R, 3), (FLANGE_R, FLANGE_T - 3),
+                (FLANGE_R - 3, FLANGE_T), (0, FLANGE_T)]
+        obs.append(assign(place(kit.lathe(f"Flange{s}", prof, segs=160), s, SHAFT_HALF), Materials.get("chrome")))
+        # sleeve with a chamfered end and a recessed cap
+        L = loads()["end"] - (SHAFT_HALF + FLANGE_T)
+        prof = [(0, -1), (SLEEVE_R, -1), (SLEEVE_R, L - 2.5), (SLEEVE_R - 1.2, L - 0.4),
+                (SLEEVE_R - 2.5, L), (18.0, L), (17.2, L - 2.0), (0, L - 2.0)]
+        obs.append(assign(place(kit.lathe(f"Sleeve{s}", prof, segs=192), s, SHAFT_HALF + FLANGE_T),
+                          Materials.get("sleeve")))
     return obs
 
 
-def load_positions():
-    """Each loaded piece's inner face, in mm from the centre."""
-    at = SHOULDER_X
-    out = {}
-    for key in LOAD:
-        out[key] = at
-        at += eq.PLATES[key]["t"]
-    out["collar"] = at
-    out["end"] = at + eq.COLLAR_W
-    return out
-
-
-def add_piece(key, side):
-    """One plate or the collar, loaded on `side`, lettering on both faces."""
-    before = set(bpy.data.objects)
-    x = load_positions()[key]
-    body = eq.collar(0.0) if key == "collar" else eq.plate(key, 0.0)
-    if key != "collar" and eq.PLATES[key]["style"] == "bumper":
-        # real bumpers are lettered both sides: from this camera the left
-        # plates show their inner (z = 0) face
-        p = eq.PLATES[key]
-        ink = kit.accent(key + "in", p["ink"])
-        for rot, pos in ((math.pi / 2, (-132.0, 0)), (-math.pi / 2, (132.0, 0))):
-            t = eq.add_text(body, f"{p['label']} LB", 58.0, pos, rot, 0.0, 1.4, ink)
-            t.location.z = (1.6 - 0.7) * MM
-            t.rotation_euler = (math.pi, 0, -rot)
-    for ob in set(bpy.data.objects) - before:
-        if ob.parent is None and ob.type in ("MESH", "CURVE", "FONT"):
-            place(ob, side, x)
-    return body
+def plate(spec, rgb, name, side, x):
+    R, t, f = spec["D"] / 2, spec["t"], spec["fillet"]
+    prof = [(HOLE_R, 0.0), (R, 0.0), (R, t), (HOLE_R, t)]
+    prof = kit.fillet(prof + [prof[0]], f, steps=6)[:-1]
+    ob = kit.lathe(name, prof, segs=200)
+    assign(ob, kit.rubber_material(name, rgb, spec=0.32))
+    return place(ob, side, x)
 
 
 def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
     ap = argparse.ArgumentParser()
-    ap.add_argument("--layer", required=True,
-                    choices=["bar"] + [f"{s}{k}" for s in "LR" for k in ("45", "25", "10", "collar")])
-    ap.add_argument("--width", type=int, default=1080)
-    ap.add_argument("--samples", type=int, default=48)
+    ap.add_argument("--layer", required=True, choices=["bar", "Lcoral", "Rcoral", "Lwhite", "Rwhite"])
+    ap.add_argument("--width", type=int, default=936)
+    ap.add_argument("--samples", type=int, default=64)
+    ap.add_argument("--gain", type=float, default=1.0, help="scales the rubber base colours")
     ap.add_argument("--out", required=True)
     ap.add_argument("--dry", action="store_true")
     a = ap.parse_args(argv)
 
     kit.reset()
-    bar = full_bar()
+    lp = loads()
+    coral_rgb = tuple(min(1.0, c * a.gain) for c in CORAL_RGB)
+    white_rgb = tuple(min(1.0, c * a.gain) for c in WHITE_RGB)
+    bar_objs = bar()
     if a.layer != "bar":
-        for ob in bar:
+        for ob in bar_objs:
             ob.is_holdout = True
         side = -1 if a.layer[0] == "L" else 1
-        key = a.layer[1:]
-        add_piece("collar" if key == "collar" else "p" + key, side)
+        if a.layer.endswith("coral"):
+            plate(CORAL, coral_rgb, "Coral", side, lp["coral"])
+        else:
+            plate(WHITE, white_rgb, "White", side, lp["white"])
+            # the coral plate beside it, for contact shading only
+            c = plate(CORAL, coral_rgb, "CoralShade", side, lp["coral"])
+            c.visible_camera = False
 
-    # frame: the whole bar, with every plate anywhere on either sleeve
-    end = SHOULDER_X + eq.SLEEVE_LEN
-    Rp = eq.PLATES["p45"]["D"] / 2
+    # frame: the whole loaded bar, with a little room
+    R = CORAL["D"] / 2
     pts = []
     for s in (1, -1):
-        for xx in (SHOULDER_X, load_positions()["end"]):
-            for k in range(32):
-                ang = 2 * math.pi * k / 32
-                pts.append((s * xx * MM, Rp * math.cos(ang) * MM, Rp * math.sin(ang) * MM))
-        for k in range(16):
-            ang = 2 * math.pi * k / 16
-            pts.append((s * end * MM, eq.SLEEVE_R * math.cos(ang) * MM, eq.SLEEVE_R * math.sin(ang) * MM))
-    cam = kit.camera((0, 0, 0), VIEW["az"], VIEW["el"], 4.0, ortho=True)
-    w, h = kit.fit(cam, pts, a.width, margin=0.012)
-    kit.studio(cam, (0, 0, 0), size=0.9)
+        for xx in (0.0, lp["end"]):
+            for zz in (-R, R):
+                pts.append((s * xx * MM, 0.0, zz * MM))
+    cam = kit.camera((0, 0, 0), 0.0, 0.0, 4.0, ortho=True)
+    w, h = kit.fit(cam, pts, a.width, margin=0.03)
+    kit.studio(cam, (0, 0, 0), size=0.95, skip=tuple(n for n, *_ in kit.RIG), extra=LIGHTS)
 
-    lp = load_positions()
-    axes = {}
-    for s, name in ((1, "R"), (-1, "L")):
-        axes[name] = dict(shoulder=kit.project(cam, (s * SHOULDER_X * MM, 0, 0)),
-                          end=kit.project(cam, (s * end * MM, 0, 0)))
-    meta = dict(kind="refresh", layer=a.layer, size=[w, h], axes=axes, sleeve_mm=eq.SLEEVE_LEN,
-                loads={k: v - SHOULDER_X for k, v in lp.items()})
+    meta = dict(kind="refresh", layer=a.layer, size=[w, h],
+                mm_per_px=(2 * lp["end"]) / (w * (1 - 0.06)),
+                travel={k: kit.project(cam, ((lp["end"] + 40) * MM, 0, 0))[0] - kit.project(cam, (lp[k] * MM, 0, 0))[0]
+                        for k in ("coral", "white")},
+                width_px=w)
     with open(a.out + ".json", "w") as f:
         json.dump(meta, f, indent=1)
     if not a.dry:
