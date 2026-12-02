@@ -62,6 +62,11 @@ struct SettingsView: View {
                     .padding(.bottom, Space.g2)
                 }
 
+                // The same rows as the water tracker's settings sheet.
+                group("Water") {
+                    WaterSettingsRows()
+                }
+
                 group("Notifications and sound") {
                     link("Notifications", value: "\(NotificationKind.allCases.filter(\.isOn).count) on", id: "settingsNotifications") { NotificationSettingsView() }
                     link("Sounds and haptics", value: Feel.restSound.title, id: "settingsFeel", divider: false) { FeelSettingsView() }

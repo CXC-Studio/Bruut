@@ -46,6 +46,10 @@ final class ScreenshotTests: XCTestCase {
     /// The account the first walk makes in onboarding, before its first
     /// workout. Used to start a section over when the one before it stopped.
     private static let newAccount = ["-uiTesting", "-onboarded", "YES", "-firstWorkoutDone", "NO", "-waterOz", "58"]
+    /// A finished account with this much water logged today, in ounces.
+    private static func withWater(_ ounces: Int) -> [String] {
+        ["-uiTesting", "-onboarded", "YES", "-firstWorkoutDone", "YES", "-healthOff", "NO", "-waterOz", "\(ounces)"]
+    }
     private static let ppl = ["-program", "6-Day Push Pull Legs"]
     private static let largeText = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
 
@@ -648,6 +652,42 @@ final class ScreenshotTests: XCTestCase {
         reveal("calcTile-score")
         tap("calcTile-score")
         snap("37k-score-ax-xl", expect: "scoreGoal")
+
+        // Water: the Home card, then the tracker empty, part way and past
+        // the goal, with the custom amount and edit sheets. Each state is
+        // its own launch, since -waterOz sets today's demo total.
+        section("Water empty")
+        launch(Self.withWater(0))
+        reveal("waterCard")
+        snap("40-water-card-empty", expect: "waterCard")
+        tap("openWater")
+        waitFor("waterTracker", 5)
+        snap("40b-water-empty", expect: "waterEmpty")
+
+        section("Water mid")
+        relaunch([])
+        reveal("waterCard")
+        tap("addWater")
+        snap("40c-water-card-added", expect: "undoWater")
+        tap("openWater")
+        waitFor("waterTracker", 5)
+        snap("40d-water-mid", expect: "waterTracker")
+        tap("waterCustom")
+        waitFor("waterAmountField", 5)
+        snap("40e-water-custom", expect: "waterAmountField")
+        tap("waterCancel")
+        reveal("waterEntry-0")
+        tap("waterEntry-0")
+        waitFor("waterDelete", 5)
+        snap("40f-water-edit", expect: "waterDelete")
+        tap("waterCancel")
+
+        section("Water full")
+        launch(Self.withWater(120))
+        reveal("waterCard")
+        tap("openWater")
+        waitFor("waterTracker", 5)
+        snap("40g-water-over-goal", expect: "waterTracker")
 
         section("Splash")
         relaunch(["-splashHold", "YES"])

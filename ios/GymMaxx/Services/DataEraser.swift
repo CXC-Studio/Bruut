@@ -23,6 +23,10 @@ enum DataEraser {
         SavedWorkout.delete()
         LiftHistory.erase()
 
+        // Water entries and settings, in memory and on disk. Samples saved
+        // to Apple Health stay there, like workouts.
+        WaterStore.shared.eraseAll()
+
         // Settings, the workout log, the program and everything else in UserDefaults.
         if let id = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: id) }
 

@@ -72,6 +72,9 @@ struct GymMaxxApp: App {
                     RestAlerts.shared.appMovedToBackground()
                 case .active:
                     RestAlerts.shared.appCameBack()
+                    // The day may have rolled over, and Health access may
+                    // have changed in Settings, while the app was away.
+                    WaterStore.shared.sceneDidBecomeActive()
                     WidgetSync.publish(session)
                 default: break
                 }
@@ -177,6 +180,7 @@ struct RootView: View {
                     case .steps: StepsView()
                     case .monthlyRecap: MonthlyRecapView()
                     case .eat: EatView()
+                    case .water: WaterTrackerView()
                     }
                 }
         }

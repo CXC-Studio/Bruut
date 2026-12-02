@@ -1,20 +1,21 @@
-import Charts
 import SwiftUI
 
 /// History, records and how to for one lift. Opens over the logger too,
 /// with the rest countdown in its header so you never lose your place.
+///
+/// Every number here comes from the sets logged on this phone, through one
+/// `LiftSeries` built when the sheet opens. A lift with none shows an empty
+/// state, never the demo's figures. UI tests (`-uiTesting`) get a fixed demo
+/// history made from the demo lift instead, so the screenshots match.
 struct LiftDetailSheet: View {
     enum Pane: String, CaseIterable, Identifiable { case history = "History", records = "Records", how = "How to"; var id: Self { self } }
 
     let lift: Lift
-    private var yDomain: ClosedRange<Double> {
-        let lo = (lift.trend.min() ?? 0) - 3
-        let hi = (lift.trend.max() ?? 1) + 2
-        return lo...hi
-    }
     var footer = "Back to sets"
     var restEndsAt: Date?
     @State private var pane: Pane = .history
+    /// Built once per sheet; the time machine scrubs over it.
+    @State private var series: LiftSeries
     @Environment(\.dismiss) private var dismiss
 
     /// `startPane` picks the section it opens on: the logger's drawing opens How to.
@@ -23,6 +24,7 @@ struct LiftDetailSheet: View {
         self.footer = footer
         self.restEndsAt = restEndsAt
         _pane = State(initialValue: startPane)
+        _series = State(initialValue: LiftSeries.forSheet(lift))
     }
 
     var body: some View {
@@ -46,11 +48,9 @@ struct LiftDetailSheet: View {
                         .background(Sprint.coralSoft, in: .capsule)
                         .accessibilityLabel("Rest running")
                 }
-                HeroStatTray(stats: [
-                    (value: "\(estimate)", label: "Est max lb"),
-                    (value: "\(lift.best) × \(lift.bestReps)", label: "Best set"),
-                    (value: strengthGain >= 0 ? "+\(strengthGain)" : "\(strengthGain)", label: "12 weeks"),
-                ])
+                if !series.isEmpty {
+                    HeroStatTray(stats: stats)
+                }
                 Picker("Section", selection: $pane) {
                     ForEach(Pane.allCases) { Text($0.rawValue).tag($0) }
                 }
@@ -87,101 +87,101 @@ struct LiftDetailSheet: View {
         .presentationCornerRadius(28)
     }
 
+    // MARK: Header numbers
+
+    /// Est. max, best set, and the estimate's change over 12 weeks (or the
+    /// session count when there isn't one), all from the logged sets.
+    private var stats: [(value: String, label: String)] {
+        var out: [(value: String, label: String)] = []
+        if let e = series.bestEstimate?.estimate {
+            out.append((value: "\(e)", label: lift.isPair ? "Est max each" : "Est max lb"))
+        }
+        if let b = series.bestSet {
+            out.append((value: series.compactSet(b.top), label: "Best set"))
+        }
+        if let g = series.estimateChange(weeks: 12) {
+            out.append((value: g > 0 ? "+\(g)" : "\(g)", label: "12 weeks"))
+        } else {
+            let n = series.sessions.count
+            out.append((value: "\(n)", label: n == 1 ? "Session" : "Sessions"))
+        }
+        return out
+    }
+
+    private var noHistory: some View {
+        EmptyState(systemImage: "chart.xyaxis.line", title: "No history yet",
+                   message: "Log this lift to start its history.")
+            .accessibilityIdentifier("liftNoHistory")
+    }
+
     // MARK: History
 
     private var history: some View {
-        VStack(alignment: .leading, spacing: Space.g5) {
-            TrendChart(kind: .strength, points: strengthPoints, caption: "Estimated max",
-                       context: "Latest · up \(strengthGain) lb in 12 weeks", identifier: "strengthChart")
-            .panel()
-
-            VStack(alignment: .leading, spacing: Space.g2) {
-                Caps(text: "Sessions")
-                ListCard {
-                    ForEach(Array(lift.history.enumerated()), id: \.element.id) { i, s in
-                        session(s, latest: i == 0)
-                            .overlay(alignment: .bottom) { if i < lift.history.count - 1 { Rectangle().fill(Sprint.line).frame(height: 1) } }
-                    }
-                }
+        Group {
+            if series.isEmpty {
+                noHistory
+            } else {
+                StrengthHistoryView(series: series)
             }
         }
         .padding(.top, Space.g2)
     }
 
-    /// One session: the date and its top set on one line, every set as a
-    /// chip under it with the top set lit.
-    private func session(_ s: LiftSession, latest: Bool) -> some View {
-        VStack(alignment: .leading, spacing: Space.g2) {
-            HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
-                Text(s.date).font(.subheadline.weight(.semibold))
-                    .foregroundStyle(latest ? Color.white : Sprint.muted)
-                if latest { Tag(text: "Latest", tint: Sprint.coral) }
-                Spacer(minLength: Space.g2)
-                if s.sets.indices.contains(s.topIndex) {
-                    Text(spaced(s.sets[s.topIndex])).font(.display(20, .heavy)).monospacedDigit()
-                        .foregroundStyle(latest ? Color.white : Sprint.muted)
-                }
-            }
-            HStack(spacing: Space.g1) {
-                ForEach(Array(s.sets.enumerated()), id: \.offset) { j, set in
-                    let top = j == s.topIndex
-                    Text(spaced(set))
-                        .font(.caption.weight(.semibold)).monospacedDigit()
-                        .foregroundStyle(top ? Sprint.coral : Sprint.muted)
-                        .padding(.horizontal, Space.g2).padding(.vertical, 4)
-                        .background(top ? Sprint.coralSoft : Sprint.s2, in: .capsule)
-                }
-            }
-        }
-        .padding(.vertical, Space.g3)
-        .accessibilityElement(children: .combine)
-    }
-
-    private func spaced(_ set: String) -> String { set.replacingOccurrences(of: "×", with: " × ") }
-
-    /// Twelve weeks of estimated max: climbs with plateaus between, so the
-    /// gold record dots fall where a lifter would expect them.
-    private var strengthPoints: [TrendPoint] {
-        let first = lift.trend.first ?? Double(lift.e1rm), last = Double(lift.e1rm)
-        let shape: [Double] = [0, 0.15, 0.12, 0.14, 0.4, 0.38, 0.36, 0.39, 0.7, 0.66, 0.68, 1]
-        let values = shape.map { (first + $0 * (last - first)).rounded() }
-        var best = values[0], records: Set<Int> = []
-        for (i, v) in values.enumerated() where i > 0 && v > best { records.insert(i); best = v }
-        return TrendPoint.series(values, dates: TrendPoint.dates(values.count, every: 7), records: records)
-    }
-
-    private var strengthGain: Int { Int(Double(lift.e1rm) - (lift.trend.first ?? Double(lift.e1rm))) }
-
     // MARK: Records
 
+    @ViewBuilder
     private var records: some View {
+        if series.isEmpty {
+            noHistory
+                .padding(.top, Space.g2)
+        } else {
+            recordsList
+        }
+    }
+
+    private var recordsList: some View {
         VStack(alignment: .leading, spacing: Space.g5) {
             ListCard {
-                recordRow("Heaviest set", lift.bestWhen, "\(lift.best) × \(lift.bestReps)", kind: "Lifted")
-                recordRow("Estimated max", estimateSource, "\(estimate)", kind: "Estimated")
-                recordRow("Most volume in a session", "Weight × reps, all sets", lift.volume, kind: "Lifted", divider: false)
+                if let b = series.bestSet {
+                    recordRow(bestTitle, LiftSeries.shortDay(b.date), series.compactSet(b.top),
+                              unit: lift.equipment == .bodyweight ? "" : series.unit(.topSet), kind: "Lifted")
+                }
+                if let e = series.bestEstimate, let value = e.estimate, let from = e.estimateFrom {
+                    recordRow("Estimated max", "From \(series.compactSet(from)) · \(LiftSeries.shortDay(e.date))", "\(value)",
+                              unit: series.unit(.estimate), kind: "Estimated")
+                }
+                if let v = series.mostVolume {
+                    recordRow("Most volume in a session", "\(LiftSeries.shortDay(v.date)) · \(volumeNote)", v.volume.grouped,
+                              kind: "Lifted", divider: false)
+                }
             }
-            Text("Only sets of 10 reps or fewer count toward the estimate. Rate a set's effort and it counts the reps you had left. Estimated or lifted is always labelled.").tSub()
-            if levelsOn, let main = MainLift.allCases.first(where: { $0.exercise == lift.name || ($0 == .press && lift.name.contains("OHP")) }),
+            if series.hasEstimate {
+                Text("Only sets of 1 to 10 reps count toward the estimate. Estimated or lifted is always labelled.").tSub()
+            }
+            if levelsOn, estimate > 0,
+               let main = MainLift.allCases.first(where: { $0.exercise == lift.name || ($0 == .press && lift.name.contains("OHP")) }),
                let level = SmartSets.level(lift: main.rawValue, estimated: estimate, bodyweight: Double(Loading.bodyweight)) {
                 StrengthLevelRow(lift: main.rawValue, level: level)
             }
-            VStack(alignment: .leading, spacing: Space.g2) {
-                Caps(text: "Best weight for reps")
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.g2), count: 3), spacing: Space.g2) {
-                    ForEach(Array(lift.repBests.enumerated()), id: \.offset) { _, r in
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                                Text("\(r.weight)").font(.display(26, .heavy)).monospacedDigit()
-                                UnitText("lb")
+            let bests = series.repBests
+            if !bests.isEmpty {
+                VStack(alignment: .leading, spacing: Space.g2) {
+                    Caps(text: "Best weight for reps")
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.g2), count: 3), spacing: Space.g2) {
+                        ForEach(bests, id: \.reps) { r in
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                                    Text("\(r.weight)").font(.display(26, .heavy)).monospacedDigit()
+                                    UnitText(lift.isPair ? "lb each" : "lb")
+                                }
+                                Caps(text: r.reps == 1 ? "1 rep" : "\(r.reps)+ reps")
                             }
-                            Caps(text: r.reps == 1 ? "1 rep" : "\(r.reps) reps")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(Space.g3)
+                            .background(Sprint.s1, in: .rect(cornerRadius: 14, style: .continuous))
+                            .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.05), lineWidth: 1) }
+                            .accessibilityElement(children: .combine)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(Space.g3)
-                        .background(Sprint.s1, in: .rect(cornerRadius: 14, style: .continuous))
-                        .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.05), lineWidth: 1) }
-                        .accessibilityElement(children: .combine)
                     }
                 }
             }
@@ -192,20 +192,22 @@ struct LiftDetailSheet: View {
     @AppStorage("levelsOn") private var levelsOn = true
 
     /// The best estimate from any logged set of 1 to 10 reps.
-    private var bestEstimate: (weight: Int, reps: Int, max: Int)? {
-        lift.repBests.compactMap { r -> (weight: Int, reps: Int, max: Int)? in
-            guard let m = SmartSets.estimatedMax(weight: r.weight, reps: r.reps) else { return nil }
-            return (weight: r.weight, reps: r.reps, max: m)
+    private var estimate: Int { series.bestEstimate?.estimate ?? 0 }
+
+    private var bestTitle: String {
+        switch series.rule {
+        case .assist: "Least assist"
+        case .reps: "Most reps"
+        case .load: "Heaviest set"
         }
-        .max { $0.max < $1.max }
-    }
-    private var estimate: Int { max(lift.e1rm, bestEstimate?.max ?? 0) }
-    private var estimateSource: String {
-        guard let b = bestEstimate, b.max >= lift.e1rm else { return "From your best recent set" }
-        return "From \(b.weight) × \(b.reps)"
     }
 
-    private func recordRow(_ title: String, _ sub: String, _ value: String, kind: String, divider: Bool = true) -> some View {
+    private var volumeNote: String {
+        guard lift.isPair else { return "weight × reps, all sets" }
+        return lift.equipment == .kettlebell ? "both bells, all sets" : "both dumbbells, all sets"
+    }
+
+    private func recordRow(_ title: String, _ sub: String, _ value: String, unit: String = "lb", kind: String, divider: Bool = true) -> some View {
         Row(divider: divider) {
             VStack(alignment: .leading, spacing: Space.g1) {
                 HStack(spacing: 6) {
@@ -217,7 +219,7 @@ struct LiftDetailSheet: View {
         } trailing: {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(value).nM()
-                UnitText("lb")
+                if !unit.isEmpty { UnitText(unit) }
             }
         }
         .accessibilityElement(children: .combine)

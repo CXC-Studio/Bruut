@@ -624,22 +624,32 @@ private struct HealthStepsTile: View {
     }
 }
 
-/// Water as a half tile, its plus at the top right.
+/// Water as a half tile from the one water store: today against the goal.
+/// Tap it for the tracker; the plus logs the quick add.
 private struct HealthWaterTile: View {
-    @AppStorage("waterOz") private var oz = 58
-    private static let water = Color(red: 0.4, green: 0.72, blue: 1)
+    @State private var water = WaterStore.shared
+    @State private var moments = WaterMoments.shared
 
     var body: some View {
-        StatCard(icon: .symbol("drop"), label: "Water", value: "\(oz)", unit: "oz", minHeight: 118) {
-            VStack(alignment: .leading, spacing: 6) {
-                Bar(value: Double(oz) / 96, tint: Self.water, height: 4)
-                Text("of 96 oz · lowest today").font(.caption.weight(.medium)).foregroundStyle(Sprint.muted)
-                    .lineLimit(1).minimumScaleFactor(0.8)
+        NavigationLink(value: Route.water) {
+            StatCard(icon: .symbol("drop"), label: "Water", value: water.todayText, unit: water.unit.label, minHeight: 118) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Bar(value: water.fillFraction, tint: Sprint.info, height: 4)
+                    Text(water.reachedGoal ? "Goal reached · \(water.percentText)" : "of \(water.goalText)")
+                        .font(.caption.weight(.medium)).foregroundStyle(Sprint.muted).monospacedDigit()
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                }
             }
+            .contentShape(.rect)
         }
+        .buttonStyle(.plain)
+        .accessibilityValue(water.accessibilitySummary)
+        .accessibilityHint("Opens the water tracker")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("waterTile")
         .overlay(alignment: .topTrailing) {
             Button {
-                withAnimation(Motion.brisk) { oz = min(oz + 8, 160) }
+                _ = moments.perform { water.addQuick() }
             } label: {
                 Image(systemName: "plus")
                     .font(.system(size: 14, weight: .heavy))
@@ -649,9 +659,9 @@ private struct HealthWaterTile: View {
                     .contentShape(.circle)
             }
             .buttonStyle(.plain)
-            .sensoryFeedback(.increase, trigger: oz)
+            .hitSlop44()
             .padding(.top, 8).padding(.trailing, 8)
-            .accessibilityLabel("Add 8 ounces of water")
+            .accessibilityLabel("Add \(water.unit.spoken(water.quickAddMilliliters, style: .preset)) of water")
             .accessibilityIdentifier("addWater")
         }
     }

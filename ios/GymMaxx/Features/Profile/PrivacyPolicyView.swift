@@ -146,7 +146,7 @@ struct PrivacyPolicyView: View {
                     "Dietary energy and protein, and meals other apps saved to Health, to total your food.",
                     "Sleep, heart rate variability, resting heart rate and past workouts, to estimate your recovery and suggest how hard to train.",
                 ]),
-                .text("Bruut writes: your finished workouts, so they count in Apple's Fitness app."),
+                .text("Bruut writes: your finished workouts, so they count in Apple's Fitness app, and the water you log, only if you turn on Save water to Apple Health in Settings."),
                 .text("Health data Bruut reads is used only to run these features inside the app. It is never shared with anyone, never used for ads or marketing, and never stored in iCloud by Bruut."),
                 .sub("Camera and photos"),
                 .bullets([
@@ -165,7 +165,7 @@ struct PrivacyPolicyView: View {
                 .bullets([
                     "On your iPhone, in Bruut's own storage. Bruut's widgets and Live Activity read a small summary from that storage on the same phone.",
                     "On your Apple Watch, the Bruut Watch app keeps the workout you log there on the watch. It doesn't sync with the phone yet.",
-                    "In Apple Health, for workouts Bruut saves there. That data is governed by Apple's privacy policy, and you manage it in the Health app.",
+                    "In Apple Health, for workouts Bruut saves there, and water when you turn that on. That data is governed by Apple's privacy policy, and you manage it in the Health app.",
                     "Bruut does not use iCloud to store or sync your data.",
                 ]),
             ]),
@@ -187,7 +187,7 @@ struct PrivacyPolicyView: View {
                     "Bruut keeps your data on your phone until you delete it.",
                     "Delete in the app: Settings, Erase all data erases your workouts, program, lab results and settings from the phone. This can't be undone.",
                     "Delete the app: removing Bruut from your phone removes everything Bruut stored on it.",
-                    "Apple Health: workouts Bruut saved to Health stay there until you delete them in the Health app.",
+                    "Apple Health: workouts and water Bruut saved to Health stay there until you delete them in the Health app.",
                     "Turn off access: you can stop Bruut reading Health data, or using the camera, photos or notifications, at any time in iOS Settings, under Privacy & Security and Notifications.",
                     "Subscription: deleting your data doesn't cancel Bruut Pro. Cancel it in iOS Settings under your Apple Account, Subscriptions.",
                 ]),

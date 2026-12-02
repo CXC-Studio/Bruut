@@ -1,0 +1,323 @@
+import SwiftUI
+import UIKit
+
+// MARK: - Haptics and the goal moment
+
+/// Water's haptics, behind the same Haptics switch as the rest of the app
+/// (Settings, Sounds and haptics) and silent under UI tests. A light tap
+/// for each drink, a soft one when one goes, success once for the goal.
+enum WaterFeel {
+    private static let light = UIImpactFeedbackGenerator(style: .light)
+    private static let soft = UIImpactFeedbackGenerator(style: .soft)
+    private static let notify = UINotificationFeedbackGenerator()
+
+    private static var on: Bool { Feel.hapticsOn && !Motion.uiTesting }
+
+    static func added() {
+        guard on else { return }
+        light.impactOccurred(intensity: 0.7)
+        light.prepare()
+    }
+
+    static func removed() {
+        guard on else { return }
+        soft.impactOccurred(intensity: 0.5)
+        soft.prepare()
+    }
+
+    static func goal() {
+        guard on else { return }
+        notify.notificationOccurred(.success)
+        notify.prepare()
+    }
+}
+
+/// Every screen logs water through `perform`, so each change gets one
+/// haptic whichever screen made it, and reaching the goal is marked once a
+/// day: one success haptic and one bump of `celebrations`, which every
+/// bottle takes as its `celebrate`.
+@Observable
+final class WaterMoments {
+    static let shared = WaterMoments()
+
+    /// Goes up by one the first time each day a change takes today's
+    /// total to the goal.
+    private(set) var celebrations = 0
+
+    /// The start of the day already celebrated, kept across launches so a
+    /// relaunch, or an undo and a re-add, doesn't celebrate twice.
+    @ObservationIgnored private var celebratedDay: Date?
+    private static let dayKey = "waterGoalCelebratedDay"
+
+    /// Runs a change to the water log (an add, edit, removal or undo),
+    /// then plays its haptic, or the goal moment when this change reached
+    /// the goal for the first time today. Nothing plays when nothing changed.
+    @discardableResult
+    func perform<T>(_ change: () -> T) -> T {
+        let store = WaterStore.shared
+        let before = store.changeCount
+        let wasReached = store.reachedGoal
+        let result = change()
+        guard store.changeCount != before, let last = store.lastChange else { return result }
+        if !wasReached, store.reachedGoal, claimToday(store) {
+            celebrations += 1
+            WaterFeel.goal()
+        } else if last.deltaMilliliters > 0 {
+            WaterFeel.added()
+        } else {
+            WaterFeel.removed()
+        }
+        return result
+    }
+
+    /// True once per day.
+    private func claimToday(_ store: WaterStore) -> Bool {
+        let day = store.today
+        if celebratedDay == day { return false }
+        if !store.isDemo {
+            if let saved = UserDefaults.standard.object(forKey: Self.dayKey) as? Date, saved == day {
+                celebratedDay = day
+                return false
+            }
+            UserDefaults.standard.set(day, forKey: Self.dayKey)
+        }
+        celebratedDay = day
+        return true
+    }
+}
+
+/// The inline Undo after a drink is logged: a small capsule, never a toast
+/// over the screen. It sits in a slot that keeps its height, so nothing
+/// moves when it comes and goes.
+struct WaterUndoButton: View {
+    /// What VoiceOver reads, like "Undo 12 ounces".
+    let spoken: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: Space.g1) {
+                Image(systemName: "arrow.uturn.backward")
+                    .font(.caption.weight(.bold))
+                Text("Undo")
+                    .font(.footnote.weight(.semibold))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, Space.g3)
+            .frame(minHeight: 30)
+            .background(Sprint.s2, in: .capsule)
+            .hitSlop44()
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(spoken)
+        .accessibilityIdentifier("undoWater")
+    }
+}
+
+// MARK: - Home card
+
+/// Water on Home, as the half tile beside Steps: the small bottle at the
+/// trailing edge, today against the goal, and the quick add under your
+/// thumb. About 172 pt tall: the bottle's 96 pt, the 44 pt buttons and the
+/// tile's padding. Steps beside it stretches to match.
+///
+/// The quick add logs at once, with a light haptic, and shows Undo in the
+/// status line for 5 s. The bottle, the numbers and More open the tracker.
+struct WaterCard: View {
+    var open: () -> Void
+
+    @State private var water = WaterStore.shared
+    @State private var moments = WaterMoments.shared
+    @State private var undoShown = false
+    /// Goes up with each quick add, restarting Undo's 5 s.
+    @State private var undoToken = 0
+    @State private var lastAdded: Double = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let bottleHeight: CGFloat = 96
+
+    private var undoVisible: Bool { undoShown && water.canUndo }
+
+    private var fade: Animation? {
+        if Motion.uiTesting { return nil }
+        return reduceMotion ? .easeOut(duration: 0.2) : Motion.brisk
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        VStack(alignment: .leading, spacing: Space.g2) {
+            HStack(alignment: .top, spacing: Space.g2) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Button(action: open) { heading.contentShape(.rect) }
+                        .buttonStyle(.plain)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Water today")
+                        .accessibilityValue(water.accessibilitySummary)
+                        .accessibilityHint("Opens the water tracker")
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityIdentifier("waterSummary")
+                    Spacer(minLength: Space.g1)
+                    statusSlot
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+
+                Button(action: open) {
+                    WaterBottleView(fill: water.fillFraction, style: .compact,
+                                    disturbance: water.changeCount,
+                                    celebrate: moments.celebrations,
+                                    tiltEnabled: false)
+                        .frame(height: Self.bottleHeight)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                // The summary button already says all this and opens the same screen.
+                .accessibilityHidden(true)
+            }
+            .frame(minHeight: Self.bottleHeight, alignment: .top)
+
+            actions
+        }
+        .padding(.vertical, Space.g3)
+        .padding(.leading, 11)
+        .padding(.trailing, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Sprint.s1, in: shape)
+        .overlay { shape.strokeBorder(Color.white.opacity(0.05), lineWidth: 1) }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("waterCard")
+        .task(id: undoToken) {
+            guard undoToken > 0 else { return }
+            try? await Task.sleep(for: .seconds(5))
+            guard !Task.isCancelled else { return }
+            withAnimation(fade) { undoShown = false }
+        }
+    }
+
+    // MARK: Pieces
+
+    private var heading: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                Image(systemName: "drop.fill")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(Sprint.info)
+                    .frame(width: 14, height: 14)
+                Caps(text: "Water")
+            }
+            // "64 / 100 OZ" on one line when it fits, the goal under the
+            // number when it doesn't (ml totals, big text).
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    total
+                    goal
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    total
+                    goal
+                }
+            }
+            .padding(.top, 2)
+        }
+    }
+
+    private var total: some View {
+        Text(water.todayText)
+            .font(.display(30, .black))
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .contentTransition(.numericText(value: water.todayMilliliters))
+            .animation(fade, value: water.todayMilliliters)
+    }
+
+    private var goal: some View {
+        Text("/ " + water.goalText)
+            .font(.display(16, .heavy))
+            .textCase(.uppercase)
+            .monospacedDigit()
+            .foregroundStyle(Sprint.muted)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+    }
+
+    /// The remaining line, or Undo in its place for 5 s after a quick add.
+    private var statusSlot: some View {
+        ZStack(alignment: .leading) {
+            Text(water.reachedGoal ? "Goal reached · \(water.percentText)" : "\(water.remainingText) remaining")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(water.reachedGoal ? Sprint.positive : Sprint.muted)
+                .monospacedDigit()
+                .lineLimit(2)
+                .minimumScaleFactor(0.85)
+                .fixedSize(horizontal: false, vertical: true)
+                .opacity(undoVisible ? 0 : 1)
+                .accessibilityHidden(undoVisible)
+            if undoVisible {
+                WaterUndoButton(spoken: "Undo \(water.unit.spoken(lastAdded))") { undo() }
+                    .transition(.opacity)
+            }
+        }
+    }
+
+    /// The quick add, coral, and More. More is a word when it fits and
+    /// a symbol when the tile is narrow.
+    private var actions: some View {
+        ViewThatFits(in: .horizontal) {
+            actionRow(moreAsWord: true)
+            actionRow(moreAsWord: false)
+        }
+    }
+
+    private func actionRow(moreAsWord: Bool) -> some View {
+        HStack(spacing: Space.g2) {
+            Button(action: quickAdd) {
+                Text(water.quickAddText.uppercased())
+                    .monospacedDigit()
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.sprint(.primary, .medium))
+            .accessibilityLabel("Add \(water.unit.spoken(water.quickAddMilliliters, style: .preset)) of water")
+            .accessibilityIdentifier("addWater")
+
+            Button(action: open) {
+                Group {
+                    if moreAsWord {
+                        Text("More")
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, Space.g3)
+                            .fixedSize()
+                    } else {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 16, weight: .bold))
+                            .frame(width: 20)
+                    }
+                }
+                .foregroundStyle(.white)
+                .frame(minWidth: Space.minHit, minHeight: Space.minHit)
+                .background(Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("More")
+            .accessibilityHint("Opens the water tracker")
+            .accessibilityIdentifier("openWater")
+        }
+    }
+
+    // MARK: Actions
+
+    /// Saves at once, every tap its own entry: nothing waits on the bottle.
+    private func quickAdd() {
+        let added: WaterEntry? = moments.perform({ water.addQuick() })
+        guard let entry = added else { return }
+        lastAdded = entry.milliliters
+        withAnimation(fade) { undoShown = true }
+        undoToken += 1
+    }
+
+    private func undo() {
+        _ = moments.perform { water.undoLastAdd() }
+        withAnimation(fade) { undoShown = false }
+    }
+}
