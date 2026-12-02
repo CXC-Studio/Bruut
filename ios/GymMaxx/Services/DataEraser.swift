@@ -31,6 +31,9 @@ enum DataEraser {
         // Apple Health stays there, like workouts.
         BodyStore.shared.eraseAll()
 
+        // The profile photo in Application Support; avatars go back to the monogram.
+        ProfilePhotoStore.shared.eraseAll()
+
         // Settings, the workout log, the program and everything else in UserDefaults.
         if let id = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: id) }
         SupplementStore.shared.reload()
