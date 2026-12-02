@@ -204,6 +204,8 @@ private struct ChoiceRow<T: Hashable>: View {
 /// Health and the log, so there's nothing to type.
 struct YourNumbersView: View {
     @State private var numbers = BodyNumbers.shared
+    /// The strength-score goal Pound for pound's "Aim for" sets, like "DOTS 412".
+    @AppStorage(BodyKeys.scoreGoal) private var scoreGoal = ""
     @Environment(\.dynamicTypeSize) private var type
     /// Each calculator grows out of its tile.
     @Namespace private var zoom
@@ -241,7 +243,8 @@ struct YourNumbersView: View {
             Tile(page: .ffmi, title: "FFMI", value: ffmi.map(n1), unit: "", sub: bmi.map { "BMI says \(n1($0))" } ?? "Needs height"),
             Tile(page: .max, title: "Bench max", value: bench.map { _ in n0(Double(n.estimatedMax("Bench"))) }, unit: "lb",
                  sub: bench.map { "\($0.weight) × \($0.reps) · \($0.when)" } ?? ""),
-            Tile(page: .score, title: "DOTS", value: dots.map(n0), unit: "", sub: "Total \(n0(Double(n.totalLb))) lb", gold: true),
+            Tile(page: .score, title: "DOTS", value: dots.map(n0), unit: "",
+                 sub: scoreGoal.isEmpty ? "Total \(n0(Double(n.totalLb))) lb" : "Goal: \(scoreGoal)", gold: true),
             Tile(page: .protein, title: "Protein", value: t.map { n0(Double($0.protein)) }, unit: "g",
                  sub: n.goal == .cut ? "1 g per lb on a cut" : "0.8 g per lb"),
             Tile(page: .steps, title: "Steps burn", value: burn.map(n0), unit: "kcal",
