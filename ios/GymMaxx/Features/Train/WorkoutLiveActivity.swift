@@ -1,5 +1,6 @@
 import ActivityKit
 import Foundation
+import WidgetKit
 
 /// Runs the whole-workout Live Activity from the app: starts it with the
 /// workout, updates it whenever what it shows changes (only then: an
@@ -20,7 +21,9 @@ final class WorkoutLiveActivity {
     /// Starts the activity, or updates the one running. `renew` sends an
     /// unchanged state again, for its new stale date ("Keep going").
     func publish(_ state: State, workoutName: String, workoutStart: Date, renew: Bool = false) {
-        guard !Motion.uiTesting, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        guard !Motion.uiTesting else { return }
+        saveSession(state, workoutName: workoutName, workoutStart: workoutStart)
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         let content = ActivityContent(state: state, staleDate: WorkoutActivityTiming.staleDate(for: state, now: .now))
         if let id = activityID, Activity<WorkoutActivityAttributes>.activities.contains(where: { $0.id == id }) {
             guard renew || state != last else { return }
@@ -43,6 +46,7 @@ final class WorkoutLiveActivity {
     /// The workout is over. Finished: the last state stays a couple of
     /// minutes, then goes. Thrown away (nil): it goes now.
     func end(final state: State?) {
+        clearSession()
         let id = activityID
         activityID = nil
         last = nil
@@ -60,6 +64,7 @@ final class WorkoutLiveActivity {
 
     /// Erase all data: every workout and rest activity goes.
     func endAll() {
+        clearSession()
         activityID = nil
         last = nil
         Task {
@@ -70,6 +75,25 @@ final class WorkoutLiveActivity {
                 await a.end(nil, dismissalPolicy: .immediate)
             }
         }
+    }
+
+    // MARK: Home Screen and StandBy
+
+    /// The same state for the workout track, plate load and rest widgets.
+    /// WidgetKit rations reloads: only when what they show changed, which
+    /// is at most once a set or a rest.
+    private func saveSession(_ state: State, workoutName: String, workoutStart: Date) {
+        let old = SessionSnapshot.load()
+        let snap = SessionSnapshot(name: workoutName, start: workoutStart, state: state, updated: .now)
+        guard old?.state != state || old?.name != workoutName || old?.start != workoutStart else { return }
+        snap.save()
+        WidgetCenter.shared.reloadTimelines(ofKind: SessionSnapshot.widgetKind)
+    }
+
+    private func clearSession() {
+        guard SessionSnapshot.load() != nil else { return }
+        SessionSnapshot.clear()
+        WidgetCenter.shared.reloadTimelines(ofKind: SessionSnapshot.widgetKind)
     }
 
     /// After a launch: keeps the activity that belongs to the workout being

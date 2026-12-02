@@ -125,6 +125,10 @@ struct LiftSeries {
         let change: Double?
         /// Against the first point in the span; 0 for the first point.
         let sinceFirst: Double
+        /// A new all-time best for this metric: better than every session
+        /// before it, in the span or not. Never the first session logged,
+        /// which is the baseline. The chart draws these in gold.
+        var best = false
         var date: Date { session.date }
     }
 
@@ -317,17 +321,22 @@ struct LiftSeries {
     func points(_ metric: Metric, in span: Span, at weight: Int? = nil,
                 now: Date = .now, calendar: Calendar = .current) -> [Point] {
         let start = span.start(now: now, calendar: calendar)
+        let up = higherIsBetter(metric)
         var out: [Point] = []
         var previous: Double?
         var first: Double?
+        var top: Double?
         for s in sessions {
             guard let v = value(metric, of: s, at: weight) else { continue }
+            let isBest = top.map { up ? v > $0 : v < $0 } ?? false
             if start.map({ s.date >= $0 }) ?? true {
                 let base = first ?? v
                 first = base
-                out.append(Point(id: out.count, session: s, value: v, change: previous.map { v - $0 }, sinceFirst: v - base))
+                out.append(Point(id: out.count, session: s, value: v, change: previous.map { v - $0 },
+                                 sinceFirst: v - base, best: isBest))
             }
             previous = v
+            top = top.map { up ? max($0, v) : min($0, v) } ?? v
         }
         return out
     }
@@ -359,7 +368,7 @@ struct LiftSeries {
         }
         let base = kept.first?.value ?? 0
         return kept.enumerated().map { i, p in
-            Point(id: i, session: p.session, value: p.value, change: p.change, sinceFirst: p.value - base)
+            Point(id: i, session: p.session, value: p.value, change: p.change, sinceFirst: p.value - base, best: p.best)
         }
     }
 

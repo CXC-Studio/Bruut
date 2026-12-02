@@ -393,32 +393,35 @@ struct MeasurementsEntrySheet: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// A single site: name and last value, the field on the right. A pair:
+    /// name on top, then left, the link and right across the row.
     @ViewBuilder private func row(_ part: BodyPart) -> some View {
         let sites = part.sites
         let isLinked = linked.contains(part)
-        VStack(alignment: .leading, spacing: Space.g2) {
-            HStack(alignment: .center, spacing: Space.g2) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(part.title).tTitle()
-                    Text(lastLine(part))
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(sites.contains { value($0)?.isNaN == true } ? Sprint.amber : Sprint.muted)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(.rect)
-                .onTapGesture { shownPart = part; focus = sites.first }
-                if part.isPair, let left = sites.first, let right = sites.last {
+        let title = VStack(alignment: .leading, spacing: 2) {
+            Text(part.title).tTitle()
+            Text(lastLine(part))
+                .font(.caption.weight(.medium))
+                .foregroundStyle(sites.contains { value($0)?.isNaN == true } ? Sprint.amber : Sprint.muted)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(.rect)
+        .onTapGesture { shownPart = part; focus = sites.first }
+        if part.isPair, let left = sites.first, let right = sites.last {
+            VStack(alignment: .leading, spacing: Space.g2) {
+                title
+                HStack(spacing: Space.tile) {
                     field(left, label: "L")
                     Button {
                         if isLinked { linked.remove(part) } else { linked.insert(part) }
                         Feel.selection()
                     } label: {
                         Image(systemName: "link")
-                            .font(.system(size: 13, weight: .bold))
+                            .font(.system(size: 14, weight: .bold))
                             .foregroundStyle(isLinked ? Sprint.green : Sprint.faint)
-                            .frame(width: 30, height: 44)
+                            .frame(width: 36, height: 44)
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
@@ -426,13 +429,17 @@ struct MeasurementsEntrySheet: View {
                     .accessibilityAddTraits(isLinked ? .isSelected : [])
                     .accessibilityIdentifier("link-\(part.rawValue)")
                     field(right, label: "R", disabled: isLinked)
-                } else if let site = sites.first {
-                    field(site, label: nil)
                 }
             }
+            .padding(.vertical, Space.g3)
+        } else if let site = sites.first {
+            HStack(alignment: .center, spacing: Space.g2) {
+                title
+                field(site, label: nil)
+            }
+            .padding(.vertical, Space.g2)
+            .frame(minHeight: 60)
         }
-        .padding(.vertical, Space.g2)
-        .frame(minHeight: 60)
     }
 
     private func field(_ site: BodySite, label: String?, disabled: Bool = false) -> some View {
@@ -460,7 +467,8 @@ struct MeasurementsEntrySheet: View {
             Text(units.symbol(for: site)).font(.caption.weight(.semibold)).foregroundStyle(Sprint.faint)
         }
         .padding(.horizontal, 10)
-        .frame(width: label == nil ? 104 : 86, height: 44)
+        .frame(maxWidth: label == nil ? CGFloat(104) : CGFloat.infinity, minHeight: 44, maxHeight: 44)
+        .frame(width: label == nil ? CGFloat(104) : nil)
         .background(focus == site ? Sprint.s3 : Sprint.s2, in: .rect(cornerRadius: 12, style: .continuous))
         .overlay {
             if bad { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Sprint.amber, lineWidth: 1.5) }

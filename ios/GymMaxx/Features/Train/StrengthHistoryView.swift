@@ -9,7 +9,7 @@ import SwiftUI
 ///   and 90 days, green only when it did.
 /// - The time machine: pick what the chart shows (Top set, Est. 1RM,
 ///   Volume, Reps at one weight) and how far back (1M, 3M, 1Y, All). Each
-///   point is a workout you logged, gold where a record was set; nothing is
+///   point is a workout you logged, gold where the line hit a new best; nothing is
 ///   drawn between them. A year or all time with more than 60 sessions
 ///   thins to the best session of each week or month, still real sessions.
 /// - Dragging snaps to the nearest session. The readout rewrites in place
@@ -77,7 +77,7 @@ struct StrengthHistoryView: View {
     /// before the last session, or a session a little back from the end.
     private static func scrubDemo(_ points: [LiftSeries.Point]) -> Int? {
         guard ProcessInfo.processInfo.arguments.contains("-chartScrub"), points.count > 1 else { return nil }
-        if let r = points.last(where: { $0.session.record && $0.id < points.count - 1 }) { return r.id }
+        if let r = points.last(where: { $0.best && $0.id < points.count - 1 }) { return r.id }
         return max(0, points.count - 3)
     }
 
@@ -307,7 +307,9 @@ struct StrengthHistoryView: View {
     /// The held session: the metric's number, its date and top set, and
     /// what changed. Rewrites in place while scrubbing; no floating callout.
     private func readout(_ p: LiftSeries.Point) -> some View {
-        let gold = p.session.record
+        // Gold only for a new best on this line; the boards below mark the
+        // record set itself.
+        let gold = p.best
         // Read here: the phase animator's closure may run off the main actor.
         let dip: Animation = Motion.fade
         let back: Animation = Motion.snap
@@ -397,11 +399,11 @@ struct StrengthHistoryView: View {
                     .foregroundStyle(ink.opacity(0.32))
                     .lineStyle(StrokeStyle(lineWidth: 1))
             }
-            // A marker on every real session; gold where a record was set.
+            // A marker on every real session; gold where the line hit a new best.
             ForEach(points) { p in
                 PointMark(x: .value("Date", p.date), y: .value("Value", p.value))
-                    .symbolSize(p.session.record ? 64 : 30)
-                    .foregroundStyle(p.session.record ? gold : ink.opacity(0.7))
+                    .symbolSize(p.best ? 64 : 30)
+                    .foregroundStyle(p.best ? gold : ink.opacity(0.7))
             }
             // The held session: a ring in the board's colour, then the dot.
             if let p = shown {
@@ -410,7 +412,7 @@ struct StrengthHistoryView: View {
                     .foregroundStyle(ring)
                 PointMark(x: .value("Date", p.date), y: .value("Value", p.value))
                     .symbolSize(96)
-                    .foregroundStyle(p.session.record ? gold : ink)
+                    .foregroundStyle(p.best ? gold : ink)
             }
         }
         .chartXScale(domain: xDomain)
@@ -565,7 +567,8 @@ struct StrengthHistoryView: View {
             let side = Plates.perSide(Double(p.session.top.weight), bar: Loading.bar, plates: Loading.plates)
             parts.append(side.list.isEmpty ? "just the bar" : "\(Plates.line(side.list)) a side")
         }
-        if p.session.record { parts.append("record") }
+        if p.best { parts.append("new best") }
+        if p.session.record { parts.append("record set that day") }
         parts.append("session \(p.id + 1) of \(points.count)")
         return parts.joined(separator: ", ")
     }

@@ -91,7 +91,7 @@ final class BodyStore {
     private var demoGoal: Double?
 
     /// Called after every change, so `BodyNumbers` picks it up.
-    @ObservationIgnored var didChange: (() -> Void)?
+    @ObservationIgnored var didChange: (@MainActor () -> Void)?
     @ObservationIgnored private var syncTasks: [UUID: Task<Void, Never>] = [:]
 
     init(defaults: UserDefaults = .standard,
@@ -104,7 +104,11 @@ final class BodyStore {
         self.calendar = calendar
         self.units = units
         self.clock = now
-        self.health = health ?? HealthKitBodySync()
+        if let health {
+            self.health = health
+        } else {
+            self.health = HealthKitBodySync()
+        }
         self.isDemo = seed != nil
         self.weightHistory = HistoryStore<WeightEntry>(key: Self.weightsKey, version: Self.version, defaults: defaults, log: Self.log)
         self.measurementHistory = HistoryStore<MeasurementEntry>(key: Self.measurementsKey, version: Self.version, defaults: defaults, log: Self.log)

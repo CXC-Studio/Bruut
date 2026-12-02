@@ -59,6 +59,15 @@ nonisolated struct WorkoutActivityAttributes: ActivityAttributes {
         var duration: Int? = nil
         /// When the last set was ticked, for "No set logged for 45 min".
         var lastLogged: Date? = nil
+        // Round 2 (Dec 2026), optional for the same reason.
+        /// The shown lift's kit as a glyph key (LiftGlyph): barbell,
+        /// dumbbell, stack, body.
+        var glyph: String? = nil
+        /// The whole workout's working sets grouped by lift (WorkoutTrack).
+        var track: String? = nil
+        /// A barbell load's plates for one side, heaviest first, from the
+        /// app's bar and plate settings. Nil for anything else.
+        var plates: [Double]? = nil
 
         /// Rest is shown only while it hasn't run out.
         func isResting(at now: Date) -> Bool {
@@ -76,8 +85,9 @@ nonisolated struct WorkoutActivityAttributes: ActivityAttributes {
 /// asks "Still training?" with Keep going and Finish.
 nonisolated enum WorkoutActivityTiming {
     static let forgottenAfter: TimeInterval = 45 * 60
-    /// The finished card stays this long, then goes.
-    static let finishedLingers: TimeInterval = 2 * 60
+    /// The finished card stays this long, then goes: within the HIG's
+    /// 15–30 minutes for a summary.
+    static let finishedLingers: TimeInterval = 15 * 60
 
     static func staleDate(for state: WorkoutActivityAttributes.ContentState, now: Date) -> Date? {
         switch state.phase {

@@ -945,10 +945,7 @@ struct MusclesView: View {
                 HStack(spacing: Space.g2) {
                     Caps(text: "Window")
                     ForEach(MuscleWindow.allCases) { w in
-                        BoardChip(title: w.title, selected: window == w, small: true) {
-                            Motion.perform(Motion.settle, reduceMotion: reduceMotion) { window = w }
-                        }
-                        .accessibilityIdentifier("muscleWindow-\(w.days)")
+                        windowChip(w)
                     }
                     Spacer(minLength: 0)
                 }
@@ -995,6 +992,27 @@ struct MusclesView: View {
     }
 
     private var still: Bool { reduceMotion || Motion.uiTesting }
+
+    /// A window segment: grey at rest, white when picked (a state, not an
+    /// action, so never coral). 44 pt to tap.
+    private func windowChip(_ w: MuscleWindow) -> some View {
+        let on = window == w
+        return Button {
+            Motion.perform(Motion.settle, reduceMotion: reduceMotion) { window = w }
+        } label: {
+            Text(w.title)
+                .font(.footnote.weight(.bold))
+                .lineLimit(1)
+                .padding(.horizontal, Space.g3)
+                .frame(minHeight: 32)
+                .foregroundStyle(on ? Color.black : Color.white)
+                .background(on ? Color.white : Sprint.s2, in: .capsule)
+                .hitArea44()
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier("muscleWindow-\(w.days)")
+    }
 
     private var showsHint: Bool { Motion.uiTesting || !hintSeen }
 
@@ -1407,74 +1425,183 @@ enum LiftKit {
     }
 }
 
-// MARK: - Home tile
+// MARK: - Home card
 
-/// Home's half tile: one figure from your log, the same drawing as the
-/// Muscles screen, and the two big muscles furthest behind as bars. With
-/// no history, a hint.
+/// Home's muscle card, in the board language: "Muscles this week" over the
+/// front and the back side by side, coloured by this week's hard sets from
+/// your log and big enough to read. Tap a muscle right on the card and it
+/// is outlined, with its sets beside the figure; tap it again, or Details,
+/// for its sheet. The header ("Open map") opens the Muscles screen, which
+/// zooms out of the card. With no sets logged the plates are bare and the
+/// panel says what fills them.
 struct MusclesTile: View {
     var open: () -> Void
     @Environment(WorkoutSession.self) private var session
     @Environment(\.zoomNamespace) private var zoom
+    @State private var selected: Muscle?
+    /// The muscle the last tap picked, so a second tap on it opens its sheet.
+    @State private var previous: Muscle?
+    @State private var detail: Muscle?
+
+    /// Each figure's height on the card: 176 pt, so the small muscles take
+    /// a thumb (with MuscleHit's slack) and the colours read at a glance.
+    static let figureHeight: CGFloat = 176
 
     var body: some View {
-        let summary = MuscleActivity.summary(of: MuscleActivity.loggedSets(session: session))
-        let behind = Self.behind(summary)
-        Button(action: open) {
-            HalfTile(ghost: .symbol("figure.strengthtraining.traditional")) {
-                HStack(spacing: 6) {
-                    Image(systemName: "figure.strengthtraining.traditional")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(Sprint.coral)
-                        .frame(width: 14, height: 14)
-                    Caps(text: "Muscles · 7 days")
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(Sprint.faint)
-                }
-                HStack(alignment: .center, spacing: Space.g2) {
-                    MuscleMapView(mode: .sets, week: summary.week, selected: .constant(nil), interactive: false,
-                                  sides: [Self.side(summary)], fresh: summary.trainedToday)
-                        .frame(width: 54, height: 100)
-                    VStack(alignment: .leading, spacing: Space.g2) {
-                        if !summary.hasHistory {
-                            Text("Log a workout to see what it worked.")
-                                .font(.caption.weight(.medium)).foregroundStyle(Sprint.muted)
-                                .fixedSize(horizontal: false, vertical: true)
-                        } else if behind.isEmpty {
-                            Text("Every big muscle at 10 sets or more.")
-                                .font(.caption.weight(.medium)).foregroundStyle(Sprint.muted)
-                                .fixedSize(horizontal: false, vertical: true)
-                        } else {
-                            Caps(text: "Furthest behind")
-                            ForEach(behind) { m in bar(m, summary.sets(m)) }
-                        }
+        let logged = MuscleActivity.loggedSets(session: session)
+        let summary = MuscleActivity.summary(of: logged)
+        let figureWidth: CGFloat = (Self.figureHeight * CGFloat(MuscleArt.aspect)).rounded(.up)
+        VStack(spacing: 0) {
+            Button(action: open) {
+                BoardHeader {
+                    Text("Muscles this week").boardTag()
+                } trailing: {
+                    HStack(spacing: 4) {
+                        Text("Open map")
+                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Color.white)
                 }
-                .padding(.top, 2)
+                .contentShape(.rect)
             }
-            .contentShape(.rect)
-            .zoomSource(ZoomID.muscles, in: zoom, cornerRadius: 18)
+            .pressFeel()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(spoken(summary))
+            .accessibilityHint("Opens the muscle map")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityIdentifier("musclesCard")
+
+            HStack(alignment: .top, spacing: Space.g3) {
+                MuscleMapView(mode: .sets, week: summary.week, selected: $selected, interactive: true,
+                              onPick: { m in pick(m) }, fresh: summary.trainedToday, identifier: "homeMuscleMap")
+                    .frame(width: figureWidth * 2 + Space.g4, height: Self.figureHeight)
+                panel(summary)
+                    .frame(maxWidth: .infinity, minHeight: Self.figureHeight, alignment: .topLeading)
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, Space.g3)
+
+            MuscleLegend(mode: .sets)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14)
+                .padding(.top, Space.g3)
+                .padding(.bottom, 14)
         }
-        .pressFeel()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(spoken(summary, behind))
-        .accessibilityHint("Opens the muscle map")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityIdentifier("musclesCard")
+        .boardCard()
+        .zoomSource(ZoomID.muscles, in: zoom, cornerRadius: Radius.card)
+        .accessibilityElement(children: .contain)
+        .sheet(item: $detail) { m in
+            MuscleDetailSheet(muscle: m, summary: summary,
+                              lines: MuscleActivity.lifts(for: m, in: logged, now: summary.now, days: summary.window.days))
+        }
     }
 
-    private func bar(_ m: Muscle, _ sets: Double) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(alignment: .firstTextBaseline, spacing: Space.g1) {
-                Text(m.name).font(.caption.weight(.semibold)).foregroundStyle(.white)
-                    .lineLimit(1).minimumScaleFactor(0.8)
-                Spacer(minLength: 0)
-                Text(MuscleShade.setsText(sets)).font(.numeral(17))
-                Text("/10").font(.caption2.weight(.semibold)).foregroundStyle(Sprint.muted)
+    /// A tap on the figure picks the muscle; the same muscle twice opens it.
+    private func pick(_ m: Muscle) {
+        if previous == m { detail = m }
+        previous = m
+    }
+
+    /// Beside the figure: the picked muscle's week, or what the figure says
+    /// at a glance and how to use it.
+    @ViewBuilder
+    private func panel(_ s: MuscleSummary) -> some View {
+        if let m = selected {
+            let sets: Double = s.sets(m)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(m.name).boardTag(18)
+                    .minimumScaleFactor(0.7)
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(MuscleShade.setsText(sets))
+                        .font(.numeral(44, .black))
+                        .foregroundStyle(Color.white)
+                        .contentTransition(.numericText())
+                    Caps(text: "Hard sets")
+                }
+                Text(Self.verdict(sets))
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Color.white.opacity(0.88))
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(s.lastTrained[m].map { "Last trained " + MuscleDates.ago($0, now: s.now) } ?? "Not trained yet")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(Sprint.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: Space.g2)
+                Button { detail = m } label: {
+                    HStack(spacing: 4) {
+                        Text("Details")
+                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold))
+                    }
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(Color.white)
+                    .padding(.horizontal, Space.g3)
+                    .frame(minHeight: 34)
+                    .background(Sprint.s2, in: .capsule)
+                    .hitArea44()
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(m.name) details")
+                .accessibilityHint("Shows its sets and exercises")
+                .accessibilityIdentifier("homeMuscleDetail")
             }
-            ProgressBar(value: sets / 10, tint: sets < 0.25 ? MuscleShade.neutral : MuscleShade.color(MuscleShade.tone(sets: sets)), height: 5)
+            .accessibilityElement(children: .contain)
+        } else if s.hasHistory {
+            let top = Muscle.allCases.filter { s.sets($0) >= 0.25 }.sorted { s.sets($0) > s.sets($1) }.prefix(2)
+            let behind = Self.behind(s)
+            VStack(alignment: .leading, spacing: 6) {
+                tapHint
+                    .padding(.bottom, 4)
+                if !top.isEmpty {
+                    Caps(text: "Most")
+                    ForEach(Array(top)) { m in line(m.name, MuscleShade.setsText(s.sets(m)), of: nil) }
+                }
+                if !behind.isEmpty {
+                    Caps(text: "Furthest behind").padding(.top, 4)
+                    ForEach(behind) { m in line(m.name, MuscleShade.setsText(s.sets(m)), of: "/10") }
+                }
+            }
+            .accessibilityElement(children: .combine)
+        } else {
+            VStack(alignment: .leading, spacing: Space.g2) {
+                Text("Log a workout and the muscles it works fill in here.")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Color.white.opacity(0.88))
+                    .fixedSize(horizontal: false, vertical: true)
+                tapHint
+            }
+            .accessibilityElement(children: .combine)
         }
+    }
+
+    /// The card's affordance: says out loud that the figure is touchable.
+    private var tapHint: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "hand.tap.fill").font(.system(size: 12, weight: .bold))
+            Text("Tap a muscle")
+        }
+        .font(.footnote.weight(.bold))
+        .foregroundStyle(Color.white)
+        .accessibilityHidden(true)
+    }
+
+    private func line(_ name: String, _ value: String, of: String?) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 3) {
+            Text(name).font(.caption.weight(.semibold)).foregroundStyle(Color.white)
+                .lineLimit(1).minimumScaleFactor(0.8)
+            Spacer(minLength: 2)
+            Text(value).font(.numeral(18))
+            if let of { Text(of).font(.caption2.weight(.semibold)).foregroundStyle(Sprint.muted) }
+        }
+    }
+
+    /// The short verdict beside the number, from the same scale as the map.
+    static func verdict(_ sets: Double) -> String {
+        if sets > MuscleShade.highVolume { return "Very high, over 20" }
+        if sets >= 10 { return "On target, 10 to 20" }
+        if sets >= 5 { return "Building, 5 to 9" }
+        if sets >= 0.25 { return "Low, under 5" }
+        return "Not trained this week"
     }
 
     /// The two big groups with the fewest sets, if any is under 10.
@@ -1486,19 +1613,17 @@ struct MusclesTile: View {
         }.prefix(2))
     }
 
-    /// The side with more of the week on it.
-    static func side(_ s: MuscleSummary) -> MuscleSide {
-        let backOnly: [Muscle] = [.lats, .upperback, .lowerback, .glutes, .hamstrings, .triceps, .reardelts]
-        let frontOnly: [Muscle] = [.chest, .frontdelts, .biceps, .abs, .quads, .adductors]
-        let back = backOnly.reduce(0.0) { $0 + s.sets($1) }
-        let front = frontOnly.reduce(0.0) { $0 + s.sets($1) }
-        return back > front ? .back : .front
-    }
-
-    private func spoken(_ s: MuscleSummary, _ behind: [Muscle]) -> String {
-        guard s.hasHistory else { return "Muscles. Log a workout to see what it worked." }
-        guard !behind.isEmpty else { return "Muscles this week. Every big muscle at 10 sets or more." }
-        let list = behind.map { "\($0.name), \(MuscleShade.setsText(s.sets($0))) of 10 sets" }.joined(separator: "; ")
-        return "Muscles this week. Furthest behind: \(list)."
+    private func spoken(_ s: MuscleSummary) -> String {
+        guard s.hasHistory else { return "Muscles this week. Nothing logged yet. Open map." }
+        let top = Muscle.allCases.filter { s.sets($0) >= 0.25 }.sorted { s.sets($0) > s.sets($1) }.prefix(2)
+        var parts = ["Muscles this week"]
+        if !top.isEmpty {
+            parts.append("Most trained: " + top.map { "\($0.name) \(MuscleShade.setsText(s.sets($0)))" }.joined(separator: ", "))
+        }
+        let behind = Self.behind(s)
+        if !behind.isEmpty {
+            parts.append("Furthest behind: " + behind.map { "\($0.name), \(MuscleShade.setsText(s.sets($0))) of 10 sets" }.joined(separator: "; "))
+        }
+        return parts.joined(separator: ". ") + ". Open map."
     }
 }

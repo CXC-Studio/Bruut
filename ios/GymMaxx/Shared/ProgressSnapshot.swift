@@ -1,0 +1,252 @@
+import Foundation
+
+// What the round-2 widgets draw beyond the Today, heatmap and water
+// snapshots: the workout under way (workout track, plate load, rest), the
+// record board, the battle against last time, the next record, the week at
+// a glance, week rings and the month, and today's steps. The app writes
+// them to the App Group (HomeWidgets in App/AppIntentsWidgetSync.swift and
+// WorkoutLiveActivity); the widget extension reads them. Pure value types
+// and rules only, compiled into both targets and tested in the app's tests.
+
+// MARK: - The workout under way
+
+/// The Live Activity's state, saved for Home Screen and StandBy widgets
+/// too: the same numbers, so the two never disagree. Nil (removed) when no
+/// workout is running.
+nonisolated struct SessionSnapshot: Codable, Hashable, Sendable {
+    static let key = "sessionSnapshot"
+    static let widgetKind = "session"
+
+    var name: String
+    var start: Date
+    var state: WorkoutActivityAttributes.ContentState
+    /// When it was written, for "as of" once it's old.
+    var updated: Date
+
+    static func load() -> SessionSnapshot? { AppGroupStore.load(SessionSnapshot.self, key: key) }
+    func save() { AppGroupStore.save(self, key: Self.key) }
+    static func clear() { AppGroupStore.defaults?.removeObject(forKey: key) }
+
+    /// A finished or very old workout isn't shown as under way.
+    func isLive(at now: Date) -> Bool {
+        state.phase != .finished && now.timeIntervalSince(updated) < 4 * 3600
+    }
+
+    /// For the widget gallery only.
+    static func sample(now: Date) -> SessionSnapshot {
+        let s = WorkoutActivityAttributes.ContentState(
+            phase: .ready, lift: "Overhead Press", set: 2, of: 3, load: "135 × 6", restStarts: nil, restEnds: nil,
+            record: nil, done: 8, total: 18, liftDone: 1, glyph: LiftGlyph.barbell, track: "dddd|ddd|dco|ooo|ooo|oo",
+            plates: [45])
+        return SessionSnapshot(name: "Push Day", start: now.addingTimeInterval(-24 * 60), state: s, updated: now)
+    }
+}
+
+// MARK: - Progress
+
+nonisolated struct ProgressSnapshot: Codable, Hashable, Sendable {
+    static let key = "progressSnapshot"
+    static let widgetKind = "progress"
+
+    /// One row of the record board.
+    nonisolated struct BoardRow: Codable, Hashable, Sendable {
+        var lift: String
+        var code: String
+        /// "405 × 3"
+        var best: String
+        /// lb over the best from before this month; nil with nothing before.
+        var change: Int?
+        /// The best was set this month: the gold plate.
+        var thisMonth: Bool
+    }
+
+    /// One lift, last time against the time before.
+    nonisolated struct Battle: Codable, Hashable, Sendable {
+        var lift: String
+        var code: String
+        var before: Date
+        var beforeWeight: Int
+        var beforeReps: Int
+        var latest: Date
+        var latestWeight: Int
+        var latestReps: Int
+    }
+
+    /// The next round number above one lift's best.
+    nonisolated struct NextRecord: Codable, Hashable, Sendable {
+        var lift: String
+        var code: String
+        var best: Int
+        var target: Int
+    }
+
+    /// One day of this week.
+    nonisolated struct WeekDay: Codable, Hashable, Sendable {
+        var day: Date
+        /// The workout's three letters, nil on a day without one.
+        var code: String?
+        var record: Bool
+    }
+
+    /// This week against last week.
+    nonisolated struct Week: Codable, Hashable, Sendable {
+        var start: Date
+        var number: Int
+        var days: [WeekDay]
+        var done: Int
+        var target: Int
+        var volume: Int
+        var lastVolume: Int
+        var sets: Int
+        var lastSets: Int
+        var records: Int
+    }
+
+    /// This month's workouts against a goal of the weekly target × weeks.
+    nonisolated struct Month: Codable, Hashable, Sendable {
+        var start: Date
+        /// Days trained in order: "d", or "r" for a record day.
+        var marks: String
+        var goal: Int
+    }
+
+    var day: Date
+    /// "Nov": the month the board's changes are against.
+    var against: String
+    var board: [BoardRow]
+    var battle: Battle?
+    var next: NextRecord?
+    var week: Week?
+    var month: Month?
+
+    static func load() -> ProgressSnapshot? { AppGroupStore.load(ProgressSnapshot.self, key: key) }
+    func save() { AppGroupStore.save(self, key: Self.key) }
+
+    // MARK: Rules, from the set log
+
+    /// One logged working set, as the rules need it.
+    nonisolated struct LoggedTop: Hashable, Sendable {
+        var lift: String
+        var date: Date
+        var weight: Int
+        var reps: Int
+    }
+
+    /// The better of two sets: heavier, then more reps.
+    static func better(_ a: LoggedTop, _ b: LoggedTop) -> Bool {
+        a.weight != b.weight ? a.weight > b.weight : a.reps > b.reps
+    }
+
+    /// The five lifts with the heaviest bests (bodyweight left out), each
+    /// with its change over the best from before `monthStart`.
+    static func board(_ sets: [LoggedTop], monthStart: Date, limit: Int = 5) -> [BoardRow] {
+        let byLift = Dictionary(grouping: sets.filter { $0.weight > 0 }, by: \.lift)
+        let rows: [(LoggedTop, BoardRow)] = byLift.compactMap { lift, list in
+            guard let best = list.max(by: { better($1, $0) }) else { return nil }
+            let before = list.filter { $0.date < monthStart }.max(by: { better($1, $0) })
+            let row = BoardRow(lift: lift, code: WidgetText.code(lift), best: "\(best.weight) × \(best.reps)",
+                               change: before.map { best.weight - $0.weight },
+                               thisMonth: best.date >= monthStart && (before.map { better(best, $0) } ?? true))
+            return (best, row)
+        }
+        return rows.sorted { better($0.0, $1.0) || (!better($1.0, $0.0) && $0.1.lift < $1.1.lift) }
+            .prefix(limit).map(\.1)
+    }
+
+    /// The most recently trained lift with two sessions: its top set in the
+    /// last session against the one before.
+    static func battle(_ sets: [LoggedTop]) -> Battle? {
+        let weighted = sets.filter { $0.weight > 0 }
+        let byLift = Dictionary(grouping: weighted, by: \.lift)
+        let candidates: [Battle] = byLift.compactMap { lift, list in
+            let sessions = Dictionary(grouping: list, by: \.date).sorted { $0.key > $1.key }
+            guard sessions.count >= 2,
+                  let latest = sessions[0].value.max(by: { better($1, $0) }),
+                  let before = sessions[1].value.max(by: { better($1, $0) }) else { return nil }
+            return Battle(lift: lift, code: WidgetText.code(lift), before: before.date, beforeWeight: before.weight,
+                          beforeReps: before.reps, latest: latest.date, latestWeight: latest.weight, latestReps: latest.reps)
+        }
+        return candidates.max { a, b in a.latest != b.latest ? a.latest < b.latest : a.lift > b.lift }
+    }
+
+    /// The next round number above the best of the battle's lift (the one
+    /// trained most recently), nil without a weighted best.
+    static func nextRecord(_ sets: [LoggedTop], lift: String?) -> NextRecord? {
+        guard let lift else { return nil }
+        guard let best = sets.filter({ $0.lift == lift && $0.weight > 0 }).map(\.weight).max(),
+              let target = Milestone.next(above: best) else { return nil }
+        return NextRecord(lift: lift, code: WidgetText.code(lift), best: best, target: target)
+    }
+
+    /// The month's goal: the weekly target × the month's weeks, rounded.
+    static func monthGoal(target: Int, daysInMonth: Int) -> Int {
+        max(1, Int((Double(target * daysInMonth) / 7).rounded()))
+    }
+}
+
+// MARK: - Steps
+
+/// Today's steps and the last week, written by the app from StepsStore
+/// (the extension can't read Apple Health on its own schedule).
+nonisolated struct StepsSnapshot: Codable, Hashable, Sendable {
+    static let key = "stepsSnapshot"
+    static let widgetKind = "steps"
+    /// Older than this, the widget says when it's from.
+    static let freshFor: TimeInterval = 30 * 60
+
+    nonisolated struct Day: Codable, Hashable, Sendable {
+        var day: Date
+        var steps: Int
+        var goal: Int
+        var met: Bool { goal > 0 && steps >= goal }
+    }
+
+    /// When the app last read Health.
+    var asOf: Date
+    var day: Date
+    var steps: Int
+    var goal: Int
+    /// Steps in each hour, 0 to 23.
+    var hours: [Int]
+    /// The last seven days, today last.
+    var week: [Day]
+
+    func isFresh(at now: Date) -> Bool { now.timeIntervalSince(asOf) < Self.freshFor }
+    func steps(on now: Date, calendar: Calendar) -> Int { calendar.isDate(day, inSameDayAs: now) ? steps : 0 }
+
+    /// "1,579 to go" or "Goal reached · +2,410".
+    static func status(steps: Int, goal: Int) -> String {
+        guard goal > 0 else { return "" }
+        return steps >= goal ? "Goal reached · +\((steps - goal).formatted())" : "\((goal - steps).formatted()) to go"
+    }
+
+    /// Days in a row the goal was met, ending today (or yesterday, while
+    /// today is still under way).
+    static func streak(_ days: [Day]) -> Int {
+        var list = days
+        if let last = list.last, !last.met { list.removeLast() }
+        var n = 0
+        for d in list.reversed() {
+            guard d.met else { break }
+            n += 1
+        }
+        return n
+    }
+
+    static func load() -> StepsSnapshot? { AppGroupStore.load(StepsSnapshot.self, key: key) }
+    func save() { AppGroupStore.save(self, key: Self.key) }
+
+    /// For the widget gallery only.
+    static func sample(now: Date) -> StepsSnapshot {
+        let cal = Calendar.autoupdatingCurrent
+        let today = cal.startOfDay(for: now)
+        let past = [9_400, 11_200, 6_800, 10_400, 12_900, 7_300]
+        var week: [Day] = past.enumerated().compactMap { i, s in
+            cal.date(byAdding: .day, value: i - 6, to: today).map { Day(day: $0, steps: s, goal: 10_000) }
+        }
+        week.append(Day(day: today, steps: 8_421, goal: 10_000))
+        return StepsSnapshot(asOf: now, day: today, steps: 8_421, goal: 10_000,
+                             hours: [0, 0, 0, 0, 0, 0, 120, 640, 910, 380, 260, 540, 1_180, 420, 310, 280, 650, 1_290, 441, 0, 0, 0, 0, 0],
+                             week: week)
+    }
+}

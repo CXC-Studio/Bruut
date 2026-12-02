@@ -200,12 +200,16 @@ struct LiftSeriesTests {
         #expect(all.map(\.change) == [nil, 10, -5, 15])
         #expect(all.map(\.sinceFirst) == [0, 10, 5, 20])
         #expect(all.map(\.id) == [0, 1, 2, 3])
+        // Gold on the chart: a new all-time best, never the first session.
+        #expect(all.map(\.best) == [false, true, false, true])
 
         // In 3 months the first point still compares with the session before
         // it, which is outside the span; "since" starts from it.
         let recent = series.points(.topSet, in: .threeMonths, now: now, calendar: utc)
         #expect(recent.map(\.change) == [10, -5, 15])
         #expect(recent.map(\.sinceFirst) == [0, -5, 10])
+        // A best is against every session before, in the span or not.
+        #expect(recent.map(\.best) == [true, false, true])
 
         #expect(LiftSeries.delta(10) == "+10")
         #expect(LiftSeries.delta(-1250) == "−" + 1250.formatted())

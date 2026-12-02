@@ -105,11 +105,42 @@ nonisolated struct AddGlassIntent: AppIntent {
     }
 }
 
+/// The water widget's "−": takes the usual glass off today, the same way
+/// as + glass: straight into WaterStore in the app, else via the inbox.
+nonisolated struct RemoveGlassIntent: AppIntent {
+    static var title: LocalizedStringResource { "Remove a Glass of Water" }
+    static var description: IntentDescription? { IntentDescription("Takes your usual glass off today's water.") }
+    static var isDiscoverable: Bool { false }
+
+    init() {}
+
+    func perform() async throws -> some IntentResult {
+        await WaterIntake.removeGlass()
+        return .result()
+    }
+}
+
 @MainActor
 enum WaterIntake {
     /// Set by the app: logs the usual glass in WaterStore. Nil in the
     /// widget extension.
     static var handler: (@MainActor () -> Void)?
+    /// Set by the app: takes the usual glass off in WaterStore.
+    static var removeHandler: (@MainActor () -> Void)?
+
+    static func removeGlass(now: Date = .now) {
+        if let removeHandler {
+            removeHandler()
+            return
+        }
+        let snapshot = WaterSnapshot.load()
+        // Nothing to take off today: nothing waits in the inbox either.
+        guard let snapshot, snapshot.total(on: now, calendar: .autoupdatingCurrent) > 0.5 else { return }
+        let ml = min(snapshot.glass, snapshot.total(on: now, calendar: .autoupdatingCurrent))
+        WaterInbox.append(PendingWater(id: UUID(), date: now, milliliters: ml, remove: true))
+        snapshot.adding(-ml, at: now, calendar: .autoupdatingCurrent).save()
+        WidgetCenter.shared.reloadTimelines(ofKind: WaterSnapshot.widgetKind)
+    }
 
     static func addGlass(now: Date = .now) {
         if let handler {

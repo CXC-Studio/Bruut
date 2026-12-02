@@ -1409,10 +1409,14 @@ final class WorkoutSession {
     private func activityState(finished: Bool, now: Date = .now) -> WorkoutActivityAttributes.ContentState {
         let duration = finished ? summary.map { Int($0.duration.rounded()) } : nil
         let records = finished ? (summary?.records.count ?? newRecords.count) : newRecords.count
+        // Working sets only: warm-ups are kept apart and never on the track.
+        let track = WorkoutTrack.encode(lifts.map { l in (sets[l.id] ?? []).map { (done: $0.done, record: $0.isRecord) } },
+                                        current: openSet.map { (lift: liftIndex, set: $0) })
         return Self.activityState(lift: lift, sets: currentSets, activeSet: activeSet, restEndsAt: restEndsAt,
                                   restTotal: restTotal, record: activityRecord, done: setsDone, total: setsTotal,
                                   finished: finished, now: now, recordLift: activityRecordLift, volume: volume,
-                                  records: records, duration: duration, lastLogged: activityLogged?.at)
+                                  records: records, duration: duration, lastLogged: activityLogged?.at,
+                                  track: track, bar: Loading.bar, plates: Loading.plates)
     }
 
     /// What the Live Activity shows, from the workout as it stands: the
@@ -1423,7 +1427,8 @@ final class WorkoutSession {
     static func activityState(lift: Lift, sets list: [SetEntry], activeSet: Int, restEndsAt: Date?, restTotal: Int,
                               record: String?, done: Int, total: Int, finished: Bool,
                               now: Date, recordLift: String? = nil, volume: Int? = nil, records: Int? = nil,
-                              duration: Int? = nil, lastLogged: Date? = nil) -> WorkoutActivityAttributes.ContentState {
+                              duration: Int? = nil, lastLogged: Date? = nil, track: String? = nil,
+                              bar: Double? = nil, plates: [Double] = []) -> WorkoutActivityAttributes.ContentState {
         let open: Int? = (list[safe: activeSet]?.done == false) ? activeSet : list.firstIndex { !$0.done }
         let restEnd: Date? = restEndsAt.flatMap { $0 > now ? $0 : nil }
         let phase: WorkoutActivityAttributes.ContentState.Phase
@@ -1439,11 +1444,19 @@ final class WorkoutSession {
         let shown = open ?? max(0, list.count - 1)
         let load = open.flatMap { list[safe: $0] }.map { setLine($0, lift: lift) } ?? ""
         let restStart = restEnd.map { $0.addingTimeInterval(-TimeInterval(max(1, restTotal))) }
+        // A barbell load the bar and plates make exactly: its plates a side.
+        var perSide: [Double]? = nil
+        if lift.equipment.usesPlates, let bar, !plates.isEmpty, let w = open.flatMap({ list[safe: $0] })?.weight,
+           Double(w) > bar {
+            let split = Plates.perSide(Double(w), bar: bar, plates: plates)
+            if split.left < 0.01 { perSide = split.list }
+        }
         return WorkoutActivityAttributes.ContentState(
             phase: phase, lift: lift.name, set: shown + 1, of: list.count, load: load,
             restStarts: restStart, restEnds: restEnd, record: record, done: done, total: total,
             liftDone: list.filter(\.done).count, recordLift: record == nil ? nil : (recordLift ?? lift.name),
-            volume: volume, records: records, duration: finished ? duration : nil, lastLogged: lastLogged)
+            volume: volume, records: records, duration: finished ? duration : nil, lastLogged: lastLogged,
+            glyph: LiftGlyph.key(kit: lift.kit, name: lift.name), track: track, plates: perSide)
     }
 
     // MARK: Order
