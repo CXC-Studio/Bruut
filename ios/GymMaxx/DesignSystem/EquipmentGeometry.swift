@@ -32,14 +32,16 @@ nonisolated enum EquipmentGeometry {
     nonisolated struct GoldArt: Sendable {
         let asset: String
         let aspect: CGFloat
-        /// Centre of the face (the hole), and the face's ellipses as radii in
-        /// unit width and unit height. Text goes in the band between
-        /// bandInner and bandOuter.
+        /// Centre of the face, and the face's ellipses as radii in unit width
+        /// and unit height. `field` is the dark enamel text field (`dish` is
+        /// the same ellipse); bandInner...bandOuter is the toothed rim band;
+        /// `hub` is the star emblem on the compact award.
         let center: CGPoint
         let bandInner: CGSize
         let bandOuter: CGSize
         let hub: CGSize
         let dish: CGSize
+        let field: CGSize
     }
 
     nonisolated enum DumbbellView: Sendable { case hero, pair, rack }
@@ -49,40 +51,40 @@ nonisolated enum EquipmentGeometry {
         switch (view, head) {
         case (.hero, .light):
             DumbbellArt(asset: "DumbbellHeroLight", aspect: 1.82085,
-                        quad: Quad(topLeft: CGPoint(x: 0.77317, y: 0.60229), topRight: CGPoint(x: 0.86903, y: 0.52010),
-                                   bottomRight: CGPoint(x: 0.86458, y: 0.80920), bottomLeft: CGPoint(x: 0.76970, y: 0.90308)))
+                        quad: Quad(topLeft: CGPoint(x: 0.77781, y: 0.55812), topRight: CGPoint(x: 0.86579, y: 0.48425),
+                                   bottomRight: CGPoint(x: 0.86020, y: 0.85104), bottomLeft: CGPoint(x: 0.77335, y: 0.93848)))
         case (.hero, .medium):
             DumbbellArt(asset: "DumbbellHeroMedium", aspect: 1.82085,
-                        quad: Quad(topLeft: CGPoint(x: 0.79995, y: 0.50907), topRight: CGPoint(x: 0.91384, y: 0.41396),
-                                   bottomRight: CGPoint(x: 0.90709, y: 0.76728), bottomLeft: CGPoint(x: 0.79471, y: 0.88205)))
+                        quad: Quad(topLeft: CGPoint(x: 0.80569, y: 0.45429), topRight: CGPoint(x: 0.91027, y: 0.36962),
+                                   bottomRight: CGPoint(x: 0.90179, y: 0.81817), bottomLeft: CGPoint(x: 0.79897, y: 0.92567)))
         case (.hero, .heavy):
             DumbbellArt(asset: "DumbbellHeroHeavy", aspect: 1.82085,
-                        quad: Quad(topLeft: CGPoint(x: 0.83409, y: 0.42510), topRight: CGPoint(x: 0.96158, y: 0.32069),
-                                   bottomRight: CGPoint(x: 0.95217, y: 0.73067), bottomLeft: CGPoint(x: 0.82669, y: 0.86413)))
+                        quad: Quad(topLeft: CGPoint(x: 0.84082, y: 0.36062), topRight: CGPoint(x: 0.95791, y: 0.26865),
+                                   bottomRight: CGPoint(x: 0.94608, y: 0.78944), bottomLeft: CGPoint(x: 0.83132, y: 0.91513)))
         case (.pair, .light):
             DumbbellArt(asset: "DumbbellPairLight", aspect: 1.90798,
-                        quad: Quad(topLeft: CGPoint(x: 0.66189, y: 0.64514), topRight: CGPoint(x: 0.74906, y: 0.56787),
-                                   bottomRight: CGPoint(x: 0.74674, y: 0.82559), bottomLeft: CGPoint(x: 0.66052, y: 0.91302)))
+                        quad: Quad(topLeft: CGPoint(x: 0.66587, y: 0.60564), topRight: CGPoint(x: 0.74588, y: 0.53609),
+                                   bottomRight: CGPoint(x: 0.74299, y: 0.86306), bottomLeft: CGPoint(x: 0.66408, y: 0.94440)))
         case (.pair, .medium):
             DumbbellArt(asset: "DumbbellPairMedium", aspect: 1.90798,
-                        quad: Quad(topLeft: CGPoint(x: 0.67512, y: 0.56220), topRight: CGPoint(x: 0.77887, y: 0.47259),
-                                   bottomRight: CGPoint(x: 0.77497, y: 0.78664), bottomLeft: CGPoint(x: 0.67270, y: 0.89328)))
+                        quad: Quad(topLeft: CGPoint(x: 0.68003, y: 0.51338), topRight: CGPoint(x: 0.77530, y: 0.43340),
+                                   bottomRight: CGPoint(x: 0.77043, y: 0.83207), bottomLeft: CGPoint(x: 0.67687, y: 0.93181)))
         case (.pair, .heavy):
             DumbbellArt(asset: "DumbbellPairHeavy", aspect: 1.90798,
-                        quad: Quad(topLeft: CGPoint(x: 0.69761, y: 0.48819), topRight: CGPoint(x: 0.81481, y: 0.38896),
-                                   bottomRight: CGPoint(x: 0.80895, y: 0.75439), bottomLeft: CGPoint(x: 0.69376, y: 0.87880)))
+                        quad: Quad(topLeft: CGPoint(x: 0.70338, y: 0.43056), topRight: CGPoint(x: 0.81105, y: 0.34286),
+                                   bottomRight: CGPoint(x: 0.80371, y: 0.80700), bottomLeft: CGPoint(x: 0.69838, y: 0.92396)))
         case (.rack, .light):
             DumbbellArt(asset: "DumbbellRackLight", aspect: 1.21205,
-                        quad: Quad(topLeft: CGPoint(x: 0.64183, y: 0.70141), topRight: CGPoint(x: 0.83389, y: 0.63172),
-                                   bottomRight: CGPoint(x: 0.82711, y: 0.84898), bottomLeft: CGPoint(x: 0.63861, y: 0.92329)))
+                        quad: Quad(topLeft: CGPoint(x: 0.65051, y: 0.66820), topRight: CGPoint(x: 0.82700, y: 0.60492),
+                                   bottomRight: CGPoint(x: 0.81859, y: 0.88036), bottomLeft: CGPoint(x: 0.64623, y: 0.94902)))
         case (.rack, .medium):
             DumbbellArt(asset: "DumbbellRackMedium", aspect: 1.21205,
-                        quad: Quad(topLeft: CGPoint(x: 0.64063, y: 0.64048), topRight: CGPoint(x: 0.87220, y: 0.55740),
-                                   bottomRight: CGPoint(x: 0.86180, y: 0.82068), bottomLeft: CGPoint(x: 0.63605, y: 0.91151)))
+                        quad: Quad(topLeft: CGPoint(x: 0.65131, y: 0.59967), topRight: CGPoint(x: 0.86430, y: 0.52453),
+                                   bottomRight: CGPoint(x: 0.85140, y: 0.85845), bottomLeft: CGPoint(x: 0.64517, y: 0.94259)))
         case (.rack, .heavy):
             DumbbellArt(asset: "DumbbellRackHeavy", aspect: 1.21205,
-                        quad: Quad(topLeft: CGPoint(x: 0.64767, y: 0.58074), topRight: CGPoint(x: 0.91523, y: 0.48595),
-                                   bottomRight: CGPoint(x: 0.90043, y: 0.79050), bottomLeft: CGPoint(x: 0.64130, y: 0.89674)))
+                        quad: Quad(topLeft: CGPoint(x: 0.66028, y: 0.53284), topRight: CGPoint(x: 0.90659, y: 0.44749),
+                                   bottomRight: CGPoint(x: 0.88825, y: 0.83390), bottomLeft: CGPoint(x: 0.65172, y: 0.93256)))
         }
     }
 
@@ -93,33 +95,33 @@ nonisolated enum EquipmentGeometry {
         static let sleeveMM: CGFloat = 415.00000
         /// The sleeve axis on the canvas: the shoulder face's centre, and the
         /// centre of the sleeve's end. A plate slides along this line.
-        static let axisStart = CGPoint(x: 0.23089, y: 0.47856)
-        static let axisEnd = CGPoint(x: 0.84255, y: 0.52144)
+        static let axisStart = CGPoint(x: 0.25138, y: 0.48687)
+        static let axisEnd = CGPoint(x: 0.91976, y: 0.51313)
         /// The sleeve's cross-section on screen (half width, half height).
-        static let sleeveRadius = CGSize(width: 0.01641, height: 0.05204)
-        static let bar = BarLayer(weight: 0, asset: "BarEnd", rect: CGRect(x: 0.00000, y: 0.40310, width: 0.85938, height: 0.17227), thickness: 0, radius: .zero)
-        static let collar = BarLayer(weight: 0, asset: "BarCollar", rect: CGRect(x: 0.20208, y: 0.37012, width: 0.11354, height: 0.20592), thickness: 0.09157, radius: .zero)
+        static let sleeveRadius = CGSize(width: 0.00783, height: 0.05296)
+        static let bar = BarLayer(weight: 0, asset: "BarEnd", rect: CGRect(x: 0.00000, y: 0.41117, width: 0.92865, height: 0.15680), thickness: 0, radius: .zero)
+        static let collar = BarLayer(weight: 0, asset: "BarCollar", rect: CGRect(x: 0.23698, y: 0.37618, width: 0.09010, height: 0.20861), thickness: 0.09157, radius: .zero)
         /// Heaviest first: 45, 35, 25 bumpers, 10, 5, 2.5 iron.
         static let plates: [BarLayer] = [
-            BarLayer(weight: 45.0, asset: "BarPlate45", rect: CGRect(x: 0.08490, y: 0.00875, width: 0.38646, height: 0.94616),
-                     thickness: 0.15422, radius: CGSize(width: 0.14765, height: 0.46836)),
-            BarLayer(weight: 35.0, asset: "BarPlate35", rect: CGRect(x: 0.08490, y: 0.00875, width: 0.36875, height: 0.94482),
-                     thickness: 0.12530, radius: CGSize(width: 0.14765, height: 0.46836)),
-            BarLayer(weight: 25.0, asset: "BarPlate25", rect: CGRect(x: 0.08490, y: 0.00875, width: 0.35104, height: 0.94347),
-                     thickness: 0.09639, radius: CGSize(width: 0.14765, height: 0.46836)),
-            BarLayer(weight: 10.0, asset: "BarPlate10", rect: CGRect(x: 0.15521, y: 0.23755, width: 0.18958, height: 0.48452),
-                     thickness: 0.06265, radius: CGSize(width: 0.07546, height: 0.23939)),
-            BarLayer(weight: 5.0, asset: "BarPlate5", rect: CGRect(x: 0.16510, y: 0.26851, width: 0.16146, height: 0.42194),
-                     thickness: 0.04819, radius: CGSize(width: 0.06562, height: 0.20816)),
-            BarLayer(weight: 2.5, asset: "BarPlate2_5", rect: CGRect(x: 0.17813, y: 0.31023, width: 0.12917, height: 0.33849),
-                     thickness: 0.03855, radius: CGSize(width: 0.05250, height: 0.16653)),
+            BarLayer(weight: 45.0, asset: "BarPlate45", rect: CGRect(x: 0.18125, y: 0.00875, width: 0.24323, height: 0.96097),
+                     thickness: 0.15422, radius: CGSize(width: 0.07044, height: 0.47663)),
+            BarLayer(weight: 35.0, asset: "BarPlate35", rect: CGRect(x: 0.18125, y: 0.00875, width: 0.22396, height: 0.95962),
+                     thickness: 0.12530, radius: CGSize(width: 0.07044, height: 0.47663)),
+            BarLayer(weight: 25.0, asset: "BarPlate25", rect: CGRect(x: 0.18125, y: 0.00875, width: 0.20469, height: 0.95895),
+                     thickness: 0.09639, radius: CGSize(width: 0.07044, height: 0.47663)),
+            BarLayer(weight: 10.0, asset: "BarPlate10", rect: CGRect(x: 0.18125, y: 0.00875, width: 0.18385, height: 0.95828),
+                     thickness: 0.06506, radius: CGSize(width: 0.07044, height: 0.47663)),
+            BarLayer(weight: 5.0, asset: "BarPlate5", rect: CGRect(x: 0.21927, y: 0.27322, width: 0.09635, height: 0.42867),
+                     thickness: 0.04819, radius: CGSize(width: 0.03131, height: 0.21183)),
+            BarLayer(weight: 2.5, asset: "BarPlate2_5", rect: CGRect(x: 0.22552, y: 0.31561, width: 0.07760, height: 0.34388),
+                     thickness: 0.03855, radius: CGSize(width: 0.02504, height: 0.16947)),
         ]
     }
 
-    static let gold = GoldArt(asset: "GoldPlate", aspect: 1.02196, center: CGPoint(x: 0.50000, y: 0.51289),
-                               bandInner: CGSize(width: 0.32748, height: 0.32004), bandOuter: CGSize(width: 0.43369, height: 0.42384),
-                               hub: CGSize(width: 0.12834, height: 0.12542), dish: CGSize(width: 0.30978, height: 0.30275))
-    static let goldSmall = GoldArt(asset: "GoldPlateSmall", aspect: 1.00299, center: CGPoint(x: 0.50000, y: 0.50722),
-                               bandInner: CGSize(width: 0.32271, height: 0.31875), bandOuter: CGSize(width: 0.42737, height: 0.42213),
-                               hub: CGSize(width: 0.12647, height: 0.12492), dish: CGSize(width: 0.30526, height: 0.30152))
+    static let gold = GoldArt(asset: "GoldPlate", aspect: 1.00196, center: CGPoint(x: 0.50000, y: 0.50624),
+                               bandInner: CGSize(width: 0.35834, height: 0.35555), bandOuter: CGSize(width: 0.44019, height: 0.43676),
+                               hub: CGSize(width: 0.15484, height: 0.15363), dish: CGSize(width: 0.33180, height: 0.32921), field: CGSize(width: 0.33180, height: 0.32921))
+    static let goldSmall = GoldArt(asset: "GoldPlateSmall", aspect: 0.99703, center: CGPoint(x: 0.50000, y: 0.50512),
+                               bandInner: CGSize(width: 0.35310, height: 0.35012), bandOuter: CGSize(width: 0.43375, height: 0.43009),
+                               hub: CGSize(width: 0.23540, height: 0.23342), dish: CGSize(width: 0.32695, height: 0.32419), field: CGSize(width: 0.32695, height: 0.32419))
 }

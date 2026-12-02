@@ -162,7 +162,7 @@ HOLE_R = 25.6
 PLATES = {
     # colour-coded lb bumpers: full-body coloured rubber, steel hub insert,
     # raised lettering in white (black on yellow), as real plates are
-    "p45":  dict(D=450.0, t=64.0, style="bumper", label="45", body=(0.016, 0.060, 0.260), ink=(0.80, 0.80, 0.80)),
+    "p45":  dict(D=450.0, t=64.0, style="bumper", label="45", body=(0.013, 0.048, 0.205), ink=(0.80, 0.80, 0.80)),
     "p35":  dict(D=450.0, t=52.0, style="bumper", label="35", body=(0.520, 0.330, 0.012), ink=(0.012, 0.012, 0.012)),
     "p25":  dict(D=450.0, t=40.0, style="bumper", label="25", body=(0.022, 0.170, 0.050), ink=(0.80, 0.80, 0.80)),
     "p10":  dict(D=450.0, t=27.0, style="bumper", label="10", body=(0.120, 0.120, 0.125), ink=(0.80, 0.80, 0.80)),
@@ -359,7 +359,7 @@ GOLD_BEAD = (150.0, 160.0)  # polished bead ring round the field
 GOLD_BAND = (162.0, 199.0)  # the rim band with the teeth
 GOLD_LIP = (199.0, 214.0)   # raised lip, then the bevel out to GOLD_R
 GOLD_TEETH = 40
-GOLD_STAR = 70.0            # emblem radius (compact version)
+GOLD_STAR = 108.0           # emblem radius (compact version)
 GOLD_VIEW = {"large": dict(el=8.0), "small": dict(el=6.0)}
 # The face is a near-mirror pointed at the lens, so it shows whatever is
 # behind the camera: a softbox just above the lens gives the gold its sheen,
@@ -422,7 +422,7 @@ def gold_award(field="enamel", emblem=False):
             q = math.pi / 2 + math.pi * i / n
             top.append(bm.verts.new((rr * math.cos(q) * MM, rr * math.sin(q) * MM, (zf + 4.0) * MM)))
             bot.append(bm.verts.new((rr * math.cos(q) * MM, rr * math.sin(q) * MM, (zf - 0.2) * MM)))
-        c = bm.verts.new((0, 0, (zf + 9.0) * MM))
+        c = bm.verts.new((0, 0, (zf + 6.0) * MM))
         for i in range(2 * n):
             j = (i + 1) % (2 * n)
             bm.faces.new((top[i], top[j], c))

@@ -44,7 +44,10 @@ enum EquipmentMotion {
     /// user's action (a plate change, a dumbbell picked), never per frame.
     static func clunk(_ weight: Double = 25) {
         guard Feel.hapticsOn, !Motion.uiTesting else { return }
-        let intensity: CGFloat = weight >= 45 ? 0.75 : weight >= 25 ? 0.62 : weight >= 10 ? 0.5 : 0.4
+        var intensity: CGFloat = 0.4
+        if weight >= 10 { intensity = 0.5 }
+        if weight >= 25 { intensity = 0.62 }
+        if weight >= 45 { intensity = 0.75 }
         rigid.impactOccurred(intensity: intensity)
         rigid.prepare()
     }
@@ -71,55 +74,77 @@ struct DumbbellArtView: View {
 
     /// Head size class: up to 27 lb (12 kg) light, up to 62 lb (28 kg) medium.
     static func headClass(weight: Int, unit: String) -> EquipmentGeometry.HeadClass {
-        let lb = unit.lowercased().hasPrefix("kg") ? Double(weight) * 2.20462 : Double(weight)
-        return lb <= 27 ? .light : lb <= 62 ? .medium : .heavy
+        let isKilograms: Bool = unit.lowercased().hasPrefix("kg")
+        let lb: Double = isKilograms ? Double(weight) * 2.20462 : Double(weight)
+        if lb <= 27 { return .light }
+        if lb <= 62 { return .medium }
+        return .heavy
     }
 
     private var art: EquipmentGeometry.DumbbellArt {
-        let view: EquipmentGeometry.DumbbellView = compact ? .rack : (pair ? .pair : .hero)
-        return EquipmentGeometry.dumbbell(view, Self.headClass(weight: weight, unit: unit))
+        var view: EquipmentGeometry.DumbbellView = .hero
+        if pair { view = .pair }
+        if compact { view = .rack }
+        let head: EquipmentGeometry.HeadClass = Self.headClass(weight: weight, unit: unit)
+        return EquipmentGeometry.dumbbell(view, head)
     }
 
     var body: some View {
-        let art = self.art
-        GeometryReader { geo in
-            let size = geo.size
-            let q = EquipmentProjection.points(art.quad, in: size)
-            let w = (q[0].distance(to: q[1]) + q[3].distance(to: q[2])) / 2
-            let h = (q[0].distance(to: q[3]) + q[1].distance(to: q[2])) / 2
-            ZStack(alignment: .topLeading) {
-                EquipmentImage(asset: art.asset) {
-                    DumbbellFallback(quad: q)
-                }
-                .frame(width: size.width, height: size.height)
-                if w > 1, h > 1 {
-                    label(width: w, height: h)
-                        .projectionEffect(EquipmentProjection.map(width: w, height: h, to: q))
-                }
+        let art: EquipmentGeometry.DumbbellArt = self.art
+        let aspect: CGFloat = art.aspect
+        GeometryReader { (geo: GeometryProxy) in
+            artwork(art, size: geo.size)
+        }
+        .aspectRatio(aspect, contentMode: .fit)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spokenLabel)
+        .accessibilityAddTraits(.isImage)
+    }
+
+    private var spokenLabel: String {
+        if pair { return "Pair of \(weight) \(spokenUnit) dumbbells" }
+        return "Dumbbell, \(weight) \(spokenUnit)"
+    }
+
+    /// The render with the label projected onto the near head's end face.
+    @ViewBuilder private func artwork(_ art: EquipmentGeometry.DumbbellArt, size: CGSize) -> some View {
+        let q: [CGPoint] = EquipmentProjection.points(art.quad, in: size)
+        let w: CGFloat = EquipmentProjection.averageWidth(q)
+        let h: CGFloat = EquipmentProjection.averageHeight(q)
+        let transform: ProjectionTransform = EquipmentProjection.map(width: w, height: h, to: q)
+        let showLabel: Bool = (w > 1) && (h > 1)
+        ZStack(alignment: .topLeading) {
+            EquipmentImage(asset: art.asset) {
+                DumbbellFallback(quad: q)
+            }
+            .frame(width: size.width, height: size.height)
+            if showLabel {
+                label(width: w, height: h)
+                    .projectionEffect(transform)
             }
         }
-        .aspectRatio(art.aspect, contentMode: .fit)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(pair ? "Pair of \(weight) \(spokenUnit) dumbbells" : "Dumbbell, \(weight) \(spokenUnit)")
-        .accessibilityAddTraits(.isImage)
     }
 
     /// Paint-filled engraving: the number dead centre on the hexagon's end
     /// face, the unit small on the same centre line just below it (hero and
     /// pair only). Upright condensed figures: italics drift off centre.
     private func label(width w: CGFloat, height h: CGFloat) -> some View {
-        let depth = max(0.5, h * 0.016)
+        let depth: CGFloat = max(0.5, h * 0.016)
+        let numberSize: CGFloat = compact ? h * 0.56 : h * 0.46
+        let numberFont: Font = Font.system(size: numberSize, weight: .heavy).width(.condensed)
+        let unitFont: Font = Font.system(size: h * 0.12, weight: .bold).width(.condensed)
+        let unitDepth: CGFloat = depth * 0.7
+        let unitOffset: CGFloat = h * 0.31
+        let numberWidth: CGFloat = w * 0.94
         return ZStack {
-            EngravedText(text: "\(weight)", font: .system(size: h * (compact ? 0.56 : 0.46), weight: .heavy).width(.condensed),
-                         fill: Color(white: 0.76), depth: depth)
+            EngravedText(text: String(weight), font: numberFont, fill: Color(white: 0.76), depth: depth)
                 .lineLimit(1)
                 .minimumScaleFactor(0.3)
-                .frame(width: w * 0.94)
+                .frame(width: numberWidth)
             if !compact {
-                EngravedText(text: unit.uppercased(), font: .system(size: h * 0.12, weight: .bold).width(.condensed),
-                             fill: Color(white: 0.60), depth: depth * 0.7)
+                EngravedText(text: unit.uppercased(), font: unitFont, fill: Color(white: 0.60), depth: unitDepth)
                     .lineLimit(1)
-                    .offset(y: h * 0.31)
+                    .offset(y: unitOffset)
             }
         }
         .frame(width: w, height: h)
@@ -140,21 +165,42 @@ private struct DumbbellFallback: View {
     let quad: [CGPoint]
 
     var body: some View {
-        GeometryReader { geo in
-            let xs = quad.map(\.x), ys = quad.map(\.y)
-            let near = CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
-                .insetBy(dx: -geo.size.width * 0.04, dy: -geo.size.height * 0.08)
-            let far = near.offsetBy(dx: -(near.minX - geo.size.width * 0.04), dy: -near.height * 0.12)
-            ZStack(alignment: .topLeading) {
-                Capsule().fill(Sprint.dim)
-                    .frame(width: max(0, near.minX - far.maxX + 8), height: near.height * 0.2)
-                    .offset(x: far.maxX - 4, y: (far.midY + near.midY) / 2 - near.height * 0.1)
-                RoundedRectangle(cornerRadius: 6).fill(Sprint.s3)
-                    .frame(width: far.width, height: far.height).offset(x: far.minX, y: far.minY)
-                RoundedRectangle(cornerRadius: 6).fill(Sprint.s3)
-                    .frame(width: near.width, height: near.height).offset(x: near.minX, y: near.minY)
-            }
+        GeometryReader { (geo: GeometryProxy) in
+            shapes(in: geo.size)
         }
+    }
+
+    private func shapes(in size: CGSize) -> some View {
+        let near: CGRect = Self.nearHead(quad, size: size)
+        let far: CGRect = near.offsetBy(dx: size.width * 0.04 - near.minX, dy: near.height * -0.12)
+        let handleWidth: CGFloat = max(0, near.minX - far.maxX + 8)
+        let handleHeight: CGFloat = near.height * 0.2
+        let handleY: CGFloat = (far.midY + near.midY) / 2 - near.height * 0.1
+        let head: Color = Sprint.s3
+        let rod: Color = Sprint.dim
+        return ZStack(alignment: .topLeading) {
+            Capsule().fill(rod)
+                .frame(width: handleWidth, height: handleHeight)
+                .offset(x: far.maxX - 4, y: handleY)
+            RoundedRectangle(cornerRadius: 6).fill(head)
+                .frame(width: far.width, height: far.height)
+                .offset(x: far.minX, y: far.minY)
+            RoundedRectangle(cornerRadius: 6).fill(head)
+                .frame(width: near.width, height: near.height)
+                .offset(x: near.minX, y: near.minY)
+        }
+    }
+
+    /// The label quad's bounding box, grown a little: where the near head is.
+    private static func nearHead(_ quad: [CGPoint], size: CGSize) -> CGRect {
+        let xs: [CGFloat] = quad.map { (p: CGPoint) -> CGFloat in p.x }
+        let ys: [CGFloat] = quad.map { (p: CGPoint) -> CGFloat in p.y }
+        let x0: CGFloat = xs.min() ?? 0
+        let x1: CGFloat = xs.max() ?? 0
+        let y0: CGFloat = ys.min() ?? 0
+        let y1: CGFloat = ys.max() ?? 0
+        let box = CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
+        return box.insetBy(dx: size.width * -0.04, dy: size.height * -0.08)
     }
 }
 
@@ -182,7 +228,10 @@ struct BarbellLoadView: View {
         self.perSide = perSide
         self.barWeight = barWeight
         self.animated = animated
-        let start = perSide.enumerated().map { PlateItem(id: $0.offset, weight: $0.element) }
+        var start: [PlateItem] = []
+        for (index, weight) in perSide.enumerated() {
+            start.append(PlateItem(id: index, weight: weight))
+        }
         _items = State(initialValue: start)
         _nextID = State(initialValue: start.count)
     }
@@ -190,67 +239,95 @@ struct BarbellLoadView: View {
     /// Whole-number plates. Prefer the `[Double]` form: it carries 2.5s.
     @_disfavoredOverload
     init(perSide: [Int], barWeight: Int = 45, animated: Bool = true) {
-        self.init(perSide: perSide.map(Double.init), barWeight: barWeight, animated: animated)
+        let loads: [Double] = perSide.map { (p: Int) -> Double in Double(p) }
+        self.init(perSide: loads, barWeight: barWeight, animated: animated)
     }
 
     private typealias G = EquipmentGeometry.Bar
 
     var body: some View {
-        GeometryReader { geo in
-            let size = geo.size
-            let axis = CGVector(dx: (G.axisEnd.x - G.axisStart.x) * size.width,
-                                dy: (G.axisEnd.y - G.axisStart.y) * size.height)
-            let stack = Self.stack(items.map(\.weight))
-            let travel = CGVector(dx: axis.dx * EquipmentMotion.plateTravel, dy: axis.dy * EquipmentMotion.plateTravel)
-            ZStack(alignment: .topLeading) {
-                BarLayerImage(layer: G.bar, size: size, along: 0, axis: axis, kind: .bar)
-                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                    BarLayerImage(layer: Self.layer(for: item.weight), size: size,
-                                  along: stack.positions[index], axis: axis, kind: .plate)
-                        .transition(reduceMotion || !animated ? AnyTransition.opacity : .plateSlide(travel))
-                }
-                if !items.isEmpty {
-                    BarLayerImage(layer: G.collar, size: size, along: stack.collar, axis: axis, kind: .collar)
-                        .transition(.opacity)
-                    // The sleeve beyond the collar sits in front of the plates'
-                    // faces: the bar again, cut at the collar's outer face.
-                    BarLayerImage(layer: G.bar, size: size, along: 0, axis: axis, kind: .sleeveFront)
-                        .frame(width: size.width, height: size.height, alignment: .topLeading)
-                        .mask(alignment: .topLeading) {
-                            SleeveCut(size: size, axis: axis)
-                                .offset(x: axis.dx * stack.end, y: axis.dy * stack.end)
-                        }
-                        .transition(.opacity)
-                }
-            }
-            .frame(width: size.width, height: size.height, alignment: .topLeading)
+        let aspect: CGFloat = G.aspect
+        GeometryReader { (geo: GeometryProxy) in
+            canvas(BarLayout(size: geo.size, weights: weights))
         }
-        .aspectRatio(G.aspect, contentMode: .fit)
+        .aspectRatio(aspect, contentMode: .fit)
         // the shaft stub runs off the canvas's left edge: let it fall off
         // into the dark rather than end in a hard cut
-        .mask {
-            LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.07)],
-                           startPoint: .leading, endPoint: .trailing)
-        }
-        .onChange(of: perSide) { _, new in reload(new) }
+        .mask { Self.leftFade }
+        .onChange(of: perSide) { (_: [Double], new: [Double]) in reload(new) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Self.spoken(perSide))
         .accessibilityAddTraits(.isImage)
     }
 
+    private static let leftFade = LinearGradient(
+        stops: [Gradient.Stop(color: .clear, location: 0), Gradient.Stop(color: .black, location: 0.07)],
+        startPoint: .leading, endPoint: .trailing)
+
+    private var weights: [Double] { items.map { (i: PlateItem) -> Double in i.weight } }
+
+    private func plateTransition(_ travel: CGVector) -> AnyTransition {
+        let fadeOnly: Bool = reduceMotion || !animated
+        if fadeOnly { return AnyTransition.opacity }
+        return AnyTransition.plateSlide(travel)
+    }
+
+    /// Bar, plates inside out, collar, then the sleeve tip in front.
+    private func canvas(_ l: BarLayout) -> some View {
+        ZStack(alignment: .topLeading) {
+            BarLayerImage(layer: G.bar, size: l.size, along: 0, axis: l.axis, kind: .bar)
+            plates(l)
+            if !items.isEmpty {
+                collarAndSleeve(l)
+            }
+        }
+        .frame(width: l.size.width, height: l.size.height, alignment: .topLeading)
+    }
+
+    private func plates(_ l: BarLayout) -> some View {
+        let transition: AnyTransition = plateTransition(l.travel)
+        let rows: [PlateRow] = items.enumerated().map { (pair: (offset: Int, element: PlateItem)) -> PlateRow in
+            let inRange: Bool = (pair.offset < l.positions.count)
+            let along: CGFloat = inRange ? l.positions[pair.offset] : 0
+            return PlateRow(id: pair.element.id, weight: pair.element.weight, along: along)
+        }
+        return ForEach(rows) { (row: PlateRow) in
+            BarLayerImage(layer: Self.layer(for: row.weight), size: l.size, along: row.along, axis: l.axis, kind: .plate)
+                .transition(transition)
+        }
+    }
+
+    @ViewBuilder private func collarAndSleeve(_ l: BarLayout) -> some View {
+        let cutX: CGFloat = l.axis.dx * l.end
+        let cutY: CGFloat = l.axis.dy * l.end
+        BarLayerImage(layer: G.collar, size: l.size, along: l.collar, axis: l.axis, kind: .collar)
+            .transition(AnyTransition.opacity)
+        // The sleeve beyond the collar sits in front of the plates' faces:
+        // the bar again, cut at the collar's outer face.
+        BarLayerImage(layer: G.bar, size: l.size, along: 0, axis: l.axis, kind: .sleeveFront)
+            .frame(width: l.size.width, height: l.size.height, alignment: .topLeading)
+            .mask(alignment: .topLeading) {
+                SleeveCut(size: l.size, axis: l.axis)
+                    .offset(x: cutX, y: cutY)
+            }
+            .transition(AnyTransition.opacity)
+    }
+
     private func reload(_ new: [Double]) {
         // Plates only come off the outside: the shared inner run stays put.
-        let current = items.map(\.weight)
-        var kept = 0
-        while kept < min(current.count, new.count), abs(current[kept] - new[kept]) < 0.001 { kept += 1 }
-        var next = Array(items.prefix(kept))
-        var id = nextID
+        let current: [Double] = weights
+        var kept: Int = 0
+        let shared: Int = min(current.count, new.count)
+        while (kept < shared) && (abs(current[kept] - new[kept]) < 0.001) { kept += 1 }
+        var next: [PlateItem] = Array(items.prefix(kept))
+        var id: Int = nextID
         for w in new.dropFirst(kept) {
             next.append(PlateItem(id: id, weight: w))
             id += 1
         }
         nextID = id
-        if animated, let a = EquipmentMotion.animation(EquipmentMotion.plateSlide, reduceMotion: reduceMotion) {
+        let animation: Animation? = animated ? EquipmentMotion.animation(EquipmentMotion.plateSlide, reduceMotion: reduceMotion) : nil
+        if let a = animation {
             withAnimation(a) { items = next }
         } else {
             items = next
@@ -259,37 +336,87 @@ struct BarbellLoadView: View {
 
     /// "Barbell, 45, 25 and 10 per side", or "Barbell, just the bar".
     static func spoken(_ perSide: [Double]) -> String {
-        let names = perSide.map(Plates.text)
+        let names: [String] = perSide.map { (p: Double) -> String in Plates.text(p) }
         guard let last = names.last else { return "Barbell, just the bar" }
-        let list = names.count == 1 ? last : names.dropLast().joined(separator: ", ") + " and " + last
-        return "Barbell, \(list) per side"
+        if names.count == 1 { return "Barbell, \(last) per side" }
+        let head: String = names.dropLast().joined(separator: ", ")
+        return "Barbell, \(head) and \(last) per side"
     }
 
     /// The image for a plate weight; an unusual weight uses the nearest plate.
     static func layer(for weight: Double) -> EquipmentGeometry.BarLayer {
-        G.plates.min { abs($0.weight - weight) < abs($1.weight - weight) } ?? G.plates[0]
+        let all: [EquipmentGeometry.BarLayer] = G.plates
+        var best: EquipmentGeometry.BarLayer = all[0]
+        var bestGap: Double = .infinity
+        for candidate in all {
+            let gap: Double = abs(candidate.weight - weight)
+            if gap < bestGap {
+                best = candidate
+                bestGap = gap
+            }
+        }
+        return best
     }
 
     /// Each plate's inner face along the axis (0 = shoulder, 1 = sleeve end),
     /// the collar's, and where the stack ends. An overfull sleeve is squeezed
     /// to fit rather than run off the end.
     static func stack(_ weights: [Double]) -> (positions: [CGFloat], collar: CGFloat, end: CGFloat) {
-        let t = weights.map { layer(for: $0).thickness }
-        let total = t.reduce(0, +) + G.collar.thickness
-        let k: CGFloat = total > 1 ? 1 / total : 1
+        var thicknesses: [CGFloat] = []
+        var total: CGFloat = G.collar.thickness
+        for w in weights {
+            let t: CGFloat = layer(for: w).thickness
+            thicknesses.append(t)
+            total += t
+        }
+        let k: CGFloat = (total > 1) ? (1 / total) : 1
         var at: CGFloat = 0
         var positions: [CGFloat] = []
-        for x in t {
+        for t in thicknesses {
             positions.append(at)
-            at += x * k
+            at += t * k
         }
-        return (positions, at, at + G.collar.thickness * k)
+        let end: CGFloat = at + G.collar.thickness * k
+        return (positions, at, end)
     }
 }
 
 nonisolated private struct PlateItem: Identifiable, Sendable {
     let id: Int
     let weight: Double
+}
+
+nonisolated private struct PlateRow: Identifiable, Sendable {
+    let id: Int
+    let weight: Double
+    let along: CGFloat
+}
+
+/// Everything the bar's layers need for one canvas size, worked out once.
+private struct BarLayout {
+    let size: CGSize
+    /// The whole sleeve axis (shoulder face to sleeve end) in points.
+    let axis: CGVector
+    /// How far a plate travels on or off, in points.
+    let travel: CGVector
+    let positions: [CGFloat]
+    let collar: CGFloat
+    let end: CGFloat
+
+    init(size: CGSize, weights: [Double]) {
+        let start: CGPoint = EquipmentGeometry.Bar.axisStart
+        let stop: CGPoint = EquipmentGeometry.Bar.axisEnd
+        let dx: CGFloat = (stop.x - start.x) * size.width
+        let dy: CGFloat = (stop.y - start.y) * size.height
+        let k: CGFloat = EquipmentMotion.plateTravel
+        let stack = BarbellLoadView.stack(weights)
+        self.size = size
+        self.axis = CGVector(dx: dx, dy: dy)
+        self.travel = CGVector(dx: dx * k, dy: dy * k)
+        self.positions = stack.positions
+        self.collar = stack.collar
+        self.end = stack.end
+    }
 }
 
 /// One bar layer placed on the canvas, `along` the sleeve axis.
@@ -302,24 +429,31 @@ private struct BarLayerImage: View {
     let kind: Kind
 
     var body: some View {
-        let r = layer.rect
+        let r: CGRect = layer.rect
+        let width: CGFloat = r.width * size.width
+        let height: CGFloat = r.height * size.height
+        let x: CGFloat = r.minX * size.width + axis.dx * along
+        let y: CGFloat = r.minY * size.height + axis.dy * along
         EquipmentImage(asset: layer.asset) { fallback }
-            .frame(width: r.width * size.width, height: r.height * size.height)
-            .offset(x: r.minX * size.width + axis.dx * along, y: r.minY * size.height + axis.dy * along)
+            .frame(width: width, height: height)
+            .offset(x: x, y: y)
     }
 
     @ViewBuilder private var fallback: some View {
         switch kind {
         case .bar:
             // the sleeve as a plain rod along the axis
-            GeometryReader { g in
-                let h = EquipmentGeometry.Bar.sleeveRadius.height * size.height * 2
-                Capsule().fill(Sprint.dim)
+            let h: CGFloat = EquipmentGeometry.Bar.sleeveRadius.height * size.height * 2
+            let y: CGFloat = (EquipmentGeometry.Bar.axisStart.y - layer.rect.minY) * size.height - h / 2
+            let rod: Color = Sprint.dim
+            GeometryReader { (g: GeometryProxy) in
+                Capsule().fill(rod)
                     .frame(width: g.size.width, height: h)
-                    .offset(y: (EquipmentGeometry.Bar.axisStart.y - layer.rect.minY) * size.height - h / 2)
+                    .offset(y: y)
             }
         case .plate:
-            Ellipse().fill(layer.weight >= 25 ? Sprint.s3 : Sprint.s2)
+            let face: Color = (layer.weight >= 10) ? Sprint.s3 : Sprint.s2
+            Ellipse().fill(face)
                 .overlay(Ellipse().strokeBorder(Sprint.dim, lineWidth: 1))
         case .collar:
             RoundedRectangle(cornerRadius: 3).fill(Sprint.s2)
@@ -337,10 +471,11 @@ private struct SleeveCut: View {
     let axis: CGVector
 
     var body: some View {
-        let g = EquipmentGeometry.Bar.self
-        let c = CGPoint(x: g.axisStart.x * size.width, y: g.axisStart.y * size.height)
-        let rx = g.sleeveRadius.width * size.width
-        let ry = g.sleeveRadius.height * size.height
+        let start: CGPoint = EquipmentGeometry.Bar.axisStart
+        let radius: CGSize = EquipmentGeometry.Bar.sleeveRadius
+        let c = CGPoint(x: start.x * size.width, y: start.y * size.height)
+        let rx: CGFloat = radius.width * size.width
+        let ry: CGFloat = radius.height * size.height
         ZStack(alignment: .topLeading) {
             Ellipse()
                 .frame(width: rx * 2.1, height: ry * 2.3)
@@ -356,7 +491,8 @@ private struct SleeveCut: View {
         let halfWidth: CGFloat
 
         func path(in rect: CGRect) -> Path {
-            let len = max(1, (axis.dx * axis.dx + axis.dy * axis.dy).squareRoot())
+            let lengthSquared: CGFloat = axis.dx * axis.dx + axis.dy * axis.dy
+            let len: CGFloat = max(1, lengthSquared.squareRoot())
             let d = CGVector(dx: axis.dx / len, dy: axis.dy / len)
             let n = CGVector(dx: -d.dy * halfWidth, dy: d.dx * halfWidth)
             let far = len * 3
@@ -402,27 +538,41 @@ struct GoldPlateView: View {
     }
 
     var body: some View {
-        let art = compact ? EquipmentGeometry.goldSmall : EquipmentGeometry.gold
-        GeometryReader { geo in
-            let size = geo.size
-            let c = CGPoint(x: art.center.x * size.width, y: art.center.y * size.height)
-            let r = art.field.width * size.width
-            let ratio = r > 0 ? art.field.height * size.height / r : 1
-            ZStack(alignment: .topLeading) {
-                EquipmentImage(asset: art.asset) { GoldFallback(art: art) }
-                    .frame(width: size.width, height: size.height)
-                if !compact, r > 8, title != nil || detail != nil {
-                    AwardText(title: title, detail: detail, radius: r)
-                        .frame(width: r * 2, height: r * 2)
-                        .scaleEffect(x: 1, y: ratio)
-                        .position(c)
-                }
+        let art: EquipmentGeometry.GoldArt = compact ? EquipmentGeometry.goldSmall : EquipmentGeometry.gold
+        let aspect: CGFloat = art.aspect
+        GeometryReader { (geo: GeometryProxy) in
+            award(art, size: geo.size)
+        }
+        .aspectRatio(aspect, contentMode: .fit)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spokenLabel)
+        .accessibilityAddTraits(.isImage)
+    }
+
+    private var spokenLabel: String {
+        var parts: [String] = ["Gold record award"]
+        if let title { parts.append(title) }
+        if let detail { parts.append(detail) }
+        return parts.joined(separator: ", ")
+    }
+
+    @ViewBuilder private func award(_ art: EquipmentGeometry.GoldArt, size: CGSize) -> some View {
+        let c = CGPoint(x: art.center.x * size.width, y: art.center.y * size.height)
+        let r: CGFloat = art.field.width * size.width
+        let ry: CGFloat = art.field.height * size.height
+        let ratio: CGFloat = (r > 0) ? (ry / r) : 1
+        let hasText: Bool = (title != nil) || (detail != nil)
+        let showText: Bool = !compact && (r > 8) && hasText
+        ZStack(alignment: .topLeading) {
+            EquipmentImage(asset: art.asset) { GoldFallback(art: art) }
+                .frame(width: size.width, height: size.height)
+            if showText {
+                AwardText(title: title, detail: detail, radius: r)
+                    .frame(width: r * 2, height: r * 2)
+                    .scaleEffect(x: 1, y: ratio)
+                    .position(c)
             }
         }
-        .aspectRatio(art.aspect, contentMode: .fit)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel((["Gold record award"] + [title, detail].compactMap { $0 }).joined(separator: ", "))
-        .accessibilityAddTraits(.isImage)
     }
 }
 
@@ -441,17 +591,19 @@ private struct AwardText: View {
     private static let under = Color.black.opacity(0.65)
 
     var body: some View {
-        let r = radius
+        let r: CGFloat = radius
+        let legendFont: Font = Font.system(size: r * 0.12, weight: .heavy).width(.condensed)
+        let detailFont: Font = Font.system(size: r * 0.34, weight: .black).width(.condensed).italic()
+        let titleFont: Font = Font.system(size: r * 0.15, weight: .heavy).width(.condensed)
+        let detailY: CGFloat = (title == nil) ? 0.02 : -0.06
+        let titleY: CGFloat = (detail == nil) ? 0.0 : 0.40
         ZStack {
-            line("NEW RECORD", font: .system(size: r * 0.12, weight: .heavy).width(.condensed),
-                 color: Self.quiet, y: -0.52, tracking: r * 0.018)
+            line("NEW RECORD", font: legendFont, color: Self.quiet, y: -0.52, tracking: r * 0.018)
             if let detail {
-                line(detail.uppercased(), font: .system(size: r * 0.34, weight: .black).width(.condensed).italic(),
-                     color: Self.ink, y: title == nil ? 0.02 : -0.06)
+                line(detail.uppercased(), font: detailFont, color: Self.ink, y: detailY)
             }
             if let title {
-                line(title.uppercased(), font: .system(size: r * 0.15, weight: .heavy).width(.condensed),
-                     color: Self.ink, y: detail == nil ? 0.0 : 0.40, lines: 2)
+                line(title.uppercased(), font: titleFont, color: Self.ink, y: titleY, lines: 2)
             }
         }
         .frame(width: r * 2, height: r * 2)
@@ -460,16 +612,18 @@ private struct AwardText: View {
     /// One centred line at `y` (in radii from the centre), no wider than the
     /// circle's chord there, shrinking to fit.
     private func line(_ text: String, font: Font, color: Color, y: CGFloat, tracking: CGFloat = 0, lines: Int = 1) -> some View {
-        let r = radius
-        let chord = 2 * (max(0, 1 - y * y)).squareRoot() * r * 0.84
-        let d = max(0.5, r * 0.012)
+        let r: CGFloat = radius
+        let half: CGFloat = max(0, 1 - y * y).squareRoot()
+        let chord: CGFloat = 2 * half * r * 0.84
+        let d: CGFloat = max(0.5, r * 0.012)
+        let dy: CGFloat = y * r
         return EngravedText(text: text, font: font, fill: color, depth: d, shadow: Self.top, light: Self.under)
             .tracking(tracking)
             .multilineTextAlignment(.center)
             .lineLimit(lines)
             .minimumScaleFactor(0.4)
             .frame(width: chord)
-            .offset(y: y * r)
+            .offset(y: dy)
     }
 }
 
@@ -477,12 +631,16 @@ private struct GoldFallback: View {
     let art: EquipmentGeometry.GoldArt
 
     var body: some View {
-        GeometryReader { g in
-            let s = g.size
+        let gold: Color = Sprint.gold
+        let field: CGSize = art.field
+        GeometryReader { (g: GeometryProxy) in
+            let s: CGSize = g.size
+            let w: CGFloat = field.width * s.width * 2
+            let h: CGFloat = field.height * s.height * 2
             ZStack {
-                Ellipse().fill(Sprint.gold)
+                Ellipse().fill(gold)
                 Ellipse().fill(Color.black.opacity(0.85))
-                    .frame(width: art.field.width * s.width * 2, height: art.field.height * s.height * 2)
+                    .frame(width: w, height: h)
             }
             .frame(width: s.width, height: s.height)
         }
@@ -534,21 +692,53 @@ private struct EquipmentImage<Fallback: View>: View {
 enum EquipmentProjection {
     /// A unit quad's corners in points (top-left, top-right, bottom-right, bottom-left).
     static func points(_ q: EquipmentGeometry.Quad, in size: CGSize) -> [CGPoint] {
-        [q.topLeft, q.topRight, q.bottomRight, q.bottomLeft].map { CGPoint(x: $0.x * size.width, y: $0.y * size.height) }
+        let corners: [CGPoint] = [q.topLeft, q.topRight, q.bottomRight, q.bottomLeft]
+        return corners.map { (p: CGPoint) -> CGPoint in CGPoint(x: p.x * size.width, y: p.y * size.height) }
+    }
+
+    /// Mean length of the quad's top and bottom edges.
+    static func averageWidth(_ q: [CGPoint]) -> CGFloat {
+        guard q.count == 4 else { return 0 }
+        let top: CGFloat = distance(q[0], q[1])
+        let bottom: CGFloat = distance(q[3], q[2])
+        return (top + bottom) / 2
+    }
+
+    /// Mean length of the quad's left and right edges.
+    static func averageHeight(_ q: [CGPoint]) -> CGFloat {
+        guard q.count == 4 else { return 0 }
+        let left: CGFloat = distance(q[0], q[3])
+        let right: CGFloat = distance(q[1], q[2])
+        return (left + right) / 2
+    }
+
+    static func distance(_ a: CGPoint, _ b: CGPoint) -> CGFloat {
+        let dx: CGFloat = a.x - b.x
+        let dy: CGFloat = a.y - b.y
+        return (dx * dx + dy * dy).squareRoot()
     }
 
     /// The projective transform taking the rect (0, 0, w, h) onto the four
     /// points (same order), in the parent's coordinates, for a view placed
     /// at the parent's origin.
     static func map(width w: CGFloat, height h: CGFloat, to q: [CGPoint]) -> ProjectionTransform {
-        guard q.count == 4, w > 0, h > 0 else { return ProjectionTransform() }
-        let (x0, y0, x1, y1) = (q[0].x, q[0].y, q[1].x, q[1].y)
-        let (x2, y2, x3, y3) = (q[2].x, q[2].y, q[3].x, q[3].y)
-        let dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3
-        let dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3
-        let den = dx1 * dy2 - dx2 * dy1
-        var g: CGFloat = 0, k: CGFloat = 0
-        if abs(den) > 1e-9, abs(dx3) > 1e-9 || abs(dy3) > 1e-9 {
+        guard (q.count == 4) && (w > 0) && (h > 0) else { return ProjectionTransform() }
+        let p0: CGPoint = q[0], p1: CGPoint = q[1], p2: CGPoint = q[2], p3: CGPoint = q[3]
+        let x0: CGFloat = p0.x, y0: CGFloat = p0.y
+        let x1: CGFloat = p1.x, y1: CGFloat = p1.y
+        let x2: CGFloat = p2.x, y2: CGFloat = p2.y
+        let x3: CGFloat = p3.x, y3: CGFloat = p3.y
+        let dx1: CGFloat = x1 - x2
+        let dx2: CGFloat = x3 - x2
+        let dx3: CGFloat = (x0 - x1) + (x2 - x3)
+        let dy1: CGFloat = y1 - y2
+        let dy2: CGFloat = y3 - y2
+        let dy3: CGFloat = (y0 - y1) + (y2 - y3)
+        let den: CGFloat = dx1 * dy2 - dx2 * dy1
+        let projective: Bool = (abs(dx3) > 1e-9) || (abs(dy3) > 1e-9)
+        var g: CGFloat = 0
+        var k: CGFloat = 0
+        if (abs(den) > 1e-9) && projective {
             g = (dx3 * dy2 - dx2 * dy3) / den
             k = (dx1 * dy3 - dx3 * dy1) / den
         }
@@ -566,17 +756,13 @@ enum EquipmentProjection {
     }
 }
 
-private extension CGPoint {
-    func distance(to p: CGPoint) -> CGFloat { ((x - p.x) * (x - p.x) + (y - p.y) * (y - p.y)).squareRoot() }
-}
-
 #Preview("Equipment") {
     ScrollView {
         VStack(spacing: 24) {
             DumbbellArtView(weight: 50).frame(width: 220)
             DumbbellArtView(weight: 25, pair: true).frame(width: 220)
             HStack(spacing: 0) {
-                ForEach([15, 25, 35, 50, 70, 90], id: \.self) { DumbbellArtView(weight: $0, compact: true).frame(width: 60) }
+                ForEach([15, 25, 35, 50, 70, 90], id: \.self) { (w: Int) in DumbbellArtView(weight: w, compact: true).frame(width: 60) }
             }
             BarbellLoadView(perSide: [45, 25, 10]).frame(width: 320)
             BarbellLoadView(perSide: [45.0, 2.5]).frame(width: 320)

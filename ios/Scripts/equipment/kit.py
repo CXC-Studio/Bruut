@@ -337,7 +337,7 @@ class Materials:
     @staticmethod
     def _gold_polished():
         m, nt, b = _principled("GoldPolished", **{
-            "Base Color": (0.96, 0.64, 0.22, 1), "Metallic": 1.0, "Roughness": 0.12})
+            "Base Color": (0.96, 0.64, 0.22, 1), "Metallic": 1.0, "Roughness": 0.22})
         return m
 
     # Satin gold field: un-turned, evenly rough, so text on it isn't fighting
