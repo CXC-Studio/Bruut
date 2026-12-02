@@ -71,7 +71,7 @@ nonisolated enum SmartSets {
                 } else {
                     load = ProgramMath.round(w * share, step: step)
                 }
-                guard load > 0, load < working, load > (out.last?.weight ?? 0) else { continue }
+                guard load > 0, (load < working), load > (out.last?.weight ?? 0) else { continue }
                 out.append(Warmup(weight: load, reps: count, plates: ""))
             }
             return out

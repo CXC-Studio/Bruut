@@ -47,7 +47,7 @@ struct StrengthHistoryView: View {
         let points = series.points(.topSet, in: span)
         _span = State(initialValue: span)
         _points = State(initialValue: points)
-        _unplotted = State(initialValue: series.sessions(in: span).count - points.count)
+        _unplotted = State(initialValue: series.inSpan(span).count - points.count)
         _selected = State(initialValue: Self.scrubDemo(points))
     }
 
@@ -342,7 +342,7 @@ struct StrengthHistoryView: View {
     private func reload() {
         let keep = atLatest ? nil : shown?.date
         points = series.points(metric, in: span)
-        unplotted = series.sessions(in: span).count - points.count
+        unplotted = series.inSpan(span).count - points.count
         selected = keep.flatMap { d in points.firstIndex { $0.date == d } }
         showAll = false
     }

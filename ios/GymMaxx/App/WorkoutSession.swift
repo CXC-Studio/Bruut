@@ -413,7 +413,7 @@ final class WorkoutSession {
         var out: [SmartSets.Warmup] = []
         for w in list {
             let snapped = Loading.snap(w.weight, lift.equipment)
-            guard snapped > 0, snapped < working, snapped > (out.last?.weight ?? 0) else { continue }
+            guard snapped > 0, (snapped < working), snapped > (out.last?.weight ?? 0) else { continue }
             out.append(SmartSets.Warmup(weight: snapped, reps: w.reps, plates: w.plates))
         }
         return out
