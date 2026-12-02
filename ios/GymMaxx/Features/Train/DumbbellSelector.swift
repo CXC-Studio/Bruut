@@ -156,7 +156,7 @@ struct DumbbellSelector: View {
     /// one heavier thunk and the plate clank: the pair going back in the rack.
     private func phaseChanged(from old: ScrollPhase, to new: ScrollPhase) {
         phase = new
-        if (old == .idle) && (new != .idle) {
+        if (old == .idle) && (new != .idle) && (settleFrom == nil) {
             settleFrom = selection
         }
         guard (new == .idle) && (old != .idle) else { return }
@@ -261,6 +261,9 @@ struct DumbbellSelector: View {
     /// plays the detent, and the settle plays the thunk.
     private func move(to w: Int) {
         guard w != centered else { return }
+        // A tap or step selects before the scroll starts animating, so
+        // remember where it came from for the settle.
+        if settleFrom == nil { settleFrom = selection }
         withAnimation(EquipmentMotion.animation(EquipmentMotion.select, reduceMotion: reduceMotion)) {
             centered = w
         }

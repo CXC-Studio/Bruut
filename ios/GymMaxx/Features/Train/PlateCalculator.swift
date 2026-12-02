@@ -78,7 +78,7 @@ nonisolated struct PlateStack: Hashable, Sendable {
     /// have a pair left, and the sleeve has room.
     func canAdd(_ plate: Double) -> Bool {
         guard !isFull, ownedSize(plate) != nil else { return false }
-        if let limit = pairLimit(plate), count(of: plate) >= limit { return false }
+        if let limit = pairLimit(plate), (count(of: plate) >= limit) { return false }
         return true
     }
 
