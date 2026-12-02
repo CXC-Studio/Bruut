@@ -102,6 +102,134 @@ struct Tag: View {
     }
 }
 
+// MARK: - Shared building blocks (P2.1)
+// Flat only: no shadow, glow, blur, gradient or looping animation. Nothing
+// uses these yet; screens adopt them one at a time.
+
+/// Flat progress bar: a 6 pt capsule track and a fill. Replaces `Bar`,
+/// `GlowProgressBar`, the lift-strip underline, the WeekTile segments,
+/// `LiftSegments` and the badge progress. Pass coral only when the bar is
+/// the screen's primary action; otherwise a role colour like `Sprint.positive`.
+struct ProgressBar: View {
+    var value: Double
+    var tint: Color
+    var height: CGFloat = 6
+    /// Turns the fill gold once the bar is full, for a goal met or a record.
+    var goldAtComplete = false
+
+    private var clamped: Double { value.isFinite ? max(0, min(1, value)) : 0 }
+    private var fillColor: Color { goldAtComplete && clamped >= 1 ? Sprint.gold : tint }
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Sprint.track)
+                Capsule().fill(fillColor).frame(width: geo.size.width * clamped)
+            }
+        }
+        .frame(height: height)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Flat ring: a round-capped stroke over the track, starting at 12 o'clock,
+/// drawn inside `size`. Replaces `ReadinessRing`, the `VerdictCard` ring,
+/// the Eat calorie ring and `StepDial`. Put a label over it in a ZStack.
+/// It doesn't animate by itself; animate `progress` from the caller.
+struct MetricRing: View {
+    let size: CGFloat
+    let line: CGFloat
+    let progress: Double
+    let tint: Color
+
+    private var clamped: Double { progress.isFinite ? max(0, min(1, progress)) : 0 }
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(Sprint.track, lineWidth: line)
+            Circle()
+                .trim(from: 0, to: clamped)
+                .stroke(tint, style: StrokeStyle(lineWidth: line, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+        }
+        .padding(line / 2)
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Tappable chip: 36 pt capsule, 44 pt hit area. At rest it's s2 with white
+/// text; selected it's the soft accent fill with a 1.5 pt accent outline.
+/// Replaces the library filter, superset, warm-up, plate and readiness
+/// (`GlassChip`) chips. For a status label that isn't tappable, use `Tag`.
+struct Chip: View {
+    let title: String
+    var systemImage: String? = nil
+    var selected = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: Space.tile) {
+                if let systemImage {
+                    Image(systemName: systemImage)
+                        .font(.footnote.weight(.semibold))
+                }
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, Space.g3)
+            .frame(minHeight: 36)
+            .foregroundStyle(selected ? Sprint.coral : Color.white)
+            .background(selected ? Sprint.accentSoft : Sprint.s2, in: .capsule)
+            .overlay {
+                if selected {
+                    Capsule().strokeBorder(Sprint.coral, lineWidth: 1.5)
+                }
+            }
+            .hitArea44()
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// "Nothing here yet": an icon, a title, one line and an optional action in
+/// the secondary button style. Replaces the ad hoc empty states in the
+/// exercise library, monthly recap, profile, Eat and Train Together.
+struct EmptyState: View {
+    /// An SF Symbol name.
+    let systemImage: String
+    let title: String
+    let message: String
+    var actionTitle: String? = nil
+    var action: (() -> Void)? = nil
+
+    var body: some View {
+        VStack(spacing: Space.g3) {
+            Image(systemName: systemImage)
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(Sprint.muted)
+                .accessibilityHidden(true)
+            VStack(spacing: Space.g1) {
+                Text(title).tTitle()
+                Text(message).tSub()
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let actionTitle, let action {
+                Button(actionTitle, action: action)
+                    .buttonStyle(.sprint(.secondary, .medium))
+                    .padding(.top, Space.g1)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, Space.g6)
+        .accessibilityElement(children: .contain)
+    }
+}
+
 /// Shared number pad. Same keys in the logger and the serving sheet.
 struct NumberPad: View {
     struct Key: Identifiable {
