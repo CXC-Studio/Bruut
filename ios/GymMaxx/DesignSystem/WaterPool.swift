@@ -2,19 +2,20 @@ import SwiftUI
 
 // MARK: - Physics
 
-/// Water standing on the floor of the card that holds the bottle, once the
-/// day's water passes the goal: what ran out of the bottle's mouth and down
-/// its outside collects here. Numbers only, stepped at a fixed 120 Hz like
-/// `WaterPhysics`, so the tests can drive it.
+/// The card that holds the bottle is itself a container: once the day's
+/// water passes the goal, what runs out of the bottle's mouth floods the
+/// card from the bottom up, behind the text, the bottle and the buttons.
+/// Numbers only, stepped at a fixed 120 Hz like `WaterPhysics` and by the
+/// same clock (`WaterScene`), so the tests can drive it.
 ///
-/// Units are points: `depth` is the pool's mean depth, `width` the card's
+/// Units are points: `depth` is the flood's mean depth, `width` the card's
 /// width, `x` runs from 0 at the leading edge to 1 at the trailing edge.
-/// The surface leans with gravity (positive `tilt`: the trailing side
-/// stands higher), limited so the shallow side never runs dry and the deep
-/// side never climbs past about 1.85 times the mean, which keeps it well
-/// below the card's text. A lean, the slosh mode and the ripples all add
-/// nothing on average, so the pool's area is `depth` times `width` however
-/// the phone is held.
+/// How deep it gets follows `floodShare(forSurplus:)`. The surface leans
+/// with gravity like the bottle's water (positive `tilt`: the trailing side
+/// stands higher), limited only so a shallow flood never runs dry at one
+/// end; a deep one leans freely and runs off the top of the card. A lean,
+/// the slosh mode and the ripples all add nothing on average, so the
+/// flood's area is `depth` times `width` however the phone is held.
 nonisolated struct WaterPool: Sendable {
     nonisolated enum K {
         static let dt = 1.0 / 120
@@ -29,10 +30,13 @@ nonisolated struct WaterPool: Sendable {
         /// The lean's rise across the card is at most this share of twice
         /// the depth: the deep side at most 1.85x, the shallow 0.15x.
         static let slopeShare = 0.85
-        /// One standing slosh across the card, 0.9 Hz, as a share of depth.
+        /// One standing slosh across the card, 0.9 Hz, as a share of depth
+        /// up to `modeReach` points of it: a deep flood swishes, it does
+        /// not slam.
         static let modeOmega = 2 * Double.pi * 0.9
         static let modeZeta = 0.12
         static let maxMode = 0.12
+        static let modeReach = 60.0
         /// Ripples where water lands: speed in widths/s, wavenumber per
         /// width, width, decay per second.
         static let packetSpeed = 0.55
@@ -46,8 +50,17 @@ nonisolated struct WaterPool: Sendable {
         static let restVelocity = 0.05
         static let restMode = 0.01
         /// How long the overflow takes to run from the mouth to the foot,
-        /// seconds: the pool starts to rise after this.
+        /// seconds: the flood starts to rise after this (less when it
+        /// already stands up the bottle).
         static let arrival = 1.25
+        /// Height of the flood as a share of the card's: `floodBase` for
+        /// the first sip past the goal, then `floodPerGoal` more for each
+        /// goal's worth over, so 150% is about a quarter, 200% about half
+        /// and 300% full to the top. It keeps rising past full, to
+        /// `floodMax`, so a full card stays full when the phone leans.
+        static let floodBase = 0.04
+        static let floodPerGoal = 0.48
+        static let floodMax = 1.35
     }
 
     nonisolated struct Packet: Sendable, Equatable {
@@ -86,12 +99,17 @@ nonisolated struct WaterPool: Sendable {
         self.calm = calm
     }
 
-    /// The pool's depth for a day `surplus` past the goal (0.12 at 112%):
-    /// none at or under the goal, then from 35% of `maxDepth` for the first
-    /// sip over to all of it at twice the goal and beyond.
-    static func depth(forSurplus surplus: Double, maxDepth: Double) -> Double {
+    /// The flood's height as a share of the card's for a day `surplus` past
+    /// the goal (0.5 at 150%): 0 at or under the goal, then
+    /// 0.04 + 0.48 x surplus, up to `K.floodMax` (1 is the top of the card).
+    static func floodShare(forSurplus surplus: Double) -> Double {
         guard surplus.isFinite, surplus > 0.0005 else { return 0 }
-        return maxDepth * (0.35 + 0.65 * min(1, surplus))
+        return min(K.floodMax, K.floodBase + K.floodPerGoal * surplus)
+    }
+
+    /// The flood's mean depth in points in a card `height` points tall.
+    static func depth(forSurplus surplus: Double, height: Double) -> Double {
+        floodShare(forSurplus: surplus) * max(0, height)
     }
 
     // MARK: Inputs
@@ -144,7 +162,7 @@ nonisolated struct WaterPool: Sendable {
     mutating func splash(at x: Double, strength: Double) {
         guard !calm else { return }
         let s = max(0, min(2, strength))
-        packets.append(Packet(x0: min(1, max(0, x)), a: 0.35 * s, t: 0))
+        packets.append(Packet(x0: min(1, max(0, x)), a: 1.2 * s, t: 0))
         modeVelocity += 0.25 * s * (random() < 0.5 ? -1 : 1)
     }
 
@@ -159,7 +177,7 @@ nonisolated struct WaterPool: Sendable {
 
     /// Depth in points at `x` (0...1), never below 0.
     func surface(at x: Double) -> Double {
-        var e = rise * (x - 0.5) + mode * depth * cos(.pi * x)
+        var e = rise * (x - 0.5) + mode * min(depth, K.modeReach) * cos(.pi * x)
         for p in packets {
             let env = p.a * exp(-K.packetDecay * p.t)
             let front = K.packetSpeed * p.t
@@ -356,158 +374,5 @@ nonisolated enum WaterPoolRenderer {
             .init(color: rgb(206, 234, 255, 0.40), location: 1),
         ]), startPoint: CGPoint(x: 0, y: 0), endPoint: CGPoint(x: w, y: 0)),
                    style: StrokeStyle(lineWidth: 1, lineJoin: .round))
-    }
-}
-
-// MARK: - Views
-
-/// The pool on the floor of the tracker's bottle card, filling the card
-/// and drawn over its bottom edge (the caller clips it to the card's shape
-/// and keeps text clear of the bottom `maxDepth * 1.9` points). Past the
-/// goal it rises while the overflow arrives, about 1.25 s after the bottle
-/// runs over, to a depth that grows with the surplus; it leans and sloshes
-/// with the phone like the bottle's water, then goes still. Dry at or under
-/// the goal.
-///
-/// Redraws only while it moves, at most 60 a second, and only on screen
-/// with the app active. Device motion is shared with the bottle and stops
-/// with the view. Reduce Motion: it eases to depth and lies flat; UI tests
-/// get the final depth at once. Hidden from VoiceOver: the card's text says
-/// how far past the goal the day is.
-struct WaterPoolView: View {
-    /// How far past the goal the day is: 0.12 at 112%. 0 or less: dry.
-    let surplus: Double
-    /// Where the bottle stands, points from the leading edge.
-    var source: CGFloat = 80
-    var maxDepth: Double = 26
-    var tiltEnabled = true
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.scenePhase) private var scenePhase
-    @State private var box: WaterPoolBox
-    @State private var running = false
-    @State private var onScreen = true
-
-    init(surplus: Double, source: CGFloat = 80, maxDepth: Double = 26, tiltEnabled: Bool = true) {
-        self.surplus = surplus
-        self.source = source
-        self.maxDepth = maxDepth
-        self.tiltEnabled = tiltEnabled
-        _box = State(initialValue: WaterPoolBox(depth: WaterPool.depth(forSurplus: surplus, maxDepth: maxDepth)))
-    }
-
-    private var targetDepth: Double { WaterPool.depth(forSurplus: surplus, maxDepth: maxDepth) }
-    private var live: Bool { onScreen && scenePhase == .active }
-    private var usesMotion: Bool {
-        tiltEnabled && surplus > 0 && !reduceMotion && !Motion.uiTesting && live
-    }
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !(running && live))) { timeline in
-            let pool = box.frame(at: timeline.date)
-            Canvas { ctx, size in
-                WaterPoolRenderer.draw(pool, in: &ctx, size: size)
-            }
-            .onChange(of: timeline.date) {
-                if box.pool.isAtRest { running = false }
-            }
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-        .onGeometryChange(for: CGFloat.self) { proxy in
-            proxy.size.width
-        } action: { width in
-            box.pool.width = max(1, Double(width))
-            box.pool.source = width > 0 ? Double(source / width) : 0.2
-        }
-        .onAppear { onScreen = true }
-        .onDisappear { onScreen = false }
-        .onChange(of: live) { _, isLive in
-            if isLive { box.pool.resetClock() }
-        }
-        .onChange(of: reduceMotion, initial: true) { _, calm in
-            box.pool.calm = calm
-            if calm {
-                box.pool.setTiltTarget(0)
-                wake()
-            }
-        }
-        .onChange(of: targetDepth) { old, new in
-            if Motion.uiTesting {
-                box.pool.snap(to: new)
-                return
-            }
-            box.pool.setTarget(new, delay: new > old ? WaterPool.K.arrival : 0)
-            wake()
-        }
-        .task(id: usesMotion) {
-            guard usesMotion else { return }
-            await followGravity()
-        }
-    }
-
-    private func wake() {
-        if !running { box.pool.resetClock() }
-        running = true
-    }
-
-    /// Low-passed gravity from the shared sensor while this task lives:
-    /// 60 reads a second while the pool moves, 20 while it rests.
-    private func followGravity() async {
-        let sensor = TiltSensor.shared
-        guard sensor.start() else { return }
-        defer {
-            sensor.stop()
-            if box.steer(toward: 0) { wake() }
-        }
-        while !Task.isCancelled {
-            if let g = sensor.gravity() {
-                let angle = WaterPhysics.surfaceAngle(gravityX: g.x, gravityY: g.y)
-                if box.steer(toward: angle) { wake() }
-            }
-            let resting = box.pool.isAtRest
-            try? await Task.sleep(for: .milliseconds(resting ? 50 : 16))
-        }
-    }
-}
-
-/// The Home card's pool: a thin, still line of water along the card's
-/// floor past the goal, drawn once, no timeline and no motion.
-struct WaterPoolStill: View {
-    let surplus: Double
-    var maxDepth: Double = 7
-
-    var body: some View {
-        let depth = WaterPool.depth(forSurplus: surplus, maxDepth: maxDepth)
-        Canvas { ctx, size in
-            let pool = WaterPool(depth: depth, width: Double(size.width))
-            WaterPoolRenderer.draw(pool, in: &ctx, size: size)
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
-/// Holds the pool across redraws; not observable, like `WaterBox`.
-final class WaterPoolBox {
-    var pool: WaterPool
-
-    init(depth: Double) {
-        pool = WaterPool(depth: depth)
-    }
-
-    func frame(at date: Date) -> WaterPool {
-        pool.advance(to: date.timeIntervalSinceReferenceDate)
-        return pool
-    }
-
-    /// Steers the lean unless it is within the dead band. True when
-    /// something changed.
-    func steer(toward angle: Double) -> Bool {
-        let lim = WaterPool.K.maxTilt
-        let soft = lim * tanh(angle / lim)
-        guard abs(soft - pool.tiltTarget) > 0.008 else { return false }
-        pool.setTiltTarget(angle)
-        return true
     }
 }

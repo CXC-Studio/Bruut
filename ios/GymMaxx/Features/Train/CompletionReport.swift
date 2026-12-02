@@ -190,6 +190,7 @@ struct CompletionReport {
             }
         default:
             let e1 = SmartSets.estimatedMax(weight: s.weight, reps: reps) ?? 0
+            let prior = LiftHistory.mostReps(best, at: s.weight, rule: .load)
             if s.weight > best.weight {
                 kind = .heavier
                 gain = fraction(s.weight - best.weight, of: best.weight)
@@ -202,6 +203,11 @@ struct CompletionReport {
                 kind = .estimatedMax
                 gain = fraction(e1 - best.e1rm, of: best.e1rm)
                 was = "est. max \(e1) lb, was \(best.e1rm)"
+            } else if prior != Int.max, reps > prior {
+                // More reps than ever at this weight or heavier.
+                kind = .moreReps
+                gain = fraction(reps - prior, of: prior)
+                was = "was \(s.weight) × \(prior)"
             } else {
                 kind = .other
                 gain = 0

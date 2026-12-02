@@ -121,6 +121,12 @@ struct WaterUndoButton: View {
 /// thumb. About 172 pt tall: the bottle's 96 pt, the 44 pt buttons and the
 /// tile's padding. Steps beside it stretches to match.
 ///
+/// The card is the bottle's container: past the goal the overflow floods
+/// it from the bottom up, behind the text, the bottle and the buttons
+/// (`WaterSceneView`), a quarter full at 150%, half at 200%, to the top
+/// from 300%, leaning and swishing as the phone tilts. Labels that would
+/// be grey turn near-white once the card floods, so they read on the water.
+///
 /// The quick add logs at once, with a light haptic, and shows Undo in the
 /// status line for 5 s. The bottle, the numbers and More open the tracker.
 struct WaterCard: View {
@@ -132,12 +138,20 @@ struct WaterCard: View {
     /// Goes up with each quick add, restarting Undo's 5 s.
     @State private var undoToken = 0
     @State private var lastAdded: Double = 0
+    /// Where the bottle stands in the card, for the scene behind.
+    @State private var bottleFrame: CGRect = .zero
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.zoomNamespace) private var zoom
 
     private static let bottleHeight: CGFloat = 96
 
     private var undoVisible: Bool { undoShown && water.canUndo }
+
+    /// Past the goal the card holds water.
+    private var flooded: Bool { water.progress > 1.0005 }
+
+    /// Secondary text: grey on the dry card, near-white on the water.
+    private var ink: Color { flooded ? Color.white.opacity(0.82) : Sprint.muted }
 
     private var fade: Animation? {
         if Motion.uiTesting { return nil }
@@ -163,12 +177,15 @@ struct WaterCard: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
                 Button(action: open) {
-                    WaterBottleView(fill: water.progress, style: .compact,
-                                    disturbance: water.changeCount,
-                                    celebrate: moments.celebrations,
-                                    tiltEnabled: false)
-                        .frame(height: Self.bottleHeight)
+                    // The bottle itself is drawn by the scene behind.
+                    Color.clear
+                        .frame(width: Self.bottleHeight * WaterBottleGeometry.aspect, height: Self.bottleHeight)
                         .contentShape(.rect)
+                        .onGeometryChange(for: CGRect.self) { proxy in
+                            proxy.frame(in: .named("waterCardScene"))
+                        } action: { rect in
+                            bottleFrame = rect
+                        }
                 }
                 .pressFeel()
                 // The summary button already says all this and opens the same screen.
@@ -182,14 +199,19 @@ struct WaterCard: View {
         .padding(.leading, 11)
         .padding(.trailing, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Sprint.s1, in: shape)
-        .overlay {
-            // Past the goal, a thin still line of water on the card's floor,
-            // in the padding under the buttons: the tracker's pool, cheaply.
-            WaterPoolStill(surplus: water.progress - 1)
-                .clipShape(shape)
+        .background {
+            ZStack {
+                Sprint.s1
+                WaterSceneView(fill: water.progress, style: .compact,
+                               disturbance: water.changeCount,
+                               celebrate: moments.celebrations,
+                               tiltEnabled: true,
+                               bottle: bottleFrame)
+            }
+            .clipShape(shape)
         }
         .overlay { shape.strokeBorder(Color.white.opacity(0.05), lineWidth: 1) }
+        .coordinateSpace(.named("waterCardScene"))
         .zoomSource(ZoomID.water, in: zoom, cornerRadius: 18)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("waterCard")
@@ -210,7 +232,7 @@ struct WaterCard: View {
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(Sprint.info)
                     .frame(width: 14, height: 14)
-                Caps(text: "Water")
+                Caps(text: "Water", color: ink)
             }
             // "64 / 100 OZ" on one line when it fits, the goal under the
             // number when it doesn't (ml totals, big text).
@@ -232,7 +254,7 @@ struct WaterCard: View {
         Text(water.todayText)
             .font(.numeral(30, .black))
             .lineLimit(1)
-            .minimumScaleFactor(0.7)
+            .minimumScaleFactor(0.5)
             .contentTransition(.numericText(value: water.todayMilliliters))
             .animation(fade, value: water.todayMilliliters)
     }
@@ -241,9 +263,9 @@ struct WaterCard: View {
         Text("/ " + water.goalText)
             .font(.numeral(16))
             .textCase(.uppercase)
-            .foregroundStyle(Sprint.muted)
+            .foregroundStyle(ink)
             .lineLimit(1)
-            .minimumScaleFactor(0.8)
+            .minimumScaleFactor(0.7)
     }
 
     /// The remaining line, or Undo in its place for 5 s after a quick add.
@@ -253,9 +275,9 @@ struct WaterCard: View {
                 .font(.caption.weight(.medium))
                 .foregroundStyle(water.reachedGoal ? Sprint.positive : Sprint.muted)
                 .monospacedDigit()
-                .lineLimit(2)
-                .minimumScaleFactor(0.85)
-                .fixedSize(horizontal: false, vertical: true)
+                // One line always: "Goal reached · 1600%" shrinks to fit.
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
                 .opacity(undoVisible ? 0 : 1)
                 .accessibilityHidden(undoVisible)
             if undoVisible {

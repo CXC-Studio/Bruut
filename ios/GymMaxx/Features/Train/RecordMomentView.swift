@@ -60,10 +60,13 @@ enum RecordWording {
                             line: "\(set.weight) lb assist: \(d) lb less help than your best of \(best.weight)\(when)", previous: nil,
                             kind: .lessAssist, before: before, was: "was \(best.weight) assist")
             }
-            let r = reps - best.reps
+            // The most reps done before with this much help or less.
+            let prior = LiftHistory.mostReps(best, at: set.weight, rule: .assist)
+            let was = prior == Int.max ? best.reps : prior
+            let r = reps - was
             return Beat(gain: "+\(r)", label: r == 1 ? "rep at this assist" : "reps at this assist",
-                        line: "\(r) more \(r == 1 ? "rep" : "reps") at \(set.weight) lb assist than your best of \(best.reps)\(when)", previous: nil,
-                        kind: .moreReps, before: before, was: "was \(best.reps) reps")
+                        line: "\(r) more \(r == 1 ? "rep" : "reps") at \(set.weight) lb assist than your best of \(was)\(when)", previous: nil,
+                        kind: .moreReps, before: before, was: "was \(was) reps")
         default:
             let unit = lift.isPair ? "lb each" : "lb"
             if set.weight > best.weight {
@@ -85,6 +88,16 @@ enum RecordWording {
                 return Beat(gain: "+\(d)", label: "lb est. max",
                             line: "Best estimated max: \(e1) lb, up \(d) from \(best.e1rm)\(when)", previous: nil,
                             kind: .estimatedMax, before: "est. max \(best.e1rm)", was: "est. max \(e1), was \(best.e1rm)")
+            }
+            // More reps than ever at this weight or heavier, below the
+            // heaviest weight: 135 × 12 when the most at 135 and up was 10.
+            let prior = LiftHistory.mostReps(best, at: set.weight, rule: .load)
+            if prior != Int.max, reps > prior {
+                let r = reps - prior
+                let was = "\(w(set.weight)) × \(prior)"
+                return Beat(gain: "+\(r)", label: r == 1 ? "rep at \(set.weight)" : "reps at \(set.weight)",
+                            line: "\(reps) reps at \(set.weight): \(r) more than you've done at that weight or heavier (\(prior))",
+                            previous: nil, kind: .moreReps, before: was, was: "was \(was)")
             }
             return Beat(gain: "", label: "", line: "Your best set yet", previous: nil, kind: .best, before: "", was: "")
         }

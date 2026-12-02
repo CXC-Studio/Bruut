@@ -20,15 +20,27 @@ nonisolated struct LoggedSet: Codable, Hashable, Sendable {
     var record: Bool
 }
 
+/// One weight and the most reps done with it, for a lift's rep records.
+nonisolated struct RepPoint: Codable, Hashable, Sendable {
+    var weight: Int
+    var reps: Int
+}
+
 /// A lift's best so far: the heaviest weight with its reps (the least help
-/// for assisted lifts), the most reps for bodyweight, and the best
-/// estimated max from sets of 1 to 10.
+/// for assisted lifts), the most reps for bodyweight, the best estimated
+/// max from sets of 1 to 10, and the most reps done at each weight
+/// (`frontier`), so "more reps than ever at this weight or heavier" can
+/// count as a record too.
 nonisolated struct LiftBest: Codable, Hashable, Sendable {
     var weight: Int
     var reps: Int
     var e1rm: Int
     /// "Nov 18", or "earlier today" once a set in this workout raised it.
     var when: String
+    /// The sets no other set beats on both weight and reps (heaviest
+    /// first; for assisted lifts, least help first). Nil in a best saved
+    /// before it existed: then only the heaviest set's reps are known.
+    var frontier: [RepPoint]? = nil
 
     static let empty = LiftBest(weight: 0, reps: 0, e1rm: 0, when: "")
     /// Nothing to beat yet: a new lift, or one that never counts records.
@@ -155,28 +167,85 @@ enum LiftHistory {
 
     // MARK: Records
 
-    /// What a lift's sets have to beat before anything is ticked today.
+    /// What a lift's sets have to beat before anything is ticked today: its
+    /// best, and the most reps it has done at each weight, read from its
+    /// sessions ("225×6"). A lift with no best has nothing to beat.
     static func seed(_ lift: Lift) -> LiftBest {
-        LiftBest(weight: lift.best, reps: lift.bestReps, e1rm: lift.e1rm, when: lift.bestWhen)
+        var b = LiftBest(weight: lift.best, reps: lift.bestReps, e1rm: lift.e1rm, when: lift.bestWhen)
+        let r = rule(lift)
+        guard !b.isEmpty, r != .reps else { return b }
+        var points: [RepPoint] = [RepPoint(weight: b.weight, reps: b.reps)]
+        for session in lift.history {
+            for text in session.sets {
+                let parts = text.split(separator: "×")
+                guard parts.count == 2, let w = Int(parts[0]), let n = Int(parts[1]), n > 0 else { continue }
+                points = frontier(adding: RepPoint(weight: w, reps: n), to: points, rule: r)
+            }
+        }
+        b.frontier = points
+        return b
+    }
+
+    /// The frontier with one more set: dropped if a set already there is at
+    /// least as heavy (as little help) with at least as many reps, and
+    /// anything it beats on both goes.
+    static func frontier(adding p: RepPoint, to list: [RepPoint], rule: Rule) -> [RepPoint] {
+        guard p.reps > 0 else { return list }
+        if list.contains(where: { covers($0, p, rule: rule) }) { return list }
+        let kept = list.filter { !covers(p, $0, rule: rule) } + [p]
+        return kept.sorted { a, b in rule == .assist ? a.weight < b.weight : a.weight > b.weight }
+    }
+
+    /// `a` is at least as hard as `b` on weight and has at least its reps.
+    private static func covers(_ a: RepPoint, _ b: RepPoint, rule: Rule) -> Bool {
+        let asHard = rule == .assist ? a.weight <= b.weight : a.weight >= b.weight
+        return asHard && a.reps >= b.reps
+    }
+
+    /// The most reps done before at this weight or heavier (for assisted
+    /// lifts: with this much help or less). Without a frontier only the
+    /// heaviest set is known: its reps at its own weight, and nothing
+    /// lighter can be compared.
+    static func mostReps(_ best: LiftBest, at weight: Int, rule: Rule) -> Int {
+        let asHard: (Int) -> Bool = { w in rule == .assist ? w <= weight : w >= weight }
+        guard let points = best.frontier else {
+            return best.weight == weight ? best.reps : Int.max
+        }
+        var most = points.filter { asHard($0.weight) }.map(\.reps).max() ?? 0
+        if asHard(best.weight) { most = max(most, best.reps) }
+        return most
     }
 
     private static func effectiveReps(_ s: SetEntry, _ lift: Lift) -> Int {
         lift.unilateral ? min(s.reps, s.repsRight ?? s.reps) : s.reps
     }
 
-    /// A new best. Assisted lifts count less help; bodyweight counts reps;
-    /// everything else a heavier weight or a higher estimated max, worked
-    /// out the same way as everywhere else in the app.
+    /// A new best, against a lift that has one (a lift's first workout sets
+    /// its baseline and has no records):
+    /// - weighted lifts: heavier than ever; or more reps than ever at this
+    ///   weight or heavier (any number of reps, so 135 × 12 after 135 × 10
+    ///   counts); or a higher estimated max (sets of 1 to 10).
+    /// - assisted lifts: less help than ever, or more reps than ever with
+    ///   this much help or less.
+    /// - bodyweight: more reps than ever.
+    /// Only all-time bests count: beating last time alone isn't a record.
     static func beats(_ s: SetEntry, lift: Lift, best: LiftBest) -> Bool {
         let reps = effectiveReps(s, lift)
         guard reps > 0 else { return false }
-        switch rule(lift) {
-        case .assist: return best.weight > 0 && s.weight < best.weight
-        case .reps: return best.reps > 0 && reps > best.reps
+        let r = rule(lift)
+        switch r {
+        case .assist:
+            guard best.weight > 0 else { return false }
+            if s.weight < best.weight { return true }
+            return reps > mostReps(best, at: s.weight, rule: r)
+        case .reps:
+            return best.reps > 0 && reps > best.reps
         case .load:
             guard best.weight > 0 else { return false }
+            if s.weight > best.weight { return true }
             let e1 = SmartSets.estimatedMax(weight: s.weight, reps: reps) ?? 0
-            return (best.e1rm > 0 && e1 > best.e1rm) || s.weight > best.weight
+            if best.e1rm > 0, e1 > best.e1rm { return true }
+            return reps > mostReps(best, at: s.weight, rule: r)
         }
     }
 
@@ -210,7 +279,13 @@ enum LiftHistory {
             }
             if let e1 = SmartSets.estimatedMax(weight: weight, reps: reps), e1 > b.e1rm { b.e1rm = e1 }
         }
+        // The date follows the heaviest set and the estimated max; a lighter
+        // rep record only adds to the frontier.
         if b != best { b.when = when }
+        if rule != .reps {
+            let start: [RepPoint] = best.frontier ?? (best.isEmpty ? [] : [RepPoint(weight: best.weight, reps: best.reps)])
+            b.frontier = frontier(adding: RepPoint(weight: weight, reps: reps), to: start, rule: rule)
+        }
         return b
     }
 
