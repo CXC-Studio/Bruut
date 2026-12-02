@@ -109,7 +109,7 @@ struct BruutRefresh: ViewModifier {
 
     /// Where and how big the bar is for a gap: scaled to fit between the
     /// margins with the lift's room kept above, centred in what's left.
-    struct Look: Equatable {
+    struct Look {
         let scale: CGFloat
         let opacity: Double
         /// The bar's centre, from the top of the gap, at rest (not lifted).
