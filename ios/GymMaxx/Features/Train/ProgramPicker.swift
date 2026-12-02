@@ -119,7 +119,7 @@ enum ProgramState {
 struct ProgramsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var onFinish: () -> Void = {}
-    @AppStorage("program") private var current = "Training Max Waves"
+    @AppStorage(TodayWorkout.programKey) private var current = ""
     @AppStorage("daysPerWeek") private var daysPerWeek = 4
     @State private var filter = 0
     /// The program page zooms out of the card or row that opened it.
@@ -298,7 +298,7 @@ struct ProgramsView: View {
 struct ProgramDetailView: View {
     let program: TrainingProgram
     var onFinish: () -> Void = {}
-    @AppStorage("program") private var current = "Training Max Waves"
+    @AppStorage(TodayWorkout.programKey) private var current = ""
     @State private var week = 0
 
     var body: some View {
@@ -380,6 +380,16 @@ struct ProgramDetailView: View {
                             .buttonStyle(.sprint(.secondary))
                             .accessibilityIdentifier("checkMaxes")
                         }
+                        // Off the program: Start opens your own plan again.
+                        Button("Use my own plan instead") {
+                            current = ""
+                            Feel.selection()
+                            onFinish()
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Sprint.muted)
+                        .hitArea44()
+                        .accessibilityIdentifier("leaveProgram")
                     }
                     .frame(maxWidth: .infinity)
                 } else if program.kind == .waves {
@@ -485,7 +495,7 @@ struct TrainingMaxView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let program: TrainingProgram
     var onFinish: () -> Void = {}
-    @AppStorage("program") private var current = "Training Max Waves"
+    @AppStorage(TodayWorkout.programKey) private var current = ""
     @AppStorage("tmPercent") private var percent = 90
     @State private var estimates: [MainLift: Int] = Dictionary(uniqueKeysWithValues: MainLift.allCases.map { ($0, $0.estimated) })
 
@@ -586,7 +596,7 @@ enum ProgramToday {
     }
 
     /// Set by Welcome back: the first day after a break runs at 80 to 100%.
-    static var comeback: Int { UserDefaults.standard.integer(forKey: "comebackPercent") }
+    static var comeback: Int { UserDefaults.standard.integer(forKey: TodayWorkout.comebackKey) }
 
     /// The main sets, with readiness and any comeback percent applied.
     static func sets(readiness: ProgramMath.Readiness, comeback: Int) -> [ProgramMath.DaySet] {
@@ -602,24 +612,12 @@ enum ProgramToday {
 
     /// Starts today's lifts in the logger. A workout already under way just
     /// opens again.
+    /// The same workout Train, Home and Start show (`TodayWorkout`), with
+    /// the day page's choice of readiness ("As written" or not).
     static func start(_ session: WorkoutSession, readiness: ProgramMath.Readiness, comeback: Int) {
         guard !session.isActive else { session.showsLogger = true; return }
-        let lift = ProgramState.lift
-        let plan = sets(readiness: readiness, comeback: comeback)
-        let extra = volume(readiness: readiness)
-        UserDefaults.standard.removeObject(forKey: "comebackPercent")
-        guard let e = ExerciseLibrary.named(lift.exercise) else { session.start(); return }
-        // The logged lift keeps its history, so the all-out set can still
-        // be a record. A lift Bruut hasn't seen starts from the library.
-        let base = Mock.lifts.first { $0.name == lift.exercise } ?? Lift.planned(e, scheme: "3 × 5", weight: nil)
-        let main = base.programmed(id: base.id, name: base.name, sets: plan.count, reps: plan.last?.reps ?? 5,
-                                   today: plan.last?.weight ?? 0, rest: 180)
-        let volumeLift = base.programmed(id: "\(base.id)-volume", name: "\(base.name), volume", sets: extra.sets,
-                                         reps: extra.reps, today: extra.weight, rest: 90, keepsRecords: false)
-        session.start(program: [
-            (lift: main, sets: plan.map { (weight: $0.weight, reps: $0.reps) }),
-            (lift: volumeLift, sets: Array(repeating: (weight: extra.weight, reps: extra.reps), count: extra.sets)),
-        ])
+        session.start(TodayWorkout.current(plan: session.planItems(), planName: session.title,
+                                           readiness: readiness, comeback: comeback))
     }
 }
 

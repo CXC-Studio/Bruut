@@ -11,7 +11,7 @@ struct HomeView: View {
     @AppStorage("firstWorkoutDone") private var firstDone = true
     @AppStorage(Recovery.offKey) private var healthOff = false
     @AppStorage("userName") private var name = ""
-    @AppStorage("program") private var program = "Training Max Waves"
+    @AppStorage(TodayWorkout.programKey) private var program = ""
     @State private var recovery = Recovery.shared
     @Environment(\.openURL) private var openURL
     @AppStorage("recapSeenWeek") private var recapSeen = 0
@@ -55,17 +55,18 @@ struct HomeView: View {
 
     // MARK: Today's state, from the log
 
-    private var onWaves: Bool { TrainingProgram.named(program)?.kind == .waves }
 
     /// Everything saved today, for the TRAINED band.
     private var trained: HomeTrained? {
         HomeTrained.today(logs: TrainingLog.logs, sets: LiftHistory.all, now: .now, calendar: TrainingLog.calendar)
     }
 
-    private func day(_ trained: HomeTrained?) -> HomeDay {
+    /// The deload band follows today's workout: a lighter week of the
+    /// program you're on, only on its day.
+    private func day(_ trained: HomeTrained?, _ workout: TodayWorkout) -> HomeDay {
         HomeDay.resolve(firstDone: firstDone, active: session.isActive, trainedToday: trained != nil,
                         recordToday: !(trained?.records.isEmpty ?? true), lapsed: TrainingLog.isLapsed,
-                        restRecommended: restRecommended != nil, deload: onWaves && (ProgramState.week == 3))
+                        restRecommended: restRecommended != nil, deload: workout.deload)
     }
 
     private var weekDays: [HomeWeekDay] {
@@ -76,10 +77,10 @@ struct HomeView: View {
 
     /// "6 lifts · 19 sets · about 48 min": about 2.5 min a set, rest
     /// included, as everywhere else.
-    private var planLine: String {
-        let lifts = session.lifts.count
+    private func planLine(_ workout: TodayWorkout) -> String {
+        let lifts = workout.items.count
         guard (lifts > 0) else { return "Empty workout · add your first lift" }
-        let sets = session.setsTotal
+        let sets = workout.setCount
         let minutes = Int((Double(sets) * 2.5).rounded())
         return "\(lifts) \(lifts == 1 ? "lift" : "lifts") · \(sets) \(sets == 1 ? "set" : "sets") · about \(minutes) min"
     }
@@ -88,14 +89,17 @@ struct HomeView: View {
 
     var body: some View {
         let _ = reloads
+        let _ = program
         let done = trained
-        let today = day(done)
+        // Today's workout, the one Start opens: Train and the Start tab show the same.
+        let workout = session.today
+        let today = day(done, workout)
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g4) {
                 topRow
                     .rise(0, $shown)
 
-                todayBoard(today, trained: done)
+                todayBoard(today, trained: done, workout: workout)
                     .workoutZoomSource(workoutZoom)
                     .sensoryFeedback(.start, trigger: session.isActive)
                     .rise(1, $shown)
@@ -189,12 +193,12 @@ struct HomeView: View {
     /// it's trained, gold for a record, steel on a rest day and in a deload
     /// week, and the comeback as the only hero after a week off.
     @ViewBuilder
-    private func todayBoard(_ today: HomeDay, trained: HomeTrained?) -> some View {
+    private func todayBoard(_ today: HomeDay, trained: HomeTrained?, workout: TodayWorkout) -> some View {
         switch today {
         case .dayOne:
             board(tag: "Day one", dayOne: true) {
                 titleBlock("Your first workout", "Log it once. Next time, Bruut picks the weights.")
-                rows(session.lifts)
+                rows(workout.items.map(\.shown))
                 Button { path.append(Route.programs) } label: {
                     HStack {
                         Text("Or pick a program").font(.footnote.weight(.semibold))
@@ -234,7 +238,7 @@ struct HomeView: View {
                               line: record ? Self.recordLine(trained) : trained.line)
                         .accessibilityIdentifier("trainedBand")
                 }
-                nextRow(caption: "Next time", button: "Start another")
+                nextRow(caption: "Next time", button: "Start another", workout: workout)
             }
         case .rest:
             board(tag: "Today") {
@@ -245,7 +249,7 @@ struct HomeView: View {
                         .accessibilityIdentifier("restDayCard")
                         .onAppear { TrainingLog.noteRecommendedRest() }
                 }
-                nextRow(caption: "Planned", button: "Train anyway")
+                nextRow(caption: "Planned", button: "Train anyway", workout: workout)
             }
         case .comeback:
             let lifts = Lift.comeback
@@ -255,8 +259,12 @@ struct HomeView: View {
                            : "\(lifts.count == 1 ? "One lift" : "\(lifts.count) lifts") at 90% of last time. One reminder per missed week, then Bruut goes quiet.")
                 if !lifts.isEmpty { rows(lifts, opens: false) }
                 StartBand(title: "Start comeback") {
-                    if !session.isActive, !lifts.isEmpty { session.lifts = lifts }
-                    session.start()
+                    // The comeback's own lifts, without changing today's plan.
+                    if !session.isActive, !lifts.isEmpty {
+                        session.start(lifts: lifts, name: "Comeback")
+                    } else {
+                        session.start()
+                    }
                 }
                 .accessibilityIdentifier("startComeback")
             }
@@ -268,9 +276,9 @@ struct HomeView: View {
                     StateBand(kind: .deload, title: "Deload week", line: "Same lifts, lighter. Recovery is the work.", compact: true)
                         .accessibilityIdentifier("homeDeload")
                 }
-                titleBlock(session.title, planLine)
-                rows(session.lifts)
-                StartBand(title: "Start") { session.start() }
+                titleBlock(workout.title, planLine(workout))
+                rows(workout.items.map(\.shown))
+                StartBand(title: workout.isProgramDay ? "Start \(workout.name.lowercased())" : "Start") { session.start(workout) }
                     .accessibilityLabel("Start workout")
                     .accessibilityIdentifier("startWorkout")
             }
@@ -361,16 +369,16 @@ struct HomeView: View {
     }
 
     /// Trained or resting: the plan stays one quiet tap away.
-    private func nextRow(caption: String, button: String) -> some View {
+    private func nextRow(caption: String, button: String, workout: TodayWorkout) -> some View {
         HStack(spacing: Space.g3) {
             VStack(alignment: .leading, spacing: 2) {
                 Caps(text: caption)
-                Text(session.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                Text(planLine).font(.caption.weight(.medium)).foregroundStyle(Sprint.muted).lineLimit(1)
+                Text(workout.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text(planLine(workout)).font(.caption.weight(.medium)).foregroundStyle(Sprint.muted).lineLimit(1)
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: Space.g2)
-            Button(button) { session.start() }
+            Button(button) { session.start(workout) }
                 .buttonStyle(.sprint(.secondary, .medium))
                 .fixedSize()
                 .accessibilityIdentifier("startWorkout")

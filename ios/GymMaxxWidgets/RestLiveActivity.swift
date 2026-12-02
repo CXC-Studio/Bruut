@@ -3,10 +3,19 @@ import ActivityKit
 import SwiftUI
 import WidgetKit
 
+// A widget bundle's builder takes ten at a time, so the set is grouped.
 @main
 struct GymMaxxWidgets: WidgetBundle {
     var body: some Widget {
         WorkoutActivityWidget()
+        TrainingWidgets().body
+        DailyWidgets().body
+        BruutControls().body
+    }
+}
+
+struct TrainingWidgets: WidgetBundle {
+    var body: some Widget {
         TodayWidget()
         StateBandWidget()
         WorkoutTrackWidget()
@@ -17,6 +26,11 @@ struct GymMaxxWidgets: WidgetBundle {
         BattleWidget()
         WeekRingsWidget()
         MonthWidget()
+    }
+}
+
+struct DailyWidgets: WidgetBundle {
+    var body: some Widget {
         NextUpWidget()
         WeekLockWidget()
         ReadinessWidget()
@@ -24,6 +38,11 @@ struct GymMaxxWidgets: WidgetBundle {
         StepsWidget()
         HeatmapWidget()
         WaterWidget()
+    }
+}
+
+struct BruutControls: WidgetBundle {
+    var body: some Widget {
         StartWorkoutControl()
         LogWaterControl()
         RemoveWaterControl()

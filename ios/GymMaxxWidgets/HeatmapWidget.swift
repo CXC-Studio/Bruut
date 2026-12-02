@@ -123,41 +123,45 @@ struct HeatmapWidgetView: View {
 
     private var monthTag: String { entry.date.formatted(.dateTime.month(.abbreviated)) }
 
-    // MARK: Small (22): ten weeks, the count under them
+    // MARK: Small (22): fourteen weeks, the count under them
 
     private var small: some View {
-        let columns = HeatmapGrid.weeks(10, snapshot: entry.snap, calendar: calendar, now: entry.date)
+        let columns = HeatmapGrid.weeks(14, snapshot: entry.snap, calendar: calendar, now: entry.date)
         let count = totals(columns).workouts
         return VStack(spacing: 0) {
-            CardHeader(size: .small, line: false) { TagText(text: monthTag, size: 14) }
-            VStack(alignment: .leading, spacing: 6) {
-                HeatGrid(rows: HeatmapGrid.rows(columns), alignment: .topLeading)
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    DisplayText("\(count)", size: 38)
-                    Text(entry.snap == nil ? "Open Bruut" : "in 10 weeks")
-                        .font(WS.sub(12)).foregroundStyle(HeatColors.muted).lineLimit(1)
+            CardHeader { TagText(text: "14 wk") }
+            VStack(alignment: .leading, spacing: 0) {
+                HeatGridBody(rows: HeatmapGrid.rows(columns), step: 9.5)
+                Spacer(minLength: 0)
+                HStack(alignment: .lastTextBaseline, spacing: 7) {
+                    DisplayText("\(count)", size: WS.d32)
+                    BodyText(entry.snap == nil ? "Open Bruut" : (count == 1 ? "workout" : "workouts"), color: HeatColors.muted)
                 }
             }
-            .padding(.horizontal, WS.gutterSmall)
-            .padding(.top, 2)
-            .padding(.bottom, WS.bandBottomSmall)
+            .padding(.horizontal, WS.margin)
+            .padding(.top, 10)
+            .padding(.bottom, 14)
         }
     }
 
-    // MARK: Medium (16): the count as the hero, 22 weeks beside it
+    // MARK: Medium (16): the year's count as the hero, the last 24 weeks beside it
 
     private var medium: some View {
-        let columns = HeatmapGrid.weeks(22, snapshot: entry.snap, calendar: calendar, now: entry.date)
-        let t = totals(columns)
+        let year = HeatmapGrid.weeks(52, snapshot: entry.snap, calendar: calendar, now: entry.date)
+        let columns = Array(year.suffix(24))
+        let t = totals(year)
         return VStack(spacing: 0) {
-            CardHeader { TagText(text: "22 weeks") }
+            CardHeader { TagText(text: "52 weeks") }
             HStack(alignment: .bottom, spacing: 12) {
-                hero(t.workouts, records: t.records, size: 56)
+                hero(t.workouts, records: t.records, size: WS.d64)
                 Spacer(minLength: 0)
-                HeatGridBody(rows: HeatmapGrid.rows(columns), step: 10.2)
+                VStack(alignment: .trailing, spacing: 8) {
+                    LabelText("Last 24 weeks")
+                    HeatGridBody(rows: HeatmapGrid.rows(columns), step: 8)
+                }
             }
-            .padding(.horizontal, WS.gutter)
-            .padding(.bottom, WS.bandBottom)
+            .padding(.horizontal, WS.margin)
+            .padding(.bottom, WS.margin)
             .frame(maxHeight: .infinity, alignment: .bottom)
         }
     }
@@ -173,15 +177,15 @@ struct HeatmapWidgetView: View {
             CardHeader { TagText(text: "52 weeks") }
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .bottom) {
-                    hero(t.workouts, records: t.records, size: 56)
+                    hero(t.workouts, records: t.records, size: WS.d64)
                     Spacer(minLength: 0)
                     Legend()
                 }
                 YearBands(older: older, recent: recent, calendar: calendar)
             }
-            .padding(.horizontal, WS.gutter)
+            .padding(.horizontal, WS.margin)
             .padding(.top, 14)
-            .padding(.bottom, WS.bandBottom)
+            .padding(.bottom, WS.margin)
         }
     }
 
@@ -197,7 +201,7 @@ struct HeatmapWidgetView: View {
             CardHeader { TagText(text: "12 months") }
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .bottom) {
-                    hero(total, records: records, size: 56)
+                    hero(total, records: records, size: WS.d64)
                     Spacer(minLength: 0)
                     Legend()
                 }
@@ -211,9 +215,9 @@ struct HeatmapWidgetView: View {
                     }
                 }
             }
-            .padding(.horizontal, WS.gutter)
+            .padding(.horizontal, WS.margin)
             .padding(.top, 14)
-            .padding(.bottom, WS.bandBottom)
+            .padding(.bottom, WS.margin)
         }
     }
 
@@ -224,15 +228,15 @@ struct HeatmapWidgetView: View {
         VStack(alignment: .leading, spacing: 4) {
             DisplayText("\(count)", size: size)
             Text(entry.snap == nil ? "Open Bruut to fill this in" : (count == 1 ? "workout" : "workouts"))
-                .font(WS.sub(12))
+                .font(WS.text(WS.t13))
                 .foregroundStyle(HeatColors.muted)
                 .lineLimit(1)
             if records > 0 {
                 HStack(spacing: 5) {
-                    PlateGlyph(size: 12, color: fullColor ? HeatColors.record : .white)
+                    PlateGlyph(size: 13, color: fullColor ? HeatColors.record : .white)
                         .widgetAccentable()
                     Text("\(records) record \(records == 1 ? "day" : "days")")
-                        .font(WS.sub(12, .semibold))
+                        .font(WS.text(WS.t13, .semibold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
                 }

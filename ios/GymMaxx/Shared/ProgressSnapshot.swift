@@ -16,6 +16,7 @@ import Foundation
 nonisolated struct SessionSnapshot: Codable, Hashable, Sendable {
     static let key = "sessionSnapshot"
     static let widgetKind = "session"
+    static let smallKind = "session-small"
 
     var name: String
     var start: Date

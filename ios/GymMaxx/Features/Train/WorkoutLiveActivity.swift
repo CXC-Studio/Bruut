@@ -89,12 +89,14 @@ final class WorkoutLiveActivity {
         else { return }
         snap.save()
         WidgetCenter.shared.reloadTimelines(ofKind: SessionSnapshot.widgetKind)
+        WidgetCenter.shared.reloadTimelines(ofKind: SessionSnapshot.smallKind)
     }
 
     private func clearSession() {
         guard SessionSnapshot.load() != nil else { return }
         SessionSnapshot.clear()
         WidgetCenter.shared.reloadTimelines(ofKind: SessionSnapshot.widgetKind)
+        WidgetCenter.shared.reloadTimelines(ofKind: SessionSnapshot.smallKind)
     }
 
     /// After a launch: keeps the activity that belongs to the workout being

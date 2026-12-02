@@ -184,6 +184,44 @@ struct LiveActivityStateTests {
 
     @Test func aQuietWorkoutAsksAfterFortyFiveMinutes() {
         #expect(WorkoutActivityTiming.forgottenAfter == 45 * 60)
+        // A finished summary stays within the HIG's 15–30 minutes.
+        #expect((15 * 60...30 * 60).contains(WorkoutActivityTiming.finishedLingers))
+    }
+
+    // MARK: Round 2
+
+    @Test func anEmptyWorkoutIsAddYourFirstLiftNeverAllIn() {
+        let s = WorkoutSession.activityState(lift: WorkoutSession.noLift, sets: [], activeSet: 0, restEndsAt: nil,
+                                             restTotal: 150, record: nil, done: 0, total: 0, finished: false, now: now,
+                                             track: "")
+        #expect(s.phase == .ready)
+        #expect(s.set == 0)
+        #expect(s.of == 0)
+        #expect(s.total == 0)
+        #expect(s.track == nil)
+        #expect(LiveLook.pick(s, isStale: false) == .empty)
+        #expect(LiveLook.pick(s, isStale: true) == .empty)
+        // Finished, it's still the finished card.
+        let f = WorkoutSession.activityState(lift: WorkoutSession.noLift, sets: [], activeSet: 0, restEndsAt: nil,
+                                             restTotal: 150, record: nil, done: 0, total: 0, finished: true, now: now)
+        #expect(LiveLook.pick(f, isStale: false) == .complete)
+    }
+
+    @Test func theStateCarriesTheTrackGlyphAndPlates() {
+        let s = WorkoutSession.activityState(lift: bench, sets: [entry(225, 5), open(225, 5)], activeSet: 1, restEndsAt: nil,
+                                             restTotal: 150, record: nil, done: 1, total: 5, finished: false, now: now,
+                                             track: "dc|ooo", bar: 45, plates: [45, 35, 25, 10, 5, 2.5])
+        #expect(s.track == "dc|ooo")
+        #expect(s.glyph == LiftGlyph.key(kit: bench.kit, name: bench.name))
+        if bench.equipment.usesPlates {
+            // 225 on a 45 lb bar: 90 a side, the fewest plates.
+            #expect(s.plates == [45, 45])
+        }
+        // A load the plates can't make exactly shows none.
+        let odd = WorkoutSession.activityState(lift: bench, sets: [open(226, 5)], activeSet: 0, restEndsAt: nil,
+                                               restTotal: 150, record: nil, done: 0, total: 1, finished: false, now: now,
+                                               bar: 45, plates: [45, 25, 10, 5, 2.5])
+        #expect(odd.plates == nil)
     }
 }
 #endif

@@ -134,7 +134,9 @@ final class ScreenshotTests: XCTestCase {
         tab("Home")
 
         // Train, preview and lift details
-        section("Programs") { launch(Self.newAccount) }
+        // Never having picked a program means My plan; this walk is on the
+        // waves, as someone who picked them would be.
+        section("Programs") { launch(Self.newAccount + ["-program", "Training Max Waves"]) }
         tab("Train")
         snap("03-train", expect: "changeProgram")
         tap("changeProgram")
