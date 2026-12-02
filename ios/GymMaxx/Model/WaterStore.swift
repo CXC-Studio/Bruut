@@ -130,7 +130,8 @@ nonisolated enum WaterUnit: String, Codable, CaseIterable, Identifiable, Sendabl
 /// store's `changeCount` when it was made.
 nonisolated struct WaterChange: Equatable, Sendable {
     nonisolated enum Kind: String, Sendable {
-        case added, edited, removed, undone
+        /// `restored`: a removal (or a reset) undone, the water put back.
+        case added, edited, removed, undone, restored
     }
 
     let sequence: Int
@@ -248,6 +249,11 @@ final class WaterStore {
     private(set) var lastChange: WaterChange?
     /// Entries added this session that undo can take back, newest last.
     private var undoStack: [UUID] = []
+    /// The entries the last removal deleted or trimmed, as they were, so
+    /// Undo can put them back.
+    private var removalUndo: [WaterEntry]?
+    /// The last undoable change was a removal (not an add).
+    private var undoesRemoval = false
 
     /// Demo data from -uiTesting: shown, never saved.
     let isDemo: Bool
@@ -325,6 +331,12 @@ final class WaterStore {
 
     /// Undo has an add from this session to take back.
     var canUndo: Bool { !undoStack.isEmpty }
+    /// The last removal can be put back.
+    var canUndoRemoval: Bool { removalUndo != nil }
+    /// `undo()` has something to do: the last removal, or an add.
+    var canUndoLast: Bool { (undoesRemoval && removalUndo != nil) || canUndo }
+    /// Today has water that can be taken off.
+    var canRemove: Bool { todayMilliliters > 0.5 }
 
     // MARK: Days
 
@@ -422,6 +434,7 @@ final class WaterStore {
         let before = fillFraction
         let entry = WaterEntry(date: when, milliliters: inUnit.inMilliliters(amount))
         insert(entry)
+        undoesRemoval = false
         undoStack.append(entry.id)
         if undoStack.count > Self.undoDepth { undoStack.removeFirst(undoStack.count - Self.undoDepth) }
         persist()
@@ -458,6 +471,9 @@ final class WaterStore {
 
         let before = fillFraction
         let oldToday = isToday(old.date) ? old.milliliters : 0
+        // An edit after a removal: putting the removal back could clash.
+        removalUndo = nil
+        undoesRemoval = false
         new.healthSampleID = nil
         entries.remove(at: index)
         insert(new)
@@ -469,9 +485,144 @@ final class WaterStore {
     }
 
     /// Deletes an entry and its Health sample. False when it was already gone.
+    /// Undo (`undo()`) can put it back.
     @discardableResult
     func remove(_ id: UUID) -> Bool {
-        removeEntry(id, kind: .removed) != nil
+        guard let old = removeEntry(id, kind: .removed) else { return false }
+        removalUndo = [old]
+        undoesRemoval = true
+        return true
+    }
+
+    /// Takes `amount` (in `unit`, or the display unit) off today: the newest
+    /// of today's drinks first, whole, then a trim of the next one, never
+    /// below zero. Deleted drinks lose their Health samples; a trimmed one
+    /// gets its sample replaced, as an edit does. Returns the millilitres
+    /// taken off: less than asked when today had less, 0 (and nothing
+    /// recorded) when today is empty or the amount isn't valid. `undo()`
+    /// puts it back.
+    @discardableResult
+    func removeAmount(_ amount: Double, unit: WaterUnit? = nil) -> Double {
+        refreshDay()
+        let inUnit = unit ?? self.unit
+        guard amount.isFinite, amount > 0 else { return 0 }
+        let asked = inUnit.inMilliliters(amount)
+        let before = fillFraction
+        let totalBefore = todayMilliliters
+        var left = asked
+        var originals: [WaterEntry] = []
+        var trims: [(old: UUID?, entry: WaterEntry)] = []
+        var touched: WaterEntry?
+        for entry in todayEntries.reversed() {
+            guard left > 0.0001 else { break }
+            guard let index = entries.firstIndex(where: { $0.id == entry.id }) else { continue }
+            originals.append(entry)
+            // A remainder under the smallest entry goes with it.
+            if entry.milliliters - left < Self.entryRange.lowerBound {
+                entries.remove(at: index)
+                undoStack.removeAll { $0 == entry.id }
+                syncGeneration[entry.id] = nil
+                if let sample = entry.healthSampleID { deleteFromHealth(sample) }
+                left -= entry.milliliters
+                touched = entry
+            } else {
+                var trimmed = entry
+                trimmed.milliliters = entry.milliliters - left
+                trimmed.healthSampleID = nil
+                entries[index] = trimmed
+                trims.append((old: entry.healthSampleID, entry: trimmed))
+                left = 0
+                touched = trimmed
+            }
+        }
+        guard let last = touched else { return 0 }
+        let removed = totalBefore - todayMilliliters
+        persist()
+        for trim in trims { replaceInHealth(oldSample: trim.old, entry: trim.entry) }
+        removalUndo = originals
+        undoesRemoval = true
+        record(.removed, entry: last, delta: -removed, before: before)
+        return removed
+    }
+
+    /// Takes the usual glass off today.
+    @discardableResult
+    func removeQuick() -> Double {
+        removeAmount(quickAddMilliliters, unit: .milliliters)
+    }
+
+    /// Clears today: every drink logged today goes, with its Health sample.
+    /// Other days are untouched. False when today was already empty.
+    /// `undo()` puts it all back.
+    @discardableResult
+    func resetToday() -> Bool {
+        refreshDay()
+        let todays = todayEntries
+        guard let last = todays.last else { return false }
+        let before = fillFraction
+        let total = todayMilliliters
+        let ids = Set(todays.map(\.id))
+        entries.removeAll { ids.contains($0.id) }
+        undoStack.removeAll { ids.contains($0) }
+        for entry in todays {
+            syncGeneration[entry.id] = nil
+            if let sample = entry.healthSampleID { deleteFromHealth(sample) }
+        }
+        persist()
+        removalUndo = todays
+        undoesRemoval = true
+        record(.removed, entry: last, delta: -total, before: before)
+        return true
+    }
+
+    /// Puts back what the last removal, delete or reset took: deleted
+    /// drinks come back as they were (saved to Health again when that's
+    /// on), trimmed ones get their amount back. False when there is
+    /// nothing to put back.
+    @discardableResult
+    func undoLastRemoval() -> Bool {
+        refreshDay()
+        guard let originals = removalUndo, !originals.isEmpty else { return false }
+        removalUndo = nil
+        undoesRemoval = false
+        let before = fillFraction
+        var delta = 0.0
+        var restored: [(old: UUID?, entry: WaterEntry)] = []
+        var fresh: [WaterEntry] = []
+        for original in originals {
+            var back = original
+            back.healthSampleID = nil
+            if let index = entries.firstIndex(where: { $0.id == original.id }) {
+                let old = entries[index]
+                if isToday(original.date) { delta += original.milliliters - old.milliliters }
+                entries[index] = back
+                restored.append((old: old.healthSampleID, entry: back))
+            } else {
+                if isToday(original.date) { delta += original.milliliters }
+                insert(back)
+                fresh.append(back)
+            }
+        }
+        // Drinks that came back can be undone again, oldest first.
+        for entry in fresh.sorted(by: { $0.date < $1.date }) where !undoStack.contains(entry.id) {
+            undoStack.append(entry.id)
+        }
+        persist()
+        for item in restored { replaceInHealth(oldSample: item.old, entry: item.entry) }
+        for entry in fresh { saveToHealth(entry) }
+        if let last = originals.first {
+            record(.restored, entry: last, delta: delta, before: before)
+        }
+        return true
+    }
+
+    /// Takes back the last change that can be: the last removal if that came
+    /// last, else the newest add of this session. False when there is
+    /// nothing to undo.
+    @discardableResult
+    func undo() -> Bool {
+        if undoesRemoval, removalUndo != nil { return undoLastRemoval() }
+        return undoLastAdd() != nil
     }
 
     /// Takes back the newest add of this session that's still there: the
@@ -604,6 +755,8 @@ final class WaterStore {
     func eraseAll() {
         entries = []
         undoStack = []
+        removalUndo = nil
+        undoesRemoval = false
         lastChange = nil
         syncGeneration = [:]
         if !isDemo {

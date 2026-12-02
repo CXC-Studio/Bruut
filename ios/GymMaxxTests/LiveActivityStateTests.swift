@@ -5,7 +5,8 @@ import Testing
 
 /// What the whole-workout Live Activity shows, from the workout as it
 /// stands: the set LOG SET logs, rest, a record, all sets in, finished,
-/// and when it goes stale. Pure: no ActivityKit, settings or history.
+/// when it goes stale, and which look each moment gets. Pure: no
+/// ActivityKit, settings or history.
 @MainActor
 @Suite("Workout Live Activity state", .serialized)
 struct LiveActivityStateTests {
@@ -94,10 +95,95 @@ struct LiveActivityStateTests {
     }
 
     @Test func theStateIsSmallAndRoundTrips() throws {
-        let s = state([entry(230, 6), open(230, 6)], active: 1, restEnds: now.addingTimeInterval(60), record: "230 × 6")
+        let s = WorkoutSession.activityState(lift: bench, sets: [entry(230, 6), open(230, 6)], activeSet: 1,
+                                             restEndsAt: now.addingTimeInterval(60), restTotal: 150,
+                                             record: "230 × 6", done: 1, total: 18, finished: false, now: now,
+                                             recordLift: "Bench Press", volume: 41_250, records: 2,
+                                             lastLogged: now.addingTimeInterval(-30))
         let data = try JSONEncoder().encode(s)
         #expect(data.count < 512)
         #expect(try JSONDecoder().decode(State.self, from: data) == s)
+    }
+
+    // MARK: The state set's fields
+
+    @Test func theLiftsOwnSetsAndTheRecordsLiftAreCarried() {
+        let s = state([entry(230, 6), entry(235, 5), open(235, 5)], active: 2, record: "235 × 5")
+        #expect(s.liftDone == 2)
+        // With no lift given, the record is the shown lift's.
+        #expect(s.recordLift == "Bench Press")
+        let moved = WorkoutSession.activityState(lift: bench, sets: [open(70, 8)], activeSet: 0, restEndsAt: nil,
+                                                 restTotal: 150, record: "235 × 5", done: 4, total: 10,
+                                                 finished: false, now: now, recordLift: "Incline DB Press")
+        #expect(moved.recordLift == "Incline DB Press")
+        #expect(state([entry(230, 6), open(230, 6)], active: 1).recordLift == nil)
+    }
+
+    @Test func theFinishedCardCarriesVolumeRecordsAndTime() {
+        let f = WorkoutSession.activityState(lift: bench, sets: [entry(230, 6)], activeSet: 0, restEndsAt: nil,
+                                             restTotal: 150, record: nil, done: 18, total: 18, finished: true,
+                                             now: now, volume: 41_250, records: 1, duration: 3_730)
+        #expect(f.phase == .finished)
+        #expect(f.volume == 41_250)
+        #expect(f.records == 1)
+        #expect(f.duration == 3_730)
+        // Time trained is only for the finished card.
+        let running = WorkoutSession.activityState(lift: bench, sets: [open(230, 6)], activeSet: 0, restEndsAt: nil,
+                                                   restTotal: 150, record: nil, done: 0, total: 18, finished: false,
+                                                   now: now, duration: 60)
+        #expect(running.duration == nil)
+    }
+
+    @Test func aStateFromAnOlderBuildStillDecodes() throws {
+        let json = #"{"phase":"ready","lift":"Bench Press","set":2,"of":4,"load":"230 × 6","done":5,"total":18}"#
+        let s = try JSONDecoder().decode(State.self, from: Data(json.utf8))
+        #expect(s.set == 2)
+        #expect(s.liftDone == nil)
+        #expect(s.volume == nil)
+        #expect(s.lastLogged == nil)
+    }
+
+    // MARK: Looks
+
+    @Test func eachMomentGetsItsLook() {
+        let sets = [entry(230, 6), open(230, 6), open(230, 6), open(230, 6)]
+        #expect(LiveLook.pick(state(sets, active: 1), isStale: false) == .setReady)
+        let last = [entry(230, 6), entry(230, 6), entry(230, 6), open(230, 6)]
+        #expect(LiveLook.pick(state(last, active: 3), isStale: false) == .lastSet)
+        let resting = state(sets, active: 1, restEnds: now.addingTimeInterval(90))
+        #expect(LiveLook.pick(resting, isStale: false) == .resting)
+        // The activity goes stale at the end of rest: GO.
+        #expect(LiveLook.pick(resting, isStale: true) == .go)
+        #expect(LiveLook.pick(state(sets, active: 1, record: "230 × 6"), isStale: false) == .record)
+        #expect(LiveLook.pick(state(sets, active: 1, restEnds: now.addingTimeInterval(90), record: "230 × 6"),
+                              isStale: false) == .record)
+        // GO beats a record: the set to log is the thing to do now.
+        #expect(LiveLook.pick(state(sets, active: 1, restEnds: now.addingTimeInterval(90), record: "230 × 6"),
+                              isStale: true) == .go)
+        #expect(LiveLook.pick(state(sets, active: 1), isStale: true) == .stillTraining)
+        let allIn = state([entry(230, 6), entry(230, 6)], active: 1)
+        #expect(LiveLook.pick(allIn, isStale: false) == .allIn)
+        #expect(LiveLook.pick(allIn, isStale: true) == .stillTraining)
+        #expect(LiveLook.pick(state([entry(230, 6)], finished: true), isStale: true) == .complete)
+    }
+
+    @Test func restBeforeANewLiftsFirstSetIsNextLiftUp() {
+        // Rest after the last lift's last set: the shown lift is the next one, on set 1.
+        let next = WorkoutSession.activityState(lift: bench, sets: [open(70, 8), open(70, 8)], activeSet: 0,
+                                                restEndsAt: now.addingTimeInterval(120), restTotal: 150, record: nil,
+                                                done: 4, total: 10, finished: false, now: now)
+        #expect(LiveLook.pick(next, isStale: false) == .nextLift)
+        // Rest before the very first set of the workout is plain rest.
+        let first = WorkoutSession.activityState(lift: bench, sets: [open(70, 8)], activeSet: 0,
+                                                 restEndsAt: now.addingTimeInterval(120), restTotal: 150, record: nil,
+                                                 done: 0, total: 10, finished: false, now: now)
+        #expect(LiveLook.pick(first, isStale: false) == .resting)
+        // A one-set lift is never its own "last set".
+        #expect(LiveLook.pick(state([open(230, 6)]), isStale: false) == .setReady)
+    }
+
+    @Test func aQuietWorkoutAsksAfterFortyFiveMinutes() {
+        #expect(WorkoutActivityTiming.forgottenAfter == 45 * 60)
     }
 }
 #endif

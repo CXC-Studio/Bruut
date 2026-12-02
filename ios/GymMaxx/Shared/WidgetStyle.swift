@@ -93,11 +93,11 @@ nonisolated enum WidgetText {
         return t.isEmpty ? "WORKOUT" : t
     }
 
-    /// "48:05", "1:02:10": time trained, the way the system timer shows it.
+    /// "48:05", "62:10": time trained as minutes and seconds, short enough
+    /// for the finished card's stat column.
     static func duration(_ seconds: Int) -> String {
         let s = max(0, seconds)
-        let h = s / 3600, m = (s % 3600) / 60, sec = s % 60
-        return h > 0 ? String(format: "%d:%02d:%02d", h, m, sec) : String(format: "%d:%02d", m, sec)
+        return String(format: "%d:%02d", s / 60, s % 60)
     }
 
     /// "41,250", "980": a volume, grouped.
