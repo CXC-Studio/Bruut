@@ -162,7 +162,7 @@ struct WaterCard: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
                 Button(action: open) {
-                    WaterBottleView(fill: water.fillFraction, style: .compact,
+                    WaterBottleView(fill: water.progress, style: .compact,
                                     disturbance: water.changeCount,
                                     celebrate: moments.celebrations,
                                     tiltEnabled: false)

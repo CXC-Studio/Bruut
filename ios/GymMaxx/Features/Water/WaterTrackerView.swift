@@ -103,7 +103,8 @@ struct WaterTrackerView: View {
 
     private func hero(bottle height: CGFloat) -> some View {
         VStack(spacing: Space.g3) {
-            WaterBottleView(fill: water.fillFraction, style: .hero,
+            // The real share, past 1 over the goal: the bottle runs over.
+            WaterBottleView(fill: water.progress, style: .hero,
                             disturbance: water.changeCount,
                             celebrate: moments.celebrations,
                             tiltEnabled: true)
@@ -137,7 +138,7 @@ struct WaterTrackerView: View {
                 .font(.subheadline.weight(.semibold))
                 .monospacedDigit()
                 .contentTransition(.numericText(value: water.progress))
-            Text(water.reachedGoal ? "Goal reached" : "\(water.remainingText) remaining")
+            Text(statusText)
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(water.reachedGoal ? Sprint.positive : Sprint.muted)
                 .monospacedDigit()
@@ -148,6 +149,14 @@ struct WaterTrackerView: View {
         .accessibilityLabel(water.accessibilitySummary)
         .accessibilityValue(water.reachedGoal ? "Goal reached" : "\(water.unit.spoken(water.remainingMilliliters)) remaining")
         .accessibilityIdentifier("waterProgress")
+    }
+
+    /// "Goal reached", "Goal reached · 10 oz over" past it, or what is left.
+    private var statusText: String {
+        guard water.reachedGoal else { return "\(water.remainingText) remaining" }
+        let over = water.todayMilliliters - water.goalMilliliters
+        guard water.unit.rounded(over) > 0 else { return "Goal reached" }
+        return "Goal reached · \(water.format(over)) over"
     }
 
     /// The four presets in the current unit and Custom. The preferred quick
