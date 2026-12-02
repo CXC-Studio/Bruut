@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The brand letters as flat polygons on a 100-tall grid, from the brand
 /// kit. Holes are cut with even-odd fill.
-struct BrandGlyph: Shape {
+nonisolated struct BrandGlyph: Shape {
     enum Letter { case b, r, u, t }
     let letter: Letter
 
