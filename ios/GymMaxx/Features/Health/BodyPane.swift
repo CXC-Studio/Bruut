@@ -182,18 +182,11 @@ struct BodyPane: View {
             ForEach([7, 30, 90], id: \.self) { days in
                 let change = store.change(over: days)
                 let tone: BodyChangeTone = change.map { store.tone($0) } ?? .neutral
-                VStack(alignment: .leading, spacing: 3) {
-                    Caps(text: "\(days) days")
-                    HStack(alignment: .firstTextBaseline, spacing: 2) {
-                        Text(change.map { BodyFormat.signed(units.mass($0)) } ?? "–")
-                            .font(.numeral(26))
-                            .foregroundStyle(tone == .toward ? Sprint.green : change == nil ? Sprint.faint : Color.white)
-                        if change != nil { UnitText(units.massSymbol) }
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, Space.g3)
-                .padding(.leading, Space.g4)
+                // Centred in its column, like every stat grid (`StatCell`).
+                StatCell(label: "\(days) days", value: change.map { BodyFormat.signed(units.mass($0)) } ?? "–",
+                         unit: change != nil ? units.massSymbol : nil, valueSize: 26,
+                         tint: tone == .toward ? Sprint.green : change == nil ? Sprint.faint : Color.white,
+                         labelSize: 11, inset: Space.g3)
                 .overlay(alignment: .leading) {
                     if days != 7 { Rectangle().fill(Sprint.line).frame(width: 1).padding(.vertical, Space.g3) }
                 }

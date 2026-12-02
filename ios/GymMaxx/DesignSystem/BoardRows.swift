@@ -211,6 +211,59 @@ struct IconStat: View {
     }
 }
 
+// MARK: - Stat cell
+
+/// One cell of a stat grid (a board split into two or three columns by
+/// hairlines, like Profile's estimated maxes or Steps' best, goal days and
+/// streak): a tiny caps label, the number, an optional line under it, all
+/// centred in the cell both ways with the same inset on every side. The
+/// line wraps to centred lines rather than cutting off. Stat grids are
+/// centred; a stat beside left-aligned text is an `IconStat` instead.
+struct StatCell: View {
+    let label: String
+    let value: String
+    var unit: String? = nil
+    var sub: String? = nil
+    var valueSize: CGFloat = 40
+    var tint: Color = .white
+    var subTint: Color = Sprint.muted
+    var labelSize: CGFloat = 10
+    var inset: CGFloat = 14
+
+    var body: some View {
+        VStack(alignment: .center, spacing: 2) {
+            Text(label)
+                .font(.system(size: labelSize, weight: .semibold))
+                .tracking(0.6)
+                .textCase(.uppercase)
+                .foregroundStyle(Sprint.muted)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(value)
+                    .bigNumber(valueSize, .heavy)
+                    .foregroundStyle(tint)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                if let unit {
+                    Text(unit).font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
+                }
+            }
+            if let sub {
+                Text(sub)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(subTint)
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.85)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+        .padding(inset)
+    }
+}
+
 // MARK: - Hero number
 
 /// A board's one big number: compressed upright figures at 64, the unit

@@ -377,6 +377,8 @@ final class ScreenshotTests: XCTestCase {
         waitFor("paywallBuy", 5)
         snap("21e-paywall-from-profile", expect: "paywallBuy")
         tap("paywallClose")
+        // Profile is one screen over the tabs; close it to reach the workout.
+        closeProfile()
 
         // Back to the workout and finish. Started over, there's no workout
         // running: start one from the Start tab, which opens the logger.
@@ -619,6 +621,7 @@ final class ScreenshotTests: XCTestCase {
         snap("37f2-strength-score-gl", expect: "scoreGoal")
         back()
         back()
+        closeProfile()
 
         section("Eat nudge") { relaunch(Self.ppl) }
         tab("Eat")
@@ -928,9 +931,21 @@ final class ScreenshotTests: XCTestCase {
         }
     }
 
+    /// Closes Profile, which sits over every tab, back to the tab under it.
+    @MainActor
+    private func closeProfile() {
+        if skipping { skipStep(); return }
+        let close = element("profileClose")
+        if close.waitForExistence(timeout: 3) {
+            close.tap()
+        } else {
+            miss("profileClose: Profile's close button wasn't there", stops: false)
+        }
+    }
+
     /// Back from the monthly recap to Profile: its back button, else the
-    /// edge swipe, else the tab bar (tapping the selected tab pops its
-    /// stack) and the avatar again. None of these stop the section.
+    /// edge swipe, else Profile's close and the avatar again (Profile opens
+    /// at its top). None of these stop the section.
     @MainActor
     private func leaveMonthlyRecap() {
         if skipping { skipStep(); return }
@@ -945,10 +960,10 @@ final class ScreenshotTests: XCTestCase {
             edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)))
         }
         if element("monthlyRecapView").exists {
-            let selected = app.tabBars.buttons.matching(NSPredicate(format: "isSelected == true")).firstMatch
-            if selected.exists { selected.tap(); Thread.sleep(forTimeInterval: 0.8) }
+            let close = element("profileClose")
+            if close.exists { close.tap(); Thread.sleep(forTimeInterval: 0.8) }
             tap("profileButton")
-            notes.append("recapBack: left the monthly recap by the tab bar instead")
+            notes.append("recapBack: left the monthly recap by closing and reopening Profile")
         }
     }
 

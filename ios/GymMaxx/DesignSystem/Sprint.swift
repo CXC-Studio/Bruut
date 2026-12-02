@@ -593,10 +593,7 @@ struct ScreenHeader: View {
             }
             Spacer()
             if showsAvatar {
-                NavigationLink(value: Route.profile) { Avatar() }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Your profile")
-                    .accessibilityIdentifier("profileButton")
+                ProfileButton()
             }
         }
     }
@@ -630,8 +627,9 @@ extension View {
 }
 
 /// Navigation targets shared by the tabs.
+/// Profile isn't one: it's one screen over every tab, opened through
+/// `ProfilePresenter` (GymMaxxApp.swift), so no tab keeps its own copy.
 enum Route: Hashable {
-    case profile
     case workout
     case programs
     case programDay

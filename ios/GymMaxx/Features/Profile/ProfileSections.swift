@@ -132,28 +132,13 @@ struct MaxesBoard: View {
         .accessibilityIdentifier("maxesBoard")
     }
 
+    /// One max, centred in its cell like every stat grid (`StatCell`).
     private func tile(_ t: MaxTileModel) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(t.lift.rawValue)
-                .font(.system(size: 10, weight: .semibold))
-                .tracking(0.6)
-                .textCase(.uppercase)
-                .foregroundStyle(Sprint.muted)
-            Text(t.value.map { "\($0)" } ?? "–")
-                .bigNumber(40, .heavy)
-                .foregroundStyle(t.value == nil ? Sprint.faint : Color.white)
-                .lineLimit(1)
-            Text(t.line)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(color(t.tone))
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 14)
-        .padding(.vertical, Space.g3)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(t.spoken)
-        .accessibilityIdentifier("max-\(t.lift.rawValue.lowercased())")
+        StatCell(label: t.lift.rawValue, value: t.value.map { "\($0)" } ?? "–", sub: t.line,
+                 tint: t.value == nil ? Sprint.faint : Color.white, subTint: color(t.tone))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(t.spoken)
+            .accessibilityIdentifier("max-\(t.lift.rawValue.lowercased())")
     }
 
     private func color(_ tone: MaxTileModel.Tone) -> Color {

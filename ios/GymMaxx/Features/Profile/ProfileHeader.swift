@@ -190,10 +190,10 @@ struct ProfileHeader: View {
                 if i > 0 {
                     Rectangle().fill(BoardPalette.rule).frame(width: 0.5).accessibilityHidden(true)
                 }
+                // Centred in its column, like every stat grid (`StatCell`).
                 column(stats[i])
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.leading, i == 0 ? Space.g4 : 14)
-                    .padding(.trailing, Space.g2)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.horizontal, Space.g2)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -201,7 +201,7 @@ struct ProfileHeader: View {
     }
 
     private func column(_ s: ProfileStat) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .center, spacing: 3) {
             Text(s.value)
                 .bigNumber(34, .heavy)
                 .foregroundStyle(color(s.tone))
@@ -216,6 +216,7 @@ struct ProfileHeader: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .multilineTextAlignment(.center)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(s.spoken ?? spoken(s))
     }
