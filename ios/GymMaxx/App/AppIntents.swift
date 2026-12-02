@@ -33,14 +33,25 @@ struct ShowTodayPlanIntent: OpenIntent {
     static var description: IntentDescription? { IntentDescription("Opens Bruut on today's workout plan.") }
 
     @Parameter(title: "Open", default: .plan)
-    var target: BruutScreen
+    var target: PlanScreen
 
     init() {}
 
     func perform() async throws -> some IntentResult {
-        let screen = target
-        await AppLinks.open(screen)
+        await AppLinks.open(.plan)
         return .result()
+    }
+}
+
+/// What Show Today's Plan opens. Each intent that opens the app needs a
+/// target type of its own, so this one can't share BruutScreen.
+nonisolated enum PlanScreen: String, AppEnum, CaseIterable {
+    case plan
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation { "Bruut Plan" }
+
+    static var caseDisplayRepresentations: [PlanScreen: DisplayRepresentation] {
+        [.plan: DisplayRepresentation(title: "Today's Plan")]
     }
 }
 
