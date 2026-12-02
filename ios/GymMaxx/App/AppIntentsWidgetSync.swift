@@ -22,9 +22,14 @@ enum HomeWidgets {
             WaterStore.shared.addQuick()
             publishWater()
         }
+        WaterIntake.removeHandler = {
+            _ = WaterStore.shared.removeQuick()
+            publishWater()
+        }
         refresh()
         watchWorkouts(session)
         watchWater()
+        watchSteps()
     }
 
     /// Takes in waiting glasses and rewrites both snapshots where they
@@ -33,6 +38,8 @@ enum HomeWidgets {
         drainWaterInbox()
         publishWater()
         publishHeatmap()
+        publishProgress()
+        publishSteps()
         if let session { publishToday(session) }
     }
 
@@ -61,6 +68,7 @@ enum HomeWidgets {
             Task { @MainActor in
                 guard let session else { return }
                 publishHeatmap()
+                publishProgress()
                 publishToday(session)
                 watchWorkouts(session)
             }
@@ -78,7 +86,7 @@ enum HomeWidgets {
         let onWaves = TrainingProgram.named(UserDefaults.standard.string(forKey: "program") ?? "Training Max Waves")?.kind == .waves
         let lifts = session.lifts.prefix(TodaySnapshot.maxLifts).map { lift in
             TodaySnapshot.PlanLift(name: lift.name, sets: lift.sets, reps: lift.reps,
-                                   top: topText(lift), glyph: LiftGlyph.symbol(for: lift.name))
+                                   top: topText(lift), glyph: LiftGlyph.key(kit: lift.kit, name: lift.name))
         }
         let snapshot = TodaySnapshot(day: day, name: session.title,
                                      programWeek: onWaves ? ProgramState.week + 1 : 0,
@@ -126,6 +134,103 @@ enum HomeWidgets {
         return days.contains { calendar.isDate(Date(timeIntervalSince1970: $0), inSameDayAs: day) }
     }
 
+    // MARK: Progress
+
+    /// The record board, battle, next record, week and month, from the
+    /// set log and the workout log. Real sets only: nothing when there are none.
+    static func publishProgress(now: Date = .now) {
+        guard !Motion.uiTesting else { return }
+        let cal = TrainingLog.calendar
+        let today = cal.startOfDay(for: now)
+        guard let month = cal.dateInterval(of: .month, for: today), let week = cal.dateInterval(of: .weekOfYear, for: today),
+              let lastWeekStart = cal.date(byAdding: .day, value: -7, to: week.start) else { return }
+        let all = LiftHistory.all
+        let tops = all.map { ProgressSnapshot.LoggedTop(lift: $0.lift, date: $0.date, weight: $0.weight, reps: $0.reps) }
+        let battle = ProgressSnapshot.battle(tops)
+        let logs = TrainingLog.logs
+        let thisWeek = logs.filter { week.contains($0.date) }
+        let lastWeek = logs.filter { $0.date >= lastWeekStart && $0.date < week.start }
+        let days: [ProgressSnapshot.WeekDay] = (0..<7).compactMap { i in
+            guard let d = cal.date(byAdding: .day, value: i, to: week.start) else { return nil }
+            let log = thisWeek.filter { cal.isDate($0.date, inSameDayAs: d) }.max { $0.date < $1.date }
+            let code = log.map { String(WidgetText.tag($0.name ?? "Workout").prefix(3)) }
+            return ProgressSnapshot.WeekDay(day: cal.startOfDay(for: d), code: code, record: log.map { !$0.records.isEmpty } ?? false)
+        }
+        let target = TrainingLog.summary(now: now).current?.target ?? TrainingLog.target
+        let setsIn = { (from: Date, to: Date) in all.filter { $0.date >= from && $0.date < to }.count }
+        let weekSnap = ProgressSnapshot.Week(
+            start: week.start, number: cal.component(.weekOfYear, from: today), days: days,
+            done: Set(thisWeek.map { cal.startOfDay(for: $0.date) }).count, target: target,
+            volume: thisWeek.reduce(0) { $0 + $1.volume }, lastVolume: lastWeek.reduce(0) { $0 + $1.volume },
+            sets: setsIn(week.start, week.end), lastSets: setsIn(lastWeekStart, week.start),
+            records: thisWeek.reduce(0) { $0 + $1.records.count })
+        let monthLogs = logs.filter { month.contains($0.date) }.sorted { $0.date < $1.date }
+        var seen = Set<Date>()
+        var marks = ""
+        for log in monthLogs {
+            let d = cal.startOfDay(for: log.date)
+            guard !seen.contains(d) else { continue }
+            seen.insert(d)
+            marks.append(monthLogs.contains { cal.isDate($0.date, inSameDayAs: d) && !$0.records.isEmpty } ? "r" : "d")
+        }
+        let daysInMonth = cal.range(of: .day, in: .month, for: today)?.count ?? 30
+        let lastMonth = cal.date(byAdding: .month, value: -1, to: month.start) ?? month.start
+        let snapshot = ProgressSnapshot(
+            day: today, against: lastMonth.formatted(.dateTime.month(.abbreviated)),
+            board: ProgressSnapshot.board(tops, monthStart: month.start), battle: battle,
+            next: ProgressSnapshot.nextRecord(tops, lift: battle?.lift ?? tops.max(by: { $0.date < $1.date })?.lift),
+            week: logs.isEmpty ? nil : weekSnap,
+            month: logs.isEmpty ? nil : ProgressSnapshot.Month(start: month.start, marks: marks,
+                                                               goal: ProgressSnapshot.monthGoal(target: target, daysInMonth: daysInMonth)))
+        guard snapshot != ProgressSnapshot.load() else { return }
+        snapshot.save()
+        WidgetCenter.shared.reloadTimelines(ofKind: ProgressSnapshot.widgetKind)
+        WidgetCenter.shared.reloadTimelines(ofKind: SessionSnapshot.widgetKind)
+    }
+
+    // MARK: Steps
+
+    /// Today's steps and the last week, once the store has read Health this
+    /// launch; never a sample.
+    static func publishSteps(now: Date = .now) {
+        let steps = StepsStore.shared
+        guard !Motion.uiTesting, steps.loaded else { return }
+        let cal = Calendar.autoupdatingCurrent
+        let today = cal.startOfDay(for: now)
+        var week = steps.history.suffix(7).map { StepsSnapshot.Day(day: cal.startOfDay(for: $0.date), steps: $0.steps, goal: $0.goal) }
+        if let last = week.last, cal.isDate(last.day, inSameDayAs: today) {
+            week[week.count - 1] = StepsSnapshot.Day(day: today, steps: steps.count, goal: steps.goal.goal)
+        } else {
+            week.append(StepsSnapshot.Day(day: today, steps: steps.count, goal: steps.goal.goal))
+            week = Array(week.suffix(7))
+        }
+        let hours = steps.today.hours.count == 24 ? steps.today.hours : Array(repeating: 0, count: 24)
+        let old = StepsSnapshot.load()
+        var snapshot = StepsSnapshot(asOf: now, day: today, steps: steps.count, goal: steps.goal.goal, hours: hours, week: week)
+        // Same numbers: keep the old time, so a redraw isn't asked for each launch.
+        if let old, old.day == snapshot.day, old.steps == snapshot.steps, old.hours == snapshot.hours, old.week == snapshot.week,
+           old.goal == snapshot.goal, now.timeIntervalSince(old.asOf) < StepsSnapshot.freshFor / 2 {
+            snapshot.asOf = old.asOf
+        }
+        guard snapshot != old else { return }
+        snapshot.save()
+        WidgetCenter.shared.reloadTimelines(ofKind: StepsSnapshot.widgetKind)
+    }
+
+    private static func watchSteps() {
+        withObservationTracking {
+            let store = StepsStore.shared
+            _ = store.today
+            _ = store.history
+            _ = store.loaded
+        } onChange: {
+            Task { @MainActor in
+                publishSteps()
+                watchSteps()
+            }
+        }
+    }
+
     // MARK: Water
 
     /// Today's water as the widget shows it, glasses still waiting in the
@@ -135,9 +240,16 @@ enum HomeWidgets {
         guard !store.isDemo, !Motion.uiTesting else { return }
         store.refreshDay()
         let waiting = WaterInbox.milliliters(on: .now, calendar: store.calendar, glass: store.quickAddMilliliters)
-        let snapshot = WaterSnapshot(day: store.today, milliliters: store.todayMilliliters + waiting,
+        var hours = WaterDaySummary.hourly(store.todayEntries, calendar: store.calendar)
+        var week = store.days(7).map(\.milliliters)
+        if waiting != 0, !week.isEmpty {
+            week[week.count - 1] = max(0, week[week.count - 1] + waiting)
+            let hour = store.calendar.component(.hour, from: .now)
+            hours[hour] = max(0, hours[hour] + waiting)
+        }
+        let snapshot = WaterSnapshot(day: store.today, milliliters: max(0, store.todayMilliliters + waiting),
                                      goal: store.goalMilliliters, glass: store.quickAddMilliliters,
-                                     ounces: store.unit == .ounces)
+                                     ounces: store.unit == .ounces, hours: hours, week: week)
         guard snapshot != WaterSnapshot.load() else { return }
         snapshot.save()
         WidgetCenter.shared.reloadTimelines(ofKind: WaterSnapshot.widgetKind)
@@ -152,9 +264,25 @@ enum HomeWidgets {
         let store = WaterStore.shared
         guard !store.isDemo else { return }
         for entry in waiting.sorted(by: { $0.date < $1.date }) {
-            store.add(entry.milliliters ?? store.quickAddMilliliters, unit: .milliliters, at: min(entry.date, Date.now))
+            let ml = entry.milliliters ?? store.quickAddMilliliters
+            if entry.remove == true {
+                // Only a removal tapped today still applies: the store takes off today's water.
+                if store.isToday(entry.date) { _ = store.removeAmount(ml, unit: .milliliters) }
+            } else {
+                store.add(ml, unit: .milliliters, at: min(entry.date, Date.now))
+            }
         }
         WaterInbox.remove(Set(waiting.map(\.id)))
+    }
+
+    /// For Remove Water: the usual glass off today. Returns what Siri says.
+    static func removeWater() -> String {
+        drainWaterInbox()
+        let store = WaterStore.shared
+        let removed = store.removeQuick()
+        publishWater()
+        guard removed > 0 else { return "There's no water logged today to take off." }
+        return "Took off \(store.format(removed)). \(store.format(store.todayMilliliters)) today."
     }
 
     /// For Log Water: `amount` in the display unit, or the usual glass.

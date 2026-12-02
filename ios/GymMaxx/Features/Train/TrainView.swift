@@ -440,7 +440,7 @@ struct TrainView: View {
                 .accessibilityIdentifier("exerciseLibrary")
 
                 NavigationLink(value: CalendarLink()) {
-                    QuickTile(tag: "History", icon: "calendar", value: "\(month)", label: month == 1 ? "workout this month" : "workouts this month")
+                    QuickTile(tag: "History", icon: "calendar", value: "\(month)", label: "this month")
                 }
                 .pressFeel()
                 .accessibilityIdentifier("trainHistory")

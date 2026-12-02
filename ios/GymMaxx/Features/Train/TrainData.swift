@@ -19,7 +19,7 @@ enum KitFit {
         switch gym {
         case 0: return true
         case 1:
-            let have = HomeKit.have
+            let have: Set<EquipmentGlyph.Kind> = HomeKit.have
             return have.contains(.rack) && have.contains(.bench)
         default: return false
         }
@@ -156,6 +156,7 @@ enum SavedRoutines {
     }
 }
 
+@MainActor
 extension SavedPlan {
     var liftList: [Lift] { lifts.map { Lift(saved: $0) } }
     var setCount: Int { lifts.reduce(0) { $0 + $1.sets } }

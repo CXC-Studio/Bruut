@@ -300,6 +300,11 @@ nonisolated struct WaterSnapshot: Codable, Hashable, Sendable {
     var glass: Double
     /// Shown in ounces; millilitres otherwise.
     var ounces: Bool
+    /// Today by hour, 0 to 23, in millilitres (WaterDaySummary.hourly).
+    /// Optional, so a snapshot from an older build still reads.
+    var hours: [Double]? = nil
+    /// The last seven days' totals in millilitres, today last.
+    var week: [Double]? = nil
 
     /// Drunk on the day holding `now`: nothing yet on a later day.
     func total(on now: Date, calendar: Calendar) -> Double {
@@ -316,10 +321,28 @@ nonisolated struct WaterSnapshot: Codable, Hashable, Sendable {
         var next = self
         let start = calendar.startOfDay(for: date)
         if calendar.isDate(day, inSameDayAs: date) {
-            next.milliliters += ml
+            next.milliliters = max(0, next.milliliters + ml)
+            if var h = next.hours, h.count == 24 {
+                let i = calendar.component(.hour, from: date)
+                if ml >= 0 {
+                    h[i] += ml
+                } else {
+                    // A removal comes off the latest hours first, as the store's does.
+                    var left = -ml
+                    for j in stride(from: i, through: 0, by: -1) where left > 0 {
+                        let take = min(h[j], left)
+                        h[j] -= take
+                        left -= take
+                    }
+                }
+                next.hours = h
+            }
+            if var w = next.week, !w.isEmpty { w[w.count - 1] = next.milliliters; next.week = w }
         } else if start > day {
             next.day = start
-            next.milliliters = ml
+            next.milliliters = max(0, ml)
+            next.hours = nil
+            next.week = nil
         }
         return next
     }
@@ -361,6 +384,8 @@ nonisolated struct PendingWater: Codable, Hashable, Sendable, Identifiable {
     var date: Date
     /// Nil: the usual glass, as the app has it when it takes the entry in.
     var milliliters: Double?
+    /// True for a glass taken off (the widget's −). Nil in older entries.
+    var remove: Bool? = nil
 }
 
 /// The App Group list of glasses waiting for the app.
@@ -391,6 +416,7 @@ nonisolated enum WaterInbox {
     /// Millilitres waiting for the day holding `now`, a nil amount counted
     /// as `glass`.
     static func milliliters(on now: Date, calendar: Calendar, glass: Double) -> Double {
-        load().filter { calendar.isDate($0.date, inSameDayAs: now) }.reduce(0) { $0 + ($1.milliliters ?? glass) }
+        load().filter { calendar.isDate($0.date, inSameDayAs: now) }
+            .reduce(0) { $0 + ($1.remove == true ? -1 : 1) * ($1.milliliters ?? glass) }
     }
 }

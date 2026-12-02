@@ -110,7 +110,7 @@ struct BodyPane: View {
                 VStack(alignment: .leading, spacing: Space.g1) {
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Text(BodyFormat.one(units.mass(trend)))
-                            .bigNumber(76, .heavy)
+                            .bigNumber(68, .heavy)
                             .lineLimit(1)
                             .minimumScaleFactor(0.6)
                         Text(units.massSymbol).tTitle().foregroundStyle(Sprint.muted)
@@ -126,7 +126,7 @@ struct BodyPane: View {
                 VStack(alignment: .leading, spacing: 9) {
                     if let latest = store.latest {
                         IconStat(symbol: "scalemass", value: BodyFormat.one(units.mass(latest.value)),
-                                 label: BodyDates.short(latest.date, calendar: store.calendar).lowercased())
+                                 label: BodyDates.relative(latest.date, calendar: store.calendar))
                     }
                     Button { sheet = .goal } label: {
                         if let goal = store.goal {
@@ -490,6 +490,17 @@ enum BodyDates {
             return d.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
         }
         return d.formatted(.dateTime.month(.abbreviated).day().year())
+    }
+
+    /// "Today", "Yesterday", "Mon" within the week, else "Nov 24".
+    static func relative(_ d: Date, calendar: Calendar = .current) -> String {
+        if calendar.isDateInToday(d) { return "Today" }
+        if calendar.isDateInYesterday(d) { return "Yesterday" }
+        if let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: d), to: calendar.startOfDay(for: .now)).day,
+           (days > 0) && (days < 7) {
+            return d.formatted(.dateTime.weekday(.abbreviated))
+        }
+        return day(d, calendar: calendar)
     }
 
     /// "Nov 24" or "Nov 24, 2025".

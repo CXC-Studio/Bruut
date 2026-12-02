@@ -6,64 +6,7 @@ import SwiftUI
 
 // MARK: - Weekly streak
 
-struct WeeklyStreakCard: View {
-    let summary: TrainingLog.Summary
-
-    private var current: TrainingWeek? { summary.current }
-    private var left: Int { max(0, (current?.target ?? 0) - (current?.sessions ?? 0)) }
-
-    private var note: String {
-        let snow = summary.freezes == 0 ? "No snowflakes yet. Four weeks on target earns one."
-            : summary.freezes == 1 ? "One snowflake saved for a sick week."
-            : "Two snowflakes saved for sick weeks."
-        if left == 0 { return "Week locked in. Anything more is a bonus. \(snow)" }
-        let more = left == 1 ? "One more" : "\(spelled(left).capitalized) more"
-        return "\(more) by Sunday. \(snow)"
-    }
-
-    /// One line, not a chart: the streak, this week's sessions as dots,
-    /// and what's left. The 12-week chart lives in the weekly recap.
-    var body: some View {
-        HStack(spacing: Space.g3) {
-            StreakFlame(state: left == 0 ? .lit : .building(Double(current?.sessions ?? 0) / Double(max(1, current?.target ?? 1))), size: 30)
-                .sprintAnimation(Motion.settle, value: current?.sessions)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    RollNumber(summary.streak, font: .numeral(26, .black))
-                    Text("WEEK STREAK").font(.display(26, .black))
-                }
-                Text(shortNote).tSub()
-            }
-            Spacer(minLength: 0)
-            if let current {
-                HStack(spacing: 5) {
-                    ForEach(0..<current.target, id: \.self) { i in
-                        Circle()
-                            .fill(i < current.sessions ? Sprint.coral : Sprint.s3)
-                            .frame(width: 10, height: 10)
-                    }
-                }
-            }
-        }
-        .padding(.horizontal, Space.g4)
-        .padding(.vertical, Space.g3)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Sprint.s1, in: .rect(cornerRadius: Radius.panel, style: .continuous))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Weekly streak, \(summary.streak) weeks. This week \(current?.sessions ?? 0) of \(current?.target ?? 0). \(note)")
-        .accessibilityIdentifier("weeklyStreak")
-    }
-
-    private var shortNote: String {
-        let snow = summary.freezes == 0 ? "" : summary.freezes == 1 ? " · 1 snowflake" : " · 2 snowflakes"
-        if left == 0 { return "Week locked in" + snow }
-        return (left == 1 ? "One more" : "\(spelled(left).capitalized) more") + " by Sunday" + snow
-    }
-
-    private func spelled(_ n: Int) -> String {
-        ["zero", "one", "two", "three", "four", "five", "six"][min(6, max(0, n))]
-    }
-}
+// The streak itself is on Home's week board (WeekBoard, HomeBoards.swift).
 
 /// One column a week, one notch a session, a snowflake for a frozen week.
 struct WeekColumns: View {
@@ -109,122 +52,11 @@ struct WeekColumns: View {
 
 // MARK: - First 12 sessions
 
-struct FirstSessionsCard: View {
-    let done: Int
-    private let goal = TrainingLog.firstGoal
-    private let milestones: [(Int, String)] = [(1, "First"), (3, "Three in"), (7, "Habit"), (12, "Month one")]
-
-    /// How far along the track the fill reaches: each gap between
-    /// milestones is an equal step, whatever its session count.
-    private var progress: Double {
-        let stops = milestones.map(\.0)
-        guard done > stops[0] else { return 0 }
-        for i in 0..<(stops.count - 1) where done <= stops[i + 1] {
-            let part = Double(done - stops[i]) / Double(stops[i + 1] - stops[i])
-            return (Double(i) + part) / Double(stops.count - 1)
-        }
-        return 1
-    }
-
-    /// One row and one track instead of a ring and a four-row list: the
-    /// count, the line, and four stops you can see coming.
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.g4) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("First 12 sessions")
-                        .font(.caption2.weight(.bold)).tracking(0.6).textCase(.uppercase)
-                        .foregroundStyle(Sprint.coral)
-                    Text("Short sessions count.").tSub()
-                }
-                Spacer()
-                HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text("\(done)").bigNumber(30, .black)
-                    UnitText("of \(goal)")
-                }
-            }
-
-            VStack(spacing: Space.g2) {
-                HStack(spacing: 0) {
-                    ForEach(milestones.indices, id: \.self) { i in
-                        let m = milestones[i]
-                        let hit = done >= m.0
-                        Text("\(m.0)")
-                            .font(.numeral(15))
-                            .foregroundStyle(hit ? Sprint.coralInk : Sprint.muted)
-                            .frame(width: 30, height: 30)
-                            .background(hit ? Sprint.coral : Sprint.s2, in: .circle)
-                            .overlay { Circle().strokeBorder(hit ? Color.clear : Sprint.s3, lineWidth: 1.5) }
-                            .frame(maxWidth: .infinity)
-                    }
-                }
-                .background {
-                    GeometryReader { g in
-                        let inset = g.size.width / CGFloat(milestones.count * 2)
-                        let span = g.size.width - inset * 2
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(Sprint.s3).frame(height: 3)
-                            Capsule().fill(Sprint.coral).frame(width: span * progress, height: 3)
-                        }
-                        .frame(width: span)
-                        .offset(x: inset)
-                        .frame(maxHeight: .infinity)
-                    }
-                }
-                HStack(spacing: 0) {
-                    ForEach(milestones.indices, id: \.self) { i in
-                        let m = milestones[i]
-                        Text(m.1).font(.caption2.weight(.semibold))
-                            .foregroundStyle(done >= m.0 ? .white : Sprint.muted)
-                            .lineLimit(1).minimumScaleFactor(0.8)
-                            .frame(maxWidth: .infinity)
-                    }
-                }
-            }
-        }
-        .panel()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Your first 12 sessions: \(done) done")
-        .accessibilityIdentifier("firstSessions")
-    }
-}
+// Counted on Home's week board (WeekBoard's footer).
 
 // MARK: - Comeback
 
-struct ComebackCard: View {
-    @Environment(WorkoutSession.self) private var session
-    private let lifts = Lift.comeback
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.g3) {
-            Text("Welcome back").tCap().foregroundStyle(Sprint.coral)
-            Text("25-minute comeback").font(.display(30, .black)).textCase(.uppercase)
-            Text(lifts.isEmpty ? "A busy week happens. Start light and get the rhythm back."
-                 : "A busy week happens. \(lifts.count == 1 ? "One lift" : "\(lifts.count) lifts") at 90% of last time's weights to get the rhythm back.").tSub()
-            VStack(spacing: 0) {
-                ForEach(Array(lifts.enumerated()), id: \.element.id) { i, lift in
-                    HStack {
-                        Text(lift.name).tTitle()
-                        Spacer()
-                        Text(lift.target).tSub().monospacedDigit()
-                        Text("\(lift.today)").font(.numeral(20)).frame(width: 52, alignment: .trailing)
-                    }
-                    .padding(.vertical, Space.g2)
-                    if i < lifts.count - 1 { Divider().overlay(Sprint.line) }
-                }
-            }
-            Button("Start the comeback") {
-                if !session.isActive, !lifts.isEmpty { session.lifts = lifts }
-                session.start()
-            }
-            .buttonStyle(.sprint())
-            .accessibilityIdentifier("startComeback")
-            Text("One reminder per missed week. Then Bruut goes quiet.").tCap().frame(maxWidth: .infinity)
-        }
-        .panel()
-        .accessibilityIdentifier("comebackCard")
-    }
-}
+// The comeback is Home's Today board after a week off (HomeView).
 
 extension Lift {
     /// A lighter copy for the comeback: 3 sets at 90%, same reps.

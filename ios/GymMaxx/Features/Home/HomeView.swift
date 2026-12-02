@@ -1,5 +1,9 @@
 import SwiftUI
 
+/// Home, in the widget language (BoardKit): a slim top row, today as a
+/// board with the one coral START band, this week, the muscle map you can
+/// touch, then the day's numbers. Every number is from your own log and
+/// Apple Health; the screenshot walk gets its states from its seeded log.
 struct HomeView: View {
     @Environment(WorkoutSession.self) private var session
     @State private var shown = Motion.uiTesting
@@ -7,6 +11,7 @@ struct HomeView: View {
     @AppStorage("firstWorkoutDone") private var firstDone = true
     @AppStorage(Recovery.offKey) private var healthOff = false
     @AppStorage("userName") private var name = ""
+    @AppStorage("program") private var program = "Training Max Waves"
     @State private var recovery = Recovery.shared
     @Environment(\.openURL) private var openURL
     @AppStorage("recapSeenWeek") private var recapSeen = 0
@@ -16,7 +21,7 @@ struct HomeView: View {
     /// Readiness says rest: Back off (under 50), or forced for screenshots.
     /// No readiness never means rest.
     private var restRecommended: (readiness: Int, sleep: Double)? {
-        if ProcessInfo.processInfo.arguments.contains("-restDay") { return (41, 5.2) }
+        if Motion.uiTesting, ProcessInfo.processInfo.arguments.contains("-restDay") { return (41, 5.2) }
         guard let today = recovery.today, today.band == .backOff, let last = recovery.lastNight else { return nil }
         return (today.score, last.sleep)
     }
@@ -31,8 +36,11 @@ struct HomeView: View {
 
     @State private var showsWhy = false
     @State private var explainsReadiness = false
-    /// Bumped by pull to refresh, so the log-based tiles are read again.
+    /// Bumped by pull to refresh, so the log-based boards are read again.
     @State private var reloads = 0
+
+    /// Lift rows the Today board shows before "+N more".
+    private static let maxRows = 5
 
     /// Pull to refresh: everything Home shows, read again. Readiness and the
     /// day's numbers from Apple Health, water's day, and the training log.
@@ -45,36 +53,62 @@ struct HomeView: View {
         reloads += 1
     }
 
+    // MARK: Today's state, from the log
+
+    private var onWaves: Bool { TrainingProgram.named(program)?.kind == .waves }
+
+    /// Everything saved today, for the TRAINED band.
+    private var trained: HomeTrained? {
+        HomeTrained.today(logs: TrainingLog.logs, sets: LiftHistory.all, now: .now, calendar: TrainingLog.calendar)
+    }
+
+    private func day(_ trained: HomeTrained?) -> HomeDay {
+        HomeDay.resolve(firstDone: firstDone, active: session.isActive, trainedToday: trained != nil,
+                        recordToday: !(trained?.records.isEmpty ?? true), lapsed: TrainingLog.isLapsed,
+                        restRecommended: restRecommended != nil, deload: onWaves && (ProgramState.week == 3))
+    }
+
+    private var weekDays: [HomeWeekDay] {
+        let rest = (TrainingLog.defaults.array(forKey: TrainingLog.restDaysKey) as? [Double] ?? [])
+            .map { Date(timeIntervalSince1970: $0) }
+        return HomeWeekDay.week(logs: TrainingLog.logs, restDays: rest, now: .now, calendar: TrainingLog.calendar)
+    }
+
+    /// "6 lifts · 19 sets · about 48 min": about 2.5 min a set, rest
+    /// included, as everywhere else.
+    private var planLine: String {
+        let lifts = session.lifts.count
+        let sets = session.setsTotal
+        let minutes = Int((Double(sets) * 2.5).rounded())
+        return "\(lifts) \(lifts == 1 ? "lift" : "lifts") · \(sets) \(sets == 1 ? "set" : "sets") · about \(minutes) min"
+    }
+
+    // MARK: Page
+
     var body: some View {
         let _ = reloads
+        let done = trained
+        let today = day(done)
         ScrollView {
-            VStack(alignment: .leading, spacing: Space.g5) {
-                // The one stamped title in Home: it lands once as Home first appears.
-                ScreenHeader(small: Day.today, title: firstDone ? "Today" : (name.isEmpty ? "Hey" : "Hey, \(name)"), stamps: true)
+            VStack(alignment: .leading, spacing: Space.g4) {
+                topRow
                     .rise(0, $shown)
 
-                if firstDone {
-                    if TrainingLog.isLapsed { ComebackCard().rise(1, $shown) }
+                todayBoard(today, trained: done)
+                    .workoutZoomSource(workoutZoom)
+                    .sensoryFeedback(.start, trigger: session.isActive)
+                    .rise(1, $shown)
 
-                    todayHero.workoutZoomSource(workoutZoom).rise(1, $shown)
+                WeekBoard(summary: TrainingLog.summary(), days: weekDays, sessions: TrainingLog.sessionCount) {
+                    path.append(CalendarLink())
+                }
+                .rise(2, $shown)
 
-                    if TrainingLog.sessionCount < TrainingLog.firstGoal {
-                        FirstSessionsCard(done: TrainingLog.sessionCount).rise(2, $shown)
-                    } else {
-                        StatCardRow {
-                            WeekTile(summary: TrainingLog.summary())
-                        } trailing: {
-                            MusclesTile { path.append(Route.muscles) }
-                        }
-                        .rise(2, $shown)
-                    }
+                MusclesTile { path.append(Route.muscles) }
+                    .rise(2, $shown)
 
-                    if showsRecapCard {
-                        RecapCard(recap: TrainingLog.recap()) { session.showsRecap = true }.rise(3, $shown)
-                    }
-                } else {
-                    dayOneHero.workoutZoomSource(workoutZoom).rise(1, $shown)
-                    FirstSessionsCard(done: 0).rise(2, $shown)
+                if firstDone, showsRecapCard {
+                    RecapCard(recap: TrainingLog.recap()) { session.showsRecap = true }.rise(3, $shown)
                 }
 
                 VStack(alignment: .leading, spacing: Space.g3) {
@@ -91,7 +125,7 @@ struct HomeView: View {
                         SectionLabel(text: "Insight") {
                             NavigationLink("See all") { InsightsListView() }
                                 .font(.footnote.weight(.semibold))
-                                .foregroundStyle(Sprint.coral)
+                                .foregroundStyle(Color.white)
                                 .accessibilityIdentifier("allInsights")
                         }
                         InsightCard()
@@ -102,7 +136,7 @@ struct HomeView: View {
                 if healthOff { healthOffCard.rise(4, $shown) }
             }
             .sprintScreen()
-            .padding(.top, Space.g2)
+            .padding(.top, Space.g1)
             .padding(.bottom, Space.g8)
         }
         .scrollIndicators(.hidden)
@@ -119,224 +153,273 @@ struct HomeView: View {
         .onAppear { shown = true }
     }
 
-    // MARK: Today
+    // MARK: Top row
 
-    private static let restTint = Color(red: 0.62, green: 0.6, blue: 1)
-
-    /// The one thing Home is for: what you're lifting today, with Start
-    /// under your thumb. Readiness shrank from a full row with a divider
-    /// to a glass chip on the plan's top line; tap it for the why.
-    private var todayHero: some View {
-        let rest = restRecommended
-        let resting = rest != nil && !session.isActive
-        // Today's plan from the session: the same name, lifts and sets the
-        // logger opens. Only UI tests keep the demo's week and top set.
-        let names = session.lifts.map(\.name)
-        let liftLine = names.prefix(3).joined(separator: " · ") + (names.count > 3 ? "  +\(names.count - 3)" : "")
-        let planSets = session.setsTotal
-        // About 2.5 min a set, rest included, as everywhere else.
-        let planMinutes = Int((Double(planSets) * 2.5).rounded())
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .center, spacing: Space.g2) {
-                Caps(text: Motion.uiTesting ? "Push · Week 4" : (session.isActive ? "Under way" : "Today"),
-                     color: resting ? Sprint.muted : Sprint.coral)
-                Spacer(minLength: Space.g2)
-                readinessChip(rest: rest)
-            }
-            .frame(minHeight: 34)
-
-            if showsWhy, !resting, let why = recovery.today?.why {
-                Text(why)
-                    .tSub()
-                    .padding(.top, Space.g2)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-            }
-
-            Text(session.title).font(.display(56, .black)).textCase(.uppercase)
-                .lineLimit(1).minimumScaleFactor(0.7)
-                .padding(.top, Space.g3)
-
-            Text(liftLine).font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted)
-                .lineLimit(1).minimumScaleFactor(0.85)
-
-            if let rest {
-                HStack(alignment: .top, spacing: Space.g2) {
-                    Image(systemName: "moon.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(Self.restTint)
-                        .padding(.top, 2)
-                    Text(String(format: "Readiness %d, Back off, after %.1f h of sleep. Rest today and your streak is safe, or train lighter.", rest.readiness, rest.sleep))
-                        .font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.85))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(Space.g3)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Self.restTint.opacity(0.12), in: .rect(cornerRadius: 14, style: .continuous))
-                .padding(.top, Space.g4)
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("restDayCard")
-                .onAppear { TrainingLog.noteRecommendedRest() }
-            }
-
-            HStack(spacing: 0) {
-                heroStat("\(names.count)", "Lifts")
-                statDivider
-                if Motion.uiTesting {
-                    heroStat("58", "Min")
-                    statDivider
-                    heroStat("230", "Top set, lb")
-                } else {
-                    heroStat("\(planSets)", "Sets")
-                    statDivider
-                    heroStat("\(planMinutes)", "Min, about")
-                }
-            }
-            .padding(.vertical, Space.g3)
-            .background(Color.white.opacity(0.04), in: .rect(cornerRadius: 14, style: .continuous))
-            .padding(.top, Space.g4)
-
-            HStack(spacing: Space.g2) {
-                Button(session.isActive ? "Back to workout" : (resting ? "Train anyway" : (Motion.uiTesting ? "Start push day" : "Start workout"))) {
-                    session.start()
-                }
-                .buttonStyle(.sprint(resting ? .secondary : .primary))
-                .sensoryFeedback(.start, trigger: session.isActive)
-                .accessibilityIdentifier("startWorkout")
-
-                Button { path.append(Route.workout) } label: {
-                    Image(systemName: "list.bullet")
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 52, height: 52)
-                        .background(Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("See the lifts")
-                .accessibilityIdentifier("seeLifts")
-            }
-            .padding(.top, Space.g4)
-        }
-        .padding(Space.g4)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background { HeroBackground(glow: resting ? Self.restTint : Sprint.coral, ghost: .barbell) }
-        .clipShape(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).strokeBorder(Color.white.opacity(0.06), lineWidth: 1) }
-    }
-
-    /// Readiness as one glass chip: the ring and the verdict, or the moon
-    /// on a rest day. Tapping it opens the one-line why under it.
-    @ViewBuilder private func readinessChip(rest: (readiness: Int, sleep: Double)?) -> some View {
-        if rest != nil {
-            GlassChip {
-                Image(systemName: "moon.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(Self.restTint)
-                Text("Rest day").font(.footnote.weight(.bold))
+    /// One slim row instead of a title: the date, stamped in once, and the
+    /// avatar that opens Profile. 44 pt, so the plan starts right under it.
+    private var topRow: some View {
+        HStack(alignment: .center, spacing: Space.g3) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(name.isEmpty ? "Today" : "Hey, \(name)").tCap()
+                Text(Date.now.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
+                    .font(.display(28, .black))
+                    .textCase(.uppercase)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .stampIn(enabled: true)
             }
             .accessibilityElement(children: .combine)
-        } else if let today = recovery.today {
+            .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: Space.g2)
+            // Avatar is shared with every tab's header. The profile photo
+            // (ProfilePhotoStore, from the Profile work) shows here as soon
+            // as Avatar draws it; Home needs no change of its own.
+            NavigationLink(value: Route.profile) { Avatar() }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Your profile")
+                .accessibilityIdentifier("profileButton")
+        }
+        .frame(minHeight: 44)
+    }
+
+    // MARK: Today board
+
+    /// The one thing Home is for: today as a board. The plan's lifts as
+    /// rows and Start as the coral band under your thumb; a green band once
+    /// it's trained, gold for a record, steel on a rest day and in a deload
+    /// week, and the comeback as the only hero after a week off.
+    @ViewBuilder
+    private func todayBoard(_ today: HomeDay, trained: HomeTrained?) -> some View {
+        switch today {
+        case .dayOne:
+            board(tag: "Day one", dayOne: true) {
+                titleBlock("Your first workout", "Log it once. Next time, Bruut picks the weights.")
+                rows(session.lifts)
+                Button { path.append(Route.programs) } label: {
+                    HStack {
+                        Text("Or pick a program").font(.footnote.weight(.semibold))
+                        Spacer(minLength: Space.g2)
+                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
+                    }
+                    .foregroundStyle(Sprint.muted)
+                    .padding(.horizontal, Space.g4)
+                    .frame(minHeight: 44)
+                    .contentShape(.rect)
+                }
+                .pressFeel()
+                .accessibilityIdentifier("dayOnePrograms")
+                StartBand(title: "Start") {
+                    // Outside UI tests the onboarding plan is already
+                    // today's plan, saved, so it survives a relaunch.
+                    if Motion.uiTesting, !FirstPlan.lifts.isEmpty, !session.isActive { session.lifts = FirstPlan.lifts }
+                    session.start()
+                }
+                .accessibilityLabel("Start your first workout")
+                .accessibilityIdentifier("dayOneStart")
+            }
+        case .underWay:
+            board(tag: "Under way") {
+                titleBlock(session.title, "\(session.setsDone) of \(session.setsTotal) sets done · \(session.lift.name) now")
+                rows(session.lifts)
+                StartBand(title: "Resume") { session.start() }
+                    .accessibilityLabel("Back to workout")
+                    .accessibilityIdentifier("startWorkout")
+            }
+        case .trained(let record):
+            board(tag: "Today") {
+                if let trained {
+                    StateBand(kind: record ? .record : .trained, title: record ? "New record" : "Trained",
+                              line: record ? Self.recordLine(trained) : trained.line)
+                        .accessibilityIdentifier("trainedBand")
+                }
+                nextRow(caption: "Next time", button: "Start another")
+            }
+        case .rest:
+            board(tag: "Today") {
+                if let rest = restRecommended {
+                    StateBand(kind: .rest, title: "Rest day",
+                              line: String(format: "Readiness %d, Back off, after %.1f h of sleep. Rest and your streak is safe.",
+                                           rest.readiness, rest.sleep))
+                        .accessibilityIdentifier("restDayCard")
+                        .onAppear { TrainingLog.noteRecommendedRest() }
+                }
+                nextRow(caption: "Planned", button: "Train anyway")
+            }
+        case .comeback:
+            let lifts = Lift.comeback
+            board(tag: "Welcome back") {
+                titleBlock("25-min comeback", lifts.isEmpty
+                           ? "A busy week happens. Start light and get the rhythm back."
+                           : "\(lifts.count == 1 ? "One lift" : "\(lifts.count) lifts") at 90% of last time. One reminder per missed week, then Bruut goes quiet.")
+                if !lifts.isEmpty { rows(lifts, opens: false) }
+                StartBand(title: "Start comeback") {
+                    if !session.isActive, !lifts.isEmpty { session.lifts = lifts }
+                    session.start()
+                }
+                .accessibilityIdentifier("startComeback")
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("comebackCard")
+        case .plan(let deload):
+            board(tag: "Today") {
+                if deload {
+                    StateBand(kind: .deload, title: "Deload week", line: "Same lifts, lighter. Recovery is the work.", compact: true)
+                        .accessibilityIdentifier("homeDeload")
+                }
+                titleBlock(session.title, planLine)
+                rows(session.lifts)
+                StartBand(title: "Start") { session.start() }
+                    .accessibilityLabel("Start workout")
+                    .accessibilityIdentifier("startWorkout")
+            }
+        }
+    }
+
+    /// "Bench Press + 1 more · Push Day · 62 min · 18 sets"
+    private static func recordLine(_ t: HomeTrained) -> String {
+        guard let first = t.records.first else { return t.line }
+        let lifts = t.records.count > 1 ? "\(first) + \(t.records.count - 1) more" : first
+        return "\(lifts) · \(t.line)"
+    }
+
+    /// The board: the tag and readiness in the header, the why line when
+    /// it's open, then the state's own content edge to edge.
+    private func board<Content: View>(tag: String, dayOne: Bool = false, @ViewBuilder content: () -> Content) -> some View {
+        VStack(spacing: 0) {
+            BoardHeader {
+                Text(tag).boardTag().accessibilityAddTraits(.isHeader)
+            } trailing: {
+                readiness(dayOne: dayOne)
+            }
+            if showsWhy, let why = recovery.today?.why {
+                Text(why)
+                    .tSub()
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, Space.g4)
+                    .padding(.top, Space.g3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+            content()
+        }
+        .boardCard()
+    }
+
+    private func titleBlock(_ title: String, _ line: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.display(34, .black))
+                .textCase(.uppercase)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Text(line)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Sprint.muted)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, Space.g4)
+        .padding(.top, Space.g3)
+        .padding(.bottom, Space.g2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The plan as hairline rows, five at most and "+N more". A tap opens
+    /// the lifts (the workout preview) unless `opens` is false.
+    @ViewBuilder
+    private func rows(_ lifts: [Lift], opens: Bool = true) -> some View {
+        let shown = Array(lifts.prefix(Self.maxRows))
+        let more = lifts.count - shown.count
+        let list = VStack(spacing: 0) {
+            ForEach(Array(shown.enumerated()), id: \.element.id) { i, lift in
+                PlanRow(lift: lift, divider: (i < shown.count - 1) || (more > 0))
+            }
+            if more > 0 {
+                HStack {
+                    Text("+\(more) more \(more == 1 ? "lift" : "lifts")").font(.footnote.weight(.semibold))
+                    Spacer(minLength: Space.g2)
+                    Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
+                }
+                .foregroundStyle(Sprint.muted)
+                .padding(.horizontal, Space.g4)
+                .frame(minHeight: 40)
+            }
+        }
+        .padding(.bottom, Space.g1)
+        if opens {
+            Button { path.append(Route.workout) } label: { list.contentShape(.rect) }
+                .pressFeel()
+                .accessibilityElement(children: .combine)
+                .accessibilityHint("Opens the lifts")
+                .accessibilityIdentifier("seeLifts")
+        } else {
+            list.accessibilityElement(children: .combine)
+        }
+    }
+
+    /// Trained or resting: the plan stays one quiet tap away.
+    private func nextRow(caption: String, button: String) -> some View {
+        HStack(spacing: Space.g3) {
+            VStack(alignment: .leading, spacing: 2) {
+                Caps(text: caption)
+                Text(session.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text(planLine).font(.caption.weight(.medium)).foregroundStyle(Sprint.muted).lineLimit(1)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: Space.g2)
+            Button(button) { session.start() }
+                .buttonStyle(.sprint(.secondary, .medium))
+                .fixedSize()
+                .accessibilityIdentifier("startWorkout")
+        }
+        .padding(.horizontal, Space.g4)
+        .padding(.vertical, Space.g3)
+    }
+
+    /// Readiness as a quiet tag on the board's header: the band's dot, the
+    /// score and the word, flat. Tap it for the one-line why. Without a
+    /// score today, the tag says what readiness is waiting for.
+    @ViewBuilder
+    private func readiness(dayOne: Bool) -> some View {
+        if let today = recovery.today {
             let score = today.score
             let verdict = today.band.word
             Button {
                 Motion.perform(Motion.settle, reduceMotion: reduceMotion) { showsWhy.toggle() }
             } label: {
-                GlassChip(leading: 4) {
-                    ReadinessRing(value: score, size: 26)
+                HStack(spacing: 5) {
+                    Circle().fill(today.band.tint).frame(width: 8, height: 8)
+                    Text("\(score)").font(.numeral(17))
                     Text(verdict).font(.footnote.weight(.bold)).lineLimit(1)
                     Image(systemName: "chevron.down")
-                        .font(.system(size: 10, weight: .heavy))
+                        .font(.system(size: 9, weight: .heavy))
                         .foregroundStyle(Sprint.muted)
                         .rotationEffect(.degrees(showsWhy ? 180 : 0))
                 }
+                .foregroundStyle(Color.white)
+                .padding(.horizontal, 10)
+                .frame(height: 28)
+                .background(Color.white.opacity(0.07), in: .capsule)
+                .frame(minHeight: 44)
+                .contentShape(.rect)
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Readiness \(score), \(verdict)")
             .accessibilityHint(showsWhy ? Text("Hides why") : Text("Shows why"))
             .accessibilityAddTraits(.isButton)
-            .accessibilityIdentifier("readinessChip")
+            .accessibilityIdentifier(dayOne ? "dayOneReadiness" : "readinessChip")
         } else if !recovery.loaded && !healthOff {
-            SkeletonGate { SkeletonBlock(width: 112, height: 34, radius: 17) }
+            SkeletonGate { SkeletonBlock(width: 96, height: 28, radius: 14) }
         } else {
             // No readiness today: a quiet tag saying what it waits for, never
             // a number. Tap it for what readiness needs.
-            ReadinessTag(recovery: recovery, identifier: "readinessEmpty") { explainsReadiness = true }
+            ReadinessTag(recovery: recovery, identifier: dayOne ? "dayOneReadiness" : "readinessEmpty") { explainsReadiness = true }
         }
     }
 
-    private func heroStat(_ value: String, _ label: String) -> some View {
-        VStack(spacing: 2) {
-            Text(value).bigNumber(26)
-            Caps(text: label)
-        }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
-    }
-
-    private var statDivider: some View {
-        Rectangle().fill(Sprint.line).frame(width: 1, height: 30)
-    }
-
-    // MARK: Day one and Health off
-
-    private var dayOneReadinessLabel: String {
-        if let today = recovery.today { return "Readiness \(today.score), \(today.band.word)" }
-        return "No readiness yet. \(recovery.emptyState.detail)"
-    }
-
-    /// Day one keeps the same shape as every other day: the readiness chip
-    /// on the top line, the first workout under it, Start at the bottom.
-    private var dayOneHero: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .center, spacing: Space.g2) {
-                Caps(text: "Day one", color: Sprint.coral)
-                Spacer(minLength: Space.g2)
-                if let today = recovery.today {
-                    GlassChip(leading: 4) {
-                        ReadinessRing(value: today.score, size: 26)
-                        Text(today.band.word).font(.footnote.weight(.bold)).lineLimit(1)
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel(dayOneReadinessLabel)
-                    .accessibilityIdentifier("dayOneReadiness")
-                } else {
-                    ReadinessTag(recovery: recovery, identifier: "dayOneReadiness") { explainsReadiness = true }
-                }
-            }
-            .frame(minHeight: 34)
-
-            Text("Your first workout builds everything here").font(.display(32, .black)).textCase(.uppercase)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, Space.g3)
-            Text("Log it once. Next time, Bruut picks the weights.").tSub()
-                .padding(.top, Space.g1)
-
-            HStack(spacing: Space.g2) {
-                Button("Start a workout") {
-                    // Outside UI tests the onboarding plan is already
-                    // today's plan, saved, so it survives a relaunch.
-                    if Motion.uiTesting, !FirstPlan.lifts.isEmpty, !session.isActive { session.lifts = FirstPlan.lifts }
-                    session.start()
-                }
-                .buttonStyle(.sprint())
-                .accessibilityIdentifier("dayOneStart")
-                Button { path.append(Route.programs) } label: {
-                    Text("Programs")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, Space.g4)
-                        .frame(height: 52)
-                        .background(Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("dayOnePrograms")
-            }
-            .padding(.top, Space.g5)
-        }
-        .padding(Space.g4)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background { HeroBackground(glow: Sprint.coral, ghost: .plate) }
-        .clipShape(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).strokeBorder(Color.white.opacity(0.06), lineWidth: 1) }
-    }
+    // MARK: Health off
 
     /// Health off is a nudge, not today's plan, so it's one slim row at
     /// the bottom instead of a full card under the hero.
@@ -359,7 +442,7 @@ struct HomeView: View {
                     openURL(url)
                 }
             }
-            .buttonStyle(.sprint(.tint, .small))
+            .buttonStyle(.sprint(.secondary, .small))
             .fixedSize()
             .accessibilityIdentifier("openHealthSettings")
         }
@@ -547,70 +630,6 @@ private struct SectionLabel<Trailing: View>: View {
 extension SectionLabel where Trailing == EmptyView {
     init(text: String) { self.init(text: text) { EmptyView() } }
 }
-
-/// A capsule of Liquid Glass for small status on a card.
-private struct GlassChip<Content: View>: View {
-    var leading: CGFloat = 10
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        HStack(spacing: 6) { content }
-            .padding(.leading, leading)
-            .padding(.trailing, 11)
-            .frame(height: 34)
-            .glassEffect(.regular, in: .capsule)
-    }
-}
-
-
-
-/// This week as a half tile: the streak, a bar a session, and what's left.
-private struct WeekTile: View {
-    let summary: TrainingLog.Summary
-
-    var body: some View {
-        let target = max(1, summary.current?.target ?? 4)
-        let done = summary.current?.sessions ?? 0
-        let left = max(0, target - done)
-        HalfTile(ghost: .symbol("flame")) {
-            HStack(spacing: 6) {
-                StreakFlame(state: left == 0 ? .lit : .building(Double(done) / Double(target)), size: 14)
-                Caps(text: "Streak")
-                Spacer(minLength: 0)
-                if summary.freezes > 0 {
-                    Label("\(summary.freezes)", systemImage: "snowflake")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(Color(red: 0.55, green: 0.8, blue: 1))
-                        .labelStyle(.titleAndIcon)
-                }
-            }
-            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                RollNumber(summary.streak, font: .numeral(28, .black))
-                UnitText("weeks")
-            }
-            Spacer(minLength: Space.g2)
-            HStack(spacing: 4) {
-                ForEach(0..<target, id: \.self) { i in
-                    Capsule().fill(i < done ? Sprint.coral : Sprint.s3).frame(height: 6)
-                }
-            }
-            .sprintAnimation(Motion.settle, value: done)
-            (left == 0 ? Text("Week locked in") : Text("\(left) more by Sunday"))
-                .font(.caption.weight(.medium)).foregroundStyle(Sprint.muted)
-                .padding(.top, 2)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(spoken(done: done, target: target, left: left))
-        .accessibilityIdentifier("weeklyStreak")
-    }
-
-    private func spoken(done: Int, target: Int, left: Int) -> String {
-        let rest = left == 0 ? "locked in" : "\(left) more by Sunday"
-        return "Weekly streak, \(summary.streak) weeks. This week \(done) of \(target), \(rest)."
-    }
-}
-
-// The muscle half tile (`MusclesTile`) lives with the map in MuscleMap.swift.
 
 /// Four stat cards in section 38's style: icon and caps label, the
 /// number big, a thin bar and the target under it. Calories and protein

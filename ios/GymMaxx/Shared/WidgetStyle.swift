@@ -1,23 +1,23 @@
 import SwiftUI
 
-// The widgets' and Live Activity's few design tokens and text rules, from
-// Sprint.swift's values and the widget mockups (lib.cjs). Compiled into the
-// app and the widget extension: the extension can't see Sprint, and the
-// app's tests check the pure text rules here. Every isolation is written
-// out, so nothing leans on the app's main-actor default.
+// The widgets' and Live Activity's design tokens and pure rules, from
+// Sprint.swift's values and the round-2 widget spec (widget-research.md,
+// lib2.cjs). Compiled into the app and the widget extension: the extension
+// can't see Sprint, and the app's tests check the pure rules here. Every
+// isolation is written out, so nothing leans on the app's main-actor default.
 
 nonisolated enum WidgetStyle {
     // MARK: Colour is state
 
     /// The card: near black, #0E0E0E.
     static let card = Color(red: 0.055, green: 0.055, blue: 0.055)
-    /// The one primary action (START, LOG SET, GO, + glass). #FF6B4A
+    /// The one action (START, GO, LOG SET, + glass) and the BRUUT mark. #FF6B4A
     static let coral = Color(red: 1.0, green: 0.42, blue: 0.29)
     static let coralInk = Color(red: 0.122, green: 0.027, blue: 0.0)
     /// Records, nothing else. #FFC94D
     static let gold = Color(red: 1.0, green: 0.788, blue: 0.302)
     static let goldInk = Color(red: 0.165, green: 0.110, blue: 0.0)
-    /// Done: trained, goal met, streak, workout complete, Ready. #5ED48A
+    /// Done, closed, gaining. #5ED48A
     static let green = Color(red: 0.369, green: 0.831, blue: 0.541)
     static let greenInk = Color(red: 0.016, green: 0.133, blue: 0.059)
     /// Caution: Hold, and Back off hatched. #FFB340
@@ -26,55 +26,80 @@ nonisolated enum WidgetStyle {
     /// Water only. #66B8FF
     static let info = Color(red: 0.4, green: 0.722, blue: 1.0)
     static let infoInk = Color(red: 0.0, green: 0.102, blue: 0.2)
-    /// Resting, rest day, deload. #2E3238 and #3A3F47
+    /// Resting, rest day, deload. #2E3238
     static let steel = Color(red: 0.180, green: 0.196, blue: 0.220)
     static let steelHi = Color(red: 0.227, green: 0.247, blue: 0.278)
+    /// Labels and secondary text on black. #9A9A9A
     static let muted = Color(red: 0.604, green: 0.604, blue: 0.604)
-    static let faint = Color(red: 0.561, green: 0.561, blue: 0.561)
-    static let hairline = Color.white.opacity(0.12)
-    /// An empty dot or square.
-    static let track = Color.white.opacity(0.16)
-    /// −15, +15, Skip and the other quiet buttons.
+    /// Opaque greys for the Lock Screen's vibrant mode. #8C8C8C, #4A4A4A
+    static let vibrantGrey = Color(red: 0.549, green: 0.549, blue: 0.549)
+    static let vibrantDim = Color(red: 0.290, green: 0.290, blue: 0.290)
+    /// 0.5 pt divider on black: white 14%.
+    static let hairline = Color.white.opacity(0.14)
+    /// An empty dot, segment or square.
+    static let track = Color.white.opacity(0.17)
+    /// −15, +15, Skip and the other quiet buttons; a band on a tinted screen.
     static let ghost = Color.white.opacity(0.16)
 
-    // MARK: Type
+    // MARK: Type: seven steps and nothing between
 
-    /// Titles and big numbers: heavy, condensed, slanted.
-    static func display(_ size: CGFloat, _ weight: Font.Weight = .black) -> Font {
-        .system(size: size, weight: weight).width(.condensed).italic()
+    static let d64: CGFloat = 64
+    static let d44: CGFloat = 44
+    static let d32: CGFloat = 32
+    static let d22: CGFloat = 22
+    /// Three-letter codes in rows.
+    static let code: CGFloat = 26
+    /// The header tag (display caps); 17 in the Live Activity header.
+    static let tag: CGFloat = 20
+    static let tagLive: CGFloat = 17
+    static let t15: CGFloat = 15
+    static let t13: CGFloat = 13
+    /// Labels: never below 11 (HIG).
+    static let l11: CGFloat = 11
+
+    /// Titles and big numbers: heavy, condensed, slanted. 44 and up are
+    /// black (900), the rest heavy (800).
+    static func display(_ size: CGFloat, _ weight: Font.Weight? = nil) -> Font {
+        .system(size: size, weight: weight ?? (size >= 44 ? .black : .heavy)).width(.condensed).italic()
     }
 
-    /// The one quiet line under a title.
-    static func sub(_ size: CGFloat = 13, _ weight: Font.Weight = .medium) -> Font {
+    /// Text: 15 subtitle or row name, 13 secondary.
+    static func text(_ size: CGFloat = 13, _ weight: Font.Weight = .medium) -> Font {
         .system(size: size, weight: weight)
     }
 
-    /// Tiny spaced capitals: "SET 2 OF 4", "REST".
-    static func label(_ size: CGFloat = 10.5) -> Font {
-        .system(size: size, weight: .semibold)
+    /// Labels: 11 semibold caps.
+    static func label(_ size: CGFloat = 11) -> Font {
+        .system(size: max(11, size), weight: .semibold)
     }
 
-    /// The labels' letter spacing, 0.07 em.
-    static func labelTracking(_ size: CGFloat = 10.5) -> CGFloat { size * 0.07 }
+    /// Label tracking, +6%.
+    static func labelTracking(_ size: CGFloat = 11) -> CGFloat { size * 0.06 }
 
-    // MARK: Layout, in points
+    // MARK: Grid, in points
 
-    /// Side margin of a medium or large widget and the Lock Screen banner.
-    static let gutter: CGFloat = 16
-    /// Side margin of a small widget.
-    static let gutterSmall: CGFloat = 14
-    /// Header heights: medium and large, small, Live Activity banner.
-    static let header: CGFloat = 46
-    static let headerSmall: CGFloat = 40
+    /// Margin of every Home Screen widget size.
+    static let margin: CGFloat = 16
+    /// Margin of the Live Activity banner.
+    static let marginLive: CGFloat = 14
+    /// Margin of chips and grouped shapes.
+    static let marginChip: CGFloat = 11
+    /// Header heights: Home widgets, Live Activity banner.
+    static let header: CGFloat = 48
     static let headerLive: CGFloat = 36
-    /// The BRUUT mark's height in each header.
-    static let mark: CGFloat = 14
-    static let markSmall: CGFloat = 11
+    /// The BRUUT wordmark's cap height: Home widgets, Live Activity.
+    static let mark: CGFloat = 15
     static let markLive: CGFloat = 12
-    /// Space under a band's title block.
-    static let bandBottom: CGFloat = 15
-    static let bandBottomSmall: CGFloat = 13
-    /// The Lock Screen banner's height: the most iOS shows.
+    /// The icon mark's height, where the name can't fit.
+    static let iconMark: CGFloat = 13
+    /// List rows: Today large, Record board.
+    static let rowToday: CGFloat = 39
+    static let rowBoard: CGFloat = 56
+    /// The Island's inset container.
+    static let islandInset: CGFloat = 12
+    static let islandRadius: CGFloat = 30
+    static let islandBand: CGFloat = 88
+    /// The Lock Screen banner's tallest.
     static let liveHeight: CGFloat = 160
 }
 
@@ -93,43 +118,150 @@ nonisolated enum WidgetText {
         return t.isEmpty ? "WORKOUT" : t
     }
 
-    /// "48:05", "62:10": time trained as minutes and seconds, short enough
-    /// for the finished card's stat column.
+    /// A lift as three letters for tight rows: "Deadlift" → "DL",
+    /// "Back Squat" → "SQT", "Bench Press" → "BEN", "Barbell Row" → "ROW",
+    /// "Overhead Press" → "OHP"; anything else, its first three letters.
+    static func code(_ lift: String) -> String {
+        let n = lift.lowercased()
+        let known: [(String, String)] = [
+            ("romanian", "RDL"), ("rdl", "RDL"), ("deadlift", "DL"), ("front squat", "FSQ"), ("squat", "SQT"),
+            ("incline", "INC"), ("bench", "BEN"), ("overhead", "OHP"), ("military", "OHP"), ("row", "ROW"),
+            ("pull-up", "PU"), ("pull up", "PU"), ("pullup", "PU"), ("chin", "CHN"), ("dip", "DIP"),
+            ("lateral", "LAT"), ("pulldown", "PDN"), ("pushdown", "PSH"), ("curl", "CRL"), ("hip thrust", "HT"),
+            ("lunge", "LNG"), ("leg press", "LP"), ("press", "PRS"),
+        ]
+        for (word, code) in known where n.contains(word) { return code }
+        let letters = lift.uppercased().filter(\.isLetter)
+        return letters.isEmpty ? "—" : String(letters.prefix(3))
+    }
+
+    /// "48:05", "62:10": time trained as minutes and seconds.
     static func duration(_ seconds: Int) -> String {
         let s = max(0, seconds)
         return String(format: "%d:%02d", s / 60, s % 60)
     }
 
-    /// "41,250", "980": a volume, grouped.
-    static func number(_ value: Int) -> String {
-        value.formatted()
+    /// "41,250", "980": a whole number, grouped.
+    static func number(_ value: Int) -> String { value.formatted() }
+
+    /// "41.2K", "980": a volume that has to fit a hero.
+    static func short(_ value: Int) -> String {
+        guard abs(value) >= 10_000 else { return value.formatted() }
+        let k = Double(value) / 1000
+        return String(format: k >= 100 ? "%.0fK" : "%.1fK", k)
     }
 
     /// "62 min", "<1 min".
     static func minutes(_ seconds: Int) -> String {
         seconds < 60 ? "<1 min" : "\(Int((Double(seconds) / 60).rounded())) min"
     }
+
+    /// "45", "2.5": a plate.
+    static func plate(_ p: Double) -> String {
+        p.truncatingRemainder(dividingBy: 1) == 0 ? String(Int(p)) : String(format: "%g", p)
+    }
+
+    /// "45 · 45 · 10 · 2.5", or "Just the bar".
+    static func plates(_ list: [Double]) -> String {
+        list.isEmpty ? "Just the bar" : list.map(plate).joined(separator: " · ")
+    }
 }
 
 // MARK: - Lift pictograms
 
-/// One bold SF Symbol per kind of lift, so a lift reads at a glance. Only
-/// symbols from iOS 16 or earlier, which every supported iOS has.
+/// One solid glyph per kind of kit (the round-2 set): barbell, dumbbell,
+/// cable stack or bodyweight. Keys, drawn by the widget's `Glyph`.
 nonisolated enum LiftGlyph {
-    static let barbell = "figure.strengthtraining.traditional"
-    static let legs = "figure.strengthtraining.functional"
-    static let pull = "figure.rower"
-    static let core = "figure.core.training"
-    static let dumbbell = "dumbbell.fill"
+    static let barbell = "barbell"
+    static let dumbbell = "dumbbell"
+    static let stack = "stack"
+    static let body = "body"
 
-    static func symbol(for name: String) -> String {
+    /// From the lift's kit as Bruut stores it ("Barbell", "Dumbbells",
+    /// "Cable", "Machine", "Bodyweight", "Weighted", "Assisted"), else from
+    /// its name.
+    static func key(kit: String?, name: String) -> String {
+        if let k = kit?.lowercased(), !k.isEmpty {
+            if k.hasPrefix("dumbbell") || k.hasPrefix("kettlebell") { return dumbbell }
+            if k.hasPrefix("cable") || k.hasPrefix("machine") || k.hasPrefix("smith") { return stack }
+            if k.hasPrefix("bodyweight") || k.hasPrefix("weighted") || k.hasPrefix("assisted") { return body }
+            if k.hasPrefix("barbell") { return barbell }
+        }
+        return key(for: name)
+    }
+
+    /// From the name alone, for a lift whose kit isn't known.
+    static func key(for name: String) -> String {
         let n = name.lowercased()
         func has(_ words: [String]) -> Bool { words.contains { n.contains($0) } }
-        if has(["plank", "crunch", "sit-up", "sit up", "ab ", "abs", "leg raise", "core", "rollout"]) { return core }
-        if has(["squat", "lunge", "leg press", "leg ext", "leg curl", "calf", "split", "step-up", "step up", "hip thrust", "glute"]) { return legs }
-        if has(["row", "pull", "chin", "lat ", "pulldown", "deadlift", "rdl", "shrug"]) { return pull }
-        if has(["curl", "raise", "fly", "flye", "kickback", "dumbbell", " db", "db ", "pushdown", "extension"]) { return dumbbell }
-        if has(["bench", "press", "dip", "push"]) { return barbell }
-        return dumbbell
+        if has(["dumbbell", " db", "db ", "kettlebell", "lateral raise", "fly", "flye", "curl"]) { return dumbbell }
+        if has(["cable", "pushdown", "pulldown", "machine", "leg press", "leg ext", "leg curl", "face pull"]) { return stack }
+        if has(["pull-up", "pull up", "pullup", "chin", "dip", "push-up", "push up", "plank", "crunch", "sit-up"]) { return body }
+        return barbell
+    }
+}
+
+// MARK: - Workout track
+
+/// The whole workout as a track: one mark per working set, grouped by lift.
+/// Warm-ups are never in it. Encoded as one short string so the Live
+/// Activity state stays small: "d" done, "r" a record, "c" the set about to
+/// be logged, "o" to go, "|" between lifts. "ddc|ooo|oo".
+nonisolated enum WorkoutTrack {
+    nonisolated enum Mark: Character, Hashable, Sendable {
+        case done = "d", record = "r", current = "c", open = "o"
+    }
+
+    /// Each lift's sets as (done, record) pairs, the shown lift's open set
+    /// marked current.
+    static func encode(_ lifts: [[(done: Bool, record: Bool)]], current: (lift: Int, set: Int)?) -> String {
+        lifts.enumerated().map { l, sets in
+            String(sets.enumerated().map { (s, set) -> Character in
+                if set.done { return set.record ? "r" : "d" }
+                if let c = current, c.lift == l, c.set == s { return "c" }
+                return "o"
+            })
+        }
+        .filter { !$0.isEmpty }
+        .joined(separator: "|")
+    }
+
+    /// The lifts' marks back; unknown letters read as open.
+    static func parse(_ track: String) -> [[Mark]] {
+        track.split(separator: "|", omittingEmptySubsequences: true).map { group in
+            group.map { Mark(rawValue: $0) ?? .open }
+        }
+    }
+
+    /// The lift holding the current set, from 0, and how many lifts.
+    static func position(_ track: String) -> (lift: Int, of: Int)? {
+        let groups = parse(track)
+        guard let i = groups.firstIndex(where: { $0.contains(.current) }) else { return nil }
+        return (i, groups.count)
+    }
+}
+
+// MARK: - Next record
+
+/// The next round number above a best: the record to chase. Steps of 10 lb
+/// (5 under 100 lb, 25 from 400); a best already on a round number aims at
+/// the next one. Nil without a best.
+nonisolated enum Milestone {
+    static func step(for best: Int) -> Int {
+        best < 100 ? 5 : best < 400 ? 10 : 25
+    }
+
+    static func next(above best: Int) -> Int? {
+        guard best > 0 else { return nil }
+        let s = step(for: best)
+        return (best / s + 1) * s
+    }
+
+    /// How far along from the last round number to the next, 0 to 1.
+    static func progress(best: Int, target: Int) -> Double {
+        let s = step(for: best)
+        let from = target - s
+        guard s > 0 else { return 0 }
+        return min(1, max(0, Double(best - from) / Double(s)))
     }
 }

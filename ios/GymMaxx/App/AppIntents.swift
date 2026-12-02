@@ -27,6 +27,22 @@ struct LogWaterIntent: AppIntent {
     }
 }
 
+/// Remove water: takes the usual glass off today, newest drink first. Runs
+/// in the app's process without opening it.
+struct RemoveWaterIntent: AppIntent {
+    static var title: LocalizedStringResource { "Remove a Glass of Water" }
+    static var description: IntentDescription? {
+        IntentDescription("Takes your usual glass off today's water, newest drink first.")
+    }
+
+    init() {}
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let line = await HomeWidgets.removeWater()
+        return .result(dialog: "\(line)")
+    }
+}
+
 /// Show today's plan: opens Bruut on the Start tab, today's workout laid out.
 struct ShowTodayPlanIntent: OpenIntent {
     static var title: LocalizedStringResource { "Show Today's Plan" }
@@ -90,6 +106,15 @@ nonisolated struct BruutShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Log Water",
             systemImageName: "drop.fill"
+        )
+        AppShortcut(
+            intent: RemoveWaterIntent(),
+            phrases: [
+                "Remove a glass of water in \(.applicationName)",
+                "Take off a glass of water in \(.applicationName)",
+            ],
+            shortTitle: "Remove Water",
+            systemImageName: "drop"
         )
         AppShortcut(
             intent: ShowTodayPlanIntent(),

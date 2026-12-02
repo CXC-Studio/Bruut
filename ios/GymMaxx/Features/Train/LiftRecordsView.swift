@@ -27,9 +27,10 @@ struct LiftRecordsView: View {
                 EmptyState(art: .goldPlate, title: "Your first record lands here",
                            message: "Log this lift once to set your baseline. Beat it, and the record is hung here in gold.")
                     .accessibilityIdentifier("liftNoHistory")
+                if lift.keepsRecords { rules }
             } else {
                 hero
-                bests
+                if hasBoardRows { bests }
                 if !board.reps.isEmpty { repTable }
                 level
                 timeline
@@ -159,18 +160,61 @@ struct LiftRecordsView: View {
         return "\(day) · your first workout's best"
     }
 
+    /// What the logger counts as a record, in the order it checks: the
+    /// same rule as `LiftHistory.beats`.
+    private var rules: some View {
+        let lines: [(String, String)] = switch series.rule {
+        case .reps: [("Most reps", "More reps in a set than ever before.")]
+        case .assist: [("Least assistance", "Less help than ever before."),
+                       ("More reps", "More reps than ever with this much help or less.")]
+        case .load: [("Heaviest weight", "Heavier than you've ever lifted it."),
+                     ("More reps", "More reps than ever at this weight or heavier."),
+                     ("Best est. 1RM", "A higher estimated max, from a set of 1 to 10 reps.")]
+        }
+        return LiftBoard("What counts as a record") {
+            EmptyView()
+        } content: {
+            VStack(spacing: 0) {
+                ForEach(Array(lines.enumerated()), id: \.offset) { i, line in
+                    HStack(alignment: .firstTextBaseline, spacing: Space.g3) {
+                        BoardPlate(size: 14)
+                            .alignmentGuide(.firstTextBaseline) { d in d[.bottom] - 2 }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(line.0).tTitle()
+                            Text(line.1).tSub().fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, Space.g3)
+                    .overlay(alignment: .bottom) { if i < lines.count - 1 { BoardRule().padding(.leading, 40) } }
+                    .accessibilityElement(children: .combine)
+                }
+                BoardRule()
+                Text("Your first workout of a lift sets the baseline; records start the time after.")
+                    .font(.footnote)
+                    .foregroundStyle(Sprint.faint)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
     // MARK: Record board
+
+    private var hasBoardRows: Bool {
+        board.estimate != nil || (board.run?.weeks ?? 0) >= 2
+            || (series.countsVolume && (board.setVolume != nil || board.sessionVolume != nil))
+    }
 
     private var bests: some View {
         LiftBoard("Record board") {
             Text(countLabel(board.sessions, "session")).boardTag(14).foregroundStyle(Sprint.muted)
         } content: {
             VStack(spacing: 0) {
-                if let t = board.topSet, let set = t.set {
-                    bestRow(bestTitle, kind: "Lifted", value: series.compactSet(set),
-                            unit: lift.equipment == .bodyweight ? "" : series.unit(.topSet),
-                            detail: beatLine(t, set: { series.compactSet($0) }))
-                }
+                // The best set itself is the gold hero above, so the board starts
+                // with the estimate.
                 if let e = board.estimate {
                     let from = e.set.map { "From \(series.compactSet($0)) · " } ?? ""
                     bestRow("Best est. 1RM", kind: "Estimated", value: e.value.formatted(), unit: series.unit(.estimate),
@@ -178,7 +222,7 @@ struct LiftRecordsView: View {
                 }
                 if series.countsVolume, let v = board.setVolume, let set = v.set {
                     bestRow("Best set volume", kind: "Lifted", value: v.value.grouped, unit: "lb",
-                            detail: "\(series.compactSet(set)) · " + beatLine(v, set: { series.compactSet($0) }))
+                            detail: "\(series.compactSet(set)) · " + volumeBeat(v))
                 }
                 if series.countsVolume, let v = board.sessionVolume {
                     bestRow("Best session volume", kind: "Lifted", value: v.value.grouped, unit: "lb",
@@ -212,6 +256,15 @@ struct LiftRecordsView: View {
             bits.append(lift.equipment == .kettlebell ? "Weights are per bell; volume counts both bells." : "Weights are per dumbbell; volume counts both.")
         }
         return bits.joined(separator: " ")
+    }
+
+    /// "Nov 6 · beat 1,290 (215 × 6) from Oct 23".
+    private func volumeBeat(_ v: BoardBest) -> String {
+        let day = LiftSeries.shortDay(v.date)
+        guard let before = v.beat else { return "\(day) · your first workout's best" }
+        let set = v.beatSet.map { " (\(series.compactSet($0)))" } ?? ""
+        let when = v.beatDate.map { " from \(LiftSeries.shortDay($0))" } ?? ""
+        return "\(day) · beat \(before.grouped)\(set)\(when)"
     }
 
     private func estimateBeat(_ e: BoardBest) -> String {

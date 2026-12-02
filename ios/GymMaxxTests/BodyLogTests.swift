@@ -112,7 +112,7 @@ struct BodySiteTests {
             if part == .bodyFat { #expect(marks.isEmpty) } else { #expect(marks.count == part.sites.count) }
             for m in marks {
                 #expect(m.x0 < m.x1)
-                #expect(m.y > 0 && m.y < 1)
+                #expect((m.y > 0) && (m.y < 1))
                 #expect(m.x1 <= MuscleArt.aspect)
             }
         }

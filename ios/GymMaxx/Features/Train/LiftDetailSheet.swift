@@ -226,7 +226,8 @@ struct LiftDetailSheet: View {
     private func history(_ proxy: ScrollViewProxy) -> some View {
         if series.isEmpty {
             EmptyState(art: .dumbbell, title: "Your first set lands here",
-                       message: "Log this lift and every session shows up here, on a chart you can scrub back through.")
+                       message: "Log this lift and every session shows up here, on a chart you can scrub back through.",
+                       actionTitle: "How to do it") { choose(.how) }
                 .accessibilityIdentifier("liftNoHistory")
         } else {
             // A new lift starts the time machine afresh.
