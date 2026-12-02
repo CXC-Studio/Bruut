@@ -27,6 +27,7 @@ struct ProfileView: View {
         let summary = TrainingLog.summary()
         let plates = PlateWall.current()
         let yearStatus = YearInIron.currentStatus()
+        let badges = LiftBadge.all
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g4) {
                 ProfileHeader(name: name, since: since(logs),
@@ -48,7 +49,7 @@ struct ProfileView: View {
                 .pressFeel()
                 .accessibilityIdentifier("plateWall")
 
-                BadgeRow(badges: LiftBadge.all) { badge = $0 }
+                BadgeRow(badges: badges) { badge = $0 }
 
                 // Only once a whole month you trained in is behind you.
                 if let month = MonthRecap.latest {
@@ -76,7 +77,9 @@ struct ProfileView: View {
         .toolbarVisibility(.visible, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
         .minimizingTopBar()
-        .sheet(item: $badge) { BadgeSheet(badge: $0) }
+        .sheet(item: $badge) { BadgeDetailSheet(info: $0.info) }
+        // A badge newly earned from the log lands here once (BadgeInbox).
+        .badgeMoments(badges.map(\.info))
         .sheet(isPresented: $editing) { EditProfileSheet() }
         .fullScreenCover(item: $yearRecap) { recap in
             YearInIronView(recap: recap)
@@ -182,174 +185,6 @@ struct ProfileView: View {
             .accessibilityIdentifier("openSettings")
         }
         .boardCard()
-    }
-}
-
-struct BadgeSheet: View {
-    let badge: LiftBadge
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var appeared = Motion.uiTesting
-
-    /// Gold is for records: only an earned strength badge says it in gold.
-    private var capsColor: Color {
-        if badge.locked { return Sprint.muted }
-        return badge.tone == .gold ? Sprint.gold : Color.white
-    }
-
-    var body: some View {
-        VStack(spacing: Space.g3) {
-            LiftMedal(badge: badge, size: 112, showsProgress: false)
-                .scaleEffect(appeared || reduceMotion ? 1 : 0.6)
-                .rotationEffect(.degrees(appeared || reduceMotion ? 0 : -40))
-                .opacity(appeared ? 1 : 0)
-                .padding(.vertical, Space.g4)
-            Caps(text: badge.locked ? "Locked" : "Earned · \(badge.earned ?? "")", color: capsColor)
-            Text(badge.name).font(.display(32, .heavy)).textCase(.uppercase).multilineTextAlignment(.center)
-            if badge.locked { Text(badge.toGo).tSub() }
-            Text(badge.rule).font(.subheadline).multilineTextAlignment(.center).frame(maxWidth: 280)
-            if badge.locked {
-                Bar(value: badge.progress, height: 6).frame(maxWidth: 200)
-            }
-            Spacer(minLength: 0)
-            HStack(spacing: Space.g3) {
-                Button("Close") { dismiss() }.buttonStyle(.sprint(.secondary, .medium)).frame(maxWidth: .infinity)
-                if !badge.locked {
-                    ShareLink(item: "\(badge.name) on Bruut") {
-                        Label("Share", systemImage: "square.and.arrow.up")
-                    }
-                    .buttonStyle(.sprint(.primary, .medium))
-                    .frame(maxWidth: .infinity)
-                }
-            }
-        }
-        .padding(.horizontal, Space.g4)
-        .padding(.top, Space.g6)
-        .padding(.bottom, Space.g2)
-        .presentationDetents([.medium])
-        .presentationDragIndicator(.visible)
-        .onAppear {
-            // Earned medals land with the record haptic and the celebration
-            // spring; locked ones just settle in.
-            if !badge.locked && !Motion.uiTesting { Feel.entered() }
-            Motion.perform(badge.locked ? Motion.settle : Motion.bounce, reduceMotion: reduceMotion) { appeared = true }
-        }
-    }
-}
-
-/// A lift badge as a flat medal, the same look as the step awards
-/// (StepMedal): a rim, a face with its upper half a step lighter, an
-/// engraved inner line and the mark. Plate badges are round like a plate,
-/// body weight ones a shield, streaks a beaded coin with the flame, the
-/// workout counts an octagon. Earned strength badges are gold, since each
-/// one is a record; other earned badges are steel; locked ones are neutral
-/// grey, with their progress under them. Earned comes from the log only
-/// (`LiftBadge.all`). No glow, no gradient.
-struct LiftMedal: View {
-    let badge: LiftBadge
-    var size: CGFloat = 64
-    var showsProgress = true
-
-    /// Medal inks beside Sprint's. The gold pair matches StepMedal's.
-    private enum Ink {
-        static let goldRim = Color(red: 0.80, green: 0.58, blue: 0.17)
-        static let goldInk = Color(red: 0.30, green: 0.19, blue: 0.0)
-        static let steelFace = Color(white: 0.82)
-        static let steelRim = Color(white: 0.52)
-        static let steelInk = Color(white: 0.16)
-    }
-
-    private var earned: Bool { !badge.locked }
-    private var record: Bool { badge.tone == .gold }
-    private var rim: Color { earned ? (record ? Ink.goldRim : Ink.steelRim) : Sprint.s3 }
-    private var faceColor: Color { earned ? (record ? Sprint.gold : Ink.steelFace) : Sprint.s1 }
-    private var ink: Color { earned ? (record ? Ink.goldInk : Ink.steelInk) : Sprint.faint }
-
-    var body: some View {
-        VStack(spacing: size * 0.1) {
-            medal
-                .frame(width: size, height: size)
-            if showsProgress && badge.locked {
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Sprint.s2)
-                        Capsule().fill(Sprint.muted)
-                            .frame(width: geo.size.width * max(0, min(1, badge.progress)))
-                    }
-                }
-                .frame(width: size * 0.6, height: 3)
-            }
-        }
-        .accessibilityHidden(true)
-    }
-
-    @ViewBuilder private var medal: some View {
-        switch badge.mark {
-        case .flame:
-            ZStack {
-                layers(Circle(), width: size * 0.92, height: size * 0.92, ring: 0.2)
-                BeadRingShape(count: 20)
-                    .fill(rim.opacity(earned ? 0.85 : 1))
-                    .padding(size * 0.075)
-                    .frame(width: size * 0.92, height: size * 0.92)
-            }
-        case .text:
-            if badge.id.hasPrefix("bw-") {
-                layers(ShieldShape(), width: size * 0.84, height: size * 0.96, ring: 0.15, lift: 0.05)
-            } else if record {
-                layers(Circle(), width: size * 0.94, height: size * 0.94, ring: 0.2)
-            } else {
-                layers(OctagonShape(), width: size * 0.94, height: size * 0.94, ring: 0.17)
-            }
-        }
-    }
-
-    /// The layers every medal shares, in `shape`.
-    private func layers<S: Shape>(_ shape: S, width: CGFloat, height: CGFloat, ring: CGFloat, lift: CGFloat = 0) -> some View {
-        let edge: CGFloat = size * 0.06
-        return ZStack {
-            shape.fill(rim)
-            shape.fill(faceColor).padding(edge)
-            if earned {
-                // Flat shading: the upper half of the face a step lighter.
-                shape.fill(Color.white.opacity(0.16))
-                    .padding(edge)
-                    .mask {
-                        VStack(spacing: 0) {
-                            Rectangle()
-                            Color.clear
-                        }
-                    }
-            }
-            shape.stroke(rim.opacity(earned ? 0.75 : 1), lineWidth: max(1, size * 0.022))
-                .padding(size * ring)
-            mark
-                .frame(width: width * 0.6)
-                .offset(y: -size * lift)
-        }
-        .frame(width: width, height: height)
-    }
-
-    @ViewBuilder private var mark: some View {
-        switch badge.mark {
-        case .text(let t):
-            Text(t)
-                .font(.system(size: size * (t.count > 3 ? 0.24 : 0.28), weight: .black).width(.condensed).italic())
-                .monospacedDigit()
-                .foregroundStyle(ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.4)
-        case .flame:
-            if earned {
-                StreakFlame(state: .lit, size: size * 0.36, tint: ink)
-            } else {
-                ZStack {
-                    FlameShape().stroke(ink, lineWidth: max(1, size * 0.027))
-                    FlameShape(inner: true).stroke(ink, lineWidth: max(1, size * 0.027))
-                }
-                .frame(width: size * 0.36, height: size * 0.36)
-            }
-        }
     }
 }
 

@@ -235,55 +235,75 @@ struct ProfileRecordsBoard: View {
 
 // MARK: - Badges
 
-/// Every badge in one row you swipe through, earned in their colours,
-/// locked in grey with their progress. Tap one for its sheet.
+/// The badge row: the newest three earned, then the next rung of each
+/// ladder, closest first, in the shared medal kit (Medals.swift). The
+/// header's count opens All badges. Tap a medal for its sheet.
 struct BadgeRow: View {
     let badges: [LiftBadge]
     let open: (LiftBadge) -> Void
-    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .footnote) private var cellWidth: CGFloat = 82
 
     var body: some View {
         let earned = badges.filter { !$0.locked }.count
-        let width: CGFloat = typeSize.isAccessibilitySize ? 120 : 74
+        let shown = LiftBadge.featured(badges)
         VStack(spacing: 0) {
             BoardHeader {
                 Text("Badges").boardTag()
+                    .accessibilityAddTraits(.isHeader)
             } trailing: {
-                Text("\(earned) of \(badges.count)")
-                    .boardTag(14)
-                    .foregroundStyle(Sprint.muted)
-                    .accessibilityLabel("\(earned) of \(badges.count) earned")
+                NavigationLink {
+                    BadgesView()
+                } label: {
+                    HStack(spacing: 6) {
+                        Text("\(earned) of \(badges.count)")
+                            .boardTag(14)
+                            .monospacedDigit()
+                            .foregroundStyle(Sprint.muted)
+                        Image(systemName: "chevron.right")
+                            .font(.footnote.weight(.bold))
+                            .foregroundStyle(Sprint.faint)
+                    }
+                    .hitArea44()
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("All badges. \(earned) of \(badges.count) earned.")
+                .accessibilityIdentifier("allBadges")
             }
             ScrollView(.horizontal) {
-                HStack(alignment: .top, spacing: Space.g2) {
-                    ForEach(badges) { b in
-                        Button { open(b) } label: {
-                            VStack(spacing: 6) {
-                                LiftMedal(badge: b, size: 56)
-                                Text(b.name)
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(b.locked ? Sprint.muted : Color.white)
-                                    .multilineTextAlignment(.center)
-                                    .lineLimit(typeSize.isAccessibilitySize ? 4 : 2)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                            .frame(width: width, alignment: .top)
-                            .contentShape(.rect)
-                        }
-                        .pressFeel()
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(b.locked ? "\(b.name), locked. \(b.toGo)" : "\(b.name), earned. \(b.earned ?? "")")
-                        .accessibilityAddTraits(.isButton)
-                        .accessibilityIdentifier("badge-\(b.id)")
+                HStack(alignment: .top, spacing: Space.g1) {
+                    ForEach(shown) { b in
+                        BadgeCell(info: b.info) { _ in open(b) }
+                            .frame(width: min(cellWidth, 150))
                     }
+                    NavigationLink {
+                        BadgesView()
+                    } label: {
+                        VStack(spacing: Space.g2) {
+                            Image(systemName: "square.grid.2x2.fill")
+                                .font(.system(size: 20, weight: .semibold))
+                                .foregroundStyle(Sprint.muted)
+                                .frame(width: 64, height: 64)
+                                .background(Sprint.s2, in: .circle)
+                            Text("All \(badges.count)")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(Sprint.muted)
+                                .lineLimit(2, reservesSpace: true)
+                        }
+                        .padding(.vertical, Space.g1)
+                        .frame(width: min(cellWidth, 150))
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("See all \(badges.count) badges")
                 }
-                .padding(.horizontal, Space.g3)
-                .padding(.top, 14)
-                .padding(.bottom, Space.g3)
+                .padding(.horizontal, 10)
+                .padding(.vertical, Space.g3)
             }
             .scrollIndicators(.hidden)
         }
         .boardCard()
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("badgeRow")
     }
 }
 
