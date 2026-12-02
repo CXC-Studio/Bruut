@@ -29,7 +29,7 @@ targets:
             CFBundleURLSchemes: [bruut]
         NSCameraUsageDescription: Bruut uses the camera to scan food barcodes and take photos of meals. Photos stay on your phone.
         NSHealthShareUsageDescription: Bruut reads sleep, heart rate, steps, meals and body measurements other apps saved, to pick today's weight, total your food and work out your numbers. It all stays on your phone.
-        NSHealthUpdateUsageDescription: Bruut saves your finished workouts to Apple Health so they count in Fitness, and the water you log if you turn that on.
+        NSHealthUpdateUsageDescription: Bruut saves your finished workouts to Apple Health so they count in Fitness, and the water, weight, body fat and waist you log if you turn that on.
         NSPhotoLibraryUsageDescription: Pick a meal photo or a lab report to read. Nothing leaves your phone.
         NSPhotoLibraryAddUsageDescription: Bruut saves the workout card you made to your photos. Nothing else is read or changed.
         LSApplicationQueriesSchemes: [instagram-stories]
