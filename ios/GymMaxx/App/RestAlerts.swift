@@ -4,8 +4,9 @@ import UIKit
 import UserNotifications
 
 /// Everything that tells you rest is over.
-/// - Lock screen and Dynamic Island: a Live Activity for the whole workout,
-///   showing the rest countdown and the next set.
+/// - Lock screen and Dynamic Island: the whole-workout Live Activity
+///   (`WorkoutLiveActivity`, driven by WorkoutSession) shows the countdown;
+///   this class only ends and re-attaches it on the session's behalf.
 /// - App open: three sharp taps and the rest sound you picked, mixed with
 ///   your music. It follows the Silent switch unless the Alarm-style rest
 ///   timer is on.
@@ -16,7 +17,6 @@ import UserNotifications
 final class RestAlerts {
     static let shared = RestAlerts()
 
-    private var activity: Activity<RestActivityAttributes>?
     private let notificationID = "rest-end"
     private var pendingEnd: Date?
     private var pendingNext = ""
@@ -37,10 +37,6 @@ final class RestAlerts {
         guard !testing else { return }
         pendingEnd = ends
         pendingNext = next
-        let state = RestActivityAttributes.ContentState(
-            lift: lift, next: next,
-            restStarts: ends.addingTimeInterval(-TimeInterval(total)), restEnds: ends, resting: true)
-        update(state, workoutStart: workoutStart, workoutName: workoutName)
         if inBackground { armBackgroundAlert() }
     }
 
@@ -48,9 +44,6 @@ final class RestAlerts {
         guard !testing else { return }
         pendingEnd = nil
         disarmBackgroundAlert()
-        let state = RestActivityAttributes.ContentState(
-            lift: lift, next: "", restStarts: .now, restEnds: .now, resting: false)
-        update(state, workoutStart: workoutStart, workoutName: workoutName)
     }
 
     /// The app is open when rest ends: beep and buzz here.
@@ -61,30 +54,19 @@ final class RestAlerts {
         Feel.restEnd()
     }
 
+    /// The workout ended: no rest alert is left set. The session ends
+    /// the Live Activity itself, with its finished state.
     func endActivity() {
         pendingEnd = nil
         disarmBackgroundAlert()
-        guard let activity else { return }
-        self.activity = nil
-        let id = activity.id
-        Task {
-            for a in Activity<RestActivityAttributes>.activities where a.id == id {
-                await a.end(nil, dismissalPolicy: .immediate)
-            }
-        }
     }
 
-    /// Erase all data: ends every rest Live Activity, including
-    /// any left from an earlier launch, and the pending alarm and alert.
+    /// Erase all data: ends every workout Live Activity, including any
+    /// left from an earlier launch, and the pending alarm and alert.
     func endAllActivities() {
         pendingEnd = nil
         disarmBackgroundAlert()
-        activity = nil
-        Task {
-            for a in Activity<RestActivityAttributes>.activities {
-                await a.end(nil, dismissalPolicy: .immediate)
-            }
-        }
+        WorkoutLiveActivity.shared.endAll()
     }
 
     /// After a relaunch. With a workout to pick back up, keeps the Live
@@ -99,19 +81,7 @@ final class RestAlerts {
         // Woken in the background (a Lock Screen button): rest re-armed
         // from here still needs its alarm.
         inBackground = UIApplication.shared.applicationState == .background
-        let all = Activity<RestActivityAttributes>.activities
-        let mine = workoutStart.flatMap { start in
-            all.first { $0.activityState == .active && abs($0.attributes.workoutStart.timeIntervalSince(start)) < 1 }
-        }
-        activity = mine
-        let keep = mine?.id
-        let extras = all.map { $0.id }.filter { $0 != keep }
-        guard !extras.isEmpty else { return }
-        Task {
-            for a in Activity<RestActivityAttributes>.activities where extras.contains(a.id) {
-                await a.end(nil, dismissalPolicy: .immediate)
-            }
-        }
+        WorkoutLiveActivity.shared.reattach(workoutStart: workoutStart)
     }
 
     // MARK: App moving away and back
@@ -138,24 +108,6 @@ final class RestAlerts {
     private func disarmBackgroundAlert() {
         RestAlarm.shared.cancel()
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [notificationID])
-    }
-
-    // MARK: Live Activity
-
-    private func update(_ state: RestActivityAttributes.ContentState, workoutStart: Date, workoutName: String) {
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-        let content = ActivityContent(state: state, staleDate: nil)
-        if let activity {
-            let id = activity.id
-            Task {
-                for a in Activity<RestActivityAttributes>.activities where a.id == id {
-                    await a.update(content)
-                }
-            }
-        } else {
-            let attributes = RestActivityAttributes(workoutName: workoutName, workoutStart: workoutStart)
-            activity = try? Activity.request(attributes: attributes, content: content, pushType: nil)
-        }
     }
 
     // MARK: Notification fallback

@@ -40,7 +40,9 @@ enum SetSounds {
             notify.notificationOccurred(.success)
             notify.prepare()
         }
-        guard Feel.soundsOn, !Motion.uiTesting, Date.now >= quietUntil else { return }
+        // A set logged from the Lock Screen makes no sound: the app isn't in front.
+        guard Feel.soundsOn, !Motion.uiTesting, Date.now >= quietUntil,
+              UIApplication.shared.applicationState == .active else { return }
         play(Take(step: clamped(step), variant: nextVariant(), last: lastOfLift))
     }
 
