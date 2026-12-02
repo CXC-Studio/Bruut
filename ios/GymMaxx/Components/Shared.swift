@@ -1,61 +1,5 @@
 import SwiftUI
 
-/// Seven-day strip: a coral bar for a workout, grey for a planned rest day,
-/// an outlined bar for today.
-struct WeekStrip: View {
-    var todayDone = false
-    var body: some View {
-        HStack(spacing: Space.g2) {
-            ForEach(Array(Mock.week.enumerated()), id: \.offset) { _, day in
-                VStack(spacing: Space.g1) {
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(fill(day.1))
-                        .overlay {
-                            if day.1 == .today && !todayDone {
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .strokeBorder(Sprint.coral, style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
-                            }
-                        }
-                        .frame(height: 30)
-                    Text(day.0).font(.caption2.weight(.semibold))
-                        .foregroundStyle(day.1 == .today ? Color.white : Sprint.muted)
-                }
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("This week: trained 5 days, 1 planned rest day, today to go")
-    }
-
-    private func fill(_ s: Mock.DayState) -> Color {
-        switch s {
-        case .hit: Sprint.coral
-        case .rest: Sprint.s2
-        case .today: todayDone ? Sprint.coral : Color.clear
-        }
-    }
-}
-
-/// Row with a title, detail and a number on the right.
-struct StatRow: View {
-    let title: String
-    let sub: String
-    let value: String
-    var unit: String = ""
-    var divider = true
-    var body: some View {
-        Row(divider: divider) {
-            TitleSub(title: title, sub: sub)
-        } trailing: {
-            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                // Compressed fixed-width figures that roll when the value changes.
-                Text(value).nM()
-                if !unit.isEmpty { UnitText(unit) }
-            }
-        }
-        .accessibilityElement(children: .combine)
-    }
-}
-
 /// Close button used in sheets and full-screen views.
 struct CloseButton: View {
     var label = "Close"
@@ -85,7 +29,7 @@ struct Tag: View {
 // uses these yet; screens adopt them one at a time.
 
 /// Flat progress bar: a 6 pt capsule track and a fill. Replaces `Bar`,
-/// `GlowProgressBar`, the lift-strip underline, the WeekTile segments,
+/// the old glow bar, the lift-strip underline, the WeekTile segments,
 /// `LiftSegments` and the badge progress. Pass coral only when the bar is
 /// the screen's primary action; otherwise a role colour like `Sprint.positive`.
 struct ProgressBar: View {
@@ -106,32 +50,6 @@ struct ProgressBar: View {
             }
         }
         .frame(height: height)
-        .accessibilityHidden(true)
-    }
-}
-
-/// Flat ring: a round-capped stroke over the track, starting at 12 o'clock,
-/// drawn inside `size`. Replaces `ReadinessRing`, the `VerdictCard` ring,
-/// the Eat calorie ring and `StepDial`. Put a label over it in a ZStack.
-/// It doesn't animate by itself; animate `progress` from the caller.
-struct MetricRing: View {
-    let size: CGFloat
-    let line: CGFloat
-    let progress: Double
-    let tint: Color
-
-    private var clamped: Double { progress.isFinite ? max(0, min(1, progress)) : 0 }
-
-    var body: some View {
-        ZStack {
-            Circle().stroke(Sprint.track, lineWidth: line)
-            Circle()
-                .trim(from: 0, to: clamped)
-                .stroke(tint, style: StrokeStyle(lineWidth: line, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-        }
-        .padding(line / 2)
-        .frame(width: size, height: size)
         .accessibilityHidden(true)
     }
 }
