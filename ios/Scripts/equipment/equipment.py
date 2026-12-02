@@ -153,9 +153,9 @@ HOLE_R = 25.6
 # Bumpers share the 450 mm competition diameter; iron change plates are
 # smaller. Colours follow the lb bumper convention, muted.
 PLATES = {
-    "p45":  dict(D=450.0, t=64.0, style="bumper", label="45", accent=(0.06, 0.16, 0.42)),
-    "p35":  dict(D=450.0, t=52.0, style="bumper", label="35", accent=(0.50, 0.38, 0.05)),
-    "p25":  dict(D=450.0, t=40.0, style="bumper", label="25", accent=(0.05, 0.28, 0.10)),
+    "p45":  dict(D=450.0, t=64.0, style="bumper", label="45", accent=(0.020, 0.050, 0.150)),
+    "p35":  dict(D=450.0, t=52.0, style="bumper", label="35", accent=(0.180, 0.120, 0.012)),
+    "p25":  dict(D=450.0, t=40.0, style="bumper", label="25", accent=(0.015, 0.090, 0.030)),
     "p10":  dict(D=230.0, t=26.0, style="iron", label="10"),
     "p5":   dict(D=200.0, t=20.0, style="iron", label="5"),
     "p2_5": dict(D=160.0, t=16.0, style="iron", label="2.5"),
