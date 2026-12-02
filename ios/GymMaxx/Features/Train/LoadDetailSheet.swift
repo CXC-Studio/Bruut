@@ -61,13 +61,14 @@ struct LoadDetailSheet: View {
             .padding(.bottom, Space.g2)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .background(Sprint.bg)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("loadSheet")
             .toolbar(.hidden, for: .navigationBar)
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(28)
         .presentationBackground(Sprint.bg)
-        .accessibilityIdentifier("loadSheet")
     }
 
     // MARK: Parts
@@ -158,13 +159,13 @@ struct LoadDetailSheet: View {
         return VStack(spacing: Space.g3) {
             HStack(spacing: Space.g3) {
                 stepButton("minus", label: "Lighter", id: "loadMinus", enabled: down != weight) {
-                    changeBar(to: down)
+                    stepBar(up: false)
                 }
                 readout(number: "\(weight)", unit: "lb", line: BarLoad.split(bar: bar, list: list),
                         spoken: BarLoad.readout(weight: weight, bar: bar, plates: plates))
                     .accessibilityIdentifier("plateReadout")
                 stepButton("plus", label: "Heavier", id: "loadPlus", enabled: up != weight) {
-                    changeBar(to: up)
+                    stepBar(up: true)
                 }
             }
 
@@ -179,7 +180,7 @@ struct LoadDetailSheet: View {
                     Text("Closest you can load is \(Plates.text(closest))")
                         .foregroundStyle(Sprint.coral)
                 } else {
-                    Text("Steps of \(Plates.text(BarLoad.increment(plates))) lb, your smallest plates a side")
+                    Text("Steps of \(Plates.text(BarLoad.increment(plates))) lb, a \(Plates.text(BarLoad.increment(plates) / 2)) each side")
                         .foregroundStyle(Sprint.muted)
                 }
             }
@@ -214,13 +215,15 @@ struct LoadDetailSheet: View {
             .background(Sprint.s2, in: .capsule)
     }
 
-    /// One tap: the new load, one clunk. The bar animates only the plates
-    /// that differ, and taps faster than the slide still land on the last
-    /// weight, since the plates always come from `weight` as it is now.
-    private func changeBar(to next: Int) {
-        guard next != weight else { return }
+    /// One tap: the next load the plates make, worked out from the weight as
+    /// it is now (not as last drawn), and one clunk. The bar animates only
+    /// the plates that differ; taps faster than the slide still land on the
+    /// last weight, since the plates always come from `weight`.
+    private func stepBar(up: Bool) {
         let bar = Loading.bar
         let plates = Loading.plates
+        let next = BarLoad.step(from: weight, up: up, bar: bar, plates: plates)
+        guard next != weight else { return }
         let before = BarLoad.shown(weight: weight, bar: bar, plates: plates)
         let after = BarLoad.shown(weight: next, bar: bar, plates: plates)
         weight = next
@@ -238,12 +241,12 @@ struct LoadDetailSheet: View {
             if e.hasWeight {
                 HStack(spacing: Space.g3) {
                     stepButton("minus", label: "Less", id: "loadMinus", enabled: down != weight) {
-                        changeSimple(to: down)
+                        stepSimple(up: false)
                     }
                     readout(number: e == .weighted ? "+\(weight)" : "\(weight)",
                             unit: SimpleLoad.unit(lift), line: nil, spoken: lift.weightText(weight))
                     stepButton("plus", label: "More", id: "loadPlus", enabled: up != weight) {
-                        changeSimple(to: up)
+                        stepSimple(up: true)
                     }
                 }
             }
@@ -259,7 +262,9 @@ struct LoadDetailSheet: View {
         }
     }
 
-    private func changeSimple(to next: Int) {
+    /// The app's own ± step for the kit: the next bell, pin or 5 lb.
+    private func stepSimple(up: Bool) {
+        let next = Loading.nudge(weight, up: up, lift.equipment)
         guard next != weight else { return }
         weight = next
         Feel.selection()

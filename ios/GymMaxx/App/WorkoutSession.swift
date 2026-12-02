@@ -123,8 +123,18 @@ final class WorkoutSession {
     /// Each lift's best so far today, by lift id: history's (or the demo's),
     /// raised by every set ticked, so only a better set is a record again.
     var bests: [String: LiftBest] = [:]
-    /// The set that just beat a best, shown as the gold moment.
-    var recordMoment: RecordMoment?
+    /// The record in the dock's banner, for a few seconds after its set.
+    private(set) var recordBanner: RecordMoment?
+    /// Records waiting for the banner, oldest first: one drop at a time.
+    private var recordQueue: [RecordMoment] = []
+    private var bannerTask: Task<Void, Never>?
+    /// The full record sheet is up, so waiting records hold until it closes.
+    private var recordsHeld = false
+    /// Sets already celebrated this workout, by set id. A set gets one
+    /// banner: unticked and ticked again it keeps its gold mark but doesn't
+    /// drop again. A restored workout counts its record sets here, so
+    /// nothing replays after iOS ends the app.
+    private var celebrated: Set<UUID> = []
 
     /// Today's readiness from `Recovery`, the app's one source. Nil with no
     /// recent Apple Health data: the logger shows none and the sets start
@@ -213,12 +223,14 @@ final class WorkoutSession {
         for lift in lifts { all[lift.id] = prefilled(lift) }
         sets = all
         liftIndex = 0; activeSet = 0; buffer = ""; field = firstField
-        restEndsAt = nil; goLabel = nil; newRecords = []; bests = [:]; recordMoment = nil; undoable = nil; restPending = false
+        restEndsAt = nil; goLabel = nil; newRecords = []; bests = [:]; undoable = nil; restPending = false
         startedAt = nil; finishedAt = nil
         liftStarts = [:]; pausedAt = nil; pausedTotal = 0
         warmupsDone = [:]; warmupsHidden = []
         ratingTask?.cancel(); ratingFor = nil
         lockTask?.cancel(); logLocked = false; justLogged = nil; restFor = nil
+        clearRecords()
+        celebrated = []
     }
 
     /// A lift's sets for today, each with last time's numbers beside it.
@@ -758,6 +770,7 @@ final class WorkoutSession {
         UserDefaults.standard.set(true, forKey: "firstWorkoutDone")
         saveToHealth()
         cancelRest()
+        clearRecords()
         RestAlerts.shared.endActivity()
         showsLogger = false
         showsDone = true
@@ -802,6 +815,7 @@ final class WorkoutSession {
         goTask?.cancel()
         undoTask?.cancel()
         restEndsAt = nil
+        clearRecords()
         discardSaved()
         RestAlerts.shared.endActivity()
         fromProgram = false
@@ -984,6 +998,9 @@ final class WorkoutSession {
         }
         lifts = s.lifts.map { Lift(saved: $0) }
         sets = s.sets
+        // Records already earned stay gold in their rows but never drop again.
+        clearRecords()
+        celebrated = Set(s.sets.values.flatMap { $0 }.filter(\.isRecord).map(\.id))
         liftIndex = min(max(0, s.liftIndex), lifts.count - 1)
         activeSet = min(max(0, s.activeSet), max(0, currentSets.count - 1))
         field = firstField
@@ -1143,6 +1160,17 @@ final class WorkoutSession {
         saveSoon()
     }
 
+    /// A weight picked outside the pad (the load sheet): written into the
+    /// set you're on the way a typed one is, carrying into later sets that
+    /// held the same weight. A logged set keeps its numbers.
+    func pickWeight(_ v: Int) {
+        guard currentSets[safe: activeSet]?.done == false else { Feel.error(); return }
+        buffer = ""
+        field = .weight
+        carry = nil
+        write(max(0, v))
+    }
+
     // MARK: Logging
 
     /// Ticks the set, flags a record, starts rest.
@@ -1164,11 +1192,13 @@ final class WorkoutSession {
             // The bar goes up with every ticked set, so only a better one fires again.
             bests[lift.id] = LiftHistory.raised(before, by: list[n], lift: lift)
             if record, !newRecords.contains(lift.name) { newRecords.append(lift.name) }
-            // The bigger moment wins: a record replaces the set-done feedback.
-            if record { showRecord(list[n], number: n, over: before) } else { Feel.setDone() }
+            // The bigger moment wins: a record's banner lands with its own
+            // hit in place of the set-done feedback.
+            if record { celebrate(list[n], number: n, over: before, of: list.count) } else { Feel.setDone() }
         } else {
             list[n].isRecord = false
             list[n].rpe = nil
+            withdrawRecord(for: list[n].id)
         }
         sets[lift.id] = list
         saveSoon()
@@ -1286,7 +1316,7 @@ final class WorkoutSession {
         lockTask?.cancel()
         logLocked = false
         justLogged = nil
-        recordMoment = nil
+        withdrawRecord(for: list[u.set].id)
         goTask?.cancel()
         goLabel = nil
         if restEndsAt != nil { cancelRest() }
@@ -1328,7 +1358,8 @@ final class WorkoutSession {
         let newEnd = max(Date.now.addingTimeInterval(1), end.addingTimeInterval(TimeInterval(seconds)))
         restTotal = max(1, restTotal + seconds)
         restEndsAt = newEnd
-        Feel.selection()
+        // A light tick up for more rest, a duller one down for less.
+        Feel.restNudge(up: seconds > 0)
         scheduleRestEnd(label: pendingLabel)
         saveSoon()
     }
@@ -1376,27 +1407,93 @@ final class WorkoutSession {
         saveSoon()
     }
 
-    /// Shows the gold moment, timed to the record haptic. It stays until
-    /// Next set, so Share is still there when you reach for it.
-    private func showRecord(_ set: SetEntry, number: Int, over best: LiftBest) {
-        Feel.record()
-        // The moment says what the set beat: today's best so far, not the
-        // one the workout started with.
-        recordMoment = RecordMoment(lift: lift, set: set, best: best, number: number, ofSets: currentSets.count,
-                                    monthCount: recordsThisMonth)
+    // MARK: Records
+
+    /// A record set: queues its banner, once per set, and only against a
+    /// real best. A lift with no history has nothing to beat, so its
+    /// baseline sets never get here. No haptic now: the banner's award
+    /// lands with one firm hit.
+    private func celebrate(_ set: SetEntry, number: Int, over best: LiftBest, of count: Int) {
+        guard !best.isEmpty, !celebrated.contains(set.id) else {
+            Feel.setDone()
+            return
+        }
+        celebrated.insert(set.id)
+        // Worded against today's best so far, not the one the workout started with.
+        recordQueue.append(RecordMoment(lift: lift, set: set, best: best, number: number, ofSets: count))
+        showNextRecord()
     }
 
-    /// Records logged this calendar month, this workout's included.
-    private var recordsThisMonth: Int {
-        let cal = TrainingLog.calendar
-        let earlier = TrainingLog.logs
-            .filter { cal.isDate($0.date, equalTo: .now, toGranularity: .month) }
-            .reduce(0) { $0 + $1.records.count }
-        return earlier + newRecords.count
+    /// Puts the next waiting record in the banner, if the banner is free.
+    private func showNextRecord() {
+        guard recordBanner == nil, !recordsHeld, !recordQueue.isEmpty else { return }
+        let next = recordQueue.removeFirst()
+        // A bit shorter when another is waiting, so they queue briefly.
+        let hold: Duration = recordQueue.isEmpty ? .seconds(5) : .milliseconds(3500)
+        withAnimation(Motion.brisk) { recordBanner = next }
+        let id = next.id
+        bannerTask?.cancel()
+        bannerTask = Task { [weak self] in
+            try? await Task.sleep(for: hold)
+            guard !Task.isCancelled else { return }
+            self?.endBanner(id)
+        }
     }
 
-    func dismissRecord() {
-        withAnimation(Motion.calm) { recordMoment = nil }
+    private func endBanner(_ id: UUID) {
+        guard recordBanner?.id == id else { return }
+        withAnimation(Motion.calm) { recordBanner = nil }
+        nextRecordSoon()
+    }
+
+    /// The next waiting record after a short gap, so two drops never overlap.
+    private func nextRecordSoon() {
+        guard !recordQueue.isEmpty else { return }
+        bannerTask?.cancel()
+        bannerTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(450))
+            guard !Task.isCancelled else { return }
+            self?.showNextRecord()
+        }
+    }
+
+    /// The banner was tapped: it gives way to the full record, and any
+    /// waiting record holds until that's closed.
+    func openRecordBanner() -> RecordMoment? {
+        guard let moment = recordBanner else { return nil }
+        bannerTask?.cancel()
+        recordsHeld = true
+        withAnimation(Motion.calm) { recordBanner = nil }
+        return moment
+    }
+
+    /// The full record closed: waiting records carry on.
+    func recordSheetClosed() {
+        recordsHeld = false
+        nextRecordSoon()
+    }
+
+    /// A set came off (unticked or undone): its banner goes, shown or
+    /// waiting. One that never got its turn doesn't count as celebrated,
+    /// so ticking the set again can still celebrate it.
+    private func withdrawRecord(for setID: UUID) {
+        if let i = recordQueue.firstIndex(where: { $0.setID == setID }) {
+            recordQueue.remove(at: i)
+            celebrated.remove(setID)
+        }
+        if recordBanner?.setID == setID {
+            bannerTask?.cancel()
+            withAnimation(Motion.calm) { recordBanner = nil }
+            nextRecordSoon()
+        }
+    }
+
+    private func clearRecords() {
+        bannerTask?.cancel()
+        bannerTask = nil
+        recordBanner = nil
+        recordQueue = []
+        recordsHeld = false
     }
 
     private func showGo(_ label: String) {

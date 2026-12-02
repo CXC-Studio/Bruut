@@ -5,6 +5,22 @@ import SwiftUI
 /// lift, or less help on an assisted one. The numbers are always the
 /// ones compared, so a lighter set is never "over best".
 enum RecordWording {
+    /// The rule the set passed, as the record sheet names it.
+    enum Kind: Equatable, Sendable {
+        case heaviest, moreReps, estimatedMax, mostReps, lessAssist, best
+
+        var title: String {
+            switch self {
+            case .heaviest: "Heaviest weight"
+            case .moreReps: "More reps at this weight"
+            case .estimatedMax: "Best estimated max"
+            case .mostReps: "Most reps"
+            case .lessAssist: "Least assistance"
+            case .best: "Best set yet"
+            }
+        }
+    }
+
     struct Beat {
         /// "+5", "+2", "−10"
         let gain: String
@@ -14,301 +30,332 @@ enum RecordWording {
         let line: String
         /// The old number the new one passed, so the moment can roll past it.
         let previous: Int?
+        /// Which rule fired.
+        let kind: Kind
+        /// The best it passed, said the way the app writes a set: "70 × 10",
+        /// "12 reps", "40 assist × 8", "est. max 270". Empty when unknown.
+        let before: String
+        /// The banner's short comparison: "was 70 × 10", "est. max 276, was 270".
+        let was: String
     }
 
     static func describe(set: SetEntry, lift: Lift, over best: LiftBest) -> Beat {
         let reps = lift.unilateral ? min(set.reps, set.repsRight ?? set.reps) : set.reps
         let when = best.when.isEmpty ? "" : " (\(best.when))"
+        // The best as a set: "70 × 10", "+20 × 6", or just the weight when
+        // history kept no reps with it.
+        let w: (Int) -> String = { lift.equipment == .weighted ? "+\($0)" : "\($0)" }
+        let bestSet = best.reps > 0 ? "\(w(best.weight)) × \(best.reps)" : w(best.weight)
         switch lift.equipment {
         case .bodyweight:
             let d = reps - best.reps
             return Beat(gain: "+\(d)", label: d == 1 ? "rep over best" : "reps over best",
-                        line: "\(reps) reps: \(d) more than your best of \(best.reps)\(when)", previous: best.reps)
+                        line: "\(reps) reps: \(d) more than your best of \(best.reps)\(when)", previous: best.reps,
+                        kind: .mostReps, before: "\(best.reps) reps", was: "was \(best.reps) reps")
         case .assisted:
+            let before = best.reps > 0 ? "\(best.weight) assist × \(best.reps)" : "\(best.weight) assist"
             let d = best.weight - set.weight
             if d > 0 {
                 return Beat(gain: "−\(d)", label: "lb less help",
-                            line: "\(set.weight) lb assist: \(d) lb less help than your best of \(best.weight)\(when)", previous: nil)
+                            line: "\(set.weight) lb assist: \(d) lb less help than your best of \(best.weight)\(when)", previous: nil,
+                            kind: .lessAssist, before: before, was: "was \(best.weight) assist")
             }
             let r = reps - best.reps
             return Beat(gain: "+\(r)", label: r == 1 ? "rep at this assist" : "reps at this assist",
-                        line: "\(r) more \(r == 1 ? "rep" : "reps") at \(set.weight) lb assist than your best of \(best.reps)\(when)", previous: nil)
+                        line: "\(r) more \(r == 1 ? "rep" : "reps") at \(set.weight) lb assist than your best of \(best.reps)\(when)", previous: nil,
+                        kind: .moreReps, before: before, was: "was \(best.reps) reps")
         default:
             let unit = lift.isPair ? "lb each" : "lb"
             if set.weight > best.weight {
                 let d = set.weight - best.weight
                 return Beat(gain: "+\(d)", label: "lb heavier",
-                            line: "Heaviest yet: \(d) \(unit) over your best of \(best.weight) × \(best.reps)\(when)", previous: best.weight)
+                            line: "Heaviest yet: \(d) \(unit) over your best of \(best.weight) × \(best.reps)\(when)", previous: best.weight,
+                            kind: .heaviest, before: bestSet, was: "was \(bestSet)")
             }
             if set.weight == best.weight, reps > best.reps {
                 let d = reps - best.reps
                 return Beat(gain: "+\(d)", label: d == 1 ? "rep at \(set.weight)" : "reps at \(set.weight)",
                             line: "\(d) more \(d == 1 ? "rep" : "reps") at \(set.weight) than your best of \(best.weight) × \(best.reps)\(when)",
-                            previous: nil)
+                            previous: nil, kind: .moreReps, before: bestSet, was: "was \(bestSet)")
             }
             // The same estimate the record check uses: sets of 1 to 10 only.
             let e1 = SmartSets.estimatedMax(weight: set.weight, reps: reps) ?? 0
             let d = e1 - best.e1rm
             if d > 0 {
                 return Beat(gain: "+\(d)", label: "lb est. max",
-                            line: "Best estimated max: \(e1) lb, up \(d) from \(best.e1rm)\(when)", previous: nil)
+                            line: "Best estimated max: \(e1) lb, up \(d) from \(best.e1rm)\(when)", previous: nil,
+                            kind: .estimatedMax, before: "est. max \(best.e1rm)", was: "est. max \(e1), was \(best.e1rm)")
             }
-            return Beat(gain: "", label: "", line: "Your best set yet", previous: nil)
+            return Beat(gain: "", label: "", line: "Your best set yet", previous: nil, kind: .best, before: "", was: "")
         }
     }
 }
 
-/// A set that beat a best, with what the gold moment says about it.
+/// A set that beat a best: what the dock's banner and the record sheet say
+/// about it. Made once, when the set is ticked; never saved, so a restored
+/// workout has none to replay.
 struct RecordMoment: Identifiable, Equatable {
     let id = UUID()
+    /// The lift and the set it belongs to, so unticking the set takes it away.
+    let liftID: String
+    let setID: UUID
     let liftName: String
-    let headline: String
-    let unit: String
-    let over: String
-    let estMax: Int?
-    let gain: String
-    /// What the gain counts: "lb heavier", "lb est. max", "reps over best".
-    let gainLabel: String
+    /// "Bench Press · Set 2 of 4"
     let setLabel: String
-    let monthCount: Int
-    /// The best this number had to beat, so the hero can roll past it.
-    /// Nil when it isn't the same kind of number, which shows without a roll.
-    let previous: Int?
+    let kind: RecordWording.Kind
+    /// The set: "75 lb each × 10", "12 reps", "40 lb assist × 8".
+    let setText: String
+    /// The banner's line: "75 lb each × 10 · was 70 × 10".
+    let bannerLine: String
+    /// "Previous best: 70 × 10 · Nov 18", or nil when history kept none.
+    let previousLine: String?
+    /// The whole sentence from RecordWording.
+    let over: String
 
     /// `best` is what the set had to beat: today's best so far.
-    init(lift: Lift, set: SetEntry, best: LiftBest, number: Int, ofSets: Int, monthCount: Int) {
+    init(lift: Lift, set: SetEntry, best: LiftBest, number: Int, ofSets: Int) {
+        liftID = lift.id
+        setID = set.id
         liftName = lift.name
         setLabel = "\(lift.name) · Set \(number + 1) of \(ofSets)"
-        self.monthCount = monthCount
-        let reps = lift.unilateral ? min(set.reps, set.repsRight ?? set.reps) : set.reps
         let beat = RecordWording.describe(set: set, lift: lift, over: best)
-        gain = beat.gain
-        gainLabel = beat.label
+        kind = beat.kind
         over = beat.line
-        previous = beat.previous
+        let reps = lift.unilateral ? "\(set.reps)/\(set.repsRight ?? set.reps)" : "\(set.reps)"
+        let text: String
         switch lift.equipment {
-        case .bodyweight:
-            headline = "\(reps)"
-            unit = "reps"
-            estMax = nil
-        case .assisted:
-            headline = "\(set.weight)"
-            unit = "lb assist × \(reps)"
-            estMax = nil
-        default:
-            headline = "\(set.weight)"
-            unit = "\(lift.isPair ? "lb each" : "lb") × \(reps)"
-            estMax = SmartSets.estimatedMax(weight: set.weight, reps: reps)
+        case .bodyweight: text = "\(reps) reps"
+        case .assisted: text = "\(set.weight) lb assist × \(reps)"
+        case .weighted: text = "+\(set.weight) lb × \(reps)"
+        default: text = "\(set.weight) \(lift.isPair ? "lb each" : "lb") × \(reps)"
+        }
+        setText = text
+        bannerLine = beat.was.isEmpty ? text : "\(text) · \(beat.was)"
+        if beat.before.isEmpty {
+            previousLine = nil
+        } else {
+            previousLine = best.when.isEmpty ? "Previous best: \(beat.before)" : "Previous best: \(beat.before) · \(best.when)"
         }
     }
 
     static func == (a: Self, b: Self) -> Bool { a.id == b.id }
 }
 
-/// The biggest moment in Bruut: three building ticks, a swell, then the
-/// number turns gold on the hit (pattern A peaks at 0.48 s). Reduce Motion
-/// swaps the burst for a fade but keeps the haptic and sound.
-struct RecordMomentView: View {
-    @Environment(WorkoutSession.self) private var session
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    let moment: RecordMoment
-    @State private var gold = Motion.uiTesting
-    @State private var burst = false
-    @State private var rise = Motion.uiTesting
-    /// The hero while it rolls up to the new number.
-    @State private var rolled: Int?
-    /// The gold plate badge: hidden until the hit, then it slams in from
-    /// 1.4x with a small wiggle and one shimmer sweeps across it.
-    @State private var plate = Motion.uiTesting
-    @State private var plateScale: CGFloat = 1
-    @State private var plateTilt: Double = 0
-    @State private var shine: CGFloat = -1.2
-    /// Bumped by Replay so the headline builds again.
-    @State private var plays = 0
+// MARK: - The drop
+
+/// The gold award falling into place: from above the top of the screen it
+/// drops with gravity's ease-in (about half a second), squashes a touch on
+/// contact, hops once a few points and settles. `onImpact` runs once, at
+/// contact. It never takes touches, so whatever it passes over stays
+/// usable. With `falls` off (Reduce Motion, UI tests) it fades in and
+/// `onImpact` runs straight away.
+///
+/// Size it with a frame: it fills what it's given.
+struct PlateDrop<Content: View>: View {
+    let falls: Bool
+    /// Wait before the fall, e.g. while a sheet is still sliding up.
+    var delay: Duration = .zero
+    /// How high the one rebound goes, in points.
+    var rebound: CGFloat = 7
+    let onImpact: () -> Void
+    @ViewBuilder let content: () -> Content
+
+    @State private var shown = false
+    @State private var down = false
+    @State private var squashed = false
+    @State private var hop: CGFloat = 0
+
+    /// Ease-in quad: still at the top, fastest at contact, like a drop.
+    private var fall: Animation { Animation.timingCurve(0.11, 0, 0.5, 0, duration: 0.5) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.g5) {
-            HStack {
-                Text(moment.setLabel).tCap()
-                Spacer()
-                Button { replay() } label: {
-                    Label("Replay", systemImage: "play.fill").labelStyle(.titleAndIcon)
-                }
-                .buttonStyle(.sprint(.secondary, .small))
-                .accessibilityIdentifier("recordReplay")
-            }
-            .padding(.top, Space.g4)
+        GeometryReader { geo in
+            // Far enough up to start just above the top of the screen.
+            let rise = geo.frame(in: .global).maxY + 16
+            content()
+                .frame(width: geo.size.width, height: geo.size.height)
+                .scaleEffect(x: squashed ? 1.04 : 1, y: squashed ? 0.94 : 1, anchor: .bottom)
+                .offset(y: (falls && !down) ? -rise : -hop)
+                .opacity(shown ? 1 : 0)
+        }
+        .allowsHitTesting(false)
+        .task { await run() }
+    }
 
-            Spacer(minLength: 0)
+    private func run() async {
+        guard falls else {
+            withAnimation(EquipmentMotion.animation(EquipmentMotion.fade, reduceMotion: true)) { shown = true }
+            onImpact()
+            return
+        }
+        shown = true
+        // One frame up top before it lets go.
+        try? await Task.sleep(for: delay + .milliseconds(20))
+        guard !Task.isCancelled else { return }
+        withAnimation(fall) { down = true }
+        try? await Task.sleep(for: .milliseconds(500))
+        guard !Task.isCancelled else { return }
+        onImpact()
+        withAnimation(.linear(duration: 0.04)) { squashed = true }
+        try? await Task.sleep(for: .milliseconds(60))
+        withAnimation(.easeOut(duration: 0.12)) {
+            squashed = false
+            hop = rebound
+        }
+        try? await Task.sleep(for: .milliseconds(120))
+        withAnimation(.easeIn(duration: 0.1)) { hop = 0 }
+    }
+}
 
-            VStack(alignment: .leading, spacing: Space.g2) {
-                badge
-                    .padding(.bottom, Space.g2)
-                HStack(spacing: Space.g2) {
-                    LetterReveal("New record", stagger: 0.03, trigger: plays)
-                        .font(.subheadline.weight(.heavy)).textCase(.uppercase).tracking(1.2)
-                        .foregroundStyle(gold ? Sprint.gold : Sprint.muted)
-                    // The PR tag slides in on the hit.
-                    RecordTag()
-                        .opacity(gold ? 1 : 0)
-                        .offset(x: gold || reduceMotion ? 0 : -10)
-                        .accessibilityHidden(true)
-                }
-                HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
-                    RollNumber(rolled.map(String.init) ?? moment.headline, font: .display(120, .black),
-                               color: gold ? Sprint.gold : .white,
-                               animation: .spring(duration: 0.16, bounce: 0))
-                        .scaleEffect(gold && !reduceMotion ? 1 : 0.94, anchor: .bottomLeading)
-                    Text(moment.unit).font(.display(28, .heavy)).foregroundStyle(Sprint.muted)
-                }
-                .minimumScaleFactor(0.6)
-                .lineLimit(1)
-                Text(moment.over).tSub()
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("New record. \(moment.headline) \(moment.unit). \(moment.over)")
-            .accessibilityIdentifier("recordHero")
+// MARK: - The banner
 
-            HStack(spacing: Space.g2) {
-                if let e = moment.estMax { tile("\(e)", "Est. max") }
-                if !moment.gain.isEmpty { tile(moment.gain, moment.gainLabel, gold: true) }
-                tile(ordinal(moment.monthCount), "record this month")
-            }
-            .opacity(rise ? 1 : 0)
-            .offset(y: rise || reduceMotion ? 0 : 12)
+/// The record in the dock, above rest: the small gold award drops in and
+/// lands, then NEW RECORD and one line of what it beat. It sits in its own
+/// row, so it never covers Log set or the rest controls, and the session
+/// takes it away after about 5 seconds. Tap it for the full record.
+struct RecordBanner: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let moment: RecordMoment
+    let onOpen: () -> Void
+    /// The award has landed: the words come in.
+    @State private var landed = false
+    /// The banner gives under the award's weight for a moment.
+    @State private var nudge: CGFloat = 0
 
-            Spacer(minLength: 0)
+    private var falls: Bool { !reduceMotion && !Motion.uiTesting }
 
+    var body: some View {
+        Button(action: onOpen) {
             HStack(spacing: Space.g3) {
-                ShareLink(item: "New record on \(moment.liftName): \(moment.headline) \(moment.unit). Logged with Bruut.") {
-                    Label("Share", systemImage: "square.and.arrow.up")
+                PlateDrop(falls: falls, rebound: 7, onImpact: impact) {
+                    GoldPlateView(compact: true)
                 }
-                .buttonStyle(.sprint(.secondary, .large))
-                Button(nextLabel) { session.dismissRecord() }
-                    .buttonStyle(.sprint())
-                    .accessibilityIdentifier("recordNext")
-            }
-            .padding(.bottom, Space.g4)
-        }
-        .padding(.horizontal, Space.g5)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background {
-            ZStack {
-                Sprint.bg
-                if !reduceMotion {
-                    Circle()
-                        .stroke(Sprint.gold.opacity(burst ? 0 : 0.7), lineWidth: burst ? 2 : 10)
-                        .frame(width: 180, height: 180)
-                        .scaleEffect(burst ? 3.2 : 0.4)
-                        .position(x: 120, y: 360)
+                .frame(width: 44, height: 44)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("New record")
+                        .font(.caption.weight(.heavy)).textCase(.uppercase).tracking(1)
+                        .foregroundStyle(Sprint.gold)
+                    Text(moment.bannerLine)
+                        .font(.footnote.weight(.semibold)).monospacedDigit()
+                        .foregroundStyle(Color.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                 }
+                .opacity(landed ? 1 : 0)
+                .offset(x: (landed || !falls) ? 0 : -8)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(Sprint.muted)
+                    .opacity(landed ? 1 : 0)
             }
-            .ignoresSafeArea()
-        }
-        .contentShape(.rect)
-        .task { if !Motion.uiTesting { animateIn() } }
-        .accessibilityAddTraits(.isModal)
-    }
-
-    /// The gold plate, with one sheen band that crosses it after the slam.
-    private var badge: some View {
-        let size: CGFloat = 64
-        return RecordMark(size: size)
+            .padding(.leading, Space.g1)
+            .padding(.trailing, Space.g3)
+            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+            .background(Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
             .overlay {
-                Rectangle()
-                    .fill(LinearGradient(colors: [.clear, Color.white.opacity(0.7), .clear],
-                                         startPoint: .leading, endPoint: .trailing))
-                    .frame(width: size * 0.5, height: size * 1.4)
-                    .rotationEffect(.degrees(18))
-                    .offset(x: shine * size)
-                    .frame(width: size, height: size)
-                    .mask { RecordMark(size: size) }
+                RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
+                    .strokeBorder(Sprint.gold.opacity(0.35), lineWidth: 1)
             }
-            .scaleEffect(plateScale)
-            .rotationEffect(.degrees(plateTilt))
-            .opacity(plate ? 1 : 0)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-    }
-
-    private var nextLabel: String {
-        if let end = session.restEndsAt, end > .now { return "Next set" }
-        return session.isLiftDone(session.lift.id) ? "Next lift" : "Next set"
-    }
-
-    private func tile(_ value: String, _ label: String, gold: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(value).font(.display(30, .heavy)).monospacedDigit()
-                .foregroundStyle(gold ? Sprint.gold : .white)
-            Text(label).tCap().lineLimit(1).minimumScaleFactor(0.8)
+            .contentShape(.rect)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(Space.g3)
-        .background(Sprint.s1, in: .rect(cornerRadius: Radius.control, style: .continuous))
+        .buttonStyle(.plain)
+        .offset(y: nudge)
+        .accessibilityLabel("New record, \(moment.liftName): \(moment.bannerLine)")
+        .accessibilityHint("Opens the record")
+        .accessibilityIdentifier("recordBanner")
     }
 
-    private func ordinal(_ n: Int) -> String {
-        let suffix = (11...13).contains(n % 100) ? "th" : [1: "st", 2: "nd", 3: "rd"][n % 10] ?? "th"
-        return "\(n)\(suffix)"
-    }
-
-    /// Timed to pattern A: the number ticks up through 0.48 s and turns gold
-    /// the instant it passes the old best, on the hit. Weight records roll
-    /// from a little under the old best; assistance shows without a roll.
-    private func animateIn() {
-        gold = false; burst = false; rise = false
-        plate = false; plateScale = reduceMotion ? 1 : 1.4; plateTilt = 0; shine = -1.2
+    /// Contact: one firm hit (with the short clank when sounds are on), the
+    /// banner gives 3 pt and comes back, and the words slide in.
+    private func impact() {
+        Feel.plateOn(45)
+        guard falls else {
+            withAnimation(EquipmentMotion.animation(EquipmentMotion.fade, reduceMotion: true)) { landed = true }
+            return
+        }
+        withAnimation(.easeOut(duration: 0.2)) { landed = true }
+        withAnimation(.easeOut(duration: 0.05)) { nudge = 3 }
         Task {
-            if let best = moment.previous, let end = Int(moment.headline), end > best, !reduceMotion {
-                let start = max(0, best - max(6, min(18, (end - best) * 3)))
-                rolled = start
-                try? await Task.sleep(for: .milliseconds(40))
-                await rollSteps(from: start, to: end, best: best, over: .milliseconds(480),
-                                set: { rolled = $0 }, passed: hit)
-                rolled = nil
-            } else {
-                try? await Task.sleep(for: .milliseconds(480))
-                hit()
+            try? await Task.sleep(for: .milliseconds(60))
+            withAnimation(.spring(duration: 0.28, bounce: 0.15)) { nudge = 0 }
+        }
+    }
+}
+
+// MARK: - The full record
+
+/// The whole record, from the banner, as a sheet: the large gold award with
+/// the lift round the top and the set round the bottom, which rule it
+/// passed, and the best it beat with its date. Swipe down or Done.
+struct RecordMomentView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let moment: RecordMoment
+    /// The award has landed: the words come in.
+    @State private var landed = Motion.uiTesting
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: Space.g4) {
+                Text(moment.setLabel)
+                    .tCap()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, Space.g4)
+
+                // Falls from the top of the sheet once it's up.
+                PlateDrop(falls: !reduceMotion && !Motion.uiTesting, delay: .milliseconds(300), rebound: 12,
+                          onImpact: impact) {
+                    GoldPlateView(title: moment.liftName, detail: moment.setText)
+                        .accessibilityIdentifier("recordHero")
+                }
+                .frame(width: 240, height: 240)
+                .padding(.top, Space.g2)
+
+                VStack(spacing: Space.g2) {
+                    Text("New record")
+                        .font(.subheadline.weight(.heavy)).textCase(.uppercase).tracking(1.2)
+                        .foregroundStyle(Sprint.gold)
+                    Text(moment.kind.title)
+                        .font(.display(26, .black)).textCase(.uppercase)
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                    Text(moment.setText)
+                        .font(.display(34, .heavy)).monospacedDigit()
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                    if let previous = moment.previousLine {
+                        Text(previous).tSub()
+                    }
+                    Text(moment.over)
+                        .font(.footnote)
+                        .foregroundStyle(Sprint.faint)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .multilineTextAlignment(.center)
+                .foregroundStyle(Color.white)
+                .opacity(landed ? 1 : 0)
+                .offset(y: (landed || reduceMotion) ? 0 : 8)
+                .accessibilityElement(children: .combine)
+
+                HStack(spacing: Space.g3) {
+                    ShareLink(item: "New record on \(moment.liftName): \(moment.setText). Logged with Bruut.") {
+                        Label("Share", systemImage: "square.and.arrow.up")
+                    }
+                    .buttonStyle(.sprint(.secondary, .large))
+                    Button("Done") { dismiss() }
+                        .buttonStyle(.sprint())
+                        .accessibilityIdentifier("recordNext")
+                }
+                .padding(.top, Space.g4)
+                .padding(.bottom, Space.g4)
             }
-            try? await Task.sleep(for: .milliseconds(220))
-            withAnimation(Motion.calm) { rise = true }
+            .padding(.horizontal, Space.g5)
         }
+        .scrollBounceBehavior(.basedOnSize)
+        .background { Sprint.bg.ignoresSafeArea() }
     }
 
-    private func hit() {
-        if reduceMotion {
-            withAnimation(.easeOut(duration: 0.25)) { gold = true }
-            withAnimation(.easeOut(duration: 0.2)) { plate = true }
-        } else {
-            withAnimation(.spring(duration: 0.32, bounce: 0.45)) { gold = true }
-            withAnimation(.easeOut(duration: 0.7)) { burst = true }
-            slam()
-        }
-    }
-
-    /// The plate lands from 1.4x: scale 1.4, 0.92, 1.0 on springs, with a
-    /// +6, -6, 0 degree wiggle at 125 ms a step, then one shimmer. About
-    /// 0.75 s after the hit, so the whole moment is about 1.2 s. Nothing
-    /// here blocks a tap.
-    private func slam() {
-        withAnimation(.easeOut(duration: 0.06)) { plate = true }
-        withAnimation(.spring(duration: 0.18, bounce: 0.2)) { plateScale = 0.92 }
-        withAnimation(.easeInOut(duration: 0.125)) { plateTilt = 6 }
-        Task {
-            try? await Task.sleep(for: .milliseconds(125))
-            withAnimation(.easeInOut(duration: 0.125)) { plateTilt = -6 }
-            try? await Task.sleep(for: .milliseconds(55))
-            withAnimation(.spring(duration: 0.35, bounce: 0.5)) { plateScale = 1 }
-            try? await Task.sleep(for: .milliseconds(70))
-            withAnimation(.easeInOut(duration: 0.125)) { plateTilt = 0 }
-            try? await Task.sleep(for: .milliseconds(100))
-            withAnimation(.easeInOut(duration: 0.45)) { shine = 1.2 }
-        }
-    }
-
-    private func replay() {
-        Feel.record()
-        plays += 1
-        animateIn()
+    private func impact() {
+        EquipmentMotion.clunk(45)
+        withAnimation(EquipmentMotion.animation(Motion.calm, reduceMotion: reduceMotion)) { landed = true }
     }
 }
