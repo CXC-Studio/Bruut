@@ -11,7 +11,7 @@ struct SettingsView: View {
     @AppStorage(Recovery.offKey) private var healthOff = false
     @AppStorage("onboarded") private var onboarded = true
     @AppStorage("warmupsOn") private var warmupsOn = true
-    @AppStorage("rpeOn") private var rpeOn = true
+    @AppStorage(WorkoutSession.effortKey) private var rpeOn = false
     @AppStorage("autoRest") private var autoRest = true
     @AppStorage("levelsOn") private var levelsOn = true
     @State private var store = Store.shared
@@ -45,7 +45,7 @@ struct SettingsView: View {
                     }
                     smartToggle("Auto-start rest", autoRest ? "Starts the timer when you tick a set" : "Tap Start rest when you're ready", $autoRest, id: "settingsAutoRest")
                     smartToggle("Warm-up sets", "Worked out from your working weight and the plates you own", $warmupsOn, id: "settingsWarmups")
-                    smartToggle("Rate effort", "One tap after a set: how many reps you had left", $rpeOn, id: "settingsRPE")
+                    smartToggle("Log effort (RPE)", "Off by default. When on, an optional row after a set to note how hard it was. It's saved with the set and never changes your weights.", $rpeOn, id: "settingsRPE")
                     smartToggle("Strength levels", "Against competitive raw lifters at your body weight", $levelsOn, id: "settingsLevels")
                     Row(divider: false) {
                         Text("Coach voice").tTitle()

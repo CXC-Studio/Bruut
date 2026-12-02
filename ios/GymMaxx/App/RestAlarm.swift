@@ -12,7 +12,21 @@ nonisolated struct RestAlarmMetadata: AlarmMetadata {
 @MainActor
 final class RestAlarm {
     static let shared = RestAlarm()
-    private var currentID: Alarm.ID?
+    private static let idKey = "restAlarmID"
+
+    /// The alarm that's set, kept on disk: if iOS ends the app while rest
+    /// runs, the next launch can still cancel it instead of a second one
+    /// ringing beside it.
+    private var currentID: UUID? {
+        get { UserDefaults.standard.string(forKey: Self.idKey).flatMap { UUID(uuidString: $0) } }
+        set {
+            if let newValue {
+                UserDefaults.standard.set(newValue.uuidString, forKey: Self.idKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: Self.idKey)
+            }
+        }
+    }
 
     var isAuthorized: Bool { AlarmManager.shared.authorizationState == .authorized }
 

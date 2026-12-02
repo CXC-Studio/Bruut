@@ -33,24 +33,24 @@ final class RestAlerts {
 
     // MARK: Rest
 
-    func restStarted(lift: String, next: String, ends: Date, total: Int, workoutStart: Date) {
+    func restStarted(lift: String, next: String, ends: Date, total: Int, workoutStart: Date, workoutName: String) {
         guard !testing else { return }
         pendingEnd = ends
         pendingNext = next
         let state = RestActivityAttributes.ContentState(
             lift: lift, next: next,
             restStarts: ends.addingTimeInterval(-TimeInterval(total)), restEnds: ends, resting: true)
-        update(state, workoutStart: workoutStart)
+        update(state, workoutStart: workoutStart, workoutName: workoutName)
         if inBackground { armBackgroundAlert() }
     }
 
-    func restCancelled(workoutStart: Date, lift: String) {
+    func restCancelled(workoutStart: Date, lift: String, workoutName: String) {
         guard !testing else { return }
         pendingEnd = nil
         disarmBackgroundAlert()
         let state = RestActivityAttributes.ContentState(
             lift: lift, next: "", restStarts: .now, restEnds: .now, resting: false)
-        update(state, workoutStart: workoutStart)
+        update(state, workoutStart: workoutStart, workoutName: workoutName)
     }
 
     /// The app is open when rest ends: beep and buzz here.
@@ -92,6 +92,13 @@ final class RestAlerts {
     /// instead of starting a second. Every other rest activity is ended.
     func reattach(workoutStart: Date?) {
         guard !testing else { return }
+        // The process iOS ended may have left an alarm or a rest notification
+        // set. Its alarm id was saved, so it can be cancelled here before
+        // anything is armed again; otherwise it would ring as well.
+        disarmBackgroundAlert()
+        // Woken in the background (a Lock Screen button): rest re-armed
+        // from here still needs its alarm.
+        inBackground = UIApplication.shared.applicationState == .background
         let all = Activity<RestActivityAttributes>.activities
         let mine = workoutStart.flatMap { start in
             all.first { $0.activityState == .active && abs($0.attributes.workoutStart.timeIntervalSince(start)) < 1 }
@@ -135,7 +142,7 @@ final class RestAlerts {
 
     // MARK: Live Activity
 
-    private func update(_ state: RestActivityAttributes.ContentState, workoutStart: Date) {
+    private func update(_ state: RestActivityAttributes.ContentState, workoutStart: Date, workoutName: String) {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         let content = ActivityContent(state: state, staleDate: nil)
         if let activity {
@@ -146,7 +153,7 @@ final class RestAlerts {
                 }
             }
         } else {
-            let attributes = RestActivityAttributes(workoutName: Mock.workoutName, workoutStart: workoutStart)
+            let attributes = RestActivityAttributes(workoutName: workoutName, workoutStart: workoutStart)
             activity = try? Activity.request(attributes: attributes, content: content, pushType: nil)
         }
     }

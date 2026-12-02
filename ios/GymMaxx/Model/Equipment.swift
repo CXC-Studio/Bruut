@@ -561,7 +561,10 @@ extension Lift {
     /// A new lift picked from the library, with no history yet.
     static func fresh(_ e: Exercise) -> Lift {
         Lift(id: "\(e.id)-\(Int(Date.now.timeIntervalSince1970) % 100_000)", name: e.name, kit: e.equipment.rawValue,
-             sets: e.defaultSets, reps: e.defaultReps, today: e.startWeight, best: 0, bestReps: 0, bestWhen: "", e1rm: 0, gain: 0,
+             sets: e.defaultSets, reps: e.defaultReps,
+             // A new dumbbell lift starts on a pair you own.
+             today: e.equipment == .dumbbell ? Loading.dumbbellRack.nearest(e.startWeight) : e.startWeight,
+             best: 0, bestReps: 0, bestWhen: "", e1rm: 0, gain: 0,
              trend: [], history: [], repBests: [], volume: "0", primary: e.muscle, secondary: e.pattern.rawValue.lowercased(),
              steps: [], cue: "", mistake: "", restSeconds: e.pattern == .power || e.defaultReps <= 8 ? 150 : 90,
              hands: e.hands, unilateral: e.unilateral)

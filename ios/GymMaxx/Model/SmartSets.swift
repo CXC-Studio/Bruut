@@ -145,16 +145,6 @@ nonisolated enum SmartSets {
     /// Reps in reserve for a rating, taking the low end of a half step.
     static func reserve(_ rpe: Double) -> Double { max(0, 10 - rpe) }
 
-    /// The next set from a rating: about 2.5% per point off the target,
-    /// capped at 5% either way, rounded to the kit's step.
-    static func nextWeight(after weight: Int, rpe: Double, target: Double = 8, step: Int = 5) -> Int {
-        let change = max(-0.05, min(0.05, (target - rpe) * 0.025))
-        let next = ProgramMath.round(Double(weight) * (1 + change), step: step)
-        if rpe < target, next == weight { return weight + step }
-        if rpe > target, next == weight { return max(step, weight - step) }
-        return next
-    }
-
     // MARK: Estimated max
 
     /// Epley on effective reps (reps plus reps left), only from sets of 1 to

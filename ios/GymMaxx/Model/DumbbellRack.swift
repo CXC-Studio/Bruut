@@ -46,7 +46,7 @@ nonisolated struct DumbbellRack: Codable, Hashable, Sendable {
 
     // MARK: Saving
 
-    private enum CodingKeys: String, CodingKey { case version, unit, slots, missing, preset }
+    nonisolated private enum CodingKeys: String, CodingKey { case version, unit, slots, missing, preset }
 
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -239,6 +239,12 @@ nonisolated struct DumbbellRack: Codable, Hashable, Sendable {
 
     /// "Fixed 5–50", or "Custom".
     var name: String { preset?.name ?? "Custom" }
+
+    /// True when the preset has half sizes (7.5, 52.5) the rack leaves out
+    /// until weights stop being whole pounds.
+    var leavesOutHalfSizes: Bool {
+        preset?.slots.contains { !Self.allowed($0) } ?? false
+    }
 
     /// Kept short. The first is what a new install starts with, and what the
     /// old default (jumps of 5, heaviest 120) becomes.
