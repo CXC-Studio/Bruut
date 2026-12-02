@@ -96,8 +96,7 @@ struct PlateLoaderView: View {
             TextField("\(weight)", text: $typed)
                 .keyboardType(.numberPad)
                 .focused($typingFocused)
-                .font(.display(44, .heavy))
-                .monospacedDigit()
+                .font(.numeral(44))
                 .multilineTextAlignment(.center)
                 .frame(minWidth: 72, maxWidth: 140, minHeight: Space.minHit)
                 .onAppear { typingFocused = true }

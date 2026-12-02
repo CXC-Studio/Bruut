@@ -39,7 +39,7 @@ private struct CalcNumber: View {
 
     var body: some View {
         let number = RollNumber(text, from: rollIn ? RollNumber.zeroed(text) : nil,
-                                font: .display(size, .heavy), color: color)
+                                font: .numeral(size), color: color)
             .padding(.trailing, size * 0.07)
         Group {
             if type.isAccessibilitySize && !unit.isEmpty {
@@ -77,7 +77,7 @@ private struct MathRow: View {
                 if let sub { Text(sub).tCap() }
             }
             Spacer(minLength: Space.g2)
-            Text(value).font(.display(22, .heavy)).monospacedDigit()
+            Text(value).font(.numeral(22))
                 .foregroundStyle(accent ? Sprint.coral : .white)
                 .padding(.trailing, 2)
                 .fixedSize()
@@ -123,7 +123,7 @@ private struct UseButton: View {
 
     var body: some View {
         Button {
-            withAnimation(Motion.brisk) { done.toggle() }
+            withAnimation(Motion.settle) { done.toggle() }
             if done { action(); Feel.finished() } else { Feel.selection() }
         } label: {
             HStack(spacing: Space.g2) {
@@ -175,7 +175,7 @@ private struct ChoiceRow<T: Hashable>: View {
                 let on = o == selection
                 Button {
                     guard !on else { return }
-                    withAnimation(Motion.brisk) { selection = o }
+                    withAnimation(Motion.snap) { selection = o }
                     Feel.selection()
                 } label: {
                     Text(label(o))
@@ -205,6 +205,8 @@ private struct ChoiceRow<T: Hashable>: View {
 struct YourNumbersView: View {
     @State private var numbers = BodyNumbers.shared
     @Environment(\.dynamicTypeSize) private var type
+    /// Each calculator grows out of its tile.
+    @Namespace private var zoom
 
     enum Page: String { case maintenance, target, bodyFat, ffmi, max, score, protein, steps }
 
@@ -315,9 +317,13 @@ struct YourNumbersView: View {
 
     private func link<L: View>(_ p: Page, @ViewBuilder label: (Int, Tile) -> L) -> some View {
         let (i, t) = find(p)
-        return NavigationLink { page(p) } label: { label(i, t) }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("calcTile-\(p.rawValue)")
+        return NavigationLink {
+            page(p).zoomDestination(p, in: zoom)
+        } label: {
+            label(i, t).zoomSource(p, in: zoom, cornerRadius: p == .target ? 24 : Radius.panel)
+        }
+        .pressFeel()
+        .accessibilityIdentifier("calcTile-\(p.rawValue)")
     }
 
     /// The day's calorie target, big, with the maintenance it comes from.
@@ -330,7 +336,7 @@ struct YourNumbersView: View {
             }
             if let v = t.value {
                 HStack(alignment: .lastTextBaseline, spacing: Space.g1) {
-                    RollNumber(v, from: RollNumber.zeroed(v), font: .display(64, .heavy), color: .white)
+                    RollNumber(v, from: RollNumber.zeroed(v), font: .numeral(64), color: .white)
                         .padding(.trailing, 5)
                     Text("kcal a day").font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted).fixedSize()
                 }
@@ -367,7 +373,7 @@ struct YourNumbersView: View {
             HStack(alignment: .lastTextBaseline, spacing: 3) {
                 if let v = t.value {
                     RollNumber(v, from: RollNumber.zeroed(v), delay: .milliseconds(70 * index),
-                               font: .display(22, .heavy), color: .white)
+                               font: .numeral(22), color: .white)
                     if !t.unit.isEmpty { Text(t.unit).font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted).fixedSize() }
                 } else {
                     Text("–").font(.display(22, .heavy)).foregroundStyle(Sprint.faint)
@@ -389,7 +395,7 @@ struct YourNumbersView: View {
             if let v = t.value {
                 HStack(alignment: .lastTextBaseline, spacing: 3) {
                     RollNumber(v, from: RollNumber.zeroed(v), delay: .milliseconds(70 * index),
-                               font: .display(38, .heavy), color: t.gold ? Sprint.gold : .white)
+                               font: .numeral(38), color: t.gold ? Sprint.gold : .white)
                         .padding(.trailing, 3)
                     if !t.unit.isEmpty { Text(t.unit).font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted).fixedSize() }
                 }
@@ -489,7 +495,7 @@ struct MaintenanceCalc: View {
             }
         }
         .calcCard()
-        .animation(Motion.calm, value: mode)
+        .animation(Motion.glide, value: mode)
     }
 }
 
@@ -532,7 +538,7 @@ struct TargetsCalc: View {
                     macro("Fat", t.fat, Sprint.faint)
                 }
                 goalCard(t, lb: lb)
-                    .animation(Motion.calm, value: goal)
+                    .animation(Motion.glide, value: goal)
                 UseButton(title: "Set as my goals", doneTitle: "Goals set", done: $done) {
                     numbers.save(t, goal: goal, rate: rate)
                 }
@@ -555,7 +561,7 @@ struct TargetsCalc: View {
             }
         }
         .frame(height: 6)
-        .animation(Motion.calm, value: t)
+        .animation(Motion.glide, value: t)
         .accessibilityHidden(true)
     }
 
@@ -566,7 +572,7 @@ struct TargetsCalc: View {
                 Text(name).tCap().lineLimit(1).minimumScaleFactor(0.8)
             }
             HStack(alignment: .lastTextBaseline, spacing: 3) {
-                RollNumber(grams, from: 0, font: .display(28, .heavy)).padding(.trailing, 2)
+                RollNumber(grams, from: 0, font: .numeral(28)).padding(.trailing, 2)
                 Text("g").font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
             }
         }
@@ -654,13 +660,13 @@ struct BodyCompCalc: View {
                             Stepper("\(Int(manual))%", value: $manual, in: 5...40, step: 1)
                                 .labelsHidden()
                                 .onChange(of: manual) { source = sources.count - 1; Feel.key() }
-                            Text("\(Int(manual))%").font(.display(20, .heavy)).monospacedDigit().frame(minWidth: 44, alignment: .trailing)
+                            Text("\(Int(manual))%").font(.numeral(20)).frame(minWidth: 44, alignment: .trailing)
                         }
                     }
                 }
                 Text(note(bmi: bmi)).tSub()
                     .contentTransition(.opacity)
-                    .animation(Motion.calm, value: source)
+                    .animation(Motion.glide, value: source)
             } else {
                 Text("Needs your weight and height in Apple Health.").tSub()
             }
@@ -674,7 +680,7 @@ struct BodyCompCalc: View {
     private func card(_ name: String, _ value: String, _ word: String, accent: Bool) -> some View {
         VStack(alignment: .leading, spacing: Space.g1) {
             Text(name).font(.caption.weight(.semibold)).foregroundStyle(accent ? Sprint.coral : Sprint.muted)
-            RollNumber(value, from: RollNumber.zeroed(value), font: .display(48, .heavy), color: accent ? .white : Sprint.muted)
+            RollNumber(value, from: RollNumber.zeroed(value), font: .numeral(48), color: accent ? .white : Sprint.muted)
                 .padding(.trailing, 4)
             Text(word).tCap().lineLimit(1).minimumScaleFactor(0.8)
                 .contentTransition(.opacity)
@@ -707,7 +713,7 @@ struct BodyCompCalc: View {
                         .frame(width: 16, height: 16)
                         .overlay(Circle().stroke(Color.black, lineWidth: 2.5))
                         .offset(x: min(max(0, x(ffmi, w) - 8), w - 16))
-                        .animation(Motion.brisk, value: ffmi)
+                        .animation(Motion.settle, value: ffmi)
                 }
                 .frame(height: 16)
             }
@@ -747,13 +753,13 @@ struct BodyCompCalc: View {
         let on = i == source
         return Button {
             guard !on else { return }
-            withAnimation(Motion.brisk) { source = i }
+            withAnimation(Motion.snap) { source = i }
             Feel.selection()
         } label: {
             VStack(spacing: 2) {
                 Text(s.name).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
                     .foregroundStyle(on ? Color.white : Sprint.muted)
-                Text("\(Int(s.bf))%").font(.display(20, .heavy)).monospacedDigit()
+                Text("\(Int(s.bf))%").font(.numeral(20))
                     .foregroundStyle(on ? Color.white : Sprint.muted)
                     .padding(.trailing, 2)
             }
@@ -825,7 +831,7 @@ struct MaxCalc: View {
             }
             .accessibilityIdentifier("maxGoal")
         }
-        .animation(Motion.calm, value: reps > 10)
+        .animation(Motion.glide, value: reps > 10)
         .onChange(of: weight) { done = false }
         .onChange(of: reps) { done = false }
         .task {
@@ -846,7 +852,7 @@ struct MaxCalc: View {
             Text(name).tCap()
             HStack(spacing: Space.g1) {
                 roundButton("minus", "\(name) down", id: "\(id)Down") { minus(); Feel.key() }
-                RollNumber(value, font: .display(28, .heavy))
+                RollNumber(value, font: .numeral(28))
                     .padding(.trailing, 2)
                     .frame(maxWidth: .infinity)
                 roundButton("plus", "\(name) up", id: "\(id)Up") { plus(); if id == "reps" && reps > 10 { Feel.error() } else { Feel.key() } }
@@ -877,12 +883,12 @@ struct MaxCalc: View {
         let on = p == percent
         return Button {
             guard !on else { return }
-            withAnimation(Motion.brisk) { percent = p }
+            withAnimation(Motion.snap) { percent = p }
             Feel.selection()
         } label: {
             VStack(spacing: 2) {
                 Text("\(p)%").font(.caption2.weight(.bold)).foregroundStyle(on ? Sprint.coral : Sprint.muted)
-                RollNumber(at(p), font: .display(20, .heavy))
+                RollNumber(at(p), font: .numeral(20))
                     .padding(.trailing, 1)
                 Text("×\(BodyMath.reps(atPercent: Double(p)))").font(.caption2.weight(.semibold)).foregroundStyle(Sprint.faint)
             }
@@ -908,9 +914,9 @@ struct MaxCalc: View {
             HStack(spacing: Space.g4) {
                 BarSide(plates: side.list)
                     .frame(width: 120, alignment: .leading)
-                    .animation(Motion.brisk, value: side.list)
+                    .animation(Motion.settle, value: side.list)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(Plates.line(side.list)).font(.display(20, .heavy)).monospacedDigit()
+                    Text(Plates.line(side.list)).font(.numeral(20))
                         .lineLimit(2).minimumScaleFactor(0.8)
                     Text("on a \(Plates.text(Loading.bar)) lb bar").tCap()
                 }
@@ -1027,14 +1033,14 @@ struct MaintenanceNudge: View {
                     Button("Update") {
                         numbers.answerNudge(update: true, target: target)
                         Feel.finished()
-                        withAnimation(Motion.calm) { answer = "Target updated to \((target + shift).grouped). Next check is in a week." }
+                        withAnimation(Motion.glide) { answer = "Target updated to \((target + shift).grouped). Next check is in a week." }
                     }
                     .buttonStyle(.sprint(.primary, .small))
                     .accessibilityIdentifier("nudgeUpdate")
                     Button("Keep \(target.grouped)") {
                         numbers.answerNudge(update: false, target: target)
                         Feel.selection()
-                        withAnimation(Motion.calm) { answer = "Kept \(target.grouped). Bruut asks again next week." }
+                        withAnimation(Motion.glide) { answer = "Kept \(target.grouped). Bruut asks again next week." }
                     }
                     .buttonStyle(.sprint(.secondary, .small))
                 }
@@ -1061,7 +1067,7 @@ struct PercentOfMax: View {
         VStack(alignment: .leading, spacing: 2) {
             Text("\(p)% of \(max)").font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
             HStack(alignment: .lastTextBaseline, spacing: 3) {
-                Text("\(weight)").font(.display(28, .heavy)).monospacedDigit().foregroundStyle(Sprint.coral)
+                Text("\(weight)").font(.numeral(28)).foregroundStyle(Sprint.coral)
                     .padding(.trailing, 2)
                 Text("lb").font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
             }

@@ -87,7 +87,7 @@ struct SettingsView: View {
                             }
                         }
                     }
-                    .buttonStyle(.plain)
+                    .pressFeel()
                     Row(divider: false) {
                         icon("figure.run", Color(red: 0.99, green: 0.30, blue: 0.01), "Strava")
                     } trailing: {
@@ -121,7 +121,7 @@ struct SettingsView: View {
                                 HStack(spacing: Space.g2) { Text("CSV").tSub(); chevron }
                             }
                         }
-                        .buttonStyle(.plain)
+                        .pressFeel()
                         .accessibilityIdentifier("exportCSV")
                     } else {
                         // Nothing logged yet: say so instead of exporting an empty file.
@@ -148,7 +148,7 @@ struct SettingsView: View {
                                 .foregroundStyle(.red)
                         } trailing: { EmptyView() }
                     }
-                    .buttonStyle(.plain)
+                    .pressFeel()
                     .accessibilityIdentifier("deleteAccount")
                 }
 
@@ -203,11 +203,11 @@ struct SettingsView: View {
     @ViewBuilder private var privacyPolicyRow: some View {
         if let url = Legal.privacyURL {
             Button { openURL(url) } label: { privacyPolicyLabel }
-                .buttonStyle(.plain)
+                .pressFeel()
                 .accessibilityIdentifier("privacyPolicy")
         } else {
             NavigationLink { PrivacyPolicyView() } label: { privacyPolicyLabel }
-                .buttonStyle(.plain)
+                .pressFeel()
                 .accessibilityIdentifier("privacyPolicy")
         }
     }
@@ -244,7 +244,7 @@ struct SettingsView: View {
                 HStack(spacing: Space.g2) { Text(value).tSub(); chevron }
             }
         }
-        .buttonStyle(.plain)
+        .pressFeel()
         .accessibilityIdentifier(id)
     }
 
@@ -346,8 +346,8 @@ struct NotificationSettingsView: View {
                     LinearGradient(colors: [Color(red: 0.25, green: 0.12, blue: 0.10), Color(red: 0.07, green: 0.07, blue: 0.12)], startPoint: .top, endPoint: .bottom),
                     in: .rect(cornerRadius: Radius.panel, style: .continuous)
                 )
-                .animation(Motion.calm, value: rawNotifications)
-                .animation(Motion.calm, value: voice)
+                .animation(Motion.glide, value: rawNotifications)
+                .animation(Motion.glide, value: voice)
                 .accessibilityIdentifier("notificationPreview")
             }
             .sprintScreen()
@@ -414,7 +414,7 @@ struct FeelSettingsView: View {
                             }
                             .contentShape(.rect)
                         }
-                        .buttonStyle(.plain)
+                        .pressFeel()
                         .accessibilityAddTraits(restSound == sound.rawValue ? .isSelected : [])
                         .accessibilityIdentifier("restSound-\(sound.rawValue)")
                     }
@@ -449,7 +449,7 @@ struct FeelSettingsView: View {
                         }
                         .contentShape(.rect)
                     }
-                    .buttonStyle(.plain)
+                    .pressFeel()
                     .accessibilityIdentifier("focusSettings")
                 }
             }
