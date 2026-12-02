@@ -323,7 +323,8 @@ struct RecordDropLayer: View {
 
     /// VoiceOver hears the record as it lands; the banner stays to open it.
     private func announce() {
-        AccessibilityNotification.Announcement("New record. \(moment.liftName), \(moment.bannerLine)").post()
+        let words: String = "New record. \(moment.liftName), \(moment.bannerLine)"
+        AccessibilityNotification.Announcement(words).post()
     }
 }
 
