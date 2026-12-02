@@ -59,16 +59,29 @@ final class RestAlarm {
             schedule: .fixed(date),
             attributes: attributes)
         let id = UUID()
+        scheduling = id
         do {
             _ = try await AlarmManager.shared.schedule(id: id, configuration: configuration)
+            // Cancelled while it was being set (the app came straight back):
+            // take it off again, and don't fall back to a notification.
+            guard scheduling == id else {
+                try? AlarmManager.shared.cancel(id: id)
+                return true
+            }
+            scheduling = nil
             currentID = id
             return true
         } catch {
+            if scheduling == id { scheduling = nil }
             return false
         }
     }
 
+    /// The alarm being set right now, before AlarmKit has confirmed it.
+    private var scheduling: UUID?
+
     func cancel() {
+        scheduling = nil
         if let id = currentID { try? AlarmManager.shared.cancel(id: id) }
         currentID = nil
     }
