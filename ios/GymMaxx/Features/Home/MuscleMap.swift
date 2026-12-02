@@ -427,6 +427,9 @@ private struct BodyFigure: View {
         let shadow = Color.black.opacity(0.3)
         let light = Color.white.opacity(0.07)
         let stripe = Color.black.opacity(0.42)
+        // Thin gaps in the body's colour around every part, drawn with the
+        // part so a later part that overlaps an earlier one hides its edge.
+        let gap = StrokeStyle(lineWidth: 1 / s, lineJoin: .round)
         for p in shapes {
             let colour = p.muscle.map { MuscleShade.color(fills.tone($0)) } ?? MuscleShade.detail
             ctx.fill(p.path, with: .color(colour))
@@ -438,10 +441,6 @@ private struct BodyFigure: View {
                     layer.stroke(MuscleShapes.hatch, with: .color(stripe), lineWidth: 1.6 / s)
                 }
             }
-        }
-        // Thin gaps in the body's colour between every part.
-        let gap = StrokeStyle(lineWidth: 1 / s, lineJoin: .round)
-        for p in shapes {
             ctx.stroke(p.path, with: .color(MuscleShade.body), style: gap)
         }
         if let selected {
