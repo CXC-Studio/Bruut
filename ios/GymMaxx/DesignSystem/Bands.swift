@@ -1,25 +1,57 @@
 import SwiftUI
 
-// The board language's bands (design-system.md §6.3). A band is full
-// bleed inside a board, under its header or at its foot, and never rounded
-// on its own. Colour is the state: green trained, gold record, steel rest
-// or deload, the control grey for nothing yet, and coral only for the one
-// action on the screen.
+// How the board language says a state and asks for the action
+// (design-system.md §6.3, the owner's pick "Option 1 · Ink"):
+//
+// - State is never a fill. `StateHeadline` sets the state word in the
+//   state's colour at the display size (green trained, done, goal, ready;
+//   gold record; steel ink rest, deload, saved; amber hold, back off,
+//   caution), its glyph on a 14% disc of that colour, the line in white at
+//   78% and numbers in white. A record carries its gold on the plate.
+// - Filled means press it. `ActionButton` is the one coral fill on a
+//   screen: an inset rounded button, never a full-bleed band.
+//
+// The look of every state lives in `StateTone` below, so one change here
+// restyles every screen; no screen draws its own coloured slab.
 
-// MARK: - State band
+// MARK: - State tone
 
-/// A state band: green TRAINED, gold NEW RECORD, steel REST DAY or DELOAD,
-/// grey for a day with nothing yet. The title says the state, one line
-/// says what it means, one pictogram.
+/// The one place a state's colours are decided.
+enum StateTone {
+    /// The state's colour: the word, the glyph and its disc.
+    static func tint(_ k: StateHeadline.Kind) -> Color {
+        switch k {
+        case .trained: Sprint.done
+        case .record: Sprint.gold
+        case .rest, .deload, .neutral: Sprint.steelInk
+        case .caution: Sprint.amber
+        }
+    }
+
+    /// The disc behind the glyph: the state's colour at 14%.
+    static func disc(_ k: StateHeadline.Kind) -> Color {
+        tint(k).opacity(0.14)
+    }
+
+    /// The line under the word: white at 78% on every state.
+    static let line = Color.white.opacity(0.78)
+}
+
+// MARK: - State headline
+
+/// A state, said in words: TRAINED in green, NEW RECORD in gold, REST DAY
+/// in steel ink, HOLD in amber. The word at the display size, one line
+/// under it, and a glyph on a disc on the right. No fill: it sits on the
+/// board like any other headline.
 ///
-/// - `.hero`: a 44 pt title, at least 100 tall, the text on the band's
-///   foot. Home's day and the calendar's picked day.
-/// - `.foot`: a 30 pt title, at least 60 tall, centred: the state at the
-///   foot of a board, the same height as an `ActionBand` (Train's board).
-/// - `.compact`: a 24 pt title, at least 52 tall: a note over a board's
+/// - `.hero`: a 44 pt word, at least 100 tall. Home's day, the calendar's
+///   picked day.
+/// - `.foot`: a 30 pt word, at least 60 tall, centred: the state at the
+///   foot of a board (Train's).
+/// - `.compact`: a 24 pt word, at least 52 tall: a note over a board's
 ///   content, like Home's deload week.
-struct StateBand: View {
-    enum Kind { case trained, record, rest, deload, neutral }
+struct StateHeadline: View {
+    enum Kind { case trained, record, rest, deload, neutral, caution }
     enum Size { case hero, foot, compact }
 
     let kind: Kind
@@ -28,40 +60,26 @@ struct StateBand: View {
     var size: Size = .hero
 
     var body: some View {
-        let style = StateBandStyle.of(kind)
         Group {
             if size == .foot {
                 HStack(alignment: .center, spacing: Space.g3) {
-                    words(style)
+                    words
                     Spacer(minLength: Space.g2)
-                    pictogram(style.mark)
+                    pictogram
                 }
                 .padding(.horizontal, Space.g4)
                 .padding(.vertical, Space.g3)
                 .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
             } else {
-                HStack(alignment: .bottom, spacing: Space.g3) {
-                    words(style)
+                HStack(alignment: .center, spacing: Space.g3) {
+                    words
                     Spacer(minLength: 0)
-                    pictogram(style.mark)
-                        .padding(.bottom, size == .compact ? 2 : 6)
+                    pictogram
                 }
                 .padding(.horizontal, Space.g4)
                 .padding(.top, size == .compact ? Space.g2 : Space.g4)
                 .padding(.bottom, size == .compact ? Space.g2 : 15)
-                .frame(maxWidth: .infinity, minHeight: size == .compact ? 52 : 100, alignment: .bottomLeading)
-            }
-        }
-        .background {
-            ZStack(alignment: .topTrailing) {
-                style.background
-                if style.rings { BoardPlateRings(color: style.title.opacity(0.12)) }
-            }
-            .clipped()
-        }
-        .overlay(alignment: .leading) {
-            if let edge = style.edge {
-                Rectangle().fill(edge).frame(width: 4).accessibilityHidden(true)
+                .frame(maxWidth: .infinity, minHeight: size == .compact ? 52 : 100, alignment: .leading)
             }
         }
         .accessibilityElement(children: .ignore)
@@ -76,143 +94,105 @@ struct StateBand: View {
         }
     }
 
-    private func words(_ style: StateBandStyle) -> some View {
+    private var discSize: CGFloat {
+        switch size {
+        case .hero: 46
+        case .foot: 38
+        case .compact: 32
+        }
+    }
+
+    private var words: some View {
         VStack(alignment: .leading, spacing: size == .hero ? 6 : size == .foot ? 4 : 2) {
             Text(title)
                 .font(.display(titleSize, .black))
                 .textCase(.uppercase)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-                .foregroundStyle(style.title)
+                .foregroundStyle(StateTone.tint(kind))
             if let line {
                 Text(line)
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(style.line)
-                    .opacity(0.85)
+                    .foregroundStyle(StateTone.line)
                     .lineLimit(size == .foot ? 2 : nil)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
 
-    private func pictogram(_ ink: Color) -> some View {
-        symbol(ink).foregroundStyle(ink)
+    /// The glyph on its disc; a hero record shows the gold plate itself.
+    @ViewBuilder private var pictogram: some View {
+        if (kind == .record) && (size == .hero) {
+            GoldPlateView(compact: true)
+                .frame(width: 64, height: 64)
+                .accessibilityHidden(true)
+        } else {
+            ZStack {
+                Circle().fill(StateTone.disc(kind))
+                symbol
+                    .foregroundStyle(StateTone.tint(kind))
+            }
+            .frame(width: discSize, height: discSize)
+            .accessibilityHidden(true)
+        }
     }
 
-    @ViewBuilder private func symbol(_ ink: Color) -> some View {
+    @ViewBuilder private var symbol: some View {
         switch kind {
         case .trained:
-            Image(systemName: "checkmark").font(.system(size: size == .hero ? 34 : size == .foot ? 26 : 22, weight: .black))
+            Image(systemName: "checkmark").font(.system(size: discSize * 0.5, weight: .black))
         case .record:
-            BoardPlate(size: size == .hero ? 40 : size == .foot ? 30 : 26, color: ink)
+            BoardPlate(size: discSize * 0.5, color: StateTone.tint(kind))
         case .rest:
-            Image(systemName: "moon.fill").font(.system(size: size == .hero ? 30 : size == .foot ? 22 : 20, weight: .bold)).opacity(0.9)
+            Image(systemName: "moon.fill").font(.system(size: discSize * 0.5, weight: .bold))
         case .deload:
-            Image(systemName: "chart.bar.fill").font(.system(size: size == .hero ? 26 : size == .foot ? 20 : 18, weight: .bold)).opacity(0.9)
+            Image(systemName: "chart.bar.fill").font(.system(size: discSize * 0.45, weight: .bold))
         case .neutral:
-            Image(systemName: "clock").font(.system(size: size == .hero ? 28 : size == .foot ? 20 : 18, weight: .bold)).opacity(0.75)
+            Image(systemName: "clock").font(.system(size: discSize * 0.5, weight: .bold))
+        case .caution:
+            Image(systemName: "exclamationmark").font(.system(size: discSize * 0.5, weight: .black))
         }
     }
 }
 
-// MARK: - State band style
+// MARK: - Action button
 
-/// How every state band looks, in this one place. Screens only say what
-/// the state is (`StateBand(kind:)`); none draws its own coloured slab or
-/// assumes dark text on a bright band. To try another treatment, change
-/// `StateBandStyle.treatment`: every band in the app follows.
-enum StateBandTreatment {
-    /// The full-bleed solid fill with dark ink (green TRAINED, gold NEW
-    /// RECORD, steel REST DAY): the widgets' look.
-    case solid
-    /// The board's own surface with a 4 pt state-coloured edge on the
-    /// leading side and the title in the state colour.
-    case accentEdge
-}
-
-struct StateBandStyle {
-    /// What sits behind the words: a solid fill, or clear over the board.
-    var background: Color
-    var title: Color
-    var line: Color
-    /// The pictogram on the right.
-    var mark: Color
-    /// A state-coloured bar down the leading edge, or none.
-    var edge: Color?
-    /// The record's faint plate rings off the corner.
-    var rings: Bool
-
-    /// The treatment the whole app uses.
-    static let treatment: StateBandTreatment = .solid
-
-    /// The state's own colour: green trained, gold record, steel rest and
-    /// deload, the control grey for nothing yet.
-    static func color(_ k: StateBand.Kind) -> Color {
-        switch k {
-        case .trained: Sprint.done
-        case .record: Sprint.gold
-        case .rest, .deload: BoardPalette.steel
-        case .neutral: BoardPalette.neutral
-        }
-    }
-
-    /// The dark ink that reads on the solid fill.
-    static func ink(_ k: StateBand.Kind) -> Color {
-        switch k {
-        case .trained: BoardPalette.greenInk
-        case .record: BoardPalette.goldInk
-        case .rest, .deload, .neutral: Color.white
-        }
-    }
-
-    static func of(_ k: StateBand.Kind) -> StateBandStyle {
-        switch treatment {
-        case .solid:
-            let dark = Self.ink(k)
-            return StateBandStyle(background: Self.color(k), title: dark, line: dark, mark: dark, edge: nil, rings: k == .record)
-        case .accentEdge:
-            let bright = k == .trained || k == .record
-            let tone: Color = bright ? Self.color(k) : Color.white
-            return StateBandStyle(background: Color.clear, title: tone, line: Color.white, mark: tone,
-                                  edge: bright ? Self.color(k) : Color.white.opacity(0.35), rings: false)
-        }
-    }
-}
-
-// MARK: - Action band
-
-/// The one action band: coral, full width at a board's foot, the verb in
-/// the display face and a mark on the right. Only ever one on a screen.
-/// `ActionBand` is the button; `ActionBandLabel` is the same band for a
+/// The one action on a screen: coral, rounded, inset from the board's
+/// edges. Filled means press it, so nothing else on the screen is filled.
+/// `ActionButton` is the button; `ActionButtonLabel` is the same face for a
 /// button or link the screen builds itself.
-struct ActionBand: View {
+struct ActionButton: View {
     let title: String
     var detail: String? = nil
-    var trailing: ActionBandLabel.Trailing = .play
+    var trailing: ActionButtonLabel.Trailing = .play
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            ActionBandLabel(title: title, detail: detail, trailing: trailing)
+            ActionButtonLabel(title: title, detail: detail, trailing: trailing)
         }
         .pressFeel()
     }
 }
 
-/// The coral band itself: 60 tall, a 30 pt title, one optional line, and a
-/// play mark, or the workout clock and a bolt for a workout under way.
-struct ActionBandLabel: View {
+/// The coral button's face: 56 tall (50 in the logger's dock), r14, a
+/// 28 pt word and one optional line, and a play mark or the workout clock
+/// and a bolt on the right. It brings its own inset from the board: 12 at
+/// the sides and bottom, 4 on top (6 all round in the dock).
+struct ActionButtonLabel: View {
     enum Trailing { case play, resume }
 
     let title: String
     var detail: String? = nil
     var trailing: Trailing = .play
+    var height: CGFloat = 56
+    var inset = EdgeInsets(top: 4, leading: 12, bottom: 12, trailing: 12)
 
     var body: some View {
         HStack(spacing: Space.g3) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(title)
-                    .font(.display(30, .black))
+                    .font(.display(28, .black))
                     .textCase(.uppercase)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
@@ -233,8 +213,9 @@ struct ActionBandLabel: View {
         }
         .foregroundStyle(Sprint.coralInk)
         .padding(.horizontal, Space.g4)
-        .frame(maxWidth: .infinity, minHeight: 60)
-        .background(Sprint.coral)
-        .contentShape(.rect)
+        .frame(maxWidth: .infinity, minHeight: height)
+        .background(Sprint.coral, in: .rect(cornerRadius: Radius.control, style: .continuous))
+        .contentShape(.rect(cornerRadius: Radius.control, style: .continuous))
+        .padding(inset)
     }
 }

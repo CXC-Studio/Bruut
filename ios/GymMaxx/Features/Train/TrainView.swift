@@ -358,23 +358,23 @@ struct TrainView: View {
         switch state {
         case .planned:
             Button { start() } label: {
-                ActionBandLabel(title: onWaves ? "Start \(today.name.lowercased())" : "Start")
+                ActionButtonLabel(title: onWaves ? "Start \(today.name.lowercased())" : "Start")
             }
             .pressFeel()
             .accessibilityLabel(onWaves ? "Start \(today.name.lowercased())" : "Start workout")
             .accessibilityIdentifier(onWaves ? "waveStart" : "trainStart")
         case .active:
             Button { session.showsLogger = true } label: {
-                ActionBandLabel(title: "Resume", detail: "\(session.lift.name) · \(session.setsDone) of \(session.setsTotal) sets", trailing: .resume)
+                ActionButtonLabel(title: "Resume", detail: "\(session.lift.name) · \(session.setsDone) of \(session.setsTotal) sets", trailing: .resume)
             }
             .pressFeel()
             .accessibilityLabel("Back to workout")
             .accessibilityIdentifier("trainResume")
         case .trained(let log):
-            StateBand(kind: .trained, title: "Trained today", line: trainedLine(log), size: .foot)
+            StateHeadline(kind: .trained, title: "Trained today", line: trainedLine(log), size: .foot)
                 .accessibilityElement(children: .combine)
         case .rest(let readiness):
-            StateBand(kind: .rest, title: "Rest day",
+            StateHeadline(kind: .rest, title: "Rest day",
                       line: readiness.map { "Readiness \($0.score). Rest keeps the week on track, or train lighter." }
                         ?? "Readiness says rest. Rest keeps the week on track, or train lighter.",
                       size: .foot)

@@ -53,7 +53,7 @@ struct DayBand: View {
             } trailing: {
                 Text(tag).boardTag(14).foregroundStyle(Sprint.muted)
             }
-            StateBand(kind: Self.kind(day.band), title: day.bandTitle, line: line)
+            StateHeadline(kind: Self.kind(day.band), title: day.bandTitle, line: line)
         }
         .boardCard()
         .accessibilityElement(children: .ignore)
@@ -62,7 +62,7 @@ struct DayBand: View {
     }
 
     /// The kit's band for the day: today and days to come are neutral.
-    static func kind(_ band: HeatmapDay.Band) -> StateBand.Kind {
+    static func kind(_ band: HeatmapDay.Band) -> StateHeadline.Kind {
         switch band {
         case .trained: .trained
         case .record: .record

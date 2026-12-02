@@ -193,7 +193,7 @@ struct HomeView: View {
                 }
                 .pressFeel()
                 .accessibilityIdentifier("dayOnePrograms")
-                ActionBand(title: "Start") {
+                ActionButton(title: "Start") {
                     // Outside UI tests the onboarding plan is already
                     // today's plan, saved, so it survives a relaunch.
                     if Motion.uiTesting, !FirstPlan.lifts.isEmpty, !session.isActive { session.lifts = FirstPlan.lifts }
@@ -208,14 +208,14 @@ struct HomeView: View {
                            ? "Empty workout · add your first lift"
                            : "\(session.setsDone) of \(session.setsTotal) sets done · \(session.lift.name) now")
                 if !session.isEmptyWorkout { rows(session.lifts) }
-                ActionBand(title: "Resume") { session.start() }
+                ActionButton(title: "Resume") { session.start() }
                     .accessibilityLabel("Back to workout")
                     .accessibilityIdentifier("startWorkout")
             }
         case .trained(let record):
             board(tag: "Today") {
                 if let trained {
-                    StateBand(kind: record ? .record : .trained, title: record ? "New record" : "Trained",
+                    StateHeadline(kind: record ? .record : .trained, title: record ? "New record" : "Trained",
                               line: record ? Self.recordLine(trained) : trained.line)
                         .accessibilityIdentifier("trainedBand")
                 }
@@ -224,7 +224,7 @@ struct HomeView: View {
         case .rest:
             board(tag: "Today") {
                 if let rest = restRecommended {
-                    StateBand(kind: .rest, title: "Rest day",
+                    StateHeadline(kind: .rest, title: "Rest day",
                               line: String(format: "Readiness %d, Back off, after %.1f h of sleep. Rest and your streak is safe.",
                                            rest.readiness, rest.sleep))
                         .accessibilityIdentifier("restDayCard")
@@ -239,7 +239,7 @@ struct HomeView: View {
                            ? "A busy week happens. Start light and get the rhythm back."
                            : "\(lifts.count == 1 ? "One lift" : "\(lifts.count) lifts") at 90% of last time. One reminder per missed week, then Bruut goes quiet.")
                 if !lifts.isEmpty { rows(lifts, opens: false) }
-                ActionBand(title: "Start comeback") {
+                ActionButton(title: "Start comeback") {
                     // The comeback's own lifts, without changing today's plan.
                     if !session.isActive, !lifts.isEmpty {
                         session.start(lifts: lifts, name: "Comeback")
@@ -254,12 +254,12 @@ struct HomeView: View {
         case .plan(let deload):
             board(tag: "Today") {
                 if deload {
-                    StateBand(kind: .deload, title: "Deload week", line: "Same lifts, lighter. Recovery is the work.", size: .compact)
+                    StateHeadline(kind: .deload, title: "Deload week", line: "Same lifts, lighter. Recovery is the work.", size: .compact)
                         .accessibilityIdentifier("homeDeload")
                 }
                 titleBlock(workout.title, planLine(workout))
                 rows(workout.items.map(\.shown))
-                ActionBand(title: workout.isProgramDay ? "Start \(workout.name.lowercased())" : "Start") { session.start(workout) }
+                ActionButton(title: workout.isProgramDay ? "Start \(workout.name.lowercased())" : "Start") { session.start(workout) }
                     .accessibilityLabel("Start workout")
                     .accessibilityIdentifier("startWorkout")
             }
