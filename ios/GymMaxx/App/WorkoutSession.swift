@@ -26,6 +26,19 @@ nonisolated struct SetEntry: Identifiable, Hashable, Codable, Sendable {
     var hasLast: Bool { prevWeight != 0 || prevReps != 0 }
 }
 
+/// A warm-up row in the logger. Warm-ups live apart from the working sets
+/// (`WorkoutSession.warmupSets`), so they can never count toward volume,
+/// records, set numbers, history or the Live Activity.
+nonisolated struct WarmupEntry: Identifiable, Hashable, Codable, Sendable {
+    var id = UUID()
+    var weight: Int
+    var reps: Int
+    var done = false
+    /// The plates a side from the suggestion, like "45 · 25"; empty for one
+    /// you added yourself.
+    var plates: String = ""
+}
+
 /// One finished workout's numbers, worked out once when it's finished.
 /// The Done screen, the share card and the workout log all read this, so
 /// they always agree. Nothing in it is made up: a workout with no sets
@@ -177,10 +190,29 @@ final class WorkoutSession {
     /// change starts: sets not ticked, not typed into, holding the same number.
     private var carry: (lift: String, set: Int, field: Field, to: [Int])?
 
-    /// Warm-ups ticked, by lift. They never count toward volume or records.
+    /// Suggested warm-ups ticked, by lift and position. They never count
+    /// toward volume or records.
     var warmupsDone: [String: Set<Int>] = [:]
-    /// Warm-ups hidden for a lift.
+    /// Lifts whose suggested warm-ups are hidden for this workout.
     var warmupsHidden: Set<String> = []
+    /// Warm-ups added to a lift for this workout (from its ••• menu or Add
+    /// warm-up set), or suggested ones you changed: real rows, shown open,
+    /// typed into and ticked like sets. A lift without an entry shows the
+    /// suggestion only with Suggest warm-up sets on in Settings.
+    var warmupSets: [String: [WarmupEntry]] = [:]
+    /// The warm-up the number pad is filling in, when it's one.
+    private(set) var warmupFocus: WarmupFocus?
+
+    struct WarmupFocus: Equatable {
+        let lift: String
+        let index: Int
+        let field: Field
+    }
+
+    /// Settings: suggest warm-up sets for every lift. Off unless turned on:
+    /// a missing key reads as off, so nobody gets warm-ups they didn't ask for.
+    static let warmupsKey = "suggestWarmups"
+    var warmupsSuggested: Bool { UserDefaults.standard.object(forKey: Self.warmupsKey) as? Bool ?? false }
     /// The set the optional effort row is asking about. Only with "Log
     /// effort" on in Settings, and the row goes by itself after a few seconds.
     var ratingFor: (lift: String, set: Int)?
@@ -260,7 +292,7 @@ final class WorkoutSession {
         restEndsAt = nil; goLabel = nil; newRecords = []; bests = [:]; undoable = nil; restPending = false
         startedAt = nil; finishedAt = nil
         liftStarts = [:]; pausedAt = nil; pausedTotal = 0
-        warmupsDone = [:]; warmupsHidden = []
+        warmupsDone = [:]; warmupsHidden = []; warmupSets = [:]; warmupFocus = nil
         ratingTask?.cancel(); ratingFor = nil
         lockTask?.cancel(); logLocked = false; justLogged = nil; restFor = nil
         clearRecords()
@@ -437,10 +469,16 @@ final class WorkoutSession {
 
     // MARK: Warm-ups and effort
 
-    /// Warm-ups for a lift, built for the plates and dumbbells you own and
-    /// aimed at its first working set.
+    /// The suggested warm-ups for a lift, with Suggest warm-up sets on in
+    /// Settings; none with it off.
     func warmups(for lift: Lift) -> [SmartSets.Warmup] {
-        guard UserDefaults.standard.object(forKey: "warmupsOn") as? Bool ?? true else { return [] }
+        warmupsSuggested ? suggestedWarmups(for: lift) : []
+    }
+
+    /// Warm-ups for a lift, built for the plates and dumbbells you own and
+    /// aimed at its first working set, whatever the setting says (Add
+    /// warm-up sets asks for them).
+    func suggestedWarmups(for lift: Lift) -> [SmartSets.Warmup] {
         let first = sets[lift.id]?.first
         let working = first?.weight ?? lift.today
         let reps = first?.reps ?? lift.reps
@@ -481,12 +519,154 @@ final class WorkoutSession {
         return out
     }
 
+    /// A lift's warm-up rows now, and whether they're the suggestion
+    /// (folded into one row until opened) rather than rows added for this
+    /// workout. The suggestion shows only with the setting on, until the
+    /// lift's first working set is in, and not when hidden.
+    func warmupRows(for lift: Lift) -> (rows: [WarmupEntry], suggested: Bool) {
+        if let mine = warmupSets[lift.id] { return (mine, false) }
+        guard warmupsSuggested, !warmupsHidden.contains(lift.id), !started(lift.id) else { return ([], false) }
+        return (Self.suggestionRows(suggestedWarmups(for: lift), done: warmupsDone[lift.id] ?? [], lift: lift.id), true)
+    }
+
+    /// Suggested warm-ups as rows. Their ids are worked out from the lift
+    /// and position, so a row keeps its identity from one look to the next.
+    static func suggestionRows(_ list: [SmartSets.Warmup], done: Set<Int>, lift: String) -> [WarmupEntry] {
+        let h = UInt32(truncatingIfNeeded: lift.hashValue)
+        return list.enumerated().map { i, w in
+            let id = UUID(uuidString: String(format: "%08X-5741-4000-8000-%012X", h, UInt32(i))) ?? UUID()
+            return WarmupEntry(id: id, weight: w.weight, reps: w.reps, done: done.contains(i), plates: w.plates)
+        }
+    }
+
+    /// The rows a lift shows, made the lift's own so they can change.
+    private func ownWarmups(_ id: String) -> [WarmupEntry] {
+        if let mine = warmupSets[id] { return mine }
+        guard let lift = lifts.first(where: { $0.id == id }) else { return [] }
+        return warmupRows(for: lift).rows
+    }
+
     /// Ticks or unticks a warm-up of a lift (the current one when no id is given).
     func toggleWarmup(_ i: Int, lift id: String? = nil) {
         let key = id ?? lift.id
-        var done = warmupsDone[key] ?? []
-        if done.contains(i) { done.remove(i) } else { done.insert(i); Feel.warmupDone() }
-        warmupsDone[key] = done
+        if var mine = warmupSets[key] {
+            guard mine.indices.contains(i) else { return }
+            mine[i].done.toggle()
+            if mine[i].done { Feel.warmupDone() }
+            warmupSets[key] = mine
+        } else {
+            var done = warmupsDone[key] ?? []
+            if done.contains(i) { done.remove(i) } else { done.insert(i); Feel.warmupDone() }
+            warmupsDone[key] = done
+        }
+        saveSoon()
+    }
+
+    /// The lift's ••• menu, Add warm-up sets: the suggested warm-ups for
+    /// this workout only, open and ready to tick, whatever the setting. A
+    /// lift with nothing to suggest (bodyweight) gets one row to fill in.
+    func addWarmups(to id: String) {
+        guard let lift = lifts.first(where: { $0.id == id }) else { return }
+        var rows = Self.suggestionRows(suggestedWarmups(for: lift), done: warmupsDone[id] ?? [], lift: id)
+        if rows.isEmpty { rows = [Self.blankWarmup(for: lift, after: [])] }
+        warmupSets[id] = rows
+        warmupsHidden.remove(id)
+        Feel.selection()
+        saveSoon()
+    }
+
+    /// Add warm-up set, beside Add set: one more W row to fill in.
+    func addWarmup(to id: String) {
+        guard let lift = lifts.first(where: { $0.id == id }) else { return }
+        var rows = ownWarmups(id)
+        rows.append(Self.blankWarmup(for: lift, after: rows))
+        warmupSets[id] = rows
+        warmupsHidden.remove(id)
+        Feel.selection()
+        saveSoon()
+    }
+
+    /// A new warm-up row: the last warm-up's weight, else the empty bar
+    /// on a barbell and nothing on other kit; five reps.
+    static func blankWarmup(for lift: Lift, after rows: [WarmupEntry]) -> WarmupEntry {
+        let weight = rows.last?.weight ?? (lift.equipment == .barbell ? Int(Loading.bar) : 0)
+        return WarmupEntry(weight: weight, reps: rows.last?.reps ?? 5)
+    }
+
+    /// Remove warm-up sets (or Hide warm-ups, for the suggestion): none for
+    /// this lift for the rest of the workout.
+    func removeWarmups(from id: String) {
+        warmupSets[id] = nil
+        warmupsDone[id] = nil
+        warmupsHidden.insert(id)
+        if warmupFocus?.lift == id { warmupFocus = nil }
+        saveSoon()
+    }
+
+    /// One warm-up row swiped away. The last one gone means none.
+    func removeWarmup(_ i: Int, from id: String) {
+        var rows = ownWarmups(id)
+        guard rows.indices.contains(i) else { return }
+        rows.remove(at: i)
+        if warmupFocus?.lift == id { warmupFocus = nil }
+        Feel.skip()
+        if rows.isEmpty {
+            removeWarmups(from: id)
+        } else {
+            warmupSets[id] = rows
+            saveSoon()
+        }
+    }
+
+    /// The warm-up being filled in, if the pad is on one.
+    var focusedWarmup: WarmupEntry? {
+        guard let f = warmupFocus else { return nil }
+        return warmupSets[f.lift]?[safe: f.index]
+    }
+
+    /// The field the pad is filling in: a warm-up's, else the set's.
+    var editingField: Field { warmupFocus?.field ?? field }
+
+    /// A warm-up's weight or reps was tapped: the pad fills that in. A
+    /// suggested row becomes the lift's own as it changes.
+    func focusWarmup(_ i: Int, _ f: Field, lift id: String) {
+        commitBuffer()
+        carry = nil
+        let rows = ownWarmups(id)
+        guard rows.indices.contains(i) else { return }
+        warmupSets[id] = rows
+        warmupFocus = WarmupFocus(lift: id, index: i, field: f == .weight ? .weight : .reps)
+    }
+
+    /// The pad went away: nothing of a warm-up is being typed any more.
+    func endWarmupEdit() {
+        warmupFocus = nil
+    }
+
+    /// A key on the pad while a warm-up is being filled in: digits, ⌫ and
+    /// the ± steps, the same as on a set. A ticked warm-up keeps its numbers.
+    private func keyWarmup(_ k: String, _ f: WarmupFocus) {
+        guard var rows = warmupSets[f.lift], rows.indices.contains(f.index), !rows[f.index].done else { Feel.error(); return }
+        let kit = lifts.first { $0.id == f.lift }?.equipment ?? lift.equipment
+        var value = f.field == .weight ? rows[f.index].weight : rows[f.index].reps
+        switch k {
+        case "⌫":
+            Feel.backspace()
+            buffer = String(buffer.dropLast())
+            if let v = Int(buffer) { value = v } else if buffer.isEmpty { value = 0 }
+        case "+5", "−5":
+            buffer = ""
+            Feel.step(passedLast: false)
+            let up = k == "+5"
+            value = f.field == .weight ? Loading.nudge(value, up: up, kit) : max(0, value + (up ? 1 : -1))
+        default:
+            guard buffer.count < 4 else { Feel.error(); return }
+            Feel.key()
+            buffer = (buffer == "0" ? "" : buffer) + k
+            value = Int(buffer) ?? value
+        }
+        if f.field == .weight { rows[f.index].weight = value } else { rows[f.index].reps = value }
+        warmupSets[f.lift] = rows
         saveSoon()
     }
 
@@ -675,7 +855,7 @@ final class WorkoutSession {
     }
 
     /// Weight of the set being entered.
-    var activeWeight: Int { currentSets[safe: activeSet]?.weight ?? lift.today }
+    var activeWeight: Int { focusedWarmup?.weight ?? currentSets[safe: activeSet]?.weight ?? lift.today }
 
     // MARK: Supersets
 
@@ -1049,7 +1229,7 @@ final class WorkoutSession {
                         warmupsDone: warmupsDone, warmupsHidden: warmupsHidden, pairs: pairs, pairRest: pairRest,
                         fromProgram: fromProgram, title: title, targetNotes: targetNotes,
                         programLifts: programLifts, rampedLifts: rampedLifts,
-                        pendingRecords: recordsWaiting.map(\.setID))
+                        pendingRecords: recordsWaiting.map(\.setID), warmupSets: warmupSets)
     }
 
     /// Launch: picks up a workout iOS ended while it was under way, sets,
@@ -1097,6 +1277,7 @@ final class WorkoutSession {
         programLifts = s.programLifts ?? []
         rampedLifts = s.rampedLifts ?? []
         warmupsDone = s.warmupsDone
+        warmupSets = s.warmupSets ?? [:]
         warmupsHidden = s.warmupsHidden
         pairs = s.pairs
         pairRest = s.pairRest
@@ -1124,6 +1305,7 @@ final class WorkoutSession {
         field = firstField
         buffer = ""
         carry = nil
+        warmupFocus = nil
         saveSoon()
     }
 
@@ -1137,6 +1319,7 @@ final class WorkoutSession {
         field = firstField
         buffer = ""
         carry = nil
+        warmupFocus = nil
         saveSoon()
     }
 
@@ -1414,12 +1597,17 @@ final class WorkoutSession {
 
     func focus(_ set: Int, _ f: Field) {
         commitBuffer()
+        warmupFocus = nil
         activeSet = set
         field = f
         carry = nil
     }
 
     func key(_ k: String) {
+        if let f = warmupFocus {
+            keyWarmup(k, f)
+            return
+        }
         // A logged set keeps its numbers until it's unticked, so its record
         // and today's best never go stale.
         guard currentSets[safe: activeSet]?.done != true else { Feel.error(); return }
@@ -1525,6 +1713,13 @@ final class WorkoutSession {
     /// set you're on the way a typed one is, carrying into later sets that
     /// held the same weight. A logged set keeps its numbers.
     func pickWeight(_ v: Int) {
+        if let f = warmupFocus, var rows = warmupSets[f.lift], rows.indices.contains(f.index), !rows[f.index].done {
+            buffer = ""
+            rows[f.index].weight = max(0, v)
+            warmupSets[f.lift] = rows
+            saveSoon()
+            return
+        }
         guard currentSets[safe: activeSet]?.done == false else { Feel.error(); return }
         buffer = ""
         field = .weight
