@@ -116,7 +116,9 @@ private struct WaterWidgetView: View {
                     DisplayText("/ \(snap.number(snap.goal))", size: WS.d22, color: mode.grey)
                 }
             }
-            BodyText(status, weight: .semibold, color: reached ? mode.color(WS.green) : (flood > 0.35 ? .white : mode.grey))
+            // Green on black; on the flood the status goes white so it reads.
+            BodyText(status, weight: .semibold,
+                     color: reached ? (flood >= 0.45 ? .white : mode.color(WS.green)) : mode.grey)
                 .padding(.top, 5)
         }
     }
@@ -150,17 +152,15 @@ private struct WaterWidgetView: View {
             floodLayer()
             VStack(spacing: 0) {
                 CardHeader(line: flood == 0) { TagText(text: reached ? "Goal" : "Water") }
-                HStack(alignment: .top, spacing: 6) {
-                    hero
-                    Spacer(minLength: 0)
-                    BottleView(level: min(1, progress), full: mode.isFull).frame(width: 34, height: 64)
-                }
-                .padding(.horizontal, WS.margin)
-                .padding(.top, 8)
+                hero
+                    .padding(.horizontal, WS.margin)
+                    .padding(.top, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 Spacer(minLength: 0)
-                HStack {
+                HStack(alignment: .bottom) {
                     if let snap = entry.snap { buttons(snap) }
                     Spacer(minLength: 0)
+                    BottleView(level: min(1, progress), full: mode.isFull).frame(width: 26, height: 46)
                 }
                 .padding(.horizontal, WS.margin)
                 .padding(.bottom, 12)

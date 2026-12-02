@@ -83,6 +83,15 @@ private struct StepsWidgetView: View {
         return met ? StepsSnapshot.status(steps: steps, goal: goal) : "of \(goal.formatted()) · \(StepsSnapshot.status(steps: steps, goal: goal))"
     }
 
+    /// "1,579 to go", "+2,410 over goal", or "as of 3:40 PM".
+    private var smallStatus: String {
+        guard let snap else { return "Open Bruut" }
+        if !snap.isFresh(at: entry.date) {
+            return snap.asOf == .distantPast ? "Open Bruut to update" : "as of \(snap.asOf.formatted(date: .omitted, time: .shortened))"
+        }
+        return met ? "+\((steps - goal).formatted()) over goal" : "\(max(0, goal - steps).formatted()) to go"
+    }
+
     private var spoken: String {
         snap == nil ? "Steps. Open Bruut to read Apple Health." : "\(number) steps. \(status)."
     }
@@ -133,11 +142,14 @@ private struct StepsWidgetView: View {
         .frame(height: height)
     }
 
-    /// 1 · small: the number and the band.
+    /// 1 · small: the number and the band; the line is shorter to fit.
     private var small: some View {
         VStack(spacing: 0) {
             CardHeader { TagText(text: "Steps") }
-            hero
+            VStack(alignment: .leading, spacing: 9) {
+                DisplayText(number, size: WS.d44)
+                BodyText(smallStatus, color: met ? mode.color(WS.green) : mode.grey)
+            }
                 .padding(.horizontal, WS.margin)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                 .padding(.bottom, 14)
