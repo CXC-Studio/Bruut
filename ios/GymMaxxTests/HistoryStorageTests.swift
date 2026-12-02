@@ -10,7 +10,7 @@ import Testing
 struct LiftHistoryStorageTests {
     @Test func savedSetsReadBackAfterAReload() throws {
         try withLiftHistory { d in
-            LiftHistory.add([logged("Bench Press", Day.one, 0, 225, 5), logged("Bench Press", Day.one, 1, 225, 4)])
+            LiftHistory.add([logged("Bench Press", TestDay.one, 0, 225, 5), logged("Bench Press", TestDay.one, 1, 225, 4)])
             // Setting the store again drops the cache: what follows is read from the saved bytes.
             LiftHistory.defaults = d
             let sets = LiftHistory.sets(for: "bench press")
@@ -29,7 +29,7 @@ struct LiftHistoryStorageTests {
 
     @Test func aCorruptByteIsKeptAndNeverWrittenOver() throws {
         try withLiftHistory { d in
-            LiftHistory.add([logged("Bench Press", Day.one, 0, 225, 5)])
+            LiftHistory.add([logged("Bench Press", TestDay.one, 0, 225, 5)])
             var bytes = try #require(d.data(forKey: LiftHistory.key))
             // The closing brace becomes a stray character: no longer JSON.
             bytes[bytes.index(before: bytes.endIndex)] = UInt8(ascii: "#")
@@ -40,14 +40,14 @@ struct LiftHistoryStorageTests {
             #expect(LiftHistory.all.isEmpty)
 
             // The next workout is saved, and the unreadable bytes are kept first.
-            LiftHistory.add([logged("Back Squat", Day.two, 0, 275, 3)])
+            LiftHistory.add([logged("Back Squat", TestDay.two, 0, 275, 3)])
             #expect(keptUnreadable(in: d, key: LiftHistory.key) == [bytes])
             #expect(d.data(forKey: LiftHistory.key + "-backup") == nil)
             LiftHistory.defaults = d
             #expect(LiftHistory.all.map(\.lift) == ["Back Squat"])
 
             // Later saves keep no second copy, and back up the good list.
-            LiftHistory.add([logged("Back Squat", Day.three, 0, 280, 3)])
+            LiftHistory.add([logged("Back Squat", TestDay.three, 0, 280, 3)])
             #expect(keptUnreadable(in: d, key: LiftHistory.key).count == 1)
             #expect(d.data(forKey: LiftHistory.key + "-backup") != nil)
             #expect(d.data(forKey: LiftHistory.key + "-backup") != bytes)
@@ -58,12 +58,12 @@ struct LiftHistoryStorageTests {
 
     @Test func aBareListFromBeforeTheVersionMarkerStillReads() throws {
         try withLiftHistory { d in
-            let old = try JSONEncoder().encode([logged("Bench Press", Day.one, 0, 225, 5)])
+            let old = try JSONEncoder().encode([logged("Bench Press", TestDay.one, 0, 225, 5)])
             d.set(old, forKey: LiftHistory.key)
             LiftHistory.defaults = d
             #expect(LiftHistory.sets(for: "Bench Press").map(\.weight) == [225])
 
-            LiftHistory.add([logged("Bench Press", Day.two, 0, 230, 5)])
+            LiftHistory.add([logged("Bench Press", TestDay.two, 0, 230, 5)])
             // The old payload is the previous good copy; nothing was unreadable.
             #expect(d.data(forKey: LiftHistory.key + "-backup") == old)
             #expect(keptUnreadable(in: d, key: LiftHistory.key).isEmpty)
@@ -84,7 +84,7 @@ struct LiftHistoryStorageTests {
 
     @Test func theSameWorkoutTwiceIsSavedOnce() {
         withLiftHistory { _ in
-            let workout = [logged("Bench Press", Day.one, 0, 225, 5), logged("Bench Press", Day.one, 1, 225, 5)]
+            let workout = [logged("Bench Press", TestDay.one, 0, 225, 5), logged("Bench Press", TestDay.one, 1, 225, 5)]
             LiftHistory.add(workout)
             LiftHistory.add(workout)
             #expect(LiftHistory.all.count == 2)
@@ -93,7 +93,7 @@ struct LiftHistoryStorageTests {
 
     @Test func eraseEmptiesHistoryButKeepsTheBackup() {
         withLiftHistory { d in
-            LiftHistory.add([logged("Bench Press", Day.one, 0, 225, 5)])
+            LiftHistory.add([logged("Bench Press", TestDay.one, 0, 225, 5)])
             let saved = d.data(forKey: LiftHistory.key)
             LiftHistory.erase()
             #expect(LiftHistory.all.isEmpty)
@@ -117,7 +117,7 @@ struct TrainingLogStorageTests {
     @Test func aWorkoutPastMidnightCountsOnTheDayItStartedAndIsAddedOnce() throws {
         try withTrainingLog { _ in
             let cal = TrainingLog.calendar
-            let monday = try #require(cal.dateInterval(of: .weekOfYear, for: Day.one)?.start)
+            let monday = try #require(cal.dateInterval(of: .weekOfYear, for: TestDay.one)?.start)
             let sunday = try #require(cal.date(byAdding: .day, value: 6, to: monday))
             let start = try #require(cal.date(bySettingHour: 23, minute: 30, second: 0, of: sunday))
             let end = start.addingTimeInterval(70 * 60)   // 00:40 the next Monday
@@ -155,7 +155,7 @@ struct TrainingLogStorageTests {
             TrainingLog.defaults = d
             #expect(TrainingLog.logs.isEmpty)
 
-            TrainingLog.add(WorkoutLog(date: Day.one, volume: 1_000, records: []))
+            TrainingLog.add(WorkoutLog(date: TestDay.one, volume: 1_000, records: []))
             #expect(keptUnreadable(in: d, key: TrainingLog.logKey) == [bad])
             #expect(TrainingLog.logs.count == 1)
         }

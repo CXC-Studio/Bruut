@@ -41,13 +41,18 @@ private struct StepsWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let snap: WidgetSnapshot
 
+    /// No count until the app has read Apple Health: a dash, never a sample.
+    private var known: Bool { snap.steps != nil }
     private var steps: Int { snap.steps ?? 0 }
     private var goal: Int { snap.stepGoal ?? 0 }
     private var progress: Double { goal > 0 ? Double(steps) / Double(goal) : 0 }
+    private var count: String { known ? steps.formatted() : "–" }
     private var short: String {
-        steps >= 1_000 ? String(format: "%.1fk", Double(steps) / 1_000) : "\(steps)"
+        guard known else { return "–" }
+        return steps >= 1_000 ? String(format: "%.1fk", Double(steps) / 1_000) : "\(steps)"
     }
     private var left: String {
+        guard known else { return "Open Bruut" }
         guard goal > 0 else { return "Goal paused" }
         return steps >= goal ? (progress >= 2 ? "\(Int(progress))x goal" : "Goal hit") : "\((goal - steps).formatted()) to go"
     }
@@ -64,12 +69,12 @@ private struct StepsWidgetView: View {
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 2) {
                 Text("Steps · \(left)").font(.caption.weight(.semibold))
-                Text(steps.formatted()).font(display(26)).monospacedDigit()
+                Text(count).font(display(26)).monospacedDigit()
                 Gauge(value: min(progress, 1)) { EmptyView() }
                     .gaugeStyle(.accessoryLinearCapacity)
             }
         case .accessoryInline:
-            Text("\(steps.formatted()) steps · \(left)")
+            Text("\(count) steps · \(left)")
         default:
             small
         }
@@ -80,7 +85,7 @@ private struct StepsWidgetView: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 0) {
                     Text("STEPS").font(.caption2.weight(.bold)).foregroundStyle(muted)
-                    Text(steps.formatted()).font(display(30)).monospacedDigit().minimumScaleFactor(0.7)
+                    Text(count).font(display(30)).monospacedDigit().minimumScaleFactor(0.7)
                     Text(left).font(.caption2.weight(.semibold)).foregroundStyle(muted)
                 }
                 Spacer(minLength: 0)
@@ -112,6 +117,6 @@ private struct StepsWidgetView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(steps.formatted()) steps. \(left).")
+        .accessibilityLabel(known ? "\(count) steps. \(left)." : "No steps yet. Open Bruut to read Apple Health.")
     }
 }

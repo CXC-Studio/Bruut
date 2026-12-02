@@ -120,6 +120,10 @@ jobs:
             -resultBundlePath build/UnitTests.xcresult \
             -only-testing:GymMaxxTests \
             2>&1 | tee build/unit.log | xcbeautify --renderer github-actions
+          # Every test file is #if DEBUG: a run that found no tests would
+          # pass silently, so say so.
+          grep -E "Test run with [0-9]+ test|Executed [0-9]+ test" build/unit.log | tail -n 3 \
+            || echo "::warning::No unit-test count in the log. Check that the tests ran."
 
       - name: List failing tests
         if: failure() && steps.unit.outcome == 'failure'

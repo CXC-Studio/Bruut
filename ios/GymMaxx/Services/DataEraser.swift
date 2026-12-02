@@ -26,7 +26,7 @@ enum DataEraser {
         // Settings, the workout log, the program and everything else in UserDefaults.
         if let id = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: id) }
 
-        // What the widgets read through the App Group. They fall back to the sample.
+        // What the widgets read through the App Group. They fall back to empty dashes.
         WidgetSnapshot.erase()
         WidgetCenter.shared.reloadAllTimelines()
 
