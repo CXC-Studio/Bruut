@@ -118,6 +118,20 @@ struct WidgetStateTests {
         #expect(WidgetText.minutes(3_720) == "62 min")
     }
 
+    @Test func todaysRowsMatchHomesBoard() {
+        let lift = Mock.lifts[0]
+        let item = TodayWorkout.Item(lift: lift, sets: [.init(weight: 225, reps: 6), .init(weight: 230, reps: 6),
+                                                        .init(weight: 230, reps: 5)])
+        let row = HomeWidgets.planLifts([item])[0]
+        // The board's own rules: the lift with its planned sets, sets × the
+        // last set's reps, and the board's top weight.
+        #expect(row.name == item.shown.name)
+        #expect("\(row.sets) × \(row.reps)" == item.shown.target)
+        #expect(row.sets == 3)
+        #expect(row.reps == 5)
+        #expect(row.top == PlanRow.top(item.shown))
+    }
+
     @Test func liftsGetAGlyphFromTheirKit() {
         #expect(LiftGlyph.key(kit: "Barbell", name: "Bench Press") == LiftGlyph.barbell)
         #expect(LiftGlyph.key(kit: "Dumbbells", name: "Incline Press") == LiftGlyph.dumbbell)

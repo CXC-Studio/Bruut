@@ -108,7 +108,13 @@ private struct WaterWidgetView: View {
         }
     }
 
-    private var hero: some View {
+    /// The small card's shorter line: "+50 oz over goal".
+    private var shortStatus: String {
+        guard let snap = entry.snap else { return "Open Bruut" }
+        return reached ? "+\(snap.format(max(0, today - snap.goal))) over goal" : status
+    }
+
+    private func hero(short: Bool) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .lastTextBaseline, spacing: 4) {
                 DisplayText(number, size: WS.d44)
@@ -117,7 +123,7 @@ private struct WaterWidgetView: View {
                 }
             }
             // Green on black; on the flood the status goes white so it reads.
-            BodyText(status, weight: .semibold,
+            BodyText(short ? shortStatus : status, weight: .semibold,
                      color: reached ? (flood >= 0.45 ? .white : mode.color(WS.green)) : mode.grey)
                 .padding(.top, 5)
         }
@@ -152,7 +158,7 @@ private struct WaterWidgetView: View {
             floodLayer()
             VStack(spacing: 0) {
                 CardHeader(line: flood == 0) { TagText(text: reached ? "Goal" : "Water") }
-                hero
+                hero(short: true)
                     .padding(.horizontal, WS.margin)
                     .padding(.top, 8)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -179,7 +185,7 @@ private struct WaterWidgetView: View {
                 CardHeader(line: flood == 0) { TagText(text: reached ? "Goal" : "Water") }
                 HStack(alignment: .top, spacing: 12) {
                     VStack(alignment: .leading, spacing: 0) {
-                        hero
+                        hero(short: true)
                         Spacer(minLength: 0)
                         if let snap = entry.snap { buttons(snap) }
                     }
