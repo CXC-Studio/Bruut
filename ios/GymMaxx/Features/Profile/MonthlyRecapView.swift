@@ -105,6 +105,9 @@ struct MonthlyRecapView: View {
         .background(Sprint.bg)
         .toolbarVisibility(.hidden, for: .navigationBar)
         .sensoryFeedback(.selection, trigger: index)
+        // A container of its own, so the screen's identifier doesn't
+        // replace its children's (recapBack, recapMonth, recapShare).
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("monthlyRecapView")
         .task {
             guard !shown else { return }
