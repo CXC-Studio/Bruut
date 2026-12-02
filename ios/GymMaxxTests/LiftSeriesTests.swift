@@ -208,7 +208,7 @@ struct LiftSeriesTests {
         #expect(recent.map(\.sinceFirst) == [0, -5, 10])
 
         #expect(LiftSeries.delta(10) == "+10")
-        #expect(LiftSeries.delta(-1250) == "−1,250")
+        #expect(LiftSeries.delta(-1250) == "−" + 1250.formatted())
         #expect(LiftSeries.delta(0.2) == nil)
     }
 
