@@ -377,9 +377,18 @@ final class BodyNumbers {
                     BestSet(lift: "Deadlift", weight: 405, reps: 4, when: "Nov 21")]
         }
         func start(_ key: String, _ fallback: Int) -> Int { (defaults.object(forKey: key) as? Int) ?? fallback }
-        return [BestSet(lift: "Squat", weight: start("start-squat", 265), reps: 5, when: "From setup"),
-                BestSet(lift: "Bench Press", weight: start("start-bench", 205), reps: 5, when: "From setup"),
-                BestSet(lift: "Deadlift", weight: start("start-deadlift", 315), reps: 5, when: "From setup")]
+        // The logged set with the best estimated max, so this agrees with
+        // Profile and the program; setup's answer until there is one.
+        func best(_ shown: String, _ logged: String, _ key: String, _ fallback: Int) -> BestSet {
+            func e1(_ s: LoggedSet) -> Int { SmartSets.estimatedMax(weight: s.weight, reps: s.reps) ?? 0 }
+            if let s = LiftHistory.sets(for: logged).filter({ e1($0) > 0 }).max(by: { e1($0) < e1($1) }) {
+                return BestSet(lift: shown, weight: s.weight, reps: s.reps, when: s.date.formatted(.dateTime.month(.abbreviated).day()))
+            }
+            return BestSet(lift: shown, weight: start(key, fallback), reps: 5, when: "From setup")
+        }
+        return [best("Squat", MainLift.squat.exercise, "start-squat", 265),
+                best("Bench Press", MainLift.bench.exercise, "start-bench", 205),
+                best("Deadlift", MainLift.deadlift.exercise, "start-deadlift", 315)]
     }
 
     func estimatedMax(_ lift: String) -> Int {

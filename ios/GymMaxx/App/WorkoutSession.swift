@@ -135,9 +135,23 @@ final class WorkoutSession {
     var warmupsDone: [String: Set<Int>] = [:]
     /// Warm-ups hidden for a lift.
     var warmupsHidden: Set<String> = []
-    /// The set an effort rating is waiting on, and what it changed.
+    /// The set the optional effort row is asking about. Only with "Log
+    /// effort" on in Settings, and the row goes by itself after a few seconds.
     var ratingFor: (lift: String, set: Int)?
-    var ratingNote: String?
+    private var ratingTask: Task<Void, Never>?
+    /// Settings: the effort row after a set. Off unless the user turns it on.
+    static let effortKey = "rpeOn"
+    var effortOn: Bool { UserDefaults.standard.object(forKey: Self.effortKey) as? Bool ?? false }
+
+    /// A double tap logs one set. For a moment after a tick the dock's
+    /// button, now showing the next set, ignores taps, and the same check
+    /// can't untick the set it just logged.
+    private(set) var logLocked = false
+    private var justLogged: (lift: String, set: Int)?
+    private var lockTask: Task<Void, Never>?
+    /// The set whose tick started the rest that's running, so unticking it
+    /// stops that rest.
+    private var restFor: (lift: String, set: Int)?
 
     var pairs: [String: String] = ["lateral": "push"]
     var pairRest: [String: Int] = ["lateral": 90]
@@ -185,7 +199,9 @@ final class WorkoutSession {
         restEndsAt = nil; goLabel = nil; newRecords = []; bests = [:]; recordMoment = nil; undoable = nil; restPending = false
         startedAt = nil; finishedAt = nil
         liftStarts = [:]; pausedAt = nil; pausedTotal = 0
-        warmupsDone = [:]; warmupsHidden = []; ratingFor = nil; ratingNote = nil
+        warmupsDone = [:]; warmupsHidden = []
+        ratingTask?.cancel(); ratingFor = nil
+        lockTask?.cancel(); logLocked = false; justLogged = nil; restFor = nil
     }
 
     /// A lift's sets for today, each with last time's numbers beside it.
@@ -193,8 +209,9 @@ final class WorkoutSession {
     /// phone has one, else from the plan.
     private static func entries(for lift: Lift) -> [SetEntry] {
         let last = LiftHistory.lastWorkout(for: lift.name)
-        // Outside UI tests a lift with no history has no last time.
-        let hasLast = Motion.uiTesting || !lift.history.isEmpty
+        // A lift with no history has no last time, in UI tests too: a lift
+        // added from the library never shows a made-up one.
+        let hasLast = !lift.history.isEmpty
         return (0..<lift.sets).map { n in
             let before: LoggedSet? = last.isEmpty ? nil : last[min(n, last.count - 1)]
             let weight = before?.weight ?? lift.today
@@ -305,13 +322,30 @@ final class WorkoutSession {
     /// Warm-ups for a lift, built for the plates you own.
     func warmups(for lift: Lift) -> [SmartSets.Warmup] {
         guard UserDefaults.standard.object(forKey: "warmupsOn") as? Bool ?? true else { return [] }
+        if lift.equipment == .kettlebell { return bellWarmups(for: lift) }
         let kind: SmartSets.LiftKind
         switch lift.equipment {
         case .barbell: kind = lift.name.contains("Deadlift") && !lift.name.contains("Romanian") ? .floorPull : .rackBarbell
-        case .dumbbell, .machine, .kettlebell: kind = .dumbbellOrMachine
+        case .dumbbell, .machine: kind = .dumbbellOrMachine
         default: kind = .isolation
         }
-        return SmartSets.warmups(working: lift.today, reps: lift.reps, kind: kind, bar: Loading.bar, plates: Loading.plates, step: weightStep)
+        return SmartSets.warmups(working: lift.today, reps: lift.reps, kind: kind, bar: Loading.bar, plates: Loading.plates,
+                                 step: Loading.step(lift.equipment))
+    }
+
+    /// Kettlebells come in fixed sizes, so warm-ups use real bells: about
+    /// half and three quarters of the working bell, each moved to the
+    /// nearest bell lighter than it.
+    private func bellWarmups(for lift: Lift) -> [SmartSets.Warmup] {
+        let working = Loading.kettlebell(for: lift.today)
+        var out: [SmartSets.Warmup] = []
+        for (share, reps) in [(0.5, 8), (0.75, 4)] {
+            let aim = Double(working) * share
+            let lighter = Loading.kettlebells.filter { $0 < working }
+            guard let bell = lighter.min(by: { abs(Double($0) - aim) < abs(Double($1) - aim) }) else { continue }
+            if bell > (out.last?.weight ?? 0) { out.append(SmartSets.Warmup(weight: bell, reps: reps, plates: "")) }
+        }
+        return out
     }
 
     func toggleWarmup(_ i: Int) {
@@ -321,29 +355,33 @@ final class WorkoutSession {
         saveSoon()
     }
 
-    /// One tap after a set. Adapt moves the next set about 2.5% per point
-    /// off the target, capped at 5%. Skipping it changes nothing.
+    /// The optional effort rating, kept with the set it's for. It's a note
+    /// only: no weight changes because of it, and skipping it changes nothing.
     func rate(_ rpe: Double) {
         guard let r = ratingFor, var list = sets[r.lift], list.indices.contains(r.set) else { return }
         Feel.selection()
         list[r.set].rpe = rpe
-        let liftNow = lifts.first { $0.id == r.lift }
-        if let liftNow, liftNow.equipment.hasWeight, let next = list.indices.first(where: { $0 > r.set && !list[$0].done }) {
-            let before = list[next].weight
-            let after = SmartSets.nextWeight(after: list[r.set].weight, rpe: rpe, step: Loading.step(liftNow.equipment))
-            if after != before {
-                list[next].weight = after
-                let diff = after - before
-                ratingNote = "Set \(next + 1) from Adapt: \(after). " + (diff > 0 ? "Easier than the target, so \(diff) lb more." : "Harder than the target, so \(-diff) lb less.")
-            } else {
-                ratingNote = "Right on target. Set \(next + 1) stays at \(after)."
-            }
-        } else {
-            ratingNote = nil
-        }
         sets[r.lift] = list
-        ratingFor = nil
+        dismissRating()
         saveSoon()
+    }
+
+    /// Puts the effort row away without a rating.
+    func dismissRating() {
+        ratingTask?.cancel()
+        ratingFor = nil
+    }
+
+    /// Shows the effort row for a set, and puts it away by itself after a
+    /// few seconds, so it never waits on an answer.
+    private func askRating(lift: String, set: Int) {
+        ratingFor = (lift, set)
+        ratingTask?.cancel()
+        ratingTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            guard !Task.isCancelled else { return }
+            withAnimation(Motion.calm) { self?.ratingFor = nil }
+        }
     }
 
     /// Starts a workout a program built, with each set's weight and reps.
@@ -416,7 +454,12 @@ final class WorkoutSession {
 
     var liftStarted: Bool { currentSets.contains(where: \.done) }
 
-    /// Last time's top set for a lift.
+    /// Whether the lift has a real last time. A lift never logged has none,
+    /// so nothing in the logger may say "last time" for it.
+    func hasLast(_ lift: Lift) -> Bool { !lift.history.isEmpty }
+
+    /// Last time's top set for a lift. With no history this is only the
+    /// plan's numbers: check hasLast(_:) before calling it last time.
     func last(_ lift: Lift) -> (weight: Int, reps: Int) {
         let p = lift.previous(0)
         return (p.0, p.1)

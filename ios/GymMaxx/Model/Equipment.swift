@@ -67,6 +67,10 @@ enum Equipment: String, CaseIterable, Identifiable, Sendable {
 enum Loading {
     static let barKey = "barWeight"
     static let platesKey = "plates"
+    /// The dumbbells you have, as `DumbbellRack` JSON.
+    static let dumbbellRackKey = "dumbbellRack"
+    /// The old rack setting: a jump between pairs and a heaviest pair. Read
+    /// only to build the rack for anyone who hasn't saved one yet.
     static let dumbbellStepKey = "dumbbellStep"
     static let dumbbellMaxKey = "dumbbellMax"
     static let cableStepKey = "cableStep"
@@ -95,16 +99,39 @@ enum Loading {
         defaults.set(list.sorted(by: >).map(Plates.text).joined(separator: ","), forKey: platesKey)
     }
 
-    /// Gap between dumbbell pairs on the rack. 5 lb by default.
-    static var dumbbellStep: Int {
-        let v = defaults.integer(forKey: dumbbellStepKey)
-        return v > 0 ? v : 5
+    /// The dumbbells you have. Until a rack is saved, it's built from the old
+    /// jump-and-heaviest setting, so nothing changes for anyone who never
+    /// opens Settings > Equipment.
+    static var dumbbellRack: DumbbellRack {
+        if let text = defaults.string(forKey: dumbbellRackKey),
+           let rack = DumbbellRack(storageText: text) { return rack }
+        return legacyDumbbellRack
     }
 
-    static var dumbbellMax: Int {
-        let v = defaults.integer(forKey: dumbbellMaxKey)
-        return v > 0 ? v : 120
+    private static var legacyDumbbellRack: DumbbellRack {
+        let step = defaults.integer(forKey: dumbbellStepKey)
+        let top = defaults.integer(forKey: dumbbellMaxKey)
+        return DumbbellRack.legacy(step: step > 0 ? step : 5, heaviest: top > 0 ? top : 120)
     }
+
+    static func storeDumbbellRack(_ rack: DumbbellRack) {
+        guard let text = rack.storageText else { return }
+        defaults.set(text, forKey: dumbbellRackKey)
+    }
+
+    /// Saves the rack built from the old setting, once, so the old keys can
+    /// go in a later version. Safe to call any number of times.
+    static func migrateDumbbellRackIfNeeded() {
+        if let text = defaults.string(forKey: dumbbellRackKey), DumbbellRack(storageText: text) != nil { return }
+        storeDumbbellRack(legacyDumbbellRack)
+    }
+
+    /// The usual gap between pairs on your rack, like 5. Only where one
+    /// number has to stand for the rack; prefer `dumbbellRack`.
+    static var dumbbellStep: Int { dumbbellRack.commonStep }
+
+    /// Your heaviest pair. Suggestions stop here.
+    static var dumbbellMax: Int { dumbbellRack.heaviest }
 
     static var cableStep: Int {
         let v = defaults.integer(forKey: cableStepKey)
@@ -139,6 +166,9 @@ enum Loading {
         case .kettlebell:
             if up { return kettlebells.first { $0 > w } ?? (kettlebells.last ?? w) }
             return kettlebells.last { $0 < w } ?? 0
+        case .dumbbell:
+            // The next pair you own; holds at the lightest and heaviest.
+            return dumbbellRack.step(from: w, up: up)
         case .bodyweight:
             return w
         default:
@@ -149,10 +179,23 @@ enum Loading {
         }
     }
 
-    /// The nearest dumbbell pair on the rack, at or under what you asked for.
+    /// The pair to grab: the heaviest you own at or under what you asked
+    /// for, or your lightest pair when it's under the rack.
     static func dumbbellPair(for w: Int) -> Int {
-        let s = dumbbellStep
-        return min(dumbbellMax, max(s, (w / s) * s))
+        dumbbellRack.pair(for: w)
+    }
+
+    /// A weight this kit can really make, closest to w: a pair you own, a
+    /// real bell, a stack pin. Barbell and bodyweight weights pass through
+    /// (plates have their own maths). Suggestions, Adapt, warm-ups and the
+    /// comeback should all go through this.
+    static func snap(_ w: Int, _ e: Equipment) -> Int {
+        switch e {
+        case .dumbbell: dumbbellRack.nearest(w)
+        case .kettlebell: kettlebell(for: w)
+        case .cable, .machine: pin(for: w, e)
+        default: w
+        }
     }
 
     static func kettlebell(for w: Int) -> Int {

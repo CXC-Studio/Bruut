@@ -204,6 +204,82 @@ extension View {
         frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, Space.gutter)
     }
+
+    /// The one card recipe: s1, radius 20, padding 16, a 1 pt outline at white
+    /// 6% (18% under Increase Contrast). Flat: no shadow, glow, blur or
+    /// gradient. Replaces `panel()`, the surface `ListCard`, `StatCard` and
+    /// `HalfTile` draw, the hand-rolled hero recipes (r20 on Home, r24 on Done,
+    /// Health, Equipment and Train Together) and the ad hoc s1 r16/r18 blocks.
+    /// `.card(.hero, ghost: .barbell)` replaces `HeroBackground`.
+    func card(_ style: CardStyle = .plain, ghost: EquipmentGlyph.Kind? = nil) -> some View {
+        modifier(CardModifier(style: style, ghost: ghost))
+    }
+
+    /// A 1 pt rounded outline at white 6%, stepping up to 18% under Increase
+    /// Contrast. Replaces the hand-written white 5% and 6% `strokeBorder`s.
+    func sprintStroke(radius: CGFloat = Radius.card) -> some View {
+        modifier(SprintStroke(radius: radius))
+    }
+}
+
+/// The two card looks. Both are s1, radius 20, padding 16, one outline.
+enum CardStyle {
+    /// A content card. Doesn't clip, so nothing inside gets cut off.
+    case plain
+    /// A screen's lead card. Clips to its corners and can carry the day's
+    /// gear drawn big and faint behind the content.
+    case hero
+}
+
+struct CardModifier: ViewModifier {
+    let style: CardStyle
+    var ghost: EquipmentGlyph.Kind?
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+        if style == .hero {
+            content
+                .padding(Space.g4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background {
+                    ZStack(alignment: .topTrailing) {
+                        Sprint.s1
+                        if let ghost {
+                            EquipmentIcon(kind: ghost, size: 150, weight: .light)
+                                .foregroundStyle(Color.white)
+                                .opacity(0.05)
+                                .rotationEffect(.degrees(-11))
+                                .offset(x: 34, y: 46)
+                        }
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
+                .clipShape(shape)
+                .sprintStroke(radius: Radius.card)
+        } else {
+            content
+                .padding(Space.g4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Sprint.s1, in: shape)
+                .sprintStroke(radius: Radius.card)
+        }
+    }
+}
+
+/// Draws the card outline, reading Increase Contrast from the environment.
+struct SprintStroke: ViewModifier {
+    let radius: CGFloat
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        content.overlay {
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .strokeBorder(Sprint.strokeColor(for: contrast), lineWidth: 1)
+                .allowsHitTesting(false)
+        }
+    }
 }
 
 /// Flat list row with a hairline under it. 56 tall.
@@ -254,6 +330,40 @@ struct SectionHead: View {
                     .foregroundStyle(Sprint.coral)
             }
         }
+    }
+}
+
+// MARK: - Hit areas
+
+/// The view's own rect, grown evenly on each side to at least 44×44.
+/// Used as a content shape, it widens where taps land without changing
+/// layout or drawing.
+nonisolated struct MinHitShape: Shape {
+    var side: CGFloat = 44
+
+    func path(in rect: CGRect) -> Path {
+        let dx = max(0, (side - rect.width) / 2)
+        let dy = max(0, (side - rect.height) / 2)
+        return Path(rect.insetBy(dx: -dx, dy: -dy))
+    }
+}
+
+extension View {
+    /// Makes a small control take at least 44×44 in layout and tappable
+    /// across all of it; what it draws keeps its size, centred. For new
+    /// controls and call sites that have room. Replaces hand-padded tap
+    /// targets like the 32 pt ✕ and Skip buttons.
+    func hitArea44() -> some View {
+        frame(minWidth: Space.minHit, minHeight: Space.minHit)
+            .contentShape(.rect)
+    }
+
+    /// Lets taps land across at least 44×44 around the view without
+    /// changing its layout, for controls already placed in a tight row.
+    /// The extra area reaches past the view's edges, so keep neighbours
+    /// that are themselves tappable at least a few points away.
+    func hitSlop44() -> some View {
+        contentShape(MinHitShape())
     }
 }
 
