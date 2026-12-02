@@ -50,7 +50,8 @@ nonisolated struct SessionSnapshot: Codable, Hashable, Sendable {
 
 nonisolated struct ProgressSnapshot: Codable, Hashable, Sendable {
     static let key = "progressSnapshot"
-    static let widgetKind = "progress"
+    /// The widget kinds that read it.
+    static let widgetKinds = ["week", "next-record", "records", "battle", "rings", "month", "next-up", "week-lock"]
 
     /// One row of the record board.
     nonisolated struct BoardRow: Codable, Hashable, Sendable {

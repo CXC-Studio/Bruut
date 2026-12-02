@@ -274,13 +274,20 @@ struct DisplayText: View {
     }
 
     var body: some View {
-        Text(text.uppercased())
+        let base = Text(text.uppercased())
             .font(WS.display(size, weight))
             .monospacedDigit()
             .foregroundStyle(color)
             .lineLimit(1)
             .minimumScaleFactor(0.5)
             .contentTransition(.numericText())
+        if size >= WS.d44 {
+            // Heroes sit on a 0.8 line height, as the spec draws them: caps
+            // and figures have no descenders, so the box hugs the glyphs.
+            base.fixedSize(horizontal: false, vertical: true).frame(height: size * 0.8)
+        } else {
+            base
+        }
     }
 }
 

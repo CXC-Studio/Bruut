@@ -117,8 +117,8 @@ enum MedalPalette {
               blue: Double(hex & 0xFF) / 255).opacity(alpha)
     }
 
-    static let steel = MedalInks(rim: rgb(0x1F2328), lo: rgb(0x3D444D), hi: rgb(0x9AA5B1), face: rgb(0x6E7884),
-                                 faceHi: rgb(0xA7B1BC), faceLo: rgb(0x525A64), ink: rgb(0x0B0E11), line: rgb(0x0B0E11, 0.42))
+    static let steel = MedalInks(rim: rgb(0x22272D), lo: rgb(0x47505A), hi: rgb(0xB8C2CD), face: rgb(0x7C8794),
+                                 faceHi: rgb(0xB3BDC8), faceLo: rgb(0x5B646F), ink: rgb(0x0B0E11), line: rgb(0x0B0E11, 0.42))
     static let bronze = MedalInks(rim: rgb(0x3A1F0D), lo: rgb(0x7A4421), hi: rgb(0xEDB284), face: rgb(0xBC7948),
                                   faceHi: rgb(0xE9B387), faceLo: rgb(0x93582D), ink: rgb(0x261002), line: rgb(0x261002, 0.40))
     static let silver = MedalInks(rim: rgb(0x474D54), lo: rgb(0x959CA5), hi: rgb(0xEEF1F4), face: rgb(0xC9CFD6),

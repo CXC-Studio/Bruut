@@ -89,8 +89,11 @@ private struct EmptyCard: View {
     }
 }
 
+/// Every progress widget: the card, its link, and one element to VoiceOver.
 private func card<V: View>(_ view: V, url: URL? = nil) -> some View {
-    view.containerBackground(for: .widget) { CardBackground() }.widgetURL(url)
+    view.accessibilityElement(children: .combine)
+        .containerBackground(for: .widget) { CardBackground() }
+        .widgetURL(url)
 }
 
 // MARK: - A · Workout track (medium)
@@ -248,7 +251,7 @@ struct SessionSmallWidget: Widget {
         StaticConfiguration(kind: SessionSnapshot.smallKind, provider: ProgressProvider()) { entry in
             card(SessionSmallView(entry: entry), url: BruutScreen.workout.url)
         }
-        .configurationDisplayName("Load and rest")
+        .configurationDisplayName("Plate load")
         .description("During a workout: the plates for the next set, or the rest countdown.")
         .supportedFamilies([.systemSmall])
         .contentMarginsDisabled()
@@ -286,7 +289,8 @@ private struct SessionSmallView: View {
                     .font(WS.display(WS.d64))
                     .monospacedDigit()
                     .lineLimit(1)
-                    .minimumScaleFactor(0.6)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(height: WS.d64 * 0.8)
             }
             .padding(WS.margin)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
@@ -338,7 +342,7 @@ struct WeekGlanceWidget: Widget {
         StaticConfiguration(kind: "week", provider: ProgressProvider()) { entry in
             card(WeekGlanceView(entry: entry), url: BruutScreen.calendar.url)
         }
-        .configurationDisplayName("Week at a glance")
+        .configurationDisplayName("Week")
         .description("Seven days, Monday first: green when trained, gold on a record day.")
         .supportedFamilies([.systemMedium])
         .contentMarginsDisabled()

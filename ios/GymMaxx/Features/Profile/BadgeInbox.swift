@@ -239,7 +239,8 @@ struct EarnMomentView: View {
             try? await Task.sleep(for: .milliseconds(reduceMotion ? 0 : 420))
             Feel.entered()
         }
-        AccessibilityNotification.Announcement("Badge earned: \(info.name)").post()
+        let words: String = "Badge earned: \(info.name)"
+        AccessibilityNotification.Announcement(words).post()
     }
 
     private func finish() {
