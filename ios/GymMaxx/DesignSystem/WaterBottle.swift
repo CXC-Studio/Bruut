@@ -2,32 +2,36 @@ import SwiftUI
 
 // MARK: - The bottle
 
-/// An open glass bottle with a heavy base and a rolled lip, holding water
-/// that pours in from above, rises, ripples, sloshes and settles, stays
-/// level with the world when the phone tilts, and runs over the rim when
-/// the day's water passes the goal.
+/// The gym bottle without its lid: a heavy glass body, a rounded shoulder
+/// and a short neck ending in a rolled lip around an open mouth. Water pours
+/// in through the mouth, rises, ripples, sloshes and settles, stays level
+/// with the world when the phone tilts (its height solved against the
+/// bottle's real shape, so the amount never changes), and runs out of the
+/// mouth and down the outside when the day's water passes the goal.
 ///
 /// How it is drawn. Four layers in a fixed 5:12 box (100 x 240 design
-/// units, 1 unit = 1 mm of an 88 mm wide glass):
-/// 1. `WaterBottleBack`: the far half of the glass and of its rim, rendered
+/// units, 1 unit = 1 mm of a 92 mm wide bottle):
+/// 1. `WaterBottleBack`: the far half of the glass and of its lip, rendered
 ///    in Cycles with transparent film (ios/Scripts/water-bottle).
 /// 2. The water, drawn every frame in a `Canvas` from `WaterPhysics`,
 ///    clipped to the cavity exported from the same Blender profile, so the
 ///    water meets the glass exactly; and the stream pouring in through the
 ///    mouth.
 /// 3. `WaterBottleFront`: the near half of the glass with its reflections,
-///    wall thickness, rim and etched scale.
-/// 4. Water on the outside: the film over the front of the rim when it runs
-///    over, and the runs and drops sliding down the glass.
+///    wall thickness, lip and etched scale.
+/// 4. Water on the outside: the film over the front of the lip when it runs
+///    over, and the runs and drops sliding down the neck, the shoulder and
+///    the body. Where they reach the foot, `WaterPoolView` (the card's
+///    floor) takes over.
 /// Both sizes use the same images, so the Home card and the tracker show
 /// the same bottle. Compact skips the caustics and the finest bubbles, never
 /// reads motion and never drips on its own.
 ///
-/// Past the goal the glass is brim full: the surplus runs over the rim when
-/// it is poured, then the glass settles to a still, brimming surface, with
-/// a drop down the outside and a glint along the rim now and then (a few
-/// times, then it stays still). What runs over is only drawn: the log is
-/// never touched here, and the numbers beside the bottle show the real
+/// Past the goal the bottle is brim full: the surplus runs out of the mouth
+/// when it is poured, then the bottle settles to a still, brimming mouth,
+/// with a drop down the outside and a glint along the lip now and then (a
+/// few times, then it stays still). What runs over is only drawn: the log
+/// is never touched here, and the numbers beside the bottle show the real
 /// total.
 ///
 /// Redraws happen only while something moves, at most 60 a second: the
@@ -257,10 +261,10 @@ final class WaterBox {
 
 // MARK: - Geometry
 
-/// The glass's geometry in the design box, from the Blender profile
+/// The bottle's geometry in the design box, from the Blender profile
 /// (ios/Scripts/water-bottle/bottle.py, `--mode profile`). Keep in step
 /// with the images: if the profile changes, re-render and regenerate these
-/// numbers and `WaterPhysics.K`'s geometry.
+/// numbers, `WaterPhysics.K`'s geometry and `WaterBottleShape`'s tables.
 nonisolated enum WaterBottleGeometry {
     static let backImage = "WaterBottleBack"
     static let frontImage = "WaterBottleFront"
@@ -271,73 +275,119 @@ nonisolated enum WaterBottleGeometry {
     static let boxHeight: CGFloat = 240
     /// Bottle axis.
     static let centerX: CGFloat = 50
-    /// Cavity (inside wall) radius, the outside of the wall, and the
-    /// rolled lip.
-    static let cavityRadius: CGFloat = 41.6
-    static let outerRadius: CGFloat = 44
-    static let lipRadius: CGFloat = 45
-    /// Ellipse ratio ry/rx: the camera's elevation, sin(8.6 degrees), and
+    /// The body's cavity (inside wall) radius, the body's outside, the open
+    /// mouth, and the rolled lip around it.
+    static let cavityRadius: CGFloat = 43.8
+    static let outerRadius: CGFloat = 46
+    static let mouthRadius: CGFloat = 28.5
+    static let lipRadius: CGFloat = 32.7
+    /// Ellipse ratio ry/rx: the camera's elevation, sin(6.9 degrees), and
     /// the cosine that shortens heights.
-    static let ellipse: CGFloat = 0.15
-    static let cosElevation: CGFloat = 0.988686
+    static let ellipse: CGFloat = 0.12
+    static let cosElevation: CGFloat = 0.992774
     /// Screen y of the axis at height 0 (y = baseY - z * cosElevation).
-    static let baseY: CGFloat = 231.4
-    /// Surface centre at fill 0 (the floor) and fill 1 (the brim), and the
-    /// top of the rim.
-    static let floorY: CGFloat = 219.5358
-    static let fullY: CGFloat = 47.2078
-    static let rimY: CGFloat = 45.527
-    /// Heights in mm: the rim's top, and floor to brim.
-    static let rimZ: CGFloat = 188
-    static let fillHeight: CGFloat = 174.3
+    static let baseY: CGFloat = 232.48
+    /// Surface centre at fill height 0 (the floor) and 1 (the brim, the
+    /// mouth's inner edge), and the top of the lip.
+    static let floorY: CGFloat = 223.545
+    static let fullY: CGFloat = 49.9089
+    static let rimY: CGFloat = 47.8241
+    /// Heights in mm: the lip's top, and floor to brim.
+    static let rimZ: CGFloat = 186
+    static let fillHeight: CGFloat = 174.9
 
     /// Screen y of a height in fill heights above the floor.
     static func y(fill: CGFloat) -> CGFloat {
         floorY - fill * (floorY - fullY)
     }
 
-    /// The cavity's floor and lower corners: (x, bottom) per column, left
-    /// to right, the union of the projected inner rings. The mouth is open,
-    /// so the clip runs straight up from the walls.
-    static let cavity: [CGFloat] = [
-        8.400, 214.592, 8.408, 214.715, 8.432, 214.997, 8.472, 215.506, 8.528, 215.720, 8.600, 216.045,
-        8.688, 216.405, 8.792, 216.656, 8.912, 216.951, 9.048, 217.272, 9.199, 217.522, 9.367, 217.799,
-        9.549, 218.094, 9.748, 218.344, 9.962, 218.591, 10.191, 218.855, 10.436, 219.100, 10.696, 219.317,
-        10.971, 219.546, 11.261, 219.779, 11.567, 219.984, 11.887, 220.174, 12.221, 220.370, 12.570, 220.569,
-        12.934, 220.753, 13.312, 220.923, 13.704, 221.083, 14.110, 221.239, 14.530, 221.399, 14.964, 221.556,
-        15.411, 221.706, 15.871, 221.849, 16.345, 221.987, 16.831, 222.120, 17.331, 222.248, 17.843, 222.371,
-        18.367, 222.491, 18.904, 222.608, 19.452, 222.721, 20.012, 222.830, 20.584, 222.937, 21.168, 223.044,
-        21.762, 223.149, 22.367, 223.251, 22.983, 223.350, 23.609, 223.446, 24.246, 223.539, 24.892, 223.629,
-        25.548, 223.716, 26.214, 223.801, 26.888, 223.882, 27.572, 223.961, 28.264, 224.037, 28.965, 224.110,
-        29.673, 224.181, 30.390, 224.249, 31.114, 224.314, 31.845, 224.377, 32.584, 224.436, 33.329, 224.494,
-        34.080, 224.548, 34.838, 224.600, 35.602, 224.650, 36.371, 224.696, 37.145, 224.740, 37.924, 224.782,
-        38.708, 224.820, 39.496, 224.856, 40.289, 224.890, 41.085, 224.920, 41.884, 224.948, 42.687, 224.974,
-        43.492, 224.997, 44.300, 225.017, 45.110, 225.034, 45.922, 225.049, 46.736, 225.061, 47.551, 225.070,
-        48.367, 225.077, 49.183, 225.081, 50.000, 225.082, 50.817, 225.081, 51.633, 225.077, 52.449, 225.070,
-        53.264, 225.061, 54.078, 225.049, 54.890, 225.034, 55.700, 225.017, 56.508, 224.997, 57.313, 224.974,
-        58.116, 224.948, 58.915, 224.920, 59.711, 224.890, 60.504, 224.856, 61.292, 224.820, 62.076, 224.782,
-        62.855, 224.740, 63.629, 224.696, 64.398, 224.650, 65.162, 224.600, 65.920, 224.548, 66.671, 224.494,
-        67.416, 224.436, 68.155, 224.377, 68.886, 224.314, 69.610, 224.249, 70.327, 224.181, 71.035, 224.110,
-        71.736, 224.037, 72.428, 223.961, 73.112, 223.882, 73.786, 223.801, 74.452, 223.716, 75.108, 223.629,
-        75.754, 223.539, 76.391, 223.446, 77.017, 223.350, 77.633, 223.251, 78.238, 223.149, 78.832, 223.044,
-        79.416, 222.937, 79.988, 222.830, 80.548, 222.721, 81.096, 222.608, 81.633, 222.491, 82.157, 222.371,
-        82.669, 222.248, 83.169, 222.120, 83.655, 221.987, 84.129, 221.849, 84.589, 221.706, 85.036, 221.556,
-        85.470, 221.399, 85.890, 221.239, 86.296, 221.083, 86.688, 220.923, 87.066, 220.753, 87.430, 220.569,
-        87.779, 220.370, 88.113, 220.174, 88.433, 219.984, 88.739, 219.779, 89.029, 219.546, 89.304, 219.317,
-        89.564, 219.100, 89.809, 218.855, 90.038, 218.591, 90.252, 218.344, 90.451, 218.094, 90.633, 217.799,
-        90.801, 217.522, 90.952, 217.272, 91.088, 216.951, 91.208, 216.656, 91.312, 216.405, 91.400, 216.045,
-        91.472, 215.720, 91.528, 215.506, 91.568, 214.997, 91.592, 214.715, 91.600, 214.592,
+    /// Fill height at screen y.
+    static func fill(atY y: CGFloat) -> CGFloat {
+        (floorY - y) / (floorY - fullY)
+    }
+
+    /// The outside's radius in mm at heights 0, rimZ/96 ... rimZ: the body,
+    /// the shoulder, the neck and the lip, for the runs down the outside.
+    static let outerRadii: [CGFloat] = [
+        37.000, 43.182, 44.826, 45.677, 45.980, 46.000, 46.000, 46.000, 46.000, 46.000,
+        46.000, 46.000, 46.000, 46.000, 46.000, 46.000, 46.000, 46.000, 46.000, 46.000,
+        46.000, 46.000, 46.000, 46.000, 46.000, 46.000, 46.000, 46.000, 46.000, 46.000,
+        46.000, 46.000, 46.000, 46.000, 46.000, 46.000, 46.000, 46.000, 46.000, 46.000,
+        46.000, 46.000, 46.000, 46.000, 46.000, 46.000, 46.000, 46.000, 46.000, 46.000,
+        46.000, 46.000, 46.000, 46.000, 46.000, 46.000, 46.000, 46.000, 46.000, 46.000,
+        46.000, 46.000, 46.000, 46.000, 46.000, 46.000, 46.000, 46.000, 46.000, 46.000,
+        46.000, 46.000, 45.932, 45.733, 45.367, 44.819, 44.074, 43.121, 41.952, 40.524,
+        38.892, 37.055, 35.112, 33.223, 31.670, 31.500, 31.500, 31.500, 31.500, 31.500,
+        31.500, 31.500, 31.653, 32.424, 32.700, 32.689, 30.600,
     ]
 
-    /// `cavity` as a closed path: up the left wall past the top of the box,
-    /// across, down the right wall and back along the bottoms.
+    /// The outside's radius at height `z` mm.
+    static func outerRadius(atZ z: CGFloat) -> CGFloat {
+        let n = outerRadii.count - 1
+        let x = min(CGFloat(n), max(0, z / rimZ * CGFloat(n)))
+        let i = min(n - 1, Int(x))
+        let f = x - CGFloat(i)
+        return outerRadii[i] + (outerRadii[i + 1] - outerRadii[i]) * f
+    }
+
+    /// The cavity's silhouette: (x, top, bottom) per column, left to right,
+    /// the union of the projected inner rings, under the shoulder and up the
+    /// neck. Over the open mouth the top is above the box, so a stream can
+    /// pour in and the brimming water can stand proud of the lip.
+    static let cavity: [CGFloat] = [
+        6.200, 96.470, 217.588, 6.208, 96.367, 217.692, 6.234, 95.863, 218.006, 6.276, 94.918, 218.572,
+        6.335, 94.049, 218.798, 6.411, 93.562, 219.106, 6.504, 92.907, 219.541, 6.613, 92.189, 219.836,
+        6.739, 91.623, 220.147, 6.882, 91.045, 220.480, 7.042, 90.417, 220.775, 7.218, 89.791, 221.072,
+        7.410, 89.252, 221.371, 7.619, 88.663, 221.668, 7.844, 88.036, 221.929, 8.086, 87.525, 222.207,
+        8.344, 86.974, 222.483, 8.617, 86.378, 222.712, 8.907, 85.842, 222.956, 9.213, 85.304, 223.206,
+        9.534, 84.743, 223.414, 9.871, 84.216, 223.616, 10.223, 83.687, 223.825, 10.591, 83.146, 224.029,
+        10.974, 82.633, 224.206, 11.372, 82.111, 224.366, 11.785, 81.574, 224.529, 12.212, 81.079, 224.696,
+        12.654, 80.562, 224.853, 13.111, 80.048, 224.999, 13.582, 79.547, 225.136, 14.066, 79.034, 225.266,
+        14.565, 78.532, 225.389, 15.077, 78.026, 225.508, 15.603, 77.513, 225.621, 16.142, 77.004, 225.732,
+        16.694, 76.487, 225.846, 17.259, 75.962, 225.956, 17.837, 75.426, 226.063, 18.427, 74.878, 226.165,
+        19.029, 74.307, 226.264, 19.643, 73.707, 226.359, 20.269, 47.125, 226.452, 20.906, 46.815, 226.541,
+        21.554, -20.000, 226.627, 22.214, -20.000, 226.711, 22.884, -20.000, 226.792, 23.564, -20.000, 226.870,
+        24.255, -20.000, 226.945, 24.956, -20.000, 227.018, 25.666, -20.000, 227.089, 26.386, -20.000, 227.157,
+        27.115, -20.000, 227.222, 27.852, -20.000, 227.286, 28.598, -20.000, 227.347, 29.353, -20.000, 227.405,
+        30.115, -20.000, 227.461, 30.885, -20.000, 227.515, 31.663, -20.000, 227.567, 32.447, -20.000, 227.616,
+        33.238, -20.000, 227.663, 34.036, -20.000, 227.707, 34.840, -20.000, 227.750, 35.650, -20.000, 227.790,
+        36.465, -20.000, 227.827, 37.286, -20.000, 227.863, 38.111, -20.000, 227.896, 38.941, -20.000, 227.927,
+        39.775, -20.000, 227.955, 40.613, -20.000, 227.982, 41.455, -20.000, 228.006, 42.300, -20.000, 228.028,
+        43.148, -20.000, 228.047, 43.999, -20.000, 228.064, 44.852, -20.000, 228.079, 45.707, -20.000, 228.092,
+        46.563, -20.000, 228.102, 47.421, -20.000, 228.110, 48.280, -20.000, 228.116, 49.140, -20.000, 228.119,
+        50.000, -20.000, 228.120, 50.860, -20.000, 228.119, 51.720, -20.000, 228.116, 52.579, -20.000, 228.110,
+        53.437, -20.000, 228.102, 54.293, -20.000, 228.092, 55.148, -20.000, 228.079, 56.001, -20.000, 228.064,
+        56.852, -20.000, 228.047, 57.700, -20.000, 228.028, 58.545, -20.000, 228.006, 59.387, -20.000, 227.982,
+        60.225, -20.000, 227.955, 61.059, -20.000, 227.927, 61.889, -20.000, 227.896, 62.714, -20.000, 227.863,
+        63.535, -20.000, 227.827, 64.350, -20.000, 227.790, 65.160, -20.000, 227.750, 65.964, -20.000, 227.707,
+        66.762, -20.000, 227.663, 67.553, -20.000, 227.616, 68.337, -20.000, 227.567, 69.115, -20.000, 227.515,
+        69.885, -20.000, 227.461, 70.647, -20.000, 227.405, 71.402, -20.000, 227.347, 72.148, -20.000, 227.286,
+        72.885, -20.000, 227.222, 73.614, -20.000, 227.157, 74.334, -20.000, 227.089, 75.044, -20.000, 227.018,
+        75.745, -20.000, 226.945, 76.436, -20.000, 226.870, 77.116, -20.000, 226.792, 77.786, -20.000, 226.711,
+        78.446, -20.000, 226.627, 79.094, 46.815, 226.541, 79.731, 47.125, 226.452, 80.357, 73.707, 226.359,
+        80.971, 74.307, 226.264, 81.573, 74.878, 226.165, 82.163, 75.426, 226.063, 82.741, 75.962, 225.956,
+        83.306, 76.487, 225.846, 83.858, 77.004, 225.732, 84.397, 77.513, 225.621, 84.923, 78.026, 225.508,
+        85.435, 78.532, 225.389, 85.934, 79.034, 225.266, 86.418, 79.547, 225.136, 86.889, 80.048, 224.999,
+        87.346, 80.562, 224.853, 87.788, 81.079, 224.696, 88.215, 81.574, 224.529, 88.628, 82.111, 224.366,
+        89.026, 82.633, 224.206, 89.409, 83.146, 224.029, 89.777, 83.687, 223.825, 90.129, 84.216, 223.616,
+        90.466, 84.743, 223.414, 90.787, 85.304, 223.206, 91.093, 85.842, 222.956, 91.383, 86.378, 222.712,
+        91.656, 86.974, 222.483, 91.914, 87.525, 222.207, 92.156, 88.036, 221.929, 92.381, 88.663, 221.668,
+        92.590, 89.252, 221.371, 92.782, 89.791, 221.072, 92.958, 90.417, 220.775, 93.118, 91.045, 220.480,
+        93.261, 91.623, 220.147, 93.387, 92.189, 219.836, 93.496, 92.907, 219.541, 93.589, 93.562, 219.106,
+        93.665, 94.049, 218.798, 93.724, 94.918, 218.572, 93.766, 95.863, 218.006, 93.792, 96.367, 217.692,
+        93.800, 96.470, 217.588,
+    ]
+
+    /// `cavity` as a closed path: along the tops, back along the bottoms.
     static let cavityPath: Path = {
         var p = Path()
-        let n = cavity.count / 2
-        p.move(to: CGPoint(x: cavity[0], y: -20))
-        p.addLine(to: CGPoint(x: cavity[(n - 1) * 2], y: -20))
+        let n = cavity.count / 3
+        p.move(to: CGPoint(x: cavity[0], y: cavity[1]))
+        for i in 0..<n {
+            p.addLine(to: CGPoint(x: cavity[i * 3], y: cavity[i * 3 + 1]))
+        }
         for i in stride(from: n - 1, through: 0, by: -1) {
-            p.addLine(to: CGPoint(x: cavity[i * 2], y: cavity[i * 2 + 1]))
+            p.addLine(to: CGPoint(x: cavity[i * 3], y: cavity[i * 3 + 2]))
         }
         p.closeSubpath()
         return p
@@ -414,35 +464,41 @@ nonisolated enum WaterLiquidRenderer {
         var ctx = context
         let f = CGFloat(w.level)
         let cx = G.centerX, ri = G.cavityRadius
+        // Where the surface stands for this volume and lean, and how wide
+        // the bottle is there: the body, the shoulder or the neck.
+        let eta = w.surfaceHeight
+        let rc = ri * CGFloat(WaterBottleShape.radius(atHeight: min(1, max(0, eta))))
         let n = compact ? 28 : 56
         let dome = domeHeight(w) * min(1, max(0, (f - 0.97) / 0.03))
-        let ys = G.y(fill: f) - dome
-        // The water never draws above the rim.
+        let ys = G.y(fill: CGFloat(eta)) - dome
+        // The water never draws above the lip.
         let ceiling = G.fullY - dome - 0.2
         let slope = CGFloat(tan(w.tilt))
-        let ry = ri * G.ellipse
+        let ry = rc * G.ellipse
         var xs: [CGFloat] = [], back: [CGFloat] = [], front: [CGFloat] = []
         xs.reserveCapacity(n + 1)
         back.reserveCapacity(n + 1)
         front.reserveCapacity(n + 1)
         for i in 0...n {
             let u = -1 + 2 * CGFloat(i) / CGFloat(n)
-            let x = cx + u * ri
-            let h = max(ceiling, ys - slope * (x - cx) - CGFloat(w.surface(at: Double(u))) * ri)
+            let x = cx + u * rc
+            let h = max(ceiling, ys - slope * (x - cx) - CGFloat(w.surface(at: Double(u))) * rc)
             let k = ry * max(0, 1 - u * u).squareRoot()
             xs.append(x)
             back.append(h - k)
             front.append(h + k)
         }
 
-        // Body: everything under the back arc (the cavity clip trims it).
+        // Body: everything under the back arc, out to both sides so the
+        // shoulder below a surface in the neck is full (the cavity clip
+        // trims it).
         var body = Path()
         body.move(to: CGPoint(x: xs[0], y: back[0]))
         for i in 1...n { body.addLine(to: CGPoint(x: xs[i], y: back[i])) }
-        body.addLine(to: CGPoint(x: xs[n] + 2, y: back[n]))
-        body.addLine(to: CGPoint(x: xs[n] + 2, y: 260))
-        body.addLine(to: CGPoint(x: xs[0] - 2, y: 260))
-        body.addLine(to: CGPoint(x: xs[0] - 2, y: back[0]))
+        body.addLine(to: CGPoint(x: 102, y: back[n]))
+        body.addLine(to: CGPoint(x: 102, y: 260))
+        body.addLine(to: CGPoint(x: -2, y: 260))
+        body.addLine(to: CGPoint(x: -2, y: back[0]))
         body.closeSubpath()
 
         let top = back.min() ?? ys
@@ -529,7 +585,8 @@ nonisolated enum WaterLiquidRenderer {
             for bubble in w.bubbles where bubble.delay <= 0 {
                 let r = CGFloat(bubble.r)
                 if compact && r < 0.9 { continue }
-                let bx = cx + CGFloat(bubble.u) * ri
+                let wide = CGFloat(WaterBottleShape.radius(atHeight: min(1, max(0, bubble.y))))
+                let bx = cx + CGFloat(bubble.u) * ri * wide
                 let by = G.y(fill: CGFloat(bubble.y))
                 inner.fill(Path(ellipseIn: CGRect(x: bx - r, y: by - r, width: 2 * r, height: 2 * r)),
                            with: .radialGradient(Gradient(stops: [
@@ -594,8 +651,8 @@ nonisolated enum WaterLiquidRenderer {
 
         // Splash drops above the surface.
         for drop in w.drops where drop.delay <= 0 {
-            let x = cx + CGFloat(drop.u) * ri
-            let base = ys - slope * (x - cx) - CGFloat(w.surface(at: drop.u)) * ri
+            let x = cx + CGFloat(drop.u) * rc
+            let base = ys - slope * (x - cx) - CGFloat(w.surface(at: drop.u)) * rc
             let y = base - CGFloat(drop.h) * ri
             let r: CGFloat = compact ? 0.9 : 0.75
             ctx.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r * 1.25, width: 2 * r, height: 2.5 * r)),
@@ -615,7 +672,6 @@ nonisolated enum WaterLiquidRenderer {
         let yTop = G.y(fill: CGFloat(p.tail ?? 1.4))
         let yEnd = G.y(fill: CGFloat(p.head))
         guard yEnd > yTop + 0.3 else { return }
-        let limit = 0.82 * ri
         let width0 = min(3.4, max(1.5, 1.3 + CGFloat(p.rate) * 8)) * (compact ? 1.25 : 1)
         let source = G.y(fill: 1.4)
         let age = p.age
@@ -623,6 +679,9 @@ nonisolated enum WaterLiquidRenderer {
         var left: [CGPoint] = [], right: [CGPoint] = [], mid: [CGPoint] = [], widths: [CGFloat] = []
         for i in 0...n {
             let y = yTop + (yEnd - yTop) * CGFloat(i) / CGFloat(n)
+            // Past the walls it runs down the inside of the wall.
+            let wide = CGFloat(WaterBottleShape.radius(atHeight: Double(min(1, max(0, G.fill(atY: y))))))
+            let limit = 0.82 * ri * wide
             let x = min(cx + limit, max(cx - limit, cx + (y - G.rimY) * t))
             // Thins as it speeds up, and wobbles a touch.
             let fall = Double(max(0, y - source))
@@ -702,15 +761,19 @@ nonisolated enum WaterSpillRenderer {
         }
     }
 
-    /// Screen y of the front of the outer wall at `x`, height `z` mm.
+    /// Screen y of the front of the outside at `x`, height `z` mm.
     private static func frontY(_ x: CGFloat, _ z: CGFloat) -> CGFloat {
-        let d = (x - G.centerX) / G.outerRadius
-        return G.baseY - z * G.cosElevation + G.outerRadius * G.ellipse * max(0, 1 - d * d).squareRoot()
+        let r = G.outerRadius(atZ: z)
+        let d = (x - G.centerX) / max(1, r)
+        return G.baseY - z * G.cosElevation + r * G.ellipse * max(0, 1 - d * d).squareRoot()
     }
 
-    /// Height in mm of a point `run` fill heights down from the rim.
+    /// Where the water leaves the lip, mm.
+    private static let startZ: CGFloat = G.rimZ - 2
+
+    /// Height in mm of a point `run` fill heights down from the lip.
     private static func runZ(_ run: Double) -> CGFloat {
-        G.rimZ - 4.5 - CGFloat(run) * G.fillHeight
+        startZ - CGFloat(run) * G.fillHeight
     }
 
     /// 1 well above the foot, fading to 0 as a run reaches it.
@@ -772,21 +835,24 @@ nonisolated enum WaterSpillRenderer {
                    style: StrokeStyle(lineWidth: 0.55, lineJoin: .round))
     }
 
-    /// While the flow is strong: a thin sheet down the front from the rim,
+    /// While the flow is strong: a thin sheet down the neck from the lip,
     /// with a ragged lower edge where it breaks into runs.
     private static func drawSheet(_ w: WaterPhysics, in context: GraphicsContext, weight: (Double) -> Double) {
         var ctx = context
-        let cx = G.centerX, r = G.outerRadius
-        let len = min(0.16, w.flux * 1.6)
+        let cx = G.centerX
+        let len = min(0.12, w.flux * 1.2)
         let phase = (w.shimmerTime ?? 0) * 3
         let n = 30
         var top: [CGPoint] = [], bottom: [CGPoint] = []
         for i in 0...n {
             let u = -1 + 2 * Double(i) / Double(n)
-            let x = cx + CGFloat(u) * r
             let ruffle = 0.55 + 0.45 * sin(u * 9 + phase)
-            top.append(CGPoint(x: x, y: frontY(x, G.rimZ - 4.5)))
-            bottom.append(CGPoint(x: x, y: frontY(x, runZ(len * weight(u) * ruffle))))
+            let zt = startZ
+            let zb = runZ(len * weight(u) * ruffle)
+            let xt = cx + CGFloat(u) * G.outerRadius(atZ: zt)
+            let xb = cx + CGFloat(u) * G.outerRadius(atZ: zb)
+            top.append(CGPoint(x: xt, y: frontY(xt, zt)))
+            bottom.append(CGPoint(x: xb, y: frontY(xb, zb)))
         }
         var sheet = Path()
         sheet.move(to: top[0])
@@ -802,24 +868,27 @@ nonisolated enum WaterSpillRenderer {
             endPoint: CGPoint(x: 0, y: G.rimY + CGFloat(len) * G.fillHeight * G.cosElevation + 8)))
     }
 
-    /// One run down the outside: a soft body, light on both edges, and a
-    /// bead at its front that fades as it reaches the foot.
+    /// One run down the outside, following the bottle down the neck, out
+    /// over the shoulder and down the body: a soft body, light on both
+    /// edges, and a bead at its front that fades as it reaches the foot.
     private static func drawRun(_ r: WaterPhysics.Rivulet, in context: GraphicsContext, compact: Bool) {
         var ctx = context
-        let cx = G.centerX, R = G.outerRadius
+        let cx = G.centerX
         let wd = CGFloat(r.width) * (compact ? 1.5 : 1)
-        // At the sides a run stands a little proud of the silhouette.
-        let lim = abs(r.u) > 0.9 ? R + wd * 0.3 : R - wd * 0.5
-        let x0 = cx + CGFloat(r.u) * (R - 0.6)
-        let steps = 22
+        let edge = abs(r.u) > 0.9
+        let steps = 26
         var pts: [CGPoint] = []
         pts.reserveCapacity(steps + 1)
         for i in 0...steps {
             let run = r.tail + (r.head - r.tail) * Double(i) / Double(steps)
             let z = runZ(run)
-            let drop = (G.rimZ - 4.5 - z) * G.cosElevation
+            let radius = G.outerRadius(atZ: z)
+            // At the sides a run stands a little proud of the silhouette.
+            let lim = edge ? radius + wd * 0.3 : radius - wd * 0.5
+            let drop = (startZ - z) * G.cosElevation
             let wiggle = CGFloat(sin(run * 13 + r.phase) * 0.55 * min(1, run * 8))
-            let x = min(cx + lim, max(cx - lim, x0 + drop * CGFloat(r.drift) * 0.25 + wiggle))
+            let along = cx + CGFloat(r.u) * (radius - 0.6)
+            let x = min(cx + lim, max(cx - lim, along + drop * CGFloat(r.drift) * 0.25 + wiggle))
             pts.append(CGPoint(x: x, y: frontY(x, z)))
         }
         guard let a0 = pts.first, let a1 = pts.last else { return }

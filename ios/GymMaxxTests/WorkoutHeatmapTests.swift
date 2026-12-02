@@ -428,10 +428,10 @@ struct WorkoutHeatmapTests {
             }
             return LiftSummary(LiftSets(name: "Lift", sets: list), style: style)
         }
-        #expect(lift([(185, 5)]).compact == "185 lb × 5")
-        #expect(lift([(185, 5), (185, 5), (185, 5), (185, 5)]).compact == "4 × 5 · 185 lb")
-        #expect(lift([(185, 5), (185, 5), (185, 4)]).compact == "185 lb × 5, 5, 4")
-        #expect(lift([(135, 8), (155, 6), (185, 5), (205, 3)]).compact == "4 sets · top 205 lb × 3")
+        #expect(lift(.load, [(185, 5)]).compact == "185 lb × 5")
+        #expect(lift(.load, [(185, 5), (185, 5), (185, 5), (185, 5)]).compact == "4 × 5 · 185 lb")
+        #expect(lift(.load, [(185, 5), (185, 5), (185, 4)]).compact == "185 lb × 5, 5, 4")
+        #expect(lift(.load, [(135, 8), (155, 6), (185, 5), (205, 3)]).compact == "4 sets · top 205 lb × 3")
         #expect(lift(.pair, [(50, 10), (50, 10)]).compact == "2 × 10 · 50 lb each")
         #expect(lift(.weighted, [(25, 8)]).compact == "+25 lb × 8")
         #expect(lift(.bodyweight, [(0, 12), (0, 12), (0, 12)]).compact == "3 × 12 reps")
@@ -439,7 +439,7 @@ struct WorkoutHeatmapTests {
         // Less help is the better assisted set.
         #expect(lift(.assisted, [(60, 8), (40, 6), (50, 8)]).compact == "3 sets · top 40 lb assist × 6")
         // The heaviest, then the most reps.
-        #expect(lift([(185, 3), (185, 5), (135, 10)]).top?.reps == 5)
+        #expect(lift(.load, [(185, 3), (185, 5), (135, 10)]).top?.reps == 5)
     }
 
     @Test func everySetIsListedWithTheTopAndRecordMarked() throws {
