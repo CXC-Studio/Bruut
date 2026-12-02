@@ -83,15 +83,16 @@ enum HomeWidgets {
         guard !Motion.uiTesting else { return }
         let cal = TrainingLog.calendar
         let day = cal.startOfDay(for: now)
-        let onWaves = TrainingProgram.named(UserDefaults.standard.string(forKey: "program") ?? "Training Max Waves")?.kind == .waves
-        let lifts = session.lifts.prefix(TodaySnapshot.maxLifts).map { lift in
-            TodaySnapshot.PlanLift(name: lift.name, sets: lift.sets, reps: lift.reps,
-                                   top: topText(lift), glyph: LiftGlyph.key(kit: lift.kit, name: lift.name))
-        }
-        let snapshot = TodaySnapshot(day: day, name: session.title,
-                                     programWeek: onWaves ? ProgramState.week + 1 : 0,
-                                     deload: onWaves && ProgramState.week == 3,
-                                     lifts: Array(lifts), trained: trainedToday(day, calendar: cal),
+        // The app's one source for today's workout (what Home's board and
+        // Start show); a workout under way shows its own lifts.
+        let today = session.today
+        let lifts: [TodaySnapshot.PlanLift] = session.isActive
+            ? session.lifts.map { planLift($0) }
+            : planLifts(today.items)
+        let snapshot = TodaySnapshot(day: day, name: session.isActive ? session.title : today.title,
+                                     programWeek: today.week.map { $0 + 1 } ?? 0,
+                                     deload: today.deload,
+                                     lifts: Array(lifts.prefix(TodaySnapshot.maxLifts)), trained: trainedToday(day, calendar: cal),
                                      record: recordToday(day, calendar: cal),
                                      restDay: recommendedRest(day, calendar: cal))
         // WidgetKit rations reloads: only ask when something shown changed.
@@ -101,14 +102,16 @@ enum HomeWidgets {
         WidgetCenter.shared.reloadTimelines(ofKind: TodaySnapshot.stateKind)
     }
 
-    /// "230", "BW" for a plain bodyweight lift, "+25" weighted; nothing
-    /// before a weight is known.
-    private static func topText(_ lift: Lift) -> String {
-        switch lift.equipment {
-        case .bodyweight: return "BW"
-        case .weighted: return lift.today > 0 ? "+\(lift.today)" : "BW"
-        default: return lift.today > 0 ? "\(lift.today)" : ""
-        }
+    /// Today's rows exactly as Home's board draws them: each item's lift
+    /// with its planned sets (`shown`), sets × the last set's reps, and the
+    /// board's top weight ("230", "BW", "+25", "–").
+    static func planLifts(_ items: [TodayWorkout.Item]) -> [TodaySnapshot.PlanLift] {
+        items.map { planLift($0.shown) }
+    }
+
+    static func planLift(_ lift: Lift) -> TodaySnapshot.PlanLift {
+        TodaySnapshot.PlanLift(name: lift.name, sets: lift.sets, reps: lift.reps, top: PlanRow.top(lift),
+                               glyph: LiftGlyph.key(kit: lift.kit, name: lift.name))
     }
 
     /// The last workout saved today: its name, time, sets, volume, records.
@@ -338,6 +341,11 @@ final class AppNavigator {
         case .water:
             var path = NavigationPath()
             path.append(Route.water)
+            tab = .home
+            homePath = path
+        case .muscles:
+            var path = NavigationPath()
+            path.append(Route.muscles)
             tab = .home
             homePath = path
         case .workout:

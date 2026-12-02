@@ -62,7 +62,7 @@ nonisolated struct TodaySnapshot: Codable, Hashable, Sendable {
     var detailLine: String {
         guard let first = lifts.first else { return "" }
         let short = first.name.split(separator: " ").first.map { String($0) } ?? first.name
-        let lead = first.top.isEmpty || first.top == "BW" ? "\(short) × \(first.reps)" : "\(short) \(first.top) × \(first.reps)"
+        let lead = ["", "BW", "–"].contains(first.top) ? "\(short) × \(first.reps)" : "\(short) \(first.top) × \(first.reps)"
         return "\(lead) · \(sizeLine)"
     }
 
