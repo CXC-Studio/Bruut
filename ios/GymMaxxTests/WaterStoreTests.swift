@@ -393,7 +393,8 @@ struct WaterStoreTests {
 
         // Spring forward, 14 March 2027: a 23-hour day.
         let spring = waterDate(ny, 2027, 3, 14, 12)
-        #expect(ny.dateInterval(of: .day, for: spring)?.duration == 23 * 3600)
+        let springLength: TimeInterval = ny.dateInterval(of: .day, for: spring)?.duration ?? 0
+        #expect(abs(springLength - 82_800.0) < 1.0)
         let clock = WaterClock(waterDate(ny, 2027, 3, 15, 9))
         let store = makeWater(scratch.defaults, clock, calendar: ny)
 
@@ -406,7 +407,8 @@ struct WaterStoreTests {
 
         // Fall back, 7 November 2027: a 25-hour day.
         let fall = waterDate(ny, 2027, 11, 7, 12)
-        #expect(ny.dateInterval(of: .day, for: fall)?.duration == 25 * 3600)
+        let fallLength: TimeInterval = ny.dateInterval(of: .day, for: fall)?.duration ?? 0
+        #expect(abs(fallLength - 90_000.0) < 1.0)
         clock.now = waterDate(ny, 2027, 11, 8, 9)
         store.refreshDay()
         let a = try #require(store.add(8, at: waterDate(ny, 2027, 11, 7, 0, 30)))
