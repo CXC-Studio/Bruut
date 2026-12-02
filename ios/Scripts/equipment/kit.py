@@ -37,7 +37,7 @@ RIG = [
     ("Key",    (-1.25, 1.35, 1.05),  (1.40, 1.00), 210, "broad softbox, upper left front"),
     ("KeyEdge", (-0.55, 1.10, 1.45), (0.10, 1.10), 70, "narrow strip inside the key: crisp edge line on metal"),
     ("Fill",   (1.90, -0.10, 1.40),  (1.80, 1.40), 30, "big dim fill, right: keeps the shadow side readable"),
-    ("Side",   (1.80, -0.35, -0.35), (0.90, 1.40), 40, "softbox right, level: the satin sheen on end faces"),
+    ("Side",   (1.80, -0.35, -0.35), (0.90, 1.40), 22, "softbox right, level: the satin sheen on end faces"),
     ("RimL",   (-1.45, 0.55, -1.35), (0.08, 2.20), 230, "strip behind left: silhouette edge"),
     ("RimLow", (-0.95, -0.85, -1.90), (0.06, 1.40), 160, "strip low left behind: lower silhouette"),
     ("RimR",   (1.45, 0.75, -1.30),  (0.08, 2.20), 170, "strip behind right: silhouette edge"),
@@ -213,7 +213,7 @@ class Materials:
     def _rubber():
         m, nt, b = _principled("Rubber", **{
             "Base Color": (0.009, 0.009, 0.010, 1), "Roughness": 0.46,
-            "Specular IOR Level": 0.34, "Coat Weight": 0.0})
+            "Specular IOR Level": 0.30, "Coat Weight": 0.0})
         n = _noise(nt, 900.0, detail=2.0)
         n3 = _noise(nt, 7.0, detail=2.0)
         mix = nt.nodes.new("ShaderNodeMath"); mix.operation = "MULTIPLY_ADD"
@@ -224,8 +224,8 @@ class Materials:
         # roughness varies a little across the moulding: no plastic-flat faces
         n2 = _noise(nt, 18.0, detail=3.0)
         mr = nt.nodes.new("ShaderNodeMapRange")
-        mr.inputs["To Min"].default_value = 0.40
-        mr.inputs["To Max"].default_value = 0.58
+        mr.inputs["To Min"].default_value = 0.46
+        mr.inputs["To Max"].default_value = 0.62
         nt.links.new(n2.outputs["Fac"], mr.inputs["Value"])
         nt.links.new(mr.outputs[0], b.inputs["Roughness"])
         return m
@@ -315,8 +315,8 @@ class Materials:
     @staticmethod
     def _iron():
         m, nt, b = _principled("Iron", **{
-            "Base Color": (0.020, 0.020, 0.021, 1), "Roughness": 0.42,
-            "Specular IOR Level": 0.6, "Coat Weight": 0.25, "Coat Roughness": 0.3})
+            "Base Color": (0.014, 0.014, 0.015, 1), "Roughness": 0.50,
+            "Specular IOR Level": 0.45, "Coat Weight": 0.10, "Coat Roughness": 0.35})
         n = _noise(nt, 260.0, detail=3.0, rough=0.6)
         _bump(nt, b, n.outputs["Fac"], 0.18, 0.0006)
         return m
