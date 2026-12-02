@@ -321,6 +321,15 @@ nonisolated enum WaterPoolRenderer {
                 .init(color: rgb(56, 150, 255, 0), location: 1 - edge),
                 .init(color: rgb(56, 150, 255, 0.45), location: 1),
             ]), startPoint: CGPoint(x: 0, y: 0), endPoint: CGPoint(x: w, y: 0)))
+            // Under the bottle: light through its glass base, softly.
+            var glow = inner
+            glow.translateBy(x: CGFloat(pool.source) * w, y: h - CGFloat(pool.surface(at: pool.source)))
+            glow.scaleBy(x: 1, y: 0.4)
+            glow.fill(Path(CGRect(x: -80, y: -120, width: 160, height: 240)), with: .radialGradient(Gradient(stops: [
+                .init(color: rgb(140, 210, 255, 0.22), location: 0),
+                .init(color: rgb(140, 210, 255, 0.08), location: 0.6),
+                .init(color: rgb(140, 210, 255, 0), location: 1),
+            ]), center: .zero, startRadius: 0, endRadius: 70))
         }
 
         // The top of the pool, seen from a little above.
