@@ -135,15 +135,13 @@ struct MonthlyRecapView: View {
         if months.isEmpty {
             // Profile hides the card until a month is finished; this only
             // shows if the screen is reached some other way.
-            VStack(spacing: Space.g3) {
-                Text("No finished month yet").tTitle()
-                Text("Your first recap comes at the end of a month you trained in.").tSub()
-                    .multilineTextAlignment(.center)
-            }
-            .padding(Space.g5)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Sprint.bg)
-            .accessibilityIdentifier("monthlyRecapView")
+            EmptyState(systemImage: "calendar",
+                       title: "No finished month yet",
+                       message: "Your first recap comes at the end of a month you trained in.")
+                .padding(Space.g5)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .bruutBackground()
+                .accessibilityIdentifier("monthlyRecapView")
         } else {
             recap
         }
@@ -180,7 +178,7 @@ struct MonthlyRecapView: View {
             .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize)
         }
-        .background(Sprint.bg)
+        .bruutBackground()
         .toolbarVisibility(.hidden, for: .navigationBar)
         .sensoryFeedback(.selection, trigger: index)
         // A container of its own, so the screen's identifier doesn't
@@ -244,7 +242,7 @@ struct MonthlyRecapView: View {
         return Button {
             guard enabled else { return }
             direction = step
-            withAnimation(still ? nil : .spring(duration: 0.34, bounce: 0.1)) { index = target }
+            withAnimation(still ? nil : Motion.glide) { index = target }
         } label: {
             Image(systemName: step < 0 ? "chevron.left" : "chevron.right")
                 .font(.system(size: 15, weight: .bold))
@@ -276,7 +274,7 @@ struct MonthlyRecapView: View {
         VStack(spacing: 2) {
             Text(month.heroLabel).font(.subheadline.weight(.medium)).foregroundStyle(Sprint.muted)
             RollNumber("\(month.heroValue)", from: RollNumber.zeroed("\(month.heroValue)"), delay: .milliseconds(120),
-                       font: .display(78, .black), tick: { Feel.rollTick() })
+                       font: .numeral(78, .black), tick: { Feel.rollTick() })
                 .background {
                     Ellipse()
                         .fill(Sprint.coral.opacity(0.22))
@@ -391,7 +389,7 @@ private struct WorkoutDots: View {
 
     private func animation(_ k: Int) -> Animation? {
         if Motion.uiTesting || reduceMotion { return nil }
-        return .easeOut(duration: 0.3).delay(Double(k) * 0.018)
+        return Motion.fade.delay(Double(k) * 0.018)
     }
 }
 
@@ -421,7 +419,7 @@ private struct VolumeBars: View {
 
     private func animation(_ k: Int) -> Animation? {
         if Motion.uiTesting || reduceMotion { return nil }
-        return .spring(duration: 0.5, bounce: 0.1).delay(Double(k) * 0.03)
+        return Motion.settle.delay(Double(k) * 0.03)
     }
 }
 
@@ -442,7 +440,7 @@ private struct WeightSpark: View {
                 .opacity(drawn ? 1 : 0)
         }
         .frame(height: 34)
-        .animation(Motion.uiTesting || reduceMotion ? nil : .easeOut(duration: 0.7).delay(0.3), value: drawn)
+        .animation(Motion.uiTesting || reduceMotion ? nil : Motion.reveal.delay(0.3), value: drawn)
         .accessibilityHidden(true)
     }
 }
@@ -484,13 +482,14 @@ nonisolated private struct SparkEnd: Shape {
 private struct RecapPaneBar: View {
     @Binding var selection: MonthlyRecapView.Pane
     @Namespace private var pill
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 0) {
             ForEach(MonthlyRecapView.Pane.allCases) { p in
                 let on = p == selection
                 Button {
-                    withAnimation(.spring(duration: 0.32, bounce: 0.18)) { selection = p }
+                    Motion.perform(Motion.snap, reduceMotion: reduceMotion) { selection = p }
                 } label: {
                     Text(p.rawValue)
                         .font(.display(17, on ? .heavy : .bold))

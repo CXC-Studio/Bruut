@@ -218,9 +218,11 @@ struct Hairline: View {
 // MARK: - Detail
 
 /// Everything one workout held: its totals, then every lift with every set,
-/// the top set and record sets marked. Pushed from a calendar card.
+/// the top set and record sets marked. Pushed from a calendar card. Share
+/// opens the story cards for it, drawn from the log.
 struct WorkoutDetailView: View {
     let workout: CalendarWorkout
+    @State private var sharing = false
 
     var body: some View {
         let lifts = workout.summaries
@@ -258,6 +260,18 @@ struct WorkoutDetailView: View {
         .navigationTitle("Workout")
         .toolbarVisibility(.visible, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { sharing = true } label: {
+                    Image(systemName: "square.and.arrow.up")
+                }
+                .accessibilityLabel("Share workout")
+                .accessibilityIdentifier("sharePastWorkout")
+            }
+        }
+        .fullScreenCover(isPresented: $sharing) {
+            ShareCardView(workout: StoryWorkout.past(workout))
+        }
     }
 
     private func liftCard(_ lift: LiftSummary) -> some View {

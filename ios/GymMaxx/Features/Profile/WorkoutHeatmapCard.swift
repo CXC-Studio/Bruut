@@ -114,6 +114,9 @@ struct WorkoutHeatmapCard: View {
     /// The picked day; nil means the latest day trained, else today.
     @State private var selected: Date?
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// The calendar grows out of the card.
+    @Namespace private var zoom
+    private static let zoomID = "zoom.calendar"
 
     static let cell: CGFloat = 14
     static let gap: CGFloat = 4
@@ -135,6 +138,7 @@ struct WorkoutHeatmapCard: View {
         // the grid's baseline.
         .fixedSize(horizontal: false, vertical: true)
         .card()
+        .zoomSource(Self.zoomID, in: zoom)
     }
 
     // MARK: Grid
@@ -219,7 +223,10 @@ struct WorkoutHeatmapCard: View {
             HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
                 Caps(text: "Last \(heatmap.weeks.count) weeks")
                 Spacer(minLength: 0)
-                NavigationLink { WorkoutCalendarView() } label: {
+                NavigationLink {
+                    WorkoutCalendarView()
+                        .zoomDestination(Self.zoomID, in: zoom)
+                } label: {
                     HStack(spacing: 2) {
                         Text("Calendar")
                         Image(systemName: "chevron.right").font(.caption2.weight(.bold))
@@ -246,7 +253,10 @@ struct WorkoutHeatmapCard: View {
     }
 
     private func detail(_ day: HeatmapDay) -> some View {
-        NavigationLink { WorkoutCalendarView(focus: day.date) } label: {
+        NavigationLink {
+            WorkoutCalendarView(focus: day.date)
+                .zoomDestination(Self.zoomID, in: zoom)
+        } label: {
             HStack(spacing: Space.g2) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(day.dateLine).tCap()
@@ -291,7 +301,7 @@ struct WorkoutHeatmapCard: View {
             .frame(minHeight: Space.minHit)
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .pressFeel()
         .accessibilityLabel(day.spoken)
         .accessibilityHint("Opens the calendar on this day.")
         .accessibilityIdentifier("heatmapDetail")
