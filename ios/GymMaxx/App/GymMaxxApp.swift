@@ -100,6 +100,7 @@ struct GymMaxxApp: App {
         case "plan": if onboarded || finishedFirstRun { AppNavigator.shared.request = .plan }
         case "calendar": if onboarded || finishedFirstRun { AppNavigator.shared.request = .calendar }
         case "water": if onboarded || finishedFirstRun { AppNavigator.shared.request = .water }
+        case "muscles": if onboarded || finishedFirstRun { AppNavigator.shared.request = .muscles }
         case "home", "health", "comeback": break
         default: received = SharedRoutine(url: url)
         }

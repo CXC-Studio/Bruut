@@ -13,6 +13,7 @@ nonisolated enum BruutScreen: String, AppEnum, CaseIterable {
     case plan
     case calendar
     case water
+    case muscles
 
     static var typeDisplayRepresentation: TypeDisplayRepresentation { "Bruut Screen" }
 
@@ -22,6 +23,7 @@ nonisolated enum BruutScreen: String, AppEnum, CaseIterable {
             .plan: DisplayRepresentation(title: "Today's Plan"),
             .calendar: DisplayRepresentation(title: "Workout Calendar"),
             .water: DisplayRepresentation(title: "Water"),
+            .muscles: DisplayRepresentation(title: "Muscle Map"),
         ]
     }
 
@@ -31,6 +33,7 @@ nonisolated enum BruutScreen: String, AppEnum, CaseIterable {
         case .plan: "plan"
         case .calendar: "calendar"
         case .water: "water"
+        case .muscles: "muscles"
         }
     }
 
