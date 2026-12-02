@@ -61,8 +61,8 @@ VARIANTS = [
     ("E", "Wider B, even bars", variant(W=0.86, slots=[(0.235, 0.375, 0.52), (0.625, 0.765, 0.52)],
                                        notch=(0.40, 0.13, 0.50, 0.60))),
     ("F", "Wordmark B cuts, 11°, sharp", variant(slant=11.0, **GLYPH_B)),
-    ("S", "Recommended: A + 11° + looser gaps + even steps", variant(
-        slant=11.0, gap=0.08, plates=[(0.19, 1.0), (0.17, 0.79), (0.165, 0.58)])),
+    ("S", "Recommended: A + 11° + looser gaps + even steps, 78% wide", variant(
+        slant=11.0, gap=0.08, plates=[(0.19, 1.0), (0.17, 0.79), (0.165, 0.58)], width=0.78)),
 ]
 
 
