@@ -202,6 +202,40 @@ struct WaterSceneView: View {
     }
 }
 
+/// The bottle on its own, with no card to flood (empty states): the scene
+/// with the bottle filling the view at 5:12. Fills past 1 show brim full.
+/// Hidden from VoiceOver.
+struct WaterBottleView: View {
+    typealias Style = WaterSceneView.Style
+
+    private let fill: Double
+    private let style: Style
+    private let disturbance: Int
+    private let celebrate: Int
+    private let tiltEnabled: Bool
+
+    init(fill: Double,
+         style: Style = .hero,
+         disturbance: Int = 0,
+         celebrate: Int = 0,
+         tiltEnabled: Bool = true) {
+        self.fill = fill.isFinite ? min(1, max(0, fill)) : 0
+        self.style = style
+        self.disturbance = disturbance
+        self.celebrate = celebrate
+        self.tiltEnabled = tiltEnabled
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            WaterSceneView(fill: fill, style: style, disturbance: disturbance,
+                           celebrate: celebrate, tiltEnabled: tiltEnabled,
+                           bottle: CGRect(origin: .zero, size: geo.size))
+        }
+        .aspectRatio(WaterBottleGeometry.aspect, contentMode: .fit)
+    }
+}
+
 /// Holds the bottle's water and the card's flood across redraws and steps
 /// them on one clock. Not observable on purpose: the timeline drives
 /// redraws, and stepping while the body is evaluated must not invalidate

@@ -64,6 +64,16 @@ nonisolated struct WorkoutSetRow: Hashable, Sendable, Identifiable {
     var id: Int { number }
 }
 
+/// A lift as one board row: sets in the middle, the top weight as the number.
+nonisolated struct BoardLine: Hashable, Sendable {
+    /// "4 × 5", "8, 6, 6", "6 sets".
+    let sets: String
+    /// "235", "+25", "BW".
+    let number: String
+    /// "each" or "assist", under the number; nil for plain weight.
+    let unit: String?
+}
+
 /// One lift of a finished workout, summed up.
 nonisolated struct LiftSummary: Hashable, Sendable, Identifiable {
     let name: String
@@ -162,6 +172,40 @@ nonisolated struct LiftSummary: Hashable, Sendable, Identifiable {
         return "\(countLabel(n, "set")) · top \(setText(top))"
     }
 
+    /// The lift as a board row: the sets in the middle column ("4 × 5",
+    /// "8, 6, 6", "6 sets") and the top set's weight as the number on the
+    /// right ("235", "+25", "BW"), with a tiny unit under it for a pair or
+    /// an assisted lift.
+    var board: BoardLine {
+        let n = sets.count
+        let reps = sets.map { Self.repsText($0) }
+        let middle: String
+        if n == 0 {
+            middle = "–"
+        } else if Set(reps).count == 1 {
+            middle = "\(n) × \(reps[0])"
+        } else if n <= 4 {
+            middle = reps.joined(separator: ", ")
+        } else {
+            middle = countLabel(n, "set")
+        }
+        guard let top else { return BoardLine(sets: middle, number: "–", unit: nil) }
+        switch style {
+        case .bodyweight: return BoardLine(sets: middle, number: "BW", unit: nil)
+        case .weighted: return BoardLine(sets: middle, number: top.weight > 0 ? "+\(top.weight)" : "BW", unit: nil)
+        case .assisted: return BoardLine(sets: middle, number: "\(top.weight)", unit: "assist")
+        case .pair: return BoardLine(sets: middle, number: "\(top.weight)", unit: "each")
+        case .load: return BoardLine(sets: middle, number: "\(top.weight)", unit: nil)
+        }
+    }
+
+    /// The best of the sets saved as records; nil when none was.
+    var recordSet: LoggedSet? {
+        let marked = sets.filter { $0.record }
+        guard !marked.isEmpty else { return nil }
+        return LiftSummary(LiftSets(name: name, sets: marked), style: style).top
+    }
+
     /// Every set for the detail screen, the top set (when there's more than
     /// one set) and record sets marked.
     var rows: [WorkoutSetRow] {
@@ -244,6 +288,13 @@ nonisolated enum WorkoutText {
         if thousands < 1_000 { return "\(thousands)k" }
         let millions = Double(n) / 1_000_000
         return millions.formatted(.number.precision(.fractionLength(0...1)).locale(locale)) + "M"
+    }
+
+    /// A change with its sign: "+2,900", "−1,200" (a true minus), "0".
+    static func signed(_ n: Int, locale: Locale = .autoupdatingCurrent) -> String {
+        if n > 0 { return "+" + number(n, locale: locale) }
+        if n < 0 { return "−" + number(-n, locale: locale) }
+        return "0"
     }
 
     /// "Under 1 min", "42 min", "1 h", "1 h 5 min".

@@ -106,6 +106,31 @@ nonisolated struct CalendarWorkout: Hashable, Sendable, Identifiable {
         if records.contains(where: { $0.lowercased() == key }) { return true }
         return liftSets.first(where: { $0.id == key })?.sets.contains(where: { $0.record }) ?? false
     }
+
+    /// The lifts that set a record, in workout order: those with sets
+    /// first, then any the log names without saved sets.
+    var recordLifts: [LiftSets] {
+        var out = liftSets.filter { isRecord($0.name) }
+        for name in records where !out.contains(where: { $0.id == name.lowercased() }) {
+            out.append(LiftSets(name: name, sets: []))
+        }
+        return out
+    }
+
+    /// For each workout with a real name, the last earlier workout of the
+    /// same name, keyed by start: what the battle strip compares with.
+    /// Workouts named by their lifts, or with no volume, are never matched.
+    static func lastTimes(_ all: [CalendarWorkout]) -> [Date: CalendarWorkout] {
+        var out: [Date: CalendarWorkout] = [:]
+        var latest: [String: CalendarWorkout] = [:]
+        for w in all.sorted(by: { $0.start < $1.start }) {
+            guard !w.isNamedByLifts, let name = w.name, w.volume > 0 else { continue }
+            let key = name.lowercased()
+            if let previous = latest[key] { out[w.start] = previous }
+            latest[key] = w
+        }
+        return out
+    }
 }
 
 /// One day on the calendar.
