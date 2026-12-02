@@ -348,6 +348,13 @@ GOLD_DISH = (66.0, 140.0)
 GOLD_BAND = (148.0, 196.0)
 GOLD_LIP = (204.0, 219.0)
 GOLD_VIEW = {"large": dict(el=17.0), "small": dict(el=10.0)}
+# The face is a near-mirror pointed at the lens, so it shows whatever is
+# behind the camera: a softbox just above the lens gives the gold its sheen,
+# graded top to bottom, and the turned grain fans it out radially.
+GOLD_LIGHTS = [
+    ("Front", (-0.35, 0.95, 2.20), (1.30, 0.55), 55, "softbox above the lens: the face's graded sheen"),
+    ("FrontLow", (0.55, -1.05, 2.0), (1.10, 0.25), 25, "dim strip below the lens: the lower lip"),
+]
 
 
 def gold_plate():
@@ -384,7 +391,7 @@ def run_gold(a):
     target = (0, -t / 2 * MM, 0)
     cam = kit.camera(target, 0.0, v["el"], 3.0, ortho=True)
     w, h = kit.fit(cam, pts, a.width, margin=0.01)
-    kit.studio(cam, target, size=0.5, power_scale=1.0)
+    kit.studio(cam, target, size=0.5, extra=GOLD_LIGHTS)
     face = (0, -t * MM, 0)
 
     def ring(r, y):
