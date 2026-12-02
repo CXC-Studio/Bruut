@@ -48,13 +48,17 @@ nonisolated struct HomeTrained: Equatable, Sendable {
     var volume: Int
     /// Lifts that set a record today, once each, in the order they came.
     var records: [String]
+    /// The day's sets for its set track: one list per lift per workout, in
+    /// the order they were done, `true` for a set that was a record.
+    var lifts: [[Bool]] = []
 
     static func today(logs: [WorkoutLog], sets: [LoggedSet], now: Date, calendar: Calendar) -> HomeTrained? {
         let todays = logs.filter { calendar.isDate($0.date, inSameDayAs: now) && ($0.date <= now) }
             .sorted { $0.date < $1.date }
         guard let newest = todays.last else { return nil }
         let starts = Set(todays.map(\.date))
-        let count = sets.filter { starts.contains($0.date) }.count
+        let todaysSets = sets.filter { starts.contains($0.date) }
+        let count = todaysSets.count
         let seconds: [TimeInterval] = todays.compactMap { log in
             log.finished.map { max(0, $0.timeIntervalSince(log.date)) }
         }
@@ -65,7 +69,24 @@ nonisolated struct HomeTrained: Equatable, Sendable {
         }
         let name = todays.count == 1 ? (newest.name ?? "Workout") : "\(todays.count) workouts"
         return HomeTrained(name: name, workouts: todays.count, minutes: minutes, sets: count,
-                           volume: todays.reduce(0) { $0 + $1.volume }, records: records)
+                           volume: todays.reduce(0) { $0 + $1.volume }, records: records,
+                           lifts: Self.lifts(todaysSets))
+    }
+
+    /// The sets grouped by lift within each workout, lifts in the order
+    /// they were first done: what the set track draws.
+    static func lifts(_ sets: [LoggedSet]) -> [[Bool]] {
+        let ordered = sets.sorted { a, b in
+            a.date == b.date ? (a.position < b.position) : (a.date < b.date)
+        }
+        var order: [String] = []
+        var groups: [String: [Bool]] = [:]
+        for s in ordered {
+            let key = "\(s.date.timeIntervalSinceReferenceDate)|\(s.lift.lowercased())"
+            if groups[key] == nil { order.append(key) }
+            groups[key, default: []].append(s.record)
+        }
+        return order.map { groups[$0] ?? [] }
     }
 
     /// "Push Day · 62 min · 18 sets · 41,250 lb": only the parts there are.

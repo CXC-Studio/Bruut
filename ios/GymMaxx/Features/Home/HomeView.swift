@@ -226,6 +226,8 @@ struct HomeView: View {
                                   line: record ? Self.recordLine(trained) : trained.line,
                                   mark: record ? .plate : .ring(progress: 1))
                         .accessibilityIdentifier("trainedBand")
+                    // The day's shape: every set green, a record set gold.
+                    if !trained.lifts.isEmpty { trainedTrack(trained) }
                 }
                 nextRow(caption: "Next time", button: "Start another", workout: workout)
             }
@@ -281,6 +283,18 @@ struct HomeView: View {
                     .accessibilityIdentifier("startWorkout")
             }
         }
+    }
+
+    /// The day's set track under TRAINED or NEW RECORD: "18 of 18 sets" on
+    /// the left, the lifts or the records on the right.
+    private func trainedTrack(_ t: HomeTrained) -> some View {
+        let segments: [[SetTrack.Segment]] = t.lifts.map { lift in lift.map { $0 ? .record : .done } }
+        let total = t.lifts.reduce(0) { $0 + $1.count }
+        let records = t.lifts.reduce(0) { sum, lift in sum + lift.filter { $0 }.count }
+        let right = records > 0
+            ? (records == 1 ? "1 record" : "\(records) records")
+            : (t.lifts.count == 1 ? "1 lift" : "\(t.lifts.count) lifts")
+        return SetTrackLine(track: SetTrack(lifts: segments), leading: "\(total) of \(total) sets", trailing: right)
     }
 
     /// "Bench Press + 1 more · Push Day · 62 min · 18 sets"

@@ -93,6 +93,24 @@ struct HomeTodayTests {
         #expect(t.line == "2 workouts · 62 min · 7 sets · 950 lb")
     }
 
+    @Test func theSetTrackGroupsTodaysSetsByLiftInOrder() throws {
+        let morning = at(0, hour: 7)
+        let evening = at(0, hour: 9)
+        let logs = [
+            WorkoutLog(date: morning, volume: 400, records: ["Bench Press"], name: "Push"),
+            WorkoutLog(date: evening, volume: 300, records: [], name: "Arms"),
+        ]
+        var record = logged("Bench Press", morning, 2, 105, 5)
+        record.record = true
+        // Out of order on purpose: the track follows position, not storage.
+        let sets = [logged("Dip", evening, 0, 0, 10), logged("Bench Press", morning, 1, 100, 5),
+                    logged("Bench Press", morning, 0, 100, 5), record, logged("Row", morning, 3, 120, 8),
+                    logged("Dip", evening, 1, 0, 10)]
+        let t = try #require(HomeTrained.today(logs: logs, sets: sets, now: wednesday, calendar: cal))
+        let expected: [[Bool]] = [[false, false, true], [false], [false, false]]
+        #expect(t.lifts == expected)
+    }
+
     @Test func oneWorkoutKeepsItsNameAndAnOldLogHasNoMinutes() throws {
         let log = WorkoutLog(date: at(0, hour: 8), volume: 0, records: [], name: nil)
         let t = try #require(HomeTrained.today(logs: [log], sets: [], now: wednesday, calendar: cal))
