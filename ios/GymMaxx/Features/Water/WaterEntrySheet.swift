@@ -1,16 +1,20 @@
 import SwiftUI
 
-/// Adds a custom amount, or edits or deletes one drink: a big number with
-/// the system keypad (decimals for ounces, whole numbers for millilitres),
-/// a step either side, the time, and one confirm button. Medium detent.
+/// Adds a custom amount, takes a custom amount off today, or edits or
+/// deletes one drink: a big number with the system keypad (decimals for
+/// ounces, whole numbers for millilitres), a step either side, the time
+/// (not when removing), and one confirm button. Medium detent.
 struct WaterEntrySheet: View {
     nonisolated enum Mode: Identifiable {
         case add
+        /// Take an amount off today, newest drinks first (`removeAmount`).
+        case remove
         case edit(WaterEntry)
 
         var id: String {
             switch self {
             case .add: "add"
+            case .remove: "remove"
             case .edit(let entry): entry.id.uuidString
             }
         }
@@ -19,6 +23,8 @@ struct WaterEntrySheet: View {
     let mode: Mode
     /// Called with the new entry after an add, so the screen can offer Undo.
     var onAdded: (WaterEntry) -> Void
+    /// Called with the millilitres taken off after a removal.
+    var onRemoved: (Double) -> Void
 
     @State private var water = WaterStore.shared
     @State private var text: String
@@ -32,14 +38,17 @@ struct WaterEntrySheet: View {
     /// exactly as it was rather than through its rounded text.
     private let startText: String
 
-    init(mode: Mode, onAdded: @escaping (WaterEntry) -> Void = { _ in }) {
+    init(mode: Mode,
+         onAdded: @escaping (WaterEntry) -> Void = { _ in },
+         onRemoved: @escaping (Double) -> Void = { _ in }) {
         self.mode = mode
         self.onAdded = onAdded
+        self.onRemoved = onRemoved
         let unit = WaterStore.shared.unit
         let initial: String
         let when: Date
         switch mode {
-        case .add:
+        case .add, .remove:
             initial = ""
             when = Date()
         case .edit(let entry):
@@ -54,6 +63,11 @@ struct WaterEntrySheet: View {
     private var editing: WaterEntry? {
         if case .edit(let entry) = mode { return entry }
         return nil
+    }
+
+    private var removing: Bool {
+        if case .remove = mode { return true }
+        return false
     }
 
     /// One step of the − and + keys.
@@ -80,6 +94,9 @@ struct WaterEntrySheet: View {
             }
             return "Enter an amount above 0."
         }
+        if removing {
+            return water.canRemove ? nil : "Nothing logged today to take off."
+        }
         if time.timeIntervalSinceNow > WaterStore.futureTolerance {
             return "Pick a time that has already passed."
         }
@@ -87,8 +104,19 @@ struct WaterEntrySheet: View {
     }
 
     private var canConfirm: Bool {
-        guard let value = amount else { return false }
-        return WaterStore.isValid(value, unit: water.unit) && time.timeIntervalSinceNow <= WaterStore.futureTolerance
+        guard let value = amount, WaterStore.isValid(value, unit: water.unit) else { return false }
+        if removing { return water.canRemove }
+        return time.timeIntervalSinceNow <= WaterStore.futureTolerance
+    }
+
+    private var title: String {
+        if removing { return "Remove water" }
+        return editing == nil ? "Add water" : "Edit drink"
+    }
+
+    private var confirmTitle: String {
+        if removing { return "Remove" }
+        return editing == nil ? "Add" : "Save"
     }
 
     var body: some View {
@@ -96,12 +124,20 @@ struct WaterEntrySheet: View {
             VStack(spacing: Space.g4) {
                 amountRow
 
-                DatePicker("Time", selection: $time, in: timeRange, displayedComponents: .hourAndMinute)
-                    .font(.subheadline.weight(.semibold))
-                    .padding(.horizontal, Space.g4)
-                    .frame(minHeight: 52)
-                    .background(Sprint.s1, in: .rect(cornerRadius: Radius.control, style: .continuous))
-                    .accessibilityIdentifier("waterTime")
+                if removing {
+                    Text("Comes off today's newest drinks first, never below zero. \(water.todayText) \(water.unit.label) logged today.")
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(Sprint.muted)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    DatePicker("Time", selection: $time, in: timeRange, displayedComponents: .hourAndMinute)
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, Space.g4)
+                        .frame(minHeight: 52)
+                        .background(Sprint.s1, in: .rect(cornerRadius: Radius.control, style: .continuous))
+                        .accessibilityIdentifier("waterTime")
+                }
 
                 Text(problem ?? " ")
                     .font(.footnote.weight(.medium))
@@ -127,7 +163,7 @@ struct WaterEntrySheet: View {
             }
             .padding(.horizontal, Space.gutter)
             .padding(.top, Space.g2)
-            .navigationTitle(editing == nil ? "Add water" : "Edit drink")
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -135,7 +171,7 @@ struct WaterEntrySheet: View {
                         .accessibilityIdentifier("waterCancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(editing == nil ? "Add" : "Save") { confirm() }
+                    Button(confirmTitle) { confirm() }
                         .disabled(!canConfirm)
                         .accessibilityIdentifier("waterSave")
                 }
@@ -149,7 +185,10 @@ struct WaterEntrySheet: View {
         .presentationDetents([.medium])
         .onAppear {
             // A new amount starts typed; an edit waits for a tap.
-            if editing == nil { focused = true }
+            if editing == nil {
+                if removing { text = Self.text(for: water.unit.amount(fromMilliliters: water.quickAddMilliliters), unit: water.unit) }
+                focused = true
+            }
         }
     }
 
@@ -203,6 +242,16 @@ struct WaterEntrySheet: View {
     private func confirm() {
         guard canConfirm, let value = amount else { return }
         let moments = WaterMoments.shared
+        if removing {
+            let removed: Double = moments.perform({ water.removeAmount(value) })
+            if removed > 0 {
+                onRemoved(removed)
+                dismiss()
+            } else {
+                failed = true
+            }
+            return
+        }
         if let entry = editing {
             let changedAmount = text != startText
             let changedTime = time != entry.date

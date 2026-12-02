@@ -20,7 +20,7 @@ struct GymMaxxWidgets: WidgetBundle {
 }
 
 private typealias Context = ActivityViewContext<WorkoutActivityAttributes>
-private typealias State = WorkoutActivityAttributes.ContentState
+private typealias LiveState = WorkoutActivityAttributes.ContentState
 
 // The whole workout on the Lock Screen and in the Dynamic Island, one look
 // per moment (LiveLook): the set to log, rest, GO, a record, the last set,
@@ -31,16 +31,16 @@ private typealias State = WorkoutActivityAttributes.ContentState
 // The buttons run in the app, on the same workout as the logger.
 
 /// The rest window, only when it makes a range a timer can count.
-private func restRange(_ s: State) -> ClosedRange<Date>? {
+private func restRange(_ s: LiveState) -> ClosedRange<Date>? {
     guard let start = s.restStarts, let end = s.restEnds, start < end else { return nil }
     return start...end
 }
 
 /// "SET 2 OF 4"
-private func setOf(_ s: State) -> String { "Set \(s.set) of \(s.of)" }
+private func setOf(_ s: LiveState) -> String { "Set \(s.set) of \(s.of)" }
 
 /// The lift's sets ticked: the state's count, or what "set n" implies.
-private func liftDone(_ s: State) -> Int { s.liftDone ?? max(0, s.set - 1) }
+private func liftDone(_ s: LiveState) -> Int { s.liftDone ?? max(0, s.set - 1) }
 
 /// The workout clock, counting up from the start.
 private struct Elapsed: View {
@@ -198,7 +198,7 @@ private struct LockScreenView: View {
 /// 1 · SET READY and 5 · LAST SET: the lift, the set, LOG SET, and the
 /// whole workout as dots.
 private struct SetBody: View {
-    let state: State
+    let state: LiveState
     let last: Bool
 
     var body: some View {
@@ -240,7 +240,7 @@ private struct SetBody: View {
 
 /// 2 · RESTING: the steel band, the countdown, what's next, −15 +15 Skip.
 private struct RestBody: View {
-    let state: State
+    let state: LiveState
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -268,7 +268,7 @@ private struct RestBody: View {
 
 /// 6 · NEXT LIFT UP: rest between lifts, and the next lift's first set.
 private struct NextLiftBody: View {
-    let state: State
+    let state: LiveState
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -306,7 +306,7 @@ private struct NextLiftBody: View {
 
 /// 3 · REST OVER: the whole coral band is LOG SET.
 private struct GoBody: View {
-    let state: State
+    let state: LiveState
 
     var body: some View {
         Button(intent: LogSetIntent()) {
@@ -339,7 +339,7 @@ private struct GoBody: View {
 /// 4 · NEW RECORD: the gold band for the moment, the next set and LOG SET
 /// one tap away under it.
 private struct RecordBody: View {
-    let state: State
+    let state: LiveState
 
     private var recordLine: String {
         [state.recordLift, state.record].compactMap { $0 }.joined(separator: " · ")
@@ -397,7 +397,7 @@ private struct RecordBody: View {
 
 /// Every set ticked: FINISH is the one thing left.
 private struct AllInBody: View {
-    let state: State
+    let state: LiveState
 
     var body: some View {
         HStack(spacing: 8) {
@@ -424,7 +424,7 @@ private struct AllInBody: View {
 
 /// 7 · STILL TRAINING?: nothing has happened, so no band.
 private struct StillBody: View {
-    let state: State
+    let state: LiveState
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -445,7 +445,7 @@ private struct StillBody: View {
 
 /// "Last set 9:12 PM · Bench next".
 private struct QuietLine: View {
-    let state: State
+    let state: LiveState
     var size: CGFloat = 13
 
     var body: some View {
@@ -466,7 +466,7 @@ private struct QuietLine: View {
 /// Keep going and Finish. Finish finishes here only with every set
 /// ticked; with sets left it opens Bruut, which asks first.
 private struct StillButtons: View {
-    let state: State
+    let state: LiveState
     var size: CGFloat
     var height: CGFloat
 
@@ -493,7 +493,7 @@ private struct StillButtons: View {
 
 /// 8 · WORKOUT COMPLETE: the green band and the numbers.
 private struct DoneBody: View {
-    let state: State
+    let state: LiveState
 
     var body: some View {
         VStack(spacing: 0) {
@@ -570,7 +570,7 @@ private struct IslandLeading: View {
         .padding(.top, 6)
     }
 
-    private func sub(_ s: State) -> String {
+    private func sub(_ s: LiveState) -> String {
         switch look {
         case .lastSet: "Last set"
         case .resting: "Next · set \(s.set)/\(s.of)"
@@ -721,7 +721,7 @@ private struct IslandBottom: View {
         .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
     }
 
-    private func doneLine(_ s: State) -> String {
+    private func doneLine(_ s: LiveState) -> String {
         var parts: [String] = []
         if let d = s.duration { parts.append(WidgetText.duration(d)) }
         parts.append("\(s.done) \(s.done == 1 ? "set" : "sets")")
@@ -733,7 +733,7 @@ private struct IslandBottom: View {
 // MARK: - Dynamic Island, compact and minimal
 
 private struct CompactLeading: View {
-    let state: State
+    let state: LiveState
     let look: LiveLook
 
     var body: some View {
@@ -800,7 +800,7 @@ private struct CompactTrailing: View {
 }
 
 private struct Minimal: View {
-    let state: State
+    let state: LiveState
     let look: LiveLook
 
     var body: some View {
