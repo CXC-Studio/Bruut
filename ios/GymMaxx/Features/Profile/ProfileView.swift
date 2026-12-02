@@ -1,15 +1,20 @@
 import SwiftUI
 
-/// You: streak, calendar, what you're working toward, badges, settings.
-/// Opens from the avatar on every tab.
+/// You: who you are, how consistent you've been, how strong you are, what
+/// you've earned, then the tools. Opens from the avatar on every tab.
+///
+/// The order follows what people open a profile for (see the profile
+/// research): identity and three headline numbers first, the last five
+/// weeks right under them, then strength, records, badges and recaps, and
+/// one way into Settings at the end. Every card is in the board kit, and
+/// every number is from this phone's log (the demo's under -uiTesting).
 struct ProfileView: View {
     @State private var badge: LiftBadge?
     @AppStorage(CoachVoice.storageKey) private var voice = CoachVoice.plain.rawValue
     @AppStorage("userName") private var name = ""
-    @AppStorage("start-bench") private var bench = 205
-    @AppStorage("daysPerWeek") private var days = 4
     @State private var store = Store.shared
     @State private var paywall = false
+    @State private var editing = false
     /// The Year in Iron being shown, built when its card is tapped.
     @State private var yearRecap: YearInIron?
     /// The Year in Iron and Plate Wall zoom open from their cards.
@@ -17,197 +22,53 @@ struct ProfileView: View {
     /// The tab stack's namespace, for the recap pushed through `Route`.
     @Environment(\.zoomNamespace) private var stackZoom
 
-    /// Bench max from your logged sets, else your setup answer, so Profile
-    /// and the program quote the same number. nil with neither.
-    private var benchNow: Int? {
-        if Motion.uiTesting {
-            let logged = MainLift.bench.estimated
-            return logged > 0 ? logged : Int((Double(bench) * 1.13).rounded())
-        }
-        return MainLift.bench.known?.value
-    }
-    /// About 8% over today's bench max, to the next 5 lb.
-    private var benchGoal: Int? { benchNow.map { Int((Double($0) * 1.08 / 5).rounded(.up)) * 5 } }
-
-    private var benchLine: String {
-        guard let benchNow else { return "" }
-        if Motion.uiTesting { return "\(benchNow) now. On pace at 5 lb every 3 weeks." }
-        return MainLift.bench.known?.fromLog == true ? "\(benchNow) now, from your logged sets." : "\(benchNow) now, from your setup answer."
-    }
-
-    /// When the first workout was logged on this phone.
-    private var since: String {
-        if Motion.uiTesting { return "Lifting since Oct 2026" }
-        guard let first = TrainingLog.logs.map(\.date).min() else { return "No workouts logged yet" }
-        return "Logging since \(first.formatted(.dateTime.month(.abbreviated).year()))"
-    }
-
-    private var streak: TrainingLog.Summary { TrainingLog.summary() }
-
     var body: some View {
-        let badges = LiftBadge.all
+        let logs = TrainingLog.logs
+        let summary = TrainingLog.summary()
         let plates = PlateWall.current()
         let yearStatus = YearInIron.currentStatus()
         ScrollView {
-            VStack(alignment: .leading, spacing: Space.g6) {
-                identity
-                // December and January, once the year has enough workouts;
-                // a quiet line while it doesn't, nothing the rest of the year.
-                YearInIronCard(status: yearStatus, zoom: zoom) {
-                    if case .ready(let year) = yearStatus { yearRecap = YearInIron.current(year: year) }
+            VStack(alignment: .leading, spacing: Space.g4) {
+                ProfileHeader(name: name, since: since(logs),
+                              stats: headerStats(logs: logs, plates: plates, summary: summary)) {
+                    editing = true
                 }
-                // Only once a whole month you trained in is behind you.
-                if let month = MonthRecap.latest { monthlyRecap(month) }
 
-                maxesWall
+                consistency(summary, trained: !logs.isEmpty)
+
+                MaxesBoard(tiles: MaxTileModel.current())
 
                 NavigationLink {
                     PlateWallView(plates: plates)
                         .zoomDestination(ProfileZoom.plateWall, in: zoom)
                 } label: {
-                    PlateWallCard(plates: plates)
+                    ProfileRecordsBoard(plates: plates)
                         .zoomSource(ProfileZoom.plateWall, in: zoom)
                 }
                 .pressFeel()
                 .accessibilityIdentifier("plateWall")
 
-                VStack(alignment: .leading, spacing: Space.g3) {
-                    calendar
-                    Label {
-                        Text(streak.freezes == 0 ? "Four weeks on target earns a snowflake, which covers a missed week. They're never for sale." : "\(streak.freezes == 1 ? "One snowflake" : "Two snowflakes") saved. A missed week uses one, so the streak keeps going.")
-                    } icon: {
-                        Image(systemName: "snowflake").foregroundStyle(Sprint.coral)
+                BadgeRow(badges: LiftBadge.all) { badge = $0 }
+
+                // Only once a whole month you trained in is behind you.
+                if let month = MonthRecap.latest {
+                    NavigationLink(value: Route.monthlyRecap) {
+                        MonthRecapBoard(month: month)
+                            .zoomSource(ZoomID.monthlyRecap, in: stackZoom, cornerRadius: Radius.card)
                     }
-                    .tSub()
+                    .pressFeel()
+                    .accessibilityIdentifier("monthlyRecap")
+                }
+                // December and January, once the year has enough workouts;
+                // a quiet line while it doesn't, nothing the rest of the year.
+                YearInIronCard(status: yearStatus, zoom: zoom) {
+                    if case .ready(let year) = yearStatus { yearRecap = YearInIron.current(year: year) }
                 }
 
-                VStack(alignment: .leading, spacing: Space.g2) {
-                    Caps(text: "Goals")
-                    ListCard {
-                    if let benchNow, let benchGoal {
-                        goal("Bench \(benchGoal)", benchLine, min(1, Double(benchNow) / Double(max(1, benchGoal))), divider: true)
-                    }
-                    goal("\(days) workouts a week", "\(streak.current?.sessions ?? 0) of \(days) this week.", min(1, Double(streak.current?.sessions ?? 0) / Double(max(1, days))), divider: false)
-                    }
-                }
-
-                if !store.isPro {
-                    Button { paywall = true } label: {
-                        // A ticket, not another icon row: the trial length is
-                        // the headline, torn off by a dashed seam.
-                        HStack(spacing: 0) {
-                            VStack(spacing: -2) {
-                                Text("\(Store.trialDays)").font(.numeral(46)).foregroundStyle(Sprint.coral)
-                                Text("days free").tCap()
-                            }
-                            .frame(width: 84)
-                            Line()
-                                .stroke(Sprint.faint, style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
-                                .frame(width: 1)
-                                .padding(.vertical, -Space.g2)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Bruut Pro").font(.display(20, .heavy)).textCase(.uppercase)
-                                Text("Adapt picks today's weight from your recovery.").tSub()
-                            }
-                            .padding(.leading, Space.g4)
-                            Spacer(minLength: Space.g2)
-                            Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Sprint.faint)
-                        }
-                        .panel()
-                        .overlay(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).strokeBorder(Sprint.coral.opacity(0.35), lineWidth: 1))
-                        .accessibilityElement(children: .combine)
-                        .accessibilityLabel("Try Bruut Pro free for \(Store.trialDays) days. Adapt picks today's weight from your recovery.")
-                    }
-                    .pressFeel()
-                    .accessibilityIdentifier("profileTryPro")
-                }
-
-                VStack(alignment: .leading, spacing: Space.g3) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Caps(text: "Badges")
-                        Spacer()
-                        HStack(alignment: .firstTextBaseline, spacing: 4) {
-                            Text("\(badges.filter { !$0.locked }.count)").font(.numeral(22)).foregroundStyle(Sprint.gold)
-                            Text("of \(badges.count) earned").tSub()
-                        }
-                        .accessibilityElement(children: .combine)
-                    }
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.g3), count: 3), spacing: Space.g5) {
-                        ForEach(badges) { b in
-                            Button { badge = b } label: {
-                                VStack(spacing: Space.g1) {
-                                    LiftMedal(badge: b, size: 64)
-                                    Text(b.name).font(.caption.weight(.semibold))
-                                        .foregroundStyle(b.locked ? Sprint.muted : .white)
-                                        .multilineTextAlignment(.center)
-                                        .lineLimit(2)
-                                }
-                                .frame(maxWidth: .infinity, alignment: .top)
-                            }
-                            .pressFeel()
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel(b.locked ? "\(b.name), locked. \(b.toGo)" : "\(b.name), earned. \(b.earned ?? "")")
-                            .accessibilityIdentifier("badge-\(b.id)")
-                        }
-                    }
-                    .padding(.vertical, Space.g4)
-                    .padding(.horizontal, Space.g3)
-                    .background(Sprint.s1, in: .rect(cornerRadius: Radius.panel, style: .continuous))
-                    .overlay { RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).strokeBorder(Color.white.opacity(0.05), lineWidth: 1) }
-                }
-
-                ListCard {
-                    NavigationLink { YourNumbersView() } label: {
-                        Row {
-                            navTitle("Your numbers", "chart.bar.fill")
-                        } trailing: {
-                            HStack(spacing: Space.g2) {
-                                Text("Maintenance, targets, max").tSub()
-                                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Sprint.faint)
-                            }
-                        }
-                    }
-                    .pressFeel()
-                    .accessibilityIdentifier("yourNumbers")
-                    NavigationLink { CoachVoiceView() } label: {
-                        Row {
-                            navTitle("Coach voice", "waveform")
-                        } trailing: {
-                            HStack(spacing: Space.g2) {
-                                Text(voice).tSub()
-                                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Sprint.faint)
-                            }
-                        }
-                    }
-                    .pressFeel()
-                    .accessibilityIdentifier("coachVoice")
-                    NavigationLink { EquipmentSettingsView() } label: {
-                        Row {
-                            navTitle("Equipment", "dumbbell.fill")
-                        } trailing: {
-                            HStack(spacing: Space.g2) {
-                                Text("Bar, plates, dumbbells").tSub()
-                                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Sprint.faint)
-                            }
-                        }
-                    }
-                    .pressFeel()
-                    .accessibilityIdentifier("equipmentSettings")
-                    NavigationLink { SettingsView() } label: {
-                        Row(divider: false) {
-                            navTitle("Settings", "gearshape.fill")
-                        } trailing: {
-                            HStack(spacing: Space.g2) {
-                                Text("Units, rest, alerts, data").tSub()
-                                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Sprint.faint)
-                            }
-                        }
-                    }
-                    .pressFeel()
-                    .accessibilityIdentifier("openSettings")
-                }
+                tools
             }
             .sprintScreen()
+            .padding(.top, Space.g1)
             .padding(.bottom, Space.g8)
         }
         .scrollIndicators(.hidden)
@@ -215,13 +76,8 @@ struct ProfileView: View {
         .toolbarVisibility(.visible, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
         .minimizingTopBar()
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink { SettingsView() } label: { Image(systemName: "gearshape") }
-                    .accessibilityLabel("Settings")
-            }
-        }
         .sheet(item: $badge) { BadgeSheet(badge: $0) }
+        .sheet(isPresented: $editing) { EditProfileSheet() }
         .fullScreenCover(item: $yearRecap) { recap in
             YearInIronView(recap: recap)
                 .zoomDestination(ProfileZoom.yearInIron, in: zoom)
@@ -231,203 +87,101 @@ struct ProfileView: View {
         }
     }
 
-    /// Who you are and what you've done, as one hero: the avatar and name
-    /// on top, the lifetime totals in a tray under them.
-    private var identity: some View {
-        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
-        let records = TrainingLog.logs.reduce(0) { $0 + $1.records.count }
-        return VStack(alignment: .leading, spacing: Space.g4) {
-            HStack(spacing: Space.g4) {
-                Avatar(size: 64)
-                VStack(alignment: .leading, spacing: Space.g1) {
-                    Text(name.isEmpty ? "You" : name).font(.display(30, .black)).textCase(.uppercase)
-                        .lineLimit(1).minimumScaleFactor(0.6)
-                    Text(since).tSub()
+    // MARK: Header
+
+    /// "Lifting since Oct 2026", from the first workout logged; nil before it.
+    private func since(_ logs: [WorkoutLog]) -> String? {
+        logs.map(\.date).min().map { "Lifting since \($0.formatted(.dateTime.month(.abbreviated).year()))" }
+    }
+
+    /// Workouts, records and the weekly streak. Records are the Plate
+    /// Wall's plates, so the header, the wall and its card always agree.
+    /// Empty before the first workout, so the header says what will fill it.
+    private func headerStats(logs: [WorkoutLog], plates: [RecordPlate], summary: TrainingLog.Summary) -> [ProfileStat] {
+        guard !logs.isEmpty else { return [] }
+        let cal = TrainingLog.calendar
+        let monthStart = cal.dateInterval(of: .month, for: .now)?.start ?? .now
+        let thisMonth = logs.filter { $0.date >= monthStart }.count
+        let week = summary.current
+        let met = week.map { ($0.sessions >= $0.target) } ?? false
+        let latest = plates.first.map { "Latest \($0.date.formatted(.dateTime.month(.abbreviated).day()))" }
+        var weekLine: String? = nil
+        var weekSpoken = ""
+        if let week {
+            weekLine = met ? "\(week.sessions) of \(week.target) · on target" : "\(week.sessions) of \(week.target) this week"
+            weekSpoken = " \(week.sessions) of \(week.target) workouts this week."
+        }
+        return [
+            ProfileStat(id: "workouts", value: "\(logs.count)", label: logs.count == 1 ? "Workout" : "Workouts",
+                        sub: (thisMonth > 0) ? "\(thisMonth) this month" : nil),
+            ProfileStat(id: "records", value: "\(plates.count)", label: plates.count == 1 ? "Record" : "Records",
+                        sub: latest ?? "None yet", tone: plates.isEmpty ? .plain : .gold, plate: true),
+            ProfileStat(id: "streak", value: "\(summary.streak)", label: "Week streak", sub: weekLine,
+                        tone: met ? .green : .plain,
+                        spoken: "\(summary.streak) week streak.\(weekSpoken)"),
+        ]
+    }
+
+    // MARK: Consistency
+
+    /// The last five weeks (WorkoutHeatmapCard, from the workout log and
+    /// the saved sets), and what the snowflakes are doing for the streak.
+    private func consistency(_ summary: TrainingLog.Summary, trained: Bool) -> some View {
+        VStack(alignment: .leading, spacing: Space.g2) {
+            WorkoutHeatmapCard(heatmap: WorkoutHeatmap.make(logs: TrainingLog.logs, sets: LiftHistory.all,
+                                                            calendar: TrainingLog.calendar, now: .now))
+            if trained {
+                Label {
+                    Text(summary.freezes == 0
+                         ? "Four weeks on target earns a snowflake, which covers a missed week. They're never for sale."
+                         : "\(summary.freezes == 1 ? "One snowflake" : "Two snowflakes") saved. A missed week uses one, so the streak keeps going.")
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "snowflake").foregroundStyle(Sprint.muted)
                 }
-                Spacer(minLength: 0)
-                Text(store.isPro ? "Pro" : "Free")
-                    .font(.caption.weight(.bold)).textCase(.uppercase).tracking(0.6)
-                    .foregroundStyle(store.isPro ? Sprint.gold : Sprint.muted)
-                    .padding(.horizontal, Space.g3).frame(height: 28)
-                    .glassEffect(.regular, in: .capsule)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(Sprint.faint)
+                .padding(.horizontal, Space.g1)
             }
-            if TrainingLog.sessionCount > 0 {
-                HeroStatTray(stats: [("\(TrainingLog.sessionCount)", "Workouts"),
-                                     ("\(streak.streak)", "Week streak"),
-                                     ("\(records)", "Records")])
-            } else {
-                // No zeros in a row: say what fills the tray instead.
-                HStack(spacing: Space.g3) {
-                    Image(systemName: "figure.strengthtraining.traditional")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(Sprint.coral)
-                        .frame(width: 34, height: 34)
-                        .background(Sprint.coralSoft, in: .circle)
-                    Text("Your workouts, streak and records show here after your first session.").tSub()
-                    Spacer(minLength: 0)
+        }
+    }
+
+    // MARK: Tools
+
+    /// Pro (until you have it), the calculators, the coach's voice, your
+    /// gear and Settings: the one way into Settings from Profile.
+    private var tools: some View {
+        VStack(spacing: 0) {
+            if !store.isPro {
+                Button { paywall = true } label: {
+                    ToolRow(title: "Bruut Pro", symbol: "bolt.fill", value: "\(Store.trialDays) days free")
                 }
-                .padding(Space.g3)
-                .background(Color.white.opacity(0.04), in: .rect(cornerRadius: 14, style: .continuous))
-                .accessibilityElement(children: .combine)
+                .pressFeel()
+                .accessibilityLabel("Try Bruut Pro free for \(Store.trialDays) days. Adapt picks today's weight from your recovery.")
+                .accessibilityIdentifier("profileTryPro")
             }
-        }
-        .padding(Space.g4)
-        .background { HeroBackground(glow: Sprint.coral, ghost: .plate) }
-        .clipShape(shape)
-        .overlay { shape.strokeBorder(Color.white.opacity(0.06), lineWidth: 1) }
-    }
-
-    /// The latest month's recap as a feature card: its lead number big, how
-    /// it moved, and the month's weekly volume as small bars.
-    private func monthlyRecap(_ m: MonthRecap) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Radius.panel, style: .continuous)
-        let peak = max(1, m.volumeBars.max() ?? 1)
-        return NavigationLink(value: Route.monthlyRecap) {
-            HStack(alignment: .bottom, spacing: Space.g4) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Caps(text: "\(m.name) recap", color: Sprint.coral)
-                    Text("\(m.heroValue)").font(.numeral(46, .black))
-                        .padding(.top, Space.g1)
-                    Text("\(m.heroLabel), \(m.heroLine.lowercased())")
-                        .font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted).lineLimit(1)
-                        .minimumScaleFactor(0.85)
-                }
-                Spacer(minLength: 0)
-                VStack(alignment: .trailing, spacing: Space.g2) {
-                    Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Sprint.faint)
-                    HStack(alignment: .bottom, spacing: 3) {
-                        ForEach(m.volumeBars.indices, id: \.self) { i in
-                            let last = i == m.volumeBars.count - 1
-                            RoundedRectangle(cornerRadius: 2, style: .continuous)
-                                .fill(last ? Sprint.coral : Sprint.coral.opacity(0.32))
-                                .frame(width: 7, height: 10 + 38 * CGFloat(m.volumeBars[i] / peak))
-                        }
-                    }
-                    .frame(height: 48, alignment: .bottom)
-                    .accessibilityHidden(true)
-                }
+            NavigationLink { YourNumbersView() } label: {
+                ToolRow(title: "Your numbers", symbol: "chart.bar.fill", value: "Calories, maxes")
             }
-            .padding(Space.g4)
-            .background {
-                ZStack {
-                    Sprint.s1
-                }
+            .pressFeel()
+            .accessibilityIdentifier("yourNumbers")
+            NavigationLink { CoachVoiceView() } label: {
+                ToolRow(title: "Coach voice", symbol: "waveform", value: voice)
             }
-            .clipShape(shape)
-            .overlay { shape.strokeBorder(Color.white.opacity(0.05), lineWidth: 1) }
-            .contentShape(shape)
-            .zoomSource(ZoomID.monthlyRecap, in: stackZoom, cornerRadius: Radius.panel)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Monthly recap, \(m.name). \(m.heroLabel) \(m.heroValue). \(m.heroLine).")
-        }
-        .pressFeel()
-        .accessibilityIdentifier("monthlyRecap")
-    }
-
-    /// The four big lifts as a wall: what you'd tell someone who asks
-    /// what you bench. Bench shows its goal under it.
-    private var maxesWall: some View {
-        VStack(alignment: .leading, spacing: Space.g3) {
-            HStack {
-                Text("Estimated maxes").tCap()
-                Spacer()
-                Text("lb").tCap()
+            .pressFeel()
+            .accessibilityIdentifier("coachVoice")
+            NavigationLink { EquipmentSettingsView() } label: {
+                ToolRow(title: "Equipment", symbol: "dumbbell.fill", value: "Bar and plates")
             }
-            Grid(horizontalSpacing: Space.g3, verticalSpacing: Space.g3) {
-                GridRow { maxTile(.squat); maxTile(.bench) }
-                GridRow { maxTile(.deadlift); maxTile(.press) }
+            .pressFeel()
+            .accessibilityIdentifier("equipmentSettings")
+            NavigationLink { SettingsView() } label: {
+                ToolRow(title: "Settings", symbol: "gearshape.fill", value: "Units, alerts, data", divider: false)
             }
+            .pressFeel()
+            .accessibilityIdentifier("openSettings")
         }
-    }
-
-    /// A lift's max from your logged sets or your setup answer, or a dash
-    /// and how to fill it.
-    private func maxTile(_ lift: MainLift) -> some View {
-        let value: Int? = Motion.uiTesting ? (lift == .bench ? benchNow : Optional(lift.estimated)) : lift.known?.value
-        let fromSetup = !Motion.uiTesting && lift.known?.fromLog == false
-        let target = lift == .bench ? benchGoal : nil
-        let caption: String
-        if value == nil {
-            caption = "Log a set to see it"
-        } else if let target {
-            caption = "Goal \(target)"
-        } else {
-            caption = fromSetup ? "From setup" : lift.exercise
-        }
-        return VStack(alignment: .leading, spacing: 2) {
-            Text(lift.rawValue).tCap()
-            Text(value.map { "\($0)" } ?? "–").font(.numeral(40, .black))
-            Text(caption).font(.caption.weight(.medium)).foregroundStyle(target != nil ? Sprint.coral : Sprint.faint)
-        }
-        .padding(Space.g4)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Sprint.s1, in: .rect(cornerRadius: 18, style: .continuous))
-        .accessibilityElement(children: .combine)
-    }
-
-    /// The last five weeks as a small grid, from the workout log and the
-    /// saved sets (WorkoutHeatmapCard). UI test runs show the demo log
-    /// TrainingLog seeds, through the same path.
-    private var calendar: some View {
-        WorkoutHeatmapCard(heatmap: WorkoutHeatmap.make(logs: TrainingLog.logs, sets: LiftHistory.all,
-                                                        calendar: TrainingLog.calendar, now: .now))
-    }
-
-    /// A row title with its icon in a small tile, like an iOS settings row.
-    private func navTitle(_ t: String, _ symbol: String) -> some View {
-        HStack(spacing: Space.g3) {
-            Image(systemName: symbol)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(Sprint.coral)
-                .frame(width: 32, height: 32)
-                .background(Sprint.coralSoft, in: .rect(cornerRadius: 9, style: .continuous))
-                .accessibilityHidden(true)
-            Text(t).tTitle()
-        }
-    }
-
-    private func goal(_ t: String, _ s: String, _ p: Double, divider: Bool) -> some View {
-        VStack(spacing: Space.g2) {
-            HStack(alignment: .firstTextBaseline) {
-                TitleSub(title: t, sub: s)
-                Spacer()
-                Text("\(Int((p * 100).rounded()))%").font(.numeral(22))
-                    .foregroundStyle(p >= 1 ? Sprint.green : .white)
-            }
-            Bar(value: p, height: 4)
-        }
-        .padding(.vertical, Space.g3)
-        .overlay(alignment: .bottom) { if divider { Rectangle().fill(Sprint.line).frame(height: 1) } }
-        .accessibilityElement(children: .combine)
-    }
-
-    private func setting(_ t: String, _ v: String, divider: Bool = true) -> some View {
-        Button {} label: {
-            Row(divider: divider) {
-                Text(t).tTitle()
-            } trailing: {
-                HStack(spacing: Space.g2) {
-                    Text(v).tSub()
-                    Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Sprint.faint)
-                }
-            }
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-nonisolated struct Hexagon: Shape {
-    nonisolated func path(in r: CGRect) -> Path {
-        let w = r.width, h = r.height
-        return Path { p in
-            p.move(to: CGPoint(x: w * 0.5, y: h * 0.05))
-            p.addLine(to: CGPoint(x: w * 0.89, y: h * 0.27))
-            p.addLine(to: CGPoint(x: w * 0.89, y: h * 0.73))
-            p.addLine(to: CGPoint(x: w * 0.5, y: h * 0.95))
-            p.addLine(to: CGPoint(x: w * 0.11, y: h * 0.73))
-            p.addLine(to: CGPoint(x: w * 0.11, y: h * 0.27))
-            p.closeSubpath()
-        }
+        .boardCard()
     }
 }
 
@@ -720,12 +474,5 @@ extension CoachVoiceView {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("voice-\(v.rawValue)")
-    }
-}
-
-/// A vertical line through the middle of its frame, for the ticket seam.
-nonisolated private struct Line: Shape {
-    func path(in rect: CGRect) -> Path {
-        var p = Path(); p.move(to: CGPoint(x: rect.midX, y: rect.minY)); p.addLine(to: CGPoint(x: rect.midX, y: rect.maxY)); return p
     }
 }

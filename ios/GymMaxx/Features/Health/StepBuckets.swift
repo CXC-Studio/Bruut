@@ -176,7 +176,7 @@ nonisolated enum StepBuckets {
         var day = cal.startOfDay(for: span.start)
         var i = 0
         while day < span.end {
-            guard let next = nextDay(day, cal), next > day else { break }
+            guard let next = nextDay(day, cal), (next > day) else { break }
             let v = days[day]
             let future = day > today
             let steps = future ? 0 : (v?.steps ?? 0)
@@ -210,7 +210,7 @@ nonisolated enum StepBuckets {
             var counted: [StepDayValue] = []
             var day = cal.startOfDay(for: month.start)
             while day < month.end {
-                guard let next = nextDay(day, cal), next > day else { break }
+                guard let next = nextDay(day, cal), (next > day) else { break }
                 if (day <= today), let first, (day >= first) {
                     counted.append(days[day] ?? StepDayValue(date: day, steps: 0, goal: 0))
                 }
