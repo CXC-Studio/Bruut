@@ -1,7 +1,6 @@
 import SwiftUI
 import WidgetKit
 
-private let coral = Color(red: 1.0, green: 0.42, blue: 0.29)
 private let green = Color(red: 0.37, green: 0.83, blue: 0.54)
 private let amber = Color(red: 1.0, green: 0.70, blue: 0.25)
 private let muted = Color(white: 0.6)
@@ -116,7 +115,7 @@ private struct StreakView: View {
             Label2(text: "Streak")
             Spacer(minLength: 0)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Image(systemName: "flame.fill").font(.title3).foregroundStyle(coral)
+                Image(systemName: "flame.fill").font(.title3).foregroundStyle(green)
                 Text("\(snap.streak)").font(display(52)).monospacedDigit()
             }
             Text(snap.streak == 1 ? "week" : "weeks").font(.caption.weight(.semibold)).foregroundStyle(muted)
@@ -126,56 +125,9 @@ private struct StreakView: View {
             Spacer(minLength: 0)
             HStack(spacing: 4) {
                 ForEach(Array(snap.week.enumerated()), id: \.offset) { _, on in
-                    Capsule().fill(on ? coral : Color.white.opacity(0.16)).frame(height: 6)
+                    Capsule().fill(on ? green : Color.white.opacity(0.16)).frame(height: 6)
                 }
             }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-// MARK: Today
-
-struct TodayWidget: Widget {
-    var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "today", provider: SnapshotProvider()) { entry in
-            TodayView(snap: entry.snap)
-                .containerBackground(Color.black, for: .widget)
-                .widgetURL(URL(string: "bruut://start"))
-        }
-        .configurationDisplayName("Today's workout")
-        .description("What's next, one tap from starting.")
-        .supportedFamilies([.systemMedium])
-    }
-}
-
-private struct TodayView: View {
-    let snap: WidgetSnapshot
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Label2(text: "Today")
-                Spacer()
-                // Only a program that counts weeks has one to show.
-                if snap.programWeek > 0 {
-                    Text("WEEK \(snap.programWeek)").font(.caption2.weight(.bold)).foregroundStyle(coral)
-                }
-            }
-            Spacer(minLength: 0)
-            // Before the app has written today's plan, say so instead of guessing.
-            Text(snap.workoutName.isEmpty ? "OPEN BRUUT" : snap.workoutName.uppercased()).font(display(34)).lineLimit(1).minimumScaleFactor(0.7)
-            Text(snap.workoutDetail.isEmpty ? "Your plan shows here once the app has it." : snap.workoutDetail)
-                .font(.caption.weight(.semibold)).foregroundStyle(muted).lineLimit(1)
-            Spacer(minLength: 0)
-            HStack(spacing: 6) {
-                Image(systemName: "dumbbell.fill")
-                Text("Start")
-            }
-            .font(.subheadline.weight(.bold))
-            .foregroundStyle(.black)
-            .padding(.horizontal, 14)
-            .frame(height: 34)
-            .background(coral, in: .capsule)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

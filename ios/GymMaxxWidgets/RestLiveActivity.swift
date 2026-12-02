@@ -354,8 +354,11 @@ private struct RecordBody: View {
         VStack(spacing: 0) {
             ZStack {
                 BandFill(color: WS.gold)
-                PlateRings(diameter: 170, color: Color(red: 0.24, green: 0.16, blue: 0).opacity(0.13))
-                    .offset(x: 120, y: 5)
+                    .overlay(alignment: .trailing) {
+                        PlateRings(diameter: 170, color: Color(red: 0.24, green: 0.16, blue: 0).opacity(0.13))
+                            .offset(x: 30, y: 5)
+                    }
+                    .clipped()
                 HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 4) {
                         DisplayText("New record", size: 36, color: WS.goldInk)

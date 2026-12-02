@@ -85,9 +85,9 @@ private struct TodayView: View {
     }
 
     var body: some View {
-        if let t = snap?.trained(on: entry.date, calendar: cal) {
+        if let t = snap?.todaysTrained(on: entry.date, calendar: cal) {
             trained(t)
-        } else if snap?.restDay(on: entry.date, calendar: cal) == true {
+        } else if snap?.isRestDay(on: entry.date, calendar: cal) == true {
             restDay
         } else if large {
             plan
@@ -194,7 +194,7 @@ private struct TodayView: View {
                             .foregroundStyle(ink(WS.greenInk).opacity(0.85))
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
-                        if large, let r = snap?.record(on: entry.date, calendar: cal) {
+                        if large, let r = snap?.todaysRecord(on: entry.date, calendar: cal) {
                             HStack(spacing: 6) {
                                 PlateGlyph(size: 14, color: ink(WS.greenInk))
                                 Text("Record · \(r)").font(WS.sub(13, .semibold)).foregroundStyle(ink(WS.greenInk))
@@ -374,8 +374,11 @@ private struct StateBandView: View {
                 TagText(text: l.tag, size: small ? 14 : 16)
             }
             ZStack(alignment: .bottomLeading) {
-                if let color = l.color { BandFill(color: color) }
-                decoration(ink: ink, full: full)
+                Group {
+                    if let color = l.color { BandFill(color: color) } else { Color.clear }
+                }
+                .overlay(alignment: .topTrailing) { decoration(ink: ink, full: full) }
+                .clipped()
                 if small {
                     VStack(alignment: .leading, spacing: 0) {
                         HStack { Spacer(minLength: 0); icon(ink: ink, size: 34) }
@@ -450,13 +453,11 @@ private struct StateBandView: View {
             switch state {
             case .record:
                 PlateRings(diameter: small ? 180 : 250, color: Color(red: 0.24, green: 0.16, blue: 0).opacity(0.13))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                    .offset(x: small ? 70 : 70, y: small ? -50 : -60)
+                    .offset(x: 70, y: small ? -50 : -60)
             case .readiness(.backOff, _):
                 Hatching(color: WS.amberInk.opacity(0.16))
             case .streak:
                 Chevrons(color: Color(red: 0, green: 0.16, blue: 0.06).opacity(0.12))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                     .offset(x: 20, y: -6)
             default:
                 EmptyView()
