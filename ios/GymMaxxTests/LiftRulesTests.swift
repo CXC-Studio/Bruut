@@ -10,8 +10,8 @@ struct LiftRulesTests {
     @Test func lastTimeAndBestComeFromTheSavedSets() {
         withLiftHistory { _ in
             let plan = newBench()
-            LiftHistory.add([logged(plan.name, Day.one, 0, 225, 5), logged(plan.name, Day.one, 1, 225, 5)])
-            LiftHistory.add([logged(plan.name, Day.two, 1, 235, 3), logged(plan.name, Day.two, 0, 230, 5)])
+            LiftHistory.add([logged(plan.name, TestDay.one, 0, 225, 5), logged(plan.name, TestDay.one, 1, 225, 5)])
+            LiftHistory.add([logged(plan.name, TestDay.two, 1, 235, 3), logged(plan.name, TestDay.two, 0, 230, 5)])
 
             // The newest workout, in set order.
             #expect(LiftHistory.lastWorkout(for: plan.name).map(\.weight) == [230, 235])
@@ -36,7 +36,7 @@ struct LiftRulesTests {
     @Test func aSecondSetAtTheSameWeightIsNotARecord() {
         withLiftHistory { _ in
             let plan = newBench()
-            LiftHistory.add([logged(plan.name, Day.one, 0, 225, 5)])
+            LiftHistory.add([logged(plan.name, TestDay.one, 0, 225, 5)])
             let lift = LiftHistory.apply(plan)
             var best = LiftHistory.seed(lift)
             #expect(best.weight == 225)

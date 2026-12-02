@@ -5,7 +5,7 @@ import Foundation
 @testable import GymMaxx
 
 /// Fixed times, so every run sees the same dates.
-enum Day {
+enum TestDay {
     static let one = Date(timeIntervalSince1970: 1_790_000_000)
     static let two = Date(timeIntervalSince1970: 1_790_200_000)
     static let three = Date(timeIntervalSince1970: 1_790_400_000)

@@ -120,7 +120,9 @@ private struct StreakView: View {
                 Text("\(snap.streak)").font(display(52)).monospacedDigit()
             }
             Text(snap.streak == 1 ? "week" : "weeks").font(.caption.weight(.semibold)).foregroundStyle(muted)
-            Text("\(snap.week.filter { $0 }.count) of \(snap.week.count) this week").font(.caption2.weight(.semibold)).foregroundStyle(muted)
+            if !snap.week.isEmpty {
+                Text("\(snap.week.filter { $0 }.count) of \(snap.week.count) this week").font(.caption2.weight(.semibold)).foregroundStyle(muted)
+            }
             Spacer(minLength: 0)
             HStack(spacing: 4) {
                 ForEach(Array(snap.week.enumerated()), id: \.offset) { _, on in
@@ -154,11 +156,16 @@ private struct TodayView: View {
             HStack {
                 Label2(text: "Today")
                 Spacer()
-                Text("WEEK \(snap.programWeek)").font(.caption2.weight(.bold)).foregroundStyle(coral)
+                // Only a program that counts weeks has one to show.
+                if snap.programWeek > 0 {
+                    Text("WEEK \(snap.programWeek)").font(.caption2.weight(.bold)).foregroundStyle(coral)
+                }
             }
             Spacer(minLength: 0)
-            Text(snap.workoutName.uppercased()).font(display(34)).lineLimit(1).minimumScaleFactor(0.7)
-            Text(snap.workoutDetail).font(.caption.weight(.semibold)).foregroundStyle(muted).lineLimit(1)
+            // Before the app has written today's plan, say so instead of guessing.
+            Text(snap.workoutName.isEmpty ? "OPEN BRUUT" : snap.workoutName.uppercased()).font(display(34)).lineLimit(1).minimumScaleFactor(0.7)
+            Text(snap.workoutDetail.isEmpty ? "Your plan shows here once the app has it." : snap.workoutDetail)
+                .font(.caption.weight(.semibold)).foregroundStyle(muted).lineLimit(1)
             Spacer(minLength: 0)
             HStack(spacing: 6) {
                 Image(systemName: "dumbbell.fill")

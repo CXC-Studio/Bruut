@@ -218,7 +218,7 @@ enum TrainingLog {
                 }
             }
             if let low = withSleep.min(by: { $0.sleep < $1.sleep }), low.sleep < 7 {
-                return String(format: "%@ came after %.1f hours, and Adapt eased the weights.", low.day, low.sleep)
+                return String(format: "%@ came after %.1f hours, your shortest night before a session.", low.day, low.sleep)
             }
             return "\(good.count) of \(withSleep.count) sessions came after 7+ hours."
         }

@@ -47,7 +47,9 @@ struct TrainView: View {
                     libraryTile
                 }
 
-                muscleSets
+                // Sets per muscle are the demo week's until they're counted
+                // from the log, so only the screenshot walk shows them.
+                if Motion.uiTesting { muscleSets }
 
                 if TrainingLog.logs.contains(where: { $0.volume > 0 }) { volumeChart }
 
@@ -337,15 +339,32 @@ struct TrainView: View {
                                  state: i < ProgramState.day ? .past : i == ProgramState.day ? .today : .upcoming,
                                  note: top.map { "\($0.weight)" } ?? "")
                     }
-                } else {
+                } else if Motion.uiTesting {
                     ForEach(Mock.program) { day in
                         weekCell(label: day.day, name: day.name, state: day.state,
                                  note: day.state == .upcoming && day.name != "Rest" ? "Next" : "")
+                    }
+                } else {
+                    // The program's week, Monday first. A check only on days
+                    // a workout was logged.
+                    let plan = Array(TrainingProgram.named(program)?.week ?? "-------")
+                    let cal = TrainingLog.calendar
+                    let start = cal.dateInterval(of: .weekOfYear, for: .now)?.start ?? cal.startOfDay(for: .now)
+                    let todayIndex = cal.dateComponents([.day], from: start, to: cal.startOfDay(for: .now)).day ?? 0
+                    let trained = Set(TrainingLog.logs.filter { $0.date >= start }
+                        .map { cal.dateComponents([.day], from: start, to: cal.startOfDay(for: $0.date)).day ?? -1 })
+                    ForEach(0..<7, id: \.self) { i in
+                        let letter = i < plan.count ? String(plan[i]) : "-"
+                        weekCell(label: Self.weekdays[i], name: letter == "-" ? "Rest" : letter,
+                                 state: i == todayIndex ? .today : (i < todayIndex && trained.contains(i)) ? .past : .upcoming,
+                                 note: "")
                     }
                 }
             }
         }
     }
+
+    private static let weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
     private func weekCell(label: String, name: String, state: Mock.ProgramDay.State, note: String) -> some View {
         let today = state == .today

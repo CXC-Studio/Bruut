@@ -2,7 +2,9 @@ import Foundation
 
 /// What the Home Screen widgets show, written by the app whenever Home
 /// appears and read by the widget extension through the shared App Group.
-/// Without the App Group (an unsigned build), the widgets show the sample.
+/// Until the app has written one (or without the App Group), the widgets
+/// show `empty`: dashes, never the sample. The sample is only for the
+/// widget gallery's preview and placeholder.
 nonisolated struct WidgetSnapshot: Codable, Hashable, Sendable {
     static let group = "group.com.skyhuddle.bruut"
     static let key = "widgetSnapshot"
@@ -28,13 +30,17 @@ nonisolated struct WidgetSnapshot: Codable, Hashable, Sendable {
                                        steps: 8_421, stepGoal: 10_000,
                                        stepHours: [0, 0, 0, 0, 0, 0, 120, 640, 910, 380, 260, 540, 1_180, 420, 310, 280, 650, 1_290, 441, 0, 0, 0, 0, 0])
 
+    /// Nothing known yet: no readiness, streak, plan or steps.
+    static let empty = WidgetSnapshot(readiness: nil, verdict: "", streak: 0, week: [],
+                                      workoutName: "", workoutDetail: "", programWeek: 0)
+
     private static var defaults: UserDefaults? { UserDefaults(suiteName: group) }
 
-    /// True once the app has written a snapshot (load() falls back to the sample).
+    /// True once the app has written a snapshot (load() falls back to `empty`).
     static var isStored: Bool { defaults?.data(forKey: key) != nil }
 
     static func load() -> WidgetSnapshot {
-        guard let data = defaults?.data(forKey: key), let snap = try? JSONDecoder().decode(WidgetSnapshot.self, from: data) else { return .sample }
+        guard let data = defaults?.data(forKey: key), let snap = try? JSONDecoder().decode(WidgetSnapshot.self, from: data) else { return .empty }
         return snap
     }
 
@@ -44,7 +50,7 @@ nonisolated struct WidgetSnapshot: Codable, Hashable, Sendable {
     }
 
     /// Erase all data: removes everything the app wrote to the App
-    /// Group, so the widgets fall back to the sample.
+    /// Group, so the widgets fall back to `empty`.
     static func erase() {
         defaults?.removeObject(forKey: key)
         defaults?.removePersistentDomain(forName: group)
