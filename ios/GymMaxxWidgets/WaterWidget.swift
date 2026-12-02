@@ -3,17 +3,10 @@ import SwiftUI
 import WidgetKit
 
 // Today's water on the Home Screen and the Lock Screen, with a "+ glass"
-// button that logs the usual glass without opening the app
-// (AddGlassIntent). The total is the app's WaterStore as it last wrote it,
+// and a "−" that log or take off the usual glass without opening the app
+// (AddGlassIntent, RemoveGlassIntent). The total is the app's WaterStore as it last wrote it,
 // plus any glasses tapped here since.
 
-private let coral = Color(red: 1.0, green: 0.42, blue: 0.29)
-private let coralInk = Color(red: 0.12, green: 0.027, blue: 0.0)
-private let muted = Color(white: 0.6)
-
-private func display(_ size: CGFloat) -> Font {
-    .system(size: size, weight: .heavy).width(.condensed).italic()
-}
 
 struct WaterWidgetEntry: TimelineEntry {
     let date: Date
@@ -52,16 +45,20 @@ struct WaterWidget: Widget {
                 .widgetURL(BruutScreen.water.url)
         }
         .configurationDisplayName("Water")
-        .description("Today's water against your goal, and a glass in one tap.")
-        .supportedFamilies([.systemSmall, .accessoryCircular, .accessoryRectangular])
+        .description("Today's water in the bottle, a glass on or off in one tap, by the hour and over the week.")
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
         .contentMarginsDisabled()
     }
 }
 
+// Water as the app draws it: the open bottle with its level, and once
+// today passes the goal the card itself floods from the bottom (a quarter
+// of the card at 150%, all of it by 300%). Widgets are still pictures, so
+// the level is a still fill with a slight surface curve. The bottle is a
+// vector outline, so it reads on tinted and clear Home Screens too.
+
 private struct WaterWidgetView: View {
     @Environment(\.widgetFamily) private var family
-    /// Tinted and clear Home Screens draw everything but accented parts in
-    /// one colour, so the coral button's ink would vanish into its fill.
     @Environment(\.widgetRenderingMode) private var renderingMode
     let entry: WaterWidgetEntry
 
@@ -70,100 +67,141 @@ private struct WaterWidgetView: View {
     private var progress: Double { entry.snap?.progress(on: entry.date, calendar: cal) ?? 0 }
     private var reached: Bool { entry.snap != nil && progress >= 1 }
     private var number: String { entry.snap?.number(today) ?? "–" }
+    private var mode: InkMode { InkMode(renderingMode) }
+    private var isToday: Bool { entry.snap.map { cal.isDate($0.day, inSameDayAs: entry.date) } ?? false }
+
+    /// "36 oz remaining", "Goal reached · +20 oz".
+    private var status: String {
+        guard let snap = entry.snap else { return "Open Bruut to set up water" }
+        return reached ? "Goal reached · +\(snap.format(max(0, today - snap.goal)))"
+                       : "\(snap.format(max(0, snap.goal - today))) remaining"
+    }
 
     private var spoken: String {
         guard let snap = entry.snap else { return "Water. Open Bruut to set it up." }
-        return "Water. \(snap.format(today)) of \(snap.format(snap.goal)) today."
+        return "Water. \(snap.format(today)) of \(snap.format(snap.goal)) today. \(status)."
     }
+
+    /// Past the goal, how much of the card is flooded.
+    private var flood: Double { WaterSnapshot.flood(progress: progress) }
 
     var body: some View {
         switch family {
         case .accessoryCircular: circular
         case .accessoryRectangular: rectangular
+        case .accessoryInline:
+            Text(entry.snap.map { "\($0.number(today)) of \($0.format($0.goal))" } ?? "Water · open Bruut")
+        case .systemMedium: medium
         default: small
         }
     }
 
     // MARK: Home Screen
 
-    /// 11 and 12: the band rises with the water, blue, then green once the
-    /// goal is met, when the + glass button goes. The number sits on the
-    /// band once it's tall enough, else on the card.
+    private func floodLayer() -> some View {
+        GeometryReader { g in
+            if flood > 0 {
+                BandFill(color: WS.info)
+                    .frame(height: g.size.height * flood)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+            }
+        }
+    }
+
+    private var hero: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .lastTextBaseline, spacing: 4) {
+                DisplayText(number, size: WS.d44)
+                if let snap = entry.snap {
+                    DisplayText("/ \(snap.number(snap.goal))", size: WS.d22, color: mode.grey)
+                }
+            }
+            BodyText(status, weight: .semibold, color: reached ? mode.color(WS.green) : (flood > 0.35 ? .white : mode.grey))
+                .padding(.top, 5)
+        }
+    }
+
+    /// + glass (coral, the one action) and − (neutral).
+    private func buttons(_ snap: WaterSnapshot) -> some View {
+        HStack(spacing: 6) {
+            Button(intent: AddGlassIntent()) {
+                DisplayText(snap.glassText, size: 20, weight: .black, color: mode.color(WS.coralInk))
+                    .padding(.horizontal, WS.marginChip)
+                    .frame(height: 32)
+                    .background { BandFill(color: WS.coral, radius: 11) }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Add \(snap.format(snap.glass, preset: true))")
+            Button(intent: RemoveGlassIntent()) {
+                Text("−")
+                    .font(.system(size: 20, weight: .bold))
+                    .foregroundStyle(today > 0.5 ? Color.white : WS.muted)
+                    .frame(width: 32, height: 32)
+                    .background(WS.ghost, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Take off \(snap.format(snap.glass, preset: true))")
+        }
+    }
+
+    /// 11 and 12 · small: the number, the status, the bottle, + and −.
     private var small: some View {
-        VStack(spacing: 0) {
-            CardHeader(size: .small, line: false) {
-                TagText(text: reached ? "Goal" : "Water", size: 14)
-            }
-            GeometryReader { g in
-                let level = reached ? 1 : min(max(progress, 0), 1)
-                let band = g.size.height * level
-                let fullColor = renderingMode == .fullColor
-                let onBand = band >= 74
-                let ink: Color = onBand && fullColor ? (reached ? WidgetStyle.greenInk : WidgetStyle.infoInk) : .white
-                ZStack(alignment: .bottomLeading) {
-                    BandFill(color: reached ? WidgetStyle.green : WidgetStyle.info)
-                        .frame(height: band)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    VStack(alignment: .leading, spacing: 3) {
-                        DisplayText(number, size: 50, color: ink)
-                        Text(goalLine)
-                            .font(WidgetStyle.sub(12, .semibold))
-                            .foregroundStyle(onBand ? ink : muted)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                    }
-                    .padding(.leading, WidgetStyle.gutterSmall)
-                    .padding(.bottom, WidgetStyle.bandBottomSmall)
-                    .padding(.trailing, 44)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(spoken)
-                    Group {
-                        if reached {
-                            CheckGlyph(size: 26, color: ink)
-                        } else {
-                            SymbolGlyph(name: "drop.fill", size: 22, color: onBand ? ink : WidgetStyle.info)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                    .padding(.trailing, 14)
-                    .padding(.bottom, 16)
-                    if let snap = entry.snap, !reached {
-                        glassButton(snap)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                            .padding(.trailing, 12)
-                            .padding(.top, 8)
-                    }
+        ZStack {
+            floodLayer()
+            VStack(spacing: 0) {
+                CardHeader(line: flood == 0) { TagText(text: reached ? "Goal" : "Water") }
+                HStack(alignment: .top, spacing: 6) {
+                    hero
+                    Spacer(minLength: 0)
+                    BottleView(level: min(1, progress), full: mode.isFull).frame(width: 34, height: 64)
                 }
+                .padding(.horizontal, WS.margin)
+                .padding(.top, 8)
+                Spacer(minLength: 0)
+                HStack {
+                    if let snap = entry.snap { buttons(snap) }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, WS.margin)
+                .padding(.bottom, 12)
             }
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(spoken)
     }
 
-    /// "of 100 oz", "of 100 oz · done", or what to do first.
-    private var goalLine: String {
-        guard let snap = entry.snap else { return "Open Bruut to set up" }
-        return "of \(snap.format(snap.goal))" + (reached ? " · done" : "")
-    }
-
-    /// + glass: the one action, coral.
-    private func glassButton(_ snap: WaterSnapshot) -> some View {
-        Button(intent: AddGlassIntent()) {
-            Text(snap.glassText.uppercased())
-                .font(WidgetStyle.display(17, .heavy))
-                .foregroundStyle(renderingMode == .fullColor ? coralInk : Color.white)
-                .padding(.horizontal, 10)
-                .frame(height: 30)
-                .background {
-                    if renderingMode == .fullColor {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous).fill(coral)
-                    } else {
-                        // An outline, so the text keeps a contrast.
-                        RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.16))
-                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white, lineWidth: 1.5))
+    /// Medium: the small card's left half, the bottle, today by the hour
+    /// and the last seven days against the goal.
+    private var medium: some View {
+        ZStack {
+            floodLayer()
+            VStack(spacing: 0) {
+                CardHeader(line: flood == 0) { TagText(text: reached ? "Goal" : "Water") }
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        hero
+                        Spacer(minLength: 0)
+                        if let snap = entry.snap { buttons(snap) }
                     }
+                    BottleView(level: min(1, progress), full: mode.isFull).frame(width: 40, height: 84)
+                    VStack(alignment: .leading, spacing: 6) {
+                        LabelText("By hour", color: mode.grey)
+                        WaterHours(hours: isToday ? (entry.snap?.hours ?? []) : [], now: cal.component(.hour, from: entry.date),
+                                   full: mode.isFull)
+                            .frame(height: 30)
+                        LabelText("Last 7 days", color: mode.grey).padding(.top, 2)
+                        WaterWeek(days: entry.snap?.week ?? [], goal: entry.snap?.goal ?? 0, full: mode.isFull)
+                            .frame(height: 22)
+                    }
+                    .frame(maxWidth: .infinity)
                 }
+                .padding(.horizontal, WS.margin)
+                .padding(.top, 8)
+                .padding(.bottom, 12)
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Add \(snap.format(snap.glass, preset: true))")
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(spoken)
     }
 
     // MARK: Lock Screen
@@ -173,11 +211,11 @@ private struct WaterWidgetView: View {
             Image(systemName: "drop.fill")
         } currentValueLabel: {
             VStack(spacing: 0) {
-                if entry.snap != nil { Image(systemName: "plus").font(.system(size: 9, weight: .bold)) }
-                Text(number).monospacedDigit().minimumScaleFactor(0.5)
+                Image(systemName: "drop.fill").font(.system(size: 9, weight: .bold))
+                DisplayText(number, size: 20)
             }
         }
-        .gaugeStyle(.accessoryCircularCapacity)
+        .gaugeStyle(.accessoryCircular)
         if entry.snap != nil {
             // The whole circle is the "+ glass" button.
             Button(intent: AddGlassIntent()) { gauge }
@@ -191,11 +229,14 @@ private struct WaterWidgetView: View {
     private var rectangular: some View {
         HStack(spacing: 6) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(reached ? "Water · goal hit" : "Water").font(.caption.weight(.semibold))
-                HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text(number).font(display(22)).monospacedDigit()
+                HStack(spacing: 5) {
+                    IconMarkView(height: 11)
+                    LabelText(reached ? "Water · goal" : "Water", color: WS.vibrantGrey)
+                }
+                HStack(alignment: .lastTextBaseline, spacing: 3) {
+                    DisplayText(number, size: WS.d32)
                     if let snap = entry.snap {
-                        Text("/ \(snap.format(snap.goal))").font(.caption2.weight(.semibold))
+                        BodyText("/ \(snap.format(snap.goal))", color: WS.vibrantGrey)
                     }
                 }
                 Gauge(value: min(max(progress, 0), 1)) { EmptyView() }
@@ -211,5 +252,121 @@ private struct WaterWidgetView: View {
                 .accessibilityLabel("Add \(snap.format(snap.glass, preset: true))")
             }
         }
+    }
+}
+
+/// The open bottle: neck, shoulders, body, a still water level with a slight
+/// surface curve. Water blue in full colour, white elsewhere.
+private struct BottleView: View {
+    let level: Double
+    let full: Bool
+
+    var body: some View {
+        GeometryReader { g in
+            let w = g.size.width, h = g.size.height
+            let outline = BottleShape()
+            ZStack {
+                outline.fill(Color.white.opacity(0.06))
+                WaterInBottle(level: level)
+                    .fill(full ? WS.info.opacity(0.85) : Color.white.opacity(0.7))
+                    .clipShape(outline)
+                    .widgetAccentable()
+                outline.stroke(Color.white.opacity(full ? 0.35 : 0.8), lineWidth: 1.5)
+            }
+            .frame(width: w, height: h)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// A bottle outline in its frame: a short neck, round shoulders, a tall body.
+nonisolated struct BottleShape: Shape {
+    func path(in r: CGRect) -> Path {
+        let w = r.width, h = r.height
+        let neckW = w * 0.46, neckH = h * 0.14, shoulder = h * 0.12, radius = w * 0.18
+        let nx = r.minX + (w - neckW) / 2
+        var p = Path()
+        p.move(to: CGPoint(x: nx, y: r.minY))
+        p.addLine(to: CGPoint(x: nx + neckW, y: r.minY))
+        p.addLine(to: CGPoint(x: nx + neckW, y: r.minY + neckH))
+        p.addQuadCurve(to: CGPoint(x: r.maxX, y: r.minY + neckH + shoulder), control: CGPoint(x: r.maxX, y: r.minY + neckH))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY - radius))
+        p.addQuadCurve(to: CGPoint(x: r.maxX - radius, y: r.maxY), control: CGPoint(x: r.maxX, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.minX + radius, y: r.maxY))
+        p.addQuadCurve(to: CGPoint(x: r.minX, y: r.maxY - radius), control: CGPoint(x: r.minX, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.minX, y: r.minY + neckH + shoulder))
+        p.addQuadCurve(to: CGPoint(x: nx, y: r.minY + neckH), control: CGPoint(x: r.minX, y: r.minY + neckH))
+        p.closeSubpath()
+        return p
+    }
+}
+
+/// The water in the bottle: everything below the level, the surface a
+/// shallow curve.
+nonisolated struct WaterInBottle: Shape {
+    let level: Double
+
+    func path(in r: CGRect) -> Path {
+        let l = min(1, max(0, level))
+        guard l > 0 else { return Path() }
+        // The body starts below the neck and shoulders (26% of the height).
+        let top = r.maxY - (r.height * 0.74) * CGFloat(l)
+        let dip = min(3, r.height * 0.03)
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX, y: top))
+        p.addQuadCurve(to: CGPoint(x: r.maxX, y: top), control: CGPoint(x: r.midX, y: top + dip * 2))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.minX, y: r.maxY))
+        p.closeSubpath()
+        return p
+    }
+}
+
+/// Today by hour: blue where water was drunk, the current hour white.
+private struct WaterHours: View {
+    let hours: [Double]
+    let now: Int
+    let full: Bool
+
+    var body: some View {
+        let peak = max(1, hours.max() ?? 1)
+        GeometryReader { g in
+            let w = (g.size.width - 23 * 1.5) / 24
+            HStack(alignment: .bottom, spacing: 1.5) {
+                ForEach(0..<24, id: \.self) { h in
+                    let v = hours.indices.contains(h) ? hours[h] : 0
+                    RoundedRectangle(cornerRadius: 1)
+                        .fill(v <= 0 ? WS.track : (h == now ? Color.white : (full ? WS.info : Color.white.opacity(0.7))))
+                        .frame(width: w, height: v <= 0 ? 3 : max(3, g.size.height * CGFloat(v / peak)))
+                }
+            }
+            .frame(height: g.size.height, alignment: .bottom)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// The last seven days, today last: a bar each against the goal, green
+/// once the goal was met.
+private struct WaterWeek: View {
+    let days: [Double]
+    let goal: Double
+    let full: Bool
+
+    var body: some View {
+        GeometryReader { g in
+            HStack(alignment: .bottom, spacing: 4) {
+                ForEach(days.indices, id: \.self) { i in
+                    let f = goal > 0 ? min(1, days[i] / goal) : 0
+                    ZStack(alignment: .bottom) {
+                        RoundedRectangle(cornerRadius: 2).fill(WS.track)
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(f >= 1 ? (full ? WS.green : Color.white) : (i == days.count - 1 ? Color.white : Color.white.opacity(0.55)))
+                            .frame(height: max(2, g.size.height * CGFloat(f)))
+                    }
+                }
+            }
+        }
+        .accessibilityHidden(true)
     }
 }

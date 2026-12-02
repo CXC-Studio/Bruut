@@ -185,9 +185,19 @@ extension WorkoutSession {
     }
 
     /// The top weight Start will open each lift on: the progression's
-    /// suggestion where it made one, else the plan's weight.
+    /// suggestion where it made one, else the plan's weight. Under way, the
+    /// workout's own sets.
     func plannedTop(_ lift: Lift) -> Int {
-        sets[lift.id]?.map(\.weight).max() ?? lift.today
+        plannedItem(lift)?.top ?? sets[lift.id]?.map(\.weight).max() ?? lift.today
+    }
+
+    /// One plan lift as Start would open it now (`today`'s item for it),
+    /// or nil under way or for a lift not in the plan.
+    func plannedItem(_ lift: Lift) -> TodayWorkout.Item? {
+        guard !isActive, lifts.contains(where: { $0.id == lift.id }) else { return nil }
+        let ready = Self.preparedForPlan(lift)
+        let list = Self.planned(ready, readiness: readiness?.band).sets
+        return TodayWorkout.Item(lift: ready, sets: list.map { TodayWorkout.PlannedSet(weight: $0.weight, reps: $0.reps) })
     }
 }
 

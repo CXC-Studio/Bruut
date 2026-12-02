@@ -349,19 +349,53 @@ final class WorkoutSession {
     /// weights and reps progression starts them on. A lift never logged
     /// starts from the plan with no line under it.
     private func prefilled(_ lift: Lift) -> [SetEntry] {
+        let made = Self.planned(lift, readiness: readiness?.band)
+        picks[lift.id] = made.plan?.choice
+        targetNotes[lift.id] = made.plan?.reason
+        return made.sets
+    }
+
+    /// A lift's sets as Start would open them now, and the progression
+    /// plan behind them (nil when it made none). Changes nothing, so the
+    /// boards that show today's workout and Start agree set for set.
+    static func planned(_ lift: Lift, readiness: ReadinessBand?) -> (sets: [SetEntry], plan: Progression.Plan?) {
         var list = Self.entries(for: lift)
         let kit = Progression.kit(for: lift.equipment)
         guard let plan = Progression.plan(kit: kit, targetReps: lift.reps, count: list.count,
                                           last: Self.pastSets(for: lift, demoFallback: false),
-                                          readiness: readiness?.band) else {
-            picks[lift.id] = nil
-            targetNotes[lift.id] = nil
-            return list
-        }
+                                          readiness: readiness) else { return (list, nil) }
         Self.apply(plan, to: &list, lift: lift)
-        picks[lift.id] = plan.choice
-        targetNotes[lift.id] = plan.reason
-        return list
+        return (list, plan)
+    }
+
+    // MARK: Today's workout
+
+    /// Today's plan as Start would open it now: each lift as the logger
+    /// prepares it, with the sets progression opens it on. In plan order.
+    func planItems() -> [TodayWorkout.Item] {
+        let band = readiness?.band
+        return lifts.map { lift in
+            let ready = Self.preparedForPlan(lift)
+            let list = Self.planned(ready, readiness: band).sets
+            return TodayWorkout.Item(lift: ready, sets: list.map { TodayWorkout.PlannedSet(weight: $0.weight, reps: $0.reps) })
+        }
+    }
+
+    /// Today's workout: the program's day where you're on a program your
+    /// kit fits, else today's plan. Home, Train, the Start tab and the
+    /// widget show this, and Start opens it.
+    var today: TodayWorkout { TodayWorkout.current(plan: planItems(), planName: title) }
+
+    /// Starts a workout `TodayWorkout` worked out: a program day with its
+    /// own sets, or today's plan. A workout already under way just opens.
+    func start(_ workout: TodayWorkout) {
+        guard !isActive else { showsLogger = true; return }
+        guard workout.source == .programDay else { startPlan(); return }
+        // A comeback percent is used up by the day it shaped.
+        UserDefaults.standard.removeObject(forKey: TodayWorkout.comebackKey)
+        start(program: workout.items.map { item in
+            (lift: item.lift, sets: item.sets.map { (weight: $0.weight, reps: $0.reps) })
+        }, name: workout.name)
     }
 
     /// Last session's sets for a lift, from this phone's history. UI tests
@@ -398,6 +432,9 @@ final class WorkoutSession {
     /// A lift as today's workout shows it. Outside UI tests nothing of the
     /// demo's comes along: last time, best and est. max are only what this
     /// phone logged, so a lift with none starts as new and can't set a record.
+    /// A plan lift as Start will prepare it, for the boards that show it.
+    static func preparedForPlan(_ lift: Lift) -> Lift { prepared(lift) }
+
     private static func prepared(_ lift: Lift) -> Lift {
         guard !Motion.uiTesting else { return LiftHistory.apply(lift) }
         return LiftHistory.apply(lift.withoutHistory)
@@ -724,7 +761,7 @@ final class WorkoutSession {
     /// The plan Start opens next time stays as it was.
     func start(program plan: [(lift: Lift, sets: [(weight: Int, reps: Int)])], name: String? = nil) {
         guard !isActive else { showsLogger = true; return }
-        guard !plan.isEmpty else { start(); return }
+        guard !plan.isEmpty else { startPlan(); return }
         lifts = Self.unique(plan.map(\.lift))
         if Motion.uiTesting {
             title = Mock.workoutName
@@ -947,7 +984,21 @@ final class WorkoutSession {
 
     // MARK: Lifecycle
 
+    /// Start: today's workout, whichever it is (`today`). On a program day
+    /// that's the program's day; else today's plan.
     func start() {
+        if !isActive, TodayWorkout.programChosen {
+            let workout = today
+            if workout.source == .programDay {
+                start(workout)
+                return
+            }
+        }
+        startPlan()
+    }
+
+    /// Today's plan in the logger, from the weights progression opens it on.
+    private func startPlan() {
         if !isActive {
             reset()
             isActive = true
@@ -988,7 +1039,7 @@ final class WorkoutSession {
         lifts = Self.unique(planned.map { Self.fromLastTime($0) })
         pairs = [:]
         pairRest = [:]
-        start()
+        startPlan()
         fromProgram = false
         keepsPlan = true
         saveSoon()

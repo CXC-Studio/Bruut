@@ -118,15 +118,150 @@ struct WidgetStateTests {
         #expect(WidgetText.minutes(3_720) == "62 min")
     }
 
-    @Test func liftsGetAPictogram() {
-        #expect(LiftGlyph.symbol(for: "Bench Press") == LiftGlyph.barbell)
-        #expect(LiftGlyph.symbol(for: "Back Squat") == LiftGlyph.legs)
-        #expect(LiftGlyph.symbol(for: "Barbell Row") == LiftGlyph.pull)
-        #expect(LiftGlyph.symbol(for: "Deadlift") == LiftGlyph.pull)
-        #expect(LiftGlyph.symbol(for: "Incline DB Press") == LiftGlyph.dumbbell)
-        #expect(LiftGlyph.symbol(for: "Lateral Raise") == LiftGlyph.dumbbell)
-        #expect(LiftGlyph.symbol(for: "Hanging Leg Raise") == LiftGlyph.core)
-        #expect(LiftGlyph.symbol(for: "Something New") == LiftGlyph.dumbbell)
+    @Test func liftsGetAGlyphFromTheirKit() {
+        #expect(LiftGlyph.key(kit: "Barbell", name: "Bench Press") == LiftGlyph.barbell)
+        #expect(LiftGlyph.key(kit: "Dumbbells", name: "Incline Press") == LiftGlyph.dumbbell)
+        #expect(LiftGlyph.key(kit: "Cable", name: "Tricep Pushdown") == LiftGlyph.stack)
+        #expect(LiftGlyph.key(kit: "Machine", name: "Leg Press") == LiftGlyph.stack)
+        #expect(LiftGlyph.key(kit: "Bodyweight", name: "Dip") == LiftGlyph.body)
+        #expect(LiftGlyph.key(kit: "Weighted", name: "Pull-up") == LiftGlyph.body)
+        // No kit: from the name.
+        #expect(LiftGlyph.key(kit: nil, name: "Incline DB Press") == LiftGlyph.dumbbell)
+        #expect(LiftGlyph.key(kit: "", name: "Lat Pulldown") == LiftGlyph.stack)
+        #expect(LiftGlyph.key(kit: nil, name: "Chin-up") == LiftGlyph.body)
+        #expect(LiftGlyph.key(kit: nil, name: "Back Squat") == LiftGlyph.barbell)
+    }
+
+    @Test func restAndDeloadBeatReadiness() {
+        let rest = DayState.pick(today: today(restDay: true), widget: widget(readiness: 38), now: now, calendar: cal)
+        #expect(rest == .restDay(done: 0, target: 0))
+        let deload = DayState.pick(today: today(deload: true), widget: widget(readiness: 84), now: now, calendar: cal)
+        #expect(deload == .deload(week: 4))
+        // Readiness still beats the streak.
+        let ready = DayState.pick(today: today(), widget: widget(readiness: 84, streak: 3, week: [true, true]), now: now, calendar: cal)
+        #expect(ready == .readiness(.ready, score: 84))
+    }
+
+    @Test func liftsGetThreeLetterCodes() {
+        #expect(WidgetText.code("Deadlift") == "DL")
+        #expect(WidgetText.code("Romanian Deadlift") == "RDL")
+        #expect(WidgetText.code("Back Squat") == "SQT")
+        #expect(WidgetText.code("Bench Press") == "BEN")
+        #expect(WidgetText.code("Incline DB Press") == "INC")
+        #expect(WidgetText.code("Barbell Row") == "ROW")
+        #expect(WidgetText.code("Overhead Press") == "OHP")
+        #expect(WidgetText.code("Zercher Carry") == "ZER")
+    }
+
+    @Test func numbersFitTheirHeroes() {
+        #expect(WidgetText.short(980) == "980")
+        #expect(WidgetText.short(41_200) == "41.2K")
+        #expect(WidgetText.short(125_000) == "125K")
+        #expect(WidgetText.plates([45, 45, 10, 2.5]) == "45 · 45 · 10 · 2.5")
+        #expect(WidgetText.plates([]) == "Just the bar")
+    }
+
+    // MARK: Workout track
+
+    @Test func theTrackGroupsSetsByLiftAndMarksTheOneToLog() {
+        let t = WorkoutTrack.encode([[(done: true, record: false), (done: true, record: true), (done: false, record: false)],
+                                     [(done: false, record: false), (done: false, record: false)]],
+                                    current: (lift: 0, set: 2))
+        #expect(t == "drc|oo")
+        let groups = WorkoutTrack.parse(t)
+        #expect(groups.count == 2)
+        #expect(groups[0] == [.done, .record, .current])
+        #expect(WorkoutTrack.position(t)?.lift == 0)
+        #expect(WorkoutTrack.position(t)?.of == 2)
+        // A lift with no sets leaves no empty group.
+        #expect(WorkoutTrack.encode([[], [(done: false, record: false)]], current: nil) == "o")
+    }
+
+    // MARK: Next record
+
+    @Test func theNextRecordIsTheNextRoundNumber() {
+        #expect(Milestone.next(above: 243) == 250)
+        #expect(Milestone.next(above: 240) == 250)
+        #expect(Milestone.next(above: 95) == 100)
+        #expect(Milestone.next(above: 405) == 425)
+        #expect(Milestone.next(above: 0) == nil)
+        #expect(Milestone.progress(best: 245, target: 250) == 0.5)
+    }
+
+    // MARK: Progress rules
+
+    private func top(_ lift: String, _ day: Int, _ w: Int, _ r: Int) -> ProgressSnapshot.LoggedTop {
+        ProgressSnapshot.LoggedTop(lift: lift, date: cal.date(from: DateComponents(year: 2026, month: 11, day: day, hour: 18))!,
+                                   weight: w, reps: r)
+    }
+
+    @Test func theBoardRanksHeaviestBestsWithTheirChange() {
+        let monthStart = cal.date(from: DateComponents(year: 2026, month: 11, day: 20))!
+        let sets = [top("Deadlift", 2, 390, 3), top("Deadlift", 25, 405, 3), top("Bench Press", 3, 235, 5),
+                    top("Bench Press", 24, 230, 5), top("Pull-up", 24, 0, 12)]
+        let board = ProgressSnapshot.board(sets, monthStart: monthStart)
+        #expect(board.map(\.code) == ["DL", "BEN"])
+        #expect(board[0].best == "405 × 3")
+        #expect(board[0].change == 15)
+        #expect(board[0].thisMonth)
+        #expect(board[1].change == 0)
+        #expect(!board[1].thisMonth)
+    }
+
+    @Test func theBattleIsTheLatestLiftsLastTwoSessions() {
+        let sets = [top("Bench Press", 18, 225, 6), top("Bench Press", 25, 235, 5), top("Bench Press", 25, 225, 8),
+                    top("Squat", 24, 315, 5), top("Squat", 10, 305, 5), top("Row", 26, 205, 8)]
+        let b = ProgressSnapshot.battle(sets)
+        #expect(b?.lift == "Bench Press")
+        #expect(b?.beforeWeight == 225)
+        #expect(b?.latestWeight == 235)
+        #expect(b?.latestReps == 5)
+        #expect(ProgressSnapshot.nextRecord(sets, lift: b?.lift)?.target == 240)
+        #expect(ProgressSnapshot.battle([top("Row", 26, 205, 8)]) == nil)
+    }
+
+    @Test func theMonthsGoalIsTheWeeklyTargetTimesItsWeeks() {
+        #expect(ProgressSnapshot.monthGoal(target: 4, daysInMonth: 31) == 18)
+        #expect(ProgressSnapshot.monthGoal(target: 3, daysInMonth: 28) == 12)
+    }
+
+    // MARK: Steps
+
+    @Test func stepsSayWhatsLeftOrWhatsOver() {
+        #expect(StepsSnapshot.status(steps: 8_421, goal: 10_000) == "\(1_579.formatted()) to go")
+        #expect(StepsSnapshot.status(steps: 12_410, goal: 10_000) == "Goal reached · +\(2_410.formatted())")
+        let day = { (s: Int) in StepsSnapshot.Day(day: self.now, steps: s, goal: 10_000) }
+        // Today still under way doesn't break the streak.
+        #expect(StepsSnapshot.streak([day(4_000), day(11_000), day(10_500), day(3_000)]) == 2)
+        #expect(StepsSnapshot.streak([day(11_000), day(12_000)]) == 2)
+        #expect(StepsSnapshot.streak([]) == 0)
+        let snap = StepsSnapshot(asOf: now, day: cal.startOfDay(for: now), steps: 1, goal: 1, hours: [], week: [])
+        #expect(snap.isFresh(at: now.addingTimeInterval(29 * 60)))
+        #expect(!snap.isFresh(at: now.addingTimeInterval(31 * 60)))
+    }
+
+    // MARK: Water
+
+    @Test func waterFloodsPastTheGoal() {
+        #expect(WaterSnapshot.flood(progress: 0.8) == 0)
+        #expect(WaterSnapshot.flood(progress: 1.5) == 0.25)
+        #expect(WaterSnapshot.flood(progress: 4) == 1)
+    }
+
+    @Test func aGlassTakenOffNeverGoesBelowZero() {
+        var hours = Array(repeating: 0.0, count: 24)
+        hours[9] = 300
+        hours[15] = 100
+        let snap = WaterSnapshot(day: cal.startOfDay(for: now), milliliters: 400, goal: 2_000, glass: 350, ounces: false,
+                                 hours: hours, week: [1_000, 400])
+        let less = snap.adding(-350, at: now, calendar: cal)
+        #expect(less.milliliters == 50)
+        // The latest hours go first: 15:00 is now, then 9:00.
+        #expect(less.hours?[15] == 0)
+        #expect(less.hours?[9] == 50)
+        #expect(less.week?.last == 50)
+        #expect(snap.adding(-5_000, at: now, calendar: cal).milliliters == 0)
     }
 }
+
 #endif

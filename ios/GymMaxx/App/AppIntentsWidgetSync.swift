@@ -184,8 +184,8 @@ enum HomeWidgets {
                                                                goal: ProgressSnapshot.monthGoal(target: target, daysInMonth: daysInMonth)))
         guard snapshot != ProgressSnapshot.load() else { return }
         snapshot.save()
-        WidgetCenter.shared.reloadTimelines(ofKind: ProgressSnapshot.widgetKind)
-        WidgetCenter.shared.reloadTimelines(ofKind: SessionSnapshot.widgetKind)
+        // Several widget kinds read it (board, battle, week, month, rings, next up).
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     // MARK: Steps

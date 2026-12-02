@@ -347,6 +347,13 @@ nonisolated struct WaterSnapshot: Codable, Hashable, Sendable {
         return next
     }
 
+    /// Past the goal, how much of the card floods, as the app's water card
+    /// does: 0 up to the goal, a quarter at 150%, all of it by 300%.
+    static func flood(progress: Double) -> Double {
+        guard progress.isFinite, progress > 1 else { return 0 }
+        return min(1, (progress - 1) / 2)
+    }
+
     var unitLabel: String { ounces ? "oz" : "ml" }
 
     /// "58" or "1,050", rounded the way WaterUnit shows it: whole ounces or
@@ -372,7 +379,9 @@ nonisolated struct WaterSnapshot: Codable, Hashable, Sendable {
     static func sample(now: Date) -> WaterSnapshot {
         WaterSnapshot(day: Calendar.autoupdatingCurrent.startOfDay(for: now),
                       milliliters: 60 * millilitersPerOunce, goal: 100 * millilitersPerOunce,
-                      glass: 12 * millilitersPerOunce, ounces: true)
+                      glass: 12 * millilitersPerOunce, ounces: true,
+                      hours: (0..<24).map { [7: 16.0, 9: 12.0, 11: 8.0, 13: 12.0, 15: 12.0][$0].map { $0 * millilitersPerOunce } ?? 0 },
+                      week: [82.0, 104, 64, 100, 91, 70, 60].map { $0 * millilitersPerOunce })
     }
 }
 

@@ -235,7 +235,7 @@ private struct LiftLine: View {
         switch kind {
         case .done: Circle().fill(full ? WS.green : Color.white).frame(width: 12, height: 12)
         case .now: Circle().fill(Color.white).frame(width: 16, height: 16)
-                .overlay(Circle().stroke(WS.card, lineWidth: 3))
+                .overlay { Circle().stroke(WS.card, lineWidth: 3) }
         case .next: Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 2).frame(width: 12, height: 12)
         }
     }
@@ -245,7 +245,7 @@ private struct LiftLine: View {
 
 struct SessionSmallWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "session-small", provider: ProgressProvider()) { entry in
+        StaticConfiguration(kind: SessionSnapshot.smallKind, provider: ProgressProvider()) { entry in
             card(SessionSmallView(entry: entry), url: BruutScreen.workout.url)
         }
         .configurationDisplayName("Load and rest")
@@ -523,7 +523,7 @@ private struct RecordBoardView: View {
                     HStack {
                         BodyText("Top lifts", size: WS.t15, weight: .semibold, color: .white)
                         Spacer(minLength: 8)
-                        Text("best set · vs \(Text(entry.progress?.against ?? "").foregroundColor(.white))")
+                        Text("best set · vs \(Text(entry.progress?.against ?? "").foregroundStyle(.white))")
                             .font(WS.text(WS.t13)).foregroundStyle(mode.grey)
                     }
                     .frame(height: 50)
@@ -770,10 +770,14 @@ private struct MonthView: View {
                 VStack(spacing: 0) {
                     CardHeader { TagText(text: m.start.formatted(.dateTime.month(.abbreviated))) }
                     VStack(alignment: .leading, spacing: 0) {
-                        LazyVGrid(columns: Array(repeating: GridItem(.fixed(13), spacing: 6), count: 6), alignment: .leading,
-                                  spacing: 6) {
-                            ForEach(0..<min(m.goal, 18), id: \.self) { i in
-                                dot(i < done ? marks[i] : (i == done ? "n" : "o"), mode: mode)
+                        let shown = min(m.goal, 18)
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(0..<((shown + 5) / 6), id: \.self) { r in
+                                HStack(spacing: 6) {
+                                    ForEach((r * 6)..<min(shown, r * 6 + 6), id: \.self) { i in
+                                        dot(i < done ? marks[i] : (i == done ? "n" : "o"), mode: mode)
+                                    }
+                                }
                             }
                         }
                         Spacer(minLength: 0)

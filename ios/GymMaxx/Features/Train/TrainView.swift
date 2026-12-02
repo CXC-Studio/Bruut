@@ -8,7 +8,7 @@ struct TrainView: View {
     @Binding var path: NavigationPath
     @Environment(WorkoutSession.self) private var session
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage("program") private var program = "Training Max Waves"
+    @AppStorage(TodayWorkout.programKey) private var program = ""
     @AppStorage(SavedRoutines.key) private var routinesData = Data()
     @State private var browsing = false
     /// The kit the library opens filtered to, from a dumbbell link.
@@ -30,10 +30,14 @@ struct TrainView: View {
     /// muscles tile into the map.
     @Environment(\.zoomNamespace) private var stackZoom
 
+    /// The program you picked; nil for My plan (never picked one).
     private var current: TrainingProgram? { TrainingProgram.named(program) }
-    /// The waves run Train's day only where there's a bar, rack and bench.
-    /// Without them today is the plan, and the program card says why.
-    private var onWaves: Bool { current?.kind == .waves && KitFit.barbellStation }
+    /// Today's workout, the one Start opens (see `TodayWorkout`): the waves'
+    /// day only when you picked them and have a bar, rack and bench; else
+    /// today's plan, and the program card says why.
+    private var today: TodayWorkout { session.today }
+    /// Today is the program's day (and no workout is under way).
+    private var onWaves: Bool { !session.isActive && today.isProgramDay }
     /// Reduce Motion: cards swap and fold without the spring.
     private var calm: Animation? { reduceMotion ? nil : Motion.glide }
 
@@ -173,64 +177,51 @@ struct TrainView: View {
         var done = false
     }
 
-    /// The day's lifts: the waves' main and volume sets, or today's plan
-    /// with the weights progression will open them on.
-    private var lines: [Line] {
-        if onWaves {
-            let lift = ProgramState.lift
-            let readiness = ProgramToday.readiness
-            let sets = ProgramToday.sets(readiness: readiness, comeback: ProgramToday.comeback)
-            let volume = ProgramToday.volume(readiness: readiness)
-            let glyph = ExerciseLibrary.named(lift.exercise)?.glyph ?? .barbell
-            let scheme = sets.map { $0.allOut ? "\($0.reps)+" : "\($0.reps)" }.joined(separator: ", ")
-            return [Line(id: "main", name: lift.exercise, glyph: glyph, scheme: scheme, weight: "\(sets.last?.weight ?? 0)"),
-                    Line(id: "volume", name: "\(lift.exercise), volume", glyph: glyph,
-                         scheme: "\(volume.sets) × \(volume.reps)", weight: "\(volume.weight)")]
-        }
-        return session.lifts.map { lift in
-            let w = lift.boardWeight(session.plannedTop(lift))
-            if session.isActive {
+    /// The day's lifts as Start opens them: a workout under way shows each
+    /// lift's progress; otherwise today's workout, set for set.
+    private func lines(_ t: TodayWorkout) -> [Line] {
+        if session.isActive {
+            return session.lifts.map { lift in
+                let w = lift.boardWeight(session.plannedTop(lift))
                 let list = session.sets[lift.id] ?? []
                 let done = list.filter(\.done).count
                 return Line(id: lift.id, name: lift.name, glyph: lift.glyph, scheme: "\(done) of \(list.count)",
                             weight: w.value, unit: w.unit, done: !list.isEmpty && done == list.count)
             }
-            return Line(id: lift.id, name: lift.name, glyph: lift.glyph, scheme: lift.target, weight: w.value, unit: w.unit)
+        }
+        return t.items.map { item in
+            let w = item.lift.boardWeight(item.top)
+            return Line(id: item.lift.id, name: item.lift.name, glyph: item.lift.glyph, scheme: item.scheme,
+                        weight: w.value, unit: w.unit)
         }
     }
 
-    private var setCount: Int {
-        if onWaves {
-            let r = ProgramToday.readiness
-            return ProgramToday.sets(readiness: r, comeback: ProgramToday.comeback).count + ProgramToday.volume(readiness: r).sets
-        }
-        return session.setsTotal
+    private func setCount(_ t: TodayWorkout) -> Int {
+        session.isActive ? session.setsTotal : t.setCount
     }
 
-    private var boardTitle: String {
-        if onWaves { return "\(ProgramState.lift.rawValue) day" }
-        return session.title == TodayPlan.defaultName ? "Today's workout" : session.title
+    private func boardTitle(_ t: TodayWorkout) -> String {
+        if session.isActive { return session.title == TodayPlan.defaultName ? "Today's workout" : session.title }
+        return t.title
     }
 
     /// One quiet line under the name: what changes the day, then its size.
-    private var boardLine: String {
-        if onWaves {
-            let readiness = ProgramToday.readiness
-            let comeback = ProgramToday.comeback
+    private func boardLine(_ t: TodayWorkout) -> String {
+        let count = setCount(t)
+        if session.isActive { return "\(session.setsDone) of \(count) sets done" }
+        if t.isProgramDay {
             var bits: [String] = []
-            if let top = ProgramToday.sets(readiness: readiness, comeback: comeback).last {
-                bits.append("Top set \(top.weight) \(top.repsText)")
+            if let top = t.topSet {
+                bits.append("Top set \(top.weight) × \(top.reps)\(top.allOut ? "+" : "")")
             }
-            if (1...99).contains(comeback) { bits.append("back at \(comeback)%") }
-            else if readiness != .green { bits.append("readiness \(readiness.tag.lowercased())") }
-            bits.append("\(setCount) sets")
+            if (1...99).contains(t.comeback) { bits.append("back at \(t.comeback)%") }
+            else if t.readiness != .green { bits.append("readiness \(t.readiness.tag.lowercased())") }
+            bits.append("\(count) sets")
             return bits.joined(separator: " · ")
         }
-        let n = session.lifts.count
-        var line = "\(n) \(n == 1 ? "lift" : "lifts") · \(setCount) \(setCount == 1 ? "set" : "sets")"
-        if session.isActive {
-            line = "\(session.setsDone) of \(setCount) sets done"
-        } else if let minutes = TrainPace.minutes(forSets: setCount) {
+        let n = t.items.count
+        var line = "\(n) \(n == 1 ? "lift" : "lifts") · \(count) \(count == 1 ? "set" : "sets")"
+        if let minutes = TrainPace.minutes(forSets: count) {
             line += " · about \(minutes) min at your pace"
         }
         return line
@@ -240,31 +231,33 @@ struct TrainView: View {
     /// actions, and the band that says what today is. START is the band.
     private var todayBoard: some View {
         let state = todayState
-        let rows = lines
+        let t = today
+        let program = !session.isActive && t.isProgramDay
+        let rows = lines(t)
         let shown = Array(rows.prefix(6))
         return VStack(alignment: .leading, spacing: 0) {
             BoardHeader {
-                Text(onWaves ? "Day \(ProgramState.day + 1) · \(program)" : (session.isActive ? "Under way" : "Today · \(Day.today)"))
+                Text(program ? "Day \((t.day ?? 0) + 1) · \(t.program ?? "")" : (session.isActive ? "Under way" : "Today · \(Day.today)"))
                     .boardTag()
                     .minimumScaleFactor(0.7)
             } trailing: {
-                if onWaves && ProgramState.week == 3 {
+                if program && t.deload {
                     BoardChip(text: "Lighter week")
-                } else if onWaves {
-                    Text("Week \(ProgramState.week + 1) of 4").boardTag(14).foregroundStyle(Sprint.muted)
+                } else if program {
+                    Text("Week \((t.week ?? 0) + 1) of 4").boardTag(14).foregroundStyle(Sprint.muted)
                 } else {
-                    Text("\(setCount) sets").boardTag(14).foregroundStyle(Sprint.muted)
+                    Text("\(setCount(t)) sets").boardTag(14).foregroundStyle(Sprint.muted)
                 }
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(boardTitle)
+                Text(boardTitle(t))
                     .font(.display(40, .black))
                     .textCase(.uppercase)
                     .lineLimit(1)
                     .minimumScaleFactor(0.55)
                     .accessibilityAddTraits(.isHeader)
-                Text(boardLine).tSub().lineLimit(2)
+                Text(boardLine(t)).tSub().lineLimit(2)
             }
             .padding(.horizontal, 14)
             .padding(.top, Space.g3)
@@ -356,22 +349,19 @@ struct TrainView: View {
             .accessibilityIdentifier(onWaves ? "waveStart" : "trainStart")
     }
 
+    /// Start opens exactly the workout on the board.
     private func start() {
-        if onWaves {
-            ProgramToday.start(session, readiness: ProgramToday.readiness, comeback: ProgramToday.comeback)
-        } else {
-            session.start()
-        }
+        session.start(today)
     }
 
     @ViewBuilder private func band(_ state: TodayState) -> some View {
         switch state {
         case .planned:
             Button { start() } label: {
-                TrainBand(kind: .start, title: onWaves ? "Start \(ProgramState.lift.rawValue.lowercased()) day" : "Start")
+                TrainBand(kind: .start, title: onWaves ? "Start \(today.name.lowercased())" : "Start")
             }
             .pressFeel()
-            .accessibilityLabel(onWaves ? "Start \(ProgramState.lift.rawValue.lowercased()) day" : "Start workout")
+            .accessibilityLabel(onWaves ? "Start \(today.name.lowercased())" : "Start workout")
             .accessibilityIdentifier(onWaves ? "waveStart" : "trainStart")
         case .active:
             Button { session.showsLogger = true } label: {
@@ -635,7 +625,7 @@ struct TrainView: View {
                 }
             }
             VStack(alignment: .leading, spacing: Space.g2) {
-                Text(program)
+                Text(program.isEmpty ? "My plan" : program)
                     .font(.display(28, .heavy))
                     .textCase(.uppercase)
                     .lineLimit(2)
@@ -656,6 +646,9 @@ struct TrainView: View {
                 } else if let p {
                     Text("\(p.daysText) a week · \(p.cycle) · \(p.level)")
                         .font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted)
+                } else {
+                    Text("Your saved lifts, on weights from your log · pick a program")
+                        .font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted)
                 }
                 if let p, !KitFit.fits(p) {
                     BoardChip(text: "Needs a \(KitFit.needs(p).lowercased())", tint: Sprint.amber, ink: TrainInk.amber)
@@ -668,7 +661,7 @@ struct TrainView: View {
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(p?.kind == .waves ? "Your program, \(program), wave \(ProgramState.wave), week \(week + 1) of 4. Change program"
-                                              : "Your program, \(program). Change program")
+                                              : "Your program, \(program.isEmpty ? "My plan" : program). Change program")
     }
 
     private func programTile(_ p: TrainingProgram) -> some View {
@@ -745,9 +738,20 @@ struct WorkoutPreview: View {
     /// The demo's stuck lift exists only in the screenshot walk.
     private func stall(for lift: Lift) -> Stall? { Motion.uiTesting ? Stall.all[lift.id] : nil }
 
+    /// Today is a program day: the preview shows that day, read only (it's
+    /// the program's), the same as Train and Home.
+    private var programDay: TodayWorkout? {
+        guard !session.isActive else { return nil }
+        let t = session.today
+        return t.isProgramDay ? t : nil
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g4) {
+                if let day = programDay {
+                    programDayBoard(day)
+                } else {
                 VStack(alignment: .leading, spacing: 0) {
                     BoardHeader {
                         Text(session.isActive ? "Under way" : "Today · \(Day.today)").boardTag()
@@ -789,6 +793,7 @@ struct WorkoutPreview: View {
                     .accessibilityIdentifier("previewAddLift")
                 }
                 .boardCard()
+                }
             }
             .sprintScreen()
             .padding(.top, Space.g2)
@@ -833,7 +838,7 @@ struct WorkoutPreview: View {
             ShareRoutineSheet().presentationDetents([.large])
         }
         .toolbar {
-            if !session.isActive {
+            if !session.isActive && programDay == nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Edit", systemImage: "slider.horizontal.3") { editing = true }
                         .accessibilityIdentifier("previewEdit")
@@ -856,6 +861,44 @@ struct WorkoutPreview: View {
         }
         .toolbarVisibility(.visible, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// A program day: its tag, name, top set and the day's lifts, set for
+    /// set as Start opens them.
+    private func programDayBoard(_ t: TodayWorkout) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            BoardHeader {
+                Text("Day \((t.day ?? 0) + 1) · \(t.program ?? "")").boardTag().minimumScaleFactor(0.7)
+            } trailing: {
+                if t.deload {
+                    BoardChip(text: "Lighter week")
+                } else {
+                    Text("Week \((t.week ?? 0) + 1) of 4").boardTag(14).foregroundStyle(Sprint.muted)
+                }
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(t.title)
+                    .font(.display(36, .black))
+                    .textCase(.uppercase)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.55)
+                    .accessibilityAddTraits(.isHeader)
+                Text("\(t.setCount) sets · the program's day, so it isn't edited here").tSub()
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, Space.g3)
+            .overlay(alignment: .bottom) { BoardRule() }
+            ForEach(Array(t.items.enumerated()), id: \.element.lift.id) { i, item in
+                let w = item.lift.boardWeight(item.top)
+                Button { detail = item.lift } label: {
+                    BoardLiftRow(name: item.lift.name, glyph: item.lift.glyph, scheme: item.scheme, weight: w.value,
+                                 unit: w.unit, divider: i < t.items.count - 1)
+                }
+                .pressFeel()
+                .matchedTransitionSource(id: item.lift.id, in: zoom)
+            }
+        }
+        .boardCard()
     }
 
     /// "4 lifts · 15 sets", plus your measured pace when the log has it.
@@ -888,13 +931,14 @@ struct WorkoutPreview: View {
     private func liftRow(_ lift: Lift, tag: String?, divider: Bool) -> some View {
         let name = swapped[lift.id] ?? lift.name
         let w = lift.boardWeight(session.plannedTop(lift))
+        let scheme = session.plannedItem(lift)?.scheme ?? lift.target
         return HStack(spacing: 0) {
             if let tag {
                 Text(tag).font(.caption.weight(.heavy)).foregroundStyle(Sprint.muted)
                     .frame(width: 28, alignment: .trailing)
             }
             Button { detail = lift } label: {
-                BoardLiftRow(name: name, glyph: lift.glyph, scheme: lift.target, weight: w.value, unit: w.unit, divider: false)
+                BoardLiftRow(name: name, glyph: lift.glyph, scheme: scheme, weight: w.value, unit: w.unit, divider: false)
             }
             .pressFeel()
             .matchedTransitionSource(id: lift.id, in: zoom)
