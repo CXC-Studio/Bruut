@@ -359,18 +359,23 @@ struct BodyDraftTests {
         d.press("1"); d.press("8"); d.press("4")
         #expect(d.text == "184")
         #expect(!d.fresh)
-        #expect(d.press("."))
-        #expect(d.press("5"))
+        let point = d.press(".")
+        #expect(point)
+        let five = d.press("5")
+        #expect(five)
         #expect(d.text == "184.5")
-        #expect(!d.press("6"))
-        #expect(!d.press("."))
+        let six = d.press("6")
+        #expect(!six)
+        let secondPoint = d.press(".")
+        #expect(!secondPoint)
         #expect(d.text == "184.5")
     }
 
     @Test func limitsWholeDigits() {
         var d = BodyDraft(nil)
         d.press("1"); d.press("8"); d.press("4")
-        #expect(!d.press("4"))
+        let fourth = d.press("4")
+        #expect(!fourth)
         #expect(d.text == "184")
     }
 
@@ -378,7 +383,8 @@ struct BodyDraftTests {
         var d = BodyDraft(185.2)
         d.press("⌫")
         #expect(d.text == "")
-        #expect(!d.press("⌫"))
+        let again = d.press("⌫")
+        #expect(!again)
         d.press("7"); d.press("⌫")
         #expect(d.text == "")
     }
@@ -391,7 +397,8 @@ struct BodyDraftTests {
         e.press(".")
         #expect(e.text == "0.")
         #expect(e.value == 0.0)
-        #expect(!e.press("x"))
+        let letter = e.press("x")
+        #expect(!letter)
     }
 
     @Test func nudges() {

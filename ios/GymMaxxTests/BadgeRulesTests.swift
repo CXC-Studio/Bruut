@@ -58,7 +58,8 @@ struct BadgeRulesTests {
         #expect(all.count == 34)
         #expect(Set(all.map(\.id)).count == all.count)
         #expect(all.allSatisfy(\.locked))
-        #expect(all.allSatisfy { $0.progress == 0 })
+        let noProgress = all.allSatisfy { $0.progress == 0 }
+        #expect(noProgress)
         // The ids Home and the screenshot walk use are still there.
         for id in ["first", "hundred", "one-plate", "two-plates", "three-plates", "four-plates", "bw-bench", "bw-squat",
                    "weeks-4", "weeks-12", "weeks-26", "weeks-52"] {

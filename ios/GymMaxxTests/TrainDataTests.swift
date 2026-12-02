@@ -3,10 +3,6 @@ import Foundation
 import Testing
 @testable import GymMaxx
 
-private func logged(_ lift: String, _ date: Date, _ position: Int, _ weight: Int, _ reps: Int) -> LoggedSet {
-    LoggedSet(lift: lift, date: date, position: position, weight: weight, reps: reps, repsRight: nil, rpe: nil, record: false)
-}
-
 /// Train's own reading of the log: workouts to repeat, the board's weight
 /// column and the plan editor's set count.
 @MainActor
