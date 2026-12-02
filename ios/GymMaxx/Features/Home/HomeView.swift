@@ -206,17 +206,25 @@ struct HomeView: View {
             board(tag: "Under way") {
                 titleBlock(session.title, session.isEmptyWorkout
                            ? "Empty workout · add your first lift"
-                           : "\(session.setsDone) of \(session.setsTotal) sets done · \(session.lift.name) now")
-                if !session.isEmptyWorkout { rows(session.lifts) }
-                ActionButton(title: "Resume") { session.start() }
+                           : "\(session.setsDone) of \(session.setsTotal) sets done · \(session.lift.name) now",
+                           mark: session.isEmptyWorkout ? nil : .ring(progress: Double(session.setsDone) / Double(max(1, session.setsTotal)),
+                                                                      value: "\(session.setsDone)", unit: "of \(session.setsTotal)"))
+                if !session.isEmptyWorkout {
+                    SetTrackLine(track: .workout(session), leading: "\(session.setsDone) of \(session.setsTotal) sets",
+                                 trailing: "\(session.lifts.count) \(session.lifts.count == 1 ? "lift" : "lifts")")
+                    rows(session.lifts)
+                }
+                ActionButton(title: "Resume", trailing: .resume) { session.start() }
                     .accessibilityLabel("Back to workout")
                     .accessibilityIdentifier("startWorkout")
             }
         case .trained(let record):
             board(tag: "Today") {
                 if let trained {
+                    // A closed ring for done; a record outranks it with the plate.
                     StateHeadline(kind: record ? .record : .trained, title: record ? "New record" : "Trained",
-                              line: record ? Self.recordLine(trained) : trained.line)
+                                  line: record ? Self.recordLine(trained) : trained.line,
+                                  mark: record ? .plate : .ring(progress: 1))
                         .accessibilityIdentifier("trainedBand")
                 }
                 nextRow(caption: "Next time", button: "Start another", workout: workout)
@@ -257,9 +265,18 @@ struct HomeView: View {
                     StateHeadline(kind: .deload, title: "Deload week", line: "Same lifts, lighter. Recovery is the work.", size: .compact)
                         .accessibilityIdentifier("homeDeload")
                 }
-                titleBlock(workout.title, planLine(workout))
-                rows(workout.items.map(\.shown))
-                ActionButton(title: workout.isProgramDay ? "Start \(workout.name.lowercased())" : "Start") { session.start(workout) }
+                let lifts = workout.items.map(\.shown)
+                titleBlock(workout.title, planLine(workout),
+                           mark: lifts.isEmpty ? nil : .ring(progress: 0, value: "\(workout.setCount)", unit: "sets"))
+                rows(lifts)
+                // What START starts: the empty set track, then the button.
+                if !lifts.isEmpty {
+                    SetTrackLine(track: .empty(lifts.map(\.sets)),
+                                 leading: "\(workout.setCount) sets in \(lifts.count) \(lifts.count == 1 ? "lift" : "lifts")",
+                                 trailing: "about \(Int((Double(workout.setCount) * 2.5).rounded())) min")
+                }
+                ActionButton(title: workout.isProgramDay ? "Start \(workout.name.lowercased())" : "Start",
+                             note: lifts.first.map { "\($0.name) first" }) { session.start(workout) }
                     .accessibilityLabel("Start workout")
                     .accessibilityIdentifier("startWorkout")
             }
@@ -296,18 +313,24 @@ struct HomeView: View {
         .boardCard()
     }
 
-    private func titleBlock(_ title: String, _ line: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(.display(34, .black))
-                .textCase(.uppercase)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-            Text(line)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(Sprint.muted)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
+    /// The plan's name and line, with its mark on the right when there is
+    /// one: the ring of sets, empty before the first, filling as they go.
+    private func titleBlock(_ title: String, _ line: String, mark: StateMark? = nil) -> some View {
+        HStack(alignment: .center, spacing: Space.g3) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.display(34, .black))
+                    .textCase(.uppercase)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                Text(line)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Sprint.muted)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            if let mark { MarkView(mark: mark, size: .hero) }
         }
         .padding(.horizontal, Space.g4)
         .padding(.top, Space.g3)

@@ -13,7 +13,6 @@ struct StepDial: View {
     var compact = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var drawn: Double = Motion.uiTesting ? 1 : 0
 
     private var progress: Double { goal > 0 ? Double(steps) / Double(goal) : 0 }
     private var line: CGFloat { compact ? size * 0.12 : size * 0.075 }
@@ -185,7 +184,6 @@ struct StepsHero: View {
     let usual: Int?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var drawn: Double = Motion.uiTesting ? 1 : 0
 
     private var goal: Int { store.goal.goal }
     private var count: Int { store.count }
@@ -207,6 +205,13 @@ struct StepsHero: View {
             }
             layout {
                 VStack(alignment: .leading, spacing: 4) {
+                    // The goal met says so in green above the number.
+                    if met {
+                        Text("Goal met")
+                            .font(.display(24, .black))
+                            .textCase(.uppercase)
+                            .foregroundStyle(Sprint.done)
+                    }
                     Text(count.formatted())
                         .bigNumber(76, .black, slanted: true)
                         .foregroundStyle(best ? Sprint.gold : Color.white)
@@ -218,12 +223,16 @@ struct StepsHero: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
-                stats
-                    .padding(.bottom, 4)
+                // The ring to the goal, in place of a bar: it closes on a
+                // check at the goal. None while the goal is paused.
+                if goal > 0 {
+                    ProgressRing(progress: Double(count) / Double(goal),
+                                 value: "\(min(999, Int((Double(count) / Double(goal) * 100).rounded())))", unit: "%")
+                }
             }
             .padding(.horizontal, 14)
             .padding(.top, 14)
-            band
+            stats
                 .padding(.horizontal, 14)
                 .padding(.top, Space.g3)
             pace
@@ -232,10 +241,6 @@ struct StepsHero: View {
                 .padding(.bottom, 14)
         }
         .boardCard()
-        .task {
-            guard drawn == 0 else { return }
-            Motion.perform(Motion.reveal, reduceMotion: reduceMotion) { drawn = 1 }
-        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
         .accessibilityIdentifier("stepDial")
@@ -251,7 +256,7 @@ struct StepsHero: View {
     @ViewBuilder
     private var stats: some View {
         let t = store.today
-        VStack(alignment: .leading, spacing: 9) {
+        HStack(spacing: Space.g4) {
             if t.miles > 0 {
                 IconStat(mark: .symbol("figure.walk"), value: t.miles.formatted(.number.precision(.fractionLength(1))), label: "mi")
             }
@@ -261,22 +266,8 @@ struct StepsHero: View {
             if t.activeKcal > 0 {
                 IconStat(mark: .symbol("flame.fill"), value: t.activeKcal.formatted(), label: "kcal")
             }
+            Spacer(minLength: 0)
         }
-    }
-
-    /// The band to the goal: white while short of it, green once met, gold
-    /// on a new best. Full once the goal is passed; the caption says by how much.
-    private var band: some View {
-        let progress = goal > 0 ? min(1, Double(count) / Double(goal)) : 0
-        return GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.1))
-                Capsule().fill(tint)
-                    .frame(width: max(progress > 0 ? 8 : 0, geo.size.width * progress * drawn))
-            }
-        }
-        .frame(height: 8)
-        .accessibilityHidden(true)
     }
 
     @ViewBuilder

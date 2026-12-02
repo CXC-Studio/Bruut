@@ -53,7 +53,10 @@ struct DayBand: View {
             } trailing: {
                 Text(tag).boardTag(14).foregroundStyle(Sprint.muted)
             }
-            StateHeadline(kind: Self.kind(day.band), title: day.bandTitle, line: line)
+            let kind = Self.kind(day.band)
+            // A trained day closes its ring; a record shows the plate.
+            StateHeadline(kind: kind, title: day.bandTitle, line: line,
+                          mark: kind == .trained ? .ring(progress: 1) : .standard(kind))
         }
         .boardCard()
         .accessibilityElement(children: .ignore)
