@@ -1,7 +1,7 @@
 # Rendered equipment
 
 Bruut's physical equipment art: a hex dumbbell, an Olympic bar end with
-plates and a collar, and the gold record plate. Everything comes from one
+colour-coded bumper plates and a collar, and the gold record award. Everything comes from one
 Blender scene setup (same materials, same studio lights, same colour
 management), rendered to transparent PNGs. Numbers and text are not baked
 in: the Swift views draw them, so any weight works.
@@ -10,7 +10,7 @@ in: the Swift views draw them, so any weight works.
 | --- | --- | --- |
 | `DumbbellArtView(weight:unit:pair:compact:)` | `DumbbellHero*`, `DumbbellPair*`, `DumbbellRack*`, each Light / Medium / Heavy | the weight, engraved on the near head's end face in perspective |
 | `BarbellLoadView(perSide:barWeight:animated:)` | `BarEnd`, `BarCollar`, `BarPlate45/35/25/10/5/2_5` | the stack: plates slide along the sleeve axis, the collar follows, the sleeve tip is redrawn in front |
-| `GoldPlateView(title:detail:compact:)` | `GoldPlate`, `GoldPlateSmall` | title and detail, engraved round the text band |
+| `GoldPlateView(title:detail:compact:)` | `GoldPlate`, `GoldPlateSmall` | "NEW RECORD", the set and the lift, straight and centred in the enamel field |
 
 Images live in `GymMaxx/Resources/Equipment.xcassets` at @2x and @3x for the
 largest size each is drawn (hero and pair dumbbell 220 pt wide, rack slot
@@ -25,7 +25,8 @@ views need is generated into `GymMaxx/DesignSystem/EquipmentGeometry.swift`.
 | `equipment.py` | Builds and renders each piece (modes `dumbbell`, `bar`, `gold`), and writes a `.json` beside each PNG with projected geometry in render pixels. |
 | `export.py` | Crops, downsamples (premultiplied, Lanczos) and writes the image sets, `EquipmentGeometry.swift` and `geometry.json`. |
 | `render_all.sh` | Runs all of the above. |
-| `check/contact.html`, `check/shoot.cjs` | Browser check: composites the exported layers exactly as the Swift views do, on black at phone scale, and screenshots it. |
+| `palette.py` | 8-bit palette PNGs with alpha (Pillow and numpy only), about 40% of the lossless size. |
+| `check/contact.html`, `check/shoot.cjs` | Browser check: composites the exported layers exactly as the Swift views do, on black at phone scale, and screenshots it (`--debug` for the geometry overlay, `--gold` for the award close-up with real strings). |
 
 ## Regenerating
 
@@ -72,11 +73,15 @@ $BPY equipment.py gold --size large --width 600 --samples 24 --out /tmp/gold.png
   `shaft` (metal finishes, turned grain via a radial tangent), `knurl` (the
   crossed helical grooves: count around and pitch along), `iron` (change
   plates), `anodised` (collar), `gold` (base colour, roughness, anisotropy,
-  turned rings). Denomination accents are in `PLATES` in `equipment.py`,
-  deliberately dark.
+  turned rings), `gold_reeded` (milled edge), `enamel` (the award's text
+  field), `gold_polished` (the compact award's star). Bumper colours and
+  lettering ink are in `PLATES` in `equipment.py` (lb convention: 45 blue,
+  35 yellow, 25 green, 10 grey; 5 and 2.5 are black change plates; the
+  app has no 55).
 - **Lighting** (`kit.py`, `RIG`): one list of area lights placed in camera
   space around the subject, scaled to its size, so every view is lit the
-  same way on screen. Key upper left, a narrow strip inside it for crisp
+  same way on screen (the bar skips the right rim strip, which mirrors off
+  the plates' faces from its angle). Key upper left, a narrow strip inside it for crisp
   metal edges, a dim fill and a side box on the right, rim strips behind for
   the silhouette, an overhead strip, a floor bounce. The gold plate adds two
   boxes near the lens (`GOLD_LIGHTS` in `equipment.py`), since its face
@@ -87,7 +92,9 @@ $BPY equipment.py gold --size large --width 600 --samples 24 --out /tmp/gold.png
   stays neutral and the gold stays gold.
 - **Cameras** (`equipment.py`): `DB_VIEWS` (azimuth, elevation; the rack
   view is more end-on and from higher, like standing at a rack), `BAR_VIEW`
-  (orthographic, 24 degrees off side-on, 7 down), `GOLD_VIEW`.
+  (orthographic, 11 degrees off side-on, 9 down: close enough to side-on
+  that the bar reads as one rod through the hubs, open enough that the outer
+  plate's lettering reads), `GOLD_VIEW`.
 - **Sizes** (`equipment.py`): `DB_CLASSES` (hex across flats, head length,
   handle diameter), `PLATES` (diameter and thickness in mm), sleeve length.
   `export.py` `CLASS_FILL` sets how much of the frame each dumbbell class
@@ -96,7 +103,10 @@ $BPY equipment.py gold --size large --width 600 --samples 24 --out /tmp/gold.png
 
 ## How the geometry works
 
-**Dumbbell.** Every class of a view is rendered with one camera framed on
+**Dumbbell.** The label rectangle is centred on the hexagon's centre (the
+end face's optical centre), 1.1 Rc wide and 0.76 F tall, which just fits
+inside the hexagon. The number sits dead centre in it, the unit small
+below on the same centre line. Every class of a view is rendered with one camera framed on
 the heavy dumbbell, resting on the same floor, and cropped to the same aspect
 and floor line. `equipment.py` projects the corners of a label rectangle on
 the near head's end face (inside the recessed panel), and `export.py`
@@ -122,11 +132,17 @@ cross-section ellipse there, `sleeveRadius`, plus everything further along
 the axis). Plates rendered alone have the bar in the scene but hidden from
 the camera, so its shadows and reflections still land on them.
 
-**Gold plate.** Orthographic, tilted 17 degrees, so the face's circles are
-axis-aligned ellipses. `center` is the hole, `bandInner` / `bandOuter` the
-flat text band between the two turned grooves, as radii in unit width and
-unit height. The view sets text on a circle and squashes it by the band's
-height-to-width ratio.
+**Gold award.** Not a weight plate: a thick turned-gold medallion, no hole,
+with a reeded edge, a band of raised plate-style teeth, a polished bead and
+a dark satin enamel field. Polished gold text on the enamel beat dark
+engraving on satin gold for legibility at 260 and 120 pt (both were tried
+with real strings). Orthographic, tilted 8 degrees, so circles are
+axis-aligned ellipses. `center` is the face centre, `field` (same as
+`dish`) the enamel field, `bandInner` / `bandOuter` the toothed band, `hub`
+the compact award's star, all as radii in unit width and unit height. The
+view lays text out in straight centred lines, each kept inside the circle's
+chord at its height, and squashes the block by the field's height-to-width
+ratio.
 
 ## Known limits
 

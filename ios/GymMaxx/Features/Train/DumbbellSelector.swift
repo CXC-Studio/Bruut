@@ -80,7 +80,7 @@ struct DumbbellSelector: View {
         let down = rack.previous(before: w)
         let up = rack.next(after: w)
         return HStack(spacing: Space.g3) {
-            stepButton("minus", label: "Lighter dumbbell", id: "loadMinus", target: down)
+            stepButton("minus", label: "Lighter dumbbell", id: "loadMinus", up: false, enabled: down != nil)
             VStack(spacing: 2) {
                 Caps(text: lift.hands >= 2 ? "Per hand" : "One dumbbell")
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -98,17 +98,23 @@ struct DumbbellSelector: View {
             .frame(maxWidth: .infinity)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(spokenReadout(w))
-            stepButton("plus", label: "Heavier dumbbell", id: "loadPlus", target: up)
+            stepButton("plus", label: "Heavier dumbbell", id: "loadPlus", up: true, enabled: up != nil)
         }
     }
 
-    private func stepButton(_ symbol: String, label: String, id: String, target: Int?) -> some View {
-        IconButton(systemName: symbol, label: label) {
-            if let target { move(to: target) }
-        }
-        .disabled(target == nil)
-        .opacity(target == nil ? 0.35 : 1)
-        .accessibilityIdentifier(id)
+    private func stepButton(_ symbol: String, label: String, id: String, up: Bool, enabled: Bool) -> some View {
+        IconButton(systemName: symbol, label: label) { step(up: up) }
+            .disabled(!enabled)
+            .opacity(enabled ? 1 : 0.35)
+            .accessibilityIdentifier(id)
+    }
+
+    /// The next size you own up or down, from where the rack is heading
+    /// now, so quick taps each move one size.
+    private func step(up: Bool) {
+        let from = centered ?? selection
+        let target = up ? rack.next(after: from) : rack.previous(before: from)
+        if let target { move(to: target) }
     }
 
     private func spokenReadout(_ w: Int) -> String {
@@ -152,9 +158,9 @@ struct DumbbellSelector: View {
         .accessibilityAdjustableAction { direction in
             switch direction {
             case .increment:
-                if let x = rack.next(after: selection) { move(to: x) }
+                step(up: true)
             case .decrement:
-                if let x = rack.previous(before: selection) { move(to: x) }
+                step(up: false)
             @unknown default:
                 break
             }
