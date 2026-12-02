@@ -1,10 +1,11 @@
 import SwiftUI
 
-/// The workout logger: one lift at a time. A slim top bar and a strip of the
-/// workout's lifts, then the lift with its drawing and sets, and a short dock
-/// at the bottom: rest above one button that logs the set you're on. Tap a
-/// weight or reps to bring up our own number pad; it goes away once the set
-/// is in. Never a popup over your sets.
+/// The workout logger: one lift at a time. One bar at the top holds
+/// minimise, the workout's lifts, the clock (tap for the whole workout) and
+/// Finish; then the lift with its drawing and sets, and a short dock at the
+/// bottom: a record banner when one lands, rest, and one button that logs
+/// the set you're on. Tap a weight or reps to bring up our own number pad;
+/// it goes away once the set is in. Never a popup over your sets.
 struct LoggerView: View {
     @Environment(WorkoutSession.self) private var session
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -23,16 +24,12 @@ struct LoggerView: View {
     @State private var showsTargets = false
     /// Lifts whose warm-up row is open. Closed by default.
     @State private var warmupsOpen: Set<String> = []
+    /// The record opened from the dock's banner.
+    @State private var openRecord: RecordMoment?
+    /// The load sheet, from the dock's load strip.
+    @State private var showsLoadDetail = false
 
     private var still: Bool { reduceMotion || Motion.uiTesting }
-
-    /// Lifts with every set ticked.
-    private var liftsDone: Int {
-        session.lifts.filter { lift in
-            let list = session.sets[lift.id] ?? []
-            return !list.isEmpty && !list.contains { !$0.done }
-        }.count
-    }
 
     /// The set the dock's button logs: the one you're on, or else the
     /// first one not ticked. Never a set that's already done.
@@ -131,9 +128,9 @@ struct LoggerView: View {
     var body: some View {
         VStack(spacing: Space.g2) {
             topBar
-            liftStrip
             content
-            dock
+            // Above the sets, so a record's award can fall across them.
+            dock.zIndex(1)
         }
         .padding(.horizontal, Space.g3)
         .padding(.bottom, Space.g1)
@@ -148,14 +145,18 @@ struct LoggerView: View {
                 .presentationDetents([.medium, .large])
                 .presentationBackground(Sprint.bg)
         }
-        .overlay {
-            if let moment = session.recordMoment {
-                RecordMomentView(moment: moment)
-                    .transition(.opacity)
-                    .zIndex(2)
-            }
+        .sheet(item: $openRecord, onDismiss: { session.recordSheetClosed() }) { moment in
+            RecordMomentView(moment: moment)
+                .presentationDetents([.large])
+                .presentationBackground(Sprint.bg)
         }
-        .animation(Motion.calm, value: session.recordMoment)
+        .sheet(isPresented: $showsLoadDetail) {
+            LoadDetailSheet(lift: session.lift, weight: session.activeWeight) { picked in
+                session.pickWeight(picked)
+            }
+            .presentationDetents([.medium])
+            .presentationBackground(Sprint.bg)
+        }
         .onAppear {
             shownLift = session.liftIndex
             Feel.prepareLogger()
@@ -187,63 +188,62 @@ struct LoggerView: View {
 
     // MARK: Top
 
-    /// One line: minimise, the workout and its clock (tap for the whole
-    /// workout), offline, lifts done, Finish.
+    /// One 44 pt bar: minimise, the workout's lifts (scroll along, the one
+    /// you're on outlined), the clock (tap for the whole workout), offline
+    /// when it is, and Finish. The workout's name lives in the whole-workout
+    /// sheet and on the Lock Screen.
     private var topBar: some View {
         HStack(spacing: Space.g2) {
             IconButton(systemName: "chevron.down", label: "Minimise workout") { session.showsLogger = false }
+                .frame(width: 44, height: 44)
                 .accessibilityIdentifier("minimiseWorkout")
-            Button { showsLive = true } label: {
-                HStack(spacing: 6) {
-                    Circle().fill(session.isPaused ? Sprint.muted : Sprint.coral).frame(width: 6, height: 6)
-                    Text(session.title)
-                    WorkoutClock()
-                        .monospacedDigit()
-                        .foregroundStyle(Sprint.muted)
-                        .layoutPriority(1)
-                    Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).foregroundStyle(Sprint.muted)
-                }
-                .lineLimit(1)
-                .font(.subheadline.weight(.semibold))
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Whole workout")
-            .accessibilityIdentifier("openLive")
+            liftStrip
+            clockButton
             if !network.online {
-                offlineChip.transition(.opacity)
+                offlineIcon.transition(.opacity)
             }
-            Text("\(liftsDone)/\(session.lifts.count)")
-                .font(.caption.weight(.bold)).monospacedDigit()
-                .foregroundStyle(Sprint.muted)
-                .fixedSize()
-                .accessibilityLabel("\(liftsDone) of \(session.lifts.count) lifts done")
-                .accessibilityIdentifier("workoutProgress")
             Button("Finish") { finishTapped() }
                 .buttonStyle(.sprint(.secondary, .small))
                 .fixedSize()
                 .accessibilityIdentifier("finishWorkout")
         }
+        .frame(height: 44)
         .padding(.top, Space.g1)
     }
 
-    /// Offline: every set still saves on the phone, so it's only a chip.
-    private var offlineChip: some View {
-        HStack(spacing: 4) {
-            Image(systemName: "icloud.slash").font(.system(size: 10, weight: .bold))
-            Text("Offline · saved")
+    /// The workout clock; paused shows a pause mark. Tap for the whole workout.
+    private var clockButton: some View {
+        Button { showsLive = true } label: {
+            HStack(spacing: 4) {
+                if session.isPaused {
+                    Image(systemName: "pause.fill")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(Sprint.muted)
+                }
+                WorkoutClock()
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(session.isPaused ? Sprint.muted : Color.white)
+            .frame(minWidth: 44, maxWidth: 64, minHeight: 44)
+            .contentShape(.rect)
         }
-        .font(.caption2.weight(.semibold))
-        .foregroundStyle(Sprint.muted)
-        .lineLimit(1)
-        .padding(.horizontal, Space.g2)
-        .frame(height: 24)
-        .background(Sprint.s2, in: .capsule)
-        .fixedSize()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("You're offline. Every set still saves on this phone.")
-        .accessibilityIdentifier("offlineBanner")
+        .buttonStyle(.plain)
+        .accessibilityLabel("Whole workout: \(session.title)\(session.isPaused ? ", paused" : "")")
+        .accessibilityIdentifier("openLive")
+    }
+
+    /// Offline: every set still saves on the phone, so it's only a glyph.
+    private var offlineIcon: some View {
+        Image(systemName: "icloud.slash")
+            .font(.system(size: 13, weight: .bold))
+            .foregroundStyle(Sprint.muted)
+            .frame(width: 22, height: 44)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("You're offline. Every set still saves on this phone.")
+            .accessibilityIdentifier("offlineBanner")
     }
 
     /// Every lift in the workout as a thumbnail, underlined by how much of it
@@ -251,7 +251,7 @@ struct LoggerView: View {
     private var liftStrip: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
-                HStack(spacing: Space.g2) {
+                HStack(spacing: Space.g1) {
                     ForEach(Array(session.lifts.enumerated()), id: \.element.id) { i, lift in
                         liftThumb(i, lift)
                             .id(i)
@@ -260,7 +260,9 @@ struct LoggerView: View {
                 .padding(.horizontal, 2)
             }
             .scrollIndicators(.hidden)
-            .frame(height: 50)
+            .frame(maxWidth: .infinity)
+            .frame(height: 44)
+            .onAppear { proxy.scrollTo(session.liftIndex, anchor: .center) }
             .onChange(of: session.liftIndex) { _, now in
                 withAnimation(still ? nil : Motion.calm) { proxy.scrollTo(now, anchor: .center) }
             }
@@ -274,25 +276,26 @@ struct LoggerView: View {
         let done = list.filter(\.done).count
         let fraction: CGFloat = list.isEmpty ? 0 : CGFloat(done) / CGFloat(list.count)
         let current = i == session.liftIndex
+        let side: CGFloat = 34
         return Button { selectLift(i) } label: {
-            VStack(spacing: Space.g1) {
-                LiftThumb(name: lift.name, glyph: lift.glyph, size: 40)
+            VStack(spacing: 3) {
+                LiftThumb(name: lift.name, glyph: lift.glyph, size: side)
                     .overlay {
-                        RoundedRectangle(cornerRadius: 40 * 0.28, style: .continuous)
+                        RoundedRectangle(cornerRadius: side * 0.28, style: .continuous)
                             .strokeBorder(Sprint.coral, lineWidth: 2)
                             .opacity(current ? 1 : 0)
                     }
                 Capsule()
                     .fill(Sprint.s2)
-                    .frame(width: 40, height: 3)
+                    .frame(width: side, height: 3)
                     .overlay(alignment: .leading) {
                         Capsule()
-                            .fill(Sprint.coral)
-                            .frame(width: 40 * fraction, height: 3)
+                            .fill(Sprint.done)
+                            .frame(width: side * fraction, height: 3)
                     }
                     .animation(still ? nil : Motion.brisk, value: fraction)
             }
-            .frame(minWidth: 44, minHeight: 48)
+            .frame(minWidth: 40, minHeight: 44)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)

@@ -1,184 +1,272 @@
 import SwiftUI
 
-/// After the last set: the workout's name, four numbers for time, volume,
-/// sets and lifts, then each lift's top set against its last session, with
-/// any record in gold. Every number comes from the one summary worked out
-/// when the workout was finished; nothing is filled in when it's missing.
-/// No paywall, no confetti, no glow.
+/// After the last set. Top to bottom: the workout's name and date, its key
+/// numbers, the gold award for its best record (only when there is one),
+/// each lift in a compact row against its last session, what progression
+/// suggests next time, then the week and where the workout was saved.
+/// Every number comes from the summary worked out when the workout was
+/// finished; nothing is filled in when it's missing. No confetti, no glow,
+/// nothing looping, and nothing to wait for: everything but the award is
+/// there at once, and the award never blocks a tap.
 struct DoneView: View {
     @Environment(WorkoutSession.self) private var session
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var spread = false
     @State private var sharing = false
     @State private var copied = false
+    /// The summary and the report, kept the first time the screen shows, so
+    /// closing it (which loads the next plan into the session) can't change
+    /// what's on screen while it goes.
+    @State private var kept: Kept?
+    /// The entrance (haptic, roll-up, award) has run. It runs once, not again
+    /// when the share card closes.
+    @State private var entered = false
+    // The award's fall. UI tests start it where it lands.
+    @State private var plateDrop: CGFloat = Motion.uiTesting ? 0 : -140
+    @State private var plateSquash: CGFloat = 1
+    @State private var plateOpacity: Double = Motion.uiTesting ? 1 : 0
+    @State private var recordTextShown = Motion.uiTesting
 
-    /// The finished workout. Set by finish() before this screen shows.
-    private var summary: WorkoutSummary { session.summary ?? .empty }
+    private struct Kept {
+        let summary: WorkoutSummary
+        let report: CompletionReport
+    }
 
-    /// "Strong day" only when something measurably beat a real best.
-    private var title: String { summary.records.isEmpty ? "Workout saved" : "Strong day" }
+    private var current: Kept {
+        if let kept { return kept }
+        return Kept(summary: session.summary ?? .empty,
+                    report: CompletionReport.make(lifts: session.lifts, sets: session.sets,
+                                                  programLifts: session.programLifts))
+    }
+
+    /// Numbers roll up once, together, in about half a second.
+    private static let roll = Animation.spring(duration: 0.5, bounce: 0)
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.g3) {
+        let k = current
+        VStack(spacing: Space.g3) {
             ScrollView {
-                VStack(alignment: .leading, spacing: Space.g5) {
-                    hero
-                    liftRows
-                    VStack(alignment: .leading, spacing: Space.g3) {
-                        streakRow.staggerIn(10, spread)
-                        savedLine
+                VStack(alignment: .leading, spacing: Space.g4) {
+                    header(k.summary)
+                    numbers(k.summary)
+                    if let plate = k.report.plate {
+                        records(plate, others: k.report.otherRecords)
                     }
+                    lifts(k.report)
+                    if !k.report.next.isEmpty {
+                        nextTime(k.report.next)
+                    }
+                    week
+                    savedLine
                     if session.healthSave == .failed { notSavedCard }
                 }
-                .padding(.top, Space.g5)
+                .padding(.top, Space.g3)
                 .padding(.bottom, Space.g4)
             }
             .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize)
 
-            HStack(spacing: Space.g2) {
-                Button { sharing = true } label: {
-                    Label("Share", systemImage: "square.and.arrow.up")
-                        .labelStyle(.titleAndIcon)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, Space.g5)
-                        .frame(minHeight: 52)
-                        .contentShape(.rect(cornerRadius: Radius.control, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .rect(cornerRadius: Radius.control, style: .continuous))
-                .accessibilityLabel("Share")
-                .accessibilityIdentifier("shareWorkout")
-                Button("Done") { session.close() }
-                    .buttonStyle(.sprint())
-                    .accessibilityIdentifier("saveWorkout")
-            }
-            .padding(.bottom, Space.g2)
+            actions
         }
         .sprintScreen()
         .background(Sprint.bg)
-        .fullScreenCover(isPresented: $sharing) { ShareCardView(summary: shareSummary) }
-        .task {
-            // Pattern B and the chord, then the numbers rise in.
-            Feel.finished()
-            if session.lockedWeek != nil {
-                Task { try? await Task.sleep(for: .seconds(1.4)); Feel.streak() }
-            }
-            guard !Motion.uiTesting, !reduceMotion else { spread = true; return }
-            try? await Task.sleep(for: .seconds(0.25))
-            withAnimation(Motion.calm) { spread = true }
+        .fullScreenCover(isPresented: $sharing) { ShareCardView(summary: shareSummary(k)) }
+        .onAppear {
+            if kept == nil { kept = k }
         }
+        .task { await enter(hasPlate: k.report.plate != nil, short: k.summary.sets <= 2) }
     }
 
-    /// One card for the whole session: the name, the title, how many of
-    /// the lifts got sets, and the four numbers underneath.
-    private var hero: some View {
-        VStack(alignment: .leading, spacing: Space.g4) {
-            header
-            Text("\(summary.liftsText) · \(summary.setsText)")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Sprint.muted)
-                .accessibilityIdentifier("doneProgress")
-            tiles
-        }
-        .padding(Space.g4)
-        .background { HeroBackground(glow: Sprint.coral, ghost: .plate) }
-        .clipShape(.rect(cornerRadius: 24, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Color.white.opacity(0.06), lineWidth: 1) }
-    }
+    // MARK: Header
 
-    /// The workout and its records, then the day said big and left-aligned
-    /// like the rest of the app.
-    private var header: some View {
-        let hasRecords = !summary.records.isEmpty
+    /// The workout's real name, big, with the date. VoiceOver reads the
+    /// whole summary here first.
+    private func header(_ s: WorkoutSummary) -> some View {
+        let short = s.sets <= 2
         return VStack(alignment: .leading, spacing: Space.g1) {
-            Caps(text: hasRecords ? "\(summary.name) · \(summary.recordsText)" : "\(summary.name) · done",
-                 color: hasRecords ? Sprint.gold : Sprint.coral)
-            LetterReveal(title, delay: .milliseconds(100))
-                .font(.display(52, .black))
+            Caps(text: eyebrow(s), color: short ? Sprint.muted : Sprint.green)
+            Text(name(s))
+                .font(.displayXL)
                 .textCase(.uppercase)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
+                .lineLimit(2)
+                .minimumScaleFactor(0.7)
+                .foregroundStyle(Color.white)
+            Text(dateLine(s)).tSub()
         }
-        .accessibilityElement(children: .combine)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spokenSummary(s))
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityIdentifier("doneHeader")
     }
 
-    /// Time, volume, sets and lifts in one tray.
-    private var tiles: some View {
-        let volume = summary.volume
-        let big = volume >= 1000
-        let volumeText = big ? String(format: "%.1f", Double(volume) / 1000) : volume.grouped
-        let stats: [(value: String, unit: String, label: String, id: String)] = [
-            (value: summary.minutesText, unit: "min", label: "Time", id: "doneTime"),
-            (value: volumeText, unit: big ? "k lb" : "lb", label: "Volume", id: "doneVolume"),
-            (value: "\(summary.sets)", unit: "", label: summary.sets == 1 ? "Set" : "Sets", id: "doneSets"),
-            (value: "\(summary.liftsDone)/\(summary.liftsPlanned)", unit: "", label: "Lifts", id: "doneExercises"),
-        ]
-        return HStack(spacing: 0) {
-            ForEach(stats.indices, id: \.self) { i in
-                if i > 0 { Rectangle().fill(Sprint.line).frame(width: 1, height: 34) }
-                VStack(spacing: 2) {
-                    HStack(alignment: .firstTextBaseline, spacing: 2) {
-                        RollNumber(stats[i].value, from: RollNumber.zeroed(stats[i].value), delay: .milliseconds(380 + 120 * i),
-                                   font: .display(26, .heavy), color: .white)
-                        if !stats[i].unit.isEmpty { UnitText(stats[i].unit) }
-                    }
-                    .lineLimit(1).minimumScaleFactor(0.7)
-                    Caps(text: stats[i].label, color: Sprint.muted)
+    /// One or two sets is a short session: said plainly, no celebration.
+    private func eyebrow(_ s: WorkoutSummary) -> String {
+        s.sets <= 2 ? "Short session saved" : "Workout complete"
+    }
+
+    private func name(_ s: WorkoutSummary) -> String {
+        s.name.isEmpty ? "Workout" : s.name
+    }
+
+    /// "Wed, Dec 2 · 6:42 PM"
+    private func dateLine(_ s: WorkoutSummary) -> String {
+        "\(Day.header(s.finished)) · \(s.finished.formatted(date: .omitted, time: .shortened))"
+    }
+
+    private func spokenSummary(_ s: WorkoutSummary) -> String {
+        let minutes = s.duration < 60 ? "under a minute" : "\(Int((s.duration / 60).rounded())) minutes"
+        var out = "\(eyebrow(s)). \(name(s)), \(dateLine(s)). \(minutes), \(s.setsText), \(s.liftsText), \(s.volume.grouped) pounds lifted"
+        if !s.records.isEmpty { out += ", \(s.recordsText)" }
+        return out + "."
+    }
+
+    // MARK: Numbers
+
+    /// Time and volume large, then sets, lifts and records. Each row folds
+    /// to a column when it doesn't fit (large Dynamic Type).
+    private func numbers(_ s: WorkoutSummary) -> some View {
+        VStack(alignment: .leading, spacing: Space.g3) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: Space.g6) {
+                    mainStats(s)
+                    Spacer(minLength: 0)
                 }
-                .frame(maxWidth: .infinity)
-                .staggerIn(2 + i, spread)
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier(stats[i].id)
+                VStack(alignment: .leading, spacing: Space.g3) {
+                    mainStats(s)
+                }
             }
+            Rectangle().fill(Sprint.line).frame(height: 1)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: Space.g6) {
+                    countStats(s)
+                    Spacer(minLength: 0)
+                }
+                VStack(alignment: .leading, spacing: Space.g3) {
+                    countStats(s)
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("doneProgress")
         }
-        .padding(.vertical, Space.g3)
-        .background(Color.white.opacity(0.04), in: .rect(cornerRadius: 14, style: .continuous))
+        .card()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("doneTiles")
     }
 
-    /// One row per lift: its sets and top set against its last session, a
-    /// gold mark for a record, a green arrow for beating last time, and
-    /// skipped lifts greyed out. Records come first.
-    private var liftRows: some View {
-        let records = summary.lines.filter(\.record)
-        let done = summary.lines.filter { !$0.record && !$0.skipped }
-        let skipped = summary.lines.filter(\.skipped)
-        let lines = records + done + skipped
-        let firstRecord = lines.firstIndex(where: \.record)
+    @ViewBuilder
+    private func mainStats(_ s: WorkoutSummary) -> some View {
+        let minutes = s.duration < 60 ? "under a minute" : "\(s.minutesText) minutes"
+        stat(s.minutesText, unit: "min", label: "Time", font: .displayL, gold: false,
+             id: "doneTime", spoken: "Time, \(minutes)")
+        stat(s.volume.grouped, unit: "lb", label: "Volume", font: .displayL, gold: false,
+             id: "doneVolume", spoken: "Volume, \(s.volume.grouped) pounds")
+    }
+
+    @ViewBuilder
+    private func countStats(_ s: WorkoutSummary) -> some View {
+        stat("\(s.sets)", unit: "", label: s.sets == 1 ? "Set" : "Sets", font: .displayM, gold: false,
+             id: "doneSets", spoken: s.setsText)
+        stat("\(s.liftsDone)", unit: "of \(s.liftsPlanned)", label: s.liftsPlanned == 1 ? "Lift" : "Lifts",
+             font: .displayM, gold: false, id: "doneExercises", spoken: s.liftsText)
+        if !s.records.isEmpty {
+            stat("\(s.records.count)", unit: "", label: s.records.count == 1 ? "Record" : "Records",
+                 font: .displayM, gold: true, id: "doneRecords", spoken: s.recordsText)
+        }
+    }
+
+    private func stat(_ value: String, unit: String, label: String, font: Font, gold: Bool,
+                      id: String, spoken: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Caps(text: label, color: gold ? Sprint.gold : Sprint.muted)
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                RollNumber(value, from: entered ? nil : RollNumber.zeroed(value), font: font,
+                           color: gold ? Sprint.gold : Color.white, animation: Self.roll)
+                if !unit.isEmpty { UnitText(unit) }
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken)
+        .accessibilityIdentifier(id)
+    }
+
+    // MARK: Records
+
+    /// The best record on the gold award, the rest as compact gold rows.
+    /// Only drawn when the workout has a real record.
+    private func records(_ plate: CompletionReport.RecordRow, others: [CompletionReport.RecordRow]) -> some View {
+        VStack(alignment: .leading, spacing: Space.g2) {
+            HStack(alignment: .center, spacing: Space.g4) {
+                // Sized by width; the art sets its own height.
+                GoldPlateView(title: plate.lift, detail: plate.set)
+                    .frame(width: 124)
+                    .scaleEffect(x: 1 + (1 - plateSquash) * 0.6, y: plateSquash, anchor: .bottom)
+                    .offset(y: plateDrop)
+                    .opacity(plateOpacity)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Caps(text: "New record", color: Sprint.gold)
+                    Text(plate.lift).tTitle().foregroundStyle(Color.white).lineLimit(2)
+                    Text(plate.set)
+                        .font(.displayM)
+                        .monospacedDigit()
+                        .foregroundStyle(Sprint.gold)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                    Text(plate.was).tSub().lineLimit(2)
+                }
+                .opacity(recordTextShown ? 1 : 0)
+                Spacer(minLength: 0)
+            }
+            .card()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("New record: \(plate.lift), \(plate.set). \(plate.line)")
+            .accessibilityIdentifier("donePlate")
+
+            if !others.isEmpty {
+                ListCard {
+                    ForEach(Array(others.enumerated()), id: \.offset) { i, r in
+                        otherRecord(r, last: i == others.count - 1)
+                            .accessibilityIdentifier("doneRecordRow-\(i)")
+                    }
+                }
+                .opacity(recordTextShown ? 1 : 0)
+            }
+        }
+    }
+
+    /// "Incline DB Press / 75 lb each × 10 · was 70 × 10", beside a small plate.
+    private func otherRecord(_ r: CompletionReport.RecordRow, last: Bool) -> some View {
+        HStack(spacing: Space.g3) {
+            GoldPlateView(compact: true)
+                .frame(width: 26)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(r.lift).tTitle().foregroundStyle(Color.white).lineLimit(1)
+                Text("\(Text(r.set).foregroundStyle(Sprint.gold).fontWeight(.semibold)) · \(r.was)").tSub()
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 10)
+        .overlay(alignment: .bottom) {
+            if !last { Rectangle().fill(Sprint.line).frame(height: 1) }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Record: \(r.lift), \(r.set). \(r.line)")
+    }
+
+    // MARK: Lifts
+
+    /// One compact row per lift: sets done of planned, the best set, and how
+    /// it went against the last real session. Skipped lifts come last.
+    private func lifts(_ r: CompletionReport) -> some View {
+        let firstRecord = r.rows.firstIndex(where: \.record)
         return VStack(alignment: .leading, spacing: Space.g2) {
             Caps(text: "Lifts")
             ListCard {
-                ForEach(Array(lines.enumerated()), id: \.offset) { i, line in
-                    HStack(spacing: Space.g3) {
-                        LiftThumb(name: line.lift, glyph: ExerciseLibrary.named(line.lift)?.glyph ?? .barbell, size: 40)
-                            .opacity(line.skipped ? 0.45 : 1)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(line.lift).font(.body.weight(.semibold)).lineLimit(1)
-                                .foregroundStyle(line.skipped ? Sprint.muted : Color.white)
-                            Text(line.detail).tSub().lineLimit(2).minimumScaleFactor(0.85)
-                        }
-                        Spacer(minLength: Space.g2)
-                        if line.record {
-                            RecordMark(size: 18, outline: true)
-                                .frame(width: 32, height: 32)
-                                .background(Sprint.goldSoft, in: .circle)
-                        } else if line.up {
-                            Image(systemName: "arrow.up")
-                                .font(.system(size: 12, weight: .heavy))
-                                .foregroundStyle(Sprint.green)
-                                .frame(width: 32, height: 32)
-                                .background(Sprint.green.opacity(0.14) as Color, in: .circle)
-                                .accessibilityHidden(true)
-                        }
-                    }
-                    .padding(.vertical, Space.g3)
-                    .overlay(alignment: .bottom) { if i < lines.count - 1 { Rectangle().fill(Sprint.line).frame(height: 1) } }
-                    .staggerIn(6 + min(i, 6), spread, step: 0.06)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier(i == firstRecord ? "doneRecord" : "doneLift-\(i)")
+                ForEach(Array(r.rows.enumerated()), id: \.offset) { i, row in
+                    liftRow(row, last: i == r.rows.count - 1)
+                        .accessibilityIdentifier(i == firstRecord ? "doneRecord" : "doneLift-\(i)")
                 }
             }
         }
@@ -186,51 +274,157 @@ struct DoneView: View {
         .accessibilityIdentifier("doneReceipt")
     }
 
-    /// Where the workout went, said once. Apple Health's answer comes in
+    private func liftRow(_ row: CompletionReport.LiftRow, last: Bool) -> some View {
+        HStack(spacing: Space.g3) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(row.lift)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(row.skipped ? Sprint.muted : Color.white)
+                        .lineLimit(1)
+                    if row.record { RecordMark(size: 16) }
+                }
+                if let best = row.best {
+                    Text("\(row.setsText) · best \(best)").tSub().lineLimit(2)
+                }
+            }
+            Spacer(minLength: Space.g2)
+            if row.skipped {
+                Text("Skipped").tCap()
+            } else if let trend = row.trend {
+                trendChip(trend)
+            }
+        }
+        .padding(.vertical, 10)
+        .overlay(alignment: .bottom) {
+            if !last { Rectangle().fill(Sprint.line).frame(height: 1) }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken(row))
+    }
+
+    /// "+5 lb" with an up arrow in green; same, down and baseline in grey.
+    /// The words carry the meaning, not the colour.
+    private func trendChip(_ t: CompletionReport.Trend) -> some View {
+        let up = t.kind == .up
+        return HStack(spacing: 3) {
+            if let icon = trendIcon(t.kind) {
+                Image(systemName: icon).font(.system(size: 10, weight: .heavy))
+            }
+            Text(t.short).font(.caption.weight(.semibold)).monospacedDigit().lineLimit(1)
+        }
+        .foregroundStyle(up ? Sprint.green : Sprint.muted)
+        .padding(.horizontal, Space.g2)
+        .frame(minHeight: 24)
+        .background(up ? Sprint.green.opacity(0.14) : Sprint.s2, in: .capsule)
+        .accessibilityHidden(true)
+    }
+
+    private func trendIcon(_ kind: CompletionReport.Trend.Kind) -> String? {
+        switch kind {
+        case .up: return "arrow.up"
+        case .down: return "arrow.down"
+        case .same: return "equal"
+        case .first: return nil
+        }
+    }
+
+    private func spoken(_ row: CompletionReport.LiftRow) -> String {
+        guard let best = row.best else { return "\(row.lift), skipped" }
+        var out = row.lift
+        if row.record { out += ", new record" }
+        out += ", \(row.setsText), best \(best)"
+        if let trend = row.trend { out += ", \(trend.spoken)" }
+        return out
+    }
+
+    // MARK: Next time
+
+    /// What progression will start each lift on next time. A suggestion,
+    /// and only for lifts trained today that the progression rule covers.
+    private func nextTime(_ lines: [CompletionReport.NextLine]) -> some View {
+        VStack(alignment: .leading, spacing: Space.g2) {
+            Caps(text: "Next time · suggested")
+            ListCard {
+                ForEach(Array(lines.enumerated()), id: \.offset) { i, n in
+                    Text("\(Text(n.lift).foregroundStyle(Color.white).fontWeight(.semibold)) · \(n.text)")
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(Sprint.muted)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 10)
+                        .overlay(alignment: .bottom) {
+                            if i < lines.count - 1 { Rectangle().fill(Sprint.line).frame(height: 1) }
+                        }
+                        .accessibilityLabel("\(n.lift), suggested next time: \(n.text)")
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("doneNext")
+    }
+
+    // MARK: Week and saving
+
+    /// Days trained this week against the target, said once.
+    private var week: some View {
+        let s = TrainingLog.summary()
+        let done = s.current?.sessions ?? 0
+        let target = s.current?.target ?? 0
+        let left = max(0, target - done)
+        let locked = session.lockedWeek
+        let title = locked.map { "Week done · \($0)-week streak" } ?? "This week: \(done) of \(target) days"
+        let detail: String
+        if locked != nil {
+            detail = "Anything more this week is a bonus."
+        } else if left == 0 {
+            detail = "Week's target already hit."
+        } else if left == 1 {
+            detail = "One more by Sunday keeps the streak going."
+        } else {
+            detail = "\(left) more by Sunday keeps the streak going."
+        }
+        return HStack(spacing: Space.g3) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).tTitle().foregroundStyle(Color.white)
+                Text(detail).tSub()
+            }
+            Spacer(minLength: Space.g2)
+            HStack(spacing: 4) {
+                ForEach(0..<max(1, target), id: \.self) { i in
+                    Capsule()
+                        .fill(i < done ? Sprint.green : Sprint.track)
+                        .frame(width: 12, height: 6)
+                }
+            }
+            .accessibilityHidden(true)
+        }
+        .card()
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("doneStreak")
+    }
+
+    /// Where the workout went, in plain text. Apple Health's answer comes in
     /// after the screen shows, so it says so until it does.
     private var savedLine: some View {
-        HStack(spacing: Space.g2) {
-            Image(systemName: "checkmark.circle.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(Sprint.coral)
+        HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(session.healthSave == .saved ? Sprint.green : Sprint.muted)
+                .accessibilityHidden(true)
             Text(healthText)
-                .font(.footnote).foregroundStyle(Sprint.muted)
-                .lineLimit(2)
+                .font(.footnote)
+                .foregroundStyle(Sprint.muted)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, Space.g1)
-        .padding(.vertical, Space.g1)
-        .staggerIn(9, spread)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("doneSaved")
     }
 
     private var healthText: String {
         if session.healthSave == .saved { return "Saved on this iPhone and in Apple Health" }
-        if session.healthSave == .failed { return "Saved on this iPhone" }
+        if session.healthSave == .failed { return "Saved on this iPhone · not in Apple Health" }
         return "Saved on this iPhone · sending to Apple Health"
-    }
-
-    /// Where this workout leaves the week, said once.
-    private var streakRow: some View {
-        let s = TrainingLog.summary()
-        let week = s.current
-        let locked = session.lockedWeek
-        let left = max(0, (week?.target ?? 0) - (week?.sessions ?? 0))
-        return HStack(spacing: Space.g3) {
-            StreakFlame(state: locked != nil ? .lit : .building(Double(week?.sessions ?? 0) / Double(max(1, week?.target ?? 1))),
-                        size: 18, tint: locked != nil ? Sprint.coralInk : Sprint.coral)
-                .frame(width: 28, height: 28)
-                .background(locked != nil ? Sprint.coral : Sprint.coralSoft, in: .circle)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(locked.map { "Week locked in · \($0)-week streak" } ?? "This week: \(week?.sessions ?? 0) of \(week?.target ?? 0)").tTitle()
-                Text(locked != nil ? "Anything more this week is a bonus." : left == 0 ? "Week's target already hit." : left == 1 ? "One more by Sunday keeps the streak going." : "\(left) more by Sunday keeps the streak going.").tSub()
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, Space.g3)
-        .background(Sprint.s1, in: .rect(cornerRadius: 18, style: .continuous))
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("doneStreak")
     }
 
     /// Shown when Apple Health didn't take the workout. The log itself is
@@ -264,22 +458,106 @@ struct DoneView: View {
         .accessibilityIdentifier("notSavedCard")
     }
 
-    /// The share card reads the same summary as this screen.
-    private var shareSummary: ShareCardView.Summary {
+    // MARK: Actions
+
+    private var actions: some View {
+        HStack(spacing: Space.g2) {
+            Button { sharing = true } label: {
+                Label("Share", systemImage: "square.and.arrow.up")
+                    .labelStyle(.titleAndIcon)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, Space.g5)
+                    .frame(minHeight: 52)
+                    .contentShape(.rect(cornerRadius: Radius.control, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .glassEffect(.regular.interactive(), in: .rect(cornerRadius: Radius.control, style: .continuous))
+            .accessibilityLabel("Share")
+            .accessibilityIdentifier("shareWorkout")
+            Button("Done") { session.close() }
+                .buttonStyle(.sprint())
+                .accessibilityIdentifier("saveWorkout")
+        }
+        .padding(.bottom, Space.g2)
+    }
+
+    // MARK: Entrance
+
+    /// One haptic for finishing; then, with a record, the award drops into
+    /// its slot, lands with one firm clunk, and its words appear. Everything
+    /// else is already on screen and usable while it falls.
+    private func enter(hasPlate: Bool, short: Bool) async {
+        guard !entered else { settle(); return }
+        entered = true
+        if short { quietFinish() } else { Feel.finished() }
+        guard hasPlate else { return }
+        if Motion.uiTesting { settle(); return }
+        if reduceMotion {
+            // No fall: a fade in place, with the same single haptic.
+            plateDrop = 0
+            withAnimation(EquipmentMotion.fade) {
+                plateOpacity = 1
+                recordTextShown = true
+            }
+            EquipmentMotion.clunk(45)
+            return
+        }
+        // Let the screen finish coming up, then fall, faster as it goes.
+        try? await Task.sleep(for: .milliseconds(450))
+        if Task.isCancelled { settle(); return }
+        withAnimation(.easeOut(duration: 0.1)) { plateOpacity = 1 }
+        withAnimation(.easeIn(duration: 0.45)) { plateDrop = 0 }
+        try? await Task.sleep(for: .milliseconds(450))
+        if Task.isCancelled { settle(); return }
+        // Contact: one firm clunk and a slight squash.
+        EquipmentMotion.clunk(45)
+        withAnimation(.easeOut(duration: 0.06)) { plateSquash = 0.95 }
+        try? await Task.sleep(for: .milliseconds(60))
+        if Task.isCancelled { settle(); return }
+        // One small, heavily damped rebound, then still. The words follow.
+        withAnimation(.spring(duration: 0.3, bounce: 0.15)) { plateSquash = 1 }
+        withAnimation(.easeOut(duration: 0.1)) { plateDrop = -5 }
+        withAnimation(EquipmentMotion.fade) { recordTextShown = true }
+        try? await Task.sleep(for: .milliseconds(100))
+        withAnimation(.easeIn(duration: 0.1)) { plateDrop = 0 }
+    }
+
+    /// The award at rest, with no motion: after UI tests, an interrupted
+    /// fall, or coming back from the share card.
+    private func settle() {
+        plateDrop = 0
+        plateSquash = 1
+        plateOpacity = 1
+        recordTextShown = true
+    }
+
+    /// A short session gets one plain success tap, not the finish pattern.
+    private func quietFinish() {
+        guard Feel.hapticsOn, !Motion.uiTesting else { return }
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
+
+    // MARK: Share
+
+    /// The share card reads the same summary and records as this screen.
+    private func shareSummary(_ k: Kept) -> ShareCardView.Summary {
+        let s = k.summary
         let week = TrainingLog.summary()
-        let lines: [(String, String)] = summary.lines.compactMap { line in
-            guard let top = line.top else { return nil }
-            return (line.lift, top)
+        let lines: [(String, String)] = k.report.rows.compactMap { row in
+            guard let best = row.best else { return nil }
+            return (row.lift, best)
         }
         return .init(
-            workout: summary.name,
-            date: Day.header(summary.finished),
-            muscles: summary.muscles,
-            volume: summary.volume.grouped,
-            time: summary.duration.clock,
-            lifts: summary.liftsDone,
-            sets: summary.sets,
-            records: summary.records.map { ($0.lift, $0.set) },
+            workout: name(s),
+            date: Day.header(s.finished),
+            muscles: s.muscles,
+            volume: s.volume.grouped,
+            time: s.duration < 60 ? "<1 min" : "\(s.minutesText) min",
+            lifts: s.liftsDone,
+            liftsPlanned: s.liftsPlanned,
+            sets: s.sets,
+            records: k.report.records.map { ($0.lift, $0.set) },
             liftLines: lines,
             streak: week.streak,
             weekDone: week.current?.sessions ?? 0,
