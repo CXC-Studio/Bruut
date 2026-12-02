@@ -121,7 +121,7 @@ struct PlateLoaderView: View {
 
     /// Digits only, four at most. Each new number loads the bar at once.
     private func typedChanged(_ text: String) {
-        let digits = String(text.filter { (c: Character) -> Bool in c.isNumber }.prefix(4))
+        let digits = String(text.filter { (c: Character) -> Bool in c.isASCII && c.isNumber }.prefix(4))
         if digits != text {
             typed = digits
             return
