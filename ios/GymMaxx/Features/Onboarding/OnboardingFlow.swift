@@ -38,14 +38,14 @@ struct OnboardingFlow: View {
 
     var body: some View {
         ZStack {
-            Sprint.bg.ignoresSafeArea()
+            Color.clear.bruutBackground().ignoresSafeArea()
             if step == .welcome { glow }
             screen
                 .id(step)
                 .transition(.asymmetric(insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity),
                                         removal: .move(edge: forward ? .leading : .trailing).combined(with: .opacity)))
         }
-        .animation(Motion.calm, value: step)
+        .sprintAnimation(Motion.glide, value: step)
         .sensoryFeedback(.selection, trigger: step)
     }
 
@@ -260,7 +260,7 @@ struct OnboardingFlow: View {
                 ForEach(2...6, id: \.self) { d in
                     Button { days = d } label: {
                         Text("\(d)")
-                            .font(.display(30, .heavy)).monospacedDigit()
+                            .font(.numeral(30))
                             .foregroundStyle(days == d ? Sprint.coralInk : .white)
                             .frame(maxWidth: .infinity, minHeight: 58)
                             .background(days == d ? Sprint.coral : Sprint.s1, in: .rect(cornerRadius: Radius.control, style: .continuous))
@@ -297,7 +297,7 @@ struct OnboardingFlow: View {
             }
         }
         .sensoryFeedback(.selection, trigger: days)
-        .animation(Motion.calm, value: days)
+        .animation(Motion.glide, value: days)
     }
 
     // MARK: 6. Equipment
@@ -346,7 +346,7 @@ struct OnboardingFlow: View {
                                     platesText = UserDefaults.standard.string(forKey: Loading.platesKey) ?? ""
                                 } label: {
                                     Text(Plates.text(p))
-                                        .font(.display(17, .heavy)).monospacedDigit()
+                                        .font(.numeral(17))
                                         .foregroundStyle(on ? Sprint.coralInk : Sprint.muted)
                                         .frame(maxWidth: .infinity, minHeight: 44)
                                         .background(on ? Sprint.coral : Sprint.s2, in: .rect(cornerRadius: Radius.small, style: .continuous))
@@ -366,7 +366,7 @@ struct OnboardingFlow: View {
                     Text("Bruut will build around bands and bodyweight, with dumbbell and kettlebell swaps when you have them.").tSub()
                 }
             }
-            .animation(Motion.calm, value: gym)
+            .animation(Motion.glide, value: gym)
             .sensoryFeedback(.selection, trigger: platesText)
         }
         .scrollIndicators(.hidden)
@@ -434,7 +434,7 @@ struct OnboardingFlow: View {
             HStack(spacing: Space.g3) {
                 stepper("minus", "Less \(title.lowercased())") { value.wrappedValue = max(45, value.wrappedValue - 5) }
                 Text("\(value.wrappedValue)")
-                    .font(.display(28, .heavy)).monospacedDigit()
+                    .font(.numeral(28))
                     .frame(minWidth: 64)
                     .contentTransition(.numericText(value: Double(value.wrappedValue)))
                 stepper("plus", "More \(title.lowercased())") { value.wrappedValue = min(900, value.wrappedValue + 5) }
@@ -603,7 +603,7 @@ struct OnboardingFlow: View {
                             .scaleEffect(on ? 1 : 0.8)
                         Text(item).tSub().foregroundStyle(on ? .white : Sprint.faint)
                     }
-                    .animation(Motion.uiTesting ? nil : .spring(duration: 0.3, bounce: 0.35), value: on)
+                    .sprintAnimation(Motion.snap, value: on)
                 }
             }
             Spacer()
@@ -647,7 +647,7 @@ struct OnboardingFlow: View {
                         }
                     }
                     .frame(height: 112)
-                    .animation(Motion.uiTesting ? nil : .spring(duration: 0.35, bounce: 0.4), value: on)
+                    .sprintAnimation(Motion.snap, value: on)
                 }
                 .frame(maxWidth: .infinity)
                 .accessibilityElement(children: .ignore)
@@ -664,6 +664,7 @@ struct OnboardingFlow: View {
         for _ in 0..<40 {
             try? await Task.sleep(for: .milliseconds(55))
             if Task.isCancelled { return }
+            // A steady progress tick, linear on purpose: kept off the springs.
             withAnimation(.linear(duration: 0.05)) { built = min(1, built + 0.025) }
         }
     }
@@ -697,7 +698,10 @@ struct OnboardingFlow: View {
             topBar
             VStack(alignment: .leading, spacing: Space.g1) {
                 Text(name.isEmpty ? "Your 12 weeks" : "\(name), your 12 weeks").tCap().foregroundStyle(Sprint.coral)
+                // The one stamped headline in onboarding: it lands once the
+                // screen has slid in.
                 Text("Bench \(benchGoal) by \(goalMonth)").font(.display(36)).textCase(.uppercase)
+                    .stampIn(delay: .milliseconds(320))
                     .accessibilityAddTraits(.isHeader)
             }
             VStack(alignment: .leading, spacing: Space.g2) {
@@ -725,7 +729,7 @@ struct OnboardingFlow: View {
                 }
                 Spacer()
                 HStack(alignment: .firstTextBaseline, spacing: 2) {
-                    Text("\(firstSet(bench))").font(.display(40, .heavy)).monospacedDigit().foregroundStyle(Sprint.coral)
+                    Text("\(firstSet(bench))").font(.numeral(40)).foregroundStyle(Sprint.coral)
                     Text("lb").font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
                 }
             }
@@ -775,7 +779,7 @@ struct OnboardingFlow: View {
                         TitleSub(title: item.0.name, sub: item.1)
                     } trailing: {
                         HStack(alignment: .firstTextBaseline, spacing: 2) {
-                            Text(item.2.map(String.init) ?? "BW").font(.display(24, .heavy)).monospacedDigit()
+                            Text(item.2.map(String.init) ?? "BW").font(.numeral(24))
                             if item.2 != nil { Text("lb").font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted) }
                         }
                     }
@@ -804,7 +808,7 @@ struct OnboardingFlow: View {
             }
             .padding(Space.g4)
             .background(Sprint.s1, in: .rect(cornerRadius: 16, style: .continuous))
-            .animation(Motion.calm, value: notificationsOn)
+            .animation(Motion.glide, value: notificationsOn)
 
             Spacer(minLength: 0)
             VStack(spacing: Space.g2) {
@@ -985,7 +989,7 @@ struct FirstRunView: View {
                 }
                 .transition(.opacity)
             } else {
-                OnboardingView { withAnimation(Motion.calm) { storyDone = true } }
+                OnboardingView { withAnimation(Motion.glide) { storyDone = true } }
                     .transition(.opacity)
             }
         }

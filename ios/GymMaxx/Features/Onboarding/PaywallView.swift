@@ -86,8 +86,8 @@ struct PaywallView: View {
         }
         .padding(.horizontal, Space.g4)
         .padding(.bottom, Space.g2)
-        .background(Sprint.bg)
-        .animation(Motion.calm, value: plan)
+        .bruutBackground()
+        .animation(Motion.glide, value: plan)
         .sensoryFeedback(.selection, trigger: plan)
         .task { await store.load() }
         .sheet(isPresented: $showsPrivacy) {
@@ -177,7 +177,7 @@ struct PaywallView: View {
                 }
                 Spacer(minLength: 0)
                 HStack(alignment: .firstTextBaseline, spacing: 1) {
-                    Text(price).font(.display(26, .heavy)).monospacedDigit()
+                    Text(price).font(.numeral(26))
                     Text(per).font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
                 }
             }
