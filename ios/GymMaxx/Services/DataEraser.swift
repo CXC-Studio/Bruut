@@ -27,6 +27,10 @@ enum DataEraser {
         // to Apple Health stay there, like workouts.
         WaterStore.shared.eraseAll()
 
+        // Weigh-ins, measurements and the Body settings. What Bruut saved to
+        // Apple Health stays there, like workouts.
+        BodyStore.shared.eraseAll()
+
         // Settings, the workout log, the program and everything else in UserDefaults.
         if let id = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: id) }
         SupplementStore.shared.reload()

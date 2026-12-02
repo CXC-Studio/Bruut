@@ -84,14 +84,17 @@ struct LiftRecordsView: View {
                                 .font(.numeral(44))
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.6)
-                            Text(series.unit(.topSet).uppercased())
-                                .boardTag(14)
-                                .foregroundStyle(Sprint.muted)
+                            if lift.equipment != .bodyweight {
+                                Text(series.unit(.topSet).uppercased())
+                                    .boardTag(14)
+                                    .foregroundStyle(Sprint.muted)
+                            }
                             Text(beatLine(t, set: { series.compactSet($0) }))
                                 .tSub()
                                 .fixedSize(horizontal: false, vertical: true)
                                 .padding(.top, 2)
                         }
+                        .accessibilityElement(children: .combine)
                         Spacer(minLength: 0)
                     }
                     .padding(14)
@@ -113,7 +116,7 @@ struct LiftRecordsView: View {
                     }
                 }
             }
-            .accessibilityElement(children: .combine)
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("recordHeroBoard")
         }
     }
@@ -164,7 +167,8 @@ struct LiftRecordsView: View {
         } content: {
             VStack(spacing: 0) {
                 if let t = board.topSet, let set = t.set {
-                    bestRow(bestTitle, kind: "Lifted", value: series.compactSet(set), unit: series.unit(.topSet),
+                    bestRow(bestTitle, kind: "Lifted", value: series.compactSet(set),
+                            unit: lift.equipment == .bodyweight ? "" : series.unit(.topSet),
                             detail: beatLine(t, set: { series.compactSet($0) }))
                 }
                 if let e = board.estimate {
@@ -172,11 +176,11 @@ struct LiftRecordsView: View {
                     bestRow("Best est. 1RM", kind: "Estimated", value: e.value.formatted(), unit: series.unit(.estimate),
                             detail: from + estimateBeat(e))
                 }
-                if let v = board.setVolume, let set = v.set {
+                if series.countsVolume, let v = board.setVolume, let set = v.set {
                     bestRow("Best set volume", kind: "Lifted", value: v.value.grouped, unit: "lb",
                             detail: "\(series.compactSet(set)) · " + beatLine(v, set: { series.compactSet($0) }))
                 }
-                if let v = board.sessionVolume {
+                if series.countsVolume, let v = board.sessionVolume {
                     bestRow("Best session volume", kind: "Lifted", value: v.value.grouped, unit: "lb",
                             detail: beatLine(v, set: { series.compactSet($0) }))
                 }

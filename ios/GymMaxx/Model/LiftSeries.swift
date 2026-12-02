@@ -248,10 +248,15 @@ struct LiftSeries {
     /// The chart's metric chips for this lift. Reps at a weight only when
     /// some weight was done in at least two sessions.
     var metrics: [Metric] {
-        var out: [Metric] = hasEstimate ? [.topSet, .estimate, .volume] : [.topSet, .volume]
+        var out: [Metric] = hasEstimate ? [.topSet, .estimate, .volume] : countsVolume ? [.topSet, .volume] : [.topSet]
         if !keyWeights().isEmpty { out.append(.repsAt) }
         return out
     }
+
+    /// Volume only means weight moved for kit that loads a weight: a
+    /// bodyweight lift's "volume" would be your body weight times reps, so
+    /// it's left out, as the Muscles screen leaves it out.
+    var countsVolume: Bool { ![Equipment.bodyweight, .weighted, .assisted].contains(lift.equipment) }
 
     /// Whether a bigger number is better: not for an assisted lift's top
     /// set, where less help is the progress.

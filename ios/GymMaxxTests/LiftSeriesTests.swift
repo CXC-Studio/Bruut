@@ -221,7 +221,11 @@ struct LiftSeriesTests {
         #expect(series.bestSet == nil)
         #expect(series.bestEstimate == nil)
         #expect(series.mostVolume == nil)
-        #expect(series.repBests.isEmpty)
+        let board = LiftRecordBoard.build(series)
+        #expect(board.isEmpty)
+        #expect(board.reps.isEmpty)
+        #expect(board.plates.isEmpty)
+        #expect(board.topSet == nil)
         #expect(series.estimateChange() == nil)
         #expect(series.defaultSpan() == .all)
     }
@@ -251,14 +255,267 @@ struct LiftSeriesTests {
 
         #expect(series.bestSet?.top == LiftSeries.SetLine(weight: 245, reps: 1))
         #expect(series.bestSet?.date == TestDay.two)
-        // 225 × 5 is covered by 225 × 6, so 5 isn't listed on its own.
-        #expect(series.repBests == [LiftSeries.SetLine(weight: 245, reps: 1),
-                                    LiftSeries.SetLine(weight: 225, reps: 6),
-                                    LiftSeries.SetLine(weight: 185, reps: 10)])
+        // The rep records are the stored frontier: 225 × 5 and 215 × 6 are
+        // covered by 225 × 6, so neither is listed on its own.
+        let reps = LiftRecordBoard.build(series).reps
+        #expect(reps.map(\.weight) == [245, 225, 185])
+        #expect(reps.map(\.reps) == [1, 6, 10])
+        #expect(reps.map(\.date) == [TestDay.two, TestDay.one, TestDay.three])
+        #expect(reps.first?.estimate == SmartSets.estimatedMax(weight: 245, reps: 1))
         let best = [SmartSets.estimatedMax(weight: 225, reps: 6), SmartSets.estimatedMax(weight: 245, reps: 1),
                     SmartSets.estimatedMax(weight: 185, reps: 10)].compactMap { $0 }.max()
         #expect(series.bestEstimate?.estimate == best)
         #expect(series.mostVolume?.date == TestDay.one)
+    }
+
+    // MARK: Spans and thinning
+
+    @Test func oneMonthIsOfferedButNeverOpenedOn() {
+        let lift = bench
+        let now = TestDay.three
+        #expect(LiftSeries.Span.allCases.first == .month)
+        let series = LiftSeries.build([
+            set(lift, now.addingTimeInterval(-20 * day), 0, 220, 5),
+            set(lift, now.addingTimeInterval(-5 * day), 0, 225, 5),
+        ], lift: lift)
+        #expect(series.inSpan(.month, now: now, calendar: utc).count == 2)
+        #expect(series.defaultSpan(now: now, calendar: utc) == .threeMonths)
+    }
+
+    @Test func aLongYearThinsToTheBestSessionOfEachWeek() {
+        let lift = bench
+        let now = TestDay.three
+        // 70 daily sessions, weights cycling so each week has one best.
+        var sets: [LoggedSet] = []
+        for i in 0..<70 {
+            sets.append(set(lift, now.addingTimeInterval(-Double(70 - i) * day), 0, 200 + (i % 7) * 5, 5))
+        }
+        let series = LiftSeries.build(sets, lift: lift)
+        let plot = series.plot(.topSet, in: .year, now: now, calendar: utc)
+        #expect(plot.thinned == .week)
+        #expect(plot.points.count < 70)
+        #expect(plot.points.count >= 10)
+        // Every kept point is a real session, in order, renumbered.
+        let dates = Set(series.sessions.map(\.date))
+        #expect(plot.points.allSatisfy { dates.contains($0.date) })
+        #expect(plot.points.map(\.id) == Array(0..<plot.points.count))
+        #expect(zip(plot.points, plot.points.dropFirst()).allSatisfy { $0.date < $1.date })
+        // Short spans never thin.
+        let recent = series.plot(.topSet, in: .threeMonths, now: now, calendar: utc)
+        #expect(recent.thinned == nil)
+        #expect(recent.points.count == 70)
+    }
+
+    @Test func thinningKeepsTheBestOfEachMonth() {
+        let lift = bench
+        func on(_ m: Int, _ d: Int) -> Date {
+            utc.date(from: DateComponents(year: 2026, month: m, day: d, hour: 18))!
+        }
+        let series = LiftSeries.build([
+            set(lift, on(1, 2), 0, 100, 5), set(lift, on(1, 10), 0, 120, 5),
+            set(lift, on(1, 20), 0, 110, 5), set(lift, on(2, 3), 0, 105, 5),
+        ], lift: lift)
+        let all = series.points(.topSet, in: .all)
+        let best = LiftSeries.thin(all, by: .month, calendar: utc, higherIsBetter: true)
+        #expect(best.map(\.value) == [120.0, 105.0])
+        #expect(best.map(\.sinceFirst) == [0.0, -15.0])
+        // A kept point keeps its own change against the session before it.
+        #expect(best.last?.change == -5.0)
+        let least = LiftSeries.thin(all, by: .month, calendar: utc, higherIsBetter: false)
+        #expect(least.map(\.value) == [100.0, 105.0])
+    }
+
+    // MARK: Reps at a weight
+
+    @Test func repsAtFollowsOneWeight() {
+        let lift = bench
+        let series = LiftSeries.build([
+            set(lift, TestDay.one, 0, 225, 5), set(lift, TestDay.one, 1, 225, 4), set(lift, TestDay.one, 2, 205, 8),
+            set(lift, TestDay.two, 0, 225, 6), set(lift, TestDay.two, 1, 205, 9),
+            set(lift, TestDay.three, 0, 230, 3),
+        ], lift: lift)
+        // 230 was done once, so it isn't a key weight.
+        #expect(series.keyWeights() == [225, 205])
+        #expect(series.metrics.contains(.repsAt))
+        let at225 = series.points(.repsAt, in: .all, at: 225)
+        #expect(at225.map(\.value) == [5.0, 6.0])
+        #expect(at225.map(\.change) == [nil, 1.0])
+        // No weight, no points; never a made-up one.
+        #expect(series.points(.repsAt, in: .all).isEmpty)
+        #expect(series.unit(.repsAt) == "reps")
+    }
+
+    @Test func bodyweightLiftsHaveNoRepsAt() {
+        let lift = Lift.fresh(ExerciseLibrary.named("Push-Up")!)
+        let series = LiftSeries.build([set(lift, TestDay.one, 0, 0, 12), set(lift, TestDay.two, 0, 0, 14)], lift: lift)
+        #expect(series.keyWeights().isEmpty)
+        #expect(series.metrics == [.topSet])
+        #expect(!series.countsVolume)
+        #expect(series.heroMetric == .topSet)
+    }
+
+    // MARK: Hero
+
+    @Test func heroChangeIsTheBestNowAgainstTheBestThen() {
+        let lift = bench
+        let now = TestDay.three
+        let series = LiftSeries.build([
+            set(lift, now.addingTimeInterval(-100 * day), 0, 200, 5),
+            set(lift, now.addingTimeInterval(-60 * day), 0, 210, 5),
+            // A bad day: the best stays where it was.
+            set(lift, now.addingTimeInterval(-20 * day), 0, 190, 5),
+            set(lift, now.addingTimeInterval(-10 * day), 0, 220, 5),
+        ], lift: lift)
+        let e = { (w: Int) -> Double in Double(SmartSets.estimatedMax(weight: w, reps: 5) ?? 0) }
+        #expect(series.heroMetric == .estimate)
+        #expect(series.best(.estimate)?.value == e(220))
+        #expect(series.improvement(.estimate, days: 30, now: now, calendar: utc) == e(220) - e(210))
+        #expect(series.improvement(.estimate, days: 90, now: now, calendar: utc) == e(220) - e(200))
+        // Nothing logged 200 days ago: nothing honest to compare with.
+        #expect(series.improvement(.estimate, days: 200, now: now, calendar: utc) == nil)
+        // Held: 0, not a drop, when the best didn't move.
+        #expect(series.improvement(.estimate, days: 5, now: now, calendar: utc) == 0.0)
+    }
+
+    @Test func lessHelpCountsAsProgress() {
+        let lift = Lift.fresh(ExerciseLibrary.named("Assisted Pull-Up")!)
+        let now = TestDay.three
+        let series = LiftSeries.build([
+            set(lift, now.addingTimeInterval(-60 * day), 0, 50, 6),
+            set(lift, now.addingTimeInterval(-10 * day), 0, 40, 6),
+        ], lift: lift)
+        #expect(!series.higherIsBetter(.topSet))
+        #expect(series.best(.topSet)?.value == 40.0)
+        #expect(series.improvement(.topSet, days: 30, now: now, calendar: utc) == 10.0)
+    }
+
+    // MARK: Session against session
+
+    @Test func topSetsCompareTheWayTheRuleReads() {
+        typealias L = LiftSeries.SetLine
+        #expect(LiftSeries.compare(L(weight: 230, reps: 5), to: L(weight: 225, reps: 5), rule: .load, unit: "lb") == .up("+5 lb"))
+        #expect(LiftSeries.compare(L(weight: 225, reps: 7), to: L(weight: 225, reps: 5), rule: .load, unit: "lb") == .up("+2 reps"))
+        #expect(LiftSeries.compare(L(weight: 225, reps: 6), to: L(weight: 225, reps: 5), rule: .load, unit: "lb") == .up("+1 rep"))
+        #expect(LiftSeries.compare(L(weight: 225, reps: 5), to: L(weight: 225, reps: 5), rule: .load, unit: "lb") == .same)
+        #expect(LiftSeries.compare(L(weight: 220, reps: 8), to: L(weight: 225, reps: 5), rule: .load, unit: "lb each") == .down("−5 lb each"))
+        #expect(LiftSeries.compare(L(weight: 40, reps: 6), to: L(weight: 50, reps: 6), rule: .assist, unit: "lb assist") == .up("10 lb less help"))
+        #expect(LiftSeries.compare(L(weight: 0, reps: 12), to: L(weight: 0, reps: 10), rule: .reps, unit: "reps") == .up("+2 reps"))
+
+        let lift = bench
+        let series = LiftSeries.build([set(lift, TestDay.one, 0, 225, 5), set(lift, TestDay.two, 0, 230, 5)], lift: lift)
+        #expect(series.change(of: series.sessions[0]) == .first)
+        #expect(series.change(of: series.sessions[1]) == .up("+5 lb"))
+    }
+
+    @Test func theRecordSetIsTheOneThePlateWallHangs() {
+        let lift = bench
+        let series = LiftSeries.build([
+            set(lift, TestDay.one, 0, 225, 5),
+            set(lift, TestDay.one, 1, 235, 3, record: true),
+            set(lift, TestDay.one, 2, 235, 2, record: true),
+            set(lift, TestDay.one, 3, 240, 1),
+        ], lift: lift)
+        let s = series.sessions[0]
+        #expect(series.recordIndex(in: s) == 1)
+        #expect(series.topIndex(in: s) == 3)
+        let plain = LiftSeries.build([set(lift, TestDay.one, 0, 225, 5)], lift: lift)
+        #expect(plain.recordIndex(in: plain.sessions[0]) == nil)
+    }
+
+    // MARK: Record board
+
+    @Test func theBoardSaysWhatEachBestBeat() {
+        let lift = bench
+        let series = LiftSeries.build([
+            set(lift, TestDay.one, 0, 225, 5),
+            set(lift, TestDay.two, 0, 235, 3, record: true),
+            set(lift, TestDay.three, 0, 230, 8, record: true),
+        ], lift: lift)
+        let board = LiftRecordBoard.build(series, calendar: utc)
+
+        #expect(board.topSet?.value == 235)
+        #expect(board.topSet?.set == LiftSeries.SetLine(weight: 235, reps: 3))
+        #expect(board.topSet?.date == TestDay.two)
+        #expect(board.topSet?.beat == 225)
+        #expect(board.topSet?.beatSet == LiftSeries.SetLine(weight: 225, reps: 5))
+        #expect(board.topSet?.beatDate == TestDay.one)
+
+        #expect(board.estimate?.value == SmartSets.estimatedMax(weight: 230, reps: 8))
+        #expect(board.estimate?.set == LiftSeries.SetLine(weight: 230, reps: 8))
+        #expect(board.estimate?.beat == SmartSets.estimatedMax(weight: 225, reps: 5))
+
+        #expect(board.setVolume?.value == 230 * 8)
+        #expect(board.setVolume?.beat == 225 * 5)
+        #expect(board.sessionVolume?.value == 230 * 8)
+        #expect(board.sessionVolume?.date == TestDay.three)
+
+        // The timeline is the Plate Wall's: one plate per flagged workout.
+        #expect(board.plates.count == 2)
+        #expect(board.plates.map(\.date) == [TestDay.three, TestDay.two])
+        let wall = PlateWall.plates(from: series.allSets, lift: { _ in lift })
+        #expect(board.plates.map(\.id) == wall.map(\.id))
+        #expect(board.bestPlate?.date == TestDay.two)
+    }
+
+    @Test func aFirstWorkoutBestIsABaselineNotARecord() {
+        let lift = bench
+        let series = LiftSeries.build([set(lift, TestDay.one, 0, 225, 5), set(lift, TestDay.two, 0, 215, 5)], lift: lift)
+        let board = LiftRecordBoard.build(series)
+        #expect(board.topSet?.date == TestDay.one)
+        #expect(board.topSet?.beat == nil)
+        #expect(board.plates.isEmpty)
+        #expect(board.bestPlate == nil)
+    }
+
+    @Test func volumeSetsNeverCountRecords() {
+        var lift = bench
+        lift.keepsRecords = false
+        let series = LiftSeries.build([set(lift, TestDay.one, 0, 225, 5), set(lift, TestDay.two, 0, 235, 5, record: true)], lift: lift)
+        #expect(LiftRecordBoard.build(series).plates.isEmpty)
+    }
+
+    @Test func theLongestRunCountsWeeksInARow() {
+        let base = TestDay.one
+        let run = LiftRecordBoard.weekRun([0, 7, 14, 35, 42].map { base.addingTimeInterval(Double($0) * day) }, calendar: utc)
+        #expect(run?.weeks == 3)
+        // Two runs of two: the newer one.
+        let tie = LiftRecordBoard.weekRun([0, 7, 21, 28].map { base.addingTimeInterval(Double($0) * day) }, calendar: utc)
+        #expect(tie?.weeks == 2)
+        #expect(tie?.end == utc.dateInterval(of: .weekOfYear, for: base.addingTimeInterval(28 * day))?.start)
+        #expect(LiftRecordBoard.weekRun([], calendar: utc) == nil)
+    }
+
+    // MARK: How to
+
+    @Test func everyWrittenGuideIsALibraryLiftWithRealContent() {
+        for name in LiftHowTo.written {
+            #expect(ExerciseLibrary.named(name) != nil, "\(name) isn't in the library")
+        }
+        for (_, alias) in LiftHowTo.aliases {
+            #expect(LiftHowTo.written.contains(alias.base))
+        }
+        for g in LiftHowTo.allGuides {
+            #expect(!g.steps.isEmpty)
+            #expect(!g.cues.isEmpty)
+            #expect(!g.mistakes.isEmpty)
+            #expect((g.steps + g.cues + g.mistakes + g.setup).allSatisfy { !$0.trimmingCharacters(in: .whitespaces).isEmpty })
+            #expect(!Muscle.named(in: g.main ?? "").isEmpty || g.main == nil)
+        }
+    }
+
+    @Test func libraryLiftsGetTheirGuideAndVariantsTheirBase() {
+        // A library pick carries no steps of its own; the guide still finds it.
+        let fresh = Lift.fresh(ExerciseLibrary.named("Bench Press")!)
+        #expect(fresh.steps.isEmpty)
+        #expect(LiftHowTo.guide(for: fresh)?.steps.count == 4)
+
+        let weighted = LiftHowTo.guide(for: Lift.fresh(ExerciseLibrary.named("Weighted Pull-Up")!))
+        let base = LiftHowTo.guide(for: Lift.fresh(ExerciseLibrary.named("Pull-Up")!))
+        #expect(weighted?.steps == base?.steps)
+        #expect((weighted?.setup.count ?? 0) == (base?.setup.count ?? 0) + 1)
+
+        // Nothing written: nil, never another lift's steps.
+        #expect(LiftHowTo.guide(for: Lift.fresh(ExerciseLibrary.named("Turkish Get-Up")!)) == nil)
     }
 
     @Test func theUITestDemoFollowsTheDemoTrend() {

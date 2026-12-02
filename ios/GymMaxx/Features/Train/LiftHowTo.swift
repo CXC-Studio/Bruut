@@ -18,22 +18,22 @@ struct LiftHowToView: View {
     private var guide: LiftGuide? { LiftHowTo.guide(for: lift) }
 
     var body: some View {
-        let guide = guide
+        let g = self.guide
         VStack(alignment: .leading, spacing: Space.g3) {
             demonstration
-            muscles(guide)
-            setup(guide)
-            if let guide, !guide.steps.isEmpty {
-                steps(guide.steps)
-                if !guide.cues.isEmpty { list("Key cues", guide.cues, symbol: "checkmark", ink: .white, id: "howToCues") }
-                if !guide.mistakes.isEmpty { list("Common mistakes", guide.mistakes, symbol: "xmark", ink: Sprint.muted, id: "howToMistakes") }
-                if let safety = guide.safety { safetyNote(safety) }
+            muscles(g)
+            setup(g)
+            if let g, !g.steps.isEmpty {
+                steps(g.steps)
+                if !g.cues.isEmpty { list("Key cues", g.cues, symbol: "checkmark", ink: .white, id: "howToCues") }
+                if !g.mistakes.isEmpty { list("Common mistakes", g.mistakes, symbol: "xmark", ink: Sprint.muted, id: "howToMistakes") }
+                if let safety = g.safety { safetyNote(safety) }
             } else {
                 notWritten
             }
             swaps
-            if let guide {
-                Text(guide.source == .plan
+            if let g {
+                Text(g.source == .plan
                      ? "Steps from your plan. Technique cues, not medical advice."
                      : "Coaching basics written for Bruut. Technique cues, not medical advice.")
                     .font(.caption)

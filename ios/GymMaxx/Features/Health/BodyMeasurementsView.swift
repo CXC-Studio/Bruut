@@ -232,11 +232,9 @@ struct BodyFigureDiagram: View {
         let faint: [BodyFigureMarks.Mark] = showsAll
             ? BodyPart.allCases.filter { $0 != highlight }.flatMap { BodyFigureMarks.marks($0) }
             : []
-        var lit: [BodyFigureMarks.Mark] = highlight.map { BodyFigureMarks.marks($0) } ?? []
-        if let side, lit.count == 2 { lit = side == .left ? [lit[0]] : [lit[1]] }
+        let shown = litMarks
         let bright: Color = Color.white
         let dim: Color = Color.white.opacity(0.28)
-        let shown = lit
         return ZStack {
             NeutralMuscleFigure()
             Canvas { ctx, size in
@@ -263,6 +261,14 @@ struct BodyFigureDiagram: View {
         }
         .aspectRatio(aspect, contentMode: .fit)
         .accessibilityHidden(true)
+    }
+
+    /// The highlighted part's lines, one side only when `side` is set.
+    private var litMarks: [BodyFigureMarks.Mark] {
+        guard let highlight else { return [] }
+        let all = BodyFigureMarks.marks(highlight)
+        guard let side, all.count == 2 else { return all }
+        return side == .left ? [all[0]] : [all[1]]
     }
 }
 
@@ -602,7 +608,7 @@ struct BodyPartSheet: View {
                     .listRowBackground(Sprint.s1)
                 }
                 Section {
-                    ForEach(readings.reversed()) { r in
+                    ForEach(Array(readings.reversed())) { r in
                         Button { open(r) } label: {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {

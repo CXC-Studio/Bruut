@@ -146,8 +146,23 @@ struct QRCode: View {
 struct ReceivedRoutineView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dismiss) private var dismiss
+    /// Optional: the sheet is presented from the app's root, which may sit
+    /// outside the session's environment.
+    @Environment(WorkoutSession.self) private var session: WorkoutSession?
     let routine: SharedRoutine
     @State private var added = false
+
+    private var busy: Bool { session?.isActive ?? false }
+
+    /// The routine as lifts Bruut knows, with the sender's sets and reps,
+    /// starting from your own last weight (or theirs, if they sent them).
+    /// Lifts outside the library are left out.
+    private var lifts: [Lift] {
+        routine.items.compactMap { item in
+            guard let e = ExerciseLibrary.named(item.name) else { return nil }
+            return Lift.planned(e, scheme: "\(max(1, item.sets)) × \(max(1, item.reps))", weight: mine(item) ?? item.weight)
+        }
+    }
 
     /// The heaviest set of your last workout of this lift, from this phone's
     /// history. Nil when you've never logged it. UI tests use the demo's.
@@ -173,7 +188,7 @@ struct ReceivedRoutineView: View {
                                     if let w = mine(item) {
                                         Text("You: \(w) lb from your history").tSub()
                                     } else {
-                                        Text("New to you. Start light").font(.footnote.weight(.medium)).foregroundStyle(Sprint.coral)
+                                        Text("New to you. Start light").font(.footnote.weight(.medium)).foregroundStyle(Sprint.muted)
                                     }
                                 }
                             } trailing: {
@@ -192,11 +207,23 @@ struct ReceivedRoutineView: View {
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                Button(added ? "Added to your workouts" : "Add to my workouts") {
+                Button(added ? "Saved to your routines" : (busy ? "Finish your workout first" : "Use as today's plan")) {
+                    let list = lifts
+                    guard !list.isEmpty, !busy else { return }
+                    // Today's plan on Train and the Start tab, and a routine
+                    // to come back to.
+                    if let session {
+                        session.makeTodaysPlan(list, name: routine.name)
+                    } else {
+                        TodayPlan.save(name: routine.name, lifts: list)
+                    }
+                    SavedRoutines.save(name: routine.name, lifts: list)
+                    Feel.entered()
                     Motion.perform(Motion.settle, reduceMotion: reduceMotion) { added = true }
                 }
                 .buttonStyle(.sprint(added ? .secondary : .primary))
-                .disabled(added)
+                .disabled(added || busy || lifts.isEmpty)
+                .accessibilityIdentifier("useSharedRoutine")
                 .padding(.horizontal, Space.g3)
                 .padding(.bottom, Space.g2)
             }
