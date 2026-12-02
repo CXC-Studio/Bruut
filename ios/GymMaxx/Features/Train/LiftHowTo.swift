@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// The lift sheet's How to section, strong without a video: the reserved
-/// demonstration slot, the muscles it works on the figure, setup and kit,
+/// The lift sheet's How to section, strong without a video: the muscles it works on the figure, setup and kit,
 /// numbered steps, key cues, common mistakes, a kit safety line where one
 /// matters, and swaps from the library. Coaching comes from `LiftHowTo`
 /// (LiftHowToData.swift, which marks its sources); a lift without any says
@@ -46,22 +45,22 @@ struct LiftHowToView: View {
 
     // MARK: Demonstration
 
-    /// One slot kept for Bruut's own demonstration. Until the lift has one
-    /// the shared component draws its placeholder, and the header says it's
-    /// coming, so the space reads as reserved rather than empty.
+    /// The lift's demonstration key, for library lifts.
+    private var slug: String? { ExerciseArt.slug(for: name) }
+
+    /// Whether Bruut's own demonstration exists for this lift yet.
+    private var demoReady: Bool { slug.map { DemonstrationProvider.demonstration(for: $0) != nil } ?? false }
+
+    /// A real demonstration gets its own board, full width. Until then the
+    /// shared placeholder sits small and silent beside the muscle figure
+    /// (see `muscles`), so the slot is kept without an empty box or words.
     @ViewBuilder private var demonstration: some View {
-        if let slug = ExerciseArt.slug(for: name) {
-            let ready = DemonstrationProvider.demonstration(for: slug) != nil
-            LiftBoard("Demonstration") {
-                if !ready {
-                    Text("Bruut original · soon").boardTag(14).foregroundStyle(Sprint.muted)
-                }
-            } content: {
-                ExerciseArtLoop(slug: slug)
-                    .frame(height: ready ? 220 : 136)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, Space.g3)
-            }
+        if let slug, demoReady {
+            ExerciseArtLoop(slug: slug)
+                .frame(height: 220)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, Space.g3)
+                .boardCard()
         }
     }
 
@@ -82,10 +81,19 @@ struct LiftHowToView: View {
             Text(exercise?.pattern.rawValue ?? lift.primary).boardTag(14).foregroundStyle(Sprint.muted)
         } content: {
             VStack(spacing: 0) {
-                MuscleMapView(mode: .sets, week: week, selected: .constant(nil), interactive: false, fresh: Set(main))
-                    .frame(height: 210)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, Space.g3)
+                HStack(alignment: .center, spacing: Space.g2) {
+                    if let slug, !demoReady {
+                        // The demonstration's place, silent: the placeholder only.
+                        ExerciseArtLoop(slug: slug)
+                            .frame(width: 104, height: 150)
+                            .accessibilityHidden(true)
+                    }
+                    MuscleMapView(mode: .sets, week: week, selected: .constant(nil), interactive: false, fresh: Set(main))
+                        .frame(height: slug != nil && !demoReady ? 170 : 210)
+                        .frame(maxWidth: .infinity)
+                }
+                .padding(.horizontal, Space.g3)
+                .padding(.vertical, Space.g3)
                 BoardRule()
                 legend("Main", main.isEmpty ? [lift.primary] : main.map(\.name), swatch: MuscleShade.high,
                        divider: !helpers.isEmpty)

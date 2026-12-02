@@ -208,11 +208,12 @@ private struct LockScreenView: View {
             case .allIn: AllInBody(state: state)
             case .stillTraining: StillBody(state: state)
             case .complete: DoneBody(state: state)
+            case .empty: EmptyBody()
             }
         }
         .frame(maxWidth: .infinity)
         // Only as tall as what it says: "Still training?" needs less.
-        .frame(height: look == .stillTraining ? 128 : WS.liveHeight)
+        .frame(height: look == .stillTraining || look == .empty ? 128 : WS.liveHeight)
         .background { CardBackground() }
     }
 
@@ -482,6 +483,36 @@ private struct StillBody: View {
     }
 }
 
+/// A workout with no lift yet: calm, no band, no LOG SET, no track.
+private struct EmptyBody: View {
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            VStack(alignment: .leading, spacing: 9) {
+                DisplayText("Add your first lift", size: WS.d32, weight: .black)
+                BodyText("Pick a lift in Bruut to start logging")
+            }
+            Spacer(minLength: 6)
+            OpenBruutChip()
+        }
+        .padding(WS.marginLive)
+        .frame(maxHeight: .infinity, alignment: .bottom)
+    }
+}
+
+/// A neutral "Open Bruut": not the coral action.
+private struct OpenBruutChip: View {
+    var body: some View {
+        if let url = BruutScreen.workout.url {
+            Link(destination: url) {
+                DisplayText("Open Bruut", size: 17)
+                    .padding(.horizontal, 14)
+                    .frame(height: 36)
+                    .background(WS.ghost, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+        }
+    }
+}
+
 /// "No set logged since 9:12 PM".
 private struct QuietLine: View {
     let state: LiveState
@@ -587,7 +618,7 @@ private struct IslandLeading: View {
         let s = context.state
         Group {
             switch look {
-            case .stillTraining, .complete:
+            case .stillTraining, .complete, .empty:
                 MarkView(height: WS.markLive)
             default:
                 VStack(alignment: .leading, spacing: 5) {
@@ -729,6 +760,17 @@ private struct IslandBottom: View {
             }
             .padding(.leading, 14)
             .padding(.trailing, 6)
+        case .empty:
+            HStack(alignment: .bottom, spacing: 8) {
+                VStack(alignment: .leading, spacing: 9) {
+                    DisplayText("Add your first lift", size: WS.d32, weight: .black)
+                    BodyText("Pick a lift in Bruut")
+                }
+                Spacer(minLength: 6)
+                OpenBruutChip()
+            }
+            .padding(.leading, 14)
+            .padding(.trailing, 6)
         case .complete:
             islandBand(WS.green, ink: WS.greenInk) {
                 VStack(alignment: .leading, spacing: 9) {
@@ -780,7 +822,7 @@ private struct CompactLeading: View {
         case .record: PlateGlyph(size: 18, color: WS.gold)
         case .stillTraining: Glyph("q", size: 18)
         case .complete, .allIn: Glyph("check", size: 18, color: WS.green)
-        case .setReady, .lastSet: IconMarkView(height: WS.iconMark)
+        case .setReady, .lastSet, .empty: IconMarkView(height: WS.iconMark)
         }
     }
 }
@@ -814,6 +856,13 @@ private struct CompactTrailing: View {
                 DisplayText(s.duration.map(WidgetText.duration) ?? "Saved", size: WS.d22, color: WS.green)
             case .allIn: DisplayText("\(s.done)/\(s.total)", size: WS.d22, color: WS.green)
             case .setReady: DisplayText("\(s.set)/\(s.of)", size: WS.d22)
+            case .empty:
+                Text(context.attributes.workoutStart, style: .timer)
+                    .font(WS.display(18))
+                    .monospacedDigit()
+                    .foregroundStyle(WS.muted)
+                    .multilineTextAlignment(.trailing)
+                    .lineLimit(1)
             }
         }
         .frame(maxWidth: 62, alignment: .trailing)
@@ -834,6 +883,7 @@ private struct Minimal: View {
         case .complete, .allIn: Glyph("check", size: 18, color: WS.green)
         case .lastSet: LiftDots(done: liftDone(state), of: state.of, size: 4.5)
         case .setReady: DisplayText("\(state.set)/\(state.of)", size: 15)
+        case .empty: IconMarkView(height: 11)
         }
     }
 }

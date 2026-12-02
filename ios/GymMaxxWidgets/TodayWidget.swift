@@ -2,10 +2,10 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-// Today's Workout (medium and large): the plan as hairline rows and a coral
-// START band; once a workout is saved today, the green TRAINED band; a
-// recommended rest day or a deload week in steel. And State (small and
-// medium): one band for the most important thing true today (DayState).
+// Today's Workout (medium and large) and State (small and medium) on the
+// round-2 grid: 16 pt margins, the 48 pt header with the coral mark, seven
+// type steps, the leaderboard rows. Colour only as the state's band, with
+// its word and glyph as the second signal on tinted, clear and StandBy.
 
 struct TodayEntry: TimelineEntry {
     let date: Date
@@ -33,6 +33,14 @@ struct TodayProvider: TimelineProvider {
         let now = Date.now
         let today = TodaySnapshot.load()
         let widget = WidgetSnapshot.load()
+        let entries = DayClock.marks(after: now).map { TodayEntry(date: $0, today: today, widget: widget) }
+        completion(Timeline(entries: entries, policy: .atEnd))
+    }
+}
+
+/// Now, the next 7 AM and the next midnight, sorted.
+enum DayClock {
+    static func marks(after now: Date) -> [Date] {
         let cal = Calendar.autoupdatingCurrent
         var dates = [now]
         if let midnight = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: now)) {
@@ -43,8 +51,7 @@ struct TodayProvider: TimelineProvider {
                 dates.append(seven)
             }
         }
-        let entries = dates.sorted().map { TodayEntry(date: $0, today: today, widget: widget) }
-        completion(Timeline(entries: entries, policy: .atEnd))
+        return dates.sorted()
     }
 }
 
@@ -66,29 +73,33 @@ struct TodayWidget: Widget {
 
 private struct TodayView: View {
     @Environment(\.widgetFamily) private var family
-    @Environment(\.widgetRenderingMode) private var mode
+    @Environment(\.widgetRenderingMode) private var renderingMode
     let entry: TodayEntry
 
     private var cal: Calendar { .autoupdatingCurrent }
     private var snap: TodaySnapshot? { entry.today }
     private var large: Bool { family == .systemLarge }
-    private var ink: BandInk { BandInk(fullColor: mode == .fullColor) }
+    private var mode: InkMode { InkMode(renderingMode) }
 
     private var name: String {
         let n = snap?.name ?? entry.widget.workoutName
         return n.isEmpty ? "Open Bruut" : n
     }
 
-    private var detail: String {
-        let d = snap?.detailLine ?? entry.widget.workoutDetail
-        return d.isEmpty ? "Your plan shows here once the app has it." : d
+    /// The tag is the week, not a repeat of the name.
+    private var weekTag: String {
+        if let s = snap, s.programWeek > 0 { return s.deload ? "Deload" : "Week \(s.programWeek)" }
+        return "Week \(cal.component(.weekOfYear, from: entry.date))"
     }
+
+    private var setCount: Int { snap?.lifts.reduce(0) { $0 + $1.sets } ?? 0 }
 
     var body: some View {
         if let t = snap?.todaysTrained(on: entry.date, calendar: cal) {
-            trained(t)
+            StateCard(state: .trained(t), today: snap, date: entry.date, size: .systemMedium, grow: large)
         } else if snap?.isRestDay(on: entry.date, calendar: cal) == true {
-            restDay
+            StateCard(state: .restDay(done: entry.widget.week.filter { $0 }.count, target: entry.widget.week.count),
+                      today: snap, date: entry.date, size: .systemMedium, grow: large)
         } else if large {
             plan
         } else {
@@ -96,197 +107,102 @@ private struct TodayView: View {
         }
     }
 
-    // MARK: Plan
-
-    private var tag: String { WidgetText.tag(name) }
-
-    private var weekLabel: String {
-        var parts: [String] = []
-        if let s = snap, s.programWeek > 0 { parts.append("Week \(s.programWeek)") }
-        if let s = snap, !s.lifts.isEmpty { parts.append("\(s.lifts.reduce(0) { $0 + $1.sets }) sets") }
-        return parts.joined(separator: " · ")
+    /// "6 lifts · first up Bench 230 × 6"
+    private var firstUp: String {
+        guard let s = snap, let first = s.lifts.first else {
+            return entry.widget.workoutDetail.isEmpty ? "Your plan shows here once the app has it." : entry.widget.workoutDetail
+        }
+        let short = first.name.split(separator: " ").first.map { String($0) } ?? first.name
+        let set = first.top.isEmpty || first.top == "BW" ? "× \(first.reps)" : "\(first.top) × \(first.reps)"
+        let lifts = "\(s.lifts.count) \(s.lifts.count == 1 ? "lift" : "lifts")"
+        return s.deload ? "\(lifts) · deload week, lighter" : "\(lifts) · first up \(short) \(set)"
     }
 
-    private var deload: Bool { snap?.deload == true }
-
-    /// 02 · medium: the plan in one line, START along the bottom.
+    /// 02 · medium: the name, one detail line, the size as a number, START.
     private var planMedium: some View {
         VStack(spacing: 0) {
-            CardHeader { TagText(text: deload ? "Deload" : tag) }
+            CardHeader { TagText(text: weekTag) }
             HStack(alignment: .top, spacing: 10) {
-                VStack(alignment: .leading, spacing: 6) {
-                    DisplayText(name, size: 36, weight: .heavy)
-                    Text(deload ? "Deload week · same lifts, lighter" : detail)
-                        .font(WS.sub())
-                        .foregroundStyle(deload ? Color.white.opacity(0.8) : WS.muted)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
+                VStack(alignment: .leading, spacing: 9) {
+                    DisplayText(name, size: WS.d44)
+                    BodyText(firstUp)
                 }
                 Spacer(minLength: 4)
-                if deload {
-                    DeloadGlyph(size: 34, color: .white.opacity(0.9))
-                } else if let glyph = snap?.lifts.first?.glyph {
-                    SymbolGlyph(name: glyph, size: 46, color: .white.opacity(0.9))
+                if setCount > 0 {
+                    VStack(alignment: .trailing, spacing: 9) {
+                        DisplayText("\(setCount)", size: WS.d44)
+                        LabelText("sets")
+                    }
                 }
             }
-            .padding(.horizontal, WS.gutter)
-            .padding(.top, 12)
+            .padding(.horizontal, WS.margin)
+            .padding(.top, 14)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background { if deload { BandFill(color: WS.steelHi) } }
-            StartBand(height: 44, title: 24, icon: 18)
+            StartBand(height: 40, title: WS.code, icon: 18)
         }
     }
 
-    /// 01 · large: the plan as rows, START along the bottom.
+    /// 01 · large: a plain sub-row, then the lifts as leaderboard rows.
     private var plan: some View {
         VStack(spacing: 0) {
-            CardHeader { TagText(text: deload ? "Deload" : tag) }
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                DisplayText(name, size: 30, weight: .heavy)
-                Spacer(minLength: 6)
-                LabelText(weekLabel)
-            }
-            .padding(.horizontal, WS.gutter)
-            .padding(.top, 12)
-            .padding(.bottom, 8)
-            if deload {
-                HStack(spacing: 8) {
-                    DeloadGlyph(size: 16, color: .white)
-                    LabelText("Deload week · same lifts, lighter", color: .white)
-                    Spacer(minLength: 0)
+            CardHeader { TagText(text: weekTag) }
+            VStack(spacing: 0) {
+                HStack {
+                    BodyText(name, size: WS.t15, weight: .semibold, color: .white)
+                    Spacer(minLength: 8)
+                    BodyText(snap.map { "\($0.lifts.count) lifts · \(setCount) sets" } ?? "")
                 }
-                .padding(.horizontal, WS.gutter)
-                .frame(height: 26)
-                .background { BandFill(color: WS.steelHi) }
-            }
-            if let lifts = snap?.lifts, !lifts.isEmpty {
-                VStack(spacing: 0) {
-                    ForEach(Array(lifts.prefix(deload ? 5 : TodaySnapshot.maxLifts).enumerated()), id: \.offset) { i, lift in
-                        PlanRow(lift: lift, first: i == 0)
+                .frame(height: 44)
+                if let lifts = snap?.lifts, !lifts.isEmpty {
+                    ForEach(Array(lifts.prefix(TodaySnapshot.maxLifts).enumerated()), id: \.offset) { _, lift in
+                        PlanRow(lift: lift, grey: mode.grey)
                     }
+                } else {
+                    BodyText(firstUp).frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(.horizontal, WS.gutter)
-            } else {
-                Text(detail)
-                    .font(WS.sub())
-                    .foregroundStyle(WS.muted)
-                    .padding(.horizontal, WS.gutter)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
-            StartBand(height: 56, title: 30, icon: 22)
+            .padding(.horizontal, WS.margin)
+            StartBand(height: 56, title: WS.d32, icon: 22)
         }
-    }
-
-    // MARK: States
-
-    /// 03 · TRAINED: replaces the plan once today's workout is saved.
-    private func trained(_ t: TodaySnapshot.Trained) -> some View {
-        VStack(spacing: 0) {
-            CardHeader(line: false) { TagText(text: "Today") }
-            ZStack(alignment: .bottomLeading) {
-                BandFill(color: WS.green)
-                HStack(alignment: .bottom, spacing: 8) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        DisplayText("Trained", size: large ? 56 : 42, color: ink(WS.greenInk))
-                        Text(TodaySnapshot.trainedLine(t))
-                            .font(WS.sub(13, .semibold))
-                            .foregroundStyle(ink(WS.greenInk).opacity(0.85))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                        if large, let r = snap?.todaysRecord(on: entry.date, calendar: cal) {
-                            HStack(spacing: 6) {
-                                PlateGlyph(size: 14, color: ink(WS.greenInk))
-                                Text("Record · \(r)").font(WS.sub(13, .semibold)).foregroundStyle(ink(WS.greenInk))
-                            }
-                            .padding(.top, 4)
-                        }
-                    }
-                    Spacer(minLength: 6)
-                    CheckGlyph(size: 44, color: ink(WS.greenInk)).padding(.bottom, 6)
-                }
-                .padding(.horizontal, WS.gutter)
-                .padding(.bottom, WS.bandBottom)
-            }
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    /// Readiness recommended rest: steel, nothing to do, and that's fine.
-    private var restDay: some View {
-        VStack(spacing: 0) {
-            CardHeader(line: false) { TagText(text: entry.date.formatted(.dateTime.weekday(.abbreviated))) }
-            ZStack(alignment: .bottomLeading) {
-                BandFill(color: WS.steel)
-                HStack(alignment: .bottom, spacing: 8) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        DisplayText("Rest day", size: large ? 56 : 42)
-                        Text("Readiness says rest · \(name) is next")
-                            .font(WS.sub(13, .semibold))
-                            .foregroundStyle(.white.opacity(0.85))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                    }
-                    Spacer(minLength: 6)
-                    SymbolGlyph(name: "moon.fill", size: 36, color: .white.opacity(0.9)).padding(.bottom, 6)
-                }
-                .padding(.horizontal, WS.gutter)
-                .padding(.bottom, WS.bandBottom)
-            }
-        }
-        .accessibilityElement(children: .combine)
     }
 }
 
-/// One lift of the plan: pictogram, name, sets × reps, top weight.
+/// One lift: glyph · name · sets × reps · top set, on fixed columns.
 private struct PlanRow: View {
     let lift: TodaySnapshot.PlanLift
-    let first: Bool
+    let grey: Color
 
     var body: some View {
         HStack(spacing: 0) {
-            LiftTile(symbol: lift.glyph, size: 29)
-            Text(lift.name)
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .padding(.leading, 12)
+            Glyph(lift.glyph, size: 22, color: Color(white: 0.72)).frame(width: 34, alignment: .leading)
+            BodyText(lift.name, size: WS.t15, weight: .medium, color: .white)
             Spacer(minLength: 6)
-            Text("\(lift.sets) × \(lift.reps)")
-                .font(.system(size: 13))
-                .monospacedDigit()
-                .foregroundStyle(WS.muted)
-                .frame(width: 56, alignment: .leading)
-            DisplayText(lift.top.isEmpty ? "–" : lift.top, size: 22, weight: .heavy)
-                .frame(width: 44, alignment: .trailing)
+            BodyText("\(lift.sets) × \(lift.reps)", color: grey).frame(width: 52, alignment: .trailing)
+            DisplayText(lift.top.isEmpty ? "–" : lift.top, size: WS.d22).frame(width: 52, alignment: .trailing)
         }
-        .frame(height: 35)
-        .overlay(alignment: .top) {
-            if !first { Color.white.opacity(0.1).frame(height: 0.5) }
-        }
+        .frame(height: WS.rowToday)
+        .overlay(alignment: .top) { WS.hairline.frame(height: 0.5) }
         .accessibilityElement(children: .combine)
     }
 }
 
-/// START: the coral band that is the button. Opens Bruut straight into
-/// today's workout (StartWorkoutIntent).
+/// START: the coral band that is the button (StartWorkoutIntent).
 private struct StartBand: View {
-    @Environment(\.widgetRenderingMode) private var mode
+    @Environment(\.widgetRenderingMode) private var renderingMode
     var height: CGFloat
     var title: CGFloat
     var icon: CGFloat
 
     var body: some View {
-        let ink = BandInk(fullColor: mode == .fullColor)
+        let ink = InkMode(renderingMode).color(WS.coralInk)
         Button(intent: StartWorkoutIntent()) {
             HStack {
-                DisplayText("Start", size: title, color: ink(WS.coralInk))
+                DisplayText("Start", size: title, weight: .black, color: ink)
                 Spacer(minLength: 8)
-                Image(systemName: "play.fill")
-                    .font(.system(size: icon, weight: .black))
-                    .foregroundStyle(ink(WS.coralInk))
+                Glyph("play", size: icon, color: ink)
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, WS.margin)
             .frame(maxWidth: .infinity)
             .frame(height: height)
             .background { BandFill(color: WS.coral) }
@@ -305,7 +221,7 @@ struct StateBandWidget: Widget {
                 .containerBackground(for: .widget) { CardBackground() }
         }
         .configurationDisplayName("Today's state")
-        .description("One band for what matters today: a record, trained, readiness, your streak or a rest day.")
+        .description("One band for what matters today: a record, trained, rest, readiness or your streak.")
         .supportedFamilies([.systemSmall, .systemMedium])
         .contentMarginsDisabled()
     }
@@ -313,15 +229,27 @@ struct StateBandWidget: Widget {
 
 private struct StateBandView: View {
     @Environment(\.widgetFamily) private var family
-    @Environment(\.widgetRenderingMode) private var mode
     let entry: TodayEntry
 
-    private var small: Bool { family == .systemSmall }
-    private var state: DayState {
-        DayState.pick(today: entry.today, widget: entry.widget, now: entry.date, calendar: .autoupdatingCurrent)
+    var body: some View {
+        let state = DayState.pick(today: entry.today, widget: entry.widget, now: entry.date, calendar: .autoupdatingCurrent)
+        StateCard(state: state, today: entry.today, date: entry.date, size: family)
     }
+}
 
-    /// Everything a band look needs.
+/// One state as a card: the black header strip and a full-bleed band (or
+/// none, for "up next"). Shared by State and Today's trained and rest looks.
+struct StateCard: View {
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    let state: DayState
+    let today: TodaySnapshot?
+    let date: Date
+    var size: WidgetFamily
+    /// Large Today: a bigger title.
+    var grow = false
+
+    private var small: Bool { size == .systemSmall }
+
     private struct Look {
         var tag: String
         var color: Color?
@@ -349,15 +277,15 @@ private struct StateBandView: View {
                         ink: band == .ready ? WS.greenInk : WS.amberInk, title: band.word, sub: sub,
                         url: URL(string: "bruut://health"))
         case .streak:
-            return Look(tag: "Streak", color: WS.green, ink: WS.greenInk, title: "", sub: "On target, in a row",
+            return Look(tag: "Streak", color: WS.green, ink: WS.greenInk, title: "", sub: "On target every week",
                         url: URL(string: "bruut://home"))
         case .restDay(let done, let target):
-            return Look(tag: entry.date.formatted(.dateTime.weekday(.abbreviated)), color: WS.steel, ink: .white,
+            return Look(tag: date.formatted(.dateTime.weekday(.abbreviated)), color: WS.steel, ink: .white,
                         title: "Rest day", sub: target > 0 ? "\(done) of \(target) done this week" : "Readiness says rest",
                         url: URL(string: "bruut://health"))
         case .deload(let week):
-            return Look(tag: week > 0 ? "Wk \(week)" : "Deload", color: WS.steelHi, ink: .white,
-                        title: "Deload week", sub: "Same lifts, lighter", url: BruutScreen.workout.url)
+            return Look(tag: week > 0 ? "Week \(week)" : "Deload", color: WS.steel, ink: .white,
+                        title: "Deload", sub: "Same lifts, lighter", url: BruutScreen.workout.url)
         case .upNext(let name, let detail):
             return Look(tag: "Up next", color: nil, ink: .white, title: name.isEmpty ? "Open Bruut" : name,
                         sub: detail.isEmpty ? "Your plan shows here once the app has it." : detail,
@@ -367,98 +295,81 @@ private struct StateBandView: View {
 
     var body: some View {
         let l = look
-        let full = mode == .fullColor
-        let ink = full ? l.ink : Color.white
+        let mode = InkMode(renderingMode)
+        let ink = mode.color(l.ink)
         VStack(spacing: 0) {
-            CardHeader(size: small ? .small : .medium, line: false) {
-                TagText(text: l.tag, size: small ? 14 : 16)
-            }
+            CardHeader(line: l.color == nil) { TagText(text: l.tag) }
             ZStack(alignment: .bottomLeading) {
                 Group {
                     if let color = l.color { BandFill(color: color) } else { Color.clear }
                 }
-                .overlay(alignment: .topTrailing) { decoration(ink: ink, full: full) }
+                .overlay(alignment: .topTrailing) { decoration(ink: l.ink, full: mode.isFull) }
                 .clipped()
                 if small {
-                    VStack(alignment: .leading, spacing: 0) {
-                        HStack { Spacer(minLength: 0); icon(ink: ink, size: 34) }
-                        Spacer(minLength: 0)
-                        titleBlock(l, ink: ink, size: 34)
-                    }
-                    .padding(.horizontal, WS.gutterSmall)
-                    .padding(.top, 12)
-                    .padding(.bottom, WS.bandBottomSmall)
-                } else {
-                    HStack(alignment: .bottom, spacing: 8) {
-                        titleBlock(l, ink: ink, size: 42)
-                        Spacer(minLength: 6)
-                        icon(ink: ink, size: 44).padding(.bottom, 6)
-                    }
-                    .padding(.horizontal, WS.gutter)
-                    .padding(.bottom, WS.bandBottom)
+                    icon(ink: ink, size: 30)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                        .padding(WS.margin)
                 }
+                HStack(alignment: .center, spacing: 8) {
+                    titleBlock(l, ink: ink, grey: mode.grey)
+                    if !small {
+                        Spacer(minLength: 6)
+                        icon(ink: ink, size: 40)
+                    }
+                }
+                .padding(WS.margin)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .clipped()
         }
         .widgetURL(l.url)
         .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder
-    private func titleBlock(_ l: Look, ink: Color, size: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: small ? 5 : 6) {
+    private func titleBlock(_ l: Look, ink: Color, grey: Color) -> some View {
+        VStack(alignment: .leading, spacing: small ? 7 : 9) {
             if case .streak(let weeks) = state {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    DisplayText("\(weeks)", size: small ? 72 : 80, color: ink)
-                    DisplayText(weeks == 1 ? "Week" : "Weeks", size: small ? 26 : 30, color: ink)
-                }
-            } else if case .deload = state, small {
-                VStack(alignment: .leading, spacing: 0) {
-                    DisplayText("Deload", size: 30, color: ink)
-                    DisplayText("Week", size: 30, color: ink)
+                // The word stack is cut to the numeral's height.
+                HStack(alignment: .bottom, spacing: 8) {
+                    DisplayText("\(weeks)", size: WS.d64, color: ink)
+                    VStack(alignment: .leading, spacing: 6) {
+                        DisplayText(weeks == 1 ? "Week" : "Weeks", size: WS.d22, color: ink)
+                        DisplayText("In a row", size: WS.d22, color: ink)
+                    }
+                    .padding(.bottom, 4)
                 }
             } else {
-                DisplayText(l.title, size: size, color: ink)
+                DisplayText(l.title, size: small ? WS.d32 : (grow ? WS.d64 : WS.d44), color: ink)
             }
-            Text(l.sub)
-                .font(WS.sub(small ? 12 : 13, .semibold))
-                .foregroundStyle(l.color == nil ? WS.muted : ink.opacity(0.85))
-                .lineLimit(small ? 2 : 1)
-                .minimumScaleFactor(0.8)
+            BodyText(l.sub, size: small ? WS.t13 : WS.t15, weight: .medium,
+                     color: l.color == nil ? grey : ink.opacity(0.88))
         }
     }
 
     @ViewBuilder
     private func icon(ink: Color, size: CGFloat) -> some View {
         switch state {
-        case .record: PlateGlyph(size: size + 2, color: ink)
-        case .trained: CheckGlyph(size: size, color: ink)
-        case .readiness(let band, _): GaugeGlyph(size: size, color: ink, band: band)
-        case .streak: EmptyView()
-        case .restDay: SymbolGlyph(name: "moon.fill", size: size * 0.9, color: ink.opacity(0.9))
-        case .deload: DeloadGlyph(size: size * 0.85, color: ink.opacity(0.9))
+        case .record: Glyph("plate", size: size, color: ink)
+        case .trained: Glyph("check", size: size, color: ink)
+        case .readiness(let band, _): GaugeGlyph(size: size + 4, color: ink, band: band)
+        case .streak: Glyph("chev", size: 26, color: ink)
+        case .restDay: Glyph("moon", size: size, color: ink)
+        case .deload: Glyph("lighter", size: size, color: ink)
         case .upNext:
-            if let glyph = entry.today?.lifts.first?.glyph {
-                SymbolGlyph(name: glyph, size: size, color: WS.muted)
-            }
+            if let g = today?.lifts.first?.glyph { Glyph(g, size: size, color: WS.muted) }
         }
     }
 
-    /// Plate rings behind a record, hatching for Back off, chevrons behind
-    /// a streak. Full colour only: on a tinted screen they'd be noise.
+    /// Plate rings behind a record, hatching for Back off: full colour
+    /// only, 10–14% of the band's ink.
     @ViewBuilder
     private func decoration(ink: Color, full: Bool) -> some View {
         if full {
             switch state {
             case .record:
-                PlateRings(diameter: small ? 180 : 250, color: Color(red: 0.24, green: 0.16, blue: 0).opacity(0.13))
-                    .offset(x: 70, y: small ? -50 : -60)
+                PlateRings(diameter: 250, color: ink.opacity(0.10)).offset(x: 64, y: -70)
             case .readiness(.backOff, _):
-                Hatching(color: WS.amberInk.opacity(0.16))
-            case .streak:
-                Chevrons(color: Color(red: 0, green: 0.16, blue: 0.06).opacity(0.12))
-                    .offset(x: 20, y: -6)
+                Hatching(color: ink.opacity(0.14))
             default:
                 EmptyView()
             }

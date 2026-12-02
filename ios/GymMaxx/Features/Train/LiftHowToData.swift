@@ -9,8 +9,13 @@ import Foundation
 // - `.bruut`: standard, widely taught coaching basics for common gym lifts,
 //   written for Bruut: how to set up, the movement in order, the cues every
 //   coach gives, the usual faults. Technique only: no medical, injury or
-//   rehab claims, and no per-person advice. Safety lines are about kit
-//   (safeties, spotters, collars), never about health.
+//   rehab claims, no invented numbers, and no per-person advice. Safety
+//   lines are about kit (safeties, spotters, collars), never about health.
+//   Lifts that are hard to describe safely in a few lines (the snatch,
+//   cleans, the get-up, the pistol) keep to conservative basics and say
+//   "Learn this one with a coach or a light weight first."
+// Every library lift has an entry or a declared base lift (`aliases`);
+// LiftSeriesTests fails if a new library lift ships without one.
 // A library lift with no entry here shows its muscles and kit and says its
 // coaching isn't written yet. It never borrows another lift's steps,
 // except the listed variants (`aliases`), which are the same movement.

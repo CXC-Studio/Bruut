@@ -78,6 +78,7 @@ struct HomeView: View {
     /// included, as everywhere else.
     private var planLine: String {
         let lifts = session.lifts.count
+        guard (lifts > 0) else { return "Empty workout · add your first lift" }
         let sets = session.setsTotal
         let minutes = Int((Double(sets) * 2.5).rounded())
         return "\(lifts) \(lifts == 1 ? "lift" : "lifts") · \(sets) \(sets == 1 ? "set" : "sets") · about \(minutes) min"
@@ -171,9 +172,8 @@ struct HomeView: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             Spacer(minLength: Space.g2)
-            // Avatar is shared with every tab's header. The profile photo
-            // (ProfilePhotoStore, from the Profile work) shows here as soon
-            // as Avatar draws it; Home needs no change of its own.
+            // Your profile photo, or the monogram (ProfileAvatar), as on
+            // every tab's header.
             NavigationLink(value: Route.profile) { Avatar() }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Your profile")
@@ -219,8 +219,10 @@ struct HomeView: View {
             }
         case .underWay:
             board(tag: "Under way") {
-                titleBlock(session.title, "\(session.setsDone) of \(session.setsTotal) sets done · \(session.lift.name) now")
-                rows(session.lifts)
+                titleBlock(session.title, session.isEmptyWorkout
+                           ? "Empty workout · add your first lift"
+                           : "\(session.setsDone) of \(session.setsTotal) sets done · \(session.lift.name) now")
+                if !session.isEmptyWorkout { rows(session.lifts) }
                 StartBand(title: "Resume") { session.start() }
                     .accessibilityLabel("Back to workout")
                     .accessibilityIdentifier("startWorkout")
