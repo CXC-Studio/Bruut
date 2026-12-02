@@ -1,7 +1,16 @@
-"""Bruut's app icons: the main icon, the earned alternates, their dark and
-tinted versions, the separate layers, the in-app previews and the watch icon.
+"""RETIRED as the icon generator. The shipped icon is now the owner's
+plates-and-B mark ("S"), drawn by owner/mark.py and staged by owner/refine.py,
+which still imports this module for its STYLES colours and its asset-catalog
+writers (appiconset, preview, watch_icon). See README.md.
 
-    python3 build.py [WORK_DIR]        # WORK_DIR defaults to a temp folder
+Running this file draws the old B-with-plate-ring icon and would overwrite the
+shipped S icons, so it refuses unless given --retired-b-ring:
+
+    python3 build.py --retired-b-ring [WORK_DIR]
+
+Old description: Bruut's app icons: the main icon, the earned alternates,
+their dark and tinted versions, the separate layers, the in-app previews and
+the watch icon.
 
 Writes, relative to ios/:
   GymMaxx/Resources/AppIcons.xcassets/AppIcon*.appiconset   single 1024 icons
@@ -192,7 +201,13 @@ def watch_icon(src):
 
 
 def main():
-    work = sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp(prefix="bruut-icon-")
+    args = sys.argv[1:]
+    if "--retired-b-ring" not in args:
+        sys.exit("build.py draws the retired B-with-ring icon and would overwrite the shipped one.\n"
+                 "The shipped icon comes from owner/mark.py + owner/refine.py (see README.md).\n"
+                 "To draw the old icon anyway: python3 build.py --retired-b-ring [WORK_DIR]")
+    args.remove("--retired-b-ring")
+    work = args[0] if args else tempfile.mkdtemp(prefix="bruut-icon-")
     os.makedirs(work, exist_ok=True)
     svgs = {}
     for name, looks in STYLES.items():
