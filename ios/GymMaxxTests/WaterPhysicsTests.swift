@@ -200,6 +200,7 @@ struct WaterPhysicsTests {
         #expect(sim.level == 0.45)
         #expect(sim.isAtRest)
     }
+
     // MARK: Pouring
 
     @Test func anAddPoursInAndTheLevelRisesOnlyOnceItLands() {
@@ -267,7 +268,7 @@ struct WaterPhysicsTests {
         #expect(sim.level < 0.95)
         // The log is untouched.
         #expect(sim.target == 0.97)
-        #expect(sim.total == 0.97)
+        #expect(abs(sim.total - 0.97) < 1e-12)
 
         // Upright again, the glass shows the logged amount and goes still.
         sim.setTiltTarget(0)
@@ -295,7 +296,7 @@ struct WaterPhysicsTests {
         #expect(abs(sim.level - 1) < 1e-6)
         #expect(abs(sim.spilled - 0.15) < 1e-6)
         #expect(sawRuns)
-        #expect(sim.total == 1.15)
+        #expect(abs(sim.total - 1.15) < 1e-12)
         // Then it settles to a still, brimming glass.
         #expect(sim.rivulets.isEmpty)
         #expect(sim.isAtRest)
