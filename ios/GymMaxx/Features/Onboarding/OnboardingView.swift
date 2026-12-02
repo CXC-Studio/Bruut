@@ -29,7 +29,7 @@ struct OnboardingView: View {
 
     var body: some View {
         ZStack {
-            Sprint.bg.ignoresSafeArea()
+            Color.clear.bruutBackground().ignoresSafeArea()
             glow
             if intro {
                 wordmark.transition(.opacity)
@@ -52,7 +52,7 @@ struct OnboardingView: View {
                     .foregroundStyle(i == 2 || i == 3 ? Sprint.coral : Color.white)
                     .opacity(markShown ? 1 : 0)
                     .offset(y: markShown || reduceMotion ? 0 : 24)
-                    .animation(.spring(duration: 0.55, bounce: 0.2).delay(Double(i) * 0.06), value: markShown)
+                    .animation((reduceMotion ? Motion.fade : Motion.glide).delay(Double(i) * Motion.stagger), value: markShown)
             }
         }
         .accessibilityElement()
@@ -63,7 +63,7 @@ struct OnboardingView: View {
         guard intro else { return }
         markShown = true
         try? await Task.sleep(for: .seconds(1.2))
-        withAnimation(Motion.calm) { intro = false }
+        withAnimation(Motion.glide) { intro = false }
     }
 
     // MARK: Story
@@ -98,7 +98,7 @@ struct OnboardingView: View {
             Spacer(minLength: 0)
 
             Button {
-                if last { done() } else { withAnimation(Motion.calm) { page += 1 } }
+                if last { done() } else { withAnimation(Motion.glide) { page += 1 } }
             } label: {
                 Text(last ? "Continue" : "Next")
                     .font(.display(21, .heavy))
@@ -149,7 +149,7 @@ struct OnboardingView: View {
         for _ in words {
             try? await Task.sleep(for: .seconds(0.16))
             if Task.isCancelled { return }
-            withAnimation(.easeOut(duration: 0.3)) { lit += 1 }
+            withAnimation(Motion.fade) { lit += 1 }
         }
     }
 
@@ -173,13 +173,15 @@ struct OnboardingView: View {
                 .offset(y: breathe ? 0 : geo.size.height * 0.06)
                 .opacity(intro ? 0 : (breathe ? 1 : 0.8))
                 .position(x: geo.size.width / 2, y: geo.size.height * 1.02)
-                .animation(.easeInOut(duration: 0.8), value: page)
+                .animation(Motion.animation(Motion.glide, reduceMotion: reduceMotion), value: page)
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .onAppear {
             guard !reduceMotion, !Motion.uiTesting else { breathe = true; return }
+            // The slow breathe is this screen's own loop, kept as it was;
+            // it never runs under Reduce Motion.
             withAnimation(.easeInOut(duration: 4).repeatForever(autoreverses: true)) { breathe = true }
         }
     }
