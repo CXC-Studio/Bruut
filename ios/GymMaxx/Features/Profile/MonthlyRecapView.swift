@@ -162,7 +162,7 @@ struct MonthlyRecapView: View {
                     Group {
                         switch pane {
                         case .overview: grid
-                        case .body: placeholder("Waist, body fat and photos by month are on the way. Body weight is on Overview for now.")
+                        case .body: placeholder("Body weight, waist, body fat and photos by month are on the way.")
                         case .strength: placeholder("Each lift's best by month is on the way. Records are on Overview for now.")
                         }
                     }
