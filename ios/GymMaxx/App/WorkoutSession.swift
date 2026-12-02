@@ -255,7 +255,25 @@ final class WorkoutSession {
     /// shows it ("235 × 5"), until the next log.
     private var activityRecord: String?
 
-    var lift: Lift { lifts[liftIndex] }
+    /// The lift you're on. An empty workout (no lift added yet) has none:
+    /// this stand-in, with no sets, so nothing reads past the end.
+    var lift: Lift { lifts[safe: liftIndex] ?? Self.noLift }
+
+    /// The stand-in for "no lift yet" in an empty workout.
+    static let noLift: Lift = {
+        var s = Mock.lifts[0].withoutHistory.saved
+        s.id = "no-lift"
+        s.name = "Add your first lift"
+        s.sets = 0
+        s.today = 0
+        s.steps = []
+        s.cue = ""
+        s.mistake = ""
+        return Lift(saved: s)
+    }()
+
+    /// No lift added yet: an empty workout's start.
+    var isEmptyWorkout: Bool { lifts.isEmpty }
     var currentSets: [SetEntry] { sets[lift.id] ?? [] }
     var setsDone: Int { sets.values.reduce(0) { $0 + $1.filter(\.done).count } }
     /// Sets in the workout as it stands: added sets count, removed ones don't.
@@ -738,6 +756,10 @@ final class WorkoutSession {
 
     /// The workout came from the program, so finishing moves it to the next day.
     var fromProgram = false
+    /// Started without changing today's plan (an empty workout, a routine
+    /// or a recent workout from Train): finishing logs it but leaves the
+    /// plan Start opens next time as it was.
+    private(set) var keepsPlan = false
 
     // MARK: Clock and pause
 
@@ -929,10 +951,46 @@ final class WorkoutSession {
             reset()
             isActive = true
             startedAt = .now
+            keepsPlan = false
             RestAlerts.shared.prepare()
             saveSoon()
         }
         showsLogger = true
+    }
+
+    /// Empty workout: the logger opens with no lifts and asks for the
+    /// first; you add the rest as you go. It's logged (named from what you
+    /// trained) when it's finished, and today's plan stays as it was.
+    func startEmpty() {
+        guard !isActive else { showsLogger = true; return }
+        lifts = []
+        title = TodayPlan.defaultName
+        pairs = [:]
+        pairRest = [:]
+        reset()
+        isActive = true
+        startedAt = .now
+        fromProgram = false
+        keepsPlan = true
+        RestAlerts.shared.prepare()
+        showsLogger = true
+        saveSoon()
+    }
+
+    /// Start from a routine or a recent workout (Train's Start from): those
+    /// lifts, from last time's weights, without becoming today's plan before
+    /// or after. Use as today's plan, on a routine, is what changes the plan.
+    func start(lifts planned: [Lift], name: String) {
+        guard !isActive else { showsLogger = true; return }
+        guard !planned.isEmpty else { startEmpty(); return }
+        title = Motion.uiTesting ? Mock.workoutName : name
+        lifts = Self.unique(planned.map { Self.fromLastTime($0) })
+        pairs = [:]
+        pairRest = [:]
+        start()
+        fromProgram = false
+        keepsPlan = true
+        saveSoon()
     }
 
     /// Whether the finished workout reached Apple Health.
@@ -965,9 +1023,10 @@ final class WorkoutSession {
         if fromProgram {
             ProgramState.advance()
             fromProgram = false
-        } else {
+        } else if !keepsPlan {
             TodayPlan.save(name: planName, lifts: lifts)
         }
+        keepsPlan = false
         let before = TrainingLog.summary().current
         // Dated by the start, so a workout past midnight counts on the day
         // it began, and the same workout can't be saved twice.
@@ -1231,14 +1290,17 @@ final class WorkoutSession {
                         warmupsDone: warmupsDone, warmupsHidden: warmupsHidden, pairs: pairs, pairRest: pairRest,
                         fromProgram: fromProgram, title: title, targetNotes: targetNotes,
                         programLifts: programLifts, rampedLifts: rampedLifts,
-                        pendingRecords: recordsWaiting.map(\.setID), warmupSets: warmupSets)
+                        pendingRecords: recordsWaiting.map(\.setID), warmupSets: warmupSets,
+                        keepsPlan: keepsPlan)
     }
 
     /// Launch: picks up a workout iOS ended while it was under way, sets,
     /// clock, rest and all, on the Live Activity it already had.
     private func restoreSaved() {
         guard !Motion.uiTesting else { return }
-        guard UserDefaults.standard.bool(forKey: "onboarded"), let s = SavedWorkout.load(), !s.lifts.isEmpty else {
+        // An empty workout (no lift added yet) is still a workout to pick up.
+        guard UserDefaults.standard.bool(forKey: "onboarded"), let s = SavedWorkout.load(),
+              !s.lifts.isEmpty || s.startedAt != nil else {
             SavedWorkout.delete()
             // Nothing to pick up, so a rest timer an earlier launch left on
             // the Lock Screen has no workout behind it.
@@ -1260,7 +1322,7 @@ final class WorkoutSession {
                                                 number: n, ofSets: list.count))
             }
         }
-        liftIndex = min(max(0, s.liftIndex), lifts.count - 1)
+        liftIndex = max(0, min(s.liftIndex, lifts.count - 1))
         activeSet = min(max(0, s.activeSet), max(0, currentSets.count - 1))
         field = firstField
         buffer = ""
@@ -1284,6 +1346,7 @@ final class WorkoutSession {
         pairs = s.pairs
         pairRest = s.pairRest
         fromProgram = s.fromProgram
+        keepsPlan = s.keepsPlan ?? false
         if let saved = s.title, !Motion.uiTesting { title = saved }
         isActive = true
         RestAlerts.shared.reattach(workoutStart: start)

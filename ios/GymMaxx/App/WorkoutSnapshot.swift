@@ -124,6 +124,9 @@ nonisolated struct WorkoutSnapshot: Codable, Sendable {
     var pendingRecords: [UUID]?
     /// Warm-ups added for this workout, by lift. Nil in older saves.
     var warmupSets: [String: [WarmupEntry]]?
+    /// Started without changing today's plan (an empty workout, a routine,
+    /// a recent workout). Nil in older saves: the plan is saved as before.
+    var keepsPlan: Bool?
 }
 
 /// Today's plan on disk: the lifts Start opens next time.
