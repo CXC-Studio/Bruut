@@ -154,8 +154,8 @@ struct BoardQuietButton: View {
 }
 
 /// A small tag on a board header: steel for a lighter week, amber for a kit
-/// warning.
-struct BoardChip: View {
+/// warning. (`BoardChip` is the tappable chip, in LiftDetailSheet.swift.)
+struct BoardTag: View {
     let text: String
     var tint: Color = BoardPalette.steel
     var ink: Color = .white

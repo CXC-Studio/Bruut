@@ -230,7 +230,7 @@ struct ProgramsView: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(p.name).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.85)
-                    if p.name == current { BoardChip(text: "Yours", tint: Color.white.opacity(0.14)) }
+                    if p.name == current { BoardTag(text: "Yours", tint: Color.white.opacity(0.14)) }
                 }
                 Text(p.who).font(.caption.weight(.medium)).foregroundStyle(Sprint.muted).lineLimit(2)
                 if !fits {
@@ -269,7 +269,7 @@ struct ProgramsView: View {
                 HStack(spacing: Space.g4) {
                     BoardStat(mark: .symbol("calendar"), value: picked.days.lowerBound == picked.days.upperBound ? "\(picked.days.lowerBound)" : "\(picked.days.lowerBound)–\(picked.days.upperBound)", label: "days")
                     BoardStat(mark: .symbol("clock"), value: "\(picked.minutes)", label: "min")
-                    BoardChip(text: picked.level, tint: Color.white.opacity(0.14))
+                    BoardTag(text: picked.level, tint: Color.white.opacity(0.14))
                 }
                 .padding(.top, Space.g1)
             }
@@ -310,7 +310,7 @@ struct ProgramDetailView: View {
                         Text(program.level).boardTag()
                     } trailing: {
                         if program.name == current {
-                            BoardChip(text: "Yours", tint: Color.white.opacity(0.14))
+                            BoardTag(text: "Yours", tint: Color.white.opacity(0.14))
                         } else {
                             Text(program.cycle).boardTag(14).foregroundStyle(Sprint.muted)
                         }
@@ -723,7 +723,7 @@ struct ProgramDayView: View {
             BoardHeader {
                 Text("Week \(ProgramState.week + 1) · Day \(ProgramState.day + 1)").boardTag()
             } trailing: {
-                if ProgramState.week == 3 { BoardChip(text: "Lighter week") }
+                if ProgramState.week == 3 { BoardTag(text: "Lighter week") }
                 else { Text("TM \(lift.trainingMax)").boardTag(14).foregroundStyle(Sprint.muted) }
             }
             Text(lift.rawValue).font(.display(52, .black)).textCase(.uppercase)

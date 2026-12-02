@@ -90,7 +90,7 @@ private struct EmptyCard: View {
 }
 
 /// Every progress widget: the card, its link, and one element to VoiceOver.
-private func card<V: View>(_ view: V, url: URL? = nil) -> some View {
+@MainActor private func card<V: View>(_ view: V, url: URL? = nil) -> some View {
     view.accessibilityElement(children: .combine)
         .containerBackground(for: .widget) { CardBackground() }
         .widgetURL(url)

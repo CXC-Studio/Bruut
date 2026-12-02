@@ -242,7 +242,7 @@ struct TrainView: View {
                     .minimumScaleFactor(0.7)
             } trailing: {
                 if program && t.deload {
-                    BoardChip(text: "Lighter week")
+                    BoardTag(text: "Lighter week")
                 } else if program {
                     Text("Week \((t.week ?? 0) + 1) of 4").boardTag(14).foregroundStyle(Sprint.muted)
                 } else {
@@ -651,7 +651,7 @@ struct TrainView: View {
                         .font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted)
                 }
                 if let p, !KitFit.fits(p) {
-                    BoardChip(text: "Needs a \(KitFit.needs(p).lowercased())", tint: Sprint.amber, ink: TrainInk.amber)
+                    BoardTag(text: "Needs a \(KitFit.needs(p).lowercased())", tint: Sprint.amber, ink: TrainInk.amber)
                 }
             }
             .padding(.horizontal, 14)
@@ -871,7 +871,7 @@ struct WorkoutPreview: View {
                 Text("Day \((t.day ?? 0) + 1) · \(t.program ?? "")").boardTag().minimumScaleFactor(0.7)
             } trailing: {
                 if t.deload {
-                    BoardChip(text: "Lighter week")
+                    BoardTag(text: "Lighter week")
                 } else {
                     Text("Week \((t.week ?? 0) + 1) of 4").boardTag(14).foregroundStyle(Sprint.muted)
                 }
