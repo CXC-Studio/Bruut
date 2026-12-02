@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// One set in the logger. Codable so the workout in progress can be saved.
 nonisolated struct SetEntry: Identifiable, Hashable, Codable, Sendable {
@@ -126,7 +127,7 @@ final class WorkoutSession {
     /// The record in the dock's banner, for a few seconds after its set.
     private(set) var recordBanner: RecordMoment?
     /// Records waiting for the banner, oldest first: one drop at a time.
-    private var recordQueue: [RecordMoment] = []
+    private(set) var recordQueue: [RecordMoment] = []
     private var bannerTask: Task<Void, Never>?
     /// The full record sheet is up, so waiting records hold until it closes.
     private var recordsHeld = false
@@ -135,6 +136,27 @@ final class WorkoutSession {
     /// drop again. A restored workout counts its record sets here, so
     /// nothing replays after iOS ends the app.
     private var celebrated: Set<UUID> = []
+    /// Records wait here, unshown, while the app isn't in front or the
+    /// logger isn't up: a set logged from the Lock Screen gets its drop
+    /// when you come back, instead of playing to nobody and timing out.
+    /// Every record still to be seen, the one in the banner first.
+    var recordsWaiting: [RecordMoment] { (recordBanner.map { [$0] } ?? []) + recordQueue }
+    /// A quiet, non-gold note when a set beats last time without being a
+    /// record: "Up on last time · +5 lb". Once per lift per workout, and
+    /// it goes by itself.
+    private(set) var upNote: UpNote?
+    private var upNoted: Set<String> = []
+    private var upNoteTask: Task<Void, Never>?
+
+    struct UpNote: Equatable {
+        let id = UUID()
+        let text: String
+        static func == (a: Self, b: Self) -> Bool { a.id == b.id }
+    }
+
+    /// Off in unit tests, which drive a session without touching the saved
+    /// workout or the Live Activity.
+    static var persists = true
 
     /// Today's readiness from `Recovery`, the app's one source. Nil with no
     /// recent Apple Health data: the logger shows none and the sets start
@@ -243,6 +265,7 @@ final class WorkoutSession {
         lockTask?.cancel(); logLocked = false; justLogged = nil; restFor = nil
         clearRecords()
         celebrated = []
+        upNoteTask?.cancel(); upNote = nil; upNoted = []
     }
 
     /// A lift's sets for today, each with last time's numbers beside it.
@@ -992,7 +1015,7 @@ final class WorkoutSession {
     /// Saves the workout in progress a moment from now, so a run of key taps
     /// writes once. Leaving the app saves straight away with saveNow().
     func saveSoon() {
-        guard isActive, finishedAt == nil, !Motion.uiTesting else { return }
+        guard Self.persists, isActive, finishedAt == nil, !Motion.uiTesting else { return }
         saveTask?.cancel()
         saveTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(600))
@@ -1006,7 +1029,7 @@ final class WorkoutSession {
     func saveNow() {
         saveTask?.cancel()
         saveTask = nil
-        guard isActive, finishedAt == nil, !Motion.uiTesting else { return }
+        guard Self.persists, isActive, finishedAt == nil, !Motion.uiTesting else { return }
         SavedWorkout.save(snapshot)
         // Whatever was saved is what the Lock Screen shows.
         publishActivity()
@@ -1025,7 +1048,8 @@ final class WorkoutSession {
                         newRecords: newRecords, bests: bests, picks: picks.mapValues { $0.rawValue },
                         warmupsDone: warmupsDone, warmupsHidden: warmupsHidden, pairs: pairs, pairRest: pairRest,
                         fromProgram: fromProgram, title: title, targetNotes: targetNotes,
-                        programLifts: programLifts, rampedLifts: rampedLifts)
+                        programLifts: programLifts, rampedLifts: rampedLifts,
+                        pendingRecords: recordsWaiting.map(\.setID))
     }
 
     /// Launch: picks up a workout iOS ended while it was under way, sets,
@@ -1044,6 +1068,16 @@ final class WorkoutSession {
         // Records already earned stay gold in their rows but never drop again.
         clearRecords()
         celebrated = Set(s.sets.values.flatMap { $0 }.filter(\.isRecord).map(\.id))
+        // Records logged (say from the Lock Screen) but never seen before iOS
+        // ended the app still get their drop when the logger is next up.
+        let pending = Set(s.pendingRecords ?? [])
+        for lift in lifts {
+            let list = sets[lift.id] ?? []
+            for (n, set) in list.enumerated() where pending.contains(set.id) && set.done && set.isRecord {
+                recordQueue.append(RecordMoment(lift: lift, set: set, best: Self.bestBefore(n, in: list, lift: lift),
+                                                number: n, ofSets: list.count))
+            }
+        }
         liftIndex = min(max(0, s.liftIndex), lifts.count - 1)
         activeSet = min(max(0, s.activeSet), max(0, currentSets.count - 1))
         field = firstField
@@ -1485,6 +1519,7 @@ final class WorkoutSession {
                 celebrate(list[n], number: n, over: before, of: list.count, tock: tock)
             } else {
                 SetSounds.setDone(step: tock.step, lastOfLift: tock.last)
+                noteIfUp(list[n])
             }
         } else {
             list[n].isRecord = false
@@ -1729,9 +1764,48 @@ final class WorkoutSession {
         showNextRecord()
     }
 
-    /// Puts the next waiting record in the banner, if the banner is free.
+    /// Where the record a set beat came from, rebuilt for a restored
+    /// record: history's best raised by the lift's ticked sets before it.
+    static func bestBefore(_ n: Int, in list: [SetEntry], lift: Lift) -> LiftBest {
+        var best = LiftHistory.seed(lift)
+        for i in list.indices where i < n && list[i].done {
+            best = LiftHistory.raised(best, by: list[i], lift: lift)
+        }
+        return best
+    }
+
+    /// Records can be seen now: the app is in front with the logger up.
+    /// UI tests always can.
+    private var recordsVisible: Bool {
+        Motion.uiTesting || (showsLogger && UIApplication.shared.applicationState == .active)
+    }
+
+    /// The logger came up, or the app came back to the front: a record
+    /// that waited (logged from the Lock Screen) drops now.
+    func resumeRecords() {
+        showNextRecord()
+    }
+
+    /// A set that beats last time's top set without being a record: the
+    /// quiet note, once per lift. Nothing for a lift with no last time.
+    private func noteIfUp(_ set: SetEntry) {
+        guard !upNoted.contains(lift.id), !lift.history.isEmpty else { return }
+        let trend = CompletionReport.trend(set, lift: lift)
+        guard trend.kind == .up else { return }
+        upNoted.insert(lift.id)
+        withAnimation(Motion.brisk) { upNote = UpNote(text: "Up on last time · \(trend.short)") }
+        upNoteTask?.cancel()
+        upNoteTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled else { return }
+            withAnimation(Motion.calm) { self?.upNote = nil }
+        }
+    }
+
+    /// Puts the next waiting record in the banner, if the banner is free
+    /// and someone can see it drop.
     private func showNextRecord() {
-        guard recordBanner == nil, !recordsHeld, !recordQueue.isEmpty else { return }
+        guard recordBanner == nil, !recordsHeld, !recordQueue.isEmpty, recordsVisible else { return }
         let next = recordQueue.removeFirst()
         // A bit shorter when another is waiting, so they queue briefly. UI
         // tests keep it up long enough to screenshot and tap.

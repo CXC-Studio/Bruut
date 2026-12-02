@@ -118,6 +118,10 @@ nonisolated struct WorkoutSnapshot: Codable, Sendable {
     /// Lifts a program set, and those whose sets ramp.
     var programLifts: Set<String>?
     var rampedLifts: Set<String>?
+    /// Record sets logged but not yet seen (logged from the Lock Screen
+    /// with the app away), by set id, so their drop still plays after iOS
+    /// ends the app.
+    var pendingRecords: [UUID]?
 }
 
 /// Today's plan on disk: the lifts Start opens next time.

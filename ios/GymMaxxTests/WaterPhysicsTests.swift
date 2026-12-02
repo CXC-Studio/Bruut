@@ -418,19 +418,38 @@ struct WaterPhysicsTests {
         }
     }
 
-    @Test func theCardIsDryUpToTheGoalAndThePoolGrowsWithTheSurplus() {
-        #expect(WaterPool.depth(forSurplus: 0, maxDepth: 26) == 0)
-        #expect(WaterPool.depth(forSurplus: -0.3, maxDepth: 26) == 0)
-        let small = WaterPool.depth(forSurplus: 0.05, maxDepth: 26)
-        let half = WaterPool.depth(forSurplus: 0.5, maxDepth: 26)
-        let double = WaterPool.depth(forSurplus: 1, maxDepth: 26)
-        let lots = WaterPool.depth(forSurplus: 4, maxDepth: 26)
-        // Visible from the first sip over, modest at most.
-        #expect(small > 8)
-        #expect(small < half)
-        #expect(half < double)
-        #expect(abs(double - 26) < 1e-9)
-        #expect(abs(lots - 26) < 1e-9)
+    @Test func theCardFloodsWithTheSurplus() {
+        // Dry at or under the goal.
+        #expect(WaterPool.floodShare(forSurplus: 0) == 0)
+        #expect(WaterPool.floodShare(forSurplus: -0.3) == 0)
+        // Visible from the first sip over, about a quarter at 150%, half at
+        // 200%, the top of the card at 300%.
+        let sip = WaterPool.floodShare(forSurplus: 0.01)
+        let half = WaterPool.floodShare(forSurplus: 0.5)
+        let double = WaterPool.floodShare(forSurplus: 1)
+        let triple = WaterPool.floodShare(forSurplus: 2)
+        #expect(sip > 0.03)
+        #expect(abs(half - 0.28) < 1e-9)
+        #expect(abs(double - 0.52) < 1e-9)
+        #expect(abs(triple - 1) < 1e-9)
+        // Past that it keeps a margin over the top, so a full card stays
+        // full when the phone leans, and stops there: 1600% is just full.
+        let lots = WaterPool.floodShare(forSurplus: 15)
+        #expect(lots > 1.2)
+        #expect(lots <= WaterPool.K.floodMax)
+        #expect(abs(WaterPool.depth(forSurplus: 1, height: 200) - 104) < 1e-9)
+    }
+
+    @Test func aFullCardStaysFullWhenThePhoneLeans() {
+        // 1600% in a 172 x 180 card, leaning 20 degrees: no air anywhere.
+        let height = 172.0
+        var pool = WaterPool(depth: WaterPool.depth(forSurplus: 15, height: height), width: 180)
+        pool.setTiltTarget(20 * .pi / 180)
+        var dry = false
+        run(&pool, 4) { p in
+            for i in 0...40 where p.surface(at: Double(i) / 40) < height { dry = true }
+        }
+        #expect(!dry)
     }
 
     @Test func thePoolRisesOnceTheOverflowArrives() {
@@ -484,6 +503,69 @@ struct WaterPhysicsTests {
         #expect(abs(pool.rise) < 1e-9)
         #expect(pool.packets.isEmpty)
         #expect(abs(pool.depth - 12) < 0.05)
+    }
+    // MARK: One scene, one clock, one tilt
+
+    @Test func theBottleAndTheFloodShareTheirTiltAndClock() {
+        let scene = WaterScene(fill: 2.0)
+        scene.resize(to: CGSize(width: 180, height: 172))
+        scene.place(bottle: CGRect(x: 120, y: 12, width: 40, height: 96))
+        // 200%: brim full and half the card.
+        #expect(abs(scene.sim.level - 1) < 1e-9)
+        #expect(abs(scene.pool.depth - 0.52 * 172) < 1e-6)
+        #expect(scene.isAtRest)
+
+        // One steer leans both the same way.
+        #expect(scene.steer(toward: 0.35))
+        #expect(scene.sim.tiltTarget == scene.pool.tiltTarget)
+        #expect(scene.sim.tiltTarget > 0)
+        // Inside the dead band nothing changes.
+        #expect(!scene.steer(toward: 0.351))
+
+        // One clock: both move, then both settle and the timeline can stop.
+        var t = Date(timeIntervalSinceReferenceDate: 1000)
+        _ = scene.frame(at: t)
+        for _ in 0..<30 {
+            t = t.addingTimeInterval(1.0 / 60)
+            _ = scene.frame(at: t)
+        }
+        #expect(!scene.isAtRest)
+        #expect(scene.sim.tilt > 0)
+        #expect(scene.pool.tilt > 0)
+        for _ in 0..<(60 * 8) {
+            t = t.addingTimeInterval(1.0 / 60)
+            _ = scene.frame(at: t)
+        }
+        #expect(scene.isAtRest)
+        // Leaning never touches the log, and moves no water in the card.
+        #expect(abs(scene.sim.total - 2) < 1e-12)
+        #expect(abs(scene.pool.area() - 0.52 * 172 * 180) < 0.52 * 172 * 180 * 0.002)
+    }
+
+    @Test func aDrinkPastTheGoalPoursSpillsAndRaisesTheFlood() {
+        let scene = WaterScene(fill: 1.5)
+        scene.resize(to: CGSize(width: 361, height: 300))
+        scene.place(bottle: CGRect(x: 8, y: 0, width: 125, height: 300))
+        let before = scene.pool.depth
+        scene.setFill(1.65)
+        scene.sim.splash()
+        var t = Date(timeIntervalSinceReferenceDate: 50)
+        _ = scene.frame(at: t)
+        var poured = false
+        var rippled = false
+        for _ in 0..<(60 * 6) {
+            t = t.addingTimeInterval(1.0 / 60)
+            let f = scene.frame(at: t)
+            if !f.sim.pours.isEmpty { poured = true }
+            if !f.pool.packets.isEmpty { rippled = true }
+        }
+        #expect(poured)
+        #expect(rippled)
+        // All of the drink ran over (the bottle was already full), and the
+        // flood rose to its new level.
+        #expect(abs(scene.sim.spilled - 0.15) < 1e-6)
+        #expect(scene.pool.depth > before)
+        #expect(abs(scene.pool.depth - WaterPool.depth(forSurplus: 0.65, height: 300)) < 0.05)
     }
 }
 #endif

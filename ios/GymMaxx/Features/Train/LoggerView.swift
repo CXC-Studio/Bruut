@@ -13,6 +13,7 @@ import SwiftUI
 struct LoggerView: View {
     @Environment(WorkoutSession.self) private var session
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     /// The lift whose sheet is open: its name opens History, its drawing How to.
     @State private var detailLift: Lift?
     @State private var detailPane: LiftDetailSheet.Pane = .history
@@ -190,6 +191,8 @@ struct LoggerView: View {
         }
         .onAppear {
             Feel.prepareLogger()
+            // A record logged from the Lock Screen waited for this.
+            session.resumeRecords()
             // Opened partway through: straight to the lift you're on.
             guard session.liftIndex > 0 else { return }
             let id = LoggerID.section(session.lift.id)
@@ -227,6 +230,10 @@ struct LoggerView: View {
         }
         // Any log, from the pad, a row's check or the dock, puts the pad
         // away so the dock's log button and rest come back.
+        // Back from the Lock Screen: a record logged there drops now.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { session.resumeRecords() }
+        }
         .onChange(of: session.setsDone) { _, _ in
             hidePad()
             swiped = nil
@@ -474,6 +481,10 @@ struct LoggerView: View {
             if let moment = session.recordBanner {
                 RecordBanner(moment: moment) { openRecordBanner() }
                     .id(moment.id)
+                    .transition(AnyTransition.opacity)
+            } else if let note = session.upNote {
+                UpOnLastTime(text: note.text)
+                    .id(note.id)
                     .transition(AnyTransition.opacity)
             }
             // Only with Log effort on in Settings. It never stands between
@@ -1947,5 +1958,30 @@ private struct DockGlassID: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+/// Beat last time without a record: one quiet line in the dock, white on
+/// the control grey with an up arrow. Gold stays for all-time bests.
+private struct UpOnLastTime: View {
+    let text: String
+
+    var body: some View {
+        HStack(spacing: Space.g2) {
+            Image(systemName: "arrow.up.right")
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(Sprint.muted)
+            Text(text)
+                .font(.footnote.weight(.semibold)).monospacedDigit()
+                .foregroundStyle(Color.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Space.g3)
+        .frame(maxWidth: .infinity, minHeight: 36)
+        .background(Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("upOnLastTime")
     }
 }
