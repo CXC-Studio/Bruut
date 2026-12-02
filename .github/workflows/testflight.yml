@@ -144,6 +144,19 @@ jobs:
           echo "The key works. App records with bundle ID com.skyhuddle.bruut: $COUNT"
           [ "$COUNT" -ge 1 ] || echo "::warning::No app record for com.skyhuddle.bruut in App Store Connect yet. The upload needs one."
 
+          # Each run is a fresh machine, so the development certificate the
+          # last run made has no private key here and Xcode refuses to sign
+          # until it is revoked. Revoke only the ones made through the API key.
+          curl -sS -g -o "$RUNNER_TEMP/certs.json" -H "Authorization: Bearer $TOKEN" \
+            'https://api.appstoreconnect.apple.com/v1/certificates?filter[certificateType]=DEVELOPMENT,IOS_DEVELOPMENT&limit=200'
+          echo "Development certificates on the account:"
+          jq -r '.data[]? | "  \(.attributes.certificateType): \(.attributes.name)"' "$RUNNER_TEMP/certs.json"
+          for id in $(jq -r '.data[]? | select(((.attributes.name // "") + " " + (.attributes.displayName // "")) | test("Created via API")) | .id' "$RUNNER_TEMP/certs.json"); do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' -X DELETE -H "Authorization: Bearer $TOKEN" "https://api.appstoreconnect.apple.com/v1/certificates/$id")
+            echo "Revoked a development certificate left by an earlier run: HTTP $code"
+          done
+          rm -f "$RUNNER_TEMP/certs.json" "$RUNNER_TEMP/asc.json"
+
       - name: Pick version and build number
         id: ver
         env:
