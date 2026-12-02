@@ -893,7 +893,7 @@ enum LiftHowTo {
                     "Reverse every step slowly to get back to the floor."],
             cues: ["The arm holding the bell stays locked and vertical.", "Move slowly; each position is a pause."],
             mistakes: ["Taking your eyes off the bell or letting the arm bend."],
-            safety: "Learn this one with a coach or a light weight first; many people learn it with a shoe balanced on the fist instead of a bell."))
+            safety: "Learn this one with a coach or a light weight first. Many people learn it with a shoe balanced on the fist instead of a bell."))
         ,
         ("KB Rack Carry", g(main: "core", "shoulders, upper back and forearms",
             setup: ["Clean two bells into the rack position: handles in your palms, bells on your forearms, elbows tucked."],
@@ -995,7 +995,7 @@ enum LiftHowTo {
                     "Finish all reps, then switch legs."],
             cues: ["Heel stays down.", "Knee follows your toes."],
             mistakes: ["Dropping into the bottom without control."],
-            safety: "Learn this one with a coach or a light weight first; squatting to a box or holding a support is the usual way in."))
+            safety: "Learn this one with a coach or a light weight first. Squatting to a box or holding a support is the usual way in."))
         ,
     ]
 }
