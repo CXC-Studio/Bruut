@@ -10,6 +10,8 @@ struct ProfileView: View {
     @AppStorage("daysPerWeek") private var days = 4
     @State private var store = Store.shared
     @State private var paywall = false
+    /// The Year in Iron being shown, built when its card is tapped.
+    @State private var yearRecap: YearInIron?
 
     /// Bench max from your logged sets, else your setup answer, so Profile
     /// and the program quote the same number. nil with neither.
@@ -40,13 +42,26 @@ struct ProfileView: View {
 
     var body: some View {
         let badges = LiftBadge.all
+        let plates = PlateWall.current()
+        let yearStatus = YearInIron.currentStatus()
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g6) {
                 identity
+                // December and January, once the year has enough workouts;
+                // a quiet line while it doesn't, nothing the rest of the year.
+                YearInIronCard(status: yearStatus) {
+                    if case .ready(let year) = yearStatus { yearRecap = YearInIron.current(year: year) }
+                }
                 // Only once a whole month you trained in is behind you.
                 if let month = MonthRecap.latest { monthlyRecap(month) }
 
                 maxesWall
+
+                NavigationLink { PlateWallView(plates: plates) } label: {
+                    PlateWallCard(plates: plates)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("plateWall")
 
                 VStack(alignment: .leading, spacing: Space.g3) {
                     calendar
@@ -198,6 +213,7 @@ struct ProfileView: View {
             }
         }
         .sheet(item: $badge) { BadgeSheet(badge: $0) }
+        .fullScreenCover(item: $yearRecap) { YearInIronView(recap: $0) }
         .fullScreenCover(isPresented: $paywall) {
             PaywallView(onClose: { paywall = false }, onBought: { paywall = false })
         }
