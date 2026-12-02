@@ -8,8 +8,8 @@ import SwiftUI
 //
 // Two views that are never the same measurement:
 // - Trained: weighted hard sets per muscle from your logged sets, on one
-//   coral ramp. Over 20 a week keeps the target colour and gets a light
-//   inner ring and a plain note, never a brighter fill.
+//   coral ramp. Over 20 a week keeps the target colour and gets one small
+//   light marker dot and a plain note, never a brighter fill.
 // - Recovery: an estimate from your sets and the time since, on the
 //   neutral and amber status scale, labelled as an estimate.
 
@@ -127,7 +127,7 @@ enum MuscleTone: Hashable {
 /// it doubles as the key the cross-fade runs on.
 struct MuscleFills: Hashable {
     var tones: [Muscle: MuscleTone] = [:]
-    /// Over 20 sets a week: the target colour with a light inner ring.
+    /// Over 20 sets a week: the target colour with a small marker dot.
     var overTarget: Set<Muscle> = []
 
     func tone(_ m: Muscle) -> MuscleTone { tones[m] ?? .untrained }
@@ -149,8 +149,8 @@ enum MuscleShade {
     static let moderate = Color(red: 0.953, green: 0.612, blue: 0.620)
     /// 10 or more: coral, the target.
     static let high = Color(red: 1.0, green: 0.42, blue: 0.29)
-    /// The thin inner ring on a plate over 20 sets: #FFC9B8, a pale coral.
-    static let ring = Color(red: 1.0, green: 0.788, blue: 0.722)
+    /// The marker dot on a muscle over 20 sets: #FFF4EF.
+    static let marker = Color(red: 1.0, green: 0.957, blue: 0.937)
 
     // Recovery: the status scale (neutral, pale amber, amber), never coral
     // or red, and no olive or brown step. Fresh is the neutral plate.
@@ -159,7 +159,7 @@ enum MuscleShade {
     /// Recently worked: amber #FFB340.
     static let recent = Color(red: 1.0, green: 0.70, blue: 0.25)
 
-    /// Sets a week past which the map rings a muscle and says so.
+    /// Sets a week past which the map marks a muscle and says so.
     static let highVolume: Double = 20
 
     static func color(_ t: MuscleTone) -> Color {
@@ -361,12 +361,13 @@ nonisolated struct MusclePaint {
     let shapes: [MuscleShape]
     /// Fill per plate, in `shapes` order.
     let fills: [Color]
-    /// Over-target ring per plate, in `shapes` order.
-    let ringed: [Bool]
+    /// Over 20 sets: one marker per muscle and side, at its largest plate,
+    /// in unit-box coordinates.
+    let markers: [CGPoint]
     /// Outline per plate, in `shapes` order: true for the picked muscle.
     let picked: [Bool]
     let bodyColour: Color
-    let ringColour: Color
+    let markerColour: Color
 
     func draw(_ ctx: inout GraphicsContext, size: CGSize) {
         let fit = MuscleFit(size)
@@ -380,31 +381,28 @@ nonisolated struct MusclePaint {
         // 330 pt), never under 0.6 pt.
         let gapWidth = max(0.0051, 0.6 / s)
         let gap = StrokeStyle(lineWidth: gapWidth, lineJoin: .round)
-        // A 0.8 pt band, 0.6 pt inside the gap.
-        let ringWidth = 2 * (gapWidth / 2 + 1.4 / s)
-        let ringInset = 2 * (gapWidth / 2 + 0.6 / s)
         let silhouette = body.first ?? Path()
         let plates = shapes
         let colours = fills
-        let rings = ringed
         let bodyFill = bodyColour
-        let ringFill = ringColour
         ctx.drawLayer { layer in
             layer.clip(to: silhouette)
             for i in plates.indices {
                 let p = plates[i].path
                 layer.fill(p, with: .color(colours[i]))
-                if rings[i] {
-                    layer.drawLayer { inner in
-                        inner.clip(to: p)
-                        inner.stroke(p, with: .color(ringFill), lineWidth: ringWidth)
-                        inner.stroke(p, with: .color(colours[i]), lineWidth: ringInset)
-                    }
-                }
                 // Drawn with each plate, so a later plate that overlaps an
                 // earlier one hides its edge.
                 layer.stroke(p, with: .color(bodyFill), style: gap)
             }
+        }
+        // Over 20: a small light dot with a rim in the body colour, 3.2 pt
+        // across at 330 pt and never smaller.
+        let radius = max(0.0072, 1.6 / s)
+        let rim = StrokeStyle(lineWidth: max(0.0028, 0.8 / s))
+        for c in markers {
+            let dot = Path(ellipseIn: CGRect(x: c.x - radius, y: c.y - radius, width: radius * 2, height: radius * 2))
+            ctx.fill(dot, with: .color(markerColour))
+            ctx.stroke(dot, with: .color(bodyColour), style: rim)
         }
         let edge = StrokeStyle(lineWidth: 2 / s, lineJoin: .round)
         for i in shapes.indices where picked[i] {
@@ -460,21 +458,28 @@ private struct BodyFigure: View {
     private func makePaint() -> MusclePaint {
         let shapes = MuscleShapes.shapes(side)
         var colours: [Color] = []
-        var rings: [Bool] = []
         var picked: [Bool] = []
+        // The largest plate of each over-target muscle, per side of the body.
+        var largest: [String: CGRect] = [:]
+        let middle = CGFloat(MuscleArt.aspect) / 2
         for p in shapes {
             if let m = p.muscle {
                 colours.append(MuscleShade.color(fills.tone(m)))
-                rings.append(fills.overTarget.contains(m))
                 picked.append(m == selected)
+                if fills.overTarget.contains(m) {
+                    let r = p.path.boundingRect
+                    let key = m.rawValue + (r.midX < middle ? "-l" : "-r")
+                    let bigger = largest[key].map { (r.width * r.height) > ($0.width * $0.height) } ?? true
+                    if bigger { largest[key] = r }
+                }
             } else {
                 colours.append(MuscleShade.neutral)
-                rings.append(false)
                 picked.append(false)
             }
         }
-        return MusclePaint(body: MuscleShapes.body(side), shapes: shapes, fills: colours, ringed: rings,
-                           picked: picked, bodyColour: MuscleShade.body, ringColour: MuscleShade.ring)
+        let markers = largest.values.map { CGPoint(x: $0.midX, y: $0.minY + $0.height * 0.3) }
+        return MusclePaint(body: MuscleShapes.body(side), shapes: shapes, fills: colours, markers: markers,
+                           picked: picked, bodyColour: MuscleShade.body, markerColour: MuscleShade.marker)
     }
 
     /// The muscle under the finger, or the nearest within a few points: the
@@ -537,16 +542,16 @@ struct MuscleLegend: View {
     }
 }
 
-/// The over-20 swatch: the target colour with the light inner ring, as on
+/// The over-20 swatch: the target colour with the marker dot, as on
 /// the map.
 struct OverTargetSwatch: View {
     var body: some View {
         RoundedRectangle(cornerRadius: 3)
             .fill(MuscleShade.high)
             .overlay {
-                RoundedRectangle(cornerRadius: 2)
-                    .strokeBorder(MuscleShade.ring, lineWidth: 1.5)
-                    .padding(1)
+                Circle()
+                    .fill(MuscleShade.marker)
+                    .frame(width: 4, height: 4)
             }
             .accessibilityHidden(true)
     }
@@ -602,7 +607,7 @@ struct MusclesView: View {
                 }
 
                 Text(mode == .sets
-                     ? "A set counts once for the muscle it mainly works and half for each one that helps. Most lifters grow on 10 to 20 a week; past 20 is ringed, as more isn't always better."
+                     ? "A set counts once for the muscle it mainly works and half for each one that helps. Most lifters grow on 10 to 20 a week; past 20 gets a small marker, as more isn't always better."
                      : "A muscle reads as recently worked for the first half of its recovery time and recovering for the rest: about 24 hours after under 3 hard sets, 48 after 3 to 5, 72 after 6 or more. Apple Health doesn't measure muscle recovery.")
                     .tCap()
                     .fixedSize(horizontal: false, vertical: true)
