@@ -4,7 +4,8 @@ import SwiftUI
 // MuscleArt (drawn in ios/Scripts/muscle-map): a slate body, each muscle
 // group as one or a few plates filled by its state, and gaps in the body's
 // colour between plates. A 2 pt white outline marks the muscle you picked.
-// No shading, blur, glow or looping animation.
+// No shading, blur, glow or looping animation; the little motion there is
+// (see MuscleTiming) ends on its own and stops the Canvas redrawing.
 //
 // Two views that are never the same measurement:
 // - Trained: weighted hard sets per muscle from your logged sets, on one
@@ -49,11 +50,21 @@ enum MuscleShapes {
     static let backBody: [Path] = MuscleArt.backBody.map { path($0) }
     static let frontBoxes: [MuscleBox] = unionBoxes(front)
     static let backBoxes: [MuscleBox] = unionBoxes(back)
+    static let frontOrder: [Muscle] = headToToe(frontBoxes)
+    static let backOrder: [Muscle] = headToToe(backBoxes)
 
     static func shapes(_ side: MuscleSide) -> [MuscleShape] { side == .front ? front : back }
     /// The silhouette first, then the head.
     static func body(_ side: MuscleSide) -> [Path] { side == .front ? frontBody : backBody }
     static func boxes(_ side: MuscleSide) -> [MuscleBox] { side == .front ? frontBoxes : backBoxes }
+    /// The muscles on a side from the top down: the order they fill in.
+    static func order(_ side: MuscleSide) -> [Muscle] { side == .front ? frontOrder : backOrder }
+
+    private static func headToToe(_ boxes: [MuscleBox]) -> [Muscle] {
+        boxes.sorted { a, b in
+            a.rect.minY == b.rect.minY ? a.rect.midX < b.rect.midX : a.rect.minY < b.rect.minY
+        }.map { $0.muscle }
+    }
 
     /// Decodes a number path (see MuscleArtPart.path).
     static func path(_ d: [Double]) -> Path {
@@ -204,6 +215,108 @@ enum MuscleShade {
     }
 }
 
+// MARK: - Motion
+
+/// The map's quiet motion (ideas L6), all of it short and none of it
+/// looping: fills ease in muscle by muscle, front then back, head to toe;
+/// muscles trained today breathe their fill twice, very slowly, then stop;
+/// a tapped muscle sinks a little and comes back. Off under Reduce Motion
+/// and in UI tests, where the map is simply shown filled.
+nonisolated enum MuscleTiming {
+    /// Between one muscle starting to fill and the next.
+    static let step: Double = 0.055
+    /// One muscle's fill, from its old colour to its new one.
+    static let fade: Double = 0.42
+    /// The pause after the last fill before breathing starts.
+    static let rest: Double = 0.2
+    /// One slow breath, and how many: about 6 s in all.
+    static let period: Double = 3.0
+    static let breaths: Double = 2
+    /// How far a breath dims the fill: to 82%, toward the bare plate.
+    static let depth: Double = 0.18
+    /// A press: down in 0.09 s, back by 0.34 s, to 95% at the bottom.
+    static let pressDown: Double = 0.09
+    static let press: Double = 0.34
+    static let pressDepth: Double = 0.05
+
+    /// How far a plate has filled at `t` seconds into the ease-in: 0 to 1.
+    /// Nil time, or no delay (a plate that doesn't change), is filled.
+    static func fill(_ t: Double?, delay: Double) -> Double {
+        guard let t, (delay >= 0) else { return 1 }
+        let x = min(1, max(0, (t - delay) / fade))
+        return x * x * (3 - 2 * x)
+    }
+
+    /// A breathing plate's fill opacity at `t`: 1, dipping twice and back.
+    static func breath(_ t: Double?, from start: Double) -> Double {
+        guard let t else { return 1 }
+        let u = t - start
+        guard (u > 0), (u < period * breaths) else { return 1 }
+        return 1 - depth * (1 - cos(2 * Double.pi * u / period)) / 2
+    }
+
+    /// A pressed plate's scale `t` seconds after the tap.
+    static func pressScale(_ t: Double?) -> CGFloat {
+        guard let t, (t >= 0), (t < press) else { return 1 }
+        if t < pressDown {
+            let x = t / pressDown
+            return CGFloat(1 - pressDepth * x * (2 - x))
+        }
+        let x = (t - pressDown) / (press - pressDown)
+        return CGFloat(1 - pressDepth * (1 - x * x * (3 - 2 * x)))
+    }
+}
+
+/// When each muscle on each side starts to fill, for one change of fills.
+struct MusclePlan {
+    var delays: [MuscleSide: [Muscle: Double]] = [:]
+    /// Muscles trained today that breathe once the fills land.
+    var breathing: Set<Muscle> = []
+    /// Seconds after the start that breathing begins.
+    var breathStart: Double = 0
+    /// Seconds until everything has settled.
+    var length: Double = 0
+
+    /// Front then back, head to toe, only the muscles whose colour
+    /// changes, so a single new set eases in one muscle without a wait.
+    init(sides: [MuscleSide], from old: MuscleFills, to new: MuscleFills, fresh: Set<Muscle>) {
+        var n = 0
+        for side in sides {
+            var d: [Muscle: Double] = [:]
+            for m in MuscleShapes.order(side) where (old.tone(m) != new.tone(m)) || (old.overTarget.contains(m) != new.overTarget.contains(m)) {
+                d[m] = Double(n) * MuscleTiming.step
+                n += 1
+            }
+            delays[side] = d
+        }
+        let filled = n == 0 ? 0 : Double(n - 1) * MuscleTiming.step + MuscleTiming.fade
+        breathing = fresh.filter { new.tone($0) != .untrained }
+        breathStart = filled + (n == 0 ? 0 : MuscleTiming.rest)
+        length = breathing.isEmpty ? filled : breathStart + MuscleTiming.period * MuscleTiming.breaths
+    }
+}
+
+/// What one side's figure needs to move: plain values from the map.
+struct MuscleFigureMotion {
+    var moving = false
+    var start = Date.distantPast
+    var from = MuscleFills()
+    var delays: [Muscle: Double] = [:]
+    var breathing: Set<Muscle> = []
+    var breathStart: Double = 0
+    var pressed: Muscle?
+    var pressAt = Date.distantPast
+
+    static let still = MuscleFigureMotion()
+}
+
+extension MuscleSummary {
+    /// Muscles whose newest set was logged today.
+    var trainedToday: Set<Muscle> {
+        Set(lastTrained.filter { MuscleActivity.daysSince($0.value, now: now) == 0 }.keys)
+    }
+}
+
 // MARK: - Data the map reads
 
 /// Hard sets a week and recovery per muscle: what one map paints.
@@ -289,17 +402,32 @@ struct MuscleMapView: View {
     var averaged = false
     /// Called after a tap picks a muscle, to open its detail.
     var onPick: ((Muscle) -> Void)? = nil
+    /// Muscles trained today: they breathe briefly when the map first shows.
+    var fresh: Set<Muscle> = []
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The fills the current ease-in starts from: none (bare plates) when
+    /// the map first shows, the old fills when the data or mode changes.
+    @State private var from = MuscleFills()
+    @State private var start = Date.now
+    @State private var breathe = true
+    @State private var shown = false
+    @State private var pressed: Muscle?
+    @State private var pressAt = Date.distantPast
+    /// The Canvas redraws every frame until then, and not after. Far off
+    /// at first, so the very first frame already draws bare plates.
+    @State private var until = Date.distantFuture
 
     var body: some View {
         let fills = week.fills(mode)
+        let moving = canMove && (until > .distantPast)
+        let plan = MusclePlan(sides: sides, from: from, to: fills, fresh: breathe ? fresh : [])
         HStack(spacing: sides.count > 1 ? Space.g4 : 0) {
             ForEach(sides, id: \.self) { side in
                 ZStack {
                     BodyFigure(side: side, fills: fills, selected: selected, interactive: interactive,
-                               spoken: spoken, onTap: tap)
-                        .id(fills)
+                               motion: moving ? motion(plan, side) : .still, spoken: spoken, onTap: tap)
+                        .id(canMove ? MuscleFills() : fills)
                         .transition(.opacity)
                 }
                 .transition(.opacity)
@@ -311,14 +439,52 @@ struct MuscleMapView: View {
         .accessibilityLabel(summary)
         .accessibilityHidden(!interactive)
         .accessibilityIdentifier("muscleMap")
+        .onAppear {
+            guard !shown else { return }
+            shown = true
+            begin(from: MuscleFills(), to: fills, breathe: true)
+        }
+        .onChange(of: fills) { old, new in
+            begin(from: old, to: new, breathe: false)
+        }
+        .task(id: until) {
+            // Back to a still Canvas once everything has landed.
+            let wait = until.timeIntervalSinceNow
+            guard (wait < 3600) else { return }
+            if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+            guard !Task.isCancelled else { return }
+            until = .distantPast
+        }
     }
 
-    /// Fills cross-fade briefly when the data or the mode changes. UI tests
-    /// get no animation; Reduce Motion keeps a shorter plain fade, as Rise
-    /// does.
+    private var canMove: Bool { !reduceMotion && !Motion.uiTesting }
+
+    /// With motion on, the fills ease in on the Canvas instead. Otherwise
+    /// they cross-fade briefly when the data or the mode changes; UI tests
+    /// get no animation and Reduce Motion a short plain fade, as Rise does.
     private var fade: Animation? {
-        if Motion.uiTesting { return nil }
-        return .easeInOut(duration: reduceMotion ? 0.2 : 0.3)
+        if Motion.uiTesting || canMove { return nil }
+        return .easeInOut(duration: 0.2)
+    }
+
+    private func motion(_ plan: MusclePlan, _ side: MuscleSide) -> MuscleFigureMotion {
+        MuscleFigureMotion(moving: true, start: start, from: from, delays: plan.delays[side] ?? [:],
+                           breathing: plan.breathing, breathStart: plan.breathStart,
+                           pressed: pressed, pressAt: pressAt)
+    }
+
+    /// Starts an ease-in from `old` to `new`; breathing only on first show.
+    private func begin(from old: MuscleFills, to new: MuscleFills, breathe b: Bool) {
+        guard canMove else {
+            until = .distantPast
+            return
+        }
+        let plan = MusclePlan(sides: sides, from: old, to: new, fresh: b ? fresh : [])
+        let now = Date.now
+        from = old
+        start = now
+        breathe = b
+        until = max(now.addingTimeInterval(plan.length), pressAt.addingTimeInterval(MuscleTiming.press))
     }
 
     /// What VoiceOver says for the figure as a whole.
@@ -347,8 +513,15 @@ struct MuscleMapView: View {
         return s > MuscleShade.highVolume ? base + ", very high" : base
     }
 
+    /// A soft press on the muscle's plates and a tick, then the pick.
     private func tap(_ m: Muscle) {
         Feel.selection()
+        if canMove {
+            let now = Date.now
+            pressed = m
+            pressAt = now
+            until = max(until, now.addingTimeInterval(MuscleTiming.press))
+        }
         selected = m
         onPick?(m)
     }
@@ -369,7 +542,25 @@ nonisolated struct MusclePaint {
     let bodyColour: Color
     let markerColour: Color
 
-    func draw(_ ctx: inout GraphicsContext, size: CGSize) {
+    // Motion, all of it ignored when `draw` gets no time.
+    /// Fill each plate eases from, in `shapes` order.
+    var from: [Color] = []
+    /// Seconds after `start` each plate starts to fill; -1 when it doesn't
+    /// change. Per marker, the same for `markerDelays`.
+    var delays: [Double] = []
+    var markerDelays: [Double] = []
+    /// Plates of muscles trained today, which breathe after the fill-in.
+    var breathes: [Bool] = []
+    /// Plates of the muscle just tapped, which sink and come back.
+    var pressed: [Bool] = []
+    var start = Date.distantPast
+    var breathStart: Double = 0
+    var pressAt = Date.distantPast
+    /// The bare plate under a breathing fill.
+    var bareColour = Color.clear
+
+    /// Draws the figure at `now`, or settled when `now` is nil.
+    func draw(_ ctx: inout GraphicsContext, size: CGSize, now: Date? = nil) {
         let fit = MuscleFit(size)
         let s = fit.scale
         ctx.translateBy(x: fit.dx, y: fit.dy)
@@ -377,6 +568,11 @@ nonisolated struct MusclePaint {
         for b in body {
             ctx.fill(b, with: .color(bodyColour))
         }
+        let t: Double? = now.map { $0.timeIntervalSince(start) }
+        let k = MuscleTiming.pressScale(now.map { $0.timeIntervalSince(pressAt) })
+        let n = shapes.count
+        let squeeze = (k < 1) && (pressed.count == n)
+        let easing = (t != nil) && (delays.count == n) && (from.count == n) && (breathes.count == n)
         // The gap between plates: 0.51% of the figure's height (1.7 pt at
         // 330 pt), never under 0.6 pt.
         let gapWidth = max(0.0051, 0.6 / s)
@@ -385,29 +581,57 @@ nonisolated struct MusclePaint {
         let plates = shapes
         let colours = fills
         let bodyFill = bodyColour
+        let olds = from
+        let starts = delays
+        let breathing = breathes
+        let sinking = pressed
+        let bare = bareColour
+        let breathFrom = breathStart
         ctx.drawLayer { layer in
             layer.clip(to: silhouette)
             for i in plates.indices {
-                let p = plates[i].path
-                layer.fill(p, with: .color(colours[i]))
+                let p = (squeeze && sinking[i]) ? Self.squeezed(plates[i].path, k) : plates[i].path
+                let a = easing ? MuscleTiming.fill(t, delay: starts[i]) : 1
+                let b = (easing && breathing[i]) ? MuscleTiming.breath(t, from: breathFrom) : 1
+                if (a >= 1), (b >= 1) {
+                    layer.fill(p, with: .color(colours[i]))
+                } else {
+                    // The old fill, or the bare plate while breathing,
+                    // under the new one at part strength.
+                    layer.fill(p, with: .color(a < 1 ? olds[i] : bare))
+                    layer.fill(p, with: .color(colours[i].opacity(a * b)))
+                }
                 // Drawn with each plate, so a later plate that overlaps an
                 // earlier one hides its edge.
                 layer.stroke(p, with: .color(bodyFill), style: gap)
             }
         }
         // Over 20: a small light dot with a rim in the body colour, 3.2 pt
-        // across at 330 pt and never smaller.
+        // across at 330 pt and never smaller. It lands with its muscle.
         let radius = max(0.0072, 1.6 / s)
         let rim = StrokeStyle(lineWidth: max(0.0028, 0.8 / s))
-        for c in markers {
+        for j in markers.indices {
+            let c = markers[j]
+            let a = (easing && (j < markerDelays.count)) ? MuscleTiming.fill(t, delay: markerDelays[j]) : 1
+            guard (a > 0) else { continue }
             let dot = Path(ellipseIn: CGRect(x: c.x - radius, y: c.y - radius, width: radius * 2, height: radius * 2))
-            ctx.fill(dot, with: .color(markerColour))
-            ctx.stroke(dot, with: .color(bodyColour), style: rim)
+            ctx.fill(dot, with: .color(markerColour.opacity(a)))
+            ctx.stroke(dot, with: .color(bodyColour.opacity(a)), style: rim)
         }
         let edge = StrokeStyle(lineWidth: 2 / s, lineJoin: .round)
         for i in shapes.indices where picked[i] {
-            ctx.stroke(shapes[i].path, with: .color(.white), style: edge)
+            let p = (squeeze && pressed[i]) ? Self.squeezed(shapes[i].path, k) : shapes[i].path
+            ctx.stroke(p, with: .color(.white), style: edge)
         }
+    }
+
+    /// A plate scaled about its own centre, for the press.
+    static func squeezed(_ p: Path, _ k: CGFloat) -> Path {
+        let r = p.boundingRect
+        let m = CGAffineTransform(translationX: r.midX, y: r.midY)
+            .scaledBy(x: k, y: k)
+            .translatedBy(x: -r.midX, y: -r.midY)
+        return p.applying(m)
     }
 }
 
@@ -418,15 +642,22 @@ private struct BodyFigure: View {
     let fills: MuscleFills
     let selected: Muscle?
     let interactive: Bool
+    let motion: MuscleFigureMotion
     let spoken: (Muscle) -> String
     let onTap: (Muscle) -> Void
 
     var body: some View {
         let paint = makePaint()
+        let moving = motion.moving
         GeometryReader { geo in
             let fit = MuscleFit(geo.size)
-            Canvas { ctx, size in
-                paint.draw(&ctx, size: size)
+            // Per-frame redraws only while something moves; paused, the
+            // Canvas draws once, settled.
+            TimelineView(.animation(minimumInterval: nil, paused: !moving)) { timeline in
+                let now: Date? = moving ? timeline.date : nil
+                Canvas { ctx, size in
+                    paint.draw(&ctx, size: size, now: now)
+                }
             }
             .contentShape(.rect)
             .onTapGesture(coordinateSpace: .local) { loc in
@@ -460,7 +691,7 @@ private struct BodyFigure: View {
         var colours: [Color] = []
         var picked: [Bool] = []
         // The largest plate of each over-target muscle, per side of the body.
-        var largest: [String: CGRect] = [:]
+        var largest: [String: (rect: CGRect, muscle: Muscle)] = [:]
         let middle = CGFloat(MuscleArt.aspect) / 2
         for p in shapes {
             if let m = p.muscle {
@@ -469,17 +700,31 @@ private struct BodyFigure: View {
                 if fills.overTarget.contains(m) {
                     let r = p.path.boundingRect
                     let key = m.rawValue + (r.midX < middle ? "-l" : "-r")
-                    let bigger = largest[key].map { (r.width * r.height) > ($0.width * $0.height) } ?? true
-                    if bigger { largest[key] = r }
+                    let bigger = largest[key].map { (r.width * r.height) > ($0.rect.width * $0.rect.height) } ?? true
+                    if bigger { largest[key] = (rect: r, muscle: m) }
                 }
             } else {
                 colours.append(MuscleShade.neutral)
                 picked.append(false)
             }
         }
-        let markers = largest.values.map { CGPoint(x: $0.midX, y: $0.minY + $0.height * 0.3) }
-        return MusclePaint(body: MuscleShapes.body(side), shapes: shapes, fills: colours, markers: markers,
-                           picked: picked, bodyColour: MuscleShade.body, markerColour: MuscleShade.marker)
+        let spots = Array(largest.values)
+        let markers = spots.map { CGPoint(x: $0.rect.midX, y: $0.rect.minY + $0.rect.height * 0.3) }
+        var paint = MusclePaint(body: MuscleShapes.body(side), shapes: shapes, fills: colours, markers: markers,
+                                picked: picked, bodyColour: MuscleShade.body, markerColour: MuscleShade.marker)
+        guard motion.moving else { return paint }
+        // Moving: per plate, the colour it eases from, when, and whether
+        // it breathes or sinks.
+        paint.from = shapes.map { p in p.muscle.map { MuscleShade.color(motion.from.tone($0)) } ?? MuscleShade.neutral }
+        paint.delays = shapes.map { p in p.muscle.flatMap { motion.delays[$0] } ?? -1 }
+        paint.breathes = shapes.map { p in p.muscle.map { motion.breathing.contains($0) } ?? false }
+        paint.pressed = shapes.map { p in (p.muscle != nil) && (p.muscle == motion.pressed) }
+        paint.markerDelays = spots.map { motion.delays[$0.muscle] ?? -1 }
+        paint.start = motion.start
+        paint.breathStart = motion.breathStart
+        paint.pressAt = motion.pressAt
+        paint.bareColour = MuscleShade.neutral
+        return paint
     }
 
     /// The muscle under the finger, or the nearest within a few points: the
@@ -570,6 +815,11 @@ struct MusclesView: View {
     @State private var side: MuscleSide = .front
     @State private var selected: Muscle?
     @State private var detail: Muscle?
+    /// The flip: degrees about the upright axis, and whether the figure is
+    /// drawn mirrored for the second half of the turn.
+    @State private var turn: Double = 0
+    @State private var mirrored = false
+    @State private var turning = false
 
     var body: some View {
         let logged = MuscleActivity.loggedSets(session: session)
@@ -689,24 +939,31 @@ struct MusclesView: View {
                 .accessibilityElement(children: .combine)
             }
         }
+        // The numbers roll when the view or the window changes.
+        .animation(still ? nil : .snappy(duration: 0.4), value: mode)
+        .animation(still ? nil : .snappy(duration: 0.4), value: window)
         .accessibilityIdentifier("muscleHeadline")
     }
+
+    private var still: Bool { reduceMotion || Motion.uiTesting }
 
     /// The figure, as big as fits (about 60% of the screen's height), with
     /// the flip control. A horizontal swipe on it flips too.
     private func figure(_ s: MuscleSummary) -> some View {
         ZStack(alignment: .bottomLeading) {
             MuscleMapView(mode: mode, week: s.week, selected: $selected, sides: [side],
-                          averaged: window == .month) { m in detail = m }
+                          averaged: window == .month, onPick: { m in open(m) }, fresh: s.trainedToday)
+                .scaleEffect(x: mirrored ? -1 : 1, y: 1)
+                .rotation3DEffect(.degrees(turn), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
                 .frame(maxWidth: .infinity)
                 .simultaneousGesture(
                     DragGesture(minimumDistance: 30)
                         .onEnded { v in
                             let w = v.translation.width
-                            if (abs(w) > 60), (abs(w) > abs(v.translation.height) * 1.5) { flip() }
+                            if (abs(w) > 60), (abs(w) > abs(v.translation.height) * 1.5) { flip(w > 0 ? 1 : -1) }
                         }
                 )
-            Button(action: flip) {
+            Button { flip(1) } label: {
                 Image(systemName: "arrow.triangle.2.circlepath")
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(.white)
@@ -724,13 +981,55 @@ struct MusclesView: View {
         .containerRelativeFrame(.vertical) { length, _ in min(560, max(380, length * 0.6)) }
     }
 
-    private func flip() {
+    /// Turns the figure around: a half turn about its upright axis, toward
+    /// `direction` (1 rightward, -1 leftward). The side changes edge-on, at
+    /// 90 degrees, and the second half is drawn mirrored so it reads the
+    /// right way round at 180. Reduce Motion gets a short plain fade.
+    private func flip(_ direction: Double) {
+        guard !turning else { return }
         Feel.selection()
         let next: MuscleSide = side == .front ? .back : .front
         if Motion.uiTesting {
             side = next
-        } else {
-            withAnimation(.easeInOut(duration: reduceMotion ? 0.2 : 0.3)) { side = next }
+            return
+        }
+        if reduceMotion {
+            withAnimation(.easeInOut(duration: 0.2)) { side = next }
+            return
+        }
+        turning = true
+        withAnimation(.easeIn(duration: 0.15), completionCriteria: .logicallyComplete) {
+            turn = 90 * direction
+        } completion: {
+            var jump = Transaction()
+            jump.disablesAnimations = true
+            withTransaction(jump) {
+                side = next
+                mirrored = true
+            }
+            withAnimation(.easeOut(duration: 0.2), completionCriteria: .logicallyComplete) {
+                turn = 180 * direction
+            } completion: {
+                var reset = Transaction()
+                reset.disablesAnimations = true
+                withTransaction(reset) {
+                    turn = 0
+                    mirrored = false
+                }
+                turning = false
+            }
+        }
+    }
+
+    /// Opens a muscle's detail just after the press on its plates lands.
+    private func open(_ m: Muscle) {
+        if still {
+            detail = m
+            return
+        }
+        Task {
+            try? await Task.sleep(for: .milliseconds(120))
+            detail = m
         }
     }
 
@@ -872,10 +1171,7 @@ struct MuscleDetailSheet: View {
                     Spacer()
                     CloseButton { dismiss() }
                 }
-                HeroStatTray(stats: [
-                    (MuscleShade.setsText(summary.sets(muscle)), summary.window == .month ? "Sets a week" : "Hard sets"),
-                    (lastTrained, "Last trained"),
-                ])
+                hero
                 VStack(alignment: .leading, spacing: Space.g1) {
                     Text(MuscleShade.setsLine(summary.sets(muscle))).tTitle()
                     Label(recoveryLine, systemImage: summary.state(muscle) == .fresh ? "checkmark.circle" : "clock")
@@ -900,6 +1196,30 @@ struct MuscleDetailSheet: View {
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .accessibilityIdentifier("muscleDetail")
+    }
+
+    /// HeroStatTray's look, with the sets number rolling up from zero as
+    /// the sheet opens (RollNumber stays still under Reduce Motion).
+    private var hero: some View {
+        let sets = MuscleShade.setsText(summary.sets(muscle))
+        return HStack(spacing: 0) {
+            VStack(spacing: 2) {
+                RollNumber(sets, from: RollNumber.zeroed(sets), delay: .milliseconds(150), font: .display(24, .heavy))
+                Caps(text: summary.window == .month ? "Sets a week" : "Hard sets")
+            }
+            .frame(maxWidth: .infinity)
+            .accessibilityElement(children: .combine)
+            Rectangle().fill(Sprint.line).frame(width: 1, height: 30)
+            VStack(spacing: 2) {
+                Text(lastTrained).font(.display(24, .heavy)).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                Caps(text: "Last trained")
+            }
+            .frame(maxWidth: .infinity)
+            .accessibilityElement(children: .combine)
+        }
+        .padding(.vertical, Space.g3)
+        .background(Color.white.opacity(0.04), in: .rect(cornerRadius: 14, style: .continuous))
     }
 
     private var lastTrained: String {
@@ -1006,7 +1326,7 @@ struct MusclesTile: View {
                 }
                 HStack(alignment: .center, spacing: Space.g2) {
                     MuscleMapView(mode: .sets, week: summary.week, selected: .constant(nil), interactive: false,
-                                  sides: [Self.side(summary)])
+                                  sides: [Self.side(summary)], fresh: summary.trainedToday)
                         .frame(width: 54, height: 100)
                     VStack(alignment: .leading, spacing: Space.g2) {
                         if !summary.hasHistory {

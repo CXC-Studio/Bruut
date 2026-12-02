@@ -371,7 +371,7 @@ struct RecordBanner: View {
             }
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .pressFeel()
         .accessibilityLabel("New record, \(moment.liftName): \(moment.bannerLine)")
         .accessibilityHint("Opens the record")
         .accessibilityIdentifier("recordBanner")

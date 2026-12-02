@@ -36,6 +36,10 @@ struct LoggerView: View {
     @State private var quietSwitch = false
     /// The next place the page should scroll to.
     @State private var scrollRequest: ScrollRequest?
+    /// The dock's glass: the rest strip and the Log button share it.
+    @Namespace private var glass
+    /// A thumbnail being dragged over: it shows where the lift will land.
+    @State private var dropTarget: String?
 
     /// Where the page scrolls: a lift's top, or the least that shows a row.
     private struct ScrollRequest: Equatable {
@@ -301,7 +305,7 @@ struct LoggerView: View {
             // Taps land across at least 44 pt of height.
             .contentShape(MinHitShape())
         }
-        .buttonStyle(.plain)
+        .pressFeel()
         .accessibilityLabel("Whole workout: \(session.title), \(session.setsDone) of \(session.setsTotal) sets\(session.isPaused ? ", paused" : "")")
         .accessibilityIdentifier("openLive")
     }
@@ -348,6 +352,7 @@ struct LoggerView: View {
         let fraction: CGFloat = list.isEmpty ? 0 : CGFloat(done) / CGFloat(list.count)
         let current = i == session.liftIndex
         let side: CGFloat = 34
+        let id = lift.id
         return Button { selectLift(i) } label: {
             VStack(spacing: 3) {
                 LiftThumb(name: lift.name, glyph: lift.glyph, size: side)
@@ -369,10 +374,36 @@ struct LoggerView: View {
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .pressFeel()
+        // A bar on the side it will land: shown while another lift is
+        // dragged over this one.
+        .overlay(alignment: .leading) {
+            if dropTarget == id {
+                Capsule()
+                    .fill(Color.white)
+                    .frame(width: 3, height: 34)
+                    .transition(.opacity)
+                    .accessibilityHidden(true)
+            }
+        }
+        // Press and hold, then drag along the strip to move the lift.
+        .draggable(id)
+        .dropDestination(for: String.self) { items, _ in
+            dropTarget = nil
+            guard let dragged = items.first else { return false }
+            return moveLift(dragged, to: i)
+        } isTargeted: { over in
+            if over {
+                dropTarget = id
+            } else if dropTarget == id {
+                dropTarget = nil
+            }
+        }
         .accessibilityLabel("\(lift.name), lift \(i + 1) of \(session.lifts.count), \(done) of \(list.count) sets done")
         .accessibilityAddTraits(current ? .isSelected : [])
         .accessibilityIdentifier("liftThumb-\(lift.id)")
+        .accessibilityAction(named: "Move up") { _ = moveLift(id, to: i - 1) }
+        .accessibilityAction(named: "Move down") { _ = moveLift(id, to: i + 1) }
     }
 
     // MARK: The lifts
@@ -402,7 +433,8 @@ struct LoggerView: View {
                             detailLift = lift
                         },
                         openTargets: { targetsLift = lift },
-                        remove: { n in removeSet(n, of: lift.id) }
+                        remove: { n in removeSet(n, of: lift.id) },
+                        move: { by in _ = moveLift(lift.id, to: i + by) }
                     )
                     .id(LoggerID.section(lift.id))
                 }
@@ -447,13 +479,21 @@ struct LoggerView: View {
             if let rating = session.ratingFor {
                 EffortRow(set: rating.set).transition(.move(edge: .bottom).combined(with: .opacity))
             }
-            RestStrip(onLoad: { showsLoadDetail = true })
-            if padVisible {
-                NumberPad(keys: keys, height: 46) { key in padKey(key) }
-                    .transition(padTransition)
-            } else {
-                primaryAction
-                    .transition(AnyTransition.opacity)
+            // Rest and the Log button share one glass group: on a log the
+            // rest strip melts up out of the button, and when rest is over
+            // it sinks back into it. The button never leaves, so the next
+            // set is still one tap away.
+            GlassEffectContainer(spacing: 6) {
+                VStack(spacing: 6) {
+                    RestStrip(onLoad: { showsLoadDetail = true }, glass: glass)
+                    if padVisible {
+                        NumberPad(keys: keys, height: 46) { key in padKey(key) }
+                            .transition(padTransition)
+                    } else {
+                        primaryAction
+                            .transition(AnyTransition.opacity)
+                    }
+                }
             }
         }
         .padding(6)
@@ -534,6 +574,22 @@ struct LoggerView: View {
         if same, let lift = session.lifts[safe: i] {
             scroll(to: LoggerID.section(lift.id), anchor: .top)
         }
+    }
+
+    /// Moves a lift to another place in the workout: from a drag along the
+    /// strip, the ••• menu or VoiceOver. The page stays where it is even
+    /// when the lift you're on changes position. False when there's nowhere
+    /// to go (the first lift can't go up) or it isn't one of the workout's.
+    @discardableResult
+    private func moveLift(_ id: String, to target: Int) -> Bool {
+        let ids = session.lifts.map(\.id)
+        guard let from = ids.firstIndex(of: id), ids.indices.contains(target), from != target else { return false }
+        let current = session.lift.id
+        if WorkoutSession.moved(ids, from: from, to: target).firstIndex(of: current) != session.liftIndex {
+            quietSwitch = true
+        }
+        withAnimation(still ? nil : Motion.calm) { session.moveLift(id, to: target) }
+        return true
     }
 
     /// A row of another lift was used: that lift becomes the one the dock
@@ -627,6 +683,8 @@ private struct LiftSection: View {
     let openDetail: (LiftDetailSheet.Pane) -> Void
     let openTargets: () -> Void
     let remove: (Int) -> Void
+    /// Moves this lift one place: −1 up, +1 down.
+    let move: (Int) -> Void
 
     private var still: Bool { reduceMotion || Motion.uiTesting }
     private var current: Bool { index == session.liftIndex }
@@ -658,7 +716,7 @@ private struct LiftSection: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .pressFeel()
                 .hitSlop44()
                 .accessibilityLabel("\(lift.name): history, records and how to")
                 .accessibilityIdentifier(tagged("liftTitle", lift, current))
@@ -675,6 +733,8 @@ private struct LiftSection: View {
             liftMenu
         }
         .frame(minHeight: 56)
+        .accessibilityAction(named: "Move up") { if index > 0 { move(-1) } }
+        .accessibilityAction(named: "Move down") { if index < session.lifts.count - 1 { move(1) } }
     }
 
     /// The lift drawn: the current one plays its rep, the others hold the
@@ -695,7 +755,7 @@ private struct LiftSection: View {
             }
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .pressFeel()
         .accessibilityLabel("How to do \(lift.name)")
         .accessibilityIdentifier(tagged("liftArt", lift, current))
     }
@@ -751,6 +811,15 @@ private struct LiftSection: View {
                 } label: {
                     Label("Show warm-ups", systemImage: "flame")
                 }
+            }
+            // The same as dragging its thumbnail along the strip.
+            if index > 0 {
+                Button { move(-1) } label: { Label("Move up", systemImage: "arrow.up") }
+                    .accessibilityIdentifier(tagged("liftMoveUp", lift, current))
+            }
+            if index < session.lifts.count - 1 {
+                Button { move(1) } label: { Label("Move down", systemImage: "arrow.down") }
+                    .accessibilityIdentifier(tagged("liftMoveDown", lift, current))
             }
         } label: {
             Image(systemName: "ellipsis")
@@ -808,7 +877,7 @@ private struct LiftSection: View {
                 .background(Sprint.s1, in: .rect(cornerRadius: Radius.control, style: .continuous))
                 .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .pressFeel()
         .padding(.horizontal, SetGrid.inset)
         .padding(.top, 2)
         .accessibilityLabel("Add a set to \(lift.name)")
@@ -991,7 +1060,7 @@ private struct SetRow: View {
                         .frame(maxWidth: .infinity, minHeight: SetGrid.height, alignment: align)
                         .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .pressFeel()
                 .accessibilityLabel("Previous, \(previousSpoken)")
                 .accessibilityHint(set.done ? "" : "Copies it into set \(index + 1)")
             }
@@ -1164,7 +1233,7 @@ private struct WarmupSection: View {
                     .frame(minHeight: SetGrid.height)
                     .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .pressFeel()
                 .accessibilityLabel("Warm-up, \(warmups.count) \(warmups.count == 1 ? "set" : "sets"), \(done.count) done")
                 .accessibilityValue(open ? "Open" : "Closed")
                 .accessibilityHint(open ? "Hides the warm-up sets" : "Shows the warm-up sets")
@@ -1378,7 +1447,7 @@ private struct TargetsSheet: View {
             }
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .pressFeel()
         .accessibilityLabel("\(option.choice.title): \(numbers)")
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier(option.choice.identifier)
@@ -1464,7 +1533,7 @@ private struct SupersetSwitch: View {
             .frame(height: 28)
             .background(on ? Sprint.coral : Sprint.s2, in: .capsule)
         }
-        .buttonStyle(.plain)
+        .pressFeel()
         .accessibilityLabel("\(tag), \(name)")
     }
 }
@@ -1483,11 +1552,14 @@ struct RestStrip: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Tapping the load strip: the load sheet.
     var onLoad: (() -> Void)? = nil
+    /// The dock's glass group, so the rest capsule morphs as one piece of glass.
+    var glass: Namespace.ID? = nil
 
     private var still: Bool { reduceMotion || Motion.uiTesting }
 
-    /// The capsule's growth out of the check, and the pop at zero.
-    private static let grow = Animation.spring(duration: 0.42, bounce: 0.22)
+    /// The capsule melting out of the Log button (under 0.35 s, and
+    /// interruptible like any spring), and the pop at zero.
+    private static let grow = Animation.spring(duration: 0.32, bounce: 0.12)
     private static let pop = Animation.spring(duration: 0.3, bounce: 0.3)
 
     var body: some View {
@@ -1536,17 +1608,21 @@ struct RestStrip: View {
         still ? AnyTransition.opacity : AnyTransition.scale(scale: 0.9).combined(with: AnyTransition.opacity)
     }
 
-    /// The capsule grows from the top trailing corner, where the check
-    /// column sits above the pad, and drops into place. It swells a touch
-    /// as it fades at the end. Reduce Motion fades it in and out.
+    /// The capsule starts where the Log button is (one button and one gap
+    /// below) and rises out of it into place, a touch narrow, like glass
+    /// pulled off the button; at the end it sinks back down into it. The
+    /// button draws over it on the way, so it reads as coming out from
+    /// under. Reduce Motion cross-fades.
     private var restTransition: AnyTransition {
         if still { return AnyTransition.opacity }
-        let insertion = AnyTransition.scale(scale: 0.25, anchor: .topTrailing)
-            .combined(with: AnyTransition.offset(y: -44))
+        return AnyTransition.offset(y: Self.meltDrop)
+            .combined(with: AnyTransition.scale(scale: 0.94, anchor: .bottom))
             .combined(with: AnyTransition.opacity)
-        let removal = AnyTransition.scale(scale: 1.06).combined(with: AnyTransition.opacity)
-        return AnyTransition.asymmetric(insertion: insertion, removal: removal)
     }
+
+    /// From the rest strip's place down to the Log button's: a 52 pt
+    /// button and the dock's 6 pt gap.
+    private static let meltDrop: CGFloat = 58
 
     /// What to load for the weight, tap for the load sheet.
     private var load: some View {
@@ -1610,6 +1686,7 @@ struct RestStrip: View {
         .padding(.vertical, Space.g1)
         .frame(maxWidth: .infinity, minHeight: 56)
         .glassEffect(.regular, in: .capsule)
+        .modifier(DockGlassID(id: "rest", namespace: glass))
     }
 
     /// Undo for a few seconds after a tick, where the thumb already is,
@@ -1843,5 +1920,20 @@ nonisolated struct CheckGlyph: Shape {
         p.addLine(to: CGPoint(x: ox + 9.5 * k, y: oy + 17 * k))
         p.addLine(to: CGPoint(x: ox + 19 * k, y: oy + 7.5 * k))
         return p
+    }
+}
+
+/// Ties a piece of the dock's glass to its group, so it morphs as one
+/// shape when it changes size. Nothing without a group.
+private struct DockGlassID: ViewModifier {
+    let id: String
+    let namespace: Namespace.ID?
+
+    func body(content: Content) -> some View {
+        if let namespace {
+            content.glassEffectID(id, in: namespace)
+        } else {
+            content
+        }
     }
 }

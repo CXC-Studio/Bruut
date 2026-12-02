@@ -104,15 +104,7 @@ enum Radius {
     static let micro: CGFloat = 6
 }
 
-/// Springs: no bounce by default, a little for quick actions, more only for a record.
-enum Motion {
-    static let calm = Animation.spring(duration: 0.45, bounce: 0)
-    static let brisk = Animation.spring(duration: 0.35, bounce: 0.15)
-    static let celebrate = Animation.spring(duration: 0.6, bounce: 0.3)
-
-    /// UI tests pass -uiTesting so nothing animates while queries run.
-    static let uiTesting = ProcessInfo.processInfo.arguments.contains("-uiTesting")
-}
+// Motion (springs and timings) lives in Motion.swift.
 
 // MARK: - Type
 
@@ -140,6 +132,38 @@ extension Font {
     static var displayM: Font { display(TypeScale.m, .heavy) }
     /// 20: strips, small values and the large button label.
     static var displayS: Font { display(TypeScale.s, .heavy) }
+
+    // MARK: Numbers
+    //
+    // Two widths: condensed for words (`display`), compressed for numbers
+    // (`numeral`). Compressed figures are the tightest SF Pro cut, so a
+    // four-digit weight fits a narrow set cell at large Dynamic Type sizes,
+    // and every digit is the same width, so a changing number never wobbles.
+    // Upright by default: the slant is for words (LOG SET, record titles,
+    // the wordmark). Pass `slanted: true` to match an italic title beside
+    // it; keep slanted figures at 28 pt and above, where they stay legible.
+
+    /// Compressed, fixed-width figures for big numbers: weight, reps, the
+    /// timer, totals. Follows Dynamic Type with the same caps as `display`.
+    static func numeral(_ size: CGFloat, _ weight: Font.Weight = .heavy, slanted: Bool = false) -> Font {
+        let scaled = UIFontMetrics(forTextStyle: size >= 34 ? .largeTitle : .title2).scaledValue(for: size)
+        let cap: CGFloat = size >= 60 ? 1.15 : 1.35
+        let figures = Font.system(size: min(scaled, size * cap), weight: weight)
+            .width(.compressed)
+            .monospacedDigit()
+        return slanted ? figures.italic() : figures
+    }
+
+    /// 64: the hero number.
+    static var numeralXXL: Font { numeral(TypeScale.xxl) }
+    /// 40: a big number.
+    static var numeralXL: Font { numeral(TypeScale.xl) }
+    /// 32: stat cards and hero trays.
+    static var numeralL: Font { numeral(TypeScale.l) }
+    /// 24: set values and small stats.
+    static var numeralM: Font { numeral(TypeScale.m) }
+    /// 20: strips and small values.
+    static var numeralS: Font { numeral(TypeScale.s) }
 }
 
 /// Point sizes of the display scale, for `.display(_:_:)` with another weight.
@@ -166,12 +190,22 @@ extension View {
     func tL() -> some View { font(.display(34, .heavy)).textCase(.uppercase) }
     /// Section heading, 24.
     func tM() -> some View { font(.display(24, .heavy)).textCase(.uppercase) }
-    /// Big number, 64.
-    func nXL() -> some View { font(.display(64, .heavy)).monospacedDigit() }
+    /// Big number, 64: compressed fixed-width figures that roll when the
+    /// value changes inside an animation.
+    func nXL() -> some View { bigNumber(TypeScale.xxl) }
     /// Number, 40.
-    func nL() -> some View { font(.display(40, .heavy)).monospacedDigit() }
+    func nL() -> some View { bigNumber(TypeScale.xl) }
     /// Small number, 24.
-    func nM() -> some View { font(.display(24, .heavy)).monospacedDigit() }
+    func nM() -> some View { bigNumber(TypeScale.m) }
+
+    /// A number that changes: compressed fixed-width figures (`Font.numeral`)
+    /// so it never wobbles, and digits that roll instead of cross-fading
+    /// when the value changes inside an animation.
+    func bigNumber(_ size: CGFloat = TypeScale.xxl, _ weight: Font.Weight = .heavy, slanted: Bool = false) -> some View {
+        font(.numeral(size, weight, slanted: slanted))
+            .monospacedDigit()
+            .contentTransition(.numericText())
+    }
     /// Row title, 15.
     func tTitle() -> some View { font(.subheadline.weight(.semibold)) }
     /// Detail line, 13.
@@ -245,6 +279,9 @@ struct CardModifier: ViewModifier {
                 .background {
                     ZStack(alignment: .topTrailing) {
                         Sprint.s1
+                        // The faint rubber-floor grain (Grain.swift). Off
+                        // under Reduce Transparency and Increase Contrast.
+                        GrainLayer()
                         if let ghost {
                             EquipmentIcon(kind: ghost, size: 150, weight: .light)
                                 .foregroundStyle(Color.white)
@@ -389,7 +426,7 @@ struct SprintButtonStyle: ButtonStyle {
             .foregroundStyle(foreground)
             .background(background, in: .rect(cornerRadius: size == .small ? Radius.small : Radius.control, style: .continuous))
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(Motion.brisk, value: configuration.isPressed)
+            .animation(Motion.snap, value: configuration.isPressed)
             // Taps land in at least 44×44 around the button, so the 32 pt
             // small size is still easy to hit. Layout and drawing don't change.
             .contentShape(MinHitShape())
@@ -505,12 +542,16 @@ struct ScreenHeader: View {
     let small: String
     let title: String
     var showsAvatar = true
+    /// Lands the title with `.stampIn()` once when the screen appears. Off
+    /// by default: keep the stamp for a few big moments, not every tab.
+    var stamps = false
 
     var body: some View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(small).tCap()
                 Text(title).tXL()
+                    .stampIn(enabled: stamps)
             }
             Spacer()
             if showsAvatar {
@@ -541,8 +582,8 @@ struct Rise: ViewModifier {
 
     private var animation: Animation? {
         if Motion.uiTesting { return nil }
-        if reduceMotion { return .easeOut(duration: 0.2) }
-        return .spring(duration: 0.5, bounce: 0.15).delay(Double(index) * 0.055)
+        if reduceMotion { return Motion.fade }
+        return Motion.glide.delay(Double(index) * Motion.stagger)
     }
 }
 

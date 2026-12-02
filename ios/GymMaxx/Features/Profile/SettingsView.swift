@@ -72,6 +72,10 @@ struct SettingsView: View {
                     link("Sounds and haptics", value: Feel.restSound.title, id: "settingsFeel", divider: false) { FeelSettingsView() }
                 }
 
+                group("Home Screen") {
+                    link("App icon", value: AppIconStore.shared.current.title, id: "settingsAppIcon", divider: false) { AppIconPicker() }
+                }
+
                 group("Connected apps") {
                     Button { if let url = URL(string: "x-apple-health://") { openURL(url) } } label: {
                         Row {

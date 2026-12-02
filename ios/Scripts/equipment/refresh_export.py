@@ -2,17 +2,21 @@
 their constants into PullRefresh.swift, and optionally draw a contact sheet
 of the indicator's states.
 
-    python3 refresh_export.py <raw dir> <Refresh.xcassets> <PullRefresh.swift> [--sheet states.png]
+    python3 refresh_export.py <raw dir> <Refresh.xcassets> <PullRefresh.swift> \
+        [--sheet states.png] [--reference glyph.png]
 
-Raw renders come from refresh_bar.py (see render_refresh.sh). Each layer is
-cropped to its pixels and keeps its place on the shared canvas as a
-normalised rect. The constants go between the GENERATED markers in the
+Raw renders come from refresh_bar.py (see the README's refresh section).
+Each layer is cropped to its pixels and keeps its place on the shared canvas
+as a normalised rect. The constants go between the GENERATED markers in the
 Swift file; nothing else there is touched.
 
 The sheet composites the exported @3x images exactly as `RefreshBarbell`
-and `BruutRefresh` place them (same sizes, thresholds and offsets as the
-constants below), over a slice of a screen's top, so the states can be
-checked without a phone. Needs Pillow and numpy (plain python3).
+and `BruutRefresh` place them (same sizes, thresholds and fit rule as below)
+over the top of an iPhone screen: the Dynamic Island, the top safe-area
+line, the content pushed down by the pull. Every frame outlines the bar's
+box and says whether it fits between the safe area and the content (it must,
+in every state). With --reference, a first row sets the flat glyph it
+replaces beside the render at the same height. Needs Pillow and numpy.
 """
 import json
 import os
@@ -27,26 +31,22 @@ import palette  # noqa: E402
 
 LOSSLESS = bool(os.environ.get("LOSSLESS"))
 
-# Must match BruutRefresh in PullRefresh.swift.
-WIDTH_PT = 196          # the barbell's width on screen
-LOCK = 96.0             # pull that arms a refresh (the last plate and collar go on)
-HOLD = 84.0             # space held open at the top while refreshing
-STAGES = (0.40, 0.62, 1.0)  # pull, as a share of LOCK, for the 45s, the 25s, the 10s
-TRAVEL = 0.3            # slide on or off: this share of the sleeve axis
-LIFT = 6.0              # the refreshing lift, in points
-PIECES = ["45", "25", "10", "collar"]
+# Must match BruutRefresh and RefreshBarbell in PullRefresh.swift.
+WIDTH_PT = 112
+LOCK = 92.0
+CORAL_AT = 64.0
+MARGIN = 6.0
+LIFT = 5.0
+SMALLEST = 0.72
+SHOWN = 0.84
+LAYERS = {"bar": "RefreshBar", "Lcoral": "RefreshCoralLeft", "Rcoral": "RefreshCoralRight",
+          "Lwhite": "RefreshWhiteLeft", "Rwhite": "RefreshWhiteRight"}
 ALPHA_T = 3
 
 
 def bbox(im):
     a = im.getchannel("A").point(lambda v: 255 if v > ALPHA_T else 0)
     return a.getbbox()
-
-
-def asset_name(layer):
-    if layer == "bar":
-        return "RefreshBar"
-    return "Refresh" + layer[0] + layer[1:].replace("collar", "Collar")
 
 
 def imageset(cat, name, crop, w3):
@@ -71,14 +71,14 @@ def imageset(cat, name, crop, w3):
     contents = {"images": [{"idiom": "universal", "scale": "1x"}]
                 + [{"filename": fn, "idiom": "universal", "scale": s} for s, fn in sorted(files)],
                 "info": {"author": "xcode", "version": 1}}
-    with open(os.path.join(d, "Contents.json"), "w") as f:
+    with open(os.path.join(cat, name + ".imageset", "Contents.json"), "w") as f:
         json.dump(contents, f, indent=2)
         f.write("\n")
 
 
 def export(raw, cat, swift):
     bar = Image.open(os.path.join(raw, "refresh_bar.png")).convert("RGBA")
-    with open(os.path.join(raw, "refresh_bar.png.json")) as f:
+    with open(os.path.join(raw, "refresh_Rcoral.png.json")) as f:
         meta = json.load(f)
     W, H = bar.size
     k3 = WIDTH_PT * 3 / W
@@ -88,48 +88,35 @@ def export(raw, cat, swift):
     with open(os.path.join(cat, "Contents.json"), "w") as f:
         f.write('{\n  "info" : { "author" : "xcode", "version" : 1 }\n}\n')
     rects = {}
-    layers = ["bar"] + [s + p for s in "LR" for p in PIECES]
-    for layer in layers:
+    for layer, name in LAYERS.items():
         im = bar if layer == "bar" else Image.open(os.path.join(raw, f"refresh_{layer}.png")).convert("RGBA")
         b = bbox(im)
         b = (max(0, b[0] - 2), max(0, b[1] - 2), min(W, b[2] + 2), min(H, b[3] + 2))
-        imageset(cat, asset_name(layer), im.crop(b), max(1, round((b[2] - b[0]) * k3)))
+        imageset(cat, name, im.crop(b), max(1, round((b[2] - b[0]) * k3)))
         rects[layer] = (b[0] / W, b[1] / H, (b[2] - b[0]) / W, (b[3] - b[1]) / H)
-    travel = {}
-    for s in "LR":
-        a = meta["axes"][s]
-        travel[s] = ((a["end"][0] - a["shoulder"][0]) / W * TRAVEL, (a["end"][1] - a["shoulder"][1]) / H * TRAVEL)
+    travel = {k: v / meta["width_px"] for k, v in meta["travel"].items()}
 
     def r(v):
         return f"{v:.5f}"
 
-    def rect(layer):
-        x, y, w, h = rects[layer]
-        return f"CGRect(x: {r(x)}, y: {r(y)}, width: {r(w)}, height: {r(h)})"
-
-    def side(s):
-        rows = []
-        for p in PIECES:
-            rows.append(f'        RefreshLayer(asset: "{asset_name(s + p)}", rect: {rect(s + p)}),')
-        return "\n".join(rows)
+    def layer(key):
+        x, y, w, h = rects[key]
+        return f'RefreshLayer(asset: "{LAYERS[key]}", rect: CGRect(x: {r(x)}, y: {r(y)}, width: {r(w)}, height: {r(h)}))'
 
     block = f"""// BEGIN GENERATED by Scripts/equipment/refresh_export.py: do not edit by hand.
 /// The refresh barbell's layers on one canvas: each rect is where that
-/// image sits, in fractions of the canvas. Plates are at their loaded
-/// places (45 on the shoulder, then 25, then 10, then the collar).
+/// image sits, in fractions of the canvas, plates at their loaded places.
 nonisolated enum RefreshArt {{
     static let aspect: CGFloat = {r(W / H)}
-    static let bar = RefreshLayer(asset: "RefreshBar", rect: {rect("bar")})
-    /// 45, 25, 10, collar: back to front on the left, front to back on the right.
-    static let left: [RefreshLayer] = [
-{side("L")}
-    ]
-    static let right: [RefreshLayer] = [
-{side("R")}
-    ]
-    /// How far a piece slides on or off, in fractions of the canvas.
-    static let travelLeft = CGVector(dx: {r(travel["L"][0])}, dy: {r(travel["L"][1])})
-    static let travelRight = CGVector(dx: {r(travel["R"][0])}, dy: {r(travel["R"][1])})
+    static let bar = {layer("bar")}
+    static let coralLeft = {layer("Lcoral")}
+    static let coralRight = {layer("Rcoral")}
+    static let whiteLeft = {layer("Lwhite")}
+    static let whiteRight = {layer("Rwhite")}
+    /// How far each plate slides on from past the sleeve end, in fractions
+    /// of the canvas width (outward on each side).
+    static let coralTravel: CGFloat = {r(travel["coral"])}
+    static let whiteTravel: CGFloat = {r(travel["white"])}
 }}
 // END GENERATED"""
     with open(swift) as f:
@@ -140,16 +127,44 @@ nonisolated enum RefreshArt {{
     src = pat.sub(lambda _: block, src)
     with open(swift, "w") as f:
         f.write(src)
-    return rects, travel, (W, H)
+    return rects, travel, W / H
+
+
+# ------------------------------------------------------------------ the model
+def look(gap, refreshing, reduce, aspect):
+    """BruutRefresh.look: (scale, opacity, centre from the gap's top)."""
+    height = WIDTH_PT / aspect
+    room = gap - 2 * MARGIN - LIFT
+    fit = min(1.0, max(0.0, room / height))
+    center = (gap + LIFT) / 2
+    if refreshing:
+        return 1.0, 1.0, center
+    if reduce:
+        if room < height:
+            return 1.0, 0.0, center
+        return 1.0, min(1.0, 0.35 + (room - height) / 14), center
+    if fit < SMALLEST:
+        return fit, 0.0, center
+    return fit, min(1.0, (fit - SMALLEST) / (SHOWN - SMALLEST)), center
+
+
+def hold(aspect):
+    import math
+    return math.ceil(WIDTH_PT / aspect + 2 * MARGIN + LIFT) + 1
 
 
 # ------------------------------------------------------------------ sheet
-SCALE = 2               # sheet pixels per point
-SLICE = (393, 150)      # a phone's width, and the top of the screen shown
-BG = (0, 0, 0, 255)
+S = 3                   # sheet pixels per point
+SCREEN_W = 393
+SAFE_TOP = 59           # iPhone 16/17 Pro top safe-area inset
+SLICE_H = SAFE_TOP + 150
+WHITE = (255, 255, 255, 255)
 PANEL = (20, 20, 20, 255)
 CORAL = (255, 107, 74, 255)
 MUTED = (154, 154, 154, 255)
+GUIDE = (90, 160, 255, 255)
+OK = (94, 212, 138, 255)
+BAD = (255, 69, 58, 255)
 
 
 def font(size, bold=False):
@@ -160,120 +175,157 @@ def font(size, bold=False):
     return ImageFont.load_default()
 
 
-def barbell(cat, rects, travel, size, stage, slide=None, alpha=1.0):
-    """The barbell at `size` (points * SCALE) with plates up to `stage`;
-    `slide` = (stage, t) draws that stage's pieces t of the way on."""
-    cw, ch = size
+def barbell(cat, rects, travel, stage, slide=None):
+    """The barbell at scale 1, S px per pt, with plates up to `stage`;
+    `slide` = (stage, t) draws that stage's plates t of the way on."""
+    aspect_w = WIDTH_PT * S
+    cw = aspect_w
+    ch = round(cw * (rects["bar"][3] / rects["bar"][3]) / ASPECT)
     img = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
 
-    def put(layer, dx=0.0, dy=0.0, a=1.0):
-        x, y, w, h = rects[layer]
-        src = Image.open(os.path.join(cat, asset_name(layer) + ".imageset", asset_name(layer) + "@3x.png")).convert("RGBA")
+    def put(key, off, a):
+        x, y, w, h = rects[key]
+        src = Image.open(os.path.join(cat, LAYERS[key] + ".imageset", LAYERS[key] + "@3x.png")).convert("RGBA")
         src = src.resize((max(1, round(w * cw)), max(1, round(h * ch))), Image.LANCZOS)
         if a < 1:
-            px = src.getchannel("A").point(lambda v: int(v * a))
-            src.putalpha(px)
-        layerimg = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
-        layerimg.alpha_composite(src, (round(x * cw + dx * cw), round(y * ch + dy * ch)))
-        img.alpha_composite(layerimg)
+            src.putalpha(src.getchannel("A").point(lambda v: int(v * a)))
+        layer = Image.new("RGBA", (cw + 2 * cw, ch), (0, 0, 0, 0))
+        layer.alpha_composite(src, (cw + round(x * cw + off * cw), round(y * ch)))
+        canvas.alpha_composite(layer)
 
-    def shown(i):
-        k = 3 if i == 3 else i + 1       # the collar goes on with the 10s
-        if slide and slide[0] == k:
-            return 1.0 - slide[1]
-        return 0.0 if stage >= k else None
-
-    put("bar")
-    for s, order in (("L", [3, 2, 1, 0]), ("R", [0, 1, 2, 3])):
-        for i in order:
-            off = shown(i)
-            if off is None:
-                continue
-            tx, ty = travel[s]
-            put(s + PIECES[i], tx * off, ty * off, 1.0 - off * 0.9)
-    if alpha < 1:
-        img.putalpha(img.getchannel("A").point(lambda v: int(v * alpha)))
-    return img
+    canvas = Image.new("RGBA", (3 * cw, ch), (0, 0, 0, 0))
+    put("bar", 0, 1)
+    for key, need, kind in (("Lcoral", 1, "coral"), ("Rcoral", 1, "coral"), ("Lwhite", 2, "white"), ("Rwhite", 2, "white")):
+        sign = -1 if key[0] == "L" else 1
+        if slide and slide[0] == need:
+            t = 1 - slide[1]
+            put(key, sign * travel[kind] * t, 1 - t)
+        elif stage >= need:
+            put(key, 0, 1)
+    return canvas      # 3 canvases wide, the barbell in the middle third
 
 
-def frame(cat, rects, travel, aspect, label, pull, stage, refreshing=False, lift=0.0, slide=None, reduce=False,
-          retract=None):
-    w, h = SLICE[0] * SCALE, SLICE[1] * SCALE
-    im = Image.new("RGBA", (w, h), BG)
+def frame(cat, rects, travel, label, pull, stage, refreshing=False, lifted=False, slide=None, reduce=False,
+          leaving=False):
+    w, h = SCREEN_W * S, SLICE_H * S
+    im = Image.new("RGBA", (w, h), (0, 0, 0, 255))
     d = ImageDraw.Draw(im)
-    gap = HOLD if refreshing else pull
-    if retract is not None:
-        gap = retract
+    # status bar and Dynamic Island
+    d.text((34 * S, 18 * S), "9:41", fill=WHITE, font=font(16 * S, True))
+    d.rounded_rectangle(((SCREEN_W - 126) / 2 * S, 11 * S, (SCREEN_W + 126) / 2 * S, 48 * S), radius=19 * S,
+                        fill=(0, 0, 0, 255), outline=(70, 70, 70, 255), width=S)
+    for x in range(0, w, 10 * S):
+        d.line((x, SAFE_TOP * S, x + 5 * S, SAFE_TOP * S), fill=GUIDE, width=S)
+    d.text((w - 96 * S, (SAFE_TOP - 14) * S), "safe area", fill=GUIDE, font=font(10 * S))
+    gap = hold(ASPECT) if refreshing else pull
+    top = (SAFE_TOP + gap) * S
     # the screen's content, pushed down by the gap
-    top = gap * SCALE
-    d.text((16 * SCALE, top + 6 * SCALE), "TUESDAY, DEC 2", fill=MUTED, font=font(11 * SCALE, True))
-    d.text((16 * SCALE, top + 22 * SCALE), "TODAY", fill=(255, 255, 255, 255), font=font(30 * SCALE, True))
-    d.rounded_rectangle((16 * SCALE, top + 64 * SCALE, w - 16 * SCALE, top + 64 * SCALE + 200 * SCALE),
-                        radius=20 * SCALE, fill=PANEL)
-    d.text((32 * SCALE, top + 80 * SCALE), "TODAY", fill=CORAL, font=font(12 * SCALE, True))
-    # the indicator, as BruutRefresh places it
-    bw = WIDTH_PT
-    bh = WIDTH_PT / aspect
-    reveal = max(0.0, min(1.0, (gap - 8) / (bh * 0.55)))
-    scale = 1.0 if reduce else 0.7 + 0.3 * reveal
-    opacity = reveal
-    if opacity > 0.01:
-        size = (round(bw * scale * SCALE), round(bh * scale * SCALE))
-        art = barbell(cat, rects, travel, size, 3 if reduce else stage, slide=None if reduce else slide, alpha=opacity)
-        cx = w / 2
-        cy = (gap / 2 - (0 if reduce else lift)) * SCALE
-        layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-        layer.alpha_composite(art, (round(cx - size[0] / 2), round(cy - size[1] / 2)))
-        # clipped to the gap, as the modifier's mask does
-        mask = Image.new("L", (w, h), 0)
-        ImageDraw.Draw(mask).rectangle((0, 0, w, max(0, round(top))), fill=255)
-        clipped = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-        clipped.paste(layer, (0, 0), Image.composite(layer.getchannel("A"), Image.new("L", (w, h), 0), mask))
-        im.alpha_composite(clipped)
-    out = Image.new("RGBA", (w, h + 34 * SCALE), (24, 24, 24, 255))
+    d.text((16 * S, top + 6 * S), "TUESDAY, DEC 2", fill=MUTED, font=font(11 * S, True))
+    d.text((16 * S, top + 22 * S), "TODAY", fill=WHITE, font=font(30 * S, True))
+    d.rounded_rectangle((16 * S, top + 64 * S, w - 16 * S, top + 300 * S), radius=20 * S, fill=PANEL)
+    d.text((32 * S, top + 80 * S), "TODAY", fill=CORAL, font=font(12 * S, True))
+    scale, opacity, center = look(gap, refreshing, reduce, ASPECT)
+    if leaving:
+        scale, opacity = scale * 0.96, opacity * 0.4
+    verdict = "nothing drawn"
+    if opacity > 0.001:
+        art = barbell(cat, rects, travel, 2 if reduce else stage, None if reduce else slide)
+        art = art.resize((max(1, round(art.width * scale)), max(1, round(art.height * scale))), Image.LANCZOS)
+        art.putalpha(art.getchannel("A").point(lambda v: int(v * opacity)))
+        cy = (SAFE_TOP + center - (LIFT if lifted else 0)) * S
+        im.alpha_composite(art, (round(w / 2 - art.width / 2), round(cy - art.height / 2)))
+        bw, bh = WIDTH_PT * scale, WIDTH_PT / ASPECT * scale
+        y0 = SAFE_TOP + center - (LIFT if lifted else 0) - bh / 2
+        y1 = y0 + bh
+        fits = (y0 >= SAFE_TOP - 0.01) and (y1 <= SAFE_TOP + gap + 0.01)
+        box = (round((SCREEN_W - bw) / 2 * S), round(y0 * S), round((SCREEN_W + bw) / 2 * S), round(y1 * S))
+        ImageDraw.Draw(im).rectangle(box, outline=GUIDE if fits else BAD, width=1)
+        verdict = (f"fits: {y0 - SAFE_TOP:.0f} pt below safe area, {SAFE_TOP + gap - y1:.0f} pt above content"
+                   if fits else "CLIPPED")
+        verdict += f", scale {scale:.2f}"
+    out = Image.new("RGBA", (w, h + 46 * S), (24, 24, 24, 255))
     out.paste(im, (0, 0))
-    ImageDraw.Draw(out).text((10 * SCALE, h + 9 * SCALE), label, fill=(230, 230, 230, 255), font=font(12 * SCALE))
+    dd = ImageDraw.Draw(out)
+    dd.text((10 * S, h + 6 * S), label, fill=(235, 235, 235, 255), font=font(12 * S, True))
+    dd.text((10 * S, h + 25 * S), verdict, fill=OK if "fits" in verdict or verdict == "nothing drawn" else BAD,
+            font=font(10 * S))
     return out
 
 
-def sheet(cat, rects, travel, aspect, path):
-    s1, s2, s3 = (LOCK * k for k in STAGES)
+def sheet(cat, rects, travel, path, reference=None):
     frames = [
         ("1  Idle: nothing drawn, no space held", 0, 0),
-        ("2  Pull 24 pt: the bare bar fades in", 24, 0),
-        ("3  Pull 41 pt: 45s slide on", s1 + 3, 1, dict(slide=(1, 0.55))),
-        ("4  Pull 50 pt: 45s on", 50, 1),
-        ("5  Pull 67 pt: 25s on", s2 + 7, 2),
-        ("6  Pull 96 pt: 10s and collars, haptic", s3, 3),
-        ("7  Refreshing: held open, bar lifted", 0, 3, dict(refreshing=True, lift=LIFT)),
-        ("8  Refreshing: bar down (calm loop)", 0, 3, dict(refreshing=True, lift=0)),
-        ("9  Done: settled, retracting", 0, 3, dict(retract=40)),
-        ("10 Reduce Motion, pulling: static bar fades", 46, 0, dict(reduce=True)),
-        ("11 Reduce Motion, refreshing", 0, 3, dict(refreshing=True, reduce=True)),
-        ("12 Pull 110 pt: past the lock", 110, 3),
+        ("2  Pull 40: no room yet, nothing drawn", 40, 0),
+        ("3  Pull 57: bare bar appears, small", 57, 0),
+        ("4  Pull 63: bare bar", 63, 0),
+        ("5  Pull 66: coral plates slide on", 66, 1, dict(slide=(1, 0.5))),
+        ("6  Pull 76: coral on, full size", 76, 1),
+        ("7  Pull 92: white on, armed + haptic", LOCK, 2),
+        ("8  Pull 130: past the lock", 130, 2),
+        ("9  Refreshing: held open, lifted", 0, 2, dict(refreshing=True, lifted=True)),
+        ("10 Refreshing: down (calm loop)", 0, 2, dict(refreshing=True)),
+        ("11 Done: settles, fades, then closes", 0, 2, dict(refreshing=True, leaving=True)),
+        ("12 Reduce Motion: pulling, static fade", 80, 0, dict(reduce=True)),
+        ("13 Reduce Motion: refreshing", 0, 2, dict(refreshing=True, reduce=True)),
+        ("14 White plates sliding on", LOCK, 2, dict(slide=(2, 0.45))),
+        ("15 Pull 50 while refreshing would fit", 0, 2, dict(refreshing=True, lifted=False)),
     ]
-    tiles = [frame(cat, rects, travel, aspect, f[0], f[1], f[2], **(f[3] if len(f) > 3 else {})) for f in frames]
+    frames = frames[:-1]
+    tiles = [frame(cat, rects, travel, f[0], f[1], f[2], **(f[3] if len(f) > 3 else {})) for f in frames]
     cols = 3
     tw, th = tiles[0].size
-    g = 8 * SCALE
+    g = 8 * S
+    head = 0
+    hero = None
+    if reference:
+        # the flat glyph it replaces, beside the render, both 46 pt tall on black
+        hh = 46 * S
+        ref = Image.open(reference).convert("RGBA").crop((470, 30, 710, 145))
+        ref = ref.resize((round(ref.width * hh / ref.height), hh), Image.LANCZOS)
+        art = barbell(cat, rects, travel, 2)
+        bw = art.width // 3
+        art = art.crop((bw, 0, 2 * bw, art.height))
+        k = hh / art.height
+        art = art.resize((round(art.width * k), hh), Image.LANCZOS)
+        big = 2
+        hero = Image.new("RGBA", (cols * tw + (cols - 1) * g, (hh + 40 * S) * big // 1), (0, 0, 0, 255))
+        hd = ImageDraw.Draw(hero)
+        r2 = ref.resize((ref.width * big, ref.height * big), Image.LANCZOS)
+        a2 = art.resize((art.width * big, art.height * big), Image.LANCZOS)
+        hero.alpha_composite(r2, (hero.width // 4 - r2.width // 2, 12 * S))
+        hero.alpha_composite(a2, (3 * hero.width // 4 - a2.width // 2, 12 * S))
+        hd.text((hero.width // 4 - 60 * S, 12 * S + r2.height + 10 * S), "build 7: flat glyph", fill=MUTED, font=font(14 * S))
+        hd.text((3 * hero.width // 4 - 90 * S, 12 * S + a2.height + 10 * S), "now: rendered, same layout", fill=MUTED,
+                font=font(14 * S))
+        head = hero.height + g
     rows = (len(tiles) + cols - 1) // cols
-    out = Image.new("RGBA", (cols * tw + (cols + 1) * g, rows * th + (rows + 1) * g), (48, 48, 48, 255))
+    out = Image.new("RGBA", (cols * tw + (cols + 1) * g, head + rows * th + (rows + 1) * g), (48, 48, 48, 255))
+    if hero:
+        out.paste(hero, (g, g))
     for i, t in enumerate(tiles):
-        out.paste(t, (g + (i % cols) * (tw + g), g + (i // cols) * (th + g)))
-    out.convert("RGB").save(path)
+        out.paste(t, (g + (i % cols) * (tw + g), head + g + (i // cols) * (th + g)))
+    out = out.convert("RGB")
+    out = out.resize((out.width * 2 // 3, out.height * 2 // 3), Image.LANCZOS)
+    out.save(path)
+
+
+ASPECT = 1.0
 
 
 def main():
+    global ASPECT
     args = sys.argv[1:]
-    sheet_path = None
-    if "--sheet" in args:
-        i = args.index("--sheet")
-        sheet_path = args[i + 1]
-        del args[i:i + 2]
+    opts = {}
+    for flag in ("--sheet", "--reference"):
+        if flag in args:
+            i = args.index(flag)
+            opts[flag] = args[i + 1]
+            del args[i:i + 2]
     raw, cat, swift = args[:3]
-    rects, travel, (W, H) = export(raw, cat, swift)
-    if sheet_path:
-        sheet(cat, rects, travel, W / H, sheet_path)
+    rects, travel, ASPECT = export(raw, cat, swift)
+    print("aspect", round(ASPECT, 4), "height pt", round(WIDTH_PT / ASPECT, 2), "hold", hold(ASPECT))
+    if "--sheet" in opts:
+        sheet(cat, rects, travel, opts["--sheet"], opts.get("--reference"))
 
 
 if __name__ == "__main__":

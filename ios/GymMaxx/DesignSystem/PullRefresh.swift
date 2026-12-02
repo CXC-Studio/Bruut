@@ -2,14 +2,21 @@ import SwiftUI
 
 // Pull to refresh with the rendered barbell.
 //
-// The indicator is a whole Olympic bar from the same Blender studio as the
-// rest of the equipment art (Scripts/equipment/refresh_bar.py), in layers:
-// the empty bar, then per side the 45, 25 and 10 bumpers and the collar at
-// their loaded places. Pulling slides the pairs on one at a time (45, then
-// 25, then 10 with the collars); the last pair arms the refresh with one
-// mechanical haptic. While the work runs the space stays open and the bar
-// does a slow, small lift; when it's done the bar settles and the space
-// closes. Reduce Motion: the loaded bar, still, fading in and out.
+// The indicator is Bruut's barbell glyph made real: a short knurled steel
+// bar seen exactly side-on, a coral plate and a smaller off-white plate each
+// side, rendered in Blender (Scripts/equipment/refresh_bar.py) and lit for
+// where it lives, from the top of a black screen. It comes in layers: the
+// bare bar, the coral plates, the white plates.
+//
+// Pulling: the bare bar appears once it fits, growing to full size with the
+// pull; the coral plates slide on, then the white plates, which arm the
+// refresh with one mechanical haptic. Refreshing: the space stays open and
+// the bar does a slow, small lift. Done: the bar settles, fades, and the
+// space closes. Reduce Motion: the loaded bar at full size, still, fading.
+//
+// Never clipped: the bar sits in the gap between the safe area (status bar,
+// Dynamic Island) and the content, and is scaled to fit inside it, with room
+// for the lift; while it can't fit at a readable size it isn't drawn.
 //
 // It only reads the scroll view (onScrollGeometryChange and
 // onScrollPhaseChange), so it never fights the scroll, and it holds space
@@ -27,18 +34,25 @@ extension View {
 struct BruutRefresh: ViewModifier {
     let action: () async -> Void
 
-    /// Pull that arms a refresh: the 10s and the collars go on, one haptic.
-    static let lock: CGFloat = 96
-    /// Space held open at the top while the action runs.
-    static let hold: CGFloat = 84
-    /// Pull, as a share of `lock`, at which the 45s, the 25s and the 10s go on.
-    static let stages: [CGFloat] = [0.40, 0.62, 1.0]
+    /// Pull that arms a refresh: the white plates go on, one haptic.
+    static let lock: CGFloat = 92
+    /// Pull at which the coral plates go on.
+    static let coralAt: CGFloat = 64
     /// A pair that's on stays on until the pull drops this far below its mark.
     static let slack: CGFloat = 8
-    /// The refreshing lift, in points.
-    static let lift: CGFloat = 6
+    /// Clear space above and below the bar inside the gap.
+    static let margin: CGFloat = 6
+    /// The refreshing lift, in points. Room for it is always kept.
+    static let lift: CGFloat = 5
+    /// Smallest scale the bar is drawn at; it fades in from here to `shown`.
+    static let smallest: CGFloat = 0.72
+    static let shown: CGFloat = 0.84
     /// Shortest time the bar stays up, so a fast reload still reads.
     static let minimum: Double = 0.9
+
+    /// Space held open at the top while the action runs: the full-size bar,
+    /// its lift and a margin either side.
+    static var hold: CGFloat { (RefreshBarbell.height + 2 * margin + lift).rounded(.up) + 1 }
 
     @State private var pull: CGFloat = 0
     @State private var stage: Int = 0
@@ -46,6 +60,7 @@ struct BruutRefresh: ViewModifier {
     @State private var dragging = false
     @State private var lifted = false
     @State private var dimmed = false
+    @State private var leaving = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
@@ -61,33 +76,62 @@ struct BruutRefresh: ViewModifier {
             .onScrollPhaseChange { (old: ScrollPhase, new: ScrollPhase) in
                 dragging = (new == .interacting)
                 let released: Bool = (old == .interacting) && (new != .interacting)
-                if released && (stage == 3) && !refreshing { start() }
+                if released && (stage == 2) && !refreshing { start() }
             }
             .overlay(alignment: .top) { indicator }
     }
 
     // MARK: Indicator
 
-    @ViewBuilder private var indicator: some View {
-        let gap: CGFloat = refreshing ? Self.hold : pull
-        if gap > 0.5 {
-            let width: CGFloat = RefreshBarbell.width
-            let height: CGFloat = width / RefreshArt.aspect
-            let reveal: CGFloat = min(1, max(0, (gap - 8) / (height * 0.55)))
-            let scale: CGFloat = reduceMotion ? 1 : (0.7 + 0.3 * reveal)
-            let fade: Double = dimmed ? 0.5 : 1
-            RefreshBarbell(stage: reduceMotion ? 3 : stage)
-                .frame(width: width, height: height)
-                .scaleEffect(scale)
-                .offset(y: lifted ? -Self.lift : 0)
-                .opacity(Double(reveal) * fade)
-                // centred in the gap above the content, and never over it
-                .frame(maxWidth: .infinity)
-                .frame(height: gap)
-                .clipped()
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+    /// The overlay reaches up under the status bar only to measure it: the
+    /// content rests at the top safe-area inset, so the gap starts there.
+    private var indicator: some View {
+        GeometryReader { (proxy: GeometryProxy) in
+            barbell(top: proxy.safeAreaInsets.top, width: proxy.size.width)
         }
+        .ignoresSafeArea(.container, edges: .top)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private func barbell(top: CGFloat, width: CGFloat) -> some View {
+        let gap: CGFloat = refreshing ? Self.hold : pull
+        let look: Look = Self.look(gap: gap, refreshing: refreshing, reduceMotion: reduceMotion)
+        if look.opacity > 0.001 {
+            let fade: Double = (dimmed ? 0.5 : 1) * (leaving ? 0 : 1)
+            RefreshBarbell(stage: reduceMotion ? 2 : stage)
+                .scaleEffect(look.scale * (leaving ? 0.92 : 1))
+                .offset(y: lifted ? -Self.lift : 0)
+                .opacity(look.opacity * fade)
+                .position(x: width / 2, y: top + look.center)
+        }
+    }
+
+    /// Where and how big the bar is for a gap: scaled to fit between the
+    /// margins with the lift's room kept above, centred in what's left.
+    struct Look: Equatable {
+        let scale: CGFloat
+        let opacity: Double
+        /// The bar's centre, from the top of the gap, at rest (not lifted).
+        let center: CGFloat
+    }
+
+    static func look(gap: CGFloat, refreshing: Bool, reduceMotion: Bool) -> Look {
+        let height: CGFloat = RefreshBarbell.height
+        let room: CGFloat = gap - 2 * margin - lift
+        let fit: CGFloat = min(1, max(0, room / height))
+        let center: CGFloat = (gap + lift) / 2
+        // the held space always fits the full-size bar
+        if refreshing { return Look(scale: 1, opacity: 1, center: center) }
+        if reduceMotion {
+            // no growing: full size once it fits, faded in by the pull
+            guard room >= height else { return Look(scale: 1, opacity: 0, center: center) }
+            let opacity: CGFloat = min(1, 0.35 + (room - height) / 14)
+            return Look(scale: 1, opacity: Double(opacity), center: center)
+        }
+        guard fit >= smallest else { return Look(scale: fit, opacity: 0, center: center) }
+        let opacity: CGFloat = min(1, (fit - smallest) / (shown - smallest))
+        return Look(scale: fit, opacity: Double(opacity), center: center)
     }
 
     // MARK: Pull
@@ -103,16 +147,16 @@ struct BruutRefresh: ViewModifier {
         guard dragging else { return }
         let next: Int = Self.pairs(at: value, current: stage)
         guard next != stage else { return }
-        if next == 3 { EquipmentMotion.clunk(45) }
+        if next == 2 { EquipmentMotion.clunk(45) }
         let animation: Animation? = EquipmentMotion.animation(EquipmentMotion.plateSlide, reduceMotion: reduceMotion)
         withAnimation(animation) { stage = next }
     }
 
-    /// The pairs on at this pull: 0 (the bare bar) to 3 (loaded, armed).
+    /// The pairs on at this pull: 0 (the bare bar), 1 (coral), 2 (white too: armed).
     static func pairs(at pull: CGFloat, current: Int) -> Int {
+        let marks: [CGFloat] = [coralAt, lock]
         var result: Int = 0
-        for (index, share) in stages.enumerated() {
-            let mark: CGFloat = share * lock
+        for (index, mark) in marks.enumerated() {
             let threshold: CGFloat = (index < current) ? (mark - slack) : mark
             if pull >= threshold { result = index + 1 }
         }
@@ -122,7 +166,10 @@ struct BruutRefresh: ViewModifier {
     private func unload() {
         var quiet = Transaction()
         quiet.disablesAnimations = true
-        withTransaction(quiet) { stage = 0 }
+        withTransaction(quiet) {
+            stage = 0
+            leaving = false
+        }
     }
 
     // MARK: Refresh
@@ -147,65 +194,66 @@ struct BruutRefresh: ViewModifier {
             await action()
             let left: Double = Self.minimum - Date.now.timeIntervalSince(began)
             if left > 0 { try? await Task.sleep(for: .seconds(left)) }
-            // settle: the bar comes down onto the floor with a small stop
-            withAnimation(.spring(duration: 0.4, bounce: 0.25)) {
+            // settle: the bar comes down with a small stop
+            withAnimation(.spring(duration: 0.35, bounce: 0.25)) {
                 lifted = false
                 dimmed = false
             }
-            try? await Task.sleep(for: .milliseconds(260))
+            try? await Task.sleep(for: .milliseconds(300))
+            // fade out in place first, so nothing is left to overlap the
+            // content as the space closes
+            withAnimation(.easeOut(duration: 0.18)) { leaving = true }
+            try? await Task.sleep(for: .milliseconds(180))
             withAnimation(.spring(duration: 0.4, bounce: 0)) { refreshing = false }
             try? await Task.sleep(for: .milliseconds(450))
-            if !dragging && (pull < 1) { unload() }
+            if !dragging && (pull < 1) {
+                unload()
+            } else {
+                var quiet = Transaction()
+                quiet.disablesAnimations = true
+                withTransaction(quiet) { leaving = false }
+            }
         }
     }
 }
 
 // MARK: - The barbell
 
-/// The rendered barbell with `stage` pairs on (0 to 3: 45s, 25s, then 10s
-/// with the collars). Pairs slide along the sleeves as `stage` changes.
+/// The rendered barbell with `stage` pairs on: 0 the bare bar, 1 the coral
+/// plates, 2 the white plates too. Plates slide along the bar as `stage`
+/// changes; under Reduce Motion they fade.
 struct RefreshBarbell: View {
-    /// Width on screen; the height follows the render.
-    static let width: CGFloat = 196
+    /// Size on screen at scale 1; the height follows the render.
+    static let width: CGFloat = 112
+    static var height: CGFloat { width / RefreshArt.aspect }
 
     let stage: Int
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let width: CGFloat = Self.width
-        let height: CGFloat = width / RefreshArt.aspect
-        let size = CGSize(width: width, height: height)
-        // Back to front: the bar, the left side outside in, the right side
-        // inside out (from this camera the right end is the near one).
+        let size = CGSize(width: Self.width, height: Self.height)
+        // The plates never overlap each other in this view, only the bar.
         ZStack(alignment: .topLeading) {
             RefreshPiece(layer: RefreshArt.bar, canvas: size)
-            piece(RefreshArt.left, 3, travel: RefreshArt.travelLeft, size: size)
-            piece(RefreshArt.left, 2, travel: RefreshArt.travelLeft, size: size)
-            piece(RefreshArt.left, 1, travel: RefreshArt.travelLeft, size: size)
-            piece(RefreshArt.left, 0, travel: RefreshArt.travelLeft, size: size)
-            piece(RefreshArt.right, 0, travel: RefreshArt.travelRight, size: size)
-            piece(RefreshArt.right, 1, travel: RefreshArt.travelRight, size: size)
-            piece(RefreshArt.right, 2, travel: RefreshArt.travelRight, size: size)
-            piece(RefreshArt.right, 3, travel: RefreshArt.travelRight, size: size)
+            piece(RefreshArt.coralLeft, on: stage >= 1, slide: -RefreshArt.coralTravel, size: size)
+            piece(RefreshArt.coralRight, on: stage >= 1, slide: RefreshArt.coralTravel, size: size)
+            piece(RefreshArt.whiteLeft, on: stage >= 2, slide: -RefreshArt.whiteTravel, size: size)
+            piece(RefreshArt.whiteRight, on: stage >= 2, slide: RefreshArt.whiteTravel, size: size)
         }
-        .frame(width: width, height: height, alignment: .topLeading)
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
 
-    /// The stage at which piece `index` (45, 25, 10, collar) goes on.
-    static func stageNeeded(_ index: Int) -> Int { min(3, index + 1) }
-
-    @ViewBuilder private func piece(_ side: [RefreshLayer], _ index: Int, travel: CGVector, size: CGSize) -> some View {
-        if (index < side.count) && (stage >= Self.stageNeeded(index)) {
-            RefreshPiece(layer: side[index], canvas: size)
-                .transition(slide(travel, size: size))
+    @ViewBuilder private func piece(_ layer: RefreshLayer, on: Bool, slide: CGFloat, size: CGSize) -> some View {
+        if on {
+            RefreshPiece(layer: layer, canvas: size)
+                .transition(slideOn(slide * size.width))
         }
     }
 
-    private func slide(_ travel: CGVector, size: CGSize) -> AnyTransition {
+    /// On and off along the bar from past its end, fading as it goes.
+    private func slideOn(_ dx: CGFloat) -> AnyTransition {
         if reduceMotion { return AnyTransition.opacity }
-        let dx: CGFloat = travel.dx * size.width
-        let dy: CGFloat = travel.dy * size.height
-        return AnyTransition.offset(x: dx, y: dy).combined(with: .opacity)
+        return AnyTransition.offset(x: dx, y: 0).combined(with: .opacity)
     }
 }
 
@@ -231,33 +279,24 @@ nonisolated struct RefreshLayer: Sendable {
 
 // BEGIN GENERATED by Scripts/equipment/refresh_export.py: do not edit by hand.
 /// The refresh barbell's layers on one canvas: each rect is where that
-/// image sits, in fractions of the canvas. Plates are at their loaded
-/// places (45 on the shoulder, then 25, then 10, then the collar).
+/// image sits, in fractions of the canvas, plates at their loaded places.
 nonisolated enum RefreshArt {
-    static let aspect: CGFloat = 3.09244
-    static let bar = RefreshLayer(asset: "RefreshBar", rect: CGRect(x: 0.00906, y: 0.33333, width: 0.98188, height: 0.33333))
-    /// 45, 25, 10, collar: back to front on the left, front to back on the right.
-    static let left: [RefreshLayer] = [
-        RefreshLayer(asset: "RefreshL45", rect: CGRect(x: 0.13949, y: 0.04202, width: 0.13496, height: 0.77591)),
-        RefreshLayer(asset: "RefreshL25", rect: CGRect(x: 0.11957, y: 0.03641, width: 0.12319, height: 0.77311)),
-        RefreshLayer(asset: "RefreshL10", rect: CGRect(x: 0.10598, y: 0.03361, width: 0.11685, height: 0.77311)),
-        RefreshLayer(asset: "RefreshLCollar", rect: CGRect(x: 0.12681, y: 0.33333, width: 0.04167, height: 0.17927)),
-    ]
-    static let right: [RefreshLayer] = [
-        RefreshLayer(asset: "RefreshR45", rect: CGRect(x: 0.72554, y: 0.18207, width: 0.13496, height: 0.77591)),
-        RefreshLayer(asset: "RefreshR25", rect: CGRect(x: 0.75725, y: 0.19048, width: 0.12319, height: 0.77311)),
-        RefreshLayer(asset: "RefreshR10", rect: CGRect(x: 0.77717, y: 0.19608, width: 0.11685, height: 0.77031)),
-        RefreshLayer(asset: "RefreshRCollar", rect: CGRect(x: 0.83062, y: 0.48739, width: 0.04076, height: 0.18207)),
-    ]
-    /// How far a piece slides on or off, in fractions of the canvas.
-    static let travelLeft = CGVector(dx: -0.06165, dy: -0.01474)
-    static let travelRight = CGVector(dx: 0.06165, dy: 0.01474)
+    static let aspect: CGFloat = 2.08696
+    static let bar = RefreshLayer(asset: "RefreshBar", rect: CGRect(x: 0.02381, y: 0.39752, width: 0.95238, height: 0.20497))
+    static let coralLeft = RefreshLayer(asset: "RefreshCoralLeft", rect: CGRect(x: 0.10714, y: 0.05280, width: 0.09524, height: 0.89441))
+    static let coralRight = RefreshLayer(asset: "RefreshCoralRight", rect: CGRect(x: 0.79762, y: 0.05280, width: 0.09524, height: 0.89441))
+    static let whiteLeft = RefreshLayer(asset: "RefreshWhiteLeft", rect: CGRect(x: 0.03869, y: 0.19255, width: 0.07887, height: 0.61491))
+    static let whiteRight = RefreshLayer(asset: "RefreshWhiteRight", rect: CGRect(x: 0.88244, y: 0.19255, width: 0.07887, height: 0.61491))
+    /// How far each plate slides on from past the sleeve end, in fractions
+    /// of the canvas width (outward on each side).
+    static let coralTravel: CGFloat = 0.20732
+    static let whiteTravel: CGFloat = 0.12173
 }
 // END GENERATED
 
 #Preview("Refresh barbell") {
     VStack(spacing: 24) {
-        ForEach(0..<4, id: \.self) { (stage: Int) in
+        ForEach(0..<3, id: \.self) { (stage: Int) in
             RefreshBarbell(stage: stage)
         }
     }

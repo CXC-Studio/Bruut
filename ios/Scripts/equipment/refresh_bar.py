@@ -42,14 +42,14 @@ from kit import MM, Materials, assign  # noqa: E402
 
 # Geometry, mm. Stylised like the glyph: a short bar, chunky plates.
 SHAFT_HALF = 300.0          # shoulder flange inner face, each side
-SHAFT_R = 16.0
+SHAFT_R = 29.0
 FLANGE_T = 18.0
-FLANGE_R = 34.0
-SLEEVE_R = 25.0
-CORAL = dict(D=440.0, t=72.0, fillet=13.0)
-WHITE = dict(D=290.0, t=58.0, fillet=11.0)
+FLANGE_R = 46.0
+SLEEVE_R = 33.0
+CORAL = dict(D=440.0, t=90.0, fillet=15.0)
+WHITE = dict(D=300.0, t=72.0, fillet=13.0)
 SLEEVE_PAST = 16.0          # sleeve end beyond the outer plate
-HOLE_R = 25.6
+HOLE_R = 33.6
 
 
 def srgb_to_linear(c):
@@ -65,8 +65,8 @@ WHITE_RGB = tuple(srgb_to_linear(c) for c in (0.93, 0.92, 0.90))
 # Lights in camera space (right, up, toward camera) in multiples of the
 # subject size, same format as kit.RIG. Symmetric left/right.
 LIGHTS = [
-    ("TopKey", (0.0, 1.55, 1.05), (2.6, 0.9), 150, "broad softbox above the front: the top of the screen"),
-    ("UnderFill", (0.0, -1.35, 1.30), (2.6, 0.7), 26, "dim fill below the front: undersides hold"),
+    ("TopKey", (0.0, 1.55, 1.05), (2.6, 0.9), 165, "broad softbox above the front: the top of the screen"),
+    ("UnderFill", (0.0, -1.35, 1.30), (2.6, 0.7), 48, "dim fill below the front: undersides hold"),
     ("BackL", (-1.05, 0.35, -1.55), (0.10, 1.6), 120, "thin rim behind left"),
     ("BackR", (1.05, 0.35, -1.55), (0.10, 1.6), 120, "thin rim behind right"),
     ("BackTop", (0.0, 1.25, -1.30), (2.4, 0.10), 70, "thin rim behind the top edges"),
@@ -89,24 +89,38 @@ def place(ob, side, x):
     return ob
 
 
+def satin(key, roughness, base=None):
+    """A kit metal, rougher: at refresh size a mirror finish reads as a
+    white line on black, satin reads as the glyph's mid-grey steel."""
+    m = Materials.get(key).copy()
+    m.name = key + "Satin"
+    b = m.node_tree.nodes.get("Principled BSDF")
+    if b is not None:
+        if not b.inputs["Roughness"].is_linked:
+            b.inputs["Roughness"].default_value = roughness
+        if base is not None and not b.inputs["Base Color"].is_linked:
+            b.inputs["Base Color"].default_value = (base, base, base, 1)
+    return m
+
+
 def bar():
     obs = []
     # knurled grip in the middle, plain turned steel either side of it
     obs.append(assign(kit.cylinder_x("Knurl", SHAFT_R, -SHAFT_HALF + 70, SHAFT_HALF - 70, segs=128),
-                      Materials.get("knurl")))
+                      satin("knurl", 0.62, 0.36)))
     for s in (1, -1):
         a, b = sorted((s * (SHAFT_HALF - 70.5), s * (SHAFT_HALF + 1)))
-        obs.append(assign(kit.cylinder_x(f"Shaft{s}", SHAFT_R, a, b, segs=128), Materials.get("shaft")))
+        obs.append(assign(kit.cylinder_x(f"Shaft{s}", SHAFT_R, a, b, segs=128), satin("shaft", 0.6, 0.36)))
         # shoulder flange: a chamfered chrome collar the plates stop on
         prof = [(0, 0), (SHAFT_R + 1.5, 0), (FLANGE_R - 3, 0.4), (FLANGE_R, 3), (FLANGE_R, FLANGE_T - 3),
                 (FLANGE_R - 3, FLANGE_T), (0, FLANGE_T)]
-        obs.append(assign(place(kit.lathe(f"Flange{s}", prof, segs=160), s, SHAFT_HALF), Materials.get("chrome")))
+        obs.append(assign(place(kit.lathe(f"Flange{s}", prof, segs=160), s, SHAFT_HALF), satin("steel", 0.5, 0.5)))
         # sleeve with a chamfered end and a recessed cap
         L = loads()["end"] - (SHAFT_HALF + FLANGE_T)
         prof = [(0, -1), (SLEEVE_R, -1), (SLEEVE_R, L - 2.5), (SLEEVE_R - 1.2, L - 0.4),
                 (SLEEVE_R - 2.5, L), (18.0, L), (17.2, L - 2.0), (0, L - 2.0)]
         obs.append(assign(place(kit.lathe(f"Sleeve{s}", prof, segs=192), s, SHAFT_HALF + FLANGE_T),
-                          Materials.get("sleeve")))
+                          satin("sleeve", 0.5, 0.46)))
     return obs
 
 

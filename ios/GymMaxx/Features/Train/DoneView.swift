@@ -31,13 +31,17 @@ struct DoneView: View {
     private struct Kept {
         let summary: WorkoutSummary
         let report: CompletionReport
+        /// What the Stories cards show, from the same summary and report.
+        let story: StoryWorkout
     }
 
     private var current: Kept {
         if let kept { return kept }
-        return Kept(summary: session.summary ?? .empty,
-                    report: CompletionReport.make(lifts: session.lifts, sets: session.sets,
-                                                  programLifts: session.programLifts))
+        let summary = session.summary ?? .empty
+        let report = CompletionReport.make(lifts: session.lifts, sets: session.sets,
+                                           programLifts: session.programLifts)
+        let story = StoryWorkout.finished(summary: summary, report: report, lifts: session.lifts, sets: session.sets)
+        return Kept(summary: summary, report: report, story: story)
     }
 
     /// Numbers roll up once, together, in about half a second.
@@ -71,7 +75,7 @@ struct DoneView: View {
         }
         .sprintScreen()
         .background(Sprint.bg)
-        .fullScreenCover(isPresented: $sharing) { ShareCardView(summary: shareSummary(k)) }
+        .fullScreenCover(isPresented: $sharing) { ShareCardView(workout: k.story) }
         .onAppear {
             if kept == nil { kept = k }
         }
@@ -548,32 +552,5 @@ struct DoneView: View {
     private func quietFinish() {
         guard Feel.hapticsOn, !Motion.uiTesting else { return }
         UINotificationFeedbackGenerator().notificationOccurred(.success)
-    }
-
-    // MARK: Share
-
-    /// The share card reads the same summary and records as this screen.
-    private func shareSummary(_ k: Kept) -> ShareCardView.Summary {
-        let s = k.summary
-        let week = TrainingLog.summary()
-        let lines: [(String, String)] = k.report.rows.compactMap { row in
-            guard let best = row.best else { return nil }
-            return (row.lift, best)
-        }
-        return .init(
-            workout: name(s),
-            date: Day.header(s.finished),
-            muscles: s.muscles,
-            volume: s.volume.grouped,
-            time: s.duration < 60 ? "<1 min" : "\(s.minutesText) min",
-            lifts: s.liftsDone,
-            liftsPlanned: s.liftsPlanned,
-            sets: s.sets,
-            records: k.report.records.map { ($0.lift, $0.set) },
-            liftLines: lines,
-            streak: week.streak,
-            weekDone: week.current?.sessions ?? 0,
-            weekTarget: week.current?.target ?? 0
-        )
     }
 }

@@ -2,9 +2,15 @@ import SwiftUI
 
 /// The dumbbell rack in the load sheet: every size you own, rendered, in a
 /// row that snaps one size at a time. The size in the middle lifts a little
-/// out of the rack and is the selection; one selection tick plays as each
-/// size reaches the middle, never per frame. Sizes you don't own aren't
-/// there at all.
+/// out of the rack and is the selection. Sizes you don't own aren't there
+/// at all.
+///
+/// It feels like a rack (`RackFeel`): a crisp detent as each size reaches
+/// the middle, firmer for heavier bells, never more than about 20 a second
+/// however fast you flick; a heavier thunk with the plate clank (when
+/// sounds are on) once the rack settles on a new size; and a soft bump when
+/// you pull past either end. All of it follows the Haptics and Sounds
+/// settings.
 ///
 /// The weight is per hand, as the logger takes it. The pair total is a
 /// label only ("110 lb total"); nothing here doubles what gets logged.
@@ -19,6 +25,15 @@ struct DumbbellSelector: View {
     @AppStorage(Loading.dumbbellRackKey) private var rackText = ""
     /// The size at the middle of the rack: the scroll view's position.
     @State private var centered: Int?
+    /// Keeps detents to about 20 a second on a fast flick.
+    @State private var detents = DetentGate()
+    /// What the scroll view is doing: the finger on it, coasting, animating.
+    @State private var phase: ScrollPhase = .idle
+    /// The size when the rack last started moving, so it thunks only when it
+    /// settles somewhere new.
+    @State private var settleFrom: Int?
+    /// True while pulled past an end, so the bump plays once per pull.
+    @State private var atEdge = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// One rack slot: the 96 pt render.
@@ -59,10 +74,10 @@ struct DumbbellSelector: View {
             .accessibilityIdentifier("editDumbbells")
         }
         .onChange(of: centered) { _, new in
-            // The scroll view moved to another size: select it, one tick.
+            // The scroll view moved to another size: select it, one detent.
             guard let new, new != selection else { return }
             selection = new
-            Feel.selection()
+            detent(new)
         }
         .onChange(of: rackText) {
             // Sizes changed in Settings: stay on a size you still have.
@@ -86,10 +101,10 @@ struct DumbbellSelector: View {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text("\(w)").font(.display(44, .heavy)).monospacedDigit()
                         .contentTransition(.numericText(value: Double(w)))
-                    Text(Self.unit(hands: lift.hands)).tTitle().foregroundStyle(Sprint.muted)
+                    Text(Self.unit(hands: lift.hands, unit: rack.unit)).tTitle().foregroundStyle(Sprint.muted)
                 }
                 .animation(reduceMotion ? nil : Motion.brisk, value: w)
-                if let line = Self.detail(weight: w, hands: lift.hands, unilateral: lift.unilateral) {
+                if let line = Self.detail(weight: w, hands: lift.hands, unilateral: lift.unilateral, unit: rack.unit) {
                     Text(line).tCap()
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
@@ -110,17 +125,60 @@ struct DumbbellSelector: View {
     }
 
     /// The next size you own up or down, from where the rack is heading
-    /// now, so quick taps each move one size.
+    /// now, so quick taps each move one size. Past the end of the rack (a
+    /// VoiceOver swipe), the soft end-of-rack bump.
     private func step(up: Bool) {
         let from = centered ?? selection
         let target = up ? rack.next(after: from) : rack.previous(before: from)
-        if let target { move(to: target) }
+        if let target {
+            move(to: target)
+        } else {
+            Feel.rollTick()
+        }
     }
 
     private func spokenReadout(_ w: Int) -> String {
-        let bits = [Self.title(weight: w, hands: lift.hands, unilateral: lift.unilateral),
-                    Self.detail(weight: w, hands: lift.hands, unilateral: lift.unilateral)]
+        let u = rack.unit
+        let bits = [Self.title(weight: w, hands: lift.hands, unilateral: lift.unilateral, unit: u),
+                    Self.detail(weight: w, hands: lift.hands, unilateral: lift.unilateral, unit: u)]
         return bits.compactMap { $0 }.joined(separator: ", ")
+    }
+
+    // MARK: Feel
+
+    /// One crisp detent for a size reaching the middle, weighted by the bell.
+    private func detent(_ w: Int) {
+        guard detents.allow(at: ProcessInfo.processInfo.systemUptime) else { return }
+        EquipmentMotion.clunk(RackFeel.detent(for: w))
+    }
+
+    /// The rack starts or stops moving. When it comes to rest on a new size,
+    /// one heavier thunk and the plate clank: the pair going back in the rack.
+    private func phaseChanged(from old: ScrollPhase, to new: ScrollPhase) {
+        phase = new
+        if (old == .idle) && (new != .idle) {
+            settleFrom = selection
+        }
+        guard (new == .idle) && (old != .idle) else { return }
+        let from = settleFrom
+        settleFrom = nil
+        atEdge = false
+        if let from, from != selection {
+            Feel.plateOn(RackFeel.thunk(for: selection))
+        }
+    }
+
+    /// Pulled past either end by a finger (or a fling): one soft bump, like
+    /// the rack's end stop. Nothing for a programmatic scroll.
+    private func pulled(_ over: Double) {
+        if over > RackFeel.edgeThreshold {
+            let byHand: Bool = (phase == .interacting) || (phase == .decelerating)
+            guard byHand, !atEdge else { return }
+            atEdge = true
+            Feel.rollTick()
+        } else if over < 1 {
+            atEdge = false
+        }
     }
 
     // MARK: Rack
@@ -144,6 +202,18 @@ struct DumbbellSelector: View {
                 .scrollTargetBehavior(.viewAligned)
                 .scrollPosition(id: $centered, anchor: .center)
                 .scrollIndicators(.hidden)
+                .onScrollPhaseChange { (old: ScrollPhase, new: ScrollPhase) in
+                    phaseChanged(from: old, to: new)
+                }
+                .onScrollGeometryChange(for: Double.self) { (geo: ScrollGeometry) -> Double in
+                    RackFeel.overscroll(offset: Double(geo.contentOffset.x),
+                                        content: Double(geo.contentSize.width),
+                                        container: Double(geo.containerSize.width),
+                                        leading: Double(geo.contentInsets.leading),
+                                        trailing: Double(geo.contentInsets.trailing))
+                } action: { (_: Double, over: Double) in
+                    pulled(over)
+                }
                 .onAppear {
                     // Belt and braces: open centred on the selected size.
                     proxy.scrollTo(selection, anchor: .center)
@@ -153,7 +223,7 @@ struct DumbbellSelector: View {
         .frame(height: Self.rackHeight)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Dumbbell rack")
-        .accessibilityValue(Self.spoken(weight: selection, hands: lift.hands))
+        .accessibilityValue(Self.spoken(weight: selection, hands: lift.hands, unit: rack.unit))
         .accessibilityHint("Swipe up or down for the next size you have.")
         .accessibilityAdjustableAction { direction in
             switch direction {
@@ -174,7 +244,7 @@ struct DumbbellSelector: View {
         let on = w == selection
         let lifted = on && !reduceMotion
         return Button { move(to: w) } label: {
-            DumbbellArtView(weight: w, compact: true)
+            DumbbellArtView(weight: w, unit: LoadUnit.symbol(rack.unit), compact: true)
                 .frame(width: Self.slot - 12)
                 .scaleEffect(lifted ? 1.08 : 0.9)
                 .offset(y: lifted ? -EquipmentMotion.lift : 0)
@@ -187,7 +257,8 @@ struct DumbbellSelector: View {
         .accessibilityIdentifier("dumbbell-\(w)")
     }
 
-    /// Scrolls the rack to a size; the position change selects it and ticks.
+    /// Scrolls the rack to a size; the position change selects it and
+    /// plays the detent, and the settle plays the thunk.
     private func move(to w: Int) {
         guard w != centered else { return }
         withAnimation(EquipmentMotion.animation(EquipmentMotion.select, reduceMotion: reduceMotion)) {
@@ -210,27 +281,34 @@ struct DumbbellSelector: View {
     }
 
     /// "lb each" over a pair's number, "lb" over one dumbbell's.
-    static func unit(hands: Int) -> String { hands >= 2 ? "lb each" : "lb" }
+    static func unit(hands: Int, unit: DumbbellRack.Unit = .lb) -> String {
+        let u = LoadUnit.symbol(unit)
+        return hands >= 2 ? "\(u) each" : u
+    }
 
     /// "55 lb each", or "One 55 lb dumbbell".
-    static func title(weight: Int, hands: Int, unilateral: Bool) -> String {
-        hands >= 2 ? "\(weight) lb each" : "One \(weight) lb dumbbell"
+    static func title(weight: Int, hands: Int, unilateral: Bool, unit: DumbbellRack.Unit = .lb) -> String {
+        let u = LoadUnit.symbol(unit)
+        return hands >= 2 ? "\(weight) \(u) each" : "One \(weight) \(u) dumbbell"
     }
 
     /// The line under the number. A pair's total is a label, never the
     /// logged weight. A one-side lift with one dumbbell uses it on each side
     /// in turn.
-    static func detail(weight: Int, hands: Int, unilateral: Bool) -> String? {
+    static func detail(weight: Int, hands: Int, unilateral: Bool, unit: DumbbellRack.Unit = .lb) -> String? {
+        let u = LoadUnit.symbol(unit)
         switch (hands >= 2, unilateral) {
-        case (true, false): "\(weight * 2) lb total"
-        case (true, true): "\(weight * 2) lb total · one side at a time"
-        case (false, true): "Each side uses one"
-        case (false, false): nil
+        case (true, false): return "\(weight * 2) \(u) total"
+        case (true, true): return "\(weight * 2) \(u) total · one side at a time"
+        case (false, true): return "Each side uses one"
+        case (false, false): return nil
         }
     }
 
     /// The rack's spoken value: "55 pounds each", "one 55 pound dumbbell".
-    static func spoken(weight: Int, hands: Int) -> String {
-        hands >= 2 ? "\(weight) pounds each" : "one \(weight) pound dumbbell"
+    static func spoken(weight: Int, hands: Int, unit: DumbbellRack.Unit = .lb) -> String {
+        hands >= 2
+            ? "\(weight) \(LoadUnit.spoken(unit)) each"
+            : "one \(weight) \(LoadUnit.spoken(unit, plural: false)) dumbbell"
     }
 }

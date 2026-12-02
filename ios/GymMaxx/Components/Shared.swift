@@ -47,6 +47,7 @@ struct StatRow: View {
             TitleSub(title: title, sub: sub)
         } trailing: {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
+                // Compressed fixed-width figures that roll when the value changes.
                 Text(value).nM()
                 if !unit.isEmpty { UnitText(unit) }
             }
@@ -175,24 +176,62 @@ struct Chip: View {
 /// "Nothing here yet": an icon, a title, one line and an optional action in
 /// the secondary button style. Replaces the ad hoc empty states in the
 /// exercise library, monthly recap, profile, Eat and Train Together.
+///
+/// `EmptyState(art:title:...)` shows one real object from the app's art in
+/// place of the icon (EmptyStates.swift): the bare bar, a dumbbell, the
+/// empty bottle, the dimmed gold plate or the neutral muscle figure. Keep it
+/// to the few first-run screens a new lifter sees; the rest use a symbol.
 struct EmptyState: View {
-    /// An SF Symbol name.
+    /// An SF Symbol name. With `art`, the art's stand-in symbol.
     let systemImage: String
     let title: String
+    /// The one line under the title; empty for none.
     let message: String
     var actionTitle: String? = nil
     var action: (() -> Void)? = nil
+    /// A rendered object drawn in place of the symbol.
+    var art: EmptyArt? = nil
+
+    /// An SF Symbol, a title, a line and an optional action.
+    init(systemImage: String, title: String, message: String,
+         actionTitle: String? = nil, action: (() -> Void)? = nil) {
+        self.systemImage = systemImage
+        self.title = title
+        self.message = message
+        self.actionTitle = actionTitle
+        self.action = action
+        self.art = nil
+    }
+
+    /// One real object, a short title, an optional line and one action:
+    /// `EmptyState(art: .dumbbell, title: "Your first set lands here")`.
+    init(art: EmptyArt, title: String, message: String? = nil,
+         actionTitle: String? = nil, action: (() -> Void)? = nil) {
+        self.systemImage = art.symbol
+        self.title = title
+        self.message = message ?? ""
+        self.actionTitle = actionTitle
+        self.action = action
+        self.art = art
+    }
 
     var body: some View {
         VStack(spacing: Space.g3) {
-            Image(systemName: systemImage)
-                .font(.title2.weight(.semibold))
-                .foregroundStyle(Sprint.muted)
-                .accessibilityHidden(true)
+            if let art {
+                EmptyArtView(art: art)
+                    .padding(.bottom, Space.g1)
+            } else {
+                Image(systemName: systemImage)
+                    .font(.title2.weight(.semibold))
+                    .foregroundStyle(Sprint.muted)
+                    .accessibilityHidden(true)
+            }
             VStack(spacing: Space.g1) {
                 Text(title).tTitle()
-                Text(message).tSub()
-                    .fixedSize(horizontal: false, vertical: true)
+                if !message.isEmpty {
+                    Text(message).tSub()
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
@@ -293,7 +332,7 @@ private struct PadPress: ButtonStyle {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.94 : 1)
             .brightness(configuration.isPressed ? 0.08 : 0)
-            .animation(Motion.brisk, value: configuration.isPressed)
+            .animation(Motion.snap, value: configuration.isPressed)
     }
 }
 
@@ -311,11 +350,15 @@ extension TimeInterval {
 }
 
 /// Live clocks are drawn by the system, but UI tests get a still frame so
-/// the app goes idle between queries.
+/// the app goes idle between queries. Fixed-width digits, so a ticking
+/// clock never shifts what sits beside it.
 struct Elapsed: View {
     let since: Date
     var body: some View {
-        if Motion.uiTesting { Text("32:14") } else { Text(since, style: .timer) }
+        Group {
+            if Motion.uiTesting { Text("32:14") } else { Text(since, style: .timer) }
+        }
+        .monospacedDigit()
     }
 }
 
@@ -323,11 +366,14 @@ struct Countdown: View {
     let start: Date
     let end: Date
     var body: some View {
-        if Motion.uiTesting {
-            Text(max(0, end.timeIntervalSinceNow).clock)
-        } else {
-            Text(timerInterval: start...max(start, end), countsDown: true)
+        Group {
+            if Motion.uiTesting {
+                Text(max(0, end.timeIntervalSinceNow).clock)
+            } else {
+                Text(timerInterval: start...max(start, end), countsDown: true)
+            }
         }
+        .monospacedDigit()
     }
 }
 
@@ -335,10 +381,13 @@ struct Countdown: View {
 struct WorkoutClock: View {
     @Environment(WorkoutSession.self) private var session
     var body: some View {
-        if session.isPaused || Motion.uiTesting {
-            Text(Motion.uiTesting && !session.isPaused ? "32:14" : session.elapsed().clock)
-        } else if let start = session.clockStart {
-            Text(start, style: .timer)
+        Group {
+            if session.isPaused || Motion.uiTesting {
+                Text(Motion.uiTesting && !session.isPaused ? "32:14" : session.elapsed().clock)
+            } else if let start = session.clockStart {
+                Text(start, style: .timer)
+            }
         }
+        .monospacedDigit()
     }
 }

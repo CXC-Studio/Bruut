@@ -734,6 +734,14 @@ final class WorkoutSession {
         if pausedAt != nil { togglePause() }
         let stamp = Date.now
         finishedAt = stamp
+        // An ad-hoc workout still has the stand-in name: the log, calendar
+        // and share card get one from what was trained instead. A name the
+        // user or a program gave is kept. Today's plan keeps the stand-in,
+        // so next time's lifts aren't named after these.
+        let planName = title
+        if !fromProgram, title == TodayPlan.defaultName {
+            title = Self.autoName(lifts.filter { started($0.id) }.map(\.name))
+        }
         let result = makeSummary(finished: stamp)
         summary = result
         // Next time Start opens these lifts again. A program day isn't
@@ -742,7 +750,7 @@ final class WorkoutSession {
             ProgramState.advance()
             fromProgram = false
         } else {
-            TodayPlan.save(name: title, lifts: lifts)
+            TodayPlan.save(name: planName, lifts: lifts)
         }
         let before = TrainingLog.summary().current
         // Dated by the start, so a workout past midnight counts on the day
@@ -893,6 +901,18 @@ final class WorkoutSession {
         return WorkoutSummary(name: title, finished: finished, duration: elapsed(at: finished), sets: setsDone, volume: volume,
                               liftsDone: liftsTouched, liftsPlanned: lifts.count, records: records, lines: lines,
                               muscles: musclesText)
+    }
+
+    /// A finished workout's name from the lifts trained, in order: "Bench
+    /// Press", "Bench Press & Back Squat", "Bench Press + 2 more". With
+    /// none, the stand-in name.
+    static func autoName(_ trained: [String]) -> String {
+        switch trained.count {
+        case 0: return TodayPlan.defaultName
+        case 1: return trained[0]
+        case 2: return "\(trained[0]) & \(trained[1])"
+        default: return "\(trained[0]) + \(trained.count - 1) more"
+        }
     }
 
     /// A set the way the app writes it: 230 × 6, 12 reps, +25 × 6, 40 assist × 8.
@@ -1066,6 +1086,37 @@ final class WorkoutSession {
         field = firstField
         buffer = ""
         carry = nil
+        saveSoon()
+    }
+
+    // MARK: Order
+
+    /// A list with one item moved to a new place, the others closing up
+    /// behind it. Out-of-range positions leave it as it was.
+    static func moved<T>(_ list: [T], from: Int, to: Int) -> [T] {
+        guard list.indices.contains(from), list.indices.contains(to), from != to else { return list }
+        var out = list
+        let item = out.remove(at: from)
+        out.insert(item, at: to)
+        return out
+    }
+
+    /// Moves a lift to another place in the workout (a bench was taken).
+    /// The lift you're on stays the one you're on, sets and all. The new
+    /// order is saved with the workout and becomes the plan's order when
+    /// it's finished.
+    func moveLift(_ id: String, to target: Int) {
+        guard let from = index(of: id), !lifts.isEmpty else { return }
+        let to = min(max(0, target), lifts.count - 1)
+        guard from != to else { return }
+        let currentID = lift.id
+        let undoID: String? = undoable.flatMap { u in lifts[safe: u.lift]?.id }
+        lifts = Self.moved(lifts, from: from, to: to)
+        liftIndex = index(of: currentID) ?? 0
+        if let u = undoable, let uid = undoID, let now = index(of: uid) {
+            undoable = (lift: now, set: u.set)
+        }
+        Feel.selection()
         saveSoon()
     }
 
@@ -1331,8 +1382,14 @@ final class WorkoutSession {
             bests[lift.id] = LiftHistory.raised(before, by: list[n], lift: lift)
             if record, !newRecords.contains(lift.name) { newRecords.append(lift.name) }
             // The bigger moment wins: a record's banner lands with its own
-            // hit in place of the set-done feedback.
-            if record { celebrate(list[n], number: n, over: before, of: list.count) } else { Feel.setDone() }
+            // hit in place of the set-done feedback. Otherwise the tock
+            // climbs a step for each set of this lift already in.
+            let tock = Self.tockStep(list, logged: n)
+            if record {
+                celebrate(list[n], number: n, over: before, of: list.count, tock: tock)
+            } else {
+                SetSounds.setDone(step: tock.step, lastOfLift: tock.last)
+            }
         } else {
             list[n].isRecord = false
             list[n].rpe = nil
@@ -1400,6 +1457,14 @@ final class WorkoutSession {
             cancelRest()
         }
         return record
+    }
+
+    /// Where a just-ticked set's tock sits: one step up for each other set
+    /// of the lift already in, and whether it was the lift's last open set.
+    static func tockStep(_ list: [SetEntry], logged n: Int) -> (step: Int, last: Bool) {
+        let others = list.indices.filter { $0 != n && list[$0].done }.count
+        let open = list.indices.contains { $0 != n && !list[$0].done }
+        return (others, !open)
     }
 
     /// Blocks a second log for a moment after a tick: the dock's button now
@@ -1551,12 +1616,15 @@ final class WorkoutSession {
     /// real best. A lift with no history has nothing to beat, so its
     /// baseline sets never get here. No haptic now: the banner's award
     /// lands with one firm hit.
-    private func celebrate(_ set: SetEntry, number: Int, over best: LiftBest, of count: Int) {
+    private func celebrate(_ set: SetEntry, number: Int, over best: LiftBest, of count: Int,
+                           tock: (step: Int, last: Bool)) {
         guard !best.isEmpty, !celebrated.contains(set.id) else {
-            Feel.setDone()
+            SetSounds.setDone(step: tock.step, lastOfLift: tock.last)
             return
         }
         celebrated.insert(set.id)
+        // The award lands with its clank in about 0.6 s: no tock over it.
+        SetSounds.hush(for: 1.2)
         // Worded against today's best so far, not the one the workout started with.
         recordQueue.append(RecordMoment(lift: lift, set: set, best: best, number: number, ofSets: count))
         showNextRecord()
