@@ -1,4 +1,8 @@
-"""Bruut water bottle: procedural Cycles render of the bottle shell.
+"""Bruut water bottle: procedural Cycles render of the open glass vessel.
+
+An open-mouthed, straight-walled glass with a heavy base and a rounded,
+fire-polished rim: no lid, so the app can pour water in through the mouth
+and let it overflow over the rim.
 
 Run with the bpy module (no blender binary needed):
 
@@ -8,15 +12,17 @@ Run with the bpy module (no blender binary needed):
     /opt/bpyenv/bin/python bottle.py --mode profile --out profile.json
 
 Modes
-  back       back half of the glass (the far wall and the far half of the
-             base), film transparent, transmissive glass transparent: what
-             sits BEHIND the liquid.
-  front      near half of the glass, the etched scale and the cap with its
-             loop, same film settings: what sits IN FRONT of the liquid.
-  reference  the whole bottle with physically shaded water at --fill, on
+  back       back half of the glass (the far wall, the far half of the rim
+             and of the base), film transparent, transmissive glass
+             transparent: what sits BEHIND the liquid.
+  front      near half of the glass, the near half of the rim and the
+             etched scale, same film settings: what sits IN FRONT of the
+             liquid.
+  reference  the whole glass with physically shaded water at --fill, on
              black, for tuning the procedural liquid against ground truth.
-  profile    writes the cavity and outer silhouettes as JSON in the design
-             box (100 x 240 units, y down), which the Swift code embeds.
+  profile    writes the vessel's numbers and silhouettes as JSON in the
+             design box (100 x 240 units, y down), which the Swift code
+             embeds.
 
 Geometry is in millimetres (1 design unit = 1 mm); Blender units are metres.
 The camera is orthographic, raised ELEV degrees, so every horizontal circle
@@ -30,35 +36,17 @@ import sys
 
 # ---------------------------------------------------------------- geometry
 BOX_W, BOX_H = 100.0, 240.0          # design box, mm (aspect 5:12)
-E = 0.12                              # sin(elevation): ellipse ry/rx
+E = 0.15                              # sin(elevation): ellipse ry/rx
 ELEV = math.asin(E)
 COS = math.cos(ELEV)
-R = 46.0                              # body outer radius
-WALL = 2.2                            # side wall thickness
+R = 44.0                              # outer radius
+WALL = 3.0                            # side wall thickness
 RI = R - WALL                         # cavity radius
-FLOOR_Z = 9.0                         # top of the thick base
-BODY_TOP_Z = 138.0                    # straight wall ends, shoulder starts
-FULL_Z = 134.0                        # water surface at fill 1.0
-NECK_R = 31.5
-LIP_Z = 177.0
-CAP_BOTTOM_Z, CAP_TOP_Z, CAP_R = 164.0, 208.0, 34.0
-LOOP_TOP_Z = 226.0                    # loop centreline top
-LOOP_HALF_W = 11.0
-LOOP_TUBE = 3.0
+LIP = WALL / 2                        # rim roundover radius: a full round
+FLOOR_Z = 12.0                        # top of the thick base
+RIM_Z = 188.0                         # top of the rim
+FULL_Z = RIM_Z - LIP                  # brim: water flush with the rim's inner edge
 YBASE = BOX_H - 2.0 - R * E           # bottom front point sits 2 mm above the box bottom
-
-
-def bezier(p0, p1, p2, p3, n):
-    out = []
-    for i in range(n + 1):
-        t = i / n
-        a = (1 - t) ** 3
-        b = 3 * (1 - t) ** 2 * t
-        c = 3 * (1 - t) * t ** 2
-        d = t ** 3
-        out.append((a * p0[0] + b * p1[0] + c * p2[0] + d * p3[0],
-                    a * p0[1] + b * p1[1] + c * p2[1] + d * p3[1]))
-    return out
 
 
 def arc(cx, cz, rad, a0, a1, n):
@@ -66,40 +54,24 @@ def arc(cx, cz, rad, a0, a1, n):
 
 
 def outer_profile():
-    """(r, z) from the bottom centre up the outside to the lip."""
-    pts = [(0.0, 0.6), (R - 9, 0.0)]                     # a hint of a punt
-    pts += arc(R - 8, 8, 8, -math.pi / 2, 0, 10)[1:]      # bottom corner
-    pts += [(R, BODY_TOP_Z)]
-    pts += bezier((R, BODY_TOP_Z), (R, BODY_TOP_Z + 14), (NECK_R + 3, BODY_TOP_Z + 20), (NECK_R, BODY_TOP_Z + 25), 18)[1:]
-    pts += [(NECK_R, LIP_Z - 1.5)]
-    pts += arc(NECK_R - 1.5, LIP_Z - 1.5, 1.5, 0, math.pi / 2, 4)[1:]
+    """(r, z) from the bottom centre up the outside to the top of the rim."""
+    pts = [(0.0, 0.8), (R - 10, 0.0)]                     # a shallow punt
+    pts += arc(R - 7, 7, 7, -math.pi / 2, 0, 12)[1:]      # bottom corner
+    pts += [(R, RIM_Z - LIP)]
+    pts += arc(R - LIP, RIM_Z - LIP, LIP, 0, math.pi / 2, 10)[1:]
     return pts
 
 
 def inner_profile():
-    """(r, z) from the lip down the cavity to the floor centre."""
-    nr = NECK_R - 3.0
-    pts = [(nr, LIP_Z), (nr, BODY_TOP_Z + 24)]
-    pts += bezier((nr, BODY_TOP_Z + 24), (nr + 3, BODY_TOP_Z + 19), (RI, BODY_TOP_Z + 13), (RI, BODY_TOP_Z - 1), 18)[1:]
-    pts += [(RI, FLOOR_Z + 6)]
-    pts += arc(RI - 6, FLOOR_Z + 6, 6, 0, -math.pi / 2, 10)[1:]
+    """(r, z) from the top of the rim down the cavity to the floor centre."""
+    pts = arc(R - LIP, RIM_Z - LIP, LIP, math.pi / 2, math.pi, 10)[1:]
+    pts += [(RI, FLOOR_Z + 5)]
+    pts += arc(RI - 5, FLOOR_Z + 5, 5, 0, -math.pi / 2, 10)[1:]
     pts += [(0.0, FLOOR_Z)]
     return pts
 
 
-def cavity_radius(z):
-    """Cavity radius at height z (0 outside the cavity)."""
-    prof = inner_profile()[::-1]  # floor centre -> lip, z increasing mostly
-    best = 0.0
-    for (r0, z0), (r1, z1) in zip(prof, prof[1:]):
-        lo, hi = min(z0, z1), max(z0, z1)
-        if lo <= z <= hi:
-            r = r0 if hi == lo else r0 + (r1 - r0) * (z - z0) / (z1 - z0)
-            best = max(best, r)
-    return best
-
-
-def silhouette(profile, samples=161):
+def silhouette(profile, samples=161, open_top=False):
     """Union of the projected rings as x -> (top, bottom), design coords."""
     rings = []
     for (r0, z0), (r1, z1) in zip(profile, profile[1:]):
@@ -125,14 +97,21 @@ def silhouette(profile, samples=161):
 
 
 def profile_json():
-    cav = silhouette(inner_profile()[::-1])
+    # The cavity below the brim: the liquid is clipped to its walls and floor
+    # (the mouth is open, so the Swift side ignores its top).
+    cav_prof = [(RI, FULL_Z)] + [(r, z) for r, z in inner_profile() if z <= FULL_Z]
+    cav = silhouette(cav_prof[::-1])
     out = silhouette(outer_profile())
+    y = lambda z: round(YBASE - z * COS, 4)
     return {
         "box": [BOX_W, BOX_H], "e": E, "ybase": round(YBASE, 4), "cos": round(COS, 6),
-        "R": R, "RI": RI, "floorZ": FLOOR_Z, "fullZ": FULL_Z, "bodyTopZ": BODY_TOP_Z,
-        "floorY": round(YBASE - FLOOR_Z * COS, 4), "fullY": round(YBASE - FULL_Z * COS, 4),
-        "capBottomY": round(YBASE - CAP_BOTTOM_Z * COS, 4),
-        "cavity": cav, "outer": out,
+        "R": R, "RI": RI, "floorZ": FLOOR_Z, "fullZ": FULL_Z, "rimZ": RIM_Z,
+        "floorY": y(FLOOR_Z), "fullY": y(FULL_Z), "rimY": y(RIM_Z), "baseY": y(4.0),
+        "aspect": round((FULL_Z - FLOOR_Z) / RI, 4),
+        "rimFill": round((RIM_Z - FLOOR_Z) / (FULL_Z - FLOOR_Z), 4),
+        "outsideRun": round((RIM_Z - 4.0) / (FULL_Z - FLOOR_Z), 4),
+        "topFill": round((y(FLOOR_Z) + 6.0) / (y(FLOOR_Z) - y(FULL_Z)), 4),
+        "cavity": [(x, b) for x, _, b in cav], "outer": out,
     }
 
 
@@ -146,8 +125,8 @@ def build(mode, fill):
     scene = bpy.context.scene
     MM = 0.001
 
-    def lathe(name, prof, segs=192, radial=None, smooth=True):
-        """Revolve an (r, z) profile around Z. radial(phi, r, z) -> r'."""
+    def lathe(name, prof, segs=192, smooth=True):
+        """Revolve an (r, z) profile around Z."""
         mesh = bpy.data.meshes.new(name)
         bm = bmesh.new()
         rings = []
@@ -158,8 +137,7 @@ def build(mode, fill):
             else:
                 for s in range(segs):
                     phi = 2 * math.pi * s / segs
-                    rr = radial(phi, r, z) if radial else r
-                    ring.append(bm.verts.new((rr * math.cos(phi) * MM, rr * math.sin(phi) * MM, z * MM)))
+                    ring.append(bm.verts.new((r * math.cos(phi) * MM, r * math.sin(phi) * MM, z * MM)))
             rings.append(ring)
         for a, b in zip(rings, rings[1:]):
             if len(a) == 1 and len(b) == 1:
@@ -204,18 +182,14 @@ def build(mode, fill):
             bsdf.inputs[k].default_value = v
         return m, bsdf
 
-    glass, _ = principled("Glass", **{"Base Color": (0.97, 0.99, 1.0, 1), "Roughness": 0.015,
-                                      "IOR": 1.49, "Transmission Weight": 1.0})
-    anod, anod_bsdf = principled("Anodised", **{"Base Color": (0.032, 0.034, 0.038, 1), "Metallic": 1.0,
-                                                "Roughness": 0.36, "Anisotropic": 0.5})
-    rubber, _ = principled("Loop", **{"Base Color": (0.018, 0.019, 0.021, 1), "Roughness": 0.48,
-                                      "Specular IOR Level": 0.5, "Coat Weight": 0.3, "Coat Roughness": 0.25})
+    glass, _ = principled("Glass", **{"Base Color": (0.97, 0.99, 1.0, 1), "Roughness": 0.012,
+                                      "IOR": 1.50, "Transmission Weight": 1.0})
     etch, _ = principled("Etch", **{"Base Color": (0.85, 0.87, 0.9, 1), "Roughness": 0.65,
                                     "Transmission Weight": 0.0, "Alpha": 0.55})
 
-    # ---- glass body (one closed profile: outside up, inside down)
+    # ---- glass (one closed profile: outside up, over the rim, inside down)
     prof = outer_profile() + inner_profile()
-    body = lathe("Glass", prof)
+    body = lathe("Glass", prof, segs=256)
     body.data.materials.append(glass)
 
     # ---- etched scale on the near side, right of centre: 1/8 steps
@@ -225,7 +199,7 @@ def build(mode, fill):
         major = i % 2 == 0
         span = math.radians(13 if major else 7)
         centre = math.radians(-90 + 34)          # -90 deg faces the camera
-        a0 = centre - span / 2 if not major else centre - span / 2
+        a0 = centre - span / 2
         bm = bmesh.new()
         n = 10
         h = 0.55 if major else 0.45
@@ -245,46 +219,7 @@ def build(mode, fill):
         me.materials.append(etch)
         ticks.append(ob)
 
-    # ---- cap: anodised, knurled grip band
-    def knurl(phi, r, z):
-        if 169.0 <= z <= 199.0 and r > CAP_R - 0.5:
-            w = 0.5 + 0.5 * math.cos(phi * 72)
-            fade = min(1.0, (z - 169.0) / 1.5, (199.0 - z) / 1.5)
-            return r - 0.55 * (1 - w ** 0.6) * fade
-        return r
-
-    cap_prof = [(0.0, CAP_BOTTOM_Z), (CAP_R - 1.2, CAP_BOTTOM_Z)]
-    cap_prof += arc(CAP_R - 1.2, CAP_BOTTOM_Z + 1.2, 1.2, -math.pi / 2, 0, 4)[1:]
-    cap_prof += [(CAP_R, 167.0), (CAP_R - 0.35, 167.6), (CAP_R - 0.35, 168.4), (CAP_R, 169.0)]   # groove
-    for k in range(1, 61):
-        cap_prof.append((CAP_R, 169.0 + 30.0 * k / 60))
-    cap_prof += [(CAP_R, CAP_TOP_Z - 4.0)]
-    cap_prof += arc(CAP_R - 4.0, CAP_TOP_Z - 4.0, 4.0, 0, math.pi / 2, 10)[1:]
-    cap_prof += [(10.0, CAP_TOP_Z), (0.0, CAP_TOP_Z)]
-    cap = lathe("Cap", cap_prof, segs=432, radial=knurl)
-    cap.data.materials.append(anod)
-
-    # ---- loop handle: a stadium arch in the x-z plane, round section
-    cu = bpy.data.curves.new("LoopCurve", "CURVE")
-    cu.dimensions = "3D"
-    cu.bevel_depth = LOOP_TUBE * MM
-    cu.bevel_resolution = 8
-    sp = cu.splines.new("POLY")
-    pts = [(-LOOP_HALF_W, CAP_TOP_Z - 2.0)]
-    pts += [(-LOOP_HALF_W, LOOP_TOP_Z - LOOP_HALF_W * 0.7)]
-    for k in range(1, 24):
-        a = math.pi - math.pi * k / 24
-        pts.append((LOOP_HALF_W * math.cos(a), LOOP_TOP_Z - LOOP_HALF_W * 0.7 + LOOP_HALF_W * 0.7 * math.sin(a)))
-    pts += [(LOOP_HALF_W, LOOP_TOP_Z - LOOP_HALF_W * 0.7), (LOOP_HALF_W, CAP_TOP_Z - 2.0)]
-    sp.points.add(len(pts) - 1)
-    for p, (x, z) in zip(sp.points, pts):
-        p.co = (x * MM, 0, z * MM, 1)
-    loop = bpy.data.objects.new("Loop", cu)
-    scene.collection.objects.link(loop)
-    cu.materials.append(rubber)
-
     # ---- water (reference only)
-    water = None
     if mode == "reference" and fill > 0.001:
         lz = FLOOR_Z + (FULL_Z - FLOOR_Z) * fill
         wp = [(0.0, FLOOR_Z + 0.02)]
@@ -310,15 +245,15 @@ def build(mode, fill):
     if mode in ("front", "back"):
         half(body, keep_front=(mode == "front"))
         if mode == "back":
-            for ob in [cap, loop] + ticks:
+            for ob in ticks:
                 ob.visible_camera = False
             # the near half still exists for light paths, not for the camera
-            near = lathe("GlassNear", prof)
+            near = lathe("GlassNear", prof, segs=256)
             near.data.materials.append(glass)
             half(near, keep_front=True)
             near.visible_camera = False
         else:
-            far = lathe("GlassFar", prof)
+            far = lathe("GlassFar", prof, segs=256)
             far.data.materials.append(glass)
             half(far, keep_front=False)
             far.visible_camera = False
@@ -336,7 +271,7 @@ def build(mode, fill):
     cam.rotation_euler = (math.pi / 2 - ELEV, 0, 0)
 
     # ---- lights: studio on black
-    def area(name, loc, size, power, shape="RECTANGLE", size_y=None, color=(1, 1, 1)):
+    def area(name, loc, size, power, shape="RECTANGLE", size_y=None, color=(1, 1, 1), target=(0, 0, 0.10)):
         ld = bpy.data.lights.new(name, "AREA")
         ld.shape = shape
         ld.size = size
@@ -347,24 +282,25 @@ def build(mode, fill):
         ob = bpy.data.objects.new(name, ld)
         scene.collection.objects.link(ob)
         ob.location = loc
-        target = Vector((0, 0, 0.11))
-        d = (target - Vector(loc)).normalized()
+        d = (Vector(target) - Vector(loc)).normalized()
         ob.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
         return ob
 
     # key softbox, front left: the broad soft streak on the left
-    area("Key", (-0.42, -0.30, 0.16), 0.20, 10, size_y=0.70)
+    area("Key", (-0.42, -0.30, 0.14), 0.20, 10, size_y=0.70)
     # narrow strip, front left: the crisp streak inside the soft one
-    area("Strip", (-0.26, -0.40, 0.14), 0.010, 4.5, size_y=0.75)
+    area("Strip", (-0.26, -0.40, 0.12), 0.010, 4.5, size_y=0.75)
     # fill strip, front right: the dim streak near the right edge
-    area("Fill", (0.40, -0.18, 0.14), 0.03, 1.2, size_y=0.70)
+    area("Fill", (0.40, -0.18, 0.12), 0.03, 1.2, size_y=0.70)
     # rim strips behind: the fine bright outline on both edges
-    area("RimL", (-0.30, 0.38, 0.14), 0.025, 3.0, size_y=0.75)
-    area("RimR", (0.30, 0.38, 0.14), 0.025, 2.4, size_y=0.75)
-    # overhead: the cap top, shoulder and the loop's top edge
-    area("Top", (-0.04, -0.22, 0.52), 0.55, 3.2, size_y=0.035)
-    # soft overhead wash for the cap top, no hard shape in the glass
-    area("Wash", (0.0, 0.10, 0.70), 0.60, 2.0, shape="DISK")
+    area("RimL", (-0.30, 0.38, 0.12), 0.025, 3.0, size_y=0.75)
+    area("RimR", (0.30, 0.38, 0.12), 0.025, 2.4, size_y=0.75)
+    # overhead strip in front: the bright bead along the near rim
+    area("Top", (-0.04, -0.20, 0.50), 0.55, 3.0, size_y=0.035, target=(0, 0, 0.18))
+    # overhead strip behind: the far rim and the inside of the mouth
+    area("TopBack", (0.03, 0.22, 0.48), 0.45, 1.6, size_y=0.03, target=(0, 0, 0.18))
+    # soft overhead wash: the floor and the base through the mouth
+    area("Wash", (0.0, 0.10, 0.70), 0.60, 1.4, shape="DISK")
 
     world = bpy.data.worlds.new("World")
     scene.world = world
