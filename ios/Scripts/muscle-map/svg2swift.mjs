@@ -78,8 +78,7 @@ export function read(svgText) {
         for (let k = 1; k < op.length; k += 2) out.push(...norm(op[k], op[k + 1]));
         return out;
       });
-      const vec = (s) => (s ? s.split(/\s+/).map((v) => Number(v) / box.h) : [0, 0]);
-      list.push({ id: a.id, body: a.class === 'body', muscle: a['data-muscle'] || null, shadow: vec(a['data-shadow']), light: vec(a['data-light']), ops });
+      list.push({ id: a.id, body: a.class === 'body', muscle: a['data-muscle'] || null, ops });
     }
     views[ga.id] = list;
   }
@@ -97,8 +96,9 @@ export function swift(art) {
   lines.push('// Do not edit by hand: change the anatomy in the script folder and run');
   lines.push('// `node anatomy.mjs && node svg2swift.mjs` there (see anatomy.mjs).');
   lines.push('');
-  lines.push('/// The muscle map\'s drawing: a neutral body and every muscle part, front');
-  lines.push('/// and back, in a box one unit tall and `aspect` wide. Paths are numbers:');
+  lines.push('/// The muscle map\'s drawing: one slate body for both sides and every');
+  lines.push('/// muscle plate, front and back, in a box one unit tall and `aspect` wide.');
+  lines.push('/// Later plates draw over earlier ones. Paths are numbers:');
   lines.push('/// 0 move x y, 1 line x y, 2 curve c1x c1y c2x c2y x y, 3 close.');
   lines.push('nonisolated enum MuscleArt {');
   lines.push(`    static let aspect: Double = ${n(art.aspect)}`);
@@ -114,7 +114,7 @@ export function swift(art) {
     lines.push(`    static let ${view}: [MuscleArtPart] = [`);
     for (const p of parts) {
       const m = p.muscle ? `.${p.muscle}` : 'nil';
-      lines.push(`        MuscleArtPart(id: "${p.id}", muscle: ${m}, shadow: [${n(p.shadow[0])}, ${n(p.shadow[1])}], light: [${n(p.light[0])}, ${n(p.light[1])}],`);
+      lines.push(`        MuscleArtPart(id: "${p.id}", muscle: ${m},`);
       lines.push(`                      path: ${enc(p.ops)}),`);
     }
     lines.push('    ]');
