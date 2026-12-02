@@ -122,6 +122,8 @@ nonisolated struct WorkoutSnapshot: Codable, Sendable {
     /// with the app away), by set id, so their drop still plays after iOS
     /// ends the app.
     var pendingRecords: [UUID]?
+    /// Warm-ups added for this workout, by lift. Nil in older saves.
+    var warmupSets: [String: [WarmupEntry]]?
 }
 
 /// Today's plan on disk: the lifts Start opens next time.
