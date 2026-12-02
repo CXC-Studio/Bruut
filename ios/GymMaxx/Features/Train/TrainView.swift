@@ -53,18 +53,30 @@ struct TrainView: View {
 
                 VStack(alignment: .leading, spacing: Space.g2) {
                     SectionHead(title: "Records")
-                    VStack(spacing: 0) {
-                        ForEach(Array(Mock.records.enumerated()), id: \.element.id) { i, r in
-                            Row(divider: i < Mock.records.count - 1) {
-                                TitleSub(title: r.lift, sub: "Heaviest single · \(r.when)")
-                            } trailing: {
-                                VStack(alignment: .trailing, spacing: 2) {
-                                    HStack(alignment: .firstTextBaseline, spacing: 3) { Text("\(r.weight)").nM(); UnitText("lb") }
-                                    Text("+\(r.gain) lb").font(.caption.weight(.semibold)).foregroundStyle(Sprint.green)
+                    let records = LiftRecord.current
+                    if records.isEmpty {
+                        Text("Your heaviest set of each lift shows here once you've logged a workout.")
+                            .tSub()
+                            .padding(Space.g4)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Sprint.s1, in: .rect(cornerRadius: Radius.panel, style: .continuous))
+                            .accessibilityIdentifier("recordsEmpty")
+                    } else {
+                        VStack(spacing: 0) {
+                            ForEach(Array(records.enumerated()), id: \.element.id) { i, r in
+                                Row(divider: i < records.count - 1) {
+                                    TitleSub(title: r.lift, sub: r.detail)
+                                } trailing: {
+                                    VStack(alignment: .trailing, spacing: 2) {
+                                        HStack(alignment: .firstTextBaseline, spacing: 3) { Text("\(r.weight)").nM(); UnitText("lb") }
+                                        if let gain = r.gain, gain > 0 {
+                                            Text("+\(gain) lb").font(.caption.weight(.semibold)).foregroundStyle(Sprint.green)
+                                        }
+                                    }
                                 }
+                                .accessibilityElement(children: .combine)
+                                .scrollTilt()
                             }
-                            .accessibilityElement(children: .combine)
-                            .scrollTilt()
                         }
                     }
                 }
@@ -163,6 +175,8 @@ struct TrainView: View {
                 .accessibilityIdentifier("waveStart")
                 .padding(.top, Space.g4)
             }
+        } else if !Motion.uiTesting {
+            planHero
         } else if let today = Mock.program.first(where: { $0.state == .today }) {
             hero {
                 HStack {
@@ -181,6 +195,35 @@ struct TrainView: View {
                     .accessibilityIdentifier("trainStart")
                     .padding(.top, Space.g4)
             }
+        }
+    }
+
+    /// Any other program: today's plan, the lifts you last trained (or the
+    /// first workout onboarding built), with their sets. Start opens them
+    /// with last time's weights. UI tests keep the demo's Push day.
+    private var planHero: some View {
+        let lifts = session.lifts
+        let sets = lifts.reduce(0) { $0 + $1.sets }
+        let names = lifts.map(\.name)
+        let line = names.prefix(3).joined(separator: " · ") + (names.count > 3 ? "  +\(names.count - 3)" : "")
+        return hero {
+            HStack {
+                Caps(text: session.isActive ? "Under way" : "Today", color: Sprint.coral)
+                Spacer(minLength: Space.g2)
+                planLink(Route.workout, id: "trainPlan")
+            }
+            Text(session.title).font(.display(60, .black)).textCase(.uppercase)
+                .lineLimit(1).minimumScaleFactor(0.5)
+                .padding(.top, Space.g2)
+            Text(line).tSub()
+                .lineLimit(1).minimumScaleFactor(0.85)
+            HeroStatTray(stats: [("\(lifts.count)", "Lifts"), ("\(sets)", "Sets"),
+                                 ("\(Int((Double(sets) * 2.5).rounded()))", "Min, about")])
+                .padding(.top, Space.g4)
+            Button(session.isActive ? "Back to workout" : "Start workout") { session.start() }
+                .buttonStyle(.sprint())
+                .accessibilityIdentifier("trainStart")
+                .padding(.top, Space.g4)
         }
     }
 
@@ -223,10 +266,12 @@ struct TrainView: View {
             .overlay { shape.strokeBorder(Color.white.opacity(0.06), lineWidth: 1) }
     }
 
-    /// Where you are in the program, and the way to change it.
+    /// Where you are in the program, and the way to change it. Only the
+    /// waves track a week; other programs show how often they train.
     private var programTile: some View {
-        let weeks = onWaves ? 4 : 8
-        let current = onWaves ? ProgramState.week : 3
+        let weeks = 4
+        let current = ProgramState.week
+        let days = TrainingProgram.named(program).map { "\($0.daysText) a week" } ?? ""
         return NavigationLink(value: Route.programs) {
             HalfTile(ghost: .symbol("calendar")) {
                 Caps(text: "Program")
@@ -234,14 +279,16 @@ struct TrainView: View {
                     .lineLimit(2).minimumScaleFactor(0.75)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: Space.g2)
-                HStack(spacing: 3) {
-                    ForEach(0..<weeks, id: \.self) { i in
-                        Capsule().fill(i < current ? Sprint.coral : i == current ? Sprint.coral.opacity(0.5) : Sprint.s3)
-                            .frame(maxWidth: 18).frame(height: 4)
+                if onWaves {
+                    HStack(spacing: 3) {
+                        ForEach(0..<weeks, id: \.self) { i in
+                            Capsule().fill(i < current ? Sprint.coral : i == current ? Sprint.coral.opacity(0.5) : Sprint.s3)
+                                .frame(maxWidth: 18).frame(height: 4)
+                        }
                     }
+                    .accessibilityHidden(true)
                 }
-                .accessibilityHidden(true)
-                Text(onWaves ? "Wave \(ProgramState.wave), week \(current + 1)" : "Week \(current + 1) of \(weeks)")
+                Text(onWaves ? "Wave \(ProgramState.wave), week \(current + 1)" : days)
                     .font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
                 Text("Change").font(.footnote.weight(.bold)).foregroundStyle(Sprint.coral)
             }
@@ -249,7 +296,8 @@ struct TrainView: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Program \(program), week \(current + 1) of \(weeks). Change program")
+        .accessibilityLabel(onWaves ? "Program \(program), wave \(ProgramState.wave), week \(current + 1) of \(weeks). Change program"
+                                    : "Program \(program), \(days). Change program")
         .accessibilityIdentifier("changeProgram")
     }
 
@@ -418,8 +466,8 @@ struct WorkoutPreview: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g6) {
                 VStack(alignment: .leading, spacing: Space.g2) {
-                    Text(Mock.workoutName).tXL()
-                    Text("Week 4 · 6 lifts · about 58 min · chest, shoulders, triceps").tSub()
+                    Text(session.title).tXL()
+                    Text(Motion.uiTesting ? "Week 4 · 6 lifts · about 58 min · chest, shoulders, triceps" : planLine).tSub()
                 }
                 VStack(spacing: Space.g2) {
                     ForEach(groups, id: \.first.id) { group in
@@ -453,7 +501,7 @@ struct WorkoutPreview: View {
         // The strip behind it is the screen's black, so nothing shows
         // through around the button while the list scrolls.
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            Button(session.isActive ? "Back to workout" : "Start push day") { session.start() }
+            Button(session.isActive ? "Back to workout" : (Motion.uiTesting ? "Start push day" : "Start workout")) { session.start() }
                 .buttonStyle(.sprint())
                 .padding(.horizontal, Space.g3)
                 .padding(.top, Space.g2)
@@ -498,6 +546,14 @@ struct WorkoutPreview: View {
         }
         .toolbarVisibility(.visible, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// "4 lifts · 15 sets · about 38 min", from the lifts themselves.
+    private var planLine: String {
+        let lifts = session.lifts
+        let sets = lifts.reduce(0) { $0 + $1.sets }
+        let minutes = Int((Double(sets) * 2.5).rounded())
+        return "\(lifts.count) \(lifts.count == 1 ? "lift" : "lifts") · \(sets) \(sets == 1 ? "set" : "sets") · about \(minutes) min"
     }
 
     private struct LiftGroup { let first: Lift; let second: Lift? }
@@ -739,4 +795,34 @@ private struct ScrollTilt: ViewModifier {
 
 private extension View {
     func scrollTilt() -> some View { modifier(ScrollTilt()) }
+}
+
+/// Your heaviest set of a lift, for Train's Records list.
+struct LiftRecord: Identifiable {
+    let lift: String
+    let weight: Int
+    /// "Heaviest set · 5 reps · Nov 18".
+    let detail: String
+    /// Pounds over the heaviest set before it, when there was one.
+    let gain: Int?
+    var id: String { lift }
+
+    /// The five most recent bests from the logged sets, newest first. The
+    /// screenshot walk shows the demo records.
+    static var current: [LiftRecord] {
+        if Motion.uiTesting {
+            return Mock.records.map { LiftRecord(lift: $0.lift, weight: $0.weight, detail: "Heaviest single · \($0.when)", gain: $0.gain) }
+        }
+        let loaded = LiftHistory.all.filter { $0.weight > 0 && $0.reps > 0 && !$0.lift.hasSuffix(", volume") }
+        var out: [(record: LiftRecord, date: Date)] = []
+        for sets in Dictionary(grouping: loaded, by: { $0.lift.lowercased() }).values {
+            guard let best = sets.max(by: { a, b in a.weight == b.weight ? a.date > b.date : a.weight < b.weight }) else { continue }
+            let before = sets.filter { $0.date < best.date }.map(\.weight).max()
+            let day = best.date.formatted(.dateTime.month(.abbreviated).day())
+            let reps = best.reps == 1 ? "1 rep" : "\(best.reps) reps"
+            out.append((LiftRecord(lift: best.lift, weight: best.weight, detail: "Heaviest set · \(reps) · \(day)",
+                                   gain: before.map { best.weight - $0 }), best.date))
+        }
+        return out.sorted { $0.date > $1.date }.prefix(5).map { $0.record }
+    }
 }

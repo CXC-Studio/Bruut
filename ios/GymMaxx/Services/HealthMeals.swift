@@ -74,16 +74,21 @@ struct MockMealImporter: MealImporter {
 @Observable
 final class MealImports {
     static let shared = MealImports()
+    /// Remembered, so meals keep counting after a relaunch without asking again.
+    static let connectedKey = "mealImportsConnected"
     private(set) var foods: [ImportedFood] = []
-    private(set) var connected = false
+    private(set) var connected = !Motion.uiTesting && UserDefaults.standard.bool(forKey: MealImports.connectedKey)
 
+    /// Only Apple Health. A phone without it has nothing to bring in, and
+    /// sample meals never count as yours outside the screenshot walk.
     private var importer: any MealImporter {
-        Motion.uiTesting || !HKHealthStore.isHealthDataAvailable() ? MockMealImporter() : HealthKitMealImporter()
+        Motion.uiTesting ? MockMealImporter() : HealthKitMealImporter()
     }
 
     func connect() async {
         try? await importer.requestAccess()
         connected = true
+        if !Motion.uiTesting { UserDefaults.standard.set(true, forKey: Self.connectedKey) }
         await refresh()
     }
 

@@ -11,7 +11,6 @@ struct LoggerView: View {
     @State private var showsDetail = false
     /// The section the lift sheet opens on: the name opens History, the drawing How to.
     @State private var detailPane: LiftDetailSheet.Pane = .history
-    @State private var confirmClose = false
     @State private var confirmFinish = false
     @State private var showsLive = false
     @State private var network = Connectivity.shared
@@ -20,9 +19,6 @@ struct LoggerView: View {
     /// The lift on screen before the last change, so the new one slides in
     /// from the side it's on.
     @State private var shownLift = 0
-
-    /// Sets not yet ticked across the whole workout.
-    private var setsLeft: Int { session.lifts.reduce(0) { total, lift in total + (session.sets[lift.id] ?? []).filter { !$0.done }.count } }
 
     private var still: Bool { reduceMotion || Motion.uiTesting }
 
@@ -159,20 +155,17 @@ struct LoggerView: View {
             // The set it was on got ticked from its row: nothing left to type.
             if !visible { padShown = false }
         }
-        .confirmationDialog("End this workout?", isPresented: $confirmClose, titleVisibility: .visible) {
-            Button("Finish and save") { session.finish() }
-            Button("Keep it running") { session.showsLogger = false }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("It keeps running in the bar at the bottom if you leave it open.")
-        }
         // Finish sits next to the clock, so a stray tap shouldn't end a
-        // workout with sets still to do.
-        .confirmationDialog("Finish with \(setsLeft) \(setsLeft == 1 ? "set" : "sets") left?", isPresented: $confirmFinish, titleVisibility: .visible) {
-            Button("Finish and save") { session.finish() }
+        // workout with sets still to do. Nothing ticked means nothing to
+        // save: the only way out is Discard. Discard keeps nothing.
+        .confirmationDialog(session.finishTitle, isPresented: $confirmFinish, titleVisibility: .visible) {
+            if session.setsDone > 0 {
+                Button("Finish and save") { session.finish() }
+            }
+            Button("Discard workout", role: .destructive) { session.discard() }
             Button("Keep going", role: .cancel) {}
         } message: {
-            Text("Sets you didn't tick aren't saved or counted.")
+            Text(session.finishMessage)
         }
     }
 
@@ -187,7 +180,7 @@ struct LoggerView: View {
             Button { showsLive = true } label: {
                 HStack(spacing: 6) {
                     Circle().fill(session.isPaused ? Sprint.muted : Sprint.coral).frame(width: 6, height: 6)
-                    Text(Mock.workoutName)
+                    Text(session.title)
                     WorkoutClock()
                         .monospacedDigit()
                         .foregroundStyle(Sprint.muted)
@@ -405,16 +398,17 @@ struct LoggerView: View {
     private var subline: some View {
         let lift = session.lift
         let kit = lift.unilateral ? "\(lift.kitLabel) · left and right" : lift.isPair ? "Dumbbells · per hand" : lift.kitLabel
-        let ready = session.readiness >= 60 ? Sprint.green : Sprint.amber
+        // No readiness today (no recent Apple Health data): nothing shown.
+        let readiness = session.readiness
         return HStack(spacing: 5) {
             EquipmentIcon(kind: lift.glyph, filled: true, size: 13)
                 .foregroundStyle(Sprint.coral)
             Text(kit)
-            if !session.liftStarted {
+            if !session.liftStarted, let readiness {
                 Text("·")
-                Text("Readiness \(session.readiness)")
+                Text("Readiness \(readiness.score) · \(readiness.band.word)")
                     .monospacedDigit()
-                    .foregroundStyle(ready)
+                    .foregroundStyle(readiness.band.tint)
             }
         }
         .font(.footnote.weight(.semibold))
@@ -526,8 +520,9 @@ struct LoggerView: View {
 
     // MARK: Actions
 
+    /// Every set ticked: finish straight away. Otherwise ask, with Discard.
     private func finishTapped() {
-        if setsLeft > 0 { confirmFinish = true } else { session.finish() }
+        if session.finishNeedsConfirm { confirmFinish = true } else { session.finish() }
     }
 
     private func selectLift(_ i: Int) {
@@ -599,6 +594,17 @@ private struct SetRow: View {
             Group {
                 if set.isRecord {
                     Tag(text: "Record")
+                } else if !set.hasLast {
+                    // Never logged: no last time to show or copy. The first
+                    // set ticked is the baseline later sets are judged on.
+                    if set.done && index == session.currentSets.firstIndex(where: \.done) {
+                        Tag(text: "Baseline", tint: Sprint.muted)
+                    } else {
+                        Text("–")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(Sprint.faint)
+                            .accessibilityLabel("No last time")
+                    }
                 } else {
                     Button(lastText) { session.fillFromLast(index) }
                         .font(.subheadline.weight(.medium)).monospacedDigit()

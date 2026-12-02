@@ -2,8 +2,9 @@ import SwiftUI
 import WatchKit
 
 /// The wrist logger. Turn the crown for the weight, tap the big check to log
-/// the set, and the rest ring counts down to the next one. It runs today's
-/// workout on its own for now; syncing with the phone comes with WatchConnectivity.
+/// the set, and the rest ring counts down to the next one. For now it runs a
+/// sample workout on its own and saves nothing: no Health workout, no sync
+/// with the phone. It says so on screen; syncing comes with WatchConnectivity.
 @main
 struct BruutWatchApp: App {
     var body: some Scene {
@@ -24,19 +25,17 @@ struct WatchLift: Identifiable {
     let sets: Int
     var weight: Double
     let reps: Int
-    let last: String
     var step: Double = 5
     var rest: Int = 150
-    /// Heaviest set so far; beating it plays the record haptic.
-    var best: Double = .infinity
 }
 
 @Observable
 final class WatchWorkout {
     var lifts: [WatchLift] = [
-        WatchLift(name: "Bench", sets: 4, weight: 230, reps: 6, last: "225 × 6", best: 245),
-        WatchLift(name: "Incline DB", sets: 3, weight: 80, reps: 10, last: "75 × 10", rest: 120, best: 85),
-        WatchLift(name: "Seated OHP", sets: 4, weight: 140, reps: 8, last: "135 × 8", best: 155),
+        // A sample to try the controls with, not your plan or your history.
+        WatchLift(name: "Bench", sets: 4, weight: 135, reps: 6),
+        WatchLift(name: "Incline DB", sets: 3, weight: 40, reps: 10, rest: 120),
+        WatchLift(name: "Seated OHP", sets: 4, weight: 75, reps: 8),
     ]
     var liftIndex = 0
     var set = 1
@@ -46,16 +45,9 @@ final class WatchWorkout {
 
     var lift: WatchLift { lifts[liftIndex] }
 
-    /// Exact Watch haptics from the spec: directionUp for a record,
-    /// success for a set, success again when the workout is done.
+    /// Success for a set. No record haptic: the sample has no history to beat.
     func log() {
-        let device = WKInterfaceDevice.current()
-        if lift.weight > lift.best {
-            device.play(.directionUp)
-            lifts[liftIndex].best = lift.weight
-        } else {
-            device.play(.success)
-        }
+        WKInterfaceDevice.current().play(.success)
         restTotal = Double(lift.rest)
         if set < lift.sets {
             set += 1
@@ -80,8 +72,10 @@ struct WatchLogger: View {
         if workout.finished {
             VStack(spacing: 6) {
                 Image(systemName: "checkmark.circle.fill").font(.system(size: 40)).foregroundStyle(coral)
-                Text("PUSH DAY DONE").font(display(20))
-                Text("Saved to Health").font(.footnote).foregroundStyle(muted)
+                Text("SAMPLE DONE").font(display(20))
+                Text("Nothing was saved. Logging from the watch is on the way.")
+                    .font(.footnote).foregroundStyle(muted)
+                    .multilineTextAlignment(.center)
             }
         } else if let end = workout.restEnds, end > .now {
             RestRing(workout: workout, end: end)
@@ -116,7 +110,7 @@ private struct SetView: View {
                                   by: workout.lift.step, sensitivity: .low, isContinuous: false, isHapticFeedbackEnabled: true)
             .accessibilityElement(children: .combine)
             .accessibilityLabel("\(Int(workout.lift.weight)) pounds for \(workout.lift.reps) reps. Turn the crown to change the weight.")
-            Text("Last time \(workout.lift.last)").font(.caption2).foregroundStyle(muted)
+            Text("Sample workout · not saved").font(.caption2).foregroundStyle(muted)
             Button { workout.log() } label: {
                 Image(systemName: "checkmark").font(.system(size: 26, weight: .black))
                     .frame(maxWidth: .infinity, minHeight: 50)

@@ -12,11 +12,12 @@ struct HomeView: View {
     @AppStorage("recapSeenWeek") private var recapSeen = 0
     @Environment(\.workoutZoom) private var workoutZoom
 
-    /// Readiness says rest: under 50, or forced for screenshots.
+    /// Readiness says rest: Back off (under 50), or forced for screenshots.
+    /// No readiness never means rest.
     private var restRecommended: (readiness: Int, sleep: Double)? {
         if ProcessInfo.processInfo.arguments.contains("-restDay") { return (41, 5.2) }
-        guard recovery.hasData, recovery.readiness < 50, let last = recovery.nights.last else { return nil }
-        return (recovery.readiness, last.sleep)
+        guard let today = recovery.today, today.band == .backOff, let last = recovery.lastNight else { return nil }
+        return (today.score, last.sleep)
     }
 
     /// Monday and Tuesday, until you've opened it.
@@ -60,20 +61,24 @@ struct HomeView: View {
 
                 VStack(alignment: .leading, spacing: Space.g3) {
                     SectionLabel(text: "Today's numbers")
-                    DayTiles { path.append(Route.steps) }
+                    DayTiles(openEat: { path.append(Route.eat) }, openSteps: { path.append(Route.steps) })
                 }
                 .rise(3, $shown)
 
-                VStack(alignment: .leading, spacing: Space.g3) {
-                    SectionLabel(text: "Insight") {
-                        NavigationLink("See all") { InsightsListView() }
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(Sprint.coral)
-                            .accessibilityIdentifier("allInsights")
+                // Insights aren't worked out from your data yet, so only the
+                // screenshot walk shows the sample one.
+                if !Insight.all.isEmpty {
+                    VStack(alignment: .leading, spacing: Space.g3) {
+                        SectionLabel(text: "Insight") {
+                            NavigationLink("See all") { InsightsListView() }
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(Sprint.coral)
+                                .accessibilityIdentifier("allInsights")
+                        }
+                        InsightCard()
                     }
-                    InsightCard()
+                    .rise(4, $shown)
                 }
-                .rise(4, $shown)
 
                 if healthOff { healthOffCard.rise(4, $shown) }
             }
@@ -114,8 +119,8 @@ struct HomeView: View {
             }
             .frame(minHeight: 34)
 
-            if showsWhy, !resting, !healthOff {
-                Text(recovery.hasData ? recovery.why : "Sleep and HRV are above your normal. Water is lowest.")
+            if showsWhy, !resting, let why = recovery.today?.why {
+                Text(why)
                     .tSub()
                     .padding(.top, Space.g2)
                     .transition(.opacity.combined(with: .move(edge: .top)))
@@ -132,7 +137,7 @@ struct HomeView: View {
                 HStack(alignment: .top, spacing: Space.g2) {
                     Image(systemName: "moon.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(Self.restTint)
                         .padding(.top, 2)
-                    Text(String(format: "Readiness %d after %.1f h of sleep. Rest today and your streak is safe.", rest.readiness, rest.sleep))
+                    Text(String(format: "Readiness %d, Back off, after %.1f h of sleep. Rest today and your streak is safe, or train lighter.", rest.readiness, rest.sleep))
                         .font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.85))
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -157,7 +162,7 @@ struct HomeView: View {
             .padding(.top, Space.g4)
 
             HStack(spacing: Space.g2) {
-                Button(session.isActive ? "Back to workout" : (resting ? "Train anyway" : "Start push day")) {
+                Button(session.isActive ? "Back to workout" : (resting ? "Train anyway" : (Motion.uiTesting ? "Start push day" : "Start workout"))) {
                     session.start()
                 }
                 .buttonStyle(.sprint(resting ? .secondary : .primary))
@@ -194,13 +199,9 @@ struct HomeView: View {
                 Text("Rest day").font(.footnote.weight(.bold))
             }
             .accessibilityElement(children: .combine)
-        } else if healthOff {
-            EmptyView()
-        } else if !recovery.loaded {
-            SkeletonGate { SkeletonBlock(width: 112, height: 34, radius: 17) }
-        } else {
-            let score = recovery.hasData ? recovery.readiness : 84
-            let verdict = recovery.hasData ? recovery.verdict : "Go heavy"
+        } else if let today = recovery.today {
+            let score = today.score
+            let verdict = today.band.word
             Button {
                 withAnimation(Motion.brisk) { showsWhy.toggle() }
             } label: {
@@ -219,6 +220,14 @@ struct HomeView: View {
             .accessibilityHint(showsWhy ? Text("Hides why") : Text("Shows why"))
             .accessibilityAddTraits(.isButton)
             .accessibilityIdentifier("readinessChip")
+        } else if !recovery.loaded && !healthOff {
+            SkeletonGate { SkeletonBlock(width: 112, height: 34, radius: 17) }
+        } else {
+            // No readiness today: the day-one dashed chip, never a number.
+            ReadinessEmptyChip()
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("No readiness yet. \(recovery.emptyState.detail)")
+                .accessibilityIdentifier("readinessEmpty")
         }
     }
 
@@ -238,7 +247,8 @@ struct HomeView: View {
     // MARK: Day one and Health off
 
     private var dayOneReadinessLabel: String {
-        recovery.hasData ? "Readiness \(recovery.readiness), \(recovery.verdict)" : "Readiness shows up tomorrow. Wear your Watch to bed."
+        if let today = recovery.today { return "Readiness \(today.score), \(today.band.word)" }
+        return "No readiness yet. \(recovery.emptyState.detail)"
     }
 
     /// Day one keeps the same shape as every other day: the readiness chip
@@ -249,19 +259,13 @@ struct HomeView: View {
                 Caps(text: "Day one", color: Sprint.coral)
                 Spacer(minLength: Space.g2)
                 Group {
-                    if recovery.hasData {
+                    if let today = recovery.today {
                         GlassChip(leading: 4) {
-                            ReadinessRing(value: recovery.readiness, size: 26)
-                            Text(recovery.verdict).font(.footnote.weight(.bold)).lineLimit(1)
+                            ReadinessRing(value: today.score, size: 26)
+                            Text(today.band.word).font(.footnote.weight(.bold)).lineLimit(1)
                         }
-                    } else if !healthOff {
-                        GlassChip(leading: 4) {
-                            Circle()
-                                .stroke(Sprint.s3, style: StrokeStyle(lineWidth: 2.5, dash: [2.5, 3.5]))
-                                .frame(width: 22, height: 22)
-                                .padding(2)
-                            Text("Readiness tomorrow").font(.footnote.weight(.bold)).foregroundStyle(Sprint.muted)
-                        }
+                    } else {
+                        ReadinessEmptyChip()
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -278,7 +282,9 @@ struct HomeView: View {
 
             HStack(spacing: Space.g2) {
                 Button("Start a workout") {
-                    if !FirstPlan.lifts.isEmpty, !session.isActive { session.lifts = FirstPlan.lifts }
+                    // Outside UI tests the onboarding plan is already
+                    // today's plan, saved, so it survives a relaunch.
+                    if Motion.uiTesting, !FirstPlan.lifts.isEmpty, !session.isActive { session.lifts = FirstPlan.lifts }
                     session.start()
                 }
                 .buttonStyle(.sprint())
@@ -314,12 +320,16 @@ struct HomeView: View {
                 .frame(width: 38, height: 38)
                 .background(Sprint.amber.opacity(0.14), in: .circle)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Readiness is off").tTitle()
-                Text("Weights still come from your logs.").tSub()
+                Text("No readiness yet").tTitle()
+                Text("It appears after a few nights of sleep in Apple Health. Until then, workouts run as written.").tSub()
             }
             Spacer(minLength: Space.g2)
-            Button("Turn on") {
-                if let url = URL(string: "x-apple-health://") { openURL(url) }
+            Button(recovery.needsAccess ? "Connect" : "Open Health") {
+                if recovery.needsAccess {
+                    Task { await recovery.connect() }
+                } else if let url = URL(string: "x-apple-health://") {
+                    openURL(url)
+                }
             }
             .buttonStyle(.sprint(.tint, .small))
             .fixedSize()
@@ -335,6 +345,20 @@ struct HomeView: View {
 }
 
 // MARK: - Home pieces
+
+/// No readiness today: a dashed ring where the score would be. The same
+/// chip on day one and every day after, never a number.
+private struct ReadinessEmptyChip: View {
+    var body: some View {
+        GlassChip(leading: 4) {
+            Circle()
+                .stroke(Sprint.s3, style: StrokeStyle(lineWidth: 2.5, dash: [2.5, 3.5]))
+                .frame(width: 22, height: 22)
+                .padding(2)
+            Text("No readiness yet").font(.footnote.weight(.bold)).foregroundStyle(Sprint.muted)
+        }
+    }
+}
 
 
 /// A section's caps label with an optional link at the trailing edge.
@@ -465,39 +489,96 @@ private struct MusclesTile: View {
 }
 
 /// Four stat cards in section 38's style: icon and caps label, the
-/// number big, a thin bar and the target under it. Water keeps its plus
-/// where your thumb is, and Steps opens its own screen.
+/// number big, a thin bar and the target under it. Calories and protein
+/// open Eat, Steps opens its own screen, and Water keeps its plus where
+/// your thumb is. Every number is today's from Apple Health or from you;
+/// without one the tile shows a dash and what fills it.
 private struct DayTiles: View {
+    var openEat: () -> Void
     var openSteps: () -> Void
-    @AppStorage("waterOz") private var oz = 58
+    @AppStorage("waterOz") private var oz = Motion.uiTesting ? 58 : 0
+    /// The day the water count belongs to, so it starts again at 0 each day.
+    @AppStorage("waterDay") private var waterDay = ""
+    @State private var steps = StepsStore.shared
+    @State private var meals = MealImports.shared
+    @State private var numbers = BodyNumbers.shared
 
-    private var target: Int { BodyNumbers.shared.savedTarget ?? Mock.calorieGoal }
     private static let water = Color(red: 0.4, green: 0.72, blue: 1)
 
+    /// Today as year-month-day in the phone's time zone.
+    private static func dayKey() -> String {
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: .now)
+        return "\(c.year ?? 0)-\(c.month ?? 0)-\(c.day ?? 0)"
+    }
+
+    /// Water logged today; yesterday's count doesn't carry over.
+    private var waterToday: Int { Motion.uiTesting || waterDay == Self.dayKey() ? oz : 0 }
+
+    /// Starts the count again on a new day, before showing or adding.
+    private func rollWaterDay() {
+        guard !Motion.uiTesting else { return }
+        let today = Self.dayKey()
+        if waterDay != today {
+            oz = 0
+            waterDay = today
+        }
+    }
+
     var body: some View {
+        let target = FoodToday.target
+        let eaten = FoodToday.eaten
+        let proteinTarget = FoodToday.proteinTarget
+        let protein = FoodToday.protein
+        let hasFood = FoodToday.hasFood
+        let stepGoal = steps.goal.goal
         VStack(spacing: Space.g3) {
             StatCardRow {
-                tile(.symbol("flame"), "Calories", value: max(0, target - Mock.eaten).grouped, unit: "left",
-                     sub: "\(Mock.eaten.grouped) of \(target.grouped)", fill: Double(Mock.eaten) / Double(target))
+                Button(action: openEat) {
+                    tile(.symbol("flame"), "Calories",
+                         value: target.map { FoodToday.left(target: $0, eaten: eaten).grouped } ?? "–",
+                         unit: target == nil ? nil : "left",
+                         sub: target.map { hasFood ? "\(eaten.grouped) of \($0.grouped)" : "Nothing counted yet" } ?? "Set a target",
+                         fill: target.map { Double(eaten) / Double(max(1, $0)) } ?? 0)
+                        .overlay(alignment: .topTrailing) { chevron }
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityIdentifier("caloriesTile")
             } trailing: {
-                tile(.symbol("fork.knife"), "Protein", value: "52", unit: "g to go", sub: "148 of 200 g", fill: 148.0 / 200)
+                Button(action: openEat) {
+                    tile(.symbol("fork.knife"), "Protein",
+                         value: proteinTarget.map { "\(max(0, $0 - protein))" } ?? "–",
+                         unit: proteinTarget == nil ? nil : "g to go",
+                         sub: proteinTarget.map { hasFood ? "\(protein) of \($0) g" : "Nothing counted yet" } ?? "Set a target",
+                         fill: proteinTarget.map { Double(protein) / Double(max(1, $0)) } ?? 0)
+                        .overlay(alignment: .topTrailing) { chevron }
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityIdentifier("proteinTile")
             }
             StatCardRow {
                 Button(action: openSteps) {
-                    tile(.symbol("figure.walk"), "Steps", value: "8,421", unit: nil, sub: "Goal 10,000", fill: 0.84)
-                        .overlay(alignment: .topTrailing) {
-                            Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(Sprint.faint)
-                                .padding(.top, 15).padding(.trailing, 12)
-                        }
+                    tile(.symbol("figure.walk"), "Steps",
+                         value: steps.loaded ? steps.count.grouped : "–",
+                         unit: nil,
+                         sub: !steps.loaded ? "From Apple Health"
+                            : steps.count == 0 ? "None from Apple Health yet"
+                            : stepGoal > 0 ? "Goal \(stepGoal.grouped)" : "Goal paused",
+                         fill: stepGoal > 0 ? Double(steps.count) / Double(stepGoal) : 0)
+                        .overlay(alignment: .topTrailing) { chevron }
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(.isButton)
                 .accessibilityIdentifier("stepsTile")
             } trailing: {
-                tile(.symbol("drop"), "Water", value: "\(oz)", unit: "oz", sub: "of 96 oz", fill: Double(oz) / 96, tint: Self.water)
+                tile(.symbol("drop"), "Water", value: "\(waterToday)", unit: "oz", sub: "of 96 oz", fill: Double(waterToday) / 96, tint: Self.water)
                     .overlay(alignment: .topTrailing) {
                         Button {
+                            rollWaterDay()
                             withAnimation(Motion.brisk) { oz = min(oz + 8, 160) }
                         } label: {
                             Image(systemName: "plus")
@@ -515,6 +596,19 @@ private struct DayTiles: View {
                     }
             }
         }
+        .onAppear { rollWaterDay() }
+        .task {
+            // Reads only: Home never asks for Health access. Each tile shows
+            // a dash until its number is in.
+            if !steps.loaded { await steps.refresh() }
+            if !numbers.loaded { await numbers.refresh() }
+            await meals.refresh()
+        }
+    }
+
+    private var chevron: some View {
+        Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(Sprint.faint)
+            .padding(.top, 15).padding(.trailing, 12)
     }
 
     private func tile(_ icon: StatIcon, _ title: String, value: String, unit: String?, sub: String, fill: Double,

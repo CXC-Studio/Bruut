@@ -1,5 +1,63 @@
 import SwiftUI
 
+/// What a record set actually beat, said plainly: heavier, more reps at
+/// the same weight, a higher estimated max, more reps on a bodyweight
+/// lift, or less help on an assisted one. The numbers are always the
+/// ones compared, so a lighter set is never "over best".
+enum RecordWording {
+    struct Beat {
+        /// "+5", "+2", "−10"
+        let gain: String
+        /// "lb heavier", "reps at 230", "lb est. max", "reps over best", "lb less help"
+        let label: String
+        /// The whole sentence: "Heaviest yet: 5 lb over your best of 230 × 5 (Nov 18)".
+        let line: String
+        /// The old number the new one passed, so the moment can roll past it.
+        let previous: Int?
+    }
+
+    static func describe(set: SetEntry, lift: Lift, over best: LiftBest) -> Beat {
+        let reps = lift.unilateral ? min(set.reps, set.repsRight ?? set.reps) : set.reps
+        let when = best.when.isEmpty ? "" : " (\(best.when))"
+        switch lift.equipment {
+        case .bodyweight:
+            let d = reps - best.reps
+            return Beat(gain: "+\(d)", label: d == 1 ? "rep over best" : "reps over best",
+                        line: "\(reps) reps: \(d) more than your best of \(best.reps)\(when)", previous: best.reps)
+        case .assisted:
+            let d = best.weight - set.weight
+            if d > 0 {
+                return Beat(gain: "−\(d)", label: "lb less help",
+                            line: "\(set.weight) lb assist: \(d) lb less help than your best of \(best.weight)\(when)", previous: nil)
+            }
+            let r = reps - best.reps
+            return Beat(gain: "+\(r)", label: r == 1 ? "rep at this assist" : "reps at this assist",
+                        line: "\(r) more \(r == 1 ? "rep" : "reps") at \(set.weight) lb assist than your best of \(best.reps)\(when)", previous: nil)
+        default:
+            let unit = lift.isPair ? "lb each" : "lb"
+            if set.weight > best.weight {
+                let d = set.weight - best.weight
+                return Beat(gain: "+\(d)", label: "lb heavier",
+                            line: "Heaviest yet: \(d) \(unit) over your best of \(best.weight) × \(best.reps)\(when)", previous: best.weight)
+            }
+            if set.weight == best.weight, reps > best.reps {
+                let d = reps - best.reps
+                return Beat(gain: "+\(d)", label: d == 1 ? "rep at \(set.weight)" : "reps at \(set.weight)",
+                            line: "\(d) more \(d == 1 ? "rep" : "reps") at \(set.weight) than your best of \(best.weight) × \(best.reps)\(when)",
+                            previous: nil)
+            }
+            // The same estimate the record check uses: sets of 1 to 10 only.
+            let e1 = SmartSets.estimatedMax(weight: set.weight, reps: reps) ?? 0
+            let d = e1 - best.e1rm
+            if d > 0 {
+                return Beat(gain: "+\(d)", label: "lb est. max",
+                            line: "Best estimated max: \(e1) lb, up \(d) from \(best.e1rm)\(when)", previous: nil)
+            }
+            return Beat(gain: "", label: "", line: "Your best set yet", previous: nil)
+        }
+    }
+}
+
 /// A set that beat a best, with what the gold moment says about it.
 struct RecordMoment: Identifiable, Equatable {
     let id = UUID()
@@ -9,47 +67,38 @@ struct RecordMoment: Identifiable, Equatable {
     let over: String
     let estMax: Int?
     let gain: String
+    /// What the gain counts: "lb heavier", "lb est. max", "reps over best".
+    let gainLabel: String
     let setLabel: String
     let monthCount: Int
     /// The best this number had to beat, so the hero can roll past it.
-    /// Nil when lower is better (assistance), which shows without a roll.
+    /// Nil when it isn't the same kind of number, which shows without a roll.
     let previous: Int?
 
-    init(lift: Lift, set: SetEntry, number: Int, ofSets: Int, monthCount: Int) {
+    /// `best` is what the set had to beat: today's best so far.
+    init(lift: Lift, set: SetEntry, best: LiftBest, number: Int, ofSets: Int, monthCount: Int) {
         liftName = lift.name
         setLabel = "\(lift.name) · Set \(number + 1) of \(ofSets)"
         self.monthCount = monthCount
         let reps = lift.unilateral ? min(set.reps, set.repsRight ?? set.reps) : set.reps
+        let beat = RecordWording.describe(set: set, lift: lift, over: best)
+        gain = beat.gain
+        gainLabel = beat.label
+        over = beat.line
+        previous = beat.previous
         switch lift.equipment {
         case .bodyweight:
             headline = "\(reps)"
             unit = "reps"
-            gain = "+\(max(1, reps - lift.bestReps))"
-            over = "\(max(1, reps - lift.bestReps)) more than your best, from \(lift.bestWhen)"
             estMax = nil
-            previous = lift.bestReps
         case .assisted:
             headline = "\(set.weight)"
             unit = "lb assist × \(reps)"
-            gain = "−\(max(0, lift.best - set.weight))"
-            over = "\(max(0, lift.best - set.weight)) lb less help than your best, from \(lift.bestWhen)"
             estMax = nil
-            previous = nil
         default:
             headline = "\(set.weight)"
             unit = "\(lift.isPair ? "lb each" : "lb") × \(reps)"
-            let diff = set.weight - lift.best
-            // The same estimate the record check uses: sets of 1 to 10 only.
-            let e1 = SmartSets.estimatedMax(weight: set.weight, reps: reps)
-            estMax = e1
-            previous = diff > 0 ? lift.best : nil
-            if diff > 0 {
-                gain = "+\(diff)"
-                over = "\(diff) lb over your best, from \(lift.bestWhen)"
-            } else {
-                gain = "+\(max(1, (e1 ?? 0) - lift.e1rm))"
-                over = "Your strongest set yet: est. max up \(max(1, (e1 ?? 0) - lift.e1rm)) lb"
-            }
+            estMax = SmartSets.estimatedMax(weight: set.weight, reps: reps)
         }
     }
 
@@ -122,7 +171,7 @@ struct RecordMomentView: View {
 
             HStack(spacing: Space.g2) {
                 if let e = moment.estMax { tile("\(e)", "Est. max") }
-                tile(moment.gain, moment.unit.hasPrefix("reps") ? "reps over best" : "lb over best")
+                if !moment.gain.isEmpty { tile(moment.gain, moment.gainLabel, gold: true) }
                 tile(ordinal(moment.monthCount), "record this month")
             }
             .opacity(rise ? 1 : 0)
@@ -187,10 +236,10 @@ struct RecordMomentView: View {
         return session.isLiftDone(session.lift.id) ? "Next lift" : "Next set"
     }
 
-    private func tile(_ value: String, _ label: String) -> some View {
+    private func tile(_ value: String, _ label: String, gold: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(value).font(.display(30, .heavy)).monospacedDigit()
-                .foregroundStyle(label.contains("best") ? Sprint.gold : .white)
+                .foregroundStyle(gold ? Sprint.gold : .white)
             Text(label).tCap().lineLimit(1).minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -304,11 +304,17 @@ nonisolated struct LiftBadge: Identifiable, Hashable, Sendable {
     /// 0 to 1 toward it while locked, with what's left in words.
     var progress: Double = 0
     var toGo: String = ""
+    /// When it was earned, so the weekly recap can show one earned that week.
+    var earnedOn: Date? = nil
 
     var locked: Bool { earned == nil }
 
-    /// Demo state until badges are computed from the log: 7 of 12 earned.
-    static let all: [LiftBadge] = [
+    /// The 12 badges, earned or not, from your log. The screenshot walk
+    /// shows the demo state.
+    @MainActor static var all: [LiftBadge] { Motion.uiTesting ? demo : fromLog() }
+
+    /// The mockup's lifter, for the screenshot walk: 7 of 12 earned.
+    static let demo: [LiftBadge] = [
         .init(id: "first", name: "First workout", mark: .text("1"), tone: .white, rule: "Log your first session.", earned: "Oct 6"),
         .init(id: "one-plate", name: "One plate", mark: .text("135"), tone: .gold, rule: "Lift 135 lb on any barbell lift: a 45 lb plate a side.", earned: "Bench 135 × 8, Oct 9"),
         .init(id: "two-plates", name: "Two plates", mark: .text("225"), tone: .gold, rule: "Lift 225 lb on any barbell lift.", earned: "Squat 225 × 3, Nov 18"),
@@ -323,7 +329,113 @@ nonisolated struct LiftBadge: Identifiable, Hashable, Sendable {
         .init(id: "hundred", name: "100 workouts", mark: .text("100"), tone: .white, rule: "Log 100 sessions.", earned: nil, progress: 0.41, toGo: "41 of 100."),
     ]
 
-    static var earnedCount: Int { all.filter { !$0.locked }.count }
+    @MainActor static var earnedCount: Int { all.filter { !$0.locked }.count }
+
+    /// Each badge worked out from the workout log, the logged sets and
+    /// your body weight from Apple Health. Nothing is earned until it happens.
+    @MainActor private static func fromLog() -> [LiftBadge] {
+        func day(_ d: Date) -> String { d.formatted(.dateTime.month(.abbreviated).day()) }
+        func fresh(_ id: String) -> LiftBadge? {
+            guard var b = demo.first(where: { $0.id == id }) else { return nil }
+            b.earned = nil
+            b.progress = 0
+            b.toGo = ""
+            b.earnedOn = nil
+            return b
+        }
+
+        let logs = TrainingLog.logs.sorted { $0.date < $1.date }
+        let barbell = LiftHistory.all
+            .filter { $0.reps > 0 && ExerciseLibrary.named($0.lift)?.equipment == .barbell }
+            .sorted { $0.date < $1.date }
+        var out: [LiftBadge] = []
+
+        // First workout and 100 workouts.
+        if var b = fresh("first") {
+            if let first = logs.first {
+                b.earned = day(first.date)
+                b.earnedOn = first.date
+            } else {
+                b.toGo = "Log your first session."
+            }
+            out.append(b)
+        }
+
+        // Plates: the first barbell set at or over each weight.
+        for (id, target) in [("one-plate", 135), ("two-plates", 225), ("three-plates", 315), ("four-plates", 405)] {
+            guard var b = fresh(id) else { continue }
+            if let s = barbell.first(where: { $0.weight >= target }) {
+                b.earned = "\(s.lift) \(s.weight) × \(s.reps), \(day(s.date))"
+                b.earnedOn = s.date
+            } else if let best = barbell.max(by: { $0.weight < $1.weight }) {
+                b.progress = min(1, Double(best.weight) / Double(target))
+                b.toGo = "\(best.lift) \(best.weight) now. \(target - best.weight) lb to go."
+            } else {
+                b.toGo = "No barbell sets logged yet."
+            }
+            out.append(b)
+        }
+
+        // Body weight lifts: today's weight from Apple Health.
+        let body = BodyNumbers.shared.lb
+        for (id, word, times) in [("bw-bench", "bench", 1.0), ("bw-squat", "squat", 2.0)] {
+            guard var b = fresh(id) else { continue }
+            let mine = barbell.filter { $0.lift.lowercased().contains(word) }
+            guard let body, body > 0 else {
+                b.toGo = "Needs your body weight from Apple Health."
+                out.append(b)
+                continue
+            }
+            let goal = body * times
+            if let s = mine.first(where: { Double($0.weight) >= goal }) {
+                b.earned = "\(s.lift) \(s.weight) × \(s.reps), \(day(s.date))"
+                b.earnedOn = s.date
+            } else if let best = mine.max(by: { $0.weight < $1.weight }) {
+                b.progress = min(1, Double(best.weight) / goal)
+                b.toGo = "\(best.lift) \(best.weight) at \(Int(body.rounded())) lb body weight."
+            } else {
+                b.toGo = "No \(word) sets logged yet."
+            }
+            out.append(b)
+        }
+
+        // Weeks on target in a row: the first week each run length was
+        // reached. A run grows one week at a time, so a run of 12 passed 4.
+        let summary = TrainingLog.summary(weeksBack: 600)
+        var run = 0
+        var reached: [Int: Date] = [:]
+        for week in summary.weeks {
+            switch week.state {
+            case .hit, .frozen: run += 1
+            case .missed: run = 0
+            case .current: if week.sessions >= week.target { run += 1 }
+            }
+            if reached[run] == nil, run > 0 { reached[run] = week.start }
+        }
+        for (id, weeks) in [("weeks-4", 4), ("weeks-12", 12), ("weeks-26", 26), ("weeks-52", 52)] {
+            guard var b = fresh(id) else { continue }
+            if let start = reached[weeks] {
+                b.earned = "Week of \(day(start))"
+                b.earnedOn = start
+            } else {
+                b.progress = min(1, Double(summary.streak) / Double(weeks))
+                b.toGo = "\(summary.streak) of \(weeks) weeks."
+            }
+            out.append(b)
+        }
+
+        if var b = fresh("hundred") {
+            if logs.count >= 100 {
+                b.earned = day(logs[99].date)
+                b.earnedOn = logs[99].date
+            } else {
+                b.progress = Double(logs.count) / 100
+                b.toGo = "\(logs.count) of 100."
+            }
+            out.append(b)
+        }
+        return out
+    }
 }
 
 /// A round weight plate with an inner rim. Earned ones are solid in their

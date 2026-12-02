@@ -59,7 +59,8 @@ private struct ReadinessView: View {
 
     private var tint: Color {
         guard let r = snap.readiness else { return muted }
-        return r >= 75 ? green : r >= 60 ? .white : amber
+        // The app's one set of bands: green for Ready, amber for Hold and Back off.
+        return ReadinessBand(score: r) == .ready ? green : amber
     }
 
     var body: some View {
@@ -85,7 +86,7 @@ private struct ReadinessView: View {
                 }
                 .frame(width: 70, height: 70)
                 Spacer(minLength: 0)
-                Text(snap.readiness == nil ? "Tap to check in" : snap.verdict)
+                Text(snap.readiness == nil ? "No data yet" : snap.verdict)
                     .font(.caption.weight(.semibold)).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

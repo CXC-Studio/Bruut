@@ -54,6 +54,11 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
         TARGETED_DEVICE_FAMILY: "1"
+      configs:
+        # The unit tests use @testable import, which needs this. Release
+        # stays without it, so speed runs measure the shipping build.
+        Debug:
+          ENABLE_TESTABILITY: "YES"
   GymMaxxWidgets:
     type: app-extension
     platform: iOS
@@ -107,16 +112,35 @@ targets:
         SWIFT_VERSION: "5.0"
         GENERATE_INFOPLIST_FILE: "YES"
         TEST_TARGET_NAME: GymMaxx
+  # Unit tests (Swift Testing), hosted in the app. CI runs only these on a
+  # push. Every test file is wrapped in #if DEBUG: a Release build of the
+  # scheme's tests (the speed runs) compiles them to nothing, since
+  # @testable import needs a Debug build.
+  GymMaxxTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [GymMaxxTests]
+    dependencies:
+      - target: GymMaxx
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.skyhuddle.bruut.tests
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: "YES"
+        TARGETED_DEVICE_FAMILY: "1"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/GymMaxx.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/GymMaxx"
+        BUNDLE_LOADER: "$(TEST_HOST)"
 schemes:
   GymMaxx:
     build:
       targets:
         GymMaxx: all
         GymMaxxUITests: [test]
+        GymMaxxTests: [test]
     run:
       storeKitConfiguration: StoreKit/Bruut.storekit
     test:
-      targets: [GymMaxxUITests]
+      targets: [GymMaxxUITests, GymMaxxTests]
   BruutWatch:
     build:
       targets:

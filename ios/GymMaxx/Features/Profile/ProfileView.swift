@@ -11,22 +11,40 @@ struct ProfileView: View {
     @State private var store = Store.shared
     @State private var paywall = false
 
-    /// The onboarding goal: five-rep max to a one-rep estimate, then about 8%.
-    private var benchNow: Int {
-        // The logged estimate where there is one, so Profile, Health and
-        // Your numbers all quote the same bench max.
-        let logged = MainLift.bench.estimated
-        return logged > 0 ? logged : Int((Double(bench) * 1.13).rounded())
+    /// Bench max from your logged sets, else your setup answer, so Profile
+    /// and the program quote the same number. nil with neither.
+    private var benchNow: Int? {
+        if Motion.uiTesting {
+            let logged = MainLift.bench.estimated
+            return logged > 0 ? logged : Int((Double(bench) * 1.13).rounded())
+        }
+        return MainLift.bench.known?.value
     }
-    private var benchGoal: Int { Int((Double(benchNow) * 1.08 / 5).rounded(.up)) * 5 }
+    /// About 8% over today's bench max, to the next 5 lb.
+    private var benchGoal: Int? { benchNow.map { Int((Double($0) * 1.08 / 5).rounded(.up)) * 5 } }
+
+    private var benchLine: String {
+        guard let benchNow else { return "" }
+        if Motion.uiTesting { return "\(benchNow) now. On pace at 5 lb every 3 weeks." }
+        return MainLift.bench.known?.fromLog == true ? "\(benchNow) now, from your logged sets." : "\(benchNow) now, from your setup answer."
+    }
+
+    /// When the first workout was logged on this phone.
+    private var since: String {
+        if Motion.uiTesting { return "Lifting since Oct 2026" }
+        guard let first = TrainingLog.logs.map(\.date).min() else { return "No workouts logged yet" }
+        return "Logging since \(first.formatted(.dateTime.month(.abbreviated).year()))"
+    }
 
     private var streak: TrainingLog.Summary { TrainingLog.summary() }
 
     var body: some View {
+        let badges = LiftBadge.all
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g6) {
                 identity
-                monthlyRecap
+                // Only once a whole month you trained in is behind you.
+                if let month = MonthRecap.latest { monthlyRecap(month) }
 
                 maxesWall
 
@@ -43,7 +61,9 @@ struct ProfileView: View {
                 VStack(alignment: .leading, spacing: Space.g2) {
                     Caps(text: "Goals")
                     ListCard {
-                    goal("Bench \(benchGoal)", "\(benchNow) now. On pace at 5 lb every 3 weeks.", min(1, Double(benchNow) / Double(max(1, benchGoal))), divider: true)
+                    if let benchNow, let benchGoal {
+                        goal("Bench \(benchGoal)", benchLine, min(1, Double(benchNow) / Double(max(1, benchGoal))), divider: true)
+                    }
                     goal("\(days) workouts a week", "\(streak.current?.sessions ?? 0) of \(days) this week.", min(1, Double(streak.current?.sessions ?? 0) / Double(max(1, days))), divider: false)
                     }
                 }
@@ -84,13 +104,13 @@ struct ProfileView: View {
                         Caps(text: "Badges")
                         Spacer()
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
-                            Text("\(LiftBadge.earnedCount)").font(.display(22, .heavy)).foregroundStyle(Sprint.gold)
-                            Text("of \(LiftBadge.all.count) earned").tSub()
+                            Text("\(badges.filter { !$0.locked }.count)").font(.display(22, .heavy)).foregroundStyle(Sprint.gold)
+                            Text("of \(badges.count) earned").tSub()
                         }
                         .accessibilityElement(children: .combine)
                     }
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.g3), count: 3), spacing: Space.g5) {
-                        ForEach(LiftBadge.all) { b in
+                        ForEach(badges) { b in
                             Button { badge = b } label: {
                                 VStack(spacing: Space.g1) {
                                     PlateBadge(badge: b, size: 64)
@@ -194,7 +214,7 @@ struct ProfileView: View {
                 VStack(alignment: .leading, spacing: Space.g1) {
                     Text(name.isEmpty ? "You" : name).font(.display(30, .black)).textCase(.uppercase)
                         .lineLimit(1).minimumScaleFactor(0.6)
-                    Text("Lifting since Oct 2026").tSub()
+                    Text(since).tSub()
                 }
                 Spacer(minLength: 0)
                 Text(store.isPro ? "Pro" : "Free")
@@ -229,19 +249,18 @@ struct ProfileView: View {
         .overlay { shape.strokeBorder(Color.white.opacity(0.06), lineWidth: 1) }
     }
 
-    /// The latest month's recap as a feature card: the score big, how it
-    /// moved, and the month's weekly volume as small bars.
-    private var monthlyRecap: some View {
-        let m = MonthRecap.latest
+    /// The latest month's recap as a feature card: its lead number big, how
+    /// it moved, and the month's weekly volume as small bars.
+    private func monthlyRecap(_ m: MonthRecap) -> some View {
         let shape = RoundedRectangle(cornerRadius: Radius.panel, style: .continuous)
         let peak = max(1, m.volumeBars.max() ?? 1)
         return NavigationLink(value: Route.monthlyRecap) {
             HStack(alignment: .bottom, spacing: Space.g4) {
                 VStack(alignment: .leading, spacing: 2) {
                     Caps(text: "\(m.name) recap", color: Sprint.coral)
-                    Text("\(m.score)").font(.display(46, .black)).monospacedDigit()
+                    Text("\(m.heroValue)").font(.display(46, .black)).monospacedDigit()
                         .padding(.top, Space.g1)
-                    Text("Strength score, \(m.scoreLine.lowercased())")
+                    Text("\(m.heroLabel), \(m.heroLine.lowercased())")
                         .font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted).lineLimit(1)
                         .minimumScaleFactor(0.85)
                 }
@@ -270,7 +289,7 @@ struct ProfileView: View {
             .overlay { shape.strokeBorder(Color.white.opacity(0.05), lineWidth: 1) }
             .contentShape(shape)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Monthly recap, \(m.name). Strength score \(m.score). \(m.scoreLine).")
+            .accessibilityLabel("Monthly recap, \(m.name). \(m.heroLabel) \(m.heroValue). \(m.heroLine).")
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("monthlyRecap")
@@ -292,12 +311,24 @@ struct ProfileView: View {
         }
     }
 
+    /// A lift's max from your logged sets or your setup answer, or a dash
+    /// and how to fill it.
     private func maxTile(_ lift: MainLift) -> some View {
-        let value = lift == .bench ? benchNow : lift.estimated
+        let value: Int? = Motion.uiTesting ? (lift == .bench ? benchNow : lift.estimated) : lift.known?.value
+        let fromSetup = !Motion.uiTesting && lift.known?.fromLog == false
+        let target = lift == .bench ? benchGoal : nil
+        let caption: String
+        if value == nil {
+            caption = "Log a set to see it"
+        } else if let target {
+            caption = "Goal \(target)"
+        } else {
+            caption = fromSetup ? "From setup" : lift.exercise
+        }
         return VStack(alignment: .leading, spacing: 2) {
             Text(lift.rawValue).tCap()
-            Text("\(value)").font(.display(40, .black)).monospacedDigit()
-            Text(lift == .bench ? "Goal \(benchGoal)" : lift.exercise).font(.caption.weight(.medium)).foregroundStyle(lift == .bench ? Sprint.coral : Sprint.faint)
+            Text(value.map { "\($0)" } ?? "–").font(.display(40, .black)).monospacedDigit()
+            Text(caption).font(.caption.weight(.medium)).foregroundStyle(target != nil ? Sprint.coral : Sprint.faint)
         }
         .padding(Space.g4)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -305,24 +336,51 @@ struct ProfileView: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// Five weeks, Monday first, from the workout log: 0 rest, 2 trained,
+    /// 3 a record that day, −1 still to come. The screenshot walk keeps
+    /// the demo month.
+    private var calendarDays: (days: [Int], workouts: Int, records: Int) {
+        if Motion.uiTesting { return (Mock.calendar, 19, 4) }
+        let cal = TrainingLog.calendar
+        let today = cal.startOfDay(for: .now)
+        guard let thisWeek = cal.dateInterval(of: .weekOfYear, for: today)?.start,
+              let start = cal.date(byAdding: .day, value: -28, to: thisWeek) else { return ([], 0, 0) }
+        let logs = TrainingLog.logs.filter { $0.date >= start }
+        var days: [Int] = []
+        for i in 0..<35 {
+            guard let day = cal.date(byAdding: .day, value: i, to: start), day <= today else {
+                days.append(-1)
+                continue
+            }
+            let that = logs.filter { cal.isDate($0.date, inSameDayAs: day) }
+            days.append(that.isEmpty ? 0 : that.contains { !$0.records.isEmpty } ? 3 : 2)
+        }
+        return (days, logs.count, logs.reduce(0) { $0 + $1.records.count })
+    }
+
     private var calendar: some View {
-        VStack(alignment: .leading, spacing: Space.g2) {
+        let c = calendarDays
+        let summary = "\(c.workouts) \(c.workouts == 1 ? "workout" : "workouts") · \(c.records) \(c.records == 1 ? "record" : "records")"
+        return VStack(alignment: .leading, spacing: Space.g2) {
             HStack {
                 Text("Last 5 weeks").tTitle()
                 Spacer()
-                Text("19 workouts · 4 records").tCap()
+                Text(summary).tCap()
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 7), spacing: 6) {
-                ForEach(Array(Mock.calendar.enumerated()), id: \.offset) { _, c in
+                ForEach(Array(c.days.enumerated()), id: \.offset) { _, d in
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill([Sprint.s1, Sprint.coral.opacity(0.45), Sprint.coral, Sprint.gold][c])
+                        .fill(d < 0 ? Sprint.s1.opacity(0.35) : [Sprint.s1, Sprint.coral.opacity(0.45), Sprint.coral, Sprint.gold][min(d, 3)])
                         .aspectRatio(1, contentMode: .fit)
                 }
             }
             .accessibilityElement()
-            .accessibilityLabel("Workout calendar, last 5 weeks: 19 workouts, 4 records")
+            .accessibilityLabel("Workout calendar, last 5 weeks: \(summary)")
             HStack(spacing: Space.g3) {
                 legend(Sprint.coral, "Trained"); legend(Sprint.gold, "Record"); legend(Sprint.s1, "Rest")
+            }
+            if c.workouts == 0 {
+                Text("Each workout you finish fills in its day.").tSub()
             }
         }
     }

@@ -199,7 +199,8 @@ struct ComebackCard: View {
         VStack(alignment: .leading, spacing: Space.g3) {
             Text("Welcome back").tCap().foregroundStyle(Sprint.coral)
             Text("25-minute comeback").font(.display(30, .black)).textCase(.uppercase)
-            Text("A busy week happens. Three lifts at 90% of your weights to get the rhythm back.").tSub()
+            Text(lifts.isEmpty ? "A busy week happens. Start light and get the rhythm back."
+                 : "A busy week happens. \(lifts.count == 1 ? "One lift" : "\(lifts.count) lifts") at 90% of last time's weights to get the rhythm back.").tSub()
             VStack(spacing: 0) {
                 ForEach(Array(lifts.enumerated()), id: \.element.id) { i, lift in
                     HStack {
@@ -213,7 +214,7 @@ struct ComebackCard: View {
                 }
             }
             Button("Start the comeback") {
-                if !session.isActive { session.lifts = lifts }
+                if !session.isActive, !lifts.isEmpty { session.lifts = lifts }
                 session.start()
             }
             .buttonStyle(.sprint())
@@ -237,8 +238,24 @@ extension Lift {
                     restSeconds: min(restSeconds, 120), hands: hands, unilateral: unilateral)
     }
 
+    /// The last three lifts you logged, at 90% of last time's top set. The
+    /// screenshot walk uses the demo lifts.
     static var comeback: [Lift] {
-        ["bench", "ohp", "incline"].compactMap { id in Mock.lifts.first { $0.id == id }?.lighter(0.9, sets: 3) }
+        if Motion.uiTesting {
+            return ["bench", "ohp", "incline"].compactMap { id in Mock.lifts.first { $0.id == id }?.lighter(0.9, sets: 3) }
+        }
+        var names: [String] = []
+        for s in LiftHistory.all.sorted(by: { $0.date > $1.date }) {
+            if names.contains(where: { $0.lowercased() == s.lift.lowercased() }) { continue }
+            names.append(s.lift)
+            if names.count == 3 { break }
+        }
+        return names.compactMap { name -> Lift? in
+            guard let e = ExerciseLibrary.named(name),
+                  let top = LiftHistory.lastWorkout(for: name).max(by: { $0.weight < $1.weight }) else { return nil }
+            let base = Lift.planned(e, scheme: "3 × \(top.reps)", weight: top.weight)
+            return LiftHistory.apply(base).lighter(0.9, sets: 3)
+        }
     }
 }
 
@@ -390,7 +407,7 @@ struct RecapView: View {
             }
             Text(recap.records.isEmpty ? "No records this week. Consistency is what makes the next one."
                  : "New bests: \(recap.records.joined(separator: " and ")).").tSub()
-            if let badge = LiftBadge.all.first(where: { $0.id == "three-plates" }), !recap.records.isEmpty {
+            if let badge = weekBadge {
                 HStack(spacing: Space.g3) {
                     PlateBadge(badge: badge, size: 52, showsProgress: false)
                     VStack(alignment: .leading, spacing: 2) {
@@ -409,9 +426,38 @@ struct RecapView: View {
         .accessibilityIdentifier("recapPage0")
     }
 
+    /// Monday to Sunday of the week the recap covers.
+    private var weekRange: Range<Date>? {
+        let cal = TrainingLog.calendar
+        guard let thisWeek = cal.dateInterval(of: .weekOfYear, for: .now)?.start,
+              let lastWeek = cal.date(byAdding: .day, value: -7, to: thisWeek) else { return nil }
+        return lastWeek..<thisWeek
+    }
+
+    /// A badge earned during the recap's week, if one was.
+    private var weekBadge: LiftBadge? {
+        if Motion.uiTesting {
+            return recap.records.isEmpty ? nil : LiftBadge.all.first { $0.id == "three-plates" }
+        }
+        guard let range = weekRange else { return nil }
+        return LiftBadge.all.first { b in b.earnedOn.map { range.contains($0) } ?? false }
+    }
+
+    /// The heaviest set of each lift logged that week, heaviest first.
+    private var weekTopSets: [LoggedSet] {
+        guard let range = weekRange else { return [] }
+        let byLift = Dictionary(grouping: LiftHistory.all.filter { range.contains($0.date) }, by: { $0.lift.lowercased() })
+        let tops = byLift.values.compactMap { list in
+            list.max { a, b in a.weight == b.weight ? a.reps < b.reps : a.weight < b.weight }
+        }
+        return Array(tops.sorted { $0.weight > $1.weight }.prefix(3))
+    }
+
+    private func hours(_ h: Double) -> String { h > 0 ? String(format: "%.1f h", h) : "–" }
+
     private var sleepAndLifting: some View {
         VStack(alignment: .leading, spacing: Space.g5) {
-            headline("Recovery and lifting", "You lift best\nafter 7 hours")
+            headline("Recovery and lifting", "Sleep before\nyour sessions")
             HStack(alignment: .bottom, spacing: Space.g4) {
                 ForEach(Array(recap.nights.enumerated()), id: \.offset) { _, n in
                     VStack(spacing: Space.g1) {
@@ -422,19 +468,51 @@ struct RecapView: View {
                             .fill(n.sleep >= 7 ? Sprint.coral : Sprint.amber.opacity(0.7))
                             .frame(width: 34, height: max(8, CGFloat(n.sleep) * 14))
                         Text(n.day).tCap()
-                        Text(String(format: "%.1f h", n.sleep)).font(.caption2.weight(.semibold)).foregroundStyle(Sprint.muted)
+                        Text(hours(n.sleep)).font(.caption2.weight(.semibold)).foregroundStyle(Sprint.muted)
                     }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(recap.nights.map { String(format: "%@, %.1f hours", $0.day, $0.sleep) }.joined(separator: ". "))
+            .accessibilityLabel(recap.nights.map { $0.sleep > 0 ? String(format: "%@, %.1f hours", $0.day, $0.sleep) : "\($0.day), no sleep data" }.joined(separator: ". "))
             Text(recap.sleepLine).tSub()
         }
         .accessibilityIdentifier("recapPage1")
     }
 
-    private var nextWeek: some View {
+    @ViewBuilder private var nextWeek: some View {
+        if Motion.uiTesting { sampleNextWeek } else { topSetsPage }
+    }
+
+    /// Real accounts: last week's heaviest set of each lift, from the log.
+    private var topSetsPage: some View {
+        let tops = weekTopSets
+        return VStack(alignment: .leading, spacing: Space.g5) {
+            headline("Week \(recap.weekNumber)", "Your top sets")
+            if tops.isEmpty {
+                Text("No sets were logged that week, so there's nothing to beat yet.").tSub()
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(tops.enumerated()), id: \.offset) { i, s in
+                        HStack {
+                            Text(s.lift).tTitle()
+                            Spacer()
+                            Text("\(s.weight) × \(s.reps)")
+                                .font(.display(24, .heavy)).monospacedDigit()
+                        }
+                        .padding(.vertical, Space.g3)
+                        .accessibilityElement(children: .combine)
+                        if i < tops.count - 1 { Divider().overlay(Sprint.line) }
+                    }
+                }
+                Text("The heaviest set of each lift you logged that week.").tSub()
+            }
+        }
+        .accessibilityIdentifier("recapPage2")
+    }
+
+    /// The screenshot walk's mockup page.
+    private var sampleNextWeek: some View {
         VStack(alignment: .leading, spacing: Space.g5) {
             headline("Next week", "Push, Legs, Pull\nat these weights")
             VStack(spacing: 0) {

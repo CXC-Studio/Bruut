@@ -5,7 +5,6 @@ import UserNotifications
 /// One level under Profile, in plain grouped lists.
 struct SettingsView: View {
     @Environment(WorkoutSession.self) private var session
-    @AppStorage("units") private var units = "lb"
     @AppStorage(Loading.barKey) private var bar = 45.0
     @AppStorage("restMain") private var restMain = 150
     @AppStorage(CoachVoice.storageKey) private var voice = CoachVoice.plain.rawValue
@@ -27,17 +26,14 @@ struct SettingsView: View {
                 Text("Settings").tXL()
 
                 group("Training") {
+                    // Kilograms aren't built yet, so there's nothing to pick.
                     Row {
-                        TitleSub(title: "Units", sub: units == "lb" ? "Pounds everywhere" : "Kilograms are on the way")
+                        TitleSub(title: "Units", sub: "Pounds everywhere for now")
                     } trailing: {
-                        Picker("Units", selection: $units) {
-                            Text("lb").tag("lb")
-                            Text("kg").tag("kg")
-                        }
-                        .pickerStyle(.segmented)
-                        .frame(width: 110)
-                        .disabled(true)
+                        Text("lb").tSub()
                     }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("settingsUnits")
                     link("Bar and plates", value: "\(Plates.text(bar)) lb bar", id: "settingsEquipment") { EquipmentSettingsView() }
                     Row {
                         TitleSub(title: "Rest timer", sub: "Big lifts. Accessories keep their own.")
@@ -108,15 +104,30 @@ struct SettingsView: View {
                 }
 
                 group("Your data") {
-                    ShareLink(item: WorkoutExport.file(session), preview: SharePreview("Bruut workouts.csv")) {
-                        Row {
-                            icon("square.and.arrow.up", Sprint.s3, "Export workouts")
-                        } trailing: {
-                            HStack(spacing: Space.g2) { Text("CSV").tSub(); chevron }
+                    if let file = WorkoutExport.file() {
+                        ShareLink(item: file, preview: SharePreview("Bruut workouts.csv")) {
+                            Row {
+                                icon("square.and.arrow.up", Sprint.s3, "Export workouts")
+                            } trailing: {
+                                HStack(spacing: Space.g2) { Text("CSV").tSub(); chevron }
+                            }
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("exportCSV")
+                    } else {
+                        // Nothing logged yet: say so instead of exporting an empty file.
+                        Row {
+                            VStack(alignment: .leading, spacing: 2) {
+                                icon("square.and.arrow.up", Sprint.s3, "Export workouts")
+                                Text("Finish a workout first. The CSV holds every set you've logged.").tSub()
+                            }
+                        } trailing: {
+                            Text("CSV").tSub()
+                        }
+                        .opacity(0.6)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("exportCSV")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("exportCSV")
                     privacyPolicyRow
                 }
 
@@ -474,24 +485,34 @@ struct FeelSettingsView: View {
     }
 }
 
-/// Every logged set as CSV: date, workout, lift, set, weight, reps.
+/// Every set you've logged, oldest first, as CSV. One workout's sets share
+/// its date and time, which is how rows group into workouts.
 enum WorkoutExport {
-    static func file(_ session: WorkoutSession) -> URL {
-        var rows = ["date,workout,lift,set,weight_lb,reps"]
-        // Past sessions from each lift's history, then anything done today.
-        for lift in session.lifts {
-            for past in lift.history {
-                for (i, set) in past.sets.enumerated() {
-                    let parts = set.components(separatedBy: "×")
-                    rows.append("\"\(past.date)\",\(Mock.workoutName),\"\(lift.name)\",\(i + 1),\(parts.first ?? ""),\(parts.last ?? "")")
-                }
-            }
-            for (i, set) in (session.sets[lift.id] ?? []).enumerated() where set.done {
-                rows.append("\"Today\",\(Mock.workoutName),\"\(lift.name)\",\(i + 1),\(set.weight),\(set.totalReps)")
-            }
+    static let header = "workout_date,lift,set,weight_lb,reps,reps_right,rpe"
+
+    /// The file, or nil when nothing has been logged yet.
+    static func file() -> URL? {
+        // By workout time; within a workout, in the order the sets were saved.
+        let sets = LiftHistory.all.enumerated()
+            .sorted { a, b in a.element.date != b.element.date ? a.element.date < b.element.date : a.offset < b.offset }
+            .map { $0.element }
+        guard !sets.isEmpty else { return nil }
+        let stamp = DateFormatter()
+        stamp.locale = Locale(identifier: "en_US_POSIX")
+        stamp.dateFormat = "yyyy-MM-dd HH:mm"
+        var rows = [header]
+        for s in sets {
+            let lift = "\"" + s.lift.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+            let right = s.repsRight.map(String.init) ?? ""
+            let rpe = s.rpe.map { String(format: "%g", $0) } ?? ""
+            rows.append("\(stamp.string(from: s.date)),\(lift),\(s.position + 1),\(s.weight),\(s.reps),\(right),\(rpe)")
         }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("Bruut workouts.csv")
-        try? rows.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
+        do {
+            try rows.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            return nil
+        }
         return url
     }
 }

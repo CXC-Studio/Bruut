@@ -1,6 +1,8 @@
 import SwiftUI
 
 /// Search with history first, one-tap + into a glass plate, log several at once.
+/// Only the screenshot walk opens it: nothing here saves a food yet (the
+/// foods, barcode and photo are samples), so Eat shows no way in for real accounts.
 struct AddFoodView: View {
     let meal: String
     /// Opens straight into the scanner or the camera from Eat's quick-log row.
@@ -177,7 +179,7 @@ struct ServingSheet: View {
         return unit == "oz" ? v : v / 28.35
     }
     private var kcal: Int { Int((Double(food.kcal) / 6 * ounces).rounded()) }
-    private var after: Int { Mock.caloriesLeft - kcal }
+    private var after: Int { (FoodToday.target.map { FoodToday.left(target: $0, eaten: FoodToday.eaten) } ?? 0) - kcal }
 
     private var leavesText: Text {
         let over = after < 0

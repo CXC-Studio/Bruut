@@ -127,10 +127,27 @@ nonisolated enum ProgramMath {
         }
     }
 
+    /// The program's side of the app's one readiness band (ReadinessBand):
+    /// Ready runs green, Hold runs amber, Back off runs red, on the same
+    /// thresholds. No readiness at all runs green, as written.
     enum Readiness: String, CaseIterable, Identifiable, Sendable {
         case green = "Green", amber = "Amber", red = "Red"
         var id: String { rawValue }
-        init(score: Int) { self = score >= 70 ? .green : score >= 50 ? .amber : .red }
+        init(score: Int) { self.init(ReadinessBand(score: score)) }
+        init(_ band: ReadinessBand) {
+            switch band {
+            case .ready: self = .green
+            case .hold: self = .amber
+            case .backOff: self = .red
+            }
+        }
+        var band: ReadinessBand {
+            switch self {
+            case .green: .ready
+            case .amber: .hold
+            case .red: .backOff
+            }
+        }
         /// What the day becomes, in a few words.
         var tag: String {
             switch self {
@@ -208,7 +225,7 @@ nonisolated enum ProgramMath {
     static func suggestsDeload(weeksSinceDeload: Int, stalledLifts: Int, readiness: [Int]) -> Bool {
         if weeksSinceDeload >= 6 { return true }
         let last7 = readiness.suffix(7)
-        let redDays = last7.filter { $0 < 50 }.count
+        let redDays = last7.filter { ReadinessBand(score: $0) == .backOff }.count
         if stalledLifts >= 2 || redDays >= 3 { return true }
         let last14 = Array(readiness.suffix(14))
         guard last14.count >= 8, stalledLifts >= 1 else { return false }

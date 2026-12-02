@@ -15,6 +15,9 @@ struct ShareCardView: View {
         var records: [(String, String)]
         var liftLines: [(String, String)]
         var streak: Int
+        /// Workouts this week, and the week's target, for the dots.
+        var weekDone: Int
+        var weekTarget: Int
     }
 
     enum Format: String, CaseIterable, Identifiable {
@@ -124,7 +127,9 @@ struct ShareCard: View {
             if format == .story { Spacer(minLength: 0) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(summary.workout).font(.display(format == .story ? 44 : 34, .black)).textCase(.uppercase)
-                Text(summary.muscles).font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
+                if !summary.muscles.isEmpty {
+                    Text(summary.muscles).font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
+                }
             }
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(summary.volume).font(.display(format == .story ? 56 : 40, .heavy)).monospacedDigit()
@@ -137,7 +142,7 @@ struct ShareCard: View {
             }
             if showsRecords && !summary.records.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
-                    Label("\(summary.records.count) records", systemImage: "trophy.fill")
+                    Label("\(summary.records.count) \(summary.records.count == 1 ? "record" : "records")", systemImage: "trophy.fill")
                         .font(.caption.weight(.heavy)).foregroundStyle(Sprint.gold)
                     ForEach(Array(summary.records.prefix(3).enumerated()), id: \.offset) { _, r in
                         HStack {
@@ -161,10 +166,15 @@ struct ShareCard: View {
             }
             if showsStreak {
                 HStack(spacing: 6) {
-                    ForEach(0..<7, id: \.self) { i in
-                        Circle().fill(i == 1 ? Sprint.s3 : Sprint.coral).frame(width: 8, height: 8)
+                    // One dot per workout the week asks for, filled for each one done.
+                    ForEach(0..<max(1, summary.weekTarget), id: \.self) { i in
+                        Circle().fill(i < summary.weekDone ? Sprint.coral : Sprint.s3).frame(width: 8, height: 8)
                     }
-                    Text("\(Text("\(summary.streak)").fontWeight(.heavy))-week streak").font(.footnote.weight(.medium))
+                    if summary.streak > 0 {
+                        Text("\(Text("\(summary.streak)").fontWeight(.heavy))-week streak").font(.footnote.weight(.medium))
+                    } else {
+                        Text("\(Text("\(summary.weekDone)").fontWeight(.heavy)) of \(summary.weekTarget) this week").font(.footnote.weight(.medium))
+                    }
                 }
             }
             if format != .story { Spacer(minLength: 0) }

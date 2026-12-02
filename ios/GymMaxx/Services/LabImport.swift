@@ -167,6 +167,13 @@ final class LabStore {
         write()
     }
 
+    /// Removes one panel you added.
+    func delete(_ id: UUID) {
+        panels.removeAll { $0.id == id }
+        guard !Motion.uiTesting else { return }
+        write()
+    }
+
     /// Erase all data: the panels in memory and every lab file on disk.
     func eraseAll() {
         panels = []

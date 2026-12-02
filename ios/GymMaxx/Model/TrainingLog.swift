@@ -1,8 +1,13 @@
 import Foundation
+import os
 
 /// One finished workout, kept on the phone for the streak, the first 12
 /// sessions and the Monday recap.
 nonisolated struct WorkoutLog: Codable, Hashable, Sendable {
+    /// When the workout started: the day and week it counts in, so one that
+    /// runs past midnight stays on the day it began. It also tells one
+    /// workout from another, so the same one is never added twice. Logs
+    /// saved before 3 Dec 2026 hold the finish time here.
     var date: Date
     var volume: Int
     var records: [String]
@@ -10,6 +15,8 @@ nonisolated struct WorkoutLog: Codable, Hashable, Sendable {
     var sleep: Double?
     /// "Bench 215 × 5", the best set, for the recap.
     var topSet: String?
+    /// When it was finished; nil in logs saved before 3 Dec 2026.
+    var finished: Date? = nil
 }
 
 /// A week of training against your weekly target. Rest days that readiness
@@ -33,7 +40,19 @@ enum TrainingLog {
     static let maxFreezes = 2
     static let firstGoal = 12
 
-    private static var defaults: UserDefaults { .standard }
+    /// The shape of the saved log. Raise it when `WorkoutLog` changes in a
+    /// way older builds can't read. Bare lists from before it read as 1.
+    static let version = 1
+    private static let logger = Logger(subsystem: "com.skyhuddle.bruut", category: "history")
+
+    /// Where the log is kept. The app uses `.standard`; unit tests point it
+    /// at a suite of their own.
+    static var defaults: UserDefaults = .standard {
+        didSet { cached = nil }
+    }
+    private static var store: HistoryStore<WorkoutLog> {
+        HistoryStore(key: logKey, version: version, defaults: defaults, log: logger)
+    }
 
     /// Built once: a Calendar is costly to make and this one is read on
     /// every Home redraw. It follows the phone's time zone as it changes.
@@ -59,12 +78,15 @@ enum TrainingLog {
         let day = calendar.startOfDay(for: .now)
         if let c = cached, c.data == data, c.firstDone == firstDone, c.day == day { return c.list + testRun }
         let list: [WorkoutLog]
-        if Motion.uiTesting || data == nil, let seeded = seededIfNeeded() {
-            list = seeded
-        } else if let data, let decoded = try? JSONDecoder().decode([WorkoutLog].self, from: data) {
-            list = decoded
+        if Motion.uiTesting {
+            // UI tests: the demo history, or what's saved, read without
+            // writing anything.
+            list = seededIfNeeded() ?? store.peek()
         } else {
-            list = []
+            // Real accounts only ever see what they logged. Saved bytes that
+            // don't read are kept aside by the store and read as an empty
+            // log; they're never written over.
+            list = store.load()
         }
         cached = Cached(data: data, firstDone: firstDone, day: day, list: list)
         return list + testRun
@@ -73,15 +95,24 @@ enum TrainingLog {
     private struct Cached { let data: Data?; let firstDone: Bool?; let day: Date; let list: [WorkoutLog] }
     private static var cached: Cached?
 
+    /// Replaces the saved log. The one it replaces stays as the backup.
     static func save(_ list: [WorkoutLog]) {
-        guard let data = try? JSONEncoder().encode(list) else { return }
-        defaults.set(data, forKey: logKey)
+        store.save(list)
     }
 
-    /// Called when a workout is finished.
+    /// Called when a workout is finished. A workout already in the log (the
+    /// same start `date`) adds nothing, so finishing twice can't count twice.
     static func add(_ log: WorkoutLog) {
-        if Motion.uiTesting { testRun.append(log); return }
+        if Motion.uiTesting {
+            guard !testRun.contains(where: { $0.date == log.date }) else { return }
+            testRun.append(log)
+            return
+        }
         var list = logs
+        guard !list.contains(where: { $0.date == log.date }) else {
+            logger.info("Skipped a workout that was already in the log")
+            return
+        }
         list.append(log)
         save(list)
     }
@@ -219,9 +250,12 @@ enum TrainingLog {
 
     // MARK: Demo history
 
-    /// The simulator and screenshots start with 12 weeks of training so
-    /// every card has something to show. Real accounts start empty.
+    /// UI test runs (-uiTesting) start with 12 weeks of training so every
+    /// card has something to show. Nothing else is ever seeded: real
+    /// accounts, a plain Simulator run and Erase all data start empty, and
+    /// the demo is never saved.
     private static func seededIfNeeded() -> [WorkoutLog]? {
+        guard Motion.uiTesting else { return nil }
         let args = ProcessInfo.processInfo.arguments
         if args.contains("-firstWorkoutDone"), !defaults.bool(forKey: "firstWorkoutDone") { return [] }
         if args.contains("-firstSessions") { return demo(weeks: [3, 2], lapsed: false) }

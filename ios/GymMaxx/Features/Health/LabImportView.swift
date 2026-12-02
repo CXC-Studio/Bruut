@@ -91,12 +91,16 @@ struct LabImportView: View {
                 Button { picksPDF = true } label: { sourceRow("doc.text", "Upload a PDF", "The file your lab sent you", divider: true) }
                     .buttonStyle(.plain)
                 PhotosPicker(selection: $photo, matching: .images) {
-                    sourceRow("camera", "Photo of a paper report", "Flat, well lit, a page at a time", divider: true)
+                    sourceRow("camera", "Photo of a paper report", "Flat, well lit, a page at a time", divider: Motion.uiTesting)
                 }
                 .buttonStyle(.plain)
-                Button { useSample() } label: { sourceRow("list.bullet.rectangle", "Try a sample report", "See how checking works", divider: false) }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("sampleLabs")
+                // The sample report could be saved as your own labs, so
+                // only UI tests (-uiTesting) offer it.
+                if Motion.uiTesting {
+                    Button { useSample() } label: { sourceRow("list.bullet.rectangle", "Try a sample report", "See how checking works", divider: false) }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("sampleLabs")
+                }
             }
             Text("Read only, and read on your phone. You check every value before it's saved.").tCap()
         }

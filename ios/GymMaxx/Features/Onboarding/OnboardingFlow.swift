@@ -29,7 +29,6 @@ struct OnboardingFlow: View {
     @AppStorage("start-bench") private var bench = 205
     @AppStorage("start-squat") private var squat = 265
     @AppStorage("start-deadlift") private var deadlift = 315
-    @AppStorage("manualSleep") private var manualSleep = 1
     @State private var recovery = Recovery.shared
     @State private var built = 0.0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -470,7 +469,7 @@ struct OnboardingFlow: View {
             VStack(alignment: .leading, spacing: Space.g2) {
                 Text("Readiness from day one").font(.display(36)).textCase(.uppercase)
                     .accessibilityAddTraits(.isHeader)
-                Text("Bruut reads what your iPhone and Watch already saved, so you get a score today.").tSub()
+                Text("Bruut reads the sleep, HRV and resting heart rate your iPhone and Watch already saved. With a few nights there, you get a score today.").tSub()
             }
             VStack(spacing: 0) {
                 healthRow("moon.fill", "Sleep", "Short night, lighter target", "Read", divider: true)
@@ -509,13 +508,13 @@ struct OnboardingFlow: View {
     private var recoveryScreen: some View {
         VStack(alignment: .leading, spacing: Space.g5) {
             topBar
-            if recovery.hasData {
+            if let today = recovery.today {
                 VStack(alignment: .leading, spacing: Space.g2) {
-                    Text("Your last \(recovery.nights.count) nights").font(.display(36)).textCase(.uppercase)
+                    Text("Your last \(recovery.recentNights.count) nights").font(.display(36)).textCase(.uppercase)
                         .accessibilityAddTraits(.isHeader)
                     Text("Bars are sleep. The line is HRV.").tSub()
                 }
-                NightsChart(nights: recovery.nights)
+                NightsChart(nights: recovery.recentNights)
                     .frame(height: 150)
                 HStack(spacing: Space.g4) {
                     Label(String(format: "Sleep %.1f h avg", recovery.sleepAverage), systemImage: "square.fill")
@@ -526,11 +525,11 @@ struct OnboardingFlow: View {
                 .labelStyle(LegendLabel())
                 .accessibilityElement(children: .combine)
                 HStack(spacing: Space.g4) {
-                    ReadinessRing(value: recovery.readiness, size: 76)
+                    ReadinessRing(value: today.score, size: 76)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Readiness today").tCap()
-                        Text(recovery.verdict).tTitle()
-                        Text(recovery.why).tSub()
+                        Text(today.band.word).tTitle()
+                        Text(today.why).tSub()
                     }
                 }
                 .padding(Space.g4)
@@ -539,13 +538,15 @@ struct OnboardingFlow: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("obReadiness")
             } else {
+                // No readiness yet: say why and what happens meanwhile.
+                // Never a number made up from an answer.
                 VStack(alignment: .leading, spacing: Space.g2) {
-                    Text("How did you sleep?").font(.display(36)).textCase(.uppercase)
+                    Text("Readiness comes later").font(.display(36)).textCase(.uppercase)
                         .accessibilityAddTraits(.isHeader)
-                    Text("No Health data reached us. Tap one each morning and readiness still works.").tSub()
+                    Text(recovery.emptyState.detail).tSub()
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                cards([("Rough", "Lighter targets today"), ("OK", "Normal plan"), ("Great", "Room to push")], selection: $manualSleep, id: "sleep")
-                Text("Turn Health on later in Settings for the automatic score.").tCap()
+                Text("Until then, your plan runs as written and weights come from your logs.").tCap()
             }
             Spacer(minLength: 0)
             continueButton()
@@ -558,7 +559,7 @@ struct OnboardingFlow: View {
 
     private var buildItems: [String] {
         let split = Self.splits[days]?.0 ?? "Your split"
-        return [recovery.hasData ? "Readiness baseline from \(recovery.nights.count) nights" : "Readiness from your morning check-in",
+        return [recovery.hasData ? "Readiness baseline from \(recovery.nights.count) nights" : "Readiness after a few nights of Apple Health sleep",
                 "Starting weights from your lifts",
                 "\(split), \(days) days",
                 gym < 2 ? "Plate math for your \(Plates.text(bar)) lb bar" : "Swaps for bands and bodyweight"]
@@ -753,9 +754,17 @@ struct OnboardingFlow: View {
     private var firstWorkout: some View {
         VStack(alignment: .leading, spacing: Space.g5) {
             HStack(spacing: Space.g4) {
-                ReadinessRing(value: recovery.hasData ? recovery.readiness : [55, 70, 85][min(manualSleep, 2)], size: 64)
+                if let today = recovery.today {
+                    ReadinessRing(value: today.score, size: 64)
+                } else {
+                    // No readiness: a dashed ring, and the day runs as written.
+                    Circle()
+                        .stroke(Sprint.s3, style: StrokeStyle(lineWidth: 6, dash: [6, 8]))
+                        .frame(width: 64, height: 64)
+                        .accessibilityHidden(true)
+                }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Day 1 · \(recovery.hasData ? recovery.verdict : "Train as planned")").tCap()
+                    Text("Day 1 · \(recovery.today?.band.word ?? "As written")").tCap()
                     Text(weekDays.first?.1 ?? "Upper").font(.display(34)).textCase(.uppercase)
                 }
             }
@@ -917,12 +926,13 @@ struct ProjectionChart: View {
     }
 }
 
-/// Readiness ring, green when ready to push, amber when it eases off.
+/// Readiness ring on the app's one set of bands: green for Ready, amber
+/// for Hold and Back off.
 struct ReadinessRing: View {
     let value: Int
     var size: CGFloat = 76
 
-    private var tint: Color { value >= 75 ? Sprint.green : value >= 60 ? .white : Sprint.amber }
+    private var tint: Color { ReadinessBand(score: value).tint }
 
     var body: some View {
         ZStack {
@@ -963,8 +973,12 @@ struct FirstRunView: View {
                     TrainingLog.startFresh()
                     LiftHistory.erase()
                     SavedWorkout.delete()
+                    // The first workout becomes today's plan, saved, so Start
+                    // opens it after a relaunch and again after it's done.
+                    if !FirstPlan.lifts.isEmpty, startNow || !Motion.uiTesting {
+                        session.adoptPlan(FirstPlan.lifts)
+                    }
                     if startNow, !FirstPlan.lifts.isEmpty {
-                        session.lifts = FirstPlan.lifts
                         session.start()
                     }
                     done()

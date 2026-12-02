@@ -15,11 +15,11 @@ enum WidgetSync {
 
     /// Writes what the widgets show, then asks WidgetKit to redraw them.
     static func publish(_ session: WorkoutSession) {
-        let defaults = UserDefaults.standard
-        let healthOff = defaults.bool(forKey: Recovery.offKey)
-        let score = defaults.object(forKey: "readinessToday") as? Int
-        let readiness = healthOff ? nil : (score ?? 84)
-        let verdict = (readiness ?? 0) >= 75 ? "Go heavy" : (readiness ?? 0) >= 60 ? "Train as planned" : "Take it lighter"
+        // Readiness from the app's one source: today's score and band word,
+        // or nil (the widget shows "–") when there's no recent Health data.
+        let today = Recovery.shared.today
+        let readiness = today?.score
+        let verdict = today?.band.word ?? ""
         let first = session.lifts.first
         let detail = [first.map { "\($0.name) \($0.today) × \($0.reps)" }, "\(session.lifts.count) lifts", "60 min"].compactMap { $0 }.joined(separator: " · ")
         let streak = TrainingLog.summary()

@@ -8,35 +8,29 @@ struct EatView: View {
     private var imports = MealImports.shared
     @State private var numbers = BodyNumbers.shared
 
-    /// Your target once you've set one in Your numbers, else the plan's.
-    private var goal: Int { numbers.savedTarget ?? Mock.calorieGoal }
-    private var bigNumber: Int { mode == .left ? goal - Mock.eaten + Mock.burned : Mock.eaten }
+    /// Bruut can't save a food yet: search, barcode, photo and the plate
+    /// only run in the screenshot walk. Real accounts see what Apple Health
+    /// has for today and no add buttons that go nowhere.
+    private var canLog: Bool { Motion.uiTesting }
+
+    /// Your calorie target, or nil until you set one or Health has enough to work it out.
+    private var goal: Int? { FoodToday.target }
+    private var eaten: Int { FoodToday.eaten }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g5) {
                 ScreenHeader(small: Day.today, title: "Eat")
                 hero
-                quickLog
-                HStack(spacing: Space.g3) {
-                    Image(systemName: "fork.knife").font(.system(size: 15, weight: .bold)).foregroundStyle(Sprint.coral)
-                        .frame(width: 40, height: 40)
-                        .background(Sprint.coralSoft, in: .rect(cornerRadius: 12, style: .continuous))
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("52 g protein to go").font(.subheadline.weight(.semibold))
-                        Text("A 6 oz chicken breast covers it.").tSub()
-                    }
-                    Spacer(minLength: 0)
-                    Button("Add") { opening = .search; addingTo = "Dinner" }
-                        .buttonStyle(.sprint(.tint, .small))
-                        .accessibilityIdentifier("nudgeAdd")
-                }
-                .padding(Space.g3)
-                .background(Sprint.s1, in: .rect(cornerRadius: 18, style: .continuous))
-                MaintenanceNudge(target: goal)
+                if canLog { quickLog }
+                proteinNudge
+                if let goal { MaintenanceNudge(target: goal) }
                 importBar
-                ForEach(Mock.meals) { meal in mealSection(meal) }
+                if canLog {
+                    ForEach(Mock.meals) { meal in mealSection(meal) }
+                } else {
+                    healthMeals
+                }
             }
             .sprintScreen()
             .padding(.top, Space.g2)
@@ -44,7 +38,10 @@ struct EatView: View {
         }
         .scrollIndicators(.hidden)
         .background(Sprint.bg)
-        .task { await imports.refresh() }
+        .task {
+            if !numbers.loaded { await numbers.refresh() }
+            await imports.refresh()
+        }
         .fullScreenCover(item: Binding(get: { addingTo.map(MealTarget.init) }, set: { addingTo = $0?.id })) { target in
             AddFoodView(meal: target.id, opening: opening)
         }
@@ -83,19 +80,69 @@ struct EatView: View {
         .accessibilityIdentifier(id)
     }
 
+    /// Protein still to go, once there's a target and something counted today.
+    @ViewBuilder private var proteinNudge: some View {
+        if let target = FoodToday.proteinTarget, FoodToday.hasFood {
+            let toGo = max(0, target - FoodToday.protein)
+            if toGo > 0 {
+                HStack(spacing: Space.g3) {
+                    Image(systemName: "fork.knife").font(.system(size: 15, weight: .bold)).foregroundStyle(Sprint.coral)
+                        .frame(width: 40, height: 40)
+                        .background(Sprint.coralSoft, in: .rect(cornerRadius: 12, style: .continuous))
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(toGo) g protein to go").font(.subheadline.weight(.semibold))
+                        Text(canLog ? "A 6 oz chicken breast covers it." : "Of your \(target) g, from what Apple Health has for today.").tSub()
+                    }
+                    Spacer(minLength: 0)
+                    if canLog {
+                        Button("Add") { opening = .search; addingTo = "Dinner" }
+                            .buttonStyle(.sprint(.tint, .small))
+                            .accessibilityIdentifier("nudgeAdd")
+                    }
+                }
+                .padding(Space.g3)
+                .background(Sprint.s1, in: .rect(cornerRadius: 18, style: .continuous))
+            }
+        }
+    }
+
+    /// The big number in the ring: what's left of the target, or what's eaten.
+    private var bigText: String {
+        if mode == .eaten { return eaten.grouped }
+        guard let goal else { return "–" }
+        return FoodToday.left(target: goal, eaten: eaten).grouped
+    }
+
+    /// The sum under the ring, so the big number never needs explaining.
+    private var sumText: String {
+        guard let goal else { return "Set a calorie target to see what's left." }
+        if !FoodToday.hasFood { return "\(goal.grouped) target. Nothing counted yet today." }
+        return "\(goal.grouped) − \(eaten.grouped) eaten"
+    }
+
+    /// Protein against its target once there is one. The screenshot walk
+    /// keeps the mockup's three macros.
+    private var macros: [Mock.Macro] {
+        if Motion.uiTesting { return Mock.macros }
+        guard let target = FoodToday.proteinTarget else { return [] }
+        return [Mock.Macro(name: "Protein", value: FoodToday.protein, goal: target)]
+    }
+
     /// The day as a ring: how much of the goal is eaten, with the number
     /// in the middle. Tap the ring to flip between left and eaten. Macros
     /// sit in a tray under it, and the week's on-target days close the card.
     private var hero: some View {
         let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
-        let fraction = min(1, Double(Mock.eaten) / Double(max(1, goal)))
+        let fraction: Double = goal.map { min(1, Double(eaten) / Double(max(1, $0))) } ?? 0
+        let goalText = goal.map { "Goal \($0.grouped)" } ?? "Set a goal"
         return VStack(spacing: Space.g4) {
             HStack {
                 Caps(text: "Today", color: Sprint.coral)
                 Spacer(minLength: 0)
                 NavigationLink { TargetsCalc() } label: {
                     HStack(spacing: 3) {
-                        Text("Goal \(goal.grouped)")
+                        Text(goalText)
                         Image(systemName: "chevron.right").font(.system(size: 9, weight: .heavy))
                     }
                     .tCap()
@@ -103,7 +150,7 @@ struct EatView: View {
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Goal \(goal.grouped) calories. Change targets")
+                .accessibilityLabel(goal.map { "Goal \($0.grouped) calories. Change targets" } ?? "No calorie goal yet. Set targets")
                 .accessibilityIdentifier("eatTargets")
             }
             Button {
@@ -117,8 +164,8 @@ struct EatView: View {
                                 style: StrokeStyle(lineWidth: 12, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                     VStack(spacing: 0) {
-                        Text(bigNumber.grouped).font(.display(52, .black)).monospacedDigit()
-                            .contentTransition(.numericText(value: Double(bigNumber)))
+                        Text(bigText).font(.display(52, .black)).monospacedDigit()
+                            .contentTransition(.numericText())
                         HStack(spacing: 4) {
                             Caps(text: mode == .left ? "Calories left" : "Calories eaten")
                             Image(systemName: "arrow.left.arrow.right").font(.system(size: 8, weight: .heavy)).foregroundStyle(Sprint.faint)
@@ -133,25 +180,29 @@ struct EatView: View {
             .accessibilityElement(children: .combine)
             .accessibilityHint("Switches between calories left and calories eaten")
             .accessibilityIdentifier("eatToggle")
-            Text("\(goal.grouped) − \(Mock.eaten.grouped) eaten + \(Mock.burned) burned").tSub()
-            HStack(alignment: .top, spacing: Space.g4) {
-                ForEach(Mock.macros) { m in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Caps(text: m.name)
-                        HStack(alignment: .firstTextBaseline, spacing: 2) {
-                            Text("\(mode == .left ? m.goal - m.value : m.value)").font(.display(24, .heavy)).monospacedDigit()
-                                .contentTransition(.numericText())
-                            UnitText(mode == .left ? "g left" : "of \(m.goal)")
+            Text(sumText).tSub()
+            let macros = self.macros
+            if !macros.isEmpty {
+                HStack(alignment: .top, spacing: Space.g4) {
+                    ForEach(macros) { m in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Caps(text: m.name)
+                            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                                Text("\(mode == .left ? max(0, m.goal - m.value) : m.value)").font(.display(24, .heavy)).monospacedDigit()
+                                    .contentTransition(.numericText())
+                                UnitText(mode == .left ? "g left" : "of \(m.goal)")
+                            }
+                            Bar(value: Double(m.value) / Double(max(1, m.goal)), height: 4)
                         }
-                        Bar(value: Double(m.value) / Double(m.goal), height: 4)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityElement(children: .combine)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityElement(children: .combine)
                 }
+                .padding(Space.g3)
+                .background(Color.white.opacity(0.04), in: .rect(cornerRadius: 14, style: .continuous))
             }
-            .padding(Space.g3)
-            .background(Color.white.opacity(0.04), in: .rect(cornerRadius: 14, style: .continuous))
-            week
+            // On-target days need a food history Bruut doesn't keep yet.
+            if Motion.uiTesting { week }
         }
         .padding(Space.g4)
         .background {
@@ -198,7 +249,32 @@ struct EatView: View {
                     .accessibilityIdentifier("connectMeals")
             }
         } else if let first = imports.foods.first {
-            Text("\(first.meal) came in from \(first.source) through Apple Health. Edits stay in Bruut.").tSub()
+            Text("\(first.meal) came in from \(first.source) through Apple Health.").tSub()
+        }
+    }
+
+    /// Real accounts: the meals Apple Health has for today, or what fills
+    /// this space once there are some.
+    @ViewBuilder private var healthMeals: some View {
+        let names = ["Breakfast", "Lunch", "Dinner", "Snacks"].filter { !imports.foods(in: $0).isEmpty }
+        if names.isEmpty {
+            VStack(alignment: .leading, spacing: Space.g2) {
+                Text("Nothing counted today").tTitle()
+                Text(imports.connected
+                     ? "Apple Health has no meals for today yet. Logging food in Bruut itself is on the way."
+                     : "Logging food in Bruut itself is on the way. Until then, meals you log in another app count here once you connect.")
+                    .tSub()
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(Space.g4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Sprint.s1, in: .rect(cornerRadius: Radius.panel, style: .continuous))
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("eatEmpty")
+        } else {
+            ForEach(names, id: \.self) { name in
+                mealSection(Mock.Meal(name: name, foods: []), canAdd: false)
+            }
         }
     }
 
@@ -213,10 +289,11 @@ struct EatView: View {
 
     /// Each meal is its own card: an icon, the name and its calories on
     /// top, the foods inside, and + to add more.
-    private func mealSection(_ meal: Mock.Meal) -> some View {
+    private func mealSection(_ meal: Mock.Meal, canAdd: Bool = true) -> some View {
         let shape = RoundedRectangle(cornerRadius: Radius.panel, style: .continuous)
         let imported = imports.foods(in: meal.name)
         let empty = meal.foods.isEmpty && imported.isEmpty
+        let kcal = meal.kcal + imported.reduce(0) { $0 + $1.kcal }
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: Space.g3) {
                 Image(systemName: mealIcon(meal.name)).font(.system(size: 14, weight: .bold))
@@ -226,20 +303,22 @@ struct EatView: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(meal.name).font(.display(19, .heavy)).textCase(.uppercase)
-                    Text(empty ? "Nothing yet" : "\(meal.kcal.grouped) kcal").tSub()
+                    Text(empty ? "Nothing yet" : "\(kcal.grouped) kcal").tSub()
                 }
                 Spacer()
-                Button { opening = .search; addingTo = meal.name } label: {
-                    Image(systemName: "plus").font(.system(size: 14, weight: .bold))
-                        .frame(width: 36, height: 36)
-                        .foregroundStyle(Sprint.coral)
-                        .background(Sprint.coralSoft, in: .circle)
-                        .frame(width: 44, height: 44)
-                        .contentShape(.circle)
+                if canAdd {
+                    Button { opening = .search; addingTo = meal.name } label: {
+                        Image(systemName: "plus").font(.system(size: 14, weight: .bold))
+                            .frame(width: 36, height: 36)
+                            .foregroundStyle(Sprint.coral)
+                            .background(Sprint.coralSoft, in: .circle)
+                            .frame(width: 44, height: 44)
+                            .contentShape(.circle)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Add to \(meal.name.lowercased())")
+                    .accessibilityIdentifier("add-\(meal.name)")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Add to \(meal.name.lowercased())")
-                .accessibilityIdentifier("add-\(meal.name)")
             }
             .padding(.vertical, Space.g2)
             if !empty {
@@ -279,3 +358,43 @@ struct EatView: View {
 }
 
 private struct MealTarget: Identifiable { let id: String }
+
+/// Today's food, worked out in one place so Home and Eat always agree.
+/// Bruut keeps no food log of its own yet, so eaten is what Apple Health
+/// has for today: meals other apps saved there. The screenshot walk keeps
+/// the mockup's day.
+@MainActor
+enum FoodToday {
+    /// The calorie target you saved, or today's from your Health numbers.
+    static var target: Int? {
+        if Motion.uiTesting { return BodyNumbers.shared.savedTarget ?? Mock.calorieGoal }
+        return BodyNumbers.shared.dailyTarget
+    }
+
+    /// The protein target you saved, or today's from your Health numbers.
+    static var proteinTarget: Int? {
+        if Motion.uiTesting { return Mock.macros.first?.goal }
+        if let saved = UserDefaults.standard.object(forKey: BodyKeys.proteinTarget) as? Int, saved > 0 { return saved }
+        let numbers = BodyNumbers.shared
+        guard let protein = numbers.targets(goal: numbers.goal, rate: numbers.rate)?.protein, protein > 0 else { return nil }
+        return protein
+    }
+
+    static var eaten: Int {
+        if Motion.uiTesting { return Mock.eaten }
+        return MealImports.shared.foods.reduce(0) { $0 + $1.kcal }
+    }
+
+    /// Grams of protein counted today.
+    static var protein: Int {
+        if Motion.uiTesting { return Mock.macros.first?.value ?? 0 }
+        return MealImports.shared.foods.reduce(0) { $0 + $1.protein }
+    }
+
+    /// Anything counted today at all.
+    static var hasFood: Bool { Motion.uiTesting || !MealImports.shared.foods.isEmpty }
+
+    /// Calories left: the target minus what's eaten. The one sum Home, Eat
+    /// and the serving sheet all use.
+    static func left(target: Int, eaten: Int) -> Int { target - eaten }
+}
