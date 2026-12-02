@@ -62,7 +62,7 @@ struct DayBand: View {
     }
 
     /// The kit's band for the day: today and days to come are neutral.
-    static func kind(_ band: HeatmapDay.Band) -> StateHeadline.Kind {
+    static func kind(_ band: HeatmapDay.Band) -> StateKind {
         switch band {
         case .trained: .trained
         case .record: .record
