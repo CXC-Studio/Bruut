@@ -985,7 +985,7 @@ struct ScoreCalc: View {
     }
 }
 
-private struct Spark: Shape {
+nonisolated private struct Spark: Shape {
     let values: [Double]
     let lo: Double
     let hi: Double

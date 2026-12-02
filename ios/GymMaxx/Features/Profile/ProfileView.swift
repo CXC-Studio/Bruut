@@ -387,7 +387,7 @@ struct ProfileView: View {
     }
 }
 
-struct Hexagon: Shape {
+nonisolated struct Hexagon: Shape {
     nonisolated func path(in r: CGRect) -> Path {
         let w = r.width, h = r.height
         return Path { p in
@@ -565,7 +565,7 @@ extension CoachVoiceView {
 }
 
 /// A vertical line through the middle of its frame, for the ticket seam.
-private struct Line: Shape {
+nonisolated private struct Line: Shape {
     func path(in rect: CGRect) -> Path {
         var p = Path(); p.move(to: CGPoint(x: rect.midX, y: rect.minY)); p.addLine(to: CGPoint(x: rect.midX, y: rect.maxY)); return p
     }
