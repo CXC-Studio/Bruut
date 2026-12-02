@@ -40,7 +40,7 @@ private struct PressFeelBody: View {
     var body: some View {
         configuration.label
             .scaleEffect(dips ? scale : 1)
-            .animation(.spring(duration: 0.22, bounce: 0.25), value: configuration.isPressed)
+            .animation(Motion.press, value: configuration.isPressed)
             .onChange(of: configuration.isPressed) { _, pressed in
                 if pressed, isEnabled { PressFeel.tick() }
             }

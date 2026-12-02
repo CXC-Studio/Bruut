@@ -1,0 +1,267 @@
+import SwiftUI
+
+// The board language's rows and stats (design-system.md §6.6): the one row
+// for a lift, the small icon stat, the hero number and the week's squares.
+
+// MARK: - Lift row
+
+/// One lift on a board: glyph tile, name, sets × reps, the top weight as the
+/// number with "each" under it for a dumbbell pair, and a mark on the right
+/// (a green tick when it's done in the workout under way, a gold plate when
+/// it set a record). The one lift row for Home, Train and the calendar. At
+/// the largest text sizes the name sits above the numbers.
+struct LiftRow: View {
+    let name: String
+    let glyph: EquipmentGlyph.Kind
+    let scheme: String
+    let weight: String
+    var unit: String? = nil
+    /// A lift finished in the workout under way: a green tick.
+    var done = false
+    /// It set a record: the number in gold, with the plate when `markSlot`.
+    var record = false
+    /// Keeps a plate-wide column on the right on every row, so a board
+    /// where some lifts set records lines its numbers up.
+    var markSlot = false
+    var divider = true
+    var thumb: CGFloat = 34
+    /// What VoiceOver reads, when the screen words it its own way.
+    var spoken: String? = nil
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        HStack(spacing: Space.g3) {
+            LiftThumb(name: name, glyph: glyph, size: thumb)
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 2) {
+                    title.lineLimit(3)
+                    HStack(alignment: .firstTextBaseline, spacing: Space.g3) {
+                        schemeText
+                        number
+                    }
+                }
+                Spacer(minLength: 0)
+            } else {
+                title
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Spacer(minLength: Space.g2)
+                schemeText
+                number.frame(minWidth: 48, alignment: .trailing)
+            }
+            if done {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 13, weight: .heavy))
+                    .foregroundStyle(Sprint.done)
+                    .accessibilityHidden(true)
+            }
+            if markSlot {
+                Group {
+                    if record { BoardPlate(size: 15) } else { Color.clear.frame(width: 15, height: 15) }
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(minHeight: 48)
+        .overlay(alignment: .bottom) {
+            if divider { BoardRule().padding(.leading, 14) }
+        }
+        .contentShape(.rect)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken ?? "\(name), \(scheme), \(spokenWeight)\(done ? ", done" : "")")
+    }
+
+    private var title: some View {
+        Text(name).font(.subheadline.weight(.semibold))
+    }
+
+    private var schemeText: some View {
+        Text(scheme)
+            .font(.footnote.weight(.medium))
+            .foregroundStyle(Sprint.muted)
+            .monospacedDigit()
+            .lineLimit(1)
+            .fixedSize()
+    }
+
+    private var number: some View {
+        VStack(alignment: .trailing, spacing: 0) {
+            Text(weight)
+                .font(.numeral(24))
+                .foregroundStyle(record ? Sprint.gold : Color.white)
+                .lineLimit(1)
+                .fixedSize()
+            if let unit {
+                Text(unit)
+                    .font(.system(size: 9, weight: .semibold))
+                    .tracking(0.5)
+                    .textCase(.uppercase)
+                    .foregroundStyle(Sprint.muted)
+            }
+        }
+    }
+
+    private var spokenWeight: String {
+        switch weight {
+        case "BW": "body weight"
+        case "–": "no weight yet"
+        default: "\(weight) pounds\(unit.map { " \($0)" } ?? "")"
+        }
+    }
+}
+
+// MARK: - Icon stat
+
+/// One small stat: an icon, the number, a tiny label. Gold only for
+/// records; `tint` colours the icon and number for another state (a goal
+/// in green).
+struct IconStat: View {
+    enum Mark { case symbol(String), plate }
+    let mark: Mark
+    let value: String
+    let label: String
+    var gold = false
+    var size: CGFloat = 22
+    var tint: Color? = nil
+
+    private var tone: Color? { gold ? Sprint.gold : tint }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 6) {
+            Group {
+                switch mark {
+                case .symbol(let name):
+                    Image(systemName: name)
+                        .font(.system(size: size * 0.62, weight: .bold))
+                        .foregroundStyle(tone ?? Sprint.muted)
+                case .plate:
+                    BoardPlate(size: size * 0.68, color: tone ?? Sprint.muted)
+                }
+            }
+            .frame(width: size * 0.8)
+            Text(value)
+                .font(.numeral(size))
+                .foregroundStyle(tone ?? Color.white)
+                .lineLimit(1)
+                .contentTransition(.numericText())
+            Text(label)
+                .font(.system(size: 9.5, weight: .semibold))
+                .tracking(0.6)
+                .textCase(.uppercase)
+                .foregroundStyle(Sprint.muted)
+                .lineLimit(1)
+        }
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(value) \(label)")
+    }
+}
+
+// MARK: - Hero number
+
+/// A board's one big number: compressed upright figures at 64, the unit
+/// beside it, and an optional change on the right (green when it's up).
+struct HeroNumber: View {
+    let value: String
+    var unit: String? = nil
+    var change: String? = nil
+    var changeIsUp = true
+    var size: CGFloat = TypeScale.xxl
+
+    var body: some View {
+        HStack(alignment: .lastTextBaseline, spacing: Space.g2) {
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Text(value)
+                    .bigNumber(size)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                if let unit {
+                    Text(unit).font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted)
+                }
+            }
+            Spacer(minLength: 0)
+            if let change {
+                Label(change, systemImage: changeIsUp ? "arrow.up" : "arrow.down")
+                    .labelStyle(.titleAndIcon)
+                    .font(.footnote.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(changeIsUp ? Sprint.done : Sprint.muted)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Week squares
+
+/// One day in `WeekSquares`.
+struct WeekSquare: Identifiable, Equatable {
+    enum Kind: Equatable {
+        /// A workout was saved that day; `record` when one set a record.
+        case trained, record
+        /// A rest day.
+        case rest
+        /// Earlier in the week with nothing logged.
+        case open
+        /// Today with nothing logged yet, and the days to come.
+        case today, future
+    }
+
+    let id: Int
+    let letter: String
+    let kind: Kind
+    var isToday = false
+}
+
+/// The week as seven squares, Monday first: green with a tick for a day
+/// trained, gold with the plate for a record, steel with a moon for rest,
+/// today outlined in white.
+struct WeekSquares: View {
+    let days: [WeekSquare]
+    var height: CGFloat = 34
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(days) { d in cell(d) }
+        }
+    }
+
+    private func cell(_ d: WeekSquare) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        return VStack(spacing: 4) {
+            Text(d.letter)
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(d.isToday ? Color.white : Sprint.muted)
+            ZStack {
+                shape.fill(Self.fill(d.kind))
+                switch d.kind {
+                case .trained:
+                    Image(systemName: "checkmark").font(.system(size: 13, weight: .black)).foregroundStyle(BoardPalette.greenInk)
+                case .record:
+                    BoardPlate(size: 16, color: BoardPalette.goldInk)
+                case .rest:
+                    Image(systemName: "moon.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.white.opacity(0.8))
+                case .open, .today, .future:
+                    EmptyView()
+                }
+            }
+            .frame(height: height)
+            .overlay {
+                if d.isToday { shape.strokeBorder(Color.white, lineWidth: 1.5) }
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    static func fill(_ k: WeekSquare.Kind) -> Color {
+        switch k {
+        case .trained: Sprint.done
+        case .record: Sprint.gold
+        case .rest: BoardPalette.steel
+        case .open: BoardPalette.restCell
+        case .today: Sprint.s2
+        case .future: Color.white.opacity(0.035)
+        }
+    }
+}

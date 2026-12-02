@@ -242,7 +242,7 @@ struct TrainView: View {
                     .minimumScaleFactor(0.7)
             } trailing: {
                 if program && t.deload {
-                    BoardTag(text: "Lighter week")
+                    StateTag(text: "Lighter week")
                 } else if program {
                     Text("Week \((t.week ?? 0) + 1) of 4").boardTag(14).foregroundStyle(Sprint.muted)
                 } else {
@@ -265,8 +265,8 @@ struct TrainView: View {
 
             VStack(spacing: 0) {
                 ForEach(Array(shown.enumerated()), id: \.element.id) { i, l in
-                    BoardLiftRow(name: l.name, glyph: l.glyph, scheme: l.scheme, weight: l.weight, unit: l.unit,
-                                 done: l.done, divider: (i < shown.count - 1) || (rows.count > shown.count))
+                    LiftRow(name: l.name, glyph: l.glyph, scheme: l.scheme, weight: l.weight, unit: l.unit,
+                            done: l.done, divider: (i < shown.count - 1) || (rows.count > shown.count))
                 }
                 if rows.count > shown.count {
                     Text("+ \(rows.count - shown.count) more")
@@ -313,28 +313,28 @@ struct TrainView: View {
     }
 
     private var editButton: some View {
-        Button { editing = true } label: { BoardQuietButton(title: "Edit", icon: "slider.horizontal.3") }
+        Button { editing = true } label: { QuietButton(title: "Edit", icon: "slider.horizontal.3") }
             .buttonStyle(.plain)
             .accessibilityHint("Add, remove, swap or reorder today's lifts")
             .accessibilityIdentifier("trainEdit")
     }
 
     private var emptyButton: some View {
-        Button { session.startEmpty() } label: { BoardQuietButton(title: "Empty workout", icon: "plus") }
+        Button { session.startEmpty() } label: { QuietButton(title: "Empty workout", icon: "plus") }
             .buttonStyle(.plain)
             .accessibilityHint("Opens the logger with no lifts; add them as you go. Today's plan stays as it is.")
             .accessibilityIdentifier("trainEmpty")
     }
 
     private var detailsLink: some View {
-        NavigationLink(value: Route.workout) { BoardQuietButton(title: "Details", icon: "list.bullet") }
+        NavigationLink(value: Route.workout) { QuietButton(title: "Details", icon: "list.bullet") }
             .buttonStyle(.plain)
             .accessibilityLabel("Today's plan")
             .accessibilityIdentifier("trainPlan")
     }
 
     private var programDayLink: some View {
-        NavigationLink(value: Route.programDay) { BoardQuietButton(title: "Plan", icon: "list.bullet") }
+        NavigationLink(value: Route.programDay) { QuietButton(title: "Plan", icon: "list.bullet") }
             .buttonStyle(.plain)
             .accessibilityLabel("Today's plan")
             .accessibilityIdentifier("programToday")
@@ -344,7 +344,7 @@ struct TrainView: View {
     private func quietStart(_ state: TodayState) -> some View {
         let title: String
         if case .trained = state { title = "Start another" } else { title = "Train anyway" }
-        return Button { start() } label: { BoardQuietButton(title: title, icon: "play.fill") }
+        return Button { start() } label: { QuietButton(title: title, icon: "play.fill") }
             .buttonStyle(.plain)
             .accessibilityIdentifier(onWaves ? "waveStart" : "trainStart")
     }
@@ -358,25 +358,26 @@ struct TrainView: View {
         switch state {
         case .planned:
             Button { start() } label: {
-                TrainBand(kind: .start, title: onWaves ? "Start \(today.name.lowercased())" : "Start")
+                ActionBandLabel(title: onWaves ? "Start \(today.name.lowercased())" : "Start")
             }
             .pressFeel()
             .accessibilityLabel(onWaves ? "Start \(today.name.lowercased())" : "Start workout")
             .accessibilityIdentifier(onWaves ? "waveStart" : "trainStart")
         case .active:
             Button { session.showsLogger = true } label: {
-                TrainBand(kind: .resume, title: "Resume", line: "\(session.lift.name) · \(session.setsDone) of \(session.setsTotal) sets")
+                ActionBandLabel(title: "Resume", detail: "\(session.lift.name) · \(session.setsDone) of \(session.setsTotal) sets", trailing: .resume)
             }
             .pressFeel()
             .accessibilityLabel("Back to workout")
             .accessibilityIdentifier("trainResume")
         case .trained(let log):
-            TrainBand(kind: .trained, title: "Trained today", line: trainedLine(log))
+            StateBand(kind: .trained, title: "Trained today", line: trainedLine(log), size: .foot)
                 .accessibilityElement(children: .combine)
         case .rest(let readiness):
-            TrainBand(kind: .rest, title: "Rest day",
+            StateBand(kind: .rest, title: "Rest day",
                       line: readiness.map { "Readiness \($0.score). Rest keeps the week on track, or train lighter." }
-                        ?? "Readiness says rest. Rest keeps the week on track, or train lighter.")
+                        ?? "Readiness says rest. Rest keeps the week on track, or train lighter.",
+                      size: .foot)
                 .accessibilityElement(children: .combine)
         }
     }
@@ -554,7 +555,7 @@ struct TrainView: View {
                 Text(sub).font(.caption.weight(.medium)).foregroundStyle(Sprint.muted).lineLimit(1)
             }
             Spacer(minLength: Space.g2)
-            Button(action: action) { BoardQuietButton(title: "Start", icon: "play.fill") }
+            Button(action: action) { QuietButton(title: "Start", icon: "play.fill") }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Start \(title)")
                 .accessibilityIdentifier(id)
@@ -588,7 +589,7 @@ struct TrainView: View {
                     Button {
                         libraryKit = .dumbbell
                         browsing = true
-                    } label: { BoardQuietButton(title: "Dumbbell lifts", icon: "dumbbell.fill") }
+                    } label: { QuietButton(title: "Dumbbell lifts", icon: "dumbbell.fill") }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("trainDumbbellLifts")
                 }
@@ -651,7 +652,7 @@ struct TrainView: View {
                         .font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted)
                 }
                 if let p, !KitFit.fits(p) {
-                    BoardTag(text: "Needs a \(KitFit.needs(p).lowercased())", tint: Sprint.amber, ink: TrainInk.amber)
+                    StateTag(text: "Needs a \(KitFit.needs(p).lowercased())", tint: Sprint.amber, ink: TrainInk.amber)
                 }
             }
             .padding(.horizontal, 14)
@@ -871,7 +872,7 @@ struct WorkoutPreview: View {
                 Text("Day \((t.day ?? 0) + 1) · \(t.program ?? "")").boardTag().minimumScaleFactor(0.7)
             } trailing: {
                 if t.deload {
-                    BoardTag(text: "Lighter week")
+                    StateTag(text: "Lighter week")
                 } else {
                     Text("Week \((t.week ?? 0) + 1) of 4").boardTag(14).foregroundStyle(Sprint.muted)
                 }
@@ -891,8 +892,8 @@ struct WorkoutPreview: View {
             ForEach(Array(t.items.enumerated()), id: \.element.lift.id) { i, item in
                 let w = item.lift.boardWeight(item.top)
                 Button { detail = item.lift } label: {
-                    BoardLiftRow(name: item.lift.name, glyph: item.lift.glyph, scheme: item.scheme, weight: w.value,
-                                 unit: w.unit, divider: i < t.items.count - 1)
+                    LiftRow(name: item.lift.name, glyph: item.lift.glyph, scheme: item.scheme, weight: w.value,
+                            unit: w.unit, divider: i < t.items.count - 1)
                 }
                 .pressFeel()
                 .matchedTransitionSource(id: item.lift.id, in: zoom)
@@ -938,7 +939,7 @@ struct WorkoutPreview: View {
                     .frame(width: 28, alignment: .trailing)
             }
             Button { detail = lift } label: {
-                BoardLiftRow(name: name, glyph: lift.glyph, scheme: scheme, weight: w.value, unit: w.unit, divider: false)
+                LiftRow(name: name, glyph: lift.glyph, scheme: scheme, weight: w.value, unit: w.unit, divider: false)
             }
             .pressFeel()
             .matchedTransitionSource(id: lift.id, in: zoom)

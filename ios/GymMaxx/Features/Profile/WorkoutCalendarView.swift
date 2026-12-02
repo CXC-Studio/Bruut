@@ -154,10 +154,10 @@ struct WorkoutCalendarView: View {
             Spacer(minLength: 0)
             VStack(alignment: .leading, spacing: 9) {
                 if month.sets > 0 {
-                    BoardStat(mark: .symbol("list.bullet"), value: "\(month.sets)", label: month.sets == 1 ? "set" : "sets")
+                    IconStat(mark: .symbol("list.bullet"), value: "\(month.sets)", label: month.sets == 1 ? "set" : "sets")
                 }
-                BoardStat(mark: .symbol("chart.bar.fill"), value: WorkoutText.compact(month.volume), label: "lb lifted")
-                BoardStat(mark: .plate, value: "\(month.recordDays)",
+                IconStat(mark: .symbol("chart.bar.fill"), value: WorkoutText.compact(month.volume), label: "lb lifted")
+                IconStat(mark: .plate, value: "\(month.recordDays)",
                           label: month.recordDays == 1 ? "record day" : "record days", gold: month.recordDays > 0)
             }
             .padding(.bottom, 4)

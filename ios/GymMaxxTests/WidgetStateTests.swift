@@ -129,7 +129,7 @@ struct WidgetStateTests {
         #expect("\(row.sets) × \(row.reps)" == item.shown.target)
         #expect(row.sets == 3)
         #expect(row.reps == 5)
-        #expect(row.top == PlanRow.top(item.shown))
+        #expect(row.top == LiftRow.top(item.shown))
     }
 
     @Test func liftsGetAGlyphFromTheirKit() {

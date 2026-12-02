@@ -84,23 +84,6 @@ extension CalendarWorkout {
     }
 }
 
-/// A lift's thumbnail from its name: its demonstration's poster, else its kit's icon.
-struct LiftNameThumb: View {
-    let name: String
-    var size: CGFloat = 40
-
-    var body: some View {
-        LiftThumb(name: name, glyph: ExerciseLibrary.named(name)?.glyph ?? .barbell, size: size)
-    }
-}
-
-/// A 1 pt rule across a card.
-struct Hairline: View {
-    var body: some View {
-        Rectangle().fill(Sprint.line).frame(height: 1).accessibilityHidden(true)
-    }
-}
-
 // MARK: - The board
 
 /// One workout under the day's band: name and time header, a row per lift,
@@ -141,7 +124,7 @@ struct WorkoutCard: View {
             } else {
                 VStack(spacing: 0) {
                     ForEach(Array(lifts.prefix(maxLifts).enumerated()), id: \.element.id) { i, lift in
-                        LiftBoardRow(lift: lift)
+                        LiftRow(summary: lift)
                             .overlay(alignment: .top) {
                                 if i > 0 { BoardRule().padding(.horizontal, 14) }
                             }
@@ -151,7 +134,7 @@ struct WorkoutCard: View {
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(Sprint.muted)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.leading, 14 + 32 + 12)
+                            .padding(.leading, 14 + 34 + 12)
                             .padding(.bottom, Space.g2)
                     }
                 }
@@ -167,72 +150,15 @@ struct WorkoutCard: View {
     }
 }
 
-/// One lift as a board row: tile, name, sets, the top weight as the
-/// number, a gold plate when it set a record. Name above the numbers at
-/// the largest text sizes.
-struct LiftBoardRow: View {
-    let lift: LiftSummary
-    var thumb: CGFloat = 32
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
+extension LiftRow {
+    /// One lift of a past workout as a board row: tile, name, sets, the top
+    /// weight as the number, a gold plate when it set a record (a plate-wide
+    /// column on every row, so the numbers line up).
+    init(summary lift: LiftSummary, thumb: CGFloat = 34) {
         let line = lift.board
-        HStack(spacing: Space.g3) {
-            LiftNameThumb(name: lift.name, size: thumb)
-            if typeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 2) {
-                    name
-                    HStack(alignment: .firstTextBaseline, spacing: Space.g3) {
-                        sets(line)
-                        number(line)
-                    }
-                }
-                Spacer(minLength: 0)
-            } else {
-                name.frame(maxWidth: .infinity, alignment: .leading)
-                sets(line).frame(minWidth: 58, alignment: .leading)
-                number(line).frame(minWidth: 46, alignment: .trailing)
-            }
-            Group {
-                if lift.record { BoardPlate(size: 15) } else { Color.clear.frame(width: 15, height: 15) }
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 6)
-        .frame(minHeight: 46)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(lift.spoken)
-    }
-
-    private var name: some View {
-        Text(lift.name)
-            .font(.subheadline.weight(.medium))
-            .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
-    }
-
-    private func sets(_ line: BoardLine) -> some View {
-        Text(line.sets)
-            .font(.footnote.weight(.medium))
-            .monospacedDigit()
-            .foregroundStyle(Sprint.muted)
-            .lineLimit(1)
-    }
-
-    private func number(_ line: BoardLine) -> some View {
-        VStack(alignment: .trailing, spacing: 0) {
-            Text(line.number)
-                .font(.numeral(24))
-                .foregroundStyle(lift.record ? Sprint.gold : Color.white)
-                .lineLimit(1)
-            if let unit = line.unit {
-                Text(unit)
-                    .font(.system(size: 8.5, weight: .semibold))
-                    .tracking(0.5)
-                    .textCase(.uppercase)
-                    .foregroundStyle(Sprint.muted)
-            }
-        }
-        .fixedSize()
+        self.init(name: lift.name, glyph: ExerciseLibrary.named(lift.name)?.glyph ?? .barbell, scheme: line.sets,
+                  weight: line.number, unit: line.unit, record: lift.record, markSlot: true, divider: false,
+                  thumb: thumb, spoken: lift.spoken)
     }
 }
 
@@ -290,23 +216,23 @@ struct BoardTotals: View {
     let workout: CalendarWorkout
     var ruled = true
 
-    private var stats: [BoardStat] {
-        var out: [BoardStat] = []
+    private var stats: [IconStat] {
+        var out: [IconStat] = []
         if workout.sets > 0 {
-            out.append(BoardStat(mark: .symbol("list.bullet"), value: "\(workout.sets)", label: workout.sets == 1 ? "set" : "sets", size: 19))
+            out.append(IconStat(mark: .symbol("list.bullet"), value: "\(workout.sets)", label: workout.sets == 1 ? "set" : "sets", size: 19))
         }
         if workout.volume > 0 {
-            out.append(BoardStat(mark: .symbol("chart.bar.fill"), value: workout.volume.grouped, label: "lb", size: 19))
+            out.append(IconStat(mark: .symbol("chart.bar.fill"), value: workout.volume.grouped, label: "lb", size: 19))
         }
         if let elapsed = workout.elapsed {
             let minutes = Int((elapsed / 60).rounded())
             out.append(elapsed < 60
-                       ? BoardStat(mark: .symbol("clock"), value: "<1", label: "min", size: 19)
-                       : BoardStat(mark: .symbol("clock"), value: "\(minutes)", label: "min", size: 19))
+                       ? IconStat(mark: .symbol("clock"), value: "<1", label: "min", size: 19)
+                       : IconStat(mark: .symbol("clock"), value: "\(minutes)", label: "min", size: 19))
         }
         let records = workout.recordCount
         if records > 0 {
-            out.append(BoardStat(mark: .plate, value: "\(records)", label: records == 1 ? "record" : "records", gold: true, size: 19))
+            out.append(IconStat(mark: .plate, value: "\(records)", label: records == 1 ? "record" : "records", gold: true, size: 19))
         }
         return out
     }
@@ -394,7 +320,7 @@ struct WorkoutDetailView: View {
 
     private func liftCard(_ lift: LiftSummary) -> some View {
         VStack(spacing: 0) {
-            LiftBoardRow(lift: lift, thumb: 36)
+            LiftRow(summary: lift, thumb: 36)
                 .padding(.vertical, 4)
                 .overlay(alignment: .bottom) { BoardRule() }
             ForEach(lift.rows) { row in

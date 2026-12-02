@@ -77,7 +77,7 @@ struct LiftHowToView: View {
         let main = Muscle.named(in: mainWords(g))
         let helpers = Muscle.named(in: helperWords(g)).filter { !main.contains($0) }
         let week = Muscle.works(primary: mainWords(g), secondary: helperWords(g))
-        return LiftBoard("Muscles worked") {
+        return Board("Muscles worked") {
             Text(exercise?.pattern.rawValue ?? lift.primary).boardTag(14).foregroundStyle(Sprint.muted)
         } content: {
             VStack(spacing: 0) {
@@ -147,7 +147,7 @@ struct LiftHowToView: View {
     private func setup(_ g: LiftGuide?) -> some View {
         let lines = g?.setup ?? []
         let gap = exercise.flatMap { HomeKit.missing($0) }
-        return LiftBoard("Setup") {
+        return Board("Setup") {
             EmptyView()
         } content: {
             VStack(spacing: 0) {
@@ -200,7 +200,7 @@ struct LiftHowToView: View {
     // MARK: Steps
 
     private func steps(_ steps: [String]) -> some View {
-        LiftBoard("How to do it") {
+        Board("How to do it") {
             Text(countLabel(steps.count, "step")).boardTag(14).foregroundStyle(Sprint.muted)
         } content: {
             VStack(spacing: 0) {
@@ -226,7 +226,7 @@ struct LiftHowToView: View {
     }
 
     private func list(_ title: String, _ items: [String], symbol: String, ink: Color, id: String) -> some View {
-        LiftBoard(title) {
+        Board(title) {
             EmptyView()
         } content: {
             VStack(spacing: 0) {
@@ -270,7 +270,7 @@ struct LiftHowToView: View {
     }
 
     private var notWritten: some View {
-        LiftBoard("How to do it") {
+        Board("How to do it") {
             EmptyView()
         } content: {
             HStack(alignment: .top, spacing: Space.g3) {
@@ -294,7 +294,7 @@ struct LiftHowToView: View {
     @ViewBuilder private var swaps: some View {
         let alternatives = ExerciseLibrary.alternatives(to: name)
         if !alternatives.isEmpty {
-            LiftBoard("Swap for") {
+            Board("Swap for") {
                 Text("Same movement").boardTag(14).foregroundStyle(Sprint.muted)
             } content: {
                 VStack(spacing: 0) {

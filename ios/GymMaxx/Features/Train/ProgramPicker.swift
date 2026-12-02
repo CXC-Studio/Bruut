@@ -230,7 +230,7 @@ struct ProgramsView: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(p.name).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.85)
-                    if p.name == current { BoardTag(text: "Yours", tint: Color.white.opacity(0.14)) }
+                    if p.name == current { StateTag(text: "Yours", tint: Color.white.opacity(0.14)) }
                 }
                 Text(p.who).font(.caption.weight(.medium)).foregroundStyle(Sprint.muted).lineLimit(2)
                 if !fits {
@@ -267,9 +267,9 @@ struct ProgramsView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Text(picked.blurb).tSub().fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: Space.g4) {
-                    BoardStat(mark: .symbol("calendar"), value: picked.days.lowerBound == picked.days.upperBound ? "\(picked.days.lowerBound)" : "\(picked.days.lowerBound)–\(picked.days.upperBound)", label: "days")
-                    BoardStat(mark: .symbol("clock"), value: "\(picked.minutes)", label: "min")
-                    BoardTag(text: picked.level, tint: Color.white.opacity(0.14))
+                    IconStat(mark: .symbol("calendar"), value: picked.days.lowerBound == picked.days.upperBound ? "\(picked.days.lowerBound)" : "\(picked.days.lowerBound)–\(picked.days.upperBound)", label: "days")
+                    IconStat(mark: .symbol("clock"), value: "\(picked.minutes)", label: "min")
+                    StateTag(text: picked.level, tint: Color.white.opacity(0.14))
                 }
                 .padding(.top, Space.g1)
             }
@@ -310,7 +310,7 @@ struct ProgramDetailView: View {
                         Text(program.level).boardTag()
                     } trailing: {
                         if program.name == current {
-                            BoardTag(text: "Yours", tint: Color.white.opacity(0.14))
+                            StateTag(text: "Yours", tint: Color.white.opacity(0.14))
                         } else {
                             Text(program.cycle).boardTag(14).foregroundStyle(Sprint.muted)
                         }
@@ -322,8 +322,8 @@ struct ProgramDetailView: View {
                             .accessibilityAddTraits(.isHeader)
                         Text(program.blurb).tSub().fixedSize(horizontal: false, vertical: true)
                         HStack(spacing: Space.g4) {
-                            BoardStat(mark: .symbol("calendar"), value: program.days.lowerBound == program.days.upperBound ? "\(program.days.lowerBound)" : "\(program.days.lowerBound)–\(program.days.upperBound)", label: "days a week")
-                            BoardStat(mark: .symbol("clock"), value: "\(program.minutes)", label: "min")
+                            IconStat(mark: .symbol("calendar"), value: program.days.lowerBound == program.days.upperBound ? "\(program.days.lowerBound)" : "\(program.days.lowerBound)–\(program.days.upperBound)", label: "days a week")
+                            IconStat(mark: .symbol("clock"), value: "\(program.minutes)", label: "min")
                         }
                         .padding(.top, Space.g1)
                     }
@@ -723,7 +723,7 @@ struct ProgramDayView: View {
             BoardHeader {
                 Text("Week \(ProgramState.week + 1) · Day \(ProgramState.day + 1)").boardTag()
             } trailing: {
-                if ProgramState.week == 3 { BoardTag(text: "Lighter week") }
+                if ProgramState.week == 3 { StateTag(text: "Lighter week") }
                 else { Text("TM \(lift.trainingMax)").boardTag(14).foregroundStyle(Sprint.muted) }
             }
             Text(lift.rawValue).font(.display(52, .black)).textCase(.uppercase)

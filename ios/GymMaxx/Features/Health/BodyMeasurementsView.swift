@@ -24,7 +24,9 @@ struct BodyMeasurementsCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            BodyCardHeader(title: "Measurements") {
+            BoardHeader {
+                Text("Measurements").boardTag().accessibilityAddTraits(.isHeader)
+            } trailing: {
                 if let lastDate {
                     Text(BodyDates.day(lastDate, calendar: store.calendar))
                         .font(.display(16, .heavy))
@@ -47,9 +49,7 @@ struct BodyMeasurementsCard: View {
                 empty
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Sprint.s1, in: .rect(cornerRadius: Radius.card, style: .continuous))
-        .sprintStroke(radius: Radius.card)
+        .boardCard()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("measurementsCard")
     }

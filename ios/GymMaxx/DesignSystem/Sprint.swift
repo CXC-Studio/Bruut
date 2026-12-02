@@ -102,6 +102,12 @@ enum Radius {
     static let card: CGFloat = 20
     /// Tiny marks: week-strip days, segments, badges.
     static let micro: CGFloat = 6
+    /// A board, and the logger's dock (design-system.md §2.3).
+    static let board: CGFloat = 20
+    /// Pad keys, the set badge and check, tiles of 34 to 40.
+    static let key: CGFloat = 10
+    /// State tags, and the week's and month's day squares.
+    static let tag: CGFloat = 6
 }
 
 // Motion (springs and timings) lives in Motion.swift.
@@ -164,6 +170,32 @@ extension Font {
     static var numeralM: Font { numeral(TypeScale.m) }
     /// 20: strips and small values.
     static var numeralS: Font { numeral(TypeScale.s) }
+
+    // MARK: Named steps (design-system.md §5)
+    //
+    // The board language's steps by role. Words slant (`display`), numbers
+    // stand (`numeral`); nothing in between.
+
+    /// 44: a band's title (TRAINED, NEW RECORD), an onboarding title.
+    static var displayHero: Font { display(44, .black) }
+    /// 34: a board's title (PUSH DAY).
+    static var displayTitle: Font { display(34, .black) }
+    /// 30: a tab root's title, an action band, an object sheet's name.
+    static var displayScreen: Font { display(30, .black) }
+    /// 22: the logger's lift name, an info sheet's title, a compact band.
+    static var displaySection: Font { display(22, .heavy) }
+    /// 64: a board's hero number.
+    static var numeralHero: Font { numeral(64) }
+    /// 40: the rest countdown, a record set, a calculator's result.
+    static var numeralBig: Font { numeral(40) }
+    /// 30: a tile's number.
+    static var numeralTile: Font { numeral(30) }
+    /// 24: a lift row's weight, the logger's set cells.
+    static var numeralRow: Font { numeral(24) }
+    /// 20: an icon stat, a week count.
+    static var numeralStat: Font { numeral(20) }
+    /// 16: chart labels, story rows.
+    static var numeralMicro: Font { numeral(16) }
 }
 
 /// Point sizes of the display scale, for `.display(_:_:)` with another weight.
@@ -408,7 +440,7 @@ extension View {
 
 /// Three heights (52, 44, 32), one shape family, one coral fill per screen.
 struct SprintButtonStyle: ButtonStyle {
-    enum Kind { case primary, secondary, tint }
+    enum Kind { case primary, secondary, tint, quiet }
     enum Size { case large, medium, small }
 
     var kind: Kind = .primary
@@ -424,7 +456,7 @@ struct SprintButtonStyle: ButtonStyle {
             .frame(minHeight: height)
             .frame(maxWidth: size == .large ? .infinity : nil)
             .foregroundStyle(foreground)
-            .background(background, in: .rect(cornerRadius: size == .small ? Radius.small : Radius.control, style: .continuous))
+            .background(background, in: shape)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(Motion.snap, value: configuration.isPressed)
             // Taps land in at least 44×44 around the button, so the 32 pt
@@ -432,11 +464,19 @@ struct SprintButtonStyle: ButtonStyle {
             .contentShape(MinHitShape())
     }
 
+    /// A capsule for the quiet kind (a board's quiet action), the rounded
+    /// rectangle for the rest.
+    private var shape: AnyShape {
+        if kind == .quiet { return AnyShape(Capsule()) }
+        return AnyShape(RoundedRectangle(cornerRadius: size == .small ? Radius.small : Radius.control, style: .continuous))
+    }
+
     private var foreground: Color {
         switch kind {
         case .primary: Sprint.coralInk
         case .secondary: .white
         case .tint: Sprint.coral
+        case .quiet: .white
         }
     }
 
@@ -445,6 +485,7 @@ struct SprintButtonStyle: ButtonStyle {
         case .primary: Sprint.coral
         case .secondary: Sprint.s2
         case .tint: Sprint.coralSoft
+        case .quiet: Color.white.opacity(0.08)
         }
     }
 }

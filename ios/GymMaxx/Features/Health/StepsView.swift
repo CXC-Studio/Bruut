@@ -253,13 +253,13 @@ struct StepsHero: View {
         let t = store.today
         VStack(alignment: .leading, spacing: 9) {
             if t.miles > 0 {
-                BoardStat(mark: .symbol("figure.walk"), value: t.miles.formatted(.number.precision(.fractionLength(1))), label: "mi")
+                IconStat(mark: .symbol("figure.walk"), value: t.miles.formatted(.number.precision(.fractionLength(1))), label: "mi")
             }
             if t.floors > 0 {
-                BoardStat(mark: .symbol("stairs"), value: "\(t.floors)", label: t.floors == 1 ? "floor" : "floors")
+                IconStat(mark: .symbol("stairs"), value: "\(t.floors)", label: t.floors == 1 ? "floor" : "floors")
             }
             if t.activeKcal > 0 {
-                BoardStat(mark: .symbol("flame.fill"), value: t.activeKcal.formatted(), label: "kcal")
+                IconStat(mark: .symbol("flame.fill"), value: t.activeKcal.formatted(), label: "kcal")
             }
         }
     }

@@ -59,7 +59,7 @@ struct LiftRecordsView: View {
     @ViewBuilder private var hero: some View {
         if let t = board.topSet, let set = t.set {
             let plate = board.bestPlate
-            LiftBoard("Best ever") {
+            Board("Best ever") {
                 Text(PlateWall.tagText(t.date)).boardTag(14).foregroundStyle(Sprint.muted)
             } content: {
                 VStack(spacing: 0) {
@@ -171,7 +171,7 @@ struct LiftRecordsView: View {
                      ("More reps", "More reps than ever at this weight or heavier."),
                      ("Best est. 1RM", "A higher estimated max, from a set of 1 to 10 reps.")]
         }
-        return LiftBoard("What counts as a record") {
+        return Board("What counts as a record") {
             EmptyView()
         } content: {
             VStack(spacing: 0) {
@@ -209,7 +209,7 @@ struct LiftRecordsView: View {
     }
 
     private var bests: some View {
-        LiftBoard("Record board") {
+        Board("Record board") {
             Text(countLabel(board.sessions, "session")).boardTag(14).foregroundStyle(Sprint.muted)
         } content: {
             VStack(spacing: 0) {
@@ -315,7 +315,7 @@ struct LiftRecordsView: View {
 
     private var repTable: some View {
         let rows = allReps ? board.reps : Array(board.reps.prefix(Self.repList))
-        return LiftBoard("Rep records") {
+        return Board("Rep records") {
             Text(series.rule == .assist ? "least help first" : "heaviest first").boardTag(14).foregroundStyle(Sprint.muted)
         } content: {
             VStack(spacing: 0) {
@@ -407,7 +407,7 @@ struct LiftRecordsView: View {
     private var timeline: some View {
         let plates = board.plates
         let rows = allRecords ? plates : Array(plates.prefix(Self.shortList))
-        return LiftBoard("Record timeline") {
+        return Board("Record timeline") {
             Text(countLabel(plates.count, "record")).boardTag(14)
                 .foregroundStyle(plates.isEmpty ? Sprint.muted : Sprint.gold)
         } content: {

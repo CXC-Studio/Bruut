@@ -214,35 +214,13 @@ struct StepChartCard: View {
     /// Four equal segments on one dark track. The picked one is a light
     /// pill, not coral: picking a range isn't the screen's action.
     private var rangePicker: some View {
-        HStack(spacing: 0) {
-            ForEach(StepRange.allCases) { r in
-                let on = r == range
-                Button {
-                    guard r != range else { return }
-                    Feel.selection()
-                    Motion.perform(Motion.snap, reduceMotion: reduceMotion) {
-                        rangeRaw = r.rawValue
-                        offset = 0
-                    }
-                } label: {
-                    Text(r.rawValue)
-                        .font(.subheadline.weight(on ? .bold : .semibold))
-                        .foregroundStyle(on ? Color.black : Sprint.muted)
-                        .frame(maxWidth: .infinity, minHeight: 36)
-                        .background(on ? Color.white : Color.clear, in: .capsule)
-                        .contentShape(.capsule)
-                }
-                .buttonStyle(.plain)
-                .frame(minHeight: Space.minHit)
-                .contentShape(.rect)
-                .accessibilityAddTraits(on ? .isSelected : [])
-                .accessibilityIdentifier("stepRange-\(r.rawValue)")
+        SegmentedTrack(options: StepRange.allCases, selected: range, title: { $0.rawValue },
+                       identifier: { "stepRange-\($0.rawValue)" }, label: "Range") { r in
+            Motion.perform(Motion.snap, reduceMotion: reduceMotion) {
+                rangeRaw = r.rawValue
+                offset = 0
             }
         }
-        .padding(.horizontal, 4)
-        .background(Color.white.opacity(0.08), in: .capsule)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Range")
     }
 
     // MARK: Readout
