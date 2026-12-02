@@ -6,8 +6,9 @@ import SwiftUI
 ///
 /// - Dumbbells: the rack of sizes you own (`DumbbellSelector`), centred on
 ///   the weight. The weight is per hand; the pair total is shown, never used.
-/// - Barbell: the rendered bar loaded with exactly what `Plates.perSide`
-///   returns for your bar and plates, and steps to the next load you can make.
+/// - Barbell: the plate calculator you can touch (`PlateLoaderView`). It
+///   opens on exactly what `Plates.perSide` returns for your bar and plates;
+///   tap plates on and off, type a number, or step to the next load.
 /// - Bells, stacks and bodyweight lifts: the bell, pin or belt in words, with
 ///   the app's usual ± steps. No art.
 ///
@@ -109,7 +110,13 @@ struct LoadDetailSheet: View {
 
     private var useTitle: String {
         guard onPick != nil, lift.equipment.hasWeight else { return "Done" }
-        return "Use \(weight) lb"
+        return "Use \(weight) \(LoadUnit.symbol(unit))"
+    }
+
+    /// The unit the number is in: the rack's for dumbbells, else the
+    /// barbell's (pounds until plates have a unit of their own).
+    private var unit: DumbbellRack.Unit {
+        lift.equipment == .dumbbell ? Loading.dumbbellRack.unit : LoadUnit.barbell
     }
 
     private func use() {
@@ -149,85 +156,10 @@ struct LoadDetailSheet: View {
 
     // MARK: Barbell
 
+    /// The touchable plate calculator: the bar, the tray of plates you own,
+    /// and typing or stepping the number. It changes `weight` as plates move.
     private var plateLoader: some View {
-        let bar = Loading.bar
-        let plates = Loading.plates
-        let list = BarLoad.shown(weight: weight, bar: bar, plates: plates)
-        let down = BarLoad.step(from: weight, up: false, bar: bar, plates: plates)
-        let up = BarLoad.step(from: weight, up: true, bar: bar, plates: plates)
-        let closest = BarLoad.closest(weight: weight, bar: bar, plates: plates)
-        return VStack(spacing: Space.g3) {
-            HStack(spacing: Space.g3) {
-                stepButton("minus", label: "Lighter", id: "loadMinus", enabled: down != weight) {
-                    stepBar(up: false)
-                }
-                readout(number: "\(weight)", unit: "lb", line: BarLoad.split(bar: bar, list: list),
-                        spoken: BarLoad.readout(weight: weight, bar: bar, plates: plates))
-                    .accessibilityIdentifier("plateReadout")
-                stepButton("plus", label: "Heavier", id: "loadPlus", enabled: up != weight) {
-                    stepBar(up: true)
-                }
-            }
-
-            // Draws exactly the list above: the app's plate maths, never its own.
-            BarbellLoadView(perSide: list, barWeight: Int(bar), animated: true)
-                .frame(maxWidth: .infinity, maxHeight: 170)
-
-            plateChips(list)
-
-            Group {
-                if let closest {
-                    Text("Closest you can load is \(Plates.text(closest))")
-                        .foregroundStyle(Sprint.coral)
-                } else {
-                    Text("Steps of \(Plates.text(BarLoad.increment(plates))) lb, a \(Plates.text(BarLoad.increment(plates) / 2)) each side")
-                        .foregroundStyle(Sprint.muted)
-                }
-            }
-            .font(.caption.weight(.semibold))
-            .multilineTextAlignment(.center)
-        }
-    }
-
-    /// One side's plates as small capsules, heaviest first: 45 · 45 · 10.
-    private func plateChips(_ list: [Double]) -> some View {
-        HStack(spacing: Space.g1) {
-            if list.isEmpty {
-                chip("Just the bar")
-            } else {
-                Caps(text: "A side")
-                    .padding(.trailing, Space.g1)
-                ForEach(Array(BarLoad.chips(list).enumerated()), id: \.offset) { _, text in
-                    chip(text)
-                }
-            }
-        }
-        .lineLimit(1)
-        .minimumScaleFactor(0.7)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(list.isEmpty ? "Just the bar" : "Plates a side: \(Plates.line(list))")
-    }
-
-    private func chip(_ text: String) -> some View {
-        Text(text)
-            .font(.caption.weight(.semibold)).monospacedDigit()
-            .padding(.horizontal, Space.g2).padding(.vertical, 4)
-            .background(Sprint.s2, in: .capsule)
-    }
-
-    /// One tap: the next load the plates make, worked out from the weight as
-    /// it is now (not as last drawn), and one clunk. The bar animates only
-    /// the plates that differ; taps faster than the slide still land on the
-    /// last weight, since the plates always come from `weight`.
-    private func stepBar(up: Bool) {
-        let bar = Loading.bar
-        let plates = Loading.plates
-        let next = BarLoad.step(from: weight, up: up, bar: bar, plates: plates)
-        guard next != weight else { return }
-        let before = BarLoad.shown(weight: weight, bar: bar, plates: plates)
-        let after = BarLoad.shown(weight: next, bar: bar, plates: plates)
-        weight = next
-        EquipmentMotion.clunk(BarLoad.heaviestChange(from: before, to: after) ?? 10)
+        PlateLoaderView(weight: $weight, unit: LoadUnit.barbell)
     }
 
     // MARK: Bells, stacks, bodyweight
@@ -330,8 +262,8 @@ enum BarLoad {
     }
 
     /// "225 lb · bar 45 + 90 a side".
-    static func readout(weight: Int, bar: Double, plates: [Double]) -> String {
-        "\(weight) lb · " + split(bar: bar, list: shown(weight: weight, bar: bar, plates: plates))
+    static func readout(weight: Int, bar: Double, plates: [Double], unit: DumbbellRack.Unit = .lb) -> String {
+        "\(weight) \(LoadUnit.symbol(unit)) · " + split(bar: bar, list: shown(weight: weight, bar: bar, plates: plates))
     }
 
     /// Chip text, one per plate: ["45", "45", "2.5"].

@@ -46,7 +46,7 @@ struct LiveWorkoutView: View {
                         } label: {
                             LiveLiftRow(lift: lift, index: i, last: i == session.lifts.count - 1)
                         }
-                        .buttonStyle(.plain)
+                        .pressFeel()
                         .accessibilityIdentifier("live-\(lift.id)")
                     }
                     Button { adding = true } label: {
@@ -56,7 +56,7 @@ struct LiveWorkoutView: View {
                             .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
                             .contentShape(.rect)
                     }
-                    .buttonStyle(.plain)
+                    .pressFeel()
                     .accessibilityIdentifier("addLift")
                 }
             }

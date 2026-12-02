@@ -53,7 +53,7 @@ struct SkeletonGate<Content: View>: View {
             .opacity(visible ? 1 : 0)
             .task {
                 try? await Task.sleep(for: .milliseconds(300))
-                withAnimation(.easeOut(duration: 0.2)) { visible = true }
+                withAnimation(Motion.uiTesting ? nil : Motion.fade) { visible = true }
             }
             .accessibilityElement()
             .accessibilityLabel("Loading")
@@ -83,9 +83,9 @@ struct PlateLoader: View {
         .opacity(spinning && pulse && reduceMotion ? 0.5 : 1)
         .onChange(of: spinning) { _, on in
             if on {
-                withAnimation(.easeInOut(duration: 0.45).repeatForever(autoreverses: true)) { pulse = true }
+                withAnimation(Motion.uiTesting ? nil : Motion.pulse) { pulse = true }
             } else {
-                withAnimation(.easeOut(duration: 0.2)) { pulse = false }
+                withAnimation(Motion.fade) { pulse = false }
             }
         }
         .accessibilityHidden(true)
@@ -112,6 +112,7 @@ struct PlateRefresh: ViewModifier {
     @State private var armed = false
     @State private var refreshing = false
     @State private var dragging = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let lock: CGFloat = 76
 
@@ -139,18 +140,18 @@ struct PlateRefresh: ViewModifier {
                     .padding(.top, refreshing ? 18 : max(0, min(pull, lock) / 2 - 12))
                     .opacity(refreshing || pull > 6 ? 1 : 0)
                     .scaleEffect(armed && !refreshing ? 1.08 : 1)
-                    .animation(.spring(duration: 0.25, bounce: 0.4), value: armed)
+                    .animation(Motion.animation(Motion.snap, reduceMotion: reduceMotion), value: armed)
             }
     }
 
     private func start() {
-        withAnimation(.spring(duration: 0.35, bounce: 0)) { refreshing = true }
+        Motion.perform(Motion.glide, reduceMotion: reduceMotion) { refreshing = true }
         Task {
             let began = Date.now
             await action()
             let left = 0.6 - Date.now.timeIntervalSince(began)
             if left > 0 { try? await Task.sleep(for: .seconds(left)) }
-            withAnimation(.spring(duration: 0.4, bounce: 0.15)) {
+            Motion.perform(Motion.settle, reduceMotion: reduceMotion) {
                 refreshing = false
                 armed = false
             }
@@ -180,7 +181,7 @@ struct DrawIn: ViewModifier {
             .task {
                 guard progress < 1 else { return }
                 if reduceMotion { progress = 1; return }
-                withAnimation(.easeInOut(duration: 1)) { progress = 1 }
+                withAnimation(Motion.reveal) { progress = 1 }
             }
     }
 }
@@ -194,12 +195,13 @@ struct CountUp: View {
 
     var body: some View {
         Text("\(shown ?? value)")
+            .monospacedDigit()
             .contentTransition(.numericText(value: Double(shown ?? value)))
             .task {
                 guard !Motion.uiTesting, !reduceMotion, let from, from < value else { return }
                 shown = from
                 try? await Task.sleep(for: .milliseconds(60))
-                withAnimation(.easeOut(duration: 0.9)) { shown = value }
+                withAnimation(Motion.reveal) { shown = value }
             }
     }
 }

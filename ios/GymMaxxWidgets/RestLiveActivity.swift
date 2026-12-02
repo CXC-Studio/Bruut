@@ -11,6 +11,10 @@ struct GymMaxxWidgets: WidgetBundle {
         StreakWidget()
         TodayWidget()
         StepsWidget()
+        HeatmapWidget()
+        WaterWidget()
+        StartWorkoutControl()
+        LogWaterControl()
     }
 }
 

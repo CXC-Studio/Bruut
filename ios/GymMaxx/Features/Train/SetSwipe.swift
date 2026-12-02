@@ -87,7 +87,7 @@ struct SwipeToRemove<Content: View>: View {
             .clipShape(.rect(cornerRadius: Radius.control, style: .continuous))
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .pressFeel()
         .padding(.leading, 6)
         .accessibilityHidden(true)
     }

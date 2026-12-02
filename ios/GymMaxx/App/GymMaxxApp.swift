@@ -53,6 +53,11 @@ struct GymMaxxApp: App {
                 guard !Self.hostsUnitTests else { return }
                 UNUserNotificationCenter.current().delegate = NotificationRouter.shared
                 NotificationRouter.shared.open = { route($0) }
+                // Start Workout and the other App Intents that open the app.
+                AppLinks.connect { screen in
+                    splash = false
+                    if let url = screen.url { route(url) }
+                }
                 WidgetSync.connect(session)
                 await Recovery.shared.refresh()
                 // Chores wait until the splash and first frames have run:
@@ -60,6 +65,7 @@ struct GymMaxxApp: App {
                 try? await Task.sleep(for: .seconds(1.2))
                 Feel.installNotificationSounds()
                 WidgetSync.publish(session)
+                HomeWidgets.connect(session)
             }
             .sheet(item: $received) { ReceivedRoutineView(routine: $0) }
             .onChange(of: scenePhase) { _, phase in
@@ -70,25 +76,31 @@ struct GymMaxxApp: App {
                 case .background:
                     session.saveNow()
                     RestAlerts.shared.appMovedToBackground()
+                    HomeWidgets.refresh()
                 case .active:
                     RestAlerts.shared.appCameBack()
                     // The day may have rolled over, and Health access may
                     // have changed in Settings, while the app was away.
                     WaterStore.shared.sceneDidBecomeActive()
                     WidgetSync.publish(session)
+                    HomeWidgets.refresh()
                 default: break
                 }
             }
         }
     }
 
-    /// bruut://start from the Today widget, bruut://recap from the Monday
-    /// notification; anything else is a shared routine.
+    /// bruut://start from the Today widget and Start Workout, bruut://recap
+    /// from the Monday notification, bruut://plan, calendar and water from
+    /// the App Intents and widgets; anything else is a shared routine.
     private func route(_ url: URL) {
         guard url.scheme == "bruut" else { received = SharedRoutine(url: url); return }
         switch url.host {
         case "start": if onboarded || finishedFirstRun { session.start() }
         case "recap": if onboarded || finishedFirstRun { session.showsRecap = true }
+        case "plan": if onboarded || finishedFirstRun { AppNavigator.shared.request = .plan }
+        case "calendar": if onboarded || finishedFirstRun { AppNavigator.shared.request = .calendar }
+        case "water": if onboarded || finishedFirstRun { AppNavigator.shared.request = .water }
         case "home", "health", "comeback": break
         default: received = SharedRoutine(url: url)
         }
@@ -162,6 +174,10 @@ struct RootView: View {
         }
         .fullScreenCover(isPresented: $session.showsDone) { DoneView() }
         .environment(\.workoutZoom, workoutZoom)
+        // A screen an App Intent or a widget asked for (AppNavigator).
+        .onChange(of: AppNavigator.shared.request, initial: true) {
+            AppNavigator.shared.apply(tab: &tab, homePath: &homePath)
+        }
         .onAppear { Perf.rootAppeared() }
     }
 
@@ -183,6 +199,7 @@ struct RootView: View {
                     case .water: WaterTrackerView()
                     }
                 }
+                .navigationDestination(for: CalendarLink.self) { _ in WorkoutCalendarView() }
         }
         .overlay { EdgeFades() }
     }
