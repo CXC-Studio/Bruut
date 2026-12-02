@@ -105,6 +105,7 @@ struct StepsView: View {
         .background(Sprint.bg)
         .toolbarVisibility(.visible, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
+        .minimizingTopBar()
         .task {
             if !store.loaded { await store.connect() }
             celebrateIfNeeded()

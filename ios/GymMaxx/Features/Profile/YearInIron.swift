@@ -472,17 +472,17 @@ struct YearShareCard: View {
     let recap: YearInIron
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("BRUUT").font(.display(18, .black)).foregroundStyle(Color.white)
+                Text("BRUUT").font(Self.face(18)).foregroundStyle(Color.white)
                 Spacer()
                 Text("Year in Iron").font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
             }
             Spacer(minLength: 0)
             Text(String(recap.year))
-                .font(.display(84, .black))
+                .font(Self.face(72))
                 .foregroundStyle(Color.white)
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 stat("\(recap.workouts)", recap.workouts == 1 ? "workout" : "workouts")
                 stat(WorkoutText.compact(recap.volume), "lb lifted")
                 stat("\(recap.daysTrained)", recap.daysTrained == 1 ? "day trained" : "days trained")
@@ -490,7 +490,7 @@ struct YearShareCard: View {
                     stat("\(recap.records)", recap.records == 1 ? "record" : "records", gold: true)
                 }
                 if recap.longestStreak > 0 {
-                    stat("\(recap.longestStreak)", recap.longestStreak == 1 ? "week streak" : "week streak, longest")
+                    stat("\(recap.longestStreak)", recap.longestStreak == 1 ? "week, longest streak" : "weeks, longest streak")
                 }
             }
             if let top = recap.topLift {
@@ -509,10 +509,16 @@ struct YearShareCard: View {
         .dynamicTypeSize(.large)
     }
 
+    /// The display face at a fixed size: the card is a picture, so it
+    /// doesn't grow with the phone's text size.
+    static func face(_ size: CGFloat) -> Font {
+        Font.system(size: size, weight: .black).width(.condensed).italic()
+    }
+
     private func stat(_ value: String, _ label: String, gold: Bool = false) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(value)
-                .font(.display(34, .black)).monospacedDigit()
+                .font(Self.face(30)).monospacedDigit()
                 .foregroundStyle(gold ? Sprint.gold : Color.white)
             Text(label)
                 .font(.footnote.weight(.semibold))

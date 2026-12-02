@@ -48,6 +48,7 @@ struct WorkoutCalendarView: View {
         .navigationTitle("Calendar")
         .toolbarVisibility(.visible, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
+        .minimizingTopBar()
         .onAppear(perform: load)
     }
 

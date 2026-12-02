@@ -51,6 +51,7 @@ struct HealthView: View {
         }
         .task { await BodyWeights.shared.refresh() }
         .background(Sprint.bg)
+        .minimizingTopBar()
         .sheet(item: $marker) { MarkerSheet(marker: $0) }
         .sheet(isPresented: $addingLabs) { LabImportView() }
     }
