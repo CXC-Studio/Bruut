@@ -478,6 +478,141 @@ struct WorkoutHeatmapTests {
         #expect(lift.spokenSet(s) == "60 pounds, 10 and 9 reps")
     }
 
+    // MARK: Boards and bands
+
+    @Test func aLiftReadsAsABoardRow() {
+        let date = Date(timeIntervalSinceReferenceDate: 0)
+        func row(_ style: SetStyle, _ sets: [(Int, Int)]) -> BoardLine {
+            let list: [LoggedSet] = sets.enumerated().map { pair in
+                logged("Lift", date, pair.offset, pair.element.0, pair.element.1)
+            }
+            return LiftSummary(LiftSets(name: "Lift", sets: list), style: style).board
+        }
+        #expect(row(.load, [(185, 5), (185, 5), (185, 5), (185, 5)]) == BoardLine(sets: "4 × 5", number: "185", unit: nil))
+        #expect(row(.load, [(135, 8), (185, 6), (185, 6)]) == BoardLine(sets: "8, 6, 6", number: "185", unit: nil))
+        #expect(row(.load, [(135, 10), (155, 8), (175, 6), (185, 4), (195, 2)]).sets == "5 sets")
+        #expect(row(.pair, [(70, 8), (70, 8), (70, 8)]) == BoardLine(sets: "3 × 8", number: "70", unit: "each"))
+        #expect(row(.bodyweight, [(0, 10), (0, 10), (0, 10)]) == BoardLine(sets: "3 × 10", number: "BW", unit: nil))
+        #expect(row(.weighted, [(25, 8), (35, 6)]) == BoardLine(sets: "8, 6", number: "+35", unit: nil))
+        // Less help is the better assisted set.
+        #expect(row(.assisted, [(60, 8), (40, 6)]) == BoardLine(sets: "8, 6", number: "40", unit: "assist"))
+        #expect(row(.load, []) == BoardLine(sets: "–", number: "–", unit: nil))
+    }
+
+    @Test func theRecordSetIsTheBestOfTheMarkedOnes() {
+        let date = Date(timeIntervalSinceReferenceDate: 0)
+        func set(_ position: Int, _ weight: Int, _ reps: Int, record: Bool) -> LoggedSet {
+            LoggedSet(lift: "Bench Press", date: date, position: position, weight: weight, reps: reps,
+                      repsRight: nil, rpe: nil, record: record)
+        }
+        let lift = LiftSummary(LiftSets(name: "Bench Press", sets: [set(0, 195, 3, record: false),
+                                                                     set(1, 185, 5, record: true),
+                                                                     set(2, 175, 6, record: true)]))
+        #expect(lift.recordSet?.weight == 185)
+        #expect(lift.top?.weight == 195)
+        #expect(LiftSummary(LiftSets(name: "Row", sets: [logged("Row", date, 0, 135, 8)])).recordSet == nil)
+
+        let us = Locale(identifier: "en_US")
+        #expect(WorkoutText.signed(2_900, locale: us) == "+2,900")
+        #expect(WorkoutText.signed(-1_200, locale: us) == "−1,200")
+        #expect(WorkoutText.signed(0, locale: us) == "0")
+    }
+
+    @Test func theDayBandSaysTheState() {
+        let date = Date(timeIntervalSinceReferenceDate: 0)
+        let start = date.addingTimeInterval(18 * 3600)
+        let bench = LiftSets(name: "Bench Press", sets: [
+            logged("Bench Press", start, 0, 225, 5),
+            LoggedSet(lift: "Bench Press", date: start, position: 1, weight: 235, reps: 5, repsRight: nil, rpe: nil, record: true),
+        ])
+        let squat = LiftSets(name: "Back Squat", sets: [logged("Back Squat", start, 0, 275, 5)])
+        func day(_ workouts: [CalendarWorkout], today: Bool = false, future: Bool = false) -> HeatmapDay {
+            HeatmapDay(date: date, isToday: today, isFuture: future, workouts: workouts)
+        }
+        let us = Locale(identifier: "en_US")
+
+        let push = CalendarWorkout(start: start, finished: start.addingTimeInterval(48 * 60), volume: 21_300,
+                                   liftSets: [squat], sets: 16, name: "Push Day")
+        let trained = day([push])
+        #expect(trained.band == .trained)
+        #expect(trained.bandTitle == "Trained")
+        #expect(trained.trainedLine(locale: us) == "Push Day · 16 sets · 21,300 lb · 48 min")
+        let evening = CalendarWorkout(start: start.addingTimeInterval(3600), volume: 5_500, liftSets: [squat], sets: 10)
+        #expect(day([push, evening]).trainedLine(locale: us) == "2 workouts · 26 sets · 26,800 lb")
+
+        let record = day([CalendarWorkout(start: start, volume: 9_000, records: ["Bench Press"], liftSets: [bench, squat], sets: 3)])
+        #expect(record.band == .record)
+        #expect(record.bandTitle == "New record")
+        #expect(record.recordLine() == "Bench Press · 235 lb × 5")
+        #expect(record.recordLifts.map(\.name) == ["Bench Press"])
+
+        // Two lifts with records; one is only in the log's list.
+        let two = day([CalendarWorkout(start: start, volume: 9_000, records: ["Bench Press", "Deadlift"],
+                                       liftSets: [bench], sets: 2)])
+        #expect(two.bandTitle == "New records")
+        #expect(two.recordLifts.map(\.name) == ["Bench Press", "Deadlift"])
+        #expect(two.recordLine(styles: ["bench press": .pair]) == "Bench Press · 235 lb each × 5 + 1 more")
+
+        // An older log with no sets: its saved best set.
+        let old = day([CalendarWorkout(start: start, volume: 9_000, records: ["Bench Press"], topSet: "Bench 215 × 5")])
+        #expect(old.recordLine() == "Bench 215 × 5")
+
+        #expect(day([]).band == .rest)
+        #expect(day([]).bandTitle == "Rest day")
+        #expect(day([], today: true).band == .today)
+        #expect(day([], today: true).bandTitle == "Nothing yet")
+        #expect(day([], future: true).band == .future)
+        #expect(HeatmapDay.restLine(weekDays: 3, target: 4, thisWeek: false) == "3 of 4 days trained that week")
+        #expect(HeatmapDay.restLine(weekDays: 1, target: 4, thisWeek: true) == "1 of 4 days trained this week")
+    }
+
+    @Test func theBattleFindsTheLastWorkoutOfTheSameName() {
+        let base = Date(timeIntervalSinceReferenceDate: 0)
+        func w(_ day: Int, _ name: String?, _ volume: Int) -> CalendarWorkout {
+            CalendarWorkout(start: base.addingTimeInterval(Double(day) * 86_400), volume: volume, name: name)
+        }
+        let first = w(3, "Push Day", 18_400)
+        let generic = w(5, "Your workout", 9_000)
+        let second = w(16, "Push Day", 21_300)
+        let empty = w(20, "push day", 0)
+        let third = w(22, "PUSH DAY", 19_000)
+        let other = w(23, "Leg Day", 25_000)
+        // Saved out of order: matched by time all the same.
+        let last = CalendarWorkout.lastTimes([third, generic, empty, second, other, first])
+
+        #expect(last[second.start] == first)
+        #expect(last[third.start] == second)
+        #expect(last[first.start] == nil)
+        #expect(last[generic.start] == nil)
+        #expect(last[empty.start] == nil)
+        #expect(last[other.start] == nil)
+        #expect(second.volume - first.volume == 2_900)
+    }
+
+    @Test func weeksAndRecordDaysCountAcrossMonths() {
+        let cal = gregorian(firstWeekday: 2)
+        let now = at(cal, 2026, 12, 9, 15)
+        let logs = [workout(at(cal, 2026, 11, 30, 18)),
+                    workout(at(cal, 2026, 12, 1, 7)), workout(at(cal, 2026, 12, 1, 18), records: ["Bench Press"]),
+                    workout(at(cal, 2026, 12, 3, 18)), workout(at(cal, 2026, 12, 7, 18))]
+        let months = CalendarMonth.browsable(logs: logs, sets: [], calendar: cal, now: now)
+
+        // Monday 30 Nov to Sunday 6 Dec: three days, across two months.
+        #expect(CalendarMonth.daysTrained(inWeekOf: at(cal, 2026, 12, 2, 0), months: months, calendar: cal) == 3)
+        #expect(CalendarMonth.daysTrained(inWeekOf: at(cal, 2026, 12, 7, 0), months: months, calendar: cal) == 1)
+        #expect(CalendarMonth.daysTrained(inWeekOf: at(cal, 2026, 12, 14, 0), months: months, calendar: cal) == 0)
+
+        let december = months.last!
+        #expect(december.recordDays == 1)
+        #expect(december.heroCaption == "workouts · 3 days trained")
+        #expect(months[0].heroCaption == "workout · 1 day trained")
+
+        let map = WorkoutHeatmap.make(logs: logs, sets: [], calendar: cal, now: now)
+        #expect(map.recordDays == 1)
+        #expect(map.heroCaption == "workouts · 1 day this week")
+        #expect(WorkoutHeatmap.make(logs: [], sets: [], calendar: cal, now: now).heroCaption == "Finished workouts fill in their day")
+    }
+
     // MARK: Helpers
 
     /// Each day is a local midnight, one calendar day after the one before.
