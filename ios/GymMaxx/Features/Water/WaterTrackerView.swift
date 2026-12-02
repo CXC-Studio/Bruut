@@ -2,11 +2,13 @@ import SwiftUI
 
 /// The water tracker, pushed from Home's water card and Health's water
 /// tile. The hero is one card: the bottle standing on the card's floor at
-/// the leading edge and today against the goal beside it. Past the goal
-/// the bottle runs over and the water collects in a pool along the card's
-/// floor, below the numbers. The presets sit under the card, so logging
-/// needs no scroll; today's drinks (tap to edit, swipe to delete) and the
-/// last seven days sit below.
+/// the leading edge and today against the goal beside it. The card is the
+/// bottle's container: past the goal the bottle runs over and the water
+/// floods the card from the bottom up, behind the bottle and the numbers
+/// (a quarter full at 150%, half at 200%, to the top from 300%), leaning
+/// and swishing as the phone tilts. The presets sit under the card, so
+/// logging needs no scroll; today's drinks (tap to edit, swipe to delete)
+/// and the last seven days sit below.
 ///
 /// The card's height follows the space the screen has: about 300 pt on a
 /// 375 x 667 phone and its 340 pt cap on a 393 x 852 one, leaving the
@@ -20,6 +22,8 @@ struct WaterTrackerView: View {
     /// Goes up with each add, restarting Undo's 5 s.
     @State private var undoToken = 0
     @State private var lastAdded: Double = 0
+    /// Where the bottle stands in the hero card, for the scene behind.
+    @State private var bottleFrame: CGRect = .zero
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Everything on the first screen that isn't the bottle card: the
@@ -31,11 +35,6 @@ struct WaterTrackerView: View {
         min(340, max(240, available - reserved))
     }
 
-    /// The pool's mean depth when the day is twice the goal; leaning and
-    /// sloshing it reaches at most about twice that, so the numbers keep
-    /// clear of the bottom `poolClearance` points.
-    private static let poolDepth: Double = 32
-    private static let poolClearance: CGFloat = 64
     /// The bottle's leading inset in the card.
     private static let bottleInset: CGFloat = Space.g2
 
@@ -127,44 +126,60 @@ struct WaterTrackerView: View {
         .accessibilityIdentifier("waterTracker")
     }
 
-    /// The bottle on the card's floor, the numbers beside it, and past the
-    /// goal the pool the overflow runs into.
+    /// The bottle on the card's floor and the numbers beside it, over the
+    /// scene that draws the bottle and, past the goal, floods the card.
     private func bottleCard(height: CGFloat) -> some View {
         let shape = RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
         let bottleWidth = height * WaterBottleGeometry.aspect
         return HStack(alignment: .top, spacing: Space.g2) {
-            // The real share, past 1 over the goal: the bottle runs over.
-            WaterBottleView(fill: water.progress, style: .hero,
-                            disturbance: water.changeCount,
-                            celebrate: moments.celebrations,
-                            tiltEnabled: true)
-                .bottleAccessibilityLabel(water.accessibilitySummary)
+            // The bottle itself is drawn by the scene behind; this holds its
+            // place and speaks for it.
+            Color.clear
                 .frame(width: bottleWidth, height: height)
+                .onGeometryChange(for: CGRect.self) { proxy in
+                    proxy.frame(in: .named("waterHeroScene"))
+                } action: { rect in
+                    bottleFrame = rect
+                }
+                .accessibilityElement()
+                .accessibilityLabel(water.accessibilitySummary)
 
             progress
                 .padding(.top, Space.g4)
-                .padding(.bottom, Self.poolClearance)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .padding(.leading, Self.bottleInset)
         .padding(.trailing, Space.g3)
         .frame(height: height)
         .frame(maxWidth: .infinity)
-        .background(Sprint.s1)
-        .overlay {
-            WaterPoolView(surplus: water.progress - 1,
-                          source: Self.bottleInset + bottleWidth / 2,
-                          maxDepth: Self.poolDepth)
+        .background {
+            ZStack {
+                Sprint.s1
+                // The real share, past 1 over the goal: the bottle runs over
+                // and the card floods.
+                WaterSceneView(fill: water.progress, style: .hero,
+                               disturbance: water.changeCount,
+                               celebrate: moments.celebrations,
+                               tiltEnabled: true,
+                               bottle: bottleFrame)
+            }
+            .clipShape(shape)
         }
-        .clipShape(shape)
         .overlay { shape.strokeBorder(Color.white.opacity(0.05), lineWidth: 1) }
+        .coordinateSpace(.named("waterHeroScene"))
     }
+
+    /// Past the goal the card holds water.
+    private var flooded: Bool { water.progress > 1.0005 }
+
+    /// Secondary text: grey on the dry card, near-white on the water.
+    private var ink: Color { flooded ? Color.white.opacity(0.82) : Sprint.muted }
 
     /// "64", "/ 100 OZ", "64% of daily goal", "36 oz remaining": each
     /// number once, beside the bottle.
     private var progress: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Caps(text: "Today")
+            Caps(text: "Today", color: ink)
             Text(water.todayText)
                 .font(.numeral(56, .black))
                 .lineLimit(1)
@@ -173,7 +188,7 @@ struct WaterTrackerView: View {
             Text("/ " + water.goalText)
                 .font(.numeral(20))
                 .textCase(.uppercase)
-                .foregroundStyle(Sprint.muted)
+                .foregroundStyle(ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Text("\(water.percentText) of daily goal")

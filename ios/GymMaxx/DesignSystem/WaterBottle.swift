@@ -1,51 +1,53 @@
 import SwiftUI
 
-// MARK: - The bottle
+// MARK: - The scene
 
-/// The gym bottle without its lid: a heavy glass body, a rounded shoulder
-/// and a short neck ending in a rolled lip around an open mouth. Water pours
-/// in through the mouth, rises, ripples, sloshes and settles, stays level
-/// with the world when the phone tilts (its height solved against the
-/// bottle's real shape, so the amount never changes), and runs out of the
-/// mouth and down the outside when the day's water passes the goal.
+/// The water in a card: the gym bottle without its lid, and the card
+/// itself as the container the bottle overflows into. Drawn as the card's
+/// background, so the text and buttons sit on top; the caller lays out a
+/// clear placeholder where the bottle stands and passes its frame.
 ///
-/// How it is drawn. Four layers in a fixed 5:12 box (100 x 240 design
-/// units, 1 unit = 1 mm of a 92 mm wide bottle):
-/// 1. `WaterBottleBack`: the far half of the glass and of its lip, rendered
+/// The bottle: a heavy glass body, a rounded shoulder and a short neck
+/// ending in a rolled lip around an open mouth. Water pours in through the
+/// mouth, rises, ripples, sloshes and settles, stays level with the world
+/// when the phone tilts (its height solved against the bottle's real shape,
+/// so the amount never changes), and runs out of the mouth and down the
+/// outside when the day's water passes the goal.
+///
+/// The flood: past the goal the overflow fills the card from the bottom up
+/// (`WaterPool.floodShare`: about a quarter at 150%, half at 200%, full to
+/// the top from 300%), behind the bottle, text and buttons, clipped to the
+/// card by the caller. Its surface leans and swishes with the phone like
+/// the water in the bottle; a drink past the goal pours in, runs over the
+/// lip and the flood rises with a ripple where it lands.
+///
+/// How it is drawn, back to front, in one `Canvas` (100 x 240 design units
+/// for the bottle's box, 1 unit = 1 mm of a 92 mm wide bottle):
+/// 1. The flood (`WaterPoolRenderer`).
+/// 2. `WaterBottleBack`: the far half of the glass and of its lip, rendered
 ///    in Cycles with transparent film (ios/Scripts/water-bottle).
-/// 2. The water, drawn every frame in a `Canvas` from `WaterPhysics`,
-///    clipped to the cavity exported from the same Blender profile, so the
-///    water meets the glass exactly; and the stream pouring in through the
-///    mouth.
-/// 3. `WaterBottleFront`: the near half of the glass with its reflections,
+/// 3. The water in the bottle and the stream pouring in
+///    (`WaterLiquidRenderer`), clipped to the cavity exported from the same
+///    Blender profile, so it meets the glass exactly.
+/// 4. `WaterBottleFront`: the near half of the glass with its reflections,
 ///    wall thickness, lip and etched scale.
-/// 4. Water on the outside: the film over the front of the lip when it runs
-///    over, and the runs and drops sliding down the neck, the shoulder and
-///    the body. Where they reach the foot, `WaterPoolView` (the card's
-///    floor) takes over.
-/// Both sizes use the same images, so the Home card and the tracker show
-/// the same bottle. Compact skips the caustics and the finest bubbles, never
-/// reads motion and never drips on its own.
+/// 5. Water on the outside (`WaterSpillRenderer`): the film over the lip
+///    and the runs down the neck, shoulder and body, stopping where they
+///    meet the flood.
+/// Both sizes use the same images. Compact skips the caustics and the
+/// finest bubbles and never drips on its own.
 ///
-/// Past the goal the bottle is brim full: the surplus runs out of the mouth
-/// when it is poured, then the bottle settles to a still, brimming mouth,
-/// with a drop down the outside and a glint along the lip now and then (a
-/// few times, then it stays still). What runs over is only drawn: the log
-/// is never touched here, and the numbers beside the bottle show the real
-/// total.
-///
-/// Redraws happen only while something moves, at most 60 a second: the
-/// timeline pauses when the water is at rest, when the view is off screen
-/// or scrolled away, and when the app is not active. Device motion runs
-/// only for a visible hero bottle with tilt on, Reduce Motion off and a
-/// sensor present (not in the Simulator), and stops with the bottle. Under
-/// Reduce Motion the level eases with no stream, slosh, ripple, bubbles,
-/// runs or tilt; UI tests (-uiTesting) get a still bottle at once.
-///
-/// Hidden from VoiceOver unless you give it a label with
-/// `bottleAccessibilityLabel(_:)`. No tap handling of its own; nothing is
-/// drawn outside its bounds.
-struct WaterBottleView: View {
+/// One `WaterScene` steps the bottle and the flood on one clock, and one
+/// `TimelineView` redraws, at most 60 times a second and only while
+/// something moves: it pauses when everything is at rest, when the card is
+/// off screen or scrolled away, and when the app is not active. Device
+/// motion (one shared `TiltSensor`) runs only while the card is visible,
+/// with tilt on, Reduce Motion off and a sensor present (not in the
+/// Simulator), at 60 Hz for the hero and 30 Hz for the compact card. Under
+/// Reduce Motion the levels ease with no stream, slosh, ripple, bubbles,
+/// runs or tilt; UI tests (-uiTesting) get the final state at once. Hidden
+/// from VoiceOver: label the placeholder instead.
+struct WaterSceneView: View {
     enum Style: Sendable { case compact, hero }
 
     private let fill: Double
@@ -53,96 +55,95 @@ struct WaterBottleView: View {
     private let disturbance: Int
     private let celebrate: Int
     private let tiltEnabled: Bool
-    private var label: String?
+    private let bottle: CGRect
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
-    @State private var box: WaterBox
+    @State private var scene: WaterScene
     @State private var running = false
     @State private var onScreen = true
 
     /// - Parameters:
-    ///   - fill: the day's share of the goal, uncapped: 0.4 is 40%, 1.12 is
-    ///     112%, brim full and running over. Negative reads as 0.
+    ///   - fill: the day's share of the goal, uncapped: 0.4 is 40%, 1.5 is
+    ///     150%, the bottle brim full and the card a quarter flooded.
     ///   - style: `.hero` for the tracker, `.compact` for the Home card.
     ///   - disturbance: bump on each add or remove. An add pours in from
     ///     the top; a removal ripples the surface.
     ///   - celebrate: bump when the goal is first reached.
-    ///   - tiltEnabled: let the water follow the phone's tilt (hero only).
+    ///   - tiltEnabled: let the water follow the phone's tilt.
+    ///   - bottle: where the bottle stands, in this view's coordinates
+    ///     (5:12; a zero rect draws only the flood).
     init(fill: Double,
          style: Style = .hero,
          disturbance: Int = 0,
          celebrate: Int = 0,
-         tiltEnabled: Bool = true) {
+         tiltEnabled: Bool = true,
+         bottle: CGRect) {
         let clean = fill.isFinite ? max(0, fill) : 0
         self.fill = clean
         self.style = style
         self.disturbance = disturbance
         self.celebrate = celebrate
         self.tiltEnabled = tiltEnabled
-        _box = State(initialValue: WaterBox(fill: clean))
-    }
-
-    /// Makes the bottle one VoiceOver element with this label (nil hides it,
-    /// the default). The numbers belong in the label, since the picture
-    /// alone says nothing to VoiceOver.
-    func bottleAccessibilityLabel(_ label: String?) -> WaterBottleView {
-        var copy = self
-        copy.label = label
-        return copy
+        self.bottle = bottle
+        _scene = State(initialValue: WaterScene(fill: clean))
     }
 
     private var live: Bool { onScreen && scenePhase == .active }
     private var animates: Bool { !reduceMotion && !Motion.uiTesting }
-    private var usesMotion: Bool {
-        style == .hero && tiltEnabled && animates && live
-    }
+    private var usesMotion: Bool { tiltEnabled && animates && live }
     /// The occasional drop down the outside while past the goal.
-    private var drips: Bool {
-        style == .hero && fill > 1 && animates && live
-    }
+    private var drips: Bool { style == .hero && fill > 1 && animates && live }
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !(running && live))) { timeline in
-            let sim = box.frame(at: timeline.date)
-            layers(sim)
-                .onChange(of: timeline.date) {
-                    if box.sim.isAtRest { running = false }
-                }
+            let frame = scene.frame(at: timeline.date)
+            let rect = bottle
+            let compact = style == .compact
+            Canvas { ctx, size in
+                WaterSceneRenderer.draw(frame, bottle: rect, compact: compact, in: &ctx, size: size)
+            }
+            .onChange(of: timeline.date) {
+                if scene.isAtRest { running = false }
+            }
         }
-        .aspectRatio(WaterBottleGeometry.aspect, contentMode: .fit)
-        .clipped()
-        .modifier(BottleAccessibility(label: label))
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .onGeometryChange(for: CGSize.self) { proxy in
+            proxy.size
+        } action: { size in
+            scene.resize(to: size)
+        }
+        .onChange(of: bottle, initial: true) { _, rect in
+            scene.place(bottle: rect)
+        }
         .onAppear { onScreen = true }
         .onDisappear { onScreen = false }
         .onScrollVisibilityChange(threshold: 0.01) { visible in onScreen = visible }
         .onChange(of: live) { _, isLive in
             // Coming back: start the clock fresh rather than catch up.
-            if isLive { box.sim.resetClock() }
+            if isLive { scene.resetClock() }
         }
         .onChange(of: reduceMotion, initial: true) { _, calm in
-            box.sim.calm = calm
-            if calm {
-                box.sim.setTiltTarget(0)
-                wake()
-            }
+            scene.setCalm(calm)
+            if calm { wake() }
         }
         .onChange(of: fill) { _, new in
             if Motion.uiTesting {
-                box.sim.snap(to: new)
+                scene.snap(to: new)
                 return
             }
-            box.sim.setTarget(new)
+            scene.setFill(new)
             wake()
         }
         .onChange(of: disturbance) { old, new in
             guard new != old, !Motion.uiTesting else { return }
-            box.sim.splash()
+            scene.sim.splash()
             wake()
         }
         .onChange(of: celebrate) { old, new in
             guard new > old, !Motion.uiTesting else { return }
-            box.sim.celebrate()
+            scene.sim.celebrate()
             wake()
         }
         .task(id: usesMotion) {
@@ -155,51 +156,36 @@ struct WaterBottleView: View {
         }
     }
 
-    private func layers(_ sim: WaterPhysics) -> some View {
-        let compact = style == .compact
-        return ZStack {
-            Image(WaterBottleGeometry.backImage)
-                .resizable()
-                .interpolation(.high)
-            Canvas { ctx, size in
-                WaterLiquidRenderer.draw(sim, in: &ctx, size: size, compact: compact)
-            }
-            Image(WaterBottleGeometry.frontImage)
-                .resizable()
-                .interpolation(.high)
-            Canvas { ctx, size in
-                WaterSpillRenderer.draw(sim, in: &ctx, size: size, compact: compact)
-            }
-        }
-    }
-
     /// Starts the timeline if it was resting.
     private func wake() {
-        if !running { box.sim.resetClock() }
+        if !running { scene.resetClock() }
         running = true
     }
 
     /// Reads low-passed gravity while this task lives (it is cancelled when
-    /// the bottle leaves the screen or the app goes inactive) and steers the
-    /// surface: 60 times a second while the water moves, 20 while it rests,
-    /// with the sensor slowed to match. Small changes inside a dead band are
-    /// ignored, so a phone held still lets the timeline pause.
+    /// the card leaves the screen or the app goes inactive) and steers both
+    /// waters. The hero reads 60 times a second while anything moves; the
+    /// compact card 30; both 20 while at rest, with the sensor slowed to
+    /// match. Small changes inside a dead band are ignored, so a phone held
+    /// still lets the timeline pause.
     private func followGravity() async {
         let sensor = TiltSensor.shared
         guard sensor.start() else { return }
+        let fast = style == .hero
         defer {
             sensor.stop()
             // Upright again for next time; it settles when next on screen.
-            if box.steer(toward: 0) { wake() }
+            if scene.steer(toward: 0) { wake() }
         }
         while !Task.isCancelled {
             if let g = sensor.gravity() {
                 let angle = WaterPhysics.surfaceAngle(gravityX: g.x, gravityY: g.y)
-                if box.steer(toward: angle) { wake() }
+                if scene.steer(toward: angle) { wake() }
             }
-            let resting = box.sim.isAtRest
-            sensor.prefer(fast: !resting)
-            try? await Task.sleep(for: .milliseconds(resting ? 50 : 16))
+            let resting = scene.isAtRest
+            sensor.prefer(fast: fast && !resting)
+            let wait = resting ? 50 : (fast ? 16 : 33)
+            try? await Task.sleep(for: .milliseconds(wait))
         }
     }
 
@@ -210,52 +196,154 @@ struct WaterBottleView: View {
         for i in 0..<6 {
             try? await Task.sleep(for: .seconds(4.5 + Double(i % 3) * 1.5))
             if Task.isCancelled { return }
-            box.sim.drip()
+            scene.sim.drip()
             wake()
         }
     }
 }
 
-/// Hides the bottle from VoiceOver, or makes it one labelled element.
-private struct BottleAccessibility: ViewModifier {
-    let label: String?
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if let label {
-            content
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(label)
-        } else {
-            content.accessibilityHidden(true)
-        }
+/// Holds the bottle's water and the card's flood across redraws and steps
+/// them on one clock. Not observable on purpose: the timeline drives
+/// redraws, and stepping while the body is evaluated must not invalidate
+/// the view.
+final class WaterScene {
+    /// One frame's state, for the canvas.
+    nonisolated struct Frame: Sendable {
+        var sim: WaterPhysics
+        var pool: WaterPool
     }
-}
 
-/// Holds the simulation across redraws. Not observable on purpose: the
-/// timeline drives redraws, and stepping it while the body is evaluated
-/// must not invalidate the view.
-final class WaterBox {
     var sim: WaterPhysics
+    private(set) var pool: WaterPool
+    private(set) var fill: Double
+    private(set) var size: CGSize = .zero
+    private(set) var bottle: CGRect = .zero
 
     init(fill: Double) {
-        sim = WaterPhysics(level: fill)
+        let clean = fill.isFinite ? max(0, fill) : 0
+        self.fill = clean
+        sim = WaterPhysics(level: clean)
+        pool = WaterPool(depth: 0)
     }
 
-    /// Advances to `date` and returns the state to draw.
-    func frame(at date: Date) -> WaterPhysics {
-        sim.advance(to: date.timeIntervalSinceReferenceDate)
-        return sim
+    /// The flood's mean depth for the current fill and card height.
+    var floodDepth: Double {
+        WaterPool.depth(forSurplus: fill - 1, height: Double(size.height))
     }
 
-    /// Steers the surface toward `angle` unless it is already within the
+    /// Advances both to `date` and returns what to draw.
+    func frame(at date: Date) -> Frame {
+        let t = date.timeIntervalSinceReferenceDate
+        sim.advance(to: t)
+        pool.advance(to: t)
+        return Frame(sim: sim, pool: pool)
+    }
+
+    var isAtRest: Bool { sim.isAtRest && pool.isAtRest }
+
+    func resetClock() {
+        sim.resetClock()
+        pool.resetClock()
+    }
+
+    func setCalm(_ calm: Bool) {
+        sim.calm = calm
+        pool.calm = calm
+        if calm {
+            sim.setTiltTarget(0)
+            pool.setTiltTarget(0)
+        }
+    }
+
+    /// The card's size: the flood takes it at once, no animation.
+    func resize(to newSize: CGSize) {
+        guard newSize != size else { return }
+        size = newSize
+        pool.width = max(1, Double(newSize.width))
+        pool.snap(to: floodDepth)
+        place(bottle: bottle)
+    }
+
+    /// Where the bottle stands: arriving water lands under it.
+    func place(bottle rect: CGRect) {
+        bottle = rect
+        if size.width > 0, rect.width > 0 {
+            pool.source = min(1, max(0, Double(rect.midX / size.width)))
+        }
+    }
+
+    /// A new day total. The bottle pours (with `sim.splash()`); the flood
+    /// rises once the overflow has run down to it, or drains at once.
+    func setFill(_ new: Double) {
+        let clean = new.isFinite ? max(0, new) : 0
+        fill = clean
+        sim.setTarget(clean)
+        pool.setTarget(floodDepth, delay: arrivalDelay)
+    }
+
+    /// Straight to `new`, everything still: UI tests.
+    func snap(to new: Double) {
+        let clean = new.isFinite ? max(0, new) : 0
+        fill = clean
+        sim.snap(to: clean)
+        pool.snap(to: floodDepth)
+    }
+
+    /// Both waters lean toward `angle` unless they are already within the
     /// dead band (about half a degree). True when something changed.
     func steer(toward angle: Double) -> Bool {
         let lim = WaterPhysics.K.maxTilt
         let soft = lim * tanh(angle / lim)
         guard abs(soft - sim.tiltTarget) > 0.008 else { return false }
         sim.setTiltTarget(angle)
+        pool.setTiltTarget(angle)
         return true
+    }
+
+    /// Seconds for the overflow to run from the lip down to the flood's
+    /// surface: the full 1.25 s to a dry card's floor, less as the flood
+    /// stands up the bottle, a moment once it covers the lip.
+    private var arrivalDelay: Double {
+        guard size.height > 0, bottle.height > 0 else { return WaterPool.K.arrival }
+        let lip = bottle.minY + bottle.height * WaterBottleGeometry.rimY / WaterBottleGeometry.boxHeight
+        let foot = bottle.maxY
+        let surface = size.height - CGFloat(pool.depth)
+        let share = min(1, max(0, (surface - lip) / max(1, foot - lip)))
+        return 0.3 + (WaterPool.K.arrival - 0.3) * Double(share)
+    }
+}
+
+/// Draws a `WaterScene.Frame`: the flood across the whole canvas, then the
+/// bottle in `bottle`.
+nonisolated enum WaterSceneRenderer {
+    private typealias G = WaterBottleGeometry
+
+    static func draw(_ frame: WaterScene.Frame, bottle: CGRect, compact: Bool,
+                     in context: inout GraphicsContext, size: CGSize) {
+        let pool = frame.pool
+        let flooded = pool.depth > 0.3 || !pool.packets.isEmpty
+        if flooded {
+            context.drawLayer { layer in
+                WaterPoolRenderer.draw(pool, in: &layer, size: size)
+            }
+        }
+        guard bottle.width > 1, bottle.height > 1 else { return }
+        context.draw(Image(G.backImage).interpolation(.high), in: bottle)
+        context.drawLayer { layer in
+            layer.translateBy(x: bottle.minX, y: bottle.minY)
+            WaterLiquidRenderer.draw(frame.sim, in: &layer, size: bottle.size, compact: compact)
+        }
+        context.draw(Image(G.frontImage).interpolation(.high), in: bottle)
+        context.drawLayer { layer in
+            if flooded, size.width > 0 {
+                // The runs stop where they meet the flood.
+                let x = Double(bottle.midX / size.width)
+                let surface = size.height - CGFloat(pool.surface(at: min(1, max(0, x))))
+                layer.clip(to: Path(CGRect(x: -2000, y: -2000, width: 4000 + size.width, height: 2000 + surface + 1)))
+            }
+            layer.translateBy(x: bottle.minX, y: bottle.minY)
+            WaterSpillRenderer.draw(frame.sim, in: &layer, size: bottle.size, compact: compact)
+        }
     }
 }
 
