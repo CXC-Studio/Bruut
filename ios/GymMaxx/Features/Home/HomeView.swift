@@ -643,7 +643,6 @@ private struct DayTiles: View {
         let proteinTarget = FoodToday.proteinTarget
         let protein = FoodToday.protein
         let hasFood = FoodToday.hasFood
-        let stepGoal = steps.goal.goal
         VStack(spacing: Space.g3) {
             StatCardRow {
                 Button(action: openEat) {
@@ -673,21 +672,7 @@ private struct DayTiles: View {
                 .accessibilityIdentifier("proteinTile")
             }
             StatCardRow {
-                Button(action: openSteps) {
-                    tile(.symbol("figure.walk"), "Steps",
-                         value: steps.loaded ? steps.count.grouped : "–",
-                         unit: nil,
-                         sub: !steps.loaded ? "From Apple Health"
-                            : steps.count == 0 ? "None from Apple Health yet"
-                            : stepGoal > 0 ? "Goal \(stepGoal.grouped)" : "Goal paused",
-                         fill: stepGoal > 0 ? Double(steps.count) / Double(stepGoal) : 0)
-                        .overlay(alignment: .topTrailing) { chevron }
-                        .contentShape(.rect)
-                        .zoomSource(ZoomID.steps, in: zoom, cornerRadius: 18)
-                }
-                .pressFeel()
-                .accessibilityAddTraits(.isButton)
-                .accessibilityIdentifier("stepsTile")
+                StepsTile(open: openSteps)
             } trailing: {
                 // The bottle, today against the goal and the quick add
                 // ("addWater"); Steps stretches to its height.
