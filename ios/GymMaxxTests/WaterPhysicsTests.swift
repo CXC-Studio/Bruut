@@ -200,5 +200,192 @@ struct WaterPhysicsTests {
         #expect(sim.level == 0.45)
         #expect(sim.isAtRest)
     }
+    // MARK: Pouring
+
+    @Test func anAddPoursInAndTheLevelRisesOnlyOnceItLands() {
+        var sim = WaterPhysics(level: 0.40)
+        sim.setTarget(0.52)
+        sim.splash()
+        run(&sim, 0.1)
+        // Still falling: one stream in the air, the water not risen yet.
+        #expect(sim.pours.count == 1)
+        #expect(abs(sim.level - 0.40) < 1e-9)
+        run(&sim, 3)
+        #expect(sim.pours.isEmpty)
+        #expect(abs(sim.level - 0.52) < 0.001)
+        #expect(sim.spilled < 1e-9)
+    }
+
+    @Test func theStreamFollowsGravity() {
+        var right = WaterPhysics(level: 0.4)
+        right.setTiltTarget(0.3)
+        var left = WaterPhysics(level: 0.4)
+        left.setTiltTarget(-0.3)
+        let upright = WaterPhysics(level: 0.4)
+        #expect(right.impactU > 0)
+        #expect(left.impactU < 0)
+        #expect(abs(upright.impactU) < 1e-12)
+        // Never into the wall.
+        var steep = WaterPhysics(level: 0.02)
+        steep.setTiltTarget(1.5)
+        #expect(abs(steep.impactU) <= 0.82)
+    }
+
+    // MARK: Tilt and volume
+
+    @Test func aTiltedSurfaceHoldsTheSameVolume() {
+        let angle = 25.0 * .pi / 180
+        #expect(abs(WaterPhysics.volume(level: 0.4, tilt: 0) - 0.4) < 1e-6)
+        #expect(abs(WaterPhysics.volume(level: 0.4, tilt: angle) - 0.4) < 1e-3)
+        #expect(abs(WaterPhysics.volume(level: 0.4, tilt: -angle) - 0.4) < 1e-3)
+
+        var sim = WaterPhysics(level: 0.4)
+        sim.setTiltTarget(angle)
+        run(&sim, 4)
+        #expect(abs(sim.tilt) > 0.2)
+        // Leaning moves no water: same level at the axis, nothing spilled.
+        #expect(abs(sim.level - 0.4) < 0.001)
+        #expect(sim.spilled < 1e-9)
+        #expect(abs(WaterPhysics.volume(level: sim.level, tilt: sim.tilt) - 0.4) < 0.002)
+        #expect(sim.isAtRest)
+    }
+
+    @Test func tiltingANearlyFullGlassSpillsOnlyForShow() {
+        var sim = WaterPhysics(level: 0.97)
+        sim.setTiltTarget(0.44)
+        var accounted = true
+        var withinGlass = true
+        run(&sim, 3) {
+            // Nothing is made or lost: what is held, waiting at the brim
+            // and gone over adds up to at least what was there.
+            if $0.held + $0.reserve + $0.spilled < 0.97 - 1e-9 { accounted = false }
+            if $0.level > $0.capacity + 1e-9 { withinGlass = false }
+        }
+        #expect(accounted)
+        #expect(withinGlass)
+        #expect(sim.spilled > 0.01)
+        #expect(sim.level < 0.95)
+        // The log is untouched.
+        #expect(sim.target == 0.97)
+        #expect(sim.total == 0.97)
+
+        // Upright again, the glass shows the logged amount and goes still.
+        sim.setTiltTarget(0)
+        run(&sim, 6)
+        #expect(abs(sim.level - 0.97) < 0.001)
+        #expect(sim.isAtRest)
+    }
+
+    // MARK: Over the goal
+
+    @Test func pouringPastTheGoalRunsTheSurplusOver() {
+        var sim = WaterPhysics(level: 1.0)
+        #expect(!sim.isOverflowing)
+        sim.setTarget(1.15)
+        sim.splash()
+        #expect(sim.isOverflowing)
+        var highest = 0.0
+        var sawRuns = false
+        run(&sim, 10) {
+            highest = max(highest, $0.level)
+            if !$0.rivulets.isEmpty { sawRuns = true }
+        }
+        // Brim full, never past it, and exactly the surplus went over.
+        #expect(highest <= 1 + 1e-9)
+        #expect(abs(sim.level - 1) < 1e-6)
+        #expect(abs(sim.spilled - 0.15) < 1e-6)
+        #expect(sawRuns)
+        #expect(sim.total == 1.15)
+        // Then it settles to a still, brimming glass.
+        #expect(sim.rivulets.isEmpty)
+        #expect(sim.isAtRest)
+        #expect(sim.isOverflowing)
+    }
+
+    @Test func crossingTheGoalSpillsOnlyThePartPastIt() {
+        var sim = WaterPhysics(level: 0.90)
+        sim.setTarget(1.05)
+        sim.splash()
+        run(&sim, 10)
+        #expect(abs(sim.level - 1) < 1e-6)
+        #expect(abs(sim.spilled - 0.05) < 1e-6)
+        #expect(sim.isAtRest)
+    }
+
+    @Test func aDripOnlyComesPastTheGoalAndPassesBy() {
+        var full = WaterPhysics(level: 1.0)
+        full.drip()
+        #expect(full.rivulets.isEmpty)
+
+        var over = WaterPhysics(level: 1.1)
+        #expect(over.isAtRest)
+        over.drip()
+        #expect(over.rivulets.count == 1)
+        #expect(!over.isAtRest)
+        run(&over, 6)
+        #expect(over.rivulets.isEmpty)
+        #expect(over.isAtRest)
+        #expect(over.spilled < 1e-9)
+    }
+
+    @Test func nothingEverGoesNegative() {
+        var sim = WaterPhysics(level: 0.05)
+        var ok = true
+        let check: (WaterPhysics) -> Void = {
+            if $0.level < 0 || $0.held < 0 || $0.reserve < 0 || $0.flux < 0 || $0.spilled < 0
+                || $0.pending < -1e-12 || $0.lost < 0 || $0.capacity < 0 {
+                ok = false
+            }
+        }
+        // Empty it mid-pour, tilt hard both ways, pour past the goal and
+        // take it all back.
+        sim.setTarget(0.4)
+        sim.splash()
+        run(&sim, 0.2, check)
+        sim.setTarget(0)
+        sim.splash()
+        sim.setTiltTarget(.pi / 2)
+        run(&sim, 1, check)
+        sim.setTiltTarget(-.pi / 2)
+        sim.setTarget(1.3)
+        sim.splash()
+        run(&sim, 1, check)
+        sim.setTarget(0)
+        sim.splash()
+        run(&sim, 4, check)
+        #expect(ok)
+        #expect(sim.level < 0.001)
+    }
+
+    @Test func reduceMotionRunsOverWithoutMoving() {
+        var sim = WaterPhysics(level: 1.0, calm: true)
+        sim.setTarget(1.2)
+        sim.splash()
+        run(&sim, 3)
+        #expect(sim.pours.isEmpty)
+        #expect(sim.rivulets.isEmpty)
+        #expect(abs(sim.level - 1) < 1e-6)
+        #expect(sim.isOverflowing)
+        #expect(sim.isAtRest)
+    }
+
+    // MARK: Sensor input
+
+    @Test func gravityIsSmoothed() {
+        var filter = GravityFilter()
+        filter.add(x: 0, y: -1, dt: 0)
+        #expect(filter.x == 0)
+        #expect(filter.y == -1)
+        // A jolt moves the output only part of the way in one 60 Hz sample...
+        filter.add(x: 0.5, y: -0.85, dt: 1.0 / 60)
+        #expect(filter.x > 0)
+        #expect(filter.x < 0.25)
+        // ...and a held tilt is followed within a second.
+        for _ in 0..<60 { filter.add(x: 0.5, y: -0.85, dt: 1.0 / 60) }
+        #expect(abs(filter.x - 0.5) < 0.001)
+        // Junk is ignored.
+        filter.add(x: .nan, y: 0, dt: 1.0 / 60)
+        #expect(abs(filter.x - 0.5) < 0.001)
+    }
 }
 #endif

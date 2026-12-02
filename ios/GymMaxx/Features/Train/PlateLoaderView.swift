@@ -255,6 +255,7 @@ struct PlateLoaderView: View {
     private func trayPlate(_ plate: Double) -> some View {
         let can: Bool = stack.canAdd(plate)
         let d: CGFloat = Self.disc(plate)
+        let hint: String = can ? "Loads one on each side." : "The sleeve is full."
         return Button { add(plate) } label: {
             ZStack {
                 Circle().fill(Sprint.s3)
@@ -275,7 +276,7 @@ struct PlateLoaderView: View {
         .disabled(!can)
         .opacity(can ? 1 : 0.35)
         .accessibilityLabel(PlateStack.addLabel(plate))
-        .accessibilityHint(can ? "Loads one on each side." : "The sleeve is full.")
+        .accessibilityHint(hint)
         .accessibilityIdentifier("tray-\(Plates.text(plate))")
     }
 
@@ -299,7 +300,7 @@ struct PlateLoaderView: View {
                         .foregroundStyle(Sprint.muted)
                 } else {
                     Text("Closest you can load is \(Plates.text(made)) \(symbol)")
-                        .foregroundStyle(Sprint.coral)
+                        .foregroundStyle(Sprint.warning)
                 }
             }
             .font(.caption.weight(.semibold))
