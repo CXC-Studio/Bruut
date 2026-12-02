@@ -1,0 +1,51 @@
+name: TestFlight status
+
+# Read-only: asks App Store Connect which builds it has for Bruut and what
+# state each is in. Prints build numbers and states, never the key.
+on:
+  workflow_dispatch:
+
+jobs:
+  status:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+    steps:
+      - name: List builds
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          KEY="$RUNNER_TEMP/key.p8"
+          if printf '%s' "$ASC_KEY_P8" | grep -q 'BEGIN PRIVATE KEY'; then
+            printf '%s\n' "$ASC_KEY_P8" > "$KEY"
+          else
+            printf '%s' "$ASC_KEY_P8" | base64 --decode > "$KEY"
+          fi
+          chmod 600 "$KEY"
+          export ASC_KEY_PATH="$KEY"
+          TOKEN=$(ruby -ropenssl -rbase64 -rjson -e '
+            key = OpenSSL::PKey.read(File.read(ENV["ASC_KEY_PATH"]))
+            b = ->(s) { Base64.urlsafe_encode64(s, padding: false) }
+            h = b.(JSON.generate({ alg: "ES256", kid: ENV["ASC_KEY_ID"], typ: "JWT" }))
+            now = Time.now.to_i
+            p = b.(JSON.generate({ iss: ENV["ASC_ISSUER_ID"], iat: now, exp: now + 600, aud: "appstoreconnect-v1" }))
+            der = key.sign(OpenSSL::Digest.new("SHA256"), "#{h}.#{p}")
+            r, s = OpenSSL::ASN1.decode(der).value.map { |i| i.value.to_s(2).rjust(32, 0.chr) }
+            puts "#{h}.#{p}.#{b.(r + s)}"
+          ')
+          echo "::add-mask::$TOKEN"
+          rm -f "$KEY"
+          APP=$(curl -sS -g -H "Authorization: Bearer $TOKEN" \
+            'https://api.appstoreconnect.apple.com/v1/apps?filter[bundleId]=com.skyhuddle.bruut&fields[apps]=bundleId' | jq -r '.data[0].id')
+          curl -sS -g -o builds.json -H "Authorization: Bearer $TOKEN" \
+            "https://api.appstoreconnect.apple.com/v1/builds?filter[app]=$APP&sort=-uploadedDate&limit=10&include=buildBetaDetail,preReleaseVersion&fields[builds]=version,uploadedDate,processingState,expired,usesNonExemptEncryption,minOsVersion&fields[buildBetaDetails]=internalBuildState,externalBuildState&fields[preReleaseVersions]=version"
+          echo "Builds Apple has (newest first):"
+          jq -r '. as $r | .data[]? | . as $b
+            | ($r.included[]? | select(.type=="buildBetaDetails" and .id==$b.relationships.buildBetaDetail.data.id) | .attributes) as $d
+            | "  build \($b.attributes.version)  uploaded \($b.attributes.uploadedDate)  processing: \($b.attributes.processingState)  testers: \($d.internalBuildState // "?")  expired: \($b.attributes.expired)  encryption answered: \($b.attributes.usesNonExemptEncryption != null)"' builds.json
+          jq -r '.errors[]? | "  \(.status) \(.code): \(.title). \(.detail)"' builds.json
+          rm -f builds.json
