@@ -98,8 +98,10 @@ enum HomeWidgets {
         // WidgetKit rations reloads: only ask when something shown changed.
         guard snapshot != TodaySnapshot.load() else { return }
         snapshot.save()
-        WidgetCenter.shared.reloadTimelines(ofKind: TodaySnapshot.todayKind)
-        WidgetCenter.shared.reloadTimelines(ofKind: TodaySnapshot.stateKind)
+        // Today, State, and the widgets that show the plan when no workout is under way.
+        for kind in [TodaySnapshot.todayKind, TodaySnapshot.stateKind, SessionSnapshot.widgetKind, "next-up", "week-lock"] {
+            WidgetCenter.shared.reloadTimelines(ofKind: kind)
+        }
     }
 
     /// Today's rows exactly as Home's board draws them: each item's lift
@@ -187,8 +189,7 @@ enum HomeWidgets {
                                                                goal: ProgressSnapshot.monthGoal(target: target, daysInMonth: daysInMonth)))
         guard snapshot != ProgressSnapshot.load() else { return }
         snapshot.save()
-        // Several widget kinds read it (board, battle, week, month, rings, next up).
-        WidgetCenter.shared.reloadAllTimelines()
+        for kind in ProgressSnapshot.widgetKinds { WidgetCenter.shared.reloadTimelines(ofKind: kind) }
     }
 
     // MARK: Steps

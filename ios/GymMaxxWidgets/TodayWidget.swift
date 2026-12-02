@@ -64,7 +64,7 @@ struct TodayWidget: Widget {
                 .containerBackground(for: .widget) { CardBackground() }
                 .widgetURL(BruutScreen.workout.url)
         }
-        .configurationDisplayName("Today's workout")
+        .configurationDisplayName("Today")
         .description("Today's lifts, one tap from starting. Green once you've trained.")
         .supportedFamilies([.systemMedium, .systemLarge])
         .contentMarginsDisabled()
@@ -220,8 +220,8 @@ struct StateBandWidget: Widget {
             StateBandView(entry: entry)
                 .containerBackground(for: .widget) { CardBackground() }
         }
-        .configurationDisplayName("Today's state")
-        .description("One band for what matters today: a record, trained, rest, readiness or your streak.")
+        .configurationDisplayName("State")
+        .description("One band for what matters most today: a record, trained, rest, readiness or your streak.")
         .supportedFamilies([.systemSmall, .systemMedium])
         .contentMarginsDisabled()
     }

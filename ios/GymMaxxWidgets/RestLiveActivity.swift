@@ -4,40 +4,43 @@ import SwiftUI
 import WidgetKit
 
 // A widget bundle's builder takes ten at a time, so the set is grouped.
+// The order is the gallery's: the best first, the kept older kinds last
+// (Readiness and Streak are what the State widget now shows, but people
+// may have them placed, so they stay, restyled).
 @main
 struct GymMaxxWidgets: WidgetBundle {
     var body: some Widget {
         WorkoutActivityWidget()
-        TrainingWidgets().body
-        DailyWidgets().body
+        FirstWidgets().body
+        MoreWidgets().body
         BruutControls().body
     }
 }
 
-struct TrainingWidgets: WidgetBundle {
+struct FirstWidgets: WidgetBundle {
     var body: some Widget {
         TodayWidget()
         StateBandWidget()
-        WorkoutTrackWidget()
-        SessionSmallWidget()
+        WaterWidget()
+        StepsWidget()
+        HeatmapWidget()
         WeekGlanceWidget()
         NextRecordWidget()
         RecordBoardWidget()
         BattleWidget()
         WeekRingsWidget()
-        MonthWidget()
     }
 }
 
-struct DailyWidgets: WidgetBundle {
+struct MoreWidgets: WidgetBundle {
     var body: some Widget {
+        WorkoutTrackWidget()
+        SessionSmallWidget()
+        MonthWidget()
         NextUpWidget()
         WeekLockWidget()
         ReadinessWidget()
         StreakWidget()
-        StepsWidget()
-        HeatmapWidget()
-        WaterWidget()
     }
 }
 
@@ -105,7 +108,8 @@ private struct Countdown: View {
             .foregroundStyle(color)
             .multilineTextAlignment(alignment == .trailing ? .trailing : .leading)
             .lineLimit(1)
-            .frame(width: width, alignment: alignment)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(width: width, height: size >= WS.d44 ? size * 0.8 : nil, alignment: alignment)
     }
 }
 
@@ -263,10 +267,11 @@ private struct SetBody: View {
                     HStack(spacing: 8) {
                         Glyph(glyph(state), size: 18)
                         BodyText(state.lift, size: WS.t15, weight: .semibold, color: .white)
+                        // The name truncates first; the set never does.
                         if last {
-                            LiftDots(done: liftDone(state), of: state.of, size: 8)
+                            LiftDots(done: liftDone(state), of: state.of, size: 8).layoutPriority(1)
                         } else {
-                            LabelText(setOf(state))
+                            LabelText(setOf(state)).fixedSize().layoutPriority(1)
                         }
                     }
                     .frame(height: 18)

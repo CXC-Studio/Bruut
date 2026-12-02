@@ -338,11 +338,11 @@ enum LiftBadgeRules {
     // MARK: Body weight
 
     static let bodyweightLadder: [(id: String, lift: String, word: String, times: Double, rung: Int, name: String)] = [
-        ("bw-bench", "Bench Press", "bench", 1.0, 1, "Body weight bench"),
+        ("bw-bench", "Bench Press", "bench", 1.0, 1, "1× bench"),
         ("bw-bench-15", "Bench Press", "bench", 1.5, 2, "1.5× bench"),
         ("bw-squat-15", "Back Squat", "squat", 1.5, 1, "1.5× squat"),
-        ("bw-squat", "Back Squat", "squat", 2.0, 2, "Double body weight squat"),
-        ("bw-dead-2", "Deadlift", "deadlift", 2.0, 1, "Double body weight deadlift"),
+        ("bw-squat", "Back Squat", "squat", 2.0, 2, "2× squat"),
+        ("bw-dead-2", "Deadlift", "deadlift", 2.0, 1, "2× deadlift"),
         ("bw-dead-25", "Deadlift", "deadlift", 2.5, 2, "2.5× deadlift"),
     ]
 

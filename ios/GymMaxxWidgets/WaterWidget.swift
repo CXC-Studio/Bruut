@@ -177,7 +177,7 @@ private struct WaterWidgetView: View {
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, WS.margin)
-                .padding(.bottom, 12)
+                .padding(.bottom, 14)
             }
         }
         .accessibilityElement(children: .contain)

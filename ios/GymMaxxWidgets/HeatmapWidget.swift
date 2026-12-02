@@ -66,7 +66,7 @@ struct HeatmapWidget: Widget {
                 .containerBackground(for: .widget) { CardBackground() }
                 .widgetURL(BruutScreen.calendar.url)
         }
-        .configurationDisplayName("Training")
+        .configurationDisplayName("Heatmap")
         .description("Every day you trained in green, record days in gold, and the count.")
         .supportedFamilies(Self.families)
         .contentMarginsDisabled()
