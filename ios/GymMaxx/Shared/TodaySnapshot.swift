@@ -69,9 +69,9 @@ nonisolated struct TodaySnapshot: Codable, Hashable, Sendable {
     func isToday(_ now: Date, calendar: Calendar) -> Bool { calendar.isDate(day, inSameDayAs: now) }
 
     /// Today's workout, only on the day it was written.
-    func trained(on now: Date, calendar: Calendar) -> Trained? { isToday(now, calendar: calendar) ? trained : nil }
-    func record(on now: Date, calendar: Calendar) -> String? { isToday(now, calendar: calendar) ? record : nil }
-    func restDay(on now: Date, calendar: Calendar) -> Bool { isToday(now, calendar: calendar) && restDay }
+    func todaysTrained(on now: Date, calendar: Calendar) -> Trained? { isToday(now, calendar: calendar) ? trained : nil }
+    func todaysRecord(on now: Date, calendar: Calendar) -> String? { isToday(now, calendar: calendar) ? record : nil }
+    func isRestDay(on now: Date, calendar: Calendar) -> Bool { isToday(now, calendar: calendar) && restDay }
 
     /// "Push · 62 min · 18 sets · 41,250 lb"
     static func trainedLine(_ t: Trained) -> String {
@@ -123,12 +123,12 @@ nonisolated enum DayState: Hashable, Sendable {
     /// Record today > trained today > readiness > streak on target > rest
     /// day > deload > up next.
     static func pick(today: TodaySnapshot?, widget: WidgetSnapshot, now: Date, calendar: Calendar) -> DayState {
-        if let r = today?.record(on: now, calendar: calendar) { return .record(r) }
-        if let t = today?.trained(on: now, calendar: calendar) { return .trained(t) }
+        if let r = today?.todaysRecord(on: now, calendar: calendar) { return .record(r) }
+        if let t = today?.todaysTrained(on: now, calendar: calendar) { return .trained(t) }
         if let score = widget.readiness { return .readiness(ReadinessBand(score: score), score: score) }
         let done = widget.week.filter { $0 }.count
         if widget.streak > 0, !widget.week.isEmpty, done >= widget.week.count { return .streak(weeks: widget.streak) }
-        if today?.restDay(on: now, calendar: calendar) == true { return .restDay(done: done, target: widget.week.count) }
+        if today?.isRestDay(on: now, calendar: calendar) == true { return .restDay(done: done, target: widget.week.count) }
         if let t = today, t.deload { return .deload(week: t.programWeek) }
         let name = today?.name ?? widget.workoutName
         let detail = today?.detailLine ?? widget.workoutDetail
