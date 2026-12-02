@@ -10,8 +10,11 @@ enum Sprint {
     static let s3 = Color(red: 0.165, green: 0.165, blue: 0.165)   // #2a2a2a
     static let line = Color(red: 0.149, green: 0.149, blue: 0.149) // #262626 hairline
     static let muted = Color(red: 0.604, green: 0.604, blue: 0.604)
-    /// Lowest-emphasis text. #7A7A7A keeps 4.5:1 on black and on panels.
-    static let faint = Color(red: 0.478, green: 0.478, blue: 0.478)
+    /// Lowest-emphasis text. #8F8F8F measures 6.49:1 on black, 5.70 on s1 and
+    /// 5.15 on s2, so it passes 4.5:1 on cards. On s3 it is 4.44, just under,
+    /// so keep faint text off s3. The old #7A7A7A failed on cards (4.29 on s1,
+    /// 3.88 on s2); it lives on as `dim`, for non-text only.
+    static let faint = Color(red: 0.561, green: 0.561, blue: 0.561)
 
     /// The one action colour: tap here, or done.
     static let coral = Color(red: 1.0, green: 0.42, blue: 0.29)
@@ -23,6 +26,53 @@ enum Sprint {
     /// Health judgements only.
     static let green = Color(red: 0.37, green: 0.83, blue: 0.54)
     static let amber = Color(red: 1.0, green: 0.70, blue: 0.25)
+
+    // MARK: Colour roles
+    // Named by what they mean, so screens stop picking raw palette colours.
+    // These sit beside the palette above; nothing uses them yet.
+
+    /// #7A7A7A, the old faint. Rules, glyph strokes and unchecked ticks only,
+    /// never text (it fails 4.5:1 on cards).
+    static let dim = Color(red: 0.478, green: 0.478, blue: 0.478)
+
+    /// Text and icons on a coral fill (the primary button, the go key).
+    static let onAccent: Color = coralInk
+    /// Coral at 16%: the selected chip and tint button fill.
+    static let accentSoft: Color = coralSoft
+
+    /// Good, on, goal met. Green, never coral: coral is only the primary action.
+    static let positive: Color = green
+    /// A finished thing (a day trained, a goal reached). Same green as
+    /// `positive`, so "done" never reads as "tap here".
+    static let done: Color = green
+    /// Caution, like readiness Hold or a failed Health save. Pair it with an icon.
+    static let warning: Color = amber
+    /// Health's strongest caution, like readiness Back off. Amber, as the
+    /// readiness band already draws it, and never coral, so a health warning
+    /// never reads as a call to action. Pair it with an icon and words.
+    static let serious: Color = amber
+    /// Delete, erase, sign out. System red (#FF453A), for text and confirm
+    /// dialogs only; never a filled button that could pass for coral.
+    static let destructive = Color(red: 1.0, green: 0.271, blue: 0.227)
+    /// Neutral information, like a tip or a "how this works" note. The water blue.
+    static let info = Color(red: 0.4, green: 0.72, blue: 1.0)
+
+    /// The one opacity for an unfilled track under a bar or ring.
+    static let trackOpacity: Double = 0.12
+    /// Unfilled part of a progress bar or ring: white at `trackOpacity`.
+    static let track: Color = Color.white.opacity(trackOpacity)
+
+    /// Card outline: white 6%. Under Increase Contrast use `strokeHigh`
+    /// (white 18%, 1.73:1 on s1). A Color can't read the environment, so
+    /// draw outlines with `.sprintStroke(radius:)`, which picks for you.
+    static let stroke: Color = Color.white.opacity(0.06)
+    /// Card outline under Increase Contrast.
+    static let strokeHigh: Color = Color.white.opacity(0.18)
+
+    /// The outline colour for the given contrast setting.
+    static func strokeColor(for contrast: ColorSchemeContrast) -> Color {
+        contrast == .increased ? strokeHigh : stroke
+    }
 }
 
 /// 4 pt spacing grid.
@@ -36,13 +86,22 @@ enum Space {
     static let g8: CGFloat = 32
     /// Side margin on every screen.
     static let gutter: CGFloat = 16
+    /// Gap between tiles, keys and chips in a tight grid (the number pad's 6).
+    static let tile: CGFloat = 6
+    /// Smallest tap target, per Apple's guidelines. Draw smaller if you like,
+    /// but give the control `.hitArea44()` or `.hitSlop44()`.
+    static let minHit: CGFloat = 44
 }
 
-/// Concentric radii: panel 20, control 14, small 10.
+/// Concentric radii: card 20 (same as panel), control 14, small 10, micro 6.
 enum Radius {
     static let panel: CGFloat = 20
     static let control: CGFloat = 14
     static let small: CGFloat = 10
+    /// Every card and hero. Replaces the 24, 18 and 16 literals.
+    static let card: CGFloat = 20
+    /// Tiny marks: week-strip days, segments, badges.
+    static let micro: CGFloat = 6
 }
 
 /// Springs: no bounce by default, a little for quick actions, more only for a record.
@@ -66,6 +125,30 @@ extension Font {
         let cap: CGFloat = size >= 60 ? 1.15 : 1.35
         return Font.system(size: min(scaled, size * cap), weight: weight).width(.condensed).italic()
     }
+
+    // The display scale: five sizes for titles and big numbers, in place of
+    // the 29 raw `.display(n)` sizes. Heavy, like the number helpers below;
+    // for another weight use `.display(TypeScale.xl, .black)`.
+
+    /// 64: the hero number.
+    static var displayXXL: Font { display(TypeScale.xxl, .heavy) }
+    /// 40: a big number or a screen title.
+    static var displayXL: Font { display(TypeScale.xl, .heavy) }
+    /// 32: stat cards and hero trays.
+    static var displayL: Font { display(TypeScale.l, .heavy) }
+    /// 24: section heads and set values.
+    static var displayM: Font { display(TypeScale.m, .heavy) }
+    /// 20: strips, small values and the large button label.
+    static var displayS: Font { display(TypeScale.s, .heavy) }
+}
+
+/// Point sizes of the display scale, for `.display(_:_:)` with another weight.
+enum TypeScale {
+    static let xxl: CGFloat = 64
+    static let xl: CGFloat = 40
+    static let l: CGFloat = 32
+    static let m: CGFloat = 24
+    static let s: CGFloat = 20
 }
 
 /// Today's date the way every header shows it, like "Mon, Nov 30".
@@ -197,7 +280,9 @@ struct SprintButtonStyle: ButtonStyle {
             .background(background, in: .rect(cornerRadius: size == .small ? Radius.small : Radius.control, style: .continuous))
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(Motion.brisk, value: configuration.isPressed)
-            .contentShape(.rect)
+            // Taps land in at least 44×44 around the button, so the 32 pt
+            // small size is still easy to hit. Layout and drawing don't change.
+            .contentShape(MinHitShape())
     }
 
     private var foreground: Color {
@@ -223,7 +308,7 @@ extension ButtonStyle where Self == SprintButtonStyle {
     }
 }
 
-/// Round grey icon button, 40.
+/// Round grey icon button: drawn at 40, tappable across 44×44 around it.
 struct IconButton: View {
     let systemName: String
     let label: String
@@ -234,6 +319,7 @@ struct IconButton: View {
                 .font(.system(size: 15, weight: .bold))
                 .frame(width: 40, height: 40)
                 .background(Sprint.s2, in: .circle)
+                .contentShape(MinHitShape())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
@@ -330,15 +416,23 @@ struct ScreenHeader: View {
 // MARK: - Motion helpers
 
 /// Staggered rise used on launch: blocks fade up in order, about half a second in all.
+/// Reduce Motion fades them in without the slide; UI tests show them at once.
 struct Rise: ViewModifier {
     let index: Int
     @Binding var shown: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content
             .opacity(shown ? 1 : 0)
-            .offset(y: shown ? 0 : 16)
-            .animation(Motion.uiTesting ? nil : .spring(duration: 0.5, bounce: 0.15).delay(Double(index) * 0.055), value: shown)
+            .offset(y: shown || reduceMotion ? 0 : 16)
+            .animation(animation, value: shown)
+    }
+
+    private var animation: Animation? {
+        if Motion.uiTesting { return nil }
+        if reduceMotion { return .easeOut(duration: 0.2) }
+        return .spring(duration: 0.5, bounce: 0.15).delay(Double(index) * 0.055)
     }
 }
 

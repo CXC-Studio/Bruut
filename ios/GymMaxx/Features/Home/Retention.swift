@@ -465,7 +465,7 @@ struct RecapView: View {
                             RecordMark(size: 16)
                         }
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(n.sleep >= 7 ? Sprint.coral : Sprint.amber.opacity(0.7))
+                            .fill(n.sleep <= 0 ? Sprint.s3 : n.sleep >= 7 ? Sprint.coral : Sprint.amber.opacity(0.7))
                             .frame(width: 34, height: max(8, CGFloat(n.sleep) * 14))
                         Text(n.day).tCap()
                         Text(hours(n.sleep)).font(.caption2.weight(.semibold)).foregroundStyle(Sprint.muted)
