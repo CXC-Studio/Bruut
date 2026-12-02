@@ -57,7 +57,7 @@ nonisolated enum WaterUnit: String, Codable, CaseIterable, Identifiable, Sendabl
     }
 
     /// The presets in millilitres, in the same order as `presets`.
-    var presetMilliliters: [Double] { presets.map { milliliters(from: $0) } }
+    var presetMilliliters: [Double] { presets.map { inMilliliters($0) } }
 
     /// 12 oz or 350 ml.
     var defaultQuickAdd: Double { presets[1] }
@@ -76,7 +76,7 @@ nonisolated enum WaterUnit: String, Codable, CaseIterable, Identifiable, Sendabl
     }
 
     /// An amount in this unit, in millilitres.
-    func milliliters(from amount: Double) -> Double {
+    func inMilliliters(_ amount: Double) -> Double {
         switch self {
         case .ounces: amount * Self.millilitersPerOunce
         case .milliliters: amount
@@ -273,12 +273,16 @@ final class WaterStore {
          now: @escaping () -> Date = { Date() },
          demoOunces: Double? = nil,
          health: (any WaterHealthSync)? = nil) {
-        let store = HistoryStore<WaterEntry>(key: Self.entriesKey, version: Self.version, defaults: defaults, log: Self.log)
+        let store = HistoryStore<WaterEntry>(key: WaterStore.entriesKey, version: WaterStore.version, defaults: defaults, log: WaterStore.log)
         let current = now()
         self.defaults = defaults
         self.calendar = calendar
         self.clock = now
-        self.health = health ?? HealthKitWaterSync()
+        if let health {
+            self.health = health
+        } else {
+            self.health = HealthKitWaterSync()
+        }
         self.history = store
         self.isDemo = demoOunces != nil
         self.today = calendar.startOfDay(for: current)
@@ -286,17 +290,17 @@ final class WaterStore {
         if let demoOunces {
             let demoUnit = WaterUnit.ounces
             self.unit = demoUnit
-            self.goalMilliliters = demoUnit.milliliters(from: demoUnit.defaultGoal)
-            self.quickAddMilliliters = demoUnit.milliliters(from: demoUnit.defaultQuickAdd)
-            self.entries = Self.demoEntries(ounces: demoOunces, now: current, calendar: calendar)
+            self.goalMilliliters = demoUnit.inMilliliters(demoUnit.defaultGoal)
+            self.quickAddMilliliters = demoUnit.inMilliliters(demoUnit.defaultQuickAdd)
+            self.entries = WaterStore.demoEntries(ounces: demoOunces, now: current, calendar: calendar)
         } else {
-            let savedUnit = WaterUnit(rawValue: defaults.string(forKey: Self.unitKey) ?? "")
+            let savedUnit = WaterUnit(rawValue: defaults.string(forKey: WaterStore.unitKey) ?? "")
             let startUnit = savedUnit ?? WaterUnit.defaultUnit(for: locale)
             self.unit = startUnit
-            self.goalMilliliters = Self.storedAmount(defaults, key: Self.goalKey, range: Self.goalRange)
-                ?? startUnit.milliliters(from: startUnit.defaultGoal)
-            self.quickAddMilliliters = Self.storedAmount(defaults, key: Self.quickAddKey, range: Self.entryRange)
-                ?? startUnit.milliliters(from: startUnit.defaultQuickAdd)
+            self.goalMilliliters = WaterStore.storedAmount(defaults, key: WaterStore.goalKey, range: WaterStore.goalRange)
+                ?? startUnit.inMilliliters(startUnit.defaultGoal)
+            self.quickAddMilliliters = WaterStore.storedAmount(defaults, key: WaterStore.quickAddKey, range: WaterStore.entryRange)
+                ?? startUnit.inMilliliters(startUnit.defaultQuickAdd)
             self.entries = store.load()
                 .filter { $0.milliliters.isFinite && $0.milliliters > 0 }
                 .sorted { $0.date < $1.date }
@@ -339,7 +343,7 @@ final class WaterStore {
     /// The last `count` days, today last, with empty days included. For charts.
     func days(_ count: Int) -> [WaterDay] {
         guard count > 0 else { return [] }
-        return (0..<count).reversed().compactMap { back in
+        return (0..<count).reversed().compactMap { back -> WaterDay? in
             guard let day = calendar.date(byAdding: .day, value: -back, to: today) else { return nil }
             let start = calendar.startOfDay(for: day)
             return WaterDay(day: start, entries: entries(on: start))
@@ -401,7 +405,7 @@ final class WaterStore {
     /// at most 5 litres.
     static func isValid(_ amount: Double, unit: WaterUnit) -> Bool {
         guard amount.isFinite, amount > 0 else { return false }
-        return entryRange.contains(unit.milliliters(from: amount))
+        return entryRange.contains(unit.inMilliliters(amount))
     }
 
     /// Adds a drink. `unit` defaults to the display unit and `date` to now.
@@ -416,7 +420,7 @@ final class WaterStore {
         guard isAllowed(when) else { return nil }
 
         let before = fillFraction
-        let entry = WaterEntry(date: when, milliliters: inUnit.milliliters(from: amount))
+        let entry = WaterEntry(date: when, milliliters: inUnit.inMilliliters(amount))
         insert(entry)
         undoStack.append(entry.id)
         if undoStack.count > Self.undoDepth { undoStack.removeFirst(undoStack.count - Self.undoDepth) }
@@ -444,7 +448,7 @@ final class WaterStore {
         if let amount {
             let inUnit = unit ?? self.unit
             guard Self.isValid(amount, unit: inUnit) else { return false }
-            new.milliliters = inUnit.milliliters(from: amount)
+            new.milliliters = inUnit.inMilliliters(amount)
         }
         if let date {
             guard isAllowed(date) else { return false }
@@ -488,7 +492,7 @@ final class WaterStore {
     @discardableResult
     func setGoal(_ amount: Double, unit: WaterUnit? = nil) -> Bool {
         guard amount.isFinite, amount > 0 else { return false }
-        let ml = (unit ?? self.unit).milliliters(from: amount)
+        let ml = (unit ?? self.unit).inMilliliters(amount)
         let clamped = min(max(ml, Self.goalRange.lowerBound), Self.goalRange.upperBound)
         goalMilliliters = clamped
         if !isDemo { defaults.set(clamped, forKey: Self.goalKey) }
@@ -513,7 +517,7 @@ final class WaterStore {
     func setQuickAdd(_ amount: Double, unit: WaterUnit? = nil) -> Bool {
         let inUnit = unit ?? self.unit
         guard Self.isValid(amount, unit: inUnit) else { return false }
-        quickAddMilliliters = inUnit.milliliters(from: amount)
+        quickAddMilliliters = inUnit.inMilliliters(amount)
         if !isDemo { defaults.set(quickAddMilliliters, forKey: Self.quickAddKey) }
         return true
     }
@@ -610,8 +614,8 @@ final class WaterStore {
         }
         let startUnit = isDemo ? WaterUnit.ounces : WaterUnit.defaultUnit(for: .autoupdatingCurrent)
         unit = startUnit
-        goalMilliliters = startUnit.milliliters(from: startUnit.defaultGoal)
-        quickAddMilliliters = startUnit.milliliters(from: startUnit.defaultQuickAdd)
+        goalMilliliters = startUnit.inMilliliters(startUnit.defaultGoal)
+        quickAddMilliliters = startUnit.inMilliliters(startUnit.defaultQuickAdd)
         healthStatus = currentHealthStatus()
         refreshDay()
     }
@@ -641,10 +645,12 @@ final class WaterStore {
         }
         let start = calendar.startOfDay(for: now)
         let span = max(0, now.timeIntervalSince(start))
-        return amounts.enumerated().map { n, oz in
+        var result: [WaterEntry] = []
+        for (n, oz) in amounts.enumerated() {
             let at = start.addingTimeInterval(span * Double(n + 1) / Double(amounts.count + 1))
-            return WaterEntry(date: at, milliliters: WaterUnit.ounces.milliliters(from: oz))
+            result.append(WaterEntry(date: at, milliliters: WaterUnit.ounces.inMilliliters(oz)))
         }
+        return result
     }
 
     // MARK: - Private
@@ -726,7 +732,7 @@ final class WaterStore {
             // The old buttons stopped at 160 oz.
             let ounces = min(Double(defaults.integer(forKey: Self.legacyCountKey)), 160)
             if Self.isValid(ounces, unit: .ounces) {
-                insert(WaterEntry(date: current, milliliters: WaterUnit.ounces.milliliters(from: ounces)))
+                insert(WaterEntry(date: current, milliliters: WaterUnit.ounces.inMilliliters(ounces)))
                 // Try again next launch rather than lose the count.
                 guard persist() else { return }
                 Self.log.info("Moved today's water counter into an entry")
