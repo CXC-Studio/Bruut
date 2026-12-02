@@ -1032,6 +1032,9 @@ final class WorkoutSession {
     func log(_ n: Int? = nil) -> Bool {
         let n = n ?? activeSet
         guard var list = sets[lift.id], list.indices.contains(n) else { return false }
+        // The second tap of a double tap on the same check would untick the
+        // set it just logged: ignored while the first one lands.
+        if logLocked, let j = justLogged, j.lift == lift.id, j.set == n { return false }
         commitBuffer()
         list[n].done.toggle()
         var record = false
@@ -1046,6 +1049,7 @@ final class WorkoutSession {
             if record { showRecord(list[n], number: n, over: before) } else { Feel.setDone() }
         } else {
             list[n].isRecord = false
+            list[n].rpe = nil
         }
         sets[lift.id] = list
         saveSoon()
@@ -1053,19 +1057,33 @@ final class WorkoutSession {
         guard list[n].done else {
             recountBest(lift.id)
             if undoable?.lift == liftIndex && undoable?.set == n { clearUndo() }
+            if let r = ratingFor, r.lift == lift.id, r.set == n { dismissRating() }
+            // The rest this set's tick started is for a set that's no longer
+            // done, so it stops and won't ring.
+            if let r = restFor, r.lift == lift.id, r.set == n {
+                restFor = nil
+                if restEndsAt != nil { cancelRest() }
+                restPending = false
+                goTask?.cancel()
+                goLabel = nil
+            }
             return record
         }
         offerUndo(lift: liftIndex, set: n)
+        lockLogging(lift: lift.id, set: n)
+        restFor = (lift.id, n)
         if liftStarts[lift.id] == nil { liftStarts[lift.id] = .now }
-        if UserDefaults.standard.object(forKey: "rpeOn") as? Bool ?? true {
-            ratingFor = (lift.id, n)
-            ratingNote = nil
-        }
+        if effortOn { askRating(lift: lift.id, set: n) }
 
         if let p = partner(of: lift.id), let other = index(of: p.other) {
             let otherSets = sets[p.other] ?? []
             if p.isFirst, let next = otherSets.firstIndex(where: { !$0.done }) {
-                // A1 logged: straight to A2, same round, no rest.
+                // A1 logged: straight to A2, same round, no rest. A pair rest
+                // still running from the last round ends here, so it can't
+                // ring in the middle of A2.
+                if restEndsAt != nil { cancelRest() }
+                restPending = false
+                restFor = nil
                 liftIndex = other
                 activeSet = next
                 field = firstField
@@ -1097,6 +1115,20 @@ final class WorkoutSession {
         return record
     }
 
+    /// Blocks a second log for a moment after a tick: the dock's button now
+    /// shows the next set, and a double tap must not log that one too.
+    private func lockLogging(lift: String, set: Int) {
+        justLogged = (lift, set)
+        logLocked = true
+        lockTask?.cancel()
+        lockTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(700))
+            guard !Task.isCancelled else { return }
+            self?.logLocked = false
+            self?.justLogged = nil
+        }
+    }
+
     // MARK: Undo
 
     private func offerUndo(lift: Int, set: Int) {
@@ -1123,11 +1155,13 @@ final class WorkoutSession {
         guard var list = sets[lift.id], list.indices.contains(u.set) else { return }
         list[u.set].done = false
         list[u.set].isRecord = false
+        list[u.set].rpe = nil
         sets[lift.id] = list
         recountBest(lift.id)
         activeSet = u.set
         field = firstField
-        ratingFor = nil
+        dismissRating()
+        restFor = nil
         recordMoment = nil
         goTask?.cancel()
         goLabel = nil

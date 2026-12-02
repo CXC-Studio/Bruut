@@ -1,17 +1,29 @@
 import SwiftUI
 
-/// Bar and plates, the dumbbell rack, stacks and body weight. The plate
+/// The dumbbell rack, bar and plates, stacks and body weight. The plate
 /// loader, the dumbbell strip and the +/− keys all read these.
 struct EquipmentSettingsView: View {
     @AppStorage(Loading.barKey) private var bar = 45.0
     @AppStorage(Loading.platesKey) private var platesText = ""
-    @AppStorage(Loading.dumbbellStepKey) private var dbStep = 5
-    @AppStorage(Loading.dumbbellMaxKey) private var dbMax = 120
+    @AppStorage(Loading.dumbbellRackKey) private var rackText = ""
     @AppStorage(Loading.cableStepKey) private var cableStep = 5
     @AppStorage(Loading.machineStepKey) private var machineStep = 10
     @AppStorage(Loading.bodyweightKey) private var bodyweight = 184
 
+    /// The size typed into Add a size, and what happened last time.
+    @State private var newSize = ""
+    @State private var addNote: String?
+    @FocusState private var addFocused: Bool
+    @ScaledMetric(relativeTo: .body) private var chipWidth: CGFloat = 58
+    @ScaledMetric(relativeTo: .body) private var fieldWidth: CGFloat = 64
+
     private var plates: [Double] { Loading.plates }
+
+    /// The saved rack, or the one built from the old setting before the
+    /// first save.
+    private var rack: DumbbellRack { DumbbellRack(storageText: rackText) ?? Loading.dumbbellRack }
+
+    private static let customID = "custom"
 
     var body: some View {
         ScrollView {
@@ -23,28 +35,9 @@ struct EquipmentSettingsView: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
 
-                barbellHero
+                dumbbellSection
 
-                group("Dumbbells") {
-                    Row {
-                        TitleSub(title: "Jumps between pairs", sub: "What one tap of + adds")
-                    } trailing: {
-                        Picker("Jumps", selection: $dbStep) {
-                            Text("5 lb").tag(5)
-                            Text("10 lb").tag(10)
-                        }
-                        .pickerStyle(.segmented)
-                        .frame(width: 128)
-                        .accessibilityIdentifier("dumbbellStep")
-                    }
-                    Row(divider: false) {
-                        TitleSub(title: "Heaviest pair", sub: "Suggestions stop here")
-                    } trailing: {
-                        Stepper("\(dbMax) lb", value: $dbMax, in: 25...200, step: 5)
-                            .font(.subheadline.weight(.semibold)).monospacedDigit()
-                            .fixedSize()
-                    }
-                }
+                barbellHero
 
                 group("Cables and machines") {
                     Row {
@@ -81,10 +74,18 @@ struct EquipmentSettingsView: View {
             .padding(.bottom, Space.g8)
         }
         .scrollIndicators(.hidden)
+        .scrollDismissesKeyboard(.interactively)
         .background(Sprint.bg)
         .toolbarVisibility(.visible, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
         .sensoryFeedback(.selection, trigger: platesText)
+        .sensoryFeedback(.selection, trigger: rackText)
+        .onAppear {
+            // Pins the rack built from the old setting, so it's saved as a list.
+            if DumbbellRack(storageText: rackText) == nil, let text = Loading.dumbbellRack.storageText {
+                rackText = text
+            }
+        }
     }
 
     private func toggle(_ p: Double) {
@@ -173,5 +174,167 @@ struct EquipmentSettingsView: View {
         .accessibilityLabel("\(Plates.text(p)) lb plates")
         .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityIdentifier("plate-\(Plates.text(p))")
+    }
+
+    // MARK: Dumbbells
+
+    private func save(_ new: DumbbellRack) {
+        guard let text = new.storageText else { return }
+        rackText = text
+    }
+
+    /// The rack's name and one-line summary with a preset menu, every size
+    /// as a chip (filled when you have it, outlined when your gym is
+    /// missing it), and a field to add a size of your own.
+    private var dumbbellSection: some View {
+        let rack = self.rack
+        return VStack(alignment: .leading, spacing: Space.g2) {
+            Caps(text: "Dumbbells").accessibilityAddTraits(.isHeader)
+            ListCard {
+                Row {
+                    TitleSub(title: rack.name, sub: rack.summary)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("dumbbellSummary")
+                } trailing: {
+                    presetMenu(rack)
+                }
+
+                VStack(alignment: .leading, spacing: Space.g2) {
+                    Text("Pounds per hand. Tap a size your gym is missing.").tCap()
+                        .fixedSize(horizontal: false, vertical: true)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: chipWidth), spacing: 6)], spacing: 6) {
+                        ForEach(rack.slots, id: \.self) { t in
+                            sizeChip(t, in: rack)
+                        }
+                    }
+                }
+                .padding(.vertical, Space.g3)
+                .overlay(alignment: .bottom) { Rectangle().fill(Sprint.line).frame(height: 1) }
+
+                addRow
+            }
+        }
+        .animation(Motion.brisk, value: rackText)
+    }
+
+    private var presetBinding: Binding<String> {
+        Binding(
+            get: { rack.presetID ?? Self.customID },
+            set: { id in
+                if let preset = DumbbellRack.presets.first(where: { $0.id == id }) {
+                    save(DumbbellRack(preset: preset))
+                } else {
+                    var custom = rack
+                    custom.makeCustom()
+                    save(custom)
+                }
+                addNote = nil
+            }
+        )
+    }
+
+    private func presetMenu(_ rack: DumbbellRack) -> some View {
+        Menu {
+            Picker("Rack", selection: presetBinding) {
+                ForEach(DumbbellRack.presets) { preset in
+                    Text(preset.name).tag(preset.id)
+                }
+                Text("Custom").tag(Self.customID)
+            }
+        } label: {
+            HStack(spacing: Space.g1) {
+                Text("Preset")
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption.weight(.bold))
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Sprint.coral)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(.rect)
+        }
+        .accessibilityLabel("Rack preset")
+        .accessibilityValue(rack.name)
+        .accessibilityIdentifier("dumbbellPreset")
+    }
+
+    private func sizeChip(_ tenths: Int, in rack: DumbbellRack) -> some View {
+        let on = !rack.missing.contains(tenths)
+        let text = DumbbellRack.text(tenths)
+        let shape = RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
+        return Button {
+            var edited = rack
+            edited.toggle(tenths)
+            save(edited)
+        } label: {
+            Text(text)
+                .font(.display(18, .heavy)).monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .foregroundStyle(on ? Sprint.coralInk : Sprint.muted)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background {
+                    if on {
+                        shape.fill(Sprint.coral)
+                    } else {
+                        shape.strokeBorder(Sprint.faint, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                    }
+                }
+                .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button("Remove from list", systemImage: "trash", role: .destructive) {
+                var edited = rack
+                edited.remove(tenths)
+                save(edited)
+            }
+        }
+        .accessibilityLabel("\(text) lb per hand")
+        .accessibilityValue(on ? "You have these" : "Missing")
+        .accessibilityHint(on ? "Double-tap if your gym doesn't have this pair" : "Double-tap to add it back")
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityAction(named: "Remove from list") {
+            var edited = rack
+            edited.remove(tenths)
+            save(edited)
+        }
+        .accessibilityIdentifier("dumbbell-\(text)")
+    }
+
+    private var addRow: some View {
+        Row(divider: false) {
+            TitleSub(title: "Add a size", sub: addNote ?? "A pair your gym has that isn't listed")
+        } trailing: {
+            HStack(spacing: Space.g2) {
+                TextField("lb", text: $newSize)
+                    .keyboardType(.numberPad)
+                    .focused($addFocused)
+                    .font(.subheadline.weight(.semibold)).monospacedDigit()
+                    .multilineTextAlignment(.center)
+                    .frame(width: fieldWidth)
+                    .frame(minHeight: 44)
+                    .background(Sprint.s2, in: .rect(cornerRadius: Radius.small, style: .continuous))
+                    .accessibilityLabel("New size, pounds per hand")
+                    .accessibilityIdentifier("dumbbellNewSize")
+                Button("Add", action: addSize)
+                    .buttonStyle(.sprint(.tint, .medium))
+                    .disabled(Int(newSize) == nil)
+                    .accessibilityLabel("Add size")
+                    .accessibilityIdentifier("dumbbellAdd")
+            }
+        }
+    }
+
+    private func addSize() {
+        guard let w = Int(newSize.trimmingCharacters(in: .whitespaces)) else { return }
+        var edited = rack
+        let had = edited.owns(w)
+        if edited.add(pounds: w) {
+            save(edited)
+            addNote = "Added the \(w)s"
+            newSize = ""
+            addFocused = false
+        } else {
+            addNote = had ? "You already have the \(w)s" : "Pick a size from 1 to 300 lb"
+        }
     }
 }
