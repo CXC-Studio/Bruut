@@ -108,23 +108,25 @@ private struct WaterWidgetView: View {
         }
     }
 
-    /// The small card's shorter line: "+50 oz over goal".
+    /// The small card's shorter line: "36 oz to go", "+50 oz over".
     private var shortStatus: String {
         guard let snap = entry.snap else { return "Open Bruut" }
-        return reached ? "+\(snap.format(max(0, today - snap.goal))) over goal" : status
+        return reached ? "+\(snap.format(max(0, today - snap.goal))) over" : "\(snap.format(max(0, snap.goal - today))) to go"
     }
 
     private func hero(short: Bool) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .lastTextBaseline, spacing: 4) {
                 DisplayText(number, size: WS.d44)
-                if let snap = entry.snap {
+                // The small card leaves the goal to its line, beside the bottle.
+                if !short || family != .systemSmall, let snap = entry.snap {
                     DisplayText("/ \(snap.number(snap.goal))", size: WS.d22, color: mode.grey)
                 }
             }
             // Green on black; on the flood the status goes white so it reads.
             BodyText(short ? shortStatus : status, weight: .semibold,
                      color: reached ? (flood >= 0.45 ? .white : mode.color(WS.green)) : mode.grey)
+                .minimumScaleFactor(0.85)
                 .padding(.top, 5)
         }
     }
@@ -145,7 +147,9 @@ private struct WaterWidgetView: View {
                     .font(.system(size: 20, weight: .bold))
                     .foregroundStyle(today > 0.5 ? Color.white : WS.muted)
                     .frame(width: 32, height: 32)
-                    .background(WS.ghost, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    // On the flood a dark field, so it keeps its contrast on the blue.
+                    .background(flood > 0 && mode.isFull ? Color.black.opacity(0.32) : WS.ghost,
+                                in: RoundedRectangle(cornerRadius: 11, style: .continuous))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Take off \(snap.format(snap.glass, preset: true))")
@@ -158,15 +162,19 @@ private struct WaterWidgetView: View {
             floodLayer()
             VStack(spacing: 0) {
                 CardHeader(line: flood == 0) { TagText(text: reached ? "Goal" : "Water") }
-                hero(short: true)
-                    .padding(.horizontal, WS.margin)
-                    .padding(.top, 8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                // The bottle stands on the right edge beside the number and
+                // the status; the buttons run along the foot.
+                HStack(alignment: .top, spacing: 8) {
+                    hero(short: true)
+                    Spacer(minLength: 0)
+                    BottleView(level: min(1, progress), full: mode.isFull, onFlood: flood >= 0.5).frame(width: 32, height: 66)
+                }
+                .padding(.horizontal, WS.margin)
+                .padding(.top, 6)
                 Spacer(minLength: 0)
-                HStack(alignment: .bottom) {
+                HStack {
                     if let snap = entry.snap { buttons(snap) }
                     Spacer(minLength: 0)
-                    BottleView(level: min(1, progress), full: mode.isFull).frame(width: 26, height: 46)
                 }
                 .padding(.horizontal, WS.margin)
                 .padding(.bottom, 12)
@@ -189,7 +197,7 @@ private struct WaterWidgetView: View {
                         Spacer(minLength: 0)
                         if let snap = entry.snap { buttons(snap) }
                     }
-                    BottleView(level: min(1, progress), full: mode.isFull).frame(width: 40, height: 84)
+                    BottleView(level: min(1, progress), full: mode.isFull, onFlood: flood >= 0.5).frame(width: 40, height: 84)
                     VStack(alignment: .leading, spacing: 6) {
                         LabelText("By hour", color: mode.grey)
                         WaterHours(hours: isToday ? (entry.snap?.hours ?? []) : [], now: cal.component(.hour, from: entry.date),
@@ -266,6 +274,8 @@ private struct WaterWidgetView: View {
 private struct BottleView: View {
     let level: Double
     let full: Bool
+    /// Standing in the flood: its water goes white so it doesn't vanish.
+    var onFlood = false
 
     var body: some View {
         GeometryReader { g in
@@ -274,7 +284,7 @@ private struct BottleView: View {
             ZStack {
                 outline.fill(Color.white.opacity(0.06))
                 WaterInBottle(level: level)
-                    .fill(full ? WS.info.opacity(0.85) : Color.white.opacity(0.7))
+                    .fill(full && !onFlood ? WS.info.opacity(0.85) : Color.white.opacity(0.7))
                     .clipShape(outline)
                     .widgetAccentable()
                 outline.stroke(Color.white.opacity(full ? 0.35 : 0.8), lineWidth: 1.5)
