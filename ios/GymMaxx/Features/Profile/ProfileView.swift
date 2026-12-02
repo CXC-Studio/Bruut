@@ -314,7 +314,7 @@ struct ProfileView: View {
     /// A lift's max from your logged sets or your setup answer, or a dash
     /// and how to fill it.
     private func maxTile(_ lift: MainLift) -> some View {
-        let value: Int? = Motion.uiTesting ? (lift == .bench ? benchNow : lift.estimated) : lift.known?.value
+        let value: Int? = Motion.uiTesting ? (lift == .bench ? benchNow : Optional(lift.estimated)) : lift.known?.value
         let fromSetup = !Motion.uiTesting && lift.known?.fromLog == false
         let target = lift == .bench ? benchGoal : nil
         let caption: String
