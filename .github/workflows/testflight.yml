@@ -37,7 +37,8 @@ permissions:
 jobs:
   upload:
     # Same runner as the iOS build workflow. Apple Silicon runners sat queued for this repo.
-    runs-on: macos-26-intel
+    # Xcode 27 image (Apple Silicon): builds with the iOS 27 SDK.
+    runs-on: xcode-27
     timeout-minutes: 120
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -72,6 +73,8 @@ jobs:
 
       - name: Toolchain
         run: |
+          XCODE=$(ls -d /Applications/Xcode_27*.app | grep -vi beta | sort -V | tail -n 1)
+          sudo xcode-select -s "$XCODE"
           xcodebuild -version
           brew install xcodegen
 
