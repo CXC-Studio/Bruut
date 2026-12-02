@@ -470,35 +470,43 @@ nonisolated struct BeadRingShape: Shape {
 
 // MARK: - The section
 
-/// The awards grid on Steps: three across (two at accessibility sizes),
-/// fixed-height cells, medal sizes that follow Dynamic Type.
+/// The awards on Steps as one board: a tag header with the count earned,
+/// then the medals in a single row that scrolls sideways. Cells keep one
+/// width and height, names reserve two lines, and the medal follows Dynamic
+/// Type. Tap one for its sheet.
 struct StepAwardsSection: View {
     @State private var store = StepsStore.shared
     @State private var history = StepHistory.shared
     @State private var open: StepAward?
-    @ScaledMetric(relativeTo: .body) private var medalBase: CGFloat = 64
+    @ScaledMetric(relativeTo: .body) private var medalBase: CGFloat = 54
     @ScaledMetric(relativeTo: .caption2) private var statusHeight: CGFloat = 14
-    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .footnote) private var cellWidth: CGFloat = 82
 
     var body: some View {
         let awards = StepAwards.all(store: store, history: history)
         let earned = awards.filter { !$0.locked }.count
-        let medal = min(medalBase, 104)
-        let columns = Array(repeating: GridItem(.flexible(), spacing: Space.g2, alignment: .top),
-                            count: typeSize.isAccessibilitySize ? 2 : 3)
-        VStack(alignment: .leading, spacing: Space.g3) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Awards").tM()
-                Spacer(minLength: Space.g2)
-                Text("\(earned) of \(awards.count) earned").tCap().monospacedDigit()
+        let medal = min(medalBase, 96)
+        VStack(spacing: 0) {
+            BoardHeader {
+                Text("Awards").boardTag()
+                    .accessibilityAddTraits(.isHeader)
+            } trailing: {
+                Text("\(earned) of \(awards.count)").boardTag(14).foregroundStyle(Sprint.muted)
+                    .monospacedDigit()
             }
-            LazyVGrid(columns: columns, alignment: .center, spacing: Space.g4) {
-                ForEach(awards) { a in
-                    cell(a, medal: medal)
+            ScrollView(.horizontal) {
+                HStack(alignment: .top, spacing: Space.g1) {
+                    ForEach(awards) { a in
+                        cell(a, medal: medal)
+                            .frame(width: min(cellWidth, 150))
+                    }
                 }
+                .padding(.horizontal, 10)
+                .padding(.vertical, Space.g3)
             }
+            .scrollIndicators(.hidden)
         }
-        .panel()
+        .boardCard()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("stepAwards")
         .sheet(item: $open) { StepAwardSheet(award: $0) }
