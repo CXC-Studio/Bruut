@@ -26,6 +26,10 @@ enum Sprint {
     /// Health judgements only.
     static let green = Color(red: 0.37, green: 0.83, blue: 0.54)
     static let amber = Color(red: 1.0, green: 0.70, blue: 0.25)
+    /// #B9C2CD: the word and glyph for rest, deload, saved and nothing
+    /// yet (`StateHeadline`), 10.7:1 on the board. Steel itself is a dark
+    /// tone, too dim for words.
+    static let steelInk = Color(red: 0.725, green: 0.761, blue: 0.804)
 
     // MARK: Colour roles
     // Named by what they mean, so screens stop picking raw palette colours.
