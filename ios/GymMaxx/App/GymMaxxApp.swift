@@ -150,7 +150,12 @@ struct RootView: View {
         .workoutAccessory(session.isActive)
         .sensoryFeedback(.selection, trigger: tab)
         .fullScreenCover(isPresented: $session.showsLogger) {
-            LoggerView().navigationTransition(.zoom(sourceID: WorkoutZoom.id, in: workoutZoom))
+            // The zoom lets a swipe down or a pinch close the cover, and a
+            // press on the top bar with a little travel could start one and
+            // drop the logger. Only the minimise chevron closes it.
+            LoggerView()
+                .navigationTransition(.zoom(sourceID: WorkoutZoom.id, in: workoutZoom))
+                .interactiveDismissDisabled()
         }
         .fullScreenCover(isPresented: $session.showsDone) { DoneView() }
         .environment(\.workoutZoom, workoutZoom)

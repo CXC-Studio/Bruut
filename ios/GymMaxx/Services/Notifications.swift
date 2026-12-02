@@ -80,8 +80,9 @@ enum NotificationPlanner {
 
     static func reminder(workout: String, lifts: Int, minutes: Int, at hour: Int) -> NotificationText {
         let h = hour > 12 ? hour - 12 : hour
+        let plan = lifts > 0 ? " \(lifts) \(lifts == 1 ? "lift" : "lifts"), about \(minutes) min." : ""
         return NotificationText(title: "\(workout) at \(h)",
-                                plain: "Your usual time. \(lifts) lifts, about \(minutes) min.",
+                                plain: "Your usual time.\(plan)",
                                 raw: "\(workout) at \(h). Your bench isn't going to press itself.", time: "")
     }
 
@@ -173,7 +174,12 @@ enum NotificationPlanner {
         }
         if NotificationKind.reminder.isOn {
             let usual = UserDefaults.standard.object(forKey: "usualHour") as? Int ?? 18
-            let t = reminder(workout: Mock.workoutName, lifts: Mock.lifts.count, minutes: 60, at: usual)
+            // Today's plan as Start opens it: its name, lifts and about 2.5
+            // min a set. No plan saved yet: just the time.
+            let plan = TodayPlan.load()
+            let planSets = plan?.lifts.reduce(0) { $0 + $1.sets } ?? 0
+            let t = reminder(workout: plan?.name ?? TodayPlan.defaultName, lifts: plan?.lifts.count ?? 0,
+                             minutes: Int((Double(planSets) * 2.5).rounded()), at: usual)
             let content = UNMutableNotificationContent()
             content.title = t.title
             content.body = t.body(raw: usesRaw)

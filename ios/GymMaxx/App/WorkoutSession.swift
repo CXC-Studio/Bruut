@@ -1162,6 +1162,10 @@ final class WorkoutSession {
         field = firstField
         dismissRating()
         restFor = nil
+        // The set is open again, so ticking it straight back is allowed.
+        lockTask?.cancel()
+        logLocked = false
+        justLogged = nil
         recordMoment = nil
         goTask?.cancel()
         goLabel = nil
@@ -1231,7 +1235,8 @@ final class WorkoutSession {
                 Feel.restTick(mark)
             }
         }
-        RestAlerts.shared.restStarted(lift: lift.name, next: label, ends: end, total: restTotal, workoutStart: startedAt ?? .now)
+        RestAlerts.shared.restStarted(lift: lift.name, next: label, ends: end, total: restTotal, workoutStart: startedAt ?? .now,
+                                      workoutName: title)
         restTask = Task { [weak self] in
             let wait = end.timeIntervalSinceNow
             if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
@@ -1247,7 +1252,7 @@ final class WorkoutSession {
         restTask?.cancel()
         tickTask?.cancel()
         restEndsAt = nil
-        RestAlerts.shared.restCancelled(workoutStart: startedAt ?? .now, lift: lift.name)
+        RestAlerts.shared.restCancelled(workoutStart: startedAt ?? .now, lift: lift.name, workoutName: title)
         saveSoon()
     }
 

@@ -353,7 +353,8 @@ struct LoggerView: View {
                         Text(session.lift.bestText).tCap().lineLimit(1).fixedSize()
                     }
                     subline
-                    if !session.liftStarted {
+                    // Adapt is worded against last time: nothing for a new lift.
+                    if !session.liftStarted, session.hasLast(session.lift) {
                         Text(session.adaptWhy)
                             .font(.footnote)
                             .foregroundStyle(Sprint.faint)
@@ -454,8 +455,10 @@ struct LoggerView: View {
     /// cell is being filled in, the number pad.
     private var dock: some View {
         VStack(spacing: 6) {
-            if session.ratingFor != nil || session.ratingNote != nil {
-                EffortRow().transition(.move(edge: .bottom).combined(with: .opacity))
+            // Only with Log effort on in Settings. It never stands between
+            // you and the next set, and goes by itself.
+            if let rating = session.ratingFor {
+                EffortRow(set: rating.set).transition(.move(edge: .bottom).combined(with: .opacity))
             }
             RestStrip()
             if padVisible {
@@ -469,7 +472,6 @@ struct LoggerView: View {
         .padding(6)
         .background(Sprint.s1.opacity(0.6) as Color, in: .rect(cornerRadius: Radius.panel, style: .continuous))
         .animation(Motion.calm, value: session.ratingFor != nil)
-        .animation(Motion.calm, value: session.ratingNote)
     }
 
     /// Log set 2 · 230 × 6. Once the lift is done it moves to the next one,
@@ -530,8 +532,10 @@ struct LoggerView: View {
     }
 
     /// The same tick as the row's check, but only ever on a set not yet done.
+    /// Right after a log the button already reads the next set, so a second
+    /// tap of a double tap is dropped until the first has landed.
     private func logFromDock(_ n: Int) {
-        guard session.currentSets[safe: n]?.done == false else { return }
+        guard !session.logLocked, session.currentSets[safe: n]?.done == false else { return }
         withAnimation(Motion.brisk) { _ = session.log(n) }
     }
 
@@ -782,48 +786,36 @@ private struct WarmupRow: View {
     }
 }
 
-/// "How hard was that?" after a set: 6 to 10 in half steps, each with the
-/// reps it leaves. Optional, never blocks logging, and the next set moves
-/// with it.
+/// The optional effort note after a set (Settings > Log effort, off by
+/// default): 6 to 10 in half steps, each with the reps it leaves. It's
+/// saved with the set and nothing else: no weight changes because of it.
+/// It never blocks logging and goes by itself after a few seconds.
 private struct EffortRow: View {
     @Environment(WorkoutSession.self) private var session
+    /// The set it's asking about.
+    let set: Int
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if let note = session.ratingNote, session.ratingFor == nil {
-                HStack(spacing: Space.g2) {
-                    Image(systemName: "arrow.triangle.2.circlepath").font(.caption.weight(.bold)).foregroundStyle(Sprint.coral)
-                    Text(note).font(.footnote.weight(.semibold)).lineLimit(2)
-                    Spacer(minLength: 0)
-                    Button { withAnimation(Motion.calm) { session.ratingNote = nil } } label: {
-                        Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Sprint.muted)
-                            .frame(width: 32, height: 32).contentShape(.rect)
+            HStack {
+                Text("How hard was set \(set + 1)?").font(.footnote.weight(.semibold))
+                Spacer()
+                Button("Skip") { withAnimation(Motion.calm) { session.dismissRating() } }
+                    .font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
+                    .frame(minHeight: 32)
+                    .accessibilityIdentifier("skipEffort")
+            }
+            HStack(spacing: 3) {
+                ForEach(SmartSets.rpeValues, id: \.self) { v in
+                    Button { withAnimation(Motion.brisk) { session.rate(v) } } label: {
+                        Text(SmartSets.rpeText(v))
+                            .font(.footnote.weight(.bold)).monospacedDigit()
+                            .frame(maxWidth: .infinity, minHeight: 36)
+                            .background(Sprint.s2, in: .rect(cornerRadius: 8, style: .continuous))
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Dismiss")
-                }
-                .accessibilityElement(children: .combine)
-            } else {
-                HStack {
-                    Text("How hard was that?").font(.footnote.weight(.semibold))
-                    Spacer()
-                    Button("Skip") { withAnimation(Motion.calm) { session.ratingFor = nil } }
-                        .font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
-                        .frame(minHeight: 32)
-                        .accessibilityIdentifier("skipEffort")
-                }
-                HStack(spacing: 3) {
-                    ForEach(SmartSets.rpeValues, id: \.self) { v in
-                        Button { withAnimation(Motion.brisk) { session.rate(v) } } label: {
-                            Text(SmartSets.rpeText(v))
-                                .font(.footnote.weight(.bold)).monospacedDigit()
-                                .frame(maxWidth: .infinity, minHeight: 36)
-                                .background(Sprint.s2, in: .rect(cornerRadius: 8, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("RPE \(SmartSets.rpeText(v)), \(SmartSets.repsLeft(v))")
-                        .accessibilityIdentifier("rpe-\(SmartSets.rpeText(v))")
-                    }
+                    .accessibilityLabel("RPE \(SmartSets.rpeText(v)), \(SmartSets.repsLeft(v))")
+                    .accessibilityIdentifier("rpe-\(SmartSets.rpeText(v))")
                 }
             }
         }
@@ -946,7 +938,9 @@ struct RestStrip: View {
                 LoadStrip()
             } else if session.restPending {
                 idle
-            } else if !session.liftStarted {
+            } else if !session.liftStarted, session.hasLast(session.lift) {
+                // Match, Beat and Adapt all start from last time, so a lift
+                // never logged doesn't get them.
                 SuggestStrip()
             } else if showsLoad {
                 LoadStrip()
@@ -1134,7 +1128,8 @@ private struct LoadStrip: View {
     var body: some View {
         let lift = session.lift
         let w = session.activeWeight
-        let last = session.last(lift).weight
+        // A lift never logged has no last time to compare with.
+        let last: Int? = session.hasLast(lift) ? session.last(lift).weight : nil
         switch lift.equipment {
         case .barbell:
             PlateStrip()
@@ -1164,14 +1159,15 @@ private struct LoadStrip: View {
         case .assisted:
             strip(icon: "figure.core.training", count: 1,
                   title: "Set the assist to \(w)",
-                  note: w < last ? "Less help than last time" : "Less assist is harder",
+                  note: last.map { w < $0 } == true ? "Less help than last time" : "Less assist is harder",
                   badge: "You lift \(max(0, Loading.bodyweight - w))")
         case .bodyweight:
             EmptyView()
         }
     }
 
-    private func change(_ w: Int, _ last: Int, unit: String) -> String {
+    private func change(_ w: Int, _ last: Int?, unit: String) -> String {
+        guard let last else { return "First time on this lift" }
         let per = unit.isEmpty ? "" : " \(unit)"
         if w == last { return "Same as last time" }
         return w > last ? "Up \(w - last)\(per) from last time" : "Down \(last - w)\(per) from last time"
@@ -1213,6 +1209,8 @@ private struct PlateStrip: View {
     var body: some View {
         let now = Plates.perSide(Double(session.activeWeight), bar: Loading.bar, plates: Loading.plates)
         let before = Plates.perSide(Double(session.last(session.lift).weight), bar: Loading.bar, plates: Loading.plates)
+        // A lift never logged has no last time to load from.
+        let hasLast = session.hasLast(session.lift)
         let made = Double(session.activeWeight) - now.left * 2
         HStack(spacing: Space.g2) {
             BarSide(plates: now.list)
@@ -1222,8 +1220,10 @@ private struct PlateStrip: View {
                 Group {
                     if now.left > 0.01 {
                         Text("Can't make \(session.activeWeight). Closest is \(Plates.text(made))")
-                    } else {
+                    } else if hasLast {
                         Text(Plates.change(from: before.list, to: now.list))
+                    } else {
+                        Text("Plates a side · first time on this lift")
                     }
                 }
                 .font(.caption2.weight(.semibold))

@@ -109,11 +109,17 @@ struct HomeView: View {
     private var todayHero: some View {
         let rest = restRecommended
         let resting = rest != nil && !session.isActive
-        let names = Mock.lifts.map(\.name)
+        // Today's plan from the session: the same name, lifts and sets the
+        // logger opens. Only UI tests keep the demo's week and top set.
+        let names = session.lifts.map(\.name)
         let liftLine = names.prefix(3).joined(separator: " · ") + (names.count > 3 ? "  +\(names.count - 3)" : "")
+        let planSets = session.setsTotal
+        // About 2.5 min a set, rest included, as everywhere else.
+        let planMinutes = Int((Double(planSets) * 2.5).rounded())
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: Space.g2) {
-                Caps(text: "Push · Week 4", color: resting ? Sprint.muted : Sprint.coral)
+                Caps(text: Motion.uiTesting ? "Push · Week 4" : (session.isActive ? "Under way" : "Today"),
+                     color: resting ? Sprint.muted : Sprint.coral)
                 Spacer(minLength: Space.g2)
                 readinessChip(rest: rest)
             }
@@ -126,7 +132,7 @@ struct HomeView: View {
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
 
-            Text(Mock.workoutName).font(.display(56, .black)).textCase(.uppercase)
+            Text(session.title).font(.display(56, .black)).textCase(.uppercase)
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .padding(.top, Space.g3)
 
@@ -153,9 +159,15 @@ struct HomeView: View {
             HStack(spacing: 0) {
                 heroStat("\(names.count)", "Lifts")
                 statDivider
-                heroStat("58", "Min")
-                statDivider
-                heroStat("230", "Top set, lb")
+                if Motion.uiTesting {
+                    heroStat("58", "Min")
+                    statDivider
+                    heroStat("230", "Top set, lb")
+                } else {
+                    heroStat("\(planSets)", "Sets")
+                    statDivider
+                    heroStat("\(planMinutes)", "Min, about")
+                }
             }
             .padding(.vertical, Space.g3)
             .background(Color.white.opacity(0.04), in: .rect(cornerRadius: 14, style: .continuous))

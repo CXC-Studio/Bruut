@@ -52,8 +52,15 @@ nonisolated struct SharedRoutine: Codable, Identifiable, Equatable {
         self = r
     }
 
+    /// Signed with the name given in onboarding. UI tests keep the demo's.
+    @MainActor static var sender: String {
+        if Motion.uiTesting { return "Skyler" }
+        let name = (UserDefaults.standard.string(forKey: "userName") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? "A friend" : name
+    }
+
     @MainActor static func from(_ lifts: [Lift], name: String, weights: Bool) -> SharedRoutine {
-        SharedRoutine(name: name, from: "Skyler", items: lifts.map {
+        SharedRoutine(name: name, from: sender, items: lifts.map {
             Item(id: $0.id, name: $0.name, sets: $0.sets, reps: $0.reps, rest: $0.restSeconds, weight: weights ? $0.today : nil)
         })
     }
@@ -65,13 +72,13 @@ struct ShareRoutineSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var weights = false
 
-    private var routine: SharedRoutine { .from(session.lifts, name: Mock.workoutName, weights: weights) }
+    private var routine: SharedRoutine { .from(session.lifts, name: session.title, weights: weights) }
 
     var body: some View {
         VStack(spacing: Space.g4) {
             HStack {
                 VStack(alignment: .leading, spacing: Space.g1) {
-                    Text("Share \(Mock.workoutName)").tTitle()
+                    Text("Share \(session.title)").tTitle()
                     Text("\(session.lifts.count) lifts with sets, reps and rest").tSub()
                 }
                 Spacer()
@@ -95,7 +102,7 @@ struct ShareRoutineSheet: View {
                 .overlay(alignment: .top) { Rectangle().fill(Sprint.line).frame(height: 1) }
                 .overlay(alignment: .bottom) { Rectangle().fill(Sprint.line).frame(height: 1) }
                 .accessibilityIdentifier("includeWeights")
-                ShareLink(item: url, subject: Text(Mock.workoutName), message: Text("Try my \(Mock.workoutName) on Bruut")) {
+                ShareLink(item: url, subject: Text(session.title), message: Text("Try my \(session.title) on Bruut")) {
                     Label("Share link", systemImage: "square.and.arrow.up")
                 }
                 .buttonStyle(.sprint())
@@ -141,8 +148,11 @@ struct ReceivedRoutineView: View {
     let routine: SharedRoutine
     @State private var added = false
 
+    /// The heaviest set of your last workout of this lift, from this phone's
+    /// history. Nil when you've never logged it. UI tests use the demo's.
     private func mine(_ item: SharedRoutine.Item) -> Int? {
-        Mock.lifts.first { $0.id == item.id || $0.name == item.name }?.today
+        if Motion.uiTesting { return Mock.lifts.first { $0.id == item.id || $0.name == item.name }?.today }
+        return LiftHistory.lastWorkout(for: item.name).map(\.weight).max()
     }
 
     var body: some View {

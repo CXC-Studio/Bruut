@@ -200,7 +200,10 @@ struct EquipmentSettingsView: View {
                 }
 
                 VStack(alignment: .leading, spacing: Space.g2) {
-                    Text("Pounds per hand. Tap a size your gym is missing.").tCap()
+                    Text(rack.leavesOutHalfSizes
+                         ? "Pounds per hand. Tap a size your gym is missing. Half sizes like 7.5 come with 2.5 lb logging."
+                         : "Pounds per hand. Tap a size your gym is missing.")
+                        .tCap()
                         .fixedSize(horizontal: false, vertical: true)
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: chipWidth), spacing: 6)], spacing: 6) {
                         ForEach(rack.slots, id: \.self) { t in
