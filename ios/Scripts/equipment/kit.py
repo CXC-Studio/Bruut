@@ -39,10 +39,9 @@ RIG = [
     ("Fill",   (1.90, -0.10, 1.40),  (1.80, 1.40), 30, "big dim fill, right: keeps the shadow side readable"),
     ("Side",   (1.80, -0.35, -0.35), (0.90, 1.40), 22, "softbox right, level: the satin sheen on end faces"),
     ("RimL",   (-1.05, 0.55, -2.05), (0.08, 2.20), 260, "strip behind left: silhouette edge"),
-    ("RimLow", (-0.95, -0.85, -1.90), (0.06, 1.40), 160, "strip low left behind: lower silhouette"),
     ("RimR",   (1.00, 0.70, -2.10),  (0.08, 2.20), 200, "strip behind right: silhouette edge"),
     ("Top",    (0.10, 2.30, 0.10),   (2.40, 0.16), 60, "overhead strip: top edges and bevels"),
-    ("Floor",  (0.20, -2.10, 0.60),  (2.60, 1.00), 55, "dim bounce from below: bottom edges stay off the black"),
+    ("Floor",  (0.00, -2.00, 0.20),  (4.00, 2.60), 50, "dim bounce from below: bottom edges stay off the black"),
 ]
 # Ambient: a near-black studio with a slightly lighter ceiling, so metal
 # picks up a gradient rather than pure black between the softboxes.
@@ -434,6 +433,27 @@ def project(cam, p):
 
 
 # ------------------------------------------------------------------ lights
+def face_box(cam, center, normal, size, power, offset=(0.0, 0.0), dist=1.2):
+    """A softbox in the mirror direction of a flat face (metres), so that
+    face carries a soft sheen; `offset` (in box sizes, along the box's own
+    x and y) slides the reflection so it falls off across the face."""
+    c, n = Vector(center), Vector(normal).normalized()
+    v = (cam.location - c).normalized()
+    r = (2 * n.dot(v) * n - v).normalized()
+    ld = bpy.data.lights.new("FaceBox", "AREA")
+    ld.shape = "RECTANGLE"
+    ld.size = ld.size_y = size
+    ld.energy = power * size * size
+    ob = link(bpy.data.objects.new("FaceBox", ld))
+    ob.location = c + r * dist
+    ob.rotation_euler = (-r).to_track_quat("-Z", "Y").to_euler()
+    bpy.context.view_layer.update()
+    m = ob.matrix_world.to_3x3()
+    ob.location += (m.col[0] * offset[0] + m.col[1] * offset[1]) * size
+    ob.visible_camera = False
+    return ob
+
+
 def studio(cam, target, size, power_scale=1.0, skip=(), extra=()):
     """The shared product rig, placed in camera space around `target`.
     `size` is the subject's size in metres. `extra` adds lights in the same

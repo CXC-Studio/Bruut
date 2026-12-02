@@ -1,7 +1,7 @@
 #!/bin/sh
 # Renders every equipment layer, then crops, downsamples and catalogues them.
 #
-#   sh render_all.sh [raw dir]            final quality (about 25-40 min on 4 CPU cores)
+#   sh render_all.sh [raw dir]            final quality (about 20-40 min on 4 CPU cores)
 #   DRAFT=1 sh render_all.sh /tmp/eq      quick look: 40% size, 16 samples
 #
 # Raw renders are 2x the @3x size (supersampled), denoised, then
@@ -13,7 +13,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 IOS=$(cd "$HERE/../.." && pwd)
 OUT=${1:-$HERE/out}
 PY=${BPY:-/opt/bpyenv/bin/python}
-S=${SAMPLES:-128}
+S=${SAMPLES:-64}
 F=1
 if [ -n "$DRAFT" ]; then F=0.4; S=${SAMPLES:-16}; fi
 w() { python3 -c "print(max(64, int(round($1 * $F))))"; }

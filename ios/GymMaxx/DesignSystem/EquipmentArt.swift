@@ -111,7 +111,7 @@ struct DumbbellArtView: View {
         let depth = max(0.5, h * 0.02)
         return VStack(spacing: 0) {
             EngravedText(text: "\(weight)", font: .system(size: h * (compact ? 0.66 : 0.56), weight: .heavy).width(.condensed).italic(),
-                         fill: Color(white: 0.80), depth: depth)
+                         fill: Color(white: 0.74), depth: depth)
             if !compact {
                 EngravedText(text: unit.uppercased(), font: .system(size: h * 0.18, weight: .bold).width(.condensed),
                              fill: Color(white: 0.62), depth: depth * 0.7)

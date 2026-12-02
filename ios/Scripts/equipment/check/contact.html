@@ -126,12 +126,8 @@ function dumbbell(parent, weight, { unit = 'lb', pair = false, compact = false, 
   Object.assign(lab.style, { left: 0, top: 0, width: w + 'px', height: h + 'px', flexDirection: 'column',
                              transformOrigin: '0 0', transform: projection(w, h, q) });
   const depth = Math.max(0.5, h * 0.02);
-  const num = engraved(lab, String(weight), h * (compact ? 0.66 : 0.56), 'rgb(204,204,204)', depth);
+  const num = engraved(lab, String(weight), h * (compact ? 0.66 : 0.56), 'rgb(189,189,189)', depth);
   if (!compact) engraved(lab, unit.toUpperCase(), h * 0.18, 'rgb(158,158,158)', depth * 0.7, undefined, undefined, false, 700);
-  // minimumScaleFactor: shrink to the panel
-  requestAnimationFrame(() => {
-    const r = num.getBoundingClientRect().width / (lab.getBoundingClientRect().width || 1);
-  });
   if (DEBUG) { const s = debugSVG(box, W, H); poly(s, q); }
   return box;
 }

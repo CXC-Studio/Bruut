@@ -1,5 +1,5 @@
 // Screenshots contact.html with the exported kit.
-//   node shoot.js <Equipment.xcassets> <geometry.json> <out.png> [--debug]
+//   node shoot.cjs <Equipment.xcassets> <geometry.json> <out.png> [--debug]
 // Needs Playwright with Chromium (require('playwright')).
 const { chromium } = require('playwright');
 const fs = require('fs');
