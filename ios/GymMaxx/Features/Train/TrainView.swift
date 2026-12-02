@@ -532,7 +532,7 @@ struct TrainView: View {
     /// Saved routines and the last few workouts, each one tap from the logger.
     @ViewBuilder private var startFrom: some View {
         let routines = SavedRoutines.decode(routinesData)
-        let recent = PastWorkout.recent(limit: 3)
+        let recent = session.isActive ? [] : PastWorkout.recent(limit: 3)
         if !session.isActive, !(routines.isEmpty && recent.isEmpty) {
             VStack(spacing: 0) {
                 BoardHeader {

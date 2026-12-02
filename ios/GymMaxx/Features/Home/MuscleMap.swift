@@ -404,6 +404,9 @@ struct MuscleMapView: View {
     var onPick: ((Muscle) -> Void)? = nil
     /// Muscles trained today: they breathe briefly when the map first shows.
     var fresh: Set<Muscle> = []
+    /// "muscleMap" on the Muscles screen; Home's card names its own, so a
+    /// UI test waiting for the screen never finds Home's figure instead.
+    var identifier: String = "muscleMap"
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The fills the current ease-in starts from: none (bare plates) when
@@ -438,7 +441,7 @@ struct MuscleMapView: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(summary)
         .accessibilityHidden(!interactive)
-        .accessibilityIdentifier("muscleMap")
+        .accessibilityIdentifier(identifier)
         .onAppear {
             guard !shown else { return }
             shown = true
@@ -661,7 +664,7 @@ private struct BodyFigure: View {
             }
             .contentShape(.rect)
             .onTapGesture(coordinateSpace: .local) { loc in
-                guard interactive, let m = hit(loc, fit: fit) else { return }
+                guard interactive, let m = MuscleHit.pick(loc, side: side, fit: fit, height: geo.size.height) else { return }
                 onTap(m)
             }
             .accessibilityLabel(side == .front ? "Front of the body" : "Back of the body")
@@ -727,26 +730,69 @@ private struct BodyFigure: View {
         return paint
     }
 
-    /// The muscle under the finger, or the nearest within a few points: the
-    /// small ones are easy to miss.
-    private func hit(_ loc: CGPoint, fit: MuscleFit) -> Muscle? {
+}
+
+/// Which muscle a tap means. A plate under the finger wins (the topmost,
+/// as drawn). Otherwise the nearest muscle's box within a tolerance that
+/// grows as the figure shrinks, so forearms, calves and side delts on
+/// Home's small figure still take a thumb. Inside two boxes at once (the
+/// gap between plates), the smaller muscle wins, so a big box's corner
+/// never swallows a small muscle beside it.
+enum MuscleHit {
+    /// Points of slack round each muscle: 12 on the big figure, 16 at Home's
+    /// 176 pt, never over 20.
+    static func tolerance(height: CGFloat) -> CGFloat {
+        guard (height > 0) else { return 12 }
+        return max(12, min(20, 16 * 176 / height))
+    }
+
+    /// The muscle at `loc` (view points) on one side drawn at `fit`.
+    static func pick(_ loc: CGPoint, side: MuscleSide, fit: MuscleFit, height: CGFloat) -> Muscle? {
         let u = fit.unit(loc)
         if let m = MuscleShapes.shapes(side).last(where: { ($0.muscle != nil) && $0.path.contains(u) })?.muscle {
             return m
         }
+        let boxes = MuscleShapes.boxes(side).map { (muscle: $0.muscle, rect: fit.rect($0.rect)) }
+        return nearest(to: loc, boxes: boxes, within: tolerance(height: height))
+    }
+
+    /// The closest box within `tolerance` of `p`, all in one space. Ties
+    /// (within half a point) go to the smaller box.
+    static func nearest(to p: CGPoint, boxes: [(muscle: Muscle, rect: CGRect)], within tolerance: CGFloat) -> Muscle? {
         var best: Muscle?
-        var bestDistance: CGFloat = 12
-        for box in MuscleShapes.boxes(side) {
-            let r = fit.rect(box.rect)
-            let dx = max(r.minX - loc.x, 0, loc.x - r.maxX)
-            let dy = max(r.minY - loc.y, 0, loc.y - r.maxY)
+        var bestDistance = CGFloat.infinity
+        var bestArea = CGFloat.infinity
+        for box in boxes {
+            let r = box.rect
+            let dx = max(r.minX - p.x, 0, p.x - r.maxX)
+            let dy = max(r.minY - p.y, 0, p.y - r.maxY)
             let d = (dx * dx + dy * dy).squareRoot()
-            if d < bestDistance {
-                bestDistance = d
+            guard (d <= tolerance) else { continue }
+            let area = r.width * r.height
+            let closer = d < bestDistance - 0.5
+            let tie = (abs(d - bestDistance) <= 0.5) && (area < bestArea)
+            if closer || tie {
                 best = box.muscle
+                bestDistance = d
+                bestArea = area
             }
         }
         return best
+    }
+}
+
+extension MuscleShapes {
+    /// The sides a muscle has plates on: biceps front only, traps both.
+    static func sides(of m: Muscle) -> [MuscleSide] {
+        [MuscleSide.front, .back].filter { s in boxes(s).contains { $0.muscle == m } }
+    }
+
+    /// The side to show a muscle picked from a list: the one showing if the
+    /// muscle is on it, else the other.
+    static func side(showing m: Muscle, current: MuscleSide) -> MuscleSide {
+        let on = sides(of: m)
+        if on.contains(current) || on.isEmpty { return current }
+        return on[0]
     }
 }
 
@@ -820,6 +866,9 @@ struct MusclesView: View {
     @State private var turn: Double = 0
     @State private var mirrored = false
     @State private var turning = false
+    /// The coach hint over the figure shows until the first muscle is
+    /// picked, once per phone. The screenshot walk always shows it.
+    @AppStorage("muscleMapHintSeen") private var hintSeen = false
 
     var body: some View {
         let logged = MuscleActivity.loggedSets(session: session)
@@ -827,11 +876,7 @@ struct MusclesView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g4) {
                 header
-                Picker("View", selection: $mode) {
-                    ForEach(MuscleMode.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("muscleMode")
+                controls
 
                 headline(summary)
 
