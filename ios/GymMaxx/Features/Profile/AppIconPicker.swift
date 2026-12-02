@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// Settings > App icon: the main icon and the ones you earn by training.
-/// Locked icons say how to earn them and how far along you are, from your
-/// real workout log. None are sold.
+/// Settings > App icon: the main icon and the ones you earn by training,
+/// on one board under the inline title. The icon in use has a white
+/// outline and a white check; locked icons say how to earn them and how
+/// far along you are, from your real workout log. None are sold.
 struct AppIconPicker: View {
     @State private var store = AppIconStore.shared
     @State private var failed = false
@@ -11,30 +12,28 @@ struct AppIconPicker: View {
         let progress = store.progress
         let all = AppIconChoice.allCases
         ScrollView {
-            VStack(alignment: .leading, spacing: Space.g5) {
-                VStack(alignment: .leading, spacing: Space.g2) {
-                    Text("App icon").tXL().lineLimit(1).minimumScaleFactor(0.7)
-                    Text("Earn new icons by training. They're never for sale.").tSub()
-                }
+            VStack(alignment: .leading, spacing: Space.g3) {
+                Text("Earn new icons by training. They're never for sale.")
+                    .tSub()
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, Space.g1)
 
-                ListCard {
+                BoardGroup(title: "Icons",
+                           foot: store.supported ? nil : "This iPhone can't change app icons.") {
                     ForEach(Array(all.enumerated()), id: \.element) { i, choice in
                         row(choice, progress: progress, divider: i < all.count - 1)
                     }
                 }
-
-                if !store.supported {
-                    Text("This iPhone can't change app icons.").tSub()
-                }
             }
             .sprintScreen()
+            .padding(.top, Space.g1)
             .padding(.bottom, Space.g8)
         }
         .scrollIndicators(.hidden)
-        .background(Sprint.bg)
+        .bruutBackground()
+        .navigationTitle("App icon")
         .toolbarVisibility(.visible, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
-        .sensoryFeedback(.selection, trigger: store.current)
         .alert("Couldn't change the icon", isPresented: $failed) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -48,28 +47,26 @@ struct AppIconPicker: View {
         let selected = store.current == choice
         if unlocked {
             Button {
+                guard !selected else { return }
                 Task {
                     let ok = await store.choose(choice)
-                    if !ok { failed = true }
+                    if ok { Feel.selection() } else { failed = true }
                 }
             } label: {
-                Row(divider: divider) {
-                    label(choice, unlocked: true, progress: progress)
-                } trailing: {
+                IconRow(choice: choice, unlocked: true, selected: selected, progress: progress, divider: divider) {
                     Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                         .font(.title3)
-                        .foregroundStyle(selected ? Sprint.coral : Sprint.faint)
+                        .foregroundStyle(selected ? Color.white : Sprint.faint)
+                        .contentTransition(.symbolEffect(.replace))
                         .accessibilityHidden(true)
                 }
             }
-            .buttonStyle(.plain)
+            .pressFeel()
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(selected ? .isSelected : [])
             .accessibilityIdentifier("appIcon-\(choice.rawValue)")
         } else {
-            Row(divider: divider) {
-                label(choice, unlocked: false, progress: progress)
-            } trailing: {
+            IconRow(choice: choice, unlocked: false, selected: false, progress: progress, divider: divider) {
                 Image(systemName: "lock.fill")
                     .font(.footnote.weight(.bold))
                     .foregroundStyle(Sprint.faint)
@@ -80,32 +77,53 @@ struct AppIconPicker: View {
             .accessibilityIdentifier("appIcon-\(choice.rawValue)")
         }
     }
+}
 
-    private func label(_ choice: AppIconChoice, unlocked: Bool, progress: IconProgress) -> some View {
+/// One icon on the board: the preview (a white outline when it's the one
+/// in use), its name, how to earn it and a white progress bar, and a mark
+/// on the right.
+private struct IconRow<Mark: View>: View {
+    let choice: AppIconChoice
+    let unlocked: Bool
+    let selected: Bool
+    let progress: IconProgress
+    let divider: Bool
+    @ViewBuilder var mark: Mark
+
+    var body: some View {
         let shape = RoundedRectangle(cornerRadius: 13.5, style: .continuous)
-        return HStack(spacing: Space.g3) {
+        HStack(spacing: Space.g3) {
             Image(choice.preview)
                 .resizable()
                 .interpolation(.high)
                 .frame(width: 60, height: 60)
                 .clipShape(shape)
-                .overlay { shape.strokeBorder(Color.white.opacity(0.08), lineWidth: 1) }
+                .overlay {
+                    shape.strokeBorder(selected ? Color.white : Color.white.opacity(0.08), lineWidth: selected ? 2 : 1)
+                }
                 .opacity(unlocked ? 1 : 0.4)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Space.g1) {
-                Text(choice.title).tTitle()
+                Text(choice.title).tTitle().foregroundStyle(Color.white)
                 Text(choice.unlock.howTo).tSub()
+                    .fixedSize(horizontal: false, vertical: true)
                 if let status = choice.unlock.status(progress) {
                     HStack(spacing: Space.g2) {
-                        ProgressBar(value: choice.unlock.fraction(progress),
-                                    tint: choice == .gold ? Sprint.gold : Sprint.coral)
+                        ProgressBar(value: choice.unlock.fraction(progress), tint: Color.white)
                             .frame(maxWidth: 120)
                         Text(status).tCap().monospacedDigit()
                     }
                     .padding(.top, 2)
                 }
             }
+            Spacer(minLength: Space.g2)
+            mark
         }
-        .padding(.vertical, Space.g2)
+        .padding(.horizontal, 14)
+        .padding(.vertical, Space.g3)
+        .overlay(alignment: .bottom) {
+            if divider { BoardRule().padding(.leading, 14) }
+        }
+        .contentShape(.rect)
     }
 }

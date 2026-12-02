@@ -67,14 +67,7 @@ struct WeightEntrySheet: View {
 
     var body: some View {
         VStack(spacing: Space.g3) {
-            HStack(alignment: .center) {
-                Text(title)
-                    .font(.display(20, .heavy))
-                    .textCase(.uppercase)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer()
-                CloseButton { dismiss() }
-            }
+            FormSheetBar(title: title, identifier: "weightCancel") { dismiss() }
             Spacer(minLength: Space.g2)
             numberBlock
             nudges
@@ -88,12 +81,10 @@ struct WeightEntrySheet: View {
                 .accessibilityIdentifier("saveWeight")
             secondaryAction
         }
-        .padding(.horizontal, Space.g4)
-        .padding(.top, Space.g5)
+        .padding(.horizontal, Space.gutter)
+        .padding(.top, Space.g4)
         .padding(.bottom, Space.g2)
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
-        .bruutBackground()
+        .bruutSheet()
         .confirmationDialog("Delete this weigh-in?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
                 if case .edit(let id) = mode, store.deleteWeight(id) { dismiss() }
@@ -166,7 +157,7 @@ struct WeightEntrySheet: View {
             ForEach([-1.0, -0.1, 0.1, 1.0], id: \.self) { step in
                 Button { nudge(step) } label: {
                     Text(step > 0 ? "+\(stepText(step))" : "\u{2212}\(stepText(step))")
-                        .font(.numeral(20))
+                        .font(.numeralStat)
                         .monospacedDigit()
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .background(Sprint.s2, in: .capsule)
@@ -357,7 +348,7 @@ struct AllWeighInsSheet: View {
         }
         .sheet(item: $editing) { WeightEntrySheet(store: store, mode: .edit($0.id)) }
         .sheet(item: $viewing) { HealthReadingSheet(reading: $0, units: store.units, isWeight: true) }
-        .presentationDragIndicator(.visible)
+        .bruutSheet()
     }
 
     private func open(_ r: BodyReading) {

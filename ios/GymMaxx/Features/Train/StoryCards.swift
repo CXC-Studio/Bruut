@@ -1,8 +1,11 @@
 import SwiftUI
 
 // The Stories cards: 9:16 pictures of a finished workout, drawn at 360 × 640
-// points and rendered at 3× (1080 × 1920). Flat black, the app's heavy
-// condensed type and its rendered 3D equipment: no gradient, blur or glow.
+// points and rendered at 3× (1080 × 1920), plus a 1080 × 1080 square. They
+// speak the widget language: the BRUUT wordmark over a hairline, the state
+// as a word in its colour (TRAINED in green with the closed ring, never a
+// fill), one hero numeral, lift rows in upright numerals, and records as
+// gold words beside the plate. Flat black: no gradient, blur or glow.
 // Instagram lays its own controls over the top 14% and the bottom 20% of a
 // story, so everything that matters sits between them. Colour follows the
 // app: gold only for records, green for "done", the muscle figure's own
@@ -22,6 +25,8 @@ enum StoryCanvas {
     static let bottomBand: CGFloat = 0.20
     /// Side margin.
     static let side: CGFloat = 28
+    /// The square card's side in points: 1080 pixels at `scale`.
+    static let square: CGFloat = 360
 
     /// Where key content may start and must end, in points.
     static var contentTop: CGFloat { size.height * topBand + 8 }
@@ -30,11 +35,18 @@ enum StoryCanvas {
     static var pixels: CGSize { CGSize(width: size.width * scale, height: size.height * scale) }
 }
 
-/// The display face at fixed sizes. A card is a picture, so it doesn't
+/// The card faces at fixed sizes. A card is a picture, so it doesn't
 /// follow Dynamic Type: the same workout always makes the same card.
+/// Words slant (`display`); numbers stand (`numeral`), as in the app.
 enum StoryType {
+    /// The condensed display face, for words: TRAINED, NEW RECORD, a name.
     static func display(_ size: CGFloat, _ weight: Font.Weight = .black) -> Font {
         Font.system(size: size, weight: weight).width(.condensed).italic()
+    }
+
+    /// Compressed, upright, fixed-width figures: the app's numeral face.
+    static func numeral(_ size: CGFloat, _ weight: Font.Weight = .heavy) -> Font {
+        Font.system(size: size, weight: weight).width(.compressed).monospacedDigit()
     }
 
     static func text(_ size: CGFloat, _ weight: Font.Weight = .semibold) -> Font {
@@ -73,6 +85,30 @@ struct StoryCard: View {
     }
 }
 
+/// The square card (1080 × 1080 at 3×): the summary in a square, for a post
+/// or a chat.
+struct StorySquareCard: View {
+    let workout: StoryWorkout
+    let showsWeights: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            StoryBoardHeader(tag: workout.title)
+            StoryState(workout: workout, soft: Sprint.muted, titleSize: 32, ring: .row)
+            StoryHero(workout: workout, size: 52, soft: Sprint.muted)
+            StoryLiftRows(lifts: workout.lifts, limit: 3, showsWeights: showsWeights,
+                          soft: Sprint.muted, rule: Sprint.line, rowHeight: 24)
+            Spacer(minLength: 0)
+            StoryRecordsLine(count: workout.records.count, size: 20)
+        }
+        .padding(24)
+        .frame(width: StoryCanvas.square, height: StoryCanvas.square, alignment: .topLeading)
+        .background(Sprint.bg)
+        .foregroundStyle(Color.white)
+        .environment(\.colorScheme, .dark)
+    }
+}
+
 /// A full 9:16 card: black, with its content kept clear of Instagram's
 /// top and bottom bands.
 private struct StoryPage<Content: View>: View {
@@ -94,133 +130,130 @@ private struct StoryPage<Content: View>: View {
     }
 }
 
-/// The small wordmark: quiet, never a sell.
+// MARK: - Parts
+
+/// The small wordmark: the brand's own drawing, all coral; white only
+/// over a photo or a coloured surface (`ink`).
 struct StoryMark: View {
     var size: CGFloat = 14
-    var opacity: Double = 0.6
+    var ink: Color? = nil
 
     var body: some View {
-        Text("BRUUT")
-            .font(StoryType.display(size, .black))
-            .tracking(size * 0.12)
-            .foregroundStyle(Color.white.opacity(opacity))
-            .lineLimit(1)
+        BrandWordmark(height: size * 0.72, ink: ink)
             .fixedSize()
     }
 }
 
-/// The small caps line over a card's title, with the wordmark on the right.
-private struct StoryHeader: View {
-    let text: String
-    let color: Color
+/// A card's header, like a widget's: the wordmark on the left, a tag on the
+/// right, a hairline under them.
+private struct StoryBoardHeader: View {
+    let tag: String
+    var soft: Color = Sprint.muted
+    var rule: Color = Sprint.line
+    /// Over a photo (the sticker): the wordmark in white.
+    var onPhoto = false
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(text)
-                .font(StoryType.text(11, .bold))
-                .tracking(1.1)
-                .textCase(.uppercase)
-                .foregroundStyle(color)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            Spacer(minLength: 8)
-            StoryMark()
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 8) {
+                StoryMark(size: 14, ink: onPhoto ? .white : nil)
+                Spacer(minLength: 8)
+                Text(tag)
+                    .font(StoryType.display(14, .heavy))
+                    .tracking(0.5)
+                    .textCase(.uppercase)
+                    .foregroundStyle(soft)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+            }
+            Rectangle().fill(rule).frame(height: 1)
         }
     }
 }
 
-// MARK: - Summary
-
-/// Name, date, time, volume and sets, the top set on its real equipment,
-/// then the lifts. The sticker is the same with no background and room
-/// for every lift.
-private struct StorySummary: View {
+/// The state as a word in its colour: TRAINED in green with the closed
+/// ring, or SAVED in steel for a session of one or two sets. No fill.
+private struct StoryState: View {
     let workout: StoryWorkout
-    let showsWeights: Bool
-    let sticker: Bool
+    let soft: Color
+    var titleSize: CGFloat = 44
+    var ring: MarkSize = .hero
 
-    /// Secondary text: grey on black, near-white over someone's photo.
-    private var soft: Color { sticker ? Color.white.opacity(0.85) : Sprint.muted }
+    private var short: Bool { workout.sets <= 2 }
 
-    /// Fewer rows under a two-line name, so nothing reaches Instagram's band.
-    private var maxLifts: Int {
-        if sticker { return 8 }
-        return workout.title.count > 12 ? 3 : 4
+    /// "Wed, Dec 2 · 54 min · 18 sets"
+    private var line: String {
+        var parts = [Day.header(workout.date)]
+        if let t = workout.durationText { parts.append(t) }
+        parts.append(countLabel(workout.sets, "set"))
+        return parts.joined(separator: " · ")
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            StoryHeader(text: "Workout complete · \(Day.header(workout.date))", color: sticker ? Color.white : Sprint.green)
-            Text(workout.title)
-                .font(StoryType.display(46))
-                .textCase(.uppercase)
-                .lineLimit(2)
-                .minimumScaleFactor(0.55)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 8) {
-                    if let time = workout.durationText {
-                        stat("Time", time.uppercased())
-                    }
-                    if workout.volume > 0 {
-                        stat("Volume", "\(workout.volume.grouped) LB")
-                    }
-                    stat(workout.sets == 1 ? "Set" : "Sets", "\(workout.sets)")
-                }
-                Spacer(minLength: 0)
-                if showsWeights, let f = workout.feature {
-                    VStack(alignment: .trailing, spacing: 4) {
-                        StoryGearArt(gear: f.gear)
-                            .frame(maxWidth: 160, maxHeight: 118)
-                        Text("Top set")
-                            .font(StoryType.text(9, .bold))
-                            .tracking(0.8)
-                            .textCase(.uppercase)
-                            .foregroundStyle(soft)
-                        Text(f.lift)
-                            .font(StoryType.text(11, .semibold))
-                            .foregroundStyle(soft)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                        Text(f.set)
-                            .font(StoryType.display(16, .heavy))
-                            .monospacedDigit()
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                    }
-                    .frame(maxWidth: 170, alignment: .trailing)
-                }
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(short ? "Saved" : "Trained")
+                    .font(StoryType.display(titleSize))
+                    .textCase(.uppercase)
+                    .foregroundStyle(short ? Sprint.steelInk : Sprint.done)
+                    .lineLimit(1)
+                Text(line)
+                    .font(StoryType.text(12, .semibold))
+                    .foregroundStyle(soft)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
-            lifts
-            Spacer(minLength: 0)
+            Spacer(minLength: 8)
+            if !short {
+                ProgressRing(progress: 1, size: ring)
+            }
         }
     }
+}
 
-    private func stat(_ label: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(label)
-                .font(StoryType.text(10, .bold))
-                .tracking(0.9)
+/// The card's one big number: the volume, or the sets with no weight.
+private struct StoryHero: View {
+    let workout: StoryWorkout
+    let size: CGFloat
+    let soft: Color
+
+    var body: some View {
+        let h = workout.headline
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(h.value)
+                .font(StoryType.numeral(size))
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+            Text(h.unit)
+                .font(StoryType.text(12, .bold))
+                .tracking(1)
                 .textCase(.uppercase)
                 .foregroundStyle(soft)
-            Text(value)
-                .font(StoryType.display(28, .heavy))
-                .monospacedDigit()
                 .lineLimit(1)
-                .minimumScaleFactor(0.6)
         }
     }
+}
 
-    @ViewBuilder private var lifts: some View {
-        let shown = Array(workout.lifts.prefix(maxLifts))
-        let more = workout.lifts.count - shown.count
+/// The lifts as rows: the name, then its sets and weight in numerals, gold
+/// with the plate for a record.
+private struct StoryLiftRows: View {
+    let lifts: [StoryWorkout.LiftLine]
+    let limit: Int
+    let showsWeights: Bool
+    let soft: Color
+    let rule: Color
+    var rowHeight: CGFloat = 30
+
+    var body: some View {
+        let shown = Array(lifts.prefix(limit))
+        let more = lifts.count - shown.count
         if !shown.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(shown.enumerated()), id: \.offset) { pair in
                     row(pair.element)
                         .overlay(alignment: .bottom) {
                             if pair.offset < shown.count - 1 || more > 0 {
-                                Rectangle().fill(sticker ? Color.white.opacity(0.25) : Sprint.line).frame(height: 1)
+                                Rectangle().fill(rule).frame(height: 1)
                             }
                         }
                 }
@@ -236,23 +269,70 @@ private struct StorySummary: View {
 
     private func row(_ l: StoryWorkout.LiftLine) -> some View {
         HStack(alignment: .center, spacing: 8) {
-            if l.record {
-                GoldPlateView(compact: true).frame(width: 14)
-            }
             Text(l.name)
                 .font(StoryType.text(13, .semibold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             Spacer(minLength: 8)
+            if l.record {
+                BoardPlate(size: 12, color: Sprint.gold)
+            }
             Text(showsWeights ? l.detail : countLabel(l.sets, "set"))
-                .font(StoryType.display(16, .heavy))
-                .monospacedDigit()
+                .font(StoryType.numeral(17))
                 .foregroundStyle(l.record ? Sprint.gold : Color.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .layoutPriority(1)
         }
-        .padding(.vertical, 6)
+        .frame(minHeight: rowHeight)
+    }
+}
+
+/// "2 new records" as gold words with the plate. Nothing without a record.
+private struct StoryRecordsLine: View {
+    let count: Int
+    var size: CGFloat = 22
+
+    var body: some View {
+        if count > 0 {
+            HStack(alignment: .center, spacing: 8) {
+                Text(count == 1 ? "New record" : "\(count) new records")
+                    .font(StoryType.display(size))
+                    .textCase(.uppercase)
+                    .foregroundStyle(Sprint.gold)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Spacer(minLength: 8)
+                BoardPlate(size: size, color: Sprint.gold)
+            }
+        }
+    }
+}
+
+// MARK: - Summary
+
+/// The header, TRAINED with the closed ring, the hero number, the lifts,
+/// and the records. The sticker is the same with no background and room
+/// for every lift.
+private struct StorySummary: View {
+    let workout: StoryWorkout
+    let showsWeights: Bool
+    let sticker: Bool
+
+    /// Secondary text: grey on black, near-white over someone's photo.
+    private var soft: Color { sticker ? Color.white.opacity(0.85) : Sprint.muted }
+    private var rule: Color { sticker ? Color.white.opacity(0.25) : Sprint.line }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            StoryBoardHeader(tag: workout.title, soft: soft, rule: rule, onPhoto: sticker)
+            StoryState(workout: workout, soft: soft)
+            StoryHero(workout: workout, size: 64, soft: soft)
+            StoryLiftRows(lifts: workout.lifts, limit: sticker ? 8 : 4, showsWeights: showsWeights,
+                          soft: soft, rule: rule)
+            Spacer(minLength: 0)
+            StoryRecordsLine(count: workout.records.count)
+        }
     }
 }
 
@@ -267,7 +347,7 @@ private struct StoryRecord: View {
     var body: some View {
         let r = workout.record
         VStack(alignment: .center, spacing: 12) {
-            StoryHeader(text: Day.header(workout.date), color: Sprint.muted)
+            StoryBoardHeader(tag: Day.header(workout.date))
             Text(workout.records.count > 1 ? "New records" : "New record")
                 .font(StoryType.display(46))
                 .textCase(.uppercase)
@@ -312,7 +392,7 @@ private struct StoryMuscles: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            StoryHeader(text: "Muscles trained · \(Day.header(workout.date))", color: Sprint.muted)
+            StoryBoardHeader(tag: "Muscles trained · \(Day.header(workout.date))")
             Text(workout.title)
                 .font(StoryType.display(38))
                 .textCase(.uppercase)
@@ -335,9 +415,13 @@ private struct StoryMuscles: View {
                             .font(StoryType.text(14, .semibold))
                             .lineLimit(1)
                         Spacer(minLength: 8)
-                        Text("\(MuscleShade.setsText(pair.element.sets)) \(pair.element.sets == 1 ? "set" : "sets")")
-                            .font(StoryType.display(17, .heavy))
-                            .monospacedDigit()
+                        Text(MuscleShade.setsText(pair.element.sets))
+                            .font(StoryType.numeral(18))
+                        Text(pair.element.sets == 1 ? "set" : "sets")
+                            .font(StoryType.text(10, .bold))
+                            .tracking(0.8)
+                            .textCase(.uppercase)
+                            .foregroundStyle(Sprint.muted)
                     }
                     .padding(.vertical, 5)
                     .overlay(alignment: .bottom) {
@@ -395,8 +479,7 @@ private struct StoryMinimal: View {
         VStack(alignment: .leading, spacing: 10) {
             Spacer(minLength: 0)
             Text(h.value)
-                .font(StoryType.display(112))
-                .monospacedDigit()
+                .font(StoryType.numeral(112))
                 .lineLimit(1)
                 .minimumScaleFactor(0.4)
             Text(h.unit)
@@ -410,7 +493,7 @@ private struct StoryMinimal: View {
                 .lineLimit(2)
                 .padding(.top, 6)
             Spacer(minLength: 0)
-            StoryMark(size: 22, opacity: 0.9)
+            StoryMark(size: 22)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

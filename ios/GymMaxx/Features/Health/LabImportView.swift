@@ -22,7 +22,7 @@ struct LabImportView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: Space.g6) {
+                VStack(alignment: .leading, spacing: Space.boardGap) {
                     switch step {
                     case .sources: sources
                     case .reading: reading
@@ -30,6 +30,7 @@ struct LabImportView: View {
                     }
                 }
                 .sprintScreen()
+                .padding(.top, Space.g2)
                 .padding(.bottom, 110)
             }
             .scrollIndicators(.hidden)
@@ -38,7 +39,7 @@ struct LabImportView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Close", systemImage: "xmark") { dismiss() }
+                    Button("Cancel") { dismiss() }
                 }
             }
             .safeAreaInset(edge: .bottom) {
@@ -47,7 +48,7 @@ struct LabImportView: View {
                         LabStore.shared.save(readings, source: source)
                         dismiss()
                     }
-                    .buttonStyle(.sprint())
+                    .buttonStyle(.sprint(.primary, .large))
                     .padding(.horizontal, Space.g3)
                     .padding(.bottom, Space.g2)
                     .accessibilityIdentifier("saveLabs")
@@ -67,7 +68,7 @@ struct LabImportView: View {
                 } onRemove: {
                     readings.removeAll { $0.id == r.id }
                 }
-                .presentationDetents([.medium])
+                .bruutSheet([.medium])
             }
             .alert("Apple Health records", isPresented: $showsHealthNote) {
                 Button("OK", role: .cancel) {}
@@ -75,80 +76,98 @@ struct LabImportView: View {
                 Text("This needs the Health Records capability turned on for Bruut first. Until then, add a PDF or a photo.")
             }
         }
+        .bruutSheet()
     }
 
     private var sources: some View {
-        VStack(alignment: .leading, spacing: Space.g6) {
+        VStack(alignment: .leading, spacing: Space.boardGap) {
             Text("Every marker gets its range, its trend and a word for what it means.").tSub()
-            VStack(alignment: .leading, spacing: Space.g3) {
-                Text("Fastest, and exact").tCap()
-                Text("Apple Health records").tTitle()
-                Text("If your clinic or lab connects to Apple Health, results come in on their own with units and ranges.").tSub()
-                Button("Connect Apple Health") { showsHealthNote = true }.buttonStyle(.sprint())
+                .fixedSize(horizontal: false, vertical: true)
+            Board("Apple Health") {
+                Text("Fastest, and exact").boardTag(14).foregroundStyle(Sprint.muted)
+            } content: {
+                Text("If your clinic or lab connects to Apple Health, results come in on their own with units and ranges.")
+                    .tSub()
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 14)
+                    .padding(.top, Space.g3)
+                Button { showsHealthNote = true } label: {
+                    QuietButton(title: "Connect Apple Health", icon: "heart.fill")
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 14)
+                .padding(.vertical, Space.g1)
             }
-            .panel()
-            VStack(alignment: .leading, spacing: Space.g1) {
-                Text("Or add a report").tCap()
-                Button { picksPDF = true } label: { sourceRow("doc.text", "Upload a PDF", "The file your lab sent you", divider: true) }
-                    .pressFeel()
+            Board("Or add a report") {
+                EmptyView()
+            } content: {
+                Button { picksPDF = true } label: {
+                    BoardRow(icon: "doc.text", title: "Upload a PDF", detail: "The file your lab sent you", chevron: true)
+                }
+                .pressFeel()
                 PhotosPicker(selection: $photo, matching: .images) {
-                    sourceRow("camera", "Photo of a paper report", "Flat, well lit, a page at a time", divider: Motion.uiTesting)
+                    BoardRow(icon: "camera", title: "Photo of a paper report", detail: "Flat, well lit, a page at a time",
+                             chevron: true, divider: Motion.uiTesting)
                 }
                 .pressFeel()
                 // The sample report could be saved as your own labs, so
                 // only UI tests (-uiTesting) offer it.
                 if Motion.uiTesting {
-                    Button { useSample() } label: { sourceRow("list.bullet.rectangle", "Try a sample report", "See how checking works", divider: false) }
-                        .pressFeel()
-                        .accessibilityIdentifier("sampleLabs")
+                    Button { useSample() } label: {
+                        BoardRow(icon: "list.bullet.rectangle", title: "Try a sample report", detail: "See how checking works",
+                                 chevron: true, divider: false)
+                    }
+                    .pressFeel()
+                    .accessibilityIdentifier("sampleLabs")
                 }
             }
             Text("Read only, and read on your phone. You check every value before it's saved.").tCap()
-        }
-    }
-
-    private func sourceRow(_ icon: String, _ title: String, _ sub: String, divider: Bool) -> some View {
-        Row(divider: divider) {
-            HStack(spacing: Space.g3) {
-                Image(systemName: icon).font(.system(size: 18, weight: .semibold)).foregroundStyle(Sprint.muted).frame(width: 28)
-                TitleSub(title: title, sub: sub)
-            }
-        } trailing: {
-            Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Sprint.faint)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private var reading: some View {
-        VStack(alignment: .leading, spacing: Space.g3) {
-            Text(source).tTitle()
-            ProgressView().tint(Sprint.coral)
-            Text("Looking for names, values, units and the ranges printed beside them.").tSub()
+        Board("Reading") {
+            EmptyView()
+        } content: {
+            VStack(alignment: .leading, spacing: Space.g3) {
+                Text(source).tTitle()
+                ProgressView().tint(.white)
+                Text("Looking for names, values, units and the ranges printed beside them.").tSub()
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(14)
         }
-        .panel()
     }
 
     @ViewBuilder private var review: some View {
-        VStack(alignment: .leading, spacing: Space.g2) {
-            Text(source).tL()
+        VStack(alignment: .leading, spacing: Space.g1) {
+            Text(source)
+                .font(.displaySection)
+                .textCase(.uppercase)
+                .lineLimit(2)
+                .minimumScaleFactor(0.75)
             Text("Tap a value to fix it. Nothing is saved until you tap Save.").tSub()
         }
         if readings.isEmpty {
-            VStack(alignment: .leading, spacing: Space.g3) {
-                Text("No markers found").tTitle()
-                Text("Try a clearer photo, one page at a time, or a PDF from your lab.").tSub()
-                Button("Try again") { step = .sources }.buttonStyle(.sprint(.secondary, .medium))
+            Board("Report") {
+                EmptyView()
+            } content: {
+                EmptyState(systemImage: "doc.text.magnifyingglass", title: "No markers found",
+                           message: "Try a clearer photo, one page at a time, or a PDF from your lab.",
+                           actionTitle: "Try again", action: { step = .sources })
+                    .padding(.horizontal, 14)
             }
-            .panel()
         } else {
-            VStack(alignment: .leading, spacing: Space.g1) {
-                Text("Read from the report · \(readings.count)").tCap()
+            Board("Read from the report") {
+                Text("\(readings.count) markers").boardTag(14).foregroundStyle(Sprint.muted)
+            } content: {
                 ForEach(Array(readings.enumerated()), id: \.element.id) { i, r in
                     Button { fixing = r } label: {
-                        Row(divider: i < readings.count - 1) {
-                            TitleSub(title: r.name, sub: r.range.map { "Report range \($0)" } ?? "No range on report")
-                        } trailing: {
-                            HStack(alignment: .firstTextBaseline, spacing: 3) { Text(r.display).nM(); UnitText(r.unit) }
-                        }
+                        let band = LabBand.report(r.range, value: r.value)
+                        LabMarkerRow(name: r.name, value: r.display, unit: r.unit, band: band,
+                                     detail: band == nil ? (r.range.map { "Report range \($0)" } ?? "No range on report") : nil,
+                                     chevron: true, divider: i < readings.count - 1)
                     }
                     .pressFeel()
                     .accessibilityIdentifier("reading-\(i)")
@@ -193,7 +212,8 @@ struct LabImportView: View {
     }
 }
 
-/// Fix one value the reader got wrong, or drop it.
+/// Fix one value the reader got wrong, or drop it: a form sheet with
+/// Cancel on the left and the coral Save fix at the foot.
 private struct FixReadingSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State var reading: LabReading
@@ -202,29 +222,46 @@ private struct FixReadingSheet: View {
     @State private var text = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.g4) {
-            TitleSub(title: reading.name, sub: "On the report: \(reading.display) \(reading.unit)")
-            HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
-                TextField(reading.display, text: $text)
-                    .keyboardType(.decimalPad)
-                    .font(.numeral(56))
-                    .accessibilityIdentifier("fixValue")
-                UnitText(reading.unit)
+        NavigationStack {
+            VStack(alignment: .leading, spacing: Space.g4) {
+                Text("On the report: \(reading.display) \(reading.unit)").tSub()
+                HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
+                    TextField(reading.display, text: $text)
+                        .keyboardType(.decimalPad)
+                        .font(.numeral(56))
+                        .accessibilityIdentifier("fixValue")
+                    UnitText(reading.unit)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, Space.g2)
+                .boardCard()
+                Button { onRemove(); dismiss() } label: {
+                    QuietButton(title: "Remove this marker", icon: "trash")
+                }
+                .buttonStyle(.plain)
             }
-            HStack(spacing: Space.g2) {
-                Button("Remove") { onRemove(); dismiss() }.buttonStyle(.sprint(.secondary, .large))
-                    .frame(width: 120)
+            .sprintScreen()
+            .padding(.top, Space.g2)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .background(Sprint.bg)
+            .navigationTitle(reading.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
                 Button("Save fix") {
                     if let v = Double(text.replacingOccurrences(of: ",", with: ".")) { reading.value = v }
                     onSave(reading)
                     dismiss()
                 }
-                .buttonStyle(.sprint())
+                .buttonStyle(.sprint(.primary, .large))
+                .padding(.horizontal, Space.g3)
+                .padding(.bottom, Space.g2)
             }
         }
-        .padding(Space.g4)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .background(Sprint.bg)
         .onAppear { text = reading.display }
     }
 }

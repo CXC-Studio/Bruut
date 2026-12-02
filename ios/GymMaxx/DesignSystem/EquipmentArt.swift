@@ -37,19 +37,15 @@ enum EquipmentMotion {
         return reduceMotion ? fade : base
     }
 
-    private static let rigid = UIImpactFeedbackGenerator(style: .rigid)
-
     /// The light mechanical haptic: one rigid tap, a little firmer for a
     /// heavier plate. Follows the app's Haptics setting. Call it once, on the
     /// user's action (a plate change, a dumbbell picked), never per frame.
     static func clunk(_ weight: Double = 25) {
-        guard Feel.hapticsOn, !Motion.uiTesting else { return }
         var intensity: CGFloat = 0.4
         if weight >= 10 { intensity = 0.5 }
         if weight >= 25 { intensity = 0.62 }
         if weight >= 45 { intensity = 0.75 }
-        rigid.impactOccurred(intensity: intensity)
-        rigid.prepare()
+        Feel.clunk(intensity)
     }
 }
 

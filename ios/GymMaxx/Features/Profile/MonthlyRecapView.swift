@@ -1,5 +1,14 @@
 import SwiftUI
 
+/// One record in a month's recap: the lift, the set and the day.
+nonisolated struct MonthRecord: Hashable, Sendable {
+    let lift: String
+    /// "235 × 5", as the plate is engraved.
+    let set: String
+    /// "Nov 14"; empty when the day isn't known.
+    let day: String
+}
+
 /// One month in the recap, totalled from the workout log and the logged
 /// sets. Every change is against your own month before. The screenshot
 /// walk shows the demo months.
@@ -27,6 +36,13 @@ nonisolated struct MonthRecap: Sendable {
     let volumeBars: [Double]
     /// Body weight through the month, for the sparkline.
     let bodyweightTrend: [Double]
+    /// "2026", for the board's tag.
+    var year: String = ""
+    /// Hours trained, from the workouts that saved a finish time; nil when
+    /// none did (logs saved before 3 Dec 2026).
+    var hours: Double? = nil
+    /// The month's records, newest first.
+    var recordList: [MonthRecord] = []
 
     /// Finished months with at least one workout, oldest first. Empty until
     /// a whole month is behind you, and Profile hides the recap until then.
@@ -37,8 +53,10 @@ nonisolated struct MonthRecap: Sendable {
     /// The figure the recap leads with: the strength score, or workouts.
     var heroValue: Int { score ?? workouts }
     var heroLabel: String { score == nil ? "Workouts" : "Strength score" }
+    /// The hero's change on the month before.
+    var heroChange: Int { score == nil ? workoutsChange : (scoreChange ?? 0) }
     var heroLine: String {
-        let change = score == nil ? workoutsChange : (scoreChange ?? 0)
+        let change = heroChange
         if change == 0 { return "Same as \(previous)" }
         return change > 0 ? "Up \(change) from \(previous)" : "Down \(abs(change)) from \(previous)"
     }
@@ -50,6 +68,7 @@ nonisolated struct MonthRecap: Sendable {
         guard let thisMonth = cal.dateInterval(of: .month, for: now)?.start else { return [] }
         let logs = TrainingLog.logs.filter { $0.date < thisMonth }
         let sets = LiftHistory.all
+        let plates = PlateWall.current(now: now)
         let starts = Set(logs.compactMap { cal.dateInterval(of: .month, for: $0.date)?.start }).sorted()
         let nameFormat = Date.FormatStyle().month(.wide)
 
@@ -81,6 +100,16 @@ nonisolated struct MonthRecap: Sendable {
             let peak = weeks.max() ?? 0
             let bars = weeks.map { peak > 0 ? $0 / peak * 55 : 0 }
 
+            // Time only from workouts that saved when they finished.
+            let timed = mine.compactMap { log -> TimeInterval? in
+                guard let end = log.finished, end > log.date else { return nil }
+                return end.timeIntervalSince(log.date)
+            }
+            let hours: Double? = timed.isEmpty ? nil : timed.reduce(0, +) / 3600
+
+            let list = plates.filter { r.contains($0.date) }
+                .map { MonthRecord(lift: $0.lift, set: $0.setText, day: PlateWall.dayText($0.date)) }
+
             return MonthRecap(name: start.formatted(nameFormat), previous: before.formatted(nameFormat),
                               score: nil, scoreChange: nil,
                               workouts: mine.count, workoutsChange: mine.count - previous.count,
@@ -89,7 +118,8 @@ nonisolated struct MonthRecap: Sendable {
                               bodyweight: nil, bodyweightChange: nil,
                               records: records, recordsChange: records - priorRecords,
                               best: top.map { "\($0.lift) \($0.weight) × \($0.reps)" } ?? "No sets logged",
-                              volumeBars: bars, bodyweightTrend: [])
+                              volumeBars: bars, bodyweightTrend: [],
+                              year: start.formatted(.dateTime.year()), hours: hours, recordList: list)
         }
     }
 
@@ -97,21 +127,37 @@ nonisolated struct MonthRecap: Sendable {
         MonthRecap(name: "September", previous: "August", score: 368, scoreChange: 9, workouts: 13, workoutsChange: 1,
                    volume: 151, volumeChange: 4, bodyweight: 186.4, bodyweightChange: -0.6, records: 2, recordsChange: -1,
                    best: "Squat 285 × 5", volumeBars: [30, 34, 33, 38, 36, 41, 40, 44],
-                   bodyweightTrend: [187.2, 187, 186.9, 186.7, 186.8, 186.6, 186.5, 186.4]),
+                   bodyweightTrend: [187.2, 187, 186.9, 186.7, 186.8, 186.6, 186.5, 186.4],
+                   year: "2026", hours: 11.3,
+                   recordList: [MonthRecord(lift: "Back Squat", set: "285 × 5", day: "Sep 24"),
+                                MonthRecord(lift: "Bench Press", set: "215 × 5", day: "Sep 10")]),
         MonthRecap(name: "October", previous: "September", score: 394, scoreChange: 26, workouts: 14, workoutsChange: 1,
                    volume: 166, volumeChange: 10, bodyweight: 185.6, bodyweightChange: -0.8, records: 3, recordsChange: 1,
                    best: "Deadlift 365 × 3", volumeBars: [36, 40, 39, 43, 42, 46, 45, 48],
-                   bodyweightTrend: [186.4, 186.2, 186.2, 186, 185.9, 185.8, 185.7, 185.6]),
+                   bodyweightTrend: [186.4, 186.2, 186.2, 186, 185.9, 185.8, 185.7, 185.6],
+                   year: "2026", hours: 12.2,
+                   recordList: [MonthRecord(lift: "Deadlift", set: "365 × 3", day: "Oct 29"),
+                                MonthRecord(lift: "Back Squat", set: "290 × 5", day: "Oct 15"),
+                                MonthRecord(lift: "Bench Press", set: "225 × 5", day: "Oct 8")]),
         MonthRecap(name: "November", previous: "October", score: 412, scoreChange: 18, workouts: 16, workoutsChange: 2,
                    volume: 182, volumeChange: 10, bodyweight: 184.4, bodyweightChange: -1.2, records: 5, recordsChange: 2,
                    best: "Bench 230 × 5", volumeBars: [40, 44, 43, 47, 49, 48, 52, 55],
-                   bodyweightTrend: [185.6, 185.4, 185.3, 185, 184.9, 184.7, 184.6, 184.4]),
+                   bodyweightTrend: [185.6, 185.4, 185.3, 185, 184.9, 184.7, 184.6, 184.4],
+                   year: "2026", hours: 14.1,
+                   recordList: [MonthRecord(lift: "Bench Press", set: "230 × 5", day: "Nov 26"),
+                                MonthRecord(lift: "Back Squat", set: "295 × 5", day: "Nov 21"),
+                                MonthRecord(lift: "Deadlift", set: "375 × 3", day: "Nov 17"),
+                                MonthRecord(lift: "Incline DB Press", set: "70 × 9", day: "Nov 12"),
+                                MonthRecord(lift: "Overhead Press", set: "140 × 5", day: "Nov 5")]),
     ]
 }
 
-/// Profile's monthly recap: a strength score and four cards, each against
-/// your own month before. The arrows in the glass pill step through the
-/// months, and every number rolls to the month you land on.
+/// Profile's monthly recap: the month's hero board (workouts, or the
+/// strength score once there is one, against your own month before), the
+/// volume by week and the month's records, as boards on black. ‹ › in the
+/// hero board's header step through the months; Overview, Body and
+/// Strength are page tabs pinned under the bar. "Share recap" is the one
+/// action.
 struct MonthlyRecapView: View {
     enum Pane: String, CaseIterable, Identifiable {
         case overview = "Overview", body = "Body", strength = "Strength"
@@ -132,57 +178,72 @@ struct MonthlyRecapView: View {
     private var still: Bool { reduceMotion || Motion.uiTesting }
 
     var body: some View {
-        if months.isEmpty {
-            // Profile hides the card until a month is finished; this only
-            // shows if the screen is reached some other way.
-            EmptyState(systemImage: "calendar",
-                       title: "No finished month yet",
-                       message: "Your first recap comes at the end of a month you trained in.")
-                .padding(Space.g5)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .bruutBackground()
-                .accessibilityIdentifier("monthlyRecapView")
-        } else {
-            recap
+        Group {
+            if months.isEmpty {
+                // Profile hides the card until a month is finished; this only
+                // shows if the screen is reached some other way.
+                EmptyState(systemImage: "calendar",
+                           title: "No finished month yet",
+                           message: "Your first recap comes at the end of a month you trained in.")
+                    .padding(Space.g5)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .bruutBackground()
+                    .accessibilityIdentifier("monthlyRecapView")
+            } else {
+                recap
+            }
+        }
+        .navigationTitle(months.isEmpty ? "Monthly recap" : month.name)
+        .toolbarVisibility(.visible, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(true)
+        // Its own back button, so keep the edge swipe back too.
+        .keepsSwipeBack()
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button { dismiss() } label: {
+                    Image(systemName: "chevron.left")
+                }
+                .accessibilityLabel("Back")
+                .accessibilityIdentifier("recapBack")
+            }
         }
     }
 
     private var recap: some View {
         VStack(spacing: 0) {
-            header
-                .padding(.horizontal, Space.gutter)
-                .padding(.top, Space.g2)
-                .padding(.bottom, Space.g3)
+            PageTabs(options: Pane.allCases, selected: pane, title: { $0.rawValue },
+                     identifier: { "recapPane-\($0.rawValue)" }) { p in
+                Feel.selection()
+                Motion.perform(Motion.snap, reduceMotion: reduceMotion) { pane = p }
+            }
+            .accessibilityIdentifier("recapPane")
             ScrollView {
-                VStack(spacing: Space.g4) {
-                    score
-                    RecapPaneBar(selection: $pane)
-                    Group {
-                        switch pane {
-                        case .overview: grid
-                        case .body: placeholder("Body weight, waist, body fat and photos by month are on the way.")
-                        case .strength: placeholder("Each lift's best by month is on the way. Records are on Overview for now.")
-                        }
+                VStack(alignment: .leading, spacing: Space.g3) {
+                    switch pane {
+                    case .overview: overview
+                    case .body: bodyPane
+                    case .strength: strengthPane
                     }
-                    .transition(.opacity)
                     Text("Compared with your own last month, never with other people.")
                         .tSub()
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
                         .padding(.horizontal, Space.g4)
+                        .padding(.top, Space.g2)
                         .accessibilityIdentifier("recapNote")
                 }
                 .sprintScreen()
+                .padding(.top, Space.g3)
                 .padding(.bottom, Space.g8)
             }
             .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize)
         }
         .bruutBackground()
-        .toolbarVisibility(.hidden, for: .navigationBar)
-        .sensoryFeedback(.selection, trigger: index)
+        .safeAreaInset(edge: .bottom) { shareButton }
         // A container of its own, so the screen's identifier doesn't
-        // replace its children's (recapBack, recapMonth, recapShare).
+        // replace its children's (recapMonth, recapShare, the panes).
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("monthlyRecapView")
         .task {
@@ -192,48 +253,114 @@ struct MonthlyRecapView: View {
         }
     }
 
-    // MARK: Header
+    // MARK: Panes
 
-    private var header: some View {
-        HStack(spacing: 0) {
-            IconButton(systemName: "chevron.left", label: "Back") { dismiss() }
-                .accessibilityIdentifier("recapBack")
-            // A clear gap on each side, so the back arrow never reads as
-            // part of the month pill.
-            Spacer(minLength: Space.g4)
-            HStack(spacing: 0) {
-                monthArrow(-1)
-                ZStack {
-                    Text(month.name)
-                        .font(.display(19, .black))
-                        .textCase(.uppercase)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .id(index)
-                        .transition(nameTransition)
-                }
-                .frame(maxWidth: .infinity)
-                .clipped()
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(month.name)
-                .accessibilityIdentifier("recapMonth")
-                monthArrow(1)
+    @ViewBuilder private var overview: some View {
+        heroBoard
+        VolumeBoard(month: month, grown: shown)
+            .accessibilityIdentifier("recapVolume")
+        RecordsBoard(month: month)
+            .accessibilityIdentifier("recapRecords")
+    }
+
+    private var bodyPane: some View {
+        BodyweightBoard(month: month, drawn: shown, index: index)
+            .accessibilityIdentifier("recapBodyweight")
+    }
+
+    private var strengthPane: some View {
+        Board("Best lift") {
+            Text(month.name).boardTag(14).foregroundStyle(Sprint.muted)
+        } content: {
+            VStack(alignment: .leading, spacing: Space.g2) {
+                Text(month.best)
+                    .font(.subheadline.weight(.semibold))
+                    .contentTransition(.opacity)
+                Text("Each lift's best by month is on the way. Records are on Overview for now.")
+                    .tSub()
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.horizontal, Space.g1)
-            .frame(width: 196, height: 44)
-            .glassEffect(.regular, in: .capsule)
-            Spacer(minLength: Space.g4)
-            ShareLink(item: shareText) {
-                Image(systemName: "square.and.arrow.up")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 40, height: 40)
-                    .background(Sprint.s2, in: .circle)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Share \(month.name)")
-            .accessibilityIdentifier("recapShare")
+            .padding(14)
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("recapStrength")
+    }
+
+    // MARK: Hero board
+
+    /// The month's tag with ‹ › on the right, the hero number with its
+    /// change on the month before, and the month's other totals beside it.
+    private var heroBoard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            BoardHeader {
+                monthTag
+            } trailing: {
+                HStack(spacing: Space.g1) {
+                    monthArrow(-1)
+                    monthArrow(1)
+                }
+            }
+            VStack(alignment: .leading, spacing: Space.g3) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HeroNumber(value: "\(month.heroValue)", unit: month.heroLabel.lowercased(),
+                               change: month.heroChange == 0 ? nil : "\(abs(month.heroChange)) from \(month.previous)",
+                               changeIsUp: month.heroChange > 0)
+                        .accessibilityIdentifier("recapWorkouts")
+                    if month.heroChange == 0 {
+                        Text(month.heroLine).tSub()
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(month.heroLabel) \(month.heroValue). \(month.heroLine)")
+                .accessibilityIdentifier("recapScore")
+                stats
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, Space.g3)
+            .padding(.bottom, 14)
+        }
+        .boardCard()
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("recapGrid")
+    }
+
+    private var monthTag: some View {
+        ZStack(alignment: .leading) {
+            HStack(spacing: 5) {
+                Text(month.name).boardTag()
+                if !month.year.isEmpty {
+                    Text(month.year).boardTag().foregroundStyle(Sprint.muted)
+                }
+            }
+            .id(index)
+            .transition(nameTransition)
+        }
+        .clipped()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(month.year.isEmpty ? month.name : "\(month.name) \(month.year)")
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityIdentifier("recapMonth")
+    }
+
+    /// Volume, time and records as icon stats in a row; records in gold.
+    private var stats: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Space.g4) { statItems }
+            VStack(alignment: .leading, spacing: Space.g2) { statItems }
+        }
+    }
+
+    @ViewBuilder private var statItems: some View {
+        IconStat(mark: .symbol("chart.bar.fill"), value: "\(month.volume)k", label: "lb", size: 20)
+        if let hours = month.hours {
+            IconStat(mark: .symbol("clock"), value: hoursText(hours), label: "trained", size: 20)
+        }
+        IconStat(mark: .plate, value: "\(month.records)", label: month.records == 1 ? "record" : "records",
+                 gold: month.records > 0, size: 20)
+    }
+
+    private func hoursText(_ h: Double) -> String {
+        h < 10 ? String(format: "%.1f h", h) : "\(Int(h.rounded())) h"
     }
 
     private func monthArrow(_ step: Int) -> some View {
@@ -242,16 +369,18 @@ struct MonthlyRecapView: View {
         return Button {
             guard enabled else { return }
             direction = step
+            Feel.selection()
             withAnimation(still ? nil : Motion.glide) { index = target }
         } label: {
             Image(systemName: step < 0 ? "chevron.left" : "chevron.right")
-                .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(.white)
-                .frame(width: 36, height: 36)
-                .contentShape(.circle)
+                .font(.system(size: 13, weight: .heavy))
+                .foregroundStyle(Color.white)
+                .frame(width: 30, height: 30)
+                .background(Color.white.opacity(0.09), in: .circle)
+                .hitArea44()
         }
-        .buttonStyle(.plain)
-        .opacity(enabled ? 1 : 0.25)
+        .pressFeel()
+        .opacity(enabled ? 1 : 0.3)
         .disabled(!enabled)
         .accessibilityLabel(step < 0 ? "Last month" : "Next month")
         .accessibilityIdentifier(step < 0 ? "recapMonthPrev" : "recapMonthNext")
@@ -263,149 +392,154 @@ struct MonthlyRecapView: View {
         return AnyTransition.push(from: direction > 0 ? .trailing : .leading)
     }
 
+    // MARK: Share
+
     private var shareText: String {
         let score = month.score.map { "strength score \($0), " } ?? ""
         return "My \(month.name) on Bruut: \(score)\(month.workouts) workouts, \(month.volume)k lb moved, \(month.records) records."
     }
 
-    // MARK: Score
-
-    private var score: some View {
-        VStack(spacing: 2) {
-            Text(month.heroLabel).font(.subheadline.weight(.medium)).foregroundStyle(Sprint.muted)
-            RollNumber("\(month.heroValue)", from: RollNumber.zeroed("\(month.heroValue)"), delay: .milliseconds(120),
-                       font: .numeral(78, .black), tick: { Feel.rollTick() })
-            Text(month.heroLine)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Sprint.coral)
-                .contentTransition(.opacity)
+    /// The screen's one action.
+    private var shareButton: some View {
+        ShareLink(item: shareText) {
+            Label("Share recap", systemImage: "square.and.arrow.up")
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, Space.g2)
+        .buttonStyle(.sprint(.primary, .large))
+        .accessibilityLabel("Share \(month.name)")
+        .accessibilityIdentifier("recapShare")
+        .padding(.horizontal, Space.gutter)
+        .padding(.top, Space.g2)
+        .padding(.bottom, Space.g2)
+        .background(Sprint.bg)
+    }
+}
+
+// MARK: - Boards
+
+/// The month's volume a week at a time: white bars, the latest solid.
+private struct VolumeBoard: View {
+    let month: MonthRecap
+    let grown: Bool
+
+    var body: some View {
+        Board("Volume by week") {
+            Text(month.volumeChange == 0 ? "\(month.volume)k lb"
+                 : "\(month.volumeChange > 0 ? "+" : "−")\(abs(month.volumeChange))%")
+                .boardTag(14)
+                .foregroundStyle(month.volumeChange > 0 ? Sprint.done : Sprint.muted)
+        } content: {
+            VolumeBars(values: month.volumeBars, grown: grown)
+                .padding(.horizontal, 14)
+                .padding(.top, Space.g4)
+                .padding(.bottom, 14)
+        }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(month.heroLabel) \(month.heroValue). \(month.heroLine)")
-        .accessibilityIdentifier("recapScore")
+        .accessibilityLabel(spoken)
     }
 
-    // MARK: Cards
+    private var spoken: String {
+        let change = month.volumeChange == 0 ? "the same as \(month.previous)"
+            : "\(month.volumeChange > 0 ? "up" : "down") \(abs(month.volumeChange)) percent on \(month.previous)"
+        return "Volume by week. \(month.volume) thousand pounds in \(month.name), \(change)."
+    }
+}
 
-    private var grid: some View {
-        VStack(spacing: Space.g3) {
-            StatCardRow {
-                StatCard(icon: .equipment(.dumbbell), label: "Workouts", value: "\(month.workouts)",
-                         change: ChangePill.signed(month.workoutsChange), changeGood: month.workoutsChange >= 0,
-                         minHeight: 132, rollDelay: .milliseconds(160)) {
-                    WorkoutDots(count: month.workouts, lit: shown)
-                }
-                .staggerIn(0, shown)
-                .accessibilityIdentifier("recapWorkouts")
-            } trailing: {
-                StatCard(icon: .equipment(.plate), label: "Volume", value: "\(month.volume)", unit: "k lb",
-                         change: ChangePill.signed(month.volumeChange, "%"), changeGood: month.volumeChange >= 0,
-                         minHeight: 132, rollDelay: .milliseconds(230)) {
-                    VolumeBars(values: month.volumeBars, grown: shown)
-                }
-                .staggerIn(1, shown)
-                .accessibilityIdentifier("recapVolume")
-            }
-            StatCardRow {
-                // Body weight going down counts as good here: the demo goal is a cut.
-                StatCard(icon: .equipment(.bodyweight), label: "Bodyweight", value: month.bodyweightText,
-                         unit: month.bodyweight == nil ? nil : "lb",
-                         change: month.bodyweightChange.map { ChangePill.signed($0) }, changeGood: (month.bodyweightChange ?? 0) <= 0,
-                         minHeight: 124, rollDelay: .milliseconds(300)) {
-                    if month.bodyweightTrend.count > 1 {
-                        WeightSpark(values: month.bodyweightTrend, drawn: shown)
-                            .id(index)
-                            .transition(.opacity)
-                    } else {
-                        Text("Not kept by month yet")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(Sprint.muted)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
+/// The month's records as gold lift rows, newest first.
+private struct RecordsBoard: View {
+    let month: MonthRecap
+
+    var body: some View {
+        Board("Records") {
+            Text("\(month.records)")
+                .font(.numeralMicro)
+                .foregroundStyle(month.records > 0 ? Sprint.gold : Sprint.muted)
+        } content: {
+            if month.recordList.isEmpty {
+                Text(month.records == 0 ? "No new records in \(month.name)." : "\(countLabel(month.records, "record")) in \(month.name).")
+                    .tSub()
+                    .padding(14)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(month.recordList.enumerated()), id: \.offset) { i, r in
+                        LiftRow(name: r.lift, glyph: LiftKit.lift(named: r.lift)?.glyph ?? .barbell,
+                                scheme: r.day, weight: r.set, record: true, markSlot: true,
+                                divider: i < month.recordList.count - 1,
+                                spoken: "\(r.lift), \(r.set)\(r.day.isEmpty ? "" : ", \(r.day)"), a record")
                     }
                 }
-                .staggerIn(2, shown)
-                .accessibilityIdentifier("recapBodyweight")
-            } trailing: {
-                StatCard(icon: .record, label: "Records", value: "\(month.records)",
-                         change: ChangePill.signed(month.recordsChange), changeGood: month.recordsChange >= 0,
-                         gold: true, minHeight: 124, rollDelay: .milliseconds(370)) {
-                    Text(month.best)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(Sprint.muted)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .contentTransition(.opacity)
-                }
-                .staggerIn(3, shown)
-                .accessibilityIdentifier("recapRecords")
+                .padding(.vertical, Space.g1)
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("recapGrid")
-    }
-
-    private func placeholder(_ text: String) -> some View {
-        Text(text)
-            .tSub()
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(Space.g4)
-            .background(Sprint.s1, in: .rect(cornerRadius: 18, style: .continuous))
     }
 }
 
-/// Twenty dots, one per workout, lit coral in order.
-private struct WorkoutDots: View {
-    let count: Int
-    let lit: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+/// Body weight for the month, with its line, or a note that it isn't kept
+/// by month yet.
+private struct BodyweightBoard: View {
+    let month: MonthRecap
+    let drawn: Bool
+    let index: Int
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            ForEach(0..<4, id: \.self) { row in
-                HStack(spacing: 4) {
-                    ForEach(0..<5, id: \.self) { col in
-                        let k = row * 5 + col
-                        let on = lit && k < count
-                        RoundedRectangle(cornerRadius: 3, style: .continuous)
-                            .fill(on ? Sprint.coral : Sprint.s3)
-                            .frame(width: 9, height: 9)
-                            .animation(animation(k), value: on)
+        Board("Bodyweight") {
+            Text(month.name).boardTag(14).foregroundStyle(Sprint.muted)
+        } content: {
+            VStack(alignment: .leading, spacing: Space.g3) {
+                if month.bodyweight != nil {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HeroNumber(value: month.bodyweightText, unit: "lb")
+                        if let line = changeLine {
+                            Text(line).tSub()
+                        }
                     }
+                    .accessibilityElement(children: .combine)
+                    if month.bodyweightTrend.count > 1 {
+                        WeightSpark(values: month.bodyweightTrend, drawn: drawn)
+                            .id(index)
+                            .transition(.opacity)
+                    }
+                } else {
+                    Text("Body weight, waist, body fat and photos by month are on the way.")
+                        .tSub()
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            .padding(14)
         }
-        .accessibilityHidden(true)
     }
 
-    private func animation(_ k: Int) -> Animation? {
-        if Motion.uiTesting || reduceMotion { return nil }
-        return Motion.fade.delay(Double(k) * 0.018)
+    /// "Down 1.2 lb from October". Said plainly: the screen doesn't judge
+    /// which way body weight should go.
+    private var changeLine: String? {
+        guard let c = month.bodyweightChange else { return nil }
+        if abs(c) < 0.05 { return "Same as \(month.previous)" }
+        return "\(c > 0 ? "Up" : "Down") \(String(format: "%.1f", abs(c))) lb from \(month.previous)"
     }
 }
 
-/// Eight weeks of volume as bars that grow up from the bottom. The last
-/// one is the latest, in full coral with a soft glow.
+// MARK: - Pieces
+
+/// A week of volume a bar, growing up from the bottom. The latest is solid
+/// white, the others white at 35%.
 private struct VolumeBars: View {
     let values: [Double]
     let grown: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 4) {
+        HStack(alignment: .bottom, spacing: 6) {
             ForEach(Array(values.enumerated()), id: \.offset) { k, v in
                 let last = k == values.count - 1
-                RoundedRectangle(cornerRadius: 2, style: .continuous)
-                    .fill(last ? Sprint.coral : Sprint.coral.opacity(0.35) as Color)
-                    .frame(height: grown ? max(3, CGFloat(v / 60) * 30) : 3)
+                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                    .fill(last ? Color.white : Color.white.opacity(0.35))
+                    .frame(height: grown ? max(4, CGFloat(v / 60) * 72) : 4)
                     .frame(maxWidth: .infinity)
                     .animation(animation(k), value: grown)
                     .animation(animation(k), value: v)
             }
         }
-        .frame(height: 30, alignment: .bottom)
+        .frame(height: 72, alignment: .bottom)
         .accessibilityHidden(true)
     }
 
@@ -415,7 +549,7 @@ private struct VolumeBars: View {
     }
 }
 
-/// Body weight through the month: a coral line that draws on, ending in a dot.
+/// Body weight through the month: a white line that draws on, ending in a dot.
 private struct WeightSpark: View {
     let values: [Double]
     let drawn: Bool
@@ -425,13 +559,11 @@ private struct WeightSpark: View {
         ZStack {
             SparkLine(values: values)
                 .trim(from: 0, to: drawn ? 1 : 0)
-                .stroke(Sprint.coral, style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
+                .stroke(Color.white, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
             SparkEnd(values: values).fill(Color.white)
                 .opacity(drawn ? 1 : 0)
-            SparkEnd(values: values).stroke(Sprint.coral, lineWidth: 2)
-                .opacity(drawn ? 1 : 0)
         }
-        .frame(height: 34)
+        .frame(height: 44)
         .animation(Motion.uiTesting || reduceMotion ? nil : Motion.reveal.delay(0.3), value: drawn)
         .accessibilityHidden(true)
     }
@@ -466,45 +598,5 @@ nonisolated private struct SparkEnd: Shape {
         guard values.count > 1 else { return Path() }
         let pt = SparkLine.point(values.count - 1, values, in: rect)
         return Path(ellipseIn: CGRect(x: pt.x - 3, y: pt.y - 3, width: 6, height: 6))
-    }
-}
-
-/// Overview, Body and Strength as one solid track with a sliding coral
-/// pill, the same bar Health uses. A selection tick plays on each change.
-private struct RecapPaneBar: View {
-    @Binding var selection: MonthlyRecapView.Pane
-    @Namespace private var pill
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(MonthlyRecapView.Pane.allCases) { p in
-                let on = p == selection
-                Button {
-                    Motion.perform(Motion.snap, reduceMotion: reduceMotion) { selection = p }
-                } label: {
-                    Text(p.rawValue)
-                        .font(.display(17, on ? .heavy : .bold))
-                        .textCase(.uppercase)
-                        .foregroundStyle(on ? Sprint.coralInk : Sprint.muted)
-                        .frame(maxWidth: .infinity, minHeight: 40)
-                        .background {
-                            if on {
-                                Capsule().fill(Sprint.coral)
-                                    .matchedGeometryEffect(id: "pill", in: pill)
-                            }
-                        }
-                        .contentShape(.capsule)
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(on ? .isSelected : [])
-                .accessibilityIdentifier("recapPane-\(p.rawValue)")
-            }
-        }
-        .padding(4)
-        .background(Sprint.s1, in: .capsule)
-        .sensoryFeedback(.selection, trigger: selection)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("recapPane")
     }
 }

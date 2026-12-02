@@ -87,7 +87,7 @@ struct TrainView: View {
         let week = TrainingLog.summary().current
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g5) {
-                ScreenHeader(small: "\(week?.sessions ?? 0) of \(week?.target ?? TrainingLog.target) workouts this week", title: "Train")
+                RootHeader(small: "\(week?.sessions ?? 0) of \(week?.target ?? TrainingLog.target) workouts this week", title: "Train")
 
                 if let interstitial { banner(interstitial) }
 
@@ -473,7 +473,7 @@ struct TrainView: View {
 
                 NavigationLink(value: Route.muscles) {
                     QuickTile(tag: "Muscles", icon: "figure.arms.open", value: "\(sets)", label: "sets · 7 days")
-                        .zoomSource(ZoomID.muscles, in: stackZoom, cornerRadius: 18)
+                        .zoomSource(ZoomID.muscles, in: stackZoom, cornerRadius: Radius.card)
                 }
                 .pressFeel()
                 .accessibilityIdentifier("trainMuscles")
@@ -504,7 +504,7 @@ struct TrainView: View {
                     .boardTag(14)
                     .foregroundStyle(days >= target ? Sprint.done : Sprint.muted)
             }
-            TrainWeekCells(trained: trained, today: todayIndex, plan: Array(current?.week ?? "-------"))
+            WeekSquares(trained: trained, today: todayIndex, plan: Array(current?.week ?? "-------"))
                 .padding(.horizontal, 14)
                 .padding(.vertical, Space.g3)
             BoardRule()
@@ -722,7 +722,7 @@ struct TrainView: View {
         }
         .padding(14)
         .frame(width: 196, height: 128, alignment: .topLeading)
-        .boardCard(radius: 18)
+        .boardCard()
         .accessibilityElement(children: .combine)
     }
 
@@ -744,7 +744,9 @@ struct TrainView: View {
                           caption: "Weekly volume",
                           context: "Last full week · \(last.formatted(.dateTime.month(.abbreviated).day()))",
                           contextTint: Sprint.muted, height: 140, identifier: "volumeChart")
-            .panel()
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .boardCard()
     }
 }
 
@@ -869,10 +871,9 @@ struct WorkoutPreview: View {
         }
         .sheet(item: $pairing) { lift in
             PairSheet(lift: lift)
-                .presentationDetents([.height(340)])
         }
         .sheet(isPresented: $sharing) {
-            ShareRoutineSheet().presentationDetents([.large])
+            ShareRoutineSheet()
         }
         .toolbar {
             if !session.isActive && programDay == nil {
@@ -1092,7 +1093,7 @@ private struct PairSheet: View {
         }
         .padding(Space.g4)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(Sprint.bg)
+        .bruutSheet([.medium])
     }
 }
 
@@ -1157,6 +1158,6 @@ private struct SwapSheet: View {
                 .accessibilityIdentifier("confirmSwap")
         }
         .padding(Space.g4)
-        .background(Sprint.bg)
+        .bruutSheet()
     }
 }

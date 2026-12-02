@@ -3,7 +3,8 @@ import SwiftUI
 // The board language's controls and headers (design-system.md §3, §6.4,
 // §6.5): the chip, the state tag, the quiet button, the segmented track
 // for a value inside a board, the page tabs for whole panes, the tab
-// roots' slim header, the info sheet's header and the sheet chrome.
+// roots' slim header, the info sheet's header, the form sheet's top row
+// and the sheet chrome.
 // Selection is white, never coral: picking is a state, not the action.
 
 // MARK: - Chip
@@ -228,6 +229,38 @@ struct SheetHeader: View {
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: Space.g2)
             CloseButton(action: close)
+        }
+        .frame(minHeight: 44)
+    }
+}
+
+/// A form sheet's top row when it has no navigation bar: Cancel on the
+/// leading edge, the title centred in the system's 17 pt semibold, and no
+/// trailing Done, because the save is the coral button at the sheet's
+/// foot. Goes at the top of the sheet's content, inside the screen margin.
+struct FormSheetBar: View {
+    let title: String
+    /// The Cancel button's accessibility identifier.
+    var identifier = "sheetCancel"
+    let cancel: () -> Void
+
+    var body: some View {
+        ZStack {
+            Text(title)
+                .font(.headline)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .padding(.horizontal, 76)
+                .accessibilityAddTraits(.isHeader)
+            HStack {
+                Button("Cancel", action: cancel)
+                    .font(.body)
+                    .foregroundStyle(Color.white)
+                    .frame(minHeight: Space.minHit)
+                    .contentShape(.rect)
+                    .accessibilityIdentifier(identifier)
+                Spacer(minLength: 0)
+            }
         }
         .frame(minHeight: 44)
     }

@@ -133,6 +133,7 @@ struct WaterDayListSheet: View {
                 WaterEntrySheet(mode: mode)
             }
         }
+        .bruutSheet()
     }
 
     private func row(_ entry: WaterEntry) -> some View {

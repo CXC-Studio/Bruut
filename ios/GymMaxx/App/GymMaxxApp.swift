@@ -45,7 +45,11 @@ struct GymMaxxApp: App {
             }
             .environment(session)
             .preferredColorScheme(.dark)
-            .tint(Sprint.coral)
+            // Selection is white, never coral (design-system.md §4): the
+            // selected tab, back chevrons, ProgressView and alert buttons.
+            // Toggles are the one exception: on reads green (BruutToggleStyle).
+            .tint(.white)
+            .toggleStyle(.bruut)
             // UI tests: nothing animates, so queries never wait on motion.
             .transaction { if Motion.uiTesting { $0.disablesAnimations = true } }
             .onOpenURL { splash = false; route($0) }
@@ -172,7 +176,8 @@ struct RootView: View {
         }
         .tabBarMinimizeBehavior(.onScrollDown)
         .workoutAccessory(session.isActive)
-        .sensoryFeedback(.selection, trigger: tab)
+        // The tab change's tick goes through Feel, so the Haptics setting holds.
+        .onChange(of: tab) { Feel.selection() }
         .fullScreenCover(isPresented: $session.showsLogger) {
             // The zoom lets a swipe down or a pinch close the cover, and a
             // press on the top bar with a little travel could start one and
@@ -336,29 +341,23 @@ private extension View {
 }
 
 /// Rides above the glass tab bar while a workout is in progress: one tap away
-/// from every tab, with the rest countdown showing.
+/// from every tab, with the rest countdown showing. No coral and nothing
+/// pulses (design-system.md §6.10): a white lift glyph in a small tile, and
+/// while resting the rest in steel words with white digits, never a fill.
 private struct WorkoutAccessory: View {
     @Environment(WorkoutSession.self) private var session
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
 
     var body: some View {
         HStack(spacing: Space.g3) {
-            Image(systemName: session.isResting ? "timer" : "dumbbell.fill")
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(Sprint.coral)
-                .symbolEffect(.pulse, isActive: session.isResting && !Motion.uiTesting)
+            glyph
             VStack(alignment: .leading, spacing: 0) {
                 Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
                 if placement != .inline { subtitle.font(.caption).foregroundStyle(Sprint.muted).lineLimit(1) }
             }
             Spacer(minLength: 0)
-            if session.isActive {
-                if let end = session.restEndsAt, end > .now {
-                    Countdown(start: .now, end: end)
-                        .font(.display(20, .heavy)).monospacedDigit()
-                        .foregroundStyle(Sprint.coral)
-                        .frame(width: 52, alignment: .trailing)
-                }
+            if session.isActive, let end = session.restEndsAt, end > .now {
+                rest(until: end)
             }
         }
         .padding(.horizontal, Space.g4)
@@ -367,6 +366,39 @@ private struct WorkoutAccessory: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("workoutAccessory")
+    }
+
+    /// The lift glyph: white, in a 24 pt control-grey tile.
+    private var glyph: some View {
+        Image(systemName: "dumbbell.fill")
+            .font(.caption.weight(.bold))
+            .foregroundStyle(Color.white)
+            .frame(width: 24, height: 24)
+            .background(Sprint.s2, in: .rect(cornerRadius: Radius.micro, style: .continuous))
+            .accessibilityHidden(true)
+    }
+
+    /// Resting: the timer glyph and the word in steel ink, the countdown in
+    /// white upright digits. No capsule, no fill: rest is waiting, not an
+    /// action. The word steps aside when the bar shrinks to inline.
+    private func rest(until end: Date) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Image(systemName: "timer")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(Sprint.steelInk)
+            if placement != .inline {
+                Text("Rest")
+                    .font(.caption.weight(.bold))
+                    .textCase(.uppercase)
+                    .tracking(0.5)
+                    .foregroundStyle(Sprint.steelInk)
+            }
+            Countdown(start: .now, end: end)
+                .font(.numeralStat)
+                .foregroundStyle(Color.white)
+                .frame(minWidth: 44, alignment: .trailing)
+        }
+        .lineLimit(1)
     }
 
     private var title: String {

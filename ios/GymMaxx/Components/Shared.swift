@@ -136,7 +136,11 @@ struct MetricRing: View {
     }
 }
 
-/// Shared number pad. Same keys in the logger and the serving sheet.
+/// Shared number pad: the logger's dock, the serving sheet and the weight
+/// entry. Digits are upright numerals (26) on the control grey; function
+/// keys sit on white 6% (a picked one, like the serving's unit, is white);
+/// the go key is the one coral key, its word in `.displaySection` caps
+/// ("NEXT", "LOG ✓"). 4 × 4 in the logger, 6 apart.
 struct NumberPad: View {
     struct Key: Identifiable {
         let id: String
@@ -161,12 +165,13 @@ struct NumberPad: View {
             ForEach(keys) { key in
                 Button { tap(key.id) } label: {
                     face(key)
-                        .font(key.role == .digit ? .title3.weight(.semibold) : .subheadline.weight(.semibold))
+                        .font(keyFont(key))
                         .monospacedDigit()
+                        .textCase(key.role == .go ? .uppercase : nil)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                         .frame(maxWidth: .infinity, minHeight: height)
-                        .foregroundStyle(key.role == .go ? Sprint.coralInk : pressed.contains(key.id) ? Sprint.coral : Color.white)
+                        .foregroundStyle(ink(key))
                         .background(background(key), in: .rect(cornerRadius: Radius.small, style: .continuous))
                 }
                 .buttonStyle(PadPress())
@@ -199,10 +204,26 @@ struct NumberPad: View {
         }
     }
 
+    private func keyFont(_ k: Key) -> Font {
+        switch k.role {
+        case .digit: .numeral(26)
+        case .fn: .subheadline.weight(.semibold)
+        case .go: .displaySection
+        }
+    }
+
+    private func ink(_ k: Key) -> Color {
+        switch k.role {
+        case .go: Sprint.coralInk
+        case .fn: pressed.contains(k.id) ? Color.black : Color.white
+        case .digit: Color.white
+        }
+    }
+
     private func background(_ k: Key) -> Color {
         switch k.role {
         case .go: Sprint.coral
-        case .fn: pressed.contains(k.id) ? Sprint.coralSoft : Sprint.s1
+        case .fn: pressed.contains(k.id) ? Color.white : Color.white.opacity(0.06)
         case .digit: Sprint.s2
         }
     }

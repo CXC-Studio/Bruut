@@ -1,12 +1,13 @@
 import SwiftUI
 
-// The Profile's last five weeks, in the widget language: a tag header with
-// the Calendar link, the count of workouts as the hero number, and the
-// five weeks as a small grid beside it (one column a week, one row a
-// weekday). The grid is one touch surface (tap or drag picks the nearest
-// day) because the squares are far smaller than a finger; the row under
-// them says what that day held, in its state colour, and opens the
-// calendar on it.
+// The Profile's last five weeks, in the widget language (the owner's
+// option A, "strip + calendar"): a tag header with the Calendar link, a
+// centred strip of counts (workouts, the week's ring, records), and the
+// five weeks as real calendar rows at full width, Monday first, each
+// square about 45 pt with its day number. The grid is one touch surface
+// (a tap or a sideways drag picks the day under it); the row under it
+// says what that day held, its state as a word in its colour, and opens
+// the calendar on it.
 
 /// The opaque calendar greens other screens (Year in Iron) draw on a card.
 /// The calendar and this card draw on the board with `BoardPalette`.
@@ -37,7 +38,8 @@ enum HeatmapPalette {
 /// One day's square on the board. Green in three strengths by the day's
 /// volume, solid gold on a record day, a faint square on a rest day,
 /// today ringed inside, the picked day ringed outside in white. With a
-/// label (the month calendar) the day number sits inside.
+/// label (Profile's five weeks and the month calendar, about 45 pt) the
+/// day number sits inside and the corners are `Radius.tag`.
 struct HeatmapCell: View {
     let level: HeatmapDay.Level
     /// 1 to 3 for a trained day: how strong its green is.
@@ -49,7 +51,7 @@ struct HeatmapCell: View {
 
     var body: some View {
         let small = label == nil
-        let radius: CGFloat = small ? 4 : Radius.small
+        let radius: CGFloat = small ? 4 : Radius.tag
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         ZStack {
             shape.fill(fill)
@@ -94,18 +96,22 @@ func weekdayInitials(_ calendar: Calendar, now: Date = .now) -> [String] {
     }
 }
 
-/// The Profile card: tag header, the five weeks' count, the grid, and the
-/// picked day's row.
+/// The Profile card: tag header, the strip of counts, the five weeks as
+/// rows, and the picked day's row.
 struct WorkoutHeatmapCard: View {
     let heatmap: WorkoutHeatmap
     /// The picked day; nil means the latest day trained, else today.
     @State private var selected: Date?
+    /// A square's side, from the grid's width: about 45 pt on a 402 pt
+    /// phone, each square its own 44 pt target.
+    @State private var side: CGFloat = 42
+    /// Days a week you mean to train, for the week's ring.
+    @State private var target = TrainingLog.target
     @Environment(\.dynamicTypeSize) private var typeSize
     /// The calendar grows out of the card.
     @Namespace private var zoom
     private static let zoomID = "zoom.calendar"
 
-    static let cell: CGFloat = 15
     static let gap: CGFloat = 4
 
     private var current: HeatmapDay? {
@@ -114,21 +120,18 @@ struct WorkoutHeatmapCard: View {
     }
 
     var body: some View {
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.g4))
-            : AnyLayout(HStackLayout(alignment: .bottom, spacing: Space.g3))
         VStack(spacing: 0) {
             BoardHeader {
                 Text("Last \(heatmap.weeks.count) weeks").boardTag()
             } trailing: {
                 calendarLink
             }
-            layout {
-                hero
-                Spacer(minLength: 0)
-                grid
-            }
-            .padding(14)
+            StatStrip(stats: stats)
+            BoardRule()
+            grid
+                .padding(.horizontal, 14)
+                .padding(.top, 12)
+                .padding(.bottom, 14)
             if let day = current {
                 BoardRule()
                 detail(day)
@@ -136,6 +139,9 @@ struct WorkoutHeatmapCard: View {
         }
         .boardCard()
         .zoomSource(Self.zoomID, in: zoom)
+        .onAppear {
+            target = TrainingLog.summary().current?.target ?? TrainingLog.target
+        }
     }
 
     private var calendarLink: some View {
@@ -144,10 +150,10 @@ struct WorkoutHeatmapCard: View {
                 .zoomDestination(Self.zoomID, in: zoom)
         } label: {
             HStack(spacing: 3) {
-                Text("Calendar").boardTag()
+                Text("Calendar").boardTag(14)
                 Image(systemName: "chevron.right").font(.caption.weight(.heavy))
             }
-            .foregroundStyle(Sprint.coral)
+            .foregroundStyle(Sprint.muted)
         }
         .buttonStyle(.plain)
         .hitSlop44()
@@ -156,30 +162,29 @@ struct WorkoutHeatmapCard: View {
         .accessibilityIdentifier("openCalendar")
     }
 
-    // MARK: The count
+    // MARK: The counts
 
-    private var hero: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("\(heatmap.workouts)")
-                .bigNumber(72, .black, slanted: true)
-                .lineLimit(1)
-            Text(heatmap.heroCaption)
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(Sprint.muted)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 2)
-            if heatmap.recordDays > 0 {
-                HStack(spacing: 6) {
-                    BoardPlate(size: 13)
-                    Text(countLabel(heatmap.recordDays, "record day"))
-                }
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(Sprint.gold)
-                .padding(.top, 6)
-            }
-        }
-        // The grid's spoken label says all of this.
-        .accessibilityHidden(true)
+    /// Workouts, the week's days against the target as the Profile week
+    /// ring (it closes on its check and the number turns green at the
+    /// target), and records in gold.
+    private var stats: [StripStat] {
+        let days = heatmap.daysThisWeek
+        let goal = max(1, target)
+        let met = days >= goal
+        let records = heatmap.records
+        return [
+            StripStat(id: "workouts", value: "\(heatmap.workouts)",
+                      label: heatmap.workouts == 1 ? "Workout" : "Workouts",
+                      spoken: "\(countLabel(heatmap.workouts, "workout")) in \(heatmap.weeks.count) weeks"),
+            StripStat(id: "week", value: "\(days)", label: "of \(goal) this week",
+                      tint: met ? Sprint.done : Color.white,
+                      mark: .ring(min(1, Double(days) / Double(goal))),
+                      spoken: "\(days) of \(countLabel(goal, "day")) trained this week"),
+            StripStat(id: "records", value: "\(records)", label: records == 1 ? "Record" : "Records",
+                      tint: records > 0 ? Sprint.gold : Color.white,
+                      mark: records > 0 ? .plate : .nothing,
+                      spoken: countLabel(records, "record"))
+        ]
     }
 
     // MARK: Grid
@@ -187,61 +192,80 @@ struct WorkoutHeatmapCard: View {
     private var grid: some View {
         // The first week's own days, so the letters follow the grid's week order.
         let initials = heatmap.weeks.first?.map { $0.date.formatted(.dateTime.weekday(.narrow)) } ?? []
-        let chosen = current?.date
-        let peak = heatmap.peakVolume
-        return HStack(alignment: .top, spacing: 6) {
+        let s = side
+        return VStack(spacing: Self.gap) {
             // Weekday initials: decoration only, the spoken value says the day.
-            VStack(spacing: Self.gap) {
-                ForEach(0..<7, id: \.self) { r in
-                    Text(r < initials.count ? initials[r] : "")
-                        .font(.system(size: 9.5, weight: .semibold))
-                        .foregroundStyle(Sprint.faint)
-                        .frame(width: 10, height: Self.cell)
+            HStack(spacing: Self.gap) {
+                ForEach(0..<7, id: \.self) { c in
+                    Text(c < initials.count ? initials[c] : "")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .tracking(0.6)
+                        .foregroundStyle(Sprint.muted)
+                        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                        .frame(width: s)
                 }
             }
             .accessibilityHidden(true)
+            weeks
+        }
+        .frame(maxWidth: .infinity)
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.width
+        } action: { width in
+            side = max(30, min(46, ((width - Self.gap * 6) / 7).rounded(.down)))
+        }
+    }
 
-            HStack(spacing: Self.gap) {
-                ForEach(heatmap.weeks.indices, id: \.self) { w in
-                    VStack(spacing: Self.gap) {
-                        ForEach(heatmap.weeks[w]) { day in
-                            HeatmapCell(level: day.level, tier: day.tier(peak: peak), isToday: day.isToday,
-                                        isSelected: day.date == chosen, size: Self.cell)
-                        }
+    /// The five weeks as rows, oldest first, the current week last.
+    private var weeks: some View {
+        let chosen = current?.date
+        let peak = heatmap.peakVolume
+        let cal = TrainingLog.calendar
+        return VStack(spacing: Self.gap) {
+            ForEach(heatmap.weeks.indices, id: \.self) { w in
+                HStack(spacing: Self.gap) {
+                    ForEach(heatmap.weeks[w]) { day in
+                        HeatmapCell(level: day.level, tier: day.tier(peak: peak), isToday: day.isToday,
+                                    isSelected: day.date == chosen, size: side,
+                                    label: "\(cal.component(.day, from: day.date))")
                     }
                 }
             }
-            // One surface for the whole grid, reaching a little past its
-            // edges: a tap or a drag picks the nearest day.
-            .contentShape(Rectangle().inset(by: -Space.g2))
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { value in pick(at: value.location) }
-            )
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(heatmap.spokenSummary)
-            .accessibilityValue(current?.spoken ?? "")
-            .accessibilityHint("Swipe up or down to move a day.")
-            .accessibilityAdjustableAction { direction in
-                switch direction {
-                case .increment: move(1)
-                case .decrement: move(-1)
-                @unknown default: break
-                }
-            }
-            .accessibilityIdentifier("heatmap")
         }
+        // One surface for the whole grid: a tap picks the day under it, a
+        // sideways drag runs along the days (an up or down drag scrolls).
+        .contentShape(Rectangle())
+        .onTapGesture(coordinateSpace: .local) { point in pick(at: point) }
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 10)
+                .onChanged { value in
+                    guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                    pick(at: value.location)
+                }
+        )
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(heatmap.spokenSummary)
+        .accessibilityValue(current?.spoken ?? "")
+        .accessibilityHint("Swipe up or down to move a day.")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: move(1)
+            case .decrement: move(-1)
+            @unknown default: break
+            }
+        }
+        .accessibilityIdentifier("heatmap")
     }
 
     /// The day under a point in the grid, or the nearest one to it.
     private func pick(at point: CGPoint) {
         guard !heatmap.weeks.isEmpty else { return }
-        let step = Self.cell + Self.gap
-        let column = min(max(Int((point.x + Self.gap / 2) / step), 0), heatmap.weeks.count - 1)
-        let days = heatmap.weeks[column]
+        let step = side + Self.gap
+        let row = min(max(Int((point.y + Self.gap / 2) / step), 0), heatmap.weeks.count - 1)
+        let days = heatmap.weeks[row]
         guard !days.isEmpty else { return }
-        let row = min(max(Int((point.y + Self.gap / 2) / step), 0), days.count - 1)
-        let day = days[row]
+        let column = min(max(Int((point.x + Self.gap / 2) / step), 0), days.count - 1)
+        let day = days[column]
         // Days to come have nothing to show.
         guard !day.isFuture, day.date != current?.date else { return }
         selected = day.date
@@ -259,54 +283,36 @@ struct WorkoutHeatmapCard: View {
 
     // MARK: The picked day
 
+    /// The day's state in the Ink look: the word in its colour with an
+    /// 18 pt mark (a closed ring for trained, the plate for a record, the
+    /// moon for rest), the date, what it held, and the way into the day.
     private func detail(_ day: HeatmapDay) -> some View {
-        NavigationLink {
+        let kind = DayBand.kind(day.band)
+        return NavigationLink {
             WorkoutCalendarView(focus: day.date)
                 .zoomDestination(Self.zoomID, in: zoom)
         } label: {
             HStack(spacing: Space.g3) {
-                // The day's state colour, as the band in the calendar.
-                RoundedRectangle(cornerRadius: 3, style: .continuous)
-                    .fill(day.band == .today || day.band == .future ? Sprint.s3 : BoardPalette.band(day.band))
-                    .frame(width: 6, height: 34)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(day.caption)
-                        .font(.system(size: 10, weight: .semibold))
-                        .tracking(0.6)
-                        .textCase(.uppercase)
-                        .foregroundStyle(Sprint.muted)
-                        .lineLimit(1)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        MarkView(mark: DayBand.mark(kind), size: .inline)
+                        Text(day.bandTitle)
+                            .boardTag(14)
+                            .foregroundStyle(StateTone.tint(kind))
+                            .fixedSize()
+                        Text(day.caption)
+                            .font(.system(size: 10, weight: .semibold))
+                            .tracking(0.6)
+                            .textCase(.uppercase)
+                            .foregroundStyle(Sprint.muted)
+                            .lineLimit(1)
+                    }
                     Text(day.title)
                         .tTitle()
                         .foregroundStyle(day.trained ? Color.white : Sprint.muted)
                         .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
-                    if day.showsLiftLine {
-                        // As many lift names as fit on the line.
-                        ViewThatFits(in: .horizontal) {
-                            Text(day.liftLine(showing: 3) ?? "")
-                            Text(day.liftLine(showing: 2) ?? "")
-                            Text(day.liftLine(showing: 1) ?? "")
-                        }
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(Sprint.muted)
-                        .lineLimit(1)
-                    }
-                    if day.facts != nil || day.hasRecord {
-                        HStack(spacing: Space.tile) {
-                            if let facts = day.facts {
-                                Text(facts).font(.footnote.weight(.medium)).foregroundStyle(Sprint.faint).lineLimit(1)
-                            }
-                            if day.hasRecord {
-                                HStack(spacing: 4) {
-                                    BoardPlate(size: 11)
-                                    Text(countLabel(day.records, "record"))
-                                }
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(Sprint.gold)
-                                .lineLimit(1)
-                                .fixedSize()
-                            }
-                        }
+                    if day.detailFacts != nil || day.hasRecord {
+                        facts(day)
                     }
                 }
                 Spacer(minLength: 0)
@@ -323,6 +329,28 @@ struct WorkoutHeatmapCard: View {
         .accessibilityLabel(day.spoken)
         .accessibilityHint("Opens the calendar on this day.")
         .accessibilityIdentifier("heatmapDetail")
+    }
+
+    /// "27 sets · 37,150 lb · 89 min", then the records in gold.
+    private func facts(_ day: HeatmapDay) -> some View {
+        HStack(spacing: Space.tile) {
+            if let facts = day.detailFacts {
+                Text(facts)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Sprint.muted)
+                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+            }
+            if day.hasRecord {
+                HStack(spacing: 4) {
+                    BoardPlate(size: 11)
+                    Text(countLabel(day.records, "record"))
+                }
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Sprint.gold)
+                .lineLimit(1)
+                .fixedSize()
+            }
+        }
     }
 }
 
@@ -350,6 +378,17 @@ extension HeatmapDay {
         if sets > 0 { parts.append(countLabel(sets, "set")) }
         if let d = duration { parts.append(WorkoutText.duration(d)) }
         if sets == 0, volume > 0 { parts.append("\(volume.grouped) lb") }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// "27 sets · 37,150 lb · 89 min": the picked day's row on Profile.
+    /// Nil on a day off or when nothing was kept.
+    var detailFacts: String? {
+        guard trained else { return nil }
+        var parts: [String] = []
+        if sets > 0 { parts.append(countLabel(sets, "set")) }
+        if volume > 0 { parts.append("\(volume.grouped) lb") }
+        if let d = duration { parts.append(WorkoutText.duration(d)) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 

@@ -272,16 +272,11 @@ struct WaterCard: View {
             .minimumScaleFactor(0.7)
     }
 
-    /// The remaining line, or Undo in its place for 5 s after a quick add.
+    /// The remaining line, GOAL REACHED in green with the closed ring at
+    /// the goal, or Undo in its place for 5 s after a quick add.
     private var statusSlot: some View {
         ZStack(alignment: .leading) {
-            Text(water.reachedGoal ? "Goal reached · \(water.percentText)" : "\(water.remainingText) remaining")
-                .font(.caption.weight(.medium))
-                .foregroundStyle(water.reachedGoal ? Sprint.positive : Sprint.muted)
-                .monospacedDigit()
-                // One line always: "Goal reached · 1600%" shrinks to fit.
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
+            status
                 .opacity(undoVisible ? 0 : 1)
                 .accessibilityHidden(undoVisible)
             if undoVisible {
@@ -290,6 +285,33 @@ struct WaterCard: View {
                                 : "Undo \(water.unit.spoken(lastAdded))") { undo() }
                     .transition(.opacity)
             }
+        }
+    }
+
+    /// What's left, or the goal met: the word in green caps (two lines
+    /// when the half tile needs it) and the 32 pt closed ring beside it.
+    /// The bottle stays the gauge, so there's no ring before the goal.
+    @ViewBuilder private var status: some View {
+        if water.reachedGoal {
+            HStack(alignment: .center, spacing: 6) {
+                Text("Goal reached")
+                    .font(.displaySection)
+                    .textCase(.uppercase)
+                    .foregroundStyle(Sprint.done)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.6)
+                    .fixedSize(horizontal: false, vertical: true)
+                MarkView(mark: .ring(progress: 1), size: .row)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Goal reached, \(water.percentText)")
+        } else {
+            Text("\(water.remainingText) remaining")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(Sprint.muted)
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
         }
     }
 

@@ -1,12 +1,14 @@
 import SwiftUI
 
-/// The workout calendar, a month at a time, in the widget language:
+/// The workout calendar, a month at a time, in the widget language (the
+/// owner's option A, "strip + month"):
 /// - the month as a board: its name as the header tag with the month
-///   arrows, the count of workouts as the hero number with sets, pounds and
-///   record days beside it, then the month's squares (green by volume,
-///   gold on a record day, today ringed, the picked day ringed in white);
-/// - the picked day as a full-bleed state band: green TRAINED, gold NEW
-///   RECORD, steel REST DAY, neutral NOTHING YET;
+///   arrows, a centred strip of the month's counts (workouts, sets, pounds
+///   lifted, records), then the month's squares at full width, about 45 pt
+///   each (green by volume, gold on a record day, today ringed, the picked
+///   day ringed in white);
+/// - the picked day in the Ink look (`DayBand`): its state as a word in
+///   its colour with an inline mark, never a fill;
 /// - each of that day's workouts as a board, which opens its detail.
 /// Chevrons or a sideways swipe move between months. Pushed from Profile's
 /// heatmap and the heatmap widget.
@@ -29,11 +31,10 @@ struct WorkoutCalendarView: View {
     /// A day square's side, from the grid's width.
     @State private var side: CGFloat = 42
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.dynamicTypeSize) private var typeSize
     /// A workout's detail grows out of its board.
     @Namespace private var zoom
 
-    private static let gap: CGFloat = 6
+    private static let gap: CGFloat = 4
 
     private var month: CalendarMonth? { months.indices.contains(index) ? months[index] : nil }
 
@@ -101,13 +102,14 @@ struct WorkoutCalendarView: View {
                     monthArrow(1)
                 }
             }
-            hero(month)
-                .padding(.horizontal, 14)
-                .padding(.top, 14)
-                .padding(.bottom, Space.g4)
+            StatStrip(stats: monthStats(month))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(spokenStats(month))
+            BoardRule()
             grid(month)
                 .padding(.horizontal, 14)
-                .padding(.bottom, Space.g4)
+                .padding(.top, 12)
+                .padding(.bottom, 14)
         }
         .boardCard()
     }
@@ -135,35 +137,19 @@ struct WorkoutCalendarView: View {
         return AnyTransition.push(from: forward ? .trailing : .leading)
     }
 
-    /// The count of workouts as the number, the month's other totals beside
-    /// it as icon stats. Stacked at the largest text sizes.
-    private func hero(_ month: CalendarMonth) -> some View {
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.g3))
-            : AnyLayout(HStackLayout(alignment: .bottom, spacing: Space.g3))
-        return layout {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("\(month.workoutCount)")
-                    .bigNumber(84, .black, slanted: true)
-                    .lineLimit(1)
-                Text(month.heroCaption)
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(Sprint.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-            VStack(alignment: .leading, spacing: 9) {
-                if month.sets > 0 {
-                    IconStat(mark: .symbol("list.bullet"), value: "\(month.sets)", label: month.sets == 1 ? "set" : "sets")
-                }
-                IconStat(mark: .symbol("chart.bar.fill"), value: WorkoutText.compact(month.volume), label: "lb lifted")
-                IconStat(mark: .plate, value: "\(month.recordDays)",
-                          label: month.recordDays == 1 ? "record day" : "record days", gold: month.recordDays > 0)
-            }
-            .padding(.bottom, 4)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(spokenStats(month))
+    /// The month's counts: workouts, sets (a dash when a month's workouts
+    /// kept none), pounds lifted and records, gold when there are any.
+    private func monthStats(_ month: CalendarMonth) -> [StripStat] {
+        let n = month.workoutCount
+        let records = month.records
+        return [
+            StripStat(id: "workouts", value: "\(n)", label: n == 1 ? "Workout" : "Workouts"),
+            StripStat(id: "sets", value: (month.sets > 0 || n == 0) ? "\(month.sets)" : "–",
+                      label: month.sets == 1 ? "Set" : "Sets"),
+            StripStat(id: "volume", value: WorkoutText.compact(month.volume), label: "Lb lifted"),
+            StripStat(id: "records", value: "\(records)", label: records == 1 ? "Record" : "Records",
+                      tint: records > 0 ? Sprint.gold : Color.white, mark: records > 0 ? .plate : .nothing)
+        ]
     }
 
     private func grid(_ month: CalendarMonth) -> some View {
@@ -174,7 +160,7 @@ struct WorkoutCalendarView: View {
                     Text(c < initials.count ? initials[c] : "")
                         .font(.system(size: 10.5, weight: .semibold))
                         .tracking(0.6)
-                        .foregroundStyle(Sprint.faint)
+                        .foregroundStyle(Sprint.muted)
                         .dynamicTypeSize(...DynamicTypeSize.xLarge)
                         .frame(maxWidth: .infinity)
                 }

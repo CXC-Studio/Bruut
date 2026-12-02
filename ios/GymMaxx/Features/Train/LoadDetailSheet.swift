@@ -66,20 +66,25 @@ struct LoadDetailSheet: View {
             .accessibilityIdentifier("loadSheet")
             .toolbar(.hidden, for: .navigationBar)
         }
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
-        .presentationCornerRadius(28)
-        .presentationBackground(Sprint.bg)
+        .bruutSheet([.medium, .large])
     }
 
     // MARK: Parts
 
+    /// The object header (design-system.md §3): the lift's 56 tile, its
+    /// name in the display face, what kit this is as a tag, and the ×.
     private var header: some View {
-        HStack(alignment: .center, spacing: Space.g3) {
-            VStack(alignment: .leading, spacing: 2) {
-                Caps(text: caption, color: Sprint.coral)
-                Text(lift.name).font(.display(24, .heavy)).textCase(.uppercase)
-                    .lineLimit(1).minimumScaleFactor(0.7)
+        HStack(alignment: .top, spacing: Space.g3) {
+            LiftThumb(name: lift.name, glyph: lift.glyph, size: 56)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(lift.name)
+                    .font(.displayScreen)
+                    .textCase(.uppercase)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.7)
+                    .fixedSize(horizontal: false, vertical: true)
+                StateTag(text: caption)
             }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
@@ -183,13 +188,13 @@ struct LoadDetailSheet: View {
                 }
             }
             VStack(spacing: Space.g1) {
-                Text(words.title).font(.display(22, .heavy)).textCase(.uppercase)
+                Text(words.title).font(.displaySection).textCase(.uppercase)
                     .lineLimit(1).minimumScaleFactor(0.7)
                 Text(words.note).tCap().multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity)
             .padding(Space.g4)
-            .background(Sprint.s1, in: .rect(cornerRadius: Radius.control, style: .continuous))
+            .boardCard()
             .accessibilityElement(children: .combine)
         }
     }

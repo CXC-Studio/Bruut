@@ -26,6 +26,8 @@ struct StoryRender {
     let style: StoryStyle
     let image: UIImage
     let file: StoryImage
+    /// The 1080 × 1080 square, not a Stories card.
+    var square = false
 
     /// Draws the card at 1080 × 1920 (the sticker at 1080 wide, as tall as
     /// its content). Nil if the renderer gives nothing back.
@@ -35,6 +37,16 @@ struct StoryRender {
         renderer.isOpaque = style.isOpaque
         guard let image = renderer.uiImage, let png = image.pngData() else { return nil }
         return StoryRender(style: style, image: image, file: StoryImage(png: png))
+    }
+
+    /// Draws the square card at 1080 × 1080. Nil if the renderer gives
+    /// nothing back.
+    static func square(workout: StoryWorkout, showsWeights: Bool) -> StoryRender? {
+        let renderer = ImageRenderer(content: StorySquareCard(workout: workout, showsWeights: showsWeights))
+        renderer.scale = StoryCanvas.scale
+        renderer.isOpaque = true
+        guard let image = renderer.uiImage, let png = image.pngData() else { return nil }
+        return StoryRender(style: .summary, image: image, file: StoryImage(png: png), square: true)
     }
 }
 

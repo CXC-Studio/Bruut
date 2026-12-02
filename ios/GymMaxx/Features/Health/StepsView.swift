@@ -147,12 +147,12 @@ struct StepsHero: View {
                     // The goal met says so in green above the number.
                     if met {
                         Text("Goal met")
-                            .font(.display(24, .black))
+                            .font(.displaySection)
                             .textCase(.uppercase)
                             .foregroundStyle(Sprint.done)
                     }
                     Text(count.formatted())
-                        .bigNumber(76, .black, slanted: true)
+                        .bigNumber(TypeScale.xxl)
                         .foregroundStyle(best ? Sprint.gold : Color.white)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
@@ -276,7 +276,7 @@ struct StepGoalRow: View {
                 }
                 Spacer(minLength: Space.g2)
                 Text(goal > 0 ? goal.formatted() : "Paused")
-                    .font(.numeral(22))
+                    .font(.numeralRow)
                     .foregroundStyle(Color.white)
                     .lineLimit(1)
                 Image(systemName: "chevron.right")
@@ -328,15 +328,13 @@ struct StepGoalSheet: View {
                     Row {
                         Text("Phase").tTitle()
                     } trailing: {
-                        Picker("Phase", selection: Binding(get: { store.phase }, set: { p in
+                        SegmentedTrack(options: StepPhase.allCases, selected: store.phase, title: { $0.rawValue },
+                                       identifier: { "stepPhase-\($0.rawValue)" }, label: "Phase") { p in
                             store.phase = p
                             store.floor = p.floor
                             Task { await store.refresh() }
-                        })) {
-                            ForEach(StepPhase.allCases) { Text($0.rawValue).tag($0) }
                         }
-                        .pickerStyle(.segmented)
-                        .frame(width: 210)
+                        .frame(width: 228)
                         .accessibilityIdentifier("stepPhase")
                     }
                     Row {
@@ -397,14 +395,12 @@ struct StepGoalSheet: View {
                 Text("A new goal applies from today on. Past days keep the goal they had, so your history stays true.").tCap()
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.horizontal, Space.g4)
+            .padding(.horizontal, Space.gutter)
             .padding(.top, Space.g5)
             .padding(.bottom, Space.g4)
         }
         .scrollIndicators(.hidden)
-        .bruutBackground()
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
+        .bruutSheet()
     }
 }
 

@@ -142,13 +142,15 @@ struct ExerciseLibraryView: View {
             .animation(Motion.glide, value: kit)
             .animation(Motion.glide, value: station)
             .animation(Motion.glide, value: muscle)
-            .sensoryFeedback(.selection, trigger: kit)
-            .sensoryFeedback(.selection, trigger: station)
-            .sensoryFeedback(.selection, trigger: muscle)
+            // Each filter change ticks through Feel, so the Haptics setting holds.
+            .onChange(of: kit) { Feel.selection() }
+            .onChange(of: station) { Feel.selection() }
+            .onChange(of: muscle) { Feel.selection() }
             .sheet(item: $detail) { lift in
                 LiftDetailSheet(lift: lift, footer: "Close")
             }
         }
+        .bruutSheet([.large])
     }
 
     /// A filter chip. Selected is white with dark text: a choice, not the

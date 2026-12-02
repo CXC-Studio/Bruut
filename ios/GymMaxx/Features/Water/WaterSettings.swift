@@ -73,6 +73,13 @@ struct WaterSettingsRows: View {
         }
     }
 
+    /// A preset as the quick add's switch shows it, like "12 oz".
+    private func presetTitle(_ index: Int) -> String {
+        let presets = water.unit.presets
+        guard presets.indices.contains(index) else { return "" }
+        return water.unit.format(water.unit.inMilliliters(presets[index]), style: .preset)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Row {
@@ -109,28 +116,25 @@ struct WaterSettingsRows: View {
             Row {
                 Text("Unit").tTitle()
             } trailing: {
-                Picker("Unit", selection: unitBinding) {
-                    ForEach(WaterUnit.allCases) { unit in
-                        Text(unit.label).tag(unit)
-                    }
+                SegmentedTrack(options: WaterUnit.allCases, selected: water.unit, title: { $0.label },
+                               identifier: { "waterUnit-\($0.rawValue)" }, label: "Unit") { unit in
+                    unitBinding.wrappedValue = unit
                 }
-                .pickerStyle(.segmented)
-                .frame(width: 112)
+                .frame(width: 128)
                 .accessibilityIdentifier("waterUnit")
             }
 
             VStack(alignment: .leading, spacing: Space.g2) {
                 TitleSub(title: "Quick add", sub: "What Home's water button logs in one tap")
-                Picker("Quick add", selection: quickAddBinding) {
-                    ForEach(Array(water.unit.presets.enumerated()), id: \.offset) { index, amount in
-                        Text(water.unit.format(water.unit.inMilliliters(amount), style: .preset)).tag(index)
-                    }
+                SegmentedTrack(options: Array(water.unit.presets.indices), selected: quickAddBinding.wrappedValue,
+                               title: { presetTitle($0) }, identifier: { "waterQuickAdd-\($0)" },
+                               label: "Quick add") { index in
+                    quickAddBinding.wrappedValue = index
                 }
-                .pickerStyle(.segmented)
                 .accessibilityIdentifier("waterQuickAdd")
             }
             .padding(.vertical, Space.g3)
-            .overlay(alignment: .bottom) { Rectangle().fill(Sprint.line).frame(height: 1) }
+            .overlay(alignment: .bottom) { BoardRule() }
 
             Toggle(isOn: healthBinding) {
                 VStack(alignment: .leading, spacing: Space.g1) {
@@ -147,7 +151,7 @@ struct WaterSettingsRows: View {
                     }
                 }
             }
-            .tint(Sprint.coral)
+            .tint(Sprint.done)
             .disabled(water.healthStatus == .unavailable || enabling)
             .padding(.vertical, Space.g3)
             .accessibilityIdentifier("waterHealth")
@@ -173,9 +177,8 @@ struct WaterSettingsSheet: View {
         NavigationStack {
             ScrollView {
                 WaterSettingsRows()
-                    .padding(.horizontal, Space.g4)
-                    .background(Sprint.s1, in: .rect(cornerRadius: Radius.panel, style: .continuous))
-                    .sprintStroke(radius: Radius.panel)
+                    .padding(.horizontal, 14)
+                    .boardCard()
                     .padding(.horizontal, Space.gutter)
                     .padding(.top, Space.g2)
                     .padding(.bottom, Space.g6)
@@ -190,6 +193,6 @@ struct WaterSettingsSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .bruutSheet([.medium, .large])
     }
 }

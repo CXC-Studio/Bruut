@@ -163,17 +163,23 @@ struct WaterEntrySheet: View {
             }
             .padding(.horizontal, Space.gutter)
             .padding(.top, Space.g2)
+            // The save is the sheet's one coral action, at its foot.
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Button(confirmTitle) { confirm() }
+                    .buttonStyle(.sprint(.primary, .large))
+                    .disabled(!canConfirm)
+                    .opacity(canConfirm ? 1 : 0.45)
+                    .padding(.horizontal, Space.gutter)
+                    .padding(.top, Space.g2)
+                    .padding(.bottom, Space.g3)
+                    .accessibilityIdentifier("waterSave")
+            }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                         .accessibilityIdentifier("waterCancel")
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(confirmTitle) { confirm() }
-                        .disabled(!canConfirm)
-                        .accessibilityIdentifier("waterSave")
                 }
             }
             .onChange(of: text) { failed = false }
@@ -182,7 +188,7 @@ struct WaterEntrySheet: View {
                 timeTouched = true
             }
         }
-        .presentationDetents([.medium])
+        .bruutSheet([.medium])
         .onAppear {
             // A new amount starts typed; an edit waits for a tap.
             if editing == nil {

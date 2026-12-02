@@ -64,11 +64,9 @@ struct DumbbellSelector: View {
             NavigationLink {
                 EquipmentSettingsView()
             } label: {
-                Text("Edit my dumbbells")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Sprint.coral)
-                    .frame(minWidth: Space.minHit, minHeight: Space.minHit)
-                    .contentShape(.rect)
+                // A quiet action, never coral: the sheet's one coral action
+                // is "Use 55 lb" at its foot.
+                QuietButton(title: "Edit my dumbbells", icon: "pencil")
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("editDumbbells")

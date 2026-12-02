@@ -278,6 +278,40 @@ extension StoryWorkout {
     }
 }
 
+// MARK: - Text
+
+extension StoryWorkout {
+    /// The workout as plain text for a message: the name and day, the
+    /// totals, each lift and the records. Nothing about the body.
+    func text(showsWeights: Bool) -> String {
+        var out = ["\(title) · \(Day.header(date))"]
+        var totals: [String] = []
+        if let durationText { totals.append(durationText) }
+        if volume > 0 { totals.append("\(volume.grouped) lb lifted") }
+        totals.append(countLabel(sets, "set"))
+        out.append(totals.joined(separator: " · "))
+        if !lifts.isEmpty {
+            out.append("")
+            for l in lifts {
+                let detail = showsWeights ? l.detail : countLabel(l.sets, "set")
+                out.append("\(l.name): \(detail)\(l.record ? " · record" : "")")
+            }
+        }
+        if !records.isEmpty {
+            out.append("")
+            out.append(records.count == 1 ? "New record" : "\(records.count) new records")
+            for r in records {
+                if showsWeights, let set = r.set {
+                    out.append("\(r.lift) \(set)")
+                } else {
+                    out.append(r.lift)
+                }
+            }
+        }
+        return out.joined(separator: "\n")
+    }
+}
+
 // MARK: - VoiceOver
 
 extension StoryWorkout {

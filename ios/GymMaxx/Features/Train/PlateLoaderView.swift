@@ -240,7 +240,7 @@ struct PlateLoaderView: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, Space.g3)
         .padding(.horizontal, Space.g2)
-        .background(Sprint.s1, in: .rect(cornerRadius: Radius.control, style: .continuous))
+        .boardCard()
     }
 
     private var trayRow: some View {
@@ -298,7 +298,8 @@ struct PlateLoaderView: View {
                     Text("Steps of \(Plates.text(step)) \(symbol), a \(Plates.text(step / 2)) each side")
                         .foregroundStyle(Sprint.muted)
                 } else {
-                    Text("Closest you can load is \(Plates.text(made)) \(symbol)")
+                    // Caution is amber, always with an icon and words.
+                    Label("Closest you can load is \(Plates.text(made)) \(symbol)", systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(Sprint.warning)
                 }
             }

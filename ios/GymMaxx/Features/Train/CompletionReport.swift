@@ -29,6 +29,15 @@ struct CompletionReport {
         let record: Bool
         /// Nil when the lift was skipped.
         let trend: Trend?
+        /// The lift's icon on its row.
+        let glyph: EquipmentGlyph.Kind
+        /// "4 × 6": sets ticked by the top set's reps. Empty when skipped.
+        let scheme: String
+        /// The top set's number as a lift row shows it: "230", "BW", "+25".
+        /// Empty when skipped.
+        let top: String
+        /// "each" for a dumbbell pair, "assist" for an assisted lift.
+        let unit: String?
         var skipped: Bool { sets == 0 }
         /// "3 of 4 sets"
         var setsText: String { "\(sets) of \(planned) \(planned == 1 ? "set" : "sets")" }
@@ -63,6 +72,25 @@ struct CompletionReport {
         let lift: String
         /// "Go up: 80 lb each × 10", "Repeat 75 lb each until every set hits 10".
         let text: String
+        /// "Go up", "Less help", "One more rep", "Repeat".
+        let verdict: String
+        let glyph: EquipmentGlyph.Kind
+        /// "3 × 10", or "3 sets" when the reps differ.
+        let scheme: String
+        /// The first set's number: "80", "BW", "+25".
+        let top: String
+        /// "each" for a dumbbell pair, "assist" for an assisted lift.
+        let unit: String?
+    }
+
+    /// What progression suggests, worked out once: the sentence, and the
+    /// parts a lift row shows.
+    struct NextPlan {
+        let text: String
+        let verdict: String
+        let scheme: String
+        /// The first set's weight.
+        let weight: Int
     }
 
     /// Lifts trained in workout order, then the skipped ones.
@@ -100,7 +128,8 @@ struct CompletionReport {
             let done = list.filter(\.done)
             guard let top = topSet(done, lift: lift) else {
                 skipped.append(LiftRow(id: lift.id, lift: lift.name, sets: 0, planned: list.count,
-                                       best: nil, record: false, trend: nil))
+                                       best: nil, record: false, trend: nil,
+                                       glyph: lift.glyph, scheme: "", top: "", unit: nil))
                 continue
             }
             var isRecord = false
@@ -109,11 +138,14 @@ struct CompletionReport {
                 records.append(record(best, lift: lift, order: order))
             }
             trained.append(LiftRow(id: lift.id, lift: lift.name, sets: done.count, planned: list.count,
-                                   best: setText(top, lift: lift), record: isRecord, trend: trend(top, lift: lift)))
+                                   best: setText(top, lift: lift), record: isRecord, trend: trend(top, lift: lift),
+                                   glyph: lift.glyph, scheme: "\(done.count) × \(repsText(top, lift: lift))",
+                                   top: number(top.weight, lift: lift), unit: unit(lift)))
             if !programLifts.contains(lift.id) {
                 let k = kit?(lift.equipment) ?? Progression.kit(for: lift.equipment)
-                if let text = nextText(done: done, planned: list.count, lift: lift, kit: k) {
-                    next.append(NextLine(lift: lift.name, text: text))
+                if let n = nextPlan(done: done, planned: list.count, lift: lift, kit: k) {
+                    next.append(NextLine(lift: lift.name, text: n.text, verdict: n.verdict, glyph: lift.glyph,
+                                         scheme: n.scheme, top: number(n.weight, lift: lift), unit: unit(lift)))
                 }
             }
         }
@@ -137,9 +169,31 @@ struct CompletionReport {
     /// A set with its unit: "230 lb × 6", "75 lb each × 10", "+25 lb × 6",
     /// "40 lb assist × 8", "12 reps", "10/9 reps" for a one-side lift.
     static func setText(_ s: SetEntry, lift: Lift) -> String {
-        let reps = lift.unilateral ? "\(s.reps)/\(s.repsRight ?? s.reps)" : "\(s.reps)"
+        let reps = repsText(s, lift: lift)
         if lift.equipment == .bodyweight { return "\(reps) reps" }
         return "\(lift.weightText(s.weight)) × \(reps)"
+    }
+
+    /// "6", or "10/9" for a one-side lift.
+    static func repsText(_ s: SetEntry, lift: Lift) -> String {
+        lift.unilateral ? "\(s.reps)/\(s.repsRight ?? s.reps)" : "\(s.reps)"
+    }
+
+    /// A weight the way a lift row shows it: "230", "BW", "+25".
+    static func number(_ weight: Int, lift: Lift) -> String {
+        switch lift.equipment {
+        case .bodyweight: return "BW"
+        case .weighted: return "+\(weight)"
+        default: return "\(weight)"
+        }
+    }
+
+    /// The small word under a lift row's number: "each" for a dumbbell
+    /// pair, "assist" for an assisted lift.
+    static func unit(_ lift: Lift) -> String? {
+        if lift.isPair { return "each" }
+        if lift.equipment == .assisted { return "assist" }
+        return nil
     }
 
     /// The set that best shows the lift, by the same rule as the summary:
@@ -276,6 +330,11 @@ struct CompletionReport {
     /// as last time and no readiness (tomorrow's isn't known). Nil when
     /// `Progression` has nothing to say.
     static func nextText(done: [SetEntry], planned: Int, lift: Lift, kit: Progression.Kit) -> String? {
+        nextPlan(done: done, planned: planned, lift: lift, kit: kit)?.text
+    }
+
+    /// The same suggestion, with the parts the Done screen's row shows.
+    static func nextPlan(done: [SetEntry], planned: Int, lift: Lift, kit: Progression.Kit) -> NextPlan? {
         let last = done.map { s in
             Progression.Numbers(weight: s.weight, reps: s.reps, repsRight: lift.unilateral ? s.repsRight : nil)
         }
@@ -285,18 +344,32 @@ struct CompletionReport {
               let first = plan.sets.first else { return nil }
         let base = Progression.usable(firstLast, kit: kit)
         let numbers = numbersText(plan.sets, lift: lift)
+        let reps: [String] = plan.sets.map { (n: Progression.Numbers) -> String in
+            if let right = n.repsRight { return "\(n.reps)/\(right)" }
+            return "\(n.reps)"
+        }
+        let scheme = Set(reps).count == 1 ? "\(plan.sets.count) × \(reps[0])" : "\(plan.sets.count) sets"
+        let text: String
+        let verdict: String
         if plan.choice == .progress {
             if kit.equipment.hasWeight && first.weight != base.weight {
-                return kit.equipment == .assisted ? "Less help: \(numbers)" : "Go up: \(numbers)"
+                verdict = kit.equipment == .assisted ? "Less help" : "Go up"
+            } else {
+                verdict = "One more rep"
             }
-            return "One more rep: \(numbers)"
+            text = "\(verdict): \(numbers)"
+        } else {
+            verdict = "Repeat"
+            let target = lift.reps
+            if !kit.equipment.hasWeight {
+                text = "Repeat until every set hits \(target) reps"
+            } else if Set(plan.sets.map(\.weight)).count == 1 {
+                text = "Repeat \(lift.weightText(first.weight)) until every set hits \(target)"
+            } else {
+                text = "Repeat today's weights until every set hits \(target)"
+            }
         }
-        let target = lift.reps
-        if !kit.equipment.hasWeight { return "Repeat until every set hits \(target) reps" }
-        if Set(plan.sets.map(\.weight)).count == 1 {
-            return "Repeat \(lift.weightText(first.weight)) until every set hits \(target)"
-        }
-        return "Repeat today's weights until every set hits \(target)"
+        return NextPlan(text: text, verdict: verdict, scheme: scheme, weight: first.weight)
     }
 
     /// "80 lb each × 10", "80 lb each × 10, 10, 9", "from 135 lb × 8", "13 reps".

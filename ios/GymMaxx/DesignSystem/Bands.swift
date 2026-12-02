@@ -476,10 +476,11 @@ struct ActionButton: View {
 
 /// The coral action's face: the verb in the display face, one optional
 /// line under it, an optional note on the right ("Bench Press first"), an
-/// optional ring for the lift under way, and a play mark or the workout
-/// clock and a bolt.
+/// optional ring for the lift under way, and a play mark, the workout
+/// clock and a bolt, a check, or a plus. In the logger's dock the verb is
+/// 30 pt (`.displayScreen`) and the note is the set in `.numeralRow`.
 struct ActionButtonLabel: View {
-    enum Trailing { case play, resume, check }
+    enum Trailing { case play, resume, check, plus }
 
     let title: String
     var detail: String? = nil
@@ -500,7 +501,7 @@ struct ActionButtonLabel: View {
                 .background(Sprint.coral)
                 .contentShape(.rect)
         case .inset:
-            face(titleSize: dock ? 26 : 28)
+            face(titleSize: dock ? 30 : 28)
                 .frame(maxWidth: .infinity, minHeight: dock ? 50 : 56)
                 .background(Sprint.coral, in: .rect(cornerRadius: Radius.control, style: .continuous))
                 .contentShape(.rect(cornerRadius: Radius.control, style: .continuous))
@@ -541,25 +542,183 @@ struct ActionButtonLabel: View {
             }
             Spacer(minLength: Space.g2)
             if let note {
-                Text(note)
-                    .font(.footnote.weight(.semibold))
-                    .opacity(0.8)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                if dock {
+                    // The set it logs: "230 × 6", upright figures.
+                    Text(note)
+                        .font(.numeralRow)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .fixedSize()
+                } else {
+                    Text(note)
+                        .font(.footnote.weight(.semibold))
+                        .opacity(0.8)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
             }
             switch trailing {
             case .play:
                 Image(systemName: "play.fill").font(.system(size: 20, weight: .black))
             case .resume:
                 HStack(spacing: Space.g2) {
-                    WorkoutClock().font(.numeral(24))
+                    WorkoutClock().font(.numeralRow)
                     Image(systemName: "bolt.fill").font(.system(size: 20, weight: .black))
                 }
             case .check:
                 Image(systemName: "checkmark").font(.system(size: 20, weight: .black))
+            case .plus:
+                Image(systemName: "plus").font(.system(size: 22, weight: .black))
             }
         }
         .foregroundStyle(Sprint.coralInk)
         .padding(.horizontal, Space.g4)
+    }
+}
+
+// MARK: - Rest
+
+/// Rest while it runs, as a plain section of the logger's dock: no fill.
+/// Rest is waiting, so its words are steel ink: the clock icon and REST on
+/// top (with the Undo capsule beside them for a few seconds after a tick),
+/// the countdown in `.numeralBig` with white digits to the end, what comes
+/// next in white at 70%, −15, +15 and Skip as quiet keys on the right, and
+/// a 3 pt steel-ink drain line with a hairline under it. At least 74 tall.
+///
+/// It ticks once a second from the start of rest inside its own
+/// `TimelineView`, so nothing around it redraws with it. UI tests get a
+/// still frame so the app goes idle between queries. The digits roll.
+struct RestBand<Lead: View>: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// When rest is over.
+    let end: Date
+    /// The whole rest, in seconds, for the drain line.
+    let total: Int
+    /// What comes next: "next · set 3 · 230 × 6".
+    var next: String?
+    /// −15 or +15 seconds.
+    let adjust: (Int) -> Void
+    let skip: () -> Void
+    /// Beside REST: the Undo capsule for a few seconds after a tick.
+    let lead: Lead
+
+    init(end: Date, total: Int, next: String? = nil,
+         adjust: @escaping (Int) -> Void, skip: @escaping () -> Void,
+         @ViewBuilder lead: () -> Lead) {
+        self.end = end
+        self.total = total
+        self.next = next
+        self.adjust = adjust
+        self.skip = skip
+        self.lead = lead()
+    }
+
+    private var still: Bool { reduceMotion || Motion.uiTesting }
+
+    var body: some View {
+        let start = end.addingTimeInterval(-TimeInterval(max(1, total)))
+        Group {
+            if Motion.uiTesting {
+                face(left: Self.left(end, Date.now))
+            } else {
+                TimelineView(.periodic(from: start, by: 1)) { context in
+                    face(left: Self.left(end, context.date))
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    /// Whole seconds left, never below zero.
+    nonisolated private static func left(_ end: Date, _ now: Date) -> Int {
+        max(0, Int(end.timeIntervalSince(now).rounded(.up)))
+    }
+
+    private func face(left: Int) -> some View {
+        let fraction: Double = total > 0 ? min(1, max(0, Double(left) / Double(total))) : 0
+        return VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: Space.g2) {
+                    HStack(spacing: 5) {
+                        Image(systemName: "timer").font(.system(size: 11, weight: .bold))
+                        Text("Rest")
+                            .font(.system(size: 11, weight: .bold))
+                            .tracking(0.8)
+                            .textCase(.uppercase)
+                    }
+                    .foregroundStyle(Sprint.steelInk)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Rest")
+                    lead
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: 22)
+                HStack(alignment: .center, spacing: Space.g2) {
+                    HStack(alignment: .lastTextBaseline, spacing: Space.g2) {
+                        Text(TimeInterval(left).clock)
+                            .font(.numeralBig)
+                            .foregroundStyle(Color.white)
+                            .contentTransition(.numericText(value: Double(left)))
+                            // ±15 springs the digits; the inner one wins when both
+                            // change. The countdown's roll keeps its own tuned
+                            // timings, not motion tokens.
+                            .animation(still ? nil : EquipmentMotion.select, value: end)
+                            .animation(still ? nil : .snappy(duration: 0.28), value: left)
+                            .lineLimit(1)
+                            .fixedSize()
+                        if let next {
+                            Text(next)
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(Color.white.opacity(0.7))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                        }
+                    }
+                    Spacer(minLength: Space.g1)
+                    keys
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 3)
+            .padding(.bottom, 3)
+            .frame(maxWidth: .infinity, minHeight: 70.5, alignment: .leading)
+            // The drain: what's left of the rest, in steel ink.
+            ZStack(alignment: .leading) {
+                Rectangle().fill(Color.white.opacity(0.10))
+                Rectangle()
+                    .fill(Sprint.steelInk)
+                    .scaleEffect(x: fraction, anchor: .leading)
+            }
+            .frame(height: 3)
+            .accessibilityHidden(true)
+            BoardRule()
+        }
+    }
+
+    /// −15, +15 and Skip: quiet keys, 34 drawn and 44 to tap.
+    private var keys: some View {
+        HStack(spacing: 6) {
+            key("−15", spoken: "15 seconds less") { adjust(-15) }
+            key("+15", spoken: "15 seconds more") { adjust(15) }
+            key("Skip", spoken: nil, action: skip)
+                .accessibilityIdentifier("skipRest")
+        }
+        .fixedSize()
+    }
+
+    private func key(_ title: String, spoken: String?, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(Color.white)
+                .lineLimit(1)
+                .padding(.horizontal, 10)
+                .frame(minWidth: 44, minHeight: 34)
+                .background(Color.white.opacity(0.10), in: .capsule)
+                .contentShape(MinHitShape())
+        }
+        .pressFeel()
+        .accessibilityLabel(spoken ?? title)
     }
 }

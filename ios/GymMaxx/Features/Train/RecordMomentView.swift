@@ -263,25 +263,15 @@ struct RecordDropLayer: View {
             let rise: CGFloat = restY + side / 2 + 8
             ZStack(alignment: .top) {
                 Color.black
-                    .opacity((shown && !leaving) ? 0.55 : 0)
+                    .opacity((shown && !leaving) ? 0.42 : 0)
                 VStack(spacing: Space.g3) {
                     GoldPlateView(title: moment.liftName, detail: moment.setText)
                         .frame(width: side, height: side)
                         .scaleEffect(x: squashed ? 1.05 : 1, y: squashed ? 0.93 : 1, anchor: .bottom)
                         .offset(y: (falls && !down) ? -rise : -hop)
-                    VStack(spacing: 4) {
-                        Text(moment.kind.title)
-                            .font(.subheadline.weight(.heavy)).textCase(.uppercase).tracking(1)
-                            .foregroundStyle(Sprint.gold)
-                        Text(moment.bannerLine)
-                            .font(.numeral(22))
-                            .foregroundStyle(Color.white)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.6)
-                    }
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, Space.g5)
-                    .opacity(landed ? 1 : 0)
+                    DropWords(moment: moment)
+                        .padding(.horizontal, Space.g5)
+                        .opacity(landed ? 1 : 0)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.top, max(0, restY - side / 2))
@@ -346,46 +336,64 @@ struct RecordDropLayer: View {
     }
 }
 
+// MARK: - The words under the drop
+
+/// What the record beat, under the falling award: the rule in gold caps,
+/// the set in white figures and the best it passed, on a black-78% plate
+/// so it reads over the set table.
+private struct DropWords: View {
+    let moment: RecordMoment
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Text(moment.kind.title)
+                .font(.subheadline.weight(.heavy)).textCase(.uppercase).tracking(1)
+                .foregroundStyle(Sprint.gold)
+            Text(moment.setText)
+                .font(.numeralTile)
+                .foregroundStyle(Color.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            if let previous = moment.previousLine {
+                Text(previous)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(StateTone.line)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, Space.g4)
+        .padding(.vertical, Space.g3)
+        .background(Color.black.opacity(0.78), in: .rect(cornerRadius: Radius.control, style: .continuous))
+    }
+}
+
 // MARK: - The banner
 
-/// The record in the dock, above rest: the small gold award, NEW RECORD and
-/// one line of what it beat. The big award falls over the screen at the
-/// same moment (`RecordDropLayer`); this row is what stays to tap. It sits
-/// in its own row, so it never covers Log set or the rest controls, and
-/// the session takes it away after about 5 seconds. Tap it for the full
-/// record.
+/// The record in the dock, above rest: NEW RECORD in gold at 24 pt, one
+/// line of what it beat in white, the gold plate in the mark slot and a
+/// chevron, over a hairline. No fill: the state is the word. The big award
+/// falls over the screen at the same moment (`RecordDropLayer`); this row
+/// is what stays to tap. It sits in its own row, so it never covers Log set
+/// or the rest controls, and the session takes it away after about 5
+/// seconds. Tap it for the full record.
 struct RecordBanner: View {
     let moment: RecordMoment
     let onOpen: () -> Void
 
     var body: some View {
         Button(action: onOpen) {
-            HStack(spacing: Space.g3) {
-                GoldPlateView(compact: true)
-                    .frame(width: 44, height: 44)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("New record")
-                        .font(.caption.weight(.heavy)).textCase(.uppercase).tracking(1)
-                        .foregroundStyle(Sprint.gold)
-                    Text(moment.bannerLine)
-                        .font(.footnote.weight(.semibold)).monospacedDigit()
-                        .foregroundStyle(Color.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
+            StateHeadline(kind: .record, title: "New record",
+                          line: "\(moment.liftName) · \(moment.bannerLine)", size: .compact) {
+                HStack(spacing: Space.g2) {
+                    MarkView(mark: .plate, size: .row)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(Sprint.muted)
                 }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Sprint.muted)
             }
-            .padding(.leading, Space.g1)
-            .padding(.trailing, Space.g3)
-            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-            .background(Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
-                    .strokeBorder(Sprint.gold.opacity(0.35), lineWidth: 1)
-            }
+            .overlay(alignment: .bottom) { BoardRule() }
             .contentShape(.rect)
         }
         .pressFeel()
@@ -422,10 +430,22 @@ struct RecordMomentView: View {
     private var record: some View {
         ScrollView {
             VStack(spacing: Space.g4) {
-                Text(moment.setLabel)
-                    .tCap()
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, Space.g4)
+                // The board language's top row: the state as a tag, the set
+                // it was on the right, a hairline under them.
+                HStack(spacing: Space.g2) {
+                    Text("New record")
+                        .boardTag()
+                        .foregroundStyle(Sprint.gold)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: Space.g2)
+                    Text(moment.setLabel)
+                        .boardTag(14)
+                        .foregroundStyle(Sprint.muted)
+                        .minimumScaleFactor(0.7)
+                }
+                .frame(minHeight: 44)
+                .overlay(alignment: .bottom) { BoardRule() }
+                .padding(.top, Space.g3)
 
                 // Falls from the top of the sheet once it's up.
                 PlateDrop(falls: !reduceMotion && !Motion.uiTesting, delay: .milliseconds(300), rebound: 12,
@@ -437,14 +457,12 @@ struct RecordMomentView: View {
                 .padding(.top, Space.g2)
 
                 VStack(spacing: Space.g2) {
-                    Text("New record")
-                        .font(.subheadline.weight(.heavy)).textCase(.uppercase).tracking(1.2)
-                        .foregroundStyle(Sprint.gold)
                     Text(moment.kind.title)
-                        .font(.display(26, .black)).textCase(.uppercase)
+                        .font(.displayScreen).textCase(.uppercase)
+                        .foregroundStyle(Sprint.gold)
                         .lineLimit(1).minimumScaleFactor(0.6)
                     Text(moment.setText)
-                        .font(.numeral(34))
+                        .font(.numeralBig)
                         .lineLimit(1).minimumScaleFactor(0.6)
                     if let previous = moment.previousLine {
                         Text(previous).tSub()

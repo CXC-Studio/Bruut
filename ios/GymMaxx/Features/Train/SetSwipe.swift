@@ -66,8 +66,9 @@ struct SwipeToRemove<Content: View>: View {
             }
     }
 
-    /// Behind the row: the trash and the word in red on the control grey.
-    /// Red is for the word only, never a fill that could pass for coral.
+    /// Behind the row: the trash and the word in red on a quiet white 8%
+    /// key (14% once a let-go would remove it). Red is for the word only,
+    /// never a fill that could pass for coral.
     private var removeButton: some View {
         Button {
             withAnimation(settle) { open = nil }
@@ -83,7 +84,7 @@ struct SwipeToRemove<Content: View>: View {
             .lineLimit(1)
             .fixedSize()
             .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
-            .background(armed ? Sprint.s3 : Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
+            .background(Color.white.opacity(armed ? 0.14 : 0.08), in: .rect(cornerRadius: Radius.control, style: .continuous))
             .clipShape(.rect(cornerRadius: Radius.control, style: .continuous))
             .contentShape(.rect)
         }
