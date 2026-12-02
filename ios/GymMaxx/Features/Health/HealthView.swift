@@ -16,6 +16,10 @@ struct HealthView: View {
     @State private var deload = ProcessInfo.processInfo.arguments.contains("-deloadSuggested") || UserDefaults.standard.bool(forKey: "deloadSuggested")
     @State private var recovery = Recovery.shared
     @State private var labStore = LabStore.shared
+    /// Steps and the water tracker, pushed from Today's tiles.
+    @State private var showsSteps = false
+    @State private var showsWater = false
+    @Environment(\.zoomNamespace) private var zoom
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Today's call, read from `Recovery` on each draw. Nil means no
@@ -54,6 +58,12 @@ struct HealthView: View {
         .minimizingTopBar()
         .sheet(item: $marker) { MarkerSheet(marker: $0) }
         .sheet(isPresented: $addingLabs) { LabImportView() }
+        .navigationDestination(isPresented: $showsSteps) {
+            StepsView().zoomDestination(ZoomID.steps, in: zoom)
+        }
+        .navigationDestination(isPresented: $showsWater) {
+            WaterTrackerView().zoomDestination(ZoomID.water, in: zoom)
+        }
     }
 
     // MARK: Today
@@ -87,10 +97,13 @@ struct HealthView: View {
             } else {
                 readinessEmpty
             }
+            // The same two tiles as Home: steps, and the water card with the
+            // bottle, the flood past the goal and the quick add.
             StatCardRow {
-                HealthStepsTile()
+                StepsTile(open: { showsSteps = true }, identifier: "stepsCard")
+                    .task { if !StepsStore.shared.loaded { await StepsStore.shared.connect() } }
             } trailing: {
-                HealthWaterTile()
+                WaterCard(open: { showsWater = true })
             }
             if Motion.uiTesting {
                 SleepScoreCard()
@@ -431,84 +444,6 @@ private struct PaneBar: View {
     }
 }
 
-
-/// Steps as a half tile beside water: the count, a bar to the goal, and a
-/// way into the steps screen.
-private struct HealthStepsTile: View {
-    @State private var store = StepsStore.shared
-    @Environment(\.zoomNamespace) private var zoom
-
-    var body: some View {
-        let goal = store.goal.goal
-        NavigationLink(value: Route.steps) {
-            StatCard(icon: .symbol("figure.walk"), label: "Steps", value: store.count.grouped,
-                     gold: store.isNewBest, minHeight: 118) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Bar(value: goal > 0 ? Double(store.count) / Double(goal) : 0,
-                        tint: store.isNewBest ? Sprint.gold : Sprint.coral, height: 4)
-                    Text(goal > 0 ? "Goal \(goal.grouped)" : "Goal paused")
-                        .font(.caption.weight(.medium)).foregroundStyle(Sprint.muted).monospacedDigit()
-                        .lineLimit(1)
-                }
-            }
-            .overlay(alignment: .topTrailing) {
-                Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(Sprint.faint)
-                    .padding(.top, 15).padding(.trailing, 12)
-            }
-            .contentShape(.rect)
-            .zoomSource(ZoomID.steps, in: zoom, cornerRadius: 18)
-        }
-        .pressFeel()
-        .accessibilityAddTraits(.isButton)
-        .accessibilityIdentifier("stepsCard")
-        .task { if !store.loaded { await store.connect() } }
-    }
-}
-
-/// Water as a half tile from the one water store: today against the goal.
-/// Tap it for the tracker; the plus logs the quick add.
-private struct HealthWaterTile: View {
-    @State private var water = WaterStore.shared
-    @State private var moments = WaterMoments.shared
-    @Environment(\.zoomNamespace) private var zoom
-
-    var body: some View {
-        NavigationLink(value: Route.water) {
-            StatCard(icon: .symbol("drop"), label: "Water", value: water.todayText, unit: water.unit.label, minHeight: 118) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Bar(value: water.fillFraction, tint: Sprint.info, height: 4)
-                    Text(water.reachedGoal ? "Goal reached · \(water.percentText)" : "of \(water.goalText)")
-                        .font(.caption.weight(.medium)).foregroundStyle(Sprint.muted).monospacedDigit()
-                        .lineLimit(1).minimumScaleFactor(0.8)
-                }
-            }
-            .contentShape(.rect)
-            .zoomSource(ZoomID.water, in: zoom, cornerRadius: 18)
-        }
-        .pressFeel()
-        .accessibilityValue(water.accessibilitySummary)
-        .accessibilityHint("Opens the water tracker")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityIdentifier("waterTile")
-        .overlay(alignment: .topTrailing) {
-            Button {
-                _ = moments.perform { water.addQuick() }
-            } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 14, weight: .heavy))
-                    .foregroundStyle(Sprint.coral)
-                    .frame(width: 32, height: 32)
-                    .background(Sprint.coralSoft, in: .circle)
-                    .contentShape(.circle)
-            }
-            .buttonStyle(.plain)
-            .hitSlop44()
-            .padding(.top, 8).padding(.trailing, 8)
-            .accessibilityLabel("Add \(water.unit.spoken(water.quickAddMilliliters, style: .preset)) of water")
-            .accessibilityIdentifier("addWater")
-        }
-    }
-}
 
 /// A designed empty state for Health: an icon, what's missing, and the
 /// next step when there is one.
