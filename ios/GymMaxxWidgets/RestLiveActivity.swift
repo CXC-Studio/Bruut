@@ -9,6 +9,16 @@ struct GymMaxxWidgets: WidgetBundle {
         WorkoutActivityWidget()
         TodayWidget()
         StateBandWidget()
+        WorkoutTrackWidget()
+        SessionSmallWidget()
+        WeekGlanceWidget()
+        NextRecordWidget()
+        RecordBoardWidget()
+        BattleWidget()
+        WeekRingsWidget()
+        MonthWidget()
+        NextUpWidget()
+        WeekLockWidget()
         ReadinessWidget()
         StreakWidget()
         StepsWidget()
@@ -16,47 +26,52 @@ struct GymMaxxWidgets: WidgetBundle {
         WaterWidget()
         StartWorkoutControl()
         LogWaterControl()
+        RemoveWaterControl()
     }
 }
 
 private typealias Context = ActivityViewContext<WorkoutActivityAttributes>
 private typealias LiveState = WorkoutActivityAttributes.ContentState
 
-// The whole workout on the Lock Screen and in the Dynamic Island, one look
-// per moment (LiveLook): the set to log, rest, GO, a record, the last set,
-// the next lift, "Still training?", and the finished card. Every look shares
-// one header (BRUUT, the workout's tag, its clock, a hairline); the body is
-// black when there's something to read and one full-bleed band when
-// something happened: steel resting, coral GO, gold record, green done.
-// The buttons run in the app, on the same workout as the logger.
+// The whole workout on the Lock Screen and in the Dynamic Island, round 2:
+// 14 pt margins, a 36 pt header (coral BRUUT, the tag, the clock), one
+// layout per moment shared by the banner and the Island, LOG SET kept in
+// one place, and the workout track under the hero: one segment per set,
+// grouped by lift. Coral is only ever the action. Always-On turns bands
+// into keylines. The banner is only as tall as what it says.
 
-/// The rest window, only when it makes a range a timer can count.
 private func restRange(_ s: LiveState) -> ClosedRange<Date>? {
     guard let start = s.restStarts, let end = s.restEnds, start < end else { return nil }
     return start...end
 }
 
-/// "SET 2 OF 4"
 private func setOf(_ s: LiveState) -> String { "Set \(s.set) of \(s.of)" }
-
-/// The lift's sets ticked: the state's count, or what "set n" implies.
 private func liftDone(_ s: LiveState) -> Int { s.liftDone ?? max(0, s.set - 1) }
+private func glyph(_ s: LiveState) -> String { s.glyph ?? LiftGlyph.key(for: s.lift) }
+private func firstWord(_ name: String) -> String {
+    name.split(separator: " ").first.map { String($0) } ?? name
+}
+private func shortLift(_ s: LiveState) -> String { firstWord(s.lift) }
 
-/// The workout clock, counting up from the start.
+/// "Lift 2 of 6", from the track.
+private func liftOf(_ s: LiveState) -> String? {
+    guard let t = s.track, let p = WorkoutTrack.position(t) else { return nil }
+    return "Lift \(p.lift + 1) of \(p.of)"
+}
+
 private struct Elapsed: View {
     let start: Date
     var body: some View {
         Text(start, style: .timer)
-            .font(.system(size: 13, weight: .semibold))
+            .font(.system(size: WS.t13, weight: .semibold))
             .monospacedDigit()
             .foregroundStyle(WS.muted)
             .multilineTextAlignment(.trailing)
             .lineLimit(1)
-            .frame(width: 56, alignment: .trailing)
+            .frame(width: 58, alignment: .trailing)
     }
 }
 
-/// A rest countdown in display type.
 private struct Countdown: View {
     let range: ClosedRange<Date>
     var size: CGFloat
@@ -75,7 +90,7 @@ private struct Countdown: View {
     }
 }
 
-/// The white line along a band's bottom that drains as rest runs out.
+/// The 4 pt line at a band's foot that drains as rest runs out.
 private struct Drain: View {
     let range: ClosedRange<Date>
     var body: some View {
@@ -86,12 +101,11 @@ private struct Drain: View {
         }
         .progressViewStyle(.linear)
         .tint(.white)
-        .frame(height: 3)
+        .frame(height: 4)
         .accessibilityHidden(true)
     }
 }
 
-/// A rest ring that empties as rest runs out.
 private struct RestRing: View {
     let range: ClosedRange<Date>
     var size: CGFloat
@@ -105,6 +119,28 @@ private struct RestRing: View {
         .tint(.white)
         .frame(width: size, height: size)
         .accessibilityHidden(true)
+    }
+}
+
+/// The rest label: "REST", or on Always-On "REST · ENDS 9:43", which can't
+/// go stale while the countdown waits for the next refresh.
+private struct RestLabel: View {
+    @Environment(\.isLuminanceReduced) private var dimmed
+    let state: LiveState
+    var title = "Rest"
+
+    var body: some View {
+        Group {
+            if dimmed, let end = state.restEnds {
+                Text("\(title.uppercased()) · ENDS \(Text(end, style: .time))")
+            } else {
+                Text(title.uppercased())
+            }
+        }
+        .font(WS.label())
+        .tracking(WS.labelTracking())
+        .foregroundStyle(.white.opacity(0.75))
+        .lineLimit(1)
     }
 }
 
@@ -136,24 +172,24 @@ struct WorkoutActivityWidget: Widget {
             } minimal: {
                 Minimal(state: context.state, look: look)
             }
-            .contentMargins(.leading, 12, for: .expanded)
-            .contentMargins(.trailing, 12, for: .expanded)
-            .contentMargins(.bottom, 12, for: .expanded)
+            .contentMargins(.leading, WS.islandInset, for: .expanded)
+            .contentMargins(.trailing, WS.islandInset, for: .expanded)
+            .contentMargins(.bottom, WS.islandInset, for: .expanded)
             .keylineTint(keyline(look))
         }
     }
 
     private func keyline(_ look: LiveLook) -> Color {
         switch look {
-        case .go, .setReady, .lastSet, .allIn: WS.coral
+        case .go: WS.coral
         case .record: WS.gold
         case .complete: WS.green
-        case .resting, .nextLift, .stillTraining: WS.muted
+        default: WS.muted
         }
     }
 }
 
-// MARK: - Lock Screen banner, 160 pt
+// MARK: - Lock Screen banner
 
 private struct LockScreenView: View {
     let context: Context
@@ -175,18 +211,17 @@ private struct LockScreenView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .frame(height: WS.liveHeight)
+        // Only as tall as what it says: "Still training?" needs less.
+        .frame(height: look == .stillTraining ? 128 : WS.liveHeight)
         .background { CardBackground() }
     }
 
-    /// BRUUT, the tag and the clock. A band starts right under it, so
-    /// those looks have no hairline.
     private func header(_ look: LiveLook) -> some View {
-        let banded = ([.resting, .nextLift, .go, .record, .complete] as [LiveLook]).contains(look)
+        let banded = ([.resting, .go, .record, .complete] as [LiveLook]).contains(look)
         let tag = look == .lastSet ? "Last set" : WidgetText.tag(context.attributes.workoutName)
         return CardHeader(size: .live, line: !banded) {
-            HStack(spacing: 10) {
-                TagText(text: tag, size: 15)
+            HStack(spacing: 9) {
+                TagText(text: tag, size: WS.tagLive)
                 if look != .complete {
                     Elapsed(start: context.attributes.workoutStart)
                 }
@@ -195,140 +230,162 @@ private struct LockScreenView: View {
     }
 }
 
-/// 1 · SET READY and 5 · LAST SET: the lift, the set, LOG SET, and the
-/// whole workout as dots.
+/// 1 · SET READY and 5 · LAST SET: the set to log is the hero, LOG SET top
+/// right, the workout track along the foot.
 private struct SetBody: View {
     let state: LiveState
     let last: Bool
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(alignment: .center, spacing: 8) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 10) {
-                        LiftTile(symbol: LiftGlyph.symbol(for: state.lift), size: 30)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(state.lift)
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .lineLimit(1)
-                            if last {
-                                LiftDots(done: liftDone(state), of: state.of, size: 9)
-                            } else {
-                                LabelText(setOf(state))
-                            }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 8) {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 8) {
+                        Glyph(glyph(state), size: 18)
+                        BodyText(state.lift, size: WS.t15, weight: .semibold, color: .white)
+                        if last {
+                            LiftDots(done: liftDone(state), of: state.of, size: 8)
+                        } else {
+                            LabelText(setOf(state))
                         }
                     }
-                    DisplayText(state.load, size: 44)
+                    .frame(height: 18)
+                    DisplayText(state.load, size: WS.d44)
                 }
                 Spacer(minLength: 8)
-                LogButton(width: 92, height: 66)
+                LogButton(width: 96, height: 62)
             }
-            .padding(.horizontal, WS.gutter)
-            .frame(maxHeight: .infinity)
-            HStack(spacing: 8) {
-                SetDots(done: state.done, total: state.total, width: 220)
-                Spacer(minLength: 4)
-                LabelText("\(state.done) / \(state.total) sets", size: 9.5)
-            }
-            .padding(.horizontal, WS.gutter)
-            .padding(.bottom, 13)
+            Spacer(minLength: 0)
+            WorkoutFoot(state: state)
         }
-        .accessibilityElement(children: .contain)
+        .padding(.horizontal, WS.marginLive)
+        .padding(.top, 12)
+        .padding(.bottom, 14)
     }
 }
 
-/// 2 · RESTING: the steel band, the countdown, what's next, −15 +15 Skip.
+/// "WORKOUT · 1 of 18 sets" over the track.
+private struct WorkoutFoot: View {
+    let state: LiveState
+
+    var body: some View {
+        VStack(spacing: 7) {
+            HStack {
+                LabelText("Workout")
+                Spacer(minLength: 4)
+                BodyText("\(state.done) of \(state.total) sets")
+            }
+            if let track = state.track {
+                TrackView(track: track)
+            } else {
+                SimpleTrack(done: state.done, total: state.total)
+            }
+        }
+    }
+}
+
+/// A plain track for a state from an older build: done, then to go.
+private struct SimpleTrack: View {
+    let done: Int
+    let total: Int
+    var body: some View {
+        let t = String(repeating: "d", count: min(done, max(total, 0))) + String(repeating: "o", count: max(0, total - done))
+        TrackView(track: t.isEmpty ? "o" : t)
+    }
+}
+
+/// 2 · RESTING: steel, the countdown as the hero, −15 +15 Skip.
 private struct RestBody: View {
+    @Environment(\.isLuminanceReduced) private var dimmed
     let state: LiveState
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            BandFill(color: WS.steel)
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    LabelText("Rest", color: .white.opacity(0.7))
+            BandFill(color: WS.steel, outlined: true)
+            HStack(alignment: .bottom, spacing: 8) {
+                VStack(alignment: .leading, spacing: 12) {
+                    RestLabel(state: state)
                     if let range = restRange(state) {
-                        Countdown(range: range, size: 58, width: 150)
+                        Countdown(range: range, size: WS.d64, width: 150)
                     }
-                    Text("Next · \(setOf(state)) · \(state.load)")
-                        .font(WS.sub(12.5))
-                        .foregroundStyle(.white.opacity(0.75))
-                        .lineLimit(1)
                 }
                 Spacer(minLength: 4)
-                RestButtons()
+                VStack(alignment: .trailing, spacing: 14) {
+                    RestButtons()
+                    BodyText("Next · \(setOf(state).lowercased()) · \(state.load)", color: .white.opacity(0.8))
+                }
             }
-            .padding(.horizontal, WS.gutter)
-            .frame(maxHeight: .infinity)
-            if let range = restRange(state) { Drain(range: range) }
+            .padding(.horizontal, WS.marginLive)
+            .padding(.top, 14)
+            .padding(.bottom, 16)
+            .frame(maxHeight: .infinity, alignment: .bottom)
+            if let range = restRange(state), !dimmed { Drain(range: range) }
         }
     }
 }
 
-/// 6 · NEXT LIFT UP: rest between lifts, and the next lift's first set.
+/// 6 · NEXT LIFT UP: rest left, the next lift's first set right.
 private struct NextLiftBody: View {
+    @Environment(\.isLuminanceReduced) private var dimmed
     let state: LiveState
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            BandFill(color: WS.steel)
-            HStack(spacing: 14) {
-                VStack(alignment: .leading, spacing: 2) {
-                    LabelText("Rest", color: .white.opacity(0.7))
-                    if let range = restRange(state) {
-                        Countdown(range: range, size: 54, width: 118)
-                    }
+            BandFill(color: WS.steel, outlined: true)
+            HStack(spacing: 0) {
+                VStack(alignment: .leading) {
+                    RestLabel(state: state)
+                    Spacer(minLength: 0)
+                    if let range = restRange(state) { Countdown(range: range, size: WS.d64, width: 122) }
                 }
-                Rectangle().fill(Color.white.opacity(0.25)).frame(width: 0.5).padding(.vertical, 22)
-                VStack(alignment: .leading, spacing: 6) {
-                    LabelText("Up next", color: .white.opacity(0.7))
-                    HStack(spacing: 9) {
-                        LiftTile(symbol: LiftGlyph.symbol(for: state.lift), size: 34, fill: .white.opacity(0.12))
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(state.lift)
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                            DisplayText(state.load, size: 24, weight: .heavy)
-                        }
+                .padding(.horizontal, WS.marginLive)
+                .frame(width: 150, alignment: .leading)
+                Rectangle().fill(Color.white.opacity(0.18)).frame(width: 0.5)
+                VStack(alignment: .leading) {
+                    HStack {
+                        LabelText(["Up next", liftOf(state)].compactMap { $0 }.joined(separator: " · "),
+                                  color: .white.opacity(0.75))
+                        Spacer(minLength: 4)
+                        Glyph(glyph(state), size: 18)
                     }
+                    Spacer(minLength: 0)
+                    BodyText(state.lift, size: WS.t15, weight: .semibold, color: .white)
+                    DisplayText(state.load, size: WS.d32).padding(.top, 9)
                 }
-                Spacer(minLength: 0)
+                .padding(.horizontal, WS.marginLive)
             }
-            .padding(.horizontal, WS.gutter)
-            .frame(maxHeight: .infinity)
-            if let range = restRange(state) { Drain(range: range) }
+            .padding(.top, 14)
+            .padding(.bottom, 16)
+            if let range = restRange(state), !dimmed { Drain(range: range) }
         }
     }
 }
 
-/// 3 · REST OVER: the whole coral band is LOG SET.
+/// 3 · REST OVER: the coral band is LOG SET. Always-On: a coral keyline.
 private struct GoBody: View {
+    @Environment(\.isLuminanceReduced) private var dimmed
     let state: LiveState
 
     var body: some View {
+        let ink = dimmed ? WS.coral : WS.coralInk
         Button(intent: LogSetIntent()) {
             ZStack {
-                BandFill(color: WS.coral)
-                HStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        DisplayText("Go", size: 72, color: WS.coralInk)
-                        Text("\(setOf(state)) · \(state.lift) \(state.load)")
-                            .font(WS.sub(13, .semibold))
-                            .foregroundStyle(WS.coralInk)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
+                BandFill(color: WS.coral, outlined: true)
+                HStack(alignment: .bottom, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        DisplayText("Go", size: WS.d64, color: ink)
+                        BodyText("\(setOf(state)) · \(shortLift(state)) \(state.load)", size: WS.t15, weight: .semibold,
+                                 color: ink.opacity(0.85))
                     }
                     Spacer(minLength: 8)
-                    VStack(spacing: 4) {
-                        CheckGlyph(size: 40, color: WS.coralInk)
-                        DisplayText("Log set", size: 18, color: WS.coralInk)
+                    VStack(spacing: 7) {
+                        Glyph("check", size: 34, color: ink)
+                        DisplayText("Log set", size: 20, weight: .black, color: ink)
                     }
                     .fixedSize()
+                    .padding(.bottom, 2)
                 }
-                .padding(.horizontal, 18)
+                .padding(WS.marginLive)
             }
         }
         .buttonStyle(.plain)
@@ -336,14 +393,12 @@ private struct GoBody: View {
     }
 }
 
-/// 4 · NEW RECORD: the gold band for the moment, the next set and LOG SET
-/// one tap away under it.
+/// 4 · NEW RECORD: gold for the moment, the next set and LOG SET under it.
 private struct RecordBody: View {
+    @Environment(\.isLuminanceReduced) private var dimmed
     let state: LiveState
 
-    private var recordLine: String {
-        [state.recordLift, state.record].compactMap { $0 }.joined(separator: " · ")
-    }
+    private var recordLine: String { [state.recordLift, state.record].compactMap { $0 }.joined(separator: " · ") }
 
     private var nextLabel: String {
         let other = state.recordLift.map { $0 != state.lift } ?? false
@@ -351,127 +406,110 @@ private struct RecordBody: View {
     }
 
     var body: some View {
+        let ink = dimmed ? WS.gold : WS.goldInk
         VStack(spacing: 0) {
             ZStack {
-                BandFill(color: WS.gold)
-                    .overlay(alignment: .trailing) {
-                        PlateRings(diameter: 170, color: Color(red: 0.24, green: 0.16, blue: 0).opacity(0.13))
-                            .offset(x: 30, y: 5)
-                    }
-                    .clipped()
+                BandFill(color: WS.gold, outlined: true)
                 HStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        DisplayText("New record", size: 36, color: WS.goldInk)
-                        Text(recordLine)
-                            .font(WS.sub(13, .semibold))
-                            .foregroundStyle(WS.goldInk)
-                            .lineLimit(1)
+                    VStack(alignment: .leading, spacing: 6) {
+                        DisplayText("New record", size: WS.d32, weight: .black, color: ink)
+                        BodyText(recordLine, weight: .semibold, color: ink.opacity(0.85))
                     }
                     Spacer(minLength: 8)
-                    PlateGlyph(size: 38, color: WS.goldInk)
+                    PlateGlyph(size: 32, color: ink)
                 }
-                .padding(.horizontal, WS.gutter)
+                .padding(.horizontal, WS.marginLive)
             }
-            .frame(height: 76)
-            .clipped()
+            .frame(height: 64)
             HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 9) {
                     HStack(spacing: 6) {
                         LabelText(nextLabel)
                         if let range = restRange(state) {
                             LabelText("· Rest")
-                            Countdown(range: range, size: 13, width: 40)
+                            Countdown(range: range, size: WS.t13, width: 40)
                         }
                     }
-                    DisplayText(state.load, size: 24, weight: .heavy)
+                    DisplayText(state.load, size: WS.code)
                 }
                 Spacer(minLength: 8)
-                LogButton(width: 72, height: 40, small: true)
+                LogButton(width: 104, height: 40, row: true)
             }
-            .padding(.leading, WS.gutter)
-            .padding(.trailing, 12)
+            .padding(.horizontal, WS.marginLive)
             .frame(maxHeight: .infinity)
         }
     }
 }
 
-/// Every set ticked: FINISH is the one thing left.
+/// Every set ticked: FINISH where LOG SET was.
 private struct AllInBody: View {
     let state: LiveState
 
     var body: some View {
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 6) {
-                DisplayText("All sets in", size: 40)
-                Text(allInLine)
-                    .font(WS.sub())
-                    .foregroundStyle(WS.muted)
-                    .lineLimit(1)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 8) {
+                VStack(alignment: .leading, spacing: 12) {
+                    LabelText("Every set in")
+                    DisplayText("All sets in", size: WS.d44)
+                }
+                Spacer(minLength: 8)
+                FinishButton(width: 96, height: 62)
             }
-            Spacer(minLength: 8)
-            FinishButton(width: 92, height: 66)
+            Spacer(minLength: 0)
+            WorkoutFoot(state: state)
         }
-        .padding(.horizontal, WS.gutter)
-        .frame(maxHeight: .infinity)
-    }
-
-    private var allInLine: String {
-        var parts = ["\(state.done) of \(state.total) sets"]
-        if let v = state.volume, v > 0 { parts.append("\(WidgetText.number(v)) lb") }
-        return parts.joined(separator: " · ")
+        .padding(.horizontal, WS.marginLive)
+        .padding(.top, 12)
+        .padding(.bottom, 14)
     }
 }
 
-/// 7 · STILL TRAINING?: nothing has happened, so no band.
+/// 7 · STILL TRAINING?: no band, nothing is happening; 128 pt.
 private struct StillBody: View {
     let state: LiveState
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 6) {
-                    DisplayText("Still training?", size: 40, color: .white.opacity(0.92))
-                    QuietLine(state: state)
-                }
-                Spacer(minLength: 8)
-                SymbolGlyph(name: "questionmark", size: 34, color: WS.muted)
+        HStack(alignment: .bottom, spacing: 8) {
+            VStack(alignment: .leading, spacing: 9) {
+                DisplayText("Still training?", size: WS.d32, weight: .black)
+                QuietLine(state: state)
             }
-            StillButtons(state: state, size: 16, height: 34)
+            Spacer(minLength: 6)
+            StillButtons(state: state, size: 17, radius: 12)
         }
-        .padding(.horizontal, WS.gutter)
-        .frame(maxHeight: .infinity)
+        .padding(WS.marginLive)
+        .frame(maxHeight: .infinity, alignment: .bottom)
     }
 }
 
-/// "Last set 9:12 PM · Bench next".
+/// "No set logged since 9:12 PM".
 private struct QuietLine: View {
     let state: LiveState
-    var size: CGFloat = 13
 
     var body: some View {
-        let next = state.phase == .allIn ? "All sets in" : "\(state.lift.split(separator: " ").first.map { String($0) } ?? state.lift) next"
         Group {
             if let at = state.lastLogged {
-                Text("Last set \(Text(at, style: .time)) · \(next)")
+                Text("No set logged since \(Text(at, style: .time))")
             } else {
-                Text("No change for a while · \(next)")
+                Text("No change for a while")
             }
         }
-        .font(WS.sub(size))
+        .font(WS.text(WS.t13))
         .foregroundStyle(WS.muted)
         .lineLimit(1)
+        .minimumScaleFactor(0.85)
     }
 }
 
-/// Keep going and Finish. Finish finishes here only with every set
-/// ticked; with sets left it opens Bruut, which asks first.
+/// Keep going and Finish. Finish saves here only with every set ticked;
+/// with sets left it opens Bruut, which asks first.
 private struct StillButtons: View {
     let state: LiveState
     var size: CGFloat
-    var height: CGFloat
+    var radius: CGFloat
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             Button(intent: KeepGoingIntent()) { chip("Keep going") }
                 .buttonStyle(.plain)
             if state.phase == .allIn {
@@ -484,54 +522,56 @@ private struct StillButtons: View {
     }
 
     private func chip(_ text: String) -> some View {
-        DisplayText(text, size: size, weight: .heavy)
+        DisplayText(text, size: size)
             .padding(.horizontal, 14)
-            .frame(height: height)
-            .background(WS.ghost, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .frame(height: 36)
+            .background(WS.ghost, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
     }
 }
 
 /// 8 · WORKOUT COMPLETE: the green band and the numbers.
 private struct DoneBody: View {
+    @Environment(\.isLuminanceReduced) private var dimmed
     let state: LiveState
 
     var body: some View {
+        let ink = dimmed ? WS.green : WS.greenInk
         VStack(spacing: 0) {
             ZStack {
-                BandFill(color: WS.green)
+                BandFill(color: WS.green, outlined: true)
                 HStack {
-                    DisplayText("Workout done", size: 38, color: WS.greenInk)
+                    DisplayText("Workout done", size: WS.d32, weight: .black, color: ink)
                     Spacer(minLength: 8)
-                    CheckGlyph(size: 34, color: WS.greenInk)
+                    Glyph("check", size: 30, color: ink)
                 }
-                .padding(.horizontal, WS.gutter)
+                .padding(.horizontal, WS.marginLive)
             }
-            .frame(height: 62)
+            .frame(height: 58)
             HStack(alignment: .top, spacing: 8) {
                 if let d = state.duration { stat(WidgetText.duration(d), "Time") }
                 stat("\(state.done)", state.done == 1 ? "Set" : "Sets")
-                if let v = state.volume, v > 0 { stat(WidgetText.number(v), "lb moved") }
+                if let v = state.volume, v > 0 { stat(WidgetText.number(v), "lb moved").layoutPriority(1) }
                 if let r = state.records, r > 0 {
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: 7) {
                         HStack(spacing: 5) {
-                            PlateGlyph(size: 16, color: WS.gold)
-                            DisplayText("\(r)", size: 26, color: WS.gold)
+                            PlateGlyph(size: 15, color: WS.gold)
+                            DisplayText("\(r)", size: WS.code, color: WS.gold)
                         }
-                        LabelText(r == 1 ? "Record" : "Records", size: 9.5)
+                        LabelText(r == 1 ? "Record" : "Records")
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .padding(.horizontal, WS.gutter)
+            .padding(.horizontal, WS.marginLive)
             .frame(maxHeight: .infinity)
         }
         .accessibilityElement(children: .combine)
     }
 
     private func stat(_ value: String, _ label: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            DisplayText(value, size: 26)
-            LabelText(label, size: 9.5)
+        VStack(alignment: .leading, spacing: 7) {
+            DisplayText(value, size: WS.code)
+            LabelText(label)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -539,7 +579,6 @@ private struct DoneBody: View {
 
 // MARK: - Dynamic Island, expanded
 
-/// Beside the camera on the left: the lift and one line about it.
 private struct IslandLeading: View {
     let context: Context
     let look: LiveLook
@@ -548,41 +587,32 @@ private struct IslandLeading: View {
         let s = context.state
         Group {
             switch look {
-            case .stillTraining:
-                MarkView(height: 11, color: .white.opacity(0.6))
-            case .complete:
-                HStack(spacing: 9) {
-                    MarkView(height: 11)
-                    TagText(text: WidgetText.tag(context.attributes.workoutName), size: 15)
-                }
+            case .stillTraining, .complete:
+                MarkView(height: WS.markLive)
             default:
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(look == .record ? (s.recordLift ?? s.lift) : s.lift)
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                    LabelText(sub(s), size: 9.5)
+                VStack(alignment: .leading, spacing: 5) {
+                    BodyText(firstWord(look == .record ? (s.recordLift ?? s.lift) : s.lift), size: WS.t15,
+                             weight: .semibold, color: .white)
+                    LabelText(sub(s))
                 }
             }
         }
-        .frame(maxWidth: 120, alignment: .leading)
-        .padding(.leading, 12)
-        .padding(.top, 6)
+        .frame(maxWidth: 124, alignment: .leading)
+        .padding(.leading, 14)
+        .padding(.top, 8)
     }
 
     private func sub(_ s: LiveState) -> String {
         switch look {
         case .lastSet: "Last set"
         case .resting: "Next · set \(s.set)/\(s.of)"
-        case .nextLift: "Up next"
+        case .nextLift: liftOf(s).map { "Up next · \($0.lowercased())" } ?? "Up next"
         case .allIn: "All sets in"
         default: setOf(s)
         }
     }
 }
 
-/// Beside the camera on the right: the clock, the countdown, or the
-/// lift's dots.
 private struct IslandTrailing: View {
     let context: Context
     let look: LiveLook
@@ -593,23 +623,25 @@ private struct IslandTrailing: View {
             switch look {
             case .resting, .nextLift:
                 if let range = restRange(s) {
-                    Countdown(range: range, size: 30, width: 86, alignment: .trailing)
+                    Countdown(range: range, size: WS.d32, width: 90, alignment: .trailing)
                 }
             case .lastSet:
-                LiftDots(done: liftDone(s), of: s.of, size: 8)
+                VStack(alignment: .trailing, spacing: 7) {
+                    Elapsed(start: context.attributes.workoutStart)
+                    LiftDots(done: liftDone(s), of: s.of, size: 8)
+                }
             case .complete:
-                Text("Saved").font(.system(size: 13, weight: .semibold)).foregroundStyle(WS.muted)
+                BodyText("Saved", weight: .semibold)
             default:
                 Elapsed(start: context.attributes.workoutStart)
             }
         }
-        .frame(maxWidth: 120, alignment: .trailing)
-        .padding(.trailing, 14)
-        .padding(.top, 6)
+        .frame(maxWidth: 124, alignment: .trailing)
+        .padding(.trailing, 12)
+        .padding(.top, 8)
     }
 }
 
-/// Under the camera: the set and LOG SET, or the moment's band.
 private struct IslandBottom: View {
     let context: Context
     let look: LiveLook
@@ -618,107 +650,111 @@ private struct IslandBottom: View {
         let s = context.state
         switch look {
         case .setReady, .lastSet:
-            VStack(spacing: 12) {
-                HStack(spacing: 8) {
-                    DisplayText(s.load, size: 46)
-                    Spacer(minLength: 8)
-                    LogButton(width: 104, height: 52)
+            HStack(alignment: .bottom, spacing: 8) {
+                VStack(alignment: .leading, spacing: 10) {
+                    DisplayText(s.load, size: WS.d44)
+                    if let plates = s.plates, !plates.isEmpty {
+                        HStack(spacing: 12) {
+                            BodyText("\(WidgetText.plates(plates)) a side")
+                            PlatesView(plates: plates, scale: 0.55)
+                        }
+                    } else if let track = s.track {
+                        TrackView(track: track).frame(width: 228)
+                    }
                 }
-                SetDots(done: s.done, total: s.total, size: 5, gap: 3, width: 200)
+                Spacer(minLength: 8)
+                LogButton(width: 100, height: 64, radius: 22)
             }
-            .padding(.horizontal, 12)
+            .padding(.leading, 14)
+            .padding(.trailing, 6)
         case .resting:
             islandBand(WS.steel) {
-                VStack(alignment: .leading, spacing: 4) {
-                    LabelText("Rest", color: .white.opacity(0.7))
-                    Text("\(s.load) up next")
-                        .font(WS.sub())
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
+                VStack(alignment: .leading, spacing: 7) {
+                    RestLabel(state: s)
+                    BodyText("\(s.load) up next", size: WS.t15, weight: .semibold, color: .white)
                 }
                 Spacer(minLength: 6)
                 RestButtons()
             } drain: { restRange(s) }
         case .nextLift:
             islandBand(WS.steel) {
-                VStack(alignment: .leading, spacing: 3) {
-                    LabelText("First set", color: .white.opacity(0.7))
-                    DisplayText(s.load, size: 30, weight: .heavy)
+                VStack(alignment: .leading, spacing: 7) {
+                    RestLabel(state: s)
+                    BodyText("First set · \(s.load)", size: WS.t15, weight: .semibold, color: .white)
                 }
                 Spacer(minLength: 6)
                 RestButtons()
             } drain: { restRange(s) }
         case .go:
             Button(intent: LogSetIntent()) {
-                islandBand(WS.coral) {
-                    HStack(alignment: .firstTextBaseline, spacing: 14) {
-                        DisplayText("Go", size: 54, color: WS.coralInk)
-                        DisplayText(s.load, size: 26, weight: .heavy, color: WS.coralInk)
+                islandBand(WS.coral, ink: WS.coralInk) {
+                    HStack(alignment: .lastTextBaseline, spacing: 14) {
+                        DisplayText("Go", size: WS.d44, color: WS.coralInk)
+                        DisplayText(s.load, size: WS.code, color: WS.coralInk)
                     }
                     Spacer(minLength: 6)
-                    CheckGlyph(size: 34, color: WS.coralInk)
+                    Glyph("check", size: 34, color: WS.coralInk)
                 } drain: { nil }
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Rest over. Log \(s.lift), \(s.load)")
         case .record:
-            islandBand(WS.gold) {
-                VStack(alignment: .leading, spacing: 4) {
-                    DisplayText("New record", size: 34, color: WS.goldInk)
-                    DisplayText(s.record ?? "", size: 24, weight: .heavy, color: WS.goldInk)
+            islandBand(WS.gold, ink: WS.goldInk) {
+                VStack(alignment: .leading, spacing: 9) {
+                    DisplayText("New record", size: WS.d32, weight: .black, color: WS.goldInk)
+                    DisplayText(s.record ?? "", size: WS.d22, color: WS.goldInk)
                 }
                 Spacer(minLength: 6)
-                PlateGlyph(size: 40, color: WS.goldInk)
+                PlateGlyph(size: 36, color: WS.goldInk)
             } drain: { nil }
         case .allIn:
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 4) {
-                    DisplayText("All in", size: 40)
-                    Text("\(s.done) of \(s.total) sets").font(WS.sub(12.5)).foregroundStyle(WS.muted)
+            HStack(alignment: .bottom, spacing: 8) {
+                VStack(alignment: .leading, spacing: 10) {
+                    DisplayText("All in", size: WS.d44)
+                    BodyText("\(s.done) of \(s.total) sets")
                 }
                 Spacer(minLength: 8)
-                FinishButton(width: 104, height: 52)
+                FinishButton(width: 100, height: 64, radius: 22)
             }
-            .padding(.horizontal, 12)
+            .padding(.leading, 14)
+            .padding(.trailing, 6)
         case .stillTraining:
-            VStack(alignment: .leading, spacing: 10) {
-                DisplayText("Still training?", size: 34, color: .white.opacity(0.92))
+            VStack(alignment: .leading, spacing: 14) {
+                DisplayText("Still training?", size: WS.d32, weight: .black)
                 HStack(spacing: 6) {
-                    QuietLine(state: s, size: 12.5)
+                    QuietLine(state: s)
                     Spacer(minLength: 4)
-                    StillButtons(state: s, size: 15, height: 32)
+                    StillButtons(state: s, size: 16, radius: 18)
                 }
             }
-            .padding(.horizontal, 12)
+            .padding(.leading, 14)
+            .padding(.trailing, 6)
         case .complete:
-            islandBand(WS.green) {
-                VStack(alignment: .leading, spacing: 4) {
-                    DisplayText("Done", size: 34, color: WS.greenInk)
-                    Text(doneLine(s))
-                        .font(WS.sub(13, .semibold))
-                        .foregroundStyle(WS.greenInk)
-                        .lineLimit(1)
+            islandBand(WS.green, ink: WS.greenInk) {
+                VStack(alignment: .leading, spacing: 9) {
+                    DisplayText("Done", size: WS.d44, color: WS.greenInk)
+                    BodyText(doneLine(s), weight: .semibold, color: WS.greenInk)
                 }
                 Spacer(minLength: 6)
-                CheckGlyph(size: 36, color: WS.greenInk)
+                Glyph("check", size: 34, color: WS.greenInk)
             } drain: { nil }
         }
     }
 
-    /// A band under the camera: 88 tall, round ends, an optional drain line.
-    private func islandBand<Content: View>(_ color: Color, @ViewBuilder content: () -> Content,
+    /// The Island's inset container: 88 tall, radius 30, an optional drain.
+    private func islandBand<Content: View>(_ color: Color, ink: Color = .white, @ViewBuilder content: () -> Content,
                                            drain: () -> ClosedRange<Date>?) -> some View {
         let range = drain()
         return ZStack(alignment: .bottom) {
-            color
+            BandFill(color: color, outlined: true, radius: WS.islandRadius)
             HStack(spacing: 8) { content() }
-                .padding(.leading, 22)
+                .padding(.leading, 20)
                 .padding(.trailing, 16)
                 .frame(maxHeight: .infinity)
-            if let range { Drain(range: range) }
+            if let range { Drain(range: range).padding(.horizontal, 18) }
         }
-        .frame(height: 88)
-        .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+        .frame(height: WS.islandBand)
+        .clipShape(RoundedRectangle(cornerRadius: WS.islandRadius, style: .continuous))
     }
 
     private func doneLine(_ s: LiveState) -> String {
@@ -730,7 +766,7 @@ private struct IslandBottom: View {
     }
 }
 
-// MARK: - Dynamic Island, compact and minimal
+// MARK: - Dynamic Island, compact and minimal: one sentence, one colour
 
 private struct CompactLeading: View {
     let state: LiveState
@@ -738,20 +774,13 @@ private struct CompactLeading: View {
 
     var body: some View {
         switch look {
-        case .resting:
+        case .resting, .nextLift:
             if let range = restRange(state) { RestRing(range: range, size: 20) }
-        case .nextLift:
-            SymbolGlyph(name: LiftGlyph.symbol(for: state.lift), size: 22, color: WS.muted)
-        case .go:
-            DisplayText("Go", size: 20, color: WS.coral)
-        case .record:
-            PlateGlyph(size: 20, color: WS.gold)
-        case .stillTraining:
-            SymbolGlyph(name: "questionmark", size: 18, color: WS.muted)
-        case .complete, .allIn:
-            CheckGlyph(size: 18, color: WS.green)
-        case .setReady, .lastSet:
-            SymbolGlyph(name: LiftGlyph.symbol(for: state.lift), size: 22, color: .white)
+        case .go: Glyph("bolt", size: 19, color: WS.coral)
+        case .record: PlateGlyph(size: 18, color: WS.gold)
+        case .stillTraining: Glyph("q", size: 18)
+        case .complete, .allIn: Glyph("check", size: 18, color: WS.green)
+        case .setReady, .lastSet: IconMarkView(height: WS.iconMark)
         }
     }
 }
@@ -765,37 +794,29 @@ private struct CompactTrailing: View {
         Group {
             switch look {
             case .resting, .nextLift:
-                if let range = restRange(s) {
-                    Countdown(range: range, size: 19, width: 46, alignment: .trailing)
-                }
+                if let range = restRange(s) { Countdown(range: range, size: WS.d22, width: 48, alignment: .trailing) }
+            case .go: DisplayText("Go", size: WS.d22, color: WS.coral)
             case .record:
-                DisplayText((s.record ?? "").replacingOccurrences(of: " ", with: ""), size: 18, color: WS.gold)
-            case .lastSet:
-                DisplayText("Last", size: 19)
+                DisplayText((s.record ?? "").replacingOccurrences(of: " ", with: ""), size: 19, color: WS.gold)
+            case .lastSet: DisplayText("Last", size: WS.d22)
             case .stillTraining:
                 if let at = s.lastLogged {
                     Text(at, style: .timer)
-                        .font(WS.display(16))
+                        .font(WS.display(18))
                         .monospacedDigit()
                         .foregroundStyle(WS.muted)
                         .multilineTextAlignment(.trailing)
                         .lineLimit(1)
                 } else {
-                    DisplayText("\(s.done)/\(s.total)", size: 18, color: WS.muted)
+                    DisplayText("\(s.done)/\(s.total)", size: WS.d22, color: WS.muted)
                 }
             case .complete:
-                if let d = s.duration {
-                    DisplayText(WidgetText.duration(d), size: 18, color: WS.green)
-                } else {
-                    DisplayText("Saved", size: 18, color: WS.green)
-                }
-            case .allIn:
-                DisplayText("\(s.done)/\(s.total)", size: 19)
-            case .setReady, .go:
-                DisplayText("\(s.set)/\(s.of)", size: 19)
+                DisplayText(s.duration.map(WidgetText.duration) ?? "Saved", size: WS.d22, color: WS.green)
+            case .allIn: DisplayText("\(s.done)/\(s.total)", size: WS.d22, color: WS.green)
+            case .setReady: DisplayText("\(s.set)/\(s.of)", size: WS.d22)
             }
         }
-        .frame(maxWidth: 64, alignment: .trailing)
+        .frame(maxWidth: 62, alignment: .trailing)
     }
 }
 
@@ -806,40 +827,46 @@ private struct Minimal: View {
     var body: some View {
         switch look {
         case .resting, .nextLift:
-            if let range = restRange(state) { RestRing(range: range, size: 22) }
-        case .go:
-            DisplayText("Go", size: 12, color: WS.coralInk)
-                .frame(width: 24, height: 24)
-                .background(WS.coral, in: Circle())
-        case .record:
-            PlateGlyph(size: 20, color: WS.gold)
-        case .stillTraining:
-            SymbolGlyph(name: "questionmark", size: 16, color: WS.muted)
-        case .complete, .allIn:
-            CheckGlyph(size: 16, color: WS.green)
-        case .setReady, .lastSet:
-            SymbolGlyph(name: LiftGlyph.symbol(for: state.lift), size: 20, color: .white)
+            if let range = restRange(state) { RestRing(range: range, size: 24) }
+        case .go: Glyph("bolt", size: 18, color: WS.coral)
+        case .record: PlateGlyph(size: 20, color: WS.gold)
+        case .stillTraining: Glyph("q", size: 18)
+        case .complete, .allIn: Glyph("check", size: 18, color: WS.green)
+        case .lastSet: LiftDots(done: liftDone(state), of: state.of, size: 4.5)
+        case .setReady: DisplayText("\(state.set)/\(state.of)", size: 15)
         }
     }
 }
 
 // MARK: - Buttons
 
-/// LOG SET: the coral button, big enough to hit without looking. It logs
-/// the set shown, in the app, with the logger's own double-tap lockout.
+/// LOG SET: the coral button, top right in every state that has it. On
+/// Always-On a coral keyline, so it never glows.
 private struct LogButton: View {
+    @Environment(\.isLuminanceReduced) private var dimmed
     var width: CGFloat
     var height: CGFloat
-    var small = false
+    var row = false
+    var radius: CGFloat = 14
 
     var body: some View {
+        let ink = dimmed ? WS.coral : WS.coralInk
         Button(intent: LogSetIntent()) {
-            VStack(spacing: small ? 0 : 2) {
-                CheckGlyph(size: small ? 14 : (height > 50 ? 24 : 18), color: WS.coralInk)
-                DisplayText("Log set", size: small ? 14 : (height > 50 ? 19 : 15), color: WS.coralInk)
+            Group {
+                if row {
+                    HStack(spacing: 7) {
+                        Glyph("check", size: 17, color: ink)
+                        DisplayText("Log set", size: 17, weight: .black, color: ink)
+                    }
+                } else {
+                    VStack(spacing: 5) {
+                        Glyph("check", size: height > 50 ? 22 : 17, color: ink)
+                        DisplayText("Log set", size: height > 50 ? 19 : 16, weight: .black, color: ink)
+                    }
+                }
             }
             .frame(width: width, height: height)
-            .background(WS.coral, in: RoundedRectangle(cornerRadius: small ? 12 : 16, style: .continuous))
+            .background { BandFill(color: WS.coral, outlined: true, radius: radius) }
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Log set")
@@ -848,17 +875,20 @@ private struct LogButton: View {
 
 /// FINISH: every set is ticked, so it saves without asking.
 private struct FinishButton: View {
+    @Environment(\.isLuminanceReduced) private var dimmed
     var width: CGFloat
     var height: CGFloat
+    var radius: CGFloat = 14
 
     var body: some View {
+        let ink = dimmed ? WS.coral : WS.coralInk
         Button(intent: FinishWorkoutIntent()) {
-            VStack(spacing: 2) {
-                SymbolGlyph(name: "flag.checkered", size: height > 50 ? 24 : 18, color: WS.coralInk)
-                DisplayText("Finish", size: height > 50 ? 19 : 15, color: WS.coralInk)
+            VStack(spacing: 5) {
+                Glyph("flag", size: 22, color: ink)
+                DisplayText("Finish", size: 19, weight: .black, color: ink)
             }
             .frame(width: width, height: height)
-            .background(WS.coral, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background { BandFill(color: WS.coral, outlined: true, radius: radius) }
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Finish workout")
@@ -881,11 +911,11 @@ private struct RestButtons: View {
 
     private func key(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 14, weight: .semibold))
+            .font(.system(size: WS.t15, weight: .semibold))
             .monospacedDigit()
             .foregroundStyle(.white)
-            .padding(.horizontal, 8)
-            .frame(minWidth: 44, minHeight: 36)
-            .background(WS.ghost, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .padding(.horizontal, 9)
+            .frame(minWidth: 46, minHeight: 36)
+            .background(WS.ghost, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }

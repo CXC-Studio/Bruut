@@ -184,17 +184,6 @@ extension WorkoutSession {
         WidgetSync.publish(self)
     }
 
-    /// An ad-hoc workout: the logger opens on the one lift you picked, and
-    /// you add the rest as you go. Named from what you train when it ends.
-    func startAdHoc(with e: Exercise) {
-        guard !isActive else { showsLogger = true; return }
-        lifts = [Lift.fresh(e)]
-        title = TodayPlan.defaultName
-        pairs = [:]
-        pairRest = [:]
-        start()
-    }
-
     /// The top weight Start will open each lift on: the progression's
     /// suggestion where it made one, else the plan's weight.
     func plannedTop(_ lift: Lift) -> Int {

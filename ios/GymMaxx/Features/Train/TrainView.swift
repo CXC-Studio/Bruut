@@ -14,10 +14,6 @@ struct TrainView: View {
     /// The kit the library opens filtered to, from a dumbbell link.
     @State private var libraryKit: Equipment?
     @State private var editing = false
-    /// Empty workout: the library picks the first lift, and the workout
-    /// starts once the sheet has gone.
-    @State private var pickingFirst = false
-    @State private var firstLift: Exercise?
     @State private var waveDone = ProcessInfo.processInfo.arguments.contains("-waveDone") || UserDefaults.standard.bool(forKey: "waveDonePending")
     @State private var deload = ProcessInfo.processInfo.arguments.contains("-deloadSuggested") || UserDefaults.standard.bool(forKey: "deloadSuggested")
     @State private var welcomeDays: Int? = {
@@ -111,13 +107,6 @@ struct TrainView: View {
                 .navigationTransition(.zoom(sourceID: "library", in: zoom))
         }
         .sheet(isPresented: $editing) { PlanEditorSheet() }
-        .sheet(isPresented: $pickingFirst, onDismiss: {
-            guard let e = firstLift else { return }
-            firstLift = nil
-            session.startAdHoc(with: e)
-        }) {
-            ExerciseLibraryView(onPick: { firstLift = $0 }, title: "First lift")
-        }
     }
 
     // MARK: Banner
@@ -338,9 +327,9 @@ struct TrainView: View {
     }
 
     private var emptyButton: some View {
-        Button { pickingFirst = true } label: { BoardQuietButton(title: "Empty workout", icon: "plus") }
+        Button { session.startEmpty() } label: { BoardQuietButton(title: "Empty workout", icon: "plus") }
             .buttonStyle(.plain)
-            .accessibilityHint("Pick a first lift and start, adding the rest as you go")
+            .accessibilityHint("Opens the logger with no lifts; add them as you go. Today's plan stays as it is.")
             .accessibilityIdentifier("trainEmpty")
     }
 
@@ -543,8 +532,8 @@ struct TrainView: View {
                 ForEach(Array(routines.prefix(4).enumerated()), id: \.element.name) { i, r in
                     startRow(title: r.name, sub: "Routine · \(r.lifts.count) \(r.lifts.count == 1 ? "lift" : "lifts") · \(r.setCount) sets",
                              icon: "bookmark.fill", divider: true, id: "routine-\(i)") {
-                        session.makeTodaysPlan(r.liftList, name: r.name)
-                        session.start()
+                        // Trains the routine without making it today's plan.
+                        session.start(lifts: r.liftList, name: r.name)
                     }
                     .contextMenu {
                         Button("Delete routine", systemImage: "trash", role: .destructive) { SavedRoutines.delete(r.name) }
@@ -553,8 +542,7 @@ struct TrainView: View {
                 ForEach(Array(recent.enumerated()), id: \.element.id) { i, w in
                     startRow(title: w.name, sub: "\(Day.header(w.date)) · \(w.liftsLine)",
                              icon: "clock.arrow.circlepath", divider: i < recent.count - 1, id: "recent-\(i)") {
-                        session.makeTodaysPlan(w.lifts, name: w.name)
-                        session.start()
+                        session.start(lifts: w.lifts, name: w.name)
                     }
                 }
             }
