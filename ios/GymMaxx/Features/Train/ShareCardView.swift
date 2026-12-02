@@ -2,7 +2,9 @@ import SwiftUI
 
 /// Share a finished workout as an image: Story (9:16), Square (1:1) or
 /// Sticker (no background). Records and streak are on by default; lifts,
-/// and so your weights, are off until you turn them on.
+/// and so your weights, are off until you turn them on. Records show only
+/// the lift's name until then. Made on the phone and shared as a picture:
+/// no account, nothing uploaded.
 struct ShareCardView: View {
     struct Summary {
         var workout: String
@@ -10,8 +12,11 @@ struct ShareCardView: View {
         var muscles: String
         var volume: String
         var time: String
+        /// Lifts with a set ticked, of the lifts in the workout.
         var lifts: Int
+        var liftsPlanned: Int
         var sets: Int
+        /// Lift and set, best record first.
         var records: [(String, String)]
         var liftLines: [(String, String)]
         var streak: Int
@@ -126,7 +131,12 @@ struct ShareCard: View {
             }
             if format == .story { Spacer(minLength: 0) }
             VStack(alignment: .leading, spacing: 2) {
-                Text(summary.workout).font(.display(format == .story ? 44 : 34, .black)).textCase(.uppercase)
+                Caps(text: "Workout complete", color: Sprint.green)
+                Text(summary.workout)
+                    .font(.display(format == .story ? 44 : 34, .black))
+                    .textCase(.uppercase)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.6)
                 if !summary.muscles.isEmpty {
                     Text(summary.muscles).font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
                 }
@@ -137,18 +147,25 @@ struct ShareCard: View {
             }
             HStack(spacing: Space.g4) {
                 fact(summary.time, "time")
-                fact("\(summary.lifts)", "lifts")
+                fact("\(summary.lifts) of \(summary.liftsPlanned)", "lifts")
                 fact("\(summary.sets)", "sets")
             }
             if showsRecords && !summary.records.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
-                    Label("\(summary.records.count) \(summary.records.count == 1 ? "record" : "records")", systemImage: "trophy.fill")
-                        .font(.caption.weight(.heavy)).foregroundStyle(Sprint.gold)
+                    HStack(spacing: 6) {
+                        GoldPlateView(compact: true).frame(width: 24)
+                        Text("\(summary.records.count) \(summary.records.count == 1 ? "record" : "records")")
+                            .font(.caption.weight(.heavy))
+                            .foregroundStyle(Sprint.gold)
+                    }
                     ForEach(Array(summary.records.prefix(3).enumerated()), id: \.offset) { _, r in
                         HStack {
-                            Text(r.0).font(.footnote.weight(.semibold))
+                            Text(r.0).font(.footnote.weight(.semibold)).lineLimit(1)
                             Spacer()
-                            Text(r.1).font(.footnote.weight(.heavy)).foregroundStyle(Sprint.gold).monospacedDigit()
+                            // The set is a weight: shown only with Lifts on.
+                            if showsLifts {
+                                Text(r.1).font(.footnote.weight(.heavy)).foregroundStyle(Sprint.gold).monospacedDigit()
+                            }
                         }
                     }
                 }
@@ -168,7 +185,7 @@ struct ShareCard: View {
                 HStack(spacing: 6) {
                     // One dot per workout the week asks for, filled for each one done.
                     ForEach(0..<max(1, summary.weekTarget), id: \.self) { i in
-                        Circle().fill(i < summary.weekDone ? Sprint.coral : Sprint.s3).frame(width: 8, height: 8)
+                        Circle().fill(i < summary.weekDone ? Sprint.green : Sprint.s3).frame(width: 8, height: 8)
                     }
                     if summary.streak > 0 {
                         Text("\(Text("\(summary.streak)").fontWeight(.heavy))-week streak").font(.footnote.weight(.medium))
@@ -183,12 +200,8 @@ struct ShareCard: View {
         .padding(format == .story ? 24 : 18)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background {
-            if format != .sticker {
-                LinearGradient(colors: [Sprint.s1, Color.black], startPoint: .top, endPoint: .bottom)
-                    .overlay(alignment: .topTrailing) {
-                        Circle().fill(Sprint.coral.opacity(0.22)).frame(width: 220).blur(radius: 60).offset(x: 60, y: -40)
-                    }
-            }
+            // Flat, like every card in the app: no orb, blur or glow.
+            if format != .sticker { Sprint.s1 }
         }
         .clipShape(.rect(cornerRadius: format == .sticker ? 0 : 22, style: .continuous))
     }

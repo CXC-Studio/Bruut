@@ -199,7 +199,12 @@ final class ScreenshotTests: XCTestCase {
         snap("08a-logger-warmups", expect: "warmup-0")
         tap("warmupToggle")
         tap("check-0")
-        // 230 × 6 beats the bench's estimated max, so the gold moment shows.
+        // 230 × 6 beats the bench's estimated max: the set logs and rest
+        // starts as usual, and the gold banner lands in the dock above rest.
+        // Tapping it opens the whole record as a sheet.
+        waitFor("recordBanner", 5)
+        snap("08a2-record-banner", expect: "recordBanner")
+        tap("recordBanner")
         waitFor("recordHero", 5)
         snap("08b-record-moment", expect: "recordHero")
         tap("recordNext")
@@ -946,16 +951,12 @@ final class ScreenshotTests: XCTestCase {
         }
     }
 
-    /// Ticks the logger's first set, and gets the record moment out of the
-    /// way when the set beats the demo best.
+    /// Ticks the logger's first set. A record only shows a banner in the
+    /// dock, which covers nothing, so there's nothing to dismiss.
     @MainActor
     private func logFirstSet() {
         if skipping { skipStep(); return }
         tap("check-0")
-        if element("recordHero").waitForExistence(timeout: 3) {
-            tap("recordNext")
-            waitGone("recordHero")
-        }
     }
 
     /// Finishing with sets left asks first; say yes when it does.

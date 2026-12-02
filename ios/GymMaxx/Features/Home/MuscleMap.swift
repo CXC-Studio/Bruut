@@ -49,10 +49,10 @@ struct MuscleBox: Identifiable {
 
 /// MuscleArt decoded once into paths.
 enum MuscleShapes {
-    static let front: [MuscleShape] = MuscleArt.front.map(make)
-    static let back: [MuscleShape] = MuscleArt.back.map(make)
-    static let frontBody: [Path] = MuscleArt.frontBody.map(path)
-    static let backBody: [Path] = MuscleArt.backBody.map(path)
+    static let front: [MuscleShape] = MuscleArt.front.map { make($0) }
+    static let back: [MuscleShape] = MuscleArt.back.map { make($0) }
+    static let frontBody: [Path] = MuscleArt.frontBody.map { path($0) }
+    static let backBody: [Path] = MuscleArt.backBody.map { path($0) }
     static let frontBoxes: [MuscleBox] = unionBoxes(front)
     static let backBoxes: [MuscleBox] = unionBoxes(back)
 
