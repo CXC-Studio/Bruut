@@ -101,7 +101,8 @@ nonisolated struct WorkoutSnapshot: Codable, Sendable {
     var newRecords: [String]
     /// Each lift's best so far today, by lift id.
     var bests: [String: LiftBest]
-    /// Match, Beat or Adapt, as their names.
+    /// Where each lift's sets started (Repeat, Progress or Lighter), as
+    /// their names. Older saves hold Match, Beat or Adapt, which are dropped.
     var picks: [String: String]
     var warmupsDone: [String: Set<Int>]
     var warmupsHidden: Set<String>
@@ -111,6 +112,12 @@ nonisolated struct WorkoutSnapshot: Codable, Sendable {
     /// The workout's name. Optional so a snapshot saved before it existed
     /// still reads.
     var title: String?
+    /// The progression line under each lift. Optional, like everything
+    /// added after the first version, so older saves still read.
+    var targetNotes: [String: String]?
+    /// Lifts a program set, and those whose sets ramp.
+    var programLifts: Set<String>?
+    var rampedLifts: Set<String>?
 }
 
 /// Today's plan on disk: the lifts Start opens next time.

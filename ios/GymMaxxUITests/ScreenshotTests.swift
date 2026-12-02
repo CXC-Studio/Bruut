@@ -189,6 +189,11 @@ final class ScreenshotTests: XCTestCase {
         tap("previewStart")
         waitFor("check-0", 5)
         snap("08-logger", expect: "check-0")
+        // Warm-ups sit in one collapsed row above set 1; open it for a look,
+        // then close it again so set 1 is where it was.
+        tap("warmupToggle")
+        snap("08a-logger-warmups", expect: "warmup-0")
+        tap("warmupToggle")
         tap("check-0")
         // 230 × 6 beats the bench's estimated max, so the gold moment shows.
         waitFor("recordHero", 5)

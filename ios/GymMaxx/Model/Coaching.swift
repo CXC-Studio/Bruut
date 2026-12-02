@@ -1,11 +1,5 @@
 import Foundation
 
-/// How today's working weight is picked, per lift.
-enum Suggestion: String, CaseIterable, Identifiable {
-    case match = "Match", beat = "Beat", adapt = "Adapt"
-    var id: String { rawValue }
-}
-
 /// Plates for one side of a barbell.
 nonisolated enum Plates {
     static let standard: [Double] = [45, 35, 25, 10, 5, 2.5]

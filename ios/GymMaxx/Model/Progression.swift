@@ -31,6 +31,15 @@ enum Progression {
             }
         }
 
+        /// One line under the choice in Targets.
+        var detail: String {
+            switch self {
+            case .repeatLast: "Last time's weights and reps"
+            case .progress: "One step up for your kit"
+            case .lighter: "One step down, for a rough day"
+            }
+        }
+
         /// The ids the Match, Beat and Adapt buttons had, so UI tests still find them.
         var identifier: String {
             switch self {
@@ -55,12 +64,20 @@ enum Progression {
         /// One step on a bar, a stack, a belt or an assist: 5, 10.
         var step: Int
         var rack: DumbbellRack
-        var bells: [Int] = Loading.kettlebells
+        /// Bell sizes that exist, lightest first.
+        var bells: [Int]
+    }
+
+    /// One row in Targets: a choice and the sets it gives.
+    struct Option: Identifiable, Hashable {
+        var choice: Choice
+        var plan: Plan
+        var id: String { choice.rawValue }
     }
 
     /// The kit as Settings has it now. The only part of this file that reads settings.
     static func kit(for equipment: Equipment) -> Kit {
-        Kit(equipment: equipment, step: Loading.step(equipment), rack: Loading.dumbbellRack)
+        Kit(equipment: equipment, step: Loading.step(equipment), rack: Loading.dumbbellRack, bells: Loading.kettlebells)
     }
 
     /// The sets to start from, why, and which choice they came from.
