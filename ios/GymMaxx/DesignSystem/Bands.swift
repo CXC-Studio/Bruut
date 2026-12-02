@@ -113,7 +113,6 @@ struct StateBand: View {
             Image(systemName: "clock").font(.system(size: size == .hero ? 28 : size == .foot ? 20 : 18, weight: .bold)).opacity(0.75)
         }
     }
-
 }
 
 // MARK: - State band style
@@ -169,13 +168,13 @@ struct StateBandStyle {
     static func of(_ k: StateBand.Kind) -> StateBandStyle {
         switch treatment {
         case .solid:
-            let ink = ink(k)
-            return StateBandStyle(background: color(k), title: ink, line: ink, mark: ink, edge: nil, rings: k == .record)
+            let dark = Self.ink(k)
+            return StateBandStyle(background: Self.color(k), title: dark, line: dark, mark: dark, edge: nil, rings: k == .record)
         case .accentEdge:
             let bright = k == .trained || k == .record
-            let tone: Color = bright ? color(k) : Color.white
+            let tone: Color = bright ? Self.color(k) : Color.white
             return StateBandStyle(background: Color.clear, title: tone, line: Color.white, mark: tone,
-                                  edge: bright ? color(k) : Color.white.opacity(0.35), rings: false)
+                                  edge: bright ? Self.color(k) : Color.white.opacity(0.35), rings: false)
         }
     }
 }
