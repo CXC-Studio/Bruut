@@ -9,10 +9,19 @@ cd ios && xcodegen generate && open GymMaxx.xcodeproj
 ```
 
 ## CI
-`.github/workflows/ios.yml` builds on a GitHub-hosted macOS 26 runner, runs
-`GymMaxxUITests/ScreenshotTests` (which walks every screen with `-uiTesting`,
-so animations and live clocks are still), and uploads the Simulator
-screenshots. On a push it also commits them to `ios/Previews`.
+`.github/workflows/ios.yml` runs on a GitHub-hosted macOS 26 runner. A push
+compiles the app, both test bundles and the Watch app, then runs only the
+unit tests in `GymMaxxTests` (Swift Testing, hosted in the app, Debug) on one
+Simulator. Failing test names are listed in the log and the job summary.
+The UI tests are compiled but not run: the screenshot walk
+(`GymMaxxUITests/ScreenshotTests`) was turned off on 2 Dec 2026. A speed run
+(Release, `PerformanceTests`) happens only when the first line of the commit
+message ends with the speed tag; the workflow file has the exact rule.
+
+Unit tests point `LiftHistory.defaults` and `TrainingLog.defaults` at a
+UserDefaults suite of their own, so they never touch the app's data. Wrap
+every test file in `#if DEBUG`: a Release build of the scheme's tests (the
+speed runs) has no testability.
 
 ## Layout
 - `DesignSystem/Sprint.swift` colours, spacing, radii, springs, type, panel, rows, buttons, bars, header
