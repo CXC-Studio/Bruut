@@ -148,6 +148,13 @@ nonisolated struct HeatMonth: Hashable, Sendable, Identifiable {
     var cells: [HeatCell] { rows.flatMap { $0 }.compactMap { $0 } }
 }
 
+/// A month's name over the week column it begins in.
+nonisolated struct MonthMark: Hashable, Sendable, Identifiable {
+    let column: Int
+    let date: Date
+    var id: Int { column }
+}
+
 /// The widget grids. The greens follow the Profile heatmap exactly
 /// (`HeatmapDay.tier(peak:)`): graded against the busiest day on show.
 nonisolated enum HeatmapGrid {
@@ -219,6 +226,18 @@ nonisolated enum HeatmapGrid {
         return daysInMonth(month, calendar: calendar)
             .filter { $0 <= today }
             .reduce(0) { $0 + snapshot.day($1, calendar: calendar).workouts }
+    }
+
+    /// The week columns holding the 1st of a month, for month names over a
+    /// weeks grid.
+    static func monthStarts(_ columns: [[HeatCell]], calendar: Calendar) -> [MonthMark] {
+        var out: [MonthMark] = []
+        for (i, column) in columns.enumerated() {
+            if let first = column.first(where: { calendar.component(.day, from: $0.date) == 1 }) {
+                out.append(MonthMark(column: i, date: first.date))
+            }
+        }
+        return out
     }
 
     /// Workouts across the squares shown.

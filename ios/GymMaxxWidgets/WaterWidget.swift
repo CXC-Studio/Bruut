@@ -61,6 +61,9 @@ struct WaterWidget: Widget {
 
 private struct WaterWidgetView: View {
     @Environment(\.widgetFamily) private var family
+    /// Tinted and clear Home Screens draw everything but accented parts in
+    /// one colour, so the coral button's ink would vanish into its fill.
+    @Environment(\.widgetRenderingMode) private var renderingMode
     let entry: WaterWidgetEntry
 
     private var cal: Calendar { .autoupdatingCurrent }
@@ -107,10 +110,18 @@ private struct WaterWidgetView: View {
                 Button(intent: AddGlassIntent()) {
                     Text(snap.glassText)
                         .font(.subheadline.weight(.bold))
-                        .foregroundStyle(coralInk)
+                        .foregroundStyle(renderingMode == .fullColor ? coralInk : Color.white)
                         .frame(maxWidth: .infinity)
                         .frame(height: 30)
-                        .background(coral, in: .capsule)
+                        .background {
+                            if renderingMode == .fullColor {
+                                Capsule().fill(coral)
+                            } else {
+                                // An outline, so the text keeps a contrast.
+                                Capsule().fill(Color.white.opacity(0.16))
+                                    .overlay(Capsule().strokeBorder(Color.white, lineWidth: 1.5))
+                            }
+                        }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Add \(snap.format(snap.glass, preset: true))")

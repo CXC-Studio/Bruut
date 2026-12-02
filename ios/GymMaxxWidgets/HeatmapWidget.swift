@@ -147,7 +147,7 @@ struct HeatmapWidgetView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    // MARK: Large: the last 52 weeks in two bands of 26
+    // MARK: Large: the last 52 weeks in two bands of 26, months named
 
     private var large: some View {
         let columns = HeatmapGrid.weeks(52, snapshot: entry.snap, calendar: calendar, now: entry.date)
@@ -160,8 +160,7 @@ struct HeatmapWidgetView: View {
                 Spacer(minLength: 0)
                 footer("Last 52 weeks")
             }
-            HeatGrid(rows: HeatmapGrid.rows(older), alignment: .leading)
-            HeatGrid(rows: HeatmapGrid.rows(recent), alignment: .leading)
+            YearBands(older: older, recent: recent, calendar: calendar)
             HStack(alignment: .firstTextBaseline) {
                 yearTotal(yearCount, entry.snap == nil ? nil : "in 52 weeks")
                 Spacer(minLength: 0)
@@ -233,22 +232,75 @@ private struct HeatGrid: View {
             let rowCount = max(1, rows.count)
             let columnCount = max(1, rows.map(\.count).max() ?? 1)
             let step = max(2, min(g.size.width / CGFloat(columnCount), g.size.height / CGFloat(rowCount)))
-            let gap = max(1, step * 0.2)
-            let side = step - gap
-            VStack(spacing: gap) {
-                ForEach(rows.indices, id: \.self) { r in
-                    HStack(spacing: gap) {
-                        ForEach(rows[r].indices, id: \.self) { c in
-                            if let cell = rows[r][c] {
-                                HeatSquare(cell: cell, side: side)
-                            } else {
-                                Color.clear.frame(width: side, height: side)
-                            }
+            HeatGridBody(rows: rows, step: step)
+                .frame(width: g.size.width, height: g.size.height, alignment: alignment)
+        }
+    }
+}
+
+/// The squares at a given step (square plus gap).
+private struct HeatGridBody: View {
+    let rows: [[HeatCell?]]
+    let step: CGFloat
+
+    var body: some View {
+        let gap = max(1, step * 0.2)
+        let side = step - gap
+        VStack(spacing: gap) {
+            ForEach(rows.indices, id: \.self) { r in
+                HStack(spacing: gap) {
+                    ForEach(rows[r].indices, id: \.self) { c in
+                        if let cell = rows[r][c] {
+                            HeatSquare(cell: cell, side: side)
+                        } else {
+                            Color.clear.frame(width: side, height: side)
                         }
                     }
                 }
             }
-            .frame(width: g.size.width, height: g.size.height, alignment: alignment)
+        }
+    }
+}
+
+/// The large widget's year: two bands of 26 weeks, each with the month
+/// names over the weeks they begin in. Sized to the width and centred as
+/// one block in the height left, so the bands don't float apart.
+private struct YearBands: View {
+    let older: [[HeatCell]]
+    let recent: [[HeatCell]]
+    let calendar: Calendar
+
+    private static let labelHeight: CGFloat = 11
+    private static let labelGap: CGFloat = 3
+    private static let bandGap: CGFloat = 12
+
+    var body: some View {
+        GeometryReader { g in
+            let columns = CGFloat(max(1, older.count, recent.count))
+            let byHeight = (g.size.height - Self.bandGap - 2 * (Self.labelHeight + Self.labelGap)) / 14
+            let step = max(2, min(g.size.width / columns, byHeight))
+            VStack(alignment: .leading, spacing: Self.bandGap) {
+                band(older, step: step)
+                band(recent, step: step)
+            }
+            .frame(width: g.size.width, height: g.size.height, alignment: .leading)
+        }
+    }
+
+    private func band(_ columns: [[HeatCell]], step: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: Self.labelGap) {
+            ZStack(alignment: .topLeading) {
+                // The last column has no room for a name.
+                ForEach(HeatmapGrid.monthStarts(columns, calendar: calendar).filter { $0.column < columns.count - 1 }) { mark in
+                    Text(mark.date.formatted(.dateTime.month(.abbreviated)).uppercased())
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(HeatColors.muted)
+                        .fixedSize()
+                        .offset(x: CGFloat(mark.column) * step)
+                }
+            }
+            .frame(height: Self.labelHeight, alignment: .topLeading)
+            HeatGridBody(rows: HeatmapGrid.rows(columns), step: step)
         }
     }
 }
