@@ -36,7 +36,7 @@ nonisolated struct LiftBest: Codable, Hashable, Sendable {
 }
 
 /// Every finished set, by lift, saved next to the workout log. Last time,
-/// prefill, Match, Beat and Adapt, and the record a set has to beat come
+/// progression prefill and Targets, and the record a set has to beat come
 /// from here once a lift has history; until then they come from the plan
 /// or the demo lifts. UI tests never read or write it, so the screenshot
 /// walk shows the same demo numbers every run.

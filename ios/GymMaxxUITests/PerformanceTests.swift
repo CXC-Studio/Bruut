@@ -70,12 +70,16 @@ final class PerformanceTests: XCTestCase {
         tap("previewStart")
         _ = element("check-0").waitForExistence(timeout: 5)
         watch("logger taps") {
-            // The pad comes up when a cell is tapped, and stays up for the
-            // next set when this one is ticked from its row.
+            // The pad comes up when a cell is tapped and goes away once a
+            // set is logged, from its row or the pad, so set 2's weight is
+            // tapped to bring it back.
             tap("weight-0")
             for k in ["key-1", "key-8", "key-5", "key-2", "key-3", "key-0"] { tap(k) }
             tap("check-0")
             Thread.sleep(forTimeInterval: 0.4)
+            // A heavy enough set is a record: its moment covers the logger.
+            if element("recordNext").waitForExistence(timeout: 1) { tap("recordNext") }
+            tap("weight-1")
             for k in ["key-2", "key-2", "key-5"] { tap(k) }
         }
     }

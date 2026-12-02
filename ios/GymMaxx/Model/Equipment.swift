@@ -537,13 +537,16 @@ extension Lift {
         }
     }
 
-    /// Header over the weight column in the logger.
+    /// Header over the weight column in the logger, in its caps: "LB",
+    /// "LB EACH" when the number is per hand, "LB ASSIST", "+LB". Plain
+    /// bodyweight has no weight column, so its header is empty.
     var weightHeader: String {
         switch equipment {
-        case .bodyweight: "Load"
-        case .weighted: "+lb"
-        case .assisted: "Assist"
-        default: isPair ? "lb ×2" : "lb"
+        case .bodyweight: ""
+        case .weighted: "+LB"
+        case .assisted: "LB ASSIST"
+        case .dumbbell, .kettlebell: hands == 2 ? "LB EACH" : "LB"
+        default: "LB"
         }
     }
 

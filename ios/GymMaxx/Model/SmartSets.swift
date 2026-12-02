@@ -55,13 +55,26 @@ nonisolated enum SmartSets {
     /// Warm-ups from the working weight, rounded to the plates you own, the
     /// load with the fewest plates in each band. Squat 225 × 5 gives
     /// 45 × 10, 95 × 5, 135 × 3, 185 × 2. Never counted in volume or records.
-    static func warmups(working: Int, reps: Int, kind: LiftKind, bar: Double = 45, plates: [Double] = Plates.standard, step: Int = 5) -> [Warmup] {
+    /// With a dumbbell rack, warm-ups are pairs you own: the nearest to half
+    /// and three quarters of the working pair, lighter than it, never twice.
+    static func warmups(working: Int, reps: Int, kind: LiftKind, bar: Double = 45, plates: [Double] = Plates.standard,
+                        step: Int = 5, rack: DumbbellRack? = nil) -> [Warmup] {
         let w = Double(working)
         switch kind {
         case .isolation: return []
         case .dumbbellOrMachine:
-            let a = ProgramMath.round(w * 0.5, step: step), b = ProgramMath.round(w * 0.75, step: step)
-            return [Warmup(weight: a, reps: 8, plates: ""), Warmup(weight: b, reps: 4, plates: "")].filter { $0.weight > 0 && $0.weight < working }
+            var out: [Warmup] = []
+            for (share, count) in [(0.5, 8), (0.75, 4)] {
+                let load: Int
+                if let rack, rack.heaviest > 0 {
+                    load = rack.nearest(Int((w * share).rounded()))
+                } else {
+                    load = ProgramMath.round(w * share, step: step)
+                }
+                guard load > 0, load < working, load > (out.last?.weight ?? 0) else { continue }
+                out.append(Warmup(weight: load, reps: count, plates: ""))
+            }
+            return out
         case .floorPull, .rackBarbell: break
         }
         let barInt = Int(bar)

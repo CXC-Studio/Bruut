@@ -14,6 +14,10 @@ nonisolated struct SetEntry: Identifiable, Hashable, Codable, Sendable {
     var prevRight: Int? = nil
     /// Optional effort rating, 6 to 10 in half steps.
     var rpe: Double? = nil
+    /// True once you typed into this set or copied last time into it, so a
+    /// change to an earlier set no longer carries forward into it. Optional
+    /// so a workout saved before it existed still reads.
+    var edited: Bool? = nil
 
     /// Whether there's a last time to show beside the set. A lift never
     /// logged has none (0 and 0): the Last column shows a dash and the
@@ -122,14 +126,24 @@ final class WorkoutSession {
     /// The set that just beat a best, shown as the gold moment.
     var recordMoment: RecordMoment?
 
-    /// Supersets: the first lift's id maps to the second's. One set of
-    /// each back to back, then rest once for the pair.
     /// Today's readiness from `Recovery`, the app's one source. Nil with no
-    /// recent Apple Health data: the logger shows none and Adapt matches
-    /// last time.
+    /// recent Apple Health data: the logger shows none and the sets start
+    /// from last time's progression with nothing eased.
     var readiness: TodayReadiness? { Recovery.shared.today }
-    /// Match, Beat or Adapt per lift, remembered.
-    var picks: [String: Suggestion] = [:]
+    /// Where each lift's sets start: Repeat, Progress or Lighter, worked
+    /// out at the start (see `Progression`) or picked in Targets.
+    var picks: [String: Progression.Choice] = [:]
+    /// Why each lift's sets start where they do, by lift id: one quiet line
+    /// under the lift until its first set is in.
+    var targetNotes: [String: String] = [:]
+    /// Lifts whose sets a program set. Targets leaves them alone.
+    var programLifts: Set<String> = []
+    /// Program lifts whose sets differ set to set (waves, ramps). A change
+    /// to one set never carries into the others.
+    var rampedLifts: Set<String> = []
+    /// The later sets a change to one set carries into, worked out when the
+    /// change starts: sets not ticked, not typed into, holding the same number.
+    private var carry: (lift: String, set: Int, field: Field, to: [Int])?
 
     /// Warm-ups ticked, by lift. They never count toward volume or records.
     var warmupsDone: [String: Set<Int>] = [:]
@@ -194,7 +208,10 @@ final class WorkoutSession {
     func reset() {
         // Last time, best and est. max from this phone's history, where a lift has any.
         lifts = lifts.map { Self.prepared($0) }
-        sets = Dictionary(uniqueKeysWithValues: lifts.map { lift in (lift.id, Self.entries(for: lift)) })
+        picks = [:]; targetNotes = [:]; programLifts = []; rampedLifts = []; carry = nil
+        var all: [String: [SetEntry]] = [:]
+        for lift in lifts { all[lift.id] = prefilled(lift) }
+        sets = all
         liftIndex = 0; activeSet = 0; buffer = ""; field = firstField
         restEndsAt = nil; goLabel = nil; newRecords = []; bests = [:]; recordMoment = nil; undoable = nil; restPending = false
         startedAt = nil; finishedAt = nil
@@ -229,6 +246,54 @@ final class WorkoutSession {
         }
     }
 
+    /// A lift's sets for today: last time's numbers beside each, and the
+    /// weights and reps progression starts them on. A lift never logged
+    /// starts from the plan with no line under it.
+    private func prefilled(_ lift: Lift) -> [SetEntry] {
+        var list = Self.entries(for: lift)
+        let kit = Progression.kit(for: lift.equipment)
+        guard let plan = Progression.plan(kit: kit, targetReps: lift.reps, count: list.count,
+                                          last: Self.pastSets(for: lift, demoFallback: false),
+                                          readiness: readiness?.band) else {
+            picks[lift.id] = nil
+            targetNotes[lift.id] = nil
+            return list
+        }
+        Self.apply(plan, to: &list, lift: lift)
+        picks[lift.id] = plan.choice
+        targetNotes[lift.id] = plan.reason
+        return list
+    }
+
+    /// Last session's sets for a lift, from this phone's history. UI tests
+    /// keep no history, so Targets falls back to the demo's last time there;
+    /// the automatic prefill doesn't, so the demo starts on the plan.
+    static func pastSets(for lift: Lift, demoFallback: Bool) -> [Progression.Numbers] {
+        let logged = LiftHistory.lastWorkout(for: lift.name)
+        if !logged.isEmpty {
+            return logged.map { s in
+                Progression.Numbers(weight: s.weight, reps: s.reps,
+                                    repsRight: lift.unilateral ? (s.repsRight ?? s.reps) : nil)
+            }
+        }
+        guard demoFallback, let count = lift.history.first?.sets.count, count > 0 else { return [] }
+        return (0..<count).map { n in
+            let p = lift.previous(n)
+            return Progression.Numbers(weight: p.0, reps: p.1, repsRight: lift.unilateral ? p.1 : nil)
+        }
+    }
+
+    /// Writes a plan into the sets not yet ticked. Ticked sets keep theirs.
+    private static func apply(_ plan: Progression.Plan, to list: inout [SetEntry], lift: Lift) {
+        for i in list.indices where !list[i].done {
+            guard let n = plan.sets[safe: i] else { continue }
+            list[i].weight = n.weight
+            list[i].reps = n.reps
+            if lift.unilateral { list[i].repsRight = n.repsRight ?? n.reps }
+            list[i].edited = nil
+        }
+    }
+
     // MARK: Today's plan
 
     /// A lift as today's workout shows it. Outside UI tests nothing of the
@@ -243,7 +308,13 @@ final class WorkoutSession {
     /// where this phone has one.
     private static func fromLastTime(_ lift: Lift) -> Lift {
         guard let top = LiftHistory.lastWorkout(for: lift.name).max(by: { $0.weight < $1.weight }) else { return lift }
-        return lift.startingAt(top.weight)
+        return lift.startingAt(kitWeight(top.weight, lift.equipment))
+    }
+
+    /// A weight from history as the kit can make it today: a pair you own,
+    /// a real bell. Other kit passes through.
+    private static func kitWeight(_ w: Int, _ e: Equipment) -> Int {
+        e == .dumbbell || e == .kettlebell ? Loading.snap(w, e) : w
     }
 
     /// Lifts with an id seen earlier are dropped: sets are kept by lift id.
@@ -276,7 +347,7 @@ final class WorkoutSession {
             let done = LiftHistory.lastWorkout(for: name)
             let top = done.max { $0.weight < $1.weight }
             let reps = max(1, done.first?.reps ?? e.defaultReps)
-            return Lift.planned(e, scheme: "\(max(1, done.count)) × \(reps)", weight: top?.weight)
+            return Lift.planned(e, scheme: "\(max(1, done.count)) × \(reps)", weight: top.map { kitWeight($0.weight, e.equipment) })
         }
     }
 
@@ -319,25 +390,40 @@ final class WorkoutSession {
 
     // MARK: Warm-ups and effort
 
-    /// Warm-ups for a lift, built for the plates you own.
+    /// Warm-ups for a lift, built for the plates and dumbbells you own and
+    /// aimed at its first working set.
     func warmups(for lift: Lift) -> [SmartSets.Warmup] {
         guard UserDefaults.standard.object(forKey: "warmupsOn") as? Bool ?? true else { return [] }
-        if lift.equipment == .kettlebell { return bellWarmups(for: lift) }
+        let first = sets[lift.id]?.first
+        let working = first?.weight ?? lift.today
+        let reps = first?.reps ?? lift.reps
+        if lift.equipment == .kettlebell { return bellWarmups(working: working) }
         let kind: SmartSets.LiftKind
         switch lift.equipment {
         case .barbell: kind = lift.name.contains("Deadlift") && !lift.name.contains("Romanian") ? .floorPull : .rackBarbell
         case .dumbbell, .machine: kind = .dumbbellOrMachine
         default: kind = .isolation
         }
-        return SmartSets.warmups(working: lift.today, reps: lift.reps, kind: kind, bar: Loading.bar, plates: Loading.plates,
-                                 step: Loading.step(lift.equipment))
+        let rack: DumbbellRack? = lift.equipment == .dumbbell ? Loading.dumbbellRack : nil
+        let list = SmartSets.warmups(working: working, reps: reps, kind: kind, bar: Loading.bar, plates: Loading.plates,
+                                     step: Loading.step(lift.equipment), rack: rack)
+        guard lift.equipment == .dumbbell || lift.equipment == .machine else { return list }
+        // Only weights the kit can make: a pair you own, a pin on the stack.
+        // Nothing at or over the working weight, and nothing twice.
+        var out: [SmartSets.Warmup] = []
+        for w in list {
+            let snapped = Loading.snap(w.weight, lift.equipment)
+            guard snapped > 0, snapped < working, snapped > (out.last?.weight ?? 0) else { continue }
+            out.append(SmartSets.Warmup(weight: snapped, reps: w.reps, plates: w.plates))
+        }
+        return out
     }
 
     /// Kettlebells come in fixed sizes, so warm-ups use real bells: about
     /// half and three quarters of the working bell, each moved to the
     /// nearest bell lighter than it.
-    private func bellWarmups(for lift: Lift) -> [SmartSets.Warmup] {
-        let working = Loading.kettlebell(for: lift.today)
+    private func bellWarmups(working weight: Int) -> [SmartSets.Warmup] {
+        let working = Loading.kettlebell(for: weight)
         var out: [SmartSets.Warmup] = []
         for (share, reps) in [(0.5, 8), (0.75, 4)] {
             let aim = Double(working) * share
@@ -403,6 +489,12 @@ final class WorkoutSession {
                 list[i].reps = s.reps
             }
             sets[item.lift.id] = list
+            // The program planned these sets: no progression line, no
+            // Targets, and a ramp never flattens.
+            programLifts.insert(item.lift.id)
+            picks[item.lift.id] = nil
+            targetNotes[item.lift.id] = nil
+            if Set(item.sets.map { "\($0.weight)x\($0.reps)" }).count > 1 { rampedLifts.insert(item.lift.id) }
         }
         // Not start(): that resets the sets and would wipe the program's weights.
         isActive = true
@@ -450,7 +542,7 @@ final class WorkoutSession {
 
     func isLiftDone(_ id: String) -> Bool { !(sets[id] ?? []).contains { !$0.done } }
 
-    // MARK: Match, beat or adapt
+    // MARK: Last time and best
 
     var liftStarted: Bool { currentSets.contains(where: \.done) }
 
@@ -463,40 +555,6 @@ final class WorkoutSession {
     func last(_ lift: Lift) -> (weight: Int, reps: Int) {
         let p = lift.previous(0)
         return (p.0, p.1)
-    }
-
-    func suggestion(_ s: Suggestion, for lift: Lift) -> (weight: Int, reps: Int) {
-        let l = last(lift)
-        let e = lift.equipment
-        // Bodyweight: beat it with a rep. Assisted: beat it with less help.
-        if e == .bodyweight {
-            switch s {
-            case .match: return l
-            case .beat: return (0, l.reps + 1)
-            case .adapt:
-                guard let band = readiness?.band else { return l }
-                switch band {
-                case .ready: return (0, l.reps + 1)
-                case .hold: return l
-                case .backOff: return (0, max(1, l.reps - 2))
-                }
-            }
-        }
-        let up = e == .assisted ? Loading.nudge(l.weight, up: false, e) : Loading.nudge(l.weight, up: true, e)
-        let down = e == .assisted ? Loading.nudge(l.weight, up: true, e) : Loading.nudge(l.weight, up: false, e)
-        switch s {
-        case .match: return l
-        case .beat: return (up, l.reps)
-        case .adapt:
-            // No readiness, or Hold: match last time. Ready: beat it.
-            guard let band = readiness?.band, band != .hold else { return l }
-            if band == .ready { return (up, l.reps) }
-            if e == .barbell {
-                let w = (Double(l.weight) * 0.95 / 5).rounded() * 5
-                return (Int(w), l.reps)
-            }
-            return (down, l.reps)
-        }
     }
 
     /// What a set of this lift has to beat right now.
@@ -518,33 +576,48 @@ final class WorkoutSession {
     func addLift(_ e: Exercise) {
         let lift = Self.prepared(Lift.fresh(e))
         lifts.append(lift)
-        sets[lift.id] = Self.entries(for: lift)
+        sets[lift.id] = prefilled(lift)
         select(lifts.count - 1)
         saveSoon()
     }
 
-    /// One line on why Adapt picked what it did.
-    var adaptWhy: String {
-        let a = suggestion(.adapt, for: lift)
-        guard let r = readiness else { return "No readiness today, so Adapt matches last time." }
-        if r.band == .ready { return "Readiness \(r.score), Ready. Adapt matches Beat today." }
-        if r.band == .hold { return "Readiness \(r.score), Hold. Same as last time today." }
-        if !lift.equipment.hasWeight { return "Readiness \(r.score), Back off. \(a.reps) reps today." }
-        return CoachVoice.current.shortSleep(a.weight)
+    // MARK: Targets
+
+    /// The three Targets choices for a lift, each with the sets it gives.
+    /// None for a program's lift or a lift never logged.
+    func targetOptions(for lift: Lift) -> [Progression.Option] {
+        guard canSetTargets(lift) else { return [] }
+        let past = Self.pastSets(for: lift, demoFallback: true)
+        let count = (sets[lift.id] ?? []).count
+        let kit = Progression.kit(for: lift.equipment)
+        var out: [Progression.Option] = []
+        for c in Progression.Choice.allCases {
+            if let plan = Progression.plan(kit: kit, targetReps: lift.reps, count: count, last: past,
+                                           readiness: readiness?.band, choice: c) {
+                out.append(Progression.Option(choice: c, plan: plan))
+            }
+        }
+        return out
     }
 
-    func pick(_ s: Suggestion) {
-        if picks[lift.id] != s { Feel.selection() }
-        picks[lift.id] = s
-        let v = suggestion(s, for: lift)
-        guard var list = sets[lift.id] else { return }
-        for i in list.indices where !list[i].done {
-            list[i].weight = v.weight
-            list[i].reps = v.reps
-            if lift.unilateral { list[i].repsRight = v.reps }
-        }
+    /// Targets is for a lift with a last time that no program set.
+    func canSetTargets(_ lift: Lift) -> Bool {
+        !programLifts.contains(lift.id) && hasLast(lift)
+    }
+
+    /// Starts the current lift's open sets from a Targets choice. Sets
+    /// already ticked keep their numbers; each open set moves from its own
+    /// last value, so a ramp stays a ramp.
+    func chooseTarget(_ choice: Progression.Choice) {
+        guard let option = targetOptions(for: lift).first(where: { $0.choice == choice }),
+              var list = sets[lift.id] else { return }
+        if picks[lift.id] != choice { Feel.selection() }
+        Self.apply(option.plan, to: &list, lift: lift)
         sets[lift.id] = list
+        picks[lift.id] = choice
+        targetNotes[lift.id] = option.plan.reason
         buffer = ""
+        carry = nil
         saveSoon()
     }
 
@@ -894,7 +967,8 @@ final class WorkoutSession {
                         restEndsAt: restEndsAt, restTotal: restTotal, restLabel: pendingLabel, restPending: restPending,
                         newRecords: newRecords, bests: bests, picks: picks.mapValues { $0.rawValue },
                         warmupsDone: warmupsDone, warmupsHidden: warmupsHidden, pairs: pairs, pairRest: pairRest,
-                        fromProgram: fromProgram, title: title)
+                        fromProgram: fromProgram, title: title, targetNotes: targetNotes,
+                        programLifts: programLifts, rampedLifts: rampedLifts)
     }
 
     /// Launch: picks up a workout iOS ended while it was under way, sets,
@@ -924,7 +998,10 @@ final class WorkoutSession {
         restPending = s.restPending
         newRecords = s.newRecords
         bests = s.bests
-        picks = s.picks.compactMapValues { Suggestion(rawValue: $0) }
+        picks = s.picks.compactMapValues { Progression.Choice(rawValue: $0) }
+        targetNotes = s.targetNotes ?? [:]
+        programLifts = s.programLifts ?? []
+        rampedLifts = s.rampedLifts ?? []
         warmupsDone = s.warmupsDone
         warmupsHidden = s.warmupsHidden
         pairs = s.pairs
@@ -951,6 +1028,7 @@ final class WorkoutSession {
         activeSet = currentSets.firstIndex { !$0.done } ?? max(0, currentSets.count - 1)
         field = firstField
         buffer = ""
+        carry = nil
         saveSoon()
     }
 
@@ -960,6 +1038,7 @@ final class WorkoutSession {
         commitBuffer()
         activeSet = set
         field = f
+        carry = nil
     }
 
     func key(_ k: String) {
@@ -997,15 +1076,52 @@ final class WorkoutSession {
         }
     }
 
+    /// Writes a typed or stepped number into the set being entered, and
+    /// carries it into the later sets that held the same number: not ticked,
+    /// not typed into, and not a program's ramp. The followers are fixed
+    /// when the change starts, so each key moves the same sets.
     private func write(_ v: Int) {
         guard var list = sets[lift.id], list.indices.contains(activeSet) else { return }
-        switch field {
-        case .weight: list[activeSet].weight = v
-        case .reps: list[activeSet].reps = v
-        case .repsRight: list[activeSet].repsRight = v
+        let n = activeSet
+        if carry?.lift != lift.id || carry?.set != n || carry?.field != field {
+            let to = rampedLifts.contains(lift.id) ? [] : Self.followers(after: n, in: list, field: field)
+            carry = (lift: lift.id, set: n, field: field, to: to)
+        }
+        Self.put(v, field, in: &list[n])
+        list[n].edited = true
+        let followers: [Int] = carry?.to ?? []
+        for j in followers where list.indices.contains(j) && !list[j].done && list[j].edited != true {
+            Self.put(v, field, in: &list[j])
         }
         sets[lift.id] = list
         saveSoon()
+    }
+
+    /// A set's number in one field. Right reps fall back to the left's.
+    static func value(_ s: SetEntry, _ f: Field) -> Int {
+        switch f {
+        case .weight: s.weight
+        case .reps: s.reps
+        case .repsRight: s.repsRight ?? s.reps
+        }
+    }
+
+    private static func put(_ v: Int, _ f: Field, in s: inout SetEntry) {
+        switch f {
+        case .weight: s.weight = v
+        case .reps: s.reps = v
+        case .repsRight: s.repsRight = v
+        }
+    }
+
+    /// The later sets a change to set n carries into: not ticked, not typed
+    /// into, and holding the same number in that field as set n does now.
+    static func followers(after n: Int, in list: [SetEntry], field: Field) -> [Int] {
+        guard list.indices.contains(n) else { return [] }
+        let old = value(list[n], field)
+        return list.indices.filter { j in
+            j > n && !list[j].done && list[j].edited != true && value(list[j], field) == old
+        }
     }
 
     private func commitBuffer() { buffer = "" }
@@ -1017,9 +1133,11 @@ final class WorkoutSession {
         guard var list = sets[lift.id], list.indices.contains(n), !list[n].done else { return }
         guard list[n].hasLast else { Feel.error(); return }
         buffer = ""
+        carry = nil
         list[n].weight = list[n].prevWeight
         list[n].reps = list[n].prevReps
         if lift.unilateral { list[n].repsRight = list[n].prevRight ?? list[n].prevReps }
+        list[n].edited = true
         sets[lift.id] = list
         Feel.entered()
         saveSoon()
@@ -1036,6 +1154,7 @@ final class WorkoutSession {
         // set it just logged: ignored while the first one lands.
         if logLocked, let j = justLogged, j.lift == lift.id, j.set == n { return false }
         commitBuffer()
+        carry = nil
         list[n].done.toggle()
         var record = false
         if list[n].done {
@@ -1151,6 +1270,7 @@ final class WorkoutSession {
     func undoLast() {
         guard let u = undoable, lifts.indices.contains(u.lift) else { return }
         clearUndo()
+        carry = nil
         liftIndex = u.lift
         guard var list = sets[lift.id], list.indices.contains(u.set) else { return }
         list[u.set].done = false

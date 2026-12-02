@@ -240,6 +240,8 @@ struct NumberPad: View {
         var symbol: String? = nil
         /// What VoiceOver reads, when the label alone doesn't say what the key does.
         var spoken: String? = nil
+        /// Draws the symbol after the label ("Log ✓") instead of before it.
+        var symbolAfter = false
         enum Role { case digit, fn, go }
     }
     let keys: [Key]
@@ -275,8 +277,13 @@ struct NumberPad: View {
         if let symbol = key.symbol {
             if let label = key.label {
                 HStack(spacing: 5) {
-                    Image(systemName: symbol)
-                    Text(label)
+                    if key.symbolAfter {
+                        Text(label)
+                        Image(systemName: symbol)
+                    } else {
+                        Image(systemName: symbol)
+                        Text(label)
+                    }
                 }
             } else {
                 Image(systemName: symbol)
@@ -298,7 +305,7 @@ struct NumberPad: View {
         if let spoken = k.spoken { return spoken }
         switch k.id {
         case "⌫": return "Delete"
-        case "last": return "Same as last time"
+        case "last": return "Copy previous"
         default: return k.label ?? k.id
         }
     }
