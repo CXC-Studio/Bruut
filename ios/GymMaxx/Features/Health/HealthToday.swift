@@ -675,7 +675,8 @@ enum Evidence {
     }
 
     static func of(_ name: String) -> (grade: Grade, outcome: String)? {
-        reference(name).map { ($0.grade, $0.outcome) }
+        guard let r = reference(name) else { return nil }
+        return (r.grade, r.outcome)
     }
 }
 

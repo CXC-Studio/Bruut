@@ -117,7 +117,10 @@ struct WorkoutHeatmapTests {
         #expect(day.workouts.map(\.start) == [morning, evening])
         #expect(day.workouts.map(\.sets) == [3, 3])
         #expect(day.workouts[0].lifts == ["Bench Press", "Bent-Over Row"])
-        #expect(day.workouts[0].title == "Bench Press + 1 more")
+        #expect(day.workouts[0].title == "Bench Press & Bent-Over Row")
+        #expect(day.liftNames == ["Bench Press", "Bent-Over Row", "Back Squat"])
+        #expect(day.liftLine(showing: 2) == "Bench Press, Bent-Over Row + 1 more")
+        #expect(day.showsLiftLine)
         #expect(day.sets == 6)
         // Bench counted once across the two.
         #expect(day.lifts == 3)
@@ -260,6 +263,219 @@ struct WorkoutHeatmapTests {
         let sundayFirst = CalendarMonth.months(logs: logs, sets: [], calendar: gregorian(firstWeekday: 1), now: now)
         #expect(sundayFirst[1].rows.count == 5)
         #expect(sundayFirst[1].rows[0][0]?.date == at(cal, 2026, 11, 1, 0))
+    }
+
+    @Test func browsableMonthsRunOldestFirstAndAlwaysHaveThisMonth() {
+        let cal = gregorian(firstWeekday: 2)
+        let now = at(cal, 2026, 12, 2, 15)
+        let logs = [workout(at(cal, 2026, 10, 15, 18)), workout(at(cal, 2026, 12, 1, 18))]
+        let months = CalendarMonth.browsable(logs: logs, sets: [], calendar: cal, now: now)
+        #expect(months.map(\.start) == [at(cal, 2026, 10, 1, 0), at(cal, 2026, 11, 1, 0), at(cal, 2026, 12, 1, 0)])
+        // November had no workouts: it's still there to page through.
+        #expect(months[1].workoutCount == 0)
+        #expect(months[1].defaultDay(today: at(cal, 2026, 12, 2, 0)) == nil)
+        #expect(months[2].defaultDay(today: at(cal, 2026, 12, 2, 0)) == at(cal, 2026, 12, 2, 0))
+        #expect(months[0].defaultDay(today: at(cal, 2026, 12, 2, 0)) == at(cal, 2026, 10, 15, 0))
+
+        // No history: this month alone, every day rest or still to come.
+        let empty = CalendarMonth.browsable(logs: [], sets: [], calendar: cal, now: now)
+        #expect(empty.map(\.start) == [at(cal, 2026, 12, 1, 0)])
+        #expect(empty[0].days.allSatisfy { !$0.trained })
+    }
+
+    @Test func theCalendarOpensOnTheAskedDayElseTheLatestTrained() {
+        let cal = gregorian(firstWeekday: 2)
+        let now = at(cal, 2026, 12, 2, 15)
+        let today = at(cal, 2026, 12, 2, 0)
+        let logs = [workout(at(cal, 2026, 11, 20, 18)), workout(at(cal, 2026, 12, 1, 18))]
+        let months = CalendarMonth.browsable(logs: logs, sets: [], calendar: cal, now: now)
+
+        // The heatmap's picked day, any time of it.
+        #expect(CalendarMonth.initialDay(focus: at(cal, 2026, 11, 20, 9), in: months, today: today, calendar: cal)
+                == at(cal, 2026, 11, 20, 0))
+        // No day asked for, nothing today: the latest day trained.
+        #expect(CalendarMonth.initialDay(focus: nil, in: months, today: today, calendar: cal) == at(cal, 2026, 12, 1, 0))
+        // A day off the calendar falls back the same way.
+        #expect(CalendarMonth.initialDay(focus: at(cal, 2025, 1, 1), in: months, today: today, calendar: cal)
+                == at(cal, 2026, 12, 1, 0))
+        // Trained today: today.
+        let withToday = CalendarMonth.browsable(logs: logs + [workout(at(cal, 2026, 12, 2, 7))], sets: [], calendar: cal, now: now)
+        #expect(CalendarMonth.initialDay(focus: nil, in: withToday, today: today, calendar: cal) == today)
+        // Nothing at all: today.
+        let none = CalendarMonth.browsable(logs: [], sets: [], calendar: cal, now: now)
+        #expect(CalendarMonth.initialDay(focus: nil, in: none, today: today, calendar: cal) == today)
+    }
+
+    @Test func theMonthTotalsFitFourShortNumbers() {
+        let cal = gregorian(firstWeekday: 2)
+        let now = at(cal, 2026, 12, 2, 15)
+        let day = at(cal, 2026, 12, 1, 18)
+        let logs = [WorkoutLog(date: day, volume: 11_550, records: ["Bench Press"]),
+                    WorkoutLog(date: at(cal, 2026, 12, 1, 7), volume: 19_470, records: [])]
+        let sets = [logged("Bench Press", day, 0, 185, 5), logged("Bench Press", day, 1, 185, 5)]
+        let month = CalendarMonth.browsable(logs: logs, sets: sets, calendar: cal, now: now).last!
+        let stats = month.stats(locale: Locale(identifier: "en_US"))
+
+        #expect(stats.map(\.value) == ["2", "2", "31,020", "1"])
+        #expect(stats.map(\.label) == ["Workouts", "Sets", "Lb lifted", "Record"])
+        #expect(stats.map(\.isRecord) == [false, false, false, true])
+        #expect(stats[2].spoken == "31,020 pounds lifted")
+        #expect(month.daysTrained == 1)
+        #expect(month.peakVolume == 31_020)
+
+        // Workouts with no saved sets leave the sets column out.
+        let bare = CalendarMonth.browsable(logs: [workout(day)], sets: [], calendar: cal, now: now).last!
+        #expect(bare.stats(locale: Locale(identifier: "en_US")).map(\.label) == ["Workout", "Lb lifted", "Records"])
+    }
+
+    @Test func compactNumbersStayShort() {
+        let us = Locale(identifier: "en_US")
+        #expect(WorkoutText.compact(850, locale: us) == "850")
+        #expect(WorkoutText.compact(31_020, locale: us) == "31,020")
+        #expect(WorkoutText.compact(99_999, locale: us) == "99,999")
+        #expect(WorkoutText.compact(125_300, locale: us) == "125k")
+        #expect(WorkoutText.compact(999_600, locale: us) == "1M")
+        #expect(WorkoutText.compact(1_250_300, locale: us) == "1.3M")
+    }
+
+    // MARK: Intensity
+
+    @Test func greensDeepenWithVolumeAgainstTheBusiestDay() {
+        let date = Date(timeIntervalSinceReferenceDate: 0)
+        func day(_ volume: Int) -> HeatmapDay {
+            HeatmapDay(date: date, isToday: false, isFuture: false,
+                       workouts: volume < 0 ? [] : [CalendarWorkout(start: date, volume: volume)])
+        }
+        #expect(day(-1).tier(peak: 30_000) == 0)
+        #expect(day(5_000).tier(peak: 30_000) == 1)
+        #expect(day(10_000).tier(peak: 30_000) == 1)
+        #expect(day(15_000).tier(peak: 30_000) == 2)
+        #expect(day(25_000).tier(peak: 30_000) == 3)
+        #expect(day(30_000).tier(peak: 30_000) == 3)
+        // Nothing to compare: the middle green.
+        #expect(day(0).tier(peak: 30_000) == 2)
+        #expect(day(5_000).tier(peak: 0) == 2)
+    }
+
+    // MARK: A workout's title and time
+
+    @Test func placeholderNamesGiveWayToTheLifts() {
+        let date = Date(timeIntervalSinceReferenceDate: 0)
+        let two = [LiftSets(name: "Bench Press", sets: []), LiftSets(name: "Back Squat", sets: [])]
+        let three = two + [LiftSets(name: "Deadlift", sets: [])]
+
+        #expect(CalendarWorkout(start: date, liftSets: two, name: "Your workout").title == "Bench Press & Back Squat")
+        #expect(CalendarWorkout(start: date, liftSets: three, name: nil).title == "Bench Press + 2 more")
+        #expect(CalendarWorkout(start: date, liftSets: [two[0]], name: "").title == "Bench Press")
+        #expect(CalendarWorkout(start: date, name: "Your workout").title == "Workout")
+        // A real name is kept, and the lifts get a line of their own.
+        let named = CalendarWorkout(start: date, liftSets: two, name: "Push Day")
+        #expect(named.title == "Push Day")
+        #expect(!named.isNamedByLifts)
+        #expect(named.lifts == ["Bench Press", "Back Squat"])
+        let day = HeatmapDay(date: date, isToday: false, isFuture: false, workouts: [named])
+        #expect(day.showsLiftLine)
+        let byLifts = HeatmapDay(date: date, isToday: false, isFuture: false,
+                                 workouts: [CalendarWorkout(start: date, liftSets: two)])
+        #expect(!byLifts.showsLiftLine)
+        #expect(HeatmapDay(date: date, isToday: false, isFuture: true, workouts: []).title == "Still to come")
+    }
+
+    @Test func aQuickTestSessionStillHasATime() {
+        let start = Date(timeIntervalSinceReferenceDate: 10_000)
+        let quick = CalendarWorkout(start: start, finished: start.addingTimeInterval(25))
+        #expect(quick.elapsed == TimeInterval(25))
+        #expect(quick.duration == nil)
+        #expect(quick.durationText == "Under 1 min")
+
+        let hour = CalendarWorkout(start: start, finished: start.addingTimeInterval(65 * 60))
+        #expect(hour.durationText == "1 h 5 min")
+        #expect(CalendarWorkout(start: start, finished: start.addingTimeInterval(42 * 60)).durationText == "42 min")
+        // Older logs and a clock that jumped back say nothing.
+        #expect(CalendarWorkout(start: start).durationText == nil)
+        #expect(CalendarWorkout(start: start, finished: start.addingTimeInterval(-60)).elapsed == nil)
+
+        #expect(WorkoutText.duration(TimeInterval(120 * 60)) == "2 h")
+        #expect(WorkoutText.spokenDuration(TimeInterval(30)) == "under a minute")
+        #expect(WorkoutText.spokenDuration(TimeInterval(61 * 60)) == "1 hour 1 minute")
+        #expect(WorkoutText.rpe(8) == "8")
+        #expect(WorkoutText.rpe(8.5) == "8.5")
+    }
+
+    // MARK: What was done
+
+    @Test func setsGroupByLiftInTheOrderDone() {
+        let date = Date(timeIntervalSinceReferenceDate: 0)
+        let sets = [logged("Bench Press", date, 1, 185, 5), logged("Bench Press", date, 0, 185, 5),
+                    logged("Barbell Row", date, 0, 135, 8), logged("bench press", date, 2, 185, 4)]
+        let groups = LiftSets.group(sets)
+        #expect(groups.map(\.name) == ["Bench Press", "Barbell Row"])
+        #expect(groups[0].sets.map(\.position) == [0, 1, 2])
+
+        let log = WorkoutLog(date: date, volume: 3_000, records: ["barbell row"])
+        let w = CalendarWorkout(log: log, sets: sets)
+        #expect(w.lifts == ["Bench Press", "Barbell Row"])
+        #expect(w.sets == 4)
+        #expect(w.isRecord("Barbell Row"))
+        #expect(!w.isRecord("Bench Press"))
+    }
+
+    @Test func aLiftIsWrittenCompactly() {
+        let date = Date(timeIntervalSinceReferenceDate: 0)
+        func lift(_ style: SetStyle = .load, _ sets: [(Int, Int)]) -> LiftSummary {
+            let list: [LoggedSet] = sets.enumerated().map { pair in
+                logged("Lift", date, pair.offset, pair.element.0, pair.element.1)
+            }
+            return LiftSummary(LiftSets(name: "Lift", sets: list), style: style)
+        }
+        #expect(lift([(185, 5)]).compact == "185 lb × 5")
+        #expect(lift([(185, 5), (185, 5), (185, 5), (185, 5)]).compact == "4 × 5 · 185 lb")
+        #expect(lift([(185, 5), (185, 5), (185, 4)]).compact == "185 lb × 5, 5, 4")
+        #expect(lift([(135, 8), (155, 6), (185, 5), (205, 3)]).compact == "4 sets · top 205 lb × 3")
+        #expect(lift(.pair, [(50, 10), (50, 10)]).compact == "2 × 10 · 50 lb each")
+        #expect(lift(.weighted, [(25, 8)]).compact == "+25 lb × 8")
+        #expect(lift(.bodyweight, [(0, 12), (0, 12), (0, 12)]).compact == "3 × 12 reps")
+        #expect(lift(.bodyweight, [(0, 12), (0, 10), (0, 8)]).compact == "12, 10, 8 reps")
+        // Less help is the better assisted set.
+        #expect(lift(.assisted, [(60, 8), (40, 6), (50, 8)]).compact == "3 sets · top 40 lb assist × 6")
+        // The heaviest, then the most reps.
+        #expect(lift([(185, 3), (185, 5), (135, 10)]).top?.reps == 5)
+    }
+
+    @Test func everySetIsListedWithTheTopAndRecordMarked() throws {
+        let date = Date(timeIntervalSinceReferenceDate: 0)
+        let sets = [
+            logged("Bench Press", date, 0, 135, 8),
+            LoggedSet(lift: "Bench Press", date: date, position: 1, weight: 185, reps: 5, repsRight: nil, rpe: 8.5, record: true),
+            logged("Bench Press", date, 2, 185, 5),
+        ]
+        let lift = LiftSummary(LiftSets(name: "Bench Press", sets: sets))
+        #expect(lift.record)
+        let rows = lift.rows
+        #expect(rows.map(\.number) == [1, 2, 3])
+        #expect(rows.map(\.text) == ["135 lb × 8", "185 lb × 5", "185 lb × 5"])
+        #expect(rows.map(\.isTop) == [false, true, false])
+        #expect(rows.map(\.record) == [false, true, false])
+        #expect(rows[1].rpe == "8.5")
+        #expect(rows[1].spoken == "Set 2, 185 pounds, 5 reps, RPE 8.5, record")
+        #expect(lift.spoken == "Bench Press, 3 sets, top set 185 pounds, 5 reps, record")
+
+        // One set has no "top" to point at.
+        let single = LiftSummary(LiftSets(name: "Deadlift", sets: [logged("Deadlift", date, 0, 315, 1)]))
+        #expect(single.rows.map(\.isTop) == [false])
+        #expect(single.spoken == "Deadlift, 1 set, 315 pounds, 1 rep")
+        let same = LiftSummary(LiftSets(name: "Squat", sets: (0..<3).map { logged("Squat", date, $0, 225, 5) }))
+        #expect(same.spoken == "Squat, 3 sets of 5 at 225 pounds")
+    }
+
+    @Test func oneSideLiftsShowBothSides() {
+        let date = Date(timeIntervalSinceReferenceDate: 0)
+        let s = LoggedSet(lift: "Single-Arm DB Row", date: date, position: 0, weight: 60, reps: 10,
+                          repsRight: 9, rpe: nil, record: false)
+        let lift = LiftSummary(LiftSets(name: "Single-Arm DB Row", sets: [s]))
+        #expect(lift.compact == "60 lb × 10/9")
+        #expect(LiftSummary.countedReps(s) == 9)
+        #expect(lift.spokenSet(s) == "60 pounds, 10 and 9 reps")
     }
 
     // MARK: Helpers

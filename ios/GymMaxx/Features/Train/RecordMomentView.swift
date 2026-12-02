@@ -207,30 +207,143 @@ struct PlateDrop<Content: View>: View {
     }
 }
 
-// MARK: - The banner
+// MARK: - The drop over the logger
 
-/// The record in the dock, above rest: the small gold award drops in and
-/// lands, then NEW RECORD and one line of what it beat. It sits in its own
-/// row, so it never covers Log set or the rest controls, and the session
-/// takes it away after about 5 seconds. Tap it for the full record.
-struct RecordBanner: View {
+/// A record set, the moment it's logged: the gold award, big enough to
+/// read, falls from just above the top of the screen with gravity's
+/// ease-in, lands about a third of the way down with one heavy hit (and
+/// the clank when sounds are on), squashes and hops once, then holds with
+/// what it beat under it before shrinking away toward the banner in the
+/// dock. It never takes touches, so the next set can be logged straight
+/// through it. Reduce Motion: it fades in where it lands, with the same
+/// hit, and fades out. Keyed by the record, so each record drops once.
+///
+/// Before this, the only drop was a 44 pt award inside the dock's banner
+/// row, fading in with the row while it fell: on a phone it read as the
+/// banner simply appearing.
+struct RecordDropLayer: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let moment: RecordMoment
-    let onOpen: () -> Void
-    /// The award has landed: the words come in.
+
+    @State private var shown = false
+    @State private var down = false
+    @State private var squashed = false
+    @State private var hop: CGFloat = 0
     @State private var landed = false
-    /// The banner gives under the award's weight for a moment.
-    @State private var nudge: CGFloat = 0
+    @State private var leaving = false
 
     private var falls: Bool { !reduceMotion && !Motion.uiTesting }
+
+    /// Ease-in quad: still at the top, fastest at contact, like a drop.
+    private var fall: Animation { Animation.timingCurve(0.11, 0, 0.5, 0, duration: 0.6) }
+
+    var body: some View {
+        GeometryReader { geo in
+            let side: CGFloat = min(geo.size.width * 0.56, 220)
+            // Where the award's centre comes to rest.
+            let restY: CGFloat = geo.size.height * 0.34
+            // Far enough up that its bottom edge starts just above the screen.
+            let rise: CGFloat = restY + side / 2 + 8
+            ZStack(alignment: .top) {
+                Color.black
+                    .opacity((shown && !leaving) ? 0.55 : 0)
+                VStack(spacing: Space.g3) {
+                    GoldPlateView(title: moment.liftName, detail: moment.setText)
+                        .frame(width: side, height: side)
+                        .scaleEffect(x: squashed ? 1.05 : 1, y: squashed ? 0.93 : 1, anchor: .bottom)
+                        .offset(y: (falls && !down) ? -rise : -hop)
+                    VStack(spacing: 4) {
+                        Text(moment.kind.title)
+                            .font(.subheadline.weight(.heavy)).textCase(.uppercase).tracking(1)
+                            .foregroundStyle(Sprint.gold)
+                        Text(moment.bannerLine)
+                            .font(.display(22, .heavy)).monospacedDigit()
+                            .foregroundStyle(Color.white)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                    }
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, Space.g5)
+                    .opacity(landed ? 1 : 0)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.top, max(0, restY - side / 2))
+                .opacity(shown ? 1 : 0)
+                // Away toward the dock's banner, which stays for the tap.
+                .scaleEffect(leaving ? 0.3 : 1)
+                .offset(y: leaving ? geo.size.height * 0.4 : 0)
+                .opacity(leaving ? 0 : 1)
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .task { await run() }
+    }
+
+    private func run() async {
+        guard falls else {
+            withAnimation(EquipmentMotion.animation(EquipmentMotion.fade, reduceMotion: true)) {
+                shown = true
+                landed = true
+            }
+            Feel.plateOn(45)
+            announce()
+            try? await Task.sleep(for: .milliseconds(Motion.uiTesting ? 2500 : 1800))
+            guard !Task.isCancelled else { return }
+            withAnimation(EquipmentMotion.animation(EquipmentMotion.fade, reduceMotion: true)) { leaving = true }
+            return
+        }
+        shown = true
+        // One frame up top before it lets go.
+        try? await Task.sleep(for: .milliseconds(30))
+        guard !Task.isCancelled else { return }
+        withAnimation(fall) { down = true }
+        try? await Task.sleep(for: .milliseconds(600))
+        guard !Task.isCancelled else { return }
+        // Contact: one heavy hit, a squash, one small hop, and the words.
+        Feel.plateOn(45)
+        announce()
+        withAnimation(.linear(duration: 0.05)) { squashed = true }
+        try? await Task.sleep(for: .milliseconds(70))
+        guard !Task.isCancelled else { return }
+        withAnimation(.easeOut(duration: 0.14)) {
+            squashed = false
+            hop = 14
+        }
+        withAnimation(.easeOut(duration: 0.3)) { landed = true }
+        try? await Task.sleep(for: .milliseconds(140))
+        guard !Task.isCancelled else { return }
+        withAnimation(.easeIn(duration: 0.12)) { hop = 0 }
+        try? await Task.sleep(for: .milliseconds(1700))
+        guard !Task.isCancelled else { return }
+        withAnimation(.easeIn(duration: 0.32)) { leaving = true }
+    }
+
+    /// VoiceOver hears the record as it lands; the banner stays to open it.
+    private func announce() {
+        AccessibilityNotification.Announcement("New record. \(moment.liftName), \(moment.bannerLine)").post()
+    }
+}
+
+// MARK: - The banner
+
+/// The record in the dock, above rest: the small gold award, NEW RECORD and
+/// one line of what it beat. The big award falls over the screen at the
+/// same moment (`RecordDropLayer`); this row is what stays to tap. It sits
+/// in its own row, so it never covers Log set or the rest controls, and
+/// the session takes it away after about 5 seconds. Tap it for the full
+/// record.
+struct RecordBanner: View {
+    let moment: RecordMoment
+    let onOpen: () -> Void
 
     var body: some View {
         Button(action: onOpen) {
             HStack(spacing: Space.g3) {
-                PlateDrop(falls: falls, rebound: 7, onImpact: impact) {
-                    GoldPlateView(compact: true)
-                }
-                .frame(width: 44, height: 44)
+                GoldPlateView(compact: true)
+                    .frame(width: 44, height: 44)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("New record")
                         .font(.caption.weight(.heavy)).textCase(.uppercase).tracking(1)
@@ -241,13 +354,10 @@ struct RecordBanner: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
                 }
-                .opacity(landed ? 1 : 0)
-                .offset(x: (landed || !falls) ? 0 : -8)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right")
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(Sprint.muted)
-                    .opacity(landed ? 1 : 0)
             }
             .padding(.leading, Space.g1)
             .padding(.trailing, Space.g3)
@@ -260,26 +370,9 @@ struct RecordBanner: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .offset(y: nudge)
         .accessibilityLabel("New record, \(moment.liftName): \(moment.bannerLine)")
         .accessibilityHint("Opens the record")
         .accessibilityIdentifier("recordBanner")
-    }
-
-    /// Contact: one firm hit (with the short clank when sounds are on), the
-    /// banner gives 3 pt and comes back, and the words slide in.
-    private func impact() {
-        Feel.plateOn(45)
-        guard falls else {
-            withAnimation(EquipmentMotion.animation(EquipmentMotion.fade, reduceMotion: true)) { landed = true }
-            return
-        }
-        withAnimation(.easeOut(duration: 0.2)) { landed = true }
-        withAnimation(.easeOut(duration: 0.05)) { nudge = 3 }
-        Task {
-            try? await Task.sleep(for: .milliseconds(60))
-            withAnimation(.spring(duration: 0.28, bounce: 0.15)) { nudge = 0 }
-        }
     }
 }
 

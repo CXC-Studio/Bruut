@@ -29,8 +29,23 @@ struct HomeView: View {
     }
 
     @State private var showsWhy = false
+    @State private var explainsReadiness = false
+    /// Bumped by pull to refresh, so the log-based tiles are read again.
+    @State private var reloads = 0
+
+    /// Pull to refresh: everything Home shows, read again. Readiness and the
+    /// day's numbers from Apple Health, water's day, and the training log.
+    private func reload() async {
+        await recovery.refresh()
+        await StepsStore.shared.refresh()
+        await BodyNumbers.shared.refresh()
+        await MealImports.shared.refresh()
+        WaterStore.shared.refreshDay()
+        reloads += 1
+    }
 
     var body: some View {
+        let _ = reloads
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g5) {
                 ScreenHeader(small: Day.today, title: firstDone ? "Today" : (name.isEmpty ? "Hey" : "Hey, \(name)")).rise(0, $shown)
@@ -88,7 +103,7 @@ struct HomeView: View {
             .padding(.bottom, Space.g8)
         }
         .scrollIndicators(.hidden)
-        .plateRefresh { await Recovery.shared.refresh() }
+        .bruutRefresh { await reload() }
         .background(Sprint.bg)
         .fullScreenCover(isPresented: Binding(get: { session.showsRecap }, set: { session.showsRecap = $0 }), onDismiss: {
             recapSeen = TrainingLog.calendar.component(.weekOfYear, from: .now)
