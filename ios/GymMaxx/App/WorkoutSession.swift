@@ -196,7 +196,8 @@ final class WorkoutSession {
     var lift: Lift { lifts[liftIndex] }
     var currentSets: [SetEntry] { sets[lift.id] ?? [] }
     var setsDone: Int { sets.values.reduce(0) { $0 + $1.filter(\.done).count } }
-    var setsTotal: Int { lifts.reduce(0) { $0 + $1.sets } }
+    /// Sets in the workout as it stands: added sets count, removed ones don't.
+    var setsTotal: Int { lifts.reduce(0) { $0 + (sets[$1.id]?.count ?? $1.sets) } }
     var isResting: Bool { (restEndsAt ?? .distantPast) > .now }
     /// Counts both hands for a dumbbell pair, and body weight for bodyweight lifts.
     var volume: Int {
@@ -446,10 +447,12 @@ final class WorkoutSession {
         return out
     }
 
-    func toggleWarmup(_ i: Int) {
-        var done = warmupsDone[lift.id] ?? []
+    /// Ticks or unticks a warm-up of a lift (the current one when no id is given).
+    func toggleWarmup(_ i: Int, lift id: String? = nil) {
+        let key = id ?? lift.id
+        var done = warmupsDone[key] ?? []
         if done.contains(i) { done.remove(i) } else { done.insert(i); Feel.warmupDone() }
-        warmupsDone[lift.id] = done
+        warmupsDone[key] = done
         saveSoon()
     }
 
@@ -558,6 +561,9 @@ final class WorkoutSession {
 
     var liftStarted: Bool { currentSets.contains(where: \.done) }
 
+    /// Whether any of a lift's sets is ticked.
+    func started(_ id: String) -> Bool { (sets[id] ?? []).contains(where: \.done) }
+
     /// Whether the lift has a real last time. A lift never logged has none,
     /// so nothing in the logger may say "last time" for it.
     func hasLast(_ lift: Lift) -> Bool { !lift.history.isEmpty }
@@ -620,14 +626,15 @@ final class WorkoutSession {
     /// Starts the current lift's open sets from a Targets choice. Sets
     /// already ticked keep their numbers; each open set moves from its own
     /// last value, so a ramp stays a ramp.
-    func chooseTarget(_ choice: Progression.Choice) {
-        guard let option = targetOptions(for: lift).first(where: { $0.choice == choice }),
-              var list = sets[lift.id] else { return }
-        if picks[lift.id] != choice { Feel.selection() }
-        Self.apply(option.plan, to: &list, lift: lift)
-        sets[lift.id] = list
-        picks[lift.id] = choice
-        targetNotes[lift.id] = option.plan.reason
+    func chooseTarget(_ choice: Progression.Choice, for id: String? = nil) {
+        let target: Lift = id.flatMap { want in lifts.first { $0.id == want } } ?? lift
+        guard let option = targetOptions(for: target).first(where: { $0.choice == choice }),
+              var list = sets[target.id] else { return }
+        if picks[target.id] != choice { Feel.selection() }
+        Self.apply(option.plan, to: &list, lift: target)
+        sets[target.id] = list
+        picks[target.id] = choice
+        targetNotes[target.id] = option.plan.reason
         buffer = ""
         carry = nil
         saveSoon()

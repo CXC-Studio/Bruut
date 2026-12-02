@@ -47,7 +47,7 @@ LIP = (WALL + BEAD) / 2               # rim roundover radius: a full round over 
 FLOOR_Z = 12.0                        # top of the thick base
 RIM_Z = 188.0                         # top of the rim
 FULL_Z = RIM_Z - LIP                  # brim: water flush with the rim's inner edge
-CAP_CUT = True
+RIM_POWER = float(__import__('os').environ.get('RIM_POWER', '3.0'))
 YBASE = BOX_H - 2.0 - R * E           # bottom front point sits 2 mm above the box bottom
 
 
@@ -183,11 +183,6 @@ def build(mode, fill):
         geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
         bmesh.ops.bisect_plane(bm, geom=geom, plane_co=(0, 0, 0), plane_no=(0, 1, 0),
                                clear_outer=keep_front, clear_inner=not keep_front)
-        if CAP_CUT:
-            # Close the cut, so the wall's cross-section at the silhouette is
-            # solid glass rather than an open edge.
-            bmesh.ops.holes_fill(bm, edges=[e for e in bm.edges if e.is_boundary], sides=0)
-            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         bm.to_mesh(ob.data)
         bm.free()
         for p in ob.data.polygons:
@@ -313,8 +308,8 @@ def build(mode, fill):
     # fill strip, front right: the dim streak near the right edge
     area("Fill", (0.40, -0.18, 0.12), 0.03, 1.2, size_y=0.70)
     # rim strips behind: the fine bright outline on both edges
-    area("RimL", (-0.30, 0.38, 0.12), 0.025, 3.0, size_y=0.75)
-    area("RimR", (0.30, 0.38, 0.12), 0.025, 2.4, size_y=0.75)
+    area("RimL", (-0.30, 0.38, 0.12), 0.025, RIM_POWER, size_y=0.75)
+    area("RimR", (0.30, 0.38, 0.12), 0.025, RIM_POWER * 0.8, size_y=0.75)
     # overhead strip in front: the bright bead along the near rim
     area("Top", (-0.04, -0.20, 0.50), 0.55, 3.0, size_y=0.035, target=(0, 0, 0.18))
     # overhead strip behind: the far rim and the inside of the mouth
