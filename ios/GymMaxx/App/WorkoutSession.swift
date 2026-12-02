@@ -1442,7 +1442,7 @@ final class WorkoutSession {
         guard isActive, finishedAt == nil, !Motion.uiTesting, let start = startedAt else { return }
         noteActivityLog()
         WorkoutLiveActivity.shared.publish(activityState(finished: false), workoutName: title, workoutStart: start,
-                                           renew: renew)
+                                           renew: renew, codes: lifts.map { WidgetText.code($0.name) })
     }
 
     /// Sets ticked at the last publish, and when that count last changed:
@@ -1495,9 +1495,14 @@ final class WorkoutSession {
                               bar: Double? = nil, plates: [Double] = []) -> WorkoutActivityAttributes.ContentState {
         let open: Int? = (list[safe: activeSet]?.done == false) ? activeSet : list.firstIndex { !$0.done }
         let restEnd: Date? = restEndsAt.flatMap { $0 > now ? $0 : nil }
+        // An empty workout (no lift added yet) is a calm "add your first
+        // lift": set 0 of 0, never "all sets in".
+        let emptyWorkout = list.isEmpty && total == 0
         let phase: WorkoutActivityAttributes.ContentState.Phase
         if finished {
             phase = .finished
+        } else if emptyWorkout {
+            phase = .ready
         } else if restEnd != nil {
             phase = .resting
         } else if open == nil {
@@ -1516,11 +1521,12 @@ final class WorkoutSession {
             if split.left < 0.01 { perSide = split.list }
         }
         return WorkoutActivityAttributes.ContentState(
-            phase: phase, lift: lift.name, set: shown + 1, of: list.count, load: load,
+            phase: phase, lift: lift.name, set: emptyWorkout ? 0 : shown + 1, of: list.count, load: load,
             restStarts: restStart, restEnds: restEnd, record: record, done: done, total: total,
             liftDone: list.filter(\.done).count, recordLift: record == nil ? nil : (recordLift ?? lift.name),
             volume: volume, records: records, duration: finished ? duration : nil, lastLogged: lastLogged,
-            glyph: LiftGlyph.key(kit: lift.kit, name: lift.name), track: track, plates: perSide)
+            glyph: emptyWorkout ? nil : LiftGlyph.key(kit: lift.kit, name: lift.name),
+            track: emptyWorkout ? nil : track, plates: perSide)
     }
 
     // MARK: Order

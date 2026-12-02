@@ -22,6 +22,8 @@ nonisolated struct SessionSnapshot: Codable, Hashable, Sendable {
     var state: WorkoutActivityAttributes.ContentState
     /// When it was written, for "as of" once it's old.
     var updated: Date
+    /// Each lift's three letters, in workout order (WidgetText.code).
+    var codes: [String]? = nil
 
     static func load() -> SessionSnapshot? { AppGroupStore.load(SessionSnapshot.self, key: key) }
     func save() { AppGroupStore.save(self, key: Self.key) }
@@ -38,7 +40,8 @@ nonisolated struct SessionSnapshot: Codable, Hashable, Sendable {
             phase: .ready, lift: "Overhead Press", set: 2, of: 3, load: "135 × 6", restStarts: nil, restEnds: nil,
             record: nil, done: 8, total: 18, liftDone: 1, glyph: LiftGlyph.barbell, track: "dddd|ddd|dco|ooo|ooo|oo",
             plates: [45])
-        return SessionSnapshot(name: "Push Day", start: now.addingTimeInterval(-24 * 60), state: s, updated: now)
+        return SessionSnapshot(name: "Push Day", start: now.addingTimeInterval(-24 * 60), state: s, updated: now,
+                               codes: ["BEN", "INC", "OHP", "DIP", "LAT", "PSH"])
     }
 }
 

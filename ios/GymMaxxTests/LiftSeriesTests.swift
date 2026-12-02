@@ -507,6 +507,22 @@ struct LiftSeriesTests {
         }
     }
 
+    /// No library lift ships without coaching: its own entry, or a declared
+    /// base lift that is the same movement.
+    @Test func everyLibraryLiftHasAGuide() {
+        for e in ExerciseLibrary.all {
+            #expect(LiftHowTo.hasGuide(e.name), "\(e.name) has no How to entry or base lift")
+            let guide = LiftHowTo.guide(for: Lift.fresh(e))
+            #expect(guide != nil, "\(e.name) has no How to guide")
+            #expect((3...5).contains(guide?.steps.count ?? 0), "\(e.name) needs 3 to 5 steps")
+        }
+        // Coaching that's hard to describe briefly says to learn it first.
+        for name in ["Turkish Get-Up", "DB Snatch", "KB Clean", "Pistol Squat"] {
+            let safety = LiftHowTo.guide(for: Lift.fresh(ExerciseLibrary.named(name)!))?.safety ?? ""
+            #expect(safety.contains("Learn this one with a coach or a light weight first."), "\(name)")
+        }
+    }
+
     @Test func libraryLiftsGetTheirGuideAndVariantsTheirBase() {
         // A library pick carries no steps of its own; the guide still finds it.
         let fresh = Lift.fresh(ExerciseLibrary.named("Bench Press")!)
@@ -518,8 +534,8 @@ struct LiftSeriesTests {
         #expect(weighted?.steps == base?.steps)
         #expect((weighted?.setup.count ?? 0) == (base?.setup.count ?? 0) + 1)
 
-        // Nothing written: nil, never another lift's steps.
-        #expect(LiftHowTo.guide(for: Lift.fresh(ExerciseLibrary.named("Turkish Get-Up")!)) == nil)
+        // A lift outside the library with no plan steps: nil, never another lift's steps.
+        #expect(LiftHowTo.guide(for: PlateWall.fallback("Sled Push")) == nil)
     }
 
     @Test func theUITestDemoFollowsTheDemoTrend() {

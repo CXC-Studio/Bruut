@@ -123,8 +123,11 @@ nonisolated enum LiveLook: Hashable, Sendable {
     case stillTraining
     /// Finished and saved: the green band and the numbers.
     case complete
+    /// A workout with no lift yet: "add your first lift", calm, no band.
+    case empty
 
     static func pick(_ s: WorkoutActivityAttributes.ContentState, isStale: Bool) -> LiveLook {
+        if s.phase != .finished, s.total == 0, s.of == 0 { return .empty }
         switch s.phase {
         case .finished:
             return .complete

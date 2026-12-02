@@ -20,9 +20,9 @@ final class WorkoutLiveActivity {
 
     /// Starts the activity, or updates the one running. `renew` sends an
     /// unchanged state again, for its new stale date ("Keep going").
-    func publish(_ state: State, workoutName: String, workoutStart: Date, renew: Bool = false) {
+    func publish(_ state: State, workoutName: String, workoutStart: Date, renew: Bool = false, codes: [String]? = nil) {
         guard !Motion.uiTesting else { return }
-        saveSession(state, workoutName: workoutName, workoutStart: workoutStart)
+        saveSession(state, workoutName: workoutName, workoutStart: workoutStart, codes: codes)
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         let content = ActivityContent(state: state, staleDate: WorkoutActivityTiming.staleDate(for: state, now: .now))
         if let id = activityID, Activity<WorkoutActivityAttributes>.activities.contains(where: { $0.id == id }) {
@@ -82,10 +82,11 @@ final class WorkoutLiveActivity {
     /// The same state for the workout track, plate load and rest widgets.
     /// WidgetKit rations reloads: only when what they show changed, which
     /// is at most once a set or a rest.
-    private func saveSession(_ state: State, workoutName: String, workoutStart: Date) {
+    private func saveSession(_ state: State, workoutName: String, workoutStart: Date, codes: [String]?) {
         let old = SessionSnapshot.load()
-        let snap = SessionSnapshot(name: workoutName, start: workoutStart, state: state, updated: .now)
-        guard old?.state != state || old?.name != workoutName || old?.start != workoutStart else { return }
+        let snap = SessionSnapshot(name: workoutName, start: workoutStart, state: state, updated: .now, codes: codes)
+        guard old?.state != state || old?.name != workoutName || old?.start != workoutStart || old?.codes != codes
+        else { return }
         snap.save()
         WidgetCenter.shared.reloadTimelines(ofKind: SessionSnapshot.widgetKind)
     }
