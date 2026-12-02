@@ -38,9 +38,9 @@ RIG = [
     ("KeyEdge", (-0.55, 1.10, 1.45), (0.10, 1.10), 70, "narrow strip inside the key: crisp edge line on metal"),
     ("Fill",   (1.90, -0.10, 1.40),  (1.80, 1.40), 30, "big dim fill, right: keeps the shadow side readable"),
     ("Side",   (1.80, -0.35, -0.35), (0.90, 1.40), 22, "softbox right, level: the satin sheen on end faces"),
-    ("RimL",   (-1.45, 0.55, -1.35), (0.08, 2.20), 230, "strip behind left: silhouette edge"),
+    ("RimL",   (-1.05, 0.55, -2.05), (0.08, 2.20), 260, "strip behind left: silhouette edge"),
     ("RimLow", (-0.95, -0.85, -1.90), (0.06, 1.40), 160, "strip low left behind: lower silhouette"),
-    ("RimR",   (1.45, 0.75, -1.30),  (0.08, 2.20), 170, "strip behind right: silhouette edge"),
+    ("RimR",   (1.00, 0.70, -2.10),  (0.08, 2.20), 200, "strip behind right: silhouette edge"),
     ("Top",    (0.10, 2.30, 0.10),   (2.40, 0.16), 60, "overhead strip: top edges and bevels"),
 ]
 # Ambient: a near-black studio with a slightly lighter ceiling, so metal
@@ -334,11 +334,20 @@ class Materials:
     @staticmethod
     def _gold():
         m, nt, b = _principled("Gold", **{
-            "Base Color": (0.92, 0.66, 0.30, 1), "Metallic": 1.0, "Roughness": 0.24,
+            "Base Color": (0.96, 0.62, 0.20, 1), "Metallic": 1.0, "Roughness": 0.24,
             "Anisotropic": 0.75})
         _radial_tangent(nt, b, "Z")
-        n = _noise(nt, 1400.0, detail=1.0)
-        _bump(nt, b, n.outputs["Fac"], 0.04, 0.0002)
+        # turned grain: fine concentric lines, slightly irregular
+        tc = nt.nodes.new("ShaderNodeTexCoord")
+        w = nt.nodes.new("ShaderNodeTexWave")
+        w.wave_type = "RINGS"
+        w.rings_direction = "Z"
+        w.inputs["Scale"].default_value = 900.0
+        w.inputs["Distortion"].default_value = 2.0
+        w.inputs["Detail"].default_value = 2.0
+        w.inputs["Detail Scale"].default_value = 1.5
+        nt.links.new(tc.outputs["Object"], w.inputs["Vector"])
+        _bump(nt, b, w.outputs["Fac"], 0.06, 0.0001)
         return m
 
     # Darker gold for recessed grooves (same metal, rougher).
@@ -424,13 +433,14 @@ def project(cam, p):
 
 
 # ------------------------------------------------------------------ lights
-def studio(cam, target, size, power_scale=1.0, skip=()):
+def studio(cam, target, size, power_scale=1.0, skip=(), extra=()):
     """The shared product rig, placed in camera space around `target`.
-    `size` is the subject's size in metres."""
+    `size` is the subject's size in metres. `extra` adds lights in the same
+    format as RIG (the gold plate's face needs a box above the lens)."""
     m = cam.matrix_world.to_3x3()
     r, u, b = m.col[0].normalized(), m.col[1].normalized(), m.col[2].normalized()
     t = Vector(target)
-    for name, (pr, pu, pb), (w, h), power, _ in RIG:
+    for name, (pr, pu, pb), (w, h), power, _ in list(RIG) + list(extra):
         if name in skip:
             continue
         ld = bpy.data.lights.new(name, "AREA")
@@ -440,6 +450,7 @@ def studio(cam, target, size, power_scale=1.0, skip=()):
         ld.energy = power * size * size * power_scale
         ob = link(bpy.data.objects.new(name, ld))
         ob.location = t + (r * pr + u * pu + b * pb) * size * 1.6
+        ob.visible_camera = False
         d = (t - ob.location).normalized()
         ob.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
     world = bpy.data.worlds.new("Studio")
