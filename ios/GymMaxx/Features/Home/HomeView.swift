@@ -105,6 +105,7 @@ struct HomeView: View {
         .scrollIndicators(.hidden)
         .bruutRefresh { await reload() }
         .background(Sprint.bg)
+        .sheet(isPresented: $explainsReadiness) { ReadinessExplainer(recovery: recovery) }
         .fullScreenCover(isPresented: Binding(get: { session.showsRecap }, set: { session.showsRecap = $0 }), onDismiss: {
             recapSeen = TrainingLog.calendar.component(.weekOfYear, from: .now)
         }) {
@@ -251,11 +252,9 @@ struct HomeView: View {
         } else if !recovery.loaded && !healthOff {
             SkeletonGate { SkeletonBlock(width: 112, height: 34, radius: 17) }
         } else {
-            // No readiness today: the day-one dashed chip, never a number.
-            ReadinessEmptyChip()
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel("No readiness yet. \(recovery.emptyState.detail)")
-                .accessibilityIdentifier("readinessEmpty")
+            // No readiness today: a quiet tag saying what it waits for, never
+            // a number. Tap it for what readiness needs.
+            ReadinessTag(recovery: recovery, identifier: "readinessEmpty") { explainsReadiness = true }
         }
     }
 
@@ -286,19 +285,17 @@ struct HomeView: View {
             HStack(alignment: .center, spacing: Space.g2) {
                 Caps(text: "Day one", color: Sprint.coral)
                 Spacer(minLength: Space.g2)
-                Group {
-                    if let today = recovery.today {
-                        GlassChip(leading: 4) {
-                            ReadinessRing(value: today.score, size: 26)
-                            Text(today.band.word).font(.footnote.weight(.bold)).lineLimit(1)
-                        }
-                    } else {
-                        ReadinessEmptyChip()
+                if let today = recovery.today {
+                    GlassChip(leading: 4) {
+                        ReadinessRing(value: today.score, size: 26)
+                        Text(today.band.word).font(.footnote.weight(.bold)).lineLimit(1)
                     }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel(dayOneReadinessLabel)
+                    .accessibilityIdentifier("dayOneReadiness")
+                } else {
+                    ReadinessTag(recovery: recovery, identifier: "dayOneReadiness") { explainsReadiness = true }
                 }
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel(dayOneReadinessLabel)
-                .accessibilityIdentifier("dayOneReadiness")
             }
             .frame(minHeight: 34)
 
@@ -374,16 +371,156 @@ struct HomeView: View {
 
 // MARK: - Home pieces
 
-/// No readiness today: a dashed ring where the score would be. The same
-/// chip on day one and every day after, never a number.
-private struct ReadinessEmptyChip: View {
+/// No readiness today: a small quiet tag on the hero's top line, an icon
+/// and what readiness is waiting for ("Readiness after 3 nights"), with an
+/// info mark. Informational, not a control: no glass, no fill to press, but
+/// it opens the explainer. 44 pt to tap without making the row taller. The
+/// same tag on day one and every day after, never a number.
+private struct ReadinessTag: View {
+    let recovery: Recovery
+    let identifier: String
+    let action: () -> Void
+
     var body: some View {
-        GlassChip(leading: 4) {
-            Circle()
-                .stroke(Sprint.s3, style: StrokeStyle(lineWidth: 2.5, dash: [2.5, 3.5]))
-                .frame(width: 22, height: 22)
-                .padding(2)
-            Text("No readiness yet").font(.footnote.weight(.bold)).foregroundStyle(Sprint.muted)
+        let text: String = Self.text(recovery)
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: Self.icon(recovery))
+                    .font(.system(size: 11, weight: .semibold))
+                Text(text)
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                Image(systemName: "info.circle")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Sprint.faint)
+            }
+            .foregroundStyle(Sprint.muted)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .frame(minHeight: 24)
+            .background(Color.white.opacity(0.05), in: .capsule)
+            .frame(minHeight: 44)
+            .contentShape(.rect)
+            .padding(.vertical, -5)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("No readiness yet. \(text)")
+        .accessibilityHint("Shows what readiness needs")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier(identifier)
+    }
+
+    /// Nights of sleep readiness needs: last night and a normal before it.
+    static var nightsNeeded: Int { Recovery.baselineNeeded + 1 }
+
+    /// Short, from the same states as `Recovery.emptyState`.
+    static func text(_ recovery: Recovery) -> String {
+        if recovery.needsAccess { return "Connect Health" }
+        if recovery.nights.isEmpty { return "Readiness after \(nightsNeeded) nights" }
+        if recovery.lastNight == nil { return "Last night not logged" }
+        return "Night \(min(recovery.nights.count, nightsNeeded)) of \(nightsNeeded)"
+    }
+
+    static func icon(_ recovery: Recovery) -> String {
+        recovery.needsAccess ? "heart" : "moon.zzz"
+    }
+}
+
+/// What readiness needs, from the tag: Recovery's own words for why there's
+/// none today, the three things it reads, and the one next step.
+private struct ReadinessExplainer: View {
+    let recovery: Recovery
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let state = recovery.emptyState
+        let needed: Int = ReadinessTag.nightsNeeded
+        // Only while learning your normal: last night is in, the rest isn't.
+        let learning: Bool = (recovery.lastNight != nil) && (recovery.today == nil)
+        let counted: Int = min(recovery.nights.count, needed)
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.g4) {
+                HStack(spacing: Space.g3) {
+                    Image(systemName: ReadinessTag.icon(recovery))
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(Sprint.muted)
+                        .frame(width: 44, height: 44)
+                        .background(Sprint.s2, in: .circle)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Caps(text: "Readiness")
+                        Text(state.title).font(.display(26, .black)).textCase(.uppercase)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
+
+                Text(state.detail).tSub()
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if learning {
+                    VStack(alignment: .leading, spacing: Space.g2) {
+                        HStack(spacing: 4) {
+                            ForEach(0..<needed, id: \.self) { (i: Int) in
+                                Capsule().fill(i < counted ? Color.white.opacity(0.85) : Sprint.s3).frame(height: 6)
+                            }
+                        }
+                        Text("\(counted) of \(needed) nights").tCap()
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(counted) of \(needed) nights of sleep so far")
+                }
+
+                VStack(alignment: .leading, spacing: Space.g3) {
+                    need("moon.zzz", "Last night's sleep, in Apple Health")
+                    need("calendar", "\(Recovery.baselineNeeded) nights before it, to learn your normal")
+                    need("heart", "HRV and resting heart rate, when your Apple Watch takes them")
+                }
+                .padding(Space.g4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.white.opacity(0.04), in: .rect(cornerRadius: 14, style: .continuous))
+
+                Text("Until then, workouts run as written.").tSub()
+            }
+            .padding(.horizontal, Space.g5)
+            .padding(.top, Space.g6)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .safeAreaInset(edge: .bottom) {
+            Group {
+                if recovery.needsAccess {
+                    Button("Connect Apple Health") {
+                        Task {
+                            await recovery.connect()
+                            dismiss()
+                        }
+                    }
+                    .buttonStyle(.sprint())
+                } else {
+                    Button("Got it") { dismiss() }
+                        .buttonStyle(.sprint(.secondary))
+                }
+            }
+            .padding(.horizontal, Space.g5)
+            .padding(.bottom, Space.g3)
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .accessibilityIdentifier("readinessExplainer")
+    }
+
+    private func need(_ icon: String, _ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.g3) {
+            Image(systemName: icon)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Sprint.muted)
+                .frame(width: 18)
+                .accessibilityHidden(true)
+            Text(text).font(.subheadline.weight(.medium))
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
