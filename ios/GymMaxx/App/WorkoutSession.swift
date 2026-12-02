@@ -212,7 +212,8 @@ final class WorkoutSession {
     /// Settings: suggest warm-up sets for every lift. Off unless turned on:
     /// a missing key reads as off, so nobody gets warm-ups they didn't ask for.
     static let warmupsKey = "suggestWarmups"
-    var warmupsSuggested: Bool { UserDefaults.standard.object(forKey: Self.warmupsKey) as? Bool ?? false }
+    /// (`bool(forKey:)` also reads a UI test's `-suggestWarmups YES`.)
+    var warmupsSuggested: Bool { UserDefaults.standard.bool(forKey: Self.warmupsKey) }
     /// The set the optional effort row is asking about. Only with "Log
     /// effort" on in Settings, and the row goes by itself after a few seconds.
     var ratingFor: (lift: String, set: Int)?

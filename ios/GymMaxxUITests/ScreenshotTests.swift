@@ -186,7 +186,9 @@ final class ScreenshotTests: XCTestCase {
 
         // Logger and rest
         section("Logger") {
-            launch(Self.newAccount + Self.ppl)
+            // Warm-ups are off unless asked for: this walk turns the
+            // suggestion on to show the folded warm-up row.
+            launch(Self.newAccount + Self.ppl + ["-suggestWarmups", "YES"])
             tab("Train")
             tap("trainPlan", timeout: 8)
         }
