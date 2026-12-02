@@ -102,7 +102,7 @@ nonisolated struct TodaySnapshot: Codable, Hashable, Sendable {
 // MARK: - The State widget
 
 /// The one state the State widget shows: the most important thing true
-/// today, in this order. Nothing true reads as `upNext`: a plain black
+/// today, in this order (the owner's default, easy to change). Nothing true reads as `upNext`: a plain black
 /// card with today's plan, no band.
 nonisolated enum DayState: Hashable, Sendable {
     /// Gold: "Bench Press · 235 × 5".
@@ -120,16 +120,16 @@ nonisolated enum DayState: Hashable, Sendable {
     /// No band: what's next.
     case upNext(name: String, detail: String)
 
-    /// Record today > trained today > readiness > streak on target > rest
-    /// day > deload > up next.
+    /// Record today > trained today > rest day > deload week > readiness >
+    /// streak on target > up next.
     static func pick(today: TodaySnapshot?, widget: WidgetSnapshot, now: Date, calendar: Calendar) -> DayState {
         if let r = today?.todaysRecord(on: now, calendar: calendar) { return .record(r) }
         if let t = today?.todaysTrained(on: now, calendar: calendar) { return .trained(t) }
-        if let score = widget.readiness { return .readiness(ReadinessBand(score: score), score: score) }
         let done = widget.week.filter { $0 }.count
-        if widget.streak > 0, !widget.week.isEmpty, done >= widget.week.count { return .streak(weeks: widget.streak) }
         if today?.isRestDay(on: now, calendar: calendar) == true { return .restDay(done: done, target: widget.week.count) }
         if let t = today, t.deload { return .deload(week: t.programWeek) }
+        if let score = widget.readiness { return .readiness(ReadinessBand(score: score), score: score) }
+        if widget.streak > 0, !widget.week.isEmpty, done >= widget.week.count { return .streak(weeks: widget.streak) }
         let name = today?.name ?? widget.workoutName
         let detail = today?.detailLine ?? widget.workoutDetail
         return .upNext(name: name, detail: detail)

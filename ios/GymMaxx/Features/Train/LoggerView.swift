@@ -32,6 +32,9 @@ struct LoggerView: View {
     @State private var openRecord: RecordMoment?
     /// The load sheet, from the dock's load strip.
     @State private var showsLoadDetail = false
+    /// The exercise library, to add a lift (the strip's + tile, or the
+    /// empty workout's prompt).
+    @State private var showsLibrary = false
     /// The set row swiped open to Remove. One at a time.
     @State private var swiped: UUID?
     /// A row of another lift just made that lift current: the page stays
@@ -175,6 +178,9 @@ struct LoggerView: View {
         }
         .animation(still ? nil : Motion.glide, value: network.online)
         .sheet(isPresented: $showsLive) { LiveWorkoutView() }
+        .sheet(isPresented: $showsLibrary) {
+            ExerciseLibraryView(onPick: { e in session.addLift(e) }, title: session.isEmptyWorkout ? "First lift" : "Add a lift")
+        }
         .sheet(item: $detailLift) { lift in
             LiftDetailSheet(lift: lift, restEndsAt: session.restEndsAt, startPane: detailPane)
                 .navigationTransition(.zoom(sourceID: LiftSection.zoomID(lift, detailPane), in: detailZoom))
@@ -348,6 +354,7 @@ struct LoggerView: View {
                         liftThumb(i, lift)
                             .id(i)
                     }
+                    addLiftTile
                 }
                 .padding(.horizontal, 2)
             }
@@ -361,6 +368,23 @@ struct LoggerView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("liftStrip")
+    }
+
+    /// The strip's last tile: add a lift to this workout. In an empty
+    /// workout it's the only one.
+    private var addLiftTile: some View {
+        Button { showsLibrary = true } label: {
+            Image(systemName: "plus")
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(Color.white)
+                .frame(width: 34, height: 34)
+                .background(Sprint.s2, in: .rect(cornerRadius: 34 * 0.28, style: .continuous))
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(.rect)
+        }
+        .pressFeel()
+        .accessibilityLabel("Add a lift")
+        .accessibilityIdentifier("stripAddLift")
     }
 
     private func liftThumb(_ i: Int, _ lift: Lift) -> some View {
@@ -430,6 +454,9 @@ struct LoggerView: View {
     private var content: some View {
         ScrollView {
             VStack(spacing: Space.g4) {
+                if session.isEmptyWorkout {
+                    emptyPrompt
+                }
                 ForEach(Array(session.lifts.enumerated()), id: \.element.id) { i, lift in
                     if i > 0 {
                         Rectangle()
@@ -470,6 +497,30 @@ struct LoggerView: View {
         .scrollBounceBehavior(.basedOnSize)
     }
 
+    /// An empty workout, before its first lift: one quiet line saying what
+    /// to do. The dock's button opens the library.
+    private var emptyPrompt: some View {
+        VStack(spacing: Space.g2) {
+            Image(systemName: "dumbbell.fill")
+                .font(.system(size: 28, weight: .bold))
+                .foregroundStyle(Sprint.muted)
+                .accessibilityHidden(true)
+            Text("Empty workout")
+                .font(.display(24, .black)).textCase(.uppercase)
+                .foregroundStyle(Color.white)
+            Text("Add your first lift. Add the rest as you go; it's named after what you train.")
+                .font(.subheadline)
+                .foregroundStyle(Sprint.muted)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, Space.g8)
+        .padding(.horizontal, Space.g4)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("emptyWorkout")
+    }
+
     private func warmupsBinding(_ id: String) -> Binding<Bool> {
         Binding(
             get: { warmupsOpen.contains(id) },
@@ -507,7 +558,10 @@ struct LoggerView: View {
             // set is still one tap away.
             GlassEffectContainer(spacing: 6) {
                 VStack(spacing: 6) {
-                    RestStrip(onLoad: { showsLoadDetail = true }, glass: glass)
+                    // Nothing to rest after until there's a lift.
+                    if !session.isEmptyWorkout {
+                        RestStrip(onLoad: { showsLoadDetail = true }, glass: glass)
+                    }
                     if padVisible {
                         NumberPad(keys: keys, height: 46) { key in padKey(key) }
                             .transition(padTransition)
@@ -534,7 +588,14 @@ struct LoggerView: View {
     /// and once the workout is done it finishes it.
     @ViewBuilder
     private var primaryAction: some View {
-        if let n = openSet, let set = session.currentSets[safe: n] {
+        if session.isEmptyWorkout {
+            // No LOG SET until there's a lift to log.
+            Button { showsLibrary = true } label: {
+                Label("Add a lift", systemImage: "plus")
+            }
+            .buttonStyle(.sprint())
+            .accessibilityIdentifier("addFirstLift")
+        } else if let n = openSet, let set = session.currentSets[safe: n] {
             Button { logFromDock(n) } label: {
                 Text("Log set \(n + 1) · \(setText(set))")
                     .minimumScaleFactor(0.6)

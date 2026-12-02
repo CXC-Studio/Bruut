@@ -299,6 +299,7 @@ private struct WorkoutAccessory: View {
 
     private var title: String {
         guard session.isActive else { return session.title }
+        guard !session.isEmptyWorkout else { return "Add your first lift" }
         let sets = session.currentSets
         let next = min((sets.firstIndex { !$0.done } ?? sets.count - 1) + 1, sets.count)
         return "\(session.lift.name) · set \(next) of \(sets.count)"

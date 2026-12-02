@@ -168,7 +168,7 @@ final class WorkoutSession {
     }
 
     /// Off in unit tests, which drive a session without touching the saved
-    /// workout or the Live Activity.
+    /// workout, the Live Activity, Apple Health or notifications.
     static var persists = true
 
     /// Today's readiness from `Recovery`, the app's one source. Nil with no
@@ -317,6 +317,7 @@ final class WorkoutSession {
         clearRecords()
         celebrated = []
         upNoteTask?.cancel(); upNote = nil; upNoted = []
+        keepsPlan = false
     }
 
     /// A lift's sets for today, each with last time's numbers beside it.
@@ -1056,9 +1057,9 @@ final class WorkoutSession {
         } else {
             lockedWeek = nil
         }
-        Task { await NotificationPlanner.scheduleComeback(lastWorkout: .now) }
+        if Self.persists { Task { await NotificationPlanner.scheduleComeback(lastWorkout: .now) } }
         UserDefaults.standard.set(true, forKey: "firstWorkoutDone")
-        saveToHealth()
+        if Self.persists { saveToHealth() }
         cancelRest()
         clearRecords()
         RestAlerts.shared.endActivity()
