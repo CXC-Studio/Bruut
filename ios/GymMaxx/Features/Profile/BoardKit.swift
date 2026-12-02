@@ -30,9 +30,9 @@ enum BoardPalette {
     /// board, by the day's volume (see `HeatmapDay.tier(peak:)`).
     static func trained(_ tier: Int) -> Color {
         switch tier {
-        case ...1: Sprint.green.opacity(0.42)
-        case 2: Sprint.green.opacity(0.70)
-        default: Sprint.green
+        case ...1: Sprint.done.opacity(0.42)
+        case 2: Sprint.done.opacity(0.70)
+        default: Sprint.done
         }
     }
 
@@ -49,7 +49,7 @@ enum BoardPalette {
 
     static func band(_ band: HeatmapDay.Band) -> Color {
         switch band {
-        case .trained: Sprint.green
+        case .trained: Sprint.done
         case .record: Sprint.gold
         case .rest: steel
         case .today, .future: neutral

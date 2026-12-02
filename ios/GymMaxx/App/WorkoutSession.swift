@@ -1173,9 +1173,17 @@ final class WorkoutSession {
             if restEndsAt != nil { adjustRest(15) }
         case .skipRest:
             if restEndsAt != nil { skipRest() }
+        case .keepGoing:
+            break
+        case .finish:
+            // Only with every set ticked: anything else asks first, in the app.
+            if !finishNeedsConfirm {
+                finish()
+                return
+            }
         }
         saveNow()
-        publishActivity()
+        publishActivity(renew: action == .keepGoing)
     }
 
     /// Sends what the Live Activity should show now. Starts it the first
