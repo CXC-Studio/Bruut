@@ -83,7 +83,7 @@ struct YearInIronTests {
 
     @Test func noWorkoutsNoRecap() {
         let cal = calendar()
-        #expect(year([], now: at(cal, 2026, 12, 2)) == nil)
+        #expect(year([], now: at(cal, 2026, 12, 2))?.workouts == nil)
     }
 
     @Test func busiestMonthDayAndTime() throws {
@@ -205,7 +205,7 @@ struct YearInIronTests {
         let b = LiftBest(weight: 200, reps: 8, e1rm: 253, when: "")
         let more = try #require(YearInIron.improvement(lift: bench, from: a, to: b))
         #expect(more.gain == "+20 lb est. max")
-        #expect(YearInIron.improvement(lift: bench, from: a, to: a) == nil)
+        #expect(YearInIron.improvement(lift: bench, from: a, to: a)?.gain == nil)
 
         let pullUp = try #require(PlateWall.resolve("Pull-Up"))
         let reps = try #require(YearInIron.improvement(lift: pullUp, from: LiftBest(weight: 0, reps: 8, e1rm: 0, when: ""),

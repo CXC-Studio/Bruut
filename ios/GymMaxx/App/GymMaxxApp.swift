@@ -155,7 +155,7 @@ struct RootView: View {
             }
             // Its own glass circle at the trailing edge, the way Music and
             // Photos split search off: today's workout is one tap from anywhere.
-            Tab(value: AppTab.start, role: .search) {
+            Tab(value: AppTab.start, role: Self.startRole) {
                 stack($startPath) { WorkoutPreview() }
             } label: {
                 Label(session.isActive ? "Workout" : "Start", systemImage: session.isActive ? "bolt.fill" : "play.fill")
@@ -179,6 +179,17 @@ struct RootView: View {
             AppNavigator.shared.apply(tab: &tab, homePath: &homePath)
         }
         .onAppear { Perf.rootAppeared() }
+    }
+
+    /// iOS 27's prominent role puts Start in the tab bar's separate
+    /// trailing slot by name. On iOS 26 the search role is what gives a tab
+    /// that slot, so it stays.
+    private static var startRole: TabRole {
+        if #available(iOS 27, *) {
+            return .prominent
+        } else {
+            return .search
+        }
     }
 
     private func stack<Content: View>(_ path: Binding<NavigationPath>, @ViewBuilder _ content: () -> Content) -> some View {

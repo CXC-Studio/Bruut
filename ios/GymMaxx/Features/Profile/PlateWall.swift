@@ -145,9 +145,13 @@ private struct PlateRackRow: View {
                 .contentMargins(.horizontal, Space.gutter, for: .scrollContent)
             }
         }
+        .onAppear {
+            // Start on the newest plate, so the first flick ticks too.
+            if focus == nil { focus = rack.plates.first?.id }
+        }
         .onChange(of: focus) { old, new in
-            // A tick each time a plate settles at the front, not on the
-            // first layout.
+            // A tick each time a plate settles at the front, not when the
+            // bar first lays out.
             if old != nil, new != nil, old != new { Feel.selection() }
         }
         .accessibilityElement(children: .contain)
@@ -395,7 +399,7 @@ struct PlateShareCard: View {
     var body: some View {
         VStack(spacing: Space.g5) {
             HStack {
-                Text("BRUUT").font(.display(18, .black)).foregroundStyle(Color.white)
+                Text("BRUUT").font(YearShareCard.face(18)).foregroundStyle(Color.white)
                 Spacer()
                 Text(plate.dateText).font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
             }
@@ -407,11 +411,11 @@ struct PlateShareCard: View {
                     .font(.subheadline.weight(.heavy)).textCase(.uppercase).tracking(1.2)
                     .foregroundStyle(Sprint.gold)
                 Text(plate.lift)
-                    .font(.display(34, .black)).textCase(.uppercase)
+                    .font(YearShareCard.face(34)).textCase(.uppercase)
                     .lineLimit(2).minimumScaleFactor(0.6)
                     .foregroundStyle(Color.white)
                 Text(plate.fullText)
-                    .font(.display(26, .heavy)).monospacedDigit()
+                    .font(YearShareCard.face(26)).monospacedDigit()
                     .foregroundStyle(Color.white)
                 if !plate.before.isEmpty {
                     Text("Previous best \(plate.before)")
@@ -426,6 +430,7 @@ struct PlateShareCard: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Sprint.bg)
         .environment(\.colorScheme, .dark)
+        .dynamicTypeSize(.large)
     }
 }
 
