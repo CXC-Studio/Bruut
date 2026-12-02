@@ -204,7 +204,7 @@ struct LiftSeries {
 
     // MARK: Spans
 
-    func sessions(in span: Span, now: Date = .now, calendar: Calendar = .current) -> [Session] {
+    func inSpan(_ span: Span, now: Date = .now, calendar: Calendar = .current) -> [Session] {
         guard let start = span.start(now: now, calendar: calendar) else { return sessions }
         return sessions.filter { $0.date >= start }
     }
@@ -212,7 +212,7 @@ struct LiftSeries {
     /// The shortest span with at least two sessions in it, so a sparse
     /// history still shows a line; all time when nothing shorter has two.
     func defaultSpan(now: Date = .now, calendar: Calendar = .current) -> Span {
-        for span in [Span.threeMonths, .year] where sessions(in: span, now: now, calendar: calendar).count >= 2 {
+        for span in [Span.threeMonths, .year] where inSpan(span, now: now, calendar: calendar).count >= 2 {
             return span
         }
         return .all

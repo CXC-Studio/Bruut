@@ -159,9 +159,9 @@ struct LiftSeriesTests {
             set(lift, now.addingTimeInterval(-5 * day), 0, 225, 5),
         ], lift: lift)
 
-        #expect(series.sessions(in: .threeMonths, now: now, calendar: utc).count == 2)
-        #expect(series.sessions(in: .year, now: now, calendar: utc).count == 3)
-        #expect(series.sessions(in: .all, now: now, calendar: utc).count == 4)
+        #expect(series.inSpan(.threeMonths, now: now, calendar: utc).count == 2)
+        #expect(series.inSpan(.year, now: now, calendar: utc).count == 3)
+        #expect(series.inSpan(.all, now: now, calendar: utc).count == 4)
         #expect(series.points(.topSet, in: .threeMonths, now: now, calendar: utc).map(\.value) == [220, 225])
         // Two sessions in the last 3 months is enough to open there.
         #expect(series.defaultSpan(now: now, calendar: utc) == .threeMonths)

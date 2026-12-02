@@ -82,6 +82,7 @@ struct LiftDetailSheet: View {
                 .padding(.bottom, Space.g2)
         }
         .background(Sprint.bg)
+        .onChange(of: lift.id) { series = LiftSeries.forSheet(lift) }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(28)
@@ -121,7 +122,9 @@ struct LiftDetailSheet: View {
             if series.isEmpty {
                 noHistory
             } else {
+                // A new lift starts the time machine afresh.
                 StrengthHistoryView(series: series)
+                    .id(lift.id)
             }
         }
         .padding(.top, Space.g2)
