@@ -23,6 +23,8 @@ struct WorkoutCalendarView: View {
     @State private var side: CGFloat = 38
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// A workout's detail grows out of its card.
+    @Namespace private var zoom
 
     private var month: CalendarMonth? { months.indices.contains(index) ? months[index] : nil }
 
@@ -182,7 +184,7 @@ struct WorkoutCalendarView: View {
                     .frame(maxWidth: .infinity, minHeight: Space.minHit)
                     .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .pressFeel()
             .accessibilityLabel(day.spoken)
             .accessibilityHint(day.trained ? "Shows this day's workouts." : "")
             .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -203,8 +205,7 @@ struct WorkoutCalendarView: View {
             ForEach(stats) { stat in
                 VStack(alignment: .leading, spacing: 1) {
                     Text(stat.value)
-                        .font(.display(TypeScale.s, .heavy))
-                        .monospacedDigit()
+                        .font(.numeralS)
                         .foregroundStyle(stat.isRecord ? Sprint.gold : Color.white)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
@@ -241,10 +242,14 @@ struct WorkoutCalendarView: View {
 
                 if day.trained {
                     ForEach(day.workouts) { workout in
-                        NavigationLink { WorkoutDetailView(workout: workout) } label: {
+                        NavigationLink {
+                            WorkoutDetailView(workout: workout)
+                                .zoomDestination(workout.id, in: zoom)
+                        } label: {
                             WorkoutCard(workout: workout)
+                                .zoomSource(workout.id, in: zoom)
                         }
-                        .buttonStyle(.plain)
+                        .pressFeel()
                         .accessibilityLabel(workout.spoken)
                         .accessibilityHint("Opens every set of this workout.")
                         .accessibilityIdentifier("workoutCard")
@@ -295,7 +300,7 @@ struct WorkoutCalendarView: View {
         forward = step > 0
         Feel.selection()
         let today = TrainingLog.calendar.startOfDay(for: .now)
-        withAnimation(reduceMotion ? nil : Motion.calm) {
+        withAnimation(reduceMotion ? nil : Motion.glide) {
             index = target
             selected = months[target].defaultDay(today: today)
         }
