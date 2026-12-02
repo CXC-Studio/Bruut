@@ -40,14 +40,14 @@ E = 0.15                              # sin(elevation): ellipse ry/rx
 ELEV = math.asin(E)
 COS = math.cos(ELEV)
 R = 44.0                              # outer radius
-WALL = 3.0                            # side wall thickness
+WALL = 2.4                            # side wall thickness
 RI = R - WALL                         # cavity radius
 BEAD = 1.0                            # the rolled lip stands this far proud of the wall
 LIP = (WALL + BEAD) / 2               # rim roundover radius: a full round over the lip
 FLOOR_Z = 12.0                        # top of the thick base
 RIM_Z = 188.0                         # top of the rim
 FULL_Z = RIM_Z - LIP                  # brim: water flush with the rim's inner edge
-RIM_POWER = float(__import__('os').environ.get('RIM_POWER', '3.0'))
+RIM_POWER = float(__import__('os').environ.get('RIM_POWER', '1.6'))
 YBASE = BOX_H - 2.0 - R * E           # bottom front point sits 2 mm above the box bottom
 
 
