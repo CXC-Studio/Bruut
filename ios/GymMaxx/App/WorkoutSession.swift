@@ -1056,6 +1056,137 @@ final class WorkoutSession {
         saveSoon()
     }
 
+    /// A row of another lift was used on the logger's page: that lift
+    /// becomes the one the dock and pad act on, quietly (no haptic), on its
+    /// first open set. The caller then focuses or logs the row itself.
+    func makeCurrent(_ index: Int) {
+        guard lifts.indices.contains(index), index != liftIndex else { return }
+        liftIndex = index
+        activeSet = currentSets.firstIndex { !$0.done } ?? max(0, currentSets.count - 1)
+        field = firstField
+        buffer = ""
+        carry = nil
+        saveSoon()
+    }
+
+    // MARK: Adding and removing sets
+
+    /// A lift always keeps one set.
+    static func canRemove(from list: [SetEntry]) -> Bool { list.count > 1 }
+
+    /// Where a set's position lands once the set at `n` is taken out: one
+    /// up when it was after it, nil when it was that set.
+    static func shifted(_ i: Int, removing n: Int) -> Int? {
+        if i == n { return nil }
+        return i > n ? i - 1 : i
+    }
+
+    /// A set added at the end of a lift: the last set's weight and reps,
+    /// not ticked. Last time's numbers sit beside it only where last time
+    /// had that many sets; past them it shows a dash.
+    static func addedSet(after list: [SetEntry], lift: Lift) -> SetEntry {
+        let n = list.count
+        let last = list.last
+        let weight = last?.weight ?? lift.today
+        let reps = last?.reps ?? lift.reps
+        let right: Int? = lift.unilateral ? (last?.repsRight ?? reps) : nil
+        let lastTime = lift.history.first?.sets.count ?? 0
+        guard n < lastTime else {
+            return SetEntry(weight: weight, reps: reps, prevWeight: 0, prevReps: 0, repsRight: right, prevRight: nil)
+        }
+        let p = lift.previous(n)
+        return SetEntry(weight: weight, reps: reps, prevWeight: p.0, prevReps: p.1,
+                        repsRight: right, prevRight: lift.unilateral ? p.1 : nil)
+    }
+
+    /// A lift's ticked sets checked again, in order, after one was taken
+    /// out: each is a record only if it beats the best from history plus
+    /// the ticked sets before it, and today's best follows.
+    static func recounted(_ list: [SetEntry], lift: Lift) -> (sets: [SetEntry], best: LiftBest) {
+        var out = list
+        var best = LiftHistory.seed(lift)
+        for i in out.indices where out[i].done {
+            out[i].isRecord = LiftHistory.beats(out[i], lift: lift, best: best)
+            best = LiftHistory.raised(best, by: out[i], lift: lift)
+        }
+        return (out, best)
+    }
+
+    /// Adds a set to the end of a lift. With everything else in, it's the
+    /// set the dock logs next.
+    func addSet(to id: String) {
+        guard let li = index(of: id) else { return }
+        var list = sets[id] ?? []
+        list.append(Self.addedSet(after: list, lift: lifts[li]))
+        sets[id] = list
+        Feel.selection()
+        if li == liftIndex, currentSets[safe: activeSet]?.done != false {
+            activeSet = list.count - 1
+            field = firstField
+        }
+        saveSoon()
+    }
+
+    /// Takes a set off a lift, for a workout with fewer sets: it's gone from
+    /// the table, the volume, the summary, history and records, and the
+    /// saved workout. A logged set is un-logged first: its record banner,
+    /// effort row, Undo and the rest it started go with it, and the lift's
+    /// other ticked sets are checked again for records. A lift keeps at
+    /// least one set.
+    @discardableResult
+    func removeSet(_ n: Int, from id: String) -> Bool {
+        guard let li = index(of: id), var list = sets[id], list.indices.contains(n),
+              Self.canRemove(from: list) else { return false }
+        let lift = lifts[li]
+        let wasActive = li == liftIndex && activeSet == n
+        let gone = list.remove(at: n)
+        buffer = ""
+        carry = nil
+        if gone.done {
+            withdrawRecord(for: gone.id)
+            if let r = restFor, r.lift == id, r.set == n {
+                if restEndsAt != nil { cancelRest() }
+                restPending = false
+                goTask?.cancel()
+                goLabel = nil
+            }
+            let again = Self.recounted(list, lift: lift)
+            list = again.sets
+            bests[id] = again.best
+            if list.contains(where: \.isRecord) {
+                if !newRecords.contains(lift.name) { newRecords.append(lift.name) }
+            } else {
+                newRecords.removeAll { $0 == lift.name }
+            }
+        }
+        sets[id] = list
+        // Everything that pointed at a set after it moves up one.
+        if let u = undoable, u.lift == li {
+            if let s = Self.shifted(u.set, removing: n) { undoable = (lift: li, set: s) } else { clearUndo() }
+        }
+        if let r = ratingFor, r.lift == id {
+            if let s = Self.shifted(r.set, removing: n) { ratingFor = (lift: id, set: s) } else { dismissRating() }
+        }
+        if let r = restFor, r.lift == id {
+            restFor = Self.shifted(r.set, removing: n).map { s in (lift: id, set: s) }
+        }
+        if let j = justLogged, j.lift == id {
+            justLogged = Self.shifted(j.set, removing: n).map { s in (lift: id, set: s) }
+        }
+        if li == liftIndex {
+            let moved = min(max(0, Self.shifted(activeSet, removing: n) ?? n), list.count - 1)
+            if list[safe: moved]?.done == false {
+                activeSet = moved
+            } else {
+                activeSet = list.firstIndex { !$0.done } ?? moved
+            }
+            if wasActive { field = firstField }
+        }
+        Feel.skip()
+        saveSoon()
+        return true
+    }
+
     // MARK: Number pad
 
     func focus(_ set: Int, _ f: Field) {

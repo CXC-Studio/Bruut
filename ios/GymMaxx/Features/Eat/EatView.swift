@@ -37,6 +37,12 @@ struct EatView: View {
             .padding(.bottom, Space.g8)
         }
         .scrollIndicators(.hidden)
+        .bruutRefresh {
+            // Pull to refresh: today's meals and the numbers the target
+            // comes from, read from Apple Health again.
+            await numbers.refresh()
+            await imports.refresh()
+        }
         .background(Sprint.bg)
         .task {
             if !numbers.loaded { await numbers.refresh() }

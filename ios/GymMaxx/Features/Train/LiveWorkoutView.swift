@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// The whole workout at a glance, opened from the clock in the logger:
+/// The whole workout at a glance, opened from the workout line (name and
+/// clock) under the logger's top bar:
 /// a Live pill with the running time, one segment per lift, and a
 /// checklist with when each lift started and the one you're on.
 struct LiveWorkoutView: View {
@@ -209,7 +210,8 @@ private struct LiveLiftRow: View {
             let next = (sets.firstIndex { !$0.done } ?? 0) + 1
             return "Set \(next) of \(sets.count) · \(top)"
         }
-        return "\(lift.sets) × \(lift.reps) · \(top)"
+        // The sets it has today: added sets count, removed ones don't.
+        return "\(sets.count) × \(lift.reps) · \(top)"
     }
 
     @ViewBuilder private var mark: some View {

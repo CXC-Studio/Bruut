@@ -15,6 +15,8 @@ struct TrainView: View {
     }()
     /// Whether the banner above the hero is open to its full card.
     @State private var bannerOpen = false
+    /// Bumped by pull to refresh, so the log, records and program are read again.
+    @State private var reloads = 0
 
     private var onWaves: Bool { TrainingProgram.named(program)?.kind == .waves }
     /// Reduce Motion: cards swap and fold without the spring.
@@ -32,7 +34,23 @@ struct TrainView: View {
         return nil
     }
 
+    /// Pull to refresh: readiness again (it shapes today's top set), the
+    /// banners' saved flags, then the log, records and program, which the
+    /// body reads from storage on the redraw this causes.
+    private func reload() async {
+        await Recovery.shared.refresh()
+        let args = ProcessInfo.processInfo.arguments
+        let wave: Bool = args.contains("-waveDone") || UserDefaults.standard.bool(forKey: "waveDonePending")
+        let lighter: Bool = args.contains("-deloadSuggested") || UserDefaults.standard.bool(forKey: "deloadSuggested")
+        withAnimation(calm) {
+            waveDone = wave
+            deload = lighter
+        }
+        reloads += 1
+    }
+
     var body: some View {
+        let _ = reloads
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g6) {
                 ScreenHeader(small: program, title: "Train")
@@ -88,6 +106,7 @@ struct TrainView: View {
             .padding(.bottom, Space.g8)
         }
         .scrollIndicators(.hidden)
+        .bruutRefresh { await reload() }
         .background(Sprint.bg)
         .sheet(isPresented: $browsing) { ExerciseLibraryView() }
     }

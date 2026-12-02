@@ -101,7 +101,7 @@ struct BruutRefresh: ViewModifier {
             return
         }
         guard dragging else { return }
-        let next: Int = Self.stage(for: value, current: stage)
+        let next: Int = Self.pairs(at: value, current: stage)
         guard next != stage else { return }
         if next == 3 { EquipmentMotion.clunk(45) }
         let animation: Animation? = EquipmentMotion.animation(EquipmentMotion.plateSlide, reduceMotion: reduceMotion)
@@ -109,7 +109,7 @@ struct BruutRefresh: ViewModifier {
     }
 
     /// The pairs on at this pull: 0 (the bare bar) to 3 (loaded, armed).
-    static func stage(for pull: CGFloat, current: Int) -> Int {
+    static func pairs(at pull: CGFloat, current: Int) -> Int {
         var result: Int = 0
         for (index, share) in stages.enumerated() {
             let mark: CGFloat = share * lock
@@ -129,7 +129,8 @@ struct BruutRefresh: ViewModifier {
 
     private func start() {
         withAnimation(.spring(duration: 0.35, bounce: 0)) { refreshing = true }
-        AccessibilityNotification.Announcement("Refreshing").post()
+        let words: String = "Refreshing"
+        AccessibilityNotification.Announcement(words).post()
         let loops: Bool = !Motion.uiTesting
         let still: Bool = reduceMotion
         Task {
@@ -196,11 +197,11 @@ struct RefreshBarbell: View {
     @ViewBuilder private func piece(_ side: [RefreshLayer], _ index: Int, travel: CGVector, size: CGSize) -> some View {
         if (index < side.count) && (stage >= Self.stageNeeded(index)) {
             RefreshPiece(layer: side[index], canvas: size)
-                .transition(transition(travel, size: size))
+                .transition(slide(travel, size: size))
         }
     }
 
-    private func transition(_ travel: CGVector, size: CGSize) -> AnyTransition {
+    private func slide(_ travel: CGVector, size: CGSize) -> AnyTransition {
         if reduceMotion { return AnyTransition.opacity }
         let dx: CGFloat = travel.dx * size.width
         let dy: CGFloat = travel.dy * size.height
