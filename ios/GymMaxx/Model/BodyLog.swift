@@ -585,7 +585,7 @@ nonisolated enum BodyGoalMath {
 // MARK: - Limits
 
 nonisolated enum BodyLimits {
-    /// A weigh-in: 20 to 400 kg (44 to 882 lb). Anything else is a typo.
+    /// A weigh-in: 20 to 400 kg (about 45 to 881 lb). Anything else is a typo.
     static let kilograms: ClosedRange<Double> = 20...400
     /// A goal weight: the same range as a weigh-in.
     static let goalKilograms: ClosedRange<Double> = 20...400
@@ -604,9 +604,22 @@ nonisolated enum BodyLimits {
         date >= earliest && date.timeIntervalSince(now) <= futureTolerance
     }
 
-    /// The weigh-in range in a unit, for messages: "44–882 lb".
+    /// The weigh-in range in a unit, for messages: "45–881 lb".
     static func weightRangeText(_ units: BodyUnits) -> String {
         "\(Int(units.mass(kilograms.lowerBound).rounded(.up)))–\(Int(units.mass(kilograms.upperBound).rounded(.down))) \(units.massSymbol)"
+    }
+}
+
+// MARK: - Typing
+
+/// Numbers typed into a field: "38.5", or "38,5" where the decimal pad
+/// shows a comma.
+nonisolated enum BodyParse {
+    static func number(_ text: String) -> Double? {
+        let t = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+        guard !t.isEmpty, t != ".", t.filter({ $0 == "." }).count <= 1,
+              t.allSatisfy({ $0.isASCII && ($0.isNumber || $0 == ".") }) else { return nil }
+        return Double(t.hasSuffix(".") ? String(t.dropLast()) : t)
     }
 }
 
@@ -634,8 +647,9 @@ nonisolated struct BodyDraft: Equatable, Sendable {
     }
 
     var value: Double? {
-        guard !text.isEmpty, text != "." else { return nil }
-        return Double(text)
+        let t = text.hasSuffix(".") ? String(text.dropLast()) : text
+        guard !t.isEmpty else { return nil }
+        return Double(t)
     }
 
     /// "185.2", or "0" when empty, for the big number.

@@ -1,6 +1,8 @@
 import SwiftUI
 
-/// Someone you lift with. Sample people until friends are real.
+/// Someone you lift with. Sample people until friends are real, so Train
+/// Together is reachable only in the screenshot walk (-uiTesting): the
+/// workout preview hides its entry in real builds.
 struct GymFriend: Identifiable, Hashable {
     let name: String
     let handle: String
@@ -37,7 +39,7 @@ struct TrainTogetherView: View {
             VStack(alignment: .leading, spacing: Space.g4) {
                 VStack(alignment: .leading, spacing: Space.g4) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Caps(text: "Train together", color: Sprint.coral)
+                        Caps(text: "Train together")
                         Text(session.crew.isEmpty ? "Just you" : "\(session.crew.count + 1) lifting")
                             .font(.display(44, .heavy)).textCase(.uppercase)
                             .contentTransition(.numericText())
@@ -46,10 +48,7 @@ struct TrainTogetherView: View {
                     avatarRow
                 }
                 .padding(Space.g4)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background { HeroBackground(glow: Sprint.coral, ghost: .barbell) }
-                .clipShape(.rect(cornerRadius: 24, style: .continuous))
-                .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Color.white.opacity(0.06), lineWidth: 1) }
+                .boardCard()
 
                 if adding {
                     panel
@@ -150,9 +149,10 @@ struct TrainTogetherView: View {
                     Spacer(minLength: 0)
                     Button(isIn(f) ? "Remove" : "Add") { toggle(f) }
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(isIn(f) ? Sprint.coral : .white)
+                        .foregroundStyle(isIn(f) ? Sprint.done : .white)
                         .frame(minWidth: 72, minHeight: 32)
-                        .background(isIn(f) ? Sprint.coralSoft : Color.white.opacity(0.1), in: .capsule)
+                        .background(isIn(f) ? Sprint.done.opacity(0.16) : Color.white.opacity(0.1), in: .capsule)
+                        .frame(minHeight: 44)
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("together-\(f.name)")
                 }

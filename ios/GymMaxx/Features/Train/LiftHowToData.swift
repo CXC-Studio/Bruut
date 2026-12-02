@@ -63,6 +63,12 @@ enum LiftHowTo {
                          mistakes: lift.mistake.isEmpty ? [] : [lift.mistake], safety: nil, source: .plan)
     }
 
+    /// Every lift with its own entry, as written.
+    static var written: [String] { entries.map(\.0) }
+
+    /// Every guide with its own entry, for checks.
+    static var allGuides: [LiftGuide] { entries.map(\.1) }
+
     /// Whether a library lift has coaching written, counting variants.
     static func hasGuide(_ name: String) -> Bool {
         byName[name.lowercased()] != nil || aliases[name.lowercased()] != nil

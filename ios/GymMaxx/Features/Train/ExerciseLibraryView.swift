@@ -1,65 +1,93 @@
 import SwiftUI
 
-/// Every lift Bruut knows, by muscle, with a chip per kind of equipment.
-/// Opened from the workout to add a lift, or from Train to browse.
+/// Every lift Bruut knows: search, a muscle chip row, a kit and station chip
+/// row, then a board per muscle. Picking (from the workout or Edit), a row
+/// adds its lift; browsing (from Train), a row opens the lift's history,
+/// records and how to.
 struct ExerciseLibraryView: View {
     @Environment(\.dismiss) private var dismiss
     /// Set when picking a lift for the workout. Browsing leaves it nil.
-    var onPick: ((Exercise) -> Void)? = nil
+    var onPick: ((Exercise) -> Void)?
+    /// The inline title; "Exercises" browsing, "Add a lift" picking.
+    var title: String?
     @State private var query = ""
     @State private var kit: Equipment?
     @State private var station: Station?
+    @State private var muscle: String?
+    /// The lift a browse row opened.
+    @State private var detail: Lift?
+
+    init(onPick: ((Exercise) -> Void)? = nil, title: String? = nil, startKit: Equipment? = nil) {
+        self.onPick = onPick
+        self.title = title
+        _kit = State(initialValue: startKit)
+    }
+
+    private static let muscleOrder = ["Chest", "Back", "Shoulders", "Biceps", "Triceps", "Quads", "Hamstrings", "Glutes",
+                                      "Calves", "Traps", "Forearms", "Core", "Grip", "Full body"]
+    /// The chips: the big groups first; the rest are reached by search.
+    private static let muscleChips = ["Chest", "Back", "Shoulders", "Biceps", "Triceps", "Quads", "Hamstrings", "Glutes", "Core"]
 
     private var found: [Exercise] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
         return ExerciseLibrary.all.filter { e in
             (kit == nil || e.equipment.filterGroup == kit)
                 && (station.map { e.stations.contains($0) } ?? true)
+                && (muscle == nil || e.muscle == muscle)
                 && (q.isEmpty || e.name.lowercased().contains(q) || e.muscle.lowercased().contains(q))
         }
     }
 
     private var groups: [(muscle: String, lifts: [Exercise])] {
-        let order = ["Chest", "Back", "Shoulders", "Biceps", "Triceps", "Quads", "Hamstrings", "Glutes", "Calves", "Traps", "Forearms", "Core", "Grip", "Full body"]
         let byMuscle = Dictionary(grouping: found, by: \.muscle)
-        return order.compactMap { m in byMuscle[m].map { (muscle: m, lifts: $0) } }
+        return Self.muscleOrder.compactMap { m in byMuscle[m].map { (muscle: m, lifts: $0) } }
     }
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: Space.g4) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Caps(text: "\(ExerciseLibrary.all.count) lifts · \(ExerciseLibrary.dumbbell.count) with dumbbells", color: Sprint.coral)
-                        Text(onPick == nil ? "Exercises" : "Add a lift").tXL()
-                    }
-
+                VStack(alignment: .leading, spacing: Space.g3) {
                     HStack(spacing: 6) {
                         Image(systemName: "magnifyingglass").font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted)
-                        TextField("Search lifts or muscles", text: $query)
+                        TextField("Search \(ExerciseLibrary.all.count) lifts or a muscle", text: $query)
                             .font(.subheadline.weight(.medium))
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
+                            .submitLabel(.search)
                             .accessibilityIdentifier("librarySearch")
+                        if !query.isEmpty {
+                            Button { query = "" } label: {
+                                Image(systemName: "xmark.circle.fill").foregroundStyle(Sprint.muted)
+                                    .frame(width: 44, height: 44)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Clear search")
+                        }
                     }
-                    .padding(.horizontal, Space.g3)
-                    .frame(height: 48)
+                    .padding(.leading, Space.g3)
+                    .frame(height: 46)
                     .background(Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
 
+                    // Muscles.
                     ScrollView(.horizontal) {
                         HStack(spacing: 6) {
-                            chip("All", on: kit == nil) { kit = nil }
-                            ForEach(Equipment.filters) { e in
-                                chip(e.rawValue, glyph: e.glyph, on: kit == e) { kit = kit == e ? nil : e }
-                                    .accessibilityIdentifier("kit-\(e.rawValue)")
+                            chip("All muscles", on: muscle == nil) { muscle = nil }
+                            ForEach(Self.muscleChips, id: \.self) { m in
+                                chip(m, on: muscle == m) { muscle = muscle == m ? nil : m }
+                                    .accessibilityIdentifier("muscle-\(m)")
                             }
                         }
                     }
                     .scrollIndicators(.hidden)
 
-                    // Stations: the rack, benches and machines a lift lives on.
+                    // Kit, then the rack, benches and machines a lift lives on.
                     ScrollView(.horizontal) {
                         HStack(spacing: 6) {
+                            ForEach(Equipment.filters) { e in
+                                chip(e.rawValue, glyph: e.glyph, on: kit == e) { kit = kit == e ? nil : e }
+                                    .accessibilityIdentifier("kit-\(e.rawValue)")
+                            }
+                            Rectangle().fill(BoardPalette.rule).frame(width: 1, height: 22).accessibilityHidden(true)
                             ForEach(Station.chips) { st in
                                 chip(st.title, glyph: st.glyph, on: station == st) { station = station == st ? nil : st }
                                     .accessibilityIdentifier("station-\(st.rawValue)")
@@ -67,43 +95,45 @@ struct ExerciseLibraryView: View {
                         }
                     }
                     .scrollIndicators(.hidden)
-                    .padding(.top, -Space.g2)
 
-                    // Lazy, so only the rows on screen are built: 100+ lifts
+                    // Lazy, so only the boards on screen are built: 100+ lifts
                     // otherwise open slowly and swamp VoiceOver's tree.
-                    LazyVStack(alignment: .leading, spacing: Space.g5) {
+                    LazyVStack(alignment: .leading, spacing: Space.g3) {
                         ForEach(groups, id: \.muscle) { g in
-                            VStack(alignment: .leading, spacing: Space.g2) {
-                                HStack {
-                                    Caps(text: g.muscle)
-                                    Spacer()
-                                    Text("\(g.lifts.count)").font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(Sprint.faint)
+                            VStack(spacing: 0) {
+                                BoardHeader {
+                                    Text(g.muscle).boardTag()
+                                } trailing: {
+                                    Text("\(g.lifts.count)").boardTag(14).foregroundStyle(Sprint.muted)
                                 }
                                 .accessibilityElement(children: .combine)
                                 .accessibilityAddTraits(.isHeader)
-                                ListCard {
-                                    ForEach(Array(g.lifts.enumerated()), id: \.element.id) { i, e in
-                                        row(e, divider: i < g.lifts.count - 1)
-                                    }
+                                ForEach(Array(g.lifts.enumerated()), id: \.element.id) { i, e in
+                                    row(e, divider: i < g.lifts.count - 1)
                                 }
                             }
+                            .boardCard()
                         }
                     }
-                    .padding(.top, Space.g2)
+                    .padding(.top, Space.g1)
 
                     if found.isEmpty {
                         VStack(alignment: .leading, spacing: Space.g1) {
                             Text("No lift by that name yet").tTitle()
-                            Text("Try the muscle instead, like \"chest\" or \"glutes\".").tSub()
+                            Text("Try the muscle instead, like \"chest\" or \"glutes\", or clear a filter.").tSub()
                         }
                         .padding(.vertical, Space.g4)
                     }
                 }
                 .sprintScreen()
+                .padding(.top, Space.g1)
                 .padding(.bottom, Space.g8)
             }
             .scrollIndicators(.hidden)
+            .scrollDismissesKeyboard(.immediately)
             .background(Sprint.bg)
+            .navigationTitle(title ?? (onPick == nil ? "Exercises" : "Add a lift"))
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { dismiss() }.accessibilityIdentifier("libraryDone")
@@ -111,61 +141,70 @@ struct ExerciseLibraryView: View {
             }
             .animation(Motion.glide, value: kit)
             .animation(Motion.glide, value: station)
+            .animation(Motion.glide, value: muscle)
             .sensoryFeedback(.selection, trigger: kit)
             .sensoryFeedback(.selection, trigger: station)
+            .sensoryFeedback(.selection, trigger: muscle)
+            .sheet(item: $detail) { lift in
+                LiftDetailSheet(lift: lift, footer: "Close")
+            }
         }
     }
 
+    /// A filter chip. Selected is white with dark text: a choice, not the
+    /// screen's action, so never coral.
     private func chip(_ title: String, glyph: EquipmentGlyph.Kind? = nil, on: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 5) {
                 if let glyph { EquipmentIcon(kind: glyph, filled: on, size: 15) }
                 Text(title)
             }
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(on ? Sprint.coralInk : .white)
-                .padding(.horizontal, Space.g3)
-                .frame(height: 34)
-                .background(on ? Sprint.coral : Sprint.s2, in: .capsule)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(on ? Color.black : .white)
+            .padding(.horizontal, Space.g3)
+            .frame(height: 34)
+            .background(on ? Color.white : Sprint.s2, in: .capsule)
+            .frame(minHeight: 44)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    /// Picking, a row adds its lift and gives under the thumb; browsing, a
-    /// tap does nothing, so it stays plain.
-    @ViewBuilder
+    /// Picking, a row adds its lift; browsing, it opens the lift's detail.
     private func row(_ e: Exercise, divider: Bool) -> some View {
         let gap = HomeKit.missing(e)
-        let button = Button {
-            guard let onPick else { return }
-            onPick(e)
-            dismiss()
-        } label: {
-            Row(divider: divider) {
-                HStack(spacing: Space.g3) {
-                    LiftThumb(name: e.name, glyph: e.glyph, size: 44)
-                    if let gap {
-                        TitleSub(title: e.name, sub: "No \(gap.title.lowercased()) at home")
-                    } else {
-                        TitleSub(title: e.name, sub: e.detail)
-                    }
-                }
-                .opacity(gap == nil ? 1 : 0.5)
-            } trailing: {
-                if onPick != nil {
-                    Image(systemName: "plus").font(.footnote.weight(.bold)).foregroundStyle(Sprint.coral)
-                }
+        return Button {
+            if let onPick {
+                onPick(e)
+                dismiss()
+            } else {
+                // The library lift with its history from this phone, if any.
+                detail = LiftHistory.apply(Lift.fresh(e))
             }
+        } label: {
+            HStack(spacing: Space.g3) {
+                LiftThumb(name: e.name, glyph: e.glyph, size: 36)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(e.name).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.85)
+                    Text(gap.map { "No \($0.title.lowercased()) at home" } ?? e.detail)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(gap == nil ? Sprint.muted : Sprint.amber)
+                }
+                .opacity(gap == nil ? 1 : 0.75)
+                Spacer(minLength: Space.g2)
+                Image(systemName: onPick == nil ? "chevron.right" : "plus")
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(onPick == nil ? Sprint.faint : .white)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 14)
+            .frame(minHeight: 52)
+            .overlay(alignment: .bottom) { if divider { BoardRule().padding(.leading, 14) } }
+            .contentShape(.rect)
         }
-        if onPick != nil {
-            button
-                .pressFeel()
-                .accessibilityIdentifier("exercise-\(e.id)")
-        } else {
-            button
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("exercise-\(e.id)")
-        }
+        .pressFeel()
+        .accessibilityHint(onPick == nil ? "History, records and how to" : "Adds it to the workout")
+        .accessibilityIdentifier("exercise-\(e.id)")
     }
 }

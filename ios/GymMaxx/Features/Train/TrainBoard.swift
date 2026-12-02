@@ -122,7 +122,11 @@ struct TrainBand: View {
     @ViewBuilder private var pictogram: some View {
         switch kind {
         case .start: Image(systemName: "play.fill").font(.system(size: 20, weight: .black))
-        case .resume: Image(systemName: "bolt.fill").font(.system(size: 20, weight: .black))
+        case .resume:
+            HStack(spacing: Space.g2) {
+                WorkoutClock().font(.numeral(24))
+                Image(systemName: "bolt.fill").font(.system(size: 20, weight: .black))
+            }
         case .trained: Image(systemName: "checkmark").font(.system(size: 26, weight: .black))
         case .rest: Image(systemName: "moon.fill").font(.system(size: 22, weight: .bold)).opacity(0.9)
         }

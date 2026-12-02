@@ -181,7 +181,7 @@ struct BodyPane: View {
         HStack(spacing: 0) {
             ForEach([7, 30, 90], id: \.self) { days in
                 let change = store.change(over: days)
-                let tone = change.map(store.tone) ?? .neutral
+                let tone: BodyChangeTone = change.map { store.tone($0) } ?? .neutral
                 VStack(alignment: .leading, spacing: 3) {
                     Caps(text: "\(days) days")
                     HStack(alignment: .firstTextBaseline, spacing: 2) {
@@ -573,6 +573,14 @@ struct BodyWeightChart: View {
                 HStack(alignment: .firstTextBaseline, spacing: Space.g3) {
                     pair(BodyFormat.one(units.mass(held.mean)), "weighed")
                     pair(BodyFormat.one(units.mass(held.trend)), "trend")
+                    Spacer(minLength: 0)
+                    Button("Latest") {
+                        selected = nil
+                        Feel.selection()
+                    }
+                    .buttonStyle(.sprint(.secondary, .small))
+                    .accessibilityHint("Back to your newest weigh-in")
+                    .accessibilityIdentifier("bodyLatest")
                 }
             } else {
                 Caps(text: range.spoken)
@@ -593,7 +601,7 @@ struct BodyWeightChart: View {
             }
         }
         .animation(.snappy(duration: 0.2), value: selected)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 
     private func pair(_ value: String, _ label: String) -> some View {

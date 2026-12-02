@@ -376,13 +376,14 @@ nonisolated struct LiftBadge: Identifiable, Hashable, Sendable {
             out.append(b)
         }
 
-        // Body weight lifts: today's weight from Apple Health.
+        // Body weight lifts: your trend weight, from Health › Body (what you
+        // log there and what Apple Health has).
         let body = BodyNumbers.shared.lb
         for (id, word, times) in [("bw-bench", "bench", 1.0), ("bw-squat", "squat", 2.0)] {
             guard var b = fresh(id) else { continue }
             let mine = barbell.filter { $0.lift.lowercased().contains(word) }
             guard let body, body > 0 else {
-                b.toGo = "Needs your body weight from Apple Health."
+                b.toGo = "Needs your body weight. Log it in Health › Body."
                 out.append(b)
                 continue
             }

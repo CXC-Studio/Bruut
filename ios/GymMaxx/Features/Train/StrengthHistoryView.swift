@@ -702,7 +702,7 @@ struct SessionBoard: View {
     /// "4 sets · 5,280 lb"
     private var summary: String {
         let sets = countLabel(session.setCount, "set")
-        guard session.volume > 0, series.lift.equipment != .bodyweight else { return sets }
+        guard session.volume > 0, series.countsVolume else { return sets }
         return "\(sets) · \(session.volume.grouped) lb"
     }
 
@@ -746,7 +746,7 @@ struct SessionBoard: View {
         parts.append(sets.joined(separator: "; "))
         parts.append("top set \(series.spokenSet(session.top))")
         if let record { parts.append("record set: \(series.spokenSet(series.line(session.sets[record])))") }
-        if session.volume > 0, series.lift.equipment != .bodyweight { parts.append("volume \(session.volume.grouped) pounds") }
+        if session.volume > 0, series.countsVolume { parts.append("volume \(session.volume.grouped) pounds") }
         switch series.change(of: session) {
         case .first: parts.append("first time logged")
         case .same: parts.append("same top set as last time")

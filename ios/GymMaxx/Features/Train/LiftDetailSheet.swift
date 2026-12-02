@@ -3,102 +3,174 @@ import SwiftUI
 /// History, records and how to for one lift. Opens over the logger too,
 /// with the rest countdown in its header so you never lose your place.
 ///
+/// The lift's name, kit and muscles head the sheet and scroll away; the
+/// three sections stay pinned under the thumb as board-style tabs, and the
+/// one you last picked is where it opens next time (unless the way in asks
+/// for one: the logger's drawing opens How to).
+///
 /// Every number here comes from the sets logged on this phone, through one
-/// `LiftSeries` built when the sheet opens. A lift with none shows an empty
-/// state, never the demo's figures. UI tests (`-uiTesting`) get a fixed demo
-/// history made from the demo lift instead, so the screenshots match.
+/// `LiftSeries` built when the sheet opens and one `LiftRecordBoard` made
+/// from it. A lift with none shows an empty state, never the demo's figures.
+/// UI tests (`-uiTesting`) get a fixed demo history made from the demo lift
+/// instead, so the screenshots match, and always open on History.
 struct LiftDetailSheet: View {
     enum Pane: String, CaseIterable, Identifiable { case history = "History", records = "Records", how = "How to"; var id: Self { self } }
+
+    /// The time machine's place in the scroll, for a session tapped below it.
+    static let chartAnchor = "liftDetailChart"
+    /// The section last picked by hand.
+    static let paneKey = "liftDetailPane"
 
     let lift: Lift
     var footer = "Back to sets"
     var restEndsAt: Date?
-    @State private var pane: Pane = .history
+    @State private var pane: Pane
     /// Built once per sheet; the time machine scrubs over it.
     @State private var series: LiftSeries
+    @State private var board: LiftRecordBoard
     @State private var showLoad = false
+    /// A swap from How to, opened as its own sheet.
+    @State private var swap: Lift?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// `startPane` picks the section it opens on: the logger's drawing opens How to.
-    init(lift: Lift, footer: String = "Back to sets", restEndsAt: Date? = nil, startPane: Pane = .history) {
+    /// `startPane` picks the section it opens on (the logger's drawing
+    /// opens How to); without one it opens where you last left it.
+    init(lift: Lift, footer: String = "Back to sets", restEndsAt: Date? = nil, startPane: Pane? = nil) {
         self.lift = lift
         self.footer = footer
         self.restEndsAt = restEndsAt
-        _pane = State(initialValue: startPane)
-        _series = State(initialValue: LiftSeries.forSheet(lift))
+        _pane = State(initialValue: startPane ?? Self.remembered)
+        let series = LiftSeries.forSheet(lift)
+        _series = State(initialValue: series)
+        _board = State(initialValue: LiftRecordBoard.build(series))
+    }
+
+    /// A library lift on its own, with whatever this phone has logged for
+    /// it: for browsing the exercise library.
+    init(exercise: Exercise, footer: String = "Close") {
+        self.init(lift: LiftHistory.apply(Lift.fresh(exercise)), footer: footer)
+    }
+
+    /// The section picked by hand last time; History at first and in UI tests.
+    static var remembered: Pane {
+        guard !Motion.uiTesting else { return .history }
+        return Pane(rawValue: UserDefaults.standard.string(forKey: paneKey) ?? "") ?? .history
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: Space.g4) {
-                HStack(alignment: .center, spacing: Space.g3) {
-                    LiftThumb(name: lift.name, glyph: lift.glyph, size: 52)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Caps(text: "\(lift.kitLabel) · \(lift.primary)", color: Sprint.coral)
-                        Text(lift.name).font(.display(28, .heavy)).textCase(.uppercase)
-                            .lineLimit(2).minimumScaleFactor(0.7)
-                    }
-                    Spacer(minLength: Space.g2)
-                    if Self.showsLoad(lift) {
-                        // Look only: the rack or the loaded bar for today's weight.
-                        IconButton(systemName: lift.equipment == .dumbbell ? "dumbbell.fill" : "scalemass.fill",
-                                   label: loadLabel) { showLoad = true }
-                            .accessibilityIdentifier("liftLoad")
-                    }
-                    CloseButton { dismiss() }
-                }
-                if let restEndsAt, restEndsAt > .now {
-                    Label { Countdown(start: .now, end: restEndsAt).monospacedDigit() } icon: { Image(systemName: "timer") }
-                        .font(.caption.weight(.bold))
-                        .padding(.horizontal, Space.g2).padding(.vertical, 4)
-                        .foregroundStyle(Sprint.coral)
-                        .background(Sprint.coralSoft, in: .capsule)
-                        .accessibilityLabel("Rest running")
-                }
-                if !series.isEmpty {
-                    HeroStatTray(stats: stats)
-                }
-                Picker("Section", selection: $pane) {
-                    ForEach(Pane.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("liftPane")
-            }
-            .padding(.horizontal, Space.g4)
-            .padding(.top, Space.g5)
-            .padding(.bottom, Space.g3)
-
+        ScrollViewReader { proxy in
             ScrollView {
-                Group {
-                    switch pane {
-                    case .history: history
-                    case .records: records
-                    case .how: how
+                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                    header
+                        .padding(.horizontal, Space.gutter)
+                        .padding(.top, Space.g4)
+                        .padding(.bottom, Space.g2)
+                    Section {
+                        Group {
+                            switch pane {
+                            case .history: history(proxy)
+                            case .records: LiftRecordsView(series: series, board: board)
+                            case .how:
+                                LiftHowToView(lift: lift) { e in swap = LiftHistory.apply(Lift.fresh(e)) }
+                            }
+                        }
+                        .padding(.horizontal, Space.gutter)
+                        .padding(.top, Space.g3)
+                        .padding(.bottom, Space.g6)
+                        .transition(.opacity)
+                    } header: {
+                        tabs
                     }
                 }
-                .padding(.horizontal, Space.g4)
-                .padding(.bottom, Space.g4)
-                .transition(.opacity)
             }
             .scrollIndicators(.hidden)
-            .animation(Motion.glide, value: pane)
-
+            .animation(reduceMotion ? nil : Motion.glide, value: pane)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             Button(footer) { dismiss() }
                 .buttonStyle(.sprint())
-                .padding(.horizontal, Space.g4)
+                .padding(.horizontal, Space.gutter)
+                .padding(.top, Space.g2)
                 .padding(.bottom, Space.g2)
+                .background(Sprint.bg)
         }
         .background(Sprint.bg)
-        .onChange(of: lift.id) { series = LiftSeries.forSheet(lift) }
+        .onChange(of: lift.id) {
+            let s = LiftSeries.forSheet(lift)
+            series = s
+            board = LiftRecordBoard.build(s)
+        }
         .sheet(isPresented: $showLoad) {
             LoadDetailSheet(lift: lift, weight: lift.today)
+        }
+        .sheet(item: $swap) { other in
+            LiftDetailSheet(lift: other, footer: "Close")
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(28)
     }
 
-    // MARK: Load
+    // MARK: Header
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: Space.g3) {
+            HStack(alignment: .top, spacing: Space.g3) {
+                LiftThumb(name: lift.name, glyph: lift.glyph, size: 56)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(lift.name)
+                        .font(.display(30, .heavy))
+                        .textCase(.uppercase)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.75)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                    HStack(spacing: Space.tile) {
+                        ForEach(tags, id: \.self) { tagPill($0) }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                Spacer(minLength: Space.g2)
+                if Self.showsLoad(lift) {
+                    // Look only: the rack or the loaded bar for today's weight.
+                    IconButton(systemName: lift.equipment == .dumbbell ? "dumbbell.fill" : "scalemass.fill",
+                               label: loadLabel) { showLoad = true }
+                        .accessibilityIdentifier("liftLoad")
+                }
+                CloseButton { dismiss() }
+            }
+            if let restEndsAt, restEndsAt > .now {
+                Label { Countdown(start: .now, end: restEndsAt).monospacedDigit() } icon: { Image(systemName: "timer") }
+                    .font(.caption.weight(.bold))
+                    .padding(.horizontal, Space.g3)
+                    .frame(minHeight: 28)
+                    .foregroundStyle(Color.white)
+                    .background(BoardPalette.steel, in: .capsule)
+                    .accessibilityLabel("Rest running")
+            }
+        }
+    }
+
+    /// "Barbell", "Chest", "One side": what the lift is, at a glance.
+    private var tags: [String] {
+        var out = [lift.kitLabel]
+        if !lift.primary.isEmpty { out.append(lift.primary) }
+        if lift.unilateral { out.append("One side") }
+        return out
+    }
+
+    private func tagPill(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 11, weight: .bold))
+            .tracking(0.6)
+            .textCase(.uppercase)
+            .foregroundStyle(Sprint.muted)
+            .lineLimit(1)
+            .padding(.horizontal, 8)
+            .frame(minHeight: 22)
+            .background(Sprint.s2, in: .capsule)
+    }
 
     /// Barbell and dumbbell lifts with a weight get the load sheet, look only.
     static func showsLoad(_ lift: Lift) -> Bool {
@@ -109,230 +181,115 @@ struct LiftDetailSheet: View {
         lift.equipment == .barbell ? "Plates for \(lift.today) pounds" : "Dumbbells for \(lift.today) pounds"
     }
 
-    // MARK: Header numbers
+    // MARK: Tabs
 
-    /// Est. max, best set, and the estimate's change over 12 weeks (or the
-    /// session count when there isn't one), all from the logged sets.
-    private var stats: [(value: String, label: String)] {
-        var out: [(value: String, label: String)] = []
-        if let e = series.bestEstimate?.estimate {
-            out.append((value: "\(e)", label: lift.isPair ? "Est max each" : "Est max lb"))
+    /// History, Records, How to: heavy caps over a hairline, the picked one
+    /// white with a bar under it. Pinned while the section scrolls.
+    private var tabs: some View {
+        HStack(spacing: 0) {
+            ForEach(Pane.allCases) { p in
+                Button { choose(p) } label: {
+                    VStack(spacing: 0) {
+                        Text(p.rawValue)
+                            .boardTag(17)
+                            .foregroundStyle(pane == p ? Color.white : Sprint.muted)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                        Rectangle()
+                            .fill(pane == p ? Color.white : Color.clear)
+                            .frame(height: 2)
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(pane == p ? [.isSelected, .isButton] : .isButton)
+                .accessibilityIdentifier("pane-\(p.rawValue)")
+            }
         }
-        if let b = series.bestSet {
-            out.append((value: series.compactSet(b.top), label: "Best set"))
-        }
-        if let g = series.estimateChange(weeks: 12) {
-            out.append((value: g > 0 ? "+\(g)" : "\(g)", label: "12 weeks"))
-        } else {
-            let n = series.sessions.count
-            out.append((value: "\(n)", label: n == 1 ? "Session" : "Sessions"))
-        }
-        return out
+        .padding(.horizontal, Space.gutter)
+        .background(Sprint.bg)
+        .overlay(alignment: .bottom) { BoardRule() }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Section")
+        .accessibilityIdentifier("liftPane")
     }
 
-    private var noHistory: some View {
-        EmptyState(art: .dumbbell, title: "Your first set lands here",
-                   message: "Log this lift to start its history.")
-            .accessibilityIdentifier("liftNoHistory")
+    private func choose(_ p: Pane) {
+        guard p != pane else { return }
+        Feel.selection()
+        pane = p
+        if !Motion.uiTesting { UserDefaults.standard.set(p.rawValue, forKey: Self.paneKey) }
     }
 
     // MARK: History
 
-    private var history: some View {
-        Group {
-            if series.isEmpty {
-                noHistory
-            } else {
-                // A new lift starts the time machine afresh.
-                StrengthHistoryView(series: series)
-                    .id(lift.id)
-            }
-        }
-        .padding(.top, Space.g2)
-    }
-
-    // MARK: Records
-
     @ViewBuilder
-    private var records: some View {
+    private func history(_ proxy: ScrollViewProxy) -> some View {
         if series.isEmpty {
-            noHistory
-                .padding(.top, Space.g2)
+            EmptyState(art: .dumbbell, title: "Your first set lands here",
+                       message: "Log this lift and every session shows up here, on a chart you can scrub back through.")
+                .accessibilityIdentifier("liftNoHistory")
         } else {
-            recordsList
+            // A new lift starts the time machine afresh.
+            StrengthHistoryView(series: series, recordCount: board.plates.count) {
+                withAnimation(reduceMotion ? nil : Motion.glide) {
+                    // Just under the pinned tabs.
+                    proxy.scrollTo(Self.chartAnchor, anchor: UnitPoint(x: 0.5, y: 0.06))
+                }
+            }
+            .id(lift.id)
         }
-    }
-
-    private var recordsList: some View {
-        VStack(alignment: .leading, spacing: Space.g5) {
-            ListCard {
-                if let b = series.bestSet {
-                    recordRow(bestTitle, LiftSeries.shortDay(b.date), series.compactSet(b.top),
-                              unit: lift.equipment == .bodyweight ? "" : series.unit(.topSet), kind: "Lifted")
-                }
-                if let e = series.bestEstimate, let value = e.estimate, let from = e.estimateFrom {
-                    recordRow("Estimated max", "From \(series.compactSet(from)) · \(LiftSeries.shortDay(e.date))", "\(value)",
-                              unit: series.unit(.estimate), kind: "Estimated")
-                }
-                if let v = series.mostVolume {
-                    recordRow("Most volume in a session", "\(LiftSeries.shortDay(v.date)) · \(volumeNote)", v.volume.grouped,
-                              kind: "Lifted", divider: false)
-                }
-            }
-            if series.hasEstimate {
-                Text("Only sets of 1 to 10 reps count toward the estimate. Estimated or lifted is always labelled.").tSub()
-            }
-            if levelsOn, estimate > 0,
-               let main = MainLift.allCases.first(where: { $0.exercise == lift.name || ($0 == .press && lift.name.contains("OHP")) }),
-               let level = SmartSets.level(lift: main.rawValue, estimated: estimate, bodyweight: Double(Loading.bodyweight)) {
-                StrengthLevelRow(lift: main.rawValue, level: level)
-            }
-            let bests = series.repBests
-            if !bests.isEmpty {
-                VStack(alignment: .leading, spacing: Space.g2) {
-                    Caps(text: "Best weight for reps")
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.g2), count: 3), spacing: Space.g2) {
-                        ForEach(bests, id: \.reps) { r in
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack(alignment: .firstTextBaseline, spacing: 3) {
-                                    Text("\(r.weight)").font(.numeral(26))
-                                    UnitText(lift.isPair ? "lb each" : "lb")
-                                }
-                                Caps(text: r.reps == 1 ? "1 rep" : "\(r.reps)+ reps")
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(Space.g3)
-                            .background(Sprint.s1, in: .rect(cornerRadius: 14, style: .continuous))
-                            .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.05), lineWidth: 1) }
-                            .accessibilityElement(children: .combine)
-                        }
-                    }
-                }
-            }
-        }
-        .padding(.top, Space.g2)
-    }
-
-    @AppStorage("levelsOn") private var levelsOn = true
-
-    /// The best estimate from any logged set of 1 to 10 reps.
-    private var estimate: Int { series.bestEstimate?.estimate ?? 0 }
-
-    private var bestTitle: String {
-        switch series.rule {
-        case .assist: "Least assist"
-        case .reps: "Most reps"
-        case .load: "Heaviest set"
-        }
-    }
-
-    private var volumeNote: String {
-        guard lift.isPair else { return "weight × reps, all sets" }
-        return lift.equipment == .kettlebell ? "both bells, all sets" : "both dumbbells, all sets"
-    }
-
-    private func recordRow(_ title: String, _ sub: String, _ value: String, unit: String = "lb", kind: String, divider: Bool = true) -> some View {
-        Row(divider: divider) {
-            VStack(alignment: .leading, spacing: Space.g1) {
-                HStack(spacing: 6) {
-                    Text(title).tTitle()
-                    Tag(text: kind, tint: kind == "Estimated" ? Sprint.muted : Sprint.gold)
-                }
-                Text(sub).tSub()
-            }
-        } trailing: {
-            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text(value).nM()
-                if !unit.isEmpty { UnitText(unit) }
-            }
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    // MARK: How to
-
-    private var how: some View {
-        VStack(alignment: .leading, spacing: Space.g4) {
-            // The lift itself, drawn: three poses on a slow loop. The
-            // muscle map sits under it and says what it works.
-            if let slug = ExerciseArt.slug(for: lift.name) {
-                ExerciseArtLoop(slug: slug)
-                    .frame(height: 220)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, Space.g3)
-                    .background(Sprint.s1, in: .rect(cornerRadius: Radius.panel, style: .continuous))
-            }
-            HStack(alignment: .center, spacing: Space.g4) {
-                MuscleMapView(mode: .sets, week: Muscle.works(primary: lift.primary, secondary: lift.secondary),
-                              selected: .constant(nil), interactive: false)
-                    .frame(height: ExerciseArt.slug(for: lift.name) == nil ? 150 : 110)
-                VStack(alignment: .leading, spacing: Space.g2) {
-                    Text("Works").tCap()
-                    Text(lift.primary).font(.display(24, .heavy)).textCase(.uppercase).foregroundStyle(Sprint.coral)
-                        .lineLimit(2).minimumScaleFactor(0.7)
-                    if !lift.secondary.isEmpty, lift.secondary != "nothing else", !lift.steps.isEmpty {
-                        Text("Helped by \(lift.secondary)").tSub()
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(Space.g4)
-            .background(Sprint.s1, in: .rect(cornerRadius: Radius.panel, style: .continuous))
-            .accessibilityElement(children: .combine)
-            VStack(alignment: .leading, spacing: Space.g3) {
-                ForEach(Array(lift.steps.enumerated()), id: \.offset) { i, step in
-                    HStack(alignment: .firstTextBaseline, spacing: Space.g3) {
-                        Text("\(i + 1)").font(.display(20, .heavy)).foregroundStyle(Sprint.coral).frame(width: 18)
-                        Text(step).font(.subheadline)
-                    }
-                }
-            }
-            note("Cue.", lift.cue)
-            note("Common mistake.", lift.mistake)
-        }
-        .padding(.top, Space.g2)
-    }
-
-    private func note(_ title: String, _ text: String) -> some View {
-        Text("\(Text(title).bold().foregroundStyle(.white)) \(text)")
-            .font(.subheadline)
-            .foregroundStyle(Sprint.muted)
-            .padding(Space.g3)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Sprint.s1, in: .rect(cornerRadius: Radius.control, style: .continuous))
     }
 }
 
-/// Where a lift sits against competitive raw lifters at your body weight.
-struct StrengthLevelRow: View {
-    let lift: String
-    let level: SmartSets.Level
+// MARK: - Board pieces for the lift sheet
+
+/// One board on the lift sheet: a tag header with something on the right,
+/// a hairline, then the content edge to edge. Built from BoardKit's header
+/// and surface, the calendar's language.
+struct LiftBoard<Trailing: View, Content: View>: View {
+    let tag: String
+    let trailing: Trailing
+    let content: Content
+
+    init(_ tag: String, @ViewBuilder trailing: () -> Trailing, @ViewBuilder content: () -> Content) {
+        self.tag = tag
+        self.trailing = trailing()
+        self.content = content()
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.g2) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Strength level").tCap()
-                Spacer()
-                Text(level.name).font(.display(22, .heavy)).textCase(.uppercase)
+        VStack(alignment: .leading, spacing: 0) {
+            BoardHeader {
+                Text(tag).boardTag().accessibilityAddTraits(.isHeader)
+            } trailing: {
+                trailing
             }
-            HStack(spacing: 3) {
-                ForEach(SmartSets.levels.indices, id: \.self) { i in
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(Sprint.s2)
-                            Capsule().fill(Sprint.coral)
-                                .frame(width: geo.size.width * (i < level.index ? 1 : i == level.index ? level.progress : 0))
-                        }
-                    }
-                    .frame(height: 6)
-                }
-            }
-            Text(level.index == SmartSets.levels.count - 1
-                 ? "At the top of the scale for your body weight."
-                 : "\(Int((level.progress * 100).rounded()))% of the way to \(level.next). Compared with competitive raw lifters at your body weight.").tSub()
+            content
         }
-        .panel()
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("strengthLevel")
+        .boardCard()
+    }
+}
+
+/// A board's chip: grey at rest, white with black text when picked
+/// (picked is a state, not an action, so never coral). 44 pt to tap.
+struct BoardChip: View {
+    let title: String
+    var selected = false
+    var small = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(small ? .footnote.weight(.bold) : .subheadline.weight(.bold))
+                .lineLimit(1)
+                .padding(.horizontal, small ? 10 : Space.g3)
+                .frame(minHeight: small ? 30 : 34)
+                .foregroundStyle(selected ? Color.black : Color.white)
+                .background(selected ? Color.white : Sprint.s2, in: .capsule)
+                .hitArea44()
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

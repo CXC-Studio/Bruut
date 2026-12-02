@@ -144,8 +144,8 @@ struct StrengthTrendTests {
     private var monthAgo: Date { now.addingTimeInterval(-40 * 86_400) }
 
     @Test func theBestIsTheHighestEstimate() {
-        let best = StrengthTrend.best([set(monthAgo, 225, 5), set(now, 205, 10)], through: now)
-        // 225 × 5 → 263; 205 × 10 → 273.
+        let best = StrengthTrend.best([set(monthAgo, 225, 4), set(now, 205, 10)], through: now)
+        // 225 × 4 → 255; 205 × 10 → 273.
         let e1rm: Int? = best?.e1rm
         #expect(e1rm == 273)
         let reps: Int? = best?.reps
@@ -153,9 +153,9 @@ struct StrengthTrendTests {
     }
 
     @Test func gainIsAgainstTheBestAMonthAgo() {
-        let gain = StrengthTrend.gain([set(monthAgo, 225, 5), set(now, 235, 5)], now: now, calendar: TrainingLog.calendar)
-        // 235 × 5 → 274 against 225 × 5 → 263.
-        let expected: Int? = 274 - 263
+        let gain = StrengthTrend.gain([set(monthAgo, 225, 4), set(now, 235, 4)], now: now, calendar: TrainingLog.calendar)
+        // 235 × 4 → 266 against 225 × 4 → 255.
+        let expected: Int? = 266 - 255
         #expect(gain == expected)
     }
 

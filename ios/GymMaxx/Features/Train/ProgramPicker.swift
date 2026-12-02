@@ -114,7 +114,8 @@ enum ProgramState {
 // MARK: - Picker
 
 /// Programs: one pick from your onboarding answers on top, then the rest,
-/// filtered by days a week.
+/// filtered by days a week. Each says what kit it needs, and the ones your
+/// kit fits come first.
 struct ProgramsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var onFinish: () -> Void = {}
@@ -142,31 +143,29 @@ struct ProgramsView: View {
     }
 
     private var rest: [TrainingProgram] {
-        TrainingProgram.all.filter { $0 != picked }.filter { p in
+        KitFit.ordered(TrainingProgram.all.filter { $0 != picked }.filter { p in
             switch filter {
             case 1: p.days.contains(3)
             case 2: p.days.contains(4)
             case 3: p.days.upperBound >= 5
             default: true
             }
-        }
+        })
     }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Space.g5) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Caps(text: "\(TrainingProgram.all.count) programs", color: Sprint.coral)
-                    Text("Programs").tXL()
-                }
+            VStack(alignment: .leading, spacing: Space.g4) {
                 ScrollView(.horizontal) {
                     HStack(spacing: 6) {
                         ForEach(Array(filters.enumerated()), id: \.offset) { i, f in
                             Button { Motion.perform(Motion.settle, reduceMotion: reduceMotion) { filter = i } } label: {
                                 Text(f).font(.footnote.weight(.semibold))
-                                    .foregroundStyle(filter == i ? Sprint.coralInk : Color.white)
-                                    .padding(.horizontal, Space.g4).frame(height: 36)
-                                    .background(filter == i ? Sprint.coral : Sprint.s2, in: .capsule)
+                                    .foregroundStyle(filter == i ? Color.black : Color.white)
+                                    .padding(.horizontal, Space.g4).frame(height: 34)
+                                    .background(filter == i ? Color.white : Sprint.s2, in: .capsule)
+                                    .frame(minHeight: 44)
+                                    .contentShape(.rect)
                             }
                             .buttonStyle(.plain)
                             .accessibilityAddTraits(filter == i ? .isSelected : [])
@@ -187,80 +186,115 @@ struct ProgramsView: View {
                 .matchedTransitionSource(id: picked.id, in: zoom)
                 .accessibilityIdentifier("program-0")
 
-                VStack(alignment: .leading, spacing: Space.g2) {
-                    Caps(text: "More programs")
-                    ListCard {
-                        ForEach(Array(rest.enumerated()), id: \.element.id) { i, p in
-                            NavigationLink {
-                                ProgramDetailView(program: p, onFinish: onFinish)
-                                    .navigationTransition(.zoom(sourceID: p.id, in: zoom))
-                            } label: {
-                                Row(divider: i < rest.count - 1) {
-                                    VStack(alignment: .leading, spacing: Space.g1) {
-                                        HStack(spacing: 6) {
-                                            Text(p.name).tTitle()
-                                            if p.name == current { Tag(text: "Yours") }
-                                        }
-                                        Text(p.who).tSub()
-                                    }
-                                } trailing: {
-                                    HStack(spacing: Space.g2) {
-                                        Text(p.daysText).font(.caption.weight(.bold)).foregroundStyle(Sprint.muted)
-                                            .padding(.horizontal, Space.g2).frame(height: 24)
-                                            .background(Sprint.s2, in: .capsule)
-                                        Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Sprint.faint)
-                                    }
-                                }
-                            }
-                            .pressFeel()
-                            .matchedTransitionSource(id: p.id, in: zoom)
-                            .accessibilityIdentifier("program-\(i + 1)")
+                if KitFit.dumbbellFirst {
+                    Text("Every program here is built on the barbell lifts, so none fits dumbbells only yet. Train builds your days from the lifts you log.")
+                        .tSub()
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                VStack(spacing: 0) {
+                    BoardHeader {
+                        Text("More programs").boardTag()
+                    } trailing: {
+                        Text("\(rest.count)").boardTag(14).foregroundStyle(Sprint.muted)
+                    }
+                    ForEach(Array(rest.enumerated()), id: \.element.id) { i, p in
+                        NavigationLink {
+                            ProgramDetailView(program: p, onFinish: onFinish)
+                                .navigationTransition(.zoom(sourceID: p.id, in: zoom))
+                        } label: {
+                            programRow(p, divider: i < rest.count - 1)
                         }
+                        .pressFeel()
+                        .matchedTransitionSource(id: p.id, in: zoom)
+                        .accessibilityIdentifier("program-\(i + 1)")
                     }
                 }
+                .boardCard()
                 .animation(Motion.glide, value: filter)
             }
             .sprintScreen()
-            .padding(.top, Space.g2)
+            .padding(.top, Space.g1)
             .padding(.bottom, Space.g8)
         }
         .scrollIndicators(.hidden)
         .background(Sprint.bg)
+        .navigationTitle("Programs")
         .toolbarVisibility(.visible, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private var pickedCard: some View {
-        VStack(alignment: .leading, spacing: Space.g4) {
-            HStack {
-                Caps(text: "Picked for you · \(daysPerWeek) days, \(goalText)", color: Sprint.coral)
-                Spacer(minLength: Space.g2)
-                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Sprint.faint)
+    private func programRow(_ p: TrainingProgram, divider: Bool) -> some View {
+        let fits = KitFit.fits(p)
+        return HStack(spacing: Space.g3) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(p.name).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.85)
+                    if p.name == current { BoardChip(text: "Yours", tint: Color.white.opacity(0.14)) }
+                }
+                Text(p.who).font(.caption.weight(.medium)).foregroundStyle(Sprint.muted).lineLimit(2)
+                if !fits {
+                    Label("Needs a \(KitFit.needs(p).lowercased())", systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption2.weight(.bold)).foregroundStyle(Sprint.amber)
+                }
             }
-            VStack(alignment: .leading, spacing: Space.g1) {
-                Text(picked.name).font(.display(36, .heavy)).textCase(.uppercase)
-                    .lineLimit(2).minimumScaleFactor(0.7)
-                Text(picked.blurb).tSub()
+            Spacer(minLength: Space.g2)
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(p.daysText).font(.display(17, .heavy)).textCase(.uppercase).lineLimit(1)
+                Text("\(p.minutes) min").font(.caption2.weight(.semibold)).foregroundStyle(Sprint.muted)
             }
-            HeroStatTray(stats: [
-                (value: picked.days.lowerBound == picked.days.upperBound ? "\(picked.days.lowerBound)" : "\(picked.days.lowerBound) to \(picked.days.upperBound)", label: "Days a week"),
-                (value: "\(picked.minutes)", label: "Minutes"),
-                (value: picked.level, label: "Level"),
-            ])
+            Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Sprint.faint)
         }
-        .padding(Space.g4)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background { HeroBackground(glow: Sprint.coral, ghost: .barbell) }
-        .clipShape(.rect(cornerRadius: 24, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Sprint.coral.opacity(0.35), lineWidth: 1) }
+        .padding(.horizontal, 14)
+        .padding(.vertical, Space.g2)
+        .frame(minHeight: 64)
+        .overlay(alignment: .bottom) { if divider { BoardRule().padding(.leading, 14) } }
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var pickedCard: some View {
+        let fits = KitFit.fits(picked)
+        return VStack(alignment: .leading, spacing: 0) {
+            BoardHeader {
+                Text("Picked for you").boardTag()
+            } trailing: {
+                Text("\(daysPerWeek) days · \(goalText)").boardTag(14).foregroundStyle(Sprint.muted).minimumScaleFactor(0.7)
+            }
+            VStack(alignment: .leading, spacing: Space.g2) {
+                Text(picked.name).font(.display(34, .black)).textCase(.uppercase)
+                    .lineLimit(2).minimumScaleFactor(0.7)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(picked.blurb).tSub().fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: Space.g4) {
+                    BoardStat(mark: .symbol("calendar"), value: picked.days.lowerBound == picked.days.upperBound ? "\(picked.days.lowerBound)" : "\(picked.days.lowerBound)–\(picked.days.upperBound)", label: "days")
+                    BoardStat(mark: .symbol("clock"), value: "\(picked.minutes)", label: "min")
+                    BoardChip(text: picked.level, tint: Color.white.opacity(0.14))
+                }
+                .padding(.top, Space.g1)
+            }
+            .padding(14)
+            HStack(spacing: Space.g2) {
+                Image(systemName: fits ? "checkmark" : "exclamationmark.triangle.fill").font(.system(size: 13, weight: .heavy))
+                Text(fits ? "Fits your kit · \(KitFit.needs(picked).lowercased())" : "Needs a \(KitFit.needs(picked).lowercased())")
+                    .font(.footnote.weight(.semibold))
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).opacity(0.7)
+            }
+            .foregroundStyle(fits ? BoardPalette.greenInk : TrainInk.amber)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 40)
+            .background(fits ? Sprint.done : Sprint.amber)
+        }
+        .boardCard()
         .contentShape(.rect)
     }
 }
 
 // MARK: - Program page
 
-/// What it is, how it moves in three lines, what happens when you miss,
-/// and real weights at your max, not percentages to work out.
+/// What it is, what it needs, how it moves in three lines, what happens
+/// when you miss, and real weights at your max, not percentages to work out.
 struct ProgramDetailView: View {
     let program: TrainingProgram
     var onFinish: () -> Void = {}
@@ -268,41 +302,71 @@ struct ProgramDetailView: View {
     @State private var week = 0
 
     var body: some View {
+        let fits = KitFit.fits(program)
         ScrollView {
-            VStack(alignment: .leading, spacing: Space.g6) {
-                VStack(alignment: .leading, spacing: Space.g3) {
-                    Text(program.detail).tCap()
-                    VStack(alignment: .leading, spacing: -8) {
-                        ForEach(Array(program.words.enumerated()), id: \.offset) { i, w in
-                            OutlineWord(text: w, outline: i > 0, strength: i == 1 ? 0.55 : 0.3)
+            VStack(alignment: .leading, spacing: Space.g4) {
+                VStack(alignment: .leading, spacing: 0) {
+                    BoardHeader {
+                        Text(program.level).boardTag()
+                    } trailing: {
+                        if program.name == current {
+                            BoardChip(text: "Yours", tint: Color.white.opacity(0.14))
+                        } else {
+                            Text(program.cycle).boardTag(14).foregroundStyle(Sprint.muted)
                         }
                     }
-                    .accessibilityElement()
-                    .accessibilityLabel(program.name)
-                    .accessibilityAddTraits(.isHeader)
-                    Text(program.blurb).tSub()
+                    VStack(alignment: .leading, spacing: Space.g2) {
+                        Text(program.name).font(.display(36, .black)).textCase(.uppercase)
+                            .lineLimit(2).minimumScaleFactor(0.7)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityAddTraits(.isHeader)
+                        Text(program.blurb).tSub().fixedSize(horizontal: false, vertical: true)
+                        HStack(spacing: Space.g4) {
+                            BoardStat(mark: .symbol("calendar"), value: program.days.lowerBound == program.days.upperBound ? "\(program.days.lowerBound)" : "\(program.days.lowerBound)–\(program.days.upperBound)", label: "days a week")
+                            BoardStat(mark: .symbol("clock"), value: "\(program.minutes)", label: "min")
+                        }
+                        .padding(.top, Space.g1)
+                    }
+                    .padding(14)
+                    HStack(spacing: Space.g2) {
+                        Image(systemName: fits ? "checkmark" : "exclamationmark.triangle.fill").font(.system(size: 13, weight: .heavy))
+                        Text(fits ? "Fits your kit · \(KitFit.needs(program).lowercased())" : "Needs a \(KitFit.needs(program).lowercased()). Your setup has none.")
+                            .font(.footnote.weight(.semibold))
+                        Spacer(minLength: 0)
+                    }
+                    .foregroundStyle(fits ? BoardPalette.greenInk : TrainInk.amber)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 40)
+                    .background(fits ? Sprint.done : Sprint.amber)
+                    .accessibilityElement(children: .combine)
                 }
+                .boardCard()
 
-                VStack(alignment: .leading, spacing: Space.g2) {
-                    Caps(text: "How it moves")
-                    VStack(alignment: .leading, spacing: Space.g4) {
-                        ForEach(Array(program.rules.enumerated()), id: \.offset) { i, r in
-                            HStack(alignment: .firstTextBaseline, spacing: Space.g3) {
-                                Text("\(i + 1)").font(.display(24, .heavy)).foregroundStyle(Sprint.coral).frame(width: 20)
-                                Text(r).font(.subheadline)
-                            }
-                        }
-                        Rectangle().fill(Sprint.line).frame(height: 1)
-                        HStack(alignment: .firstTextBaseline, spacing: Space.g3) {
-                            Image(systemName: "arrow.uturn.backward").font(.caption.weight(.bold)).foregroundStyle(Sprint.muted).frame(width: 20)
-                            Text(program.miss).tSub()
-                        }
+                VStack(alignment: .leading, spacing: 0) {
+                    BoardHeader {
+                        Text("How it moves").boardTag()
+                    } trailing: {
+                        Text(program.who).font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted).lineLimit(1).minimumScaleFactor(0.7)
                     }
-                    .padding(Space.g4)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Sprint.s1, in: .rect(cornerRadius: Radius.panel, style: .continuous))
-                    .overlay { RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).strokeBorder(Color.white.opacity(0.05), lineWidth: 1) }
+                    ForEach(Array(program.rules.enumerated()), id: \.offset) { i, r in
+                        HStack(alignment: .firstTextBaseline, spacing: Space.g3) {
+                            Text("\(i + 1)").font(.numeral(22)).foregroundStyle(Sprint.muted).frame(width: 18)
+                            Text(r).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .overlay(alignment: .bottom) { BoardRule().padding(.leading, 14) }
+                    }
+                    HStack(alignment: .firstTextBaseline, spacing: Space.g3) {
+                        Image(systemName: "arrow.uturn.backward").font(.caption.weight(.bold)).foregroundStyle(Sprint.amber).frame(width: 18)
+                        Text(program.miss).tSub().fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, Space.g3)
                 }
+                .boardCard()
 
                 if program.kind == .waves { waveTable } else { weekRow }
 
@@ -335,11 +399,12 @@ struct ProgramDetailView: View {
                 }
             }
             .sprintScreen()
-            .padding(.top, Space.g2)
+            .padding(.top, Space.g1)
             .padding(.bottom, Space.g8)
         }
         .scrollIndicators(.hidden)
         .background(Sprint.bg)
+        .navigationTitle(program.daysText + " · " + program.cycle)
         .toolbarVisibility(.visible, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -348,47 +413,65 @@ struct ProgramDetailView: View {
         let tm = MainLift.bench.trainingMax
         let sets = ProgramMath.day(ProgramMath.waveWeek(week), tm: tm, readiness: .green)
         let plan = ProgramMath.waveWeek(week)
-        return VStack(alignment: .leading, spacing: Space.g3) {
-            Caps(text: "Bench, at a \(tm) max")
+        return VStack(alignment: .leading, spacing: 0) {
+            BoardHeader {
+                Text("Bench at a \(tm) max").boardTag()
+            } trailing: {
+                Text("Your weights").boardTag(14).foregroundStyle(Sprint.muted)
+            }
             Picker("Week", selection: $week.animation(Motion.glide)) {
                 Text("W1").tag(0); Text("W2").tag(1); Text("W3").tag(2); Text("Deload").tag(3)
             }
             .pickerStyle(.segmented)
+            .padding(14)
             .accessibilityIdentifier("programWeek")
-            ListCard {
-                ForEach(Array(sets.enumerated()), id: \.offset) { i, s in
-                    Row(divider: i < sets.count - 1) {
-                        Text("\(plan[i].percent)%").font(.subheadline.weight(.semibold)).foregroundStyle(Sprint.muted).monospacedDigit()
-                    } trailing: {
-                        HStack(alignment: .firstTextBaseline, spacing: 4) {
-                            Text("\(s.weight)").nM().contentTransition(.numericText(value: Double(s.weight)))
-                            Text(s.repsText).font(.subheadline.weight(.semibold)).foregroundStyle(s.allOut ? Sprint.coral : Sprint.muted)
-                        }
+            ForEach(Array(sets.enumerated()), id: \.offset) { i, s in
+                HStack {
+                    Text("\(plan[i].percent)%").font(.subheadline.weight(.semibold)).foregroundStyle(Sprint.muted).monospacedDigit()
+                    Spacer()
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text("\(s.weight)").font(.numeral(24)).contentTransition(.numericText(value: Double(s.weight)))
+                        Text(s.repsText).font(.subheadline.weight(s.allOut ? .heavy : .semibold)).foregroundStyle(s.allOut ? Color.white : Sprint.muted)
                     }
                 }
+                .padding(.horizontal, 14)
+                .frame(minHeight: 46)
+                .overlay(alignment: .top) { BoardRule().padding(.leading, 14) }
+                .accessibilityElement(children: .combine)
             }
             Text(week == 3 ? "Lighter week. Then the training max goes up."
-                 : "Last set: as many good reps as you can. Then 5 × 10 at \(ProgramMath.round(Double(tm) * 0.5)) as Big Volume.").tSub()
+                 : "Last set: as many good reps as you can. Then 5 × 10 at \(ProgramMath.round(Double(tm) * 0.5)) as Big Volume.")
+                .tSub()
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .top) { BoardRule() }
         }
+        .boardCard()
     }
 
     private var weekRow: some View {
-        HStack(spacing: 5) {
-            ForEach(Array(zip(["M", "T", "W", "T", "F", "S", "S"], program.week).enumerated()), id: \.offset) { _, pair in
-                let on = pair.1 != "-"
-                VStack(spacing: 5) {
-                    Text(on ? String(pair.1) : "")
-                        .font(.display(17, .heavy))
-                        .foregroundStyle(on ? Sprint.coralInk : .clear)
-                        .frame(maxWidth: .infinity, minHeight: 34)
-                        .background(on ? Sprint.coral : .clear, in: .rect(cornerRadius: 9, style: .continuous))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(Sprint.line, lineWidth: on ? 0 : 1)
-                        }
-                    Text(pair.0).font(.caption2.weight(.semibold)).foregroundStyle(Sprint.faint)
+        VStack(alignment: .leading, spacing: 0) {
+            BoardHeader {
+                Text("A week").boardTag()
+            } trailing: {
+                Text("\(program.daysText)").boardTag(14).foregroundStyle(Sprint.muted)
+            }
+            HStack(spacing: 5) {
+                ForEach(Array(zip(["M", "T", "W", "T", "F", "S", "S"], program.week).enumerated()), id: \.offset) { _, pair in
+                    let on = pair.1 != "-"
+                    VStack(spacing: 5) {
+                        Text(on ? String(pair.1) : "")
+                            .font(.display(17, .heavy))
+                            .foregroundStyle(on ? Color.white : .clear)
+                            .frame(maxWidth: .infinity, minHeight: 36)
+                            .background(on ? Sprint.s3 : BoardPalette.restCell, in: .rect(cornerRadius: Radius.small, style: .continuous))
+                        Text(pair.0).font(.caption2.weight(.semibold)).foregroundStyle(Sprint.faint)
+                    }
                 }
             }
+            .padding(14)
         }
+        .boardCard()
         .accessibilityElement()
         .accessibilityLabel("Trains \(program.daysText) a week")
     }
@@ -576,23 +659,23 @@ struct ProgramDayView: View {
     private var tint: Color { hasReadiness ? readiness.band.tint : Sprint.muted }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.g4) {
-            dayHero
+        VStack(alignment: .leading, spacing: Space.g3) {
+            dayBoard
             HStack(spacing: Space.g3) {
                 Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(Sprint.coral)
-                    .frame(width: 36, height: 36)
-                    .background(Sprint.coralSoft, in: .rect(cornerRadius: 10, style: .continuous))
+                    .foregroundStyle(Sprint.muted)
+                    .frame(width: 34, height: 34)
+                    .background(Sprint.s2, in: .rect(cornerRadius: 10, style: .continuous))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Caps(text: "Then big volume")
+                    Text("Then big volume").boardTag(14)
                     Text("\(volume.sets) × \(volume.reps) at \(volume.weight) lb").font(.subheadline.weight(.semibold)).monospacedDigit()
                         .contentTransition(.numericText())
                 }
                 Spacer(minLength: 0)
             }
-            .padding(Space.g3)
-            .background(Sprint.s1, in: .rect(cornerRadius: 18, style: .continuous))
+            .padding(14)
+            .boardCard()
             .accessibilityElement(children: .combine)
             Text("A light day never counts as a miss, so your max won't reset over one bad night.").tSub()
             Spacer(minLength: 0)
@@ -611,6 +694,7 @@ struct ProgramDayView: View {
             }
             .padding(.bottom, Space.g2)
         }
+        .padding(.top, Space.g1)
         .sprintScreen()
         .background(Sprint.bg)
         .toolbarVisibility(.visible, for: .navigationBar)
@@ -618,41 +702,53 @@ struct ProgramDayView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    /// The day as a hero: the lift big, the readiness call under it, and
-    /// the sets as a ladder, each bar as long as its weight, the all-out
-    /// set in coral.
-    private var dayHero: some View {
-        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+    /// The readiness call as a full-bleed band: green Ready, amber Hold or
+    /// Back off, steel with no readiness.
+    private var bandFill: Color {
+        guard hasReadiness || asWritten else { return BoardPalette.steel }
+        switch effective {
+        case .green: return Sprint.done
+        case .amber, .red: return Sprint.amber
+        }
+    }
+
+    private var bandInk: Color {
+        guard hasReadiness || asWritten else { return .white }
+        return effective == .green ? BoardPalette.greenInk : TrainInk.amber
+    }
+
+    /// The day as a board: the lift big, the sets as a ladder, each bar as
+    /// long as its weight, the all-out set solid, and the readiness band.
+    private var dayBoard: some View {
         let top = max(1, sets.map(\.weight).max() ?? 1)
-        return VStack(alignment: .leading, spacing: Space.g4) {
-            VStack(alignment: .leading, spacing: Space.g1) {
-                HStack {
-                    Caps(text: "Week \(ProgramState.week + 1) · \(effective.tag)", color: effective == .green ? Sprint.coral : tint)
-                    Spacer(minLength: 0)
-                }
-                Text(lift.rawValue).font(.display(56, .black)).textCase(.uppercase)
-                    .lineLimit(1).minimumScaleFactor(0.6)
-                HStack(alignment: .top, spacing: Space.g2) {
-                    Circle().fill(tint).frame(width: 8, height: 8).padding(.top, 6)
-                    Text(line).tSub()
-                }
+        return VStack(alignment: .leading, spacing: 0) {
+            BoardHeader {
+                Text("Week \(ProgramState.week + 1) · Day \(ProgramState.day + 1)").boardTag()
+            } trailing: {
+                if ProgramState.week == 3 { BoardChip(text: "Lighter week") }
+                else { Text("TM \(lift.trainingMax)").boardTag(14).foregroundStyle(Sprint.muted) }
             }
-            VStack(spacing: Space.g2) {
+            Text(lift.rawValue).font(.display(52, .black)).textCase(.uppercase)
+                .lineLimit(1).minimumScaleFactor(0.6)
+                .padding(.horizontal, 14)
+                .padding(.top, Space.g3)
+                .accessibilityAddTraits(.isHeader)
+            VStack(spacing: Space.g1) {
                 ForEach(Array(sets.enumerated()), id: \.offset) { i, s in
                     HStack(spacing: Space.g3) {
                         Text("\(i + 1)").font(.display(15, .heavy)).foregroundStyle(Sprint.muted)
                             .frame(width: 16)
                         GeometryReader { geo in
                             Capsule()
-                                .fill(s.allOut ? Sprint.coral : Color.white.opacity(0.14))
+                                .fill(s.allOut ? Color.white : Color.white.opacity(0.18))
                                 .frame(width: max(24, geo.size.width * CGFloat(s.weight) / CGFloat(top)), height: 8)
                                 .frame(maxHeight: .infinity, alignment: .center)
                         }
-                        .frame(height: 28)
+                        .frame(height: 30)
                         HStack(alignment: .firstTextBaseline, spacing: 3) {
                             Text("\(s.weight)").font(.numeral(24))
                                 .contentTransition(.numericText(value: Double(s.weight)))
-                            Text(s.repsText).font(.subheadline.weight(.semibold)).foregroundStyle(s.allOut ? Sprint.coral : Sprint.muted)
+                            Text(s.repsText).font(.subheadline.weight(s.allOut ? .heavy : .semibold)).foregroundStyle(s.allOut ? Color.white : Sprint.muted)
                         }
                         .frame(minWidth: 96, alignment: .trailing)
                     }
@@ -660,13 +756,25 @@ struct ProgramDayView: View {
                     .accessibilityLabel("Set \(i + 1), \(s.weight) pounds, \(s.repsText)")
                 }
             }
-            .padding(Space.g3)
-            .background(Color.white.opacity(0.04), in: .rect(cornerRadius: 14, style: .continuous))
+            .padding(.horizontal, 14)
+            .padding(.vertical, Space.g3)
+            HStack(alignment: .top, spacing: Space.g3) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(hasReadiness || asWritten ? effective.tag : "As written")
+                        .font(.display(26, .black)).textCase(.uppercase)
+                    Text(line).font(.footnote.weight(.semibold)).opacity(0.85)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(bandInk)
+            .padding(.horizontal, Space.g4)
+            .padding(.vertical, Space.g3)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(bandFill)
+            .accessibilityElement(children: .combine)
         }
-        .padding(Space.g4)
-        .background { HeroBackground(glow: tint, ghost: .barbell) }
-        .clipShape(shape)
-        .overlay { shape.strokeBorder(Color.white.opacity(0.06), lineWidth: 1) }
+        .boardCard()
     }
 
     private func start() {
