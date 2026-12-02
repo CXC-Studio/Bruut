@@ -39,12 +39,12 @@ struct HeatmapEntry: TimelineEntry {
 /// today's ring moves on without the app.
 struct HeatmapProvider: TimelineProvider {
     func placeholder(in context: Context) -> HeatmapEntry {
-        HeatmapEntry(date: .now, snap: .sample(now: .now))
+        HeatmapEntry(date: .now, snap: HeatmapSnapshot.sample(now: .now))
     }
 
     func getSnapshot(in context: Context, completion: @escaping (HeatmapEntry) -> Void) {
         let now = Date.now
-        completion(HeatmapEntry(date: now, snap: context.isPreview ? .sample(now: now) : HeatmapSnapshot.load()))
+        completion(HeatmapEntry(date: now, snap: context.isPreview ? HeatmapSnapshot.sample(now: now) : HeatmapSnapshot.load()))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<HeatmapEntry>) -> Void) {
@@ -157,7 +157,7 @@ struct HeatmapWidgetView: View {
         let columns = HeatmapGrid.weeks(52, snapshot: entry.snap, calendar: calendar, now: entry.date)
         let older = Array(columns.prefix(26))
         let recent = Array(columns.suffix(columns.count - older.count))
-        let year = HeatmapGrid.workouts(in: columns.flatMap { $0 })
+        let yearCount = HeatmapGrid.workouts(in: columns.flatMap { $0 })
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 title("Training")
@@ -167,7 +167,7 @@ struct HeatmapWidgetView: View {
             HeatGrid(rows: HeatmapGrid.rows(older), alignment: .leading)
             HeatGrid(rows: HeatmapGrid.rows(recent), alignment: .leading)
             HStack(alignment: .firstTextBaseline) {
-                yearTotal(year, entry.snap == nil ? nil : "in 52 weeks")
+                yearTotal(yearCount, entry.snap == nil ? nil : "in 52 weeks")
                 Spacer(minLength: 0)
                 Legend()
             }
