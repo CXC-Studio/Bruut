@@ -521,15 +521,14 @@ struct StrengthHistoryView: View {
 // MARK: - Load visual
 
 /// The load of the held session, drawn small beside the time machine's
-/// header: a barbell's plates, a dumbbell sized by its weight. Bells,
-/// cables, machines and bodyweight lifts show nothing; the header already
-/// says the weight.
+/// header with the rendered equipment: a dumbbell from the rack (the same
+/// 96 pt render as the load sheet, its number engraved on the head) or the
+/// bar end loaded with the app's own plate maths. Bells, cables, machines
+/// and bodyweight lifts show nothing; the header already says the weight.
 ///
-/// TODO(equipment-art): swap the vector fallbacks below for the rendered
-/// equipment views once they land: `DumbbellArtView(weight:unit:pair:compact:)`
-/// for dumbbells and `BarbellLoadView(perSide:barWeight:animated:)` (with
-/// `animated: false`, since the time machine plays its own settle) for
-/// barbells. This is the only place the time machine draws equipment.
+/// Neither animates here: the bar is `animated: false`, and the header
+/// turns animation off while scrubbing and plays its own settle once on
+/// release. This is the only place the time machine draws equipment.
 struct HistoryLoadVisual: View {
     let lift: Lift
     let weight: Int
@@ -544,98 +543,17 @@ struct HistoryLoadVisual: View {
         Group {
             switch lift.equipment {
             case .barbell:
-                let side = Plates.perSide(Double(weight), bar: Loading.bar, plates: Loading.plates)
-                HistoryBarbell(plates: side.list)
+                // Exactly what the plate maths returns, leftover and all.
+                BarbellLoadView(perSide: Plates.perSide(Double(weight), bar: Loading.bar, plates: Loading.plates).list,
+                                barWeight: Int(Loading.bar), animated: false)
             case .dumbbell:
-                HistoryDumbbell(weight: weight, pair: lift.isPair)
+                // Per hand, as logged: one bell with its number, never doubled.
+                DumbbellArtView(weight: weight, pair: lift.isPair, compact: true)
             default:
                 Color.clear
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityHidden(true)
-    }
-}
-
-/// One side of a loaded bar, plates by size, scaled to fit. Same colours
-/// as the logger's plate strip: big plates white, small ones grey.
-private struct HistoryBarbell: View {
-    let plates: [Double]
-
-    var body: some View {
-        Canvas { ctx, size in
-            let gap: CGFloat = 1.5
-            let widths: [CGFloat] = plates.map { $0 >= 25 ? 7 : 5 }
-            let shaft: CGFloat = 16, collar: CGFloat = 4, sleeveEnd: CGFloat = 8
-            let platesWidth = widths.reduce(0, +) + gap * CGFloat(max(0, widths.count - 1))
-            let total = shaft + gap + collar + gap + platesWidth + gap + sleeveEnd
-            let k = min(1, size.width / total)
-            let midY = size.height / 2
-            var x = (size.width - total * k) / 2
-
-            // The bar's shaft runs in from the left, then the collar.
-            ctx.fill(Path(CGRect(x: x, y: midY - 2.5, width: shaft * k, height: 5)), with: .color(Sprint.faint))
-            x += (shaft + gap) * k
-            ctx.fill(Path(roundedRect: CGRect(x: x, y: midY - 8, width: collar * k, height: 16), cornerRadius: 1),
-                     with: .color(Sprint.muted))
-            x += (collar + gap) * k
-            // The sleeve under the plates, ending past them.
-            ctx.fill(Path(CGRect(x: x, y: midY - 3, width: (platesWidth + gap + sleeveEnd) * k, height: 6)),
-                     with: .color(Sprint.faint))
-            for (i, p) in plates.enumerated() {
-                let h = 16 + (size.height - 20) * CGFloat(min(p, 45) / 45)
-                let rect = CGRect(x: x, y: midY - h / 2, width: widths[i] * k, height: h)
-                ctx.fill(Path(roundedRect: rect, cornerRadius: 1.5), with: .color(p >= 25 ? Color.white : Sprint.muted))
-                x += (widths[i] + gap) * k
-            }
-        }
-    }
-}
-
-/// A dumbbell whose heads grow with its weight, with a second one behind
-/// it for a pair. The number in the header is per hand.
-private struct HistoryDumbbell: View {
-    let weight: Int
-    let pair: Bool
-
-    var body: some View {
-        // Read on the main actor here: the nested draw function below is not.
-        let muted = Sprint.muted
-        let faint = Sprint.faint
-        return Canvas { ctx, size in
-            // 0 for a 5 lb bell, 1 at 120 lb and over.
-            let t = CGFloat(min(max(weight, 5), 120) - 5) / 115
-            let headH = 22 + 26 * t
-            let headW = 9 + 9 * t
-            let handle: CGFloat = 20, collar: CGFloat = 3
-            let total = headW * 2 + collar * 2 + handle
-            let k = min(1, (size.width - 10) / total)
-
-            func draw(_ g: GraphicsContext, dx: CGFloat, dy: CGFloat) {
-                var x = (size.width - total * k) / 2 + dx
-                let midY = size.height / 2 + dy
-                let head = { (x: CGFloat) in
-                    CGRect(x: x, y: midY - headH * k / 2, width: headW * k, height: headH * k)
-                }
-                g.fill(Path(roundedRect: head(x), cornerRadius: 3 * k), with: .color(Color.white))
-                x += headW * k
-                g.fill(Path(CGRect(x: x, y: midY - 5 * k, width: collar * k, height: 10 * k)), with: .color(muted))
-                x += collar * k
-                g.fill(Path(roundedRect: CGRect(x: x, y: midY - 2.5 * k, width: handle * k, height: 5 * k), cornerRadius: 2.5 * k),
-                       with: .color(faint))
-                x += handle * k
-                g.fill(Path(CGRect(x: x, y: midY - 5 * k, width: collar * k, height: 10 * k)), with: .color(muted))
-                x += collar * k
-                g.fill(Path(roundedRect: head(x), cornerRadius: 3 * k), with: .color(Color.white))
-            }
-
-            if pair {
-                var behind = ctx
-                behind.opacity = 0.3
-                draw(behind, dx: 5, dy: -6)
-                draw(ctx, dx: -3, dy: 4)
-            } else {
-                draw(ctx, dx: 0, dy: 0)
-            }
-        }
     }
 }

@@ -93,8 +93,7 @@ struct DumbbellArtView: View {
                 }
                 .frame(width: size.width, height: size.height)
                 if w > 1, h > 1 {
-                    label(height: h)
-                        .frame(width: w, height: h)
+                    label(width: w, height: h)
                         .projectionEffect(EquipmentProjection.map(width: w, height: h, to: q))
                 }
             }
@@ -105,21 +104,25 @@ struct DumbbellArtView: View {
         .accessibilityAddTraits(.isImage)
     }
 
-    /// Paint-filled engraving: the number, and the unit under it on the
-    /// hero and pair views.
-    private func label(height h: CGFloat) -> some View {
-        let depth = max(0.5, h * 0.02)
-        return VStack(spacing: 0) {
-            EngravedText(text: "\(weight)", font: .system(size: h * (compact ? 0.66 : 0.56), weight: .heavy).width(.condensed).italic(),
-                         fill: Color(white: 0.74), depth: depth)
+    /// Paint-filled engraving: the number dead centre on the hexagon's end
+    /// face, the unit small on the same centre line just below it (hero and
+    /// pair only). Upright condensed figures: italics drift off centre.
+    private func label(width w: CGFloat, height h: CGFloat) -> some View {
+        let depth = max(0.5, h * 0.016)
+        return ZStack {
+            EngravedText(text: "\(weight)", font: .system(size: h * (compact ? 0.56 : 0.46), weight: .heavy).width(.condensed),
+                         fill: Color(white: 0.76), depth: depth)
+                .lineLimit(1)
+                .minimumScaleFactor(0.3)
+                .frame(width: w * 0.94)
             if !compact {
-                EngravedText(text: unit.uppercased(), font: .system(size: h * 0.18, weight: .bold).width(.condensed),
-                             fill: Color(white: 0.62), depth: depth * 0.7)
+                EngravedText(text: unit.uppercased(), font: .system(size: h * 0.12, weight: .bold).width(.condensed),
+                             fill: Color(white: 0.60), depth: depth * 0.7)
+                    .lineLimit(1)
+                    .offset(y: h * 0.31)
             }
         }
-        .lineLimit(1)
-        .minimumScaleFactor(0.3)
-        .padding(.horizontal, h * 0.04)
+        .frame(width: w, height: h)
     }
 
     private var spokenUnit: String {
@@ -378,11 +381,15 @@ private extension AnyTransition {
 
 // MARK: - Gold plate
 
-/// The personal-record award: a brushed-gold Olympic plate facing the
-/// camera with a slight tilt. `title` runs round the top of the plate's text
-/// band and `detail` round the bottom, engraved; both are optional, so a
-/// caller can overlay its own text instead. `compact` is the small plate
-/// (about 44-56 pt), drawn without text. Sizes to its container, about 1:1.
+/// The personal-record award: a thick turned-gold medallion with a toothed
+/// rim and a dark enamel field, facing the camera with a slight tilt. In the
+/// field, straight and centred: a small "NEW RECORD" line, `detail` (the set,
+/// "75 lb × 10") big, and `title` (the lift) under it, up to two lines.
+/// Polished gold letters on dark enamel: the most legible of the options
+/// tested (dark engraving on satin gold lost to it at every size). Both are
+/// optional; with neither, the field is left empty for a caller's overlay.
+/// `compact` is the small award (about 44-56 pt): a polished star in the
+/// field, no text. Sizes to its container, about 1:1.
 struct GoldPlateView: View {
     let title: String?
     let detail: String?
@@ -399,32 +406,70 @@ struct GoldPlateView: View {
         GeometryReader { geo in
             let size = geo.size
             let c = CGPoint(x: art.center.x * size.width, y: art.center.y * size.height)
-            let rIn = art.bandInner.width * size.width
-            let rOut = art.bandOuter.width * size.width
-            let ratio = rOut > 0 ? art.bandOuter.height * size.height / rOut : 1
+            let r = art.field.width * size.width
+            let ratio = r > 0 ? art.field.height * size.height / r : 1
             ZStack(alignment: .topLeading) {
                 EquipmentImage(asset: art.asset) { GoldFallback(art: art) }
                     .frame(width: size.width, height: size.height)
-                if !compact, rOut > rIn, title != nil || detail != nil {
-                    let band = rOut - rIn
-                    ZStack {
-                        if let title {
-                            ArcText(text: title.uppercased(), radius: (rIn + rOut) / 2, size: band * 0.5, top: true)
-                        }
-                        if let detail {
-                            ArcText(text: detail.uppercased(), radius: (rIn + rOut) / 2, size: band * 0.5, top: false)
-                        }
-                    }
-                    .frame(width: rOut * 2, height: rOut * 2)
-                    .scaleEffect(x: 1, y: ratio)
-                    .position(c)
+                if !compact, r > 8, title != nil || detail != nil {
+                    AwardText(title: title, detail: detail, radius: r)
+                        .frame(width: r * 2, height: r * 2)
+                        .scaleEffect(x: 1, y: ratio)
+                        .position(c)
                 }
             }
         }
         .aspectRatio(art.aspect, contentMode: .fit)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel((["Gold record plate"] + [title, detail].compactMap { $0 }).joined(separator: ", "))
+        .accessibilityLabel((["Gold record award"] + [title, detail].compactMap { $0 }).joined(separator: ", "))
         .accessibilityAddTraits(.isImage)
+    }
+}
+
+/// The field's text, laid out in a circle of `radius`: each line is kept
+/// inside the circle's chord at its height.
+private struct AwardText: View {
+    let title: String?
+    let detail: String?
+    let radius: CGFloat
+
+    /// Polished gold letters, lit from above: a light copy up-left, a dark
+    /// copy down-right (raised, not cut). No blur.
+    private static let ink = Color(red: 1.0, green: 0.84, blue: 0.52)
+    private static let quiet = Color(red: 0.84, green: 0.67, blue: 0.36)
+    private static let top = Color(red: 1.0, green: 0.97, blue: 0.86).opacity(0.35)
+    private static let under = Color.black.opacity(0.65)
+
+    var body: some View {
+        let r = radius
+        ZStack {
+            line("NEW RECORD", font: .system(size: r * 0.12, weight: .heavy).width(.condensed),
+                 color: Self.quiet, y: -0.52, tracking: r * 0.018)
+            if let detail {
+                line(detail.uppercased(), font: .system(size: r * 0.34, weight: .black).width(.condensed).italic(),
+                     color: Self.ink, y: title == nil ? 0.02 : -0.06)
+            }
+            if let title {
+                line(title.uppercased(), font: .system(size: r * 0.15, weight: .heavy).width(.condensed),
+                     color: Self.ink, y: detail == nil ? 0.0 : 0.40, lines: 2)
+            }
+        }
+        .frame(width: r * 2, height: r * 2)
+    }
+
+    /// One centred line at `y` (in radii from the centre), no wider than the
+    /// circle's chord there, shrinking to fit.
+    private func line(_ text: String, font: Font, color: Color, y: CGFloat, tracking: CGFloat = 0, lines: Int = 1) -> some View {
+        let r = radius
+        let chord = 2 * (max(0, 1 - y * y)).squareRoot() * r * 0.84
+        let d = max(0.5, r * 0.012)
+        return EngravedText(text: text, font: font, fill: color, depth: d, shadow: Self.top, light: Self.under)
+            .tracking(tracking)
+            .multilineTextAlignment(.center)
+            .lineLimit(lines)
+            .minimumScaleFactor(0.4)
+            .frame(width: chord)
+            .offset(y: y * r)
     }
 }
 
@@ -436,47 +481,10 @@ private struct GoldFallback: View {
             let s = g.size
             ZStack {
                 Ellipse().fill(Sprint.gold)
-                Ellipse().fill(Sprint.goldSoft)
-                    .frame(width: art.dish.width * s.width * 2, height: art.dish.height * s.height * 2)
-                Ellipse().fill(Color.black)
-                    .frame(width: art.hub.width * s.width * 0.8, height: art.hub.height * s.height * 0.8)
+                Ellipse().fill(Color.black.opacity(0.85))
+                    .frame(width: art.field.width * s.width * 2, height: art.field.height * s.height * 2)
             }
             .frame(width: s.width, height: s.height)
-        }
-    }
-}
-
-/// Engraved lettering set round a circle: along the top (reading left to
-/// right, tops outward) or the bottom (left to right, tops inward). Shrinks
-/// to fit about 150 degrees of arc.
-private struct ArcText: View {
-    let text: String
-    let radius: CGFloat
-    let size: CGFloat
-    let top: Bool
-
-    var body: some View {
-        let maxArc = radius * .pi * 0.83
-        let base = UIFont.systemFont(ofSize: max(1, size), weight: .heavy, width: .condensed)
-        let chars = Array(text)
-        let raw = chars.map { (String($0) as NSString).size(withAttributes: [.font: base]).width }
-        let tracking = size * 0.1
-        let natural = raw.reduce(0, +) + tracking * CGFloat(max(0, chars.count - 1))
-        let k = natural > maxArc ? maxArc / natural : 1
-        let font = Font(UIFont.systemFont(ofSize: max(1, size * k), weight: .heavy, width: .condensed) as CTFont)
-        let total = natural * k
-        let starts = raw.indices.map { i in raw[..<i].reduce(0, +) * k + tracking * k * CGFloat(i) }
-        ZStack {
-            ForEach(chars.indices, id: \.self) { i in
-                let mid = starts[i] + raw[i] * k / 2 - total / 2
-                let theta = mid / max(1, radius)
-                EngravedText(text: String(chars[i]), font: font,
-                             fill: Color(red: 0.29, green: 0.19, blue: 0.04), depth: max(0.5, size * 0.04),
-                             shadow: .black.opacity(0.35), light: Color(red: 1, green: 0.93, blue: 0.7).opacity(0.45))
-                    .fixedSize()
-                    .rotationEffect(.radians(top ? theta : -theta))
-                    .offset(x: radius * sin(theta), y: top ? -radius * cos(theta) : radius * cos(theta))
-            }
         }
     }
 }

@@ -186,7 +186,7 @@ for size_key in ("large", "small"):
     geo["gold"][size_key] = {
         "asset": name, "aspect": bw / bh, "center": norm(c, b),
         "bandInner": radii(m["band"][0]), "bandOuter": radii(m["band"][1]),
-        "hub": radii(m["hub"]), "dish": radii(m["dish"]),
+        "hub": radii(m["hub"]), "dish": radii(m["dish"]), "field": radii(m["field"]),
     }
 
 with open(GEO, "w") as f:
@@ -246,14 +246,16 @@ w("")
 w("    nonisolated struct GoldArt: Sendable {")
 w("        let asset: String")
 w("        let aspect: CGFloat")
-w("        /// Centre of the face (the hole), and the face's ellipses as radii in")
-w("        /// unit width and unit height. Text goes in the band between")
-w("        /// bandInner and bandOuter.")
+w("        /// Centre of the face, and the face's ellipses as radii in unit width")
+w("        /// and unit height. `field` is the dark enamel text field (`dish` is")
+w("        /// the same ellipse); bandInner...bandOuter is the toothed rim band;")
+w("        /// `hub` is the star emblem on the compact award.")
 w("        let center: CGPoint")
 w("        let bandInner: CGSize")
 w("        let bandOuter: CGSize")
 w("        let hub: CGSize")
 w("        let dish: CGSize")
+w("        let field: CGSize")
 w("    }")
 w("")
 w("    nonisolated enum DumbbellView: Sendable { case hero, pair, rack }")
@@ -299,7 +301,7 @@ for key, label in (("large", "gold"), ("small", "goldSmall")):
     g = geo["gold"][key]
     w(f"    static let {label} = GoldArt(asset: \"{g['asset']}\", aspect: {n(g['aspect'])}, center: {pt(g['center'])},")
     w(f"                               bandInner: {sz(g['bandInner'])}, bandOuter: {sz(g['bandOuter'])},")
-    w(f"                               hub: {sz(g['hub'])}, dish: {sz(g['dish'])})")
+    w(f"                               hub: {sz(g['hub'])}, dish: {sz(g['dish'])}, field: {sz(g['field'])})")
 w("}")
 with open(SWIFT, "w") as f:
     f.write("\n".join(out) + "\n")

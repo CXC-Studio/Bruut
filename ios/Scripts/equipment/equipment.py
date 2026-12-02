@@ -110,8 +110,10 @@ def dumbbell(cls, y_off=0.0, tag=""):
     # the label panel on the near (+X) head's end face, as seen upright
     Rc = F / math.sqrt(3)
     x_face = x_head_out - RECESS
-    hw = 0.60 * Rc      # half width of the label rectangle
-    hh = 0.30 * F       # half height
+    # centred on the hexagon (its centre is the face's optical centre), as
+    # big as fits: at +-0.38 F the hexagon is 0.62 Rc wide each side
+    hw = 0.55 * Rc      # half width of the label rectangle
+    hh = 0.38 * F       # half height
     quad3d = [(x_face, y_off - hw, zc + hh), (x_face, y_off + hw, zc + hh),
               (x_face, y_off + hw, zc - hh), (x_face, y_off - hw, zc - hh)]
     return dict(F=F, L=L, d=d, zc=zc, x_out=x_head_out, Rc=Rc, quad=quad3d)
@@ -158,16 +160,19 @@ HOLE_R = 25.6
 # Bumpers share the 450 mm competition diameter; iron change plates are
 # smaller. Colours follow the lb bumper convention, muted.
 PLATES = {
-    "p45":  dict(D=450.0, t=64.0, style="bumper", label="45", accent=(0.020, 0.050, 0.150)),
-    "p35":  dict(D=450.0, t=52.0, style="bumper", label="35", accent=(0.180, 0.120, 0.012)),
-    "p25":  dict(D=450.0, t=40.0, style="bumper", label="25", accent=(0.015, 0.090, 0.030)),
-    "p10":  dict(D=230.0, t=26.0, style="iron", label="10"),
+    # colour-coded lb bumpers: full-body coloured rubber, steel hub insert,
+    # raised lettering in white (black on yellow), as real plates are
+    "p45":  dict(D=450.0, t=64.0, style="bumper", label="45", body=(0.016, 0.060, 0.260), ink=(0.80, 0.80, 0.80)),
+    "p35":  dict(D=450.0, t=52.0, style="bumper", label="35", body=(0.520, 0.330, 0.012), ink=(0.012, 0.012, 0.012)),
+    "p25":  dict(D=450.0, t=40.0, style="bumper", label="25", body=(0.022, 0.170, 0.050), ink=(0.80, 0.80, 0.80)),
+    "p10":  dict(D=450.0, t=27.0, style="bumper", label="10", body=(0.120, 0.120, 0.125), ink=(0.80, 0.80, 0.80)),
+    # steel-black change plates
     "p5":   dict(D=200.0, t=20.0, style="iron", label="5"),
     "p2_5": dict(D=160.0, t=16.0, style="iron", label="2.5"),
 }
 COLLAR_W = 38.0
 COLLAR_R = 44.0
-BAR_VIEW = dict(az=24.0, el=7.0)
+BAR_VIEW = dict(az=11.0, el=9.0)
 SHAFT_SHOWN = 150.0             # shaft visible left of the shoulder
 
 
@@ -232,20 +237,15 @@ def plate(key, x=0.0):
                 (198.0, t), (190.0, t - f), (66.0, t - f), (64.0, t - f - 0.8)]
         prof = kit.fillet(prof + [prof[0]], 7.0, steps=4)[:-1]
         body = to_x_axis(kit.lathe("Plate", prof, segs=200), x)
-        assign(body, Materials.get("rubber"))
+        assign(body, kit.rubber_material("Bumper" + key, p["body"]))
         # stainless hub insert
         hub = [(HOLE_R, 1.6), (HOLE_R + 1.6, 0.8), (64.5, 0.8), (64.5, t - 0.8), (HOLE_R + 1.6, t - 0.8), (HOLE_R, t - 1.6)]
         hb = to_x_axis(kit.lathe("Hub", hub, segs=160), x)
         assign(hb, Materials.get("steel"))
-        # restrained accent: the raised lettering is paint-filled
-        paint = kit.accent(key, p["accent"])
-        for rot, pos in ((math.pi / 2, (-128.0, 0)), (-math.pi / 2, (128.0, 0))):
-            add_text(body, f"{p['label']} LB", 36.0, pos, rot, t - f, 1.2, paint)
-        # a fine painted ring on the lip
-        ring = [(203.0, t + 0.05), (207.0, t + 0.05), (207.0, t - 0.2), (203.0, t - 0.2)]
-        rg = kit.lathe("Ring", ring, segs=200)
-        rg.parent = body
-        assign(rg, paint)
+        # raised, paint-filled lettering, big enough to read at app size
+        ink = kit.accent(key, p["ink"])
+        for rot, pos in ((math.pi / 2, (-132.0, 0)), (-math.pi / 2, (132.0, 0))):
+            add_text(body, f"{p['label']} LB", 58.0, pos, rot, t - f, 1.4, ink)
         return body
     # cast iron change plate: hub, recessed dish, raised rim
     dish = 3.2 if t > 18 else 2.6
@@ -324,7 +324,9 @@ def run_bar(a):
             pts.append((xx * MM, Rmax * math.cos(ang) * MM, Rmax * math.sin(ang) * MM))
     cam = kit.camera((L * 0.3 * MM, 0, 0), BAR_VIEW["az"], BAR_VIEW["el"], 3.0, ortho=True)
     w, h = kit.fit(cam, pts, a.width, margin=0.01)
-    kit.studio(cam, (L * 0.3 * MM, 0, 0), size=0.62)
+    # the rig's right rim strip sits in the mirror direction of the plates'
+    # outer faces from this angle and greys them out: the bar goes without it
+    kit.studio(cam, (L * 0.3 * MM, 0, 0), size=0.62, skip=("RimR",))
     # geometry: the axis line and the sleeve's cross-section ellipse
     p0 = kit.project(cam, (0, 0, 0))
     pL = kit.project(cam, (L * MM, 0, 0))
@@ -344,15 +346,21 @@ def run_bar(a):
         kit.render(a.out, samples=a.samples)
 
 
-# ================================================================ gold plate
+# ================================================================ gold award
+# Not a weight plate: a thick turned-gold medallion with a calm central field
+# for the app's text. The ornate work lives on the rim: a polished bevel, a
+# reeded (coin-milled) edge, a band of raised plate-style teeth, fine turned
+# grooves and a bead ring framing the field. The field itself is dark satin
+# enamel (or satin gold with --field satin), so text on it reads at a glance.
 GOLD_R = 225.0
-GOLD_T = 44.0
-# front face radii (mm): hub, recessed dish, flat text band, outer lip
-GOLD_HUB = 58.0
-GOLD_DISH = (66.0, 140.0)
-GOLD_BAND = (148.0, 196.0)
-GOLD_LIP = (204.0, 219.0)
-GOLD_VIEW = {"large": dict(el=17.0), "small": dict(el=10.0)}
+GOLD_T = 46.0
+GOLD_FIELD = 150.0          # the flat text field
+GOLD_BEAD = (150.0, 160.0)  # polished bead ring round the field
+GOLD_BAND = (162.0, 199.0)  # the rim band with the teeth
+GOLD_LIP = (199.0, 214.0)   # raised lip, then the bevel out to GOLD_R
+GOLD_TEETH = 40
+GOLD_STAR = 70.0            # emblem radius (compact version)
+GOLD_VIEW = {"large": dict(el=8.0), "small": dict(el=6.0)}
 # The face is a near-mirror pointed at the lens, so it shows whatever is
 # behind the camera: a softbox just above the lens gives the gold its sheen,
 # graded top to bottom, and the turned grain fans it out radially.
@@ -362,22 +370,67 @@ GOLD_LIGHTS = [
 ]
 
 
-def gold_plate():
+def gold_award(field="enamel", emblem=False):
     t, R = GOLD_T, GOLD_R
-    z_hub, z_dish, z_band, z_lip = t, t - 9.0, t - 3.0, t
-    prof = [(HOLE_R, 1.0), (HOLE_R + 1.0, 0.0), (R - 3.0, 0.0), (R, 3.0), (R, t - 4.0), (R - 4.0, t),
-            (GOLD_LIP[1], z_lip), (GOLD_LIP[0], z_lip), (GOLD_LIP[0] - 4.0, z_band - 0.6),
-            (200.0, z_band - 0.6), (199.0, z_band - 1.6), (198.0, z_band),
-            (GOLD_BAND[1], z_band), (GOLD_BAND[0], z_band), (GOLD_DISH[1] + 2.0, z_dish),
-            (GOLD_DISH[0], z_dish), (GOLD_HUB + 2.0, z_hub), (HOLE_R + 2.0, z_hub), (HOLE_R, t - 2.0)]
-    prof = kit.fillet(prof + [prof[0]], 2.4, steps=4)[:-1]
-    ob = kit.lathe("Gold", prof, segs=256)
+    zf = t - 7.0                     # field depth
+    zb = t - 3.0                     # band level
+    prof = [(0.0, 0.0), (R - 4.0, 0.0), (R, 4.0), (R, t - 12.0),
+            (GOLD_LIP[1] + 2.0, t), (GOLD_LIP[0] + 1.0, t), (GOLD_LIP[0] - 1.0, zb),
+            (GOLD_BAND[0], zb), (GOLD_BEAD[1], zb - 0.5),
+            (GOLD_BEAD[1] - 2.0, t - 0.8), (GOLD_BEAD[0] + 2.0, t - 0.8), (GOLD_BEAD[0], zf + 0.5),
+            (GOLD_FIELD - 0.5, zf), (0.0, zf)]
+    prof = kit.fillet(prof, 2.0, steps=4)
+    ob = kit.lathe("Award", prof, segs=320)
     assign(ob, Materials.get("gold"))
-    # two fine turned grooves bounding the text band
-    for k, r in enumerate((GOLD_BAND[0] + 3.5, GOLD_BAND[1] - 3.5)):
-        g = kit.lathe(f"GG{k}", [(r - 0.7, z_band + 0.02), (r + 0.7, z_band + 0.02), (r + 0.3, z_band - 0.5), (r - 0.3, z_band - 0.5)], segs=256)
+    # reeded edge: a separate band on the cylinder with the milling as bump
+    edge = kit.lathe("Reeds", [(R + 0.05, 6.0), (R + 0.05, t - 14.0), (R - 1.0, t - 14.0), (R - 1.0, 6.0)], segs=320)
+    edge.parent = ob
+    assign(edge, Materials.get("gold_reeded"))
+    # the field: dark satin enamel, or satin (un-turned) gold
+    fd = kit.lathe("Field", [(0.0, zf + 0.15), (GOLD_FIELD + 0.2, zf + 0.15), (GOLD_FIELD + 0.2, zf - 0.5), (0.0, zf - 0.5)], segs=256)
+    fd.parent = ob
+    assign(fd, Materials.get("enamel" if field == "enamel" else "gold_satin"))
+    # raised plate-style teeth round the band
+    bm = bmesh.new()
+    r0, r1 = GOLD_BAND[0] + 5.0, GOLD_BAND[1] - 5.0
+    for k in range(GOLD_TEETH):
+        a = 2 * math.pi * k / GOLD_TEETH
+        hw0, hw1 = 0.020, 0.028           # half angle at inner / outer radius
+        pts = [(r0, a - hw0), (r1, a - hw1), (r1, a + hw1), (r0, a + hw0)]
+        lo = [bm.verts.new((r * math.cos(q) * MM, r * math.sin(q) * MM, zb * MM)) for r, q in pts]
+        hi = [bm.verts.new((r * math.cos(q) * MM, r * math.sin(q) * MM, (zb + 2.2) * MM)) for r, q in pts]
+        bm.faces.new(hi)
+        for i in range(4):
+            bm.faces.new((lo[i], lo[(i + 1) % 4], hi[(i + 1) % 4], hi[i]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    teeth = kit.mesh_object("Teeth", bm, smooth=False)
+    kit.bevel(teeth, 0.5, segments=2, angle=30)
+    teeth.parent = ob
+    assign(teeth, Materials.get("gold"))
+    # fine turned grooves on the lip
+    for k, r in enumerate((GOLD_LIP[0] + 5.0, GOLD_LIP[0] + 10.0)):
+        g = kit.lathe(f"GG{k}", [(r - 0.6, t + 0.02), (r + 0.6, t + 0.02), (r + 0.3, t - 0.4), (r - 0.3, t - 0.4)], segs=320)
         g.parent = ob
         assign(g, Materials.get("gold_dark"))
+    if emblem:
+        # a raised polished five-point star in the field (the compact award)
+        bm = bmesh.new()
+        n = 5
+        top, bot = [], []
+        for i in range(2 * n):
+            rr = GOLD_STAR if i % 2 == 0 else GOLD_STAR * 0.42
+            q = math.pi / 2 + math.pi * i / n
+            top.append(bm.verts.new((rr * math.cos(q) * MM, rr * math.sin(q) * MM, (zf + 4.0) * MM)))
+            bot.append(bm.verts.new((rr * math.cos(q) * MM, rr * math.sin(q) * MM, (zf - 0.2) * MM)))
+        c = bm.verts.new((0, 0, (zf + 9.0) * MM))
+        for i in range(2 * n):
+            j = (i + 1) % (2 * n)
+            bm.faces.new((top[i], top[j], c))
+            bm.faces.new((bot[i], bot[j], top[j], top[i]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        st = kit.mesh_object("Star", bm, smooth=False)
+        st.parent = ob
+        assign(st, Materials.get("gold_polished"))
     # local Z (the face normal) toward the camera (-Y)
     ob.rotation_euler = (math.pi / 2, 0, 0)
     return ob
@@ -385,7 +438,7 @@ def gold_plate():
 
 def run_gold(a):
     kit.reset()
-    gold_plate()
+    gold_award(field=a.field, emblem=(a.size == "small"))
     v = GOLD_VIEW[a.size]
     R, t = GOLD_R, GOLD_T
     pts = []
@@ -397,14 +450,14 @@ def run_gold(a):
     cam = kit.camera(target, 0.0, v["el"], 3.0, ortho=True)
     w, h = kit.fit(cam, pts, a.width, margin=0.01)
     kit.studio(cam, target, size=0.5, extra=GOLD_LIGHTS)
-    face = (0, -t * MM, 0)
+    zf = t - 7.0
 
-    def ring(r, y):
-        return [kit.project(cam, (r * math.cos(2 * math.pi * k / 64) * MM, y * MM,
+    def ring(r, z):
+        return [kit.project(cam, (r * math.cos(2 * math.pi * k / 64) * MM, -z * MM,
                                   r * math.sin(2 * math.pi * k / 64) * MM)) for k in range(64)]
-    meta = dict(kind="gold", size=[w, h], center=kit.project(cam, (0, -(t - 3.0) * MM, 0)),
-                band=[ring(GOLD_BAND[0], -(t - 3.0)), ring(GOLD_BAND[1], -(t - 3.0))],
-                hub=ring(GOLD_HUB, -t), dish=ring(GOLD_DISH[1], -(t - 9.0)), el=v["el"])
+    meta = dict(kind="gold", size=[w, h], center=kit.project(cam, (0, -zf * MM, 0)),
+                band=[ring(GOLD_BAND[0], t - 3.0), ring(GOLD_BAND[1], t - 3.0)],
+                hub=ring(GOLD_STAR, zf), dish=ring(GOLD_FIELD, zf), field=ring(GOLD_FIELD, zf), el=v["el"])
     with open(a.out + ".json", "w") as f:
         json.dump(meta, f, indent=1)
     if not a.dry:
@@ -423,6 +476,7 @@ def main():
     b.add_argument("--layer", choices=["bar", "collar"] + list(PLATES), required=True)
     g = sub.add_parser("gold")
     g.add_argument("--size", choices=list(GOLD_VIEW), required=True)
+    g.add_argument("--field", choices=["enamel", "satin"], default="enamel")
     for p in (d, b, g):
         p.add_argument("--width", type=int, default=800)
         p.add_argument("--samples", type=int, default=64)

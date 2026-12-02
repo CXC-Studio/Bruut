@@ -211,24 +211,7 @@ class Materials:
     # Moulded black rubber: neutral, satin, with a fine moulding grain.
     @staticmethod
     def _rubber():
-        m, nt, b = _principled("Rubber", **{
-            "Base Color": (0.009, 0.009, 0.010, 1), "Roughness": 0.46,
-            "Specular IOR Level": 0.30, "Coat Weight": 0.0})
-        n = _noise(nt, 900.0, detail=2.0)
-        n3 = _noise(nt, 7.0, detail=2.0)
-        mix = nt.nodes.new("ShaderNodeMath"); mix.operation = "MULTIPLY_ADD"
-        mix.inputs[1].default_value = 0.15
-        nt.links.new(n3.outputs["Fac"], mix.inputs[0])
-        nt.links.new(n.outputs["Fac"], mix.inputs[2])
-        _bump(nt, b, mix.outputs[0], 0.12, 0.0004)
-        # roughness varies a little across the moulding: no plastic-flat faces
-        n2 = _noise(nt, 18.0, detail=3.0)
-        mr = nt.nodes.new("ShaderNodeMapRange")
-        mr.inputs["To Min"].default_value = 0.46
-        mr.inputs["To Max"].default_value = 0.62
-        nt.links.new(n2.outputs["Fac"], mr.inputs["Value"])
-        nt.links.new(mr.outputs[0], b.inputs["Roughness"])
-        return m
+        return rubber_material("Rubber", (0.009, 0.009, 0.010))
 
     # Brushed steel, turned on a lathe: circular grain around the part's axis.
     @staticmethod
@@ -350,12 +333,77 @@ class Materials:
         _bump(nt, b, w.outputs["Fac"], 0.06, 0.0001)
         return m
 
+    # Polished gold (the compact award's star): bright, tight highlights.
+    @staticmethod
+    def _gold_polished():
+        m, nt, b = _principled("GoldPolished", **{
+            "Base Color": (0.96, 0.64, 0.22, 1), "Metallic": 1.0, "Roughness": 0.12})
+        return m
+
+    # Satin gold field: un-turned, evenly rough, so text on it isn't fighting
+    # a moving reflection.
+    @staticmethod
+    def _gold_satin():
+        m, nt, b = _principled("GoldSatin", **{
+            "Base Color": (0.88, 0.58, 0.19, 1), "Metallic": 1.0, "Roughness": 0.46})
+        return m
+
+    # Coin-milled edge: fine vertical reeds round the rim, as a bump.
+    @staticmethod
+    def _gold_reeded():
+        m, nt, b = _principled("GoldReeded", **{
+            "Base Color": (0.96, 0.62, 0.20, 1), "Metallic": 1.0, "Roughness": 0.22})
+        tc = nt.nodes.new("ShaderNodeTexCoord")
+        sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+        nt.links.new(tc.outputs["Object"], sep.inputs[0])
+        at = nt.nodes.new("ShaderNodeMath"); at.operation = "ARCTAN2"
+        nt.links.new(sep.outputs["Y"], at.inputs[0]); nt.links.new(sep.outputs["X"], at.inputs[1])
+        mul = nt.nodes.new("ShaderNodeMath"); mul.operation = "MULTIPLY"
+        mul.inputs[1].default_value = 180 / (2 * math.pi)
+        nt.links.new(at.outputs[0], mul.inputs[0])
+        pp = nt.nodes.new("ShaderNodeMath"); pp.operation = "PINGPONG"
+        pp.inputs[1].default_value = 0.5
+        nt.links.new(mul.outputs[0], pp.inputs[0])
+        _bump(nt, b, pp.outputs[0], 1.0, 0.0012)
+        return m
+
+    # Dark satin enamel inlay: near-black with a warm cast, matte enough
+    # that the softboxes don't wash over the text.
+    @staticmethod
+    def _enamel():
+        m, nt, b = _principled("Enamel", **{
+            "Base Color": (0.010, 0.008, 0.006, 1), "Roughness": 0.55,
+            "Specular IOR Level": 0.35})
+        return m
+
     # Darker gold for recessed grooves (same metal, rougher).
     @staticmethod
     def _gold_dark():
         m, nt, b = _principled("GoldDark", **{
             "Base Color": (0.70, 0.47, 0.18, 1), "Metallic": 1.0, "Roughness": 0.45})
         return m
+
+
+def rubber_material(name, rgb, spec=0.30):
+    """Moulded rubber in any colour (black heads, colour-coded bumpers):
+    satin, roughness varying 0.46-0.62 across the moulding, fine grain."""
+    m, nt, b = _principled(name, **{
+        "Base Color": (*rgb, 1), "Roughness": 0.46,
+        "Specular IOR Level": spec, "Coat Weight": 0.0})
+    n = _noise(nt, 900.0, detail=2.0)
+    n3 = _noise(nt, 7.0, detail=2.0)
+    mix = nt.nodes.new("ShaderNodeMath"); mix.operation = "MULTIPLY_ADD"
+    mix.inputs[1].default_value = 0.15
+    nt.links.new(n3.outputs["Fac"], mix.inputs[0])
+    nt.links.new(n.outputs["Fac"], mix.inputs[2])
+    _bump(nt, b, mix.outputs[0], 0.12, 0.0004)
+    n2 = _noise(nt, 18.0, detail=3.0)
+    mr = nt.nodes.new("ShaderNodeMapRange")
+    mr.inputs["To Min"].default_value = 0.46
+    mr.inputs["To Max"].default_value = 0.62
+    nt.links.new(n2.outputs["Fac"], mr.inputs["Value"])
+    nt.links.new(mr.outputs[0], b.inputs["Roughness"])
+    return m
 
 
 def accent(name, rgb):

@@ -1,0 +1,230 @@
+import SwiftUI
+
+/// The dumbbell rack in the load sheet: every size you own, rendered, in a
+/// row that snaps one size at a time. The size in the middle lifts a little
+/// out of the rack and is the selection; one selection tick plays as each
+/// size reaches the middle, never per frame. Sizes you don't own aren't
+/// there at all.
+///
+/// The weight is per hand, as the logger takes it. The pair total is a
+/// label only ("110 lb total"); nothing here doubles what gets logged.
+///
+/// Non-gesture and VoiceOver: − and + either side of the number step to the
+/// next size you own, and the rack is one adjustable element (swipe up or
+/// down) that speaks the size.
+struct DumbbellSelector: View {
+    let lift: Lift
+    @Binding var selection: Int
+
+    @AppStorage(Loading.dumbbellRackKey) private var rackText = ""
+    /// The size at the middle of the rack: the scroll view's position.
+    @State private var centered: Int?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// One rack slot: the 96 pt render.
+    static let slot: CGFloat = 96
+    /// Room for the slot, its lift and its scale.
+    static let rackHeight: CGFloat = 104
+
+    init(lift: Lift, selection: Binding<Int>) {
+        self.lift = lift
+        _selection = selection
+        _centered = State(initialValue: selection.wrappedValue)
+    }
+
+    /// The saved rack, or the one built from the old setting. Read live, so
+    /// sizes edited in Settings show when you come back.
+    private var rack: DumbbellRack { DumbbellRack(storageText: rackText) ?? Loading.dumbbellRack }
+
+    var body: some View {
+        let sizes = rack.pounds
+        VStack(spacing: Space.g3) {
+            readout
+            if sizes.isEmpty {
+                Text("No dumbbells on your rack yet.").tSub()
+                    .frame(maxWidth: .infinity, minHeight: Self.rackHeight)
+            } else {
+                rackRow(sizes)
+            }
+            NavigationLink {
+                EquipmentSettingsView()
+            } label: {
+                Text("Edit my dumbbells")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Sprint.coral)
+                    .frame(minWidth: Space.minHit, minHeight: Space.minHit)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("editDumbbells")
+        }
+        .onChange(of: centered) { _, new in
+            // The scroll view moved to another size: select it, one tick.
+            guard let new, new != selection else { return }
+            selection = new
+            Feel.selection()
+        }
+        .onChange(of: rackText) {
+            // Sizes changed in Settings: stay on a size you still have.
+            let snapped = Self.start(for: selection, in: rack)
+            if snapped != selection { selection = snapped }
+            centered = snapped
+        }
+    }
+
+    // MARK: Readout
+
+    /// − , "55 lb each" with the pair total under it, + .
+    private var readout: some View {
+        let w = selection
+        let down = rack.previous(before: w)
+        let up = rack.next(after: w)
+        return HStack(spacing: Space.g3) {
+            stepButton("minus", label: "Lighter dumbbell", id: "loadMinus", target: down)
+            VStack(spacing: 2) {
+                Caps(text: lift.hands >= 2 ? "Per hand" : "One dumbbell")
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text("\(w)").font(.display(44, .heavy)).monospacedDigit()
+                        .contentTransition(.numericText(value: Double(w)))
+                    Text(Self.unit(hands: lift.hands)).tTitle().foregroundStyle(Sprint.muted)
+                }
+                .animation(reduceMotion ? nil : Motion.brisk, value: w)
+                if let line = Self.detail(weight: w, hands: lift.hands, unilateral: lift.unilateral) {
+                    Text(line).tCap()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(spokenReadout(w))
+            stepButton("plus", label: "Heavier dumbbell", id: "loadPlus", target: up)
+        }
+    }
+
+    private func stepButton(_ symbol: String, label: String, id: String, target: Int?) -> some View {
+        IconButton(systemName: symbol, label: label) {
+            if let target { move(to: target) }
+        }
+        .disabled(target == nil)
+        .opacity(target == nil ? 0.35 : 1)
+        .accessibilityIdentifier(id)
+    }
+
+    private func spokenReadout(_ w: Int) -> String {
+        let bits = [Self.title(weight: w, hands: lift.hands, unilateral: lift.unilateral),
+                    Self.detail(weight: w, hands: lift.hands, unilateral: lift.unilateral)]
+        return bits.compactMap { $0 }.joined(separator: ", ")
+    }
+
+    // MARK: Rack
+
+    /// The row of owned sizes. Content margins of half the leftover width
+    /// put the snapped slot in the middle; view-aligned snapping stops on a
+    /// slot, and the position binding is the size at the middle.
+    private func rackRow(_ sizes: [Int]) -> some View {
+        GeometryReader { geo in
+            let side = max(0, (geo.size.width - Self.slot) / 2)
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal) {
+                    HStack(spacing: 0) {
+                        ForEach(sizes, id: \.self) { w in
+                            slot(w)
+                        }
+                    }
+                    .scrollTargetLayout()
+                }
+                .contentMargins(.horizontal, side, for: .scrollContent)
+                .scrollTargetBehavior(.viewAligned)
+                .scrollPosition(id: $centered, anchor: .center)
+                .scrollIndicators(.hidden)
+                .onAppear {
+                    // Belt and braces: open centred on the selected size.
+                    proxy.scrollTo(selection, anchor: .center)
+                }
+            }
+        }
+        .frame(height: Self.rackHeight)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Dumbbell rack")
+        .accessibilityValue(Self.spoken(weight: selection, hands: lift.hands))
+        .accessibilityHint("Swipe up or down for the next size you have.")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment:
+                if let x = rack.next(after: selection) { move(to: x) }
+            case .decrement:
+                if let x = rack.previous(before: selection) { move(to: x) }
+            @unknown default:
+                break
+            }
+        }
+        .accessibilityIdentifier("dumbbellRack")
+    }
+
+    /// One size in the rack. The selected one lifts about 6 pt and grows a
+    /// little with the `select` spring; under Reduce Motion it only brightens.
+    private func slot(_ w: Int) -> some View {
+        let on = w == selection
+        let lifted = on && !reduceMotion
+        return Button { move(to: w) } label: {
+            DumbbellArtView(weight: w, compact: true)
+                .frame(width: Self.slot - 12)
+                .scaleEffect(lifted ? 1.08 : 0.9)
+                .offset(y: lifted ? -EquipmentMotion.lift : 0)
+                .opacity(on ? 1 : 0.5)
+                .frame(width: Self.slot, height: Self.rackHeight)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .animation(EquipmentMotion.animation(EquipmentMotion.select, reduceMotion: reduceMotion), value: on)
+        .accessibilityIdentifier("dumbbell-\(w)")
+    }
+
+    /// Scrolls the rack to a size; the position change selects it and ticks.
+    private func move(to w: Int) {
+        guard w != centered else { return }
+        withAnimation(EquipmentMotion.animation(EquipmentMotion.select, reduceMotion: reduceMotion)) {
+            centered = w
+        }
+    }
+
+    // MARK: Words and starting size
+
+    /// The size the selector opens on: the size you own nearest the weight
+    /// (a tie goes lighter, over the rack it's your heaviest). The weight
+    /// as given when you own no whole sizes.
+    static func start(for weight: Int, in rack: DumbbellRack) -> Int {
+        rack.pounds.isEmpty ? weight : rack.nearest(weight)
+    }
+
+    /// Where that size sits in the rack row.
+    static func startIndex(for weight: Int, in rack: DumbbellRack) -> Int? {
+        rack.pounds.firstIndex(of: start(for: weight, in: rack))
+    }
+
+    /// "lb each" over a pair's number, "lb" over one dumbbell's.
+    static func unit(hands: Int) -> String { hands >= 2 ? "lb each" : "lb" }
+
+    /// "55 lb each", or "One 55 lb dumbbell".
+    static func title(weight: Int, hands: Int, unilateral: Bool) -> String {
+        hands >= 2 ? "\(weight) lb each" : "One \(weight) lb dumbbell"
+    }
+
+    /// The line under the number. A pair's total is a label, never the
+    /// logged weight. A one-side lift with one dumbbell uses it on each side
+    /// in turn.
+    static func detail(weight: Int, hands: Int, unilateral: Bool) -> String? {
+        switch (hands >= 2, unilateral) {
+        case (true, false): "\(weight * 2) lb total"
+        case (true, true): "\(weight * 2) lb total · one side at a time"
+        case (false, true): "Each side uses one"
+        case (false, false): nil
+        }
+    }
+
+    /// The rack's spoken value: "55 pounds each", "one 55 pound dumbbell".
+    static func spoken(weight: Int, hands: Int) -> String {
+        hands >= 2 ? "\(weight) pounds each" : "one \(weight) pound dumbbell"
+    }
+}

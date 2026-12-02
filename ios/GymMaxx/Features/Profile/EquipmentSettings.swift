@@ -189,7 +189,15 @@ struct EquipmentSettingsView: View {
     private var dumbbellSection: some View {
         let rack = self.rack
         return VStack(alignment: .leading, spacing: Space.g2) {
-            Caps(text: "Dumbbells").accessibilityAddTraits(.isHeader)
+            HStack(alignment: .center, spacing: Space.g2) {
+                Caps(text: "Dumbbells").accessibilityAddTraits(.isHeader)
+                Spacer(minLength: Space.g2)
+                // A small rendered pair from the middle of your rack: a
+                // label for the section, not a hero.
+                DumbbellArtView(weight: Self.headerSize(rack), pair: true)
+                    .frame(width: 64)
+                    .accessibilityHidden(true)
+            }
             ListCard {
                 Row {
                     TitleSub(title: rack.name, sub: rack.summary)
@@ -218,6 +226,12 @@ struct EquipmentSettingsView: View {
             }
         }
         .animation(Motion.brisk, value: rackText)
+    }
+
+    /// The size drawn in the section header: the middle of the sizes you have.
+    static func headerSize(_ rack: DumbbellRack) -> Int {
+        let p = rack.pounds
+        return p.isEmpty ? 25 : p[p.count / 2]
     }
 
     private var presetBinding: Binding<String> {
