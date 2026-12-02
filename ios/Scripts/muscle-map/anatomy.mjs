@@ -38,26 +38,23 @@ const upper = [
   [26.2, 160.6], // elbow
   [22.8, 167.4], [19.6, 175], [17.2, 182], // forearm, tapering to the wrist
 ];
-// Hands: a relaxed hand hanging in line with the forearm. Front: seen from
-// the thumb side, three-quarter, the thumb a separate digit leaving the
-// thenar bulge; back: the back of the hand, the little-finger side out.
-// Fingers loosely together, tips in a stepped arc (middle longest).
+// Hands: a simple mitten, the thumb a thick lobe splayed out and down from
+// the wrist, the finger mass long and rounded. The same on both views.
 const handFront = [
-  [16.7, 186], // wrist, outside
-  [13.2, 190], [10, 195.2], [7.4, 200.6], [5.5, 206.3], [4.2, 211.6], [3.4, 215.8], // heel of the hand to the little finger
-  [3.8, 217.9], [5.4, 218.8], [6.8, 218], [6.4, 220.5], [7.2, 222.3], [9, 222.8], [10.1, 222.2], [9.7, 224.6], [10.8, 226.3], [12.5, 226.4], [13.6, 225.3], [14.6, 225.5], [16.1, 224.8], // fingertips: little, ring, middle (longest), index
-  [17.9, 222.1], [19.9, 217.1], [21.8, 211.8], // index, inside edge
-  [22.4, 209.3], // the gap to the thumb
-  [24.4, 212.4], [26.7, 215.1], [29.2, 216.1], [30.9, 214.9], [31.4, 212.2], // thumb, a separate digit
-  [30.5, 208.4], [29.8, 203.8], [29.4, 198.9], [28.9, 194.2], [28.6, 190.8], // thenar bulge back to the wrist
+  [16.6, 184.8], // wrist, outside
+  [12.7, 185.8], [7.8, 187.4], [3.1, 189.4], [0.3, 191.4], [0.4, 194.1], [2.8, 195.5], // thumb: a thick lobe, splayed out and down
+  [5, 196.3], // the notch between thumb and fingers
+  [2.2, 198.5], [-0.2, 201.7], [-1.3, 206.3], [-0.8, 210.9], [1.3, 215], [4.5, 217.4], [8.5, 218.2], // the finger mass, long and rounded
+  [13.2, 216.6], [17.9, 212.2], [22.3, 205.6], // fingers curling in
+  [25.6, 199.3], [27.3, 195], [28, 192.5], // wrist, inside
 ];
 const handBack = [
-  [16.5, 186], // wrist, outside
-  [13, 189.9], [9.6, 195], [7, 200.4], [5.1, 206.2], [3.8, 211.5], [3.1, 215.9], // little-finger side
-  [3.6, 218], [5.1, 218.9], [6.5, 218.2], [6.2, 220.6], [7, 222.4], [8.7, 222.9], [9.8, 222.3], [9.5, 224.7], [10.5, 226.5], [12.2, 226.5], [13.3, 225.4], [14.3, 225.6], [15.9, 224.9], // fingertips: little, ring, middle (longest), index
-  [17.9, 222.1], [20.1, 217.2], [22.2, 212], // index, inside edge
-  [24, 210.1], [26.5, 208.1], [27.7, 205.2], [28, 201.4], // the thumb, mostly behind the hand
-  [28.2, 197.1], [28.3, 193.5], [28.6, 190.8], // back to the wrist
+  [16.6, 184.8], // wrist, outside
+  [12.7, 185.8], [7.8, 187.4], [3.1, 189.4], [0.3, 191.4], [0.4, 194.1], [2.8, 195.5], // thumb: a thick lobe, splayed out and down
+  [5, 196.3], // the notch between thumb and fingers
+  [2.2, 198.5], [-0.2, 201.7], [-1.3, 206.3], [-0.8, 210.9], [1.3, 215], [4.5, 217.4], [8.5, 218.2], // the finger mass, long and rounded
+  [13.2, 216.6], [17.9, 212.2], [22.3, 205.6], // fingers curling in
+  [25.6, 199.3], [27.3, 195], [28, 192.5], // wrist, inside
 ];
 const middle = [
   [30.8, 189.6], [36.0, 183.4], [41.2, 175.4], [46.0, 167], // forearm, inside
@@ -70,28 +67,22 @@ const middle = [
   [75, 300], [75.6, 309], // knee
   [73, 318], [70, 328], [69.4, 338], [70.6, 348], [73.6, 358], [77, 368], [79.4, 380], [81, 390], // calf: the outer bulge, then a bare lower leg
 ];
-// Feet, turned out about 25 degrees. Front: the outer ankle bone lower than
-// the inner one, the instep falling to the toes, five toes stepping back
-// from the big toe, the arch lifting off the ground. Back: the heel under
-// the Achilles, both ankle bones, the outer edge of the foot beyond it.
+// Feet: a planted wedge turned out, a clear ankle, the instep falling to the
+// toes, a flat sole and a squared heel. The same on both views; the back
+// adds a heel plate.
 const footFront = [
-  [81.4, 396.6], [81.8, 402.4], [80.8, 407.4], // outer ankle bone
-  [77.6, 412.4], [72.8, 417.4], [67.8, 421.8], [63.4, 425.4], // instep, falling outward to the toes
-  [60.6, 428.4], [60.2, 431.4], [62.2, 432.8], // little toe
-  [64.4, 432.2], [66.8, 434], [69, 433.6], // fourth and third
-  [70.8, 433.8], [73.2, 435.2], [75.4, 434.8], // second
-  [77.2, 435], [80.2, 436], [83.6, 435.2], // big toe, the largest and furthest forward
-  [85.6, 433.8], [88.6, 432.2], [91.2, 432.4], // the arch, off the ground
-  [93.8, 434.4], [96.2, 433.6], [97.2, 430], [97.4, 424], [96.8, 417.2], // heel and inner edge
-  [97.4, 409.6], [97.8, 404.6], [96.6, 399.8], // inner ankle bone, higher
+  [81.2, 399], // ankle
+  [80.6, 404], [78.4, 410.4], [74, 415.6], [68, 420], [60.6, 424.6], [55.8, 427.8], // instep, turned out
+  [53.8, 430.8], [55.6, 433.2], // toes
+  [64, 433.8], [76, 434.4], [88, 434.2], [94.4, 433], // flat sole
+  [96.8, 430], [97, 423.6], [96, 415], [95.2, 405], // heel and ankle, inside
 ];
 const footBack = [
-  [81.4, 396.6], [81.8, 402.6], [80.8, 407.6], // outer ankle bone
-  [77.6, 412.2], [73, 416.8], [68, 421], [63.4, 424.8], [60.4, 428], [59.8, 431], [61.6, 432.8], // outer edge of the turned-out foot
-  [67, 433.6], [74, 434], [79.6, 433.8], // outer sole
-  [81.6, 432.6], // where the heel starts
-  [83.6, 434.6], [88.2, 435.6], [93.2, 435.2], [96.2, 433], [97.4, 428.4], [97.4, 421], // the heel, a rounded block
-  [96.8, 414.4], [97.6, 408.2], [98, 403.8], [96.8, 399.6], // inner ankle bone, higher
+  [81.2, 399], // ankle
+  [80.6, 404], [78.4, 410.4], [74, 415.6], [68, 420], [60.6, 424.6], [55.8, 427.8], // instep, turned out
+  [53.8, 430.8], [55.6, 433.2], // toes
+  [64, 433.8], [76, 434.4], [88, 434.2], [94.4, 433], // flat sole
+  [96.8, 430], [97, 423.6], [96, 415], [95.2, 405], // heel and ankle, inside
 ];
 const lower = [
   [95.8, 390], [97, 380], [98.8, 368], [100.4, 356], [101.4, 346], [102, 336], [100.6, 326], [97.4, 318], // calf, inside: the medial bulge, lower and fuller
@@ -167,6 +158,7 @@ const back = [
   { id: 'hamstring-in', muscle: 'hamstrings', pts: [[90.6,254.6],[97.4,254.4],[102,255.95],[101.85,265.83],[100.63,279.83],[98.14,292.48],[95.2,300.4,1],[91.4,292],[90.2,278],[90.2,265]] },
   { id: 'gastro-out', muscle: 'calves', pts: [[77.09,312.39],[82.4,313.6],[86.8,320],[88,330],[87.6,344],[85,360,1],[78,352],[72.2,342],[71.41,330.1],[73.38,318.3]] },
   { id: 'gastro-in', muscle: 'calves', pts: [[90,312.6],[93.87,312.71],[98.06,321.9],[100.12,332.17],[100.62,345.98],[97.6,361],[92.6,370.8,1],[89.8,354],[89,336],[89.2,318]] },
+  { id: 'heel', muscle: null, pts: [[86.6, 416], [92.4, 415.4], [96, 420.4], [96, 428], [92.6, 432.2], [87, 432.2], [84.2, 428], [84.4, 421]] },
 ];
 
 
