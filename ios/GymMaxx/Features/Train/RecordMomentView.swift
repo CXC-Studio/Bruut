@@ -295,7 +295,8 @@ struct RecordDropLayer: View {
             withAnimation(EquipmentMotion.animation(EquipmentMotion.fade, reduceMotion: true)) { leaving = true }
             return
         }
-        shown = true
+        // The page dims while the award is still above the screen.
+        withAnimation(.easeOut(duration: 0.25)) { shown = true }
         // One frame up top before it lets go.
         try? await Task.sleep(for: .milliseconds(30))
         guard !Task.isCancelled else { return }
