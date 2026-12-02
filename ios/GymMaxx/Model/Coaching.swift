@@ -10,9 +10,17 @@ enum Suggestion: String, CaseIterable, Identifiable {
 nonisolated enum Plates {
     static let standard: [Double] = [45, 35, 25, 10, 5, 2.5]
 
-    /// Greedy fill, heaviest first. `left` is what couldn't be loaded per side.
+    /// The fewest plates that make the load exactly, heaviest first: 165 lb
+    /// is 35 + 25 a side, not 45 + 10 + 5, and with only 45, 35 and 25 it
+    /// still loads. A load the plates can't make exactly falls back to a
+    /// greedy fill. `left` is what couldn't be loaded per side.
     static func perSide(_ total: Double, bar: Double = 45, plates: [Double] = standard) -> (list: [Double], left: Double) {
-        var side = max(0, (total - bar) / 2)
+        let exact = max(0, (total - bar) / 2)
+        if let fewest = SmartSets.fewestPlates(perSide: exact, plates: plates),
+           abs(fewest.reduce(0, +) - exact) < 0.001 {
+            return (fewest, 0)
+        }
+        var side = exact
         var list: [Double] = []
         for p in plates {
             while side + 0.001 >= p { list.append(p); side -= p }

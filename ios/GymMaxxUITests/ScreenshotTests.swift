@@ -370,6 +370,10 @@ final class ScreenshotTests: XCTestCase {
             tab("Start")
             tap("previewStart")
         }
+        // Finishing with nothing ticked only offers Discard now, so log the
+        // first set (230 × 6 is the demo bench's record) and the Done
+        // screen shows that real set's numbers.
+        logFirstSet()
         if !skipping, !element("finishWorkout").exists { tap("workoutAccessory") }
         tap("finishWorkout")
         confirmFinish()
@@ -389,6 +393,7 @@ final class ScreenshotTests: XCTestCase {
         tap("dayOneStart")
         waitFor("offlineBanner", 5)
         snap("24-offline-logger", expect: "offlineBanner")
+        logFirstSet()
         tap("finishWorkout")
         confirmFinish()
         waitFor("notSavedCard", 5)
@@ -893,6 +898,18 @@ final class ScreenshotTests: XCTestCase {
             if selected.exists { selected.tap(); Thread.sleep(forTimeInterval: 0.8) }
             tap("profileButton")
             notes.append("recapBack: left the monthly recap by the tab bar instead")
+        }
+    }
+
+    /// Ticks the logger's first set, and gets the record moment out of the
+    /// way when the set beats the demo best.
+    @MainActor
+    private func logFirstSet() {
+        if skipping { skipStep(); return }
+        tap("check-0")
+        if element("recordHero").waitForExistence(timeout: 3) {
+            tap("recordNext")
+            waitGone("recordHero")
         }
     }
 

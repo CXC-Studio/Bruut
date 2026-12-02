@@ -6,7 +6,9 @@ import os
 nonisolated struct LoggedSet: Codable, Hashable, Sendable {
     /// The lift's name, the way records and the workout log name it.
     var lift: String
-    /// When the workout was finished. Every set from one workout shares it.
+    /// The workout's own time, shared by every set from it: when it was
+    /// started from 3 Dec 2026, when it was finished before that. It also
+    /// tells one workout from another, so the same one is never added twice.
     var date: Date
     /// Position in the workout, from 0.
     var position: Int
@@ -41,8 +43,18 @@ nonisolated struct LiftBest: Codable, Hashable, Sendable {
 @MainActor
 enum LiftHistory {
     static let key = "liftSets"
+    /// The shape of the saved sets. Raise it when `LoggedSet` changes in a
+    /// way older builds can't read. Bare lists from before it read as 1.
+    static let version = 1
     private static let log = Logger(subsystem: "com.skyhuddle.bruut", category: "history")
-    private static var defaults: UserDefaults { .standard }
+    /// Where the sets are kept. The app uses `.standard`; unit tests point
+    /// it at a suite of their own.
+    static var defaults: UserDefaults = .standard {
+        didSet { cached = nil }
+    }
+    private static var store: HistoryStore<LoggedSet> {
+        HistoryStore(key: key, version: version, defaults: defaults, log: log)
+    }
 
     enum Rule { case load, assist, reps }
 
@@ -56,47 +68,48 @@ enum LiftHistory {
 
     // MARK: Store
 
-    private struct Cached { let data: Data?; let byLift: [String: [LoggedSet]] }
+    private struct Cached { let data: Data?; let list: [LoggedSet]; let byLift: [String: [LoggedSet]] }
     private static var cached: Cached?
 
     private static func name(_ s: String) -> String { s.lowercased() }
 
-    /// Sets for each lift, keyed by lowercased name. Decoded once per change.
-    private static var byLift: [String: [LoggedSet]] {
-        guard !Motion.uiTesting else { return [:] }
+    /// Every set in saved order, and the same grouped by lowercased lift
+    /// name. Decoded once per change. Saved bytes that don't read are kept
+    /// aside by the store and read as no history; they're never written over.
+    private static var current: Cached {
+        guard !Motion.uiTesting else { return Cached(data: nil, list: [], byLift: [:]) }
         let data = defaults.data(forKey: key)
-        if let c = cached, c.data == data { return c.byLift }
-        var list: [LoggedSet] = []
-        if let data {
-            do { list = try JSONDecoder().decode([LoggedSet].self, from: data) } catch {
-                log.error("Couldn't read lift history: \(error.localizedDescription, privacy: .public)")
-            }
-        }
-        let grouped = Dictionary(grouping: list, by: { name($0.lift) })
-        cached = Cached(data: data, byLift: grouped)
-        return grouped
+        if let c = cached, c.data == data { return c }
+        let list = store.load()
+        let c = Cached(data: data, list: list, byLift: Dictionary(grouping: list, by: { name($0.lift) }))
+        cached = c
+        return c
     }
 
-    static var all: [LoggedSet] { byLift.values.flatMap { $0 } }
+    static var all: [LoggedSet] { current.list }
 
-    static func sets(for lift: String) -> [LoggedSet] { byLift[name(lift)] ?? [] }
+    static func sets(for lift: String) -> [LoggedSet] { current.byLift[name(lift)] ?? [] }
 
-    /// Called when a workout is finished.
+    /// Called when a workout is finished. A workout whose sets are already
+    /// saved (the same `date`) adds nothing, so finishing twice can't
+    /// double it.
     static func add(_ new: [LoggedSet]) {
         guard !Motion.uiTesting, !new.isEmpty else { return }
         var list = all
-        list.append(contentsOf: new)
-        do {
-            let data = try JSONEncoder().encode(list)
-            defaults.set(data, forKey: key)
-        } catch {
-            log.error("Couldn't save lift history: \(error.localizedDescription, privacy: .public)")
+        let saved = Set(list.map(\.date))
+        let fresh = new.filter { !saved.contains($0.date) }
+        guard !fresh.isEmpty else {
+            log.info("Skipped a workout's sets that were already saved")
+            return
         }
+        list.append(contentsOf: fresh)
+        store.save(list)
     }
 
-    /// New installs and Erase all data start with no history.
+    /// New installs and Erase all data start with no history. What was
+    /// there stays in the backup key until Erase all data clears it.
     static func erase() {
-        defaults.removeObject(forKey: key)
+        store.remove()
         cached = nil
     }
 

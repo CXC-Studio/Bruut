@@ -246,7 +246,7 @@ final class StepsStore {
     var kind: StepDayKind {
         StepGoal.todayKind(sick: sick,
                            legsRecovering: legsRecovering,
-                           lastSleep: Recovery.shared.nights.last?.sleep)
+                           lastSleep: Recovery.shared.lastNight?.sleep)
     }
 
     var goal: (goal: Int, reason: String) { StepGoal.goal(floor: floor, kind: kind) }
@@ -274,7 +274,8 @@ final class StepsStore {
     var isNewBest: Bool { count > (best?.steps ?? .max) }
 
     private var reader: any StepsReader {
-        Motion.uiTesting || !HKHealthStore.isHealthDataAvailable() ? MockSteps() : HealthKitSteps()
+        // A phone without Health gets zeros, never the sample day.
+        Motion.uiTesting ? MockSteps() : HealthKitSteps()
     }
 
     func connect() async {

@@ -8,10 +8,15 @@ on:
     paths: ["ios/**", ".github/workflows/ios.yml"]
   workflow_dispatch:
 
-# A push compiles the app, the UI tests and the Watch app. A commit whose
-# message has [speed only] measures speed instead, in its own group.
+# A push compiles the app, both test bundles and the Watch app, then runs
+# the unit tests (GymMaxxTests) on one Simulator. A commit whose message's
+# first line ends with the speed tag measures speed instead. The tag is
+# built with format() below and never written out in this file, so a
+# commit message that describes this workflow can't pick it up by copying.
+# Speed runs get their own concurrency group (that check is looser: the
+# tag anywhere in the message).
 concurrency:
-  group: ios-${{ github.ref }}-${{ contains(github.event.head_commit.message, '[speed only]') && 'speed' || 'full' }}
+  group: ios-${{ github.ref }}-${{ contains(github.event.head_commit.message, format('[{0} only]', 'speed')) && 'speed' || 'full' }}
   cancel-in-progress: true
 
 jobs:
@@ -21,10 +26,24 @@ jobs:
     # Apple Silicon (macos-26) runners sat queued for this repo; Intel ones start promptly.
     runs-on: macos-26-intel
     timeout-minutes: 60
-    env:
-      SPEED_ONLY: ${{ contains(github.event.head_commit.message, '[speed only]') }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Speed run or build
+        env:
+          MESSAGE: ${{ github.event.head_commit.message }}
+          TAG: ${{ format('[{0} only]', 'speed') }}
+        run: |
+          # Only the end of the first line counts: the tag quoted anywhere
+          # else in a message doesn't start a speed run.
+          first=$(printf '%s\n' "$MESSAGE" | head -n 1 | sed 's/[[:space:]]*$//')
+          if [ -n "$first" ] && [ "${first%"$TAG"}" != "$first" ]; then
+            echo "SPEED_ONLY=true" >> "$GITHUB_ENV"
+            echo "Speed run"
+          else
+            echo "SPEED_ONLY=false" >> "$GITHUB_ENV"
+            echo "Build and unit tests"
+          fi
 
       - name: Toolchain
         run: |
@@ -50,16 +69,18 @@ jobs:
           sys.stderr.write("Simulator: " + pick["name"] + "\n")
           ')
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
-          # Only a speed run launches the app; a build needs no booted Simulator.
+          # The unit tests and a speed run both need it booted. Booting
+          # starts now and finishes while the app builds.
+          xcrun simctl boot "$UDID" || true
           if [ "$SPEED_ONLY" = "true" ]; then
-            xcrun simctl boot "$UDID"
             xcrun simctl bootstatus "$UDID" -b
           fi
 
-      # Compiles the app and the UI tests; nothing is run. The screenshot walk
-      # was turned off on 2 Dec 2026: it took 40 to 100 minutes a push. The
-      # test still lives in GymMaxxUITests/ScreenshotTests.swift.
+      # Compiles the app, the unit tests and the UI tests (Debug). The
+      # screenshot walk was turned off on 2 Dec 2026: it took 40 to 100
+      # minutes a push. It still lives in GymMaxxUITests/ScreenshotTests.swift.
       - name: Build the app
+        id: build
         if: env.SPEED_ONLY != 'true'
         working-directory: ios
         run: |
@@ -69,16 +90,69 @@ jobs:
             -project GymMaxx.xcodeproj \
             -scheme GymMaxx \
             -destination "id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath build/DerivedData \
             CODE_SIGNING_ALLOWED=NO \
             2>&1 | tee build/raw.log | xcbeautify --renderer github-actions
 
       - name: List every compiler error
-        if: failure()
+        if: failure() && steps.build.outcome == 'failure'
         working-directory: ios
         run: |
           grep -E ":[0-9]+:[0-9]+: error:" build/raw.log | sed "s|.*/ios/||" | sort -u | head -80 || true
           echo "Last lines of the raw log:"
           tail -n 40 build/raw.log | cut -c1-300 || true
+
+      # Only the unit-test bundle runs; the UI tests are built above and
+      # never run on a push.
+      - name: Run the unit tests
+        id: unit
+        if: success() && env.SPEED_ONLY != 'true'
+        timeout-minutes: 15
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcrun simctl bootstatus "${{ steps.sim.outputs.udid }}" -b
+          xcodebuild test-without-building \
+            -project GymMaxx.xcodeproj \
+            -scheme GymMaxx \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath build/DerivedData \
+            -resultBundlePath build/UnitTests.xcresult \
+            -only-testing:GymMaxxTests \
+            2>&1 | tee build/unit.log | xcbeautify --renderer github-actions
+
+      - name: List failing tests
+        if: failure() && steps.unit.outcome == 'failure'
+        working-directory: ios
+        run: |
+          PATTERN="recorded an issue|failed after|Test Case .* failed|crash|Testing failed|error:"
+          echo "Failing tests:"
+          grep -E "$PATTERN" build/unit.log | cut -c1-300 | head -80 || true
+          if [ -d build/UnitTests.xcresult ]; then
+            xcrun xcresulttool get test-results tests --path build/UnitTests.xcresult > build/unit-results.json 2>/dev/null \
+              && python3 -I -c '
+          import json, sys
+          def walk(node, path):
+              name = node.get("name", "")
+              if node.get("nodeType") == "Test Case" and node.get("result") == "Failed":
+                  print("FAILED " + " / ".join(path + [name]))
+                  for child in node.get("children", []):
+                      if child.get("nodeType") == "Failure Message":
+                          print("    " + child.get("name", ""))
+              for child in node.get("children", []):
+                  walk(child, path + [name] if node.get("nodeType") in ("Test Suite", "Unit test bundle") else path)
+          for root in json.load(open(sys.argv[1])).get("testNodes", []):
+              walk(root, [])
+          ' build/unit-results.json || true
+          fi
+          {
+            echo "### Unit tests failed"
+            echo '```'
+            grep -E "recorded an issue|failed after|Test Case .* failed|crash" build/unit.log | cut -c1-300 | head -40 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Last lines of the test log:"
+          tail -n 30 build/unit.log | cut -c1-300 || true
 
       - name: Measure speed (Release build)
         if: success() && env.SPEED_ONLY == 'true'

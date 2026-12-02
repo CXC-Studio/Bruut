@@ -23,8 +23,8 @@ struct LiveWorkoutView: View {
             .padding(.top, Space.g2)
 
             VStack(alignment: .leading, spacing: Space.g1) {
-                Text("Monday · week 4").tCap()
-                Text(Mock.workoutName).tXL()
+                Text(Motion.uiTesting ? "Monday · week 4" : Day.today).tCap()
+                Text(session.title).tXL()
             }
 
             VStack(alignment: .leading, spacing: Space.g2) {
@@ -87,9 +87,16 @@ struct LiveWorkoutView: View {
                 picked = true
             }
         }
-        .confirmationDialog("End this workout?", isPresented: $confirmEnd, titleVisibility: .visible) {
-            Button("Finish and save") { dismiss(); session.finish() }
-            Button("Cancel", role: .cancel) {}
+        // The same choices as the logger's Finish: save what's ticked, throw
+        // the whole workout away, or carry on. Nothing ticked, nothing to save.
+        .confirmationDialog(session.finishTitle, isPresented: $confirmEnd, titleVisibility: .visible) {
+            if session.setsDone > 0 {
+                Button("Finish and save") { dismiss(); session.finish() }
+            }
+            Button("Discard workout", role: .destructive) { dismiss(); session.discard() }
+            Button("Keep going", role: .cancel) {}
+        } message: {
+            Text(session.finishMessage)
         }
     }
 

@@ -1,17 +1,20 @@
 import Foundation
 import HealthKit
 import Observation
+import SwiftUI
 
-/// One night: hours asleep, and that morning's HRV if the Watch took one.
+/// One night: hours asleep, and that day's HRV and resting heart rate if the
+/// Watch took them.
 struct Night: Identifiable, Hashable {
     let date: Date
     let sleep: Double
     let hrv: Double?
+    var restingHR: Double? = nil
     var id: Date { date }
 }
 
-/// Reads sleep and HRV that the iPhone and Watch already saved, so
-/// readiness works on day one instead of after a week of wearing a strap.
+/// Reads sleep, HRV and resting heart rate that the iPhone and Watch
+/// already saved, so readiness can start without a strap.
 protocol RecoveryReader {
     func requestAccess() async throws
     func nights(_ count: Int) async throws -> [Night]
@@ -24,9 +27,12 @@ struct HealthKitRecovery: RecoveryReader {
     private let hrv = HKQuantityType(.heartRateVariabilitySDNN)
     private let resting = HKQuantityType(.restingHeartRate)
 
+    /// One request covers everything Health and readiness read: sleep, HRV,
+    /// resting heart rate, workouts, and weigh-ins for the Body pane.
     func requestAccess() async throws {
         guard HKHealthStore.isHealthDataAvailable() else { return }
-        let read: Set<HKObjectType> = [sleep, hrv, resting, HKObjectType.workoutType()]
+        let read: Set<HKObjectType> = [sleep, hrv, resting, HKObjectType.workoutType(),
+                                       HKQuantityType(.bodyMass), HKQuantityType(.bodyFatPercentage)]
         let share: Set<HKSampleType> = [HKObjectType.workoutType()]
         try await store.requestAuthorization(toShare: share, read: read)
     }
@@ -40,8 +46,10 @@ struct HealthKitRecovery: RecoveryReader {
 
         let sleepQuery = HKSampleQueryDescriptor(predicates: [.categorySample(type: sleep, predicate: range)], sortDescriptors: [SortDescriptor(\.startDate)])
         let hrvQuery = HKSampleQueryDescriptor(predicates: [.quantitySample(type: hrv, predicate: range)], sortDescriptors: [SortDescriptor(\.startDate)])
+        let restingQuery = HKSampleQueryDescriptor(predicates: [.quantitySample(type: resting, predicate: range)], sortDescriptors: [SortDescriptor(\.startDate)])
         let sleepSamples = try await sleepQuery.result(for: store)
         let hrvSamples = try await hrvQuery.result(for: store)
+        let restingSamples = try await restingQuery.result(for: store)
 
         // Asleep stages only, merged so the Watch and the phone aren't counted twice.
         let asleep = Set(HKCategoryValueSleepAnalysis.allAsleepValues.map(\.rawValue))
@@ -53,13 +61,19 @@ struct HealthKitRecovery: RecoveryReader {
         for s in hrvSamples {
             hrvByDay[cal.startOfDay(for: s.startDate), default: []].append(s.quantity.doubleValue(for: .secondUnit(with: .milli)))
         }
+        let bpm = HKUnit.count().unitDivided(by: .minute())
+        var restingByDay: [Date: [Double]] = [:]
+        for s in restingSamples {
+            restingByDay[cal.startOfDay(for: s.startDate), default: []].append(s.quantity.doubleValue(for: bpm))
+        }
 
         return (0..<count).reversed().compactMap { back -> Night? in
             guard let day = cal.date(byAdding: .day, value: -back, to: today), let spans = byNight[day] else { return nil }
             let hours = Self.merged(spans) / 3600
             guard hours > 1 else { return nil }
             let h = hrvByDay[day].map { $0.reduce(0, +) / Double($0.count) }
-            return Night(date: day, sleep: hours, hrv: h)
+            let r = restingByDay[day].map { $0.reduce(0, +) / Double($0.count) }
+            return Night(date: day, sleep: hours, hrv: h, restingHR: r)
         }
     }
 
@@ -81,74 +95,16 @@ struct HealthKitRecovery: RecoveryReader {
     }
 }
 
-/// The week from the mockups, for the simulator and UI tests.
+/// The week from the mockups, for the simulator and UI tests only.
 struct MockRecovery: RecoveryReader {
     func requestAccess() async throws {}
     func nights(_ count: Int) async throws -> [Night] {
-        let data: [(Double, Double)] = [(7.4, 62), (6.1, 48), (7.9, 66), (8.2, 70), (5.6, 41), (7.0, 58), (7.8, 64)]
+        let data: [(Double, Double, Double)] = [(7.4, 62, 58), (6.1, 48, 61), (7.9, 66, 57), (8.2, 70, 56), (5.6, 41, 62), (7.0, 58, 59), (7.8, 64, 58)]
         let today = Calendar.current.startOfDay(for: .now)
         return data.enumerated().map { i, d in
-            Night(date: Calendar.current.date(byAdding: .day, value: i - data.count + 1, to: today) ?? today, sleep: d.0, hrv: d.1)
+            Night(date: Calendar.current.date(byAdding: .day, value: i - data.count + 1, to: today) ?? today,
+                  sleep: d.0, hrv: d.1, restingHR: d.2)
         }
-    }
-}
-
-/// Readiness from the last week of nights. Kept on the phone.
-@Observable
-final class Recovery {
-    static let shared = Recovery()
-    static let offKey = "healthOff"
-
-    private(set) var nights: [Night] = []
-    private(set) var asked = false
-    /// The first read has come back, with or without data.
-    private(set) var loaded = false
-
-    /// Health either wasn't allowed or has nothing yet. Apple never says
-    /// which, so both get the same fallback.
-    var hasData: Bool { nights.count >= 3 }
-
-    private var reader: any RecoveryReader {
-        // UI tests launch with -healthOff YES to see the fallback.
-        if ProcessInfo.processInfo.arguments.contains("-healthOff"), UserDefaults.standard.bool(forKey: Self.offKey) { return EmptyRecovery() }
-        return Motion.uiTesting || !HKHealthStore.isHealthDataAvailable() ? MockRecovery() : HealthKitRecovery()
-    }
-
-    func connect() async {
-        try? await reader.requestAccess()
-        asked = true
-        await refresh()
-    }
-
-    func refresh() async {
-        nights = (try? await reader.nights(7)) ?? []
-        loaded = true
-        UserDefaults.standard.set(!hasData, forKey: Self.offKey)
-        if hasData { UserDefaults.standard.set(readiness, forKey: "readinessToday") }
-    }
-
-    var sleepAverage: Double { nights.isEmpty ? 0 : nights.map(\.sleep).reduce(0, +) / Double(nights.count) }
-    var hrvAverage: Double {
-        let h = nights.compactMap(\.hrv)
-        return h.isEmpty ? 0 : h.reduce(0, +) / Double(h.count)
-    }
-
-    /// 0 to 100. HRV against your own week, plus last night's sleep.
-    var readiness: Int {
-        guard let last = nights.last else { return 70 }
-        var score = 73.0
-        if let h = last.hrv, hrvAverage > 0 { score += (h - hrvAverage) / hrvAverage * 50 }
-        score += (last.sleep - 7) * 8
-        return Int(min(99, max(20, score)).rounded())
-    }
-
-    var verdict: String { readiness >= 75 ? "Go heavy" : readiness >= 60 ? "Train as planned" : "Take it lighter" }
-
-    var why: String {
-        guard let last = nights.last else { return "" }
-        let sleep = String(format: "%.1f h of sleep", last.sleep)
-        guard let h = last.hrv, hrvAverage > 0 else { return "\(sleep.prefix(1).uppercased())\(sleep.dropFirst())." }
-        return h >= hrvAverage ? "HRV above your week, \(sleep)." : "HRV below your week, \(sleep)."
     }
 }
 
@@ -156,6 +112,204 @@ final class Recovery {
 struct EmptyRecovery: RecoveryReader {
     func requestAccess() async throws {}
     func nights(_ count: Int) async throws -> [Night] { [] }
+}
+
+/// Today's readiness: a score from last night against your own normal, the
+/// band it falls in, and why in plain words. Only ever built from real
+/// Apple Health data (or the mock reader under UI tests).
+struct TodayReadiness: Hashable {
+    let score: Int
+    let band: ReadinessBand
+    let why: String
+}
+
+extension ReadinessBand {
+    /// Green for Ready; amber, the warning colour, for Hold and Back off.
+    /// Never the brand coral, so a caution never reads as a call to action.
+    @MainActor var tint: Color { self == .ready ? Sprint.green : Sprint.amber }
+}
+
+/// The one source of readiness in the app. Home, Train, the program day,
+/// the logger, Health, onboarding and the widget all read `today`, which is
+/// nil unless Apple Health has last night's sleep and a normal to compare it
+/// with. Nil never becomes a number: every caller shows an empty state and
+/// programs run as written. Kept on the phone.
+@Observable
+final class Recovery {
+    static let shared = Recovery()
+    /// True when there's no readiness today. Home and Settings read it.
+    static let offKey = "healthOff"
+    /// Set once Bruut has asked Apple Health for access.
+    static let askedKey = "healthAsked"
+    /// Days of nights read, for your normal.
+    static let window = 30
+    /// Nights needed before last night, so there's a normal to compare with.
+    static let baselineNeeded = 2
+
+    /// Oldest first, only nights with sleep.
+    private(set) var nights: [Night] = []
+    private(set) var asked = UserDefaults.standard.bool(forKey: Recovery.askedKey)
+    /// The first read has come back, with or without data.
+    private(set) var loaded = false
+
+    private var reader: any RecoveryReader {
+        // UI tests launch with -healthOff YES to see the empty state.
+        if ProcessInfo.processInfo.arguments.contains("-healthOff"), UserDefaults.standard.bool(forKey: Self.offKey) { return EmptyRecovery() }
+        if Motion.uiTesting { return MockRecovery() }
+        // A device without Health has no data, never the sample week.
+        return HKHealthStore.isHealthDataAvailable() ? HealthKitRecovery() : EmptyRecovery()
+    }
+
+    /// Bruut hasn't asked Apple Health yet, so the next step is to ask.
+    /// Apple never says whether reading was allowed, so after asking, no
+    /// permission and no data look the same.
+    var needsAccess: Bool { !asked && !Motion.uiTesting && HKHealthStore.isHealthDataAvailable() }
+
+    func connect() async {
+        try? await reader.requestAccess()
+        asked = true
+        UserDefaults.standard.set(true, forKey: Self.askedKey)
+        await refresh()
+    }
+
+    func refresh() async {
+        nights = (try? await reader.nights(Self.window)) ?? []
+        loaded = true
+        UserDefaults.standard.set(today == nil, forKey: Self.offKey)
+    }
+
+    // MARK: Nights
+
+    /// Last night, only when it ended today. An older night never stands in.
+    var lastNight: Night? {
+        guard let last = nights.last, Calendar.current.isDateInToday(last.date) else { return nil }
+        return last
+    }
+
+    /// The nights your normal comes from: every night in the window except
+    /// last night.
+    var baseline: [Night] { lastNight == nil ? nights : Array(nights.dropLast()) }
+
+    /// The last week, for charts.
+    var recentNights: [Night] { Array(nights.suffix(7)) }
+
+    var sleepAverage: Double { Self.mean(recentNights.map(\.sleep)) ?? 0 }
+    var hrvAverage: Double { Self.mean(recentNights.compactMap(\.hrv)) ?? 0 }
+
+    // MARK: Readiness
+
+    /// True when there's a readiness today.
+    var hasData: Bool { today != nil }
+
+    /// 0 to 100 from last night against your normal: HRV up is good,
+    /// resting heart rate up is not, and sleep counts either way. Nil with
+    /// no sleep last night, or fewer than `baselineNeeded` nights before it.
+    var today: TodayReadiness? {
+        guard let last = lastNight, baseline.count >= Self.baselineNeeded else { return nil }
+        var score = 73.0
+        if let h = last.hrv, let normal = Self.mean(baseline.compactMap(\.hrv)), normal > 0 {
+            score += (h - normal) / normal * 50
+        }
+        if let r = last.restingHR, let normal = Self.mean(baseline.compactMap(\.restingHR)), normal > 0 {
+            score -= (r - normal) / normal * 50
+        }
+        score += (last.sleep - 7) * 8
+        let value = Int(min(99, max(20, score)).rounded())
+        return TodayReadiness(score: value, band: ReadinessBand(score: value), why: why(last))
+    }
+
+    /// Why there's no readiness today, and the next step. Plain words, no number.
+    var emptyState: (title: String, detail: String) {
+        if needsAccess {
+            return ("Connect Apple Health", "Readiness comes from your sleep, HRV and resting heart rate in Apple Health. It stays on this phone.")
+        }
+        if nights.isEmpty {
+            return ("No readiness yet", "Readiness appears after a few nights of sleep in Apple Health. Wear your Apple Watch to bed, and check Bruut can read Sleep and Heart in Settings > Privacy & Security > Health.")
+        }
+        if lastNight == nil {
+            return ("No sleep from last night", "Readiness needs last night's sleep in Apple Health. Wear your Apple Watch to bed for tomorrow's call.")
+        }
+        return ("Learning your normal", "Readiness appears after \(Self.baselineNeeded + 1) nights of sleep in Apple Health. \(nights.count) so far.")
+    }
+
+    /// One line on what moved the score, in plain words.
+    private func why(_ last: Night) -> String {
+        var parts: [String] = []
+        if let h = last.hrv, let normal = Self.mean(baseline.compactMap(\.hrv)), normal > 0 {
+            parts.append("HRV " + Self.against(h, normal))
+        }
+        if let r = last.restingHR, let normal = Self.mean(baseline.compactMap(\.restingHR)), normal > 0 {
+            parts.append("resting heart rate " + Self.against(r, normal))
+        }
+        parts.append("\(Self.hm(last.sleep)) of sleep")
+        let text = parts.joined(separator: ", ")
+        return "\(text.prefix(1).uppercased())\(text.dropFirst())."
+    }
+
+    /// "above your normal", "below your normal" or "near your normal",
+    /// within 5% counting as near.
+    private static func against(_ value: Double, _ normal: Double) -> String {
+        let change = (value - normal) / normal
+        if abs(change) < 0.05 { return "near your normal" }
+        return change > 0 ? "above your normal" : "below your normal"
+    }
+
+    static func mean(_ values: [Double]) -> Double? {
+        values.isEmpty ? nil : values.reduce(0, +) / Double(values.count)
+    }
+
+    /// Hours as h:mm, like 7:24.
+    static func hm(_ hours: Double) -> String {
+        let m = Int((hours * 60).rounded())
+        return "\(m / 60):\(String(format: "%02d", m % 60))"
+    }
+}
+
+/// Weigh-ins and body fat from Apple Health, for Health's Body pane. Read
+/// only. Under UI tests the Body pane shows the demo instead.
+@Observable
+final class BodyWeights {
+    static let shared = BodyWeights()
+
+    struct WeighIn: Identifiable, Hashable {
+        let date: Date
+        let lb: Double
+        var id: Date { date }
+    }
+
+    /// The last 90 days, oldest first.
+    private(set) var weighIns: [WeighIn] = []
+    /// Latest body fat in the window, 0 to 100.
+    private(set) var bodyFat: Double?
+    private(set) var loaded = false
+
+    func refresh() async {
+        guard !Motion.uiTesting, HKHealthStore.isHealthDataAvailable() else {
+            loaded = true
+            return
+        }
+        let store = HKHealthStore()
+        let mass = HKQuantityType(.bodyMass)
+        let fat = HKQuantityType(.bodyFatPercentage)
+        let from = Calendar.current.date(byAdding: .day, value: -90, to: .now) ?? .now
+        let window = HKQuery.predicateForSamples(withStart: from, end: .now)
+        let massQuery = HKSampleQueryDescriptor(predicates: [.quantitySample(type: mass, predicate: window)],
+                                                sortDescriptors: [SortDescriptor(\.startDate)])
+        let fatQuery = HKSampleQueryDescriptor(predicates: [.quantitySample(type: fat, predicate: window)],
+                                               sortDescriptors: [SortDescriptor(\.startDate, order: .reverse)], limit: 1)
+        let samples = (try? await massQuery.result(for: store)) ?? []
+        weighIns = samples.map { WeighIn(date: $0.startDate, lb: $0.quantity.doubleValue(for: .pound())) }
+        let fats = (try? await fatQuery.result(for: store)) ?? []
+        bodyFat = fats.first.map { $0.quantity.doubleValue(for: .percent()) * 100 }
+        loaded = true
+    }
+
+    /// The average of the last week of weigh-ins, in lb.
+    var trend: Double? {
+        guard let last = weighIns.last else { return nil }
+        let week = weighIns.filter { $0.date > last.date.addingTimeInterval(-7 * 86_400) }
+        return Recovery.mean(week.map(\.lb))
+    }
 }
 
 /// Saves a finished workout to Apple Health so it counts in Fitness.

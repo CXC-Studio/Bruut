@@ -53,6 +53,30 @@ extension Lift {
                   volume: s.volume, primary: s.primary, secondary: s.secondary, steps: s.steps, cue: s.cue, mistake: s.mistake,
                   restSeconds: s.restSeconds, hands: s.hands, unilateral: s.unilateral, keepsRecords: s.keepsRecords)
     }
+
+    /// The lift as a plan only: no last time, no best, no est. max and no
+    /// trend. What it had came from the demo or from history, and history
+    /// is put back from this phone's sets when the lift is used.
+    var withoutHistory: Lift {
+        var s = saved
+        s.best = 0
+        s.bestReps = 0
+        s.bestWhen = ""
+        s.e1rm = 0
+        s.gain = 0
+        s.trend = []
+        s.history = []
+        s.repBests = []
+        s.volume = "0"
+        return Lift(saved: s)
+    }
+
+    /// The same lift with a different weight to start from.
+    func startingAt(_ weight: Int) -> Lift {
+        var s = saved
+        s.today = weight
+        return Lift(saved: s)
+    }
 }
 
 /// Everything needed to pick a workout back up after iOS ends the app:
@@ -84,6 +108,55 @@ nonisolated struct WorkoutSnapshot: Codable, Sendable {
     var pairs: [String: String]
     var pairRest: [String: Int]
     var fromProgram: Bool
+    /// The workout's name. Optional so a snapshot saved before it existed
+    /// still reads.
+    var title: String?
+}
+
+/// Today's plan on disk: the lifts Start opens next time.
+nonisolated struct SavedPlan: Codable, Sendable {
+    static let currentVersion = 1
+
+    var version = SavedPlan.currentVersion
+    var name: String
+    var lifts: [SavedLift]
+}
+
+/// Today's plan between workouts, so a finished workout comes back as
+/// itself next time instead of the demo. Kept in UserDefaults as plain
+/// lifts; last time, bests and the weights to start from are filled in
+/// from LiftHistory when it's used. UI tests never read or write it, and
+/// Erase all data removes it with the rest of UserDefaults.
+@MainActor
+enum TodayPlan {
+    static let key = "todayPlan"
+    /// The name a plan has until a program names it.
+    static let defaultName = "Your workout"
+    private static let log = Logger(subsystem: "com.skyhuddle.bruut", category: "workout")
+
+    static func save(name: String, lifts: [Lift]) {
+        guard !Motion.uiTesting, !lifts.isEmpty else { return }
+        let plan = SavedPlan(name: name, lifts: lifts.map { $0.withoutHistory.saved })
+        do {
+            let data = try JSONEncoder().encode(plan)
+            UserDefaults.standard.set(data, forKey: key)
+        } catch {
+            log.error("Couldn't save today's plan: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// The saved plan, or nil when there's none or it can't be read.
+    static func load() -> SavedPlan? {
+        guard !Motion.uiTesting, let data = UserDefaults.standard.data(forKey: key) else { return nil }
+        do {
+            let plan = try JSONDecoder().decode(SavedPlan.self, from: data)
+            guard plan.version == SavedPlan.currentVersion, !plan.lifts.isEmpty else { return nil }
+            return plan
+        } catch {
+            log.error("Couldn't read today's plan: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+    }
 }
 
 /// The workout in progress on disk, in Application Support. Written

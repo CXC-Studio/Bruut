@@ -15,11 +15,16 @@ struct GymMaxxApp: App {
     /// link or a UI test skips it.
     @State private var splash = (!Motion.uiTesting && UserDefaults.standard.bool(forKey: "onboarded"))
         || ProcessInfo.processInfo.arguments.contains("-splashHold")
+    /// The unit tests run inside the app. Then it shows nothing and starts
+    /// nothing: no onboarding, Health, notifications or widgets.
+    static let hostsUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
     var body: some Scene {
         WindowGroup {
             Group {
-                if onboarded || finishedFirstRun {
+                if Self.hostsUnitTests {
+                    Color.clear
+                } else if onboarded || finishedFirstRun {
                     RootView()
                         .transition(.opacity)
                 } else {
@@ -45,6 +50,7 @@ struct GymMaxxApp: App {
             .transaction { if Motion.uiTesting { $0.disablesAnimations = true } }
             .onOpenURL { splash = false; route($0) }
             .task {
+                guard !Self.hostsUnitTests else { return }
                 UNUserNotificationCenter.current().delegate = NotificationRouter.shared
                 NotificationRouter.shared.open = { route($0) }
                 WidgetSync.connect(session)
@@ -57,6 +63,7 @@ struct GymMaxxApp: App {
             }
             .sheet(item: $received) { ReceivedRoutineView(routine: $0) }
             .onChange(of: scenePhase) { _, phase in
+                guard !Self.hostsUnitTests else { return }
                 switch phase {
                 // iOS can end the app from either; the workout in progress is on disk first.
                 case .inactive: session.saveNow()
@@ -164,6 +171,7 @@ struct RootView: View {
                     case .together: TrainTogetherView()
                     case .steps: StepsView()
                     case .monthlyRecap: MonthlyRecapView()
+                    case .eat: EatView()
                     }
                 }
         }
@@ -244,7 +252,7 @@ private struct WorkoutAccessory: View {
     }
 
     private var title: String {
-        guard session.isActive else { return Mock.workoutName }
+        guard session.isActive else { return session.title }
         let sets = session.currentSets
         let next = min((sets.firstIndex { !$0.done } ?? sets.count - 1) + 1, sets.count)
         return "\(session.lift.name) · set \(next) of \(sets.count)"
@@ -252,9 +260,14 @@ private struct WorkoutAccessory: View {
 
     @ViewBuilder private var subtitle: some View {
         if session.isActive, session.startedAt != nil {
-            HStack(spacing: 4) { Text(Mock.workoutName); Text("·"); WorkoutClock(); if session.isPaused { Text("· paused") } }
-        } else {
+            HStack(spacing: 4) { Text(session.title); Text("·"); WorkoutClock(); if session.isPaused { Text("· paused") } }
+        } else if Motion.uiTesting {
             Text("6 lifts · about 58 min")
+        } else {
+            // Today's plan, from its own lifts: about 2.5 min a set, rest included.
+            let lifts = session.lifts.count
+            let minutes = Int((Double(session.setsTotal) * 2.5).rounded())
+            Text("\(lifts) \(lifts == 1 ? "lift" : "lifts") · about \(minutes) min")
         }
     }
 }

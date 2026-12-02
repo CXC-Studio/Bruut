@@ -356,4 +356,6 @@ enum Route: Hashable {
     case together
     case steps
     case monthlyRecap
+    /// Eat, pushed from Home's calories and protein tiles.
+    case eat
 }

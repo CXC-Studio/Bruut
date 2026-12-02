@@ -2,13 +2,27 @@ import Charts
 import SwiftUI
 
 struct HealthView: View {
-    enum Pane: String, CaseIterable, Identifiable { case today = "Today", body = "Body", stack = "Stack", labs = "Labs"; var id: Self { self } }
+    enum Pane: String, CaseIterable, Identifiable {
+        case today = "Today", body = "Body", stack = "Stack", labs = "Labs"
+        var id: Self { self }
+
+        /// Health shows only real data. Stack (and its protocols) has no
+        /// way to add your own yet, so only UI tests (-uiTesting) see it,
+        /// with the demo. Labs stays: a lab import is yours and is saved.
+        static var shown: [Pane] { Motion.uiTesting ? allCases : [.today, .body, .labs] }
+    }
     @State private var pane: Pane = .today
     @State private var marker: Mock.Marker?
     @State private var addingLabs = false
     @State private var slots = Mock.slots
     @State private var deload = ProcessInfo.processInfo.arguments.contains("-deloadSuggested") || UserDefaults.standard.bool(forKey: "deloadSuggested")
-    private let call = HealthCall.today
+    @State private var recovery = Recovery.shared
+    @State private var weights = BodyWeights.shared
+    @State private var labStore = LabStore.shared
+    @Environment(\.openURL) private var openURL
+    /// Today's call, read from `Recovery` on each draw. Nil means no
+    /// readiness today, and the Today pane shows why instead of a number.
+    private var call: HealthCall? { HealthCall.today }
 
     var body: some View {
         ScrollView {
@@ -19,9 +33,9 @@ struct HealthView: View {
                 Group {
                     switch pane {
                     case .today: today
-                    case .body: bodyPane
+                    case .body: if Motion.uiTesting { bodyPane } else { realBody }
                     case .stack: stack
-                    case .labs: labs
+                    case .labs: if Motion.uiTesting { labs } else { realLabs }
                     }
                 }
                 .transition(.opacity)
@@ -31,7 +45,11 @@ struct HealthView: View {
             .padding(.bottom, Space.g8)
         }
         .scrollIndicators(.hidden)
-        .plateRefresh { await Recovery.shared.refresh() }
+        .plateRefresh {
+            await Recovery.shared.refresh()
+            await BodyWeights.shared.refresh()
+        }
+        .task { await BodyWeights.shared.refresh() }
         .background(Sprint.bg)
         .sheet(item: $marker) { MarkerSheet(marker: $0) }
         .sheet(isPresented: $addingLabs) { LabImportView() }
@@ -53,18 +71,33 @@ struct HealthView: View {
                 }
                 .transition(.blurReplace)
             }
-            VerdictCard(call: call)
-            TodayPlanCard(call: call)
-            LegsCheckCard()
-            ReadingsPanel(readings: call.readings)
+            if let call {
+                VerdictCard(call: call)
+                // The plan card and the legs question are demo content
+                // (Mock lifts, a fixed split), so only UI tests show them.
+                if Motion.uiTesting {
+                    TodayPlanCard(call: call)
+                    LegsCheckCard()
+                    ReadingsPanel(readings: call.readings)
+                } else if !call.readings.isEmpty {
+                    ReadingsPanel(readings: call.readings,
+                                  note: "Readiness is guidance from your sleep, HRV and resting heart rate against your own normal. It isn't a diagnosis.")
+                }
+            } else {
+                readinessEmpty
+            }
             StatCardRow {
                 HealthStepsTile()
             } trailing: {
                 HealthWaterTile()
             }
-            SleepScoreCard()
-            sleepChart
-            Label("From Apple Health · synced 2 min ago · stays on this phone", systemImage: "lock.fill")
+            if Motion.uiTesting {
+                SleepScoreCard()
+                sleepChart
+            } else {
+                realSleep
+            }
+            Label("From Apple Health · stays on this phone", systemImage: "lock.fill")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(Sprint.faint)
                 .frame(maxWidth: .infinity)
@@ -82,7 +115,120 @@ struct HealthView: View {
             .panel()
     }
 
+    /// No readiness today: the same dashed ring as Home's empty chip, why,
+    /// and the next step. Never a number.
+    @ViewBuilder private var readinessEmpty: some View {
+        if !recovery.loaded {
+            HStack(spacing: Space.g3) {
+                ProgressView().tint(Sprint.muted)
+                Text("Reading Apple Health").tSub()
+            }
+            .panel()
+        } else {
+            let empty = recovery.emptyState
+            HealthEmptyPanel(title: empty.title,
+                             detail: empty.detail + " Until then, workouts run as written.",
+                             actionTitle: recovery.needsAccess ? "Connect Apple Health" : nil,
+                             action: { nextStep() }) {
+                Circle()
+                    .stroke(Sprint.s3, style: StrokeStyle(lineWidth: 3, dash: [3, 4]))
+                    .frame(width: 40, height: 40)
+            }
+            .accessibilityIdentifier("readinessEmpty")
+        }
+    }
+
+    /// Two weeks of real nights from Apple Health, or how to get them.
+    @ViewBuilder private var realSleep: some View {
+        let nights = Array(recovery.nights.suffix(14))
+        if nights.isEmpty {
+            if recovery.loaded {
+                HealthEmptyPanel(title: "No sleep in Apple Health yet",
+                                 detail: "Wear your Apple Watch to bed, or set up Sleep in the Health app, and your nights show here.",
+                                 actionTitle: recovery.needsAccess ? "Connect Apple Health" : "Open the Health app",
+                                 action: { nextStep() }) {
+                    Image(systemName: "moon.zzz").font(.system(size: 20, weight: .semibold)).foregroundStyle(Sprint.muted)
+                        .frame(width: 40, height: 40)
+                }
+                .accessibilityIdentifier("sleepEmpty")
+            }
+        } else {
+            let avg = Recovery.mean(nights.map(\.sleep)) ?? 0
+            let latest = recovery.lastNight != nil
+                ? "Last night"
+                : "Latest " + (nights.last?.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) ?? "")
+            TrendChart(kind: .sleep, points: TrendPoint.series(nights.map(\.sleep), dates: nights.map(\.date)),
+                       caption: "Sleep", context: latest + String(format: " · %d-night average %.1f h", nights.count, avg),
+                       contextTint: Sprint.muted, height: 130, identifier: "sleepChart")
+                .panel()
+        }
+    }
+
+    /// Opens the Health permission sheet if Bruut hasn't asked yet, or the
+    /// Health app, where sleep and weigh-ins are set up.
+    private func nextStep() {
+        if recovery.needsAccess {
+            Task {
+                await recovery.connect()
+                await BodyWeights.shared.refresh()
+            }
+        } else if let url = URL(string: "x-apple-health://") {
+            openURL(url)
+        }
+    }
+
     // MARK: Body
+
+    /// Weigh-ins and body fat from Apple Health, or how to add them.
+    private var realBody: some View {
+        VStack(alignment: .leading, spacing: Space.g4) {
+            if weights.weighIns.isEmpty {
+                if weights.loaded {
+                    HealthEmptyPanel(title: "No weigh-ins yet",
+                                     detail: "Log a weight in the Health app, or weigh in on a scale that saves to it, and your trend shows here.",
+                                     actionTitle: recovery.needsAccess ? "Connect Apple Health" : "Log a weight in Health",
+                                     action: { nextStep() }) {
+                        Image(systemName: "scalemass").font(.system(size: 20, weight: .semibold)).foregroundStyle(Sprint.muted)
+                            .frame(width: 40, height: 40)
+                    }
+                    .accessibilityIdentifier("weightEmpty")
+                } else {
+                    HStack(spacing: Space.g3) {
+                        ProgressView().tint(Sprint.muted)
+                        Text("Reading Apple Health").tSub()
+                    }
+                    .panel()
+                }
+            } else {
+                let pts = weights.weighIns
+                let points = TrendPoint.series(pts.map(\.lb), dates: pts.map(\.date))
+                let since = pts.first?.date.formatted(.dateTime.month(.abbreviated).day()) ?? ""
+                VStack(alignment: .leading, spacing: Space.g3) {
+                    TrendChart(kind: .bodyweight, points: points, caption: "Scale weight",
+                               context: "\(pts.count) weigh-ins since \(since)",
+                               contextTint: Sprint.muted, identifier: "bodyweightChart")
+                    if let trend = weights.trend {
+                        Text(String(format: "Your 7-day average is %.1f lb.", trend)).font(.subheadline.weight(.semibold))
+                    }
+                    Text("Dots are weigh-ins. The line is your 7-day average, so one salty day won't move it.").tSub()
+                    Button("Log a weight in Health") { nextStep() }.buttonStyle(.sprint(.secondary, .medium))
+                }
+                .panel()
+            }
+            if let fat = weights.bodyFat {
+                ListCard {
+                    Row(divider: false) {
+                        Text("Body fat").tTitle()
+                    } trailing: {
+                        HStack(alignment: .firstTextBaseline, spacing: 3) { Text(String(format: "%.1f", fat)).nM(); UnitText("%") }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                Text("Smart-scale body fat swings with water. Judge the month, not the morning.").tSub()
+                    .padding(.horizontal, Space.g1)
+            }
+        }
+    }
 
     private var bodyPane: some View {
         let pts = Mock.weighIns
@@ -130,8 +276,10 @@ struct HealthView: View {
                         .contentTransition(.numericText(value: Double(taken)))
                     Text("of \(total) taken").font(.title3.weight(.semibold)).foregroundStyle(Sprint.muted)
                 }
-                GlowProgressBar(label: "Stack", value: Double(taken) / Double(max(total, 1)),
-                                detail: "\(total - taken) left", flare: taken, compact: true)
+                HStack(spacing: Space.g3) {
+                    Bar(value: Double(taken) / Double(max(total, 1)), height: 6)
+                    Text("\(total - taken) left").tCap()
+                }
             }
             .padding(Space.g4)
             .background { HeroBackground(glow: Sprint.coral, ghost: .plate) }
@@ -278,6 +426,50 @@ struct HealthView: View {
         }
     }
 
+    /// Only the panels you added and checked. Starts empty.
+    private var realLabs: some View {
+        VStack(alignment: .leading, spacing: Space.g4) {
+            VStack(alignment: .leading, spacing: Space.g3) {
+                HStack {
+                    Caps(text: "Your labs", color: Sprint.coral)
+                    Spacer(minLength: 0)
+                    Button("Add labs") { addingLabs = true }
+                        .buttonStyle(.sprint(.tint, .small))
+                        .accessibilityIdentifier("addLabs")
+                }
+                if labStore.panels.isEmpty {
+                    Text("No lab results yet").tTitle()
+                    Text("Add a PDF or a photo of a report. You check every value before it's saved, and results stay on this phone.").tSub()
+                } else {
+                    Text(labStore.panels.count == 1 ? "1 panel you added. Touch and hold a panel to delete it." : "\(labStore.panels.count) panels you added. Touch and hold a panel to delete it.").tSub()
+                }
+            }
+            .panel()
+            ForEach(labStore.panels) { panel in
+                VStack(alignment: .leading, spacing: Space.g1) {
+                    Text("Added \(panel.added.formatted(.relative(presentation: .named)))").tCap()
+                    Text(panel.source).tTitle()
+                    ForEach(Array(panel.readings.enumerated()), id: \.offset) { i, r in
+                        Row(divider: i < panel.readings.count - 1) {
+                            TitleSub(title: r.name, sub: r.range.map { "Report range \($0)" } ?? "No range on report")
+                        } trailing: {
+                            HStack(alignment: .firstTextBaseline, spacing: 3) { Text(r.value.formatted()).nM(); UnitText(r.unit) }
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+                .panel()
+                .contextMenu {
+                    Button("Delete this panel", systemImage: "trash", role: .destructive) {
+                        labStore.delete(panel.id)
+                    }
+                }
+            }
+            Text("Bruut shows what the report says. Your doctor interprets.").tSub()
+                .padding(.horizontal, Space.g1)
+        }
+    }
+
     private func labCount(_ n: Int, _ label: String, _ tint: Color) -> some View {
         VStack(spacing: 2) {
             Text("\(n)").font(.display(40, .black)).monospacedDigit().foregroundStyle(tint)
@@ -369,7 +561,7 @@ private struct PaneBar: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            ForEach(HealthView.Pane.allCases) { p in
+            ForEach(HealthView.Pane.shown) { p in
                 let on = p == selection
                 Button {
                     withAnimation(.spring(duration: 0.32, bounce: 0.18)) { selection = p }
@@ -462,5 +654,33 @@ private struct HealthWaterTile: View {
             .accessibilityLabel("Add 8 ounces of water")
             .accessibilityIdentifier("addWater")
         }
+    }
+}
+
+/// A designed empty state for Health: an icon, what's missing, and the
+/// next step when there is one.
+private struct HealthEmptyPanel<Icon: View>: View {
+    let title: String
+    let detail: String
+    var actionTitle: String?
+    var action: () -> Void = {}
+    @ViewBuilder var icon: Icon
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.g3) {
+            HStack(alignment: .top, spacing: Space.g3) {
+                icon
+                VStack(alignment: .leading, spacing: Space.g1) {
+                    Text(title).tTitle()
+                    Text(detail).tSub()
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if let actionTitle {
+                Button(actionTitle, action: action)
+                    .buttonStyle(.sprint(.secondary, .medium))
+            }
+        }
+        .panel()
     }
 }

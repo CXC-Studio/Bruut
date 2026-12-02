@@ -6,25 +6,8 @@ import SwiftUI
 
 // MARK: - The call
 
-enum Verdict: String, CaseIterable {
-    case ready, hold, backOff = "back-off"
-
-    var word: String {
-        switch self {
-        case .ready: "Ready"
-        case .hold: "Hold"
-        case .backOff: "Back off"
-        }
-    }
-
-    var tint: Color {
-        switch self {
-        case .ready: Sprint.green
-        case .hold: Sprint.amber
-        case .backOff: Sprint.coral
-        }
-    }
-}
+/// Health's words for the day are the app's one readiness vocabulary.
+typealias Verdict = ReadinessBand
 
 /// A reading against your own 30-day normal.
 struct Reading: Identifiable {
@@ -53,14 +36,51 @@ struct HealthCall {
     let plan: String
     let readings: [Reading]
 
-    /// From readiness and the readings. A plan only changes when two
-    /// readings agree, so one odd number never moves it.
-    static var today: HealthCall {
+    /// Today's call from Apple Health through `Recovery`, or nil when
+    /// there's no readiness today. Only UI tests (-uiTesting, with
+    /// -verdict to pick one) see the demo calls below.
+    static var today: HealthCall? {
+        guard Motion.uiTesting else { return real(Recovery.shared) }
         let args = ProcessInfo.processInfo.arguments
         if let i = args.firstIndex(of: "-verdict"), args.indices.contains(i + 1), let v = Verdict(rawValue: args[i + 1]) {
             return demo(v)
         }
         return demo(.ready)
+    }
+
+    /// The call from real data: the same score and band as Home, Train and
+    /// the logger, why in plain words, and the readings behind it.
+    static func real(_ recovery: Recovery) -> HealthCall? {
+        guard let today = recovery.today else { return nil }
+        return HealthCall(verdict: today.band, readiness: today.score, reason: today.why,
+                          plan: today.band.plan, readings: readings(recovery))
+    }
+
+    /// Last night's HRV, resting heart rate and sleep against your normal:
+    /// the average of the other nights in the window, give or take one
+    /// standard deviation (never narrower than a small floor).
+    static func readings(_ recovery: Recovery) -> [Reading] {
+        guard let last = recovery.lastNight else { return [] }
+        let base = recovery.baseline
+        let whole: (Double) -> String = { "\(Int($0.rounded()))" }
+        var out: [Reading] = []
+        if let r = reading("HRV", last.hrv, base.compactMap(\.hrv), unit: "ms", floor: 4, format: whole) { out.append(r) }
+        if let r = reading("Resting heart rate", last.restingHR, base.compactMap(\.restingHR), unit: "bpm", floor: 2, format: whole) { out.append(r) }
+        if let r = reading("Sleep", last.sleep, base.map(\.sleep), unit: "h", floor: 0.4, format: { Recovery.hm($0) }) { out.append(r) }
+        return out
+    }
+
+    private static func reading(_ name: String, _ value: Double?, _ history: [Double], unit: String,
+                                floor: Double, format: (Double) -> String) -> Reading? {
+        guard let value, history.count >= 2, let mean = Recovery.mean(history) else { return nil }
+        let variance = history.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Double(history.count)
+        let spread = max(variance.squareRoot(), floor)
+        let low = mean - spread
+        let high = mean + spread
+        let pad = (max(high, value) - min(low, value)) * 0.25 + floor
+        return Reading(name: name, value: value, display: format(value), unit: unit,
+                       normal: low...high, normalText: "\(format(low)) to \(format(high))",
+                       scale: (min(low, value) - pad)...(max(high, value) + pad))
     }
 
     static func demo(_ v: Verdict) -> HealthCall {
@@ -139,7 +159,11 @@ struct VerdictCard: View {
                 }
 
                 VStack(spacing: Space.g1) {
-                    Text(call.verdict.word).font(.display(40, .heavy)).textCase(.uppercase).foregroundStyle(tint)
+                    HStack(spacing: Space.g2) {
+                        Image(systemName: call.verdict.symbol).font(.system(size: 26, weight: .bold))
+                        Text(call.verdict.word).font(.display(40, .heavy)).textCase(.uppercase)
+                    }
+                    .foregroundStyle(tint)
                     Text(call.plan).tTitle().multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -149,14 +173,16 @@ struct VerdictCard: View {
             .accessibilityLabel("Readiness \(call.readiness), \(call.verdict.word). \(call.plan)")
             .accessibilityIdentifier("verdict")
 
-            HStack(spacing: 0) {
-                ForEach(Array(call.readings.enumerated()), id: \.element.id) { i, r in
-                    if i > 0 { Rectangle().fill(Sprint.line).frame(width: 1, height: 44) }
-                    DriverColumn(reading: r)
+            if !call.readings.isEmpty {
+                HStack(spacing: 0) {
+                    ForEach(Array(call.readings.enumerated()), id: \.element.id) { i, r in
+                        if i > 0 { Rectangle().fill(Sprint.line).frame(width: 1, height: 44) }
+                        DriverColumn(reading: r)
+                    }
                 }
+                .padding(.vertical, Space.g3)
+                .background(Color.white.opacity(0.04), in: .rect(cornerRadius: 14, style: .continuous))
             }
-            .padding(.vertical, Space.g3)
-            .background(Color.white.opacity(0.04), in: .rect(cornerRadius: 14, style: .continuous))
 
             VStack(spacing: Space.g2) {
                 Button {
@@ -180,6 +206,9 @@ struct VerdictCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .transition(.opacity.combined(with: .move(edge: .top)))
                 }
+                Text("Guidance from your sleep, HRV and resting heart rate trends. Not a diagnosis.")
+                    .tCap().multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(Space.g4)
@@ -331,6 +360,7 @@ struct LegsCheckCard: View {
 
 struct ReadingsPanel: View {
     let readings: [Reading]
+    var note = "Bruut changes your plan only when two readings agree. One odd night is just a night."
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.g3) {
@@ -340,7 +370,7 @@ struct ReadingsPanel: View {
                 Text("Last 30 days").tCap()
             }
             ForEach(readings) { r in ReadingRow(reading: r) }
-            Text("Bruut changes your plan only when two readings agree. One odd night is just a night.").tCap()
+            Text(note).tCap()
         }
         .panel()
         .accessibilityIdentifier("readings")

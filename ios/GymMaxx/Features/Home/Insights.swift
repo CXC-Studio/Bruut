@@ -15,7 +15,11 @@ struct Insight: Identifiable {
     let when: String
     var hasWhy = false
 
-    static let all: [Insight] = [
+    /// None are worked out from the log yet, so a real account has none and
+    /// Home hides the section. The screenshot walk shows the samples.
+    static var all: [Insight] { Motion.uiTesting ? samples : [] }
+
+    private static let samples: [Insight] = [
         .init(id: "bench", tone: .watch, area: .training, title: "Bench stalled 3 weeks", detail: "Protein and sleep are both down.", when: "Today", hasWhy: true),
         .init(id: "squat", tone: .good, area: .training, title: "Squat up 15 lb in 4 weeks", detail: "Your best block yet. You hit protein on 26 of 28 days.", when: "Dec 14"),
         .init(id: "dinner", tone: .watch, area: .sleep, title: "Readiness drops after late dinners", detail: "After the 5 nights you ate past 10 pm, readiness averaged 61 against your 79.", when: "Dec 10"),
@@ -24,7 +28,9 @@ struct Insight: Identifiable {
     ]
 }
 
-/// The one insight that reaches Home, under readiness.
+/// The one insight that reaches Home, under readiness. Its copy is the
+/// sample insight, so Home shows it only while `Insight.all` has one
+/// (the screenshot walk).
 struct InsightCard: View {
     @State private var showsWhy = false
 
@@ -230,7 +236,12 @@ struct InsightsListView: View {
                     }
                 }
                 .animation(Motion.calm, value: area)
-                Text("One insight at a time reaches Home, only when it changes what you do next. The rest wait here.").tSub()
+                if Insight.all.isEmpty {
+                    Text("Nothing yet. Insights come from your own logs once there's enough to see a pattern.").tSub()
+                        .accessibilityIdentifier("insightsEmpty")
+                } else {
+                    Text("One insight at a time reaches Home, only when it changes what you do next. The rest wait here.").tSub()
+                }
             }
             .sprintScreen()
             .padding(.bottom, Space.g8)

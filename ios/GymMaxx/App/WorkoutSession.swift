@@ -14,6 +14,66 @@ nonisolated struct SetEntry: Identifiable, Hashable, Codable, Sendable {
     var prevRight: Int? = nil
     /// Optional effort rating, 6 to 10 in half steps.
     var rpe: Double? = nil
+
+    /// Whether there's a last time to show beside the set. A lift never
+    /// logged has none (0 and 0): the Last column shows a dash and the
+    /// first set ticked is its baseline.
+    var hasLast: Bool { prevWeight != 0 || prevReps != 0 }
+}
+
+/// One finished workout's numbers, worked out once when it's finished.
+/// The Done screen, the share card and the workout log all read this, so
+/// they always agree. Nothing in it is made up: a workout with no sets
+/// ticked is never finished, it's discarded.
+struct WorkoutSummary {
+    /// One lift of the workout: its top set against its last real session.
+    struct LiftLine {
+        let lift: String
+        /// Sets ticked, and sets the lift had.
+        let sets: Int
+        let planned: Int
+        /// "230 × 6", or nil when the lift was skipped.
+        let top: String?
+        /// "4 sets · 230 × 6 · up 5 lb on last time", "Skipped".
+        let detail: String
+        let record: Bool
+        /// Beat last time on weight or reps.
+        let up: Bool
+        var skipped: Bool { sets == 0 }
+    }
+
+    /// A set that beat the lift's best from before this workout.
+    struct Record {
+        let lift: String
+        /// "235 × 5"
+        let set: String
+        /// What it beat: "Heaviest yet: 5 lb over your best of 230 × 5 (Nov 18)".
+        let detail: String
+    }
+
+    let name: String
+    let finished: Date
+    /// Time trained, pauses left out.
+    let duration: TimeInterval
+    let sets: Int
+    let volume: Int
+    /// Lifts with at least one set ticked, of the lifts in the workout.
+    let liftsDone: Int
+    let liftsPlanned: Int
+    let records: [Record]
+    let lines: [LiftLine]
+    /// "Chest, back, shoulders", from the lifts trained.
+    let muscles: String
+
+    static let empty = WorkoutSummary(name: "", finished: .now, duration: 0, sets: 0, volume: 0, liftsDone: 0,
+                                      liftsPlanned: 0, records: [], lines: [], muscles: "")
+
+    /// "3 of 4 lifts": one definition, used everywhere.
+    var liftsText: String { "\(liftsDone) of \(liftsPlanned) \(liftsPlanned == 1 ? "lift" : "lifts")" }
+    var setsText: String { "\(sets) \(sets == 1 ? "set" : "sets")" }
+    var recordsText: String { "\(records.count) \(records.count == 1 ? "record" : "records")" }
+    /// Whole minutes, or "<1" for a workout under a minute.
+    var minutesText: String { duration < 60 ? "<1" : "\(Int((duration / 60).rounded()))" }
 }
 
 /// The workout in progress. Lives at the root so the tab bar accessory,
@@ -22,7 +82,13 @@ nonisolated struct SetEntry: Identifiable, Hashable, Codable, Sendable {
 final class WorkoutSession {
     enum Field: Hashable { case weight, reps, repsRight }
 
+    /// Today's lifts: the plan while no workout is under way, then the
+    /// workout itself. Only UI tests use the demo's.
     var lifts: [Lift] = Mock.lifts
+    /// The workout's name: the plan's, the program day's, or the demo's in UI tests.
+    var title = Mock.workoutName
+    /// The finished workout, set once by finish().
+    var summary: WorkoutSummary?
     var isActive = false
     var showsLogger = false
     var showsDone = false
@@ -35,8 +101,9 @@ final class WorkoutSession {
     /// Pause stops the workout clock; time paused is left out of the total.
     var pausedAt: Date?
     var pausedTotal: TimeInterval = 0
-    /// Who you're lifting with tonight (Train together), by handle.
-    var crew: [GymFriend] = GymFriend.sample.filter(\.joined)
+    /// Who you're lifting with tonight (Train together), by handle. Nobody
+    /// until you add someone; the demo friends are for UI tests only.
+    var crew: [GymFriend] = Motion.uiTesting ? GymFriend.sample.filter(\.joined) : []
 
     var liftIndex = 0
     var sets: [String: [SetEntry]] = [:]
@@ -57,8 +124,10 @@ final class WorkoutSession {
 
     /// Supersets: the first lift's id maps to the second's. One set of
     /// each back to back, then rest once for the pair.
-    /// Today's readiness from sleep and HRV, 0 to 100.
-    var readiness = Mock.readiness
+    /// Today's readiness from `Recovery`, the app's one source. Nil with no
+    /// recent Apple Health data: the logger shows none and Adapt matches
+    /// last time.
+    var readiness: TodayReadiness? { Recovery.shared.today }
     /// Match, Beat or Adapt per lift, remembered.
     var picks: [String: Suggestion] = [:]
 
@@ -104,13 +173,13 @@ final class WorkoutSession {
     var weightStep: Int { Loading.step(lift.equipment) }
 
     init() {
-        reset()
+        usePlan(Self.todaysPlan())
         restoreSaved()
     }
 
     func reset() {
         // Last time, best and est. max from this phone's history, where a lift has any.
-        lifts = lifts.map { LiftHistory.apply($0) }
+        lifts = lifts.map { Self.prepared($0) }
         sets = Dictionary(uniqueKeysWithValues: lifts.map { lift in (lift.id, Self.entries(for: lift)) })
         liftIndex = 0; activeSet = 0; buffer = ""; field = firstField
         restEndsAt = nil; goLabel = nil; newRecords = []; bests = [:]; recordMoment = nil; undoable = nil; restPending = false
@@ -120,14 +189,115 @@ final class WorkoutSession {
     }
 
     /// A lift's sets for today, each with last time's numbers beside it.
+    /// Weight and reps start from the last workout's same set where this
+    /// phone has one, else from the plan.
     private static func entries(for lift: Lift) -> [SetEntry] {
-        let last = lift.unilateral ? LiftHistory.lastWorkout(for: lift.name) : []
+        let last = LiftHistory.lastWorkout(for: lift.name)
+        // Outside UI tests a lift with no history has no last time.
+        let hasLast = Motion.uiTesting || !lift.history.isEmpty
         return (0..<lift.sets).map { n in
+            let before: LoggedSet? = last.isEmpty ? nil : last[min(n, last.count - 1)]
+            let weight = before?.weight ?? lift.today
+            var reps = lift.reps
+            if let b = before, b.reps > 0 { reps = b.reps }
+            let right = before?.repsRight ?? reps
+            guard hasLast else {
+                return SetEntry(weight: weight, reps: reps, prevWeight: 0, prevReps: 0,
+                                repsRight: lift.unilateral ? right : nil, prevRight: nil)
+            }
             let p = lift.previous(n)
-            let right = last.isEmpty ? p.1 : (last[min(n, last.count - 1)].repsRight ?? p.1)
-            return SetEntry(weight: lift.today, reps: lift.reps, prevWeight: p.0, prevReps: p.1,
-                            repsRight: lift.unilateral ? lift.reps : nil, prevRight: lift.unilateral ? right : nil)
+            let prevRight = before?.repsRight ?? p.1
+            return SetEntry(weight: weight, reps: reps, prevWeight: p.0, prevReps: p.1,
+                            repsRight: lift.unilateral ? right : nil, prevRight: lift.unilateral ? prevRight : nil)
         }
+    }
+
+    // MARK: Today's plan
+
+    /// A lift as today's workout shows it. Outside UI tests nothing of the
+    /// demo's comes along: last time, best and est. max are only what this
+    /// phone logged, so a lift with none starts as new and can't set a record.
+    private static func prepared(_ lift: Lift) -> Lift {
+        guard !Motion.uiTesting else { return LiftHistory.apply(lift) }
+        return LiftHistory.apply(lift.withoutHistory)
+    }
+
+    /// The lift starting from the heaviest weight of its last workout,
+    /// where this phone has one.
+    private static func fromLastTime(_ lift: Lift) -> Lift {
+        guard let top = LiftHistory.lastWorkout(for: lift.name).max(by: { $0.weight < $1.weight }) else { return lift }
+        return lift.startingAt(top.weight)
+    }
+
+    /// Lifts with an id seen earlier are dropped: sets are kept by lift id.
+    private static func unique(_ lifts: [Lift]) -> [Lift] {
+        var seen: Set<String> = []
+        return lifts.filter { seen.insert($0.id).inserted }
+    }
+
+    /// What Start opens when no workout is under way: the saved plan, else
+    /// the lifts of the last workout this phone logged, else a starter day
+    /// from the onboarding numbers. UI tests always get the demo.
+    private static func todaysPlan() -> (name: String, lifts: [Lift]) {
+        if Motion.uiTesting { return (Mock.workoutName, Mock.lifts) }
+        if let saved = TodayPlan.load() {
+            let lifts = saved.lifts.map { fromLastTime(Lift(saved: $0)) }
+            return (saved.name, lifts)
+        }
+        let last = lastUsedLifts()
+        if !last.isEmpty { return (TodayPlan.defaultName, last) }
+        return (TodayPlan.defaultName, starterLifts())
+    }
+
+    /// The lifts of the newest workout in this phone's history, as a plan.
+    private static func lastUsedLifts() -> [Lift] {
+        let all = LiftHistory.all
+        guard let newest = all.map(\.date).max() else { return [] }
+        let names = Set(all.filter { $0.date == newest }.map(\.lift)).sorted()
+        return names.compactMap { name -> Lift? in
+            guard let e = ExerciseLibrary.named(name) else { return nil }
+            let done = LiftHistory.lastWorkout(for: name)
+            let top = done.max { $0.weight < $1.weight }
+            let reps = max(1, done.first?.reps ?? e.defaultReps)
+            return Lift.planned(e, scheme: "\(max(1, done.count)) × \(reps)", weight: top?.weight)
+        }
+    }
+
+    /// The same first day onboarding builds, from the bench it was told.
+    private static func starterLifts() -> [Lift] {
+        let fiveRM = UserDefaults.standard.object(forKey: "start-bench") as? Int
+        let bench: Int? = fiveRM.map { Int((Double($0) * 0.85 / 5).rounded()) * 5 }
+        var out: [Lift] = []
+        if let e = ExerciseLibrary.named("Bench Press") {
+            out.append(Lift.planned(e, scheme: "5 × 5", weight: bench ?? e.startWeight))
+        }
+        if let e = ExerciseLibrary.named("Barbell Row") {
+            out.append(Lift.planned(e, scheme: "4 × 8", weight: bench.map { max(65, $0 - 40) } ?? e.startWeight))
+        }
+        if let e = ExerciseLibrary.named("Standing OHP") {
+            out.append(Lift.planned(e, scheme: "3 × 8", weight: bench.map { max(45, $0 * 55 / 100 / 5 * 5) } ?? e.startWeight))
+        }
+        if let e = ExerciseLibrary.named("Pull-Up") {
+            out.append(Lift.planned(e, scheme: "3 × 8", weight: nil))
+        }
+        return out
+    }
+
+    /// Makes a plan today's lifts, ready for Start.
+    private func usePlan(_ plan: (name: String, lifts: [Lift])) {
+        title = Motion.uiTesting ? Mock.workoutName : plan.name
+        var list = Self.unique(plan.lifts)
+        // Never empty: the logger always has a lift on screen.
+        if list.isEmpty { list = Mock.lifts }
+        lifts = list
+        reset()
+    }
+
+    /// Onboarding's first workout becomes today's plan, kept for next time.
+    func adoptPlan(_ planned: [Lift], name: String = TodayPlan.defaultName) {
+        guard !isActive, !planned.isEmpty else { return }
+        usePlan((name: name, lifts: planned.map { Self.fromLastTime($0) }))
+        TodayPlan.save(name: title, lifts: lifts)
     }
 
     // MARK: Warm-ups and effort
@@ -177,9 +347,16 @@ final class WorkoutSession {
     }
 
     /// Starts a workout a program built, with each set's weight and reps.
-    func start(program plan: [(lift: Lift, sets: [(weight: Int, reps: Int)])]) {
+    /// The plan Start opens next time stays as it was.
+    func start(program plan: [(lift: Lift, sets: [(weight: Int, reps: Int)])], name: String? = nil) {
         guard !isActive else { showsLogger = true; return }
-        lifts = plan.map(\.lift)
+        guard !plan.isEmpty else { start(); return }
+        lifts = Self.unique(plan.map(\.lift))
+        if Motion.uiTesting {
+            title = Mock.workoutName
+        } else {
+            title = name ?? "\(plan[0].lift.name) day"
+        }
         reset()
         for item in plan {
             guard var list = sets[item.lift.id] else { continue }
@@ -253,7 +430,13 @@ final class WorkoutSession {
             switch s {
             case .match: return l
             case .beat: return (0, l.reps + 1)
-            case .adapt: return readiness >= 75 ? (0, l.reps + 1) : readiness >= 60 ? l : (0, max(1, l.reps - 2))
+            case .adapt:
+                guard let band = readiness?.band else { return l }
+                switch band {
+                case .ready: return (0, l.reps + 1)
+                case .hold: return l
+                case .backOff: return (0, max(1, l.reps - 2))
+                }
             }
         }
         let up = e == .assisted ? Loading.nudge(l.weight, up: false, e) : Loading.nudge(l.weight, up: true, e)
@@ -262,8 +445,9 @@ final class WorkoutSession {
         case .match: return l
         case .beat: return (up, l.reps)
         case .adapt:
-            if readiness >= 75 { return (up, l.reps) }
-            if readiness >= 60 { return l }
+            // No readiness, or Hold: match last time. Ready: beat it.
+            guard let band = readiness?.band, band != .hold else { return l }
+            if band == .ready { return (up, l.reps) }
             if e == .barbell {
                 let w = (Double(l.weight) * 0.95 / 5).rounded() * 5
                 return (Int(w), l.reps)
@@ -289,7 +473,7 @@ final class WorkoutSession {
 
     /// Adds a lift from the library to today's workout and opens it.
     func addLift(_ e: Exercise) {
-        let lift = LiftHistory.apply(Lift.fresh(e))
+        let lift = Self.prepared(Lift.fresh(e))
         lifts.append(lift)
         sets[lift.id] = Self.entries(for: lift)
         select(lifts.count - 1)
@@ -299,9 +483,10 @@ final class WorkoutSession {
     /// One line on why Adapt picked what it did.
     var adaptWhy: String {
         let a = suggestion(.adapt, for: lift)
-        if readiness >= 75 { return "Readiness \(readiness). Adapt matches Beat today." }
-        if readiness >= 60 { return "Readiness \(readiness). Same as last time today." }
-        if !lift.equipment.hasWeight { return "Readiness \(readiness). \(a.reps) reps today." }
+        guard let r = readiness else { return "No readiness today, so Adapt matches last time." }
+        if r.band == .ready { return "Readiness \(r.score), Ready. Adapt matches Beat today." }
+        if r.band == .hold { return "Readiness \(r.score), Hold. Same as last time today." }
+        if !lift.equipment.hasWeight { return "Readiness \(r.score), Back off. \(a.reps) reps today." }
         return CoachVoice.current.shortSleep(a.weight)
     }
 
@@ -405,24 +590,38 @@ final class WorkoutSession {
     /// Set when this workout hit the week's target: the streak it made.
     var lockedWeek: Int?
 
+    /// Saves the workout: the log, every ticked set, the program day, the
+    /// streak and Apple Health. Runs once: a second tap does nothing. With
+    /// no set ticked there's nothing to save, so the workout is discarded.
     func finish() {
+        guard isActive, finishedAt == nil else { return }
+        guard setsDone > 0 else { discard(); return }
         if pausedAt != nil { togglePause() }
-        if fromProgram { ProgramState.advance(); fromProgram = false }
-        finishedAt = .now
+        let stamp = Date.now
+        finishedAt = stamp
+        let result = makeSummary(finished: stamp)
+        summary = result
+        // Next time Start opens these lifts again. A program day isn't
+        // the plan: the program picks its own next day.
+        if fromProgram {
+            ProgramState.advance()
+            fromProgram = false
+        } else {
+            TodayPlan.save(name: title, lifts: lifts)
+        }
         let before = TrainingLog.summary().current
-        let top = lifts.compactMap { lift -> (Lift, SetEntry)? in
-            guard newRecords.contains(lift.name), let s = (sets[lift.id] ?? []).filter(\.isRecord).max(by: { $0.weight < $1.weight }) else { return nil }
-            return (lift, s)
-        }.first
-        TrainingLog.add(WorkoutLog(date: .now, volume: volume, records: newRecords,
-                                   sleep: Recovery.shared.nights.last?.sleep,
-                                   topSet: top.map { "\($0.0.name) \($0.1.weight) × \($0.1.reps)" }))
+        // Dated by the start, so a workout past midnight counts on the day
+        // it began, and the same workout can't be saved twice.
+        let began = startedAt ?? stamp
+        TrainingLog.add(WorkoutLog(date: began, volume: result.volume, records: result.records.map(\.lift),
+                                   sleep: Recovery.shared.lastNight?.sleep,
+                                   topSet: result.records.first.map { "\($0.lift) \($0.set)" },
+                                   finished: stamp))
         // Every ticked set, for next time's Last, suggestions and records.
-        let stamp = finishedAt ?? .now
         var logged: [LoggedSet] = []
         for lift in lifts {
             for (i, s) in (sets[lift.id] ?? []).enumerated() where s.done {
-                logged.append(LoggedSet(lift: lift.name, date: stamp, position: i, weight: s.weight, reps: s.reps,
+                logged.append(LoggedSet(lift: lift.name, date: began, position: i, weight: s.weight, reps: s.reps,
                                         repsRight: s.repsRight, rpe: s.rpe, record: s.isRecord))
             }
         }
@@ -456,7 +655,7 @@ final class WorkoutSession {
 
     /// The workout as plain text, for when it couldn't be saved anywhere else.
     var summaryText: String {
-        var out = ["\(Mock.workoutName), \((finishedAt ?? .now).formatted(date: .abbreviated, time: .shortened))"]
+        var out = ["\(title), \((finishedAt ?? .now).formatted(date: .abbreviated, time: .shortened))"]
         for lift in lifts {
             let done = (sets[lift.id] ?? []).filter(\.done)
             guard !done.isEmpty else { continue }
@@ -465,12 +664,154 @@ final class WorkoutSession {
         return out.joined(separator: "\n")
     }
 
+    /// Leaves the Done screen (or Erase all data): today's plan is ready
+    /// for the next Start, with the weights from the workout just logged.
     func close() {
         isActive = false
         showsDone = false
+        showsLogger = false
         discardSaved()
-        lifts = Mock.lifts
-        reset()
+        usePlan(Self.todaysPlan())
+    }
+
+    /// Ends the workout without keeping any of it: nothing is logged, the
+    /// streak and the program day don't move, nothing goes to Apple Health,
+    /// and the saved copy, the rest timer and the Live Activity go.
+    func discard() {
+        guard isActive, finishedAt == nil else { return }
+        // Not active first, so nothing below saves the workout again.
+        isActive = false
+        restTask?.cancel()
+        tickTask?.cancel()
+        goTask?.cancel()
+        undoTask?.cancel()
+        restEndsAt = nil
+        discardSaved()
+        RestAlerts.shared.endActivity()
+        fromProgram = false
+        showsLogger = false
+        showsDone = false
+        Feel.skip()
+        usePlan(Self.todaysPlan())
+    }
+
+    // MARK: Finish choices
+
+    /// Sets not yet ticked across the whole workout.
+    var setsOpen: Int { lifts.reduce(0) { total, lift in total + (sets[lift.id] ?? []).filter { !$0.done }.count } }
+
+    /// Lifts with at least one set ticked.
+    var liftsTouched: Int { lifts.filter { (sets[$0.id] ?? []).contains(where: \.done) }.count }
+
+    /// Whether Finish should ask first: nothing ticked, or sets left.
+    var finishNeedsConfirm: Bool { setsDone == 0 || setsOpen > 0 }
+
+    /// The finish question, said for what's been logged.
+    var finishTitle: String {
+        if setsDone == 0 { return "Nothing logged" }
+        if setsOpen > 0 { return "Finish with \(setsOpen) \(setsOpen == 1 ? "set" : "sets") left?" }
+        return "Finish workout?"
+    }
+
+    var finishMessage: String {
+        if setsDone == 0 { return "No sets are ticked, so there's nothing to save. Discard ends this workout without counting it." }
+        let sets = "\(setsDone) \(setsDone == 1 ? "set" : "sets")"
+        return "Saves \(sets) from \(liftsTouched) of \(lifts.count) \(lifts.count == 1 ? "lift" : "lifts"). Sets you didn't tick aren't saved. Discard deletes the whole workout."
+    }
+
+    // MARK: Summary
+
+    /// The finished workout's numbers, worked out once.
+    private func makeSummary(finished: Date) -> WorkoutSummary {
+        var lines: [WorkoutSummary.LiftLine] = []
+        var records: [WorkoutSummary.Record] = []
+        var muscles: [String] = []
+        for lift in lifts {
+            let list = sets[lift.id] ?? []
+            let done = list.filter(\.done)
+            guard let top = Self.topSet(done, lift: lift) else {
+                lines.append(WorkoutSummary.LiftLine(lift: lift.name, sets: 0, planned: list.count, top: nil,
+                                                     detail: "Skipped", record: false, up: false))
+                continue
+            }
+            let muscle = lift.primary.lowercased()
+            if !muscle.isEmpty, !muscles.contains(muscle) { muscles.append(muscle) }
+            let line = Self.setLine(top, lift: lift)
+            let count = "\(done.count) \(done.count == 1 ? "set" : "sets")"
+            // A record only against the best from before today, which
+            // outside UI tests is only ever this phone's own history.
+            if let best = Self.topSet(done.filter(\.isRecord), lift: lift) {
+                let beat = RecordWording.describe(set: best, lift: lift, over: LiftHistory.seed(lift))
+                records.append(WorkoutSummary.Record(lift: lift.name, set: Self.setLine(best, lift: lift), detail: beat.line))
+                lines.append(WorkoutSummary.LiftLine(lift: lift.name, sets: done.count, planned: list.count, top: line,
+                                                     detail: "\(count) · \(beat.line)", record: true, up: true))
+            } else {
+                let against = Self.againstLastTime(top, lift: lift)
+                lines.append(WorkoutSummary.LiftLine(lift: lift.name, sets: done.count, planned: list.count, top: line,
+                                                     detail: "\(count) · \(line) · \(against.text)", record: false, up: against.up))
+            }
+        }
+        var musclesText = muscles.joined(separator: ", ")
+        if let first = musclesText.first { musclesText = first.uppercased() + String(musclesText.dropFirst()) }
+        return WorkoutSummary(name: title, finished: finished, duration: elapsed(at: finished), sets: setsDone, volume: volume,
+                              liftsDone: liftsTouched, liftsPlanned: lifts.count, records: records, lines: lines,
+                              muscles: musclesText)
+    }
+
+    /// A set the way the app writes it: 230 × 6, 12 reps, +25 × 6, 40 assist × 8.
+    static func setLine(_ s: SetEntry, lift: Lift) -> String {
+        let reps = lift.unilateral ? "\(s.reps)/\(s.repsRight ?? s.reps)" : "\(s.reps)"
+        switch lift.equipment {
+        case .bodyweight: return "\(reps) reps"
+        case .weighted: return "+\(s.weight) × \(reps)"
+        case .assisted: return "\(s.weight) assist × \(reps)"
+        default: return "\(s.weight) × \(reps)"
+        }
+    }
+
+    /// The set that best shows the lift: most reps for bodyweight, least
+    /// help for assisted, else the heaviest (then the most reps).
+    private static func topSet(_ list: [SetEntry], lift: Lift) -> SetEntry? {
+        switch lift.equipment {
+        case .bodyweight:
+            return list.max { $0.totalReps < $1.totalReps }
+        case .assisted:
+            return list.min { a, b in a.weight != b.weight ? a.weight < b.weight : a.reps > b.reps }
+        default:
+            return list.max { a, b in a.weight != b.weight ? a.weight < b.weight : a.reps < b.reps }
+        }
+    }
+
+    /// The top set said against the top set of the lift's last session.
+    /// Outside UI tests that history is only what this phone logged.
+    private static func againstLastTime(_ s: SetEntry, lift: Lift) -> (text: String, up: Bool) {
+        guard let last = lift.history.first, !last.sets.isEmpty else { return ("first time: your baseline", false) }
+        let parsed: [(weight: Int, reps: Int)] = last.sets.map { (text: String) -> (weight: Int, reps: Int) in
+            let parts = text.split(separator: "×")
+            let w = Int(parts.first ?? "") ?? 0
+            let r = Int(parts.last ?? "") ?? 0
+            return (weight: w, reps: r)
+        }
+        let reps = lift.unilateral ? min(s.reps, s.repsRight ?? s.reps) : s.reps
+        switch lift.equipment {
+        case .bodyweight:
+            let was = parsed.map(\.reps).max() ?? 0
+            if reps > was { return ("up \(reps - was) \(reps - was == 1 ? "rep" : "reps") on last time", true) }
+            if reps == was { return ("same as last time", false) }
+            return ("last time \(was) reps", false)
+        case .assisted:
+            guard let was = parsed.min(by: { a, b in a.weight != b.weight ? a.weight < b.weight : a.reps > b.reps }) else { return ("", false) }
+            if s.weight < was.weight { return ("\(was.weight - s.weight) lb less help than last time", true) }
+            if s.weight == was.weight, reps > was.reps { return ("up \(reps - was.reps) \(reps - was.reps == 1 ? "rep" : "reps") on last time", true) }
+            if s.weight == was.weight, reps == was.reps { return ("same as last time", false) }
+            return ("last time \(was.weight) assist × \(was.reps)", false)
+        default:
+            guard let was = parsed.max(by: { a, b in a.weight != b.weight ? a.weight < b.weight : a.reps < b.reps }) else { return ("", false) }
+            if s.weight > was.weight { return ("up \(s.weight - was.weight) lb on last time", true) }
+            if s.weight == was.weight, reps > was.reps { return ("up \(reps - was.reps) \(reps - was.reps == 1 ? "rep" : "reps") on last time", true) }
+            if s.weight == was.weight, reps == was.reps { return ("same as last time", false) }
+            return ("last time \(was.weight) × \(was.reps)", false)
+        }
     }
 
     // MARK: Saved in progress
@@ -510,7 +851,7 @@ final class WorkoutSession {
                         restEndsAt: restEndsAt, restTotal: restTotal, restLabel: pendingLabel, restPending: restPending,
                         newRecords: newRecords, bests: bests, picks: picks.mapValues { $0.rawValue },
                         warmupsDone: warmupsDone, warmupsHidden: warmupsHidden, pairs: pairs, pairRest: pairRest,
-                        fromProgram: fromProgram)
+                        fromProgram: fromProgram, title: title)
     }
 
     /// Launch: picks up a workout iOS ended while it was under way, sets,
@@ -546,6 +887,7 @@ final class WorkoutSession {
         pairs = s.pairs
         pairRest = s.pairRest
         fromProgram = s.fromProgram
+        if let saved = s.title, !Motion.uiTesting { title = saved }
         isActive = true
         RestAlerts.shared.reattach(workoutStart: start)
         if let end = s.restEndsAt, end > .now {
@@ -602,7 +944,9 @@ final class WorkoutSession {
         let before = field == .weight ? s.weight : field == .reps ? s.reps : (s.repsRight ?? s.reps)
         let last = field == .weight ? s.prevWeight : field == .reps ? s.prevReps : (s.prevRight ?? s.prevReps)
         let after = field == .weight ? Loading.nudge(s.weight, up: up, lift.equipment) : max(0, before + (up ? 1 : -1))
-        Feel.step(passedLast: up ? (before <= last && after > last) : (before >= last && after < last))
+        // A lift with no last time has nothing to pass.
+        let passed = up ? (before <= last && after > last) : (before >= last && after < last)
+        Feel.step(passedLast: s.hasLast && passed)
         switch field {
         case .weight: write(Loading.nudge(s.weight, up: up, lift.equipment))
         case .reps: write(max(0, s.reps + (up ? 1 : -1)))
@@ -625,8 +969,10 @@ final class WorkoutSession {
 
     /// Copies last time's numbers into the set. A logged set is left alone,
     /// and what was being typed is dropped so the next key starts fresh.
+    /// A lift with no last time has nothing to copy.
     func fillFromLast(_ n: Int) {
         guard var list = sets[lift.id], list.indices.contains(n), !list[n].done else { return }
+        guard list[n].hasLast else { Feel.error(); return }
         buffer = ""
         list[n].weight = list[n].prevWeight
         list[n].reps = list[n].prevReps
@@ -834,12 +1180,7 @@ final class WorkoutSession {
         Feel.record()
         // The moment says what the set beat: today's best so far, not the
         // one the workout started with.
-        var beaten = lift
-        beaten.best = best.weight
-        beaten.bestReps = best.reps
-        beaten.e1rm = best.e1rm
-        beaten.bestWhen = best.when
-        recordMoment = RecordMoment(lift: beaten, set: set, number: number, ofSets: currentSets.count,
+        recordMoment = RecordMoment(lift: lift, set: set, best: best, number: number, ofSets: currentSets.count,
                                     monthCount: recordsThisMonth)
     }
 

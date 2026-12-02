@@ -1,8 +1,10 @@
 import SwiftUI
 
-/// After the last set: the workout's name, the bar filled to the end, four
-/// tiles for time, volume, lifts and records, then each lift's top set on
-/// its own row with the record in gold. No paywall, no confetti.
+/// After the last set: the workout's name, four numbers for time, volume,
+/// sets and lifts, then each lift's top set against its last session, with
+/// any record in gold. Every number comes from the one summary worked out
+/// when the workout was finished; nothing is filled in when it's missing.
+/// No paywall, no confetti, no glow.
 struct DoneView: View {
     @Environment(WorkoutSession.self) private var session
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -10,92 +12,11 @@ struct DoneView: View {
     @State private var sharing = false
     @State private var copied = false
 
-    struct TopSet: Hashable {
-        let lift: String
-        let line: String
-        let record: Bool
-        /// "Best set 230 × 5, a record" or "60 × 12, up 2 reps".
-        var detail: String
-        /// Beat last time on weight or reps.
-        var up = false
-    }
+    /// The finished workout. Set by finish() before this screen shows.
+    private var summary: WorkoutSummary { session.summary ?? .empty }
 
-    private var duration: TimeInterval {
-        guard session.startedAt != nil else { return 0 }
-        return max(1, session.elapsed(at: session.finishedAt ?? .now))
-    }
-
-    private var minutes: Int { duration < 60 ? 56 : Int((duration / 60).rounded()) }
-
-    /// No sets ticked: the screen shows the demo numbers.
-    private var demo: Bool { session.setsDone == 0 }
-
-    /// Each lift's heaviest done set, records first.
-    private var topSets: [TopSet] {
-        let found: [TopSet] = session.lifts.compactMap { lift in
-            let done = (session.sets[lift.id] ?? []).filter(\.done)
-            guard let top = done.max(by: { $0.weight * $0.reps < $1.weight * $1.reps }) else { return nil }
-            return Self.topSet(lift.name, top, record: session.newRecords.contains(lift.name))
-        }
-        guard !found.isEmpty else {
-            return [TopSet(lift: "Bench Press", line: "230 × 5", record: true, detail: "Best set 230 × 5, a record"),
-                    TopSet(lift: "Incline DB Press", line: "60 × 12", record: false, detail: "60 × 12, up 2 reps", up: true),
-                    TopSet(lift: "Seated OHP", line: "135 × 8", record: false, detail: "Best set 135 × 8")]
-        }
-        return found.sorted { $0.record && !$1.record }
-    }
-
-    /// The top set said against last time's set in the same slot.
-    private static func topSet(_ name: String, _ s: SetEntry, record: Bool) -> TopSet {
-        let line = "\(s.weight) × \(s.reps)"
-        if record { return TopSet(lift: name, line: line, record: true, detail: "Best set \(line), a record") }
-        if s.prevWeight > 0, s.weight > s.prevWeight {
-            return TopSet(lift: name, line: line, record: false, detail: "\(line), up \(s.weight - s.prevWeight) lb", up: true)
-        }
-        if s.weight == s.prevWeight, s.reps > s.prevReps {
-            let d = s.reps - s.prevReps
-            return TopSet(lift: name, line: line, record: false, detail: "\(line), up \(d) \(d == 1 ? "rep" : "reps")", up: true)
-        }
-        return TopSet(lift: name, line: line, record: false, detail: "Best set \(line)")
-    }
-
-    private var recordCount: Int { max(session.newRecords.count, session.setsDone == 0 ? 1 : 0) }
-    private var sets: Int { session.setsDone > 0 ? session.setsDone : 19 }
-    private var volume: Int { session.volume > 0 ? session.volume : 13_900 }
-
-    /// Lifts with at least one set ticked.
-    private var exercises: Int {
-        demo ? session.lifts.count : session.lifts.filter { (session.sets[$0.id] ?? []).contains(where: \.done) }.count
-    }
-
-    /// Lifts with every set ticked.
-    private var liftsComplete: Int {
-        if demo { return session.lifts.count }
-        return session.lifts.filter { lift in
-            let list = session.sets[lift.id] ?? []
-            return !list.isEmpty && !list.contains { !$0.done }
-        }.count
-    }
-
-    /// The same measure as the logger's bar: each lift counts the same.
-    private var progress: Double {
-        if demo { return 1 }
-        let parts = session.lifts.map { lift -> Double in
-            let list = session.sets[lift.id] ?? []
-            return list.isEmpty ? 0 : Double(list.filter(\.done).count) / Double(list.count)
-        }
-        return parts.isEmpty ? 1 : parts.reduce(0, +) / Double(parts.count)
-    }
-
-    private var title: String { topSets.contains(where: \.record) ? "Strong day" : "Good session" }
-
-    private var whoSees: String {
-        switch session.crew.count {
-        case 0: "Only you can see it"
-        case 1: "\(session.crew[0].name) can see it"
-        default: "\(session.crew[0].name) and \(session.crew.count - 1) more can see it"
-        }
-    }
+    /// "Strong day" only when something measurably beat a real best.
+    private var title: String { summary.records.isEmpty ? "Workout saved" : "Strong day" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.g3) {
@@ -137,41 +58,43 @@ struct DoneView: View {
         }
         .sprintScreen()
         .background(Sprint.bg)
-        .fullScreenCover(isPresented: $sharing) { ShareCardView(summary: summary) }
+        .fullScreenCover(isPresented: $sharing) { ShareCardView(summary: shareSummary) }
         .task {
-            // Pattern B and the chord, then the bar fills and the tiles rise.
+            // Pattern B and the chord, then the numbers rise in.
             Feel.finished()
             if session.lockedWeek != nil {
                 Task { try? await Task.sleep(for: .seconds(1.4)); Feel.streak() }
             }
             guard !Motion.uiTesting, !reduceMotion else { spread = true; return }
             try? await Task.sleep(for: .seconds(0.25))
-            withAnimation(Motion.celebrate) { spread = true }
+            withAnimation(Motion.calm) { spread = true }
         }
     }
 
-    /// One card for the whole session: the day said big, the bar filled to
-    /// the end, and the four numbers rolling in underneath.
+    /// One card for the whole session: the name, the title, how many of
+    /// the lifts got sets, and the four numbers underneath.
     private var hero: some View {
-        let record = recordCount > 0
-        return VStack(alignment: .leading, spacing: Space.g4) {
+        VStack(alignment: .leading, spacing: Space.g4) {
             header
-            GlowProgressBar(label: "Workout", value: spread ? progress : 0,
-                            detail: "\(liftsComplete) of \(session.lifts.count) exercises · \(sets) \(sets == 1 ? "set" : "sets")",
-                            fillAnimation: .timingCurve(0.2, 0.8, 0.2, 1, duration: 1))
+            Text("\(summary.liftsText) · \(summary.setsText)")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Sprint.muted)
                 .accessibilityIdentifier("doneProgress")
             tiles
         }
         .padding(Space.g4)
-        .background { HeroBackground(glow: record ? Sprint.gold : Sprint.coral, ghost: .plate) }
+        .background { HeroBackground(glow: Sprint.coral, ghost: .plate) }
         .clipShape(.rect(cornerRadius: 24, style: .continuous))
         .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Color.white.opacity(0.06), lineWidth: 1) }
     }
 
-    /// The workout, then the day said big and left-aligned like the rest of the app.
+    /// The workout and its records, then the day said big and left-aligned
+    /// like the rest of the app.
     private var header: some View {
-        VStack(alignment: .leading, spacing: Space.g1) {
-            Caps(text: "\(Mock.workoutName) · done", color: recordCount > 0 ? Sprint.gold : Sprint.coral)
+        let hasRecords = !summary.records.isEmpty
+        return VStack(alignment: .leading, spacing: Space.g1) {
+            Caps(text: hasRecords ? "\(summary.name) · \(summary.recordsText)" : "\(summary.name) · done",
+                 color: hasRecords ? Sprint.gold : Sprint.coral)
             LetterReveal(title, delay: .milliseconds(100))
                 .font(.display(52, .black))
                 .textCase(.uppercase)
@@ -181,28 +104,28 @@ struct DoneView: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// Time, volume, exercises and records in one tray, each rolling in a
-    /// beat after the last.
+    /// Time, volume, sets and lifts in one tray.
     private var tiles: some View {
+        let volume = summary.volume
         let big = volume >= 1000
         let volumeText = big ? String(format: "%.1f", Double(volume) / 1000) : volume.grouped
-        let stats: [(value: String, unit: String, label: String, gold: Bool, id: String)] = [
-            (value: "\(minutes)", unit: "min", label: "Time", gold: false, id: "doneTime"),
-            (value: volumeText, unit: big ? "k lb" : "lb", label: "Volume", gold: false, id: "doneVolume"),
-            (value: "\(exercises)", unit: "", label: "Exercises", gold: false, id: "doneExercises"),
-            (value: "\(recordCount)", unit: "", label: recordCount == 1 ? "Record" : "Records", gold: recordCount > 0, id: "doneRecords"),
+        let stats: [(value: String, unit: String, label: String, id: String)] = [
+            (value: summary.minutesText, unit: "min", label: "Time", id: "doneTime"),
+            (value: volumeText, unit: big ? "k lb" : "lb", label: "Volume", id: "doneVolume"),
+            (value: "\(summary.sets)", unit: "", label: summary.sets == 1 ? "Set" : "Sets", id: "doneSets"),
+            (value: "\(summary.liftsDone)/\(summary.liftsPlanned)", unit: "", label: "Lifts", id: "doneExercises"),
         ]
         return HStack(spacing: 0) {
             ForEach(stats.indices, id: \.self) { i in
                 if i > 0 { Rectangle().fill(Sprint.line).frame(width: 1, height: 34) }
                 VStack(spacing: 2) {
                     HStack(alignment: .firstTextBaseline, spacing: 2) {
-                        RollNumber(stats[i].value, from: RollNumber.zeroed(stats[i].value), delay: .milliseconds(380 + 120 * i), font: .display(26, .heavy),
-                                   color: stats[i].gold ? Sprint.gold : .white, tick: { Feel.rollTick() })
+                        RollNumber(stats[i].value, from: RollNumber.zeroed(stats[i].value), delay: .milliseconds(380 + 120 * i),
+                                   font: .display(26, .heavy), color: .white)
                         if !stats[i].unit.isEmpty { UnitText(stats[i].unit) }
                     }
                     .lineLimit(1).minimumScaleFactor(0.7)
-                    Caps(text: stats[i].label, color: stats[i].gold ? Sprint.gold : Sprint.muted)
+                    Caps(text: stats[i].label, color: Sprint.muted)
                 }
                 .frame(maxWidth: .infinity)
                 .staggerIn(2 + i, spread)
@@ -216,20 +139,26 @@ struct DoneView: View {
         .accessibilityIdentifier("doneTiles")
     }
 
-    /// One row per lift with its top set: a gold mark for a record, a green
-    /// arrow for beating last time.
+    /// One row per lift: its sets and top set against its last session, a
+    /// gold mark for a record, a green arrow for beating last time, and
+    /// skipped lifts greyed out. Records come first.
     private var liftRows: some View {
-        let lines = Array(topSets.prefix(6))
+        let records = summary.lines.filter(\.record)
+        let done = summary.lines.filter { !$0.record && !$0.skipped }
+        let skipped = summary.lines.filter(\.skipped)
+        let lines = records + done + skipped
         let firstRecord = lines.firstIndex(where: \.record)
         return VStack(alignment: .leading, spacing: Space.g2) {
-            Caps(text: "Top sets")
+            Caps(text: "Lifts")
             ListCard {
                 ForEach(Array(lines.enumerated()), id: \.offset) { i, line in
                     HStack(spacing: Space.g3) {
                         LiftThumb(name: line.lift, glyph: ExerciseLibrary.named(line.lift)?.glyph ?? .barbell, size: 40)
+                            .opacity(line.skipped ? 0.45 : 1)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(line.lift).font(.body.weight(.semibold)).lineLimit(1)
-                            Text(line.detail).tSub().lineLimit(1).minimumScaleFactor(0.85)
+                                .foregroundStyle(line.skipped ? Sprint.muted : Color.white)
+                            Text(line.detail).tSub().lineLimit(2).minimumScaleFactor(0.85)
                         }
                         Spacer(minLength: Space.g2)
                         if line.record {
@@ -247,7 +176,7 @@ struct DoneView: View {
                     }
                     .padding(.vertical, Space.g3)
                     .overlay(alignment: .bottom) { if i < lines.count - 1 { Rectangle().fill(Sprint.line).frame(height: 1) } }
-                    .staggerIn(6 + i, spread, step: 0.06)
+                    .staggerIn(6 + min(i, 6), spread, step: 0.06)
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier(i == firstRecord ? "doneRecord" : "doneLift-\(i)")
                 }
@@ -257,30 +186,27 @@ struct DoneView: View {
         .accessibilityIdentifier("doneReceipt")
     }
 
-    /// Where the workout went, said once.
+    /// Where the workout went, said once. Apple Health's answer comes in
+    /// after the screen shows, so it says so until it does.
     private var savedLine: some View {
         HStack(spacing: Space.g2) {
-            Image(systemName: "heart.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(Sprint.coral)
-            Text("Saved · about \(Int(duration < 60 ? 412 : duration / 60 * 7.4)) kcal · \(whoSees)")
+            Image(systemName: "checkmark.circle.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(Sprint.coral)
+            Text(healthText)
                 .font(.footnote).foregroundStyle(Sprint.muted)
                 .lineLimit(2)
             Spacer(minLength: 0)
-            if !session.crew.isEmpty {
-                HStack(spacing: -8) {
-                    ForEach(session.crew.prefix(3)) { f in
-                        Text(f.initial).font(.caption2.weight(.bold)).foregroundStyle(.black)
-                            .frame(width: 24, height: 24)
-                            .background(f.tone, in: .circle)
-                            .overlay(Circle().stroke(Sprint.bg, lineWidth: 2))
-                    }
-                }
-                .accessibilityHidden(true)
-            }
         }
         .padding(.horizontal, Space.g1)
         .padding(.vertical, Space.g1)
         .staggerIn(9, spread)
         .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("doneSaved")
+    }
+
+    private var healthText: String {
+        if session.healthSave == .saved { return "Saved on this iPhone and in Apple Health" }
+        if session.healthSave == .failed { return "Saved on this iPhone" }
+        return "Saved on this iPhone · sending to Apple Health"
     }
 
     /// Where this workout leaves the week, said once.
@@ -338,24 +264,26 @@ struct DoneView: View {
         .accessibilityIdentifier("notSavedCard")
     }
 
-    private var summary: ShareCardView.Summary {
-        let lines: [(String, String)] = session.lifts.compactMap { lift in
-            let done = (session.sets[lift.id] ?? []).filter(\.done)
-            guard let top = done.max(by: { $0.weight * $0.reps < $1.weight * $1.reps }) else { return nil }
-            return (lift.name, "\(top.weight) × \(top.reps)")
+    /// The share card reads the same summary as this screen.
+    private var shareSummary: ShareCardView.Summary {
+        let week = TrainingLog.summary()
+        let lines: [(String, String)] = summary.lines.compactMap { line in
+            guard let top = line.top else { return nil }
+            return (line.lift, top)
         }
-        let records: [(String, String)] = topSets.filter(\.record).map { ($0.lift, "New best: \($0.line)") }
         return .init(
-            workout: Mock.workoutName,
-            date: Day.today,
-            muscles: "Chest, shoulders, triceps",
-            volume: volume.grouped,
-            time: duration < 60 ? "56:08" : duration.clock,
-            lifts: lines.isEmpty ? session.lifts.count : lines.count,
-            sets: sets,
-            records: records,
-            liftLines: lines.isEmpty ? session.lifts.map { ($0.name, $0.target) } : lines,
-            streak: TrainingLog.summary().streak
+            workout: summary.name,
+            date: Day.header(summary.finished),
+            muscles: summary.muscles,
+            volume: summary.volume.grouped,
+            time: summary.duration.clock,
+            lifts: summary.liftsDone,
+            sets: summary.sets,
+            records: summary.records.map { ($0.lift, $0.set) },
+            liftLines: lines,
+            streak: week.streak,
+            weekDone: week.current?.sessions ?? 0,
+            weekTarget: week.current?.target ?? 0
         )
     }
 }

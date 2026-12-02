@@ -1,21 +1,24 @@
 import SwiftUI
 
-/// One month in the recap. Demo numbers until months are totalled from the
-/// log. Every change is against your own month before.
+/// One month in the recap, totalled from the workout log and the logged
+/// sets. Every change is against your own month before. The screenshot
+/// walk shows the demo months.
 nonisolated struct MonthRecap: Sendable {
     let name: String
     /// The month before, for "Up 18 from October".
     let previous: String
-    let score: Int
-    let scoreChange: Int
+    /// nil until the log has a strength score to give; the recap then leads with workouts.
+    let score: Int?
+    let scoreChange: Int?
     let workouts: Int
     let workoutsChange: Int
     /// Thousands of lb moved.
     let volume: Int
     /// Percent change in volume.
     let volumeChange: Int
-    let bodyweight: Double
-    let bodyweightChange: Double
+    /// nil: body weight isn't kept month by month yet.
+    let bodyweight: Double?
+    let bodyweightChange: Double?
     let records: Int
     let recordsChange: Int
     /// The month's best lift, like "Bench 230 × 5".
@@ -24,6 +27,71 @@ nonisolated struct MonthRecap: Sendable {
     let volumeBars: [Double]
     /// Body weight through the month, for the sparkline.
     let bodyweightTrend: [Double]
+
+    /// Finished months with at least one workout, oldest first. Empty until
+    /// a whole month is behind you, and Profile hides the recap until then.
+    @MainActor static var months: [MonthRecap] { Motion.uiTesting ? demo : fromLog() }
+
+    @MainActor static var latest: MonthRecap? { months.last }
+
+    /// The figure the recap leads with: the strength score, or workouts.
+    var heroValue: Int { score ?? workouts }
+    var heroLabel: String { score == nil ? "Workouts" : "Strength score" }
+    var heroLine: String {
+        let change = score == nil ? workoutsChange : (scoreChange ?? 0)
+        if change == 0 { return "Same as \(previous)" }
+        return change > 0 ? "Up \(change) from \(previous)" : "Down \(abs(change)) from \(previous)"
+    }
+
+    var bodyweightText: String { bodyweight.map { String(format: "%.1f", $0) } ?? "–" }
+
+    @MainActor private static func fromLog(now: Date = .now) -> [MonthRecap] {
+        let cal = TrainingLog.calendar
+        guard let thisMonth = cal.dateInterval(of: .month, for: now)?.start else { return [] }
+        let logs = TrainingLog.logs.filter { $0.date < thisMonth }
+        let sets = LiftHistory.all
+        let starts = Set(logs.compactMap { cal.dateInterval(of: .month, for: $0.date)?.start }).sorted()
+        let nameFormat = Date.FormatStyle().month(.wide)
+
+        func range(_ start: Date) -> Range<Date> {
+            start..<(cal.date(byAdding: .month, value: 1, to: start) ?? start)
+        }
+
+        return starts.map { start -> MonthRecap in
+            let r = range(start)
+            let before = cal.date(byAdding: .month, value: -1, to: start) ?? start
+            let prior = range(before)
+            let mine = logs.filter { r.contains($0.date) }
+            let previous = logs.filter { prior.contains($0.date) }
+            let volume = mine.reduce(0) { $0 + $1.volume }
+            let priorVolume = previous.reduce(0) { $0 + $1.volume }
+            let records = mine.reduce(0) { $0 + $1.records.count }
+            let priorRecords = previous.reduce(0) { $0 + $1.records.count }
+            let top = sets.filter { r.contains($0.date) }
+                .max { a, b in a.weight == b.weight ? a.reps < b.reps : a.weight < b.weight }
+
+            // Volume a week through the month, scaled so the biggest week is 55.
+            var weeks: [Double] = []
+            var day = start
+            while day < r.upperBound {
+                let end = min(r.upperBound, cal.date(byAdding: .day, value: 7, to: day) ?? r.upperBound)
+                weeks.append(Double(mine.filter { $0.date >= day && $0.date < end }.reduce(0) { $0 + $1.volume }))
+                day = end
+            }
+            let peak = weeks.max() ?? 0
+            let bars = weeks.map { peak > 0 ? $0 / peak * 55 : 0 }
+
+            return MonthRecap(name: start.formatted(nameFormat), previous: before.formatted(nameFormat),
+                              score: nil, scoreChange: nil,
+                              workouts: mine.count, workoutsChange: mine.count - previous.count,
+                              volume: Int((Double(volume) / 1000).rounded()),
+                              volumeChange: priorVolume > 0 ? Int((Double(volume - priorVolume) / Double(priorVolume) * 100).rounded()) : 0,
+                              bodyweight: nil, bodyweightChange: nil,
+                              records: records, recordsChange: records - priorRecords,
+                              best: top.map { "\($0.lift) \($0.weight) × \($0.reps)" } ?? "No sets logged",
+                              volumeBars: bars, bodyweightTrend: [])
+        }
+    }
 
     static let demo: [MonthRecap] = [
         MonthRecap(name: "September", previous: "August", score: 368, scoreChange: 9, workouts: 13, workoutsChange: 1,
@@ -39,14 +107,6 @@ nonisolated struct MonthRecap: Sendable {
                    best: "Bench 230 × 5", volumeBars: [40, 44, 43, 47, 49, 48, 52, 55],
                    bodyweightTrend: [185.6, 185.4, 185.3, 185, 184.9, 184.7, 184.6, 184.4]),
     ]
-
-    static var latest: MonthRecap { demo[demo.count - 1] }
-
-    var scoreLine: String {
-        scoreChange >= 0 ? "Up \(scoreChange) from \(previous)" : "Down \(abs(scoreChange)) from \(previous)"
-    }
-
-    var bodyweightText: String { String(format: "%.1f", bodyweight) }
 }
 
 /// Profile's monthly recap: a strength score and four cards, each against
@@ -60,18 +120,36 @@ struct MonthlyRecapView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var index = MonthRecap.demo.count - 1
+    @State private var index = max(0, MonthRecap.months.count - 1)
     /// +1 when stepping to a later month, −1 to an earlier one, so the
     /// name slides the way you went.
     @State private var direction = 1
     @State private var pane: Pane = .overview
     @State private var shown = Motion.uiTesting
 
-    private let months = MonthRecap.demo
-    private var month: MonthRecap { months[index] }
+    private let months = MonthRecap.months
+    private var month: MonthRecap { months[min(index, months.count - 1)] }
     private var still: Bool { reduceMotion || Motion.uiTesting }
 
     var body: some View {
+        if months.isEmpty {
+            // Profile hides the card until a month is finished; this only
+            // shows if the screen is reached some other way.
+            VStack(spacing: Space.g3) {
+                Text("No finished month yet").tTitle()
+                Text("Your first recap comes at the end of a month you trained in.").tSub()
+                    .multilineTextAlignment(.center)
+            }
+            .padding(Space.g5)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Sprint.bg)
+            .accessibilityIdentifier("monthlyRecapView")
+        } else {
+            recap
+        }
+    }
+
+    private var recap: some View {
         VStack(spacing: 0) {
             header
                 .padding(.horizontal, Space.gutter)
@@ -188,15 +266,16 @@ struct MonthlyRecapView: View {
     }
 
     private var shareText: String {
-        "My \(month.name) on Bruut: strength score \(month.score), \(month.workouts) workouts, \(month.volume)k lb moved, \(month.records) records."
+        let score = month.score.map { "strength score \($0), " } ?? ""
+        return "My \(month.name) on Bruut: \(score)\(month.workouts) workouts, \(month.volume)k lb moved, \(month.records) records."
     }
 
     // MARK: Score
 
     private var score: some View {
         VStack(spacing: 2) {
-            Text("Strength score").font(.subheadline.weight(.medium)).foregroundStyle(Sprint.muted)
-            RollNumber("\(month.score)", from: RollNumber.zeroed("\(month.score)"), delay: .milliseconds(120),
+            Text(month.heroLabel).font(.subheadline.weight(.medium)).foregroundStyle(Sprint.muted)
+            RollNumber("\(month.heroValue)", from: RollNumber.zeroed("\(month.heroValue)"), delay: .milliseconds(120),
                        font: .display(78, .black), tick: { Feel.rollTick() })
                 .background {
                     Ellipse()
@@ -205,7 +284,7 @@ struct MonthlyRecapView: View {
                         .blur(radius: 34)
                         .allowsHitTesting(false)
                 }
-            Text(month.scoreLine)
+            Text(month.heroLine)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Sprint.coral)
                 .contentTransition(.opacity)
@@ -213,7 +292,7 @@ struct MonthlyRecapView: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, Space.g2)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Strength score \(month.score). \(month.scoreLine)")
+        .accessibilityLabel("\(month.heroLabel) \(month.heroValue). \(month.heroLine)")
         .accessibilityIdentifier("recapScore")
     }
 
@@ -240,12 +319,21 @@ struct MonthlyRecapView: View {
             }
             StatCardRow {
                 // Body weight going down counts as good here: the demo goal is a cut.
-                StatCard(icon: .equipment(.bodyweight), label: "Bodyweight", value: month.bodyweightText, unit: "lb",
-                         change: ChangePill.signed(month.bodyweightChange), changeGood: month.bodyweightChange <= 0,
+                StatCard(icon: .equipment(.bodyweight), label: "Bodyweight", value: month.bodyweightText,
+                         unit: month.bodyweight == nil ? nil : "lb",
+                         change: month.bodyweightChange.map { ChangePill.signed($0) }, changeGood: (month.bodyweightChange ?? 0) <= 0,
                          minHeight: 124, rollDelay: .milliseconds(300)) {
-                    WeightSpark(values: month.bodyweightTrend, drawn: shown)
-                        .id(index)
-                        .transition(.opacity)
+                    if month.bodyweightTrend.count > 1 {
+                        WeightSpark(values: month.bodyweightTrend, drawn: shown)
+                            .id(index)
+                            .transition(.opacity)
+                    } else {
+                        Text("Not kept by month yet")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(Sprint.muted)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
                 }
                 .staggerIn(2, shown)
                 .accessibilityIdentifier("recapBodyweight")

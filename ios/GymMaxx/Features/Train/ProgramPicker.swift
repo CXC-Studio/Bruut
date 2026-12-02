@@ -14,15 +14,54 @@ enum MainLift: String, CaseIterable, Identifiable {
     }
     var lower: Bool { self == .squat || self == .deadlift }
 
-    /// Your estimated max, from the log where Bruut has one.
-    var estimated: Int {
-        if let l = Mock.lifts.first(where: { $0.name == exercise }) { return l.e1rm }
+    /// Your estimated max from your own numbers: the best set of this lift
+    /// logged on this phone, else the five-rep weight you gave at setup.
+    /// nil with neither (press has no setup question).
+    var known: (value: Int, fromLog: Bool)? {
+        let logged = LiftHistory.sets(for: exercise)
+            .compactMap { SmartSets.estimatedMax(weight: $0.weight, reps: $0.reps) }
+            .max()
+        if let logged, logged > 0 { return (logged, true) }
+        guard let five = setupFiveRep, let e = SmartSets.estimatedMax(weight: five, reps: 5) else { return nil }
+        return (e, false)
+    }
+
+    /// The five-rep weight from setup: what you set, or the starting value
+    /// you kept. nil before onboarding, and always for press.
+    private var setupFiveRep: Int? {
+        guard let start = setupStart else { return nil }
+        let defaults = UserDefaults.standard
+        if let v = defaults.object(forKey: start.key) as? Int, v > 0 { return v }
+        return defaults.bool(forKey: "onboarded") ? start.shown : nil
+    }
+
+    /// Setup's key and the value it starts on.
+    private var setupStart: (key: String, shown: Int)? {
         switch self {
-        case .squat: return 315
-        case .bench: return 255
-        case .deadlift: return 375
-        case .press: return 155
+        case .squat: return ("start-squat", 265)
+        case .bench: return ("start-bench", 205)
+        case .deadlift: return ("start-deadlift", 315)
+        case .press: return nil
         }
+    }
+
+    /// The estimate the program's maths starts from: yours where Bruut has
+    /// one. Press, with no setup question, starts at about two thirds of
+    /// the bench estimate until it's logged; Training maxes lets you change it.
+    var estimated: Int {
+        if Motion.uiTesting {
+            // The screenshot walk's lifter.
+            if let l = Mock.lifts.first(where: { $0.name == exercise }) { return l.e1rm }
+            switch self {
+            case .squat: return 315
+            case .bench: return 255
+            case .deadlift: return 375
+            case .press: return 155
+            }
+        }
+        if let known { return known.value }
+        if self == .press { return ProgramMath.round(Double(MainLift.bench.estimated) * 0.65) }
+        return SmartSets.estimatedMax(weight: setupStart?.shown ?? 135, reps: 5) ?? 135
     }
 
     private var key: String { "tm.\(rawValue.lowercased())" }
@@ -357,7 +396,7 @@ struct TrainingMaxView: View {
         VStack(alignment: .leading, spacing: Space.g5) {
             VStack(alignment: .leading, spacing: Space.g1) {
                 Text("Your maxes").tL()
-                Text("Estimated from your best recent sets. Change any you know better.").tSub()
+                Text("From your logged sets, or your setup answers until there are some. Change any you know better.").tSub()
             }
             VStack(spacing: 0) {
                 ForEach(Array(MainLift.allCases.enumerated()), id: \.element.id) { i, lift in
@@ -365,7 +404,7 @@ struct TrainingMaxView: View {
                     Row(divider: i < MainLift.allCases.count - 1) {
                         VStack(alignment: .leading, spacing: Space.g1) {
                             Text(lift.rawValue).tTitle()
-                            Text("Best \(est) · training max \(ProgramMath.trainingMax(estimated: est, percent: percent))").tSub()
+                            Text("Est. max \(est) · training max \(ProgramMath.trainingMax(estimated: est, percent: percent))").tSub()
                                 .contentTransition(.numericText())
                         }
                     } trailing: {
@@ -426,14 +465,27 @@ struct TrainingMaxView: View {
 /// Today's program day, worked out in one place so the Train hero's Start
 /// and the day page's Start begin the same session.
 enum ProgramToday {
-    /// Readiness from sleep and HRV. Under -uiTesting only, the screenshot
-    /// walk can pass -dayReadiness Red (or Amber) to show a lighter day.
+    /// Readiness from `Recovery`, the app's one source, on its one set of
+    /// bands. With no readiness today (no Health access, no data, or no
+    /// sleep last night) the day runs green: as written, never adjusted.
+    /// Under -uiTesting only, the screenshot walk can pass -dayReadiness
+    /// Red (or Amber) to show a lighter day.
     static var readiness: ProgramMath.Readiness {
-        if Motion.uiTesting, let forced = UserDefaults.standard.string(forKey: "dayReadiness"),
-           let r = ProgramMath.Readiness(rawValue: forced) {
-            return r
-        }
-        return ProgramMath.Readiness(score: Recovery.shared.hasData ? Recovery.shared.readiness : Mock.readiness)
+        if let forced = Self.forced { return forced }
+        guard let today = Recovery.shared.today else { return .green }
+        return ProgramMath.Readiness(today.band)
+    }
+
+    /// A readiness (real, or forced under UI tests) is shaping today.
+    static var hasReadiness: Bool { forced != nil || Recovery.shared.today != nil }
+
+    /// Why today's readiness is what it is, in plain words. Nil when there's
+    /// none, or when UI tests forced the band.
+    static var why: String? { forced == nil ? Recovery.shared.today?.why : nil }
+
+    private static var forced: ProgramMath.Readiness? {
+        guard Motion.uiTesting, let raw = UserDefaults.standard.string(forKey: "dayReadiness") else { return nil }
+        return ProgramMath.Readiness(rawValue: raw)
     }
 
     /// Set by Welcome back: the first day after a break runs at 80 to 100%.
@@ -479,6 +531,8 @@ enum ProgramToday {
 struct ProgramDayView: View {
     @Environment(WorkoutSession.self) private var session
     private let readiness = ProgramToday.readiness
+    private let hasReadiness = ProgramToday.hasReadiness
+    private let why = ProgramToday.why
     @State private var asWritten = false
 
     private var lift: MainLift { ProgramState.lift }
@@ -491,20 +545,20 @@ struct ProgramDayView: View {
 
     private var line: String {
         if scale < 1 { return "First day back at \(comeback)%. Full weights again next session." }
+        guard hasReadiness else {
+            return "No readiness today, so the day runs as written. Readiness appears after a few nights of sleep in Apple Health."
+        }
+        let reason = why.map { "\($0) " } ?? ""
         return switch effective {
-        case .green: asWritten && readiness != .green ? "Running it as written, your call." : "Slept well and HRV is normal. Run it as written."
-        case .amber: "Short night. Same weights, top set capped, volume trimmed."
-        case .red: "HRV well under your normal. 10% lighter, no all-out set."
+        case .green: asWritten && readiness != .green ? "Running it as written, your call." : "Ready. \(reason)Run it as written."
+        case .amber: "Hold. \(reason)Same weights, top set capped, volume trimmed."
+        case .red: "Back off. \(reason)10% lighter, no all-out set."
         }
     }
 
-    private var tint: Color {
-        switch readiness {
-        case .green: Sprint.green
-        case .amber: Sprint.amber
-        case .red: Sprint.coral
-        }
-    }
+    /// The band's tint: green for Ready, amber for Hold and Back off, grey
+    /// with no readiness.
+    private var tint: Color { hasReadiness ? readiness.band.tint : Sprint.muted }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.g4) {
@@ -684,16 +738,40 @@ struct TrainBanner<Content: View>: View {
 struct WaveDoneCard: View {
     var dismiss: () -> Void
 
+    /// Each main lift's result from its 1+ set: the heaviest set of that
+    /// lift logged in the last five weeks, which is the 95% day. A lift with
+    /// none logged has no result and keeps its max. A set Bruut lightened
+    /// for readiness never counts against you. The screenshot walk shows
+    /// the demo wave.
     static var results: [ProgramMath.WaveResult] {
-        [ProgramMath.endWave(lift: "Squat", lower: true, tm: 285, topReps: 7),
-         ProgramMath.endWave(lift: "Bench", lower: false, tm: 230, topReps: 4),
-         ProgramMath.endWave(lift: "Deadlift", lower: true, tm: 340, topReps: 6),
-         ProgramMath.endWave(lift: "Press", lower: false, tm: 140, topReps: 2)]
+        if Motion.uiTesting {
+            return [ProgramMath.endWave(lift: "Squat", lower: true, tm: 285, topReps: 7),
+                    ProgramMath.endWave(lift: "Bench", lower: false, tm: 230, topReps: 4),
+                    ProgramMath.endWave(lift: "Deadlift", lower: true, tm: 340, topReps: 6),
+                    ProgramMath.endWave(lift: "Press", lower: false, tm: 140, topReps: 2)]
+        }
+        let since = Date.now.addingTimeInterval(-35 * 86_400)
+        return MainLift.allCases.compactMap { lift -> ProgramMath.WaveResult? in
+            let recent = LiftHistory.sets(for: lift.exercise).filter { $0.date >= since && $0.reps > 0 }
+            guard let top = recent.max(by: { a, b in a.weight == b.weight ? a.reps < b.reps : a.weight < b.weight }) else { return nil }
+            let tm = lift.trainingMax
+            let tested = top.weight >= ProgramMath.round(Double(tm) * 0.95) - 5
+            return ProgramMath.endWave(lift: lift.rawValue, lower: lift.lower, tm: tm, topReps: top.reps, countsAsTest: tested)
+        }
+    }
+
+    /// Saves the new training maxes. Called once, from Start wave.
+    static func apply(_ results: [ProgramMath.WaveResult]) {
+        guard !Motion.uiTesting else { return }
+        for r in results {
+            MainLift(rawValue: r.lift)?.setTrainingMax(r.new)
+        }
     }
 
     /// The banner's line, like "3 maxes up, press resets".
     static var summary: String {
         let r = results
+        guard !r.isEmpty else { return "No 1+ sets logged, maxes stay" }
         let up = r.filter { !$0.reset }.count
         let resets = r.filter(\.reset).map { $0.lift.lowercased() }
         let ups = up == 1 ? "1 max up" : "\(up) maxes up"
@@ -721,9 +799,14 @@ struct WaveDoneCard: View {
                 }
             }
             if let reset = results.first(where: \.reset) {
-                Text("\(reset.lift) resets to \(reset.new). Two reps at 95% means the old max was too high, and starting a little lower is how it keeps climbing.").tSub()
+                Text("\(reset.lift) resets to \(reset.new). Under 3 reps at 95% means the old max was too high, and starting a little lower is how it keeps climbing.").tSub()
+            }
+            if results.count < MainLift.allCases.count {
+                Text(results.isEmpty ? "No 1+ sets were logged this wave, so every training max stays where it was."
+                     : "Lifts without a logged 1+ set keep their training max.").tSub()
             }
             Button("Start wave \(ProgramState.wave)") {
+                Self.apply(results)
                 Feel.entered()
                 dismiss()
             }
@@ -750,7 +833,7 @@ struct DeloadCard: View {
             }
             HStack(alignment: .bottom, spacing: 3) {
                 ForEach(Array(trend.enumerated()), id: \.offset) { _, v in
-                    Capsule().fill(v >= 70 ? Sprint.green : v >= 55 ? Sprint.amber : Sprint.coral)
+                    Capsule().fill(ReadinessBand(score: v).tint)
                         .frame(maxWidth: .infinity)
                         .frame(height: CGFloat(v) * 0.4)
                 }
