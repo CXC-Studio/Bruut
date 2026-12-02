@@ -22,6 +22,12 @@ import sys
 
 from PIL import Image
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import palette  # noqa: E402
+
+# 8-bit palette PNGs (about 40% of the size). LOSSLESS=1 keeps full RGBA.
+LOSSLESS = bool(os.environ.get("LOSSLESS"))
+
 RAW, CAT, SWIFT, GEO = sys.argv[1:5]
 
 # design sizes in points (the widest each image is drawn)
@@ -68,6 +74,13 @@ def imageset(name, crop, w3):
         out = pm.resize((w, h), Image.LANCZOS).convert("RGBA")
         fn = f"{name}@{scale}.png"
         p = os.path.join(d, fn)
+        if not LOSSLESS:
+            q = palette.quantize(out)
+            mean, p99 = palette.error(out, q)
+            if p99 <= 24:
+                out = q
+            else:
+                print(f"  {fn}: palette error too high ({mean:.1f}/{p99:.0f}), kept lossless")
         out.save(p, optimize=True)
         sizes[fn] = os.path.getsize(p)
         files.append((scale, fn))
@@ -93,16 +106,28 @@ with open(os.path.join(CAT, "Contents.json"), "w") as f:
 geo = {"dumbbell": {}, "bar": {}, "gold": {}}
 
 # ---------------------------------------------------------------- dumbbells
+# Each class of a view gets the same aspect and floor line. Real sizes would
+# make a 15 lb dumbbell half the width of a 90 and its number unreadable in a
+# 96 pt slot, so the classes fill 80, 90 and 100% of the frame instead: the
+# size order still reads, the label stays legible.
+CLASS_FILL = {"light": 0.80, "medium": 0.90, "heavy": 1.0}
+PAD = 6
+
 for view in ("hero", "pair", "rack"):
     ims = {c: load(f"db_{c}_{view}") for c in CLASSES}
-    size = ims["heavy"][0].size
-    box = union([bbox(im) for im, _ in ims.values()], pad=4, size=size)
-    entry = {"aspect": (box[2] - box[0]) / (box[3] - box[1]), "classes": {}}
+    boxes = {c: bbox(ims[c][0]) for c in CLASSES}
+    hb = boxes["heavy"]
+    hw, hh = hb[2] - hb[0] + 2 * PAD, hb[3] - hb[1] + 2 * PAD
+    entry = {"aspect": hw / hh, "classes": {}}
     for c in CLASSES:
         im, meta = ims[c]
+        b = boxes[c]
+        s = ((b[2] - b[0]) / (hb[2] - hb[0])) / CLASS_FILL[c]
+        cw, ch = hw * s, hh * s
+        cx = (b[0] + b[2]) / 2
+        box = (round(cx - cw / 2), round(b[3] + PAD * s - ch), round(cx + cw / 2), round(b[3] + PAD * s))
         name = f"Dumbbell{view.title()}{c.title()}"
-        w3 = DB_PT[view] * 3
-        imageset(name, im.crop(box), w3)
+        imageset(name, im.crop(box), DB_PT[view] * 3)
         entry["classes"][c] = {"asset": name, "quad": [norm(p, box) for p in meta["quad"]]}
     geo["dumbbell"][view] = entry
 

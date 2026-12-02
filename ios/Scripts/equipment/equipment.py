@@ -50,7 +50,8 @@ DB_VIEWS = {
     "pair": dict(az=34.0, el=15.0, dist=1.45, width_mm=None, pair=True),
     "rack": dict(az=57.0, el=24.0, dist=1.35, width_mm=None, pair=False),
 }
-PAIR_GAP = 1.10       # the second dumbbell sits this many F behind the first
+PAIR_GAP = 1.10
+FACE_POWER = 60.0     # the end-face softbox (see run_dumbbell)       # the second dumbbell sits this many F behind the first
 
 
 def hex_head(name, F, x_in, x_out, zc, near_end):
@@ -132,6 +133,10 @@ def run_dumbbell(a):
     cam = kit.camera(target, v["az"], v["el"], v["dist"])
     w, h = kit.fit(cam, pts, a.width, margin=0.025)
     kit.studio(cam, target, size=2 * hx * MM)
+    # the label face: a box in its mirror direction gives the end face a
+    # soft graded sheen, so it reads as a surface and not a hole
+    ctr = Vector((info["x_out"] * MM, 0, info["zc"] * MM))
+    kit.face_box(cam, ctr, (1, 0, 0), size=0.32, power=FACE_POWER, offset=(0.0, 0.55), dist=0.9)
     quad = [kit.project(cam, tuple(c * MM for c in p)) for p in info["quad"]]
     # order: top-left, top-right, bottom-right, bottom-left on screen
     top = sorted(quad[:2], key=lambda p: p[0])
