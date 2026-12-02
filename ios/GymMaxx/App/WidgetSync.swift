@@ -3,11 +3,6 @@ import WidgetKit
 
 /// Keeps the Home Screen widgets in step with the app.
 enum WidgetSync {
-    /// Nothing to connect any more: the Live Activity's buttons go through
-    /// `WorkoutControl` (Shared/WorkoutActivity.swift). Kept only for the
-    /// call at launch in GymMaxxApp; remove the two together.
-    static func connect(_ session: WorkoutSession) {}
-
     /// Writes what the widgets show, then asks WidgetKit to redraw them.
     static func publish(_ session: WorkoutSession) {
         // Readiness from the app's one source: today's score and band word,

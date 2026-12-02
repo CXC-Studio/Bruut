@@ -39,7 +39,6 @@ struct OnboardingFlow: View {
     var body: some View {
         ZStack {
             Color.clear.bruutBackground().ignoresSafeArea()
-            if step == .welcome { glow }
             screen
                 .id(step)
                 .transition(.asymmetric(insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity),
@@ -170,19 +169,6 @@ struct OnboardingFlow: View {
         }
         .padding(.horizontal, Space.g4)
         .padding(.bottom, Space.g2)
-    }
-
-    private var glow: some View {
-        GeometryReader { geo in
-            Ellipse()
-                .fill(RadialGradient(colors: [Sprint.coral.opacity(0.7), Sprint.coral.opacity(0.18), .clear], center: .center, startRadius: 0, endRadius: geo.size.width * 0.9))
-                .frame(width: geo.size.width * 1.8, height: geo.size.height * 0.7)
-                .blur(radius: 10)
-                .position(x: geo.size.width / 2, y: geo.size.height * 1.02)
-        }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 
     // MARK: 2. Name

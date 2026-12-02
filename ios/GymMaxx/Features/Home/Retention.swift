@@ -409,7 +409,7 @@ struct RecapView: View {
                  : "New bests: \(recap.records.joined(separator: " and ")).").tSub()
             if let badge = weekBadge {
                 HStack(spacing: Space.g3) {
-                    PlateBadge(badge: badge, size: 52, showsProgress: false)
+                    LiftMedal(badge: badge, size: 52, showsProgress: false)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("New badge").font(.caption.weight(.bold)).foregroundStyle(Sprint.gold)
                         Text(badge.name).tTitle()

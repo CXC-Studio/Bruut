@@ -520,6 +520,7 @@ private struct PaneBar: View {
 /// way into the steps screen.
 private struct HealthStepsTile: View {
     @State private var store = StepsStore.shared
+    @Environment(\.zoomNamespace) private var zoom
 
     var body: some View {
         let goal = store.goal.goal
@@ -539,6 +540,7 @@ private struct HealthStepsTile: View {
                     .padding(.top, 15).padding(.trailing, 12)
             }
             .contentShape(.rect)
+            .zoomSource(ZoomID.steps, in: zoom, cornerRadius: 18)
         }
         .pressFeel()
         .accessibilityAddTraits(.isButton)
@@ -552,6 +554,7 @@ private struct HealthStepsTile: View {
 private struct HealthWaterTile: View {
     @State private var water = WaterStore.shared
     @State private var moments = WaterMoments.shared
+    @Environment(\.zoomNamespace) private var zoom
 
     var body: some View {
         NavigationLink(value: Route.water) {
@@ -564,6 +567,7 @@ private struct HealthWaterTile: View {
                 }
             }
             .contentShape(.rect)
+            .zoomSource(ZoomID.water, in: zoom, cornerRadius: 18)
         }
         .pressFeel()
         .accessibilityValue(water.accessibilitySummary)

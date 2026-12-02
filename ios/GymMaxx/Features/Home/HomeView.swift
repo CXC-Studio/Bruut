@@ -622,6 +622,7 @@ private struct DayTiles: View {
     var openEat: () -> Void
     var openSteps: () -> Void
     var openWater: () -> Void
+    @Environment(\.zoomNamespace) private var zoom
     @State private var steps = StepsStore.shared
     @State private var meals = MealImports.shared
     @State private var numbers = BodyNumbers.shared
@@ -672,6 +673,7 @@ private struct DayTiles: View {
                          fill: stepGoal > 0 ? Double(steps.count) / Double(stepGoal) : 0)
                         .overlay(alignment: .topTrailing) { chevron }
                         .contentShape(.rect)
+                        .zoomSource(ZoomID.steps, in: zoom, cornerRadius: 18)
                 }
                 .pressFeel()
                 .accessibilityAddTraits(.isButton)

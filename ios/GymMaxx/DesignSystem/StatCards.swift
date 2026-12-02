@@ -274,7 +274,6 @@ struct GlowProgressBar: View {
                     .lineLimit(1).fixedSize()
                 track
                 RollNumber("\(percent)%", font: .display(17, .black), color: Sprint.coral)
-                    .shadow(color: Sprint.coral.opacity(0.55), radius: 6)
                     .frame(minWidth: 40, alignment: .trailing)
             }
         } else {
@@ -283,7 +282,6 @@ struct GlowProgressBar: View {
                     Text(label).font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted)
                     Spacer(minLength: Space.g2)
                     RollNumber("\(percent)%", font: .display(22, .black), color: Sprint.coral)
-                        .shadow(color: Sprint.coral.opacity(0.55), radius: 7)
                 }
                 track
                 Text(detail).tSub().lineLimit(1).minimumScaleFactor(0.85)
@@ -312,8 +310,6 @@ struct GlowProgressBar: View {
                 Capsule().fill(Sprint.s2).frame(height: 10)
                 Capsule().fill(fillGradient)
                     .frame(width: x, height: 10)
-                    .shadow(color: Sprint.coral.opacity(flaring ? 0.9 : 0.6), radius: flaring ? 9 : 6)
-                    .shadow(color: (full ? Sprint.gold : Sprint.coral).opacity(0.3), radius: 14)
                     .opacity(x > 0.5 ? 1 : 0)
                 knob
                     .offset(x: min(max(0, x - 12), max(0, w - 16)))
@@ -336,7 +332,6 @@ struct GlowProgressBar: View {
                                          .init(color: Sprint.coral.opacity(0), location: 0.72)],
                                  center: .center, startRadius: 0, endRadius: 8))
             .frame(width: 16, height: 16)
-            .shadow(color: Sprint.coral.opacity(0.75), radius: flaring ? 11 : 7)
             .scaleEffect(flaring ? 1.55 : (breathing ? 1.08 : 0.94))
             .animation(still ? nil : .easeInOut(duration: 1.2).repeatForever(autoreverses: true), value: breathing)
     }

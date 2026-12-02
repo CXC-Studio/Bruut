@@ -58,7 +58,6 @@ struct GymMaxxApp: App {
                     splash = false
                     if let url = screen.url { route(url) }
                 }
-                WidgetSync.connect(session)
                 await Recovery.shared.refresh()
                 // Chores wait until the splash and first frames have run:
                 // nothing on screen needs them yet.
@@ -209,13 +208,14 @@ struct RootView: View {
                     case .profile: ProfileView()
                     case .workout: WorkoutPreview()
                     case .programs: ProgramsView { path.wrappedValue = NavigationPath() }
+                        .zoomDestination(ZoomID.programs, in: zoom)
                     case .programDay: ProgramDayView()
-                    case .muscles: MusclesView()
+                    case .muscles: MusclesView().zoomDestination(ZoomID.muscles, in: zoom)
                     case .together: TrainTogetherView()
-                    case .steps: StepsView()
+                    case .steps: StepsView().zoomDestination(ZoomID.steps, in: zoom)
                     case .monthlyRecap: MonthlyRecapView().zoomDestination(ZoomID.monthlyRecap, in: zoom)
                     case .eat: EatView()
-                    case .water: WaterTrackerView()
+                    case .water: WaterTrackerView().zoomDestination(ZoomID.water, in: zoom)
                     }
                 }
                 .navigationDestination(for: CalendarLink.self) { _ in WorkoutCalendarView() }
@@ -352,6 +352,14 @@ extension View {
 enum ZoomID {
     /// Profile's monthly recap card into the recap.
     static let monthlyRecap = "zoom.monthlyRecap"
+    /// Home's water card and Health's water tile into the tracker.
+    static let water = "zoom.water"
+    /// Home's muscles tile into the muscle map.
+    static let muscles = "zoom.muscles"
+    /// Home's and Health's steps tiles into Steps.
+    static let steps = "zoom.steps"
+    /// Train's program tile into Programs.
+    static let programs = "zoom.programs"
 }
 
 extension EnvironmentValues {

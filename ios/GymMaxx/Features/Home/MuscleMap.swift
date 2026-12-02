@@ -852,7 +852,7 @@ struct MusclesView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     list(summary)
                 } else {
-                    EmptyState(art: .muscles, title: "No sets logged yet",
+                    EmptyState(systemImage: "figure.strengthtraining.traditional", title: "No sets logged yet",
                                message: "Finish a workout and the muscles it worked fill in here.")
                 }
 
@@ -1310,6 +1310,7 @@ enum LiftKit {
 struct MusclesTile: View {
     var open: () -> Void
     @Environment(WorkoutSession.self) private var session
+    @Environment(\.zoomNamespace) private var zoom
 
     var body: some View {
         let summary = MuscleActivity.summary(of: MuscleActivity.loggedSets(session: session))
@@ -1348,6 +1349,7 @@ struct MusclesTile: View {
                 .padding(.top, 2)
             }
             .contentShape(.rect)
+            .zoomSource(ZoomID.muscles, in: zoom, cornerRadius: 18)
         }
         .pressFeel()
         .accessibilityElement(children: .ignore)

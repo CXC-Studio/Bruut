@@ -19,6 +19,8 @@ struct TrainView: View {
     @State private var reloads = 0
     /// The library sheet zooms out of its tile.
     @Namespace private var zoom
+    /// The tab stack's namespace: the program tile zooms into Programs.
+    @Environment(\.zoomNamespace) private var stackZoom
 
     private var onWaves: Bool { TrainingProgram.named(program)?.kind == .waves }
     /// Reduce Motion: cards swap and fold without the spring.
@@ -319,6 +321,7 @@ struct TrainView: View {
                 Text("Change").font(.footnote.weight(.bold)).foregroundStyle(Sprint.coral)
             }
             .contentShape(.rect)
+            .zoomSource(ZoomID.programs, in: stackZoom, cornerRadius: 18)
         }
         .pressFeel()
         .accessibilityElement(children: .combine)
