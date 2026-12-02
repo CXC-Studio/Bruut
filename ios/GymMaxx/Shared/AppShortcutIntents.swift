@@ -68,7 +68,7 @@ enum AppLinks {
 /// or back into the one under way. Siri, Spotlight, Shortcuts, the Action
 /// button and the Control Centre control all run this. An OpenIntent in
 /// both targets, as WidgetKit needs for a control that opens the app.
-nonisolated struct StartWorkoutIntent: OpenIntent {
+struct StartWorkoutIntent: OpenIntent {
     static var title: LocalizedStringResource { "Start Workout" }
     static var description: IntentDescription? {
         IntentDescription("Opens Bruut straight into today's workout. A workout already under way picks up where you left it.")
