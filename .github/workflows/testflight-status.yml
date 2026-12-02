@@ -41,11 +41,15 @@ jobs:
           rm -f "$KEY"
           APP=$(curl -sS -g -H "Authorization: Bearer $TOKEN" \
             'https://api.appstoreconnect.apple.com/v1/apps?filter[bundleId]=com.skyhuddle.bruut&fields[apps]=bundleId' | jq -r '.data[0].id')
-          curl -sS -g -o builds.json -H "Authorization: Bearer $TOKEN" \
-            "https://api.appstoreconnect.apple.com/v1/builds?filter[app]=$APP&sort=-uploadedDate&limit=10&include=buildBetaDetail,preReleaseVersion&fields[builds]=version,uploadedDate,processingState,expired,usesNonExemptEncryption,minOsVersion&fields[buildBetaDetails]=internalBuildState,externalBuildState&fields[preReleaseVersions]=version"
+          [ -n "$APP" ] && [ "$APP" != "null" ] && echo "App record found." || echo "No app record found."
+          CODE=$(curl -sS -g -o builds.json -w '%{http_code}' -H "Authorization: Bearer $TOKEN" \
+            "https://api.appstoreconnect.apple.com/v1/builds?filter[app]=$APP&sort=-uploadedDate&limit=10")
+          echo "Apple answered HTTP $CODE, builds listed: $(jq '.data | length' builds.json)"
           echo "Builds Apple has (newest first):"
-          jq -r '. as $r | .data[]? | . as $b
-            | ($r.included[]? | select(.type=="buildBetaDetails" and .id==$b.relationships.buildBetaDetail.data.id) | .attributes) as $d
-            | "  build \($b.attributes.version)  uploaded \($b.attributes.uploadedDate)  processing: \($b.attributes.processingState)  testers: \($d.internalBuildState // "?")  expired: \($b.attributes.expired)  encryption answered: \($b.attributes.usesNonExemptEncryption != null)"' builds.json
+          jq -r '.data[]? | "  build \(.attributes.version)  uploaded \(.attributes.uploadedDate)  processing: \(.attributes.processingState)  expired: \(.attributes.expired)  encryption answered: \(.attributes.usesNonExemptEncryption != null)  min iOS \(.attributes.minOsVersion)"' builds.json
           jq -r '.errors[]? | "  \(.status) \(.code): \(.title). \(.detail)"' builds.json
+          for id in $(jq -r '.data[0:3][]?.id' builds.json); do
+            curl -sS -g -H "Authorization: Bearer $TOKEN" "https://api.appstoreconnect.apple.com/v1/builds/$id/buildBetaDetail" \
+              | jq -r '"  newest builds, tester state: internal \(.data.attributes.internalBuildState)  external \(.data.attributes.externalBuildState)"'
+          done
           rm -f builds.json
