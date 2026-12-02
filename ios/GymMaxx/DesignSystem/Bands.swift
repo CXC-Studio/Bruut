@@ -174,6 +174,10 @@ enum StateMark {
     case ring(progress: Double, value: String? = nil, unit: String? = nil)
     case disc(StateKind)
     case plate
+    /// Readiness: a score is not progress, so never a ring. A gauge on a
+    /// disc: up in green (ready), pause in amber (hold), down in amber on
+    /// a hatched disc (back off).
+    case gauge(ReadinessGauge)
 
     /// A state's own mark when it has no progress to show.
     static func standard(_ k: StateKind) -> StateMark {
@@ -194,6 +198,8 @@ struct MarkView: View {
             DiscGlyph(kind: kind, size: size)
         case .plate:
             plate
+        case .gauge(let gauge):
+            GaugeDisc(gauge: gauge, size: size)
         }
     }
 
@@ -302,6 +308,65 @@ struct DiscGlyph: View {
     }
 }
 
+/// The three readiness calls, as a mark.
+enum ReadinessGauge {
+    case ready, hold, backOff
+
+    /// The word's kind: green for ready, amber for hold and back off.
+    var kind: StateKind { self == .ready ? .trained : .caution }
+}
+
+/// Readiness's mark: the call's glyph on a 14% disc of its colour; back
+/// off lays 3 pt stripes at 135° over the disc, so it never relies on
+/// colour alone.
+struct GaugeDisc: View {
+    let gauge: ReadinessGauge
+    var size: MarkSize = .hero
+
+    var body: some View {
+        let d = size.diameter
+        let tint = StateTone.tint(gauge.kind)
+        ZStack {
+            Circle().fill(StateTone.disc(gauge.kind))
+            if gauge == .backOff {
+                HatchStripes()
+                    .stroke(tint.opacity(0.16), lineWidth: 3)
+                    .clipShape(Circle())
+            }
+            glyph(d * 0.46)
+                .foregroundStyle(tint)
+        }
+        .frame(width: d, height: d)
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private func glyph(_ g: CGFloat) -> some View {
+        switch gauge {
+        case .ready:
+            Image(systemName: "gauge.with.dots.needle.67percent").font(.system(size: g, weight: .bold))
+        case .hold:
+            Image(systemName: "pause.fill").font(.system(size: g * 0.9, weight: .black))
+        case .backOff:
+            Image(systemName: "gauge.with.dots.needle.33percent").font(.system(size: g, weight: .bold))
+        }
+    }
+}
+
+/// Diagonal stripes at 135°, 6 pt apart, for the back-off disc.
+nonisolated struct HatchStripes: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        let h = rect.height
+        var x = rect.minX - h
+        while x < rect.maxX {
+            p.move(to: CGPoint(x: x, y: rect.maxY))
+            p.addLine(to: CGPoint(x: x + h, y: rect.minY))
+            x += 6
+        }
+        return p
+    }
+}
+
 // MARK: - Set track
 
 /// A workout's shape: one 5 pt segment per set, grouped by lift (2 pt
@@ -318,7 +383,8 @@ struct SetTrack: View {
         // track is its share of the sets; a wider gap marks a new lift.
         HStack(spacing: 2) {
             ForEach(lifts.indices, id: \.self) { i in
-                if i > 0 { Color.clear.frame(width: 4) }
+                // 2 + 2 + 2: 6 pt between lifts.
+                if i > 0 { Color.clear.frame(width: 2) }
                 ForEach(lifts[i].indices, id: \.self) { j in
                     Rectangle()
                         .fill(Self.color(lifts[i][j]))
