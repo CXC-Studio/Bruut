@@ -205,6 +205,23 @@ struct TrainView: View {
         return t.title
     }
 
+    /// The hero's ring: empty on the plan, the sets so far under way. A
+    /// trained or rest day says its state at the board's foot instead.
+    private func heroMark(_ state: TodayState, _ t: TodayWorkout) -> StateMark? {
+        switch state {
+        case .planned:
+            let count = setCount(t)
+            return count > 0 ? .ring(progress: 0, value: "\(count)", unit: "sets") : nil
+        case .active:
+            guard !session.isEmptyWorkout else { return nil }
+            let total = max(1, session.setsTotal)
+            return .ring(progress: Double(session.setsDone) / Double(total), value: "\(session.setsDone)",
+                         unit: "of \(session.setsTotal)")
+        case .trained, .rest:
+            return nil
+        }
+    }
+
     /// One quiet line under the name: what changes the day, then its size.
     private func boardLine(_ t: TodayWorkout) -> String {
         let count = setCount(t)
@@ -250,18 +267,28 @@ struct TrainView: View {
                 }
             }
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text(boardTitle(t))
-                    .font(.display(40, .black))
-                    .textCase(.uppercase)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.55)
-                    .accessibilityAddTraits(.isHeader)
-                Text(boardLine(t)).tSub().lineLimit(2)
+            HStack(alignment: .center, spacing: Space.g3) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(boardTitle(t))
+                        .font(.display(40, .black))
+                        .textCase(.uppercase)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.55)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(boardLine(t)).tSub().lineLimit(2)
+                }
+                Spacer(minLength: 0)
+                // The ring of sets: empty on the plan, filling under way.
+                if let mark = heroMark(state, t) { MarkView(mark: mark, size: .hero) }
             }
             .padding(.horizontal, 14)
             .padding(.top, Space.g3)
             .padding(.bottom, Space.g2)
+
+            if case .active = state, !session.isEmptyWorkout {
+                SetTrackLine(track: .workout(session), leading: "\(session.setsDone) of \(session.setsTotal) sets",
+                             trailing: "\(session.lifts.count) \(session.lifts.count == 1 ? "lift" : "lifts")")
+            }
 
             VStack(spacing: 0) {
                 ForEach(Array(shown.enumerated()), id: \.element.id) { i, l in
@@ -357,8 +384,16 @@ struct TrainView: View {
     @ViewBuilder private func band(_ state: TodayState) -> some View {
         switch state {
         case .planned:
+            // What START starts: the empty set track, then the button.
+            let lifts = today.items.map(\.shown)
+            if !lifts.isEmpty {
+                SetTrackLine(track: .empty(lifts.map(\.sets)),
+                             leading: "\(setCount(today)) sets in \(lifts.count) \(lifts.count == 1 ? "lift" : "lifts")",
+                             trailing: TrainPace.minutes(forSets: setCount(today)).map { "about \($0) min" })
+            }
             Button { start() } label: {
-                ActionButtonLabel(title: onWaves ? "Start \(today.name.lowercased())" : "Start")
+                ActionButtonLabel(title: onWaves ? "Start \(today.name.lowercased())" : "Start",
+                                  note: lifts.first.map { "\($0.name) first" })
             }
             .pressFeel()
             .accessibilityLabel(onWaves ? "Start \(today.name.lowercased())" : "Start workout")
@@ -371,7 +406,8 @@ struct TrainView: View {
             .accessibilityLabel("Back to workout")
             .accessibilityIdentifier("trainResume")
         case .trained(let log):
-            StateHeadline(kind: .trained, title: "Trained today", line: trainedLine(log), size: .foot)
+            StateHeadline(kind: .trained, title: "Trained today", line: trainedLine(log), size: .foot,
+                          mark: .ring(progress: 1))
                 .accessibilityElement(children: .combine)
         case .rest(let readiness):
             StateHeadline(kind: .rest, title: "Rest day",

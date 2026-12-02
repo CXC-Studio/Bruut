@@ -8,19 +8,22 @@ import SwiftUI
 //   gold record; steel ink rest, deload, saved; amber hold, back off,
 //   caution), its glyph on a 14% disc of that colour, the line in white at
 //   78% and numbers in white. A record carries its gold on the plate.
+//   Beside the word sits one mark (`MarkView`): a ring that closes for
+//   progress you finish (a workout's sets, steps, the week), the glyph on
+//   a disc for a state with no progress, or the gold plate for a record.
 // - Filled means press it. `ActionButton` is the one coral fill on a
-//   screen. Its look (edge-to-edge band, inset rounded, compact) is one
-//   switch, `ActionLook.current`, while the owner decides.
+//   screen: rounded and inset, with what it starts shown above it (the
+//   owner's pick "D"). Its look is one switch, `ActionLook.current`.
+// - `SetTrack` draws a workout's shape: one segment per set, by lift.
 //
-// The look of every state lives in `StateTone` and `StateGlyph` below, so
-// one change here restyles every screen; no screen draws its own coloured
-// slab. The headline's mark is a view slot, so a closed ring can replace
-// the glyph later without touching a call site.
+// The look of every state lives here, so one change restyles every
+// screen; no screen draws its own coloured slab.
 
 // MARK: - State tone
 
-/// What a state is. The look of each lives in `StateTone`.
-enum StateKind { case trained, record, rest, deload, neutral, caution }
+/// What a state is. `.open` is a plan with nothing done yet (the word
+/// stays white). The look of each lives in `StateTone` and `MarkView`.
+enum StateKind { case open, trained, record, rest, deload, neutral, caution }
 
 /// How big a state headline is.
 enum StateSize { case hero, foot, compact }
@@ -30,6 +33,7 @@ enum StateTone {
     /// The state's colour: the word, the glyph and its disc.
     static func tint(_ k: StateKind) -> Color {
         switch k {
+        case .open: Color.white
         case .trained: Sprint.done
         case .record: Sprint.gold
         case .rest, .deload, .neutral: Sprint.steelInk
@@ -37,7 +41,7 @@ enum StateTone {
         }
     }
 
-    /// The disc behind the glyph: the state's colour at 14%.
+    /// The disc behind a glyph: the state's colour at 14%.
     static func disc(_ k: StateKind) -> Color {
         tint(k).opacity(0.14)
     }
@@ -49,17 +53,16 @@ enum StateTone {
 // MARK: - State headline
 
 /// A state, said in words: TRAINED in green, NEW RECORD in gold, REST DAY
-/// in steel ink, HOLD in amber. The word at the display size, one line
-/// under it, and a mark on the right (by default `StateGlyph`, the glyph
-/// on a disc; pass `mark:` for another, like a closed ring). No fill: it
-/// sits on the board like any other headline.
+/// in steel ink, HOLD in amber, a plan in white. The word at the display
+/// size, one line under it, and one mark on the right (`MarkView`: a ring,
+/// a disc or the plate). No fill: it sits on the board like any headline.
 ///
-/// - `.hero`: a 44 pt word, at least 100 tall. Home's day, the calendar's
-///   picked day.
-/// - `.foot`: a 30 pt word, at least 60 tall: the state at the foot of a
-///   board (Train's).
-/// - `.compact`: a 24 pt word, at least 52 tall: a note over a board's
-///   content, like Home's deload week.
+/// - `.hero`: a 44 pt word, at least 100 tall, a 60 pt mark. Home's day,
+///   the calendar's picked day.
+/// - `.foot`: a 30 pt word, at least 60 tall, a 32 pt mark: the state at
+///   the foot of a board (Train's).
+/// - `.compact`: a 24 pt word, at least 52 tall, a 32 pt mark: a note over
+///   a board's content, like Home's deload week.
 struct StateHeadline<Mark: View>: View {
     let kind: StateKind
     let title: String
@@ -130,79 +133,260 @@ struct StateHeadline<Mark: View>: View {
     }
 }
 
-extension StateHeadline where Mark == StateGlyph {
-    /// The headline with the state's own glyph on its disc.
+extension StateHeadline where Mark == MarkView {
+    /// The headline with the state's own mark: the plate for a record, the
+    /// glyph on its disc for everything else.
     init(kind: StateKind, title: String, line: String? = nil, size: StateSize = .hero) {
+        self.init(kind: kind, title: title, line: line, size: size, mark: StateMark.standard(kind))
+    }
+
+    /// The headline with a given mark, like a ring for progress.
+    init(kind: StateKind, title: String, line: String? = nil, size: StateSize = .hero, mark: StateMark) {
+        let slot: MarkSize = size == .hero ? .hero : .row
         self.init(kind: kind, title: title, line: line, size: size) {
-            StateGlyph(kind: kind, size: size)
+            MarkView(mark: mark, size: slot)
         }
     }
 }
 
-/// A state's glyph on a 14% disc of its colour: a tick, the plate, a moon,
-/// bars, a clock, a warning. A hero record shows the gold plate itself.
-struct StateGlyph: View {
-    let kind: StateKind
-    var size: StateSize = .hero
+// MARK: - The mark slot
 
-    private var disc: CGFloat {
-        switch size {
-        case .hero: 46
-        case .foot: 38
-        case .compact: 32
+/// The one circle beside a state: 60 pt on a hero, 32 in a row or at a
+/// board's foot, 18 beside a line of text.
+enum MarkSize {
+    case hero, row, inline
+
+    var diameter: CGFloat {
+        switch self {
+        case .hero: 60
+        case .row: 32
+        case .inline: 18
+        }
+    }
+}
+
+/// What the slot holds: a ring for progress that closes, a glyph on a
+/// disc for a state with no progress, or the gold plate for a record
+/// (which outranks done).
+enum StateMark {
+    /// `progress` from 0 to 1; at 1 the ring closes on a check. `value` and
+    /// `unit` are the numeral and its caps word inside the open ring.
+    case ring(progress: Double, value: String? = nil, unit: String? = nil)
+    case disc(StateKind)
+    case plate
+
+    /// A state's own mark when it has no progress to show.
+    static func standard(_ k: StateKind) -> StateMark {
+        k == .record ? .plate : .disc(k)
+    }
+}
+
+/// Draws a `StateMark` at a slot size.
+struct MarkView: View {
+    let mark: StateMark
+    var size: MarkSize = .hero
+
+    var body: some View {
+        switch mark {
+        case .ring(let progress, let value, let unit):
+            ProgressRing(progress: progress, value: value, unit: unit, size: size)
+        case .disc(let kind):
+            DiscGlyph(kind: kind, size: size)
+        case .plate:
+            plate
         }
     }
 
+    @ViewBuilder private var plate: some View {
+        switch size {
+        case .hero:
+            GoldPlateView(compact: true)
+                .frame(width: 64, height: 64)
+                .accessibilityHidden(true)
+        case .row:
+            GoldPlateView(compact: true)
+                .frame(width: 36, height: 36)
+                .accessibilityHidden(true)
+        case .inline:
+            BoardPlate(size: 18, color: Sprint.gold)
+        }
+    }
+}
+
+/// Progress you close: a flat ring with square ends, 12 o'clock and
+/// clockwise, a white-10% track and the green arc for what's done. Open, a
+/// white numeral in the middle; at 100% a green check instead. Fixed size
+/// (it doesn't follow Dynamic Type), drawn without animation, so Reduce
+/// Motion needs nothing extra.
+struct ProgressRing: View {
+    let progress: Double
+    var value: String? = nil
+    var unit: String? = nil
+    var size: MarkSize = .hero
+
+    private var closed: Bool { progress >= 0.999 }
+
     var body: some View {
-        Group {
-            if (kind == .record) && (size == .hero) {
-                GoldPlateView(compact: true)
-                    .frame(width: 64, height: 64)
-            } else {
-                ZStack {
-                    Circle().fill(StateTone.disc(kind))
-                    symbol.foregroundStyle(StateTone.tint(kind))
+        let d = size.diameter
+        let line = d * 0.11
+        let fraction = min(1, max(0, progress.isFinite ? progress : 0))
+        ZStack {
+            Circle()
+                .stroke(Color.white.opacity(0.10), lineWidth: line)
+            Circle()
+                .trim(from: 0, to: fraction)
+                .stroke(Sprint.done, style: StrokeStyle(lineWidth: line, lineCap: .butt))
+                .rotationEffect(.degrees(-90))
+            if closed {
+                CheckGlyph()
+                    .stroke(Sprint.done, style: StrokeStyle(lineWidth: max(2, d * 0.07), lineCap: .square, lineJoin: .miter))
+                    .frame(width: d * 0.44, height: d * 0.44)
+            } else if size != .inline, let value {
+                VStack(spacing: 0) {
+                    Text(value)
+                        .font(.numeral(size == .hero ? (value.count > 2 ? 18 : 22) : 13))
+                        .foregroundStyle(Color.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                    if size == .hero, let unit {
+                        Text(unit)
+                            .font(.system(size: 8.5, weight: .semibold))
+                            .tracking(0.4)
+                            .textCase(.uppercase)
+                            .foregroundStyle(Sprint.muted)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
                 }
-                .frame(width: disc, height: disc)
+                .padding(line * 1.4)
             }
         }
+        .padding(line / 2)
+        .frame(width: d, height: d)
+        .dynamicTypeSize(.large)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A state with no progress: its glyph on a disc of its colour at 14%.
+struct DiscGlyph: View {
+    let kind: StateKind
+    var size: MarkSize = .hero
+
+    var body: some View {
+        let d = size.diameter
+        ZStack {
+            Circle().fill(StateTone.disc(kind))
+            symbol(d * 0.46)
+                .foregroundStyle(StateTone.tint(kind))
+        }
+        .frame(width: d, height: d)
         .accessibilityHidden(true)
     }
 
-    @ViewBuilder private var symbol: some View {
+    @ViewBuilder private func symbol(_ g: CGFloat) -> some View {
         switch kind {
-        case .trained:
-            Image(systemName: "checkmark").font(.system(size: disc * 0.5, weight: .black))
+        case .open, .trained:
+            Image(systemName: "checkmark").font(.system(size: g, weight: .black))
         case .record:
-            BoardPlate(size: disc * 0.5, color: StateTone.tint(kind))
+            BoardPlate(size: g, color: StateTone.tint(kind))
         case .rest:
-            Image(systemName: "moon.fill").font(.system(size: disc * 0.5, weight: .bold))
+            Image(systemName: "moon.fill").font(.system(size: g, weight: .bold))
         case .deload:
-            Image(systemName: "chart.bar.fill").font(.system(size: disc * 0.45, weight: .bold))
+            Image(systemName: "chart.bar.fill").font(.system(size: g * 0.9, weight: .bold))
         case .neutral:
-            Image(systemName: "clock").font(.system(size: disc * 0.5, weight: .bold))
+            Image(systemName: "clock").font(.system(size: g, weight: .bold))
         case .caution:
-            Image(systemName: "exclamationmark").font(.system(size: disc * 0.5, weight: .black))
+            Image(systemName: "pause.fill").font(.system(size: g * 0.9, weight: .black))
         }
+    }
+}
+
+// MARK: - Set track
+
+/// A workout's shape: one 5 pt segment per set, grouped by lift (2 pt
+/// apart within a lift, 6 between lifts). Green done, white the set you're
+/// on, gold a record set, white 12% to come.
+struct SetTrack: View {
+    enum Segment { case todo, current, done, record }
+
+    /// A list of segments per lift, in the workout's order.
+    let lifts: [[Segment]]
+
+    var body: some View {
+        // Every segment takes the same width, so a lift's share of the
+        // track is its share of the sets; a wider gap marks a new lift.
+        HStack(spacing: 2) {
+            ForEach(lifts.indices, id: \.self) { i in
+                if i > 0 { Color.clear.frame(width: 4) }
+                ForEach(lifts[i].indices, id: \.self) { j in
+                    Rectangle()
+                        .fill(Self.color(lifts[i][j]))
+                        .frame(maxWidth: .infinity)
+                }
+            }
+        }
+        .frame(height: 5)
+        .accessibilityHidden(true)
+    }
+
+    static func color(_ s: Segment) -> Color {
+        switch s {
+        case .todo: Color.white.opacity(0.12)
+        case .current: Color.white
+        case .done: Sprint.done
+        case .record: Sprint.gold
+        }
+    }
+
+    /// A plan's empty track: `sets` segments for each lift.
+    static func empty(_ sets: [Int]) -> SetTrack {
+        SetTrack(lifts: sets.map { Array(repeating: Segment.todo, count: max(0, $0)) })
+    }
+}
+
+/// The track with its line under it in small muted text: what's left on
+/// the left ("19 sets in 6 lifts"), something on the right ("about 48 min").
+struct SetTrackLine: View {
+    let track: SetTrack
+    let leading: String
+    var trailing: String? = nil
+
+    var body: some View {
+        VStack(spacing: 6) {
+            track
+            HStack {
+                Text(leading)
+                Spacer(minLength: Space.g2)
+                if let trailing { Text(trailing) }
+            }
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(Sprint.muted)
+            .monospacedDigit()
+            .lineLimit(1)
+        }
+        .padding(.horizontal, Space.g4)
+        .padding(.vertical, Space.g2)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(trailing.map { "\(leading), \($0)" } ?? leading)
     }
 }
 
 // MARK: - Action
 
-/// How the one coral action looks, everywhere at once. The owner hasn't
-/// picked yet, so it's one switch: `ActionLook.current`.
+/// How the one coral action looks, everywhere at once. The owner picked
+/// `.inset` with its progress ("D"): what it starts is shown above it.
 enum ActionLook {
-    /// Full width, edge to edge at a board's foot, 60 tall, square: the
-    /// band the widgets use.
+    /// Full width, edge to edge at a board's foot, 60 tall, square.
     case band
     /// A rounded button inset from the board: 56 tall, r14, 12 from the
-    /// sides and bottom, 4 on top.
+    /// sides and bottom, 4 on top. In the logger's dock 50 tall, 6 in.
     case inset
     /// A smaller rounded button: 48 tall, r14, a 22 pt word, the same inset.
     case compact
 
     /// The look the app uses.
-    static let current: ActionLook = .band
+    static let current: ActionLook = .inset
 }
 
 /// The one action on a screen, in coral. Filled means press it, so
@@ -212,51 +396,73 @@ enum ActionLook {
 struct ActionButton: View {
     let title: String
     var detail: String? = nil
+    var note: String? = nil
     var trailing: ActionButtonLabel.Trailing = .play
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            ActionButtonLabel(title: title, detail: detail, trailing: trailing)
+            ActionButtonLabel(title: title, detail: detail, note: note, trailing: trailing)
         }
         .pressFeel()
     }
 }
 
 /// The coral action's face: the verb in the display face, one optional
-/// line, and a play mark or the workout clock and a bolt on the right.
+/// line under it, an optional note on the right ("Bench Press first"), an
+/// optional ring for the lift under way, and a play mark or the workout
+/// clock and a bolt.
 struct ActionButtonLabel: View {
-    enum Trailing { case play, resume }
+    enum Trailing { case play, resume, check }
 
     let title: String
     var detail: String? = nil
+    var note: String? = nil
     var trailing: Trailing = .play
+    /// The lift under way's progress, drawn as a small ring on the left in
+    /// the button's ink (the logger's LOG SET).
+    var ring: Double? = nil
+    /// The logger's dock: 50 tall and 6 in, so the dock keeps its height.
+    var dock = false
     var look: ActionLook = ActionLook.current
 
     var body: some View {
         switch look {
         case .band:
             face(titleSize: 30)
-                .frame(maxWidth: .infinity, minHeight: 60)
+                .frame(maxWidth: .infinity, minHeight: dock ? 62 : 60)
                 .background(Sprint.coral)
                 .contentShape(.rect)
         case .inset:
-            face(titleSize: 28)
-                .frame(maxWidth: .infinity, minHeight: 56)
+            face(titleSize: dock ? 26 : 28)
+                .frame(maxWidth: .infinity, minHeight: dock ? 50 : 56)
                 .background(Sprint.coral, in: .rect(cornerRadius: Radius.control, style: .continuous))
                 .contentShape(.rect(cornerRadius: Radius.control, style: .continuous))
-                .padding(EdgeInsets(top: 4, leading: 12, bottom: 12, trailing: 12))
+                .padding(dock ? EdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6)
+                              : EdgeInsets(top: 4, leading: 12, bottom: 12, trailing: 12))
         case .compact:
             face(titleSize: 22)
                 .frame(maxWidth: .infinity, minHeight: 48)
                 .background(Sprint.coral, in: .rect(cornerRadius: Radius.control, style: .continuous))
                 .contentShape(.rect(cornerRadius: Radius.control, style: .continuous))
-                .padding(EdgeInsets(top: 4, leading: 12, bottom: 12, trailing: 12))
+                .padding(dock ? EdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6)
+                              : EdgeInsets(top: 4, leading: 12, bottom: 12, trailing: 12))
         }
     }
 
     private func face(titleSize: CGFloat) -> some View {
         HStack(spacing: Space.g3) {
+            if let ring {
+                ZStack {
+                    Circle().stroke(Sprint.coralInk.opacity(0.22), lineWidth: 3)
+                    Circle()
+                        .trim(from: 0, to: min(1, max(0, ring)))
+                        .stroke(Sprint.coralInk, style: StrokeStyle(lineWidth: 3, lineCap: .butt))
+                        .rotationEffect(.degrees(-90))
+                }
+                .frame(width: 22, height: 22)
+                .accessibilityHidden(true)
+            }
             VStack(alignment: .leading, spacing: 0) {
                 Text(title)
                     .font(.display(titleSize, .black))
@@ -268,6 +474,13 @@ struct ActionButtonLabel: View {
                 }
             }
             Spacer(minLength: Space.g2)
+            if let note {
+                Text(note)
+                    .font(.footnote.weight(.semibold))
+                    .opacity(0.8)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
             switch trailing {
             case .play:
                 Image(systemName: "play.fill").font(.system(size: 20, weight: .black))
@@ -276,6 +489,8 @@ struct ActionButtonLabel: View {
                     WorkoutClock().font(.numeral(24))
                     Image(systemName: "bolt.fill").font(.system(size: 20, weight: .black))
                 }
+            case .check:
+                Image(systemName: "checkmark").font(.system(size: 20, weight: .black))
             }
         }
         .foregroundStyle(Sprint.coralInk)

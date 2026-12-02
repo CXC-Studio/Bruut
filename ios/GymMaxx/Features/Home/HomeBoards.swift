@@ -33,6 +33,23 @@ extension LiftRow {
     }
 }
 
+// MARK: - The workout's track
+
+extension SetTrack {
+    /// The workout under way: done in green, a record in gold, the set the
+    /// logger is on in white, the rest to come.
+    static func workout(_ session: WorkoutSession) -> SetTrack {
+        SetTrack(lifts: session.lifts.enumerated().map { (pair) -> [SetTrack.Segment] in
+            let list = session.sets[pair.element.id] ?? []
+            return list.enumerated().map { (entry) -> SetTrack.Segment in
+                if entry.element.done { return entry.element.isRecord ? .record : .done }
+                let current = (pair.offset == session.liftIndex) && (entry.offset == session.activeSet)
+                return current ? .current : .todo
+            }
+        })
+    }
+}
+
 // MARK: - This week
 
 /// This week on one board: the streak in the header, a square a day (green
