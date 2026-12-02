@@ -5,10 +5,11 @@ name: TestFlight status
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   status:
-    permissions:
-      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -20,6 +21,7 @@ jobs:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
           KEY="$RUNNER_TEMP/key.p8"
+          umask 077
           if printf '%s' "$ASC_KEY_P8" | grep -q 'BEGIN PRIVATE KEY'; then
             printf '%s\n' "$ASC_KEY_P8" > "$KEY"
           else
@@ -41,7 +43,9 @@ jobs:
           rm -f "$KEY"
           APP=$(curl -sS -g -H "Authorization: Bearer $TOKEN" \
             'https://api.appstoreconnect.apple.com/v1/apps?filter[bundleId]=com.skyhuddle.bruut&fields[apps]=bundleId' | jq -r '.data[0].id')
+          [ -n "$APP" ] && [ "$APP" != "null" ] && echo "::add-mask::$APP"
           [ -n "$APP" ] && [ "$APP" != "null" ] && echo "App record found." || echo "No app record found."
+          cd "$RUNNER_TEMP"
           CODE=$(curl -sS -g -o builds.json -w '%{http_code}' -H "Authorization: Bearer $TOKEN" \
             "https://api.appstoreconnect.apple.com/v1/builds?filter[app]=$APP&sort=-uploadedDate&limit=10")
           echo "Apple answered HTTP $CODE, builds listed: $(jq '.data | length' builds.json)"
@@ -53,3 +57,7 @@ jobs:
               | jq -r '"  newest builds, tester state: internal \(.data.attributes.internalBuildState)  external \(.data.attributes.externalBuildState)"'
           done
           rm -f builds.json
+
+      - name: Remove the API key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/key.p8" "$RUNNER_TEMP/builds.json"

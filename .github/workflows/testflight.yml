@@ -10,6 +10,11 @@ name: Upload to TestFlight
 #   ASC_ISSUER_ID   Issuer ID shown above the keys list
 #   ASC_KEY_P8      The .p8 file: paste its text as is, or base64 of it
 #   APPLE_TEAM_ID   Your 10-character Apple Developer Team ID
+#
+# The repo is public while this runs, so anyone can read the run log.
+# Nothing here prints the key, the IDs above, certificate names or people's
+# names: build output goes through .github/testflight/redact.pl first, and
+# no log files are kept as downloadable artifacts.
 
 on:
   workflow_dispatch:
@@ -44,6 +49,7 @@ jobs:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      REDACT: ${{ github.workspace }}/ci/.github/testflight/redact.pl
     steps:
       - name: Check the secrets are set
         env:
@@ -64,12 +70,14 @@ jobs:
         with:
           path: ci
           sparse-checkout: .github/testflight
+          persist-credentials: false
 
       - name: Check out the app
         uses: actions/checkout@v4
         with:
           ref: ${{ inputs.branch }}
           path: app
+          persist-credentials: false
 
       - name: Toolchain
         run: |
@@ -100,7 +108,10 @@ jobs:
         env:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
-          KEY="$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8"
+          # A plain file name, so the path printed in later steps says nothing
+          # about the key.
+          KEY="$RUNNER_TEMP/asc_api_key.p8"
+          umask 077
           if printf '%s' "$ASC_KEY_P8" | grep -q 'BEGIN PRIVATE KEY'; then
             printf '%s\n' "$ASC_KEY_P8" > "$KEY"
           else
@@ -108,6 +119,9 @@ jobs:
           fi
           chmod 600 "$KEY"
           grep -q 'BEGIN PRIVATE KEY' "$KEY" || { echo "::error::ASC_KEY_P8 isn't a .p8 key or base64 of one."; exit 1; }
+          # The secret is masked as given; if it was base64, mask the decoded
+          # key's lines too in case anything ever echoes them.
+          grep -v -- '-----' "$KEY" | while IFS= read -r l; do if [ -n "$l" ]; then echo "::add-mask::$l"; fi; done
           echo "ASC_KEY_PATH=$KEY" >> "$GITHUB_ENV"
 
       # Asks App Store Connect directly, so a wrong key, Key ID or Issuer ID
@@ -139,7 +153,8 @@ jobs:
             'https://api.appstoreconnect.apple.com/v1/apps?filter[bundleId]=com.skyhuddle.bruut&fields[apps]=bundleId,name')
           echo "App Store Connect answered: HTTP $CODE"
           if [ "$CODE" != "200" ]; then
-            jq -r '.errors[]? | "  \(.status) \(.code): \(.title). \(.detail)"' "$RUNNER_TEMP/asc.json" || true
+            jq -r '.errors[]? | "  \(.status) \(.code): \(.title). \(.detail)"' "$RUNNER_TEMP/asc.json" | perl "$REDACT" || true
+            rm -f "$RUNNER_TEMP/asc.json"
             echo "::error::Apple refused the API key (HTTP $CODE). The Key ID, Issuer ID and .p8 must all come from the same active Team key."
             exit 1
           fi
@@ -152,8 +167,10 @@ jobs:
           # until it is revoked. Revoke only the ones made through the API key.
           curl -sS -g -o "$RUNNER_TEMP/certs.json" -H "Authorization: Bearer $TOKEN" \
             'https://api.appstoreconnect.apple.com/v1/certificates?filter[certificateType]=DEVELOPMENT,IOS_DEVELOPMENT&limit=200'
-          echo "Development certificates on the account:"
-          jq -r '.data[]? | "  \(.attributes.certificateType): \(.attributes.name)"' "$RUNNER_TEMP/certs.json"
+          # Counts and types only: certificate names carry people's names.
+          echo "Development certificates on the account: $(jq '[.data[]?] | length' "$RUNNER_TEMP/certs.json")"
+          jq -r '.data[]? | .attributes.certificateType' "$RUNNER_TEMP/certs.json" | sort | uniq -c | awk '{print "  " $2 ": " $1}'
+          echo "Of those, named \"Created via API\" (made by earlier runs): $(jq '[.data[]? | select(((.attributes.name // "") + " " + (.attributes.displayName // "")) | test("Created via API"))] | length' "$RUNNER_TEMP/certs.json")"
           for id in $(jq -r '.data[]? | select(((.attributes.name // "") + " " + (.attributes.displayName // "")) | test("Created via API")) | .id' "$RUNNER_TEMP/certs.json"); do
             code=$(curl -sS -o /dev/null -w '%{http_code}' -X DELETE -H "Authorization: Bearer $TOKEN" "https://api.appstoreconnect.apple.com/v1/certificates/$id")
             echo "Revoked a development certificate left by an earlier run: HTTP $code"
@@ -194,7 +211,7 @@ jobs:
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
             CODE_SIGN_STYLE=Automatic \
             ${{ steps.ver.outputs.args }} \
-            2>&1 | tee build/archive.log | xcbeautify --renderer github-actions
+            2>&1 | tee build/archive.log | perl "$REDACT" | xcbeautify --renderer github-actions
 
       - name: Sign for App Store and upload to TestFlight
         working-directory: app/ios
@@ -224,29 +241,33 @@ jobs:
             -authenticationKeyPath "$ASC_KEY_PATH" \
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
-            2>&1 | tee build/export.log
+            2>&1 | tee build/export.log | perl "$REDACT"
           {
             echo "### Uploaded to TestFlight"
             echo "Build ${{ steps.ver.outputs.build }} from $APP_BRANCH."
             echo "App Store Connect processes it for a few minutes, then it shows in the TestFlight app."
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # The full logs stay on the runner, which is wiped after the job. Only
+      # error lines and each log's last lines are printed, with account
+      # details replaced by placeholders.
       - name: Show why it failed
         if: failure()
         working-directory: app/ios
         run: |
-          grep -hE "error:|Error Domain|ITMS-|requires a provisioning profile|No profiles|Cloud signing" build/*.log 2>/dev/null | sort -u | head -60 || true
+          shopt -s nullglob
+          logs=(build/*.log "$RUNNER_TEMP"/export/*.log)
+          [ ${#logs[@]} -gt 0 ] || { echo "No build logs (it failed before the build)."; exit 0; }
+          echo "Errors:"
+          grep -hE "error:|Error Domain|ITMS-|requires a provisioning profile|No profiles|Cloud signing" "${logs[@]}" | sort -u | head -60 | perl "$REDACT" || true
+          for f in "${logs[@]}"; do
+            echo "Last lines of $(basename "$f"):"
+            tail -n 25 "$f" | perl "$REDACT"
+          done
 
-      - name: Keep the logs
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: testflight-logs
-          path: |
-            app/ios/build/*.log
-            ${{ runner.temp }}/export/*.log
-          if-no-files-found: ignore
-
-      - name: Remove the API key
+      - name: Remove the API key and signing files
         if: always()
-        run: rm -f "$RUNNER_TEMP"/AuthKey_*.p8
+        run: |
+          rm -f "$RUNNER_TEMP/asc_api_key.p8" "$RUNNER_TEMP"/AuthKey_*.p8 \
+            "$RUNNER_TEMP/ExportOptions.plist" "$RUNNER_TEMP/asc.json" "$RUNNER_TEMP/certs.json"
+          rm -rf "$RUNNER_TEMP/export" "$RUNNER_TEMP/Bruut.xcarchive" app/ios/build
