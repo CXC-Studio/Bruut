@@ -128,6 +128,8 @@ enum AppTab: Hashable { case home, train, eat, health, start }
 struct RootView: View {
     @Environment(WorkoutSession.self) private var session
     @State private var tab: AppTab = .home
+    /// The one Profile, over whichever tab is showing.
+    @State private var profile = ProfilePresenter.shared
     @State private var homePath = NavigationPath()
     @State private var trainPath = NavigationPath()
     @State private var eatPath = NavigationPath()
@@ -180,6 +182,12 @@ struct RootView: View {
                 .interactiveDismissDisabled()
         }
         .fullScreenCover(isPresented: $session.showsDone) { DoneView() }
+        .fullScreenCover(isPresented: $profile.isShown, onDismiss: { profile.path = NavigationPath() }) {
+            ProfileRoot()
+        }
+        // The logger and Done cover everything: Profile steps aside for them.
+        .onChange(of: session.showsLogger) { _, shown in if shown { profile.close() } }
+        .onChange(of: session.showsDone) { _, shown in if shown { profile.close() } }
         .environment(\.workoutZoom, workoutZoom)
         // A screen an App Intent or a widget asked for (AppNavigator).
         .onChange(of: AppNavigator.shared.request, initial: true) {
@@ -205,19 +213,82 @@ struct RootView: View {
             content()
                 .toolbarVisibility(.hidden, for: .navigationBar)
                 .navigationDestination(for: Route.self) { route in
-                    switch route {
-                    case .profile: ProfileView()
-                    case .workout: WorkoutPreview()
-                    case .programs: ProgramsView { path.wrappedValue = NavigationPath() }
-                        .zoomDestination(ZoomID.programs, in: zoom)
-                    case .programDay: ProgramDayView()
-                    case .muscles: MusclesView().zoomDestination(ZoomID.muscles, in: zoom)
-                    case .together: TrainTogetherView()
-                    case .steps: StepsView().zoomDestination(ZoomID.steps, in: zoom)
-                    case .monthlyRecap: MonthlyRecapView().zoomDestination(ZoomID.monthlyRecap, in: zoom)
-                    case .eat: EatView()
-                    case .water: WaterTrackerView().zoomDestination(ZoomID.water, in: zoom)
+                    RouteScreen(route: route, zoom: zoom) { path.wrappedValue = NavigationPath() }
+                }
+                .navigationDestination(for: CalendarLink.self) { _ in WorkoutCalendarView() }
+        }
+        .environment(\.zoomNamespace, zoom)
+        .overlay { EdgeFades() }
+    }
+}
+
+/// The screen a `Route` pushes, the same in every tab's stack and in
+/// Profile's. `reset` empties the stack it's in (Programs' finish).
+private struct RouteScreen: View {
+    let route: Route
+    let zoom: Namespace.ID
+    let reset: () -> Void
+
+    var body: some View {
+        switch route {
+        case .workout: WorkoutPreview()
+        case .programs: ProgramsView { reset() }
+            .zoomDestination(ZoomID.programs, in: zoom)
+        case .programDay: ProgramDayView()
+        case .muscles: MusclesView().zoomDestination(ZoomID.muscles, in: zoom)
+        case .together: TrainTogetherView()
+        case .steps: StepsView().zoomDestination(ZoomID.steps, in: zoom)
+        case .monthlyRecap: MonthlyRecapView().zoomDestination(ZoomID.monthlyRecap, in: zoom)
+        case .eat: EatView()
+        case .water: WaterTrackerView().zoomDestination(ZoomID.water, in: zoom)
+        }
+    }
+}
+
+// MARK: - Profile, one screen over every tab
+
+/// Profile is one screen over the tabs, not a page each tab pushes: the
+/// avatar on any tab opens it, Close puts it away, and switching tabs never
+/// lands on a stale copy. Deep links into it (the heatmap widget's
+/// calendar) open it with `path` already set.
+@Observable
+final class ProfilePresenter {
+    static let shared = ProfilePresenter()
+    var isShown = false
+    /// Profile's own stack: Calendar, Plate Wall, Settings and the rest.
+    var path = NavigationPath()
+
+    /// Opens Profile at its top, or at `path` (a deep link).
+    func show(_ path: NavigationPath = NavigationPath()) {
+        self.path = path
+        isShown = true
+    }
+
+    func close() {
+        isShown = false
+    }
+}
+
+/// Profile with its own navigation stack and zoom namespace, as RootView
+/// presents it.
+private struct ProfileRoot: View {
+    @State private var presenter = ProfilePresenter.shared
+    @Namespace private var zoom
+
+    var body: some View {
+        NavigationStack(path: $presenter.path) {
+            ProfileView()
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button { presenter.close() } label: {
+                            Image(systemName: "xmark").font(.system(size: 15, weight: .bold))
+                        }
+                        .accessibilityLabel("Close Profile")
+                        .accessibilityIdentifier("profileClose")
                     }
+                }
+                .navigationDestination(for: Route.self) { route in
+                    RouteScreen(route: route, zoom: zoom) { presenter.path = NavigationPath() }
                 }
                 .navigationDestination(for: CalendarLink.self) { _ in WorkoutCalendarView() }
         }

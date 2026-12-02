@@ -193,14 +193,21 @@ struct RootHeader: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             Spacer(minLength: Space.g2)
-            // Your profile photo, or the monogram (ProfileAvatar), as on
-            // every tab's header.
-            NavigationLink(value: Route.profile) { Avatar() }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Your profile")
-                .accessibilityIdentifier("profileButton")
+            ProfileButton()
         }
         .frame(minHeight: 44)
+    }
+}
+
+/// Your profile photo, or the monogram (ProfileAvatar), on every tab's
+/// header. It opens the one Profile over the tabs (`ProfilePresenter`),
+/// never a copy pushed onto the tab.
+struct ProfileButton: View {
+    var body: some View {
+        Button { ProfilePresenter.shared.show() } label: { Avatar() }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Your profile")
+            .accessibilityIdentifier("profileButton")
     }
 }
 

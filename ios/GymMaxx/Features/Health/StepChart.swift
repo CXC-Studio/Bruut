@@ -527,7 +527,7 @@ struct StepChartCard: View {
             : (p.counted > 0 ? "\(p.met)/\(p.counted)" : "–", "Goal days", p.counted > 0 ? "met this \(range.rawValue.lowercased())" : "no history")
         return VStack(spacing: Space.g3) {
             BoardRule()
-            HStack(alignment: .top, spacing: 0) {
+            HStack(alignment: .center, spacing: 0) {
                 insight(bestValue, bestLabel, bestWhen)
                 divider
                 insight(middle.0, middle.1, middle.2)
@@ -535,6 +535,7 @@ struct StepChartCard: View {
                 insight("\(model.streak)", "Streak", model.streak == 1 ? "day on goal" : "days on goal",
                         tint: model.streak > 0 ? Sprint.done : Color.white)
             }
+            .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
     }
@@ -544,26 +545,9 @@ struct StepChartCard: View {
             .padding(.top, 2)
     }
 
+    /// One insight, centred in its column like every stat grid (`StatCell`).
     private func insight(_ value: String, _ label: String, _ sub: String, tint: Color = .white) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label)
-                .font(.system(size: 9.5, weight: .bold))
-                .tracking(0.6)
-                .textCase(.uppercase)
-                .foregroundStyle(Sprint.muted)
-                .lineLimit(1)
-            Text(value)
-                .font(.numeral(22))
-                .foregroundStyle(tint)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            Text(sub)
-                .font(.caption2.weight(.medium))
-                .foregroundStyle(Sprint.faint)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.leading, Space.g2)
+        StatCell(label: label, value: value, sub: sub, valueSize: 22, tint: tint, subTint: Sprint.faint,
+                 labelSize: 9.5, inset: Space.g2)
     }
 }

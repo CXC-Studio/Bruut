@@ -330,15 +330,17 @@ final class AppNavigator {
     func apply(tab: inout AppTab, homePath: inout NavigationPath) {
         guard let screen = request else { return }
         request = nil
+        // The calendar opens inside Profile, the one Profile over the tabs;
+        // anything else is on a tab, so Profile steps aside.
+        if screen != .calendar { ProfilePresenter.shared.close() }
         switch screen {
         case .plan:
             tab = .start
         case .calendar:
             var path = NavigationPath()
-            path.append(Route.profile)
             path.append(CalendarLink())
             tab = .home
-            homePath = path
+            ProfilePresenter.shared.show(path)
         case .water:
             var path = NavigationPath()
             path.append(Route.water)
