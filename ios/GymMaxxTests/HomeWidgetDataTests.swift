@@ -185,6 +185,17 @@ struct HomeWidgetDataTests {
         #expect(rows[2][1]?.date == columns[1][2].date)
     }
 
+    @Test func monthNamesSitOverTheWeekTheMonthBegins() {
+        let cal = gregorian()
+        // Monday 2 Nov to Sunday 6 Dec 2026: 1 Dec is the Tuesday of the last week.
+        let columns = HeatmapGrid.weeks(5, snapshot: nil, calendar: cal, now: at(cal, 2026, 12, 2))
+        let marks = HeatmapGrid.monthStarts(columns, calendar: cal)
+        #expect(marks == [MonthMark(column: 4, date: at(cal, 2026, 12, 1, 0))])
+        // Six weeks back from 2 Nov puts 1 Nov (a Sunday) in the first column.
+        let wider = HeatmapGrid.weeks(6, snapshot: nil, calendar: cal, now: at(cal, 2026, 12, 2))
+        #expect(HeatmapGrid.monthStarts(wider, calendar: cal).map(\.column) == [0, 5])
+    }
+
     // MARK: Months
 
     @Test func twelveMonthsEndWithThisOneAndPadToWeeks() {
