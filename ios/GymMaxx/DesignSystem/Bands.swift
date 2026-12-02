@@ -28,22 +28,22 @@ struct StateBand: View {
     var size: Size = .hero
 
     var body: some View {
-        let ink = Self.ink(kind)
+        let style = StateBandStyle.of(kind)
         Group {
             if size == .foot {
                 HStack(alignment: .center, spacing: Space.g3) {
-                    words
+                    words(style)
                     Spacer(minLength: Space.g2)
-                    pictogram(ink)
+                    pictogram(style.mark)
                 }
                 .padding(.horizontal, Space.g4)
                 .padding(.vertical, Space.g3)
                 .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
             } else {
                 HStack(alignment: .bottom, spacing: Space.g3) {
-                    words
+                    words(style)
                     Spacer(minLength: 0)
-                    pictogram(ink)
+                    pictogram(style.mark)
                         .padding(.bottom, size == .compact ? 2 : 6)
                 }
                 .padding(.horizontal, Space.g4)
@@ -52,13 +52,17 @@ struct StateBand: View {
                 .frame(maxWidth: .infinity, minHeight: size == .compact ? 52 : 100, alignment: .bottomLeading)
             }
         }
-        .foregroundStyle(ink)
         .background {
             ZStack(alignment: .topTrailing) {
-                Self.fill(kind)
-                if kind == .record { BoardPlateRings(color: ink.opacity(0.12)) }
+                style.background
+                if style.rings { BoardPlateRings(color: style.title.opacity(0.12)) }
             }
             .clipped()
+        }
+        .overlay(alignment: .leading) {
+            if let edge = style.edge {
+                Rectangle().fill(edge).frame(width: 4).accessibilityHidden(true)
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(line.map { "\(title). \($0)" } ?? title)
@@ -72,16 +76,18 @@ struct StateBand: View {
         }
     }
 
-    private var words: some View {
+    private func words(_ style: StateBandStyle) -> some View {
         VStack(alignment: .leading, spacing: size == .hero ? 6 : size == .foot ? 4 : 2) {
             Text(title)
                 .font(.display(titleSize, .black))
                 .textCase(.uppercase)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
+                .foregroundStyle(style.title)
             if let line {
                 Text(line)
                     .font(.footnote.weight(.semibold))
+                    .foregroundStyle(style.line)
                     .opacity(0.85)
                     .lineLimit(size == .foot ? 2 : nil)
                     .fixedSize(horizontal: false, vertical: true)
@@ -89,7 +95,11 @@ struct StateBand: View {
         }
     }
 
-    @ViewBuilder private func pictogram(_ ink: Color) -> some View {
+    private func pictogram(_ ink: Color) -> some View {
+        symbol(ink).foregroundStyle(ink)
+    }
+
+    @ViewBuilder private func symbol(_ ink: Color) -> some View {
         switch kind {
         case .trained:
             Image(systemName: "checkmark").font(.system(size: size == .hero ? 34 : size == .foot ? 26 : 22, weight: .black))
@@ -104,7 +114,41 @@ struct StateBand: View {
         }
     }
 
-    static func fill(_ k: Kind) -> Color {
+}
+
+// MARK: - State band style
+
+/// How every state band looks, in this one place. Screens only say what
+/// the state is (`StateBand(kind:)`); none draws its own coloured slab or
+/// assumes dark text on a bright band. To try another treatment, change
+/// `StateBandStyle.treatment`: every band in the app follows.
+enum StateBandTreatment {
+    /// The full-bleed solid fill with dark ink (green TRAINED, gold NEW
+    /// RECORD, steel REST DAY): the widgets' look.
+    case solid
+    /// The board's own surface with a 4 pt state-coloured edge on the
+    /// leading side and the title in the state colour.
+    case accentEdge
+}
+
+struct StateBandStyle {
+    /// What sits behind the words: a solid fill, or clear over the board.
+    var background: Color
+    var title: Color
+    var line: Color
+    /// The pictogram on the right.
+    var mark: Color
+    /// A state-coloured bar down the leading edge, or none.
+    var edge: Color?
+    /// The record's faint plate rings off the corner.
+    var rings: Bool
+
+    /// The treatment the whole app uses.
+    static let treatment: StateBandTreatment = .solid
+
+    /// The state's own colour: green trained, gold record, steel rest and
+    /// deload, the control grey for nothing yet.
+    static func color(_ k: StateBand.Kind) -> Color {
         switch k {
         case .trained: Sprint.done
         case .record: Sprint.gold
@@ -113,11 +157,25 @@ struct StateBand: View {
         }
     }
 
-    static func ink(_ k: Kind) -> Color {
+    /// The dark ink that reads on the solid fill.
+    static func ink(_ k: StateBand.Kind) -> Color {
         switch k {
         case .trained: BoardPalette.greenInk
         case .record: BoardPalette.goldInk
         case .rest, .deload, .neutral: Color.white
+        }
+    }
+
+    static func of(_ k: StateBand.Kind) -> StateBandStyle {
+        switch treatment {
+        case .solid:
+            let ink = ink(k)
+            return StateBandStyle(background: color(k), title: ink, line: ink, mark: ink, edge: nil, rings: k == .record)
+        case .accentEdge:
+            let bright = k == .trained || k == .record
+            let tone: Color = bright ? color(k) : Color.white
+            return StateBandStyle(background: Color.clear, title: tone, line: Color.white, mark: tone,
+                                  edge: bright ? color(k) : Color.white.opacity(0.35), rings: false)
         }
     }
 }
