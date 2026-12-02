@@ -183,6 +183,11 @@ struct MuscleSummary {
     var freshAt: [Muscle: Date]
     /// False until a set of a lift the library knows has been logged.
     var hasHistory: Bool
+    /// Hard sets in the window: every logged set of a lift the library
+    /// knows, counted once (not weighted, and not divided for 4 weeks).
+    var hardSets: Int = 0
+    /// The newest logged set's workout, at any time.
+    var lastWorkout: Date? = nil
 
     func sets(_ m: Muscle) -> Double { setsPerWeek[m] ?? 0 }
     func state(_ m: Muscle) -> RecoveryState { recovery[m] ?? .fresh }
@@ -252,7 +257,7 @@ enum MuscleActivity {
         var last: [Muscle: Date] = [:]
         var known = false
         for s in logged where s.date <= now && counts(s) {
-            if targets[s.lift] == nil, let t = MuscleTargets.of(lift: s.lift) { targets[s.lift] = t }
+            if (targets[s.lift] == nil), let t = MuscleTargets.of(lift: s.lift) { targets[s.lift] = t }
             guard let t = targets[s.lift] else { continue }
             known = true
             for m in t.all where (last[m] ?? .distantPast) < s.date { last[m] = s.date }
@@ -271,8 +276,22 @@ enum MuscleActivity {
                 freshAt[m] = newest.addingTimeInterval(recoveryHours(load: load) * hour)
             }
         }
+        let since = now.addingTimeInterval(-Double(window.days) * day)
+        var hard = 0
+        var newestWorkout: Date?
+        for s in logged where (s.date <= now) && counts(s) {
+            if (newestWorkout ?? .distantPast) < s.date { newestWorkout = s.date }
+            if (s.date > since), (targets[s.lift] != nil) { hard += 1 }
+        }
         return MuscleSummary(window: window, now: now, setsPerWeek: perWeek, lastTrained: last, recovery: recovery,
-                             freshAt: freshAt, hasHistory: known)
+                             freshAt: freshAt, hasHistory: known, hardSets: hard, lastWorkout: newestWorkout)
+    }
+
+    /// Whole calendar days from `date` to `now`: 0 the same day, 1 the next.
+    static func daysSince(_ date: Date, now: Date) -> Int {
+        let cal = Calendar.current
+        let days = cal.dateComponents([.day], from: cal.startOfDay(for: date), to: cal.startOfDay(for: now)).day ?? 0
+        return max(0, days)
     }
 
     // MARK: Detail
@@ -313,7 +332,7 @@ enum MuscleActivity {
     static func loggedSets(session: WorkoutSession?, now: Date = .now) -> [LoggedSet] {
         if Motion.uiTesting { return demo(now: now) }
         var all = LiftHistory.all
-        if let session, session.isActive, session.finishedAt == nil {
+        if let session, session.isActive, (session.finishedAt == nil) {
             let began = session.startedAt ?? now
             for lift in session.lifts {
                 for (i, s) in (session.sets[lift.id] ?? []).enumerated() where s.done {

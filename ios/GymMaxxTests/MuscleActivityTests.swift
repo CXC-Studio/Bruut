@@ -135,14 +135,35 @@ struct MuscleActivityTests {
         #expect(MusclesTile.behind(summary) == [.hamstrings, .sidedelts])
     }
 
-    @Test func theTrainedRampStepsAndHatchesOverTwenty() {
+    @Test func headlineNumbersComeFromTheLog() {
+        // 4 bench sets yesterday, 3 unknown sets, and 2 sets 9 days ago.
+        let log = sets("Bench Press", 4, hoursAgo: 24) + sets("Zercher Yoke Walk", 3, hoursAgo: 24)
+            + sets("Lateral Raise", 2, hoursAgo: 24 * 9)
+        let week = MuscleActivity.summary(of: log, now: now, window: .week)
+        #expect(week.hardSets == 4)
+        let month = MuscleActivity.summary(of: log, now: now, window: .month)
+        #expect(month.hardSets == 6)
+        #expect(week.lastWorkout == ago(24))
+        #expect(MuscleActivity.summary(of: [], now: now).lastWorkout == nil)
+    }
+
+    @Test func daysSinceCountsCalendarDays() {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: now).addingTimeInterval(12 * 3600)
+        #expect(MuscleActivity.daysSince(today.addingTimeInterval(-3600), now: today) == 0)
+        #expect(MuscleActivity.daysSince(today.addingTimeInterval(-24 * 3600), now: today) == 1)
+        #expect(MuscleActivity.daysSince(today.addingTimeInterval(-3 * 24 * 3600), now: today) == 3)
+        #expect(MuscleActivity.daysSince(today.addingTimeInterval(3600), now: today) == 0)
+    }
+
+    @Test func theTrainedRampStepsAndRingsOverTwenty() {
         #expect(MuscleShade.tone(sets: 0) == .untrained)
         #expect(MuscleShade.tone(sets: 0.5) == .light)
         #expect(MuscleShade.tone(sets: 5) == .moderate)
         #expect(MuscleShade.tone(sets: 10) == .high)
         #expect(MuscleShade.tone(sets: 25) == .high)
         let fills = MuscleWeek(sets: [.quads: 21, .chest: 20]).fills(.sets)
-        #expect(fills.hatched == [.quads])
+        #expect(fills.overTarget == [.quads])
     }
 }
 #endif
