@@ -597,22 +597,85 @@ struct HealthDeloadCard: View {
 // MARK: - Stack evidence
 
 /// Bruut's own read of the research. Bruut never sells supplements.
+/// This is static reference content: it says what studies show for an
+/// outcome, never that you take something or should.
 enum Evidence {
-    enum Grade: String { case strong = "Strong", some = "Some", weak = "Weak" }
+    nonisolated enum Grade: String, Sendable { case strong = "Strong", some = "Some", weak = "Weak" }
+
+    /// One supplement as the research reads it.
+    nonisolated struct Reference: Identifiable, Hashable, Sendable {
+        let name: String
+        /// Other names people type, lowercased.
+        var aliases: [String] = []
+        let grade: Grade
+        let outcome: String
+        /// The doses studies used, not a prescription.
+        let studied: String
+        let note: String
+        var id: String { name }
+    }
+
+    /// Common supplements for lifters, strongest evidence first.
+    static let library: [Reference] = [
+        Reference(name: "Creatine", aliases: ["creatine monohydrate"], grade: .strong, outcome: "strength and muscle",
+                  studied: "3 to 5 g a day, any time",
+                  note: "The most studied supplement for lifting. Loading isn't needed: a daily dose fills your muscles in about four weeks. It raises creatinine on a blood test, so tell your doctor you take it."),
+        Reference(name: "Caffeine", grade: .strong, outcome: "performance",
+                  studied: "3 to 6 mg per kg, 30 to 60 minutes before",
+                  note: "Helps strength and endurance. A late dose costs sleep, and sleep is worth more than the caffeine."),
+        Reference(name: "Protein powder", aliases: ["whey", "whey protein", "casein", "protein"], grade: .strong, outcome: "reaching your protein target",
+                  studied: "20 to 40 g a serving",
+                  note: "Food in a tub. It helps because it gets you to your daily protein, not by itself."),
+        Reference(name: "Vitamin D3", aliases: ["vitamin d", "d3"], grade: .some, outcome: "if your level is low",
+                  studied: "1,000 to 2,000 IU a day",
+                  note: "Worth a blood test first. It helps when your level is low and shows little benefit when it isn't."),
+        Reference(name: "Omega-3", aliases: ["fish oil", "omega 3"], grade: .some, outcome: "heart health",
+                  studied: "1 to 2 g of EPA and DHA a day",
+                  note: "Good for heart health markers. Its effect on strength and muscle is small."),
+        Reference(name: "Beta-alanine", aliases: ["beta alanine"], grade: .some, outcome: "sets of 1 to 4 minutes",
+                  studied: "3.2 to 6.4 g a day, split",
+                  note: "Builds up over a few weeks and helps hard efforts that last 1 to 4 minutes. The tingle is harmless."),
+        Reference(name: "Ashwagandha", grade: .some, outcome: "stress and sleep",
+                  studied: "300 to 600 mg a day",
+                  note: "Some trials show lower stress and better sleep. Ask your doctor first if you take thyroid medicine."),
+        Reference(name: "Melatonin", grade: .some, outcome: "falling asleep sooner",
+                  studied: "0.5 to 3 mg before bed",
+                  note: "Helps with jet lag and shifting when you sleep. More isn't better."),
+        Reference(name: "Electrolytes", aliases: ["sodium", "electrolyte"], grade: .some, outcome: "long, sweaty sessions",
+                  studied: "Sodium to match what you sweat",
+                  note: "Helps when you sweat heavily for over an hour. For a normal session, food covers it."),
+        Reference(name: "Iron", grade: .some, outcome: "only if a test shows you're low",
+                  studied: "As your doctor prescribes",
+                  note: "Don't take it without a test: too much iron does harm."),
+        Reference(name: "Magnesium glycinate", aliases: ["magnesium"], grade: .weak, outcome: "sleep",
+                  studied: "200 to 400 mg in the evening",
+                  note: "Fixes a low level. For sleep in people who aren't low, the evidence is thin."),
+        Reference(name: "Zinc", grade: .weak, outcome: "only if you're low",
+                  studied: "15 to 25 mg a day",
+                  note: "Fixes a deficiency. Extra doesn't raise testosterone or strength when your level is fine."),
+        Reference(name: "L-theanine", aliases: ["theanine", "l theanine"], grade: .weak, outcome: "calm focus",
+                  studied: "100 to 200 mg",
+                  note: "Often paired with caffeine to take the edge off. The studies are small."),
+        Reference(name: "Citrulline", aliases: ["citrulline malate", "l-citrulline"], grade: .weak, outcome: "reps and pump",
+                  studied: "6 to 8 g before training",
+                  note: "Mixed results: some studies show a few more reps, many show nothing."),
+        Reference(name: "Multivitamin", aliases: ["multi"], grade: .weak, outcome: "filling gaps in your diet",
+                  studied: "One a day",
+                  note: "A safety net for a narrow diet. It doesn't add strength or muscle."),
+        Reference(name: "Collagen", grade: .weak, outcome: "tendons and joints",
+                  studied: "10 to 15 g with vitamin C",
+                  note: "Early research, mostly small studies, usually taken before rehab or loading work."),
+    ]
+
+    /// The reference for a name as you typed it, ignoring case and spaces.
+    static func reference(_ name: String) -> Reference? {
+        let key = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !key.isEmpty else { return nil }
+        return library.first { $0.name.lowercased() == key || $0.aliases.contains(key) }
+    }
 
     static func of(_ name: String) -> (grade: Grade, outcome: String)? {
-        switch name {
-        case "Creatine": return (.strong, "strength and muscle")
-        case "Caffeine": return (.strong, "performance")
-        case "Vitamin D3": return (.some, "if your level is low")
-        case "Omega-3": return (.some, "heart health")
-        case "Beta-alanine": return (.some, "sets of 1 to 4 minutes")
-        case "Ashwagandha": return (.some, "stress and sleep")
-        case "Magnesium glycinate": return (.weak, "sleep")
-        case "Zinc": return (.weak, "only if you're low")
-        case "L-theanine": return (.weak, "calm focus")
-        default: return nil
-        }
+        reference(name).map { ($0.grade, $0.outcome) }
     }
 }
 

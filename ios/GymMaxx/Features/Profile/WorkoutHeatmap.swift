@@ -5,9 +5,10 @@ import Foundation
 // the saved sets. Pure: no defaults, no clock, no UI, so tests hand it logs,
 // a calendar and "now".
 //
-// The metric is consistency: a day is trained or it isn't. A record that
-// day adds a gold dot, never a different fill, so there's no intensity
-// scale to decode. A workout counts on the day it started.
+// A trained day is green, a shade deeper the more weight it moved against
+// the busiest day on show (three shades, see `HeatmapDay.tier(peak:)`). A
+// record that day adds a gold dot, never a different fill. A workout counts
+// on the day it started.
 
 /// One finished workout as the calendar shows it: the log entry, with its
 /// saved sets matched in by the workout's time.
@@ -25,6 +26,8 @@ nonisolated struct CalendarWorkout: Hashable, Sendable, Identifiable {
     /// Lift names in the order they were done. Empty when no sets were
     /// saved for it (UI test runs never save sets).
     let lifts: [String]
+    /// Each lift's sets in the order they were done, lifts in workout order.
+    let liftSets: [LiftSets]
     /// Working sets ticked.
     let sets: Int
     /// The workout's saved name; nil in logs saved before names were kept.
@@ -33,52 +36,82 @@ nonisolated struct CalendarWorkout: Hashable, Sendable, Identifiable {
     var id: Date { start }
 
     init(start: Date, finished: Date? = nil, volume: Int = 0, records: [String] = [],
-         topSet: String? = nil, lifts: [String] = [], sets: Int = 0, name: String? = nil) {
+         topSet: String? = nil, lifts: [String] = [], liftSets: [LiftSets] = [],
+         sets: Int = 0, name: String? = nil) {
         self.start = start
         self.finished = finished
         self.volume = volume
         self.records = records
         self.topSet = topSet
-        self.lifts = lifts
+        self.lifts = lifts.isEmpty ? liftSets.map { $0.name } : lifts
+        self.liftSets = liftSets
         self.sets = sets
         self.name = name
     }
 
     /// A log entry with the sets saved under the same workout time.
     init(log: WorkoutLog, sets: [LoggedSet]) {
-        var names: [String] = []
-        var seen: Set<String> = []
-        for s in sets {
-            let key = s.lift.lowercased()
-            if !seen.contains(key) {
-                seen.insert(key)
-                names.append(s.lift)
-            }
-        }
+        let groups = LiftSets.group(sets)
         self.init(start: log.date, finished: log.finished, volume: log.volume, records: log.records,
-                  topSet: log.topSet, lifts: names, sets: sets.count, name: log.name)
+                  topSet: log.topSet, lifts: groups.map { $0.name }, liftSets: groups,
+                  sets: sets.count, name: log.name)
     }
 
     /// Start to finish, when both were saved and it looks like a real
     /// workout (a minute to six hours). Older logs have no start.
     var duration: TimeInterval? {
-        guard let finished else { return nil }
-        let d = finished.timeIntervalSince(start)
-        return d >= 60 && d <= 6 * 3600 ? d : nil
+        guard let elapsed, elapsed >= 60 else { return nil }
+        return elapsed
     }
 
-    /// The saved name when there is one. Older workouts are named by their
-    /// lifts: "Bench Press + 4 more", or "Workout" when no sets were saved.
+    /// Start to finish as saved, a test session under a minute included.
+    /// Nil for older logs, or a clock that jumped (negative, or past six hours).
+    var elapsed: TimeInterval? {
+        guard let finished else { return nil }
+        let d = finished.timeIntervalSince(start)
+        return (d >= 0) && (d <= 6 * 3600) ? d : nil
+    }
+
+    /// "42 min", "1 h 5 min", "Under 1 min"; nil when it isn't known.
+    var durationText: String? { elapsed.map { WorkoutText.duration($0) } }
+
+    /// The names the app gives a workout nobody named. Saved as is, they
+    /// say nothing about what was done.
+    static let placeholderNames: Set<String> = ["your workout", "workout", "quick workout", "empty workout"]
+
+    /// True when the title is made from the lifts, not a saved name.
+    var isNamedByLifts: Bool {
+        guard let name, !name.isEmpty else { return true }
+        return CalendarWorkout.placeholderNames.contains(name.lowercased())
+    }
+
+    /// The saved name when there is a real one ("Push Day", "Bench Press
+    /// day"). Otherwise named by its lifts: "Deadlift", "Bench Press &
+    /// Back Squat", "Bench Press + 4 more", or "Workout" when no sets were
+    /// saved.
     var title: String {
-        if let name, !name.isEmpty { return name }
-        guard let first = lifts.first else { return "Workout" }
-        return lifts.count == 1 ? first : "\(first) + \(lifts.count - 1) more"
+        if !isNamedByLifts, let name { return name }
+        switch lifts.count {
+        case 0: return "Workout"
+        case 1: return lifts[0]
+        case 2: return "\(lifts[0]) & \(lifts[1])"
+        default: return "\(lifts[0]) + \(lifts.count - 1) more"
+        }
+    }
+
+    /// True when a lift set a record in this workout: a set saved as one,
+    /// or the lift in the log's record list.
+    func isRecord(_ lift: String) -> Bool {
+        let key = lift.lowercased()
+        if records.contains(where: { $0.lowercased() == key }) { return true }
+        return liftSets.first(where: { $0.id == key })?.sets.contains(where: { $0.record }) ?? false
     }
 }
 
 /// One day on the calendar.
 nonisolated struct HeatmapDay: Hashable, Sendable, Identifiable {
-    /// Three looks, plus days still to come. Nothing grades how hard a day was.
+    /// Three looks, plus days still to come. How deep a trained day's green
+    /// is comes from `tier(peak:)`.
     nonisolated enum Level: Hashable, Sendable { case future, rest, trained, record }
 
     /// Local midnight (or the day's first moment where midnight is skipped).
@@ -93,10 +126,21 @@ nonisolated struct HeatmapDay: Hashable, Sendable, Identifiable {
     var trained: Bool { !workouts.isEmpty }
     var sets: Int { workouts.reduce(0) { $0 + $1.sets } }
     /// Different lifts across the day's workouts.
-    var lifts: Int { Set(workouts.flatMap(\.lifts).map { $0.lowercased() }).count }
+    var lifts: Int { liftNames.count }
     var records: Int { workouts.reduce(0) { $0 + $1.records.count } }
     var hasRecord: Bool { records > 0 }
     var volume: Int { workouts.reduce(0) { $0 + $1.volume } }
+
+    /// Different lifts across the day's workouts, in the order first done.
+    var liftNames: [String] {
+        var seen: Set<String> = []
+        var out: [String] = []
+        for name in workouts.flatMap({ $0.lifts }) where !seen.contains(name.lowercased()) {
+            seen.insert(name.lowercased())
+            out.append(name)
+        }
+        return out
+    }
 
     /// Every workout's duration added up, when every one has one.
     var duration: TimeInterval? {
@@ -115,13 +159,46 @@ nonisolated struct HeatmapDay: Hashable, Sendable, Identifiable {
         return hasRecord ? .record : .trained
     }
 
+    /// How deep the green is, 1 to 3, by the day's volume against `peak`
+    /// (the busiest day on show): up to a third is 1, up to two thirds 2,
+    /// above that 3. 0 for a day not trained. With no volume to compare
+    /// (nothing weighed, or no peak), a trained day sits in the middle.
+    func tier(peak: Int) -> Int {
+        guard trained else { return 0 }
+        guard (peak > 0), (volume > 0) else { return 2 }
+        let share = Double(volume) / Double(peak)
+        if share > 2.0 / 3.0 { return 3 }
+        if share > 1.0 / 3.0 { return 2 }
+        return 1
+    }
+
     /// "Bench Press + 4 more", or "2 workouts".
     var title: String {
         switch workouts.count {
-        case 0: return isToday ? "Nothing logged yet" : "Rest day"
+        case 0:
+            if isFuture { return "Still to come" }
+            return isToday ? "Nothing logged yet" : "Rest day"
         case 1: return workouts[0].title
         default: return "\(workouts.count) workouts"
         }
+    }
+
+    /// The day's lifts, the first `showing` by name: "Bench Press, Back
+    /// Squat + 3 more". Nil when no sets were saved.
+    func liftLine(showing: Int) -> String? {
+        let names = liftNames
+        guard !names.isEmpty else { return nil }
+        let shown = names.prefix(max(1, showing))
+        let rest = names.count - shown.count
+        let list = shown.joined(separator: ", ")
+        return rest > 0 ? "\(list) + \(rest) more" : list
+    }
+
+    /// The lifts line belongs under the title unless the title already is
+    /// the lifts (one workout named by them).
+    var showsLiftLine: Bool {
+        guard trained, !liftNames.isEmpty else { return false }
+        return workouts.count > 1 || !workouts[0].isNamedByLifts
     }
 }
 
@@ -144,6 +221,8 @@ nonisolated struct WorkoutHeatmap: Hashable, Sendable {
     var today: HeatmapDay? { days.first(where: \.isToday) }
     /// The most recent day with a workout.
     var latestTrained: HeatmapDay? { days.last(where: \.trained) }
+    /// The busiest day's volume, which the greens are graded against.
+    var peakVolume: Int { days.map(\.volume).max() ?? 0 }
 
     /// "12 workouts · 3 days this week", under a "Last 5 weeks" label. This
     /// week counts days, like the weekly goal, so two workouts in a day
@@ -221,13 +300,53 @@ nonisolated struct CalendarMonth: Hashable, Sendable, Identifiable {
     var days: [HeatmapDay] { rows.flatMap { $0 }.compactMap { $0 } }
     /// Newest first.
     var workouts: [CalendarWorkout] { days.flatMap(\.workouts).sorted { $0.start > $1.start } }
+    var workoutCount: Int { days.reduce(0) { $0 + $1.workouts.count } }
     var records: Int { days.reduce(0) { $0 + $1.records } }
+    var sets: Int { days.reduce(0) { $0 + $1.sets } }
+    var volume: Int { days.reduce(0) { $0 + $1.volume } }
+    var daysTrained: Int { days.filter(\.trained).count }
+    var peakVolume: Int { days.map(\.volume).max() ?? 0 }
 
     /// "9 workouts · 2 records".
     var summary: String {
-        let n = workouts.count
+        let n = workoutCount
         if n == 0 { return "No workouts" }
         return records == 0 ? countLabel(n, "workout") : "\(countLabel(n, "workout")) · \(countLabel(records, "record"))"
+    }
+
+    /// The numbers under the month's grid: workouts, sets (left out when
+    /// none were saved for workouts that happened), pounds lifted and
+    /// records. Each is a short value over a label, so four always fit.
+    func stats(locale: Locale = .autoupdatingCurrent) -> [MonthStat] {
+        var out = [MonthStat(value: "\(workoutCount)", label: workoutCount == 1 ? "Workout" : "Workouts",
+                             spoken: countLabel(workoutCount, "workout"))]
+        if sets > 0 || workoutCount == 0 {
+            out.append(MonthStat(value: "\(sets)", label: sets == 1 ? "Set" : "Sets", spoken: countLabel(sets, "set")))
+        }
+        out.append(MonthStat(value: WorkoutText.compact(volume, locale: locale), label: "Lb lifted",
+                             spoken: "\(WorkoutText.number(volume, locale: locale)) pounds lifted"))
+        out.append(MonthStat(value: "\(records)", label: records == 1 ? "Record" : "Records",
+                             spoken: countLabel(records, "record"), isRecord: records > 0))
+        return out
+    }
+
+    /// The day to show when this month is opened: today when it's in the
+    /// month, else the latest day trained. Nil for a month with neither.
+    func defaultDay(today: Date) -> Date? {
+        if days.contains(where: { $0.date == today }) { return today }
+        return days.last(where: \.trained)?.date
+    }
+
+    /// The day the calendar opens on: the asked-for day when it's on the
+    /// calendar, today when trained, else the latest day trained, else today.
+    static func initialDay(focus: Date?, in months: [CalendarMonth], today: Date, calendar: Calendar) -> Date {
+        let all = months.flatMap { $0.days }
+        if let focus {
+            let day = calendar.startOfDay(for: focus)
+            if all.contains(where: { $0.date == day }) { return day }
+        }
+        if all.contains(where: { $0.date == today && $0.trained }) { return today }
+        return all.last(where: { $0.trained && !$0.isFuture })?.date ?? today
     }
 
     /// Every month from the first workout's to the current one, newest
@@ -251,6 +370,17 @@ nonisolated struct CalendarMonth: Hashable, Sendable, Identifiable {
         return out
     }
 
+    /// The months to page through, oldest first and the current month last.
+    /// With no history it's the current month alone, so the calendar always
+    /// has a grid to show.
+    static func browsable(logs: [WorkoutLog], sets: [LoggedSet], calendar: Calendar, now: Date) -> [CalendarMonth] {
+        let list = months(logs: logs, sets: sets, calendar: calendar, now: now)
+        if !list.isEmpty { return Array(list.reversed()) }
+        let today = calendar.startOfDay(for: now)
+        guard let start = calendar.dateInterval(of: .month, for: today)?.start else { return [] }
+        return [month(start, today: today, calendar: calendar, byDay: [:])]
+    }
+
     static func month(_ start: Date, today: Date, calendar: Calendar, byDay: [Date: [CalendarWorkout]]) -> CalendarMonth {
         let length = calendar.range(of: .day, in: .month, for: start)?.count ?? 30
         let lead = (calendar.component(.weekday, from: start) - calendar.firstWeekday + 7) % 7
@@ -268,6 +398,17 @@ nonisolated struct CalendarMonth: Hashable, Sendable, Identifiable {
         }
         return CalendarMonth(start: start, rows: rows)
     }
+}
+
+/// One number under the month's grid: "31.0k" over "Lb lifted".
+nonisolated struct MonthStat: Hashable, Sendable, Identifiable {
+    let value: String
+    let label: String
+    /// What VoiceOver reads: "31,020 pounds lifted".
+    let spoken: String
+    /// Records draw their number in gold when there are any.
+    var isRecord = false
+    var id: String { label }
 }
 
 /// "1 workout", "3 workouts".
