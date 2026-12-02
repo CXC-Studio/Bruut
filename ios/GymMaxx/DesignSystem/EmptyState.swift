@@ -245,17 +245,17 @@ struct EmptyState: View {
     ScrollView {
         VStack(spacing: Space.g4) {
             EmptyState(art: .dumbbell, title: "Your first set lands here", actionTitle: "Start a workout") {}
-                .card()
+                .padding(Space.g4).boardCard()
             EmptyState(art: .bar, title: "Your first gold plate is one set away")
-                .card()
+                .padding(Space.g4).boardCard()
             EmptyState(art: .goldPlate, title: "No records yet", message: "Beat a set you've done before.")
-                .card()
+                .padding(Space.g4).boardCard()
             EmptyState(art: .bottle, title: "Nothing logged today", message: "Tap an amount above.")
-                .card()
+                .padding(Space.g4).boardCard()
             EmptyState(art: .muscles, title: "No sets logged yet", message: "Finish a workout and the muscles it worked fill in here.")
-                .card()
+                .padding(Space.g4).boardCard()
             EmptyState(systemImage: "calendar", title: "No workouts this month", message: "Swipe to see another month.")
-                .card()
+                .padding(Space.g4).boardCard()
         }
         .padding(Space.gutter)
     }

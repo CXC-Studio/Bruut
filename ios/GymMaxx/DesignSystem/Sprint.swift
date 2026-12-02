@@ -19,7 +19,6 @@ enum Sprint {
     /// The one action colour: tap here, or done.
     static let coral = Color(red: 1.0, green: 0.42, blue: 0.29)
     static let coralInk = Color(red: 0.12, green: 0.027, blue: 0.0)
-    static let coralSoft: Color = coral.opacity(0.16)
     /// Records only.
     static let gold = Color(red: 1.0, green: 0.79, blue: 0.30)
     static let goldSoft: Color = gold.opacity(0.16)
@@ -41,8 +40,6 @@ enum Sprint {
 
     /// Text and icons on a coral fill (the primary button, the go key).
     static let onAccent: Color = coralInk
-    /// Coral at 16%: the selected chip and tint button fill.
-    static let accentSoft: Color = coralSoft
 
     /// Good, on, goal met. Green, never coral: coral is only the primary action.
     static let positive: Color = green
@@ -259,85 +256,34 @@ struct UnitText: View {
     }
 }
 
+/// The small caps label on boards and rows.
+struct Caps: View {
+    let text: String
+    var color: Color = Sprint.muted
+
+    var body: some View {
+        Text(text)
+            .font(.caption2.weight(.bold))
+            .tracking(0.6)
+            .textCase(.uppercase)
+            .foregroundStyle(color)
+            .lineLimit(1)
+    }
+}
+
 // MARK: - Containers
 
 extension View {
-    /// The one panel style: leads a screen. Never nested.
-    func panel() -> some View {
-        padding(Space.g4)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Sprint.s1, in: .rect(cornerRadius: Radius.panel, style: .continuous))
-    }
-
     /// Screen background and side margins for scrolling content.
     func sprintScreen() -> some View {
         frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, Space.gutter)
     }
 
-    /// The one card recipe: s1, radius 20, padding 16, a 1 pt outline at white
-    /// 6% (18% under Increase Contrast). Flat: no shadow, glow, blur or
-    /// gradient. Replaces `panel()`, the surface `ListCard`, `StatCard` and
-    /// `HalfTile` draw, the hand-rolled hero recipes (r20 on Home, r24 on Done,
-    /// Health, Equipment and Train Together) and the ad hoc s1 r16/r18 blocks.
-    /// `.card(.hero, ghost: .barbell)` replaces `HeroBackground`.
-    func card(_ style: CardStyle = .plain, ghost: EquipmentGlyph.Kind? = nil) -> some View {
-        modifier(CardModifier(style: style, ghost: ghost))
-    }
-
     /// A 1 pt rounded outline at white 6%, stepping up to 18% under Increase
     /// Contrast. Replaces the hand-written white 5% and 6% `strokeBorder`s.
     func sprintStroke(radius: CGFloat = Radius.card) -> some View {
         modifier(SprintStroke(radius: radius))
-    }
-}
-
-/// The two card looks. Both are s1, radius 20, padding 16, one outline.
-enum CardStyle {
-    /// A content card. Doesn't clip, so nothing inside gets cut off.
-    case plain
-    /// A screen's lead card. Clips to its corners and can carry the day's
-    /// gear drawn big and faint behind the content.
-    case hero
-}
-
-struct CardModifier: ViewModifier {
-    let style: CardStyle
-    var ghost: EquipmentGlyph.Kind?
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-        if style == .hero {
-            content
-                .padding(Space.g4)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background {
-                    ZStack(alignment: .topTrailing) {
-                        Sprint.s1
-                        // The faint rubber-floor grain (Grain.swift). Off
-                        // under Reduce Transparency and Increase Contrast.
-                        GrainLayer()
-                        if let ghost {
-                            EquipmentIcon(kind: ghost, size: 150, weight: .light)
-                                .foregroundStyle(Color.white)
-                                .opacity(0.05)
-                                .rotationEffect(.degrees(-11))
-                                .offset(x: 34, y: 46)
-                        }
-                    }
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-                }
-                .clipShape(shape)
-                .sprintStroke(radius: Radius.card)
-        } else {
-            content
-                .padding(Space.g4)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Sprint.s1, in: shape)
-                .sprintStroke(radius: Radius.card)
-        }
     }
 }
 
@@ -388,24 +334,6 @@ struct TitleSub: View {
     }
 }
 
-/// Section heading with an optional link.
-struct SectionHead: View {
-    let title: String
-    var link: String?
-    var action: () -> Void = {}
-    var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(title).tM()
-            Spacer()
-            if let link {
-                Button(link, action: action)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Sprint.coral)
-            }
-        }
-    }
-}
-
 // MARK: - Hit areas
 
 /// The view's own rect, grown evenly on each side to at least 44×44.
@@ -444,7 +372,7 @@ extension View {
 
 /// Three heights (52, 44, 32), one shape family, one coral fill per screen.
 struct SprintButtonStyle: ButtonStyle {
-    enum Kind { case primary, secondary, tint, quiet }
+    enum Kind { case primary, secondary, quiet }
     enum Size { case large, medium, small }
 
     var kind: Kind = .primary
@@ -479,7 +407,6 @@ struct SprintButtonStyle: ButtonStyle {
         switch kind {
         case .primary: Sprint.coralInk
         case .secondary: .white
-        case .tint: Sprint.coral
         case .quiet: .white
         }
     }
@@ -488,7 +415,6 @@ struct SprintButtonStyle: ButtonStyle {
         switch kind {
         case .primary: Sprint.coral
         case .secondary: Sprint.s2
-        case .tint: Sprint.coralSoft
         case .quiet: Color.white.opacity(0.08)
         }
     }
@@ -523,7 +449,7 @@ struct IconButton: View {
 /// Thin progress bar.
 struct Bar: View {
     var value: Double
-    var tint: Color = Sprint.coral
+    var tint: Color = Color.white
     var height: CGFloat = 6
     var body: some View {
         GeometryReader { geo in
@@ -576,30 +502,6 @@ struct Avatar: View {
     var size: CGFloat = 40
     var body: some View {
         ProfileAvatar(size: size)
-    }
-}
-
-/// Screen header: small line, big title, avatar that opens You.
-struct ScreenHeader: View {
-    let small: String
-    let title: String
-    var showsAvatar = true
-    /// Lands the title with `.stampIn()` once when the screen appears. Off
-    /// by default: keep the stamp for a few big moments, not every tab.
-    var stamps = false
-
-    var body: some View {
-        HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(small).tCap()
-                Text(title).tXL()
-                    .stampIn(enabled: stamps)
-            }
-            Spacer()
-            if showsAvatar {
-                ProfileButton()
-            }
-        }
     }
 }
 

@@ -72,7 +72,7 @@ struct BadgeDetailSheet: View {
                     fact("Tier", info.tierLine)
                     if let next = info.next { fact("Next rung", next) }
                 }
-                .card()
+                .padding(Space.g4).boardCard()
                 if !info.locked, let share {
                     ShareLink(item: share, preview: SharePreview(info.name, image: share)) {
                         Label("Share", systemImage: "square.and.arrow.up")
