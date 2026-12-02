@@ -20,6 +20,8 @@ struct DoneView: View {
     /// The entrance (haptic, roll-up, award) has run. It runs once, not again
     /// when the share card closes.
     @State private var entered = false
+    /// The numbers have rolled up once; they stay still after that.
+    @State private var rolled = false
     // The award's fall. UI tests start it where it lands.
     @State private var plateDrop: CGFloat = Motion.uiTesting ? 0 : -140
     @State private var plateSquash: CGFloat = 1
@@ -74,6 +76,7 @@ struct DoneView: View {
             if kept == nil { kept = k }
         }
         .task { await enter(hasPlate: k.report.plate != nil, short: k.summary.sets <= 2) }
+        .task { await markRolled() }
     }
 
     // MARK: Header
@@ -179,7 +182,7 @@ struct DoneView: View {
         VStack(alignment: .leading, spacing: 2) {
             Caps(text: label, color: gold ? Sprint.gold : Sprint.muted)
             HStack(alignment: .firstTextBaseline, spacing: 3) {
-                RollNumber(value, from: entered ? nil : RollNumber.zeroed(value), font: font,
+                RollNumber(value, from: rolled ? nil : RollNumber.zeroed(value), font: font,
                            color: gold ? Sprint.gold : Color.white, animation: Self.roll)
                 if !unit.isEmpty { UnitText(unit) }
             }
@@ -522,6 +525,14 @@ struct DoneView: View {
         withAnimation(EquipmentMotion.fade) { recordTextShown = true }
         try? await Task.sleep(for: .milliseconds(100))
         withAnimation(.easeIn(duration: 0.1)) { plateDrop = 0 }
+    }
+
+    /// After the one roll-up (about 0.56 s), numbers drawn again, like on
+    /// coming back from the share card, start where they are.
+    private func markRolled() async {
+        guard !rolled else { return }
+        try? await Task.sleep(for: .milliseconds(700))
+        rolled = true
     }
 
     /// The award at rest, with no motion: after UI tests, an interrupted
