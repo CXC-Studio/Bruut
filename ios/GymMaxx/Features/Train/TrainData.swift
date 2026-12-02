@@ -10,34 +10,12 @@ import Foundation
 enum KitFit {
     private static var gym: Int { UserDefaults.standard.integer(forKey: HomeKit.gymKey) }
 
-    /// The kinds of equipment Train should assume you have.
-    static var owned: Set<Equipment> {
-        var out: Set<Equipment>
-        switch gym {
-        case 1:
-            // Onboarding asks a home gym for its bar and plates, so a bar is
-            // there; the grid says which stations go with it.
-            out = [.barbell, .dumbbell, .kettlebell, .bodyweight, .weighted]
-            let have = HomeKit.have
-            if have.contains(.latpull) { out.insert(.cable) }
-            if have.contains(.legpress) { out.insert(.machine) }
-        case 2:
-            out = [.bodyweight]
-        default:
-            out = Set(Equipment.allCases)
-        }
-        for name in loggedLiftNames {
-            if let e = ExerciseLibrary.named(name) { out.insert(e.equipment) }
-        }
-        return out
-    }
-
     /// Squat, bench and press need a bar, a rack and a bench. A commercial gym
     /// has them; a home gym has them when its grid says so; bands only never
     /// does. A lifter who has already logged a barbell squat or bench clearly
     /// has them, whatever the setup said.
     static var barbellStation: Bool {
-        if loggedLiftNames.contains(where: { ["back squat", "bench press", "front squat"].contains($0.lowercased()) }) { return true }
+        if ["Back Squat", "Bench Press", "Front Squat"].contains(where: { !LiftHistory.sets(for: $0).isEmpty }) { return true }
         switch gym {
         case 0: return true
         case 1:
@@ -61,8 +39,6 @@ enum KitFit {
     static func ordered(_ list: [TrainingProgram]) -> [TrainingProgram] {
         list.filter(fits) + list.filter { !fits($0) }
     }
-
-    private static var loggedLiftNames: Set<String> { Set(LiftHistory.all.map(\.lift)) }
 }
 
 /// How long a set takes you, measured: the finished workouts that kept a

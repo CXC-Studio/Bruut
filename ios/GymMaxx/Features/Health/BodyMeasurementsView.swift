@@ -7,14 +7,16 @@ import SwiftUI
 
 // MARK: - Card
 
-/// Each part you've measured: the latest value, a sparkline, and the change
-/// since the time before. Tap one for its history. One action: Log
-/// measurements. Changes are plain white: a bigger arm and a smaller waist
-/// are both up to you.
+/// Each part you've measured as a small tile: the latest value (left and
+/// right for a pair), a sparkline and the change since the time before.
+/// Tap one for its history. One action: Log measurements. Changes are
+/// plain white: a bigger arm and a smaller waist are both up to you.
 struct BodyMeasurementsCard: View {
     let store: BodyStore
     let log: () -> Void
     let open: (BodyPart) -> Void
+
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var lastDate: Date? {
         store.siteReadings.values.compactMap { $0.last?.date }.max()
@@ -30,13 +32,17 @@ struct BodyMeasurementsCard: View {
                 }
             }
             if store.hasMeasurements {
-                let parts = store.loggedParts
-                ForEach(Array(parts.enumerated()), id: \.element) { i, part in
-                    BodyPartRow(store: store, part: part, divider: i < parts.count - 1) { open(part) }
+                let columns = Array(repeating: GridItem(.flexible(), spacing: Space.tile, alignment: .top),
+                                    count: typeSize.isAccessibilitySize ? 1 : 3)
+                LazyVGrid(columns: columns, alignment: .leading, spacing: Space.tile) {
+                    ForEach(store.loggedParts) { part in
+                        BodyPartTile(store: store, part: part) { open(part) }
+                    }
                 }
+                .padding(.horizontal, Space.g3)
+                .padding(.top, Space.g3)
                 logButton
-                    .padding(Space.g4)
-                    .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.10)).frame(height: 0.5) }
+                    .padding(Space.g3)
             } else {
                 empty
             }
@@ -75,57 +81,41 @@ struct BodyMeasurementsCard: View {
     }
 }
 
-/// One part on the card: name and date, a sparkline, the value (left and
-/// right for a pair) and the change since the time before.
-struct BodyPartRow: View {
+/// One part as a tile: name, the value (left · right for a pair), a
+/// sparkline of the last dozen, and the change since the time before.
+struct BodyPartTile: View {
     let store: BodyStore
     let part: BodyPart
-    var divider = true
     let action: () -> Void
 
     var body: some View {
         let units = store.units
         let sites = part.sites.filter { store.latest($0) != nil }
-        let first = sites.first.map { store.readings(for: $0) } ?? []
+        let history = sites.first.map { store.readings(for: $0) } ?? []
         Button(action: action) {
-            HStack(spacing: Space.g3) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(part.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    if let d = sites.compactMap({ store.latest($0)?.date }).max() {
-                        Text(BodyDates.day(d, calendar: store.calendar))
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(Sprint.muted)
-                    }
-                }
-                Spacer(minLength: Space.g2)
-                if first.count > 1 {
-                    Sparkline(values: first.suffix(12).map(\.value))
-                        .frame(width: 54, height: 22)
-                        .accessibilityHidden(true)
-                }
-                VStack(alignment: .trailing, spacing: 1) {
-                    HStack(alignment: .firstTextBaseline, spacing: 3) {
-                        Text(sites.compactMap { s in store.latest(s).map { BodyFormat.one(units.shown($0.value, site: s)) } }.joined(separator: " · "))
-                            .font(.numeral(22))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                        UnitText(part == .bodyFat ? "%" : units.lengthSymbol)
-                    }
-                    Text(changeText(units, sites))
-                        .font(.caption2.weight(.bold)).monospacedDigit()
-                        .foregroundStyle(Sprint.muted)
+            VStack(alignment: .leading, spacing: 3) {
+                Caps(text: part.title)
+                HStack(alignment: .firstTextBaseline, spacing: 2) {
+                    Text(sites.compactMap { s in store.latest(s).map { BodyFormat.one(units.shown($0.value, site: s)) } }.joined(separator: "·"))
+                        .font(.numeral(22))
                         .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                    UnitText(part == .bodyFat ? "%" : units.lengthSymbol)
                 }
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.bold))
-                    .foregroundStyle(Sprint.faint)
+                Sparkline(values: history.suffix(12).map(\.value))
+                    .frame(height: 14)
+                    .opacity(history.count > 1 ? 1 : 0)
                     .accessibilityHidden(true)
+                Text(changeText(units, sites))
+                    .font(.caption2.weight(.bold)).monospacedDigit()
+                    .foregroundStyle(Sprint.muted)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
-            .padding(.horizontal, Space.g4)
-            .frame(minHeight: 58)
-            .overlay(alignment: .bottom) {
-                if divider { Rectangle().fill(Color.white.opacity(0.10)).frame(height: 0.5).padding(.leading, Space.g4) }
-            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, Space.g2)
+            .frame(maxWidth: .infinity, minHeight: 92, alignment: .topLeading)
+            .background(Color.white.opacity(0.045), in: .rect(cornerRadius: 14, style: .continuous))
             .contentShape(.rect)
         }
         .pressFeel()
@@ -137,11 +127,11 @@ struct BodyPartRow: View {
         .accessibilityIdentifier("bodyPart-\(part.rawValue)")
     }
 
-    /// "L · R" for a pair, then each side's change: "+0.2 · 0.0".
+    /// Each side's change since the time before: "+0.2·0.0", or "first".
     private func changeText(_ units: BodyUnits, _ sites: [BodySite]) -> String {
-        let changes = sites.map { s in store.lastChange(s).map { BodyFormat.signed(units.shown($0, site: s)) } ?? "first" }
-        let sides = part.isPair && sites.count == 2 ? "L · R  " : ""
-        return sides + changes.joined(separator: " · ")
+        let changes = sites.map { s in store.lastChange(s).map { BodyFormat.signed(units.shown($0, site: s)) } }
+        if changes.allSatisfy({ $0 == nil }) { return "First" }
+        return changes.map { $0 ?? "first" }.joined(separator: "·")
     }
 
     private func spoken(_ units: BodyUnits, _ sites: [BodySite]) -> String {

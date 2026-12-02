@@ -118,7 +118,7 @@ struct MaxesBoard: View {
                     if i > 0 { BoardRule() }
                     HStack(spacing: 0) {
                         tile(tiles[i])
-                        if i + 1 < tiles.count {
+                        if (i + 1) < tiles.count {
                             Rectangle().fill(BoardPalette.rule).frame(width: 0.5).accessibilityHidden(true)
                             tile(tiles[i + 1])
                         }

@@ -445,7 +445,7 @@ struct WeighInRow: View {
                 }
             }
             .padding(.horizontal, Space.g4)
-            .frame(minHeight: 56)
+            .frame(minHeight: 50)
             .overlay(alignment: .bottom) {
                 if divider { Rectangle().fill(Color.white.opacity(0.10)).frame(height: 0.5).padding(.leading, 56) }
             }
