@@ -9,7 +9,7 @@ import Foundation
 /// Log water: an amount in the unit Bruut shows water in, or the usual
 /// glass when none is given. Runs in the app's process without opening
 /// it, straight into WaterStore (and Apple Health, when that's on).
-nonisolated struct LogWaterIntent: AppIntent {
+struct LogWaterIntent: AppIntent {
     static var title: LocalizedStringResource { "Log Water" }
     static var description: IntentDescription? {
         IntentDescription("Adds a drink to today's water. Leave the amount empty for your usual glass.")
@@ -28,7 +28,7 @@ nonisolated struct LogWaterIntent: AppIntent {
 }
 
 /// Show today's plan: opens Bruut on the Start tab, today's workout laid out.
-nonisolated struct ShowTodayPlanIntent: OpenIntent {
+struct ShowTodayPlanIntent: OpenIntent {
     static var title: LocalizedStringResource { "Show Today's Plan" }
     static var description: IntentDescription? { IntentDescription("Opens Bruut on today's workout plan.") }
 
