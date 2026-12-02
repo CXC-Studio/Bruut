@@ -145,7 +145,7 @@ struct VerdictCard: View {
                         .stroke(tint, style: StrokeStyle(lineWidth: 12, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                     VStack(spacing: 0) {
-                        RollNumber(call.readiness, from: 0, font: .display(60, .heavy))
+                        RollNumber(call.readiness, from: 0, font: .numeral(60))
                         Text("Readiness")
                             .font(.caption2.weight(.bold)).tracking(0.6).textCase(.uppercase)
                             .foregroundStyle(Sprint.muted)
@@ -155,7 +155,7 @@ struct VerdictCard: View {
                 .task {
                     guard ring == 0 else { return }
                     if reduceMotion { ring = 1; return }
-                    withAnimation(.spring(duration: 0.9, bounce: 0)) { ring = 1 }
+                    withAnimation(Motion.reveal) { ring = 1 }
                 }
 
                 VStack(spacing: Space.g1) {
@@ -186,7 +186,7 @@ struct VerdictCard: View {
 
             VStack(spacing: Space.g2) {
                 Button {
-                    withAnimation(Motion.brisk) { showsWhy.toggle() }
+                    Motion.perform(Motion.settle, reduceMotion: reduceMotion) { showsWhy.toggle() }
                 } label: {
                     HStack(spacing: 4) {
                         Text(showsWhy ? "Hide why" : "Why this call")
@@ -250,7 +250,7 @@ private struct DriverColumn: View {
                 .font(.caption2.weight(.bold)).tracking(0.4).textCase(.uppercase)
                 .foregroundStyle(Sprint.muted)
                 .lineLimit(1).minimumScaleFactor(0.8)
-            Text(reading.display).font(.display(22, .heavy)).monospacedDigit()
+            Text(reading.display).bigNumber(22)
                 .foregroundStyle(reading.counts ? Sprint.amber : .white)
             HStack(spacing: 4) {
                 Circle().fill(status.1).frame(width: 6, height: 6)
@@ -327,6 +327,7 @@ struct TodayPlanCard: View {
 /// One question, one row of answers. Sore legs explain what changes.
 struct LegsCheckCard: View {
     @AppStorage("legsFeel") private var legs = ""
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.g3) {
@@ -335,7 +336,7 @@ struct LegsCheckCard: View {
                 ForEach(["Fresh", "OK", "Sore"], id: \.self) { f in
                     Button {
                         Feel.selection()
-                        withAnimation(Motion.brisk) { legs = legs == f ? "" : f }
+                        Motion.perform(Motion.settle, reduceMotion: reduceMotion) { legs = legs == f ? "" : f }
                     } label: {
                         Text(f).font(.subheadline.weight(.semibold))
                             .frame(maxWidth: .infinity, minHeight: 40)
@@ -450,7 +451,7 @@ struct SleepScoreCard: View {
                 Text("Sleep score").tM()
                 Spacer()
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    RollNumber(score, font: .display(30, .heavy))
+                    RollNumber(score, font: .numeral(30))
                     Text(band).tCap()
                 }
             }

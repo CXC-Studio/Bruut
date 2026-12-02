@@ -420,7 +420,9 @@ struct StepMedal: View {
             shape.stroke(rim.opacity(earned ? 0.75 : 1), lineWidth: max(1, size * 0.022))
                 .padding(size * ring)
             Text(award.mark)
-                .font(.system(size: size * 0.28, weight: .black).width(.condensed).italic())
+                // Upright compressed figures, like every number (L3). Sized
+                // from the medal, which already follows Dynamic Type.
+                .font(.system(size: size * 0.28, weight: .black).width(.compressed))
                 .monospacedDigit()
                 .foregroundStyle(ink)
                 .lineLimit(1)
@@ -608,7 +610,7 @@ struct StepAwardsSection: View {
             .frame(maxWidth: .infinity, minHeight: Space.minHit)
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .pressFeel()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(a.locked ? "\(a.name), not yet earned" : "\(a.name), earned")
         .accessibilityValue(a.locked ? a.toGo : (a.earned ?? ""))
@@ -706,7 +708,8 @@ struct StepAwardSheet: View {
             if reduceMotion {
                 appeared = true
             } else {
-                withAnimation(Motion.celebrate) { appeared = true }
+                // Bounce is for celebrations: an earned medal. A locked one settles.
+                withAnimation(award.locked ? Motion.settle : Motion.bounce) { appeared = true }
             }
         }
     }

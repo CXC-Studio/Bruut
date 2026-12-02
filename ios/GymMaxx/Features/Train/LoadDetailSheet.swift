@@ -137,11 +137,11 @@ struct LoadDetailSheet: View {
     private func readout(number: String, unit: String, line: String?, spoken: String) -> some View {
         VStack(spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(number).font(.display(44, .heavy)).monospacedDigit()
+                Text(number).font(.numeral(44))
                     .contentTransition(.numericText(value: Double(weight)))
                 Text(unit).tTitle().foregroundStyle(Sprint.muted)
             }
-            .animation(reduceMotion ? nil : Motion.brisk, value: weight)
+            .animation(reduceMotion ? nil : Motion.settle, value: weight)
             if let line {
                 Text(line).tCap()
                     .multilineTextAlignment(.center)

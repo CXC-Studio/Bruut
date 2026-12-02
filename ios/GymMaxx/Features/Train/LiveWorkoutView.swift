@@ -5,6 +5,7 @@ import SwiftUI
 /// a Live pill with the running time, one segment per lift, and a
 /// checklist with when each lift started and the one you're on.
 struct LiveWorkoutView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(WorkoutSession.self) private var session
     @Environment(\.dismiss) private var dismiss
     @State private var confirmEnd = false
@@ -63,7 +64,7 @@ struct LiveWorkoutView: View {
             .scrollIndicators(.hidden)
 
             HStack(spacing: Space.g2) {
-                Button { withAnimation(Motion.brisk) { session.togglePause() } } label: {
+                Button { Motion.perform(Motion.settle, reduceMotion: reduceMotion) { session.togglePause() } } label: {
                     Label(session.isPaused ? "Resume" : "Pause", systemImage: session.isPaused ? "play.fill" : "pause.fill")
                         .contentTransition(.symbolEffect(.replace))
                 }
@@ -125,13 +126,15 @@ private struct LivePill: View {
                 }
             Text(session.isPaused ? "Paused" : "Live").font(.footnote.weight(.semibold))
             WorkoutClock()
-                .font(.display(19, .heavy)).monospacedDigit()
+                .font(.numeral(19))
                 .frame(minWidth: 44, alignment: .leading)
         }
         .padding(.horizontal, 14)
         .frame(height: 36)
         .glassEffect(.regular, in: .capsule)
         .accessibilityElement(children: .combine)
+        // The live beat keeps its own slow, looping timing (off under Reduce
+        // Motion): it marks a running workout, so it isn't a motion token.
         .onAppear {
             guard !reduceMotion, !Motion.uiTesting else { return }
             withAnimation(.easeOut(duration: 1.6).repeatForever(autoreverses: false)) { beat = true }
@@ -163,7 +166,7 @@ private struct LiftSegments: View {
                 .frame(height: 6)
             }
         }
-        .animation(Motion.calm, value: session.setsDone)
+        .animation(Motion.glide, value: session.setsDone)
         .accessibilityElement()
         .accessibilityLabel("Lift \(session.liftIndex + 1) of \(session.lifts.count)")
     }
@@ -250,6 +253,6 @@ struct PillButton: ButtonStyle {
             .frame(maxWidth: .infinity, minHeight: 52)
             .background(fill, in: .capsule)
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
-            .animation(.spring(duration: 0.2, bounce: 0), value: configuration.isPressed)
+            .animation(Motion.snap, value: configuration.isPressed)
     }
 }

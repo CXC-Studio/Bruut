@@ -40,7 +40,7 @@ struct AddFoodView: View {
             .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.white.opacity(0.05), lineWidth: 1) }
             .contentShape(.rect(cornerRadius: 18, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .pressFeel()
         .accessibilityLabel(title)
         .accessibilityIdentifier(id)
     }
@@ -77,7 +77,7 @@ struct AddFoodView: View {
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                         .contentShape(.rect)
                                 }
-                                .buttonStyle(.plain)
+                                .pressFeel()
                                 .accessibilityIdentifier("food-\(i)")
                             } trailing: {
                                 HStack(spacing: Space.g3) {
@@ -114,7 +114,7 @@ struct AddFoodView: View {
             .safeAreaInset(edge: .bottom) {
                 if !plate.isEmpty { plateTray.transition(.move(edge: .bottom).combined(with: .opacity)) }
             }
-            .animation(Motion.brisk, value: plate.count)
+            .sprintAnimation(Motion.settle, value: plate.count)
             .sensoryFeedback(.increase, trigger: plate.count)
             .sheet(item: $serving) { food in
                 ServingSheet(food: food, meal: meal) { add(food) }
@@ -172,6 +172,7 @@ struct ServingSheet: View {
     let onAdd: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var amount = "6"
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var unit = "oz"
 
     private var ounces: Double {
@@ -211,7 +212,7 @@ struct ServingSheet: View {
                 .init(id: "4"), .init(id: "5"), .init(id: "6"), .init(id: "g", role: .fn),
                 .init(id: "7"), .init(id: "8"), .init(id: "9"), .init(id: "⌫", role: .fn),
             ], height: 42, pressed: [unit]) { key in
-                withAnimation(Motion.brisk) {
+                Motion.perform(Motion.settle, reduceMotion: reduceMotion) {
                     switch key {
                     case "oz", "g": unit = key
                     case "⌫": amount = String(amount.dropLast())

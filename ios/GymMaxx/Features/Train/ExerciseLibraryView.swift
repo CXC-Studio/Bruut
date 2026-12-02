@@ -109,8 +109,8 @@ struct ExerciseLibraryView: View {
                     Button("Done") { dismiss() }.accessibilityIdentifier("libraryDone")
                 }
             }
-            .animation(Motion.calm, value: kit)
-            .animation(Motion.calm, value: station)
+            .animation(Motion.glide, value: kit)
+            .animation(Motion.glide, value: station)
             .sensoryFeedback(.selection, trigger: kit)
             .sensoryFeedback(.selection, trigger: station)
         }
@@ -132,9 +132,12 @@ struct ExerciseLibraryView: View {
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
+    /// Picking, a row adds its lift and gives under the thumb; browsing, a
+    /// tap does nothing, so it stays plain.
+    @ViewBuilder
     private func row(_ e: Exercise, divider: Bool) -> some View {
         let gap = HomeKit.missing(e)
-        return Button {
+        let button = Button {
             guard let onPick else { return }
             onPick(e)
             dismiss()
@@ -155,7 +158,14 @@ struct ExerciseLibraryView: View {
                 }
             }
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("exercise-\(e.id)")
+        if onPick != nil {
+            button
+                .pressFeel()
+                .accessibilityIdentifier("exercise-\(e.id)")
+        } else {
+            button
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("exercise-\(e.id)")
+        }
     }
 }

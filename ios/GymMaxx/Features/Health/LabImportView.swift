@@ -6,6 +6,7 @@ import SwiftUI
 /// Reading happens on the phone, and nothing is saved until you check it.
 struct LabImportView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var step: Step = .sources
     @State private var readings: [LabReading] = []
     @State private var source = ""
@@ -89,16 +90,16 @@ struct LabImportView: View {
             VStack(alignment: .leading, spacing: Space.g1) {
                 Text("Or add a report").tCap()
                 Button { picksPDF = true } label: { sourceRow("doc.text", "Upload a PDF", "The file your lab sent you", divider: true) }
-                    .buttonStyle(.plain)
+                    .pressFeel()
                 PhotosPicker(selection: $photo, matching: .images) {
                     sourceRow("camera", "Photo of a paper report", "Flat, well lit, a page at a time", divider: Motion.uiTesting)
                 }
-                .buttonStyle(.plain)
+                .pressFeel()
                 // The sample report could be saved as your own labs, so
                 // only UI tests (-uiTesting) offer it.
                 if Motion.uiTesting {
                     Button { useSample() } label: { sourceRow("list.bullet.rectangle", "Try a sample report", "See how checking works", divider: false) }
-                        .buttonStyle(.plain)
+                        .pressFeel()
                         .accessibilityIdentifier("sampleLabs")
                 }
             }
@@ -149,7 +150,7 @@ struct LabImportView: View {
                             HStack(alignment: .firstTextBaseline, spacing: 3) { Text(r.display).nM(); UnitText(r.unit) }
                         }
                     }
-                    .buttonStyle(.plain)
+                    .pressFeel()
                     .accessibilityIdentifier("reading-\(i)")
                 }
             }
@@ -185,7 +186,7 @@ struct LabImportView: View {
     }
 
     private func finish(_ found: [LabReading]) {
-        withAnimation(Motion.calm) {
+        Motion.perform(Motion.glide, reduceMotion: reduceMotion) {
             readings = found
             step = .review
         }
@@ -206,7 +207,7 @@ private struct FixReadingSheet: View {
             HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
                 TextField(reading.display, text: $text)
                     .keyboardType(.decimalPad)
-                    .font(.display(56, .heavy))
+                    .font(.numeral(56))
                     .accessibilityIdentifier("fixValue")
                 UnitText(reading.unit)
             }

@@ -17,10 +17,12 @@ struct TrainView: View {
     @State private var bannerOpen = false
     /// Bumped by pull to refresh, so the log, records and program are read again.
     @State private var reloads = 0
+    /// The library sheet zooms out of its tile.
+    @Namespace private var zoom
 
     private var onWaves: Bool { TrainingProgram.named(program)?.kind == .waves }
     /// Reduce Motion: cards swap and fold without the spring.
-    private var calm: Animation? { reduceMotion ? nil : Motion.calm }
+    private var calm: Animation? { reduceMotion ? nil : Motion.glide }
 
     /// What sits above the hero. One at a time, most urgent first: Welcome
     /// back changes today's weights, a lighter week changes this week's,
@@ -107,8 +109,11 @@ struct TrainView: View {
         }
         .scrollIndicators(.hidden)
         .bruutRefresh { await reload() }
-        .background(Sprint.bg)
-        .sheet(isPresented: $browsing) { ExerciseLibraryView() }
+        .bruutBackground()
+        .sheet(isPresented: $browsing) {
+            ExerciseLibraryView()
+                .navigationTransition(.zoom(sourceID: "library", in: zoom))
+        }
     }
 
     /// The one interstitial, folded to a row until tapped. Its buttons are
@@ -315,7 +320,7 @@ struct TrainView: View {
             }
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .pressFeel()
         .accessibilityElement(children: .combine)
         .accessibilityLabel(onWaves ? "Program \(program), wave \(ProgramState.wave), week \(current + 1) of \(weeks). Change program"
                                     : "Program \(program), \(days). Change program")
@@ -328,7 +333,7 @@ struct TrainView: View {
             HalfTile(ghost: .symbol("dumbbell")) {
                 Caps(text: "Exercise library")
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text("\(ExerciseLibrary.all.count)").font(.display(40, .black)).monospacedDigit()
+                    Text("\(ExerciseLibrary.all.count)").font(.numeral(40, .black))
                     Text("lifts").font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted)
                 }
                 Spacer(minLength: Space.g2)
@@ -339,7 +344,8 @@ struct TrainView: View {
             }
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .pressFeel()
+        .matchedTransitionSource(id: "library", in: zoom)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Exercise library, \(ExerciseLibrary.all.count) lifts")
         .accessibilityIdentifier("exerciseLibrary")
@@ -444,7 +450,7 @@ struct TrainView: View {
                     .tSub()
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if !fixAdded {
-                    Button { withAnimation(Motion.brisk) { fixAdded = true } } label: { Label("Add", systemImage: "plus") }
+                    Button { Motion.perform(Motion.settle, reduceMotion: reduceMotion) { fixAdded = true } } label: { Label("Add", systemImage: "plus") }
                         .buttonStyle(.sprint(.tint, .small))
                         .accessibilityIdentifier("addFix")
                 }
@@ -491,6 +497,7 @@ struct TrainView: View {
 
 /// Today's lifts before you start. Tap a lift for its history and how to.
 struct WorkoutPreview: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(WorkoutSession.self) private var session
     @State private var detail: Lift?
     @State private var pairing: Lift?
@@ -499,6 +506,8 @@ struct WorkoutPreview: View {
     @State private var kept: Set<String> = []
     @State private var swapped: [String: String] = [:]
     @State private var adding = false
+    /// A lift's sheet zooms out of the row that opened it.
+    @Namespace private var zoom
 
     var body: some View {
         ScrollView {
@@ -525,7 +534,7 @@ struct WorkoutPreview: View {
                             .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                             .contentShape(.rect)
                     }
-                    .buttonStyle(.plain)
+                    .pressFeel()
                     .accessibilityIdentifier("previewAddLift")
                 }
             }
@@ -549,10 +558,11 @@ struct WorkoutPreview: View {
         }
         .sheet(item: $detail) { lift in
             LiftDetailSheet(lift: lift, footer: "Close")
+                .navigationTransition(.zoom(sourceID: lift.id, in: zoom))
         }
         .sheet(isPresented: $adding) {
             ExerciseLibraryView { e in
-                withAnimation(Motion.calm) {
+                Motion.perform(Motion.glide, reduceMotion: reduceMotion) {
                     session.addLift(e)
                     session.select(0)
                 }
@@ -560,7 +570,7 @@ struct WorkoutPreview: View {
         }
         .sheet(item: $swapping) { stall in
             SwapSheet(stall: stall, name: session.lifts.first { $0.id == stall.liftID }?.name ?? "") { pick in
-                withAnimation(Motion.calm) { swapped[stall.liftID] = pick }
+                Motion.perform(Motion.glide, reduceMotion: reduceMotion) { swapped[stall.liftID] = pick }
             }
         }
         .sheet(item: $pairing) { lift in
@@ -636,12 +646,13 @@ struct WorkoutPreview: View {
                     }
                 } trailing: {
                     HStack(spacing: Space.g2) {
-                        Text(lift.target).font(.display(20, .heavy)).monospacedDigit()
+                        Text(lift.target).font(.numeral(20))
                         Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Sprint.faint)
                     }
                 }
             }
-            .buttonStyle(.plain)
+            .pressFeel()
+            .matchedTransitionSource(id: lift.id, in: zoom)
             .accessibilityIdentifier("lift-\(lift.id)")
             if tag == nil {
                 Button { pairing = lift } label: {
@@ -664,7 +675,7 @@ struct WorkoutPreview: View {
                 Button { swapping = stall } label: { Label("See swaps", systemImage: "arrow.triangle.2.circlepath") }
                     .buttonStyle(.sprint(.primary, .small))
                     .accessibilityIdentifier("seeSwaps")
-                Button("Keep it") { withAnimation(Motion.calm) { _ = kept.insert(stall.liftID) } }
+                Button("Keep it") { Motion.perform(Motion.glide, reduceMotion: reduceMotion) { _ = kept.insert(stall.liftID) } }
                     .buttonStyle(.sprint(.secondary, .small))
             }
             .padding(.top, Space.g1)
@@ -681,7 +692,7 @@ struct WorkoutPreview: View {
             HStack {
                 Text("Superset · rest \(TimeInterval(rest).clock) after both").tCap()
                 Spacer()
-                Button("Break") { withAnimation(Motion.calm) { session.breakSuperset(a.id) } }
+                Button("Break") { Motion.perform(Motion.glide, reduceMotion: reduceMotion) { session.breakSuperset(a.id) } }
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Sprint.coral)
                     .accessibilityIdentifier("break-\(a.id)")
@@ -697,6 +708,7 @@ struct WorkoutPreview: View {
 
 /// Pick a neighbour to superset with and the rest after both.
 private struct PairSheet: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(WorkoutSession.self) private var session
     @Environment(\.dismiss) private var dismiss
     let lift: Lift
@@ -735,7 +747,7 @@ private struct PairSheet: View {
             }
             Button("Make superset") {
                 if let other = partnerID ?? neighbours.first?.id {
-                    withAnimation(Motion.calm) { session.makeSuperset(lift.id, with: other, rest: rest) }
+                    Motion.perform(Motion.glide, reduceMotion: reduceMotion) { session.makeSuperset(lift.id, with: other, rest: rest) }
                 }
                 dismiss()
             }
@@ -798,7 +810,7 @@ private struct SwapSheet: View {
                         .padding(.vertical, Space.g3)
                         .contentShape(.rect)
                     }
-                    .buttonStyle(.plain)
+                    .pressFeel()
                     .accessibilityAddTraits(choice == i ? .isSelected : [])
                 }
             }

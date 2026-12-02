@@ -166,6 +166,8 @@ struct PlateDrop<Content: View>: View {
     @State private var hop: CGFloat = 0
 
     /// Ease-in quad: still at the top, fastest at contact, like a drop.
+    /// The fall, squash and hop below are the record's own choreography,
+    /// tuned with the clunk, so they keep their timings, not motion tokens.
     private var fall: Animation { Animation.timingCurve(0.11, 0, 0.5, 0, duration: 0.5) }
 
     var body: some View {
@@ -235,6 +237,8 @@ struct RecordDropLayer: View {
     private var falls: Bool { !reduceMotion && !Motion.uiTesting }
 
     /// Ease-in quad: still at the top, fastest at contact, like a drop.
+    /// The fall, squash, hop and leave below are the record's own
+    /// choreography, tuned with the hit, so they keep their timings.
     private var fall: Animation { Animation.timingCurve(0.11, 0, 0.5, 0, duration: 0.6) }
 
     var body: some View {
@@ -257,7 +261,7 @@ struct RecordDropLayer: View {
                             .font(.subheadline.weight(.heavy)).textCase(.uppercase).tracking(1)
                             .foregroundStyle(Sprint.gold)
                         Text(moment.bannerLine)
-                            .font(.display(22, .heavy)).monospacedDigit()
+                            .font(.numeral(22))
                             .foregroundStyle(Color.white)
                             .lineLimit(1)
                             .minimumScaleFactor(0.6)
@@ -296,7 +300,7 @@ struct RecordDropLayer: View {
             return
         }
         // The page dims while the award is still above the screen.
-        withAnimation(.easeOut(duration: 0.25)) { shown = true }
+        withAnimation(Motion.fade) { shown = true }
         // One frame up top before it lets go.
         try? await Task.sleep(for: .milliseconds(30))
         guard !Task.isCancelled else { return }
@@ -389,8 +393,20 @@ struct RecordMomentView: View {
     let moment: RecordMoment
     /// The award has landed: the words come in.
     @State private var landed = Motion.uiTesting
+    /// "See all records" pushed the Plate Wall.
+    @State private var showsWall = false
 
     var body: some View {
+        // A stack only so the Plate Wall can be pushed the way it is from
+        // You; its bar stays hidden, as it was.
+        NavigationStack {
+            record
+                .toolbarVisibility(.hidden, for: .navigationBar)
+                .navigationDestination(isPresented: $showsWall) { PlateWallView() }
+        }
+    }
+
+    private var record: some View {
         ScrollView {
             VStack(spacing: Space.g4) {
                 Text(moment.setLabel)
@@ -415,7 +431,7 @@ struct RecordMomentView: View {
                         .font(.display(26, .black)).textCase(.uppercase)
                         .lineLimit(1).minimumScaleFactor(0.6)
                     Text(moment.setText)
-                        .font(.display(34, .heavy)).monospacedDigit()
+                        .font(.numeral(34))
                         .lineLimit(1).minimumScaleFactor(0.6)
                     if let previous = moment.previousLine {
                         Text(previous).tSub()
@@ -441,16 +457,25 @@ struct RecordMomentView: View {
                         .accessibilityIdentifier("recordNext")
                 }
                 .padding(.top, Space.g4)
-                .padding(.bottom, Space.g4)
+
+                Button("See all records") { showsWall = true }
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Sprint.muted)
+                    .frame(minHeight: 44)
+                    .contentShape(.rect)
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Opens the Plate Wall")
+                    .accessibilityIdentifier("recordSeeAll")
+                    .padding(.bottom, Space.g4)
             }
             .padding(.horizontal, Space.g5)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .background { Sprint.bg.ignoresSafeArea() }
+        .bruutBackground()
     }
 
     private func impact() {
         EquipmentMotion.clunk(45)
-        withAnimation(EquipmentMotion.animation(Motion.calm, reduceMotion: reduceMotion)) { landed = true }
+        withAnimation(EquipmentMotion.animation(Motion.glide, reduceMotion: reduceMotion)) { landed = true }
     }
 }

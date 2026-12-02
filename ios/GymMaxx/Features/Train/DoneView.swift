@@ -45,7 +45,7 @@ struct DoneView: View {
     }
 
     /// Numbers roll up once, together, in about half a second.
-    private static let roll = Animation.spring(duration: 0.5, bounce: 0)
+    private static let roll = Motion.glide
 
     var body: some View {
         let k = current
@@ -74,7 +74,7 @@ struct DoneView: View {
             actions
         }
         .sprintScreen()
-        .background(Sprint.bg)
+        .bruutBackground()
         .fullScreenCover(isPresented: $sharing) { ShareCardView(workout: k.story) }
         .onAppear {
             if kept == nil { kept = k }
@@ -97,6 +97,9 @@ struct DoneView: View {
                 .lineLimit(2)
                 .minimumScaleFactor(0.7)
                 .foregroundStyle(Color.white)
+                // The one stamped title in Train. Lands after the summary is
+                // up; silent, because the finish haptic is still playing.
+                .stampIn(delay: .milliseconds(250), haptic: false)
             Text(dateLine(s)).tSub()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -163,21 +166,21 @@ struct DoneView: View {
     @ViewBuilder
     private func mainStats(_ s: WorkoutSummary) -> some View {
         let minutes = s.duration < 60 ? "under a minute" : "\(s.minutesText) minutes"
-        stat(s.minutesText, unit: "min", label: "Time", font: .displayL, gold: false,
+        stat(s.minutesText, unit: "min", label: "Time", font: .numeralL, gold: false,
              id: "doneTime", spoken: "Time, \(minutes)")
-        stat(s.volume.grouped, unit: "lb", label: "Volume", font: .displayL, gold: false,
+        stat(s.volume.grouped, unit: "lb", label: "Volume", font: .numeralL, gold: false,
              id: "doneVolume", spoken: "Volume, \(s.volume.grouped) pounds")
     }
 
     @ViewBuilder
     private func countStats(_ s: WorkoutSummary) -> some View {
-        stat("\(s.sets)", unit: "", label: s.sets == 1 ? "Set" : "Sets", font: .displayM, gold: false,
+        stat("\(s.sets)", unit: "", label: s.sets == 1 ? "Set" : "Sets", font: .numeralM, gold: false,
              id: "doneSets", spoken: s.setsText)
         stat("\(s.liftsDone)", unit: "of \(s.liftsPlanned)", label: s.liftsPlanned == 1 ? "Lift" : "Lifts",
-             font: .displayM, gold: false, id: "doneExercises", spoken: s.liftsText)
+             font: .numeralM, gold: false, id: "doneExercises", spoken: s.liftsText)
         if !s.records.isEmpty {
             stat("\(s.records.count)", unit: "", label: s.records.count == 1 ? "Record" : "Records",
-                 font: .displayM, gold: true, id: "doneRecords", spoken: s.recordsText)
+                 font: .numeralM, gold: true, id: "doneRecords", spoken: s.recordsText)
         }
     }
 
@@ -511,6 +514,9 @@ struct DoneView: View {
             EquipmentMotion.clunk(45)
             return
         }
+        // The award's fall is its own choreography (fall, squash, one damped
+        // rebound), tuned with the clunk, so it keeps its timings rather than
+        // the motion tokens.
         // Let the screen finish coming up, then fall, faster as it goes.
         try? await Task.sleep(for: .milliseconds(450))
         if Task.isCancelled { settle(); return }

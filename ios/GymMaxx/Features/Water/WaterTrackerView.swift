@@ -43,7 +43,7 @@ struct WaterTrackerView: View {
 
     private var fade: Animation? {
         if Motion.uiTesting { return nil }
-        return reduceMotion ? .easeOut(duration: 0.2) : Motion.brisk
+        return Motion.animation(Motion.settle, reduceMotion: reduceMotion)
     }
 
     var body: some View {
@@ -166,15 +166,13 @@ struct WaterTrackerView: View {
         VStack(alignment: .leading, spacing: 2) {
             Caps(text: "Today")
             Text(water.todayText)
-                .font(.display(56, .black))
-                .monospacedDigit()
+                .font(.numeral(56, .black))
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
                 .contentTransition(.numericText(value: water.todayMilliliters))
             Text("/ " + water.goalText)
-                .font(.display(20, .heavy))
+                .font(.numeral(20))
                 .textCase(.uppercase)
-                .monospacedDigit()
                 .foregroundStyle(Sprint.muted)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -236,8 +234,7 @@ struct WaterTrackerView: View {
         return Button { add(ml) } label: {
             VStack(spacing: 0) {
                 Text("+" + water.unit.number(ml, style: .preset))
-                    .font(.display(20, .heavy))
-                    .monospacedDigit()
+                    .font(.numeral(20))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 Text(water.unit.label)
@@ -275,7 +272,7 @@ struct WaterTrackerView: View {
     private var entries: some View {
         let today = Array(water.todayEntries.reversed())
         if today.isEmpty {
-            EmptyState(systemImage: "drop",
+            EmptyState(art: .bottle,
                        title: "Nothing logged today",
                        message: "Tap an amount above. Each tap is saved straight away.")
                 .listRowBackground(Sprint.s1)
@@ -289,8 +286,7 @@ struct WaterTrackerView: View {
                             .monospacedDigit()
                         Spacer(minLength: Space.g2)
                         Text(water.format(entry.milliliters).uppercased())
-                            .font(.display(20, .heavy))
-                            .monospacedDigit()
+                            .font(.numeral(20))
                         Image(systemName: "chevron.right")
                             .font(.footnote.weight(.bold))
                             .foregroundStyle(Sprint.faint)
@@ -299,7 +295,7 @@ struct WaterTrackerView: View {
                     .frame(minHeight: Space.minHit)
                     .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .pressFeel()
                 .listRowBackground(Sprint.s1)
                 .listRowSeparatorTint(Sprint.line)
                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -387,6 +383,6 @@ private struct WaterPresetPress: ButtonStyle {
         configuration.label
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.95 : 1)
             .brightness(configuration.isPressed ? 0.06 : 0)
-            .animation(Motion.brisk, value: configuration.isPressed)
+            .animation(Motion.animation(Motion.snap, reduceMotion: reduceMotion), value: configuration.isPressed)
     }
 }

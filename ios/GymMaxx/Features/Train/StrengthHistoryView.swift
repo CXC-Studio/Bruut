@@ -129,12 +129,15 @@ struct StrengthHistoryView: View {
     /// what changed. Rewrites in place while scrubbing; no floating callout.
     private func header(_ p: LiftSeries.Point) -> some View {
         let gold = p.session.record
+        // Read here: the phase animator's closure may run off the main actor.
+        let dip: Animation = Motion.fade
+        let back: Animation = Motion.snap
         return HStack(alignment: .top, spacing: Space.g3) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(series.caption(metric)).tCap()
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    RollNumber(LiftSeries.valueText(p.value), font: .display(40, .heavy),
-                               color: gold ? Sprint.gold : .white, animation: .snappy(duration: 0.22))
+                    RollNumber(LiftSeries.valueText(p.value), font: .numeral(40),
+                               color: gold ? Sprint.gold : .white, animation: Motion.snap)
                     Text(series.unit(metric)).tTitle().foregroundStyle(Sprint.muted)
                     if gold { RecordTag() }
                 }
@@ -161,7 +164,7 @@ struct StrengthHistoryView: View {
                             .scaleEffect(dipped ? 0.94 : 1)
                             .offset(y: dipped ? 2 : 0)
                     } animation: { dipped in
-                        dipped ? Animation.easeOut(duration: 0.08) : Animation.spring(duration: 0.32, bounce: 0.28)
+                        dipped ? dip : back
                     }
             }
         }
@@ -456,7 +459,7 @@ struct StrengthHistoryView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .pressFeel()
         .overlay(alignment: .leading) {
             if isShown {
                 Capsule().fill(Sprint.coral)
@@ -476,10 +479,10 @@ struct StrengthHistoryView: View {
     private func rowValue(_ p: LiftSeries.Point) -> some View {
         if metric == .topSet {
             Text(series.compactSet(p.session.top))
-                .font(.display(20, .heavy)).monospacedDigit()
+                .font(.numeral(20))
         } else {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text(LiftSeries.valueText(p.value)).font(.display(20, .heavy)).monospacedDigit()
+                Text(LiftSeries.valueText(p.value)).font(.numeral(20))
                 UnitText(series.unit(metric))
             }
         }

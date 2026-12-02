@@ -68,7 +68,7 @@ struct TrainTogetherView: View {
                                     }
                                 } trailing: {
                                     HStack(alignment: .firstTextBaseline, spacing: 3) {
-                                        Text("\(lift.today)").font(.display(20, .heavy)).monospacedDigit()
+                                        Text("\(lift.today)").font(.numeral(20))
                                         UnitText("lb")
                                     }
                                 }
@@ -86,8 +86,8 @@ struct TrainTogetherView: View {
         .background(Sprint.bg)
         .toolbarVisibility(.visible, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
-        .animation(Motion.brisk, value: session.crew)
-        .animation(Motion.brisk, value: adding)
+        .animation(Motion.settle, value: session.crew)
+        .animation(Motion.settle, value: adding)
         .sensoryFeedback(.selection, trigger: session.crew.count)
     }
 

@@ -7,6 +7,7 @@ struct EatView: View {
     @State private var opening: AddFoodView.Opening = .search
     private var imports = MealImports.shared
     @State private var numbers = BodyNumbers.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Bruut can't save a food yet: search, barcode, photo and the plate
     /// only run in the screenshot walk. Real accounts see what Apple Health
@@ -43,7 +44,7 @@ struct EatView: View {
             await numbers.refresh()
             await imports.refresh()
         }
-        .background(Sprint.bg)
+        .bruutBackground()
         .task {
             if !numbers.loaded { await numbers.refresh() }
             await imports.refresh()
@@ -160,7 +161,7 @@ struct EatView: View {
                 .accessibilityIdentifier("eatTargets")
             }
             Button {
-                withAnimation(Motion.calm) { mode = mode == .left ? .eaten : .left }
+                Motion.perform(Motion.glide, reduceMotion: reduceMotion) { mode = mode == .left ? .eaten : .left }
             } label: {
                 ZStack {
                     Circle().stroke(Sprint.s2, lineWidth: 12)
@@ -170,8 +171,7 @@ struct EatView: View {
                                 style: StrokeStyle(lineWidth: 12, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                     VStack(spacing: 0) {
-                        Text(bigText).font(.display(52, .black)).monospacedDigit()
-                            .contentTransition(.numericText())
+                        Text(bigText).bigNumber(52, .black)
                         HStack(spacing: 4) {
                             Caps(text: mode == .left ? "Calories left" : "Calories eaten")
                             Image(systemName: "arrow.left.arrow.right").font(.system(size: 8, weight: .heavy)).foregroundStyle(Sprint.faint)
@@ -194,8 +194,7 @@ struct EatView: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Caps(text: m.name)
                             HStack(alignment: .firstTextBaseline, spacing: 2) {
-                                Text("\(mode == .left ? max(0, m.goal - m.value) : m.value)").font(.display(24, .heavy)).monospacedDigit()
-                                    .contentTransition(.numericText())
+                                Text("\(mode == .left ? max(0, m.goal - m.value) : m.value)").bigNumber(24)
                                 UnitText(mode == .left ? "g left" : "of \(m.goal)")
                             }
                             Bar(value: Double(m.value) / Double(max(1, m.goal)), height: 4)

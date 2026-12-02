@@ -44,7 +44,7 @@ struct ShareCardView: View {
         }
         .padding(.horizontal, Space.gutter)
         .padding(.vertical, Space.g3)
-        .background(Sprint.bg)
+        .bruutBackground()
         .onAppear { instagram = InstagramStories.isAvailable }
         .task(id: showsWeights) { await renderAll() }
         .sensoryFeedback(.success, trigger: saves)
@@ -108,7 +108,7 @@ struct ShareCardView: View {
                 ForEach(workout.styles) { s in
                     let on = s == style
                     Button {
-                        withAnimation(reduceMotion ? nil : Motion.calm) { style = s }
+                        withAnimation(reduceMotion ? nil : Motion.glide) { style = s }
                     } label: {
                         Text(s.title)
                             .font(.subheadline.weight(.semibold))

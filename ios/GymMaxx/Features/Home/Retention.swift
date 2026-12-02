@@ -26,10 +26,10 @@ struct WeeklyStreakCard: View {
     var body: some View {
         HStack(spacing: Space.g3) {
             StreakFlame(state: left == 0 ? .lit : .building(Double(current?.sessions ?? 0) / Double(max(1, current?.target ?? 1))), size: 30)
-                .animation(Motion.brisk, value: current?.sessions)
+                .sprintAnimation(Motion.settle, value: current?.sessions)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    RollNumber(summary.streak, font: .display(26, .black))
+                    RollNumber(summary.streak, font: .numeral(26, .black))
                     Text("WEEK STREAK").font(.display(26, .black))
                 }
                 Text(shortNote).tSub()
@@ -139,7 +139,7 @@ struct FirstSessionsCard: View {
                 }
                 Spacer()
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text("\(done)").font(.display(30, .black)).monospacedDigit().contentTransition(.numericText())
+                    Text("\(done)").bigNumber(30, .black)
                     UnitText("of \(goal)")
                 }
             }
@@ -150,7 +150,7 @@ struct FirstSessionsCard: View {
                         let m = milestones[i]
                         let hit = done >= m.0
                         Text("\(m.0)")
-                            .font(.display(15, .heavy)).monospacedDigit()
+                            .font(.numeral(15))
                             .foregroundStyle(hit ? Sprint.coralInk : Sprint.muted)
                             .frame(width: 30, height: 30)
                             .background(hit ? Sprint.coral : Sprint.s2, in: .circle)
@@ -207,7 +207,7 @@ struct ComebackCard: View {
                         Text(lift.name).tTitle()
                         Spacer()
                         Text(lift.target).tSub().monospacedDigit()
-                        Text("\(lift.today)").font(.display(20, .heavy)).monospacedDigit().frame(width: 52, alignment: .trailing)
+                        Text("\(lift.today)").font(.numeral(20)).frame(width: 52, alignment: .trailing)
                     }
                     .padding(.vertical, Space.g2)
                     if i < lifts.count - 1 { Divider().overlay(Sprint.line) }
@@ -289,7 +289,7 @@ struct RecapCard: View {
             .overlay(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).strokeBorder(Sprint.coral.opacity(0.25), lineWidth: 1))
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .pressFeel()
         .accessibilityHint("Opens your week: sessions, sleep and next week's weights")
         .accessibilityIdentifier("recapCard")
     }
@@ -366,7 +366,7 @@ struct RecapView: View {
             .padding(.bottom, Space.g3)
         }
         .padding(.horizontal, Space.g5)
-        .background(Sprint.bg.ignoresSafeArea())
+        .bruutBackground()
         .sensoryFeedback(.selection, trigger: page)
         .task { renderCard() }
     }
@@ -382,7 +382,7 @@ struct RecapView: View {
     private func go(_ delta: Int) {
         let next = page + delta
         guard next >= 0, next < pages else { if next >= pages { dismiss() }; return }
-        withAnimation(Motion.calm) { page = next }
+        Motion.perform(Motion.glide, reduceMotion: reduceMotion) { page = next }
     }
 
     private func headline(_ cap: String, _ title: String) -> some View {
@@ -498,7 +498,7 @@ struct RecapView: View {
                             Text(s.lift).tTitle()
                             Spacer()
                             Text("\(s.weight) × \(s.reps)")
-                                .font(.display(24, .heavy)).monospacedDigit()
+                                .font(.numeral(24))
                         }
                         .padding(.vertical, Space.g3)
                         .accessibilityElement(children: .combine)
@@ -522,7 +522,7 @@ struct RecapView: View {
                         Spacer()
                         Text(lift.target).tSub().monospacedDigit()
                         Text("\(Loading.nudge(lift.today, up: true, lift.equipment))")
-                            .font(.display(24, .heavy)).monospacedDigit()
+                            .font(.numeral(24))
                             .frame(width: 60, alignment: .trailing)
                     }
                     .padding(.vertical, Space.g3)
@@ -536,7 +536,7 @@ struct RecapView: View {
 
     private func stat(_ value: String, _ label: String, gold: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(value).font(.display(36, .black)).monospacedDigit().foregroundStyle(gold ? Sprint.gold : .white)
+            Text(value).font(.numeral(36, .black)).foregroundStyle(gold ? Sprint.gold : .white)
             Text(label).tCap()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -586,7 +586,7 @@ struct RecapShareCard: View {
         }
         .padding(Space.g6)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Sprint.bg)
+        .bruutBackground()
         .environment(\.colorScheme, .dark)
     }
 }

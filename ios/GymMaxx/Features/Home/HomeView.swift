@@ -11,6 +11,7 @@ struct HomeView: View {
     @Environment(\.openURL) private var openURL
     @AppStorage("recapSeenWeek") private var recapSeen = 0
     @Environment(\.workoutZoom) private var workoutZoom
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Readiness says rest: Back off (under 50), or forced for screenshots.
     /// No readiness never means rest.
@@ -48,7 +49,9 @@ struct HomeView: View {
         let _ = reloads
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g5) {
-                ScreenHeader(small: Day.today, title: firstDone ? "Today" : (name.isEmpty ? "Hey" : "Hey, \(name)")).rise(0, $shown)
+                // The one stamped title in Home: it lands once as Home first appears.
+                ScreenHeader(small: Day.today, title: firstDone ? "Today" : (name.isEmpty ? "Hey" : "Hey, \(name)"), stamps: true)
+                    .rise(0, $shown)
 
                 if firstDone {
                     if TrainingLog.isLapsed { ComebackCard().rise(1, $shown) }
@@ -104,7 +107,7 @@ struct HomeView: View {
         }
         .scrollIndicators(.hidden)
         .bruutRefresh { await reload() }
-        .background(Sprint.bg)
+        .bruutBackground()
         .sheet(isPresented: $explainsReadiness) { ReadinessExplainer(recovery: recovery) }
         .fullScreenCover(isPresented: Binding(get: { session.showsRecap }, set: { session.showsRecap = $0 }), onDismiss: {
             recapSeen = TrainingLog.calendar.component(.weekOfYear, from: .now)
@@ -232,7 +235,7 @@ struct HomeView: View {
             let score = today.score
             let verdict = today.band.word
             Button {
-                withAnimation(Motion.brisk) { showsWhy.toggle() }
+                Motion.perform(Motion.settle, reduceMotion: reduceMotion) { showsWhy.toggle() }
             } label: {
                 GlassChip(leading: 4) {
                     ReadinessRing(value: score, size: 26)
@@ -260,7 +263,7 @@ struct HomeView: View {
 
     private func heroStat(_ value: String, _ label: String) -> some View {
         VStack(spacing: 2) {
-            Text(value).font(.display(26, .heavy)).monospacedDigit()
+            Text(value).bigNumber(26)
             Caps(text: label)
         }
         .frame(maxWidth: .infinity)
@@ -582,7 +585,7 @@ private struct WeekTile: View {
                 }
             }
             HStack(alignment: .firstTextBaseline, spacing: 3) {
-                RollNumber(summary.streak, font: .display(28, .black))
+                RollNumber(summary.streak, font: .numeral(28, .black))
                 UnitText("weeks")
             }
             Spacer(minLength: Space.g2)
@@ -591,7 +594,7 @@ private struct WeekTile: View {
                     Capsule().fill(i < done ? Sprint.coral : Sprint.s3).frame(height: 6)
                 }
             }
-            .animation(Motion.brisk, value: done)
+            .sprintAnimation(Motion.settle, value: done)
             (left == 0 ? Text("Week locked in") : Text("\(left) more by Sunday"))
                 .font(.caption.weight(.medium)).foregroundStyle(Sprint.muted)
                 .padding(.top, 2)
@@ -641,7 +644,7 @@ private struct DayTiles: View {
                         .overlay(alignment: .topTrailing) { chevron }
                         .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .pressFeel()
                 .accessibilityAddTraits(.isButton)
                 .accessibilityIdentifier("caloriesTile")
             } trailing: {
@@ -654,7 +657,7 @@ private struct DayTiles: View {
                         .overlay(alignment: .topTrailing) { chevron }
                         .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .pressFeel()
                 .accessibilityAddTraits(.isButton)
                 .accessibilityIdentifier("proteinTile")
             }
@@ -670,7 +673,7 @@ private struct DayTiles: View {
                         .overlay(alignment: .topTrailing) { chevron }
                         .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .pressFeel()
                 .accessibilityAddTraits(.isButton)
                 .accessibilityIdentifier("stepsTile")
             } trailing: {

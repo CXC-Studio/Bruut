@@ -18,6 +18,7 @@ struct HealthView: View {
     @State private var weights = BodyWeights.shared
     @State private var labStore = LabStore.shared
     @Environment(\.openURL) private var openURL
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Today's call, read from `Recovery` on each draw. Nil means no
     /// readiness today, and the Today pane shows why instead of a number.
     private var call: HealthCall? { HealthCall.today }
@@ -50,7 +51,7 @@ struct HealthView: View {
             await MainActor.run { SupplementStore.shared.reload() }
         }
         .task { await BodyWeights.shared.refresh() }
-        .background(Sprint.bg)
+        .bruutBackground()
         .minimizingTopBar()
         .sheet(item: $marker) { MarkerSheet(marker: $0) }
         .sheet(isPresented: $addingLabs) { LabImportView() }
@@ -65,10 +66,10 @@ struct HealthView: View {
                     Feel.entered()
                     UserDefaults.standard.set(3, forKey: "waveWeek")
                     UserDefaults.standard.set(false, forKey: "deloadSuggested")
-                    withAnimation(Motion.calm) { deload = false }
+                    Motion.perform(Motion.glide, reduceMotion: reduceMotion) { deload = false }
                 } snooze: {
                     UserDefaults.standard.set(false, forKey: "deloadSuggested")
-                    withAnimation(Motion.calm) { deload = false }
+                    Motion.perform(Motion.glide, reduceMotion: reduceMotion) { deload = false }
                 }
                 .transition(.blurReplace)
             }
@@ -316,7 +317,7 @@ struct HealthView: View {
                         .overlay(alignment: .bottom) { if i < watch.count - 1 { Rectangle().fill(Sprint.line).frame(height: 1) } }
                         .contentShape(.rect)
                     }
-                    .buttonStyle(.plain)
+                    .pressFeel()
                     .accessibilityIdentifier("marker-\(m.id)")
                 }
             }
@@ -333,7 +334,7 @@ struct HealthView: View {
                             }
                         }
                     }
-                    .buttonStyle(.plain)
+                    .pressFeel()
                     .accessibilityIdentifier("marker-\(m.id)")
                 }
             }
@@ -393,7 +394,7 @@ struct HealthView: View {
 
     private func labCount(_ n: Int, _ label: String, _ tint: Color) -> some View {
         VStack(spacing: 2) {
-            Text("\(n)").font(.display(40, .black)).monospacedDigit().foregroundStyle(tint)
+            Text("\(n)").bigNumber(40, .black).foregroundStyle(tint)
             Caps(text: label)
         }
         .frame(maxWidth: .infinity)
@@ -479,13 +480,14 @@ struct MarkerSheet: View {
 private struct PaneBar: View {
     @Binding var selection: HealthView.Pane
     @Namespace private var pill
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 0) {
             ForEach(HealthView.Pane.shown) { p in
                 let on = p == selection
                 Button {
-                    withAnimation(.spring(duration: 0.32, bounce: 0.18)) { selection = p }
+                    Motion.perform(Motion.snap, reduceMotion: reduceMotion) { selection = p }
                 } label: {
                     Text(p.rawValue)
                         .font(.display(17, on ? .heavy : .bold))
@@ -538,7 +540,7 @@ private struct HealthStepsTile: View {
             }
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .pressFeel()
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("stepsCard")
         .task { if !store.loaded { await store.connect() } }
@@ -563,7 +565,7 @@ private struct HealthWaterTile: View {
             }
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .pressFeel()
         .accessibilityValue(water.accessibilitySummary)
         .accessibilityHint("Opens the water tracker")
         .accessibilityAddTraits(.isButton)

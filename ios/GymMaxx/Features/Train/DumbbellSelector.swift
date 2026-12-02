@@ -99,11 +99,11 @@ struct DumbbellSelector: View {
             VStack(spacing: 2) {
                 Caps(text: lift.hands >= 2 ? "Per hand" : "One dumbbell")
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text("\(w)").font(.display(44, .heavy)).monospacedDigit()
+                    Text("\(w)").font(.numeral(44))
                         .contentTransition(.numericText(value: Double(w)))
                     Text(Self.unit(hands: lift.hands, unit: rack.unit)).tTitle().foregroundStyle(Sprint.muted)
                 }
-                .animation(reduceMotion ? nil : Motion.brisk, value: w)
+                .animation(reduceMotion ? nil : Motion.settle, value: w)
                 if let line = Self.detail(weight: w, hands: lift.hands, unilateral: lift.unilateral, unit: rack.unit) {
                     Text(line).tCap()
                         .lineLimit(1)

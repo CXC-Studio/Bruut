@@ -464,7 +464,7 @@ struct MuscleMapView: View {
     /// get no animation and Reduce Motion a short plain fade, as Rise does.
     private var fade: Animation? {
         if Motion.uiTesting || canMove { return nil }
-        return .easeInOut(duration: 0.2)
+        return Motion.fade
     }
 
     private func motion(_ plan: MusclePlan, _ side: MuscleSide) -> MuscleFigureMotion {
@@ -852,7 +852,7 @@ struct MusclesView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     list(summary)
                 } else {
-                    EmptyState(systemImage: "figure.strengthtraining.traditional", title: "No sets logged yet",
+                    EmptyState(art: .muscles, title: "No sets logged yet",
                                message: "Finish a workout and the muscles it worked fill in here.")
                 }
 
@@ -924,9 +924,8 @@ struct MusclesView: View {
             ForEach(stats.indices, id: \.self) { i in
                 VStack(spacing: 2) {
                     Text(stats[i].0)
-                        .font(.display(44, .black)).monospacedDigit()
+                        .bigNumber(44, .black)
                         .foregroundStyle(.white)
-                        .contentTransition(.numericText())
                     Text(stats[i].1)
                         .font(.caption.weight(.bold))
                         .textCase(.uppercase)
@@ -940,8 +939,8 @@ struct MusclesView: View {
             }
         }
         // The numbers roll when the view or the window changes.
-        .animation(still ? nil : .snappy(duration: 0.4), value: mode)
-        .animation(still ? nil : .snappy(duration: 0.4), value: window)
+        .animation(still ? nil : Motion.settle, value: mode)
+        .animation(still ? nil : Motion.settle, value: window)
         .accessibilityIdentifier("muscleHeadline")
     }
 
@@ -994,10 +993,12 @@ struct MusclesView: View {
             return
         }
         if reduceMotion {
-            withAnimation(.easeInOut(duration: 0.2)) { side = next }
+            withAnimation(Motion.fade) { side = next }
             return
         }
         turning = true
+        // The two-part flip keeps its own eases: in to edge-on, out to the
+        // far side. A spring would overshoot past 90 and show the wrong side.
         withAnimation(.easeIn(duration: 0.15), completionCriteria: .logicallyComplete) {
             turn = 90 * direction
         } completion: {
@@ -1085,7 +1086,7 @@ struct MusclesView: View {
                     } trailing: {
                         HStack(spacing: Space.g2) {
                             Text(value(m, s))
-                                .font(mode == .sets ? Font.display(20, .heavy) : Font.footnote.weight(.semibold))
+                                .font(mode == .sets ? Font.numeral(20) : Font.footnote.weight(.semibold))
                                 .monospacedDigit()
                                 .foregroundStyle(.white)
                             Image(systemName: "chevron.right")
@@ -1094,7 +1095,7 @@ struct MusclesView: View {
                         }
                     }
                 }
-                .buttonStyle(.plain)
+                .pressFeel()
                 .accessibilityLabel(m.name)
                 .accessibilityValue(spokenValue(m, s))
                 .accessibilityHint("Shows its sets and exercises")
@@ -1204,14 +1205,14 @@ struct MuscleDetailSheet: View {
         let sets = MuscleShade.setsText(summary.sets(muscle))
         return HStack(spacing: 0) {
             VStack(spacing: 2) {
-                RollNumber(sets, from: RollNumber.zeroed(sets), delay: .milliseconds(150), font: .display(24, .heavy))
+                RollNumber(sets, from: RollNumber.zeroed(sets), delay: .milliseconds(150), font: .numeral(24))
                 Caps(text: summary.window == .month ? "Sets a week" : "Hard sets")
             }
             .frame(maxWidth: .infinity)
             .accessibilityElement(children: .combine)
             Rectangle().fill(Sprint.line).frame(width: 1, height: 30)
             VStack(spacing: 2) {
-                Text(lastTrained).font(.display(24, .heavy)).monospacedDigit()
+                Text(lastTrained).font(.numeral(24))
                     .lineLimit(1).minimumScaleFactor(0.7)
                 Caps(text: "Last trained")
             }
@@ -1348,7 +1349,7 @@ struct MusclesTile: View {
             }
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .pressFeel()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken(summary, behind))
         .accessibilityHint("Opens the muscle map")
@@ -1362,7 +1363,7 @@ struct MusclesTile: View {
                 Text(m.name).font(.caption.weight(.semibold)).foregroundStyle(.white)
                     .lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 0)
-                Text(MuscleShade.setsText(sets)).font(.display(17, .heavy)).monospacedDigit()
+                Text(MuscleShade.setsText(sets)).font(.numeral(17))
                 Text("/10").font(.caption2.weight(.semibold)).foregroundStyle(Sprint.muted)
             }
             ProgressBar(value: sets / 10, tint: sets < 0.25 ? MuscleShade.neutral : MuscleShade.color(MuscleShade.tone(sets: sets)), height: 5)
