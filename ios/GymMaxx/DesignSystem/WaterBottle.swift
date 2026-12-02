@@ -819,7 +819,7 @@ nonisolated enum WaterSpillRenderer {
             let z = runZ(run)
             let drop = (G.rimZ - 4.5 - z) * G.cosElevation
             let wiggle = CGFloat(sin(run * 13 + r.phase) * 0.55 * min(1, run * 8))
-            let x = min(cx + lim, max(cx - lim, x0 + drop * CGFloat(r.drift) * 0.45 + wiggle))
+            let x = min(cx + lim, max(cx - lim, x0 + drop * CGFloat(r.drift) * 0.25 + wiggle))
             pts.append(CGPoint(x: x, y: frontY(x, z)))
         }
         guard let a0 = pts.first, let a1 = pts.last else { return }
