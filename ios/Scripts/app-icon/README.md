@@ -1,41 +1,56 @@
 # App icon
 
-Bruut's icon: a black field, the brand B slanted 11° in coral, and the raised
-lip of a bumper plate behind it, lit from the top left. Flat fills, no glow;
-iOS adds the glass and depth. At 60 px only the B reads, which is the point.
+Bruut's icon is the owner's own mark, version **S**: three slanted plate bars
+stepping down to the left into a heavy slanted B (a barbell end seen side-on,
+the B's stem the innermost plate), coral `#ff6b4a` on black, leaning 11° like
+the wordmark. Flat fills, no glow; iOS adds the glass and depth.
 
 Earned alternates (Settings > App icon, `AppIconPicker.swift`, rules in
 `Model/AppIconStore.swift`): **Blackout** (always), **Gold** (10 records),
-**Iron** (50 workouts), **Chalk** (100 workouts). Never sold.
+**Iron** (50 workouts), **Chalk** (100 workouts). Never sold. Each is the same
+S mark in that style's colours, with dark and tinted appearances.
 
 | File | What it does |
 | --- | --- |
-| `brand.py` | The B polygons (same as `BrandGlyph` in `Components/Splash.swift`), the 11° slant, the `Sprint` colours. |
-| `build.py` | **The shipped art.** Writes every app icon set (any, dark and tinted appearances), the 60 pt previews the picker shows, the watch icon, and `layers/`. Tune styles here. |
+| `owner/mark.py` | **The shipped mark.** The plates + B geometry as clean vectors; `VARIANTS` holds the owner-faithful A, refinements B-F and **S**, the shipped one. `tile(v, ink=, field=, layer=)` draws a 1024 tile or one layer. |
+| `owner/refine.py` | **Builds the shipped art.** Renders S (and the runner-up T from `owner/bu.py`) in every style and appearance, the comparison sheets, and stages drop-in folders: `OUT/staging/S/` holds `GymMaxx/Resources/AppIcons.xcassets` (every icon set plus the `IconPreview*` images the picker shows), `BruutWatch/Assets.xcassets/AppIcon.appiconset` and `layers/`. |
+| `build.py` | **Retired generator** of the old B-with-plate-ring icon. Still imported by `refine.py` for the style colours (`STYLES`, `PREVIEW_NAMES`) and the catalog writers (`appiconset`, `preview`, `watch_icon`, which save every PNG opaque RGB). Running it refuses unless given `--retired-b-ring`, because it would overwrite the shipped icon. |
+| `owner/bu.py` | The owner's second idea (a B whose counter spells a U), version T. Not shipped. |
+| `brand.py` | The wordmark's B polygons (same as `BrandGlyph` in `Components/Splash.swift`), the 11° slant, the `Sprint` colours. |
 | `svg2png.cjs` | SVG to PNG through Playwright's Chromium. |
 | `sheet.py` | Contact sheet: each icon at 1024, 180 and 60 px under the iOS mask, on a dark and a light wallpaper. |
-| `concepts.py`, `plate3d.py` | The rejected concepts (flat ones, and 3D ones in Blender with `../equipment/kit.py`), kept to revisit the choice. |
-| `layers/<set>/` | Background, plate and letter as separate layers (PNG and SVG), plus a white letter for a mono layer. |
+| `concepts.py`, `plate3d.py`, `round2/`, `research/` | Earlier rejected concepts and the competitor research, kept to revisit the choice. |
+| `layers/` | The S mark as separate layers (PNG and SVG): `background`, `plates`, `letter`, plus white `plates-mono` and `letter-mono` for a mono/tinted look. |
+
+Rebuilding the shipped icon (needs Pillow, Node + Playwright):
 
 ```sh
-cd ios/Scripts/app-icon
-python3 build.py /tmp/icon-work          # needs Pillow, Node + Playwright
-python3 sheet.py /tmp/icons.png 3 "Main=/tmp/icon-work/AppIcon-any.png" "Gold=/tmp/icon-work/AppIconGold-any.png"
-# concepts: python3 concepts.py /tmp/c && node svg2png.cjs /tmp/c/*.svg
-#           /opt/bpyenv/bin/python plate3d.py plate /tmp/c/plate.png
+cd ios/Scripts/app-icon/owner
+python3 ../research/fetch_icons.py /tmp/rivals          # only for the shelf sheets
+python3 refine.py /tmp/icon/owner /tmp/rivals OWNER_PLATES.png OWNER_BU.png
+# OWNER_*.png are the owner's two original sketches (only used on the sheet)
+cp -R /tmp/icon/owner/staging/S/GymMaxx/Resources/AppIcons.xcassets ../../../GymMaxx/Resources/
+cp -R /tmp/icon/owner/staging/S/BruutWatch/Assets.xcassets ../../../BruutWatch/
+cp /tmp/icon/owner/staging/S/layers/* ../layers/
 ```
 
-Adding an alternate: a style in `build.py` (`STYLES`, `PREVIEW_NAMES`), a case
-in `AppIconChoice`, and its name in `ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES`
-in `project.yml`. The unit test `builtAppListsEveryAlternateIcon` fails if the
-last step is missed.
+Every PNG in the icon sets must be 1024x1024 RGB with no alpha channel (the
+App Store rejects transparent app icons); the writers in `build.py` flatten
+them.
+
+Adding an alternate: a style in `build.py` (`STYLES`, `PREVIEW_NAMES`) and in
+`owner/refine.py` (`STYLE_NAMES`), a case in `AppIconChoice`, and its name in
+`ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES` in `project.yml`. The unit test
+`builtAppListsEveryAlternateIcon` fails if the last step is missed, and
+`everyPreviewImageShips` if the preview image is.
 
 ## Icon Composer later
 
 The build uses a plain `.appiconset` (1024 single size, iOS 18+ dark and tinted
 appearances) because nobody here has a Mac to check an Icon Composer file.
 To make a layered Liquid Glass `AppIcon.icon` on a Mac: open Icon Composer,
-set the background to `layers/AppIcon/background` (or a black fill), add
-`plate` and `letter` as two groups (letter on top), use `letter-mono` for the
-mono/tinted look, save as `GymMaxx/AppIcon.icon` and remove
-`AppIcon.appiconset`. Check that XcodeGen adds the `.icon` as a resource.
+set the background to `layers/background` (or a black fill), add `plates` and
+`letter` as two groups (letter on top), use `plates-mono` and `letter-mono`
+for the mono/tinted look, save as `GymMaxx/AppIcon.icon` and remove
+`AppIcon.appiconset`. Check that XcodeGen adds the `.icon` as a resource. The
+alternates stay `.appiconset`s.
