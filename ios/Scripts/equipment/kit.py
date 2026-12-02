@@ -42,6 +42,7 @@ RIG = [
     ("RimLow", (-0.95, -0.85, -1.90), (0.06, 1.40), 160, "strip low left behind: lower silhouette"),
     ("RimR",   (1.00, 0.70, -2.10),  (0.08, 2.20), 200, "strip behind right: silhouette edge"),
     ("Top",    (0.10, 2.30, 0.10),   (2.40, 0.16), 60, "overhead strip: top edges and bevels"),
+    ("Floor",  (0.20, -2.10, 0.60),  (2.60, 1.00), 55, "dim bounce from below: bottom edges stay off the black"),
 ]
 # Ambient: a near-black studio with a slightly lighter ceiling, so metal
 # picks up a gradient rather than pure black between the softboxes.

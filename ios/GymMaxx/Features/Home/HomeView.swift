@@ -455,51 +455,7 @@ private struct WeekTile: View {
     }
 }
 
-/// The muscle map as a half tile: both figures small and the one muscle
-/// that's short this week. Tap for the full map.
-private struct MusclesTile: View {
-    var open: () -> Void
-    private let week = MuscleWeek.demo
-
-    private var line: String {
-        let big: [Muscle] = [.hamstrings, .quads, .chest, .lats, .upperback, .glutes]
-        if let short = big.first(where: { week.setsOf($0) < 5 }) {
-            return "\(short.name) short, \(MuscleShade.setsText(week.setsOf(short))) of 10 sets"
-        }
-        return "Every big muscle in range"
-    }
-
-    var body: some View {
-        Button(action: open) {
-            HalfTile(ghost: .symbol("figure.strengthtraining.traditional")) {
-                HStack(spacing: 6) {
-                    Image(systemName: "figure.strengthtraining.traditional")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(Sprint.coral)
-                        .frame(width: 14, height: 14)
-                    Caps(text: "Muscles")
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(Sprint.faint)
-                }
-                MuscleMapView(mode: .sets, week: week, selected: .constant(nil), interactive: false)
-                    .frame(height: 66)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 2)
-                    .accessibilityHidden(true)
-                Spacer(minLength: 0)
-                Text(line).font(.caption.weight(.medium)).foregroundStyle(Sprint.muted)
-                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-            }
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Muscles this week. \(line).")
-        .accessibilityHint("Opens the muscle map")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityIdentifier("musclesCard")
-    }
-}
+// The muscle half tile (`MusclesTile`) lives with the map in MuscleMap.swift.
 
 /// Four stat cards in section 38's style: icon and caps label, the
 /// number big, a thin bar and the target under it. Calories and protein

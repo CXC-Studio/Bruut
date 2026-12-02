@@ -179,6 +179,8 @@ struct MuscleSummary {
     /// The newest set that worked each muscle, at any time.
     var lastTrained: [Muscle: Date]
     var recovery: [Muscle: RecoveryState]
+    /// When each muscle that isn't fresh is estimated to be fresh again.
+    var freshAt: [Muscle: Date]
     /// False until a set of a lift the library knows has been logged.
     var hasHistory: Bool
 
@@ -186,8 +188,6 @@ struct MuscleSummary {
     func state(_ m: Muscle) -> RecoveryState { recovery[m] ?? .fresh }
 
     var week: MuscleWeek { MuscleWeek(sets: setsPerWeek, recovery: recovery) }
-
-    static let empty = MuscleSummary(window: .week, now: .now, setsPerWeek: [:], lastTrained: [:], recovery: [:], hasHistory: false)
 }
 
 enum MuscleActivity {
@@ -258,6 +258,7 @@ enum MuscleActivity {
             for m in t.all where (last[m] ?? .distantPast) < s.date { last[m] = s.date }
         }
         var recovery: [Muscle: RecoveryState] = [:]
+        var freshAt: [Muscle: Date] = [:]
         for (m, newest) in last {
             let from = newest.addingTimeInterval(-day)
             var load = 0.0
@@ -265,9 +266,13 @@ enum MuscleActivity {
                 load += targets[s.lift]?.weight(for: m) ?? 0
             }
             let state = recoveryState(hoursSince: now.timeIntervalSince(newest) / hour, load: load)
-            if state != .fresh { recovery[m] = state }
+            if state != .fresh {
+                recovery[m] = state
+                freshAt[m] = newest.addingTimeInterval(recoveryHours(load: load) * hour)
+            }
         }
-        return MuscleSummary(window: window, now: now, setsPerWeek: perWeek, lastTrained: last, recovery: recovery, hasHistory: known)
+        return MuscleSummary(window: window, now: now, setsPerWeek: perWeek, lastTrained: last, recovery: recovery,
+                             freshAt: freshAt, hasHistory: known)
     }
 
     // MARK: Detail
