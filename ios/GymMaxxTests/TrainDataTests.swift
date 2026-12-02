@@ -40,8 +40,10 @@ struct TrainDataTests {
                 let top: Int? = older?.items.first?.top
                 #expect(sets == 2)
                 #expect(top == 195)
-                #expect(older?.setCount == 3)
-                #expect(older?.lifts.count == 2)
+                let total: Int? = older?.setCount
+                let plan: Int? = older?.lifts.count
+                #expect(total == 3)
+                #expect(plan == 2)
             }
         }
     }

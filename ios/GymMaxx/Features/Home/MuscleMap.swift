@@ -921,33 +921,38 @@ struct MusclesView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .bottom) {
-            VStack(alignment: .leading, spacing: Space.g1) {
-                HStack(spacing: Space.g2) {
-                    Text(mode == .sets ? "Last \(window.title) · hard sets" : "Right now · recovery").tCap()
-                    if mode == .recovery { Tag(text: "Estimate", tint: Sprint.amber) }
-                }
-                Text("Muscles").font(.display(40, .black)).textCase(.uppercase)
+        VStack(alignment: .leading, spacing: Space.g1) {
+            HStack(spacing: Space.g2) {
+                Text(mode == .sets ? "Last \(window.title) · hard sets" : "Right now · recovery").tCap()
+                if mode == .recovery { Tag(text: "Estimate", tint: Sprint.amber) }
             }
-            Spacer(minLength: Space.g2)
+            Text("Muscles").font(.display(40, .black)).textCase(.uppercase)
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    /// Every control in sight: what the colours mean (Trained or Recovery)
+    /// and, for Trained, the window as two segments, never a hidden menu.
+    private var controls: some View {
+        VStack(alignment: .leading, spacing: Space.g2) {
+            Picker("View", selection: $mode) {
+                ForEach(MuscleMode.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("muscleMode")
+
             if mode == .sets {
-                Menu {
-                    Picker("Window", selection: $window) {
-                        ForEach(MuscleWindow.allCases) { Text($0.title).tag($0) }
+                HStack(spacing: Space.g2) {
+                    Caps(text: "Window")
+                    ForEach(MuscleWindow.allCases) { w in
+                        BoardChip(title: w.title, selected: window == w, small: true) {
+                            Motion.perform(Motion.settle, reduceMotion: reduceMotion) { window = w }
+                        }
+                        .accessibilityIdentifier("muscleWindow-\(w.days)")
                     }
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(window.title)
-                        Image(systemName: "chevron.down").font(.caption2.weight(.bold))
-                    }
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, Space.g3)
-                    .frame(minHeight: 32)
-                    .background(Sprint.s2, in: .capsule)
-                    .hitArea44()
+                    Spacer(minLength: 0)
                 }
-                .accessibilityLabel("Window, \(window.title)")
+                .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("muscleWindow")
             }
         }
@@ -991,15 +996,21 @@ struct MusclesView: View {
 
     private var still: Bool { reduceMotion || Motion.uiTesting }
 
+    private var showsHint: Bool { Motion.uiTesting || !hintSeen }
+
     /// The figure, as big as fits (about 60% of the screen's height), with
-    /// the flip control. A horizontal swipe on it flips too.
+    /// every way to use it in sight: "Tap any muscle" until you have, which
+    /// side this is, a labelled flip button, and the other side as a small
+    /// figure in the corner that flips to it. A horizontal swipe flips too.
     private func figure(_ s: MuscleSummary) -> some View {
-        ZStack(alignment: .bottomLeading) {
+        let other: MuscleSide = side == .front ? .back : .front
+        return ZStack {
             MuscleMapView(mode: mode, week: s.week, selected: $selected, sides: [side],
                           averaged: window == .month, onPick: { m in open(m) }, fresh: s.trainedToday)
                 .scaleEffect(x: mirrored ? -1 : 1, y: 1)
                 .rotation3DEffect(.degrees(turn), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
                 .frame(maxWidth: .infinity)
+                .padding(.vertical, Space.g6)
                 .simultaneousGesture(
                     DragGesture(minimumDistance: 30)
                         .onEnded { v in
@@ -1007,22 +1018,60 @@ struct MusclesView: View {
                             if (abs(w) > 60), (abs(w) > abs(v.translation.height) * 1.5) { flip(w > 0 ? 1 : -1) }
                         }
                 )
-            Button { flip(1) } label: {
-                Image(systemName: "arrow.triangle.2.circlepath")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 52, height: 52)
-                    .background(Sprint.s2, in: .circle)
+
+            VStack {
+                HStack(alignment: .top) {
+                    if showsHint {
+                        Label("Tap any muscle", systemImage: "hand.tap.fill")
+                            .font(.footnote.weight(.bold))
+                            .foregroundStyle(Color.black)
+                            .padding(.horizontal, Space.g3)
+                            .frame(minHeight: 32)
+                            .background(Color.white, in: .capsule)
+                            .allowsHitTesting(false)
+                            .transition(.opacity)
+                            .accessibilityIdentifier("muscleHint")
+                    }
+                    Spacer(minLength: Space.g2)
+                    Caps(text: side == .front ? "Front" : "Back")
+                        .padding(.top, Space.g2)
+                        .accessibilityHidden(true)
+                }
+                Spacer(minLength: 0)
+                HStack(alignment: .bottom) {
+                    Button { flip(1) } label: {
+                        Label(other == .back ? "Show back" : "Show front", systemImage: "arrow.triangle.2.circlepath")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, Space.g4)
+                            .frame(minHeight: 44)
+                            .background(Sprint.s2, in: .capsule)
+                            .contentShape(.capsule)
+                    }
+                    .pressFeel()
+                    .accessibilityLabel(side == .front ? "Show the back" : "Show the front")
+                    .accessibilityIdentifier("muscleFlip")
+                    Spacer(minLength: Space.g2)
+                    // The other side, small: a second way to flip, and a
+                    // reminder that there is one.
+                    Button { flip(1) } label: {
+                        VStack(spacing: 2) {
+                            MuscleMapView(mode: mode, week: s.week, selected: .constant(selected), interactive: false,
+                                          sides: [other], averaged: window == .month, identifier: "muscleThumb")
+                                .frame(width: 40, height: 76)
+                            Caps(text: other == .front ? "Front" : "Back")
+                        }
+                        .padding(6)
+                        .background(Sprint.s1, in: .rect(cornerRadius: 12, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Sprint.stroke, lineWidth: 1))
+                        .contentShape(.rect)
+                    }
+                    .pressFeel()
+                    .accessibilityHidden(true)
+                }
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(side == .front ? "Show the back" : "Show the front")
-            .accessibilityIdentifier("muscleFlip")
-            Caps(text: side == .front ? "Front" : "Back")
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.bottom, Space.g2)
-                .accessibilityHidden(true)
         }
-        .containerRelativeFrame(.vertical) { length, _ in min(560, max(380, length * 0.6)) }
+        .containerRelativeFrame(.vertical) { length, _ in min(600, max(420, length * 0.62)) }
     }
 
     /// Turns the figure around: a half turn about its upright axis, toward
@@ -1069,6 +1118,9 @@ struct MusclesView: View {
 
     /// Opens a muscle's detail just after the press on its plates lands.
     private func open(_ m: Muscle) {
+        if !hintSeen, !Motion.uiTesting {
+            Motion.perform(Motion.fade, reduceMotion: reduceMotion) { hintSeen = true }
+        }
         if still {
             detail = m
             return
@@ -1118,6 +1170,14 @@ struct MusclesView: View {
             ForEach(Array(muscles.enumerated()), id: \.element.id) { i, m in
                 Button {
                     selected = m
+                    // The figure turns to the muscle's side, so closing the
+                    // sheet shows it outlined.
+                    let target = MuscleShapes.side(showing: m, current: side)
+                    if target != side {
+                        var jump = Transaction()
+                        jump.disablesAnimations = true
+                        withTransaction(jump) { side = target }
+                    }
                     detail = m
                 } label: {
                     Row(divider: i < muscles.count - 1) {
