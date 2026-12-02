@@ -1,31 +1,20 @@
 import SwiftUI
 import WidgetKit
 
-// The training heatmap on the Home Screen: the Profile heatmap's greens
-// (three depths by the day's volume against the busiest day on show), a
-// gold dot on a record day, today ringed. Small shows five weeks, medium
-// about seventeen, large the last 52 weeks in two bands, and iOS 27's
-// extra-large portrait size the last twelve months. A tap opens the
-// workout calendar.
+// The training heatmap on the Home Screen, in the widgets' language: the
+// BRUUT header, the count as the hero, one green for a day trained, gold
+// for a record day, today ringed. Small shows ten weeks, medium 22, large
+// the last 52 weeks in two bands, and iOS 27's extra-large portrait size
+// the last twelve months. A tap opens the workout calendar. On a tinted or
+// clear Home Screen the days become steps of opacity (deeper for bigger
+// days, as the Profile heatmap grades them) and a record keeps its dot.
 
-/// The Profile heatmap's colours (HeatmapPalette, WorkoutHeatmapCard.swift).
 private enum HeatColors {
-    static let rest = Color(red: 0.118, green: 0.118, blue: 0.118)
-    static let trainedLight = Color(red: 0.166, green: 0.304, blue: 0.216)
-    static let trainedMid = Color(red: 0.209, green: 0.416, blue: 0.286)
-    static let trainedDeep = Color(red: 0.253, green: 0.529, blue: 0.355)
-    static let future = Color.white.opacity(0.035)
-    static let today = Color(red: 0.604, green: 0.604, blue: 0.604)
-    static let gold = Color(red: 1.0, green: 0.79, blue: 0.30)
-    static let muted = Color(white: 0.6)
-
-    static func trained(_ tier: Int) -> Color {
-        switch tier {
-        case ...1: trainedLight
-        case 2: trainedMid
-        default: trainedDeep
-        }
-    }
+    static let rest = Color.white.opacity(0.1)
+    static let trained = WidgetStyle.green
+    static let record = WidgetStyle.gold
+    static let today = Color.white
+    static let muted = WidgetStyle.muted
 }
 
 struct HeatmapEntry: TimelineEntry {
@@ -74,18 +63,22 @@ struct HeatmapWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: HeatmapSnapshot.widgetKind, provider: HeatmapProvider()) { entry in
             HeatmapWidgetView(entry: entry)
-                .containerBackground(Color.black, for: .widget)
+                .containerBackground(for: .widget) { CardBackground() }
                 .widgetURL(BruutScreen.calendar.url)
         }
         .configurationDisplayName("Training")
-        .description("Every day you trained, deeper green for bigger days, a gold dot for a record.")
+        .description("Every day you trained in green, record days in gold, and the count.")
         .supportedFamilies(Self.families)
+        .contentMarginsDisabled()
     }
 }
 
 struct HeatmapWidgetView: View {
     @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetRenderingMode) private var renderingMode
     let entry: HeatmapEntry
+
+    private var fullColor: Bool { renderingMode == .fullColor }
 
     private var calendar: Calendar { entry.snap?.calendar ?? HeatmapSnapshot.calendar(firstWeekday: 2) }
 
@@ -122,29 +115,51 @@ struct HeatmapWidgetView: View {
         }
     }
 
-    // MARK: Small: five weeks as a little calendar, a week a row
-
-    private var small: some View {
-        let weeks = HeatmapGrid.weeks(5, snapshot: entry.snap, calendar: calendar, now: entry.date)
-        return VStack(alignment: .leading, spacing: 8) {
-            title("Training")
-            HeatGrid(rows: weeks.map { week in week.map { Optional($0) } })
-            footer(monthLine)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    /// Workouts and record days across the squares shown.
+    private func totals(_ columns: [[HeatCell]]) -> (workouts: Int, records: Int) {
+        let cells = columns.flatMap { $0 }
+        return (HeatmapGrid.workouts(in: cells), cells.filter { $0.level == .record }.count)
     }
 
-    // MARK: Medium: about seventeen weeks, a week a column
+    private var monthTag: String { entry.date.formatted(.dateTime.month(.abbreviated)) }
+
+    // MARK: Small (22): ten weeks, the count under them
+
+    private var small: some View {
+        let columns = HeatmapGrid.weeks(10, snapshot: entry.snap, calendar: calendar, now: entry.date)
+        let count = totals(columns).workouts
+        return VStack(spacing: 0) {
+            CardHeader(size: .small, line: false) { TagText(text: monthTag, size: 14) }
+            VStack(alignment: .leading, spacing: 6) {
+                HeatGrid(rows: HeatmapGrid.rows(columns), alignment: .topLeading)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    DisplayText("\(count)", size: 38)
+                    Text(entry.snap == nil ? "Open Bruut" : "in 10 weeks")
+                        .font(WS.sub(12)).foregroundStyle(HeatColors.muted).lineLimit(1)
+                }
+            }
+            .padding(.horizontal, WS.gutterSmall)
+            .padding(.top, 2)
+            .padding(.bottom, WS.bandBottomSmall)
+        }
+    }
+
+    // MARK: Medium (16): the count as the hero, 22 weeks beside it
 
     private var medium: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            WeeksGrid(snapshot: entry.snap, calendar: calendar, now: entry.date, fewest: 17, most: 22)
-            HStack(spacing: 6) {
-                title("Training")
-                footer(monthLine)
+        let columns = HeatmapGrid.weeks(22, snapshot: entry.snap, calendar: calendar, now: entry.date)
+        let t = totals(columns)
+        return VStack(spacing: 0) {
+            CardHeader { TagText(text: "22 weeks") }
+            HStack(alignment: .bottom, spacing: 12) {
+                hero(t.workouts, records: t.records, size: 56)
+                Spacer(minLength: 0)
+                HeatGridBody(rows: HeatmapGrid.rows(columns), step: 10.2)
             }
+            .padding(.horizontal, WS.gutter)
+            .padding(.bottom, WS.bandBottom)
+            .frame(maxHeight: .infinity, alignment: .bottom)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     // MARK: Large: the last 52 weeks in two bands of 26, months named
@@ -153,71 +168,78 @@ struct HeatmapWidgetView: View {
         let columns = HeatmapGrid.weeks(52, snapshot: entry.snap, calendar: calendar, now: entry.date)
         let older = Array(columns.prefix(26))
         let recent = Array(columns.suffix(columns.count - older.count))
-        let yearCount = HeatmapGrid.workouts(in: columns.flatMap { $0 })
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                title("Training")
-                Spacer(minLength: 0)
-                footer("Last 52 weeks")
+        let t = totals(columns)
+        return VStack(spacing: 0) {
+            CardHeader { TagText(text: "52 weeks") }
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .bottom) {
+                    hero(t.workouts, records: t.records, size: 56)
+                    Spacer(minLength: 0)
+                    Legend()
+                }
+                YearBands(older: older, recent: recent, calendar: calendar)
             }
-            YearBands(older: older, recent: recent, calendar: calendar)
-            HStack(alignment: .firstTextBaseline) {
-                yearTotal(yearCount, entry.snap == nil ? nil : "in 52 weeks")
-                Spacer(minLength: 0)
-                Legend()
-            }
+            .padding(.horizontal, WS.gutter)
+            .padding(.top, 14)
+            .padding(.bottom, WS.bandBottom)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     // MARK: Extra large portrait (iOS 27): twelve months
 
     private var year: some View {
         let months = HeatmapGrid.months(12, snapshot: entry.snap, calendar: calendar, now: entry.date)
-        let total = HeatmapGrid.workouts(in: months.flatMap(\.cells))
+        let cells = months.flatMap(\.cells)
+        let total = HeatmapGrid.workouts(in: cells)
+        let records = cells.filter { $0.level == .record }.count
         let rows = stride(from: 0, to: months.count, by: 3).map { Array(months[$0..<min($0 + 3, months.count)]) }
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                title("Training")
-                Spacer(minLength: 0)
-                footer("Last 12 months")
-            }
-            VStack(spacing: 12) {
-                ForEach(rows.indices, id: \.self) { r in
-                    HStack(alignment: .top, spacing: 12) {
-                        ForEach(rows[r]) { month in
-                            MonthBlock(month: month, isCurrent: month.id == months.last?.id)
+        return VStack(spacing: 0) {
+            CardHeader { TagText(text: "12 months") }
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .bottom) {
+                    hero(total, records: records, size: 56)
+                    Spacer(minLength: 0)
+                    Legend()
+                }
+                VStack(spacing: 12) {
+                    ForEach(rows.indices, id: \.self) { r in
+                        HStack(alignment: .top, spacing: 12) {
+                            ForEach(rows[r]) { month in
+                                MonthBlock(month: month, isCurrent: month.id == months.last?.id)
+                            }
                         }
                     }
                 }
             }
-            HStack(alignment: .firstTextBaseline) {
-                yearTotal(total, entry.snap == nil ? nil : "in 12 months")
-                Spacer(minLength: 0)
-                Legend()
-            }
+            .padding(.horizontal, WS.gutter)
+            .padding(.top, 14)
+            .padding(.bottom, WS.bandBottom)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     // MARK: Pieces
 
-    private func title(_ text: String) -> some View {
-        Text(text.uppercased()).font(.caption2.weight(.bold)).foregroundStyle(HeatColors.muted)
-    }
-
-    private func footer(_ text: String) -> some View {
-        Text(text)
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(HeatColors.muted)
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-    }
-
-    /// "12 workouts this month · 143 in 52 weeks".
-    private func yearTotal(_ count: Int, _ span: String?) -> some View {
-        let text = span.map { "\(monthLine) · \(count) \($0)" } ?? monthLine
-        return footer(text)
+    /// "131 workouts · 9 record days", the count big.
+    private func hero(_ count: Int, records: Int, size: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            DisplayText("\(count)", size: size)
+            Text(entry.snap == nil ? "Open Bruut to fill this in" : (count == 1 ? "workout" : "workouts"))
+                .font(WS.sub(12))
+                .foregroundStyle(HeatColors.muted)
+                .lineLimit(1)
+            if records > 0 {
+                HStack(spacing: 5) {
+                    PlateGlyph(size: 12, color: fullColor ? HeatColors.record : .white)
+                        .widgetAccentable()
+                    Text("\(records) record \(records == 1 ? "day" : "days")")
+                        .font(WS.sub(12, .semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                }
+                .padding(.top, 2)
+            }
+        }
+        .fixedSize()
     }
 }
 
@@ -344,16 +366,14 @@ private struct MonthBlock: View {
     }
 }
 
-/// The three greens and the record dot, small, for the bigger sizes.
+/// Trained and record, small, for the bigger sizes.
 private struct Legend: View {
     var body: some View {
-        HStack(spacing: 3) {
-            ForEach(1...3, id: \.self) { tier in
-                RoundedRectangle(cornerRadius: 2, style: .continuous)
-                    .fill(HeatColors.trained(tier))
-                    .frame(width: 8, height: 8)
-            }
-            Circle().fill(HeatColors.gold).frame(width: 5, height: 5).padding(.leading, 4)
+        HStack(spacing: 4) {
+            RoundedRectangle(cornerRadius: 2, style: .continuous).fill(HeatColors.trained).frame(width: 8, height: 8)
+            Text("Trained").font(.caption2.weight(.semibold)).foregroundStyle(HeatColors.muted)
+            RoundedRectangle(cornerRadius: 2, style: .continuous).fill(HeatColors.record).frame(width: 8, height: 8)
+                .padding(.leading, 4)
             Text("Record").font(.caption2.weight(.semibold)).foregroundStyle(HeatColors.muted)
         }
         .accessibilityHidden(true)
@@ -373,14 +393,14 @@ private struct HeatSquare: View {
         let shape = RoundedRectangle(cornerRadius: max(1.5, side * 0.22), style: .continuous)
         ZStack {
             shape.fill(fill)
-            if cell.level == .record {
+            if cell.level == .record, !fullColor {
                 Circle()
-                    .fill(fullColor ? HeatColors.gold : Color.white)
+                    .fill(Color.white)
                     .frame(width: max(3, side * 0.36), height: max(3, side * 0.36))
                     .widgetAccentable()
             }
             if cell.isToday {
-                shape.strokeBorder(fullColor ? HeatColors.today : Color.white, lineWidth: max(1, side * 0.1))
+                shape.strokeBorder(HeatColors.today, lineWidth: max(1, side * 0.16))
             }
         }
         .frame(width: side, height: side)
@@ -389,11 +409,13 @@ private struct HeatSquare: View {
     private var fill: Color {
         switch cell.level {
         case .future:
-            return fullColor ? HeatColors.future : Color.white.opacity(0.04)
+            return .clear
         case .rest:
             return fullColor ? HeatColors.rest : Color.white.opacity(0.12)
+        case .record where fullColor:
+            return HeatColors.record
         case .trained, .record:
-            if fullColor { return HeatColors.trained(cell.tier) }
+            if fullColor { return HeatColors.trained }
             switch cell.tier {
             case ...1: return Color.white.opacity(0.35)
             case 2: return Color.white.opacity(0.6)
