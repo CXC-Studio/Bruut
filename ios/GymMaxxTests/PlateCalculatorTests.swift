@@ -34,20 +34,20 @@ struct PlateStackTests {
 
     @Test func addingSlotsPlatesInByWeight() {
         var stack = PlateStack.fewest(for: 185, bar: 45, owned: standard)
-        #expect(stack.add(10))
+        do { let done: Bool = stack.add(10); #expect(done) }
         let afterTen: [Double] = [45, 25, 10]
         #expect(stack.perSide == afterTen)
         #expect(stack.weight == 205)
 
         // A heavier plate added later goes inside, as you'd rack it.
-        #expect(stack.add(45))
+        do { let done: Bool = stack.add(45); #expect(done) }
         let afterFortyFive: [Double] = [45, 45, 25, 10]
         #expect(stack.perSide == afterFortyFive)
         #expect(stack.weight == 295)
 
         var small = PlateStack(bar: 45, owned: standard)
-        #expect(small.add(2.5))
-        #expect(small.add(45))
+        do { let done: Bool = small.add(2.5); #expect(done) }
+        do { let done: Bool = small.add(45); #expect(done) }
         let order: [Double] = [45, 2.5]
         #expect(small.perSide == order)
         #expect(small.weight == 140)
@@ -65,8 +65,8 @@ struct PlateStackTests {
         let outside: Double? = stack.removeOutside()
         let ten: Double? = 10
         #expect(outside == ten)
-        #expect(stack.remove(25))
-        #expect(!stack.remove(35))
+        do { let done: Bool = stack.remove(25); #expect(done) }
+        do { let done: Bool = stack.remove(35); #expect(!done) }
         let left: [Double] = [45]
         #expect(stack.perSide == left)
 
@@ -82,8 +82,8 @@ struct PlateStackTests {
         let owned: [Double] = [45, 25, 10, 5, 2.5]
         var stack = PlateStack(bar: 45, owned: owned)
         #expect(!stack.canAdd(35))
-        #expect(!stack.add(35))
-        #expect(!stack.add(7))
+        do { let done: Bool = stack.add(35); #expect(!done) }
+        do { let done: Bool = stack.add(7); #expect(!done) }
         #expect(stack.perSide.isEmpty)
 
         // Plates you don't own are left off a starting load.
@@ -95,10 +95,10 @@ struct PlateStackTests {
     @Test func theSleeveTakesTen() {
         var stack = PlateStack(bar: 45, owned: standard)
         for _ in 0..<PlateStack.maxPerSide {
-            #expect(stack.add(45))
+            do { let done: Bool = stack.add(45); #expect(done) }
         }
         #expect(stack.isFull)
-        #expect(!stack.add(45))
+        do { let done: Bool = stack.add(45); #expect(!done) }
         #expect(!stack.canAdd(2.5))
         #expect(stack.perSide.count == 10)
         #expect(stack.weight == 945)
@@ -110,11 +110,11 @@ struct PlateStackTests {
 
     @Test func pairsYouOwnAreALimitWhenKnown() {
         var stack = PlateStack(bar: 45, owned: standard, pairs: [45: 2])
-        #expect(stack.add(45))
-        #expect(stack.add(45))
+        do { let done: Bool = stack.add(45); #expect(done) }
+        do { let done: Bool = stack.add(45); #expect(done) }
         #expect(!stack.canAdd(45))
-        #expect(!stack.add(45))
-        #expect(stack.add(25))
+        do { let done: Bool = stack.add(45); #expect(!done) }
+        do { let done: Bool = stack.add(25); #expect(done) }
         #expect(stack.count(of: 45) == 2)
         let limit: Int? = stack.pairLimit(45)
         let two: Int? = 2
@@ -167,10 +167,10 @@ struct RackFeelTests {
 
         // Slow steps all get through.
         var slow = DetentGate()
-        #expect(slow.allow(at: 0))
-        #expect(!slow.allow(at: 0.01))
-        #expect(slow.allow(at: 0.2))
-        #expect(slow.allow(at: 0.4))
+        do { let done: Bool = slow.allow(at: 0); #expect(done) }
+        do { let done: Bool = slow.allow(at: 0.01); #expect(!done) }
+        do { let done: Bool = slow.allow(at: 0.2); #expect(done) }
+        do { let done: Bool = slow.allow(at: 0.4); #expect(done) }
     }
 
     @Test func heavierBellsFeelHeavier() {
