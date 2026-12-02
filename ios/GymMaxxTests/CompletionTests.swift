@@ -12,7 +12,7 @@ import Testing
 struct CompletionTests {
     // MARK: Helpers
 
-    private func kit(_ e: Equipment) -> Progression.Kit {
+    private static func kit(_ e: Equipment) -> Progression.Kit {
         Progression.Kit(equipment: e, step: 5, rack: DumbbellRack(preset: DumbbellRack.presets[0]), bells: Loading.kettlebells)
     }
 
@@ -59,7 +59,8 @@ struct CompletionTests {
 
         // No name: no key written, so older builds read it as before.
         let plain = try JSONEncoder().encode(WorkoutLog(date: TestDay.two, volume: 1_000, records: []))
-        let json = try #require(try JSONSerialization.jsonObject(with: plain) as? [String: Any])
+        let object = try JSONSerialization.jsonObject(with: plain)
+        let json = try #require(object as? [String: Any])
         #expect(json["name"] == nil)
     }
 
@@ -83,7 +84,7 @@ struct CompletionTests {
             incline.id: [entry(75, 10), entry(75, 10), entry(75, 10)],
             fly.id: [open(35, 12), open(35, 12), open(35, 12)],
         ]
-        let report = CompletionReport.make(lifts: [bench, fly, incline], sets: sets, kit: kit)
+        let report = CompletionReport.make(lifts: [bench, fly, incline], sets: sets, kit: { Self.kit($0) })
         #expect(report.liftsDone == 2)
         #expect(report.liftsPlanned == 3)
         #expect(report.sets == 5)
@@ -116,7 +117,7 @@ struct CompletionTests {
 
     @Test func aLiftNeverLoggedIsABaseline() {
         let lift = newBench()
-        let report = CompletionReport.make(lifts: [lift], sets: [lift.id: [entry(135, 5)]], kit: kit)
+        let report = CompletionReport.make(lifts: [lift], sets: [lift.id: [entry(135, 5)]], kit: { Self.kit($0) })
         #expect(report.rows.first?.trend?.kind == .first)
         #expect(report.rows.first?.trend?.short == "Baseline")
     }
@@ -134,7 +135,7 @@ struct CompletionTests {
             f.id: [record(35, 14)],
             o.id: [record(130, 8)],
         ]
-        let report = CompletionReport.make(lifts: [b, i, f, o], sets: sets, kit: kit)
+        let report = CompletionReport.make(lifts: [b, i, f, o], sets: sets, kit: { Self.kit($0) })
         #expect(report.records.map(\.lift) == ["Incline DB Press", "Bench Press", "Cable Fly", "Seated OHP"])
         #expect(report.records.map(\.kind) == [.heavier, .heavier, .moreReps, .estimatedMax])
 
@@ -161,22 +162,22 @@ struct CompletionTests {
 
     @Test func aDumbbellPairGoesUpToTheNextPairWhenEverySetHit() {
         let done = [entry(75, 10), entry(75, 10), entry(75, 10)]
-        let text = CompletionReport.nextText(done: done, planned: 3, lift: incline, kit: kit(.dumbbell))
+        let text = CompletionReport.nextText(done: done, planned: 3, lift: incline, kit: Self.kit(.dumbbell))
         #expect(text == "Go up: 80 lb each × 10")
 
         // A set short: the same pair until every set hits 10.
         let short = [entry(75, 10), entry(75, 10), entry(75, 8)]
-        let again = CompletionReport.nextText(done: short, planned: 3, lift: incline, kit: kit(.dumbbell))
+        let again = CompletionReport.nextText(done: short, planned: 3, lift: incline, kit: Self.kit(.dumbbell))
         #expect(again == "Repeat 75 lb each until every set hits 10")
     }
 
     @Test func aBarbellGoesUpOneStepWhenEverySetHit() {
         let done = [entry(230, 6), entry(230, 6), entry(230, 6), entry(230, 6)]
-        let text = CompletionReport.nextText(done: done, planned: 4, lift: bench, kit: kit(.barbell))
+        let text = CompletionReport.nextText(done: done, planned: 4, lift: bench, kit: Self.kit(.barbell))
         #expect(text == "Go up: 235 lb × 6")
 
         let short = [entry(230, 6), entry(230, 6), entry(230, 5)]
-        let again = CompletionReport.nextText(done: short, planned: 4, lift: bench, kit: kit(.barbell))
+        let again = CompletionReport.nextText(done: short, planned: 4, lift: bench, kit: Self.kit(.barbell))
         #expect(again == "Repeat 230 lb until every set hits 6")
     }
 
@@ -185,11 +186,11 @@ struct CompletionTests {
             bench.id: [entry(230, 6), entry(230, 6), entry(230, 6), entry(230, 6)],
             incline.id: [open(75, 10), open(75, 10), open(75, 10)],
         ]
-        let free = CompletionReport.make(lifts: [bench, incline], sets: sets, kit: kit)
+        let free = CompletionReport.make(lifts: [bench, incline], sets: sets, kit: { Self.kit($0) })
         #expect(free.next.map(\.lift) == ["Bench Press"])
 
         // A program sets its own numbers: no suggestion here.
-        let program = CompletionReport.make(lifts: [bench, incline], sets: sets, programLifts: [bench.id], kit: kit)
+        let program = CompletionReport.make(lifts: [bench, incline], sets: sets, programLifts: [bench.id], kit: { Self.kit($0) })
         #expect(program.next.isEmpty)
     }
 }
