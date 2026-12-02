@@ -307,6 +307,7 @@ struct DoneView: View {
     /// The words carry the meaning, not the colour.
     private func trendChip(_ t: CompletionReport.Trend) -> some View {
         let up = t.kind == .up
+        let fill: Color = up ? Sprint.green.opacity(0.14) : Sprint.s2
         return HStack(spacing: 3) {
             if let icon = trendIcon(t.kind) {
                 Image(systemName: icon).font(.system(size: 10, weight: .heavy))
@@ -316,7 +317,7 @@ struct DoneView: View {
         .foregroundStyle(up ? Sprint.green : Sprint.muted)
         .padding(.horizontal, Space.g2)
         .frame(minHeight: 24)
-        .background(up ? Sprint.green.opacity(0.14) : Sprint.s2, in: .capsule)
+        .background(fill, in: .capsule)
         .accessibilityHidden(true)
     }
 
