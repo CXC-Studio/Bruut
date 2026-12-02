@@ -90,7 +90,7 @@ struct CompletionReport {
     ///     "next time" line, since the program picks them.
     ///   - kit: the kit for an equipment kind; Settings' kit when nil.
     static func make(lifts: [Lift], sets: [String: [SetEntry]], programLifts: Set<String> = [],
-                     kit: ((Equipment) -> Progression.Kit)? = nil) -> CompletionReport {
+                     kit: (@MainActor (Equipment) -> Progression.Kit)? = nil) -> CompletionReport {
         var trained: [LiftRow] = []
         var skipped: [LiftRow] = []
         var records: [RecordRow] = []
