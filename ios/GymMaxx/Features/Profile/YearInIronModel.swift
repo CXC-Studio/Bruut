@@ -307,9 +307,9 @@ struct YearInIron: Identifiable {
             comparison: IronComparison.pick(volume: volume),
             records: logs.reduce(0) { $0 + $1.records.count },
             plates: plates,
-            topLift: topLift(sets),
-            improvements: improvements(plates: plates, sets: allSets.filter { $0.date < range.upperBound }, lift: resolve),
-            longestStreak: longestStreak(logs: allLogs.filter { calendar.startOfDay(for: $0.date) <= today },
+            topLift: mostTrained(sets),
+            improvements: biggestJumps(plates: plates, sets: allSets.filter { $0.date < range.upperBound }, lift: resolve),
+            longestStreak: longestRun(logs: allLogs.filter { calendar.startOfDay(for: $0.date) <= today },
                                          restDays: restDays, target: target, range: range, now: now),
             months: months, busiestMonth: busiest,
             busiestMonthName: busiest.flatMap { monthNames.indices.contains($0 - 1) ? monthNames[$0 - 1] : nil },
@@ -317,7 +317,7 @@ struct YearInIron: Identifiable {
             favouriteWeekdayName: favouriteDay.flatMap { dayNames.indices.contains($0 - 1) ? dayNames[$0 - 1] : nil },
             slots: slots, favouriteSlot: favouriteSlot,
             favouriteHour: busiestIndex(byHour, tieBreak: nil),
-            heatmap: heatmap(logs: logs, sets: sets, range: range, calendar: calendar, today: today))
+            heatmap: dayGrid(logs: logs, sets: sets, range: range, calendar: calendar, today: today))
     }
 
     /// The index with the most, ties to the bigger `tieBreak` and then the
@@ -334,7 +334,7 @@ struct YearInIron: Identifiable {
 
     /// The lift with the most sets this year (then the most workouts, then
     /// by name). A program's volume sets count as the same lift.
-    static func topLift(_ sets: [LoggedSet]) -> TopLift? {
+    static func mostTrained(_ sets: [LoggedSet]) -> TopLift? {
         func base(_ name: String) -> String {
             name.hasSuffix(", volume") ? String(name.dropLast(", volume".count)) : name
         }
@@ -353,7 +353,7 @@ struct YearInIron: Identifiable {
     /// For each lift with a plate this year: the best its first record that
     /// year beat, against its best at the end of the year. Biggest share
     /// first, three at most.
-    static func improvements(plates: [RecordPlate], sets: [LoggedSet], lift resolve: (String) -> Lift?) -> [Improvement] {
+    static func biggestJumps(plates: [RecordPlate], sets: [LoggedSet], lift resolve: (String) -> Lift?) -> [Improvement] {
         let groups = Dictionary(grouping: plates, by: { $0.lift.lowercased() })
         var out: [Improvement] = []
         for (key, list) in groups {
@@ -424,7 +424,7 @@ struct YearInIron: Identifiable {
     /// weeks (`TrainingLog.summary`): a week on target or covered by a
     /// snowflake adds one, a missed week starts again, and the week in
     /// progress counts once it's on target.
-    static func longestStreak(logs: [WorkoutLog], restDays: [Date], target: Int, range: Range<Date>, now: Date) -> Int {
+    static func longestRun(logs: [WorkoutLog], restDays: [Date], target: Int, range: Range<Date>, now: Date) -> Int {
         let end = min(now, range.upperBound.addingTimeInterval(-1))
         let summary = TrainingLog.summary(logs: logs.filter { $0.date <= end }, restDays: restDays, target: target,
                                           now: end, weeksBack: 10_000)
@@ -446,7 +446,7 @@ struct YearInIron: Identifiable {
 
     /// The year as twelve rows, one a month, each holding its days in
     /// order. Days after today are `.future`.
-    static func heatmap(logs: [WorkoutLog], sets: [LoggedSet], range: Range<Date>, calendar: Calendar, today: Date) -> [[YearCell]] {
+    static func dayGrid(logs: [WorkoutLog], sets: [LoggedSet], range: Range<Date>, calendar: Calendar, today: Date) -> [[YearCell]] {
         let byDay = WorkoutHeatmap.workoutsByDay(logs: logs, sets: sets, calendar: calendar)
         var months: [[HeatmapDay]] = []
         var start = range.lowerBound

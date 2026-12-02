@@ -17,7 +17,7 @@ private func at(_ cal: Calendar, _ year: Int, _ month: Int, _ day: Int, _ hour: 
     cal.date(from: DateComponents(year: year, month: month, day: day, hour: hour))!
 }
 
-private func log(_ date: Date, volume: Int = 10_000, records: [String] = []) -> WorkoutLog {
+private func workout(_ date: Date, volume: Int = 10_000, records: [String] = []) -> WorkoutLog {
     WorkoutLog(date: date, volume: volume, records: records)
 }
 
@@ -47,8 +47,8 @@ struct YearInIronTests {
     @Test func itNeedsEightWorkouts() {
         let cal = calendar()
         let dec = at(cal, 2026, 12, 2)
-        let seven = (1...7).map { log(at(cal, 2026, 3, $0)) }
-        let eight = (1...8).map { log(at(cal, 2026, 3, $0)) }
+        let seven = (1...7).map { workout(at(cal, 2026, 3, $0)) }
+        let eight = (1...8).map { workout(at(cal, 2026, 3, $0)) }
         #expect(YearInIron.status(logs: [], now: dec, calendar: cal, uiTesting: false) == .hidden)
         #expect(YearInIron.status(logs: seven, now: dec, calendar: cal, uiTesting: false)
                 == .waiting(year: 2026, workouts: 7, needed: 1))
@@ -59,7 +59,7 @@ struct YearInIronTests {
         // The rest of the year: nothing.
         #expect(YearInIron.status(logs: eight, now: at(cal, 2026, 6, 1), calendar: cal, uiTesting: false) == .hidden)
         // Last year's workouts don't count toward this one.
-        let lastYear = (1...9).map { log(at(cal, 2025, 3, $0)) }
+        let lastYear = (1...9).map { workout(at(cal, 2025, 3, $0)) }
         #expect(YearInIron.status(logs: lastYear, now: dec, calendar: cal, uiTesting: false) == .hidden)
     }
 
@@ -68,11 +68,11 @@ struct YearInIronTests {
     @Test func totalsCountOnlyTheYear() throws {
         let cal = calendar()
         let logs = [
-            log(at(cal, 2025, 12, 31), volume: 99_000, records: ["Deadlift"]),  // last year
-            log(at(cal, 2026, 1, 1, 7), volume: 10_000, records: ["Bench Press"]),
-            log(at(cal, 2026, 1, 1, 18), volume: 5_000),                        // same day
-            log(at(cal, 2026, 5, 4), volume: 12_000, records: ["Back Squat", "Deadlift"]),
-            log(at(cal, 2026, 12, 20), volume: 50_000),                         // after "now"
+            workout(at(cal, 2025, 12, 31), volume: 99_000, records: ["Deadlift"]),  // last year
+            workout(at(cal, 2026, 1, 1, 7), volume: 10_000, records: ["Bench Press"]),
+            workout(at(cal, 2026, 1, 1, 18), volume: 5_000),                        // same day
+            workout(at(cal, 2026, 5, 4), volume: 12_000, records: ["Back Squat", "Deadlift"]),
+            workout(at(cal, 2026, 12, 20), volume: 50_000),                         // after "now"
         ]
         let recap = try #require(year(logs, now: at(cal, 2026, 12, 2)))
         #expect(recap.workouts == 3)
@@ -90,8 +90,8 @@ struct YearInIronTests {
         let cal = calendar()
         // 2 Mar 2026 is a Monday.
         let logs = [
-            log(at(cal, 2026, 3, 2, 18)), log(at(cal, 2026, 3, 9, 18)), log(at(cal, 2026, 3, 16, 7)),
-            log(at(cal, 2026, 4, 7, 18)), log(at(cal, 2026, 4, 8, 19)),
+            workout(at(cal, 2026, 3, 2, 18)), workout(at(cal, 2026, 3, 9, 18)), workout(at(cal, 2026, 3, 16, 7)),
+            workout(at(cal, 2026, 4, 7, 18)), workout(at(cal, 2026, 4, 8, 19)),
         ]
         let recap = try #require(year(logs, now: at(cal, 2026, 12, 2)))
         #expect(recap.months[2] == 3)
@@ -166,7 +166,7 @@ struct YearInIronTests {
             set("Bench Press, volume", d2, 4, 150, 10),
             set("Back Squat", d1, 2, 250, 5), set("Back Squat", d2, 0, 250, 5),
         ]
-        let top = try #require(YearInIron.topLift(sets))
+        let top = try #require(YearInIron.mostTrained(sets))
         #expect(top.name == "Bench Press")
         #expect(top.sets == 3)
         #expect(top.workouts == 2)
@@ -187,7 +187,7 @@ struct YearInIronTests {
         }
         let plates = PlateWall.plates(from: sets, lift: PlateWall.resolve).filter { range.contains($0.date) }
         #expect(plates.count == 3)
-        let list = YearInIron.improvements(plates: plates, sets: sets, lift: PlateWall.resolve)
+        let list = YearInIron.biggestJumps(plates: plates, sets: sets, lift: PlateWall.resolve)
         #expect(list.map(\.lift) == ["Bench Press", "Back Squat"])
         let bench = try #require(list.first)
         #expect(bench.from == "225 × 5")
@@ -225,20 +225,20 @@ struct YearInIronTests {
         }
         // Three weeks on a target of two, two weeks off, then one more.
         var logs: [WorkoutLog] = []
-        for w in 0..<3 { logs += [log(day(w, 0)), log(day(w, 2))] }
-        logs += [log(day(5, 0)), log(day(5, 2))]
+        for w in 0..<3 { logs += [workout(day(w, 0)), workout(day(w, 2))] }
+        logs += [workout(day(5, 0)), workout(day(5, 2))]
         let range = try #require(YearInIron.yearRange(2026, calendar: cal))
         let now = at(cal, 2026, 12, 20)
-        #expect(YearInIron.longestStreak(logs: logs, restDays: [], target: 2, range: range, now: now) == 3)
+        #expect(YearInIron.longestRun(logs: logs, restDays: [], target: 2, range: range, now: now) == 3)
         // A higher target: no week on target at all.
-        #expect(YearInIron.longestStreak(logs: logs, restDays: [], target: 3, range: range, now: now) == 0)
+        #expect(YearInIron.longestRun(logs: logs, restDays: [], target: 3, range: range, now: now) == 0)
     }
 
     // MARK: Heatmap and pages
 
     @Test func heatmapIsTwelveMonthsOfDays() throws {
         let cal = calendar()
-        let logs = [log(at(cal, 2026, 2, 3), volume: 10_000), log(at(cal, 2026, 2, 4), volume: 2_000, records: ["Bench Press"])]
+        let logs = [workout(at(cal, 2026, 2, 3), volume: 10_000), workout(at(cal, 2026, 2, 4), volume: 2_000, records: ["Bench Press"])]
         let recap = try #require(year(logs, now: at(cal, 2026, 12, 2)))
         #expect(recap.heatmap.count == 12)
         #expect(recap.heatmap.map(\.count) == [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31])
@@ -254,7 +254,7 @@ struct YearInIronTests {
 
     @Test func pagesOnlyForWhatThereIs() throws {
         let cal = calendar()
-        let logs = (1...8).map { log(at(cal, 2026, 3, $0, 18)) }
+        let logs = (1...8).map { workout(at(cal, 2026, 3, $0, 18)) }
         let bare = try #require(year(logs, now: at(cal, 2026, 12, 2)))
         // No sets saved: no most-trained lift, no records page.
         #expect(!bare.pages.contains(.topLift))

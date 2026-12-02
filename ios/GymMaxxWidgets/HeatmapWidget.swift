@@ -83,10 +83,6 @@ struct HeatmapWidget: Widget {
     }
 }
 
-private func display(_ size: CGFloat) -> Font {
-    .system(size: size, weight: .heavy).width(.condensed).italic()
-}
-
 struct HeatmapWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let entry: HeatmapEntry
