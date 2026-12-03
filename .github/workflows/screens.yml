@@ -2,8 +2,12 @@ name: Screens
 
 # Renders the main screens for design review: builds the app and runs only
 # ScreenshotTests/testCaptureCore (not the full walk), then uploads the PNGs.
-# Run it by hand on a branch (Actions, Screens, Run workflow).
+# Runs on a push to the design-review branch, or by hand once this file is
+# on the default branch (Actions, Screens, Run workflow).
 on:
+  push:
+    branches: ["claude/project-thread-j7ez2v"]
+    paths: ["ios/**", ".github/workflows/screens.yml"]
   workflow_dispatch:
 
 concurrency:
