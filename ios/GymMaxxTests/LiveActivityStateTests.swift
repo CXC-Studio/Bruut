@@ -188,6 +188,40 @@ struct LiveActivityStateTests {
         #expect((15 * 60...30 * 60).contains(WorkoutActivityTiming.finishedLingers))
     }
 
+    // MARK: Round 3
+
+    @Test func theLiftsRingClampsToZeroToOne() {
+        let half = state([entry(230, 6), entry(230, 6), open(230, 6), open(230, 6)], active: 2)
+        #expect(LiveLook.liftProgress(half) == 0.5)
+        // An older state without liftDone: "set 3" means two done.
+        var old = half
+        old.liftDone = nil
+        #expect(LiveLook.liftProgress(old) == 0.5)
+        // Out-of-range counts clamp.
+        var over = half
+        over.liftDone = 9
+        #expect(LiveLook.liftProgress(over) == 1)
+        var empty = half
+        empty.of = 0
+        empty.liftDone = 0
+        #expect(LiveLook.liftProgress(empty) == 0)
+    }
+
+    @Test func onlyARestThatRunsOutWakesTheScreen() {
+        let end = now.addingTimeInterval(-0.5)
+        let resting = state([entry(230, 6), open(230, 6)], active: 1, restEnds: now.addingTimeInterval(90))
+        var ran = resting
+        ran.restEnds = end
+        let ready = state([entry(230, 6), open(230, 6)], active: 1)
+        #expect(WorkoutActivityTiming.restRanOut(from: ran, to: ready, now: now))
+        // Skipped early: the rest's end was still ahead.
+        #expect(!WorkoutActivityTiming.restRanOut(from: resting, to: ready, now: now))
+        // A set was logged instead.
+        let logged = state([entry(230, 6), entry(230, 6)], active: 1)
+        #expect(!WorkoutActivityTiming.restRanOut(from: ran, to: logged, now: now))
+        #expect(!WorkoutActivityTiming.restRanOut(from: nil, to: ready, now: now))
+    }
+
     // MARK: Round 2
 
     @Test func anEmptyWorkoutIsAddYourFirstLiftNeverAllIn() {

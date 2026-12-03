@@ -134,7 +134,7 @@ struct HeatmapWidgetView: View {
                 HeatGridBody(rows: HeatmapGrid.rows(columns), step: 9.5)
                 Spacer(minLength: 0)
                 HStack(alignment: .lastTextBaseline, spacing: 7) {
-                    DisplayText("\(count)", size: WS.d32)
+                    NumberText("\(count)", size: WS.d32)
                     BodyText(entry.snap == nil ? "Open Bruut" : (count == 1 ? "workout" : "workouts"), color: HeatColors.muted)
                 }
             }
@@ -226,7 +226,7 @@ struct HeatmapWidgetView: View {
     /// "131 workouts · 9 record days", the count big.
     private func hero(_ count: Int, records: Int, size: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            DisplayText("\(count)", size: size)
+            NumberText("\(count)", size: size)
             Text(entry.snap == nil ? "Open Bruut to fill this in" : (count == 1 ? "workout" : "workouts"))
                 .font(WS.text(WS.t13))
                 .foregroundStyle(HeatColors.muted)

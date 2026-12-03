@@ -27,10 +27,14 @@ final class WorkoutLiveActivity {
         let content = ActivityContent(state: state, staleDate: WorkoutActivityTiming.staleDate(for: state, now: .now))
         if let id = activityID, Activity<WorkoutActivityAttributes>.activities.contains(where: { $0.id == id }) {
             guard renew || state != last else { return }
+            // Rest ran out by itself: GO, and the screen wakes for it.
+            let alert: AlertConfiguration? = WorkoutActivityTiming.restRanOut(from: last, to: state, now: .now)
+                ? AlertConfiguration(title: "Rest over", body: "Log set \(state.set) · \(state.load)", sound: .default)
+                : nil
             last = state
             Task {
                 for a in Activity<WorkoutActivityAttributes>.activities where a.id == id {
-                    await a.update(content)
+                    await a.update(content, alertConfiguration: alert)
                 }
             }
             return
@@ -88,15 +92,19 @@ final class WorkoutLiveActivity {
         guard old?.state != state || old?.name != workoutName || old?.start != workoutStart || old?.codes != codes
         else { return }
         snap.save()
-        WidgetCenter.shared.reloadTimelines(ofKind: SessionSnapshot.widgetKind)
-        WidgetCenter.shared.reloadTimelines(ofKind: SessionSnapshot.smallKind)
+        // Today's under-way look follows the session too.
+        for kind in [SessionSnapshot.widgetKind, SessionSnapshot.smallKind, TodaySnapshot.todayKind, TodaySnapshot.stateKind] {
+            WidgetCenter.shared.reloadTimelines(ofKind: kind)
+        }
     }
 
     private func clearSession() {
         guard SessionSnapshot.load() != nil else { return }
         SessionSnapshot.clear()
-        WidgetCenter.shared.reloadTimelines(ofKind: SessionSnapshot.widgetKind)
-        WidgetCenter.shared.reloadTimelines(ofKind: SessionSnapshot.smallKind)
+        // Today's under-way look follows the session too.
+        for kind in [SessionSnapshot.widgetKind, SessionSnapshot.smallKind, TodaySnapshot.todayKind, TodaySnapshot.stateKind] {
+            WidgetCenter.shared.reloadTimelines(ofKind: kind)
+        }
     }
 
     /// After a launch: keeps the activity that belongs to the workout being

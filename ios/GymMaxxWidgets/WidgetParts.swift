@@ -329,81 +329,417 @@ struct CardBackground: View {
     }
 }
 
-// MARK: - Bands
+// MARK: - Round 3: the state language
 
-/// A state band's fill. Full colour: the state's colour. Tinted or clear
-/// Home Screen and the Lock Screen: a 16% white field (the band's word and
-/// glyph are its second signal). Always-On, where `outlined`: a 2 pt
-/// keyline in the state colour, so a dimmed band never glows.
-struct BandFill: View {
-    @Environment(\.widgetRenderingMode) private var renderingMode
-    @Environment(\.isLuminanceReduced) private var dimmed
-    let color: Color
-    var outlined = false
-    var radius: CGFloat = 0
+/// The states a widget can show. One word colour and one mark each.
+enum WidgetStateKind { case open, trained, record, rest, deload, ready, hold, backOff, streak }
 
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        if dimmed && outlined {
-            shape.strokeBorder(color, lineWidth: 2)
-        } else if renderingMode == .fullColor {
-            shape.fill(color)
-        } else {
-            shape.fill(WS.ghost).widgetAccentable()
+/// The one place a state's colour is decided.
+enum StateTint {
+    static func color(_ k: WidgetStateKind) -> Color {
+        switch k {
+        case .open: .white
+        case .trained, .ready, .streak: WS.green
+        case .record: WS.gold
+        case .rest, .deload: WS.steelInk
+        case .hold, .backOff: WS.amber
+        }
+    }
+
+    /// The disc's glyph for a state with no progress.
+    static func glyph(_ k: WidgetStateKind) -> String {
+        switch k {
+        case .rest: "moon"
+        case .deload: "bars"
+        case .ready: "gauge2"
+        case .hold: "pause"
+        case .backOff: "gauge0"
+        case .streak: "chev"
+        case .record: "plate"
+        case .open, .trained: "check"
         }
     }
 }
 
-/// Ink on a band: the state's ink in full colour, white otherwise; on an
-/// Always-On outlined band, the state colour itself.
-struct BandInk {
-    let fullColor: Bool
-    var dimmedColor: Color? = nil
-    func callAsFunction(_ ink: Color) -> Color {
-        if let dimmedColor { return dimmedColor }
-        return fullColor ? ink : .white
-    }
+/// What sits in the one mark slot: a ring for progress that closes, a
+/// glyph on a 14% disc for a state without progress, the plate for a record.
+enum SlotMark {
+    case ring(progress: Double, value: String? = nil, unit: String? = nil)
+    case disc(WidgetStateKind)
+    case plate
 }
 
-/// Diagonal hatching at −56°: Back off, heavier than Hold without red.
-struct Hatching: View {
-    var color: Color
-
-    var body: some View {
-        GeometryReader { g in
-            Path { p in
-                let h = g.size.height
-                let run = h * 0.6745   // tan 34°: a −56° stripe
-                var x: CGFloat = -run
-                while x < g.size.width + run {
-                    p.move(to: CGPoint(x: x, y: h))
-                    p.addLine(to: CGPoint(x: x + 9.6, y: h))
-                    p.addLine(to: CGPoint(x: x + 9.6 + run, y: 0))
-                    p.addLine(to: CGPoint(x: x + run, y: 0))
-                    p.closeSubpath()
-                    x += 22.9
-                }
-            }
-            .fill(color)
-        }
-        .allowsHitTesting(false)
-    }
-}
-
-/// The plate rings behind a record band, 10% ink.
-struct PlateRings: View {
+struct SlotMarkView: View {
+    let mark: SlotMark
     var diameter: CGFloat
-    var color: Color
 
     var body: some View {
-        let k = diameter / 24
+        switch mark {
+        case .ring(let p, let v, let u): ProgressRingMark(progress: p, value: v, unit: u, diameter: diameter)
+        case .disc(let k): DiscMark(kind: k, diameter: diameter)
+        case .plate: PlateMark(diameter: diameter)
+        }
+    }
+}
+
+/// The closing ring (the app's ProgressRing at widget sizes): stroke 11% of
+/// the diameter, square ends, from 12 o'clock; green arc on white 10%. A
+/// numeral inside while open, the stroked check once closed.
+struct ProgressRingMark: View {
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    let progress: Double
+    var value: String? = nil
+    var unit: String? = nil
+    var diameter: CGFloat
+
+    /// The clamped fraction a ring draws: 0 to 1, a bad value as 0.
+    static func fraction(_ p: Double) -> Double { p.isFinite ? min(1, max(0, p)) : 0 }
+
+    var body: some View {
+        let mode = InkMode(renderingMode)
+        let d = diameter
+        let line = d * 0.11
+        let f = Self.fraction(progress)
+        let arc: Color = mode.isFull ? WS.green : .white
+        let trackColor: Color = mode == .full ? WS.ringTrack : (mode == .accented ? Color.white.opacity(0.22) : WS.vibrantDim)
         ZStack {
-            Circle().stroke(color, lineWidth: 1.7 * k).frame(width: 22 * k, height: 22 * k)
-            Circle().stroke(color, lineWidth: 0.8 * k).frame(width: 14.4 * k, height: 14.4 * k)
-            Circle().stroke(color, lineWidth: 1.5 * k).frame(width: 5.2 * k, height: 5.2 * k)
+            Circle().stroke(trackColor, lineWidth: line)
+            Circle()
+                .trim(from: 0, to: f)
+                .stroke(arc, style: StrokeStyle(lineWidth: line, lineCap: .butt))
+                .rotationEffect(.degrees(-90))
+                .widgetAccentable()
+            if f >= 0.999 {
+                CheckStroke()
+                    .stroke(arc, style: StrokeStyle(lineWidth: max(2, d * 0.07), lineCap: .square, lineJoin: .miter))
+                    .frame(width: d * 0.44, height: d * 0.44)
+                    .widgetAccentable()
+            } else if let value, d >= 30 {
+                VStack(spacing: 2) {
+                    Text(value)
+                        .font(WS.numeral(d >= 56 ? (value.count > 2 ? 18 : 22) : (d >= 40 ? 18 : 13)))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                    // Units only where 11 pt fits (never on 44 pt rings).
+                    if let unit, d >= 56 {
+                        Text(unit.uppercased())
+                            .font(WS.label())
+                            .foregroundStyle(mode == .vibrant ? WS.vibrantGrey : WS.muted)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                }
+                .padding(.horizontal, line)
+            }
+        }
+        .padding(line / 2)
+        .frame(width: d, height: d)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The app's stroked check on a 24 grid: M5 12.5 l4.5 4.5 L19 7.5.
+nonisolated struct CheckStroke: Shape {
+    func path(in rect: CGRect) -> Path {
+        let k = min(rect.width, rect.height) / 24
+        let ox = rect.midX - 12 * k, oy = rect.midY - 12 * k
+        var p = Path()
+        p.move(to: CGPoint(x: ox + 5 * k, y: oy + 12.5 * k))
+        p.addLine(to: CGPoint(x: ox + 9.5 * k, y: oy + 17 * k))
+        p.addLine(to: CGPoint(x: ox + 19 * k, y: oy + 7.5 * k))
+        return p
+    }
+}
+
+/// A state without progress: its glyph at 46% on the tint at 14%; back off
+/// adds 3 pt stripes at 135°.
+struct DiscMark: View {
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    let kind: WidgetStateKind
+    var diameter: CGFloat
+
+    var body: some View {
+        let mode = InkMode(renderingMode)
+        let tint = StateTint.color(kind)
+        let ink: Color = mode.isFull ? tint : .white
+        ZStack {
+            if mode == .vibrant {
+                AccessoryWidgetBackground().clipShape(Circle())
+            } else {
+                Circle().fill(mode.isFull ? WS.disc(tint) : Color.white.opacity(0.16))
+            }
+            if kind == .backOff {
+                DiscHatch().stroke(mode.isFull ? tint.opacity(0.16) : Color.white.opacity(0.22), lineWidth: 3)
+                    .clipShape(Circle())
+            }
+            Glyph(StateTint.glyph(kind), size: diameter * 0.46, color: ink).widgetAccentable()
         }
         .frame(width: diameter, height: diameter)
-        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Stripes at 135°, every 6 pt (the app's HatchStripes).
+nonisolated struct DiscHatch: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        let h = rect.height
+        var x = rect.minX - h
+        while x < rect.maxX {
+            p.move(to: CGPoint(x: x, y: rect.maxY))
+            p.addLine(to: CGPoint(x: x + h, y: rect.minY))
+            x += 6
+        }
+        return p
+    }
+}
+
+/// The record: the gold plate render in full colour; the vector plate on a
+/// disc everywhere colour can't go (a render would tint to a blob).
+struct PlateMark: View {
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    @Environment(\.isLuminanceReduced) private var dimmed
+    var diameter: CGFloat
+
+    var body: some View {
+        let mode = InkMode(renderingMode)
+        Group {
+            if mode.isFull && !dimmed {
+                Image("GoldPlateSmall")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: diameter + 4, height: diameter + 4)
+                    .padding(-2)
+            } else {
+                ZStack {
+                    Circle().fill(dimmed && mode.isFull ? WS.gold.opacity(0.14) : Color.white.opacity(0.16))
+                    PlateGlyph(size: diameter * 0.56, color: dimmed && mode.isFull ? WS.gold : .white).widgetAccentable()
+                }
+            }
+        }
+        .frame(width: diameter, height: diameter)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A state headline: the word in its colour, one line under it, and the
+/// mark in the slot on the right.
+struct StateHeadline: View {
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    let kind: WidgetStateKind
+    let words: [String]
+    var line: String? = nil
+    var size: CGFloat = WS.d44
+    var mark: SlotMark
+    var diameter: CGFloat = WS.slotHero
+
+    var body: some View {
+        let mode = InkMode(renderingMode)
+        HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: size >= WS.d44 ? 9 : 6) {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(words.indices, id: \.self) { i in
+                        DisplayText(words[i], size: size, color: mode.color(StateTint.color(kind)))
+                    }
+                }
+                if let line {
+                    BodyText(line, size: size >= WS.d44 ? WS.t15 : WS.t13, weight: .semibold,
+                             color: mode == .vibrant ? WS.muted : WS.stateLine)
+                }
+            }
+            Spacer(minLength: 4)
+            SlotMarkView(mark: mark, diameter: diameter)
+        }
+    }
+}
+
+/// Numbers: upright compressed numerals, white.
+struct NumberText: View {
+    let text: String
+    var size: CGFloat
+    var color: Color = .white
+
+    init(_ text: String, size: CGFloat, color: Color = .white) {
+        self.text = text
+        self.size = size
+        self.color = color
+    }
+
+    var body: some View {
+        let base = Text(text)
+            .font(WS.numeral(size))
+            .foregroundStyle(color)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .contentTransition(.numericText())
+        if size >= WS.d44 {
+            // Figures have no descenders: the hero's box hugs them (0.8).
+            base.fixedSize(horizontal: false, vertical: true).frame(height: size * 0.8)
+        } else {
+            base
+        }
+    }
+}
+
+// MARK: - The one coral action
+
+/// The inset coral button's face: the verb in the display face, a note or a
+/// load on the right, an optional ring for the lift under way, a trailing
+/// mark. Coral fill in full colour; a 1.5 pt white outline on an 18% field
+/// on tinted and clear screens; a 2 pt coral keyline on Always-On.
+struct ActionButtonFace: View {
+    enum Size { case small, medium, large, live, island }
+    enum Trailing { case play, resume(Date), check, flag, plus, none }
+
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    @Environment(\.isLuminanceReduced) private var dimmed
+    let title: String
+    var note: String? = nil
+    /// A load on the right in numerals (the Live Activity's set).
+    var load: String? = nil
+    var ring: Double? = nil
+    var trailing: Trailing = .play
+    var size: Size = .medium
+
+    private var height: CGFloat {
+        switch size {
+        case .small: WS.buttonSmall
+        case .medium: WS.buttonMedium
+        case .large: WS.buttonLarge
+        case .live, .island: WS.buttonLive
+        }
+    }
+
+    private var titleSize: CGFloat {
+        switch size {
+        case .small: 20
+        case .medium: 24
+        case .large: 28
+        case .live, .island: 26
+        }
+    }
+
+    var body: some View {
+        let mode = InkMode(renderingMode)
+        let full = mode.isFull && !dimmed
+        let ink: Color = full ? WS.coralInk : (dimmed && mode.isFull ? WS.coral : .white)
+        HStack(spacing: 10) {
+            if let ring {
+                ZStack {
+                    Circle().stroke(ink.opacity(full ? 0.22 : 0.3), lineWidth: 3)
+                    Circle().trim(from: 0, to: ProgressRingMark.fraction(ring))
+                        .stroke(ink, style: StrokeStyle(lineWidth: 3, lineCap: .butt))
+                        .rotationEffect(.degrees(-90))
+                }
+                .padding(1.5)
+                .frame(width: WS.slotButton, height: WS.slotButton)
+            }
+            DisplayText(title, size: titleSize, weight: .black, color: ink)
+                .layoutPriority(1)
+            Spacer(minLength: 6)
+            if let note {
+                BodyText(note, weight: .semibold, color: ink.opacity(0.8))
+            }
+            if let load {
+                NumberText(load, size: 24, color: ink).fixedSize()
+            }
+            trailingMark(ink)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: height)
+        .frame(maxWidth: .infinity)
+        .background { face(full: full, dimmed: dimmed && mode.isFull) }
+        .widgetAccentable()
+    }
+
+    @ViewBuilder
+    private func trailingMark(_ ink: Color) -> some View {
+        switch trailing {
+        case .play: Glyph("play", size: titleSize * 0.74, color: ink)
+        case .resume(let start):
+            HStack(spacing: 6) {
+                Text(start, style: .timer)
+                    .font(WS.numeral(titleSize))
+                    .foregroundStyle(ink)
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 66, alignment: .trailing)
+                Glyph("bolt", size: titleSize * 0.8, color: ink)
+            }
+        case .check:
+            CheckStroke().stroke(ink, style: StrokeStyle(lineWidth: 3, lineCap: .square, lineJoin: .miter))
+                .frame(width: titleSize * 0.86, height: titleSize * 0.86)
+        case .flag: Glyph("flag", size: titleSize * 0.74, color: ink)
+        case .plus: Glyph("plus", size: titleSize * 0.74, color: ink)
+        case .none: EmptyView()
+        }
+    }
+
+    @ViewBuilder
+    private func face(full: Bool, dimmed: Bool) -> some View {
+        switch size {
+        case .live:
+            shaped(RoundedRectangle(cornerRadius: WS.buttonLiveRadius, style: .continuous), full: full, dimmed: dimmed)
+        case .island:
+            shaped(RoundedRectangle(cornerRadius: WS.buttonIslandRadius, style: .continuous), full: full, dimmed: dimmed)
+        default:
+            shaped(ContainerRelativeShape(), full: full, dimmed: dimmed)
+        }
+    }
+
+    @ViewBuilder
+    private func shaped<S: InsettableShape>(_ shape: S, full: Bool, dimmed: Bool) -> some View {
+        if full {
+            shape.fill(WS.coral)
+        } else if dimmed {
+            shape.strokeBorder(WS.coral, lineWidth: 2)
+        } else {
+            shape.fill(Color.white.opacity(0.18)).overlay { shape.strokeBorder(Color.white, lineWidth: 1.5) }
+        }
+    }
+}
+
+/// A quiet key: −, −15, +15, Skip, Keep going, Open Bruut. Never coral.
+struct QuietKey: View {
+    let text: String
+    var display = false
+    var height: CGFloat = 36
+    var minWidth: CGFloat = 46
+    var fill: Color = WS.key
+    var color: Color = .white
+
+    var body: some View {
+        Group {
+            if display {
+                DisplayText(text, size: 17, color: color)
+            } else {
+                Text(text).font(.system(size: WS.t15, weight: .semibold)).monospacedDigit().foregroundStyle(color)
+            }
+        }
+        .padding(.horizontal, 9)
+        .frame(minWidth: minWidth, minHeight: height)
+        .background(fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+}
+
+/// Rest running out: a 3 pt steel-ink line on white 10%. Hidden on
+/// Always-On (the label says when rest ends instead).
+struct RestDrain: View {
+    @Environment(\.isLuminanceReduced) private var dimmed
+    let range: ClosedRange<Date>
+
+    var body: some View {
+        if !dimmed {
+            ProgressView(timerInterval: range, countsDown: true) {
+                EmptyView()
+            } currentValueLabel: {
+                EmptyView()
+            }
+            .progressViewStyle(.linear)
+            .tint(WS.steelInk)
+            .frame(height: 3)
+            .accessibilityHidden(true)
+        }
     }
 }
 
@@ -455,6 +791,18 @@ nonisolated struct GlyphShape: Shape {
         case "play":
             leans = false
             poly([6, 3.2, 20.6, 12, 6, 20.8])
+        case "bar3":
+            leans = false
+            box(16.4, 3, 4.6, 18, 0)
+        case "pause":
+            leans = false
+            box(5, 4, 4.6, 16, 1); box(14.4, 4, 4.6, 16, 1)
+        case "bars":
+            leans = false
+            box(3, 13, 4.6, 8, 0); box(9.7, 8, 4.6, 13, 0)
+        case "plus":
+            leans = false
+            box(10.2, 4, 3.6, 16, 0); box(4, 10.2, 16, 3.6, 0)
         default:
             leans = false
         }
@@ -491,6 +839,12 @@ struct Glyph: View {
             case "gauge0": GaugeGlyph(size: size, color: color, band: .backOff)
             case "gauge1": GaugeGlyph(size: size, color: color, band: .hold)
             case "gauge2": GaugeGlyph(size: size, color: color, band: .ready)
+            case "bars":
+                ZStack {
+                    GlyphShape(name: "bars").fill(color)
+                    GlyphShape(name: "bar3").fill(color.opacity(0.45))
+                }
+                .frame(width: size, height: size)
             case "moon", "drop", "q", "clock":
                 Image(systemName: Self.symbols[name] ?? "circle.fill")
                     .font(.system(size: size * 0.8, weight: .black))
@@ -577,18 +931,18 @@ struct GaugeGlyph: View {
     }
 }
 
-// MARK: - Track and dots
+// MARK: - Set track
 
-/// The workout track: one segment per working set, grouped by lift. Done
-/// green, a record gold, the set to log white, to go grey. Colourless
-/// modes: done white, the set to log outlined, to go grey.
-struct TrackView: View {
+/// The workout's shape (the app's SetTrack): one 5 pt square-ended segment
+/// per working set, 2 pt within a lift, 6 between lifts, every segment the
+/// same width. Done green, record gold, the set to log white, to come white
+/// 12%. Colourless: done white, current a 1 pt outline, to come grey.
+struct SetTrackView: View {
     @Environment(\.widgetRenderingMode) private var renderingMode
     let track: String
-    var height: CGFloat = 4
 
     var body: some View {
-        let full = renderingMode == .fullColor
+        let mode = InkMode(renderingMode)
         let groups = WorkoutTrack.parse(track)
         let total = max(1, groups.reduce(0) { $0 + $1.count })
         GeometryReader { g in
@@ -598,51 +952,47 @@ struct TrackView: View {
                 ForEach(groups.indices, id: \.self) { gi in
                     HStack(spacing: 2) {
                         ForEach(groups[gi].indices, id: \.self) { i in
-                            segment(groups[gi][i], full: full).frame(width: seg, height: height)
+                            segment(groups[gi][i], mode: mode).frame(width: seg, height: 5)
                         }
                     }
                 }
             }
         }
-        .frame(height: height)
+        .frame(height: 5)
         .accessibilityHidden(true)
     }
 
     @ViewBuilder
-    private func segment(_ mark: WorkoutTrack.Mark, full: Bool) -> some View {
+    private func segment(_ mark: WorkoutTrack.Mark, mode: InkMode) -> some View {
         switch mark {
-        case .done: Capsule().fill(full ? WS.green : Color.white)
-        case .record: Capsule().fill(full ? WS.gold : Color.white)
+        case .done: Rectangle().fill(mode.isFull ? WS.green : Color.white)
+        case .record: Rectangle().fill(mode.isFull ? WS.gold : Color.white)
         case .current:
-            if full {
-                Capsule().fill(Color.white)
+            if mode.isFull {
+                Rectangle().fill(Color.white)
             } else {
-                Capsule().strokeBorder(Color.white, lineWidth: 1)
+                Rectangle().strokeBorder(Color.white, lineWidth: 1)
             }
-        case .open: Capsule().fill(WS.track)
+        case .open: Rectangle().fill(mode == .vibrant ? WS.vibrantDim : WS.segTodo)
         }
     }
 }
 
-/// One lift's own dots: ticked filled, the one to log outlined, the rest grey.
-struct LiftDots: View {
-    var done: Int
-    var of: Int
-    var size: CGFloat = 8
+/// An 11 pt muted line under the track, left and right.
+struct SetTrackFoot: View {
+    let leading: String
+    var trailing: String? = nil
+    var trailingColor: Color = WS.muted
 
     var body: some View {
-        HStack(spacing: 4) {
-            ForEach(0..<min(max(of, 0), 12), id: \.self) { i in
-                if i < done {
-                    Circle().fill(Color.white).frame(width: size, height: size)
-                } else if i == done {
-                    Circle().strokeBorder(Color.white, lineWidth: 2).frame(width: size, height: size)
-                } else {
-                    Circle().fill(Color.white.opacity(0.2)).frame(width: size, height: size)
-                }
-            }
+        HStack {
+            Text(leading).foregroundStyle(WS.muted)
+            Spacer(minLength: 6)
+            if let trailing { Text(trailing).foregroundStyle(trailingColor) }
         }
-        .accessibilityHidden(true)
+        .font(.system(size: WS.l11, weight: .semibold))
+        .monospacedDigit()
+        .lineLimit(1)
     }
 }
 

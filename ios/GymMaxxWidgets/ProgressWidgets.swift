@@ -104,14 +104,13 @@ struct WorkoutTrackWidget: Widget {
             card(WorkoutTrackView(entry: entry), url: BruutScreen.workout.url)
         }
         .configurationDisplayName("Workout track")
-        .description("The workout under way as a line of lifts: done, now and next.")
+        .description("The workout under way as its set track, lift by lift, and how many sets are in.")
         .supportedFamilies([.systemMedium])
         .contentMarginsDisabled()
     }
 }
 
 private struct WorkoutTrackView: View {
-    @Environment(\.widgetRenderingMode) private var renderingMode
     let entry: ProgressEntry
 
     var body: some View {
@@ -126,120 +125,89 @@ private struct WorkoutTrackView: View {
 
     private func live(_ session: SessionSnapshot) -> some View {
         let s = session.state
-        let groups = WorkoutTrack.parse(s.track ?? "")
+        let track = s.track ?? ""
+        let groups = WorkoutTrack.parse(track)
         let current = groups.firstIndex { $0.contains(.current) }
         let codes = session.codes ?? groups.indices.map { "\($0 + 1)" }
-        let nodes = codes.indices.map { i -> LiftNode.Kind in
-            if i == current { return .now }
-            if groups.indices.contains(i), groups[i].allSatisfy({ $0 == .done || $0 == .record }) { return .done }
-            return .next
-        }
+        let sub = [s.phase == .allIn ? "All sets in" : "Set \(s.set) of \(s.of) · \(s.load)",
+                   current.map { "lift \($0 + 1) of \(codes.count)" }].compactMap { $0 }.joined(separator: " · ")
         return VStack(spacing: 0) {
             CardHeader {
                 Text(session.start, style: .timer)
-                    .font(WS.display(WS.tag, .heavy))
-                    .monospacedDigit()
+                    .font(WS.numeral(WS.tag))
                     .multilineTextAlignment(.trailing)
-                    .frame(width: 96, alignment: .trailing)
+                    .frame(width: 80, alignment: .trailing)
             }
-            VStack(spacing: 0) {
-                HStack {
-                    LabelText([WidgetText.tag(session.name), current.map { "Lift \($0 + 1) of \(codes.count)" }]
-                        .compactMap { $0 }.joined(separator: " · "))
-                    Spacer(minLength: 4)
-                    BodyText("\(s.done) of \(s.total) sets")
-                }
-                Spacer(minLength: 0)
-                LiftLine(codes: codes, kinds: nodes)
-                Spacer(minLength: 0)
-                HStack(alignment: .lastTextBaseline) {
-                    HStack(alignment: .lastTextBaseline, spacing: 10) {
-                        DisplayText(WidgetText.code(s.lift), size: WS.d32)
-                        DisplayText(s.load, size: WS.d32)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 7) {
+                        DisplayText(s.lift, size: WS.code)
+                        BodyText(sub, weight: .semibold, color: WS.stateLine)
                     }
                     Spacer(minLength: 6)
-                    LabelText(s.phase == .allIn ? "All sets in" : "Set \(s.set) of \(s.of)")
+                    SlotMarkView(mark: .ring(progress: Double(s.done) / Double(max(1, s.total)), value: "\(s.done)",
+                                             unit: "of \(s.total)"), diameter: WS.slotHero)
                 }
+                .padding(.top, 4)
+                Spacer(minLength: 0)
+                TrackWithCodes(track: track, codes: codes, current: current)
             }
             .padding(.horizontal, WS.margin)
-            .padding(.top, 12)
-            .padding(.bottom, WS.margin)
+            .padding(.bottom, 14)
         }
     }
 
     private func plan(_ today: TodaySnapshot) -> some View {
         let codes = today.lifts.map { WidgetText.code($0.name) }
+        let sets = today.lifts.reduce(0) { $0 + $1.sets }
         return VStack(spacing: 0) {
             CardHeader { TagText(text: "Up next") }
-            VStack(spacing: 0) {
-                HStack {
-                    LabelText("\(WidgetText.tag(today.name)) · \(codes.count) lifts")
-                    Spacer(minLength: 4)
-                    BodyText(today.sizeLine)
-                }
-                Spacer(minLength: 0)
-                LiftLine(codes: codes, kinds: codes.map { _ in .next })
-                Spacer(minLength: 0)
-                HStack(alignment: .lastTextBaseline) {
-                    DisplayText(today.name, size: WS.d32)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 7) {
+                        DisplayText(today.name, size: WS.d32)
+                        BodyText(today.sizeLine, weight: .semibold, color: WS.stateLine)
+                    }
                     Spacer(minLength: 6)
-                    LabelText("Tap to start")
+                    SlotMarkView(mark: .ring(progress: 0, value: "\(sets)", unit: "sets"), diameter: WS.slotHero)
                 }
+                .padding(.top, 4)
+                Spacer(minLength: 0)
+                TrackWithCodes(track: planTrack(today.lifts), codes: codes, current: nil)
             }
             .padding(.horizontal, WS.margin)
-            .padding(.top, 12)
-            .padding(.bottom, WS.margin)
+            .padding(.bottom, 14)
         }
     }
 }
 
-/// Lifts as nodes on a line: done green and solid, now white and big
-/// (coral is only for buttons), next hollow.
-private struct LiftNode {
-    enum Kind { case done, now, next }
-}
-
-private struct LiftLine: View {
-    @Environment(\.widgetRenderingMode) private var renderingMode
+/// The set track with each lift's code under its group (the current white).
+private struct TrackWithCodes: View {
+    let track: String
     let codes: [String]
-    let kinds: [LiftNode.Kind]
+    let current: Int?
 
     var body: some View {
-        let full = renderingMode == .fullColor
-        let shown = Array(codes.prefix(8))
-        let doneUpTo = kinds.lastIndex { $0 == .done || $0 == .now } ?? -1
-        GeometryReader { g in
-            let step = shown.count > 1 ? (g.size.width - 24) / CGFloat(shown.count - 1) : 0
-            ZStack(alignment: .topLeading) {
-                Rectangle().fill(Color.white.opacity(0.2)).frame(width: max(0, g.size.width - 24), height: 2)
-                    .offset(x: 12, y: 7)
-                if doneUpTo > 0 {
-                    Rectangle().fill(full ? WS.green : Color.white).frame(width: step * CGFloat(doneUpTo), height: 2)
-                        .offset(x: 12, y: 7)
-                }
-                ForEach(shown.indices, id: \.self) { i in
-                    let kind = kinds.indices.contains(i) ? kinds[i] : .next
-                    VStack(spacing: 6) {
-                        node(kind, full: full)
-                        LabelText(shown[i], color: kind == .now ? .white : WS.muted)
-                            .fixedSize()
+        let groups = WorkoutTrack.parse(track)
+        let total = max(1, groups.reduce(0) { $0 + $1.count })
+        VStack(alignment: .leading, spacing: 6) {
+            SetTrackView(track: track)
+            GeometryReader { g in
+                let gaps = CGFloat(max(0, groups.count - 1)) * 6 + CGFloat(max(0, total - groups.count)) * 2
+                let seg = max(1, (g.size.width - gaps) / CGFloat(total))
+                HStack(spacing: 6) {
+                    ForEach(groups.indices, id: \.self) { i in
+                        let w = seg * CGFloat(groups[i].count) + 2 * CGFloat(max(0, groups[i].count - 1))
+                        Text(codes.indices.contains(i) ? codes[i] : "")
+                            .font(WS.label())
+                            .foregroundStyle(i == current ? Color.white : WS.muted)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                            .frame(width: w, alignment: .leading)
                     }
-                    .frame(width: 44)
-                    .offset(x: 12 + step * CGFloat(i) - 22, y: kind == .now ? -1 : 1)
                 }
             }
-        }
-        .frame(height: 34)
-        .accessibilityHidden(true)
-    }
-
-    @ViewBuilder
-    private func node(_ kind: LiftNode.Kind, full: Bool) -> some View {
-        switch kind {
-        case .done: Circle().fill(full ? WS.green : Color.white).frame(width: 12, height: 12)
-        case .now: Circle().fill(Color.white).frame(width: 16, height: 16)
-                .overlay { Circle().stroke(WS.card, lineWidth: 3) }
-        case .next: Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 2).frame(width: 12, height: 12)
+            .frame(height: 13)
         }
     }
 }
@@ -284,10 +252,13 @@ private struct SessionSmallView: View {
             CardHeader(line: mode != .vibrant) { TagText(text: "Rest") }
             VStack(alignment: .leading, spacing: 10) {
                 Spacer(minLength: 0)
-                LabelText("Rest · \(WidgetText.code(s.lift)) next", color: mode.grey)
+                HStack(spacing: 5) {
+                    Glyph("clock", size: 12, color: mode.isFull ? WS.steelInk : .white)
+                    LabelText("Rest · \(WidgetText.code(s.lift)) next", color: mode.isFull ? WS.steelInk : mode.grey)
+                }
                 Text(timerInterval: range, countsDown: true)
-                    .font(WS.display(WS.d64))
-                    .monospacedDigit()
+                    .font(WS.numeral(WS.d64))
+                    .foregroundStyle(.white)
                     .lineLimit(1)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(height: WS.d64 * 0.8)
@@ -310,7 +281,7 @@ private struct SessionSmallView: View {
                 }
                 Spacer(minLength: 0)
                 HStack(alignment: .lastTextBaseline, spacing: 7) {
-                    DisplayText(weight, size: WS.d44)
+                    NumberText(weight, size: WS.d44)
                     LabelText("lb", color: mode.grey)
                 }
                 BodyText(WidgetText.plates(plates), color: mode.grey).padding(.top, 9)
@@ -327,7 +298,11 @@ private struct SessionSmallView: View {
             VStack(alignment: .leading, spacing: 9) {
                 Spacer(minLength: 0)
                 LabelText(s.phase == .allIn ? "All sets in" : "Set \(s.set) of \(s.of)", color: mode.grey)
-                DisplayText(s.phase == .allIn ? "Finish" : s.load, size: WS.d44)
+                if s.phase == .allIn {
+                    DisplayText("Finish in Bruut", size: WS.d32)
+                } else {
+                    NumberText(s.load, size: WS.d44)
+                }
             }
             .padding(WS.margin)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
@@ -335,7 +310,7 @@ private struct SessionSmallView: View {
     }
 }
 
-// MARK: - B · Week at a glance (medium)
+// MARK: - B · Week (medium): the week's days and its ring
 
 struct WeekGlanceWidget: Widget {
     var body: some WidgetConfiguration {
@@ -343,7 +318,7 @@ struct WeekGlanceWidget: Widget {
             card(WeekGlanceView(entry: entry), url: BruutScreen.calendar.url)
         }
         .configurationDisplayName("Week")
-        .description("Seven days, Monday first: green when trained, gold on a record day.")
+        .description("Seven days, Monday first, the week's ring, and its volume, sets and records.")
         .supportedFamilies([.systemMedium])
         .contentMarginsDisabled()
     }
@@ -355,56 +330,78 @@ private struct WeekGlanceView: View {
 
     var body: some View {
         if let week = entry.progress?.week {
-            let full = renderingMode == .fullColor
+            let mode = InkMode(renderingMode)
             let cal = Calendar.autoupdatingCurrent
             VStack(spacing: 0) {
                 CardHeader { TagText(text: "Week \(week.number)") }
-                VStack(spacing: 0) {
-                    HStack(spacing: 6) {
-                        ForEach(week.days.indices, id: \.self) { i in
-                            let d = week.days[i]
-                            let isToday = cal.isDate(d.day, inSameDayAs: entry.date)
-                            VStack(spacing: 7) {
-                                LabelText(String(d.day.formatted(.dateTime.weekday(.narrow))), color: isToday ? .white : WS.muted)
-                                tile(d, today: isToday, full: full)
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .center) {
+                        HStack(spacing: 6) {
+                            ForEach(week.days.indices, id: \.self) { i in
+                                let d = week.days[i]
+                                let isToday = cal.isDate(d.day, inSameDayAs: entry.date)
+                                VStack(spacing: 5) {
+                                    LabelText(String(d.day.formatted(.dateTime.weekday(.narrow))), color: isToday ? .white : WS.muted)
+                                    square(d, today: isToday, past: d.day < cal.startOfDay(for: entry.date), mode: mode)
+                                }
                             }
                         }
-                    }
-                    Spacer(minLength: 0)
-                    HStack(alignment: .lastTextBaseline) {
-                        HStack(alignment: .lastTextBaseline, spacing: 8) {
-                            DisplayText("\(week.done) of \(week.target)", size: WS.code)
-                            BodyText(week.done >= week.target ? "done · on target" : "done · \(week.target - week.done) to go")
-                        }
                         Spacer(minLength: 6)
-                        if week.volume > 0 { BodyText("\(WidgetText.short(week.volume)) lb") }
+                        SlotMarkView(mark: .ring(progress: Double(week.done) / Double(max(1, week.target)), value: "\(week.done)",
+                                                 unit: "of \(week.target)"), diameter: WS.slotHero)
                     }
+                    .padding(.top, 8)
+                    Spacer(minLength: 0)
+                    WS.hairline.frame(height: 0.5)
+                    HStack(spacing: 14) {
+                        HStack(alignment: .lastTextBaseline, spacing: 4) {
+                            NumberText(WidgetText.short(week.volume), size: WS.d22)
+                            LabelText("lb")
+                        }
+                        HStack(alignment: .lastTextBaseline, spacing: 4) {
+                            NumberText("\(week.sets)", size: WS.d22)
+                            LabelText("sets")
+                        }
+                        if week.records > 0 {
+                            HStack(spacing: 4) {
+                                PlateGlyph(size: 13, color: mode.color(WS.gold))
+                                NumberText("\(week.records)", size: WS.d22)
+                                LabelText(week.records == 1 ? "record" : "records")
+                            }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.top, 8)
                 }
                 .padding(.horizontal, WS.margin)
-                .padding(.top, 12)
-                .padding(.bottom, WS.margin)
+                .padding(.bottom, 14)
             }
         } else {
             EmptyCard(tag: "Week", title: "Your week", line: "Finish a workout to fill the week")
         }
     }
 
+    /// One day: green with a check = trained, gold with a plate = record,
+    /// a white outline = today, white 6% = to come or nothing.
     @ViewBuilder
-    private func tile(_ d: ProgressSnapshot.WeekDay, today: Bool, full: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
-        ZStack(alignment: .topTrailing) {
-            if let code = d.code {
-                shape.fill(full ? WS.green : Color.white.opacity(0.85)).widgetAccentable()
-                DisplayText(code, size: 17, color: full ? WS.greenInk : WS.card)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                if d.record { PlateGlyph(size: 10, color: full ? WS.goldInk : WS.card).padding(3) }
+    private func square(_ d: ProgressSnapshot.WeekDay, today: Bool, past: Bool, mode: InkMode) -> some View {
+        let s: CGFloat = 30
+        ZStack {
+            if d.code != nil {
+                Rectangle().fill(mode.isFull ? (d.record ? WS.gold : WS.green) : Color.white.opacity(0.85)).widgetAccentable()
+                if d.record {
+                    PlateGlyph(size: 16, color: mode.isFull ? WS.goldInk : WS.card)
+                } else {
+                    CheckStroke().stroke(mode.isFull ? WS.greenInk : WS.card, style: StrokeStyle(lineWidth: 2.4, lineCap: .square))
+                        .frame(width: 16, height: 16)
+                }
             } else if today {
-                shape.strokeBorder(Color.white, lineWidth: 1.5)
+                Rectangle().strokeBorder(Color.white, lineWidth: 1.5)
             } else {
-                shape.fill(Color.white.opacity(0.06))
+                Rectangle().fill(Color.white.opacity(0.06))
             }
         }
-        .frame(height: 42)
+        .frame(width: s, height: s)
     }
 }
 
@@ -423,44 +420,27 @@ struct NextRecordWidget: Widget {
 }
 
 private struct NextRecordView: View {
-    @Environment(\.widgetRenderingMode) private var renderingMode
     let entry: ProgressEntry
 
     var body: some View {
         if let n = entry.progress?.next {
-            let mode = InkMode(renderingMode)
-            let gold = mode.color(WS.gold)
             VStack(spacing: 0) {
                 CardHeader { TagText(text: n.code) }
-                VStack(alignment: .leading, spacing: 0) {
-                    LabelText("Next record", color: gold)
-                    Spacer(minLength: 0)
-                    HStack(alignment: .bottom, spacing: 7) {
-                        DisplayText("\(n.target - n.best)", size: WS.d64)
-                        VStack(alignment: .leading, spacing: 6) {
-                            DisplayText("lb to", size: WS.d22)
-                            DisplayText("\(n.target)", size: WS.d22)
+                ZStack(alignment: .bottomLeading) {
+                    SlotMarkView(mark: .ring(progress: Milestone.progress(best: n.best, target: n.target),
+                                             value: "\(n.target - n.best)"), diameter: WS.slotSmall)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                        .padding(.top, 8)
+                    VStack(alignment: .leading, spacing: 6) {
+                        LabelText("Next record")
+                        HStack(alignment: .lastTextBaseline, spacing: 4) {
+                            NumberText("\(n.target)", size: WS.d44)
+                            LabelText("lb")
                         }
-                        .padding(.bottom, 4)
+                        StateLineText(text: "Best \(n.best) · \(n.target - n.best) lb to go")
                     }
-                    Spacer(minLength: 0)
-                    GeometryReader { g in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(WS.track)
-                            Capsule().fill(gold).frame(width: g.size.width * Milestone.progress(best: n.best, target: n.target))
-                                .widgetAccentable()
-                        }
-                    }
-                    .frame(height: 5)
-                    HStack {
-                        BodyText("best \(n.best)", color: mode.grey)
-                        Spacer(minLength: 4)
-                        BodyText("\(n.target)", color: mode.grey)
-                    }
-                    .padding(.top, 7)
                 }
                 .padding(.horizontal, WS.margin)
-                .padding(.top, 12)
                 .padding(.bottom, 14)
             }
         } else {
@@ -498,7 +478,7 @@ private struct RecordBoardView: View {
                     AccessoryWidgetBackground()
                     VStack(spacing: 1) {
                         PlateGlyph(size: 12, color: .white)
-                        DisplayText(top.best.split(separator: " ").first.map { String($0) } ?? top.best, size: WS.d22)
+                        NumberText(top.best.split(separator: " ").first.map { String($0) } ?? top.best, size: WS.d22)
                         LabelText(top.code, color: WS.vibrantGrey)
                     }
                 }
@@ -511,7 +491,7 @@ private struct RecordBoardView: View {
                 ForEach(Array(rows.prefix(3).enumerated()), id: \.offset) { i, r in
                     HStack(spacing: 6) {
                         DisplayText(r.code, size: 17).frame(width: 40, alignment: .leading)
-                        BodyText(r.best, size: WS.t15, weight: .semibold, color: .white)
+                        NumberText(r.best, size: 17)
                         Spacer(minLength: 2)
                         if let c = r.change, c > 0 { BodyText("▲\(c)", size: WS.t13, weight: .semibold, color: .white) }
                     }
@@ -537,10 +517,10 @@ private struct RecordBoardView: View {
                             HStack(spacing: 0) {
                                 BodyText("\(i + 1)", size: WS.t15, color: mode.grey).frame(width: 28, alignment: .leading)
                                 DisplayText(r.code, size: WS.code).frame(width: 76, alignment: .leading)
-                                BodyText(r.best, size: WS.t15, weight: .medium, color: .white)
+                                NumberText(r.best, size: WS.code)
                                 Spacer(minLength: 4)
                                 change(r.change, mode: mode).frame(width: 48, alignment: .trailing)
-                                Group { if r.thisMonth { PlateGlyph(size: 15, color: mode.color(WS.gold)) } }
+                                Group { if r.thisMonth { PlateGlyph(size: 18, color: mode.color(WS.gold)) } }
                                     .frame(width: 30, alignment: .trailing)
                             }
                             .frame(height: WS.rowBoard)
@@ -592,6 +572,13 @@ private struct BattleView: View {
         return ("Same", false)
     }
 
+    /// BEAT LAST TIME in green, MATCHED in white, SHORT in steel ink.
+    static func verdict(_ b: ProgressSnapshot.Battle) -> (word: String, kind: WidgetStateKind) {
+        let up = b.latestWeight != b.beforeWeight ? b.latestWeight > b.beforeWeight : b.latestReps > b.beforeReps
+        let same = b.latestWeight == b.beforeWeight && b.latestReps == b.beforeReps
+        return same ? ("Matched", .open) : (up ? ("Beat last time", .trained) : ("Short", .rest))
+    }
+
     var body: some View {
         let mode = InkMode(renderingMode)
         if let b = entry.progress?.battle {
@@ -600,8 +587,8 @@ private struct BattleView: View {
             if family == .accessoryRectangular {
                 VStack(alignment: .leading, spacing: 2) {
                     LabelText("\(b.code) · vs last", color: WS.vibrantGrey)
-                    DisplayText(g.text, size: WS.d32)
-                    BodyText("\(b.beforeWeight) × \(b.beforeReps) → \(b.latestWeight) × \(b.latestReps)", color: WS.vibrantGrey)
+                    NumberText(g.text, size: WS.d32)
+                    DisplayText(Self.verdict(b).word, size: WS.t15)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             } else {
@@ -610,9 +597,10 @@ private struct BattleView: View {
                     HStack(alignment: .bottom, spacing: 0) {
                         side(LabelText(b.before.formatted(.dateTime.day().month(.abbreviated)), color: mode.grey),
                              b.beforeWeight, b.beforeReps, mode: mode, leading: true)
-                        VStack(spacing: 12) {
+                        VStack(spacing: 8) {
                             BodyText("Top set vs last time", color: mode.grey)
-                            DisplayText(g.text, size: WS.d44, color: g.up ? mode.color(WS.green) : .white)
+                            NumberText(g.text, size: 56)
+                            StateWord(text: Self.verdict(b).word, kind: Self.verdict(b).kind, size: 17)
                         }
                         .frame(maxWidth: .infinity)
                         side(LabelText(cal.isDateInToday(b.latest) ? "Today" : b.latest.formatted(.dateTime.day().month(.abbreviated)),
@@ -633,102 +621,10 @@ private struct BattleView: View {
     private func side<L: View>(_ label: L, _ w: Int, _ r: Int, mode: InkMode, leading: Bool) -> some View {
         VStack(alignment: leading ? .leading : .trailing, spacing: 0) {
             label
-            DisplayText("\(w)", size: WS.d32).padding(.top, 12)
+            NumberText("\(w)", size: WS.d32).padding(.top, 12)
             BodyText("× \(r)", color: mode.grey).padding(.top, 7)
         }
         .frame(width: 72, alignment: leading ? .leading : .trailing)
-    }
-}
-
-// MARK: - 15 · Week rings (medium)
-
-struct WeekRingsWidget: Widget {
-    var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "rings", provider: ProgressProvider()) { entry in
-            card(WeekRingsView(entry: entry), url: BruutScreen.calendar.url)
-        }
-        .configurationDisplayName("Week rings")
-        .description("This week's volume, with workouts, volume and sets against last week as rings.")
-        .supportedFamilies([.systemMedium])
-        .contentMarginsDisabled()
-    }
-}
-
-private struct WeekRingsView: View {
-    @Environment(\.widgetRenderingMode) private var renderingMode
-    let entry: ProgressEntry
-
-    var body: some View {
-        if let w = entry.progress?.week {
-            let mode = InkMode(renderingMode)
-            let rings: [Double] = [
-                Double(w.done) / Double(max(1, w.target)),
-                w.lastVolume > 0 ? Double(w.volume) / Double(w.lastVolume) : (w.volume > 0 ? 1 : 0),
-                w.lastSets > 0 ? Double(w.sets) / Double(w.lastSets) : (w.sets > 0 ? 1 : 0),
-            ]
-            VStack(spacing: 0) {
-                CardHeader { TagText(text: "Week \(w.number)") }
-                HStack(spacing: 18) {
-                    Rings(values: rings, full: mode.isFull).frame(width: 98, height: 98)
-                    VStack(alignment: .leading, spacing: 14) {
-                        HStack(alignment: .lastTextBaseline, spacing: 5) {
-                            DisplayText(WidgetText.short(w.volume), size: WS.d64)
-                            DisplayText("lb", size: WS.d22, color: mode.grey)
-                        }
-                        HStack(spacing: 20) {
-                            stat("\(w.done)/\(w.target)", "workouts", mode: mode)
-                            stat("\(w.sets)", "sets", mode: mode)
-                            if w.records > 0 {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    HStack(spacing: 5) {
-                                        PlateGlyph(size: 14, color: mode.color(WS.gold))
-                                        DisplayText("\(w.records)", size: WS.d22)
-                                    }
-                                    LabelText(w.records == 1 ? "record" : "records", color: mode.grey)
-                                }
-                            }
-                        }
-                    }
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, WS.margin)
-                .frame(maxHeight: .infinity)
-            }
-        } else {
-            EmptyCard(tag: "Week", title: "Week rings", line: "Finish a workout to start the rings")
-        }
-    }
-
-    private func stat(_ v: String, _ l: String, mode: InkMode) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            DisplayText(v, size: WS.d22)
-            LabelText(l, color: mode.grey)
-        }
-    }
-}
-
-/// Rings, outside in; white until closed, then green.
-private struct Rings: View {
-    let values: [Double]
-    let full: Bool
-
-    var body: some View {
-        GeometryReader { g in
-            let size = min(g.size.width, g.size.height)
-            ZStack {
-                ForEach(values.indices, id: \.self) { i in
-                    let d = size - CGFloat(i) * 26
-                    let v = min(1, max(0, values[i]))
-                    Circle().stroke(Color.white.opacity(0.13), lineWidth: 10).frame(width: d - 10, height: d - 10)
-                    Circle().trim(from: 0, to: v)
-                        .stroke(v >= 1 && full ? WS.green : Color.white, style: StrokeStyle(lineWidth: 10, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                        .frame(width: d - 10, height: d - 10)
-                }
-            }
-            .frame(width: size, height: size)
-        }
-        .accessibilityHidden(true)
     }
 }
 
@@ -755,7 +651,6 @@ private struct MonthView: View {
         if let m = entry.progress?.month {
             let marks = Array(m.marks)
             let done = marks.count
-            let pct = Int((Double(done) / Double(max(1, m.goal)) * 100).rounded())
             if family == .accessoryCircular {
                 ZStack {
                     ForEach(0..<min(m.goal, 24), id: \.self) { i in
@@ -765,7 +660,7 @@ private struct MonthView: View {
                             .offset(x: 30 * cos(a), y: 30 * sin(a))
                     }
                     VStack(spacing: 0) {
-                        DisplayText("\(done)", size: WS.d22)
+                        NumberText("\(done)", size: WS.d22)
                         LabelText("of \(m.goal)", color: WS.vibrantGrey)
                     }
                 }
@@ -785,8 +680,16 @@ private struct MonthView: View {
                             }
                         }
                         Spacer(minLength: 0)
-                        DisplayText("\(pct)%", size: WS.d44)
-                        BodyText("\(done) of \(m.goal) workouts", color: mode.grey).padding(.top, 9)
+                        if done >= m.goal {
+                            StateWord(text: "Month done", kind: .trained, size: WS.code)
+                            BodyText("\(done) of \(m.goal) workouts", color: mode.grey).padding(.top, 7)
+                        } else {
+                            HStack(alignment: .lastTextBaseline, spacing: 3) {
+                                NumberText("\(done)", size: WS.d44)
+                                NumberText("/\(m.goal)", size: WS.d22, color: WS.muted)
+                            }
+                            BodyText("workouts · \(m.goal - done) to go", color: mode.grey).padding(.top, 7)
+                        }
                     }
                     .padding(.horizontal, WS.margin)
                     .padding(.top, 12)
@@ -819,7 +722,7 @@ struct NextUpWidget: Widget {
             card(NextUpView(entry: entry), url: BruutScreen.workout.url)
         }
         .configurationDisplayName("Next up")
-        .description("Today's workout and this week's sessions.")
+        .description("Today's workout: its name, its size and the lift it starts with.")
         .supportedFamilies([.systemSmall, .accessoryRectangular, .accessoryInline])
         .contentMarginsDisabled()
     }
@@ -827,7 +730,6 @@ struct NextUpWidget: Widget {
 
 private struct NextUpView: View {
     @Environment(\.widgetFamily) private var family
-    @Environment(\.widgetRenderingMode) private var renderingMode
     let entry: ProgressEntry
 
     private var name: String {
@@ -836,42 +738,40 @@ private struct NextUpView: View {
     }
 
     private var detail: String { entry.today?.detailLine ?? entry.widget.workoutDetail }
+    private var sets: Int { entry.today?.lifts.reduce(0) { $0 + $1.sets } ?? 0 }
 
     var body: some View {
-        let week = entry.widget.week
         switch family {
         case .accessoryInline:
-            Text("\(name) · \(detail.split(separator: "·").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? "")")
+            Label("Next up · \(name)", systemImage: "circle.circle")
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 5) {
-                    IconMarkView(height: 11)
-                    LabelText("Today", color: WS.vibrantGrey)
+                    IconMarkView(height: 10)
+                    LabelText("Next up", color: WS.vibrantGrey)
                 }
-                DisplayText(name, size: WS.d32)
-                BodyText(detail, color: WS.vibrantGrey)
+                HStack {
+                    DisplayText(name, size: 26)
+                    Spacer(minLength: 2)
+                    ProgressRingMark(progress: 0, value: sets > 0 ? "\(sets)" : nil, diameter: WS.slotAccessoryRow)
+                }
+                BodyText(entry.today?.sizeLine ?? detail, weight: .semibold, color: WS.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         default:
-            let mode = InkMode(renderingMode)
             VStack(spacing: 0) {
                 CardHeader { TagText(text: "Next up") }
-                VStack(alignment: .leading, spacing: 0) {
-                    if !week.isEmpty {
-                        HStack(spacing: 4) {
-                            ForEach(week.indices, id: \.self) { i in
-                                let next = week.firstIndex(of: false)
-                                Capsule().fill(week[i] ? Color.white.opacity(0.4) : (i == next ? Color.white : Color.white.opacity(0.14)))
-                                    .frame(height: 4)
-                            }
-                        }
-                        LabelText("This week · \(week.filter { $0 }.count) of \(week.count)", color: mode.grey).padding(.top, 7)
+                ZStack(alignment: .bottomLeading) {
+                    SlotMarkView(mark: .ring(progress: 0, value: sets > 0 ? "\(sets)" : "–"), diameter: WS.slotSmall)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                        .padding(.top, 8)
+                    VStack(alignment: .leading, spacing: 6) {
+                        DisplayText(name, size: WS.d32)
+                        StateLineText(text: entry.today?.sizeLine ?? detail)
                     }
-                    Spacer(minLength: 0)
-                    DisplayText(name, size: WS.d44)
-                    BodyText(detail, color: mode.grey).padding(.top, 9)
                 }
-                .padding(WS.margin)
+                .padding(.horizontal, WS.margin)
+                .padding(.bottom, 14)
             }
         }
     }
@@ -899,45 +799,38 @@ private struct WeekLockView: View {
         let done = week.filter { $0 }.count
         let target = max(week.count, 1)
         let next = entry.today.map { WidgetText.tag($0.name).capitalized }
+        let closed = !week.isEmpty && done >= week.count
         switch family {
         case .accessoryInline:
-            Text(week.isEmpty ? "Open Bruut to set your week" :
-                    "\(done) of \(target) this week" + (next.map { " · \($0) next" } ?? ""))
+            Label(week.isEmpty ? "Open Bruut to set your week" :
+                    "\(done) of \(target) this week" + (next.map { " · \($0) next" } ?? ""),
+                  systemImage: "checkmark")
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 3) {
-                HStack {
+                HStack(spacing: 5) {
+                    IconMarkView(height: 10)
                     LabelText("Week \(Calendar.autoupdatingCurrent.component(.weekOfYear, from: entry.date))", color: WS.vibrantGrey)
                     Spacer(minLength: 2)
                     if let sets = entry.progress?.week?.sets, sets > 0 { LabelText("\(sets) sets", color: WS.vibrantGrey) }
                 }
-                HStack(spacing: 6) {
+                HStack(spacing: 5) {
                     ForEach(0..<target, id: \.self) { i in
                         if i < done {
-                            Circle().fill(Color.white).frame(width: 15, height: 15)
+                            Rectangle().fill(Color.white).frame(width: 15, height: 15)
                         } else {
-                            Circle().strokeBorder(Color.white, lineWidth: 2).frame(width: 15, height: 15)
+                            Rectangle().strokeBorder(Color.white, lineWidth: 2).frame(width: 15, height: 15)
                         }
                     }
                     Spacer(minLength: 2)
-                    DisplayText("\(Int((Double(done) / Double(target) * 100).rounded()))%", size: WS.code)
+                    ProgressRingMark(progress: Double(done) / Double(target), diameter: WS.slotAccessoryRow)
                 }
-                BodyText("\(done) of \(target) workouts", color: WS.vibrantGrey)
+                BodyText("\(done) of \(target)" + (next.map { " · \($0) next" } ?? ""), weight: .semibold, color: WS.muted)
             }
         default:
             ZStack {
-                ForEach(0..<target, id: \.self) { i in
-                    let gap = 0.025
-                    Circle()
-                        .trim(from: Double(i) / Double(target) + gap, to: Double(i + 1) / Double(target) - gap)
-                        .stroke(i < done ? Color.white : WS.vibrantDim, style: StrokeStyle(lineWidth: 5, lineCap: .butt))
-                        .rotationEffect(.degrees(-90))
-                        .padding(3)
-                }
-                VStack(spacing: 0) {
-                    Glyph("barbell", size: 12)
-                    DisplayText("\(done)/\(target)", size: WS.d22)
-                    LabelText("Week", color: WS.vibrantGrey)
-                }
+                ProgressRingMark(progress: Double(done) / Double(target), value: closed ? nil : "\(done)",
+                                 unit: closed ? nil : "of \(target)", diameter: WS.slotAccessory)
+                if closed { LabelText("Week", color: WS.vibrantGrey).offset(y: 20) }
             }
         }
     }

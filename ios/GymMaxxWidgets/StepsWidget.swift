@@ -1,10 +1,9 @@
 import SwiftUI
 import WidgetKit
 
-// Steps in the round-2 language and the new Steps screen's: the count as
-// the hero, "of 10,000 · 1,579 to go", a band that turns green at the goal,
-// today by the hour (green from 250 an hour, the nudge the screen uses) and
-// the week with its goal line. The app writes the numbers (StepsSnapshot)
+// Steps in the app's state language: the count is the hero, the ring
+// closes at the goal (GOAL MET in green), today by the hour (green from 250
+// an hour, the Steps screen's nudge) and the week with its goal line. The app writes the numbers (StepsSnapshot)
 // after reading Apple Health; the extension never queries Health itself, so
 // a snapshot older than 30 minutes says when it's from.
 
@@ -69,31 +68,24 @@ private struct StepsWidgetView: View {
     private var goal: Int { snap?.goal ?? 10_000 }
     private var met: Bool { snap != nil && goal > 0 && steps >= goal }
     private var progress: Double { goal > 0 ? min(1, Double(steps) / Double(goal)) : 0 }
+    private var percent: Int { goal > 0 ? Int((Double(steps) / Double(goal) * 100).rounded()) : 0 }
     private var mode: InkMode { InkMode(renderingMode) }
     private var number: String { snap == nil ? "–" : steps.formatted() }
 
-    /// "of 10,000 · 1,579 to go", "Goal reached · +2,410", or when the app
-    /// last read Health, once that's more than 30 minutes ago.
-    private var status: String {
+    /// "84% · 1,579 to go", "+2,410 over", or "as of 3:40 PM" once the app
+    /// last read Health more than 30 minutes ago.
+    private var line: String {
         guard let snap else { return "Open Bruut to read Apple Health" }
-        if !snap.isFresh(at: entry.date) {
-            if snap.asOf == .distantPast { return "of \(goal.formatted()) · open Bruut to update" }
-            return "of \(goal.formatted()) · as of \(snap.asOf.formatted(date: .omitted, time: .shortened))"
-        }
-        return met ? StepsSnapshot.status(steps: steps, goal: goal) : "of \(goal.formatted()) · \(StepsSnapshot.status(steps: steps, goal: goal))"
-    }
-
-    /// "1,579 to go", "+2,410 over goal", or "as of 3:40 PM".
-    private var smallStatus: String {
-        guard let snap else { return "Open Bruut" }
         if !snap.isFresh(at: entry.date) {
             return snap.asOf == .distantPast ? "Open Bruut to update" : "as of \(snap.asOf.formatted(date: .omitted, time: .shortened))"
         }
-        return met ? "+\((steps - goal).formatted()) over goal" : "\(max(0, goal - steps).formatted()) to go"
+        return met ? "+\((steps - goal).formatted()) over" : "\(percent)% · \(max(0, goal - steps).formatted()) to go"
     }
 
+    private var ring: SlotMark { .ring(progress: progress, value: snap == nil ? "–" : "\(min(percent, 999))", unit: "%") }
+
     private var spoken: String {
-        snap == nil ? "Steps. Open Bruut to read Apple Health." : "\(number) steps. \(status)."
+        snap == nil ? "Steps. Open Bruut to read Apple Health." : "\(number) steps. \(met ? "Goal met. " : "")\(line)."
     }
 
     var body: some View {
@@ -101,7 +93,9 @@ private struct StepsWidgetView: View {
             switch family {
             case .accessoryCircular: circular
             case .accessoryRectangular: rectangular
-            case .accessoryInline: Text(snap == nil ? "Steps · open Bruut" : "\(number) steps · \(StepsSnapshot.status(steps: steps, goal: goal))")
+            case .accessoryInline:
+                Label(snap == nil ? "Steps · open Bruut" : "\(number) steps · \(met ? "goal met" : StepsSnapshot.status(steps: steps, goal: goal))",
+                      systemImage: met ? "checkmark" : "figure.walk")
             case .systemMedium: medium
             case .systemLarge: large
             default: small
@@ -113,109 +107,99 @@ private struct StepsWidgetView: View {
 
     // MARK: Home Screen
 
-    private var hero: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            DisplayText(number, size: WS.d44)
-            BodyText(status, color: met ? mode.color(WS.green) : mode.grey)
-        }
-    }
-
-    /// The band along the foot: progress in white, the whole band green at
-    /// the goal (with GOAL and a check as its second signal).
-    private func band(height: CGFloat) -> some View {
-        ZStack(alignment: .leading) {
+    /// The number (32 at five digits on the small card, to clear the ring),
+    /// then GOAL MET or the line.
+    private func hero(small: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            NumberText(number, size: small && number.count >= 6 ? WS.d32 : WS.d44)
             if met {
-                BandFill(color: WS.green)
-                HStack {
-                    DisplayText("Goal", size: WS.d22, color: mode.color(WS.greenInk))
-                    Spacer(minLength: 4)
-                    Glyph("check", size: 18, color: mode.color(WS.greenInk))
-                }
-                .padding(.horizontal, WS.margin)
+                StateWord(text: "Goal met", kind: .trained, size: 17)
+                if !small { StateLineText(text: line, size: WS.t13) }
             } else {
-                WS.track
-                GeometryReader { g in
-                    Rectangle().fill(Color.white).frame(width: g.size.width * progress).widgetAccentable()
-                }
+                StateLineText(text: line, size: WS.t13)
             }
         }
-        .frame(height: height)
     }
 
-    /// 1 · small: the number and the band; the line is shorter to fit.
+    /// Small: the ring top-right, the number and its line bottom-left.
     private var small: some View {
         VStack(spacing: 0) {
             CardHeader { TagText(text: "Steps") }
-            VStack(alignment: .leading, spacing: 9) {
-                DisplayText(number, size: WS.d44)
-                BodyText(smallStatus, color: met ? mode.color(WS.green) : mode.grey)
-            }
-                .padding(.horizontal, WS.margin)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                .padding(.bottom, 14)
-            band(height: met ? 34 : 6)
-        }
-    }
-
-    /// 2 · medium: the number left, today's 24 hours right.
-    private var medium: some View {
-        VStack(spacing: 0) {
-            CardHeader { TagText(text: "Steps") }
-            HStack(alignment: .bottom, spacing: 16) {
-                hero
-                Spacer(minLength: 0)
-                VStack(alignment: .trailing, spacing: 8) {
-                    LabelText("By the hour", color: mode.grey)
-                    HourBars(hours: snap.map { $0.steps(on: entry.date, calendar: cal) > 0 ? $0.hours : [] } ?? [],
-                             now: cal.component(.hour, from: entry.date), full: mode.isFull)
-                        .frame(width: 150, height: 44)
-                }
+            ZStack(alignment: .bottomLeading) {
+                SlotMarkView(mark: ring, diameter: WS.slotSmall)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .padding(.top, 8)
+                hero(small: true)
             }
             .padding(.horizontal, WS.margin)
             .padding(.bottom, 14)
-            .frame(maxHeight: .infinity, alignment: .bottom)
-            band(height: met ? 26 : 6)
         }
     }
 
-    /// 3 · large: the number, the week with its goal line, best / goal
-    /// days / streak, and today by the hour.
+    /// Medium: the number, its line, the 60 ring, today's hours along the foot.
+    private var medium: some View {
+        VStack(spacing: 0) {
+            CardHeader { TagText(text: "Steps") }
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .top) {
+                    hero(small: false)
+                    Spacer(minLength: 6)
+                    SlotMarkView(mark: ring, diameter: WS.slotHero)
+                }
+                .padding(.top, 4)
+                Spacer(minLength: 0)
+                HourBars(hours: snap.map { $0.steps(on: entry.date, calendar: cal) > 0 ? $0.hours : [] } ?? [],
+                         now: cal.component(.hour, from: entry.date), full: mode.isFull)
+                    .frame(width: 250, height: 26)
+            }
+            .padding(.horizontal, WS.margin)
+            .padding(.bottom, 14)
+        }
+    }
+
+    /// Large: the hero and ring, the week with its goal line, then best day
+    /// / goal days / streak under a hairline.
     private var large: some View {
         let week = snap?.week ?? []
         let best = week.max { $0.steps < $1.steps }
+        let streak = StepsSnapshot.streak(week)
         return VStack(spacing: 0) {
             CardHeader { TagText(text: "Steps") }
             VStack(alignment: .leading, spacing: 0) {
-                hero.padding(.top, 14)
+                HStack(alignment: .top) {
+                    hero(small: false)
+                    Spacer(minLength: 6)
+                    SlotMarkView(mark: ring, diameter: WS.slotHero)
+                }
+                .padding(.top, 6)
                 Spacer(minLength: 10)
                 if week.isEmpty {
                     BodyText("The week shows once Bruut has read it", color: mode.grey)
+                    Spacer(minLength: 0)
                 } else {
                     LabelText("This week", color: mode.grey)
                     WeekBars(days: week, today: entry.date, full: mode.isFull)
-                        .frame(height: 96)
+                        .frame(height: 110)
                         .padding(.top, 8)
+                    WS.hairline.frame(height: 0.5).padding(.top, 10)
                     HStack(alignment: .top, spacing: 0) {
                         trio(best.map { WidgetText.short($0.steps) } ?? "–", "Best day",
                              best.map { $0.day.formatted(.dateTime.weekday(.abbreviated)) } ?? "")
                         trio("\(week.filter(\.met).count)/\(week.count)", "Goal days", "met this week")
-                        trio("\(StepsSnapshot.streak(week))", "Streak", "days on goal",
-                             color: StepsSnapshot.streak(week) > 0 ? mode.color(WS.green) : .white)
+                        trio("\(streak)", "Streak", "days on goal", color: streak > 0 ? mode.color(WS.green) : .white)
                     }
-                    .padding(.top, 12)
+                    .padding(.top, 10)
                 }
-                Spacer(minLength: 0)
             }
             .padding(.horizontal, WS.margin)
             .padding(.bottom, 14)
-            band(height: met ? 34 : 6)
         }
     }
 
     private func trio(_ value: String, _ label: String, _ sub: String, color: Color = .white) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             LabelText(label, color: mode.grey)
-            DisplayText(value, size: WS.d22, color: color)
+            NumberText(value, size: WS.d22, color: color)
             BodyText(sub, color: mode.grey)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -224,30 +208,36 @@ private struct StepsWidgetView: View {
     // MARK: Lock Screen
 
     private var circular: some View {
-        Gauge(value: progress) {
-            Image(systemName: "figure.walk")
-        } currentValueLabel: {
-            DisplayText(snap == nil ? "–" : WidgetText.short(steps).replacingOccurrences(of: ".0K", with: "K"), size: 17)
+        ZStack {
+            ProgressRingMark(progress: progress, value: met ? nil : WidgetText.short(steps).replacingOccurrences(of: ".0K", with: "K"),
+                             unit: met ? nil : "\(percent)%", diameter: WS.slotAccessory)
+            if met { LabelText("Steps", color: WS.vibrantGrey).offset(y: 20) }
         }
-        .gaugeStyle(.accessoryCircular)
     }
 
     private var rectangular: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 5) {
-                IconMarkView(height: 11)
-                LabelText(met ? "Steps · goal" : "Steps", color: WS.vibrantGrey)
+                IconMarkView(height: 10)
+                LabelText("Steps", color: WS.vibrantGrey)
             }
-            DisplayText(number, size: WS.d32)
-            Gauge(value: progress) { EmptyView() }
-                .gaugeStyle(.accessoryLinearCapacity)
+            HStack {
+                NumberText(number, size: WS.d32)
+                Spacer(minLength: 2)
+                ProgressRingMark(progress: progress, diameter: WS.slotAccessoryRow)
+            }
+            if met {
+                DisplayText("Goal met", size: WS.t15)
+            } else {
+                BodyText(StepsSnapshot.status(steps: steps, goal: goal), weight: .semibold, color: WS.muted)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
 /// Today's 24 hours: green from 250 steps an hour, the current hour white,
-/// later hours empty.
+/// later hours empty. Square ends.
 private struct HourBars: View {
     let hours: [Int]
     let now: Int
@@ -260,9 +250,9 @@ private struct HourBars: View {
             HStack(alignment: .bottom, spacing: 2) {
                 ForEach(0..<24, id: \.self) { h in
                     let v = hours.indices.contains(h) ? hours[h] : 0
-                    let color: Color = h > now ? WS.track : (h == now ? .white : (v >= 250 && full ? WS.green : Color.white.opacity(0.45)))
-                    RoundedRectangle(cornerRadius: 1.5)
-                        .fill(v == 0 ? WS.track : color)
+                    let color: Color = h > now ? WS.segTodo : (h == now ? .white : (v >= 250 && full ? WS.green : Color.white.opacity(0.45)))
+                    Rectangle()
+                        .fill(v == 0 ? WS.segTodo : color)
                         .frame(width: w, height: max(2, g.size.height * CGFloat(v) / CGFloat(peak)))
                 }
             }
@@ -272,8 +262,8 @@ private struct HourBars: View {
     }
 }
 
-/// The week as bars with the goal line: green on goal-met days, today white
-/// until it's met.
+/// The week as square bars with the dashed goal line: green on goal days,
+/// today white until it's met.
 private struct WeekBars: View {
     let days: [StepsSnapshot.Day]
     let today: Date
@@ -298,7 +288,7 @@ private struct WeekBars: View {
                         let d = days[i]
                         let isToday = cal.isDate(d.day, inSameDayAs: today)
                         VStack(spacing: 4) {
-                            RoundedRectangle(cornerRadius: 3)
+                            Rectangle()
                                 .fill(d.met ? (full ? WS.green : .white) : (isToday ? Color.white : Color.white.opacity(0.35)))
                                 .frame(height: max(3, h * CGFloat(Double(d.steps) / top)))
                             Text(d.day.formatted(.dateTime.weekday(.narrow)))

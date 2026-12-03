@@ -1,9 +1,10 @@
 import SwiftUI
 import WidgetKit
 
-// Readiness and Streak on the round-2 grid: on the Home Screen they're the
-// State widget's bands (one look for one state); on the Lock Screen,
-// brightness and shape only.
+// Readiness and Streak on the Lock Screen. On the Home Screen the State
+// widget shows them (round 3 dropped their small sizes). Brightness and
+// shape only: a disc with the gauge (up, pause, down + hatch) and the
+// score; never a ring, since readiness can't close.
 
 struct SnapshotEntry: TimelineEntry {
     let date: Date
@@ -26,22 +27,22 @@ struct SnapshotProvider: TimelineProvider {
     }
 }
 
-/// "Nothing yet" on the card.
-private struct Calm: View {
-    let tag: String
-    let title: String
-    let line: String
+/// The readiness kind for a band.
+func readinessKind(_ band: ReadinessBand) -> WidgetStateKind {
+    switch band {
+    case .ready: .ready
+    case .hold: .hold
+    case .backOff: .backOff
+    }
+}
 
-    var body: some View {
-        VStack(spacing: 0) {
-            CardHeader { TagText(text: tag) }
-            VStack(alignment: .leading, spacing: 7) {
-                Spacer(minLength: 0)
-                DisplayText(title, size: WS.d32)
-                BodyText(line)
-            }
-            .padding(WS.margin)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+/// The one line under a readiness word.
+enum ReadinessCopy {
+    static func line(_ band: ReadinessBand) -> String {
+        switch band {
+        case .ready: "Train as planned"
+        case .hold: "Less volume today"
+        case .backOff: "10% lighter, or rest"
         }
     }
 }
@@ -51,65 +52,56 @@ private struct Calm: View {
 struct ReadinessWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "readiness", provider: SnapshotProvider()) { entry in
-            ReadinessView(snap: entry.snap, date: entry.date)
+            ReadinessView(snap: entry.snap)
                 .containerBackground(for: .widget) { CardBackground() }
                 .widgetURL(URL(string: "bruut://health"))
         }
         .configurationDisplayName("Readiness")
         .description("Today's score from your sleep and HRV: Ready, Hold or Back off.")
-        .supportedFamilies([.systemSmall, .accessoryCircular, .accessoryRectangular, .accessoryInline])
-        .contentMarginsDisabled()
+        .supportedFamilies([.accessoryCircular, .accessoryRectangular, .accessoryInline])
     }
 }
 
 private struct ReadinessView: View {
     @Environment(\.widgetFamily) private var family
     let snap: WidgetSnapshot
-    let date: Date
 
     var body: some View {
         let band = snap.readiness.map { ReadinessBand(score: $0) }
-        switch family {
-        case .accessoryCircular:
-            Gauge(value: Double(snap.readiness ?? 0), in: 0...100) {
-                Glyph("gauge2", size: 10)
-            } currentValueLabel: {
-                VStack(spacing: 0) {
-                    DisplayText(snap.readiness.map { "\($0)" } ?? "–", size: WS.d22)
-                    if let band { Text(band.word.uppercased()).font(.system(size: 9, weight: .bold)).foregroundStyle(WS.vibrantGrey) }
-                }
-            }
-            .gaugeStyle(.accessoryCircular)
-        case .accessoryRectangular:
-            HStack(alignment: .bottom) {
+        Group {
+            switch family {
+            case .accessoryRectangular:
                 VStack(alignment: .leading, spacing: 2) {
-                    LabelText(snap.readiness.map { "Readiness \($0)" } ?? "Readiness", color: WS.vibrantGrey)
-                    DisplayText(band?.word ?? "No data", size: WS.d32)
-                    BodyText(band.map { ReadinessCopy.line($0) } ?? "Check in in Bruut", color: WS.vibrantGrey)
+                    HStack(spacing: 5) {
+                        IconMarkView(height: 10)
+                        LabelText(snap.readiness.map { "Readiness \($0)" } ?? "Readiness", color: WS.vibrantGrey)
+                    }
+                    HStack {
+                        DisplayText(band?.word ?? "No data", size: 26)
+                        Spacer(minLength: 2)
+                        if let band { DiscMark(kind: readinessKind(band), diameter: WS.slotAccessoryRow) }
+                    }
+                    BodyText(band.map { ReadinessCopy.line($0) } ?? "Check in in Bruut", weight: .semibold, color: WS.muted)
                 }
-                Spacer(minLength: 2)
-                if let band { GaugeGlyph(size: 24, color: .white, band: band) }
-            }
-        case .accessoryInline:
-            Text(band.map { "\($0.word) · \(snap.readiness ?? 0)" } ?? "Readiness · check in")
-        default:
-            if let score = snap.readiness, let band {
-                StateCard(state: .readiness(band, score: score), today: nil, date: date, size: .systemSmall)
-            } else {
-                Calm(tag: "Ready?", title: "No data", line: "Wear your Watch to bed")
+                .frame(maxWidth: .infinity, alignment: .leading)
+            case .accessoryInline:
+                Label(band.map { "\($0.word) · \(snap.readiness ?? 0)" } ?? "Readiness · check in",
+                      systemImage: "gauge.with.dots.needle.67percent")
+            default:
+                ZStack {
+                    AccessoryWidgetBackground()
+                    if let band, band == .backOff {
+                        DiscHatch().stroke(Color.white.opacity(0.22), lineWidth: 3).clipShape(Circle())
+                    }
+                    VStack(spacing: 1) {
+                        Glyph(band.map { StateTint.glyph(readinessKind($0)) } ?? "gauge1", size: 18)
+                        NumberText(snap.readiness.map { "\($0)" } ?? "–", size: 22)
+                    }
+                }
             }
         }
-    }
-}
-
-/// The one line under a readiness band.
-enum ReadinessCopy {
-    static func line(_ band: ReadinessBand) -> String {
-        switch band {
-        case .ready: "Train as planned"
-        case .hold: "Same weights, less volume"
-        case .backOff: "10% lighter, or rest"
-        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(band.map { "Readiness \(snap.readiness ?? 0), \($0.word)" } ?? "Readiness, no data yet")
     }
 }
 
@@ -118,38 +110,29 @@ enum ReadinessCopy {
 struct StreakWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "streak", provider: SnapshotProvider()) { entry in
-            StreakView(snap: entry.snap, date: entry.date)
+            StreakView(snap: entry.snap)
                 .containerBackground(for: .widget) { CardBackground() }
                 .widgetURL(URL(string: "bruut://home"))
         }
         .configurationDisplayName("Streak")
         .description("Weeks on target in a row.")
-        .supportedFamilies([.systemSmall, .accessoryCircular])
-        .contentMarginsDisabled()
+        .supportedFamilies([.accessoryCircular])
     }
 }
 
 private struct StreakView: View {
-    @Environment(\.widgetFamily) private var family
     let snap: WidgetSnapshot
-    let date: Date
 
     var body: some View {
-        if family == .accessoryCircular {
-            ZStack {
-                AccessoryWidgetBackground()
-                VStack(spacing: 0) {
-                    Glyph("chev", size: 12)
-                    DisplayText("\(snap.streak)", size: WS.d22)
-                    LabelText("Wks", color: WS.vibrantGrey)
-                }
+        ZStack {
+            AccessoryWidgetBackground()
+            VStack(spacing: 0) {
+                Glyph("chev", size: 12)
+                NumberText("\(snap.streak)", size: 22)
+                LabelText("Wks", color: WS.vibrantGrey)
             }
-        } else if snap.streak > 0 {
-            StateCard(state: .streak(weeks: snap.streak), today: nil, date: date, size: .systemSmall)
-        } else {
-            let done = snap.week.filter { $0 }.count
-            Calm(tag: "Streak", title: "Week one",
-                 line: snap.week.isEmpty ? "Your streak starts here" : "\(done) of \(snap.week.count) this week")
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Streak, \(snap.streak) \(snap.streak == 1 ? "week" : "weeks") on target")
     }
 }
