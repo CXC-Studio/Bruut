@@ -49,6 +49,38 @@ struct QuickTile: View {
     }
 }
 
+/// The week board's hero: the count as the big numeral ("2 of 4"), the
+/// sentence that does the maths under it ("2 done this week. 2 to go."),
+/// and the ring that closes at the target.
+struct WeekHero: View {
+    let done: Int
+    let target: Int
+
+    var body: some View {
+        let line = Voice.week(done: done, target: target)
+        HStack(alignment: .center, spacing: Space.g3) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(target > 0 ? "\(done) of \(target)" : "\(done)")
+                    .font(.numeralHero)
+                    .foregroundStyle(Color.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                Text(line)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(StateTone.line)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            MarkView(mark: .ring(progress: target > 0 ? Double(done) / Double(target) : 0), size: .hero)
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, Space.g3)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("This week, \(done) of \(target). \(line)")
+        .accessibilityIdentifier("trainWeekHero")
+    }
+}
+
 extension WeekSquares {
     /// Train's week, Monday first: green with a tick on a day you trained,
     /// today outlined, and the program's letter on a day it plans that

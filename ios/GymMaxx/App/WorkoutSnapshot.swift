@@ -127,6 +127,10 @@ nonisolated struct WorkoutSnapshot: Codable, Sendable {
     /// Started without changing today's plan (an empty workout, a routine,
     /// a recent workout). Nil in older saves: the plan is saved as before.
     var keepsPlan: Bool?
+    /// Drop sets made today, by lift. Nil in older saves.
+    var drops: [String: [DropEntry]]? = nil
+    /// Lifts skipped for today. Nil in older saves.
+    var skipped: Set<String>? = nil
 }
 
 /// Today's plan on disk: the lifts Start opens next time.

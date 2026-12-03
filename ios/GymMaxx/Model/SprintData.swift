@@ -2,9 +2,19 @@ import Foundation
 
 // Demo data, matching the approved Sprint mockups. Weights in lb, fluids in fl oz.
 
+/// A drop set in a past session: the working set it followed (its position,
+/// from 0) and its numbers, "185×8".
+nonisolated struct DropLine: Hashable, Codable, Sendable {
+    let after: Int
+    let set: String
+}
+
 nonisolated struct LiftSession: Identifiable, Hashable, Codable, Sendable {
     let date: String
     let sets: [String]   // "225×6"
+    /// Drop sets, for showing under their sets. Never part of `sets`, so
+    /// last time, bests and records don't see them. Nil in older saves.
+    var drops: [DropLine]? = nil
     var id: String { date }
     var topIndex: Int {
         var top = 0

@@ -74,217 +74,219 @@ struct BrandWordmark: View {
     }
 }
 
-/// Cold-start splash, "Scan", about 1.2 s. A still grid of Bruut's own
-/// equipment icons sits at about 8% white. A white light sweeps across it
-/// along the 11 degree slant and lights each icon it passes, like light on
-/// chrome. The light is the loader, so it is white: coral stays on the
-/// wordmark, all five letters coral like the widgets. The B slams in in
-/// coral ink on a coral tile (the app icon) as the light crosses the middle
-/// (one heavy haptic), the tile cuts away leaving the B coral, the name
-/// slides out, then the
-/// view zooms through the B's top counter into Home. A tap skips it.
-/// Reduce Motion: the icons stay still, the mark fades in and Home fades
-/// up, with no slam haptic.
+// MARK: - When the splash shows, and for how long
+
+/// The launch splash's rules as plain numbers, so the tests hold them:
+/// - a cold launch shows it for at most `longest` (1.2 s), a warm return
+///   (back within `warmWindow` of leaving, even if iOS ended the process
+///   meanwhile) shows nothing;
+/// - it shows only once onboarding is done, never under UI tests (unless a
+///   screenshot holds it), and a deep link skips it (GymMaxxApp);
+/// - Reduce Motion gets a plain cross-fade: no rise, no bloom, Home at full
+///   size underneath;
+/// - the coral bloom never passes `brightest` (18%).
+nonisolated struct SplashPlan: Equatable, Sendable {
+    enum Launch: Equatable, Sendable { case cold, warm }
+    enum Style: Equatable, Sendable { case none, fade, full }
+
+    let style: Style
+    /// Seconds for the wordmark to resolve, letter by letter.
+    let resolve: Double
+    /// Seconds it holds, whole, before the hand-off.
+    let hold: Double
+    /// Seconds for the hand-off into Home.
+    let handoff: Double
+    /// The bloom's peak opacity behind the wordmark; 0 is none.
+    let bloom: Double
+    /// Home's scale under the splash; it grows to 1 in the hand-off.
+    let homeFrom: Double
+
+    /// Everything, start to Home.
+    var total: Double { resolve + hold + handoff }
+
+    /// The longest a splash may take.
+    static let longest = 1.2
+    /// The brightest the bloom may get.
+    static let brightest = 0.18
+    /// Back within ten minutes of leaving is a warm return.
+    static let warmWindow: TimeInterval = 10 * 60
+
+    static let skipped = SplashPlan(style: .none, resolve: 0, hold: 0, handoff: 0, bloom: 0, homeFrom: 1)
+
+    /// The plan for this launch.
+    static func plan(_ launch: Launch, reduceMotion: Bool) -> SplashPlan {
+        guard launch == .cold else { return .skipped }
+        if reduceMotion {
+            return SplashPlan(style: .fade, resolve: 0.2, hold: 0.4, handoff: 0.25, bloom: 0, homeFrom: 1)
+        }
+        // The last letter starts rising 0.22 s in (four staggers) and is
+        // up by 0.5 s; the bloom peaks as the hand-off starts at 0.7 s.
+        return SplashPlan(style: .full, resolve: 0.5, hold: 0.2, handoff: 0.45, bloom: 0.16, homeFrom: 0.96)
+    }
+
+    /// Cold, unless the app was last left less than `warmWindow` ago. A
+    /// time in the future (the clock was changed) reads as cold.
+    static func launch(lastLeft: Date?, now: Date) -> Launch {
+        guard let lastLeft else { return .cold }
+        let away = now.timeIntervalSince(lastLeft)
+        return (away >= 0 && away < warmWindow) ? .warm : .cold
+    }
+
+    /// Whether this process opens on the splash at all.
+    static func shows(_ launch: Launch, onboarded: Bool, uiTesting: Bool, held: Bool) -> Bool {
+        if held { return true }
+        return (launch == .cold) && onboarded && !uiTesting
+    }
+}
+
+/// When the app last went to the background, kept across launches so a
+/// quick return after iOS ended the process still counts as warm.
+enum SplashClock {
+    static let leftKey = "splash.leftAt"
+
+    /// Screenshots: hold the splash, whole, with the bloom at its peak.
+    static let held = ProcessInfo.processInfo.arguments.contains("-splashHold")
+
+    /// Called as the app goes to the background.
+    static func noteLeft(at date: Date = .now) {
+        UserDefaults.standard.set(date.timeIntervalSince1970, forKey: leftKey)
+    }
+
+    static var lastLeft: Date? {
+        let t = UserDefaults.standard.double(forKey: leftKey)
+        return t > 0 ? Date(timeIntervalSince1970: t) : nil
+    }
+
+    /// Whether this launch opens on the splash.
+    static func showsOnLaunch(now: Date = .now) -> Bool {
+        SplashPlan.shows(SplashPlan.launch(lastLeft: lastLeft, now: now),
+                         onboarded: UserDefaults.standard.bool(forKey: "onboarded"),
+                         uiTesting: Motion.uiTesting, held: held)
+    }
+}
+
+// MARK: - The splash
+
+/// Cold-start splash, about 1.15 s. Home is already laid out underneath;
+/// the splash is a black sheet over it. The all-coral BRUUT wordmark
+/// resolves letter by letter while one soft coral bloom swells behind it,
+/// then the hand-off: the black sheet and the bloom fade, the wordmark
+/// grows past you and goes, and Home grows the last 4% to full size, so
+/// the splash lands on Home's first frame with no black between. A tap
+/// skips to the hand-off. Reduce Motion: the word fades in, holds, and
+/// cross-fades into Home, with no bloom and nothing moving. No haptic.
+///
+/// The bloom is the one glow Bruut allows (the owner, Dec 2026): it
+/// swells once to at most 18% and is gone when Home is up.
 struct SplashView: View {
+    /// Home's scale under the splash, owned by GymMaxxApp.
+    @Binding var homeScale: CGFloat
     var done: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var gridIn = false
-    @State private var lit = false
-    @State private var sweep: CGFloat = -0.3
-    @State private var tileIn = false
-    @State private var settled = false
-    @State private var cut = false
     @State private var shown = 0
-    @State private var pushed = false
-    @State private var zoom = false
-    @State private var zoomFade = false
+    @State private var swell = false
+    @State private var bloom: Double = 0
     @State private var leaving = false
     @State private var finished = false
 
     private let height: CGFloat = 64
-    private let letters: [(BrandGlyph.Letter, Color)] = [(.r, Sprint.coral), (.u, Sprint.coral), (.u, Sprint.coral), (.t, Sprint.coral)]
 
     var body: some View {
         ZStack {
             Sprint.bg
-                .opacity(zoom ? 0 : 1)
                 .ignoresSafeArea()
-
-            ZStack {
-                ScanGrid(color: .white, lineWidth: 1.6)
-                    .opacity(0.085)
-                ScanGrid(color: .white, lineWidth: 1.9)
-                    .mask { SweepBand(x: sweep, width: 0.34, color: .black) }
-                    .opacity(lit ? 0.9 : 0)
-                SweepBand(x: sweep, width: 0.28, color: Color.white.opacity(0.08))
-                    .opacity(lit ? 1 : 0)
-                RadialGradient(colors: [.clear, Sprint.bg.opacity(0.75)], center: .center, startRadius: 140, endRadius: 560)
-            }
-            .ignoresSafeArea()
-            .opacity(gridIn ? 1 : 0)
-            .scaleEffect(pushed ? 2.2 : 1)
-            .opacity(pushed ? 0 : 1)
-            .allowsHitTesting(false)
-
-            wordmark
-                .scaleEffect(zoom ? 22 : 1, anchor: zoomAnchor)
-                .opacity(zoomFade ? 0 : 1)
+                .opacity(leaving ? 0 : 1)
+            SplashBloom(diameter: height * 5.6)
+                .scaleEffect(x: swell ? (leaving ? 1.25 : 1) : 0.6, y: swell ? (leaving ? 0.7 : 0.56) : 0.34)
+                .opacity(leaving ? 0 : bloom)
+            BrandWordmark(height: height, shown: shown, animation: rise, reduceMotion: reduceMotion)
+                .scaleEffect((leaving && !reduceMotion) ? 1.5 : 1)
+                .opacity(leaving ? 0 : 1)
         }
-        .opacity(leaving ? 0 : 1)
         .contentShape(.rect)
-        .onTapGesture { finish() }
+        .onTapGesture { skip() }
         .accessibilityElement()
         .accessibilityLabel("Bruut")
         .task { await run() }
+        .onDisappear { homeScale = 1 }
     }
 
-    private var wordmark: some View {
-        HStack(spacing: height * 0.09) {
-            ZStack {
-                RoundedRectangle(cornerRadius: height * 0.3, style: .continuous)
-                    .fill(Sprint.coral)
-                    .frame(width: height * 1.5, height: height * 1.5)
-                    .scaleEffect(cut ? 0.4 : 1)
-                    .opacity(cut ? 0 : 1)
-                // Coral never sits on coral: on the tile the B takes the
-                // tile's ink, then turns coral as the tile cuts away.
-                glyph(.b, color: cut ? Sprint.coral : Sprint.coralInk)
-            }
-            .frame(width: BrandGlyph.width(.b) * height / 100, height: height)
-            .scaleEffect(tileIn ? (settled ? 1 : 0.96) : 1.18)
-            .opacity(tileIn ? 1 : 0)
-            .zIndex(1)
-
-            ForEach(Array(letters.enumerated()), id: \.offset) { i, l in
-                let on = i < shown
-                glyph(l.0, color: l.1)
-                    .frame(width: on ? BrandGlyph.width(l.0) * height / 100 : 0, height: height, alignment: .leading)
-                    .offset(x: on ? 0 : -height * 0.6)
-                    .opacity(on ? 1 : 0)
-            }
-        }
-        .transformEffect(CGAffineTransform(a: 1, b: 0, c: -0.194, d: 1, tx: height * 0.097, ty: 0))
+    /// Each letter's rise; the wordmark staggers them by `Motion.stagger`.
+    /// The splash keeps its own curves (design-system.md §6.9).
+    private var rise: Animation {
+        reduceMotion ? Motion.fade : .spring(duration: 0.28, bounce: 0)
     }
 
-    /// The centre of the B's top counter, in the slanted wordmark's frame
-    /// once every letter is out: the zoom goes through that hole.
-    private var zoomAnchor: UnitPoint {
-        let unit = height / 100
-        let total = (BrandGlyph.width(.b) + letters.map { BrandGlyph.width($0.0) }.reduce(0, +)) * unit
-            + CGFloat(letters.count) * height * 0.09
-        let x = 29 * unit - 0.194 * 30 * unit + height * 0.097
-        return UnitPoint(x: x / total, y: 0.3)
+    private func wait(_ seconds: Double) async {
+        try? await Task.sleep(for: .milliseconds(Int(seconds * 1000)))
     }
-
-    private func glyph(_ l: BrandGlyph.Letter, color: Color) -> some View {
-        BrandGlyph(letter: l)
-            .fill(color, style: FillStyle(eoFill: true))
-            .frame(width: BrandGlyph.width(l) * height / 100, height: height)
-    }
-
-    private func wait(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
 
     private func run() async {
-        // Screenshots: hold the light mid-sweep with the full word.
-        if ProcessInfo.processInfo.arguments.contains("-splashHold") {
-            gridIn = true; lit = true; sweep = 0.5
-            tileIn = true; settled = true; cut = true; shown = letters.count
+        let plan = SplashPlan.plan(.cold, reduceMotion: reduceMotion)
+        if SplashClock.held {
+            shown = 5
+            swell = true
+            bloom = plan.bloom
             return
         }
-        if reduceMotion {
-            withAnimation(.easeOut(duration: 0.25)) {
-                gridIn = true
-                tileIn = true; settled = true; cut = true; shown = letters.count
+        guard plan.style != .none else { finish(); return }
+        // Covered: Home steps back a touch, ready to grow into place.
+        homeScale = plan.homeFrom
+        shown = 5
+        if plan.bloom > 0 {
+            withAnimation(.easeOut(duration: plan.resolve + plan.hold)) {
+                swell = true
+                bloom = plan.bloom
             }
-            await wait(550)
-            withAnimation(.easeOut(duration: 0.2)) { leaving = true }
-            await wait(200)
-            finish()
-            return
         }
-        // 0 ms: the grid fades up and the light starts across it.
-        withAnimation(.linear(duration: 0.25)) { gridIn = true }
-        lit = true
-        await wait(40)
-        withAnimation(.timingCurve(0.3, 0.1, 0.7, 0.9, duration: 0.66)) { sweep = 1.3 }
-        // 170 ms: the tile drops in; 330 ms: it lands as the light crosses the middle.
-        await wait(130)
-        withAnimation(.timingCurve(0.55, 0, 1, 0.45, duration: 0.16)) { tileIn = true }
-        await wait(160)
-        Feel.slam()
-        withAnimation(.spring(response: 0.25, dampingFraction: 0.65)) { settled = true }
-        // 470 ms: the tile cuts away and the B turns white.
-        await wait(140)
-        withAnimation(.easeInOut(duration: 0.18)) { cut = true }
-        // 580 ms: the name slides out from behind the B.
-        await wait(110)
-        for i in 1...letters.count {
-            withAnimation(.spring(duration: 0.3, bounce: 0)) { shown = i }
-            if i == 2 { withAnimation(.easeOut(duration: 0.12)) { lit = false } }
-            await wait(40)
-        }
-        // 860 ms: the grid pushes past; 880 ms: the zoom through the B.
-        await wait(120)
-        withAnimation(.timingCurve(0.5, 0, 0.9, 0.4, duration: 0.36)) { pushed = true }
-        await wait(20)
-        withAnimation(.timingCurve(0.6, 0, 0.9, 0.5, duration: 0.34)) { zoom = true }
-        withAnimation(.easeIn(duration: 0.2).delay(0.14)) { zoomFade = true }
-        await wait(340)
+        await wait(plan.resolve + plan.hold)
+        // A tap already handed off, or a deep link took the splash away.
+        guard !leaving, !Task.isCancelled else { return }
+        handOff(plan.handoff)
+        await wait(plan.handoff)
+        guard !Task.isCancelled else { return }
         finish()
+    }
+
+    /// Black, bloom and word go; Home grows into place under them.
+    private func handOff(_ seconds: Double) {
+        // Fast out of the gate, settling as Home arrives.
+        let curve: Animation = reduceMotion ? .easeOut(duration: seconds) : .timingCurve(0.4, 0, 0.2, 1, duration: seconds)
+        withAnimation(curve) {
+            leaving = true
+            homeScale = 1
+        }
+    }
+
+    /// A tap: straight to a short hand-off.
+    private func skip() {
+        // Already handing off: let it land.
+        guard !leaving, !finished else { return }
+        handOff(0.2)
+        Task {
+            await wait(0.2)
+            finish()
+        }
     }
 
     private func finish() {
         guard !finished else { return }
         finished = true
+        homeScale = 1
         done()
     }
 }
 
-/// The splash's still field: Bruut's equipment icons on a lattice whose
-/// rows lean 11 degrees like the letters, the icons upright.
-private struct ScanGrid: View {
-    var color: Color
-    /// Stroke width on the 24-point icon grid.
-    var lineWidth: CGFloat
+/// The bloom behind the wordmark: coral in the middle at the opacity it's
+/// given, fading to nothing at its edge. Never anywhere but the splash.
+private struct SplashBloom: View {
+    let diameter: CGFloat
 
     var body: some View {
-        let all = EquipmentGlyph.Kind.allCases
-        // Mixed so like icons don't sit together (8 and 19 share no factor).
-        let kinds = all.indices.map { all[($0 * 8) % all.count] }
-        Canvas { ctx, size in
-            let gap: CGFloat = 58, side: CGFloat = 20
-            let slant = tan(11 * CGFloat.pi / 180)
-            let rows = Int((size.height / gap).rounded(.up)) + 1
-            let cols = Int(((size.width + size.height * slant) / gap).rounded(.up)) + 2
-            let style = StrokeStyle(lineWidth: side / 24 * lineWidth, lineCap: .round, lineJoin: .round)
-            let n = kinds.count
-            for r in 0..<rows {
-                for c in -1..<cols {
-                    let y = 18 + CGFloat(r) * gap
-                    let x = 10 + CGFloat(c) * gap + CGFloat(r % 2) * gap / 2 - y * slant
-                    let kind = kinds[(((c * 5 + (r % 6) * 7 + 1) % n) + n) % n]
-                    let rect = CGRect(x: x - side / 2, y: y - side / 2, width: side, height: side)
-                    ctx.stroke(EquipmentGlyph(kind: kind).path(in: rect), with: .color(color), style: style)
-                }
-            }
-        }
-    }
-}
-
-/// A soft vertical band of light leaning with the slant. `x` runs from
-/// off the left edge (below 0) to off the right edge (above 1).
-private struct SweepBand: View {
-    var x: CGFloat
-    /// Band width as a share of the screen width.
-    var width: CGFloat
-    var color: Color
-
-    var body: some View {
-        GeometryReader { g in
-            LinearGradient(colors: [.clear, color, .clear], startPoint: .leading, endPoint: .trailing)
-                .frame(width: g.size.width * width, height: g.size.height * 1.4)
-                .rotationEffect(.degrees(11))
-                .position(x: g.size.width * x, y: g.size.height / 2)
-        }
+        RadialGradient(gradient: Gradient(colors: [Sprint.coral, .clear]), center: .center,
+                       startRadius: 0, endRadius: diameter / 2)
+            .frame(width: diameter, height: diameter)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }

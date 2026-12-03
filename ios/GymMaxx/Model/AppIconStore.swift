@@ -48,6 +48,15 @@ nonisolated enum IconUnlock: Hashable, Sendable {
         }
     }
 
+    /// Once it's yours: "Yours from day one", "Earned with 50 workouts".
+    var earned: String {
+        switch self {
+        case .always: "Yours from day one"
+        case .records(let n): n == 1 ? "Earned with your first record" : "Earned with \(n) records"
+        case .workouts(let n): n == 1 ? "Earned with your first workout" : "Earned with \(n) workouts"
+        }
+    }
+
     /// "4 of 10 so far" while locked; nil once earned or for `always`.
     func status(_ p: IconProgress) -> String? {
         guard let goal, !isMet(by: p) else { return nil }
@@ -111,6 +120,17 @@ nonisolated enum AppIconChoice: String, CaseIterable, Identifiable, Hashable, Se
         case .gold: "Gold"
         case .iron: "Iron"
         case .chalk: "Chalk"
+        }
+    }
+
+    /// One line of character under the name, in Bruut's dry voice.
+    var line: String {
+        switch self {
+        case .bruut: "Coral on black. The one it started with."
+        case .blackout: "Grey on black. Says nothing, lifts anyway."
+        case .gold: "Gold is for records. You know the rule."
+        case .iron: "Bare metal, nothing polished."
+        case .chalk: "Black on chalk. A hundred sessions of dust."
         }
     }
 

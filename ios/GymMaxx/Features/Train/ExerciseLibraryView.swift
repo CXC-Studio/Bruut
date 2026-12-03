@@ -10,6 +10,8 @@ struct ExerciseLibraryView: View {
     var onPick: ((Exercise) -> Void)?
     /// The inline title; "Exercises" browsing, "Add a lift" picking.
     var title: String?
+    /// Picking a lift to swap in for one in the workout, not to add.
+    var swapping = false
     @State private var query = ""
     @State private var kit: Equipment?
     @State private var station: Station?
@@ -17,9 +19,10 @@ struct ExerciseLibraryView: View {
     /// The lift a browse row opened.
     @State private var detail: Lift?
 
-    init(onPick: ((Exercise) -> Void)? = nil, title: String? = nil, startKit: Equipment? = nil) {
+    init(onPick: ((Exercise) -> Void)? = nil, title: String? = nil, swapping: Bool = false, startKit: Equipment? = nil) {
         self.onPick = onPick
         self.title = title
+        self.swapping = swapping
         _kit = State(initialValue: startKit)
     }
 
@@ -206,7 +209,7 @@ struct ExerciseLibraryView: View {
             .contentShape(.rect)
         }
         .pressFeel()
-        .accessibilityHint(onPick == nil ? "History, records and how to" : "Adds it to the workout")
+        .accessibilityHint(onPick == nil ? "History, records and how to" : swapping ? "Swaps it in" : "Adds it to the workout")
         .accessibilityIdentifier("exercise-\(e.id)")
     }
 }

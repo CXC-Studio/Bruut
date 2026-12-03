@@ -103,7 +103,7 @@ struct RecapCard: View {
     var body: some View {
         Button(action: open) {
             BoardRow(icon: "calendar", title: "Week \(recap.weekNumber) recap",
-                     detail: "\(recap.sessions) of \(recap.target) sessions · \(countLabel(recap.records.count, "record"))",
+                     detail: "\(Voice.weekVerdict(done: recap.sessions, target: recap.target, records: recap.records.count)) \(recap.sessions) of \(recap.target) sessions, \(countLabel(recap.records.count, "record")).",
                      chevron: true, divider: false)
                 .boardCard()
                 .contentShape(.rect)
@@ -318,7 +318,7 @@ struct RecapView: View {
         let tops = weekTopSets
         return RecapBoard(tag: "Your top sets", trailing: count(3)) {
             if tops.isEmpty {
-                Text("No sets were logged that week, so there's nothing to beat yet.")
+                Text("No sets logged that week. Nothing to beat yet.")
                     .tSub()
                     .padding(14)
             } else {
@@ -387,24 +387,32 @@ private struct RecapBoard<Content: View>: View {
     }
 }
 
-/// The week as a state: green "Week done" with a closed ring at the
-/// target, white with the ring still open short of it; then volume,
-/// records and the streak as a centred stat grid.
+/// The week as a verdict: green WEEK DONE with a closed ring at the
+/// target, gold RECORD WEEK with the plate when it also set a record, white
+/// TWO SHORT with the ring still open short of it; then volume, records and
+/// the streak as a centred stat grid.
 private struct WeekStateBoard: View {
     let recap: TrainingLog.Recap
     let count: String
 
     private var done: Bool { recap.sessions >= recap.target }
+    private var record: Bool { done && !recap.records.isEmpty }
+
+    /// The plate for a record week (a record outranks done), else the ring.
+    private var mark: StateMark {
+        if record { return .plate }
+        return .ring(progress: Double(recap.sessions) / Double(max(1, recap.target)),
+                     value: "\(recap.sessions)", unit: "of \(recap.target)")
+    }
 
     var body: some View {
         Board("Week \(recap.weekNumber) recap") {
             Text(count).boardTag(14).foregroundStyle(Sprint.muted)
         } content: {
-            StateHeadline(kind: done ? .trained : .open,
-                          title: done ? "Week done" : "\(recap.sessions) of \(recap.target)",
-                          line: "\(recap.sessions) of \(recap.target) sessions · \(recap.streak)-week streak",
-                          mark: .ring(progress: Double(recap.sessions) / Double(max(1, recap.target)),
-                                      value: "\(recap.sessions)", unit: "of \(recap.target)"))
+            StateHeadline(kind: record ? .record : (done ? .trained : .open),
+                          title: Voice.weekWord(done: recap.sessions, target: recap.target, records: recap.records.count),
+                          line: "\(recap.sessions) of \(recap.target) sessions. \(Voice.streak(recap.streak)).",
+                          mark: mark)
             BoardRule()
             HStack(spacing: 0) {
                 StatCell(label: "Volume", value: volumeText, valueSize: 30,
@@ -436,7 +444,7 @@ private struct RecapRecordsBoard: View {
     var body: some View {
         RecapBoard(tag: "Records", trailing: records.isEmpty ? "" : "\(records.count)") {
             if records.isEmpty {
-                Text("No records this week. Consistency is what makes the next one.")
+                Text("No records this week.")
                     .tSub()
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(14)
@@ -513,7 +521,9 @@ struct RecapShareCard: View {
                     .font(YearShareCard.figures(96))
                     .foregroundStyle(recap.sessions >= recap.target ? Sprint.done : Color.white)
                     .lineLimit(1).minimumScaleFactor(0.5)
-                Text(recap.sessions >= recap.target ? "Sessions. Week done." : "Sessions this week").tTitle()
+                Text(recap.sessions >= recap.target
+                     ? "Sessions. \(Voice.weekVerdict(done: recap.sessions, target: recap.target, records: recap.records.count))"
+                     : "Sessions this week").tTitle()
             }
             HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
                 StreakFlame(state: .lit, size: 26, tint: Sprint.done)
@@ -536,7 +546,7 @@ struct RecapShareCard: View {
                     }
                 }
             }
-            Text(recap.volumeChange >= 0 ? "Volume up \(recap.volumeChange)% on last week" : "Volume down \(-recap.volumeChange)% on last week")
+            Text(Voice.volume(change: recap.volumeChange))
                 .tSub()
             Spacer(minLength: 0)
             WeekColumns(weeks: TrainingLog.summary().weeks)

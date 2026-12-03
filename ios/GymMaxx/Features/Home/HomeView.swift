@@ -40,7 +40,7 @@ struct HomeView: View {
     @State private var reloads = 0
 
     /// Lift rows the Today board shows before "+N more".
-    private static let maxRows = 5
+    private static let maxRows = 3
 
     /// Pull to refresh: everything Home shows, read again. Readiness and the
     /// day's numbers from Apple Health, water's day, and the training log.
@@ -75,14 +75,28 @@ struct HomeView: View {
         return HomeWeekDay.week(logs: TrainingLog.logs, restDays: rest, now: .now, calendar: TrainingLog.calendar)
     }
 
-    /// "6 lifts · 19 sets · about 48 min": about 2.5 min a set, rest
-    /// included, as everywhere else.
+    /// "6 lifts, 19 sets. Bench Press first."
     private func planLine(_ workout: TodayWorkout) -> String {
-        let lifts = workout.items.count
-        guard (lifts > 0) else { return "Empty workout · add your first lift" }
-        let sets = workout.setCount
-        let minutes = Int((Double(sets) * 2.5).rounded())
-        return "\(lifts) \(lifts == 1 ? "lift" : "lifts") · \(sets) \(sets == 1 ? "set" : "sets") · about \(minutes) min"
+        Voice.plan(lifts: workout.items.count, sets: workout.setCount, first: workout.items.first?.lift.name)
+    }
+
+    /// "6 lifts, 19 sets. About 48 min.": the plan's size and how long it
+    /// should take, for the quiet row on a day that's done or resting.
+    private func sizeLine(_ workout: TodayWorkout) -> String {
+        let size = Voice.plan(lifts: workout.items.count, sets: workout.setCount, first: nil)
+        guard let time = Voice.about(TrainPace.estimate(workout)) else { return size }
+        return "\(size) \(time)."
+    }
+
+    /// The plan's word: its name, or WORKOUT for the unnamed plan, so it
+    /// stays on one line.
+    private func planWord(_ workout: TodayWorkout) -> String {
+        workout.name == TodayPlan.defaultName ? "Workout" : workout.name
+    }
+
+    /// The ring of sets before the first: empty, the count in the middle.
+    private func setsMark(_ sets: Int) -> StateMark? {
+        sets > 0 ? .ring(progress: 0, value: "\(sets)", unit: "sets") : nil
     }
 
     // MARK: Page
@@ -179,31 +193,21 @@ struct HomeView: View {
 
     // MARK: Today board
 
-    /// The one thing Home is for: today as a board. The plan's lifts as
-    /// rows and Start as the coral band under your thumb; a green band once
-    /// it's trained, gold for a record, steel on a rest day and in a deload
-    /// week, and the comeback as the only hero after a week off.
+    /// The one thing Home is for: today as a board. The day's state as one
+    /// big word with its mark and a sentence (`TodayHero`), up to three of
+    /// the plan's lifts, and Start as the one coral action under your thumb.
+    /// DONE in green once it's trained, NEW RECORD in gold, REST DAY in
+    /// steel, a deload week in steel, and the comeback after a week off.
     @ViewBuilder
     private func todayBoard(_ today: HomeDay, trained: HomeTrained?, workout: TodayWorkout) -> some View {
         switch today {
         case .dayOne:
             board(tag: "Day one", dayOne: true) {
-                titleBlock("Your first workout", "Log it once. Next time, Bruut picks the weights.")
+                TodayHero(kind: .open, word: "First workout", line: "Log it once. Next time, Bruut picks the weights.",
+                          mark: setsMark(workout.setCount))
                 rows(workout.items.map(\.shown))
-                Button { path.append(Route.programs) } label: {
-                    HStack {
-                        Text("Or pick a program").font(.footnote.weight(.semibold))
-                        Spacer(minLength: Space.g2)
-                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
-                    }
-                    .foregroundStyle(Sprint.muted)
-                    .padding(.horizontal, Space.g4)
-                    .frame(minHeight: 44)
-                    .contentShape(.rect)
-                }
-                .pressFeel()
-                .accessibilityIdentifier("dayOnePrograms")
-                ActionButton(title: "Start") {
+                programsLink
+                ActionButton(title: "Start", note: Voice.about(TrainPace.estimate(workout))) {
                     // Outside UI tests the onboarding plan is already
                     // today's plan, saved, so it survives a relaunch.
                     if Motion.uiTesting, !FirstPlan.lifts.isEmpty, !session.isActive { session.lifts = FirstPlan.lifts }
@@ -213,25 +217,11 @@ struct HomeView: View {
                 .accessibilityIdentifier("dayOneStart")
             }
         case .underWay:
-            board(tag: "Under way") {
-                titleBlock(session.title, session.isEmptyWorkout
-                           ? "Empty workout · add your first lift"
-                           : "\(session.setsDone) of \(session.setsTotal) sets done · \(session.lift.name) now",
-                           mark: session.isEmptyWorkout ? nil : .ring(progress: Double(session.setsDone) / Double(max(1, session.setsTotal)),
-                                                                      value: "\(session.setsDone)", unit: "of \(session.setsTotal)"))
-                if !session.isEmptyWorkout {
-                    SetTrackLine(track: .workout(session), leading: "\(session.setsDone) of \(session.setsTotal) sets",
-                                 trailing: "\(session.lifts.count) \(session.lifts.count == 1 ? "lift" : "lifts")")
-                    rows(session.lifts)
-                }
-                ActionButton(title: "Resume", trailing: .resume) { session.start() }
-                    .accessibilityLabel("Back to workout")
-                    .accessibilityIdentifier("startWorkout")
-            }
+            underWayBoard
         case .trained(let record):
             board(tag: "Today") {
                 if let trained {
-                    trainedHeadline(trained, record: record)
+                    trainedHero(trained, record: record)
                     // The day's shape: every set green, a record set gold.
                     if !trained.lifts.isEmpty { trainedTrack(trained) }
                 }
@@ -240,93 +230,125 @@ struct HomeView: View {
         case .rest:
             board(tag: "Today") {
                 if let rest = restRecommended {
-                    StateHeadline(kind: .rest, title: "Rest day",
-                              line: String(format: "Readiness %d, Back off, after %.1f h of sleep. Rest and your streak is safe.",
-                                           rest.readiness, rest.sleep))
+                    TodayHero(kind: .rest, word: "Rest day", line: Voice.rest(readiness: rest.readiness, sleep: rest.sleep),
+                              mark: .disc(.rest))
                         .accessibilityIdentifier("restDayCard")
                         .onAppear { TrainingLog.noteRecommendedRest() }
                 }
                 nextRow(caption: "Planned", button: "Train anyway", workout: workout)
             }
         case .comeback:
-            let lifts = Lift.comeback
-            board(tag: "Welcome back") {
-                titleBlock("25-min comeback", lifts.isEmpty
-                           ? "A busy week happens. Start light and get the rhythm back."
-                           : "\(lifts.count == 1 ? "One lift" : "\(lifts.count) lifts") at 90% of last time. One reminder per missed week, then Bruut goes quiet.")
-                if !lifts.isEmpty { rows(lifts, opens: false) }
-                ActionButton(title: "Start comeback") {
-                    // The comeback's own lifts, without changing today's plan.
-                    if !session.isActive, !lifts.isEmpty {
-                        session.start(lifts: lifts, name: "Comeback")
-                    } else {
-                        session.start()
-                    }
-                }
-                .accessibilityIdentifier("startComeback")
-            }
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("comebackCard")
+            comebackBoard(workout)
         case .plan(let deload):
-            board(tag: "Today") {
-                if deload {
-                    StateHeadline(kind: .deload, title: "Deload week", line: "Same lifts, lighter. Recovery is the work.", size: .compact)
-                        .accessibilityIdentifier("homeDeload")
-                }
-                let lifts = workout.items.map(\.shown)
-                titleBlock(workout.title, planLine(workout),
-                           mark: lifts.isEmpty ? nil : .ring(progress: 0, value: "\(workout.setCount)", unit: "sets"))
-                rows(lifts)
-                // What START starts: the empty set track, then the button.
-                if !lifts.isEmpty {
-                    SetTrackLine(track: .empty(lifts.map(\.sets)),
-                                 leading: "\(workout.setCount) sets in \(lifts.count) \(lifts.count == 1 ? "lift" : "lifts")",
-                                 trailing: "about \(Int((Double(workout.setCount) * 2.5).rounded())) min")
-                }
-                ActionButton(title: workout.isProgramDay ? "Start \(workout.name.lowercased())" : "Start",
-                             note: lifts.first.map { "\($0.name) first" }) { session.start(workout) }
-                    .accessibilityLabel("Start workout")
-                    .accessibilityIdentifier("startWorkout")
-            }
+            planBoard(workout, deload: deload)
         }
     }
 
-    /// TRAINED with the closed ring and the day's minutes, sets and pounds
-    /// in white under the word; NEW RECORD with the plate (a record
-    /// outranks done) and the line naming the record.
-    private func trainedHeadline(_ t: HomeTrained, record: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+    /// The plan: its name as the word (steel in a deload week), the size
+    /// and first lift in a sentence, three rows, and START with how long
+    /// it should take.
+    private func planBoard(_ workout: TodayWorkout, deload: Bool) -> some View {
+        let lifts = workout.items.map(\.shown)
+        let line = deload ? "Deload week. Same lifts, lighter. \(planLine(workout))" : planLine(workout)
+        return board(tag: "Today") {
+            TodayHero(kind: deload ? .deload : .open, word: planWord(workout), line: line,
+                      mark: setsMark(workout.setCount))
+                .accessibilityIdentifier(deload ? "homeDeload" : "todayHero")
+            rows(lifts)
+            ActionButton(title: workout.isProgramDay ? "Start \(workout.name.lowercased())" : "Start",
+                         note: Voice.about(TrainPace.estimate(workout))) { session.start(workout) }
+                .accessibilityLabel("Start workout")
+                .accessibilityIdentifier("startWorkout")
+        }
+    }
+
+    /// A workout under way: its name, the ring of sets so far, where it is
+    /// in a sentence, the set track and the lifts, then Resume.
+    private var underWayBoard: some View {
+        let empty = session.isEmptyWorkout
+        let done = session.setsDone
+        let total = session.setsTotal
+        let word = session.title == TodayPlan.defaultName ? "Workout" : session.title
+        return board(tag: "Under way") {
+            TodayHero(kind: .open, word: word,
+                      line: Voice.underWay(done: done, total: empty ? 0 : total, now: empty ? nil : session.lift.name),
+                      mark: empty ? nil : .ring(progress: Double(done) / Double(max(1, total)), value: "\(done)", unit: "of \(total)"))
+            if !empty {
+                SetTrackLine(track: .workout(session), leading: "\(done) of \(total) sets",
+                             trailing: Voice.count(session.lifts.count, "lift", "lifts"))
+                rows(session.lifts)
+            }
+            ActionButton(title: "Resume", trailing: .resume) { session.start() }
+                .accessibilityLabel("Back to workout")
+                .accessibilityIdentifier("startWorkout")
+        }
+    }
+
+    /// After a week off: COMEBACK, the lighter lifts, and the scope said
+    /// plainly: it doesn't touch today's plan.
+    private func comebackBoard(_ workout: TodayWorkout) -> some View {
+        let lifts = Lift.comeback
+        let sets = lifts.reduce(0) { $0 + $1.sets }
+        return board(tag: "Welcome back") {
+            TodayHero(kind: .open, word: "Comeback", line: Voice.comeback(lifts: lifts.count, plan: workout.title),
+                      mark: setsMark(sets))
+            if !lifts.isEmpty { rows(lifts, opens: false) }
+            ActionButton(title: "Start comeback", note: Voice.about(TrainPace.estimate(lifts))) {
+                // The comeback's own lifts, without changing today's plan.
+                if !session.isActive, !lifts.isEmpty {
+                    session.start(lifts: lifts, name: "Comeback")
+                } else {
+                    session.start()
+                }
+            }
+            .accessibilityIdentifier("startComeback")
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("comebackCard")
+    }
+
+    /// Day one's quiet way to a program instead.
+    private var programsLink: some View {
+        Button { path.append(Route.programs) } label: {
+            HStack {
+                Text("Or pick a program").font(.footnote.weight(.semibold))
+                Spacer(minLength: Space.g2)
+                Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
+            }
+            .foregroundStyle(Sprint.muted)
+            .padding(.horizontal, Space.g4)
+            .frame(minHeight: 44)
+            .contentShape(.rect)
+        }
+        .pressFeel()
+        .accessibilityIdentifier("dayOnePrograms")
+    }
+
+    /// DONE in green with the closed ring and the day in one sentence; NEW
+    /// RECORD in gold with the plate (a record outranks done) and which
+    /// lifts beat their best.
+    private func trainedHero(_ t: HomeTrained, record: Bool) -> some View {
+        let saved = Voice.trained(name: t.name, minutes: t.minutes, sets: t.sets, volume: t.volume)
+        return Group {
             if record {
-                StateHeadline(kind: .record, title: "New record", line: Self.recordLine(t), mark: .plate)
+                TodayHero(kind: .record, word: "New record", line: "\(Voice.records(t.records)) \(saved)", mark: .plate)
             } else {
-                StateHeadline(kind: .trained, title: "Trained", mark: .ring(progress: 1))
-                TrainedStats(trained: t)
-                    .padding(.horizontal, Space.g4)
-                    .padding(.bottom, Space.g3)
+                TodayHero(kind: .trained, word: "Done", line: saved, mark: .ring(progress: 1))
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(record ? "New record. \(Self.recordLine(t))" : "Trained. \(t.line)")
+        .accessibilityLabel(record ? "New record. \(Voice.records(t.records)) \(saved)" : "Done. \(saved)")
         .accessibilityIdentifier("trainedBand")
     }
 
-    /// The day's set track under TRAINED or NEW RECORD: "18 of 18 sets" on
+    /// The day's set track under DONE or NEW RECORD: "18 of 18 sets" on
     /// the left, the lifts or the records on the right.
     private func trainedTrack(_ t: HomeTrained) -> some View {
         let segments: [[SetTrack.Segment]] = t.lifts.map { lift in lift.map { $0 ? .record : .done } }
         let total = t.lifts.reduce(0) { $0 + $1.count }
         let records = t.lifts.reduce(0) { sum, lift in sum + lift.filter { $0 }.count }
-        let right = records > 0
-            ? (records == 1 ? "1 record" : "\(records) records")
-            : (t.lifts.count == 1 ? "1 lift" : "\(t.lifts.count) lifts")
+        let right = records > 0 ? Voice.count(records, "record", "records") : Voice.count(t.lifts.count, "lift", "lifts")
         return SetTrackLine(track: SetTrack(lifts: segments), leading: "\(total) of \(total) sets", trailing: right)
-    }
-
-    /// "Bench Press + 1 more · Push Day · 62 min · 18 sets"
-    private static func recordLine(_ t: HomeTrained) -> String {
-        guard let first = t.records.first else { return t.line }
-        let lifts = t.records.count > 1 ? "\(first) + \(t.records.count - 1) more" : first
-        return "\(lifts) · \(t.line)"
     }
 
     /// The board: the tag and readiness in the header, the why line when
@@ -352,33 +374,7 @@ struct HomeView: View {
         .boardCard()
     }
 
-    /// The plan's name and line, with its mark on the right when there is
-    /// one: the ring of sets, empty before the first, filling as they go.
-    private func titleBlock(_ title: String, _ line: String, mark: StateMark? = nil) -> some View {
-        HStack(alignment: .center, spacing: Space.g3) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.displayTitle)
-                    .textCase(.uppercase)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                Text(line)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Sprint.muted)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-            if let mark { MarkView(mark: mark, size: .hero) }
-        }
-        .padding(.horizontal, Space.g4)
-        .padding(.top, Space.g3)
-        .padding(.bottom, Space.g2)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-    }
-
-    /// The plan as hairline rows, five at most and "+N more". A tap opens
+    /// The plan as hairline rows, three at most and "+N more". A tap opens
     /// the lifts (the workout preview) unless `opens` is false.
     @ViewBuilder
     private func rows(_ lifts: [Lift], opens: Bool = true) -> some View {
@@ -417,7 +413,7 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Caps(text: caption)
                 Text(workout.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                Text(planLine(workout)).font(.caption.weight(.medium)).foregroundStyle(Sprint.muted).lineLimit(1)
+                Text(sizeLine(workout)).font(.caption.weight(.medium)).foregroundStyle(Sprint.muted).lineLimit(1)
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: Space.g2)
@@ -637,40 +633,6 @@ private struct ReadinessExplainer: View {
         }
     }
 }
-
-/// The plain trained day's numbers under TRAINED, in white: minutes, sets
-/// and pounds lifted, only the ones there are.
-private struct TrainedStats: View {
-    let trained: HomeTrained
-
-    var body: some View {
-        // One row; stacked when the text is too big for it.
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: Space.g4) {
-                stats
-                Spacer(minLength: 0)
-            }
-            VStack(alignment: .leading, spacing: Space.g1) { stats }
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    @ViewBuilder private var stats: some View {
-        if let minutes = trained.minutes, minutes > 0 {
-            IconStat(mark: .symbol("stopwatch"), value: "\(minutes)", label: "min", size: 20, tint: Color.white)
-        }
-        if trained.sets > 0 {
-            IconStat(mark: .symbol("square.stack.3d.up.fill"), value: "\(trained.sets)",
-                     label: trained.sets == 1 ? "set" : "sets", size: 20, tint: Color.white)
-        }
-        if trained.volume > 0 {
-            IconStat(mark: .symbol("chart.bar.fill"),
-                     value: trained.volume.formatted(.number.grouping(.automatic)),
-                     label: "lb", size: 20, tint: Color.white)
-        }
-    }
-}
-
 
 /// A section's caps label with an optional link at the trailing edge.
 private struct SectionLabel<Trailing: View>: View {

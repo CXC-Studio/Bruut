@@ -69,6 +69,26 @@ enum TrainPace {
         guard n > 0, let pace = minutesPerSet else { return nil }
         return max(1, Int((pace * Double(n)).rounded()))
     }
+
+    /// How long a plan should take (`WorkoutEstimate`): your measured pace
+    /// when the log has it, else each set's work plus its lift's rest.
+    static func estimate(_ blocks: [WorkoutEstimate.Block]) -> Int? {
+        WorkoutEstimate.minutes(blocks, minutesPerSet: minutesPerSet)
+    }
+
+    /// Today's workout, set for set as Start opens it.
+    static func estimate(_ t: TodayWorkout) -> Int? {
+        estimate(t.items.map { (item: TodayWorkout.Item) -> WorkoutEstimate.Block in
+            WorkoutEstimate.Block(sets: item.sets.count, rest: item.lift.restSeconds)
+        })
+    }
+
+    /// A list of lifts at their planned sets (the comeback, a routine).
+    static func estimate(_ lifts: [Lift]) -> Int? {
+        estimate(lifts.map { (lift: Lift) -> WorkoutEstimate.Block in
+            WorkoutEstimate.Block(sets: lift.sets, rest: lift.restSeconds)
+        })
+    }
 }
 
 /// A workout from the log, as something to do again.

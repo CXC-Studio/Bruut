@@ -272,7 +272,10 @@ final class Recovery {
 enum WorkoutSaver {
     enum Status: Equatable { case saved, failed, waiting }
 
-    static func save(start: Date, end: Date) async -> Status {
+    /// `export` adds the workout's numbers as metadata: working sets, drop
+    /// sets counted on their own (never as working sets or records),
+    /// volume and records. Health has no per-set type for strength work.
+    static func save(start: Date, end: Date, export: WorkoutHealthExport? = nil) async -> Status {
         if Motion.uiTesting { return ProcessInfo.processInfo.arguments.contains("-forceSyncFail") ? .failed : .saved }
         guard HKHealthStore.isHealthDataAvailable() else { return .failed }
         let store = HKHealthStore()
@@ -283,6 +286,13 @@ enum WorkoutSaver {
         do {
             try await builder.beginCollection(at: start)
             try await builder.endCollection(at: end)
+            if let numbers = export?.metadata, !numbers.isEmpty {
+                // Made here from plain numbers, so nothing shared crosses over.
+                var metadata: [String: Any] = [:]
+                for (key, value) in numbers { metadata[key] = NSNumber(value: value) }
+                // The numbers are extra: the workout still saves without them.
+                try? await builder.addMetadata(metadata)
+            }
             _ = try await builder.finishWorkout()
             return .saved
         } catch {

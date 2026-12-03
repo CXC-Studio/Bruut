@@ -17,7 +17,8 @@ import SwiftUI
 /// 4. Today's drinks: the newest few rows, runs of the same amount merged
 ///    ("12 oz × 6 · 2:10–2:40 PM"), and "Show all" for the full list, where
 ///    swipe-to-delete and Edit live.
-/// 5. The last seven days against the goal, and the settings row.
+/// 5. The last seven days against the goal: the goal chart (scrubbed like
+///    Steps) and a row a day (`DateStack`), then the settings row.
 /// The ••• menu holds Water settings and Reset today (with a confirmation;
 /// Undo can put the day back).
 struct WaterTrackerView: View {
@@ -72,7 +73,7 @@ struct WaterTrackerView: View {
 
                 hourCard
                 todayCard
-                weekCard
+                WaterWeekBoard(water: water)
                 settingsRow
             }
             .padding(.horizontal, Space.gutter)
@@ -360,10 +361,15 @@ struct WaterTrackerView: View {
                     .lineLimit(1)
                     .contentTransition(.numericText())
             }
-            WaterHourStrip(hours: hours, current: now, selected: $hour)
-                .frame(height: 72)
-                .padding(.horizontal, 14)
-                .padding(.vertical, Space.g3)
+            VStack(alignment: .leading, spacing: Space.g2) {
+                WaterHourStrip(hours: hours, current: now, selected: $hour)
+                    .frame(height: 72)
+                if hours.indices.contains(now), (hours[now] > 0) {
+                    GoalBarLegend(met: nil, today: "this hour so far")
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, Space.g3)
         }
         .boardCard()
     }
@@ -491,60 +497,6 @@ struct WaterTrackerView: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(named: "Delete") { remove(entry: run.latest) }
         .accessibilityIdentifier("waterEntry-\(index)")
-    }
-
-    // MARK: Last 7 days
-
-    /// A bar a day against the goal, today brightest. A day at or past the
-    /// goal is a full bar with a green tick under it.
-    private var weekCard: some View {
-        let days = water.days(7)
-        let goal = max(water.goalMilliliters, 1)
-        let met = days.filter { $0.milliliters >= goal }.count
-        let barHeight: CGFloat = 52
-        return VStack(spacing: 0) {
-            BoardHeader {
-                Text("Last 7 days")
-                    .boardTag()
-                    .foregroundStyle(.white)
-            } trailing: {
-                Text("\(met) of 7 at goal")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(met > 0 ? Sprint.positive : Sprint.muted)
-            }
-            HStack(alignment: .bottom, spacing: Space.g2) {
-                ForEach(days) { day in
-                    let isToday = water.isToday(day.day)
-                    let fraction = min(1, day.milliliters / goal)
-                    VStack(spacing: Space.g1) {
-                        ZStack(alignment: .bottom) {
-                            RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                .fill(Sprint.track)
-                            RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                .fill(isToday ? Sprint.info : Sprint.info.opacity(0.5))
-                                .frame(height: fraction > 0 ? max(4, barHeight * fraction) : 0)
-                        }
-                        .frame(width: 16, height: barHeight)
-                        Text(day.day, format: .dateTime.weekday(.narrow))
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(isToday ? Color.white : Sprint.muted)
-                        Circle()
-                            .fill(day.milliliters >= goal ? Sprint.positive : Color.clear)
-                            .frame(width: 4, height: 4)
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, Space.g3)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Last 7 days")
-            .accessibilityValue(days.map { day in
-                "\(day.day.formatted(.dateTime.weekday(.wide))) \(water.unit.spoken(day.milliliters))"
-            }.joined(separator: ", "))
-            .accessibilityIdentifier("waterWeek")
-        }
-        .boardCard()
     }
 
     /// Settings, as a row at the foot of the page too.

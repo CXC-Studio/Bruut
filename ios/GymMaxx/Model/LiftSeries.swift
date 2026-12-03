@@ -156,6 +156,10 @@ struct LiftSeries {
     let rule: LiftHistory.Rule
     /// Oldest first.
     let sessions: [Session]
+    /// Each workout's drop sets, by the workout's time, for showing under
+    /// their sets only: never part of `sessions`, so no chart, best or
+    /// record reads them.
+    var drops: [Date: [DropLine]] = [:]
 
     var isEmpty: Bool { sessions.isEmpty }
 
@@ -168,7 +172,12 @@ struct LiftSeries {
     /// a fixed demo history drawn from the demo lift's trend, so the
     /// screenshots show the time machine with the same numbers every run.
     static func forSheet(_ lift: Lift) -> LiftSeries {
-        build(Motion.uiTesting ? demoSets(for: lift) : LiftHistory.sets(for: lift.name), lift: lift)
+        var series = build(Motion.uiTesting ? demoSets(for: lift) : LiftHistory.sets(for: lift.name), lift: lift)
+        if !Motion.uiTesting {
+            let byWorkout = Dictionary(grouping: LiftHistory.drops(for: lift.name), by: { $0.date })
+            series.drops = byWorkout.mapValues { LiftHistory.dropLines($0) }.filter { !$0.value.isEmpty }
+        }
+        return series
     }
 
     static func build(_ sets: [LoggedSet], lift: Lift) -> LiftSeries {

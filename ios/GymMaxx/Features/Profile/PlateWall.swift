@@ -357,8 +357,9 @@ private struct BarePegBoard: View {
 
 /// A plate up close, as an object sheet: the plate tile, the lift and the
 /// rule it passed, a ×. The plate drops onto the sheet, then the set, the
-/// day, the best it beat and by how much. Replay drops it again; Share
-/// sends a story-size card.
+/// day, the best it beat and by how much. Once down it leans with the
+/// phone and a shake spins it (`TiltPlate`; still under Reduce Motion).
+/// Replay drops it again; Share sends a story-size card.
 struct PlateDetailSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -376,7 +377,10 @@ struct PlateDetailSheet: View {
 
                 PlateDrop(falls: !reduceMotion && !Motion.uiTesting, delay: .milliseconds(drops == 0 ? 300 : 60),
                           rebound: 10, onImpact: impact) {
-                    GoldPlateView(title: plate.lift, detail: plate.setText)
+                    // In the hand: it leans with the phone, a shake spins it.
+                    TiltPlate {
+                        GoldPlateView(title: plate.lift, detail: plate.setText)
+                    }
                 }
                 .frame(width: 200, height: 200)
                 .id(drops)

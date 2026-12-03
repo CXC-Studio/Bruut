@@ -16,6 +16,8 @@ struct SettingsView: View {
     @AppStorage(WorkoutSession.effortKey) private var rpeOn = false
     @AppStorage("autoRest") private var autoRest = true
     @AppStorage("levelsOn") private var levelsOn = true
+    /// Read by the logger: a short count before a workout opens. Off by default.
+    @AppStorage("startCountdown") private var startCountdown = false
     @State private var store = Store.shared
     @State private var paywall = false
     @State private var confirmDelete = false
@@ -90,6 +92,10 @@ struct SettingsView: View {
                            sub: autoRest ? "Starts the timer when you tick a set" : "Tap Start rest when you're ready",
                            isOn: $autoRest)
                 .accessibilityIdentifier("settingsAutoRest")
+            BoardToggleRow(title: "Countdown before a workout",
+                           sub: startCountdown ? "A short count, then the first set" : "The logger opens straight on the first set",
+                           isOn: $startCountdown)
+                .accessibilityIdentifier("settingsStartCountdown")
             BoardToggleRow(title: "Suggest warm-up sets",
                            sub: "Off by default. When on, every lift offers warm-ups worked out from your working weight and the plates you own. You can always add them to one lift from its ••• menu.",
                            isOn: $warmupsOn)

@@ -153,3 +153,51 @@ final class StepHistory {
         return out
     }
 }
+
+// MARK: - A day in words
+
+/// How a day of steps reads in the day list (`DateStack`): the state word,
+/// its tone and the detail line. Pure, for the tests.
+nonisolated enum StepDayWords {
+    nonisolated struct Row: Equatable, Sendable {
+        let state: String
+        let tone: DateStackTone
+        let detail: String
+    }
+
+    /// - "Goal met", green: "12,400 steps · goal 10,000 · 5.1 mi"
+    /// - today short of it: "2,100 to go", white: "7,900 so far · goal 10,000"
+    /// - an earlier day short of it: "2,100 short", white
+    /// - a sick day or a save: "Excused", steel: it keeps the streak
+    /// - the goal paused: "Goal paused", steel
+    /// - nothing from Health: "No steps recorded", steel
+    static func row(_ day: StepDayValue, miles: Double? = nil, isToday: Bool,
+                    locale: Locale = .autoupdatingCurrent) -> Row {
+        func n(_ v: Int) -> String { v.formatted(.number.grouping(.automatic).locale(locale)) }
+        let goal = n(day.goal)
+        var parts = [isToday ? "\(n(day.steps)) so far" : "\(n(day.steps)) steps"]
+        if day.goal > 0 { parts.append("goal \(goal)") }
+        if let miles, (miles >= 0.05) {
+            parts.append(miles.formatted(.number.precision(.fractionLength(1)).locale(locale)) + " mi")
+        }
+        let detail = parts.joined(separator: " · ")
+
+        if day.excused {
+            return Row(state: "Excused", tone: .rest, detail: detail)
+        }
+        if day.goal <= 0 {
+            return Row(state: "Goal paused", tone: .rest, detail: detail)
+        }
+        if day.met {
+            return Row(state: "Goal met", tone: .met, detail: detail)
+        }
+        let short = n(day.goal - day.steps)
+        if isToday {
+            return Row(state: "\(short) to go", tone: .open, detail: detail)
+        }
+        if day.steps == 0 {
+            return Row(state: "No steps recorded", tone: .rest, detail: "goal \(goal)")
+        }
+        return Row(state: "\(short) short", tone: .open, detail: detail)
+    }
+}

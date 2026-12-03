@@ -668,9 +668,19 @@ struct SessionBoard: View {
                 } trailing: {
                     Text(summary).boardTag(14).foregroundStyle(Sprint.muted)
                 }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: Space.tile)], alignment: .leading, spacing: Space.tile) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: Space.tile, alignment: .top)], alignment: .leading, spacing: Space.tile) {
                     ForEach(Array(session.sets.enumerated()), id: \.offset) { i, set in
-                        chip(set, top: i == top, record: i == record)
+                        VStack(alignment: .leading, spacing: 2) {
+                            chip(set, top: i == top, record: i == record)
+                            ForEach(Array(drops(after: i).enumerated()), id: \.offset) { k, drop in
+                                Text("↳ D\(k + 1)  \(Self.spaced(drop.set))")
+                                    .tCap()
+                                    .monospacedDigit()
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.7)
+                                    .padding(.leading, 4)
+                            }
+                        }
                     }
                 }
                 .padding(.horizontal, 14)
@@ -700,6 +710,16 @@ struct SessionBoard: View {
         .accessibilityLabel(spoken(record: record))
         .accessibilityHint("Shows this session on the chart")
         .accessibilityAddTraits(held ? [.isButton, .isSelected] : .isButton)
+    }
+
+    /// The drop sets that followed the set at `index`, in order.
+    private func drops(after index: Int) -> [DropLine] {
+        (series.drops[session.date] ?? []).filter { $0.after == index }
+    }
+
+    /// "185×8" as "185 × 8".
+    private static func spaced(_ set: String) -> String {
+        set.replacingOccurrences(of: "×", with: " × ")
     }
 
     /// "4 sets · 5,280 lb"
@@ -749,6 +769,9 @@ struct SessionBoard: View {
         parts.append(sets.joined(separator: "; "))
         parts.append("top set \(series.spokenSet(session.top))")
         if let record { parts.append("record set: \(series.spokenSet(series.line(session.sets[record])))") }
+        for drop in series.drops[session.date] ?? [] {
+            parts.append("drop set after set \(drop.after + 1): \(drop.set.replacingOccurrences(of: "×", with: " by "))")
+        }
         if session.volume > 0, series.countsVolume { parts.append("volume \(session.volume.grouped) pounds") }
         switch series.change(of: session) {
         case .first: parts.append("first time logged")

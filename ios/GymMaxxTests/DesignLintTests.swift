@@ -111,8 +111,9 @@ struct DesignLintTests {
     /// The only files that may name `Sprint.coral` outside the kit, with
     /// how many times, and why.
     private static let coralAllowed: [String: Int] = [
-        // The BRUUT wordmark and the splash's B: the brand mark, never a fill.
-        "Components/Splash.swift": 7,
+        // The BRUUT wordmark (the brand mark, never a fill) and the cold
+        // launch's one soft bloom behind it (at most 18%, gone with Home).
+        "Components/Splash.swift": 2,
         // The number pad's go key: the pad's one action while it is up.
         "Components/Shared.swift": 1,
         // The water card's quick add: that card's one action.

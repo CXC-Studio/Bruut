@@ -57,3 +57,45 @@ nonisolated enum WaterDaySummary {
                       first: entries.map { $0.date }.min())
     }
 }
+
+/// How a day of water reads in the day list (`DateStack`) and the week
+/// chart: the state word, its tone, the detail line, and both again for
+/// VoiceOver with the unit said in full. Pure, for the tests.
+nonisolated enum WaterDayWords {
+    nonisolated struct Row: Equatable, Sendable {
+        let state: String
+        let tone: DateStackTone
+        let detail: String
+        let spokenState: String
+        let spokenDetail: String
+    }
+
+    /// Half a millilitre short still counts as the goal, as amounts are
+    /// stored unrounded.
+    static func met(_ milliliters: Double, goal: Double) -> Bool {
+        (goal > 0) && (milliliters >= goal - 0.5)
+    }
+
+    /// - "Goal met", green: "104 oz · 8 drinks"
+    /// - today short of it: "36 oz to go", white: "64 oz so far · 6 drinks"
+    /// - an earlier day short of it: "36 oz short", white: "64 oz · 6 drinks"
+    /// - an earlier day with nothing: "Nothing logged", steel: "Goal 100 oz"
+    static func row(milliliters: Double, drinks: Int, goal: Double, unit: WaterUnit, isToday: Bool) -> Row {
+        let drinksText = drinks == 1 ? "1 drink" : "\(drinks) drinks"
+        let amount = unit.format(milliliters)
+        let spokenAmount = unit.spoken(milliliters)
+        if drinks == 0 && !isToday {
+            return Row(state: "Nothing logged", tone: .rest, detail: "Goal \(unit.format(goal))",
+                       spokenState: "Nothing logged", spokenDetail: "Goal \(unit.spoken(goal))")
+        }
+        let detail = isToday ? "\(amount) so far · \(drinksText)" : "\(amount) · \(drinksText)"
+        let spokenDetail = isToday ? "\(spokenAmount) so far, \(drinksText)" : "\(spokenAmount), \(drinksText)"
+        if met(milliliters, goal: goal) {
+            return Row(state: "Goal met", tone: .met, detail: detail, spokenState: "Goal met", spokenDetail: spokenDetail)
+        }
+        let left = max(0, goal - milliliters)
+        let word = isToday ? "to go" : "short"
+        return Row(state: "\(unit.format(left)) \(word)", tone: .open, detail: detail,
+                   spokenState: "\(unit.spoken(left)) \(word)", spokenDetail: spokenDetail)
+    }
+}

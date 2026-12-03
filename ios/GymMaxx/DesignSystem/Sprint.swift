@@ -177,6 +177,9 @@ extension Font {
     // The board language's steps by role. Words slant (`display`), numbers
     // stand (`numeral`); nothing in between.
 
+    /// 58, tight leading: the one state word at the top of Home's Today
+    /// (PUSH DAY, REST DAY, DONE), up to two lines. Nowhere else.
+    static var displayState: Font { display(58, .black).leading(.tight) }
     /// 44: a band's title (TRAINED, NEW RECORD), an onboarding title.
     static var displayHero: Font { display(44, .black) }
     /// 34: a board's title (PUSH DAY).

@@ -7,6 +7,7 @@ struct EatView: View {
     @State private var opening: AddFoodView.Opening = .search
     private var imports = MealImports.shared
     @State private var numbers = BodyNumbers.shared
+    @State private var history = EatHistory.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Bruut can't save a food yet: search, barcode, photo and the plate
@@ -23,6 +24,7 @@ struct EatView: View {
             VStack(alignment: .leading, spacing: Space.g3) {
                 RootHeader(small: Day.today, title: "Eat")
                 todayBoard
+                weekBoard
                 if let goal { MaintenanceNudge(target: goal) }
                 importBar
                 if canLog {
@@ -46,11 +48,15 @@ struct EatView: View {
             // comes from, read from Apple Health again.
             await numbers.refresh()
             await imports.refresh()
+            await history.load(force: true)
         }
         .bruutBackground()
         .task {
             if !numbers.loaded { await numbers.refresh() }
             await imports.refresh()
+        }
+        .task(id: imports.connected) {
+            if imports.connected || Motion.uiTesting { await history.load() }
         }
         .fullScreenCover(item: Binding(get: { addingTo.map(MealTarget.init) }, set: { addingTo = $0?.id })) { target in
             AddFoodView(meal: target.id, opening: opening)
@@ -78,8 +84,6 @@ struct EatView: View {
             heroRow
             progress
             proteinNudge
-            // On-target days need a food history Bruut doesn't keep yet.
-            if Motion.uiTesting { week }
             if canLog {
                 quickLog
                 ActionButton(title: "Log \(nowMeal.lowercased())", trailing: .plus) {
@@ -203,28 +207,18 @@ struct EatView: View {
         }
     }
 
-    private var week: some View {
-        let days = Mock.eatWeek
-        let hits = days.filter { $0.1 == true }.count
-        let counted = days.filter { $0.1 != nil }.count
-        let squares = days.enumerated().map { pair in
-            WeekSquare(id: pair.offset, letter: pair.element.0, kind: Self.squareKind(pair.element.1), isToday: pair.element.1 == nil)
+    /// The last seven days against the target, once there's a target and
+    /// Health has the week (meals other apps saved there). Today is
+    /// `FoodToday`'s, so the week and the Today board agree.
+    @ViewBuilder private var weekBoard: some View {
+        if let goal, history.loaded, (imports.connected || Motion.uiTesting), !history.days.isEmpty {
+            let days = history.days.map { d in
+                d.isToday ? EatDay(date: d.date, eaten: eaten, active: d.active, isToday: true) : d
+            }
+            if days.contains(where: EatDayWords.logged) {
+                EatWeekBoard(days: days, target: goal)
+            }
         }
-        return VStack(alignment: .leading, spacing: Space.g2) {
-            Text("On target \(hits) of \(counted) days").tCap()
-            WeekSquares(days: squares, height: 22)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .overlay(alignment: .top) { BoardRule() }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("This week: on target \(hits) of \(counted) days")
-    }
-
-    /// A day on target is green; one off target stays open; today is today.
-    private static func squareKind(_ hit: Bool?) -> WeekSquare.Kind {
-        guard let hit else { return .today }
-        return hit ? .trained : .open
     }
 
     /// Logging one tap from the top of Eat: search, barcode or a photo,

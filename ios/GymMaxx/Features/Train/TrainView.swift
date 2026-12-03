@@ -84,16 +84,18 @@ struct TrainView: View {
 
     var body: some View {
         let _ = reloads
-        let week = TrainingLog.summary().current
+        let streak = TrainingLog.summary().streak
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g5) {
-                RootHeader(small: "\(week?.sessions ?? 0) of \(week?.target ?? TrainingLog.target) workouts this week", title: "Train")
+                // The week's count is the week board's hero, so the small
+                // line carries the streak instead of saying it twice.
+                RootHeader(small: Voice.streak(streak), title: "Train")
 
                 if let interstitial { banner(interstitial) }
 
                 todayBoard
-                quickLinks
                 weekBoard
+                quickLinks
                 startFrom
                 programSection
 
@@ -237,11 +239,7 @@ struct TrainView: View {
             return bits.joined(separator: " · ")
         }
         let n = t.items.count
-        var line = "\(n) \(n == 1 ? "lift" : "lifts") · \(count) \(count == 1 ? "set" : "sets")"
-        if let minutes = TrainPace.minutes(forSets: count) {
-            line += " · about \(minutes) min at your pace"
-        }
-        return line
+        return "\(Voice.count(n, "lift", "lifts")) · \(Voice.count(count, "set", "sets"))"
     }
 
     /// Today's workout: the tag header, the name, a row per lift, quiet
@@ -349,7 +347,7 @@ struct TrainView: View {
     private var emptyButton: some View {
         Button { session.startEmpty() } label: { QuietButton(title: "Empty workout", icon: "plus") }
             .buttonStyle(.plain)
-            .accessibilityHint("Opens the logger with no lifts; add them as you go. Today's plan stays as it is.")
+            .accessibilityHint("Opens the logger with no lifts; add them as you go. \(Voice.justToday(plan: today.title))")
             .accessibilityIdentifier("trainEmpty")
     }
 
@@ -389,7 +387,7 @@ struct TrainView: View {
             if !lifts.isEmpty {
                 SetTrackLine(track: .empty(lifts.map(\.sets)),
                              leading: "\(setCount(today)) sets in \(lifts.count) \(lifts.count == 1 ? "lift" : "lifts")",
-                             trailing: TrainPace.minutes(forSets: setCount(today)).map { "about \($0) min" })
+                             trailing: Voice.about(TrainPace.estimate(today)))
             }
             Button { start() } label: {
                 ActionButtonLabel(title: onWaves ? "Start \(today.name.lowercased())" : "Start",
@@ -483,8 +481,9 @@ struct TrainView: View {
 
     // MARK: This week
 
-    /// Days trained against the target, then sets per muscle from the
-    /// logged sets (and any ticked today), one dot a set.
+    /// The week's count as the board's hero ("2 of 4", the ring, "2 done
+    /// this week. 2 to go."), the days as squares, then sets per muscle
+    /// from the logged sets (and any ticked today), one dot a set.
     private var weekBoard: some View {
         let cal = TrainingLog.calendar
         let start = cal.dateInterval(of: .weekOfYear, for: .now)?.start ?? cal.startOfDay(for: .now)
@@ -500,10 +499,9 @@ struct TrainView: View {
             BoardHeader {
                 Text("This week").boardTag()
             } trailing: {
-                Text("\(days) of \(target) days")
-                    .boardTag(14)
-                    .foregroundStyle(days >= target ? Sprint.done : Sprint.muted)
+                Text(Self.range(from: start, calendar: cal)).boardTag(14).foregroundStyle(Sprint.muted)
             }
+            WeekHero(done: days, target: target)
             WeekSquares(trained: trained, today: todayIndex, plan: Array(current?.week ?? "-------"))
                 .padding(.horizontal, 14)
                 .padding(.vertical, Space.g3)
@@ -543,6 +541,13 @@ struct TrainView: View {
         .boardCard()
     }
 
+    /// "Nov 30 – Dec 6": the week the board counts, Monday to Sunday.
+    private static func range(from start: Date, calendar cal: Calendar) -> String {
+        let end = cal.date(byAdding: .day, value: 6, to: start) ?? start
+        let style = Date.FormatStyle.dateTime.month(.abbreviated).day()
+        return "\(start.formatted(style)) – \(end.formatted(style))"
+    }
+
     // MARK: Start from
 
     /// Saved routines and the last few workouts, each one tap from the logger.
@@ -572,6 +577,16 @@ struct TrainView: View {
                         session.start(lifts: w.lifts, name: w.name)
                     }
                 }
+                // What a start here touches: only today, never the plan.
+                Text(Voice.justToday(plan: today.title))
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(Sprint.muted)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, Space.g3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    // The last routine row already draws its hairline.
+                    .overlay(alignment: .top) { if !recent.isEmpty { BoardRule() } }
+                    .accessibilityIdentifier("startFromScope")
             }
             .boardCard()
         }
@@ -939,13 +954,13 @@ struct WorkoutPreview: View {
         .boardCard()
     }
 
-    /// "4 lifts · 15 sets", plus your measured pace when the log has it.
+    /// "4 lifts · 15 sets · About 40 min": the time from your measured
+    /// pace, else each lift's sets and rest (`WorkoutEstimate`).
     private var planLine: String {
         let lifts = session.lifts
-        let sets = session.setsTotal
-        var line = "\(lifts.count) \(lifts.count == 1 ? "lift" : "lifts") · \(sets) \(sets == 1 ? "set" : "sets")"
-        if let minutes = TrainPace.minutes(forSets: sets) { line += " · about \(minutes) min at your pace" }
-        return line
+        let line = "\(Voice.count(lifts.count, "lift", "lifts")) · \(Voice.count(session.setsTotal, "set", "sets"))"
+        guard let time = Voice.about(TrainPace.estimate(lifts)) else { return line }
+        return "\(line) · \(time)"
     }
 
     private struct LiftGroup { let first: Lift; let second: Lift? }
