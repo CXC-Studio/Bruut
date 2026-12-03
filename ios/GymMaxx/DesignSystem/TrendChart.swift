@@ -31,9 +31,10 @@ nonisolated struct TrendPoint: Identifiable, Hashable, Sendable {
 ///   Scrubbing rewrites the number and the line in place, no floating
 ///   callout, and letting go puts them back.
 /// - Lines for trends with a dynamic range, bars for totals from zero.
-///   Coral for training, gold only on records, white for bodyweight and
-///   sleep because a change there isn't good or bad. Amber marks a short
-///   night against a dashed 8 hour goal.
+///   White data, gold only on records, never coral (coral is the screen's
+///   one action). Bars speak the goal charts' language (`GoalBars`): 2 pt
+///   corners, faint dotted grid, the week still filling in as a dashed
+///   outline. Amber marks a short night against a dashed 8 hour goal.
 /// - Lines draw left to right in 900 ms and the fill fades in after; bars
 ///   rise 30 ms apart. Reduce Motion crossfades instead.
 /// - One selection tick each time the scrub lands on a new point, never per
@@ -105,7 +106,7 @@ struct TrendChart: View {
         return VStack(alignment: .leading, spacing: 2) {
             Text(caption).tCap()
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                RollNumber(format(value), from: rollFrom, font: .display(40, .heavy),
+                RollNumber(format(value), from: rollFrom, font: .numeralBig,
                            color: gold ? Sprint.gold : .white,
                            animation: selectedPoint == nil ? .spring(duration: 0.9, bounce: 0.05) : .snappy(duration: 0.22))
                 Text(unit).tTitle().foregroundStyle(Sprint.muted)
@@ -163,7 +164,13 @@ struct TrendChart: View {
     private var xUnit: Calendar.Component { kind == .volume ? .weekOfYear : .day }
 
     private var chart: some View {
-        Chart {
+        // The week still filling in, worked out here so the overlay's
+        // closure reads only locals.
+        let partial = kind == .volume ? points.last(where: \.partial) : nil
+        let partialValue = partial.map { heights[$0.id] ?? (drawn ? $0.value : 0) } ?? 0
+        let partialOpacity = (selected == nil) || (selectedPoint?.id == partial?.id) ? 1 : GoalBars.dimmed
+        let ink = GoalBars.missed
+        return Chart {
             if let p = selectedPoint {
                 RuleMark(x: ruleX(p))
                     .foregroundStyle(Color.white.opacity(0.28))
@@ -180,8 +187,8 @@ struct TrendChart: View {
         .chartXSelection(value: $picked)
         .chartYAxis {
             AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { v in
-                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2, 3]))
-                    .foregroundStyle(Color.white.opacity(0.14))
+                AxisGridLine(stroke: GoalBars.gridStroke)
+                    .foregroundStyle(GoalBars.grid)
                 AxisValueLabel {
                     if let d = v.as(Double.self) { Text(axisText(d)) }
                 }
@@ -203,6 +210,12 @@ struct TrendChart: View {
                 Rectangle()
                     .padding(.horizontal, -8)
                     .scaleEffect(x: drawn || isBars || reduceMotion ? 1 : 0, anchor: .leading)
+            }
+        }
+        .chartOverlay { proxy in
+            if let partial {
+                DashedWeekBar(proxy: proxy, date: partial.date, value: partialValue, ratio: 0.56,
+                              color: ink, opacity: partialOpacity)
             }
         }
         .onChange(of: picked) { _, date in
@@ -259,11 +272,10 @@ struct TrendChart: View {
                      yStart: .value("Floor", yDomain.lowerBound),
                      yEnd: .value("Estimated max", p.value))
                 .interpolationMethod(.monotone)
-                .foregroundStyle(LinearGradient(colors: [Sprint.coral.opacity(filled ? 0.26 : 0), Sprint.coral.opacity(0)],
-                                                startPoint: .top, endPoint: .bottom))
+                .foregroundStyle(Color.white.opacity(filled ? 0.08 : 0))
             LineMark(x: .value("Date", p.date), y: .value("Estimated max", p.value))
                 .interpolationMethod(.monotone)
-                .foregroundStyle(Sprint.coral)
+                .foregroundStyle(Color.white)
                 .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
                 .accessibilityLabel(label(p))
                 .accessibilityValue(spoken(p))
@@ -314,7 +326,7 @@ struct TrendChart: View {
             BarMark(x: .value("Date", p.date, unit: xUnit),
                     y: .value(kind == .sleep ? "Sleep" : "Volume", heights[p.id] ?? (drawn ? p.value : 0)),
                     width: .ratio(kind == .sleep ? 0.62 : 0.56))
-                .cornerRadius(3)
+                .cornerRadius(GoalBars.radius)
                 .foregroundStyle(barColor(p))
                 .opacity(selected == nil || selectedPoint?.id == p.id ? 1 : 0.35)
                 .accessibilityLabel(label(p))
@@ -329,8 +341,9 @@ struct TrendChart: View {
 
     private func barColor(_ p: TrendPoint) -> Color {
         switch kind {
-        case .sleep: p.value < 6 ? Sprint.amber : Color.white.opacity(0.88)
-        default: p.partial ? Sprint.coral.opacity(0.35) : Sprint.coral
+        case .sleep: p.value < 6 ? Sprint.amber : Color.white
+        // The week still filling in is the dashed outline over the chart.
+        default: p.partial ? Color.clear : Color.white
         }
     }
 
@@ -364,5 +377,185 @@ struct TrendChart: View {
             try? await Task.sleep(for: .milliseconds(820))
             withAnimation(.easeOut(duration: 0.4)) { filled = true }
         }
+    }
+}
+
+// MARK: - Goal bars: the one bar language
+
+/// How one bar against a target reads, in every goal chart (Steps, Water,
+/// Eat): green when it met the target, white when it didn't, and a dashed
+/// outline for the bar still filling in (today, this hour, this month),
+/// green dashed once it has already met the target. Nothing drawn for a
+/// bar still to come. Pure, for the tests.
+nonisolated enum GoalBarState: Equatable, Sendable {
+    case met, missed, today, todayMet, future
+
+    static func of(met: Bool, isCurrent: Bool, isFuture: Bool = false) -> GoalBarState {
+        if isFuture { return .future }
+        if isCurrent { return met ? .todayMet : .today }
+        return met ? .met : .missed
+    }
+
+    /// Drawn as a dashed outline rather than a solid bar.
+    var isDashed: Bool { self == .today || self == .todayMet }
+    /// In the goal's green.
+    var isGreen: Bool { self == .met || self == .todayMet }
+}
+
+/// The look every goal chart shares. Swift Charts' closures can't read
+/// these main-actor statics: copy what a chart needs into locals first.
+enum GoalBars {
+    /// Bars keep a 2 pt corner, like track segments.
+    static let radius: CGFloat = 2
+    static let met: Color = Sprint.done
+    static let missed: Color = Color.white
+    /// The faint dotted hairline behind the bars.
+    static let grid: Color = Color.white.opacity(0.12)
+    static let gridStroke = StrokeStyle(lineWidth: 0.5, lineCap: .round, dash: [1, 3])
+    /// The dashed goal line.
+    static let goal: Color = Color.white.opacity(0.45)
+    static let goalStroke = StrokeStyle(lineWidth: 1, dash: [3, 3])
+    /// Today's dashed outline.
+    static let todayStroke = StrokeStyle(lineWidth: 1.25, dash: [3, 2])
+    /// Bars away from the one under the finger.
+    static let dimmed: Double = 0.35
+
+    /// A solid bar's fill; a dashed bar is drawn clear here and outlined
+    /// by `DashedBar`.
+    static func fill(_ s: GoalBarState) -> Color {
+        switch s {
+        case .met: met
+        case .missed: missed
+        case .today, .todayMet, .future: Color.clear
+        }
+    }
+
+    /// The outline colour for a dashed bar.
+    static func outline(_ s: GoalBarState) -> Color {
+        s.isGreen ? met : missed
+    }
+
+    /// The legend, in words: "Green met the goal · dashed is today so far".
+    /// Either half can be left out: a chart with no target has no green,
+    /// a page in the past has no bar filling in.
+    static func legend(met: String? = "met the goal", today: String? = "today so far") -> String {
+        var parts: [String] = []
+        if let met { parts.append("Green \(met)") }
+        if let today { parts.append(parts.isEmpty ? "Dashed is \(today)" : "dashed is \(today)") }
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// The legend under a goal chart: a green swatch and a dashed one, with the
+/// words that say what they mean, so colour is never the only key.
+struct GoalBarLegend: View {
+    /// Nil on a chart with no target.
+    var met: String? = "met the goal"
+    /// Nil when the chart has no bar still filling in.
+    var today: String? = "today so far"
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if let met {
+                RoundedRectangle(cornerRadius: GoalBars.radius, style: .continuous)
+                    .fill(GoalBars.met)
+                    .frame(width: 8, height: 8)
+                Text("Green \(met)")
+            }
+            if let today {
+                if met != nil { Text("·").foregroundStyle(Sprint.faint) }
+                RoundedRectangle(cornerRadius: GoalBars.radius, style: .continuous)
+                    .strokeBorder(GoalBars.missed, style: GoalBars.todayStroke)
+                    .frame(width: 8, height: 8)
+                Text(met == nil ? "Dashed is \(today)" : "dashed is \(today)")
+            }
+        }
+        .tCap()
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(GoalBars.legend(met: met, today: today))
+    }
+}
+
+/// The bar still filling in, as a dashed outline, laid over a Swift Chart
+/// (`.chartOverlay { proxy in DashedBar(...) }`) at the place the chart
+/// puts `x`, from `from` to `to` on the y scale. Never takes a touch, so
+/// the chart's scrub still works through it.
+struct DashedBar<X: Plottable, Y: Plottable>: View {
+    let proxy: ChartProxy
+    let x: X
+    let from: Y
+    let to: Y
+    let width: CGFloat
+    let color: Color
+    var opacity: Double = 1
+
+    var body: some View {
+        let radius = GoalBars.radius
+        let stroke = GoalBars.todayStroke
+        GeometryReader { geo in
+            if let plot = proxy.plotFrame,
+               let px = proxy.position(forX: x),
+               let y0 = proxy.position(forY: from),
+               let y1 = proxy.position(forY: to) {
+                let origin = geo[plot].origin
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .strokeBorder(color, style: stroke)
+                    .frame(width: width, height: max(4, abs(y1 - y0)))
+                    .position(x: origin.x + px, y: origin.y + (y0 + y1) / 2)
+                    .opacity(opacity)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The finger's place on a goal chart: one selection tick each time it
+/// reaches a new bar, through `Feel`, so the Haptics setting holds.
+/// Returns the bar to show, or nil when the finger lifts.
+nonisolated enum GoalScrub {
+    /// The bar index for a raw scrub position, clamped to the bars that
+    /// have happened (`last`); nil when the finger has lifted or there
+    /// are none.
+    static func index(_ raw: Int?, last: Int?) -> Int? {
+        guard let raw, let last, (last >= 0) else { return nil }
+        return min(max(0, raw), last)
+    }
+}
+
+/// A week's bar still filling in, as a dashed outline over a chart whose
+/// bars are binned by week (`unit: .weekOfYear`): it spans the week the
+/// chart puts `date` in, `ratio` of it wide, from zero to `value`.
+struct DashedWeekBar: View {
+    let proxy: ChartProxy
+    let date: Date
+    let value: Double
+    let ratio: CGFloat
+    let color: Color
+    var opacity: Double = 1
+
+    var body: some View {
+        let radius = GoalBars.radius
+        let stroke = GoalBars.todayStroke
+        let week = Calendar.current.dateInterval(of: .weekOfYear, for: date)
+        GeometryReader { geo in
+            if let week, let plot = proxy.plotFrame,
+               let a = proxy.position(forX: week.start),
+               let b = proxy.position(forX: week.end),
+               let y0 = proxy.position(forY: 0.0),
+               let y1 = proxy.position(forY: value) {
+                let origin = geo[plot].origin
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .strokeBorder(color, style: stroke)
+                    .frame(width: max(4, abs(b - a) * ratio), height: max(4, abs(y1 - y0)))
+                    .position(x: origin.x + (a + b) / 2, y: origin.y + (y0 + y1) / 2)
+                    .opacity(opacity)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }

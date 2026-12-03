@@ -27,6 +27,7 @@ struct StepsView: View {
             VStack(alignment: .leading, spacing: 14) {
                 StepsHero(store: store, usual: chart.usualByNow)
                 StepChartCard(model: chart, store: store, history: history)
+                StepDaysBoard(model: chart, history: history)
                 if let cut = store.cutCheck, (Date.now.timeIntervalSince1970 - cutDismissed > 7 * 86_400) {
                     cutCard(cut)
                 }
@@ -248,6 +249,71 @@ struct StepsHero: View {
         }
         return parts.joined(separator: ". ")
     }
+}
+
+// MARK: - The last seven days
+
+/// The last seven days as rows, newest first: the date stacked on the
+/// left, the day's state in its colour ("Goal met" green, "2,100 short"
+/// white, "Excused" steel) and the steps, goal and distance under it.
+/// Days before Health's history starts are left out; nothing shows until
+/// there is a day to list.
+struct StepDaysBoard: View {
+    let model: StepChartModel
+    let history: StepHistory
+
+    var body: some View {
+        let rows = days
+        if !rows.isEmpty {
+            let met = rows.filter { $0.value.met }.count
+            VStack(spacing: 0) {
+                BoardHeader {
+                    Text("Last 7 days").boardTag()
+                } trailing: {
+                    Text("\(met) of \(rows.count) on goal")
+                        .boardTag(14)
+                        .foregroundStyle(Sprint.muted)
+                }
+                ForEach(Array(rows.enumerated()), id: \.element.id) { i, row in
+                    dayRow(row.value, miles: row.miles, isToday: i == 0, last: i == rows.count - 1)
+                }
+            }
+            .boardCard()
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("stepDays")
+        }
+    }
+
+    private func dayRow(_ day: StepDayValue, miles: Double?, isToday: Bool, last: Bool) -> some View {
+        let words = StepDayWords.row(day, miles: miles, isToday: isToday)
+        return DateStack(date: day.date, state: words.state, tone: words.tone, detail: words.detail,
+                         divider: !last, isToday: isToday, calendar: model.calendar)
+    }
+
+    /// Today back six days, the ones Health has a day for or that come
+    /// after its first day, with each day's distance when Health has it.
+    private var days: [StepDayRow] {
+        let cal = model.calendar
+        let today = cal.startOfDay(for: .now)
+        let miles = Dictionary(history.days.map { (cal.startOfDay(for: $0.date), $0.miles) }, uniquingKeysWith: { a, _ in a })
+        guard let first = model.firstDay else { return [] }
+        var out: [StepDayRow] = []
+        for back in 0..<7 {
+            guard let raw = cal.date(byAdding: .day, value: -back, to: today) else { continue }
+            let day = cal.startOfDay(for: raw)
+            guard day >= first else { break }
+            let value = model.days[day] ?? StepDayValue(date: day, steps: 0, goal: model.days[today]?.goal ?? 0)
+            out.append(StepDayRow(value: value, miles: miles[day] ?? nil))
+        }
+        return out
+    }
+}
+
+/// One row of `StepDaysBoard`.
+private struct StepDayRow: Identifiable {
+    let value: StepDayValue
+    let miles: Double?
+    var id: Date { value.date }
 }
 
 // MARK: - The goal

@@ -407,7 +407,8 @@ struct RecordBanner: View {
 
 /// The whole record, from the banner, as a sheet: the large gold award with
 /// the lift round the top and the set round the bottom, which rule it
-/// passed, and the best it beat with its date. Swipe down or Done.
+/// passed, and the best it beat with its date. The award leans with the
+/// phone and spins once on a shake (`TiltPlate`). Swipe down or Done.
 struct RecordMomentView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -447,11 +448,14 @@ struct RecordMomentView: View {
                 .overlay(alignment: .bottom) { BoardRule() }
                 .padding(.top, Space.g3)
 
-                // Falls from the top of the sheet once it's up.
+                // Falls from the top of the sheet once it's up, then leans
+                // with the phone and spins once on a shake (TiltPlate).
                 PlateDrop(falls: !reduceMotion && !Motion.uiTesting, delay: .milliseconds(300), rebound: 12,
                           onImpact: impact) {
-                    GoldPlateView(title: moment.liftName, detail: moment.setText)
-                        .accessibilityIdentifier("recordHero")
+                    TiltPlate {
+                        GoldPlateView(title: moment.liftName, detail: moment.setText)
+                            .accessibilityIdentifier("recordHero")
+                    }
                 }
                 .frame(width: 240, height: 240)
                 .padding(.top, Space.g2)

@@ -9,7 +9,9 @@ import SwiftUI
 ///   day ringed in white);
 /// - the picked day in the Ink look (`DayBand`): its state as a word in
 ///   its colour with an inline mark, never a fill;
-/// - each of that day's workouts as a board, which opens its detail.
+/// - each of that day's workouts as a board, which opens its detail;
+/// - the month's trained days as rows (`DateStack`), newest first, each of
+///   which picks its day and brings the band back into view.
 /// Chevrons or a sideways swipe move between months. Pushed from Profile's
 /// heatmap and the heatmap widget.
 struct WorkoutCalendarView: View {
@@ -35,6 +37,8 @@ struct WorkoutCalendarView: View {
     @Namespace private var zoom
 
     private static let gap: CGFloat = 4
+    /// The month board's scroll id, where a day row takes you back to.
+    private static let top = "calendarTop"
 
     private var month: CalendarMonth? { months.indices.contains(index) ? months[index] : nil }
 
@@ -44,16 +48,20 @@ struct WorkoutCalendarView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                if let month {
-                    monthCard(month)
-                    daySection
+        ScrollViewReader { scroller in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if let month {
+                        monthCard(month)
+                            .id(Self.top)
+                        daySection
+                        dayList(month, scroller: scroller)
+                    }
                 }
+                .sprintScreen()
+                .padding(.top, Space.g2)
+                .padding(.bottom, Space.g8)
             }
-            .sprintScreen()
-            .padding(.top, Space.g2)
-            .padding(.bottom, Space.g8)
         }
         .scrollIndicators(.hidden)
         .bruutBackground()
@@ -285,6 +293,47 @@ struct WorkoutCalendarView: View {
         return "Week \(TrainingLog.calendar.component(.weekOfYear, from: day.date))"
     }
 
+    // MARK: The month's days
+
+    /// The month's trained days, newest first: the date stacked, the day's
+    /// state in its colour (Trained green, a record gold), what it held,
+    /// and a chevron. A row picks that day and scrolls back to its band.
+    @ViewBuilder
+    private func dayList(_ month: CalendarMonth, scroller: ScrollViewProxy) -> some View {
+        let days = CalendarDayWords.listed(month.days)
+        if !days.isEmpty {
+            VStack(spacing: 0) {
+                BoardHeader {
+                    Text("Days trained").boardTag().accessibilityAddTraits(.isHeader)
+                } trailing: {
+                    Text(month.start.formatted(.dateTime.month(.abbreviated)))
+                        .boardTag(14)
+                        .foregroundStyle(Sprint.muted)
+                }
+                ForEach(Array(days.enumerated()), id: \.element.id) { i, day in
+                    dayRow(day, last: i == days.count - 1, scroller: scroller)
+                }
+            }
+            .boardCard()
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("calendarDays")
+        }
+    }
+
+    private func dayRow(_ day: HeatmapDay, last: Bool, scroller: ScrollViewProxy) -> some View {
+        let words = CalendarDayWords.row(day)
+        return Button {
+            select(day.date)
+            withAnimation(reduceMotion ? nil : Motion.glide) { scroller.scrollTo(Self.top, anchor: .top) }
+        } label: {
+            DateStack(date: day.date, state: words.state, tone: words.tone, detail: words.detail,
+                      chevron: true, divider: !last, isToday: day.isToday, calendar: TrainingLog.calendar)
+        }
+        .pressFeel()
+        .accessibilityHint("Shows this day's workouts.")
+        .accessibilityAddTraits(selected == day.date ? .isSelected : [])
+    }
+
     // MARK: Actions
 
     private func select(_ date: Date) {
@@ -303,5 +352,37 @@ struct WorkoutCalendarView: View {
             index = target
             selected = months[target].defaultDay(today: today)
         }
+    }
+}
+
+/// How a trained day reads in the calendar's day list. Pure, for the tests.
+nonisolated enum CalendarDayWords {
+    nonisolated struct Row: Equatable, Sendable {
+        let state: String
+        let tone: DateStackTone
+        let detail: String
+    }
+
+    /// The days the list shows: the trained ones, newest first.
+    static func listed(_ days: [HeatmapDay]) -> [HeatmapDay] {
+        days.filter(\.trained).sorted { $0.date > $1.date }
+    }
+
+    /// - a record, gold: "New record" (or "2 records"),
+    ///   "Push Day · 18 sets · 21,300 lb"
+    /// - trained, green: "Trained", the same detail
+    /// - anything else, steel: "Rest day", "Nothing logged yet", "Still to come"
+    static func row(_ day: HeatmapDay, locale: Locale = .autoupdatingCurrent) -> Row {
+        var parts = [day.title]
+        if day.sets > 0 { parts.append(countLabel(day.sets, "set")) }
+        if day.volume > 0 { parts.append(WorkoutText.compact(day.volume, locale: locale) + " lb") }
+        let detail = parts.joined(separator: " · ")
+        if day.hasRecord {
+            return Row(state: day.records == 1 ? "New record" : "\(day.records) records", tone: .record, detail: detail)
+        }
+        if day.trained {
+            return Row(state: "Trained", tone: .met, detail: detail)
+        }
+        return Row(state: day.title, tone: .rest, detail: "")
     }
 }

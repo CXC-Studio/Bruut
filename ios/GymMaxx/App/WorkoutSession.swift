@@ -39,6 +39,168 @@ nonisolated struct WarmupEntry: Identifiable, Hashable, Codable, Sendable {
     var plates: String = ""
 }
 
+/// A drop set: done straight after a working set, lighter, with no rest
+/// between. It belongs to that set (`parent`, the set's id) and lives apart
+/// from the working sets (`WorkoutSession.drops`), so it never takes a set
+/// number, never counts as a record, starts no rest and isn't on the set
+/// track. It goes when its set goes. Made for today only: the plan keeps
+/// its sets.
+nonisolated struct DropEntry: Identifiable, Hashable, Codable, Sendable {
+    var id = UUID()
+    /// The working set it hangs off.
+    var parent: UUID
+    var weight: Int
+    var reps: Int
+    /// One-side lifts: reps on the right. `reps` holds the left.
+    var repsRight: Int? = nil
+    var done = false
+
+    /// The drop written as a set, for volume and the way sets read.
+    var asSet: SetEntry {
+        var s = SetEntry(weight: weight, reps: reps, prevWeight: 0, prevReps: 0, repsRight: repsRight)
+        s.done = done
+        return s
+    }
+}
+
+/// The rules for drop sets, kept pure so they can be tested.
+nonisolated enum DropSets {
+    /// Set n can become a drop set of the set above it: there is one, and
+    /// the lift still keeps a working set.
+    static func canMake(_ n: Int, in list: [SetEntry]) -> Bool {
+        (n > 0) && list.indices.contains(n) && (list.count > 1)
+    }
+
+    /// Set n made a drop set of set n − 1, for today: it leaves the working
+    /// sets with its numbers and its tick (never its record mark) and joins
+    /// the end of that set's drops. Drops it had of its own move with it,
+    /// onto the same set. It keeps its id, so it stays the same row on screen.
+    static func make(_ n: Int, in list: [SetEntry], drops: [DropEntry]) -> (sets: [SetEntry], drops: [DropEntry])? {
+        guard canMake(n, in: list) else { return nil }
+        var sets = list
+        let gone = sets.remove(at: n)
+        let parent = sets[n - 1].id
+        let made = DropEntry(id: gone.id, parent: parent, weight: gone.weight, reps: gone.reps,
+                             repsRight: gone.repsRight, done: gone.done)
+        let carried: [DropEntry] = drops.filter { $0.parent == gone.id }.map { d in
+            var c = d
+            c.parent = parent
+            return c
+        }
+        var out = drops.filter { $0.parent != gone.id }
+        out.append(made)
+        out.append(contentsOf: carried)
+        return (sets, out)
+    }
+
+    /// A set's drops, in the order they were made.
+    static func children(of parent: UUID, in drops: [DropEntry]) -> [DropEntry] {
+        drops.filter { $0.parent == parent }
+    }
+
+    /// Only the drops whose set is still there.
+    static func pruned(_ drops: [DropEntry], keeping list: [SetEntry]) -> [DropEntry] {
+        let ids = Set(list.map(\.id))
+        return drops.filter { ids.contains($0.parent) }
+    }
+
+    /// "D1", "D2": a drop's name under its set.
+    static func label(_ k: Int) -> String { "D\(k + 1)" }
+
+    /// The drops ticked in a finished workout, for history: each placed
+    /// under its set's position (`dropOf`) and never a record.
+    static func logged(lift: String, date: Date, sets list: [SetEntry], drops: [DropEntry]) -> [LoggedSet] {
+        var out: [LoggedSet] = []
+        for (i, s) in list.enumerated() {
+            for (k, d) in children(of: s.id, in: drops).enumerated() where d.done {
+                out.append(LoggedSet(lift: lift, date: date, position: k, weight: d.weight, reps: d.reps,
+                                     repsRight: d.repsRight, rpe: nil, record: false, dropOf: i))
+            }
+        }
+        return out
+    }
+}
+
+/// What a finished workout tells Apple Health beyond its start and end:
+/// the working sets, the drop sets apart from them, the volume (drops
+/// included: it's work done) and the records (working sets only). Saved as
+/// the workout's metadata.
+nonisolated struct WorkoutHealthExport: Equatable, Sendable {
+    var workingSets: Int
+    var dropSets: Int
+    /// Pounds moved, drop sets included.
+    var volume: Int
+    var records: Int
+
+    static let workingSetsKey = "BruutWorkingSets"
+    static let dropSetsKey = "BruutDropSets"
+    static let volumeKey = "BruutVolumeLb"
+    static let recordsKey = "BruutRecords"
+
+    /// From the workout's sets and drops. A drop set is counted as a drop,
+    /// never as a working set or a record.
+    static func make(sets: [SetEntry], drops: [DropEntry], volume: Int) -> WorkoutHealthExport {
+        WorkoutHealthExport(workingSets: sets.filter(\.done).count,
+                      dropSets: drops.filter(\.done).count,
+                      volume: volume,
+                      records: sets.filter { $0.done && $0.isRecord }.count)
+    }
+
+    /// The numbers by metadata key. Drop sets only when there are any.
+    var metadata: [String: Int] {
+        var out = [Self.workingSetsKey: workingSets, Self.volumeKey: volume, Self.recordsKey: records]
+        if dropSets > 0 { out[Self.dropSetsKey] = dropSets }
+        return out
+    }
+}
+
+/// The dock's live line while a weight or reps box is being typed into:
+/// how the number stands against the same set last time. "5 lb over last
+/// time", "Same as last time", "10 lb under last time", "First time on
+/// this lift". Pure, so the wording can be tested.
+enum LastTimeLine {
+    enum Tone: Equatable {
+        /// Heavier or more reps (less help on an assisted lift): green.
+        case over
+        case same
+        /// Lighter or fewer reps: plain white, never a warning.
+        case under
+        /// Nothing to compare with.
+        case first
+    }
+
+    struct Line: Equatable {
+        let tone: Tone
+        /// "5 lb", or the whole sentence when there's no state word.
+        let lead: String
+        /// The state word: "over", "under", "more", "less". Empty for none.
+        let word: String
+        /// "last time", "assist than last time".
+        let tail: String
+
+        var text: String { [lead, word, tail].filter { !$0.isEmpty }.joined(separator: " ") }
+    }
+
+    /// `last` is the same set's number last time, nil when there isn't one.
+    /// `liftIsNew`: the lift was never logged. `setNumber` from 1.
+    static func make(field: WorkoutSession.Field, value: Int, last: Int?, kit: Equipment,
+                     liftIsNew: Bool, setNumber: Int) -> Line {
+        guard let last else {
+            let words = liftIsNew ? "First time on this lift" : "No set \(setNumber) last time"
+            return Line(tone: .first, lead: words, word: "", tail: "")
+        }
+        if value == last { return Line(tone: .same, lead: "Same as last time", word: "", tail: "") }
+        let diff = abs(value - last)
+        let up = value > last
+        let amount = field == .weight ? "\(diff) lb" : "\(diff) \(diff == 1 ? "rep" : "reps")"
+        if field == .weight && kit == .assisted {
+            // More help is easier: it reads the other way round.
+            return Line(tone: up ? .under : .over, lead: amount, word: up ? "more" : "less", tail: "assist than last time")
+        }
+        return Line(tone: up ? .over : .under, lead: amount, word: up ? "over" : "under", tail: "last time")
+    }
+}
+
 /// One finished workout's numbers, worked out once when it's finished.
 /// The Done screen, the share card and the workout log all read this, so
 /// they always agree. Nothing in it is made up: a workout with no sets
@@ -211,6 +373,66 @@ final class WorkoutSession {
         let field: Field
     }
 
+    /// Drop sets made today, by lift id. Each hangs off a working set (see
+    /// `DropEntry`); none of them is a working set.
+    var drops: [String: [DropEntry]] = [:]
+    /// The drop set the number pad is filling in, when it's one.
+    private(set) var dropFocus: DropFocus?
+
+    struct DropFocus: Equatable {
+        let lift: String
+        let id: UUID
+        let field: Field
+    }
+
+    /// Lifts skipped for today: folded as Skipped, their open sets left out
+    /// of what's left to do. Picking one again brings it back.
+    var skipped: Set<String> = []
+
+    /// The Undo toast: what was just changed, and the workout as it was
+    /// before. Goes by itself after `undoSeconds`, or as soon as anything
+    /// else changes, so Undo never takes later work with it.
+    private(set) var undoOffer: UndoOffer?
+    private var undoOfferTask: Task<Void, Never>?
+    static let undoSeconds: Double = 4
+
+    struct UndoOffer: Identifiable, Equatable {
+        let id = UUID()
+        /// "Set 3 removed", "Drop set, just for today".
+        let message: String
+        let state: Restorable
+        static func == (a: Self, b: Self) -> Bool { a.id == b.id }
+    }
+
+    /// Everything a removed set, a drop set, a move, a swap or a skip can
+    /// change, as it was just before.
+    struct Restorable {
+        let lifts: [Lift]
+        let sets: [String: [SetEntry]]
+        let drops: [String: [DropEntry]]
+        let skipped: Set<String>
+        let liftIndex: Int
+        let activeSet: Int
+        let bests: [String: LiftBest]
+        let newRecords: [String]
+        let pairs: [String: String]
+        let pairRest: [String: Int]
+        let warmupSets: [String: [WarmupEntry]]
+        let warmupsDone: [String: Set<Int>]
+        let warmupsHidden: Set<String>
+        let picks: [String: Progression.Choice]
+        let targetNotes: [String: String]
+        let programLifts: Set<String>
+        let rampedLifts: Set<String>
+    }
+
+    /// Settings: a 3-2-1 before a workout's first set. Off unless turned on
+    /// (a missing key reads as off). The Settings toggle writes this key.
+    static let countdownKey = "startCountdown"
+    var countdownOn: Bool { UserDefaults.standard.bool(forKey: Self.countdownKey) }
+    /// The workout (by its start) the countdown already played for.
+    @ObservationIgnored private var countdownPlayedFor: Date?
+
     /// Settings: suggest warm-up sets for every lift. Off unless turned on:
     /// a missing key reads as off, so nobody gets warm-ups they didn't ask for.
     static let warmupsKey = "suggestWarmups"
@@ -277,14 +499,80 @@ final class WorkoutSession {
     /// No lift added yet: an empty workout's start.
     var isEmptyWorkout: Bool { lifts.isEmpty }
     var currentSets: [SetEntry] { sets[lift.id] ?? [] }
+    /// Working sets ticked. Drop sets aren't working sets.
     var setsDone: Int { sets.values.reduce(0) { $0 + $1.filter(\.done).count } }
-    /// Sets in the workout as it stands: added sets count, removed ones don't.
-    var setsTotal: Int { lifts.reduce(0) { $0 + (sets[$1.id]?.count ?? $1.sets) } }
+    /// Sets in the workout as it stands: added sets count, removed ones
+    /// don't, and a skipped lift counts only the sets it got done.
+    var setsTotal: Int {
+        var total = 0
+        for lift in lifts {
+            if let list = sets[lift.id] {
+                total += skipped.contains(lift.id) ? list.filter(\.done).count : list.count
+            } else {
+                total += lift.sets
+            }
+        }
+        return total
+    }
     var isResting: Bool { (restEndsAt ?? .distantPast) > .now }
-    /// Counts both hands for a dumbbell pair, and body weight for bodyweight lifts.
+    /// Counts both hands for a dumbbell pair, and body weight for bodyweight
+    /// lifts. Drop sets ticked count too: they're work done.
     var volume: Int {
-        lifts.reduce(0) { total, lift in
-            total + (sets[lift.id] ?? []).filter(\.done).reduce(0) { $0 + lift.volume(of: $1) }
+        var total = 0
+        for lift in lifts {
+            for s in (sets[lift.id] ?? []) where s.done { total += lift.volume(of: s) }
+            for d in (drops[lift.id] ?? []) where d.done { total += lift.volume(of: d.asSet) }
+        }
+        return total
+    }
+
+    /// Drop sets ticked across the workout.
+    var dropsDone: Int { drops.values.reduce(0) { $0 + $1.filter(\.done).count } }
+
+    /// A lift still has sets to do: some not ticked, and it isn't skipped.
+    func hasOpenSets(_ id: String) -> Bool {
+        !skipped.contains(id) && (sets[id] ?? []).contains { !$0.done }
+    }
+
+    /// A set's drops, in order.
+    func dropRows(of parent: UUID, lift id: String) -> [DropEntry] {
+        DropSets.children(of: parent, in: drops[id] ?? [])
+    }
+
+    /// "First up · Bench Press, 4 sets" while nothing is logged yet.
+    var firstUp: String? {
+        guard !isEmptyWorkout, setsDone == 0 else { return nil }
+        return Self.firstUpText(name: lift.name, sets: currentSets.count)
+    }
+
+    static func firstUpText(name: String, sets: Int) -> String {
+        "First up · \(name), \(sets) \(sets == 1 ? "set" : "sets")"
+    }
+
+    /// The opt-in 3-2-1 plays once per workout, when the logger opens on a
+    /// workout with nothing logged. True means play it now (and not again).
+    func claimCountdown() -> Bool {
+        guard countdownOn, !Motion.uiTesting, isActive, setsDone == 0, !isEmptyWorkout,
+              let start = startedAt, countdownPlayedFor != start else { return false }
+        countdownPlayedFor = start
+        return true
+    }
+
+    /// While a working set's box is being typed into: how its number
+    /// stands against the same set last time.
+    var editComparison: LastTimeLine.Line? {
+        guard warmupFocus == nil, dropFocus == nil, let s = currentSets[safe: activeSet], !s.done else { return nil }
+        let last: Int? = s.hasLast ? Self.previousValue(s, field) : nil
+        return LastTimeLine.make(field: field, value: Self.value(s, field), last: last, kit: lift.equipment,
+                                 liftIsNew: !hasLast(lift), setNumber: activeSet + 1)
+    }
+
+    /// Last time's number for a set's field. Right reps fall back to the left's.
+    static func previousValue(_ s: SetEntry, _ f: Field) -> Int {
+        switch f {
+        case .weight: s.prevWeight
+        case .reps: s.prevReps
+        case .repsRight: s.prevRight ?? s.prevReps
         }
     }
 
@@ -314,6 +602,8 @@ final class WorkoutSession {
         startedAt = nil; finishedAt = nil
         liftStarts = [:]; pausedAt = nil; pausedTotal = 0
         warmupsDone = [:]; warmupsHidden = []; warmupSets = [:]; warmupFocus = nil
+        drops = [:]; dropFocus = nil; skipped = []
+        clearRestore()
         ratingTask?.cancel(); ratingFor = nil
         lockTask?.cancel(); logLocked = false; justLogged = nil; restFor = nil
         clearRecords()
@@ -608,6 +898,7 @@ final class WorkoutSession {
     /// Ticks or unticks a warm-up of a lift (the current one when no id is given).
     func toggleWarmup(_ i: Int, lift id: String? = nil) {
         let key = id ?? lift.id
+        clearRestore()
         if var mine = warmupSets[key] {
             guard mine.indices.contains(i) else { return }
             mine[i].done.toggle()
@@ -626,6 +917,7 @@ final class WorkoutSession {
     /// lift with nothing to suggest (bodyweight) gets one row to fill in.
     func addWarmups(to id: String) {
         guard let lift = lifts.first(where: { $0.id == id }) else { return }
+        clearRestore()
         var rows = Self.suggestionRows(suggestedWarmups(for: lift), done: warmupsDone[id] ?? [], lift: id)
         if rows.isEmpty { rows = [Self.blankWarmup(for: lift, after: [])] }
         warmupSets[id] = rows
@@ -637,6 +929,7 @@ final class WorkoutSession {
     /// Add warm-up set, beside Add set: one more W row to fill in.
     func addWarmup(to id: String) {
         guard let lift = lifts.first(where: { $0.id == id }) else { return }
+        clearRestore()
         var rows = ownWarmups(id)
         rows.append(Self.blankWarmup(for: lift, after: rows))
         warmupSets[id] = rows
@@ -655,6 +948,7 @@ final class WorkoutSession {
     /// Remove warm-up sets (or Hide warm-ups, for the suggestion): none for
     /// this lift for the rest of the workout.
     func removeWarmups(from id: String) {
+        clearRestore()
         warmupSets[id] = nil
         warmupsDone[id] = nil
         warmupsHidden.insert(id)
@@ -667,6 +961,7 @@ final class WorkoutSession {
         var rows = ownWarmups(id)
         guard rows.indices.contains(i) else { return }
         rows.remove(at: i)
+        clearRestore()
         if warmupFocus?.lift == id { warmupFocus = nil }
         Feel.skip()
         if rows.isEmpty {
@@ -683,14 +978,15 @@ final class WorkoutSession {
         return warmupSets[f.lift]?[safe: f.index]
     }
 
-    /// The field the pad is filling in: a warm-up's, else the set's.
-    var editingField: Field { warmupFocus?.field ?? field }
+    /// The field the pad is filling in: a warm-up's or a drop set's, else the set's.
+    var editingField: Field { warmupFocus?.field ?? dropFocus?.field ?? field }
 
     /// A warm-up's weight or reps was tapped: the pad fills that in. A
     /// suggested row becomes the lift's own as it changes.
     func focusWarmup(_ i: Int, _ f: Field, lift id: String) {
         commitBuffer()
         carry = nil
+        dropFocus = nil
         let rows = ownWarmups(id)
         guard rows.indices.contains(i) else { return }
         warmupSets[id] = rows
@@ -706,6 +1002,7 @@ final class WorkoutSession {
     /// the ± steps, the same as on a set. A ticked warm-up keeps its numbers.
     private func keyWarmup(_ k: String, _ f: WarmupFocus) {
         guard var rows = warmupSets[f.lift], rows.indices.contains(f.index), !rows[f.index].done else { Feel.error(); return }
+        clearRestore()
         let kit = lifts.first { $0.id == f.lift }?.equipment ?? lift.equipment
         var value = f.field == .weight ? rows[f.index].weight : rows[f.index].reps
         switch k {
@@ -730,10 +1027,239 @@ final class WorkoutSession {
         saveSoon()
     }
 
+    // MARK: Drop sets
+
+    /// Set n of a lift becomes a drop set of the set above it, for today
+    /// (long-press and drag it onto that set, or its menu). It leaves the
+    /// working sets the way a removed set does: a record it held is taken
+    /// back and the lift's records counted again, since a drop set is
+    /// never a record. Undo puts it back.
+    @discardableResult
+    func makeDrop(_ n: Int, of id: String) -> Bool {
+        guard let list = sets[id], let made = DropSets.make(n, in: list, drops: drops[id] ?? []) else { return false }
+        let before = restorable
+        guard takeOut(n, from: id) != nil else { return false }
+        drops[id] = made.drops
+        Feel.entered()
+        saveSoon()
+        offerRestore("Drop set, just for today", before)
+        return true
+    }
+
+    /// Ticks or unticks a drop set. No rest, no record, no moving on: it's
+    /// part of the set it hangs off.
+    func toggleDrop(_ dropID: UUID, lift id: String) {
+        guard var list = drops[id], let i = list.firstIndex(where: { $0.id == dropID }) else { return }
+        clearRestore()
+        list[i].done.toggle()
+        if list[i].done { Feel.entered() } else { Feel.skip() }
+        if dropFocus?.id == dropID { dropFocus = nil }
+        drops[id] = list
+        saveSoon()
+    }
+
+    /// One drop set swiped away. Undo puts it back.
+    func removeDrop(_ dropID: UUID, lift id: String) {
+        guard var list = drops[id], let i = list.firstIndex(where: { $0.id == dropID }) else { return }
+        let before = restorable
+        let k = DropSets.children(of: list[i].parent, in: list).firstIndex { $0.id == dropID } ?? 0
+        list.remove(at: i)
+        drops[id] = list.isEmpty ? nil : list
+        if dropFocus?.id == dropID { dropFocus = nil }
+        Feel.skip()
+        saveSoon()
+        offerRestore("Drop set \(DropSets.label(k)) removed", before)
+    }
+
+    /// The drop set being filled in, if the pad is on one.
+    var focusedDrop: DropEntry? {
+        guard let f = dropFocus else { return nil }
+        return drops[f.lift]?.first { $0.id == f.id }
+    }
+
+    /// A drop set's weight or reps was tapped: the pad fills that in.
+    func focusDrop(_ dropID: UUID, _ f: Field, lift id: String) {
+        commitBuffer()
+        carry = nil
+        warmupFocus = nil
+        guard (drops[id] ?? []).contains(where: { $0.id == dropID }) else { return }
+        dropFocus = DropFocus(lift: id, id: dropID, field: f)
+    }
+
+    /// The pad went away: no drop set is being typed into any more.
+    func endDropEdit() {
+        dropFocus = nil
+    }
+
+    /// A key on the pad while a drop set is being filled in: digits, ⌫ and
+    /// the ± steps, as on a set. A ticked drop keeps its numbers.
+    private func keyDrop(_ k: String, _ f: DropFocus) {
+        guard var list = drops[f.lift], let i = list.firstIndex(where: { $0.id == f.id }), !list[i].done else {
+            Feel.error()
+            return
+        }
+        clearRestore()
+        let kit = lifts.first { $0.id == f.lift }?.equipment ?? lift.equipment
+        var value = Self.value(list[i].asSet, f.field)
+        switch k {
+        case "⌫":
+            Feel.backspace()
+            buffer = String(buffer.dropLast())
+            if let v = Int(buffer) { value = v }
+        case "+5", "−5":
+            buffer = ""
+            Feel.step(passedLast: false)
+            let up = k == "+5"
+            value = f.field == .weight ? Loading.nudge(value, up: up, kit) : max(0, value + (up ? 1 : -1))
+        default:
+            guard buffer.count < 4 else { Feel.error(); return }
+            Feel.key()
+            buffer = (buffer == "0" ? "" : buffer) + k
+            value = Int(buffer) ?? value
+        }
+        switch f.field {
+        case .weight: list[i].weight = value
+        case .reps: list[i].reps = value
+        case .repsRight: list[i].repsRight = value
+        }
+        drops[f.lift] = list
+        saveSoon()
+    }
+
+    // MARK: Skip and swap
+
+    /// Skips a lift for today: it folds as Skipped, its open sets leave
+    /// what's left to do, and if it was the lift you're on the dock moves to
+    /// the next lift with sets left. Sets already ticked stay logged. Undo
+    /// (or opening it again) brings it back.
+    func skipLift(_ id: String) {
+        guard let i = index(of: id), !skipped.contains(id) else { return }
+        let before = restorable
+        let name = lifts[i].name
+        skipped.insert(id)
+        if warmupFocus?.lift == id { warmupFocus = nil }
+        if dropFocus?.lift == id { dropFocus = nil }
+        if i == liftIndex, let next = nextOpenLift() {
+            liftIndex = next
+            activeSet = currentSets.firstIndex { !$0.done } ?? 0
+            field = firstField
+            buffer = ""
+            carry = nil
+        }
+        Feel.skip()
+        saveSoon()
+        offerRestore("\(name) skipped", before)
+    }
+
+    /// Swaps a lift nothing has been logged on for another from the
+    /// library, in the same place, with its own sets from last time. Undo
+    /// puts the first one back. False when it can't (a set is in, or the
+    /// other lift is already in the workout).
+    @discardableResult
+    func swapLift(_ id: String, for e: Exercise) -> Bool {
+        guard let i = index(of: id), !started(id) else { Feel.error(); return false }
+        let fresh = Self.prepared(Lift.fresh(e))
+        guard fresh.id != id, index(of: fresh.id) == nil else { Feel.error(); return false }
+        let before = restorable
+        let name = lifts[i].name
+        breakSuperset(id)
+        lifts[i] = fresh
+        sets[id] = nil
+        drops[id] = nil
+        warmupSets[id] = nil
+        warmupsDone[id] = nil
+        warmupsHidden.remove(id)
+        skipped.remove(id)
+        picks[id] = nil
+        targetNotes[id] = nil
+        programLifts.remove(id)
+        rampedLifts.remove(id)
+        bests[id] = nil
+        sets[fresh.id] = prefilled(fresh)
+        if i == liftIndex {
+            activeSet = 0
+            field = firstField
+            buffer = ""
+            carry = nil
+            warmupFocus = nil
+            dropFocus = nil
+        }
+        Feel.selection()
+        saveSoon()
+        offerRestore("\(name) swapped for \(fresh.name)", before)
+        return true
+    }
+
+    // MARK: Undo toast
+
+    /// The workout as it stands, for the Undo toast.
+    private var restorable: Restorable {
+        Restorable(lifts: lifts, sets: sets, drops: drops, skipped: skipped, liftIndex: liftIndex, activeSet: activeSet,
+                   bests: bests, newRecords: newRecords, pairs: pairs, pairRest: pairRest, warmupSets: warmupSets,
+                   warmupsDone: warmupsDone, warmupsHidden: warmupsHidden, picks: picks, targetNotes: targetNotes,
+                   programLifts: programLifts, rampedLifts: rampedLifts)
+    }
+
+    /// Shows the Undo toast for a change, with the workout as it was before it.
+    private func offerRestore(_ message: String, _ state: Restorable) {
+        undoOffer = UndoOffer(message: message, state: state)
+        undoOfferTask?.cancel()
+        undoOfferTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(WorkoutSession.undoSeconds))
+            guard !Task.isCancelled else { return }
+            withAnimation(Motion.calm) { self?.undoOffer = nil }
+        }
+    }
+
+    /// The toast goes: its time is up, or something else changed.
+    func clearRestore() {
+        undoOfferTask?.cancel()
+        undoOfferTask = nil
+        undoOffer = nil
+    }
+
+    /// Undo on the toast: the lifts, sets, drop sets, order, skips and the
+    /// day's records go back to how they were just before the change.
+    func undoChange() {
+        guard let offer = undoOffer else { return }
+        clearRestore()
+        let s = offer.state
+        lifts = s.lifts
+        sets = s.sets
+        drops = s.drops
+        skipped = s.skipped
+        bests = s.bests
+        newRecords = s.newRecords
+        pairs = s.pairs
+        pairRest = s.pairRest
+        warmupSets = s.warmupSets
+        warmupsDone = s.warmupsDone
+        warmupsHidden = s.warmupsHidden
+        picks = s.picks
+        targetNotes = s.targetNotes
+        programLifts = s.programLifts
+        rampedLifts = s.rampedLifts
+        liftIndex = max(0, min(s.liftIndex, lifts.count - 1))
+        activeSet = min(max(0, s.activeSet), max(0, currentSets.count - 1))
+        field = firstField
+        buffer = ""
+        carry = nil
+        warmupFocus = nil
+        dropFocus = nil
+        // What pointed at a set by position may point elsewhere now.
+        clearUndo()
+        dismissRating()
+        restFor = nil
+        justLogged = nil
+        Feel.skip()
+        saveSoon()
+    }
+
     /// The optional effort rating, kept with the set it's for. It's a note
     /// only: no weight changes because of it, and skipping it changes nothing.
     func rate(_ rpe: Double) {
         guard let r = ratingFor, var list = sets[r.lift], list.indices.contains(r.set) else { return }
+        clearRestore()
         Feel.selection()
         list[r.set].rpe = rpe
         sets[r.lift] = list
@@ -870,6 +1396,7 @@ final class WorkoutSession {
 
     /// Adds a lift from the library to today's workout and opens it.
     func addLift(_ e: Exercise) {
+        clearRestore()
         let lift = Self.prepared(Lift.fresh(e))
         lifts.append(lift)
         sets[lift.id] = prefilled(lift)
@@ -908,6 +1435,7 @@ final class WorkoutSession {
         let target: Lift = id.flatMap { want in lifts.first { $0.id == want } } ?? lift
         guard let option = targetOptions(for: target).first(where: { $0.choice == choice }),
               var list = sets[target.id] else { return }
+        clearRestore()
         if picks[target.id] != choice { Feel.selection() }
         Self.apply(option.plan, to: &list, lift: target)
         sets[target.id] = list
@@ -919,7 +1447,7 @@ final class WorkoutSession {
     }
 
     /// Weight of the set being entered.
-    var activeWeight: Int { focusedWarmup?.weight ?? currentSets[safe: activeSet]?.weight ?? lift.today }
+    var activeWeight: Int { focusedWarmup?.weight ?? focusedDrop?.weight ?? currentSets[safe: activeSet]?.weight ?? lift.today }
 
     // MARK: Supersets
 
@@ -956,6 +1484,7 @@ final class WorkoutSession {
     }
 
     func makeSuperset(_ a: String, with b: String, rest: Int) {
+        clearRestore()
         breakSuperset(a); breakSuperset(b)
         let ia = lifts.firstIndex { $0.id == a } ?? 0, ib = lifts.firstIndex { $0.id == b } ?? 0
         let (first, second) = ia <= ib ? (a, b) : (b, a)
@@ -977,7 +1506,7 @@ final class WorkoutSession {
         var group = [liftIndex]
         if let p = partner(of: lift.id), let i = lifts.firstIndex(where: { $0.id == p.other }) { group.append(i) }
         let after = (group.max() ?? liftIndex) + 1
-        let open: (Int) -> Bool = { i in (self.sets[self.lifts[i].id] ?? []).contains { !$0.done } }
+        let open: (Int) -> Bool = { i in self.hasOpenSets(self.lifts[i].id) }
         if after < lifts.count, let i = (after..<lifts.count).first(where: open) { return i }
         return lifts.indices.first(where: open)
     }
@@ -1096,6 +1625,10 @@ final class WorkoutSession {
                 logged.append(LoggedSet(lift: lift.name, date: began, position: i, weight: s.weight, reps: s.reps,
                                         repsRight: s.repsRight, rpe: s.rpe, record: s.isRecord))
             }
+            // Drop sets go to history under their sets, kept apart from the
+            // working sets, so they never set a record or a last time.
+            logged.append(contentsOf: DropSets.logged(lift: lift.name, date: began, sets: sets[lift.id] ?? [],
+                                                      drops: drops[lift.id] ?? []))
         }
         LiftHistory.add(logged)
         // It's in the log now: nothing left to pick back up.
@@ -1125,7 +1658,16 @@ final class WorkoutSession {
     func saveToHealth() {
         healthSave = .waiting
         let start = startedAt ?? .now, end = finishedAt ?? .now
-        Task { healthSave = await WorkoutSaver.save(start: start, end: end) }
+        let export = healthExport
+        Task { healthSave = await WorkoutSaver.save(start: start, end: end, export: export) }
+    }
+
+    /// What goes to Apple Health with the workout: working sets, drop sets
+    /// on their own, volume and records.
+    var healthExport: WorkoutHealthExport {
+        let all: [SetEntry] = lifts.flatMap { sets[$0.id] ?? [] }
+        let allDrops: [DropEntry] = lifts.flatMap { drops[$0.id] ?? [] }
+        return WorkoutHealthExport.make(sets: all, drops: allDrops, volume: volume)
     }
 
     /// The workout as plain text, for when it couldn't be saved anywhere else.
@@ -1134,7 +1676,12 @@ final class WorkoutSession {
         for lift in lifts {
             let done = (sets[lift.id] ?? []).filter(\.done)
             guard !done.isEmpty else { continue }
-            out.append("\(lift.name): " + done.map { "\($0.weight)×\($0.reps)" }.joined(separator: ", "))
+            let mine = drops[lift.id] ?? []
+            let parts: [String] = done.map { s in
+                let after = DropSets.children(of: s.id, in: mine).filter(\.done).map { "↳ \($0.weight)×\($0.reps)" }
+                return (["\(s.weight)×\(s.reps)"] + after).joined(separator: " ")
+            }
+            out.append("\(lift.name): " + parts.joined(separator: ", "))
         }
         return out.joined(separator: "\n")
     }
@@ -1175,7 +1722,12 @@ final class WorkoutSession {
     // MARK: Finish choices
 
     /// Sets not yet ticked across the whole workout.
-    var setsOpen: Int { lifts.reduce(0) { total, lift in total + (sets[lift.id] ?? []).filter { !$0.done }.count } }
+    /// A skipped lift has none left.
+    var setsOpen: Int {
+        lifts.reduce(0) { total, lift in
+            skipped.contains(lift.id) ? total : total + (sets[lift.id] ?? []).filter { !$0.done }.count
+        }
+    }
 
     /// Lifts with at least one set ticked.
     var liftsTouched: Int { lifts.filter { (sets[$0.id] ?? []).contains(where: \.done) }.count }
@@ -1214,7 +1766,7 @@ final class WorkoutSession {
             let muscle = lift.primary.lowercased()
             if !muscle.isEmpty, !muscles.contains(muscle) { muscles.append(muscle) }
             let line = Self.setLine(top, lift: lift)
-            let count = "\(done.count) \(done.count == 1 ? "set" : "sets")"
+            let count = Self.countText(sets: done.count, drops: (drops[lift.id] ?? []).filter(\.done).count)
             // A record only against the best from before today, which
             // outside UI tests is only ever this phone's own history.
             if let best = Self.topSet(done.filter(\.isRecord), lift: lift) {
@@ -1247,6 +1799,13 @@ final class WorkoutSession {
         }
     }
 
+    /// "4 sets", "4 sets + 1 drop", "1 set + 2 drops".
+    static func countText(sets: Int, drops: Int) -> String {
+        let base = "\(sets) \(sets == 1 ? "set" : "sets")"
+        guard drops > 0 else { return base }
+        return "\(base) + \(drops) \(drops == 1 ? "drop" : "drops")"
+    }
+
     /// A set the way the app writes it: 230 × 6, 12 reps, +25 × 6, 40 assist × 8.
     static func setLine(_ s: SetEntry, lift: Lift) -> String {
         let reps = lift.unilateral ? "\(s.reps)/\(s.repsRight ?? s.reps)" : "\(s.reps)"
@@ -1260,7 +1819,7 @@ final class WorkoutSession {
 
     /// The set that best shows the lift: most reps for bodyweight, least
     /// help for assisted, else the heaviest (then the most reps).
-    private static func topSet(_ list: [SetEntry], lift: Lift) -> SetEntry? {
+    static func topSet(_ list: [SetEntry], lift: Lift) -> SetEntry? {
         switch lift.equipment {
         case .bodyweight:
             return list.max { $0.totalReps < $1.totalReps }
@@ -1345,7 +1904,7 @@ final class WorkoutSession {
                         fromProgram: fromProgram, title: title, targetNotes: targetNotes,
                         programLifts: programLifts, rampedLifts: rampedLifts,
                         pendingRecords: recordsWaiting.map(\.setID), warmupSets: warmupSets,
-                        keepsPlan: keepsPlan)
+                        keepsPlan: keepsPlan, drops: drops, skipped: skipped)
     }
 
     /// Launch: picks up a workout iOS ended while it was under way, sets,
@@ -1396,6 +1955,8 @@ final class WorkoutSession {
         rampedLifts = s.rampedLifts ?? []
         warmupsDone = s.warmupsDone
         warmupSets = s.warmupSets ?? [:]
+        drops = s.drops ?? [:]
+        skipped = s.skipped ?? []
         warmupsHidden = s.warmupsHidden
         pairs = s.pairs
         pairRest = s.pairRest
@@ -1420,11 +1981,14 @@ final class WorkoutSession {
         let next = max(0, min(lifts.count - 1, index))
         if next != liftIndex { Feel.selection() }
         liftIndex = next
+        // Picking a skipped lift brings it back.
+        if let id = lifts[safe: next]?.id { skipped.remove(id) }
         activeSet = currentSets.firstIndex { !$0.done } ?? max(0, currentSets.count - 1)
         field = firstField
         buffer = ""
         carry = nil
         warmupFocus = nil
+        dropFocus = nil
         saveSoon()
     }
 
@@ -1434,19 +1998,23 @@ final class WorkoutSession {
     func makeCurrent(_ index: Int) {
         guard lifts.indices.contains(index), index != liftIndex else { return }
         liftIndex = index
+        skipped.remove(lift.id)
         activeSet = currentSets.firstIndex { !$0.done } ?? max(0, currentSets.count - 1)
         field = firstField
         buffer = ""
         carry = nil
         warmupFocus = nil
+        dropFocus = nil
         saveSoon()
     }
 
     // MARK: Live Activity
 
     /// The set the dock's button (and the Lock Screen's) logs: the one
-    /// you're on, or else the lift's first one not ticked.
+    /// you're on, or else the lift's first one not ticked. None on a
+    /// skipped lift.
     var openSet: Int? {
+        guard !skipped.contains(lift.id) else { return nil }
         if let set = currentSets[safe: activeSet], !set.done { return activeSet }
         return currentSets.firstIndex { !$0.done }
     }
@@ -1602,6 +2170,8 @@ final class WorkoutSession {
         guard let from = index(of: id), !lifts.isEmpty else { return }
         let to = min(max(0, target), lifts.count - 1)
         guard from != to else { return }
+        let before = restorable
+        let name = lifts[from].name
         let currentID = lift.id
         let undoID: String? = undoable.flatMap { u in lifts[safe: u.lift]?.id }
         lifts = Self.moved(lifts, from: from, to: to)
@@ -1611,6 +2181,7 @@ final class WorkoutSession {
         }
         Feel.selection()
         saveSoon()
+        offerRestore("\(name) moved to \(to + 1)", before)
     }
 
     // MARK: Adding and removing sets
@@ -1660,6 +2231,7 @@ final class WorkoutSession {
     /// set the dock logs next.
     func addSet(to id: String) {
         guard let li = index(of: id) else { return }
+        clearRestore()
         var list = sets[id] ?? []
         list.append(Self.addedSet(after: list, lift: lifts[li]))
         sets[id] = list
@@ -1679,8 +2251,21 @@ final class WorkoutSession {
     /// least one set.
     @discardableResult
     func removeSet(_ n: Int, from id: String) -> Bool {
+        let before = restorable
+        guard takeOut(n, from: id) != nil else { return false }
+        Feel.skip()
+        saveSoon()
+        offerRestore("Set \(n + 1) removed", before)
+        return true
+    }
+
+    /// Takes set n out of a lift's working sets, with everything that
+    /// pointed at it: removing a set, or making it a drop set. Its own drop
+    /// sets go with it. Nil when the lift would be left with none.
+    private func takeOut(_ n: Int, from id: String) -> SetEntry? {
         guard let li = index(of: id), var list = sets[id], list.indices.contains(n),
-              Self.canRemove(from: list) else { return false }
+              Self.canRemove(from: list) else { return nil }
+        clearRestore()
         let lift = lifts[li]
         let wasActive = li == liftIndex && activeSet == n
         let gone = list.remove(at: n)
@@ -1704,6 +2289,11 @@ final class WorkoutSession {
             }
         }
         sets[id] = list
+        if let mine = drops[id] {
+            let kept = DropSets.pruned(mine, keeping: list)
+            drops[id] = kept.isEmpty ? nil : kept
+        }
+        if dropFocus?.lift == id, focusedDrop == nil { dropFocus = nil }
         // Everything that pointed at a set after it moves up one.
         if let u = undoable, u.lift == li {
             if let s = Self.shifted(u.set, removing: n) { undoable = (lift: li, set: s) } else { clearUndo() }
@@ -1726,9 +2316,7 @@ final class WorkoutSession {
             }
             if wasActive { field = firstField }
         }
-        Feel.skip()
-        saveSoon()
-        return true
+        return gone
     }
 
     // MARK: Number pad
@@ -1736,6 +2324,7 @@ final class WorkoutSession {
     func focus(_ set: Int, _ f: Field) {
         commitBuffer()
         warmupFocus = nil
+        dropFocus = nil
         activeSet = set
         field = f
         carry = nil
@@ -1744,6 +2333,10 @@ final class WorkoutSession {
     func key(_ k: String) {
         if let f = warmupFocus {
             keyWarmup(k, f)
+            return
+        }
+        if let f = dropFocus {
+            keyDrop(k, f)
             return
         }
         // A logged set keeps its numbers until it's unticked, so its record
@@ -1786,6 +2379,7 @@ final class WorkoutSession {
     /// when the change starts, so each key moves the same sets.
     private func write(_ v: Int) {
         guard var list = sets[lift.id], list.indices.contains(activeSet) else { return }
+        clearRestore()
         let n = activeSet
         if carry?.lift != lift.id || carry?.set != n || carry?.field != field {
             let to = rampedLifts.contains(lift.id) ? [] : Self.followers(after: n, in: list, field: field)
@@ -1836,6 +2430,7 @@ final class WorkoutSession {
     func fillFromLast(_ n: Int) {
         guard var list = sets[lift.id], list.indices.contains(n), !list[n].done else { return }
         guard list[n].hasLast else { Feel.error(); return }
+        clearRestore()
         buffer = ""
         carry = nil
         list[n].weight = list[n].prevWeight
@@ -1858,6 +2453,14 @@ final class WorkoutSession {
             saveSoon()
             return
         }
+        if let f = dropFocus, var list = drops[f.lift], let i = list.firstIndex(where: { $0.id == f.id }), !list[i].done {
+            clearRestore()
+            buffer = ""
+            list[i].weight = max(0, v)
+            drops[f.lift] = list
+            saveSoon()
+            return
+        }
         guard currentSets[safe: activeSet]?.done == false else { Feel.error(); return }
         buffer = ""
         field = .weight
@@ -1877,6 +2480,8 @@ final class WorkoutSession {
         if logLocked, let j = justLogged, j.lift == lift.id, j.set == n { return false }
         commitBuffer()
         carry = nil
+        clearRestore()
+        skipped.remove(lift.id)
         list[n].done.toggle()
         var record = false
         if list[n].done {

@@ -18,9 +18,14 @@ import SwiftUI
 /// Non-gesture and VoiceOver: − and + either side of the number step to the
 /// next size you own, and the rack is one adjustable element (swipe up or
 /// down) that speaks the size.
+///
+/// `inline`: the rack row alone, for the logger's dock, where it opens in
+/// place under the set instead of as a sheet. The readout and the edit
+/// link stay in the sheet.
 struct DumbbellSelector: View {
     let lift: Lift
     @Binding var selection: Int
+    var inline = false
 
     @AppStorage(Loading.dumbbellRackKey) private var rackText = ""
     /// The size at the middle of the rack: the scroll view's position.
@@ -41,9 +46,10 @@ struct DumbbellSelector: View {
     /// Room for the slot, its lift and its scale.
     static let rackHeight: CGFloat = 104
 
-    init(lift: Lift, selection: Binding<Int>) {
+    init(lift: Lift, selection: Binding<Int>, inline: Bool = false) {
         self.lift = lift
         _selection = selection
+        self.inline = inline
         _centered = State(initialValue: selection.wrappedValue)
     }
 
@@ -52,24 +58,24 @@ struct DumbbellSelector: View {
     private var rack: DumbbellRack { DumbbellRack(storageText: rackText) ?? Loading.dumbbellRack }
 
     var body: some View {
-        let sizes = rack.pounds
-        VStack(spacing: Space.g3) {
-            readout
-            if sizes.isEmpty {
-                Text("No dumbbells on your rack yet.").tSub()
-                    .frame(maxWidth: .infinity, minHeight: Self.rackHeight)
+        Group {
+            if inline {
+                rackOrEmpty
             } else {
-                rackRow(sizes)
+                VStack(spacing: Space.g3) {
+                    readout
+                    rackOrEmpty
+                    NavigationLink {
+                        EquipmentSettingsView()
+                    } label: {
+                        // A quiet action, never coral: the sheet's one coral
+                        // action is "Use 55 lb" at its foot.
+                        QuietButton(title: "Edit my dumbbells", icon: "pencil")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("editDumbbells")
+                }
             }
-            NavigationLink {
-                EquipmentSettingsView()
-            } label: {
-                // A quiet action, never coral: the sheet's one coral action
-                // is "Use 55 lb" at its foot.
-                QuietButton(title: "Edit my dumbbells", icon: "pencil")
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("editDumbbells")
         }
         .onChange(of: centered) { _, new in
             // The scroll view moved to another size: select it, one detent.
@@ -77,11 +83,31 @@ struct DumbbellSelector: View {
             selection = new
             detent(new)
         }
+        // The weight changed from outside (the logger's pad under the dock's
+        // rack): the rack follows when it's a size you own.
+        .onChange(of: selection) { _, new in
+            guard new != centered, rack.owns(new) else { return }
+            withAnimation(EquipmentMotion.animation(EquipmentMotion.select, reduceMotion: reduceMotion)) {
+                centered = new
+            }
+        }
         .onChange(of: rackText) {
             // Sizes changed in Settings: stay on a size you still have.
             let snapped = Self.start(for: selection, in: rack)
             if snapped != selection { selection = snapped }
             centered = snapped
+        }
+    }
+
+    /// The rack, or a line saying there's nothing on it.
+    @ViewBuilder
+    private var rackOrEmpty: some View {
+        let sizes = rack.pounds
+        if sizes.isEmpty {
+            Text("No dumbbells on your rack yet.").tSub()
+                .frame(maxWidth: .infinity, minHeight: Self.rackHeight)
+        } else {
+            rackRow(sizes)
         }
     }
 

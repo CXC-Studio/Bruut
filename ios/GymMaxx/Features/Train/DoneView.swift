@@ -207,9 +207,9 @@ struct DoneView: View {
         return out
     }
 
-    /// "A short session: 2 sets, 6 min. It's in your log."
+    /// "2 sets, 6 min. Saved to your log."
     private func shortLine(_ s: WorkoutSummary) -> String {
-        "A short session: \(s.setsText), \(s.minutesText) min. It's in your log."
+        Voice.short(sets: s.sets, minutes: s.minutesText)
     }
 
     /// "20 of 20 sets · 6 lifts"
@@ -640,18 +640,17 @@ struct DoneView: View {
         let target = max(1, s.current?.target ?? TrainingLog.target)
         let left = max(0, target - done)
         let locked = session.lockedWeek
+        // "Week done." or "Record week." once the target's met (and the
+        // streak it locked), "Two more by Sunday." until then.
         let detail: String
-        if let locked {
-            detail = "Week done · \(locked)-week streak"
-        } else if left == 0 {
-            detail = "Week locked in"
-        } else if left == 1 {
-            detail = "1 more by Sunday"
+        if left == 0 {
+            let verdict = Voice.weekVerdict(done: done, target: target, records: Self.recordsThisWeek())
+            detail = locked.map { "\(verdict) \(Voice.streak($0))." } ?? verdict
         } else {
-            detail = "\(left) more by Sunday"
+            detail = Voice.bySunday(left: left)
         }
         return Board("This week") {
-            Text(s.streak == 1 ? "1 week streak" : "\(s.streak) week streak")
+            Text(Voice.streak(s.streak))
                 .boardTag(14)
                 .foregroundStyle(Sprint.muted)
         } content: {
@@ -672,8 +671,15 @@ struct DoneView: View {
             .padding(.bottom, 14)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("This week, \(done) of \(target) days. \(detail).")
+        .accessibilityLabel("This week, \(done) of \(target) days. \(detail)")
         .accessibilityIdentifier("doneStreak")
+    }
+
+    /// Records set this calendar week, from the log.
+    private static func recordsThisWeek() -> Int {
+        let cal = TrainingLog.calendar
+        guard let week = cal.dateInterval(of: .weekOfYear, for: .now) else { return 0 }
+        return TrainingLog.logs.filter { week.contains($0.date) }.reduce(0) { $0 + $1.records.count }
     }
 
     /// The same week Home shows: trained, record and rest days, today outlined.

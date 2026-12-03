@@ -327,10 +327,10 @@ struct InsightsListView: View {
                 }
                 .sprintAnimation(Motion.glide, value: area)
                 if Insight.all.isEmpty {
-                    Text("Nothing yet. Insights come from your own logs once there's enough to see a pattern.").tSub()
+                    Text("Nothing yet. Insights need a few weeks of your own logs.").tSub()
                         .accessibilityIdentifier("insightsEmpty")
                 } else {
-                    Text("One insight at a time reaches Home, only when it changes what you do next. The rest wait here.")
+                    Text("One reaches Home at a time, and only when it changes what you do next. The rest wait here.")
                         .tSub()
                         .fixedSize(horizontal: false, vertical: true)
                 }

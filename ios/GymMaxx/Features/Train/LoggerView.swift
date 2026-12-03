@@ -1,7 +1,10 @@
 import SwiftUI
 
 /// The workout logger: every lift of the workout stacked down one page,
-/// each with its drawing, name and sets, like a paper log. One bar at the
+/// each with its drawing, name and sets, like a paper log. The lift you're
+/// on is open as a board with its name big; finished lifts fold to one
+/// slim row (Done, and what you did) and lifts to come to one row with
+/// their sets × reps. Tap a folded row to open it. One bar at the
 /// top holds minimise, the workout's lifts (tap one to jump to it) and
 /// Finish; under it one line with the workout's name and clock (tap for
 /// the whole workout). The lift you're on is the "current" one: its next
@@ -9,7 +12,9 @@ import SwiftUI
 /// runs there, and when the lift's sets are all in the page moves on to
 /// the next lift by itself. Tap any weight or reps to bring up our own
 /// number pad; it goes away once the set is in. Swipe a set left to
-/// remove it; Add set ends every table. Never a popup over your sets.
+/// remove it, or long-press and drag it onto the set above to make it a
+/// drop set; Add set ends every table. Never a popup over your sets:
+/// changes that can be undone happen at once, with an Undo toast.
 struct LoggerView: View {
     @Environment(WorkoutSession.self) private var session
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -47,6 +52,12 @@ struct LoggerView: View {
     @State private var libraryKit: Equipment?
     /// A thumbnail being dragged over: it shows where the lift will land.
     @State private var dropTarget: String?
+    /// The library is open to swap this lift (by id), not to add one.
+    @State private var librarySwap: String?
+    /// The dumbbell rack is open in the dock, under the weight being typed.
+    @State private var rackOpen = false
+    /// The opt-in 3-2-1 before the first set is playing.
+    @State private var countingDown = false
 
     /// Where the page scrolls: a lift's top, or the least that shows a row.
     private struct ScrollRequest: Equatable {
@@ -67,16 +78,13 @@ struct LoggerView: View {
 
     /// The set the dock's button logs: the one you're on, or else the
     /// first one not ticked. Never a set that's already done.
-    private var openSet: Int? {
-        let list = session.currentSets
-        if let set = list[safe: session.activeSet], !set.done { return session.activeSet }
-        return list.firstIndex { !$0.done }
-    }
+    private var openSet: Int? { session.openSet }
 
     /// The pad shows only over a set (or warm-up) that can still change.
     private var padVisible: Bool {
         guard padShown else { return false }
         if session.warmupFocus != nil { return session.focusedWarmup?.done == false }
+        if session.dropFocus != nil { return session.focusedDrop?.done == false }
         return session.currentSets[safe: session.activeSet]?.done == false
     }
 
@@ -84,6 +92,9 @@ struct LoggerView: View {
     /// one reps box, whatever the lift.
     private var onLastField: Bool {
         if session.warmupFocus != nil { return session.editingField == .reps }
+        if session.dropFocus != nil {
+            return session.editingField == .repsRight || (session.editingField == .reps && !session.lift.unilateral)
+        }
         return session.field == .repsRight || (session.field == .reps && !session.lift.unilateral)
     }
 
@@ -91,7 +102,7 @@ struct LoggerView: View {
     private var upNext: (index: Int, lift: Lift)? {
         let lifts = session.lifts
         let i = session.liftIndex
-        let open: (Lift) -> Bool = { lift in (session.sets[lift.id] ?? []).contains { !$0.done } }
+        let open: (Lift) -> Bool = { lift in session.hasOpenSets(lift.id) }
         if i + 1 < lifts.count, let later = ((i + 1)..<lifts.count).first(where: { open(lifts[$0]) }) {
             return (later, lifts[later])
         }
@@ -114,6 +125,7 @@ struct LoggerView: View {
     private var focusTarget: String? {
         guard padVisible else { return nil }
         if let f = session.warmupFocus { return LoggerID.warmup(f.lift, f.index) }
+        if let d = session.dropFocus { return LoggerID.drop(d.lift, d.id) }
         return LoggerID.row(session.lift.id, session.activeSet)
     }
 
@@ -134,7 +146,10 @@ struct LoggerView: View {
         let logs = onLastField
         let nextLabel: String = logs ? "Log" : "Next"
         let nextSymbol: String? = logs ? "checkmark" : nil
-        let nextSpoken: String = !logs ? "Next" : session.warmupFocus != nil ? "Log warm-up" : "Log set \(session.activeSet + 1)"
+        let nextSpoken: String = !logs ? "Next"
+            : session.warmupFocus != nil ? "Log warm-up"
+            : session.dropFocus != nil ? "Log drop set"
+            : "Log set \(session.activeSet + 1)"
         return [
             .init(id: "1"), .init(id: "2"), .init(id: "3"), .init(id: "−5", label: down, role: .fn, spoken: downSpoken),
             .init(id: "4"), .init(id: "5"), .init(id: "6"), .init(id: "+5", label: up, role: .fn, spoken: upSpoken),
@@ -153,10 +168,19 @@ struct LoggerView: View {
                 VStack(spacing: 0) {
                     topBar
                     workoutLine
+                    if let line = session.firstUp {
+                        FirstUpLine(text: line)
+                            .transition(AnyTransition.opacity)
+                    }
                 }
+                .animation(still ? nil : Motion.glide, value: session.firstUp)
                 content
-                // Above the sets, so nothing on the page covers it.
-                dock.zIndex(1)
+                // Above the sets, so nothing on the page covers it. The Undo
+                // toast sits on top of it.
+                dock
+                    .overlay(alignment: .top) { undoToast }
+                    .animation(still ? nil : Motion.settle, value: session.undoOffer?.id)
+                    .zIndex(1)
             }
             .padding(.horizontal, Space.g3)
             .padding(.bottom, Space.g1)
@@ -177,11 +201,19 @@ struct LoggerView: View {
                     .transition(.identity)
             }
         }
+        // The opt-in 3-2-1 before the first set: over everything, tap to skip.
+        .overlay {
+            if countingDown {
+                StartCountdown(line: session.firstUp ?? session.lift.name, still: still) {
+                    withAnimation(still ? nil : Motion.fade) { countingDown = false }
+                }
+                .transition(AnyTransition.opacity)
+            }
+        }
         .animation(still ? nil : Motion.glide, value: network.online)
         .sheet(isPresented: $showsLive) { LiveWorkoutView().bruutSheet() }
-        .sheet(isPresented: $showsLibrary) {
-            ExerciseLibraryView(onPick: { e in session.addLift(e) }, title: session.isEmptyWorkout ? "First lift" : "Add a lift",
-                                startKit: libraryKit)
+        .sheet(isPresented: $showsLibrary, onDismiss: { librarySwap = nil }) {
+            ExerciseLibraryView(onPick: { e in pickFromLibrary(e) }, title: libraryTitle, swapping: librarySwap != nil, startKit: libraryKit)
         }
         .sheet(item: $detailLift) { lift in
             LiftDetailSheet(lift: lift, restEndsAt: session.restEndsAt, startPane: detailPane)
@@ -205,6 +237,7 @@ struct LoggerView: View {
             Feel.prepareLogger()
             // A record logged from the Lock Screen waited for this.
             session.resumeRecords()
+            if session.claimCountdown() { countingDown = true }
             // Opened partway through: straight to the lift you're on.
             guard session.liftIndex > 0 else { return }
             let id = LoggerID.section(session.lift.id)
@@ -240,7 +273,9 @@ struct LoggerView: View {
             // The set it was on got ticked from its row: nothing left to type.
             if !visible {
                 padShown = false
+                rackOpen = false
                 session.endWarmupEdit()
+                session.endDropEdit()
             }
         }
         // Any log, from the pad, a row's check or the dock, puts the pad
@@ -465,33 +500,29 @@ struct LoggerView: View {
 
     // MARK: The lifts
 
-    /// Every lift, one board each, 14 apart. A tap anywhere but the rows
-    /// puts the pad away and closes a swiped row.
+    /// The lifts open on the page: the one you're on, and its superset
+    /// partner so A1 and A2 don't fold back and forth every set.
+    private var openLifts: Set<Int> {
+        var out: Set<Int> = [session.liftIndex]
+        if let p = session.partner(of: session.lift.id),
+           let j = session.lifts.firstIndex(where: { $0.id == p.other }) {
+            out.insert(j)
+        }
+        return out
+    }
+
+    /// The lift you're on as a board, 14 apart from the rest; the others
+    /// folded into slim rows, a run of them sharing one board. A tap
+    /// anywhere but the rows puts the pad away and closes a swiped row.
     private var content: some View {
-        ScrollView {
+        let groups = LoggerLayout.blocks(ids: session.lifts.map(\.id), open: openLifts)
+        return ScrollView {
             VStack(spacing: 14) {
                 if session.isEmptyWorkout {
                     emptyPrompt
                 }
-                ForEach(Array(session.lifts.enumerated()), id: \.element.id) { i, lift in
-                    LiftSection(
-                        index: i,
-                        lift: lift,
-                        editing: padVisible,
-                        warmupsOpen: warmupsBinding(lift.id),
-                        swiped: $swiped,
-                        adopt: { adopt(i) },
-                        showPad: { showPad() },
-                        openDetail: { pane in
-                            detailPane = pane
-                            detailLift = lift
-                        },
-                        detailZoom: detailZoom,
-                        openTargets: { targetsLift = lift },
-                        remove: { n in removeSet(n, of: lift.id) },
-                        move: { by in _ = moveLift(lift.id, to: i + by) }
-                    )
-                    .id(LoggerID.section(lift.id))
+                ForEach(groups) { group in
+                    groupView(group)
                 }
             }
             .padding(.top, Space.g1)
@@ -505,6 +536,42 @@ struct LoggerView: View {
         }
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
+    }
+
+    @ViewBuilder
+    private func groupView(_ group: LoggerLayout.Block) -> some View {
+        if group.open, let i = group.lifts.first, let lift = session.lifts[safe: i] {
+            liftSection(i, lift)
+        } else {
+            FoldedLifts(indices: group.lifts,
+                        open: { i in selectLift(i) },
+                        move: { id, to in _ = moveLift(id, to: to) })
+        }
+    }
+
+    private func liftSection(_ i: Int, _ lift: Lift) -> some View {
+        LiftSection(
+            index: i,
+            lift: lift,
+            editing: padVisible,
+            warmupsOpen: warmupsBinding(lift.id),
+            swiped: $swiped,
+            adopt: { adopt(i) },
+            showPad: { showPad() },
+            openDetail: { pane in
+                detailPane = pane
+                detailLift = lift
+            },
+            detailZoom: detailZoom,
+            openTargets: { targetsLift = lift },
+            remove: { n in removeSet(n, of: lift.id) },
+            move: { by in _ = moveLift(lift.id, to: i + by) },
+            makeDrop: { n in makeDrop(n, of: lift.id) },
+            removeDrop: { d in removeDrop(d, of: lift.id) },
+            swap: { openSwap(lift) },
+            skip: { skipLift(lift.id) }
+        )
+        .id(LoggerID.section(lift.id))
     }
 
     /// An empty workout, before its first lift: one board saying what to
@@ -537,10 +604,34 @@ struct LoggerView: View {
         .accessibilityIdentifier("emptyWorkout")
     }
 
-    /// The library, on every lift or one kit.
+    /// The library, on every lift or one kit, to add a lift.
     private func openLibrary(_ kit: Equipment?) {
+        librarySwap = nil
         libraryKit = kit
         showsLibrary = true
+    }
+
+    /// The library, on the lift's kit, to swap it for another (its ••• menu).
+    private func openSwap(_ lift: Lift) {
+        hidePad()
+        librarySwap = lift.id
+        libraryKit = lift.equipment
+        showsLibrary = true
+    }
+
+    private var libraryTitle: String {
+        if let id = librarySwap, let lift = session.lifts.first(where: { $0.id == id }) { return "Swap \(lift.name)" }
+        return session.isEmptyWorkout ? "First lift" : "Add a lift"
+    }
+
+    /// A lift picked in the library: it takes the swapped lift's place, or
+    /// joins the workout.
+    private func pickFromLibrary(_ e: Exercise) {
+        if let id = librarySwap {
+            Motion.perform(Motion.glide, reduceMotion: reduceMotion) { _ = session.swapLift(id, for: e) }
+        } else {
+            session.addLift(e)
+        }
     }
 
     private func warmupsBinding(_ id: String) -> Binding<Bool> {
@@ -567,6 +658,10 @@ struct LoggerView: View {
                 RecordBanner(moment: moment) { openRecordBanner() }
                     .id(moment.id)
                     .transition(AnyTransition.opacity)
+            } else if padVisible, let line = session.editComparison {
+                // While a box is typed into: against last time, every key.
+                UpOnLastTime(text: line.text, live: line)
+                    .transition(AnyTransition.opacity)
             } else if let note = session.upNote {
                 UpOnLastTime(text: note.text, detail: note.detail)
                     .id(note.id)
@@ -581,7 +676,13 @@ struct LoggerView: View {
             // band rises out of the button; when rest is over it sinks back
             // into it. The button never leaves, so the next set is one tap.
             if !session.isEmptyWorkout {
-                RestStrip(onLoad: { showsLoadDetail = true }, next: restNext)
+                if rackShown {
+                    // Dumbbells: the rack opens right here, over the pad.
+                    DockRack { closeRack() }
+                        .transition(AnyTransition.opacity)
+                } else {
+                    RestStrip(onLoad: { openLoad() }, next: restNext)
+                }
             }
             if padVisible {
                 NumberPad(keys: keys, height: 46) { key in padKey(key) }
@@ -593,8 +694,43 @@ struct LoggerView: View {
             }
         }
         .boardCard(radius: 22)
+        .animation(still ? nil : Motion.glide, value: rackShown)
         .animation(still ? nil : Motion.glide, value: session.ratingFor != nil)
         .animation(still ? nil : Motion.glide, value: session.recordBanner?.id)
+    }
+
+    /// The Undo toast, just above the dock, for a few seconds after a set is
+    /// removed or made a drop set, or a lift is moved, swapped or skipped.
+    @ViewBuilder
+    private var undoToast: some View {
+        if let offer = session.undoOffer {
+            UndoToast(message: offer.message) {
+                hidePad()
+                Motion.perform(Motion.settle, reduceMotion: reduceMotion) { session.undoChange() }
+            }
+            .id(offer.id)
+            .alignmentGuide(.top) { d in d[.bottom] + Space.g2 }
+            .transition(AnyTransition.opacity.combined(with: AnyTransition.offset(y: 6)))
+        }
+    }
+
+    /// The rack is open in the dock: a dumbbell lift's weight is being typed.
+    private var rackShown: Bool {
+        rackOpen && padVisible && session.editingField == .weight && session.lift.equipment == .dumbbell
+    }
+
+    /// The load strip was tapped: dumbbells open the rack in the dock,
+    /// everything else the load sheet.
+    private func openLoad() {
+        if session.lift.equipment == .dumbbell {
+            withAnimation(padAnimation) { rackOpen = true }
+        } else {
+            showsLoadDetail = true
+        }
+    }
+
+    private func closeRack() {
+        withAnimation(padAnimation) { rackOpen = false }
     }
 
     /// The banner gives way to the whole record, as a sheet.
@@ -735,9 +871,27 @@ struct LoggerView: View {
     }
 
     /// Swipe to remove: the pad goes first, since the rows below move up.
+    /// The Undo toast follows.
     private func removeSet(_ n: Int, of id: String) {
         hidePad()
         withAnimation(still ? nil : Motion.settle) { _ = session.removeSet(n, from: id) }
+    }
+
+    /// Set n dragged onto the set above (or its menu): a drop set of it.
+    private func makeDrop(_ n: Int, of id: String) {
+        hidePad()
+        withAnimation(still ? nil : Motion.settle) { _ = session.makeDrop(n, of: id) }
+    }
+
+    private func removeDrop(_ drop: UUID, of id: String) {
+        hidePad()
+        withAnimation(still ? nil : Motion.settle) { session.removeDrop(drop, lift: id) }
+    }
+
+    /// Skip for today, from the lift's ••• menu. The Undo toast follows.
+    private func skipLift(_ id: String) {
+        hidePad()
+        Motion.perform(Motion.glide, reduceMotion: reduceMotion) { session.skipLift(id) }
     }
 
     private func showPad() {
@@ -749,10 +903,18 @@ struct LoggerView: View {
         guard padShown else { return }
         session.buffer = ""
         session.endWarmupEdit()
-        withAnimation(padAnimation) { padShown = false }
+        session.endDropEdit()
+        withAnimation(padAnimation) {
+            padShown = false
+            rackOpen = false
+        }
     }
 
     private func padKey(_ key: String) {
+        if let d = session.dropFocus {
+            dropKey(key, d)
+            return
+        }
         // A warm-up: Next goes weight to reps, then ticks it. Previous has
         // nothing to copy.
         if let f = session.warmupFocus {
@@ -791,6 +953,29 @@ struct LoggerView: View {
         default: session.key(key)
         }
     }
+
+    /// A drop set on the pad: Next goes weight to reps (then right reps on a
+    /// one-side lift), then ticks it. Previous has nothing to copy.
+    private func dropKey(_ key: String, _ d: WorkoutSession.DropFocus) {
+        switch key {
+        case "hide": hidePad()
+        case "last": Feel.error()
+        case "next":
+            guard session.focusedDrop?.done == false else { hidePad(); return }
+            let oneSide = session.lifts.first { $0.id == d.lift }?.unilateral == true
+            switch d.field {
+            case .weight:
+                Feel.entered()
+                session.focusDrop(d.id, .reps, lift: d.lift)
+            case .reps where oneSide:
+                session.focusDrop(d.id, .repsRight, lift: d.lift)
+            default:
+                hidePad()
+                Motion.perform(Motion.settle, reduceMotion: reduceMotion) { session.toggleDrop(d.id, lift: d.lift) }
+            }
+        default: session.key(key)
+        }
+    }
 }
 
 /// Scroll ids on the logger's page.
@@ -798,6 +983,7 @@ private enum LoggerID {
     static func section(_ lift: String) -> String { "lift-\(lift)" }
     static func row(_ lift: String, _ n: Int) -> String { "row-\(lift)-\(n)" }
     static func warmup(_ lift: String, _ n: Int) -> String { "warmrow-\(lift)-\(n)" }
+    static func drop(_ lift: String, _ id: UUID) -> String { "droprow-\(lift)-\(id.uuidString)" }
 }
 
 /// UI tests find the current lift's controls by their plain names
@@ -807,11 +993,12 @@ private func tagged(_ base: String, _ lift: Lift, _ current: Bool) -> String {
     current ? base : "\(base)-\(lift.id)"
 }
 
-/// One lift on the page, as a board: a 60 pt header (the drawing, tap for
-/// how to; the name, tap for history; one line of kit and best; the lift's
-/// state; the ••• menu), then the set table with its warm-ups folded above
-/// set 1, and Add set and Warm-up in its footer. The current lift's next
-/// set is marked.
+/// The lift you're on, as a board: a header (the drawing, tap for how to;
+/// where you are, SET 2 OF 4; the name big, up to two lines, tap for
+/// history; one line of kit and best; the ••• menu), then the set table
+/// with its warm-ups folded above set 1 and each set's drop sets under it,
+/// and Add set and Warm-up in its footer. Its next set is marked. A
+/// superset partner is open the same way, its name a size down.
 private struct LiftSection: View {
     @Environment(WorkoutSession.self) private var session
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -831,6 +1018,14 @@ private struct LiftSection: View {
     let remove: (Int) -> Void
     /// Moves this lift one place: −1 up, +1 down.
     let move: (Int) -> Void
+    /// Set n becomes a drop set of the set above it.
+    let makeDrop: (Int) -> Void
+    let removeDrop: (UUID) -> Void
+    /// The ••• menu's Swap lift and Skip for today.
+    let swap: () -> Void
+    let skip: () -> Void
+    /// The set row a dragged set is over, to show it will land there.
+    @State private var dropOver: UUID?
 
     private var still: Bool { reduceMotion || Motion.uiTesting }
     private var current: Bool { index == session.liftIndex }
@@ -871,18 +1066,23 @@ private struct LiftSection: View {
 
     // MARK: Header
 
-    /// 60 tall: the drawing (tap for how to), the name (tap for history)
-    /// and the kit and best under it, the lift's state on the right (SET 2
-    /// OF 4 on the one you're on, Done, or 3 × 10 to come), and •••.
+    /// The drawing (tap for how to); the lift's state as a small word (SET
+    /// 2 OF 4 on the one you're on, Done, or 3 × 8–10 to come); the name at
+    /// 34 pt, wrapping to a second line rather than shrinking (tap for
+    /// history); the kit and best under it; and •••.
     private var header: some View {
-        HStack(alignment: .center, spacing: Space.g3) {
+        HStack(alignment: .top, spacing: Space.g3) {
             artTile
-            VStack(alignment: .leading, spacing: 1) {
+                .padding(.top, Space.g1)
+            VStack(alignment: .leading, spacing: 2) {
+                liftState
                 Button { openDetail(.history) } label: {
                     Text(lift.name)
-                        .font(.displaySection).textCase(.uppercase)
+                        .font(current ? Font.displayTitle : Font.displaySection).textCase(.uppercase)
                         .foregroundStyle(Color.white)
-                        .lineLimit(1).minimumScaleFactor(0.6)
+                        .lineLimit(2).minimumScaleFactor(0.9)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(.rect)
                 }
@@ -897,36 +1097,42 @@ private struct LiftSection: View {
                     Text(note)
                         .font(.caption)
                         .foregroundStyle(Sprint.faint)
-                        .lineLimit(1).minimumScaleFactor(0.85)
+                        .lineLimit(2).minimumScaleFactor(0.9)
                         .accessibilityIdentifier(tagged("targetReason", lift, current))
                 }
             }
-            liftState
             liftMenu
         }
         .padding(.leading, 10)
-        .padding(.vertical, 6)
+        .padding(.top, Space.g2)
+        .padding(.bottom, Space.g3)
         .frame(minHeight: 60)
         .accessibilityAction(named: "Move up") { if index > 0 { move(-1) } }
         .accessibilityAction(named: "Move down") { if index < session.lifts.count - 1 { move(1) } }
     }
 
-    /// The lift's state on the right of its header: where the dock is on
-    /// the lift you're on, a green Done tag once every set is in, else its
-    /// sets × reps to come.
+    /// The lift's state over its name: where the dock is on the lift you're
+    /// on, the word Done in green once every set is in, else its sets ×
+    /// reps to come.
     @ViewBuilder
     private var liftState: some View {
         if finished {
-            StateTag(text: "Done", tint: Sprint.done, ink: BoardPalette.greenInk)
+            Text("Done")
+                .boardTag(14)
+                .foregroundStyle(Sprint.done)
                 .fixedSize()
-                .accessibilityLabel("Done")
+        } else if session.skipped.contains(lift.id) {
+            Text("Skipped")
+                .boardTag(14)
+                .foregroundStyle(Sprint.muted)
+                .fixedSize()
         } else if current, let n = nextSet {
             Text("Set \(n + 1) of \(list.count)")
-                .boardTag(15)
+                .boardTag(14)
                 .foregroundStyle(Color.white)
                 .fixedSize()
         } else {
-            Text("\(list.count) × \(lift.reps)")
+            Text(LoggerLayout.scheme(list, reps: lift.reps))
                 .boardTag(14)
                 .foregroundStyle(Sprint.muted)
                 .fixedSize()
@@ -1012,6 +1218,18 @@ private struct LiftSection: View {
                 }
                 .accessibilityIdentifier(tagged("addWarmups", lift, current))
             }
+            // Another lift in its place, while nothing on it is logged.
+            Button { swap() } label: {
+                Label("Swap lift", systemImage: "arrow.triangle.2.circlepath")
+            }
+            .disabled(session.started(lift.id))
+            .accessibilityIdentifier(tagged("liftSwap", lift, current))
+            if session.hasOpenSets(lift.id) {
+                Button { skip() } label: {
+                    Label("Skip for today", systemImage: "forward")
+                }
+                .accessibilityIdentifier(tagged("liftSkip", lift, current))
+            }
             // The same as dragging its thumbnail along the strip.
             if index > 0 {
                 Button { move(-1) } label: { Label("Move up", systemImage: "arrow.up") }
@@ -1036,13 +1254,13 @@ private struct LiftSection: View {
 
     /// SET · PREVIOUS · LB · REPS · ✓, the warm-up row when there are
     /// warm-ups and no working set is in yet, then one row per set (swipe
-    /// left to remove).
+    /// left to remove; long-press and drag onto the set above to make it a
+    /// drop set), each set's drop sets right under it.
     private var table: some View {
         let sets = list
         let warm = session.warmupRows(for: lift)
-        let removable = WorkoutSession.canRemove(from: sets)
-        // The pad on a warm-up outlines that, not the set the dock logs.
-        let editingSets = editing && session.warmupFocus == nil
+        // The pad on a warm-up or a drop set outlines that, not the set the dock logs.
+        let editingSets = editing && session.warmupFocus == nil && session.dropFocus == nil
         return VStack(spacing: Space.g1) {
             SetHeader(lift: lift)
             if !warm.rows.isEmpty {
@@ -1051,13 +1269,7 @@ private struct LiftSection: View {
                     .transition(.opacity)
             }
             ForEach(Array(sets.enumerated()), id: \.element.id) { i, set in
-                SwipeToRemove(id: set.id, enabled: removable, open: $swiped, label: "Remove set \(i + 1)",
-                              onRemove: { remove(i) }) {
-                    SetRow(lift: lift, current: current, index: i, set: set, editing: editingSets && current,
-                           adopt: adopt, onEdit: showPad)
-                }
-                .id(LoggerID.row(lift.id, i))
-                .transition(still ? AnyTransition.opacity : AnyTransition.move(edge: .leading).combined(with: AnyTransition.opacity))
+                setBlock(i, set, sets: sets, editing: editingSets && current)
             }
         }
         // Taps between the rows' controls keep the pad up.
@@ -1065,6 +1277,55 @@ private struct LiftSection: View {
         .onTapGesture {}
         .animation(still ? nil : Motion.settle, value: session.activeSet)
         .animation(still ? nil : Motion.settle, value: sets.count)
+        .animation(still ? nil : Motion.settle, value: session.drops[lift.id]?.count ?? 0)
+    }
+
+    private var rowTransition: AnyTransition {
+        still ? AnyTransition.opacity : AnyTransition.move(edge: .leading).combined(with: AnyTransition.opacity)
+    }
+
+    /// One working set, then its drop sets.
+    @ViewBuilder
+    private func setBlock(_ i: Int, _ set: SetEntry, sets: [SetEntry], editing rowEditing: Bool) -> some View {
+        SwipeToRemove(id: set.id, enabled: WorkoutSession.canRemove(from: sets), open: $swiped,
+                      label: "Remove set \(i + 1)", onRemove: { remove(i) }) {
+            SetRow(lift: lift, current: current, index: i, set: set, editing: rowEditing,
+                   canDrop: DropSets.canMake(i, in: sets), landing: dropOver == set.id,
+                   adopt: adopt, onEdit: showPad, makeDrop: { makeDrop(i) })
+        }
+        .id(LoggerID.row(lift.id, i))
+        .transition(rowTransition)
+        // A set dragged here from the row below becomes a drop set of this one.
+        .dropDestination(for: String.self) { items, _ in
+            dropOver = nil
+            return dropped(items.first, onto: i, in: sets)
+        } isTargeted: { over in
+            if over, DropSets.canMake(i + 1, in: sets) {
+                dropOver = set.id
+            } else if dropOver == set.id {
+                dropOver = nil
+            }
+        }
+        ForEach(Array(session.dropRows(of: set.id, lift: lift.id).enumerated()), id: \.element.id) { k, drop in
+            SwipeToRemove(id: drop.id, enabled: true, open: $swiped, label: "Remove drop set \(DropSets.label(k))",
+                          onRemove: { removeDrop(drop.id) }) {
+                DropRow(lift: lift, current: current, parent: set, parentIndex: i, k: k, drop: drop,
+                        editing: editing, adopt: adopt, onEdit: showPad)
+            }
+            .id(LoggerID.drop(lift.id, drop.id))
+            .transition(rowTransition)
+        }
+    }
+
+    /// A set row was let go of over set i: it becomes a drop set of set i
+    /// when it's the set right under it.
+    private func dropped(_ payload: String?, onto i: Int, in sets: [SetEntry]) -> Bool {
+        guard let payload, let id = SetRow.draggedSet(payload),
+              let from = sets.firstIndex(where: { $0.id == id }), from == i + 1 else {
+            return false
+        }
+        makeDrop(from)
+        return true
     }
 
     /// The board's footer, under a hairline: one more set at the end, from
@@ -1187,6 +1448,9 @@ private struct SetHeader: View {
 /// accessibility text sizes it takes two lines.
 /// Any of it used on a lift that isn't current makes that lift current
 /// first, so the pad and the dock follow the row you touched.
+/// Press and hold the set number (or last time's numbers) and drag onto
+/// the set above to make it a drop set of that one; the same is in the
+/// hold menu and, for VoiceOver, an action on the set number.
 private struct SetRow: View {
     @Environment(WorkoutSession.self) private var session
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1199,12 +1463,28 @@ private struct SetRow: View {
     let set: SetEntry
     /// The number pad is up, so the box it's filling in is outlined.
     let editing: Bool
+    /// This set can become a drop set of the set above it.
+    let canDrop: Bool
+    /// The set below is being dragged over this one: it lands here.
+    let landing: Bool
     /// Makes this row's lift current before the row acts.
     let adopt: () -> Void
     /// A box was tapped: bring the pad up.
     let onEdit: () -> Void
+    /// Makes this set a drop set of the set above it.
+    let makeDrop: () -> Void
     /// Press and hold the weight to see it as a percent of your max.
     @State private var percentShown = false
+
+    /// What a dragged set carries: its id, marked so nothing else dropped
+    /// on a row (a lift from the strip) is taken for a set.
+    static func payload(_ id: UUID) -> String { "bruut-set:\(id.uuidString)" }
+
+    static func draggedSet(_ payload: String) -> UUID? {
+        let mark = "bruut-set:"
+        guard payload.hasPrefix(mark) else { return nil }
+        return UUID(uuidString: String(payload.dropFirst(mark.count)))
+    }
 
     private var active: Bool { current && session.activeSet == index && !set.done }
     private var still: Bool { reduceMotion || Motion.uiTesting }
@@ -1215,8 +1495,7 @@ private struct SetRow: View {
             if typeSize.isAccessibilitySize {
                 VStack(spacing: 6) {
                     HStack(spacing: SetGrid.gap(oneSide)) {
-                        badge
-                        previous(prefix: "Previous ")
+                        lead(prefix: "Previous ")
                         check
                     }
                     HStack(spacing: SetGrid.gap(oneSide)) {
@@ -1227,8 +1506,7 @@ private struct SetRow: View {
                 .padding(.vertical, 6)
             } else {
                 HStack(spacing: SetGrid.gap(oneSide)) {
-                    badge
-                    previous(prefix: "")
+                    lead(prefix: "")
                     if lift.equipment.hasWeight { weightCell(wide: false) }
                     repsCells(wide: false)
                     check
@@ -1252,6 +1530,28 @@ private struct SetRow: View {
                     .animation(still ? nil : Motion.snap, value: set.done)
             }
         }
+        // The set below is over this one: a dashed outline where it lands.
+        .overlay {
+            if landing {
+                RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
+                    .strokeBorder(Color.white, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                    .background(Color.white.opacity(0.06), in: .rect(cornerRadius: Radius.control, style: .continuous))
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
+        }
+        .animation(still ? nil : Motion.brisk, value: landing)
+    }
+
+    /// The set number and last time's numbers: what you hold to drag the
+    /// set onto the one above.
+    private func lead(prefix: String) -> some View {
+        HStack(spacing: SetGrid.gap(oneSide)) {
+            badge
+            previous(prefix: prefix)
+        }
+        .modifier(SetDrag(enabled: canDrop, payload: Self.payload(set.id),
+                          title: "Make a drop set of set \(index)", action: makeDrop))
     }
 
     /// The set number in a rounded square; white with dark ink on the set
@@ -1263,6 +1563,11 @@ private struct SetRow: View {
             .frame(width: SetGrid.badge, height: SetGrid.height)
             .background(active ? Color.white : Sprint.s2, in: .rect(cornerRadius: Radius.small, style: .continuous))
             .accessibilityLabel(active ? "Set \(index + 1), next up" : "Set \(index + 1)")
+            .accessibilityActions {
+                if canDrop {
+                    Button("Make a drop set of set \(index)") { makeDrop() }
+                }
+            }
     }
 
     /// Last time's numbers in plain grey, centred between the set number
@@ -2136,20 +2441,30 @@ nonisolated struct CheckGlyph: Shape {
 
 /// Beat last time without a record: one quiet 36 pt row in the dock, a
 /// green up mark and the line in white. Gold stays for all-time bests.
+/// While a box is being typed into (`live`), the same row says how the
+/// number stands against last time, key by key: "5 lb over last time" with
+/// the mark and the word green, "10 lb under last time" in white, "Same as
+/// last time" and "First time on this lift" muted.
 private struct UpOnLastTime: View {
     let text: String
     var detail: String? = nil
+    var live: LastTimeLine.Line? = nil
+
+    private var tone: LastTimeLine.Tone { live?.tone ?? .over }
 
     var body: some View {
         HStack(spacing: Space.g2) {
-            Image(systemName: "arrowtriangle.up.fill")
-                .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(Sprint.done)
-            Text(text)
+            if tone == .over || tone == .under {
+                Image(systemName: tone == .over ? "arrowtriangle.up.fill" : "arrowtriangle.down.fill")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(tone == .over ? Sprint.done : Sprint.muted)
+                    .accessibilityHidden(true)
+            }
+            line
                 .font(.footnote.weight(.semibold)).monospacedDigit()
-                .foregroundStyle(Color.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
+                .contentTransition(.numericText())
             Spacer(minLength: 0)
             if let detail {
                 Text(detail)
@@ -2163,6 +2478,436 @@ private struct UpOnLastTime: View {
         .frame(maxWidth: .infinity, minHeight: 36)
         .overlay(alignment: .bottom) { BoardRule() }
         .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("upOnLastTime")
+        .accessibilityIdentifier(live == nil ? "upOnLastTime" : "lastTimeLine")
+    }
+
+    /// The sentence, its state word green when it's over.
+    private var line: Text {
+        guard let live else { return Text(text).foregroundStyle(Color.white) }
+        switch live.tone {
+        case .over:
+            let word = Text(live.word).foregroundStyle(Sprint.done)
+            return Text("\(live.lead) \(word) \(live.tail)").foregroundStyle(Color.white)
+        case .under:
+            return Text(live.text).foregroundStyle(Color.white)
+        case .same, .first:
+            return Text(live.text).foregroundStyle(Sprint.muted)
+        }
+    }
+}
+
+// MARK: - Drop sets
+
+/// A set row's hold: its menu (Make a drop set of the set above) and the
+/// drag that does the same, only where the set can become one.
+private struct SetDrag: ViewModifier {
+    let enabled: Bool
+    let payload: String
+    let title: String
+    let action: () -> Void
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if enabled {
+            content
+                .contextMenu {
+                    Button(action: action) {
+                        Label(title, systemImage: "arrow.turn.down.right")
+                    }
+                }
+                .draggable(payload)
+        } else {
+            content
+        }
+    }
+}
+
+/// A drop set under its set: indented, shorter (40), "↳ D1" where the set
+/// number goes, how much lighter it is where Previous goes, its own boxes
+/// and check. Ticking it starts no rest and never makes a record. Swipe it
+/// left to remove it.
+private struct DropRow: View {
+    @Environment(WorkoutSession.self) private var session
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let lift: Lift
+    let current: Bool
+    /// The working set it hangs off, and that set's place.
+    let parent: SetEntry
+    let parentIndex: Int
+    /// Its place among that set's drops.
+    let k: Int
+    let drop: DropEntry
+    /// The number pad is up.
+    let editing: Bool
+    let adopt: () -> Void
+    let onEdit: () -> Void
+
+    private var still: Bool { reduceMotion || Motion.uiTesting }
+    private var name: String { DropSets.label(k) }
+    private var oneSide: Bool { lift.unilateral }
+    private static let height: CGFloat = 36
+
+    var body: some View {
+        HStack(spacing: SetGrid.gap(oneSide)) {
+            Text("↳ \(name)")
+                .font(.caption.weight(.heavy))
+                .foregroundStyle(Color.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(width: SetGrid.badge, height: Self.height)
+                .background(Sprint.s2, in: .rect(cornerRadius: Radius.small, style: .continuous))
+                .accessibilityLabel("Drop set \(name) of set \(parentIndex + 1)")
+            Text(note)
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(Sprint.faint)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .frame(maxWidth: .infinity, alignment: .center)
+            if lift.equipment.hasWeight {
+                box("\(drop.weight)", field: .weight, width: oneSide ? SetGrid.sideWeight : SetGrid.box)
+            }
+            if oneSide {
+                box("\(drop.reps)", field: .reps, width: SetGrid.side)
+                box("\(drop.repsRight ?? drop.reps)", field: .repsRight, width: SetGrid.side)
+            } else {
+                box("\(drop.reps)", field: .reps, width: SetGrid.box)
+            }
+            check
+        }
+        .padding(.leading, SetGrid.inset + Space.g3)
+        .padding(.trailing, SetGrid.inset)
+        .frame(minHeight: 40)
+    }
+
+    /// "20 lb lighter", or Drop set when it isn't lighter.
+    private var note: String {
+        let less = parent.weight - drop.weight
+        guard lift.equipment.hasWeight, lift.equipment != .assisted, drop.weight > 0, less > 0 else { return "Drop set" }
+        return "\(less) lb lighter"
+    }
+
+    private var check: some View {
+        Button {
+            adopt()
+            Motion.perform(Motion.settle, reduceMotion: reduceMotion) { session.toggleDrop(drop.id, lift: lift.id) }
+        } label: {
+            ZStack {
+                CheckGlyph()
+                    .stroke(Sprint.faint, style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
+                    .opacity(drop.done ? 0 : 1)
+                CheckGlyph()
+                    .trim(from: 0, to: drop.done ? 1 : 0)
+                    .stroke(BoardPalette.greenInk, style: StrokeStyle(lineWidth: 2.8, lineCap: .round, lineJoin: .round))
+                    .animation(still ? nil : Motion.fade, value: drop.done)
+            }
+            .frame(width: 18, height: 18)
+            .frame(width: SetGrid.check, height: Self.height)
+            .background(drop.done ? Sprint.done : Sprint.s2, in: .rect(cornerRadius: Radius.small, style: .continuous))
+            .frame(height: 40)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(drop.done ? "Drop set \(name) logged" : "Log drop set \(name)")
+        .accessibilityHint(drop.done ? "Tap to undo" : "")
+        .accessibilityIdentifier(tagged("dropCheck-\(parentIndex)-\(k)", lift, current))
+    }
+
+    /// A box you can type into, like a set's but shorter: the pad's 2 pt
+    /// outline while it's filling this one in. A ticked drop keeps its numbers.
+    private func box(_ text: String, field: WorkoutSession.Field, width: CGFloat) -> some View {
+        let focused = editing && session.dropFocus == WorkoutSession.DropFocus(lift: lift.id, id: drop.id, field: field)
+        let name = field == .weight ? "dropWeight" : field == .repsRight ? "dropRepsRight" : "dropReps"
+        return Button {
+            guard !drop.done else { return }
+            adopt()
+            session.focusDrop(drop.id, field, lift: lift.id)
+            onEdit()
+        } label: {
+            Text(text)
+                .font(.numeralStat)
+                .contentTransition(.numericText())
+                .foregroundStyle(drop.done ? Color.white.opacity(0.62) : Color.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(width: width, height: Self.height)
+                .overlay {
+                    RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
+                        .strokeBorder(focused ? Color.white : drop.done ? Color.clear : Sprint.stroke, lineWidth: focused ? 2 : 1)
+                }
+                .frame(height: 40)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(field == .weight ? "Drop set \(self.name) weight, \(lift.weightText(Int(text) ?? 0))"
+                            : field == .repsRight ? "Drop set \(self.name), \(text) reps right" : "Drop set \(self.name), \(text) reps")
+        .accessibilityHint(drop.done ? "Logged. Untick it to change it." : "Opens the number pad")
+        .accessibilityIdentifier(tagged("\(name)-\(parentIndex)-\(k)", lift, current))
+    }
+}
+
+// MARK: - Folded lifts
+
+/// How the logger's page is laid out, kept pure so it can be tested: which
+/// lifts are open and which fold into rows, and what a folded row says.
+enum LoggerLayout {
+    /// A run of the page: one open lift, or folded lifts sharing a board.
+    nonisolated struct Block: Identifiable, Equatable {
+        let lifts: [Int]
+        let open: Bool
+        let id: String
+    }
+
+    /// The page from top to bottom: each open lift on its own, the lifts
+    /// between them folded together.
+    static func blocks(ids: [String], open: Set<Int>) -> [Block] {
+        var out: [Block] = []
+        var run: [Int] = []
+        for i in ids.indices {
+            if open.contains(i) {
+                if let first = run.first {
+                    out.append(Block(lifts: run, open: false, id: "fold-\(ids[first])"))
+                    run = []
+                }
+                out.append(Block(lifts: [i], open: true, id: "open-\(ids[i])"))
+            } else {
+                run.append(i)
+            }
+        }
+        if let first = run.first {
+            out.append(Block(lifts: run, open: false, id: "fold-\(ids[first])"))
+        }
+        return out
+    }
+
+    /// Sets × reps to come: "3 × 8", "3 × 8–10" when the reps vary.
+    static func scheme(_ list: [SetEntry], reps fallback: Int) -> String {
+        guard let low = list.map(\.reps).min(), let high = list.map(\.reps).max() else { return "No sets" }
+        let reps = low == high ? "\(low)" : "\(low)–\(high)"
+        return "\(list.count) × \(low == 0 && high == 0 ? "\(fallback)" : reps)"
+    }
+
+    /// What a folded lift's row says on its right.
+    nonisolated enum Fold: Equatable {
+        /// Every set in: "4 sets · 230 × 6".
+        case done(String)
+        /// Skipped for today, with what was done first if anything: "2 of 4 sets".
+        case skipped(String)
+        /// Started, not finished: "2 of 4 sets".
+        case partway(String)
+        /// Nothing in yet: "3 × 8–10".
+        case upcoming(String)
+    }
+
+    static func fold(_ list: [SetEntry], skipped: Bool, lift: Lift, drops: Int) -> Fold {
+        let done = list.filter(\.done)
+        let of = "\(done.count) of \(list.count) \(list.count == 1 ? "set" : "sets")"
+        if skipped { return .skipped(done.isEmpty ? "" : of) }
+        if !list.isEmpty, done.count == list.count {
+            let count = WorkoutSession.countText(sets: done.count, drops: drops)
+            guard let top = WorkoutSession.topSet(done, lift: lift) else { return .done(count) }
+            return .done("\(count) · \(WorkoutSession.setLine(top, lift: lift))")
+        }
+        if !done.isEmpty { return .partway(of) }
+        return .upcoming(scheme(list, reps: lift.reps))
+    }
+}
+
+/// Lifts that aren't the one you're on, folded to slim rows on one board,
+/// a hairline between them. Tap a row to make that lift current.
+private struct FoldedLifts: View {
+    @Environment(WorkoutSession.self) private var session
+    let indices: [Int]
+    let open: (Int) -> Void
+    /// Moves a lift (by id) to a place.
+    let move: (String, Int) -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(indices.enumerated()), id: \.element) { n, i in
+                if let lift = session.lifts[safe: i] {
+                    if n > 0 { BoardRule() }
+                    FoldedLiftRow(index: i, lift: lift, open: { open(i) }, move: { to in move(lift.id, to) })
+                        .id(LoggerID.section(lift.id))
+                }
+            }
+        }
+        .boardCard()
+    }
+}
+
+/// A folded lift, 48 tall: its thumbnail, its name (up to two lines), and
+/// on the right Done in green with what you did, Skipped, how far it got,
+/// or its sets × reps to come.
+private struct FoldedLiftRow: View {
+    @Environment(WorkoutSession.self) private var session
+    let index: Int
+    let lift: Lift
+    let open: () -> Void
+    let move: (Int) -> Void
+
+    private var fold: LoggerLayout.Fold {
+        let done = (session.drops[lift.id] ?? []).filter(\.done).count
+        return LoggerLayout.fold(session.sets[lift.id] ?? [], skipped: session.skipped.contains(lift.id), lift: lift, drops: done)
+    }
+
+    var body: some View {
+        let state = self.fold
+        Button(action: open) {
+            HStack(spacing: Space.g3) {
+                LiftThumb(name: lift.name, glyph: lift.glyph, size: 34)
+                Text(lift.name)
+                    .tTitle()
+                    .foregroundStyle(Color.white)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.9)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                trailing(state)
+            }
+            .padding(.horizontal, Space.g3)
+            .padding(.vertical, Space.g1)
+            .frame(minHeight: 48)
+            .contentShape(.rect)
+        }
+        .pressFeel()
+        .accessibilityLabel("\(lift.name), \(Self.spoken(state))")
+        .accessibilityHint("Opens the lift")
+        .accessibilityIdentifier("liftRow-\(lift.id)")
+        .accessibilityAction(named: "Move up") { if index > 0 { move(index - 1) } }
+        .accessibilityAction(named: "Move down") { if index < session.lifts.count - 1 { move(index + 1) } }
+    }
+
+    @ViewBuilder
+    private func trailing(_ fold: LoggerLayout.Fold) -> some View {
+        switch fold {
+        case .done(let detail):
+            VStack(alignment: .trailing, spacing: 1) {
+                Text("Done").boardTag(14).foregroundStyle(Sprint.done)
+                Text(detail).tCap().monospacedDigit().lineLimit(1)
+            }
+            .fixedSize()
+        case .skipped(let detail):
+            VStack(alignment: .trailing, spacing: 1) {
+                Text("Skipped").boardTag(14).foregroundStyle(Sprint.muted)
+                if !detail.isEmpty { Text(detail).tCap().lineLimit(1) }
+            }
+            .fixedSize()
+        case .partway(let detail):
+            Text(detail)
+                .font(.caption.weight(.semibold)).monospacedDigit()
+                .foregroundStyle(Color.white)
+                .fixedSize()
+        case .upcoming(let scheme):
+            Text(scheme).boardTag(14).foregroundStyle(Sprint.muted).fixedSize()
+        }
+    }
+
+    static func spoken(_ fold: LoggerLayout.Fold) -> String {
+        switch fold {
+        case .done(let d): "done, \(d.replacingOccurrences(of: "×", with: "for"))"
+        case .skipped(let d): d.isEmpty ? "skipped" : "skipped, \(d) done"
+        case .partway(let d): "\(d) done"
+        case .upcoming(let s): s.replacingOccurrences(of: "×", with: "sets of").replacingOccurrences(of: "–", with: " to ")
+        }
+    }
+}
+
+// MARK: - Start
+
+/// Under the workout's name while nothing is logged: "First up · Bench
+/// Press, 4 sets".
+private struct FirstUpLine: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Sprint.muted)
+            .lineLimit(2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Space.g1)
+            .padding(.bottom, Space.g1)
+            .accessibilityIdentifier("firstUp")
+    }
+}
+
+/// The opt-in 3-2-1 (Settings: `WorkoutSession.countdownKey`), 1.5 s over
+/// the logger when a workout opens with nothing logged. Tap anywhere to
+/// skip it.
+private struct StartCountdown: View {
+    let line: String
+    let still: Bool
+    let done: () -> Void
+    @State private var count = 3
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.88).ignoresSafeArea()
+            VStack(spacing: Space.g3) {
+                Text("Starting workout").boardTag(14).foregroundStyle(Sprint.muted)
+                Text("\(count)")
+                    .font(.numeralHero)
+                    .foregroundStyle(Color.white)
+                    .contentTransition(.numericText(countsDown: true))
+                Text(line).tSub().multilineTextAlignment(.center).lineLimit(2)
+                Text("Tap to skip").tCap().padding(.top, Space.g4)
+            }
+            .padding(.horizontal, Space.g6)
+        }
+        .contentShape(.rect)
+        .onTapGesture { done() }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel("Starting in \(count). \(line)")
+        .accessibilityHint("Skips the countdown")
+        .accessibilityAction { done() }
+        .accessibilityIdentifier("startCountdown")
+        .task {
+            Feel.selection()
+            for next in [2, 1] {
+                try? await Task.sleep(for: .milliseconds(500))
+                guard !Task.isCancelled else { return }
+                withAnimation(still ? nil : Motion.snap) { count = next }
+                Feel.selection()
+            }
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            done()
+        }
+    }
+}
+
+// MARK: - Dock rack
+
+/// The dumbbell rack in the dock, in place of the rest row while a
+/// dumbbell weight is typed: flick to a size you own and it's the set's
+/// weight. The pad stays under it; ⌄ closes it.
+private struct DockRack: View {
+    @Environment(WorkoutSession.self) private var session
+    let close: () -> Void
+
+    var body: some View {
+        let lift = session.lift
+        HStack(alignment: .center, spacing: 0) {
+            DumbbellSelector(lift: lift, selection: Binding(
+                get: { DumbbellSelector.start(for: session.activeWeight, in: Loading.dumbbellRack) },
+                set: { w in session.pickWeight(w) }
+            ), inline: true)
+            Button(action: close) {
+                Image(systemName: "chevron.down")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Sprint.muted)
+                    .frame(width: 44, height: 44)
+                    .contentShape(.rect)
+            }
+            .pressFeel()
+            .accessibilityLabel("Close the rack")
+            .accessibilityIdentifier("closeDockRack")
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, Space.g1)
+        .overlay(alignment: .bottom) { BoardRule() }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("dockRack")
     }
 }

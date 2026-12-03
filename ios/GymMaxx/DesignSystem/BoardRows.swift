@@ -451,3 +451,140 @@ struct WeekSquares: View {
         }
     }
 }
+
+// MARK: - Date stack
+
+/// One day as a row on a board (the day lists under Steps, Water, Eat and
+/// the calendar): the date stacked on the left (the day's letters as a
+/// label over its number as a stat numeral), then the state as a word in
+/// its state colour ("Goal met" green, "2,100 short" white, "Rest" steel),
+/// a muted detail line of real numbers ("1,050 eaten · 520 active"), and
+/// a chevron when the row opens something. No box: hairlines between rows.
+/// The whole row is one VoiceOver element that reads a sentence
+/// (`DateStackText.spoken`). The caller wraps a tappable row in a `Button`
+/// with `.pressFeel()`.
+struct DateStack: View {
+    let date: Date
+    let state: String
+    /// The state's colour, through `StateTone`: `.open` white, `.met`
+    /// green, `.record` gold, `.rest` steel ink, `.caution` amber.
+    var tone: DateStackTone = .open
+    var detail: String? = nil
+    var chevron = false
+    var divider = true
+    var isToday = false
+    var calendar: Calendar = .current
+    /// What VoiceOver reads, when the screen words it its own way.
+    var spoken: String? = nil
+
+    var body: some View {
+        HStack(spacing: 14) {
+            dateColumn
+            VStack(alignment: .leading, spacing: 2) {
+                Text(state)
+                    .tTitle()
+                    .foregroundStyle(StateTone.tint(tone.kind))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                if let detail {
+                    Text(detail)
+                        .tSub()
+                        .monospacedDigit()
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: Space.g2)
+            if chevron {
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Sprint.faint)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, Space.g2)
+        .frame(minHeight: 56)
+        .overlay(alignment: .bottom) {
+            if divider { BoardRule().padding(.leading, 14) }
+        }
+        .contentShape(.rect)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken ?? DateStackText.spoken(date: date, state: state, detail: detail,
+                                                           isToday: isToday, calendar: calendar))
+    }
+
+    /// "WED" over "2", centred in a fixed column so every row's words line up.
+    private var dateColumn: some View {
+        VStack(spacing: 0) {
+            Caps(text: DateStackText.letters(date, calendar: calendar),
+                 color: isToday ? Color.white : Sprint.muted)
+            Text(DateStackText.number(date, calendar: calendar))
+                .font(.numeralStat)
+                .foregroundStyle(Color.white)
+                .lineLimit(1)
+        }
+        .frame(minWidth: 34)
+    }
+}
+
+/// What a day's state word says about it, which sets its colour. Kept apart
+/// from `StateKind` so the pure word builders can return it.
+nonisolated enum DateStackTone: Equatable, Sendable {
+    /// Nothing to judge yet, or short of the goal: white.
+    case open
+    /// Goal met, trained, on target: green.
+    case met
+    /// A record or best day: gold.
+    case record
+    /// Rest, excused, nothing logged: steel ink.
+    case rest
+    /// Something to look at: amber.
+    case caution
+}
+
+extension DateStackTone {
+    var kind: StateKind {
+        switch self {
+        case .open: .open
+        case .met: .trained
+        case .record: .record
+        case .rest: .rest
+        case .caution: .caution
+        }
+    }
+}
+
+/// The words a `DateStack` row shows and says. Pure, for the tests: the
+/// calendar carries the locale and time zone.
+nonisolated enum DateStackText {
+    /// "Wed": the day's short name, which the row sets in caps.
+    static func letters(_ date: Date, calendar: Calendar) -> String {
+        date.formatted(style(calendar).weekday(.abbreviated))
+    }
+
+    /// "2": the day of the month.
+    static func number(_ date: Date, calendar: Calendar) -> String {
+        "\(calendar.component(.day, from: date))"
+    }
+
+    /// "Wednesday, December 2", or "Today, Wednesday, December 2".
+    static func dayName(_ date: Date, isToday: Bool = false, calendar: Calendar) -> String {
+        let name = date.formatted(style(calendar).weekday(.wide).month(.wide).day())
+        return isToday ? "Today, " + name : name
+    }
+
+    /// The row as one sentence: "Wednesday, December 2. Goal met. 8,421
+    /// steps, goal 10,000." The detail's dots become commas for speech.
+    static func spoken(date: Date, state: String, detail: String?, isToday: Bool = false,
+                       calendar: Calendar) -> String {
+        var parts = [dayName(date, isToday: isToday, calendar: calendar), state]
+        if let detail, !detail.isEmpty {
+            parts.append(detail.replacingOccurrences(of: " · ", with: ", "))
+        }
+        return parts.joined(separator: ". ") + "."
+    }
+
+    private static func style(_ calendar: Calendar) -> Date.FormatStyle {
+        Date.FormatStyle(locale: calendar.locale ?? .autoupdatingCurrent, calendar: calendar,
+                         timeZone: calendar.timeZone)
+    }
+}

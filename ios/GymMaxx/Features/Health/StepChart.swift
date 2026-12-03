@@ -136,6 +136,7 @@ struct StepChartCard: View {
                 rangePicker
                 readout(p, previous: previous, bar: bar)
                 chart(p)
+                GoalBarLegend(met: legendMet, today: p.bars.contains(where: { $0.isCurrent && !$0.isFuture }) ? legendToday : nil)
                 insights(p)
                     .padding(.top, Space.g1)
                 Button { Motion.perform(Motion.settle, reduceMotion: reduceMotion) { showSource.toggle() } } label: {
@@ -343,11 +344,16 @@ struct StepChartCard: View {
 
     private func chart(_ p: StepPeriod) -> some View {
         // Swift Charts' closures can't read main-actor statics, so every
-        // colour and label they need is captured here first.
-        let met = Sprint.done
-        let today = Color.white.opacity(0.78)
-        let rest = Color.white.opacity(0.26)
-        let rule = Color.white.opacity(0.4)
+        // colour and label they need is captured here first. The bar
+        // language is the goal charts' (`GoalBars`): green met, white not,
+        // the bar still filling in dashed (drawn by the overlay).
+        let fills = Dictionary(uniqueKeysWithValues: p.bars.map { ($0.index, GoalBars.fill(Self.state($0))) })
+        let radius = GoalBars.radius
+        let dimmed = GoalBars.dimmed
+        let rule = GoalBars.goal
+        let ruleStroke = GoalBars.goalStroke
+        let grid = GoalBars.grid
+        let gridStroke = GoalBars.gridStroke
         let faint = Sprint.faint
         let picked = selected
         let keys = p.bars.map { "\($0.index)" }
@@ -360,25 +366,34 @@ struct StepChartCard: View {
         let goalValue = goal ?? -1
         let goalLabel = goal.map { StepAwards.compact($0) } ?? ""
         let goalMarks = goal.map { [$0] } ?? []
-        let currentKey = p.bars.first { $0.isCurrent }.map { "\($0.index)" }
+        let current = p.bars.first { $0.isCurrent && !$0.isFuture }
+        let currentKey = current.map { "\($0.index)" }
+        let currentInk = current.map { GoalBars.outline(Self.state($0)) } ?? Color.white
+        let currentOpacity = (picked == nil) || (picked == current?.index) ? 1 : dimmed
         return Chart {
             ForEach(p.bars) { b in
                 BarMark(x: .value("Bar", "\(b.index)"), y: .value("Steps", b.steps), width: .fixed(width))
-                    .cornerRadius(min(3, width / 2))
-                    .foregroundStyle(b.met ? met : (b.isCurrent ? today : rest))
-                    .opacity((picked == nil) || (picked == b.index) ? 1 : 0.35)
+                    .cornerRadius(min(radius, width / 2))
+                    .foregroundStyle(fills[b.index] ?? Color.clear)
+                    .opacity((picked == nil) || (picked == b.index) ? 1 : dimmed)
             }
             if let goal {
                 RuleMark(y: .value("Goal", goal))
                     .foregroundStyle(rule)
-                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                    .lineStyle(ruleStroke)
             }
         }
         .chartXScale(domain: keys)
         .chartXSelection(value: $raw)
+        .chartOverlay { proxy in
+            if let current {
+                DashedBar(proxy: proxy, x: "\(current.index)", from: 0, to: current.steps, width: width,
+                          color: currentInk, opacity: currentOpacity)
+            }
+        }
         .chartYAxis {
             AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { v in
-                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2, 3])).foregroundStyle(Color.white.opacity(0.1))
+                AxisGridLine(stroke: gridStroke).foregroundStyle(grid)
                 AxisValueLabel {
                     if let n = v.as(Int.self), !((goalValue > 0) && (abs(n - goalValue) * 5 < goalValue)) {
                         Text(n >= 1000 ? "\(n / 1000)K" : "\(n)")
@@ -424,6 +439,29 @@ struct StepChartCard: View {
         }
         .accessibilityAction(named: "Next \(range.rawValue.lowercased())") {
             if offset < 0 { offset += 1 }
+        }
+    }
+
+    /// A bar in the goal charts' language: green met, white not, the bar
+    /// still filling in (this hour, today, this month) dashed.
+    static func state(_ b: StepBar) -> GoalBarState {
+        GoalBarState.of(met: b.met, isCurrent: b.isCurrent, isFuture: b.isFuture)
+    }
+
+    /// The legend's words for this range.
+    private var legendMet: String {
+        switch range {
+        case .day: "hit \(StepRules.hourTarget)+ steps"
+        case .week, .month: "met the goal"
+        case .year: "averaged the goal"
+        }
+    }
+
+    private var legendToday: String {
+        switch range {
+        case .day: "this hour so far"
+        case .week, .month: "today so far"
+        case .year: "this month so far"
         }
     }
 

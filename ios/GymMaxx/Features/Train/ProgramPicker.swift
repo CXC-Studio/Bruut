@@ -392,23 +392,17 @@ struct ProgramDetailView: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Sprint.muted)
                         .hitArea44()
+                        .accessibilityHint(Voice.programLeave(current: current))
                         .accessibilityIdentifier("leaveProgram")
                     }
                     .frame(maxWidth: .infinity)
-                } else if program.kind == .waves {
-                    NavigationLink { TrainingMaxView(program: program, onFinish: onFinish) } label: {
-                        Text("Start program")
-                    }
-                    .buttonStyle(.sprint())
-                    .accessibilityIdentifier("startProgram")
                 } else {
-                    Button("Start program") {
-                        current = program.name
-                        Feel.entered()
-                        onFinish()
-                    }
-                    .buttonStyle(.sprint())
-                    .accessibilityIdentifier("startProgram")
+                    // What starting it touches, said right above the button.
+                    Text(Voice.programStart(current: current))
+                        .tSub()
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("programScope")
+                    startButton
                 }
             }
             .sprintScreen()
@@ -420,6 +414,26 @@ struct ProgramDetailView: View {
         .navigationTitle(program.daysText + " · " + program.cycle)
         .toolbarVisibility(.visible, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// Start program: the waves ask for your maxes first; the others start
+    /// at once.
+    @ViewBuilder private var startButton: some View {
+        if program.kind == .waves {
+            NavigationLink { TrainingMaxView(program: program, onFinish: onFinish) } label: {
+                Text("Start program")
+            }
+            .buttonStyle(.sprint())
+            .accessibilityIdentifier("startProgram")
+        } else {
+            Button("Start program") {
+                current = program.name
+                Feel.entered()
+                onFinish()
+            }
+            .buttonStyle(.sprint())
+            .accessibilityIdentifier("startProgram")
+        }
     }
 
     private var waveTable: some View {

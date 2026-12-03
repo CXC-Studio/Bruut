@@ -50,6 +50,43 @@ enum StateTone {
     static let line = Color.white.opacity(0.78)
 }
 
+// MARK: - State wash
+
+/// The one colour wash the app allows: a soft, still radial wash in the
+/// state's colour behind Home's Today hero, and nowhere else. It is centred
+/// on the mark (top right), never on the words, peaks at 12% (6% for a
+/// plan, whose colour is white) and is gone well inside the hero's own
+/// frame, so it fades to the board's black before the rows under it. Off
+/// under Reduce Transparency. Not a glow: no blur, no animation, no light
+/// on the words.
+struct StateWash: View {
+    let kind: StateKind
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    /// The wash's strongest point, by state.
+    static func strength(_ k: StateKind) -> Double {
+        k == .open ? 0.06 : 0.12
+    }
+
+    var body: some View {
+        if !reduceTransparency {
+            let tint = StateTone.tint(kind)
+            EllipticalGradient(
+                gradient: Gradient(stops: [
+                    .init(color: tint.opacity(Self.strength(kind)), location: 0),
+                    .init(color: tint.opacity(Self.strength(kind) * 0.35), location: 0.45),
+                    .init(color: tint.opacity(0), location: 1),
+                ]),
+                center: UnitPoint(x: 0.86, y: 0.42),
+                startRadiusFraction: 0,
+                endRadiusFraction: 0.62
+            )
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+}
+
 // MARK: - State headline
 
 /// A state, said in words: TRAINED in green, NEW RECORD in gold, REST DAY

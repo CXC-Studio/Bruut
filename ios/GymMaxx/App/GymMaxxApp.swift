@@ -11,10 +11,11 @@ struct GymMaxxApp: App {
     /// outranks anything written to UserDefaults, so the stored flag alone
     /// can't end a UI test's first run.
     @State private var finishedFirstRun = false
-    /// Cold start only: a fresh process shows the splash once, and a deep
-    /// link or a UI test skips it.
-    @State private var splash = (!Motion.uiTesting && UserDefaults.standard.bool(forKey: "onboarded"))
-        || ProcessInfo.processInfo.arguments.contains("-splashHold")
+    /// Cold start only (SplashPlan): a fresh process shows the splash once,
+    /// a warm return, a deep link or a UI test skips it.
+    @State private var splash = SplashClock.showsOnLaunch()
+    /// Home's scale while the splash hands off into it (SplashView).
+    @State private var homeScale: CGFloat = 1
     /// The unit tests run inside the app. Then it shows nothing and starts
     /// nothing: no onboarding, Health, notifications or widgets.
     static let hostsUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
@@ -37,10 +38,13 @@ struct GymMaxxApp: App {
                         .transition(.opacity)
                 }
             }
+            // Home is laid out under the splash from the first frame and
+            // grows the last few percent into place as it hands off.
+            .scaleEffect(homeScale)
             .overlay {
                 if splash {
-                    SplashView { withAnimation(.easeOut(duration: 0.15)) { splash = false } }
-                        .transition(.opacity)
+                    // Fully faded by the time it calls back, so it just goes.
+                    SplashView(homeScale: $homeScale) { splash = false }
                 }
             }
             .environment(session)
@@ -78,6 +82,8 @@ struct GymMaxxApp: App {
                 case .inactive: session.saveNow()
                 case .background:
                     session.saveNow()
+                    // A return soon after is warm: no splash (SplashPlan).
+                    SplashClock.noteLeft()
                     RestAlerts.shared.appMovedToBackground()
                     HomeWidgets.refresh()
                 case .active:

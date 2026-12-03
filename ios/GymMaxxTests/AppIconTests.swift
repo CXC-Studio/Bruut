@@ -52,6 +52,28 @@ struct AppIconTests {
         #expect(IconUnlock.workouts(50).howTo == "Finish 50 workouts")
     }
 
+    // MARK: Words (the picker's carousel)
+
+    @Test func everyIconHasOneDryLine() {
+        for c in AppIconChoice.allCases {
+            let line = c.line
+            #expect(!line.isEmpty)
+            #expect(line.count <= 48, "\(c.title)'s line is too long for one line")
+            #expect(!line.contains("!"), "\(c.title)'s line shouts")
+            #expect(!line.contains("\n"))
+        }
+        let lines = AppIconChoice.allCases.map(\.line)
+        #expect(Set(lines).count == lines.count)
+        #expect(AppIconChoice.iron.line == "Bare metal, nothing polished.")
+    }
+
+    @Test func earnedReadsPlainly() {
+        #expect(IconUnlock.always.earned == "Yours from day one")
+        #expect(IconUnlock.records(10).earned == "Earned with 10 records")
+        #expect(IconUnlock.workouts(50).earned == "Earned with 50 workouts")
+        #expect(IconUnlock.workouts(1).earned == "Earned with your first workout")
+    }
+
     // MARK: Counts
 
     @Test func progressCountsWorkoutsAndEveryRecord() {

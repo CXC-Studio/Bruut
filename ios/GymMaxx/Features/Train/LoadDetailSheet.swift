@@ -81,8 +81,9 @@ struct LoadDetailSheet: View {
                 Text(lift.name)
                     .font(.displayScreen)
                     .textCase(.uppercase)
+                    // Names wrap, never shrink much.
                     .lineLimit(2)
-                    .minimumScaleFactor(0.7)
+                    .minimumScaleFactor(0.9)
                     .fixedSize(horizontal: false, vertical: true)
                 StateTag(text: caption)
             }

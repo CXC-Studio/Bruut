@@ -18,6 +18,11 @@ nonisolated struct LoggedSet: Codable, Hashable, Sendable {
     var repsRight: Int?
     var rpe: Double?
     var record: Bool
+    /// A drop set: the position of the working set it followed. Nil for a
+    /// working set. Drops are kept apart from the working sets (see
+    /// `LiftHistory.drops(for:)`), so last time, bests and records never
+    /// see them. `position` is then its place among that set's drops.
+    var dropOf: Int? = nil
 }
 
 /// One weight and the most reps done with it, for a lift's rep records.
@@ -62,10 +67,19 @@ enum LiftHistory {
     /// Where the sets are kept. The app uses `.standard`; unit tests point
     /// it at a suite of their own.
     static var defaults: UserDefaults = .standard {
-        didSet { cached = nil }
+        didSet {
+            cached = nil
+            cachedDrops = nil
+        }
     }
     private static var store: HistoryStore<LoggedSet> {
         HistoryStore(key: key, version: version, defaults: defaults, log: log)
+    }
+    /// Drop sets, kept under a key of their own so nothing that reads the
+    /// working sets (last time, bests, records, charts) ever counts them.
+    static let dropsKey = "liftDropSets"
+    private static var dropStore: HistoryStore<LoggedSet> {
+        HistoryStore(key: dropsKey, version: version, defaults: defaults, log: log)
     }
 
     enum Rule { case load, assist, reps }
@@ -102,12 +116,39 @@ enum LiftHistory {
 
     static func sets(for lift: String) -> [LoggedSet] { current.byLift[name(lift)] ?? [] }
 
-    /// Called when a workout is finished. A workout whose sets are already
-    /// saved (the same `date`) adds nothing, so finishing twice can't
-    /// double it.
+    private static var cachedDrops: Cached?
+
+    /// The drop sets, decoded once per change, like the working sets.
+    private static var currentDrops: Cached {
+        guard !Motion.uiTesting else { return Cached(data: nil, list: [], byLift: [:]) }
+        let data = defaults.data(forKey: dropsKey)
+        if let c = cachedDrops, c.data == data { return c }
+        let list = dropStore.load()
+        let c = Cached(data: data, list: list, byLift: Dictionary(grouping: list, by: { name($0.lift) }))
+        cachedDrops = c
+        return c
+    }
+
+    /// Every drop set kept, in saved order.
+    static var allDrops: [LoggedSet] { currentDrops.list }
+
+    /// A lift's drop sets, from every workout.
+    static func drops(for lift: String) -> [LoggedSet] { currentDrops.byLift[name(lift)] ?? [] }
+
+    /// Called when a workout is finished. Working sets and drop sets
+    /// (`dropOf` set) go to their own lists. A workout whose sets are
+    /// already saved (the same `date`) adds nothing, so finishing twice
+    /// can't double it.
     static func add(_ new: [LoggedSet]) {
         guard !Motion.uiTesting, !new.isEmpty else { return }
-        var list = all
+        let working = new.filter { $0.dropOf == nil }
+        let dropped = new.filter { $0.dropOf != nil }
+        if !working.isEmpty { append(working, to: store, existing: all) }
+        if !dropped.isEmpty { append(dropped, to: dropStore, existing: allDrops) }
+    }
+
+    private static func append(_ new: [LoggedSet], to target: HistoryStore<LoggedSet>, existing: [LoggedSet]) {
+        var list = existing
         let saved = Set(list.map(\.date))
         let fresh = new.filter { !saved.contains($0.date) }
         guard !fresh.isEmpty else {
@@ -115,14 +156,16 @@ enum LiftHistory {
             return
         }
         list.append(contentsOf: fresh)
-        store.save(list)
+        target.save(list)
     }
 
     /// New installs and Erase all data start with no history. What was
     /// there stays in the backup key until Erase all data clears it.
     static func erase() {
         store.remove()
+        dropStore.remove()
         cached = nil
+        cachedDrops = nil
     }
 
     // MARK: Lifts from history
@@ -142,6 +185,7 @@ enum LiftHistory {
         var out = lift
         var seen: Set<String> = []
         let byWorkout = Dictionary(grouping: mine, by: { $0.date })
+        let dropsByWorkout = Dictionary(grouping: drops(for: lift.name), by: { $0.date })
         var sessions: [LiftSession] = []
         for date in byWorkout.keys.sorted(by: >) {
             // Two workouts on one day still get their own row.
@@ -149,9 +193,14 @@ enum LiftHistory {
             if seen.contains(label) { label += ", " + sessionTime.string(from: date) }
             seen.insert(label)
             let list = (byWorkout[date] ?? []).sorted { $0.position < $1.position }
-            sessions.append(LiftSession(date: label, sets: list.map { "\($0.weight)×\($0.reps)" }))
+            // Drop sets ride along for showing only: `sets` stays the working
+            // sets, which last time, bests and records read.
+            let dropLines = Self.dropLines(dropsByWorkout[date] ?? [])
+            sessions.append(LiftSession(date: label, sets: list.map { "\($0.weight)×\($0.reps)" },
+                                        drops: dropLines.isEmpty ? nil : dropLines))
         }
         out.history = sessions
+        // Bests come from the working sets only: a drop set is never a record.
         guard lift.keepsRecords else { return out }
         var b = LiftBest.empty
         for s in mine.sorted(by: { $0.date < $1.date }) {
@@ -163,6 +212,14 @@ enum LiftHistory {
         out.e1rm = b.e1rm
         out.bestWhen = b.when
         return out
+    }
+
+    /// One workout's drop sets as history lines, in set order, each under
+    /// the set it followed.
+    static func dropLines(_ drops: [LoggedSet]) -> [DropLine] {
+        drops.filter { $0.dropOf != nil }
+            .sorted { a, b in (a.dropOf ?? 0, a.position) < (b.dropOf ?? 0, b.position) }
+            .map { DropLine(after: $0.dropOf ?? 0, set: "\($0.weight)×\($0.reps)") }
     }
 
     // MARK: Records

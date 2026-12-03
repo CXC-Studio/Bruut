@@ -5,6 +5,49 @@ import SwiftUI
 // week on one board. Coral is only ever the START band; green is trained,
 // gold a record, steel rest and deload.
 
+// MARK: - Today hero
+
+/// The top of Home's Today board: the day's state as one word in the
+/// biggest face (`displayState`, 58 pt, up to two lines) in the state's
+/// colour, its one mark beside it (the ring, a disc or the plate), and one
+/// sentence under it that does the maths. The state wash sits behind it,
+/// faint, centred on the mark.
+struct TodayHero: View {
+    let kind: StateKind
+    let word: String
+    let line: String?
+    var mark: StateMark?
+
+    var body: some View {
+        HStack(alignment: .center, spacing: Space.g3) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(word)
+                    .font(.displayState)
+                    .textCase(.uppercase)
+                    .foregroundStyle(StateTone.tint(kind))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.5)
+                    .accessibilityAddTraits(.isHeader)
+                if let line {
+                    Text(line)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(StateTone.line)
+                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 0)
+            if let mark { MarkView(mark: mark, size: .hero) }
+        }
+        .padding(.horizontal, Space.g4)
+        .padding(.top, Space.g2)
+        .padding(.bottom, Space.g3)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background { StateWash(kind: kind) }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 // MARK: - Plan rows
 
 extension LiftRow {
@@ -37,16 +80,20 @@ extension LiftRow {
 
 extension SetTrack {
     /// The workout under way: done in green, a record in gold, the set the
-    /// logger is on in white, the rest to come.
+    /// logger is on in white, the rest to come. A skipped lift keeps only
+    /// the sets it got done; one with none drops out of the track.
     static func workout(_ session: WorkoutSession) -> SetTrack {
-        SetTrack(lifts: session.lifts.enumerated().map { (pair) -> [SetTrack.Segment] in
+        let groups = session.lifts.enumerated().map { (pair) -> [SetTrack.Segment] in
             let list = session.sets[pair.element.id] ?? []
-            return list.enumerated().map { (entry) -> SetTrack.Segment in
+            let skipped = session.skipped.contains(pair.element.id)
+            return list.enumerated().compactMap { (entry) -> SetTrack.Segment? in
                 if entry.element.done { return entry.element.isRecord ? .record : .done }
+                if skipped { return nil }
                 let current = (pair.offset == session.liftIndex) && (entry.offset == session.activeSet)
                 return current ? .current : .todo
             }
-        })
+        }
+        return SetTrack(lifts: groups.filter { !$0.isEmpty })
     }
 }
 
@@ -74,7 +121,7 @@ struct WeekBoard: View {
                     } trailing: {
                         HStack(spacing: 6) {
                             StreakFlame(state: left == 0 ? .lit : .building(Double(done) / Double(target)), size: 14)
-                            Text(summary.streak == 1 ? "1 week streak" : "\(summary.streak) week streak").boardTag(14)
+                            Text(Voice.streak(summary.streak)).boardTag(14)
                             if summary.freezes > 0 {
                                 Label("\(summary.freezes)", systemImage: "snowflake")
                                     .font(.caption2.weight(.bold))
@@ -88,7 +135,7 @@ struct WeekBoard: View {
                         .padding(.top, Space.g3)
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text("\(done) of \(target)").font(.numeralStat)
-                        Text(left == 0 ? "Week locked in" : (left == 1 ? "1 more by Sunday" : "\(left) more by Sunday"))
+                        Text(Voice.bySunday(left: left))
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(left == 0 ? Sprint.done : Sprint.muted)
                         Spacer(minLength: Space.g2)
@@ -158,7 +205,6 @@ struct WeekBoard: View {
     }
 
     private func spoken(done: Int, target: Int, left: Int) -> String {
-        let rest = left == 0 ? "locked in" : "\(left) more by Sunday"
-        return "This week, \(done) of \(target), \(rest). Weekly streak, \(summary.streak) weeks."
+        return "This week, \(done) of \(target). \(Voice.bySunday(left: left)) \(Voice.streak(summary.streak))."
     }
 }
