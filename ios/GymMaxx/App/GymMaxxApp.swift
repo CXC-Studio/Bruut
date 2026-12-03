@@ -204,7 +204,30 @@ struct RootView: View {
         .onChange(of: AppNavigator.shared.request, initial: true) {
             AppNavigator.shared.apply(tab: &tab, homePath: &homePath)
         }
-        .onAppear { Perf.rootAppeared() }
+        .onAppear {
+            Perf.rootAppeared()
+            stageForScreens()
+        }
+    }
+
+    /// Design-review renders (Scripts/screens.sh): `-screen train` and the
+    /// like open that screen at launch, so a Simulator screenshot needs no
+    /// UI-test taps. UI tests only.
+    private func stageForScreens() {
+        guard Motion.uiTesting, let screen = UserDefaults.standard.string(forKey: "screen") else { return }
+        switch screen {
+        case "train": tab = .train
+        case "eat": tab = .eat
+        case "health": tab = .health
+        case "preview": tab = .start
+        case "profile", "logger":
+            // A cover needs the tab view on screen first.
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(600))
+                if screen == "profile" { profile.show() } else { session.start() }
+            }
+        default: tab = .home
+        }
     }
 
     /// iOS 27's prominent role puts Start in the tab bar's separate

@@ -1,0 +1,41 @@
+#!/bin/bash
+# Renders the main screens on a booted Simulator for design review, with no
+# UI-test taps: each launch passes -screen to open one screen (RootView's
+# stageForScreens), waits, and saves a screenshot.
+# Usage: Scripts/screens.sh <simulator udid> <path to the built .app> <out dir>
+set -u
+UDID="$1"; APP="$2"; OUT="$3"
+BUNDLE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist")
+mkdir -p "$OUT"
+xcrun simctl bootstatus "$UDID" -b
+xcrun simctl status_bar "$UDID" override --time 9:41 --dataNetwork wifi --wifiBars 3 --cellularBars 4 --batteryState charged --batteryLevel 100 || true
+xcrun simctl install "$UDID" "$APP"
+
+TRAINED="-uiTesting -onboarded YES -firstWorkoutDone YES -healthOff NO -waterOz 58"
+NEW="-uiTesting -onboarded YES -firstWorkoutDone NO -waterOz 58"
+PPL="-program 6-Day_Push_Pull_Legs"
+
+shot() {
+  local name="$1"; shift
+  # Word-split the arguments, then put the program name's spaces back.
+  local args=()
+  for a in $*; do args+=("${a//_/ }"); done
+  xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
+  xcrun simctl launch "$UDID" "$BUNDLE" "${args[@]}" >/dev/null
+  sleep 7
+  xcrun simctl io "$UDID" screenshot --type=png "$OUT/$name.png" >/dev/null 2>&1 && echo "saved $name"
+}
+
+# Warm up once: the first launch after install is slow.
+xcrun simctl launch "$UDID" "$BUNDLE" $TRAINED >/dev/null; sleep 15
+
+shot s01-home         $TRAINED -screen home
+shot s02-home-day-one $NEW -screen home
+shot s03-home-rest    $TRAINED -restDay YES -screen home
+shot s04-train        $NEW $PPL -screen train
+shot s05-preview      $NEW $PPL -screen preview
+shot s06-logger       $NEW $PPL -screen logger
+shot s07-eat          $NEW $PPL -screen eat
+shot s08-health       $TRAINED -screen health
+shot s09-profile      $TRAINED -screen profile
+xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true

@@ -1,7 +1,8 @@
 name: Screens
 
-# Renders the main screens for design review: builds the app and runs only
-# ScreenshotTests/testCaptureCore (not the full walk), then uploads the PNGs.
+# Renders the main screens for design review: builds the app, opens each
+# screen with a launch argument (Scripts/screens.sh) and saves Simulator
+# screenshots, then uploads them and commits them under ios/Review.
 # Runs on a push to the design-review branch, or by hand once this file is
 # on the default branch (Actions, Screens, Run workflow).
 on:
@@ -48,28 +49,33 @@ jobs:
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
           xcrun simctl boot "$UDID" || true
 
-      - name: Build and capture the main screens
+      - name: Build the app
         working-directory: ios
-        env:
-          TEST_RUNNER_SCREENSHOT_DIR: ${{ github.workspace }}/ios/screenshots
         run: |
           set -o pipefail
-          mkdir -p build screenshots
-          xcodebuild test \
+          mkdir -p build
+          xcodebuild build \
             -project GymMaxx.xcodeproj \
             -scheme GymMaxx \
             -destination "id=${{ steps.sim.outputs.udid }}" \
             -derivedDataPath build/DerivedData \
-            -only-testing:GymMaxxUITests/ScreenshotTests/testCaptureCore \
             CODE_SIGNING_ALLOWED=NO \
             2>&1 | tee build/raw.log | xcbeautify --renderer github-actions
+
+      # Launch arguments open each screen (RootView.stageForScreens), so no
+      # UI-test queries: the full walk's queries timed out on busy screens.
+      - name: Capture the main screens
+        working-directory: ios
+        run: |
+          APP=$(find build/DerivedData/Build/Products/Debug-iphonesimulator -maxdepth 1 -name "*.app" | head -n 1)
+          echo "App: $APP"
+          Scripts/screens.sh "${{ steps.sim.outputs.udid }}" "$APP" "${{ github.workspace }}/ios/screenshots"
 
       - name: Show what went wrong
         if: failure()
         working-directory: ios
         run: |
           grep -E ":[0-9]+:[0-9]+: error:" build/raw.log | sed "s|.*/ios/||" | sort -u | head -80 || true
-          grep -oE "Screenshot walk: .*" build/raw.log | sort -u | head -40 || true
           tail -n 40 build/raw.log | cut -c1-300 || true
 
       - name: Upload screenshots
