@@ -258,8 +258,10 @@ struct WidgetStateTests {
 
     @Test func waterFloodsPastTheGoal() {
         #expect(WaterSnapshot.flood(progress: 0.8) == 0)
-        #expect(WaterSnapshot.flood(progress: 1.5) == 0.25)
-        #expect(WaterSnapshot.flood(progress: 4) == 1)
+        #expect(WaterSnapshot.flood(progress: 1.05) == 0)
+        #expect(abs(WaterSnapshot.flood(progress: 1.5) - 0.15) < 0.0001)
+        // Capped at 30% of the card, so GOAL REACHED stays on black.
+        #expect(WaterSnapshot.flood(progress: 4) == 0.30)
     }
 
     @Test func aGlassTakenOffNeverGoesBelowZero() {

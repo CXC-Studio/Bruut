@@ -89,6 +89,14 @@ nonisolated enum WorkoutActivityTiming {
     /// 15–30 minutes for a summary.
     static let finishedLingers: TimeInterval = 15 * 60
 
+    /// The update that ends a rest by itself (not Skip, not a log): it
+    /// carries an alert, so the screen wakes for GO.
+    static func restRanOut(from old: WorkoutActivityAttributes.ContentState?,
+                           to new: WorkoutActivityAttributes.ContentState, now: Date) -> Bool {
+        guard let old, (old.phase == .resting), let end = old.restEnds, (end <= now.addingTimeInterval(1)) else { return false }
+        return (new.phase == .ready) && (new.lift == old.lift) && (new.set == old.set) && (new.done == old.done)
+    }
+
     static func staleDate(for state: WorkoutActivityAttributes.ContentState, now: Date) -> Date? {
         switch state.phase {
         case .finished: return nil
@@ -125,6 +133,14 @@ nonisolated enum LiveLook: Hashable, Sendable {
     case complete
     /// A workout with no lift yet: "add your first lift", calm, no band.
     case empty
+
+    /// This lift's sets done, for the ring inside LOG SET: liftDone (or
+    /// what "set n" implies) over the lift's sets, clamped to 0...1.
+    static func liftProgress(_ s: WorkoutActivityAttributes.ContentState) -> Double {
+        let done = Double(s.liftDone ?? max(0, s.set - 1))
+        let p = done / Double(max(1, s.of))
+        return p.isFinite ? min(1, max(0, p)) : 0
+    }
 
     static func pick(_ s: WorkoutActivityAttributes.ContentState, isStale: Bool) -> LiveLook {
         if s.phase != .finished, s.total == 0, s.of == 0 { return .empty }

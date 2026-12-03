@@ -347,11 +347,12 @@ nonisolated struct WaterSnapshot: Codable, Hashable, Sendable {
         return next
     }
 
-    /// Past the goal, how much of the card floods, as the app's water card
-    /// does: 0 up to the goal, a quarter at 150%, all of it by 300%.
+    /// Past the goal, how much of the card floods: nothing under 110%,
+    /// then 30% of the past-goal share, capped at 30% of the card, so the
+    /// state word and its ring always sit on black.
     static func flood(progress: Double) -> Double {
-        guard progress.isFinite, progress > 1 else { return 0 }
-        return min(1, (progress - 1) / 2)
+        guard progress.isFinite, progress >= 1.1 else { return 0 }
+        return min(0.30, (progress - 1) * 0.3)
     }
 
     var unitLabel: String { ounces ? "oz" : "ml" }
