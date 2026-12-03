@@ -734,6 +734,82 @@ final class ScreenshotTests: XCTestCase {
         }
     }
 
+    /// A short walk of the main screens, for design review. CI runs only
+    /// this test in the Screens workflow (about 10 minutes, not the full walk).
+    @MainActor
+    func testCaptureCore() throws {
+        continueAfterFailure = true
+        app = XCUIApplication()
+        dir = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"] ?? NSTemporaryDirectory()
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+
+        section("Home")
+        launch(Self.trained)
+        waitFor("weeklyStreak", 10)
+        snap("c01-home", expect: "weeklyStreak")
+        swipeUp()
+        snap("c02-home-lower")
+
+        section("Home day one")
+        launch(Self.newAccount)
+        waitFor("dayOneStart", 10)
+        snap("c03-home-day-one", expect: "dayOneStart")
+
+        section("Train")
+        launch(Self.newAccount + Self.ppl)
+        tab("Train")
+        waitFor("trainStart", 8)
+        snap("c04-train", expect: "trainStart")
+        tap("trainPlan", timeout: 8)
+        snap("c05-preview", expect: "previewStart")
+        tap("lift-bench")
+        snap("c06-lift", expect: "liftPane")
+        tap("close")
+        waitGone("liftPane")
+        tap("previewStart")
+        waitFor("check-0", 5)
+        snap("c07-logger", expect: "check-0")
+        tap("check-0")
+        pause(1.0)
+        snap("c08-logger-rest")
+        openLive()
+        snap("c09-live-workout", expect: "backToLift")
+        tap("addLift")
+        snap("c10-library", expect: "librarySearch")
+
+        section("Finish")
+        launch(Self.newAccount + Self.ppl)
+        tab("Start")
+        tap("previewStart")
+        logFirstSet()
+        if !skipping, !element("finishWorkout").exists { tap("workoutAccessory") }
+        tap("finishWorkout")
+        confirmFinish()
+        waitFor("saveWorkout", 5)
+        snap("c11-done", expect: "saveWorkout")
+
+        section("Eat")
+        launch(Self.newAccount + Self.ppl)
+        tab("Eat")
+        snap("c12-eat", expect: "add-Dinner")
+
+        section("Health")
+        launch(Self.trained)
+        tab("Health")
+        snap("c13-health", expect: "readings")
+        swipeUp()
+        snap("c14-health-lower")
+
+        section("Profile")
+        launch(Self.trained)
+        tap("profileButton")
+        waitFor("profileTryPro", 5)
+        snap("c15-profile", expect: "profileTryPro")
+        endSection()
+
+        if !missed.isEmpty { print("SCREENSHOT WALK\nMissed: " + missed.joined(separator: "; ")) }
+    }
+
     // MARK: Sections
 
     /// Starts a section. When the section before it stopped, `recover` runs

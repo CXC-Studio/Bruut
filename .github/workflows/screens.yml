@@ -1,0 +1,77 @@
+name: Screens
+
+# Renders the main screens for design review: builds the app and runs only
+# ScreenshotTests/testCaptureCore (not the full walk), then uploads the PNGs.
+# Run it by hand on a branch (Actions, Screens, Run workflow).
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: screens-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screens:
+    permissions:
+      contents: read
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_27*.app | grep -vi beta | sort -V | tail -n 1)
+          sudo xcode-select -s "$XCODE"
+          brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Pick a simulator
+        id: sim
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          ios = sorted(((k, d) for k, v in devices.items() if "iOS-27" in k for d in v if d["name"].startswith("iPhone")), key=lambda kd: (kd[0], kd[1]["name"]))
+          pro = [d for k, d in ios if d["name"].endswith(" Pro")]
+          pick = (pro or [d for k, d in ios])[-1]
+          print(pick["udid"])
+          sys.stderr.write("Simulator: " + pick["name"] + "\n")
+          ')
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$UDID" || true
+
+      - name: Build and capture the main screens
+        working-directory: ios
+        env:
+          TEST_RUNNER_SCREENSHOT_DIR: ${{ github.workspace }}/ios/screenshots
+        run: |
+          set -o pipefail
+          mkdir -p build screenshots
+          xcodebuild test \
+            -project GymMaxx.xcodeproj \
+            -scheme GymMaxx \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath build/DerivedData \
+            -only-testing:GymMaxxUITests/ScreenshotTests/testCaptureCore \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee build/raw.log | xcbeautify --renderer github-actions
+
+      - name: Show what went wrong
+        if: failure()
+        working-directory: ios
+        run: |
+          grep -E ":[0-9]+:[0-9]+: error:" build/raw.log | sed "s|.*/ios/||" | sort -u | head -80 || true
+          grep -oE "Screenshot walk: .*" build/raw.log | sort -u | head -40 || true
+          tail -n 40 build/raw.log | cut -c1-300 || true
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens-${{ github.sha }}
+          path: ios/screenshots
+          if-no-files-found: warn
