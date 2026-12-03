@@ -17,7 +17,7 @@ concurrency:
 jobs:
   screens:
     permissions:
-      contents: read
+      contents: write
     runs-on: xcode-27
     timeout-minutes: 60
     steps:
@@ -79,3 +79,20 @@ jobs:
           name: screens-${{ github.sha }}
           path: ios/screenshots
           if-no-files-found: warn
+
+      # Artifact downloads can be blocked where the review happens, so the
+      # PNGs are also committed to this branch under ios/Review/<commit>.
+      - name: Commit screenshots
+        if: always() && github.event_name == 'push'
+        run: |
+          shopt -s nullglob
+          files=(ios/screenshots/*.png)
+          [ ${#files[@]} -gt 0 ] || { echo "No screenshots"; exit 0; }
+          dest="ios/Review/${GITHUB_SHA::7}"
+          mkdir -p "$dest"
+          for f in "${files[@]}"; do sips -s format jpeg -s formatOptions 80 "$f" --out "$dest/$(basename "${f%.png}").jpg" >/dev/null; done
+          git config user.name "github-actions[bot]"
+          git config user.email "41898315+github-actions[bot]@users.noreply.github.com"
+          git add "$dest"
+          git commit -m "Screens for ${GITHUB_SHA::7} [skip ci]"
+          for i in 1 2 3; do git pull --rebase origin "$GITHUB_REF_NAME" && git push origin "HEAD:$GITHUB_REF_NAME" && break; sleep 5; done
