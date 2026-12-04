@@ -277,7 +277,7 @@ private struct WaterFill: View {
 }
 
 /// A fill whose top edge is a sine wave, two crests across the width.
-private struct WaveShape: Shape {
+private nonisolated struct WaveShape: Shape {
     var fraction: Double
     var phase: Double
 
