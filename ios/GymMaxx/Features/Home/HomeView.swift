@@ -80,7 +80,6 @@ struct HomeView: View {
                     .rise(0, $shown)
 
                 heroBlock(block)
-                    .workoutZoomSource(workoutZoom)
                     .onChange(of: session.isActive) { _, active in
                         if active { Feel.entered() }
                     }
@@ -309,6 +308,9 @@ struct HomeView: View {
                     }
                 }
                 .buttonStyle(HomePillStyle(primary: hero.primary))
+                // The workout grows out of the pill. On the whole block, the
+                // zoom's rounded clip cut into the kicker's first letter.
+                .workoutZoomSource(workoutZoom)
                 .padding(.top, Space.g4)
                 .accessibilityIdentifier(hero.buttonID)
                 if hero.dayOne {
