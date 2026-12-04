@@ -7,7 +7,7 @@ name: Screens
 # on the default branch (Actions, Screens, Run workflow).
 on:
   push:
-    branches: ["claude/project-thread-j7ez2v"]
+    branches: ["claude/project-thread-j7ez2v", "claude/project-thread-uuhf2n"]
     paths: ["ios/**", ".github/workflows/screens.yml"]
   workflow_dispatch:
 
