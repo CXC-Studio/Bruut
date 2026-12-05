@@ -35,8 +35,8 @@ Nothing scrolls below; the Home fits one screen. No calories or protein anywhere
 ## Bottom nav: expanding tab
 - Floating frosted pill, centred, 20 pt above the bottom, 58 tall, fully rounded. Fill dark grey at 82% with blur, 1 pt white 9% stroke.
 - Tabs: Home, Train, Progress, Health (heart icon). Profile opens from the avatar. No Eat tab.
-- The current tab is a white pill (44 tall) with a black icon and its name, Inter Bold 14. The others are grey `#7D7D84` icons only, 50 x 44.
-- Same nav on every main screen.
+- The current tab is a brand red `#FF2A14` pill (44 tall) with a black `#0A0A0B` icon and its name, Inter Bold 14 (5.2:1 on the red, like the wordmark on the wash; white would be 3.8:1). The heart's pulse line takes the pill's red. The others are grey `#7D7D84` icons only, 50 x 44.
+- Same nav on every screen that shows it, identical in every file: four tabs, same order, icons and sizes. Pages opened from a tab (Water, Steps) keep that tab lit.
 
 ## Other screens in the mockup
 Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, logging a set. Each uses the same one-line date header style, e.g. "Fri, Dec 4 · Steps".

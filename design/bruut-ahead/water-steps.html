@@ -217,12 +217,12 @@ const IC={
 home:'<svg width="18" height="18" viewBox="0 0 18 18"><path d="M2 8l7-6 7 6v8H11v-5H7v5H2z" fill="currentColor"/></svg>',
 train:'<svg width="22" height="14" viewBox="0 0 22 14"><rect x="0" y="3" width="4" height="8" rx="1.5" fill="currentColor"/><rect x="18" y="3" width="4" height="8" rx="1.5" fill="currentColor"/><rect x="4" y="5.5" width="14" height="3" fill="currentColor"/></svg>',
 prog:'<svg width="18" height="16" viewBox="0 0 18 16"><rect x="1" y="8" width="4" height="7" rx="1.5" fill="currentColor"/><rect x="7" y="4" width="4" height="11" rx="1.5" fill="currentColor"/><rect x="13" y="1" width="4" height="14" rx="1.5" fill="currentColor"/></svg>',
-you:'<svg width="16" height="17" viewBox="0 0 16 17"><circle cx="8" cy="5" r="4" fill="currentColor"/><path d="M1 16c.6-3.8 3.4-6 7-6s6.4 2.2 7 6z" fill="currentColor"/></svg>'};
-const T4=[['home','Home'],['train','Train'],['prog','Progress'],['you','You']];
+health:'<svg width="19" height="17" viewBox="0 0 19 17"><path d="M9.5 16.2S1 11.1 1 5.3A4.3 4.3 0 0 1 9.5 3.6 4.3 4.3 0 0 1 18 5.3c0 5.8-8.5 10.9-8.5 10.9z" fill="currentColor"/><path d="M3.2 8.6h3.6l1.4-2.4 2.2 4.6 1.6-2.2h3.8" fill="none" stroke="#1e1e22" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>'};
+const T4=[['home','Home'],['train','Train'],['prog','Progress'],['health','Health']];
 const GLASS='background:rgba(30,30,34,.82);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),0 10px 30px rgba(0,0,0,.45)';
 const GREY='#7d7d84';
 const FADE='<div style="left:0;right:0;bottom:0;height:96px;background:linear-gradient(180deg,rgba(7,7,8,0),rgba(7,7,8,.88) 42%,#070708)"></div>';
-const TABS=`${FADE}<div style="left:50%;transform:translateX(-50%);bottom:20px;height:58px;border-radius:29px;${GLASS};display:flex;align-items:center;gap:4px;padding:0 7px">${T4.map(([k,t],i)=>i===0?`<span style="height:44px;padding:0 18px 0 16px;border-radius:22px;background:#fff;color:#0a0a0b;display:flex;align-items:center;gap:8px;font:700 14px Inter">${IC[k]}${t}</span>`:`<span style="width:50px;height:44px;display:grid;place-items:center;color:${GREY}">${IC[k]}</span>`).join('')}</div>`;
+const TABS=`${FADE}<div style="left:50%;transform:translateX(-50%);bottom:20px;height:58px;border-radius:29px;${GLASS};display:flex;align-items:center;gap:4px;padding:0 7px">${T4.map(([k,t],i)=>i===0?`<span style="height:44px;padding:0 18px 0 16px;border-radius:22px;background:#ff2a14;color:#0a0a0b;display:flex;align-items:center;gap:8px;font:700 14px Inter">${IC[k].replace('stroke="#1e1e22"','stroke="#ff2a14"')}${t}</span>`:`<span style="width:50px;height:44px;display:grid;place-items:center;color:${GREY}">${IC[k]}</span>`).join('')}</div>`;
 const CHEV='<svg width="10" height="16" viewBox="0 0 10 16"><path d="M8 2L2 8l6 6" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const GREET='font:500 14px Inter;color:rgba(255,255,255,.86)';
 const fmt=n=>n.toLocaleString('en-US');
