@@ -163,8 +163,12 @@ struct ProgramsView: View {
         return goals.indices.contains(goal) ? goals[goal].0.lowercased() : "get stronger"
     }
 
+    /// The program on top: the one you're on, else the one picked for you.
+    private var hero: TrainingProgram { TrainingProgram.named(current) ?? picked }
+    private var onHero: Bool { hero.name == current }
+
     private var rest: [TrainingProgram] {
-        KitFit.ordered(TrainingProgram.all.filter { $0 != picked }.filter { p in
+        KitFit.ordered(TrainingProgram.all.filter { $0 != hero }.filter { p in
             switch filter {
             case 1: p.days.contains(3)
             case 2: p.days.contains(4)
@@ -177,6 +181,46 @@ struct ProgramsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g4) {
+                BackHeader(title: "Programs")
+
+                NavigationLink {
+                    ProgramDetailView(program: hero, onFinish: onFinish)
+                        .navigationTransition(.zoom(sourceID: hero.id, in: zoom))
+                } label: {
+                    heroBlock
+                }
+                .buttonStyle(.plain)
+                .matchedTransitionSource(id: hero.id, in: zoom)
+                .accessibilityIdentifier("program-0")
+
+                if onHero {
+                    HStack(spacing: Space.g2) {
+                        if hero.kind == .waves {
+                            NavigationLink { TrainingMaxView(program: hero, onFinish: onFinish) } label: {
+                                GreyPill(title: "Check your maxes")
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("programsCheckMaxes")
+                        }
+                        Button {
+                            current = ""
+                            Feel.selection()
+                            onFinish()
+                        } label: {
+                            GreyPill(title: "Use my own plan")
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint(Voice.programLeave(current: current))
+                        .accessibilityIdentifier("programsLeave")
+                    }
+                }
+
+                if KitFit.dumbbellFirst {
+                    Text("The dumbbell programs fit your kit. The barbell ones need a bar, a rack and a bench.")
+                        .tSub()
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
                 ScrollView(.horizontal) {
                     HStack(spacing: 6) {
                         ForEach(Array(filters.enumerated()), id: \.offset) { i, f in
@@ -199,29 +243,10 @@ struct ProgramsView: View {
                     }
                 }
                 .scrollIndicators(.hidden)
-
-                NavigationLink {
-                    ProgramDetailView(program: picked, onFinish: onFinish)
-                        .navigationTransition(.zoom(sourceID: picked.id, in: zoom))
-                } label: {
-                    pickedCard
-                }
-                .pressFeel()
-                .matchedTransitionSource(id: picked.id, in: zoom)
-                .accessibilityIdentifier("program-0")
-
-                if KitFit.dumbbellFirst {
-                    Text("The dumbbell programs fit your kit. The barbell ones need a bar, a rack and a bench.")
-                        .tSub()
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                .scrollClipDisabled()
 
                 VStack(spacing: 0) {
-                    BoardHeader {
-                        Text("More programs").boardTag()
-                    } trailing: {
-                        Text("\(rest.count)").boardTag(14).foregroundStyle(Sprint.muted)
-                    }
+                    TileHead(title: onHero ? "More programs" : "Programs", trailing: "\(rest.count)")
                     ForEach(Array(rest.enumerated()), id: \.element.id) { i, p in
                         NavigationLink {
                             ProgramDetailView(program: p, onFinish: onFinish)
@@ -234,84 +259,98 @@ struct ProgramsView: View {
                         .accessibilityIdentifier("program-\(i + 1)")
                     }
                 }
-                .boardCard()
+                .aheadTile()
                 .animation(Motion.glide, value: filter)
             }
             .sprintScreen()
             .padding(.top, Space.g1)
-            .padding(.bottom, Space.g8)
+            .padding(.bottom, 120)
         }
         .scrollIndicators(.hidden)
-        .background(Sprint.bg)
-        .navigationTitle("Programs")
-        .toolbarVisibility(.visible, for: .navigationBar)
-        .navigationBarTitleDisplayMode(.inline)
+        .aheadPage()
     }
 
     private func programRow(_ p: TrainingProgram, divider: Bool) -> some View {
         let fits = KitFit.fits(p)
         return HStack(spacing: Space.g3) {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(p.name).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.85)
-                    if p.name == current { StateTag(text: "Yours", tint: Color.white.opacity(0.14)) }
-                }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(p.name).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.85)
                 Text(p.name == current ? (ProgramRun.status(p) ?? p.who) : p.who)
-                    .font(.caption.weight(.medium)).foregroundStyle(Sprint.muted).lineLimit(2)
+                    .font(.caption.weight(.medium)).foregroundStyle(Sprint.muted).lineLimit(1)
                 if !fits {
-                    Label("Needs a \(KitFit.needs(p).lowercased())", systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption2.weight(.bold)).foregroundStyle(Sprint.amber)
+                    Text("Needs a \(KitFit.needs(p).lowercased())")
+                        .font(.caption.weight(.semibold)).foregroundStyle(Sprint.amber)
+                        .lineLimit(1).minimumScaleFactor(0.85)
                 }
             }
             Spacer(minLength: Space.g2)
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(p.daysText).font(.display(17, .heavy)).textCase(.uppercase).lineLimit(1)
+            VStack(alignment: .trailing, spacing: 1) {
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Text(Self.daysNumber(p)).wide(.row).lineLimit(1)
+                    Text("days").font(.caption2.weight(.bold)).textCase(.uppercase).foregroundStyle(Sprint.muted)
+                }
+                .fixedSize()
                 Text("\(p.minutes) min").font(.caption2.weight(.semibold)).foregroundStyle(Sprint.muted)
             }
-            Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Sprint.faint)
+            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Sprint.faint)
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 16)
         .padding(.vertical, Space.g2)
-        .frame(minHeight: 64)
-        .overlay(alignment: .bottom) { if divider { BoardRule().padding(.leading, 14) } }
+        .frame(minHeight: 58)
+        .overlay(alignment: .bottom) { if divider { TileRule().padding(.leading, 16) } }
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
     }
 
-    private var pickedCard: some View {
-        let fits = KitFit.fits(picked)
-        return VStack(alignment: .leading, spacing: 0) {
-            BoardHeader {
-                Text("Picked for you").boardTag()
-            } trailing: {
-                Text("\(daysPerWeek) days · \(goalText)").boardTag(14).foregroundStyle(Sprint.muted).minimumScaleFactor(0.7)
-            }
-            VStack(alignment: .leading, spacing: Space.g2) {
-                Text(picked.name).font(.display(34, .black)).textCase(.uppercase)
-                    .lineLimit(2).minimumScaleFactor(0.7)
+    /// "4", "3–4".
+    static func daysNumber(_ p: TrainingProgram) -> String {
+        p.days.lowerBound == p.days.upperBound ? "\(p.days.lowerBound)" : "\(p.days.lowerBound)–\(p.days.upperBound)"
+    }
+
+    /// The program on top, as the page's hero: YOUR PROGRAM · WAVE 3 (or
+    /// PICKED FOR YOU), the name in the wide face, the wave's weeks, and a
+    /// line on where you are or what it is.
+    private var heroBlock: some View {
+        let p = hero
+        let fits = KitFit.fits(p)
+        let caps = onHero ? (p.kind == .waves ? "Your program · wave \(ProgramState.wave)" : "Your program")
+                          : "Picked for you · \(daysPerWeek) days · \(goalText)"
+        return VStack(alignment: .leading, spacing: Space.g3) {
+            VStack(alignment: .leading, spacing: Space.g1) {
+                Caps(text: caps)
+                Text(p.name)
+                    .wide(.title)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.6)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(picked.blurb).tSub().fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: Space.g4) {
-                    IconStat(mark: .symbol("calendar"), value: picked.days.lowerBound == picked.days.upperBound ? "\(picked.days.lowerBound)" : "\(picked.days.lowerBound)–\(picked.days.upperBound)", label: "days")
-                    IconStat(mark: .symbol("clock"), value: "\(picked.minutes)", label: "min")
-                    StateTag(text: picked.level, tint: Color.white.opacity(0.14))
+                    .multilineTextAlignment(.leading)
+            }
+            if onHero, p.kind == .waves {
+                WaveBars(week: ProgramState.week)
+            }
+            if onHero, let status = ProgramRun.status(p) {
+                Text(status)
+                    .font(.body.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("programsStatus")
+            } else {
+                Text(p.blurb).font(.subheadline).foregroundStyle(Color.white.opacity(0.8))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.leading)
+                HStack(alignment: .firstTextBaseline, spacing: Space.g4) {
+                    StatsRow(stats: [AheadStat(value: Self.daysNumber(p), word: "days a week"),
+                                     AheadStat(value: "\(p.minutes)", word: "min")])
+                    Label(fits ? "Fits your kit" : "Needs a \(KitFit.needs(p).lowercased())",
+                          systemImage: fits ? "checkmark" : "exclamationmark.triangle.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(fits ? Sprint.green : Sprint.amber)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
-                .padding(.top, Space.g1)
             }
-            .padding(14)
-            HStack(spacing: Space.g2) {
-                Image(systemName: fits ? "checkmark" : "exclamationmark.triangle.fill").font(.system(size: 13, weight: .heavy))
-                Text(fits ? "Fits your kit · \(KitFit.needs(picked).lowercased())" : "Needs a \(KitFit.needs(picked).lowercased())")
-                    .font(.footnote.weight(.semibold))
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).opacity(0.7)
-            }
-            .foregroundStyle(fits ? BoardPalette.greenInk : TrainInk.amber)
-            .padding(.horizontal, 14)
-            .frame(minHeight: 40)
-            .background(fits ? Sprint.done : Sprint.amber)
         }
-        .boardCard()
+        .foregroundStyle(Color.white)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(.rect)
     }
 }
@@ -340,70 +379,58 @@ struct ProgramDetailView: View {
         let fits = KitFit.fits(program)
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g4) {
-                VStack(alignment: .leading, spacing: 0) {
-                    BoardHeader {
-                        Text(program.level).boardTag()
-                    } trailing: {
-                        if program.name == current {
-                            StateTag(text: "Yours", tint: Color.white.opacity(0.14))
-                        } else {
-                            Text(program.cycle).boardTag(14).foregroundStyle(Sprint.muted)
-                        }
-                    }
-                    VStack(alignment: .leading, spacing: Space.g2) {
-                        Text(program.name).font(.display(36, .black)).textCase(.uppercase)
-                            .lineLimit(2).minimumScaleFactor(0.7)
+                BackHeader(title: "Program")
+                VStack(alignment: .leading, spacing: Space.g3) {
+                    VStack(alignment: .leading, spacing: Space.g1) {
+                        Caps(text: program.name == current ? "\(program.level) · yours" : "\(program.level) · \(program.cycle)")
+                        Text(program.name)
+                            .wide(.title)
+                            .lineLimit(2).minimumScaleFactor(0.6)
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityAddTraits(.isHeader)
-                        Text(program.blurb).tSub().fixedSize(horizontal: false, vertical: true)
-                        HStack(spacing: Space.g4) {
-                            IconStat(mark: .symbol("calendar"), value: program.days.lowerBound == program.days.upperBound ? "\(program.days.lowerBound)" : "\(program.days.lowerBound)–\(program.days.upperBound)", label: "days a week")
-                            IconStat(mark: .symbol("clock"), value: "\(program.minutes)", label: "min")
-                        }
-                        .padding(.top, Space.g1)
                     }
-                    .padding(14)
-                    HStack(spacing: Space.g2) {
-                        Image(systemName: fits ? "checkmark" : "exclamationmark.triangle.fill").font(.system(size: 13, weight: .heavy))
-                        Text(fits ? "Fits your kit · \(KitFit.needs(program).lowercased())" : "Needs a \(KitFit.needs(program).lowercased()). Your setup has none.")
-                            .font(.footnote.weight(.semibold))
-                        Spacer(minLength: 0)
+                    Text(program.blurb).font(.subheadline).foregroundStyle(Color.white.opacity(0.8))
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(alignment: .firstTextBaseline, spacing: Space.g4) {
+                        StatsRow(stats: [AheadStat(value: ProgramsView.daysNumber(program), word: "days a week"),
+                                         AheadStat(value: "\(program.minutes)", word: "min")])
+                        Label(fits ? "Fits your kit" : "Needs a \(KitFit.needs(program).lowercased())",
+                              systemImage: fits ? "checkmark" : "exclamationmark.triangle.fill")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(fits ? Sprint.green : Sprint.amber)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                     }
-                    .foregroundStyle(fits ? BoardPalette.greenInk : TrainInk.amber)
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 40)
-                    .background(fits ? Sprint.done : Sprint.amber)
-                    .accessibilityElement(children: .combine)
+                    if !fits {
+                        Text("Needs a \(KitFit.needs(program).lowercased()). Your setup has none.")
+                            .font(.footnote.weight(.medium)).foregroundStyle(Sprint.amber)
+                    }
                 }
-                .boardCard()
+
+                if program.kind == .waves { waveTable } else { weekRow }
 
                 VStack(alignment: .leading, spacing: 0) {
-                    BoardHeader {
-                        Text("How it moves").boardTag()
-                    } trailing: {
-                        Text(program.who).font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted).lineLimit(1).minimumScaleFactor(0.7)
-                    }
+                    TileHead(title: "How it moves", trailing: program.who)
                     ForEach(Array(program.rules.enumerated()), id: \.offset) { i, r in
                         HStack(alignment: .firstTextBaseline, spacing: Space.g3) {
-                            Text("\(i + 1)").font(.numeral(22)).foregroundStyle(Sprint.muted).frame(width: 18)
+                            Text("\(i + 1)").font(.subheadline.weight(.bold)).frame(width: 14, alignment: .leading)
                             Text(r).font(.subheadline).fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 0)
                         }
-                        .padding(.horizontal, 14)
+                        .padding(.horizontal, 16)
                         .padding(.vertical, 10)
-                        .overlay(alignment: .bottom) { BoardRule().padding(.leading, 14) }
+                        .overlay(alignment: .bottom) { TileRule().padding(.leading, 16) }
                     }
                     HStack(alignment: .firstTextBaseline, spacing: Space.g3) {
-                        Image(systemName: "arrow.uturn.backward").font(.caption.weight(.bold)).foregroundStyle(Sprint.amber).frame(width: 18)
-                        Text(program.miss).tSub().fixedSize(horizontal: false, vertical: true)
+                        Image(systemName: "arrow.uturn.backward").font(.caption.weight(.bold)).foregroundStyle(Sprint.muted).frame(width: 14)
+                        Text(program.miss).font(.subheadline).foregroundStyle(Sprint.muted).fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
                     }
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 16)
                     .padding(.vertical, Space.g3)
                 }
-                .boardCard()
+                .aheadTile()
 
-                if program.kind == .waves { waveTable } else { weekRow }
                 if let plan = ProgramCatalog.plan(program.id) { daysBoard(plan) }
 
                 if program.name == current {
@@ -414,9 +441,9 @@ struct ProgramDetailView: View {
                             .accessibilityIdentifier("programStatus")
                         if program.kind == .waves {
                             NavigationLink { TrainingMaxView(program: program, onFinish: onFinish) } label: {
-                                Text("Check your maxes")
+                                    GreyPill(title: "Check your maxes")
                             }
-                            .buttonStyle(.sprint(.secondary))
+                            .buttonStyle(.plain)
                             .accessibilityIdentifier("checkMaxes")
                         }
                         // Off the program: Start opens your own plan again.
@@ -437,7 +464,10 @@ struct ProgramDetailView: View {
                     // What starting it touches, said right above the button.
                     Text(resumable ? Voice.programResume(status: ProgramRun.status(program), current: current)
                                    : Voice.programStart(current: current))
-                        .tSub()
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(Sprint.muted)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("programScope")
                     startButton
@@ -448,13 +478,10 @@ struct ProgramDetailView: View {
             }
             .sprintScreen()
             .padding(.top, Space.g1)
-            .padding(.bottom, Space.g8)
+            .padding(.bottom, 120)
         }
         .scrollIndicators(.hidden)
-        .background(Sprint.bg)
-        .navigationTitle(program.daysText + " · " + program.cycle)
-        .toolbarVisibility(.visible, for: .navigationBar)
-        .navigationBarTitleDisplayMode(.inline)
+        .aheadPage()
         .confirmationDialog("Restart \(program.name) from day 1?", isPresented: $confirmRestart, titleVisibility: .visible) {
             Button("Restart from day 1", role: .destructive) { restart() }
                 .accessibilityIdentifier("confirmRestartProgram")
@@ -521,11 +548,7 @@ struct ProgramDetailView: View {
         let sets = ProgramMath.day(ProgramMath.waveWeek(week), tm: tm, readiness: .green)
         let plan = ProgramMath.waveWeek(week)
         return VStack(alignment: .leading, spacing: 0) {
-            BoardHeader {
-                Text("Bench at a \(tm) max").boardTag()
-            } trailing: {
-                Text("Your weights").boardTag(14).foregroundStyle(Sprint.muted)
-            }
+            TileHead(title: "Bench at a \(tm) max", trailing: "Your weights")
             SegmentedTrack(options: [0, 1, 2, 3], selected: week,
                            title: { $0 == 3 ? "Deload" : "W\($0 + 1)" }, label: "Week") { pick in
                 withAnimation(Motion.glide) { week = pick }
@@ -537,13 +560,13 @@ struct ProgramDetailView: View {
                     Text("\(plan[i].percent)%").font(.subheadline.weight(.semibold)).foregroundStyle(Sprint.muted).monospacedDigit()
                     Spacer()
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text("\(s.weight)").font(.numeral(24)).contentTransition(.numericText(value: Double(s.weight)))
+                        Text("\(s.weight)").wide(.row).contentTransition(.numericText(value: Double(s.weight)))
                         Text(s.repsText).font(.subheadline.weight(s.allOut ? .heavy : .semibold)).foregroundStyle(s.allOut ? Color.white : Sprint.muted)
                     }
                 }
                 .padding(.horizontal, 14)
                 .frame(minHeight: 46)
-                .overlay(alignment: .top) { BoardRule().padding(.leading, 14) }
+                .overlay(alignment: .top) { TileRule().padding(.leading, 14) }
                 .accessibilityElement(children: .combine)
             }
             Text(week == 3 ? "Lighter week. Then the training max goes up."
@@ -551,9 +574,9 @@ struct ProgramDetailView: View {
                 .tSub()
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(alignment: .top) { BoardRule() }
+                .overlay(alignment: .top) { TileRule() }
         }
-        .boardCard()
+        .aheadTile()
     }
 
     /// Each day of the program, as it runs on your kit: its name, then a
@@ -561,11 +584,7 @@ struct ProgramDetailView: View {
     private func daysBoard(_ plan: ProgramPlan) -> some View {
         let days = Self.dayLines(plan)
         return VStack(alignment: .leading, spacing: 0) {
-            BoardHeader {
-                Text("The days").boardTag()
-            } trailing: {
-                Text(plan.weeks.map { "\($0)-week blocks" } ?? "No fixed length").boardTag(14).foregroundStyle(Sprint.muted)
-            }
+            TileHead(title: "The days", trailing: plan.weeks.map { "\($0)-week blocks" } ?? "No fixed length")
             ForEach(Array(days.enumerated()), id: \.offset) { i, day in
                 VStack(alignment: .leading, spacing: 4) {
                     Text("\(i + 1) · \(day.name)").font(.subheadline.weight(.semibold))
@@ -574,11 +593,11 @@ struct ProgramDetailView: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(alignment: .top) { BoardRule().padding(.leading, 14) }
+                .overlay(alignment: .top) { if i > 0 { TileRule().padding(.leading, 14) } }
                 .accessibilityElement(children: .combine)
             }
         }
-        .boardCard()
+        .aheadTile()
         .accessibilityIdentifier("programDays")
     }
 
@@ -595,31 +614,54 @@ struct ProgramDetailView: View {
         }
     }
 
+    /// THE WEEK: Monday to Sunday, a letter square and the day it runs,
+    /// rest days grey. The days come from the program's own plan, in turn.
     private var weekRow: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            BoardHeader {
-                Text("A week").boardTag()
-            } trailing: {
-                Text("\(program.daysText)").boardTag(14).foregroundStyle(Sprint.muted)
+        let names = ProgramCatalog.plan(program.id)?.days.map(\.name) ?? []
+        let labels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+        let letters = Array(program.week)
+        var turn = 0
+        var rows: [(day: String, letter: String?, name: String)] = []
+        for (i, label) in labels.enumerated() {
+            let c = i < letters.count ? letters[i] : "-"
+            if c == "-" {
+                rows.append((label, nil, "Rest"))
+            } else {
+                let name = names.isEmpty ? "Training day" : names[turn % names.count]
+                rows.append((label, String(c), name))
+                turn += 1
             }
-            HStack(spacing: 5) {
-                ForEach(Array(zip(["M", "T", "W", "T", "F", "S", "S"], program.week).enumerated()), id: \.offset) { _, pair in
-                    let on = pair.1 != "-"
-                    VStack(spacing: 5) {
-                        Text(on ? String(pair.1) : "")
-                            .font(.display(17, .heavy))
-                            .foregroundStyle(on ? Color.white : .clear)
-                            .frame(maxWidth: .infinity, minHeight: 36)
-                            .background(on ? Sprint.s3 : BoardPalette.restCell, in: .rect(cornerRadius: Radius.small, style: .continuous))
-                        Text(pair.0).font(.caption2.weight(.semibold)).foregroundStyle(Sprint.faint)
-                    }
-                }
-            }
-            .padding(14)
         }
-        .boardCard()
-        .accessibilityElement()
-        .accessibilityLabel("Trains \(program.daysText) a week")
+        return VStack(alignment: .leading, spacing: 0) {
+            TileHead(title: "The week", trailing: "Then it repeats")
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                HStack(spacing: Space.g3) {
+                    Text(row.day.uppercased())
+                        .font(.caption2.weight(.bold))
+                        .tracking(0.6)
+                        .foregroundStyle(row.letter == nil ? Sprint.faint : Sprint.muted)
+                        .frame(width: 34, alignment: .leading)
+                    Text(row.letter ?? "")
+                        .font(.caption.weight(.heavy))
+                        .foregroundStyle(Color.white)
+                        .frame(width: 24, height: 24)
+                        .background(row.letter == nil ? Color.white.opacity(0.04) : Sprint.s3,
+                                    in: .rect(cornerRadius: 7, style: .continuous))
+                    Text(row.name)
+                        .font(.subheadline.weight(row.letter == nil ? .regular : .semibold))
+                        .foregroundStyle(row.letter == nil ? Sprint.faint : Color.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 16)
+                .frame(minHeight: 34)
+            }
+            Spacer().frame(height: 6)
+        }
+        .aheadTile()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Trains \(program.daysText) a week: " + rows.filter { $0.letter != nil }.map { "\($0.day) \($0.name)" }.joined(separator: ", "))
     }
 }
 

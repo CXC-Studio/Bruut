@@ -52,7 +52,8 @@ final class PerformanceTests: XCTestCase {
         tap("exerciseLibrary")
         _ = element("librarySearch").waitForExistence(timeout: 5)
         watch("library") { fling(5) }
-        tap("libraryDone")
+        // The library is a page in Train's stack now, with its own back.
+        tap("back")
 
         tab("Health")
         watch("health") { fling() }

@@ -872,70 +872,75 @@ struct WorkoutPreview: View {
         return t.isProgramDay ? t : nil
     }
 
+    private var editable: Bool { !session.isActive && (programDay?.editable ?? true) }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g4) {
+                header
                 if let day = programDay {
-                    programDayBoard(day)
+                    titleBlock(day.title, stats: dayStats(day), note: day.ownDays ? day.note : "The program's day, so it isn't edited here.")
+                    programDayTile(day)
                 } else {
-                VStack(alignment: .leading, spacing: 0) {
-                    BoardHeader {
-                        Text(session.isActive ? "Under way" : "Today · \(Day.today)").boardTag()
-                    } trailing: {
-                        Text("\(session.setsTotal) sets").boardTag(14).foregroundStyle(Sprint.muted)
-                    }
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(session.title == TodayPlan.defaultName ? "Today's workout" : session.title)
-                            .font(.display(36, .black))
-                            .textCase(.uppercase)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.55)
-                            .accessibilityAddTraits(.isHeader)
-                        Text(planLine).tSub()
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, Space.g3)
-                    .overlay(alignment: .bottom) { BoardRule() }
-
-                    ForEach(groups, id: \.first.id) { group in
-                        if let second = group.second {
-                            supersetBlock(group.first, second)
-                        } else {
-                            liftRow(group.first, tag: nil, divider: true)
-                            if let stall = stall(for: group.first), !kept.contains(stall.liftID), swapped[stall.liftID] == nil {
-                                stallCard(stall, name: group.first.name)
+                    titleBlock(session.title == TodayPlan.defaultName ? "Today's workout" : session.title,
+                               stats: sessionStats, note: nil)
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(groups, id: \.first.id) { group in
+                            if let second = group.second {
+                                supersetBlock(group.first, second)
+                            } else {
+                                liftRow(group.first, tag: nil)
+                                if let stall = stall(for: group.first), !kept.contains(stall.liftID), swapped[stall.liftID] == nil {
+                                    stallCard(stall, name: group.first.name)
+                                }
                             }
+                            TileRule()
                         }
+                        Button { adding = true } label: {
+                            Label("Add a lift", systemImage: "plus")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 14)
+                                .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+                                .contentShape(.rect)
+                        }
+                        .pressFeel()
+                        .accessibilityIdentifier("previewAddLift")
                     }
-                    Button { adding = true } label: {
-                        Label("Add a lift", systemImage: "plus")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 14)
-                            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-                            .contentShape(.rect)
-                    }
-                    .pressFeel()
-                    .accessibilityIdentifier("previewAddLift")
+                    .aheadTile()
                 }
-                .boardCard()
+                if let line = mathsLine {
+                    Text(line)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(Sprint.muted)
+                        .frame(maxWidth: .infinity)
+                        .multilineTextAlignment(.center)
+                        .accessibilityIdentifier("previewMaths")
                 }
             }
             .sprintScreen()
-            .padding(.top, Space.g2)
+            .padding(.top, Space.g1)
             .padding(.bottom, Space.g6)
         }
         .scrollIndicators(.hidden)
-        .background(Sprint.bg)
+        .dayWash(rest: false)
+        .bruutBackground()
+        .statusFade(DayKind.top(rest: false))
         // Start sits in the bottom safe area, so the list scrolls clear of it.
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            Button(session.isActive ? "Back to workout" : (Motion.uiTesting ? "Start push day" : "Start workout")) { session.start() }
-                .buttonStyle(.sprint())
-                .padding(.horizontal, Space.g3)
-                .padding(.top, Space.g2)
-                .padding(.bottom, Space.g2)
-                .background(Sprint.bg)
-                .accessibilityIdentifier("previewStart")
+            Button {
+                session.start()
+            } label: {
+                HStack(spacing: Space.g2) {
+                    if !session.isActive { Image(systemName: "play.fill").imageScale(.small) }
+                    Text(session.isActive ? "Back to workout" : startWord)
+                }
+            }
+            .buttonStyle(.sprint())
+            .padding(.horizontal, Space.gutter)
+            .padding(.top, Space.g2)
+            .padding(.bottom, Space.g2)
+            .accessibilityIdentifier("previewStart")
         }
         .sheet(item: $detail) { lift in
             LiftDetailSheet(lift: lift, footer: "Close")
@@ -962,78 +967,113 @@ struct WorkoutPreview: View {
         .sheet(isPresented: $sharing) {
             ShareRoutineSheet()
         }
-        .toolbar {
-            if !session.isActive && (programDay?.editable ?? true) {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Edit", systemImage: "slider.horizontal.3") { editing = true }
-                        .accessibilityIdentifier("previewEdit")
-                }
-            }
-            // Train together has no real friends yet: only the screenshot
-            // walk shows it.
-            if Motion.uiTesting {
-                ToolbarItem(placement: .topBarTrailing) {
+        .aheadPage()
+    }
+
+    /// "Start push day", from the day's real name.
+    private var startWord: String {
+        let title = programDay?.title ?? session.title
+        if Motion.uiTesting && programDay == nil { return "Start push day" }
+        return title == TodayPlan.defaultName || title.isEmpty ? "Start workout" : "Start \(title.lowercased())"
+    }
+
+    /// Back, "Fri, Dec 4 · Today", then Edit and Share as circles.
+    private var header: some View {
+        BackHeader(title: session.isActive ? "Under way" : "Today", onWash: true) {
+            HStack(spacing: Space.g2) {
+                // Train together has no real friends yet: only the screenshot walk shows it.
+                if Motion.uiTesting {
                     NavigationLink(value: Route.together) {
-                        Label("Train together", systemImage: "person.2.fill")
+                        Image(systemName: "person.2.fill")
+                            .font(.footnote.weight(.bold))
+                            .foregroundStyle(Color.white)
+                            .frame(width: 40, height: 40)
+                            .background(Ahead.onWash, in: .circle)
+                            .contentShape(MinHitShape())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Train together")
                     .accessibilityIdentifier("trainTogether")
                 }
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Share routine", systemImage: "square.and.arrow.up") { sharing = true }
+                if editable {
+                    HeaderCircle(systemName: "slider.horizontal.3", label: "Edit", onWash: true) { editing = true }
+                        .accessibilityIdentifier("previewEdit")
+                }
+                HeaderCircle(systemName: "square.and.arrow.up", label: "Share routine", onWash: true) { sharing = true }
                     .accessibilityIdentifier("shareRoutineButton")
             }
         }
-        .toolbarVisibility(.visible, for: .navigationBar)
-        .navigationBarTitleDisplayMode(.inline)
     }
 
-    /// A program day: its tag, name, top set and the day's lifts, set for
-    /// set as Start opens them.
-    private func programDayBoard(_ t: TodayWorkout) -> some View {
+    /// The day's name in the wide face, its numbers, and a line under them.
+    private func titleBlock(_ title: String, stats: [AheadStat], note: String?) -> some View {
+        VStack(alignment: .leading, spacing: Space.g2) {
+            Text(title)
+                .wide(.title)
+                .lineLimit(2)
+                .minimumScaleFactor(0.6)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("previewTitle")
+            StatsRow(stats: stats)
+            if let note {
+                Text(note).font(.footnote.weight(.medium)).foregroundStyle(Color.white.opacity(0.75))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.top, Space.g2)
+    }
+
+    private var sessionStats: [AheadStat] {
+        let lifts = session.lifts
+        var out: [AheadStat] = []
+        if let m = TrainPace.estimate(lifts) { out.append(AheadStat(value: "\(m)", word: "min")) }
+        out.append(AheadStat(value: "\(lifts.count)", word: lifts.count == 1 ? "lift" : "lifts"))
+        out.append(AheadStat(value: "\(session.setsTotal)", word: session.setsTotal == 1 ? "set" : "sets"))
+        return out
+    }
+
+    private func dayStats(_ t: TodayWorkout) -> [AheadStat] {
+        var out: [AheadStat] = []
+        if let m = TrainPace.estimate(t) { out.append(AheadStat(value: "\(m)", word: "min")) }
+        out.append(AheadStat(value: "\(t.items.count)", word: t.items.count == 1 ? "lift" : "lifts"))
+        out.append(AheadStat(value: "\(t.setCount)", word: t.setCount == 1 ? "set" : "sets"))
+        return out
+    }
+
+    /// "About 48 min. Done by 7:30 PM. Bench Press first."
+    private var mathsLine: String? {
+        guard !session.isActive else { return nil }
+        let minutes = programDay.flatMap { TrainPace.estimate($0) } ?? TrainPace.estimate(session.lifts)
+        let first = programDay?.items.first?.lift.name ?? session.lifts.first?.name
+        var bits: [String] = []
+        if let minutes, (minutes > 0) {
+            bits.append("About \(minutes) min.")
+            let end = Date.now.addingTimeInterval(TimeInterval(minutes * 60))
+            bits.append("Done by \(end.formatted(date: .omitted, time: .shortened)).")
+        }
+        if let first { bits.append("\(first) first.") }
+        return bits.isEmpty ? nil : bits.joined(separator: " ")
+    }
+
+    /// A program day: the day's lifts, set for set as Start opens them.
+    private func programDayTile(_ t: TodayWorkout) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            BoardHeader {
-                Text("Day \((t.day ?? 0) + 1) · \(t.program ?? "")").boardTag().minimumScaleFactor(0.7)
-            } trailing: {
-                if t.deload {
-                    StateTag(text: "Lighter week")
-                } else {
-                    Text(t.weekText ?? "").boardTag(14).foregroundStyle(Sprint.muted)
-                }
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                Text(t.title)
-                    .font(.display(36, .black))
-                    .textCase(.uppercase)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.55)
-                    .accessibilityAddTraits(.isHeader)
-                Text(t.ownDays ? "\(t.setCount) sets · \(t.note ?? "Edit keeps a change for this day")"
-                               : "\(t.setCount) sets · the program's day, so it isn't edited here").tSub()
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, Space.g3)
-            .overlay(alignment: .bottom) { BoardRule() }
+            TileHead(title: "Day \((t.day ?? 0) + 1) · \(t.program ?? "")",
+                     trailing: t.deload ? "Lighter week" : t.weekText)
             ForEach(Array(t.items.enumerated()), id: \.element.lift.id) { i, item in
                 let w = item.lift.boardWeight(item.top)
                 Button { detail = item.lift } label: {
-                    LiftRow(name: item.lift.name, glyph: item.lift.glyph, scheme: item.scheme, weight: w.value,
-                            unit: w.unit, divider: i < t.items.count - 1)
+                    AheadLiftRow(name: item.lift.name, glyph: item.lift.glyph, scheme: item.scheme, weight: w.value,
+                                 unit: w.unit, inline: true)
                 }
                 .pressFeel()
                 .matchedTransitionSource(id: item.lift.id, in: zoom)
+                .accessibilityIdentifier("lift-\(item.lift.id)")
+                if i < t.items.count - 1 { TileRule().padding(.leading, 56) }
             }
         }
-        .boardCard()
-    }
-
-    /// "4 lifts · 15 sets · About 40 min": the time from your measured
-    /// pace, else each lift's sets and rest (`WorkoutEstimate`).
-    private var planLine: String {
-        let lifts = session.lifts
-        let line = "\(Voice.count(lifts.count, "lift", "lifts")) · \(Voice.count(session.setsTotal, "set", "sets"))"
-        guard let time = Voice.about(TrainPace.estimate(lifts)) else { return line }
-        return "\(line) · \(time)"
+        .aheadTile()
     }
 
     private struct LiftGroup { let first: Lift; let second: Lift? }
@@ -1054,17 +1094,14 @@ struct WorkoutPreview: View {
         return out
     }
 
-    private func liftRow(_ lift: Lift, tag: String?, divider: Bool) -> some View {
+    private func liftRow(_ lift: Lift, tag: String?, first: Bool = true) -> some View {
         let name = swapped[lift.id] ?? lift.name
         let w = lift.boardWeight(session.plannedTop(lift))
         let scheme = session.plannedItem(lift)?.scheme ?? lift.target
         return HStack(spacing: 0) {
-            if let tag {
-                Text(tag).font(.caption.weight(.heavy)).foregroundStyle(Sprint.muted)
-                    .frame(width: 28, alignment: .trailing)
-            }
+            if let tag { SupersetTag(tag: tag, first: first) }
             Button { detail = lift } label: {
-                LiftRow(name: name, glyph: lift.glyph, scheme: scheme, weight: w.value, unit: w.unit, divider: false)
+                AheadLiftRow(name: name, glyph: lift.glyph, scheme: scheme, weight: w.value, unit: w.unit, inline: true)
             }
             .pressFeel()
             .matchedTransitionSource(id: lift.id, in: zoom)
@@ -1072,19 +1109,18 @@ struct WorkoutPreview: View {
             .accessibilityIdentifier("lift-\(lift.id)")
             if tag == nil {
                 Button { pairing = lift } label: {
-                    Image(systemName: "link").font(.system(size: 13, weight: .bold)).foregroundStyle(Sprint.muted)
-                        .frame(width: 32, height: 32)
+                    Image(systemName: "link").font(.caption.weight(.bold)).foregroundStyle(Sprint.muted)
+                        .frame(width: 30, height: 30)
                         .background(Sprint.s2, in: .circle)
                         .frame(width: 44, height: 48)
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .padding(.trailing, Space.g1)
+                .padding(.trailing, 6)
                 .accessibilityLabel("Superset \(lift.name) with another lift")
                 .accessibilityIdentifier("pair-\(lift.id)")
             }
         }
-        .overlay(alignment: .bottom) { if divider { BoardRule().padding(.leading, 14) } }
     }
 
     private func stallCard(_ stall: Stall, name: String) -> some View {
@@ -1103,27 +1139,18 @@ struct WorkoutPreview: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.white.opacity(0.04))
-        .overlay(alignment: .bottom) { BoardRule() }
     }
 
     private func supersetBlock(_ a: Lift, _ b: Lift) -> some View {
         let rest = session.pairRest[a.id] ?? 90
         return VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("Superset · rest \(TimeInterval(rest).clock) after both").tCap()
-                Spacer()
-                Button("Break") { Motion.perform(Motion.glide, reduceMotion: reduceMotion) { session.breakSuperset(a.id) } }
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("break-\(a.id)")
+            SupersetHead(rest: rest, breakID: "break-\(a.id)") {
+                Motion.perform(Motion.glide, reduceMotion: reduceMotion) { session.breakSuperset(a.id) }
             }
-            .padding(.horizontal, 14)
-            liftRow(a, tag: "A1", divider: true)
-            liftRow(b, tag: "A2", divider: false)
+            liftRow(a, tag: "A1", first: true)
+            liftRow(b, tag: "A2", first: false)
         }
-        .background(Color.white.opacity(0.03))
-        .overlay(alignment: .bottom) { BoardRule() }
+        .background(Color.white.opacity(0.02))
     }
 }
 

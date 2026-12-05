@@ -291,6 +291,10 @@ struct RootView: View {
                 try? await Task.sleep(for: .milliseconds(500))
                 // The first set (the demo bench's record), then the second.
                 _ = session.log(0)
+                if screen == "loggerMid" || screen == "done" {
+                    try? await Task.sleep(for: .milliseconds(400))
+                    _ = session.log(1)
+                }
                 if screen == "done" {
                     try? await Task.sleep(for: .milliseconds(400))
                     session.finish()
