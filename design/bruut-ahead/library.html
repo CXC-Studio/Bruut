@@ -1,0 +1,420 @@
+<title>Bruut Library</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a design review for one person
+   IDEA the exercise library, a lift's how-to, programs and the plan editor in the AHEAD style
+   PICTURE a row of five phones (the library and a how-to), then a row of four (programs and the plan), a note under each
+   COLOUR graphite wall; every page calm black (they sit behind Train, like the pages behind Progress), the plan editor's sheet over Train's red; lilac white for the one button where a page has one, lime for done and "fits", amber for a kit gap, no gold (no records here)
+   TYPE Unbounded (titles and numbers) + Inter (everything else)
+   LAYOUT title across the top, then a row of phones per part with its notes */
+:root{color-scheme:light dark;--bg:light-dark(#e6e3df,#111112);--ink:light-dark(#141414,#ededed);--mute:light-dark(#5b5853,#a19f9b);--line:light-dark(#cfcac3,#2a2a2c);--card:light-dark(#f3f1ee,#1a1a1c)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#111112}}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,-apple-system,system-ui,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(28px,4vw,52px) 4px;padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1540px;margin:0 auto}
+h1{font:700 clamp(30px,4.4vw,48px)/1.05 Unbounded,sans-serif;letter-spacing:-.03em;margin:0 0 12px}
+.lede{max-width:82ch;color:var(--mute);margin:0;font-size:17px}
+.shot{padding:28px max(2vw,16px) 36px;max-width:1660px;margin:0 auto}
+.shot.five{max-width:1996px}
+.shot h2{font:700 26px/1.1 Unbounded,sans-serif;letter-spacing:-.03em;margin:0 0 6px}
+.shot>p{margin:0 0 20px;color:var(--mute);font-size:15px;max-width:150ch}
+.rail{display:flex;gap:24px;overflow-x:auto;padding:6px 6px 8px 4px;scrollbar-width:thin}
+.dir{flex:0 0 364px}
+.meta{padding:16px 4px 0}
+.meta h3{font:700 18px/1.15 Unbounded,sans-serif;letter-spacing:-.02em;margin:0 0 6px}
+.meta p{font-size:14px;line-height:1.5;margin:0;color:var(--ink)}
+
+/* device (from mockup.html) */
+.phone{position:relative;width:364px;height:760px;padding:12px;border-radius:62px;background:linear-gradient(150deg,#55555b 0%,#232326 22%,#2e2e32 60%,#4a4a50 100%);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.22),inset 0 0 0 4px #141416,0 28px 50px -26px rgba(0,0,0,.5)}
+.phone::before{content:'';position:absolute;left:-3px;top:132px;width:3px;height:30px;border-radius:2px 0 0 2px;background:#3d3d42;box-shadow:0 56px 0 0 #3d3d42,0 0 0 0 #3d3d42}
+.phone::after{content:'';position:absolute;right:-3px;top:206px;width:3px;height:92px;border-radius:0 2px 2px 0;background:#3d3d42}
+.phone .vol{position:absolute;left:-3px;top:246px;width:3px;height:56px;border-radius:2px 0 0 2px;background:#3d3d42}
+.scr{position:relative;width:340px;height:736px;border-radius:50px;box-shadow:0 0 0 3px #000;overflow:hidden;background:#070708;color:#fff;font-family:Inter,sans-serif}
+.scr>*{position:absolute}
+.scr .ab,.layer>*{position:absolute}
+.wash{left:0;right:0;top:0;height:580px}
+.sb{top:15px;left:34px;right:28px;display:flex;justify-content:space-between;font:600 15px Inter;letter-spacing:-.01em;z-index:5}
+.sb .r{display:flex;gap:6px;align-items:center}
+.isl{top:11px;left:50%;width:120px;height:34px;margin-left:-60px;background:#000;border-radius:20px;z-index:5}
+.k{font:600 11px Inter;letter-spacing:.08em;text-transform:uppercase;color:#8d8d94}
+.t{font-family:Unbounded,sans-serif;font-weight:700;letter-spacing:-.035em;line-height:1}
+.tile{background:#151517;border-radius:26px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
+.go{left:16px;right:16px;height:56px;border-radius:28px;background:#ece6f7;color:#121014;display:flex;align-items:center;justify-content:center;gap:8px;font:700 16px Inter;letter-spacing:-.01em}
+.num{font:700 18px/1 Unbounded,sans-serif;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.say{font:600 18px/1.3 Inter;letter-spacing:-.01em;color:rgba(255,255,255,.72)}
+.say b{color:#fff;font-weight:700}
+.hair{height:1px;background:rgba(255,255,255,.08)}
+.gl{width:30px;height:30px;border-radius:9px;background:#1d1d20;display:grid;place-items:center;color:#b9b9bf;flex:none}
+.qp{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 13px;border-radius:17px;background:#1d1d20;box-shadow:inset 0 0 0 1px rgba(255,255,255,.07);font:600 13px Inter;color:#fff;white-space:nowrap}
+.chips{display:flex;gap:6px;flex-wrap:nowrap}
+.chip{flex:none;display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 13px;border-radius:17px;background:#1d1d20;box-shadow:inset 0 0 0 1px rgba(255,255,255,.07);font:600 13px Inter;color:#fff;white-space:nowrap}
+.chip i{font-style:normal;font-weight:600;color:#8d8d94}
+.chip.on{background:#fff;color:#0a0a0b;box-shadow:none}
+.chip.on i{color:#5d5b63}
+.chip svg{opacity:.85}
+.rule{width:1px;height:22px;background:rgba(255,255,255,.12);align-self:center;flex:none}
+.finger{width:46px;height:46px;border-radius:23px;background:rgba(255,255,255,.16);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.55),0 6px 18px rgba(0,0,0,.4)}
+.tag{height:22px;padding:0 8px;border-radius:11px;background:rgba(255,255,255,.1);display:inline-flex;align-items:center;font:600 11px Inter;color:#e4e4e8;white-space:nowrap}
+.kb{left:0;right:0;bottom:0;height:316px;background:#202023;box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
+.kk{position:absolute;height:42px;border-radius:7px;background:#5b5b60;box-shadow:0 1px 0 rgba(0,0,0,.55);display:grid;place-items:center;font:400 21px -apple-system,system-ui,Inter,sans-serif;color:#fff}
+.kk.fn{background:#38383c;font-size:15px}
+canvas{display:block}
+@media(max-width:600px){.rail{gap:20px}}
+</style>
+
+<section class="band">
+  <div class="wrap">
+    <h1>Library and programs</h1>
+    <p class="lede">The exercise library, a lift's how-to, the programs and the plan editor, in the AHEAD style. The library is a fast list: one big number, chips for muscle and kit, then a tile per muscle with your last set on the lifts you've done. Opened from the logger it becomes a swap sheet. The how-to shows the muscles worked as a halftone dot figure, with no borrowed drawings and no "coming soon". Programs open on the one you're running, in the state the app really tracks. Every page here is black because they sit behind Train. All numbers are sample data, the same week as the Training mockups.</p>
+  </div>
+</section>
+
+<section class="shot five" data-shot="library-1">
+  <h2>The library and a how-to</h2>
+  <p>Browse, search, dumbbells only, a swap from the logger, then how to do the lift. No lilac on any of them: picking a row is the action.</p>
+  <div class="rail" id="row1"></div>
+</section>
+
+<section class="shot" data-shot="library-2">
+  <h2>Programs and the plan</h2>
+  <p>Your program on top, in its real wave and week. The rest below with days a week and one line each. If you train with dumbbells only, the page says plainly that no program fits yet. The plan editor is a sheet over Train.</p>
+  <div class="rail" id="row2"></div>
+</section>
+
+<script>
+{
+/* ---------- shared pieces, as in train.html and progress.html ---------- */
+const SB0=`<div class="isl"></div><div class="sb"><span>6:42</span><span class="r"><svg width="18" height="11" viewBox="0 0 18 11"><rect x="0" y="7" width="3" height="4" rx="1" fill="#fff"/><rect x="5" y="5" width="3" height="6" rx="1" fill="#fff"/><rect x="10" y="2.5" width="3" height="8.5" rx="1" fill="#fff"/><rect x="15" y="0" width="3" height="11" rx="1" fill="#fff"/></svg><svg width="26" height="12" viewBox="0 0 26 12"><rect x=".5" y=".5" width="22" height="11" rx="3.5" fill="none" stroke="#fff" opacity=".5"/><rect x="2" y="2" width="15" height="8" rx="2" fill="#fff"/><rect x="24" y="4" width="1.6" height="4" rx=".8" fill="#fff" opacity=".5"/></svg></span></div>`;
+const SB=(t='7:52')=>SB0.replace('6:42',t);
+const IC={
+home:'<svg width="18" height="18" viewBox="0 0 18 18"><path d="M2 8l7-6 7 6v8H11v-5H7v5H2z" fill="currentColor"/></svg>',
+train:'<svg width="22" height="14" viewBox="0 0 22 14"><rect x="0" y="3" width="4" height="8" rx="1.5" fill="currentColor"/><rect x="18" y="3" width="4" height="8" rx="1.5" fill="currentColor"/><rect x="4" y="5.5" width="14" height="3" fill="currentColor"/></svg>',
+prog:'<svg width="18" height="16" viewBox="0 0 18 16"><rect x="1" y="8" width="4" height="7" rx="1.5" fill="currentColor"/><rect x="7" y="4" width="4" height="11" rx="1.5" fill="currentColor"/><rect x="13" y="1" width="4" height="14" rx="1.5" fill="currentColor"/></svg>',
+health:'<svg width="19" height="17" viewBox="0 0 19 17"><path d="M9.5 16.2S1 11.1 1 5.3A4.3 4.3 0 0 1 9.5 3.6 4.3 4.3 0 0 1 18 5.3c0 5.8-8.5 10.9-8.5 10.9z" fill="currentColor"/><path d="M3.2 8.6h3.6l1.4-2.4 2.2 4.6 1.6-2.2h3.8" fill="none" stroke="#1e1e22" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>'};
+const T4=[['home','Home'],['train','Train'],['prog','Progress'],['health','Health']];
+const GLASS='background:rgba(30,30,34,.82);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),0 10px 30px rgba(0,0,0,.45)';
+const GREY='#7d7d84';
+const FADE='<div style="left:0;right:0;bottom:0;height:96px;background:linear-gradient(180deg,rgba(7,7,8,0),rgba(7,7,8,.88) 42%,#070708);z-index:3"></div>';
+const TABS=(on=1)=>`${FADE}<div style="left:50%;transform:translateX(-50%);bottom:20px;height:58px;border-radius:29px;${GLASS};display:flex;align-items:center;gap:4px;padding:0 7px;z-index:4">${T4.map(([k,t],i)=>i===on?`<span style="height:44px;padding:0 18px 0 16px;border-radius:22px;background:#fff;color:#0a0a0b;display:flex;align-items:center;gap:8px;font:700 14px Inter">${IC[k].replace('stroke="#1e1e22"','stroke="#fff"')}${t}</span>`:`<span style="width:50px;height:44px;display:grid;place-items:center;color:${GREY}">${IC[k]}</span>`).join('')}</div>`;
+const CHEV='<svg width="10" height="16" viewBox="0 0 10 16"><path d="M8 2L2 8l6 6" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const CHEVR=(c='#6b6b72',s=1)=>`<svg width="${7*s}" height="${12*s}" viewBox="0 0 7 12"><path d="M1.5 1.5L6 6l-4.5 4.5" fill="none" stroke="${c}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const GREET='font:500 14px Inter;color:rgba(255,255,255,.86)';
+const CHECK=(c='#1a1f05',w=14,sw=2.4)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="${c}" stroke-width="${sw*24/w}" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const PLUS=(c='currentColor',s=12)=>`<svg width="${s}" height="${s}" viewBox="0 0 12 12"><path d="M6 1.5v9M1.5 6h9" stroke="${c}" stroke-width="2" stroke-linecap="round"/></svg>`;
+const MINUS=(c='currentColor',s=12)=>`<svg width="${s}" height="${s}" viewBox="0 0 12 12"><path d="M1.5 6h9" stroke="${c}" stroke-width="2" stroke-linecap="round"/></svg>`;
+const XS=(c='#b9b9bf',s=11)=>`<svg width="${s}" height="${s}" viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8" stroke="${c}" stroke-width="1.9" stroke-linecap="round"/></svg>`;
+const SEARCH=(s=14)=>`<svg width="${s}" height="${s}" viewBox="0 0 13 13"><circle cx="5.5" cy="5.5" r="4.3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8.8 8.8l3 3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`;
+const LINK='<svg width="14" height="14" viewBox="0 0 14 14"><path d="M6 8a2.6 2.6 0 0 0 3.7 0l2.2-2.2a2.6 2.6 0 0 0-3.7-3.7L7.4 3M8 6a2.6 2.6 0 0 0-3.7 0L2.1 8.2a2.6 2.6 0 0 0 3.7 3.7l.8-.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+const SWAP=(c='currentColor',s=15)=>`<svg width="${s}" height="${s}" viewBox="0 0 16 16"><path d="M2.5 5.5h10M10 2.5l3 3-3 3M13.5 10.5h-10M6 7.5l-3 3 3 3" fill="none" stroke="${c}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const GRIP='<svg width="12" height="10" viewBox="0 0 12 10"><path d="M1 1.5h10M1 5h10M1 8.5h10" stroke="#6d6d74" stroke-width="1.6" stroke-linecap="round"/></svg>';
+const PEN='<svg width="13" height="13" viewBox="0 0 14 14"><path d="M2 12l.6-3L9.8 1.8a1.4 1.4 0 0 1 2 0l.4.4a1.4 1.4 0 0 1 0 2L5 11.4z" fill="none" stroke="#8d8d94" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+const TRASH='<svg width="14" height="15" viewBox="0 0 14 15"><path d="M1.5 3.5h11M5 3.5V2h4v1.5M3 3.5l.8 10h6.4l.8-10" fill="none" stroke="#ff5a4e" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const SAVE='<svg width="14" height="15" viewBox="0 0 14 15"><path d="M7 1.5v8M3.8 6.5L7 9.7l3.2-3.2M1.5 11v2.5h11V11" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const CHART='<svg width="14" height="12" viewBox="0 0 14 12"><circle cx="2" cy="9" r="1.6" fill="currentColor"/><circle cx="6" cy="5" r="1.6" fill="currentColor"/><circle cx="9" cy="7" r="1.6" fill="currentColor"/><circle cx="12.5" cy="2" r="1.6" fill="currentColor"/></svg>';
+const UP=(c)=>`<svg width="9" height="8" viewBox="0 0 9 8" style="display:inline-block;vertical-align:1px;margin-right:4px"><path d="M4.5 0L9 8H0z" fill="${c}"/></svg>`;
+const LIME='#d4f542', LILAC='#ece6f7', AMBER='#ffb340';
+
+/* the one-line header: back, then "Fri, Dec 4 · Exercises" on the same line */
+const head=(text,{back='#1d1d20',right=''}={})=>`${back?`<div style="left:20px;top:56px;width:40px;height:40px;border-radius:20px;background:${back};display:grid;place-items:center;z-index:2">${CHEV}</div>`:''}
+<div style="left:${back?72:22}px;top:67px;${GREET};z-index:2">${text}</div>${right}`;
+const STATS=(items,top,left=22,gap=18)=>`<div style="left:${left}px;top:${top}px;display:flex;gap:${gap}px;align-items:baseline">${items.map(([v,w,c])=>`<span style="display:flex;align-items:baseline;gap:5px"><span class="num" style="font-size:17px;${c?`color:${c}`:''}">${v}</span><span style="font:500 13px Inter;color:rgba(255,255,255,.62);white-space:nowrap">${w}</span></span>`).join('')}</div>`;
+/* the hero pattern from progress.html: a huge numeral, the noun beside it, its state under the noun */
+const HERO=({top,n,size=96,col='#fff',noun,state,stateC='#b9b9bf'})=>`<div style="left:16px;right:16px;top:${top}px;display:flex;align-items:flex-start;gap:${size*.12}px">
+<span class="t" style="font-size:${size}px;letter-spacing:-.06em;color:${col}">${n}</span>
+<span style="padding-top:${size*.29}px"><span class="t" style="display:block;font-size:24px;white-space:nowrap">${noun}</span><span style="display:block;margin-top:9px;font:700 15px Inter;letter-spacing:-.01em;color:${stateC};white-space:nowrap">${state}</span></span></div>`;
+
+/* ---------- the kit glyphs (tiles in lists and chips) ---------- */
+const G={
+bar:'<svg width="20" height="14" viewBox="0 0 20 14"><rect x="0" y="6.2" width="20" height="1.6" rx=".8" fill="currentColor"/><rect x="3" y="1" width="2.6" height="12" rx="1" fill="currentColor"/><rect x="14.4" y="1" width="2.6" height="12" rx="1" fill="currentColor"/><rect x="5.9" y="3" width="1.8" height="8" rx=".8" fill="currentColor"/><rect x="12.3" y="3" width="1.8" height="8" rx=".8" fill="currentColor"/></svg>',
+db:'<svg width="17" height="12" viewBox="0 0 17 12"><path d="M3.2 1h2.6l1.1 2v6L5.8 11H3.2L2.1 9V3z" fill="currentColor"/><path d="M11.2 1h2.6l1.1 2v6l-1.1 2h-2.6l-1.1-2V3z" fill="currentColor"/><rect x="6.5" y="5" width="4" height="2" fill="currentColor"/></svg>',
+kb:'<svg width="14" height="15" viewBox="0 0 14 15"><path d="M4 6V4.2a3 3 0 0 1 6 0V6" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="7" cy="9.8" r="4.7" fill="currentColor"/></svg>',
+cable:'<svg width="15" height="15" viewBox="0 0 15 15"><path d="M1.5 1.8h12M3.5 1.8v12M11.5 1.8v6.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect x="9.6" y="9" width="3.8" height="4.6" rx="1" fill="currentColor"/></svg>',
+mach:'<svg width="15" height="15" viewBox="0 0 15 15"><rect x="1.5" y="1" width="2.2" height="13" rx="1" fill="currentColor"/><rect x="11.3" y="1" width="2.2" height="13" rx="1" fill="currentColor"/><rect x="5" y="2.6" width="5" height="2.2" rx=".8" fill="currentColor"/><rect x="5" y="6.2" width="5" height="2.2" rx=".8" fill="currentColor"/><rect x="5" y="9.8" width="5" height="2.2" rx=".8" fill="currentColor"/></svg>',
+bw:'<svg width="12" height="14" viewBox="0 0 12 14"><circle cx="6" cy="2.4" r="2.2" fill="currentColor"/><path d="M1 6.2c1.6-1 3.2-1.4 5-1.4s3.4.4 5 1.4l-.6 1.3c-1-.5-2-.8-3-.9V13H5.6V6.6c-1 .1-2 .4-3 .9z" fill="currentColor"/></svg>',
+rack:'<svg width="15" height="15" viewBox="0 0 15 15"><path d="M3 1.5v12M12 1.5v12M1 13.5h4M10 13.5h4M1.5 5.5h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+bench:'<svg width="16" height="12" viewBox="0 0 16 12"><rect x="1" y="3" width="14" height="3" rx="1.2" fill="currentColor"/><path d="M4 6v5M12 6v5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+incline:'<svg width="16" height="13" viewBox="0 0 16 13"><path d="M2.5 9.5L11 2.5" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M5 9.5v3M12 6.5v6M2 12.5h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
+smith:'<svg width="15" height="15" viewBox="0 0 15 15"><path d="M3 1v13M12 1v13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M1 7h13" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>',
+leg:'<svg width="16" height="14" viewBox="0 0 16 14"><path d="M2 12.5h12M3 12.5L12 3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect x="10" y="1" width="5" height="5" rx="1.2" fill="currentColor"/></svg>'};
+const glyph=(g,size=30,c)=>`<span class="gl" style="width:${size}px;height:${size}px;border-radius:${size*.3}px;${c?`color:${c}`:''}">${G[g]}</span>`;
+const KIT={Barbell:'bar',Dumbbells:'db',Kettlebell:'kb',Cable:'cable',Machine:'mach',Bodyweight:'bw'};
+const STN=[['rack','Squat rack'],['bench','Flat bench'],['incline','Incline bench'],['smith','Smith machine'],['leg','Leg press']];
+
+/* ---------- the library (ExerciseLibrary: 107 lifts) ---------- */
+/* [name, glyph, detail] in the library's own order inside each muscle */
+const CHEST=[['Bench Press','bar','Barbell'],['Incline Bench Press','bar','Barbell'],['DB Bench Press','db','Dumbbells · a pair'],['Incline DB Press','db','Dumbbells · a pair'],['DB Floor Press','db','Dumbbells · a pair'],['DB Fly','db','Dumbbells · a pair'],['Incline DB Fly','db','Dumbbells · a pair'],['DB Pullover','db','Dumbbells · one'],['DB Squeeze Press','db','Dumbbells · a pair'],['Cable Fly','cable','Cable'],['Machine Chest Press','mach','Machine'],['Pec Deck','mach','Machine'],['Push-Up','bw','Bodyweight'],['Weighted Push-Up','bw','Weighted bodyweight']];
+const SHOULDERS_DB=[['Seated DB Press','db','Dumbbells · a pair'],['Standing DB Press','db','Dumbbells · a pair'],['Arnold Press','db','Dumbbells · a pair'],['Single-Arm DB Press','db','Dumbbells · each side'],['Lateral Raise','db','Dumbbells · a pair'],['Leaning Lateral Raise','db','Dumbbells · each side'],['Front Raise','db','Dumbbells · a pair'],['DB Y Raise','db','Dumbbells · a pair'],['Rear Delt Fly','db','Dumbbells · a pair'],['DB Upright Row','db','Dumbbells · a pair']];
+/* your last top set, from this phone's log (the Push Day in train.html) */
+const LAST={'Bench Press':['185 × 8','Dec 4'],'Incline DB Press':['70 × 10','Dec 4'],'Cable Fly':['35 × 12','Dec 4'],'Lateral Raise':['20 × 15','Dec 4']};
+
+const lastCol=(v,d)=>`<span style="text-align:right;white-space:nowrap"><span class="num" style="display:block;font-size:14px">${v}</span><span style="display:block;font:500 11px Inter;color:#8d8d94;margin-top:4px">${d}</span></span>`;
+const hl=(name,q)=>{if(!q)return name;const i=name.toLowerCase().indexOf(q);return i<0?name:`<span style="color:rgba(255,255,255,.62)">${name.slice(0,i)}</span>${name.slice(i,i+q.length)}<span style="color:rgba(255,255,255,.62)">${name.slice(i+q.length)}</span>`};
+/* a row: kit tile, name over its kit line (or the home-gym gap in amber), and the last set or a chevron */
+function libRow([n,g,d],{top,left=16,right=16,last=false,q='',hist=LAST,gap='',action='chev',note='',dim=false,press=false}){
+ const h=hist[n];
+ const rightCol=action==='swap'?(note?`<span class="tag">${note}</span>`:`<span style="width:32px;height:32px;border-radius:16px;background:rgba(255,255,255,.09);display:grid;place-items:center;color:#fff">${SWAP('#fff',14)}</span>`)
+  :h?lastCol(h[0],h[1]):CHEVR('#4a4a52');
+ return `<div style="left:${left}px;right:${right}px;top:${top}px;height:48px;padding:0 14px;display:flex;align-items:center;gap:12px;${last?'':'box-shadow:inset 0 -1px 0 rgba(255,255,255,.06)'};${press?'background:rgba(255,255,255,.07);':''}">
+ <span style="display:flex;align-items:center;gap:12px;flex:1;min-width:0;${dim||gap?'opacity:.62':''}">${glyph(g,30)}
+ <span style="flex:1;min-width:0"><span style="display:block;font:600 14.5px/1.2 Inter;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${hl(n,q)}</span><span style="display:block;font:500 12px Inter;color:${gap?AMBER:'#8d8d94'};margin-top:3px;white-space:nowrap">${gap||(action==='swap'&&h?`${d.split(' · ')[0]} · last ${h[0]}`:d)}</span></span></span>${rightCol}</div>`}
+/* a board: the muscle and its count, then the rows */
+const board=(top,title,count,rows,opts={},h)=>`<div class="tile" style="left:16px;right:16px;top:${top}px;height:${h||40+rows.length*48}px"></div>
+<div class="k" style="left:32px;top:${top+16}px">${title}</div><div style="right:32px;top:${top+14}px;font:700 12px Unbounded;letter-spacing:-.02em;color:#8d8d94">${count}</div>
+${rows.map((r,i)=>libRow(r,{top:top+40+i*48,last:i===rows.length-1,...opts,...(opts.per&&opts.per[r[0]]||{})})).join('')}`;
+const chipRow=(top,items,left=16)=>`<div class="chips" style="left:${left}px;top:${top}px">${items.join('')}</div>`;
+const chip=(t,{on=false,g='',n='',x=false}={})=>`<span class="chip ${on?'on':''}">${g?G[g]:''}${t}${n!==''?`<i>${n}</i>`:''}${x?XS(on?'#5d5b63':'#b9b9bf',9):''}</span>`;
+const MUSCLES=['Chest','Back','Shoulders','Biceps','Triceps','Quads','Hamstrings','Glutes','Core'];
+const muscleChips=(top,on='All')=>chipRow(top,[chip('All',{on:on==='All'}),...MUSCLES.map(m=>chip(m,{on:on===m}))]);
+const kitChips=(top,on='')=>chipRow(top,[...Object.entries(KIT).map(([t,g])=>chip(t,{g,on:on===t})),'<span class="rule"></span>',...STN.map(([g,t])=>chip(t,{g}))]);
+const searchField=(top,ph)=>`<div style="left:16px;right:16px;top:${top}px;height:44px;border-radius:22px;background:#1d1d20;box-shadow:inset 0 0 0 1px rgba(255,255,255,.07);display:flex;align-items:center;gap:9px;padding:0 16px;color:#8d8d94;font:500 14.5px Inter">${SEARCH(15)}${ph}</div>`;
+
+/* ---------- the halftone body (geometry from progress.html) ---------- */
+const E=(cx,cy,rx,ry)=>`M${cx-rx} ${cy}a${rx} ${ry} 0 1 0 ${2*rx} 0a${rx} ${ry} 0 1 0 ${-2*rx} 0Z`;
+const MIR=p=>p.replace(/([MLQ])([^MLQZ]*)/g,(m,c,a)=>c+a.trim().split(/[\s,]+/).map((v,i)=>i%2?v:String(+(200-+v).toFixed(2))).join(' ')+' ');
+const sym=(g,d)=>[[g,d],[g,MIR(d)]];
+const HEAD=[['head',E(100,21,12,15)],['head','M93 35 L107 35 L109 49 L91 49 Z']];
+const HANDS=[...sym('head','M150 162 Q157 161 159 168 Q159 177 154 180 Q148 178 148 170 Z')];
+const FEET=[...sym('head','M116 280 L129 280 Q134 288 130 293 L114 293 Z')];
+const ARM_F=[...sym('shoulders','M124 55 Q143 52 149 65 Q153 78 148 90 Q142 80 137 73 Q131 64 122 59 Z'),
+ ...sym('biceps','M138 80 Q148 85 151 96 Q153 108 148 117 Q140 114 138 103 Q136 91 138 80 Z'),
+ ...sym('forearms','M139 120 Q150 117 155 126 Q159 141 157 158 L150 160 Q146 146 140 133 Z'),...HANDS];
+const LEGF=[...sym('quads','M103 160 Q115 151 130 146 Q136 168 133 192 Q130 206 124 214 L115 215 Q108 198 105 178 Z'),
+ ...sym('quads','M100 158 L103 160 Q105 180 110 200 L103 192 Q100 176 100 158 Z'),
+ ...sym('calves','M114 219 Q127 216 131 230 Q134 250 128 272 L121 275 Q114 254 112 236 Z'),...FEET];
+const FRONT2=[...HEAD,...sym('traps','M106 42 Q120 47 134 53 L124 56 Q113 52 106 50 Z'),...ARM_F,
+ ...sym('chest','M101 57 L124 59 Q137 65 139 78 Q136 89 122 92 Q109 93 101 88 Z'),
+ ...sym('abs','M101 94 L117 94 Q119 118 117 136 Q114 148 104 152 L101 152 Z'),
+ ...sym('core','M119 94 Q130 96 133 106 Q134 122 131 134 Q126 142 117 146 Q120 126 119 94 Z'),
+ ...sym('hips','M100 153 Q112 149 130 143 L133 146 Q117 152 103 160 L100 160 Z'),...LEGF];
+const DETF=['M100 58 L100 90','M104 88 Q116 90 128 86','M100 94 L100 152','M101 107 L118 107','M101 120 L118 120','M101 133 L117 133',
+ 'M127 154 Q122 184 124 208','M109 194 Q115 204 116 214','M121 228 Q121 250 123 270','M100 156 L100 216'].flatMap(d=>[d,MIR(d)]);
+const BACK2=[...HEAD,
+ ...sym('traps','M100 38 Q110 44 124 51 Q132 54 135 56 Q121 60 112 68 Q104 78 100 92 Z'),
+ ...sym('shoulders','M124 55 Q143 52 149 65 Q153 78 148 90 Q142 80 137 73 Q131 64 122 59 Z'),
+ ...sym('triceps','M138 80 Q148 85 151 96 Q153 108 148 117 Q140 114 138 103 Q136 91 138 80 Z'),
+ ...sym('forearms','M139 120 Q150 117 155 126 Q159 141 157 158 L150 160 Q146 146 140 133 Z'),...HANDS,
+ ...sym('upperback','M113 70 Q123 62 136 60 Q140 70 138 80 Q126 84 112 86 Q108 78 113 70 Z'),
+ ...sym('lats','M101 96 Q110 90 137 83 Q139 100 133 115 Q123 129 105 135 L101 135 Z'),
+ ...sym('lowerback','M101 137 Q113 134 125 129 Q129 138 129 146 Q114 149 101 151 Z'),
+ ...sym('glutes','M101 153 Q117 147 131 146 Q137 161 134 176 Q122 186 104 182 L101 180 Z'),
+ ...sym('hamstrings','M104 185 Q118 189 133 179 Q136 199 130 214 L116 215 Q108 202 104 185 Z'),
+ ...sym('calves','M113 219 Q128 214 133 232 Q135 252 127 272 L120 275 Q113 254 111 236 Z'),...FEET];
+const DETB=['M100 50 L100 152','M101 112 L118 112','M100 160 L100 180','M118 196 L120 212','M121 232 Q121 250 123 268'].flatMap(d=>[d,MIR(d)]);
+const WARP=d=>/a/.test(d)?d:d.replace(/([MLQ])([^MLQZ]*)/g,(m,c,a)=>{const v=a.trim().split(/[\s,]+/).map(Number);const o=[];
+ for(let i=0;i<v.length;i+=2){let x=v[i],y=v[i+1];const dx=x-100,sg=Math.sign(dx)||1,ad=Math.abs(dx);
+  if(y>146){x=100+dx*.86;y=139+(y-146)*1.061}else{y=5+(y-5)*.95;if(ad>36&&y>70)x=100+sg*(47+(ad-47)*.82)}
+  o.push(+x.toFixed(2),+y.toFixed(2))}return c+o.join(' ')+' '});
+const BODY={front:[FRONT2.map(([g,d])=>[g,WARP(d)]),DETF.map(WARP)],back:[BACK2.map(([g,d])=>[g,WARP(d)]),DETB.map(WARP)]};
+const BODYCV=({side='front',crop='40,4,160,298',lv={},step=3.3,style})=>`<canvas class="hb" data-side="${side}" data-crop="${crop}" data-lv='${JSON.stringify(lv)}' data-sel="" data-step="${step}" style="${style}"></canvas>`;
+const halftone=c=>{
+ const dpr=2,W=c.clientWidth*dpr,H=c.clientHeight*dpr;c.width=W;c.height=H;
+ const [x0,y0,x1,y1]=c.dataset.crop.split(',').map(Number),lv=JSON.parse(c.dataset.lv),[parts,det]=BODY[c.dataset.side];
+ const s=Math.min(W/(x1-x0),H/(y1-y0)),ox=(W-(x1-x0)*s)/2-x0*s,oy=(H-(y1-y0)*s)/2-y0*s;
+ const m=document.createElement('canvas');m.width=W;m.height=H;const mx=m.getContext('2d');
+ mx.setTransform(s,0,0,s,ox,oy);mx.lineJoin='round';
+ for(const [g,d] of parts){mx.fillStyle=`rgb(${60+(lv[g]||0)*60},0,0)`;mx.fill(new Path2D(d))}
+ mx.strokeStyle='#000';mx.lineWidth=1.5;for(const [,d] of parts)mx.stroke(new Path2D(d));
+ mx.lineWidth=1.1;for(const d of det)mx.stroke(new Path2D(d));
+ const px=mx.getImageData(0,0,W,H).data,x=c.getContext('2d'),st=+c.dataset.step*dpr;
+ const A=[.15,.42,.66,1],R=[.3,.36,.42,.47];
+ for(let j=0,y=st/2;y<H;j++,y+=st*.866)for(let xx=(j%2?st:st/2);xx<W;xx+=st){
+  const i=((y|0)*W+(xx|0))*4,r=px[i],a=px[i+3];if(a<200||r<45)continue;
+  const L=Math.max(0,Math.min(3,Math.round((r-60)/60)));
+  const lit=.84+.16*Math.cos((xx/W-.4)*2.4);
+  x.globalAlpha=A[L];x.fillStyle='#fff';x.beginPath();x.arc(xx,y,st*R[L]*lit,0,6.283);x.fill()}
+};
+
+/* ================= ROW 1: the library and a how-to ================= */
+
+/* 1. BROWSE: from Train's Exercises tile */
+const browse=`
+${SB()}${head('Fri, Dec 4 · Exercises')}
+${HERO({top:98,n:'107',noun:'lifts',state:'each with a how-to'})}
+${searchField(208,'Search 107 lifts or a muscle')}
+${muscleChips(264)}
+${kitChips(306)}
+${board(356,'Chest','14',CHEST.slice(0,6),{},400)}
+${TABS(1)}`;
+
+/* 2. SEARCHING "press": the chips turn into the result counts; the keyboard is up */
+const KROWS=[['q','w','e','r','t','y','u','i','o','p'],['a','s','d','f','g','h','j','k','l'],['z','x','c','v','b','n','m']];
+function keyboard(){const top=736-316,kw=28.6,g=5.6;let s=`<div class="kb" style="z-index:6">`;
+ s+=`<div class="ab" style="left:0;right:0;top:0;height:46px;display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center;text-align:center;font:400 16px -apple-system,system-ui,Inter;color:#fff"><span>“press”</span><span style="box-shadow:-1px 0 0 rgba(255,255,255,.12),1px 0 0 rgba(255,255,255,.12)">presses</span><span>pressing</span></div>`;
+ const y0=50;
+ KROWS[0].forEach((k,i)=>{s+=`<span class="kk" style="left:${3+i*(kw+g)}px;top:${y0}px;width:${kw}px">${k}</span>`});
+ KROWS[1].forEach((k,i)=>{s+=`<span class="kk" style="left:${3+(kw+g)/2+i*(kw+g)}px;top:${y0+54}px;width:${kw}px">${k}</span>`});
+ s+=`<span class="kk fn" style="left:3px;top:${y0+108}px;width:42px"><svg width="18" height="16" viewBox="0 0 18 16"><path d="M9 1.5L1.8 8.6h4V14.5h6.4V8.6h4z" fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg></span>`;
+ KROWS[2].forEach((k,i)=>{s+=`<span class="kk" style="left:${3+1.5*(kw+g)+i*(kw+g)}px;top:${y0+108}px;width:${kw}px">${k}</span>`});
+ s+=`<span class="kk fn" style="right:3px;top:${y0+108}px;width:42px"><svg width="22" height="16" viewBox="0 0 22 16"><path d="M7 1.5h12.5a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H7L1.5 8z" fill="none" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/><path d="M10.5 5l5 6M15.5 5l-5 6" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg></span>`;
+ s+=`<span class="kk fn" style="left:3px;top:${y0+162}px;width:88px">123</span><span class="kk" style="left:97px;top:${y0+162}px;width:146px;font-size:15px">space</span><span class="kk fn" style="right:3px;top:${y0+162}px;width:88px">search</span>`;
+ s+=`<span class="ab" style="left:24px;top:${y0+222}px;color:#c8c8cc"><svg width="22" height="22" viewBox="0 0 22 22"><circle cx="11" cy="11" r="9" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M2 11h18M11 2c3 3 3 15 0 18M11 2c-3 3-3 15 0 18" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></span><span class="ab" style="right:26px;top:${y0+221}px;color:#c8c8cc"><svg width="16" height="24" viewBox="0 0 16 24"><rect x="4.5" y="1.5" width="7" height="13" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M1.5 11a6.5 6.5 0 0 0 13 0M8 17.5V22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>`;
+ s+=`<i class="ab" style="left:50%;bottom:8px;width:134px;height:5px;margin-left:-67px;border-radius:3px;background:#fff"></i>`;
+ return s+'</div>'}
+const searching=`
+${SB()}${head('Fri, Dec 4 · Exercises')}
+<div style="left:16px;right:16px;top:104px;height:44px;border-radius:22px;background:#26262a;box-shadow:inset 0 0 0 2px #fff;display:flex;align-items:center;gap:9px;padding:0 6px 0 16px;color:#8d8d94;font:600 15px Inter">${SEARCH(15)}<span style="color:#fff;display:flex;align-items:center">press<i style="display:block;width:2px;height:19px;background:${LILAC};margin-left:2px;border-radius:1px"></i></span><span style="margin-left:auto;width:32px;height:32px;border-radius:16px;background:rgba(255,255,255,.12);display:grid;place-items:center">${XS('#fff',10)}</span></div>
+<div class="say" style="left:22px;right:22px;top:162px;font-size:15px;color:rgba(255,255,255,.7)"><b>17 lifts</b> have “press” in the name.</div>
+${chipRow(194,[chip('All',{on:true,n:'17'}),chip('Chest',{n:'7'}),chip('Shoulders',{n:'7'}),chip('Triceps',{n:'1'}),chip('Quads',{n:'1'})])}
+${board(240,'Chest','7',CHEST.filter(r=>/press/i.test(r[0])).slice(0,4),{q:'press'},300)}
+${keyboard()}`;
+
+/* 3. DUMBBELLS ONLY: from Train's "Dumbbell lifts"; a home gym with no incline bench */
+const HOME_HIST={'DB Bench Press':['60 × 10','Dec 3'],'DB Floor Press':['55 × 12','Nov 30']};
+const dumbbells=`
+${SB()}${head('Fri, Dec 4 · Exercises')}
+${HERO({top:98,n:'51',noun:'lifts',state:'with dumbbells'})}
+${searchField(208,'Search 51 dumbbell lifts')}
+${muscleChips(264)}
+${chipRow(306,[chip('Dumbbells',{g:'db',on:true,x:true}),chip('Barbell',{g:'bar'}),chip('Kettlebell',{g:'kb'}),chip('Cable',{g:'cable'}),chip('Machine',{g:'mach'})])}
+${board(356,'Chest','7',CHEST.filter(r=>r[1]==='db').slice(0,6),{hist:HOME_HIST,per:{'Incline DB Press':{gap:'No incline bench at home'},'Incline DB Fly':{gap:'No incline bench at home'}}},400)}
+${TABS(1)}`;
+
+/* 4. SWAP, from the logger's ••• on Lateral Raise: a sheet over the logger */
+const swapSheet=`
+${SB('6:58')}
+<div style="left:20px;top:56px;width:40px;height:40px;border-radius:20px;background:#1d1d20"></div>
+<div style="left:72px;top:67px;${GREET}">Push Day · 16:40</div>
+<div style="left:0;right:0;top:0;bottom:0;background:rgba(0,0,0,.62);z-index:4"></div>
+<div style="left:0;right:0;top:54px;bottom:0;border-radius:34px 34px 0 0;background:#111113;box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 -20px 40px rgba(0,0,0,.5);z-index:5;overflow:hidden">
+ <i class="ab" style="left:50%;top:8px;width:36px;height:5px;margin-left:-18px;border-radius:3px;background:rgba(255,255,255,.22)"></i>
+ <span class="ab" style="right:16px;top:20px;width:36px;height:36px;border-radius:18px;background:#26262a;display:grid;place-items:center">${XS('#b9b9bf',11)}</span>
+ <span class="ab k" style="left:22px;top:28px">Swap out</span>
+ <span class="ab t" style="left:20px;top:48px;font-size:30px">Lateral Raise</span>
+ <span class="ab" style="left:22px;right:22px;top:92px;font:500 14px/1.4 Inter;color:rgba(255,255,255,.72)"><b style="color:#fff;font-weight:700">10 dumbbell lifts</b> for shoulders. Its superset with Tricep Pushdown breaks.</span>
+ <div class="ab chips" style="left:16px;top:148px"><span class="chip" style="width:34px;padding:0;justify-content:center">${SEARCH(14)}</span>${chip('Dumbbells',{g:'db',on:true,x:true})}${chip('Shoulders',{on:true,x:true})}${chip('Barbell',{g:'bar'})}</div>
+ <div class="layer" style="left:0;right:0;top:-54px;bottom:0">${board(250,'Shoulders · dumbbells','10',SHOULDERS_DB.slice(0,9),{action:'swap',per:{'Lateral Raise':{note:'In this workout',dim:true},'Leaning Lateral Raise':{press:true}}},500)}</div>
+ <div class="finger" style="left:250px;top:${250-54+40+5*48+1}px"></div>
+</div>`;
+
+/* 5. HOW TO: Bench Press (LiftHowToData, source .plan), opened from the lift page's art tile */
+const NUMS=(top,label,right,lines,{c='rgba(255,255,255,.88)',nc='#fff'}={})=>{let y=top,s=`<div style="left:22px;right:22px;top:${y}px;display:flex;justify-content:space-between;align-items:baseline"><span class="k">${label}</span><span style="font:600 10.5px Inter;letter-spacing:.06em;color:#6d6d74">${right}</span></div>`;y+=22;
+ lines.forEach(([t,h],i)=>{s+=`<div style="left:22px;right:22px;top:${y}px;display:grid;grid-template-columns:20px minmax(0,1fr);gap:6px;align-items:baseline"><span style="font:700 12.5px Unbounded;letter-spacing:-.02em;color:${nc}">${i+1}</span><span style="font:500 13px/1.36 Inter;color:${c}">${t}</span></div>`;y+=h});return s};
+const howto=`
+${SB()}${head('Fri, Dec 4 · How to',{right:`<div style="right:20px;top:60px;height:32px;padding:0 12px 0 11px;border-radius:16px;background:#1d1d20;display:flex;align-items:center;gap:7px;font:600 13px Inter;color:#fff;z-index:2"><span style="color:#b9b9bf;display:flex">${CHART}</span>History${CHEVR('#8d8d94',.85)}</div>`})}
+<div class="t" style="left:19px;top:106px;font-size:40px">Bench Press</div>
+<div style="left:22px;right:22px;top:156px;font:500 14px Inter;color:rgba(255,255,255,.7)"><b style="color:#fff;font-weight:700">Chest</b>, with front delts and triceps.</div>
+<div class="tile" style="left:16px;right:16px;top:186px;height:150px;overflow:hidden"></div>
+${BODYCV({side:'front',crop:'48,2,152,150',lv:{chest:3,shoulders:2},step:2.9,style:'left:34px;top:192px;width:126px;height:140px'})}
+${BODYCV({side:'back',crop:'48,2,152,150',lv:{triceps:2},step:2.9,style:'left:180px;top:192px;width:126px;height:140px'})}
+${NUMS(354,'Setup','Barbell · rack · bench',[['Flat bench in the rack. Bar at the height of your outstretched arms.',36],['Grip just outside shoulder width, thumbs around the bar.',42]])}
+${NUMS(456,'How to do it','4 steps',[['Lie back with your eyes under the bar and feet flat.',36],['Pinch your shoulder blades together.',19],['Lower to your lower chest in about two seconds, elbows near 45°.',36],['Press up and slightly back until your arms lock out.',42]])}
+${NUMS(613,'Key cues','',[['Wrists stacked over elbows. The bar touches your chest, it doesn\'t bounce.',36],['Drive your feet into the floor and keep your glutes on the bench.',36]])}
+<div style="left:0;right:0;bottom:0;height:70px;background:linear-gradient(180deg,rgba(7,7,8,0),#070708 70%);z-index:3"></div>
+<i style="left:50%;bottom:8px;width:134px;height:5px;margin-left:-67px;border-radius:3px;background:#fff;z-index:4"></i>`;
+
+/* ================= ROW 2: programs and the plan ================= */
+/* Training Max Waves, the one program the app runs day by day (ProgramState: wave 3, week index 2, day index 1 = bench).
+   Bench est. max 241 (progress.html) -> training max 90% = 215 -> week 3's top set 95% = 205 × 1+ */
+const progRow=(top,name,who,days,mins,{last=false,needs=false}={})=>`<div style="left:16px;right:16px;top:${top}px;height:${needs?66:56}px;padding:0 16px;display:flex;align-items:center;gap:12px;${last?'':'box-shadow:inset 0 -1px 0 rgba(255,255,255,.06)'}">
+ <span style="flex:1;min-width:0"><span style="display:block;font:600 14.5px/1.2 Inter;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${needs?'color:rgba(255,255,255,.75)':''}">${name}</span><span style="display:block;font:500 12px Inter;color:#8d8d94;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${who}</span>${needs?`<span style="display:block;font:600 11.5px Inter;color:${AMBER};margin-top:4px;white-space:nowrap">Needs a barbell, rack and bench</span>`:''}</span>
+ <span style="text-align:right;white-space:nowrap;${needs?'opacity:.7':''}"><span style="display:flex;align-items:baseline;gap:4px;justify-content:flex-end"><span class="num" style="font-size:16px">${days}</span><span style="font:600 10px Inter;letter-spacing:.06em;color:#8d8d94">DAYS</span></span><span style="display:block;font:500 11px Inter;color:#8d8d94;margin-top:4px">${mins} min</span></span>${CHEVR('#4a4a52')}</div>`;
+const PROGS=[['Power Upper Lower','Strength and muscle together','4',65],['Tiered LP','New lifters adding weight every session','3–4',55],['Novice 5×5','Your first months under a bar','3',45],['6-Day Push Pull Legs','Building muscle, lots of time','6',65],['Hypertrophy Block','Muscle, steered by your recovery','4–5',60],['High-Volume TM','Late beginners with time to train','4–5',75],['Volume and Intensity Week','Stuck on adding weight every session','3',55]];
+const weekBar=(top,cur)=>`<div style="left:22px;right:22px;top:${top}px;display:grid;grid-template-columns:repeat(4,1fr);gap:6px">${[0,1,2,3].map(i=>`<span><i style="display:block;height:8px;border-radius:4px;background:${i<cur?LIME:i===cur?'#fff':'#2c2c31'}"></i><span style="display:block;margin-top:7px;font:${i===cur?700:600} 10.5px Inter;letter-spacing:.06em;color:${i===cur?'#fff':'#6d6d74'}">${i===3?'LIGHTER':'WEEK '+(i+1)}</span></span>`).join('')}</div>`;
+const programs=`
+${SB()}${head('Fri, Dec 4 · Programs')}
+<div class="k" style="left:22px;top:110px">Your program · wave 3</div>
+<div class="t" style="left:19px;top:130px;font-size:40px;line-height:1.04">Training Max<br>Waves</div>
+${weekBar(230,2)}
+<div class="say" style="left:22px;right:22px;top:272px;font-size:16px"><b>Week 3 of 4.</b> Next is bench day: a top set of <b>205 × 1+</b>, then 5 × 10.</div>
+<div style="left:16px;top:330px;display:flex;gap:8px"><span class="qp">Check your maxes</span><span class="qp">Use my own plan</span></div>
+${chipRow(384,[chip('All',{on:true}),chip('3 days'),chip('4 days'),chip('5+ days')])}
+<div class="tile" style="left:16px;right:16px;top:432px;height:440px"></div>
+<div class="k" style="left:32px;top:448px">More programs</div><div style="right:32px;top:446px;font:700 12px Unbounded;color:#8d8d94">7</div>
+${PROGS.slice(0,5).map((p,i)=>progRow(472+i*56,...p)).join('')}
+${TABS(1)}`;
+
+/* dumbbells only: KitFit.dumbbellFirst. Every program needs a barbell station, and the picker says so */
+const progDB=`
+${SB()}${head('Fri, Dec 4 · Programs')}
+<div class="k" style="left:22px;top:110px">What Train runs</div>
+<div class="t" style="left:19px;top:130px;font-size:48px">My plan</div>
+<div class="say" style="left:22px;right:22px;top:194px;font-size:16px"><b>No program fits dumbbells only yet.</b> All 8 are built on the barbell lifts.</div>
+<div style="left:22px;right:22px;top:250px;font:500 13px/1.45 Inter;color:#8d8d94">So Train builds your days from the lifts you log, on the dumbbells you own.</div>
+<div style="left:16px;top:300px;display:flex;gap:8px"><span class="qp">${G.db}51 dumbbell lifts${CHEVR('#8d8d94',.85)}</span><span class="qp">Your dumbbells</span></div>
+${chipRow(354,[chip('All',{on:true}),chip('3 days'),chip('4 days'),chip('5+ days')])}
+<div class="tile" style="left:16px;right:16px;top:402px;height:480px"></div>
+<div class="k" style="left:32px;top:418px">Programs</div><div style="right:32px;top:416px;font:700 12px Unbounded;color:#8d8d94">8</div>
+${[['Training Max Waves','Intermediates who want strength and size','4',60],...PROGS].slice(0,4).map((p,i)=>progRow(442+i*66,...p,{needs:true})).join('')}
+${TABS(1)}`;
+
+/* program detail: Power Upper Lower, not yours, so it has the Start button and its scoped sentence */
+const DAYROWS=[['Mon','U','Upper · power','3–5 reps'],['Tue','L','Lower · power','3–5 reps'],['Wed','',''],['Thu','U','Upper · muscle','8–15 reps'],['Fri','L','Lower · muscle','8–15 reps'],['Sat','',''],['Sun','','']];
+const detail=`
+${SB()}${head('Fri, Dec 4 · Program')}
+<div class="k" style="left:22px;top:110px">Intermediate · ongoing</div>
+<div class="t" style="left:19px;top:130px;font-size:40px;line-height:1.04">Power Upper<br>Lower</div>
+<div style="left:22px;right:22px;top:222px;font:500 14px/1.42 Inter;color:rgba(255,255,255,.72)">Two heavy days of 3 to 5 reps and two muscle days of 8 to 15, upper and lower.</div>
+<div style="left:22px;top:272px;display:flex;gap:16px;align-items:baseline"><span style="display:flex;align-items:baseline;gap:5px"><span class="num" style="font-size:17px">4</span><span style="font:500 13px Inter;color:rgba(255,255,255,.62)">days a week</span></span><span style="display:flex;align-items:baseline;gap:5px"><span class="num" style="font-size:17px">65</span><span style="font:500 13px Inter;color:rgba(255,255,255,.62)">min</span></span><span style="display:flex;align-items:center;gap:5px;font:700 13px Inter;color:${LIME}">${CHECK(LIME,12,2.6)}Fits your kit</span></div>
+<div class="tile" style="left:16px;right:16px;top:304px;height:250px"></div>
+<div class="k" style="left:32px;top:320px">The week</div><div style="right:32px;top:319px;font:600 11px Inter;color:#6d6d74">Then it repeats</div>
+${DAYROWS.map(([d,l,n,r],i)=>`<div style="left:16px;right:16px;top:${342+i*30}px;height:30px;padding:0 16px;display:grid;grid-template-columns:34px 26px minmax(0,1fr) auto;gap:10px;align-items:center">
+ <span style="font:700 10.5px Inter;letter-spacing:.08em;color:${l?'#b9b9bf':'#55555b'}">${d.toUpperCase()}</span>
+ <span style="width:26px;height:24px;border-radius:8px;background:${l?'#2a2a2f':'rgba(255,255,255,.035)'};display:grid;place-items:center;font:700 11.5px Unbounded;color:#fff">${l}</span>
+ <span style="font:600 13.5px Inter;letter-spacing:-.01em;color:${l?'#fff':'#55555b'}">${n||'Rest'}</span><span style="font:500 12px Inter;color:#8d8d94">${r||''}</span></div>`).join('')}
+<div style="left:22px;right:22px;top:566px;font:500 12.5px/1.4 Inter;color:#8d8d94;text-align:center">Replaces <b style="color:#fff;font-weight:600">Training Max Waves</b> from your next workout. Your log stays as it is.</div>
+<div class="go" style="top:604px;z-index:5">Start program</div>
+${TABS(1)}`;
+
+/* plan editor: a sheet over Train (the red wash shows above it) */
+const RED='background:linear-gradient(180deg,rgb(255,42,20) 0%,rgb(238,35,16) 12%,rgba(214,27,12,.93) 24%,rgba(184,19,9,.76) 36%,rgba(146,13,8,.55) 48%,rgba(104,9,7,.35) 60%,rgba(64,7,7,.18) 72%,rgba(24,7,7,.06) 86%,rgba(7,7,8,0) 100%)';
+const stepper=n=>`<span style="flex:none;display:flex;align-items:center;height:32px;border-radius:16px;background:rgba(255,255,255,.08)"><span style="width:28px;display:grid;place-items:center;color:#fff">${MINUS('#fff',10)}</span><span class="num" style="width:20px;text-align:center;font-size:15px">${n}</span><span style="width:28px;display:grid;place-items:center;color:#fff">${PLUS('#fff',10)}</span></span>`;
+const planRow=(top,[n,sets,sub],{last=false,tag='',link=true,shift=0,left=16}={})=>`<div style="left:${left}px;right:16px;top:${top}px;height:46px;${last?'':'box-shadow:inset 0 -1px 0 rgba(255,255,255,.06)'};overflow:hidden">
+ ${shift?`<span class="ab" style="right:0;top:3px;bottom:3px;width:${shift}px;display:flex;gap:4px;padding-right:6px"><span style="flex:1;border-radius:12px;background:rgba(255,255,255,.1);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font:600 11px Inter">${SWAP('#fff',14)}Swap</span><span style="flex:1;border-radius:12px;background:rgba(255,90,78,.14);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font:600 11px Inter;color:#ff5a4e">${TRASH}Remove</span></span>`:''}
+ <div class="ab" style="left:${-shift}px;right:${shift}px;top:0;bottom:0;padding:0 12px 0 14px;display:flex;align-items:center;gap:10px;${shift?'background:#18181b;border-radius:12px;box-shadow:6px 0 14px rgba(0,0,0,.4)':''}">
+ ${tag?`<span style="width:18px;font:800 11px Inter;color:#8d8d94">${tag}</span>`:`<span style="display:flex;width:18px">${GRIP}</span>`}
+ <span style="flex:1;min-width:0"><span style="display:block;font:600 14px/1.2 Inter;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${n}</span><span style="display:block;font:500 12px Inter;color:#8d8d94;margin-top:3px;white-space:nowrap">${sub}</span></span>
+ ${stepper(sets)}${link?`<span style="flex:none;width:28px;height:28px;border-radius:14px;background:#1d1d20;display:grid;place-items:center;color:#8d8d94">${LINK}</span>`:''}</div></div>`;
+const editor=`
+<div class="wash" style="${RED}"></div>${SB()}
+<div style="left:22px;top:67px;${GREET}">Fri, Dec 4 · Train</div>
+<div style="left:0;right:0;top:0;bottom:0;background:rgba(0,0,0,.62);z-index:4"></div>
+<div style="left:0;right:0;top:54px;bottom:0;border-radius:34px 34px 0 0;background:#111113;box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 -20px 40px rgba(0,0,0,.5);z-index:5;overflow:hidden">
+ <i class="ab" style="left:50%;top:8px;width:36px;height:5px;margin-left:-18px;border-radius:3px;background:rgba(255,255,255,.22)"></i>
+ <span class="ab" style="left:22px;top:28px;font:700 17px Inter;letter-spacing:-.01em">Edit today</span>
+ <span class="ab" style="right:16px;top:20px;width:36px;height:36px;border-radius:18px;background:#26262a;display:grid;place-items:center">${XS('#b9b9bf',11)}</span>
+ <span class="ab" style="left:20px;top:66px;display:flex;align-items:center;gap:10px"><span class="t" style="font-size:34px">Push Day</span>${PEN}</span>
+ <span class="ab" style="left:0;right:0;top:112px">${STATS([['6','lifts'],['20','sets'],['48','min']],0,22,16).replace('<div style="left:22px;top:0px;','<div style="position:absolute;left:22px;top:0px;')}</span>
+ <span class="ab k" style="left:22px;top:150px">Lifts, in order</span><span class="ab" style="right:22px;top:149px;font:600 11px Inter;color:#6d6d74">Hold to drag</span>
+ <div class="layer" style="left:0;right:0;top:-54px;bottom:0">
+  <div class="tile" style="left:16px;right:16px;top:224px;height:322px"></div>
+  ${planRow(224,['Bench Press',4,'sets of 8 · 185 lb'])}
+  ${planRow(270,['Incline DB Press',3,'sets of 10 · 70 lb each'])}
+  ${planRow(316,['Cable Fly',4,'sets of 12 · 35 lb'],{shift:124})}
+  ${planRow(362,['Seated OHP',3,'sets of 8 · 140 lb'],{link:false})}
+  <div style="left:16px;right:16px;top:408px;height:118px;background:rgba(255,255,255,.03);box-shadow:inset 0 -1px 0 rgba(255,255,255,.06)"></div>
+  <div style="left:30px;right:30px;top:416px;display:flex;justify-content:space-between;align-items:center"><span class="k" style="font-size:10px">Superset · rest 1:30 after both</span><span style="font:600 12.5px Inter">Break</span></div>
+  <i style="left:30px;top:440px;width:2px;height:80px;border-radius:1px;background:rgba(255,255,255,.28)"></i>
+  ${planRow(434,['Lateral Raise',3,'sets of 15 · 20 lb each'],{tag:'A1',link:false,left:24})}
+  ${planRow(480,['Tricep Pushdown',3,'sets of 12 · 65 lb'],{tag:'A2',link:false,left:24,last:true})}
+  <div style="left:30px;top:526px;height:20px;display:flex;align-items:center;gap:9px;font:600 14px Inter;transform:translateY(-2px)"></div>
+  <div style="left:16px;right:16px;top:556px;height:44px;border-radius:22px;background:#1d1d20;box-shadow:inset 0 0 0 1px rgba(255,255,255,.07);display:flex;align-items:center;gap:9px;padding:0 16px;font:600 14px Inter">${PLUS('#fff',13)}Add a lift<span style="margin-left:auto;font:500 12px Inter;color:#8d8d94">from 107</span></div>
+  <div style="left:22px;right:22px;top:618px;font:500 12.5px/1.4 Inter;color:#8d8d94;text-align:center">Start opens this plan, today and next time.</div>
+  <div style="left:16px;top:646px;width:112px;height:56px;border-radius:28px;background:#1d1d20;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);display:flex;align-items:center;justify-content:center;gap:8px;font:600 14px Inter">${SAVE}Routine</div>
+  <div class="go" style="left:136px;top:646px">Save 6 lifts</div>
+ </div>
+</div>`;
+
+/* ---------- the rows ---------- */
+const ROW1=[
+{n:'Library',p:'Train\'s Exercises tile opens it as a page, with the tab bar. The big number is the library: 107 lifts, every one with a written how-to. Search, then a chip row for muscle and one for kit and station (rack, benches, smith, leg press). A tile per muscle, rows 48 tall. Lifts you\'ve done show your last top set on the right, so the list doubles as a memory. The rest show a chevron.',h:browse},
+{n:'Searching “press”',p:'Typing collapses the big number. The sentence counts the matches, and the muscle chips turn into those counts: 7 chest, 7 shoulders, 1 triceps, 1 quads. Tap one to narrow. The match stays white in each name and the rest dims a little, so it\'s easy to see why each lift came up. With no match, it says to try the muscle, like "chest".',h:searching},
+{n:'Dumbbells only',p:'Train\'s "Dumbbell lifts" link opens the library on the dumbbell filter: 51 lifts. That\'s about half the library, so a dumbbell-only lifter has plenty to work with. This lifter trains at home with no incline bench, so those lifts say so in amber and dim a little. They stay in the list in case you get one. Your own sets still show on the right.',h:dumbbells},
+{n:'Swap, from the logger',p:'From a lift\'s ••• in the logger. It opens as a sheet on the lift\'s kit and muscle. Every row ends in a swap button, so a tap reads as "swap", not "add". Lateral Raise itself is greyed and tagged "In this workout". The sentence says what you\'d lose: the superset with Tricep Pushdown breaks. Swaps work until the lift has a set logged.',h:swapSheet},
+{n:'How to',p:'Opened from a lift\'s art tile, or from History at the top right. The art slot is a halftone dot figure, front and back. Chest is full white, front delts and triceps are mid. No drawing and no words in it until Bruut films its own. Then setup, the steps and the cues as short numbered lines, with the mistakes, a safety line and swaps below. Every line is the app\'s own text.',h:howto}];
+const ROW2=[
+{n:'Programs',p:'Train\'s "Your program" opens this. The one you\'re running is the hero: Training Max Waves, wave 3, week 3 of 4, the bars lime for weeks done and white for this one. The sentence works out the next session from your training max. Below, the other seven, each with days a week, minutes and one line about who it\'s for. Filter by days. No lilac: nothing to start here.',h:programs},
+{n:'Programs, dumbbells only',p:'What the code really offers. Every program needs a barbell, rack and bench, so for a dumbbell-only lifter the page doesn\'t pretend. The hero is "My plan", the sentence says no program fits yet, and each program carries the amber "Needs a barbell, rack and bench". The two pills go to the 51 dumbbell lifts and your rack. Nothing invented.',h:progDB},
+{n:'A program',p:'Power Upper Lower, which you\'re not on. The name is the hero, then its one-line pitch, days, minutes and "Fits your kit" in lime. The week day by day: what each training day is and its reps, rest days grey. How it moves (three rules) and what happens on a miss are below. Over the one lilac button, the sentence says exactly what changes: the program you\'re on is replaced, your log isn\'t.',h:detail},
+{n:'Edit today',p:'From Train\'s Edit. A sheet over Train, so the red wash shows above it. Rename it at the top. Each lift has a grip to drag, a sets stepper and a link button that pairs it with the next lift as a superset. Swipe left for Swap and Remove (shown on Cable Fly). Add a lift opens the library. "Routine" saves it for another day. Save is the lilac button.',h:editor}];
+
+const put=(el,list)=>{document.getElementById(el).innerHTML=list.map(s=>`<div class="dir"><div class="phone"><i class="vol"></i><div class="scr">${s.h}</div></div><div class="meta"><h3>${s.n}</h3><p>${s.p}</p></div></div>`).join('')};
+put('row1',ROW1);put('row2',ROW2);
+const draw=()=>document.querySelectorAll('canvas.hb').forEach(c=>{try{halftone(c)}catch(e){console.log(e)}});
+draw();(document.fonts&&document.fonts.ready||Promise.resolve()).then(()=>{document.querySelectorAll('canvas.hb').forEach(c=>c.getContext('2d').clearRect(0,0,c.width,c.height));draw()});
+}
+</script>
