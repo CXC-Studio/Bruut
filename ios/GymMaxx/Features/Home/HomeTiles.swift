@@ -78,6 +78,7 @@ private struct TileNumber: View {
         text
             .lineLimit(1)
             .minimumScaleFactor(min(1, minimum / max(size, 1)))
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: width, alignment: alignment)
             .frame(height: size)
     }
