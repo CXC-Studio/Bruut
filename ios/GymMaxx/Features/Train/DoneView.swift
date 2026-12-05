@@ -102,7 +102,7 @@ struct DoneView: View {
             .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize)
 
-            actions(k)
+            actions
         }
         .sprintScreen()
         // The red wash comes back to close the workout.
@@ -742,8 +742,7 @@ struct DoneView: View {
     // MARK: Actions
 
     /// The footer: Share as a grey pill and Done, the one white button.
-    private func actions(_ k: Kept) -> some View {
-        _ = k
+    private var actions: some View {
         // The primary button keeps its own 12 pt inset; the row is pulled
         // out by as much, so both buttons line up with the tiles.
         HStack(spacing: 0) {
