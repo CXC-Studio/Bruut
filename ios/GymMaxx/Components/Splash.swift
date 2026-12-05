@@ -333,13 +333,13 @@ struct SplashView: View {
 /// mark (even-odd), the field outside the mark, then the mark's red.
 enum SplashFrame {
     static let markWidth: CGFloat = 180
-    private static let centre = CGPoint(x: BruutMark.bounds.midX, y: BruutMark.bounds.midY)
+    private static let centre = CGPoint(x: LoadedMark.bounds.midX, y: LoadedMark.bounds.midY)
 
     static func draw(_ ctx: inout GraphicsContext, size: CGSize, t: Double, plan: SplashPlan, mark at: CGPoint,
                      field: [FieldIcon]) {
         typealias M = ThroughTheB
         let red = Sprint.red
-        let k0 = markWidth / BruutMark.bounds.width
+        let k0 = markWidth / LoadedMark.bounds.width
         let screen = Path(CGRect(origin: .zero, size: size))
         if plan.style == .fade {
             // Reduce Motion: the loaded mark on the still field fades in,
@@ -350,18 +350,18 @@ enum SplashFrame {
             for it in field {
                 IconField.draw(&ctx, kind: it.kind, at: CGPoint(x: it.x, y: it.y), size: 30, alpha: 0.07 * Double(it.clear) * a)
             }
-            let still = BruutMark.path(k: k0, anchor: centre, at: at, offsets: [0, 0, 0, 0])
+            let still = LoadedMark.path(k: k0, anchor: centre, at: at, offsets: [0, 0, 0, 0])
             ctx.fill(still, with: .color(red.opacity(a)))
             return
         }
         guard t < 0.98 else { return }
         let offs = M.offsets(t, clacks: !plan.clacks.isEmpty).map { CGFloat($0) }
         let z = M.zoom(t)
-        let aim = BruutMark.aim
+        let aim = LoadedMark.aim
         let c0 = CGPoint(x: at.x + (aim.x - centre.x) * k0, y: at.y + (aim.y - centre.y) * k0)
         let mp = M.ioQ(M.seg(t, SplashPlan.zoomStart, 0.98))
         let zc = CGPoint(x: M.lerp(c0.x, size.width / 2, mp), y: M.lerp(c0.y, size.height * 368 / 736, mp))
-        let markPath = BruutMark.path(k: k0 * z, anchor: aim, at: zc, offsets: offs)
+        let markPath = LoadedMark.path(k: k0 * z, anchor: aim, at: zc, offsets: offs)
         var hole = screen
         hole.addPath(markPath)
         // The last black (the B's slot, near the top) melts away instead of cutting.

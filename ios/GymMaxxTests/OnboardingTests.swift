@@ -93,7 +93,7 @@ struct OnboardingTests {
     }
 
     @Test func theMarkIsAsWideAsItsBounds() {
-        let mark = BruutMarkShape().path(in: CGRect(x: 0, y: 0, width: 180, height: 110)).boundingRect
+        let mark = LoadedMarkShape().path(in: CGRect(x: 0, y: 0, width: 180, height: 110)).boundingRect
         #expect(abs(mark.width - 180) < 1)
     }
 }

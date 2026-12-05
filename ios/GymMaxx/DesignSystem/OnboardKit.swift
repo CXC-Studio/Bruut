@@ -107,9 +107,9 @@ struct ObHeader: View {
     var body: some View {
         HStack(spacing: 12) {
             if mark {
-                BruutMarkShape(plates: [0, 0, 0, 0])
+                LoadedMarkShape(plates: [0, 0, 0, 0])
                     .fill(tone.ink)
-                    .frame(width: 70, height: 70 * BruutMark.aspect)
+                    .frame(width: 70, height: 70 * LoadedMark.aspect)
                     .padding(.leading, 2)
                     .accessibilityLabel("Bruut")
             } else {

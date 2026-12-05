@@ -6,7 +6,7 @@ import SwiftUI
 /// three plates and the B), in its 1024 tile units, as the splash and
 /// onboarding draw it. `plates` lists the far plate first and the one
 /// nearest the B last, the order they travel in (the nearest lands first).
-nonisolated enum BruutMark {
+nonisolated enum LoadedMark {
     private static let plateData = [
         "M149.43,370.26 Q151.47,359.79 162.13,359.79 L220.79,359.79 Q231.45,359.79 229.41,370.26 L178.84,630.46 Q176.80,640.93 166.14,640.93 L107.48,640.93 Q96.82,640.93 98.86,630.46 Z",
         "M278.09,319.36 Q280.12,308.89 290.79,308.89 L351.86,308.89 Q362.52,308.89 360.49,319.36 L290.12,681.36 Q288.09,691.83 277.43,691.83 L216.35,691.83 Q205.69,691.83 207.72,681.36 Z",
@@ -37,12 +37,12 @@ nonisolated enum BruutMark {
 }
 
 /// The mark filling its frame (width), plates where `plates` puts them.
-nonisolated struct BruutMarkShape: Shape {
+nonisolated struct LoadedMarkShape: Shape {
     var plates: [CGFloat] = [0, 0, 0, 0]
 
     func path(in rect: CGRect) -> Path {
-        let k = rect.width / BruutMark.bounds.width
-        return BruutMark.path(k: k, anchor: BruutMark.bounds.origin, at: rect.origin, offsets: plates)
+        let k = rect.width / LoadedMark.bounds.width
+        return LoadedMark.path(k: k, anchor: LoadedMark.bounds.origin, at: rect.origin, offsets: plates)
     }
 }
 

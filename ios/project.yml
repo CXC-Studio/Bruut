@@ -35,6 +35,13 @@ targets:
         # Unbounded Bold (SIL Open Font License, Resources/Fonts), the
         # titles and big numbers of the Bruut AHEAD design.
         UIAppFonts: [Unbounded-Bold.ttf]
+        # The splash's first frame (DESIGN.md "Splash"): the mark, plates
+        # apart, on the app's black (Resources/Launch.xcassets,
+        # Scripts/launch-mark.py), so the launch lands on the same picture.
+        UILaunchScreen:
+          UIColorName: LaunchBlack
+          UIImageName: LaunchMark
+          UIImageRespectsSafeAreaInsets: false
     entitlements:
       path: Support/GymMaxx.entitlements
       properties:
@@ -56,7 +63,6 @@ targets:
         SWIFT_APPROACHABLE_CONCURRENCY: "YES"
         GENERATE_INFOPLIST_FILE: "YES"
         INFOPLIST_KEY_CFBundleDisplayName: Bruut
-        INFOPLIST_KEY_UILaunchScreen_Generation: "YES"
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: "YES"
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
