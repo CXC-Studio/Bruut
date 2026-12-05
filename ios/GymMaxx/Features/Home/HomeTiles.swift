@@ -142,8 +142,8 @@ struct HomeStepsTile: View {
     }
 }
 
-/// Twenty short segments that fill left to right toward the goal, warm on
-/// the way and coral once the goal is hit.
+/// Twenty short segments that fill left to right toward the goal, white on
+/// the way and green once the goal is hit.
 struct StepSegments: View {
     let progress: Double
     private static let count = 20

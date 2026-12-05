@@ -46,8 +46,8 @@ enum HomeLook {
     /// A step segment on its way to full.
     static let stepWarm = LinearGradient(colors: [Color.white.opacity(0.72), Color.white.opacity(0.88)],
                                          startPoint: .leading, endPoint: .trailing)
-    /// A full step segment: white until the goal (green then).
-    static let stepFull = Sprint.primary
+    /// Every segment once the goal is met: done is green.
+    static let stepFull = Sprint.green
     /// An empty step segment.
     static let stepEmpty = Color(white: 0.15)
     /// Better than yesterday.
