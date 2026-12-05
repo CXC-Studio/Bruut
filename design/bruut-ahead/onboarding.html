@@ -20,7 +20,9 @@ body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,-apple-system,sy
 h1{font:700 clamp(30px,4.4vw,48px)/1.05 Unbounded,sans-serif;letter-spacing:-.03em;margin:0 0 12px}
 .lede{max-width:82ch;color:var(--mute);margin:0;font-size:17px}
 .shot{padding:28px max(2vw,16px) 36px;max-width:1996px;margin:0 auto}
-.shot.six{max-width:2380px}
+.shot.six{max-width:1290px}
+.shot.six .rail{flex-wrap:wrap;row-gap:30px;overflow:visible}
+.shot.ic{max-width:1400px;padding-inline:24px}
 .shot h2{font:700 26px/1.1 Unbounded,sans-serif;letter-spacing:-.03em;margin:0 0 6px}
 .shot>p{margin:0 0 20px;color:var(--mute);font-size:15px;max-width:150ch}
 .rail{display:flex;gap:24px;overflow-x:auto;padding:6px 6px 8px 4px;scrollbar-width:thin}
@@ -70,7 +72,7 @@ canvas{display:block}
 .fam h4{font:600 11px Inter;letter-spacing:.1em;text-transform:uppercase;color:#8d8d94;margin:18px 0 10px}
 .fam h4:first-child{margin-top:0}
 .fam .grid{display:flex;flex-wrap:wrap;gap:12px}
-.fam .cell{width:214px;padding:14px 14px 12px;background:#111113;border-radius:18px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.05)}
+.fam .cell{width:calc((100% - 48px)/5);padding:14px 14px 12px;background:#111113;border-radius:18px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.05)}
 .fam .sizes{display:flex;gap:16px;align-items:flex-end}
 .fam .nm{font:600 12.5px Inter;margin-top:10px;color:#e8e8ec}
 .fam .rules{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:6px}
@@ -98,7 +100,7 @@ canvas{display:block}
   <div class="rail" id="row2"></div>
 </section>
 
-<section class="shot" data-shot="onboarding-icons">
+<section class="shot ic" data-shot="onboarding-icons">
   <h2>The icon family</h2>
   <p>Every icon in the flow, at 96, 44 and 28 px on black, each with the accent colour of the step it lives in. Drawn on the same 24 pt grid, with the same stroke and chamfers as the app's equipment glyphs, and centred on their own ink.</p>
   <div class="fam" id="fam"></div>
@@ -133,8 +135,8 @@ stronger:{g:'Goal',n:'Get stronger',
  s:`M1.6 16L2.5 16M21.5 16L22.4 16M7.4 16L16.6 16${R(2.5,12.5,4.1,19.5,.6)}${R(19.9,12.5,21.5,19.5,.6)}${R(4.9,9.5,7.4,22.5,1)}${R(16.6,9.5,19.1,22.5,1)}M12 12.6L12 2.6M8.8 5.8L12 2.6L15.2 5.8`,
  f:`${R(4.9,9.5,7.4,22.5,1)}${R(16.6,9.5,19.1,22.5,1)}`},
 muscle:{g:'Goal',n:'Build muscle',
- s:'M3 15C5.4 6.8 12.8 6.6 14.4 13.4L15.4 9.6L15.6 8L14 6.4L14 4.6L15.4 3.2L19.2 3.2L20.6 4.6L20.6 8L19.6 9.4L20.4 14C20.6 16.5 19.8 18.8 17.5 20C15 21.2 10 21.6 5.5 21ZM14.4 13.4C11 15.2 7 15.8 3.4 15.4M14 6.4L17.4 6.4',
- f:'M3 15C5.4 6.8 12.8 6.6 14.4 13.4C11 15.2 7 15.8 3.4 15.4Z'},
+ s:'M2.5 19.4L15.2 19.4C18.6 19.4 21 17 21 13.8C21 10.6 19.6 7.6 17.6 4.8L16.4 3.4L12.4 3.4L11 4.8L11 6.6L12.4 8L14.4 8C15.4 9.4 15.8 10.6 15.6 11.8C13.6 9.4 9.8 8.6 6.6 10.4C4.8 11.4 3.6 12.6 2.5 13.4ZM15.6 11.8C12.6 14.4 7 15.2 2.8 15M12.6 5.7L15.2 5.7',
+ f:'M2.5 13.4C3.6 12.6 4.8 11.4 6.6 10.4C9.8 8.6 13.6 9.4 15.6 11.8C12.6 14.4 7 15.2 2.8 15Z'},
 leaner:{g:'Goal',n:'Lose fat, keep muscle',
  s:'M12 2.5L17.6 9.1L16.2 11.3L18.5 13.7L18.5 18.3L15 21.5L9 21.5L5.5 18.3L5.5 13.7L8.1 10.5L9.7 12.9ZM12 13.5L14 16.3L13.3 19.5L10.7 19.5L10 16.3Z',
  f:'M12 13.5L14 16.3L13.3 19.5L10.7 19.5L10 16.3Z'},
@@ -279,9 +281,16 @@ const drawBody=(mx,side,crop,box,hot)=>{const [x0,y0,x1,y1]=crop,[bx,by,bw,bh]=b
 const ART={
  body:(mx,W,H,o)=>{const hot=o.hot.split(',');drawBody(mx,'front',[40,2,160,156],[W/2-150,0,140,H],hot);drawBody(mx,'back',[40,2,160,156],[W/2+10,0,140,H],hot)},
  legs:(mx,W,H,o)=>drawBody(mx,'front',[40,2,160,298],[0,0,W,H],o.hot.split(',')),
- plates:(mx,W,H,o)=>{const R=[34,46,58],X=[64,150,258];R.forEach((r,i)=>{const cx=X[i],cy=H-6-r;mx.fillStyle=i<o.n?LIT:DIM;mx.beginPath();mx.arc(cx,cy,r,0,7);mx.fill();
-  mx.globalCompositeOperation='destination-out';mx.beginPath();mx.arc(cx,cy,r*.2,0,7);mx.fill();mx.lineWidth=3;mx.beginPath();mx.arc(cx,cy,r*.78,0,7);mx.stroke();mx.globalCompositeOperation='source-over';
-  if(i<o.n){mx.fillStyle=DUO;mx.beginPath();mx.arc(cx,cy,r*.74,0,7);mx.arc(cx,cy,r*.28,0,7,true);mx.fill()}})},
+ plates:(mx,W,H,o)=>{const cy=H/2,rr=(x,y,w,h,r)=>{mx.beginPath();mx.roundRect(x,y,w,h,r);mx.fill()};
+  mx.fillStyle=LIT;rr(18,cy-7,84,14,5);rr(100,cy-26,16,52,5);rr(250,cy-7,72,14,5);rr(314,cy-18,12,36,4);
+  [[124,40,H-4],[172,36,H-30],[216,30,H-56]].forEach(([x,w,h],i)=>{const on=i<o.n;mx.fillStyle=on?LIT:DIM;rr(x,cy-h/2,w,h,12);
+   if(on){mx.fillStyle=DUO;rr(x+8,cy-h/2+8,w-16,h-16,6)}});
+  mx.fillStyle=LIT;rr(116,cy-7,140,14,5)},
+ rack:(mx,W,H,o)=>{const rr=(x,y,w,h,r)=>{mx.beginPath();mx.roundRect(x,y,w,h,r);mx.fill()};mx.fillStyle=LIT;
+  rr(76,4,14,H-14,5);rr(210,4,14,H-14,5);rr(76,4,148,12,5);rr(44,H-16,212,12,5);
+  rr(90,108,34,10,4);rr(176,108,34,10,4);rr(90,56,14,16,4);rr(196,56,14,16,4);
+  rr(6,46,288,11,5);
+  [[24,26,92],[54,18,68],[250,18,68],[276,26,92]].forEach(([x,w,h])=>{mx.fillStyle=LIT;rr(x-w/2+ (x<150?0:0),51-h/2,w,h,9);mx.fillStyle=DUO;rr(x-w/2+7,51-h/2+7,w-14,h-14,4)})},
  week:(mx,W,H,o)=>{const pat=o.pat.split('');const w=34,g=(W-40-7*w)/6;pat.forEach((p,i)=>{const x=20+i*(w+g);const h=p==='-'?22:H-28;mx.fillStyle=p==='-'?DIM:LIT;mx.beginPath();mx.roundRect(x,H-24-h,w,h,10);mx.fill()})},
  glyph:(mx,W,H,o)=>{const I=ICONS[o.k];const s=(H-8)/20;mx.save();mx.translate(W/2-12*s,H/2-12*s-1);mx.scale(s,s);
   if(I.f){mx.fillStyle=DUO;mx.fill(new Path2D(I.f))}mx.strokeStyle=LIT;mx.lineWidth=2.4;mx.lineCap='round';mx.lineJoin='round';mx.stroke(new Path2D(I.s));if(I.s2)mx.stroke(new Path2D(I.s2));mx.restore()},
@@ -324,11 +333,11 @@ ${skip?`<div style="right:22px;top:66px;font:600 14px Inter;color:${dir==='B'?'#
 const Q=(top,text,size=30)=>`<div class="q" style="left:20px;right:18px;top:${top}px;font-size:${size}px;z-index:2">${text}</div>`;
 const RADIO=(on,dir,c)=>on?`<span style="flex:none;width:26px;height:26px;border-radius:13px;background:${dir==='B'?c.l:'#fff'};display:grid;place-items:center">${icon('check',14,'',dir==='B'?'#0a0a0b':'#0a0a0b')}</span>`:`<span style="flex:none;width:26px;height:26px;border-radius:13px;box-shadow:inset 0 0 0 2px rgba(255,255,255,.16)"></span>`;
 const tileBg=(on,dir,c)=>dir==='A'?(on?'#2a2a2f':'#1d1d20'):dir==='B'?rgba(c.w,1):hexA(c.l,on?.26:.15);
-const ANS=({top,h=62,k,t,d,on=false,dir='F',step})=>{const c=COL[STEPC[step-1]];
+const ANS=({top,h=62,k,t,d,on=false,dir='F',step,gs=42})=>{const c=COL[STEPC[step-1]];
  const bg=on&&dir!=='A'?`linear-gradient(${hexA(c.l,dir==='B'?.2:.16)},${hexA(c.l,dir==='B'?.2:.16)}),#151517`:'#151517';
  const ring=on?(dir==='B'?`inset 0 0 0 2px ${c.l}`:'inset 0 0 0 2px #fff'):'inset 0 0 0 1px rgba(255,255,255,.06)';
  const acc=dir==='A'?c.l:dir==='B'?'rgba(255,255,255,.45)':c.l;
- return `<div class="ans ${on?'on':''}" style="top:${top}px;height:${h}px;background:${bg};box-shadow:${ring};z-index:2">${k?`<span class="gl" style="width:42px;height:42px;border-radius:13px;background:${tileBg(on,dir,c)}">${icon(k,28,acc)}</span>`:''}<span style="flex:1;min-width:0"><span class="ti">${t}</span>${d?`<span class="de">${d}</span>`:''}</span>${RADIO(on,dir,c)}</div>`};
+ return `<div class="ans ${on?'on':''}" style="top:${top}px;height:${h}px;background:${bg};box-shadow:${ring};z-index:2">${k?`<span class="gl" style="width:${gs}px;height:${gs}px;border-radius:${gs>36?13:10}px;background:${tileBg(on,dir,c)}">${icon(k,gs>36?28:22,acc)}</span>`:''}<span style="flex:1;min-width:0"><span class="ti">${t}</span>${d?`<span class="de">${d}</span>`:''}</span>${RADIO(on,dir,c)}</div>`};
 const GO=(t,top=652,o={})=>`<div class="go" style="top:${top}px;${o.left?`left:${o.left}px;`:''}">${o.icon||''}${t}</div>`;
 const PLAY=icon('play',15,'','#0a0a0b');
 
@@ -376,7 +385,7 @@ ${GO('Continue')}`;
 const EXP=[['exp0','Under a year','Form cues on every lift'],['exp1','1 to 3 years','Steady weekly jumps'],['exp2','3 years or more','Waves and lighter weeks']];
 const s3=`
 ${bg(3)}${SB('6:31')}${head(3,{skip:''})}
-${artCV('plates',[0,96,340,136],{n:2},4.4)}
+${artCV('plates',[0,100,340,128],{n:2},4.2)}
 ${Q(244,'How long have<br>you been lifting?')}
 <div class="sub" style="left:22px;right:22px;top:314px;z-index:2">Beginners get weight added every session.</div>
 ${EXP.map(([k,t,d],i)=>ANS({top:350+i*70,k,t,d,on:i===1,step:3})).join('')}
@@ -407,7 +416,7 @@ ${GO('Continue')}`};
 const KIT=[['gym','Gym','Bars, racks, cables, machines'],['home','Home gym','A rack, a bench, your garage'],['dumbbells','Dumbbells only','An adjustable pair or a rack'],['bands','Bands and bodyweight','No weights, or nearly none']];
 const s5=(dir='F')=>`
 ${bg(5,dir)}${SB('6:32')}${head(5,{skip:'',dir})}
-${dir!=='B'?artCV('glyph',[20,96,300,154],{k:'gym'},4.4):''}
+${dir!=='B'?artCV('rack',[20,98,300,150],{},4.2):''}
 ${Q(dir==='B'?112:262,'Where do<br>you lift?')}
 <div class="sub" style="left:22px;right:22px;top:${dir==='B'?194:332}px;z-index:2">Bruut only plans weights you can load.</div>
 ${KIT.map(([k,t,d],i)=>ANS({top:(dir==='B'?236:364)+i*(dir==='B'?80:68),h:dir==='B'?72:62,k,t,d,on:i===0,dir,step:5})).join('')}
@@ -421,9 +430,9 @@ const s5b=(()=>{const c=COL.red;return `
 ${WASH(c.w)}${SB('9:12')}${head(5,{skip:''})}
 ${artCV('glyph',[40,94,260,108],{k:'dumbbells'},4)}
 ${Q(208,'Where do<br>you lift?')}
-${KIT.map(([k,t,d],i)=>ANS({top:i<2?284+i*50:i===2?384:448,h:i===2?58:44,k:i===2?k:k,t,d:i===2?d:'',on:i===2,step:5})).join('').replace(/width:42px;height:42px;border-radius:13px/g,(m,o)=>m)}
+${KIT.map(([k,t,d],i)=>ANS({top:i<2?284+i*50:i===2?384:448,h:i===2?58:44,k,t,d:i===2?d:'',on:i===2,step:5,gs:i===2?42:32})).join('')}
 <div class="k" style="left:22px;top:506px;color:#b9b9bf">Your dumbbells</div><div style="right:22px;top:505px;font:600 11px Inter;color:#6d6d74">Pounds per hand</div>
-<div style="left:16px;top:524px;display:flex;flex-wrap:nowrap;gap:6px;z-index:2">${RACKS.map(([k,t,on])=>chipI(k,t,on,c)).join('')}</div>
+<div style="left:16px;right:0;top:524px;display:flex;flex-wrap:nowrap;gap:6px;z-index:2;overflow:hidden;padding:2px 0;margin-top:-2px;-webkit-mask-image:linear-gradient(90deg,#000 80%,transparent);mask-image:linear-gradient(90deg,#000 80%,transparent)">${RACKS.map(([k,t,on])=>chipI(k,t,on,c)).join('')}</div>
 <div class="k" style="left:22px;top:574px;color:#b9b9bf">A bench?</div><div style="right:22px;top:573px;font:600 11px Inter;color:#6d6d74">33 of 51 lifts need none</div>
 <div style="left:16px;top:592px;display:flex;gap:6px;z-index:2">${chipI('flat','Flat',true,c)}${chipI('incline','Adjustable',false,c)}${chipI('nobench','None',false,c)}</div>
 ${GO('Continue')}`})();
@@ -459,7 +468,6 @@ ${WASH(COL.red.w,600)}${SB('6:33')}
 ${weekRow(268,[['F','S'],['S',''],['S','B'],['M',''],['T','D'],['W','P'],['T','']],'#e0200c')}
 <div class="say" style="left:22px;top:332px;font-size:15px;z-index:2"><b>4 days</b> this week. The first is today.</div>
 <div style="left:22px;top:362px;height:30px;padding:0 12px 0 5px;border-radius:15px;background:rgba(0,0,0,.34);display:flex;align-items:center;gap:7px;font:700 12.5px Inter;color:#fff;z-index:2">${icon('ready',21,GREEN)}Ready 78<span style="font-weight:500;color:rgba(255,255,255,.72)">· from 14 nights</span></div>
-${artCV('legs',[240,326,84,150],{hot:'quads,hips,calves'},3)}
 <div class="t" style="left:19px;top:410px;font-size:36px;z-index:2">Squat Day</div>
 ${STATS([['60','min'],['5','lifts'],['17','sets']],454)}
 <div class="tile" style="left:16px;right:16px;top:482px;height:156px;z-index:2"></div>
