@@ -7,7 +7,8 @@ Open `mockup.html` in a browser to see every screen in a phone frame. This file 
 - Training days: red wash from the top, about 580 pt tall, fading smoothly to black (eased gradient, no hard line). Top `#FF2A14`, through `#D61B0C`, `#920D08`, `#400707`, to transparent.
 - Rest days: same wash in violet, top `#4A33FF`.
 - Cards/tiles: `#151517`, corner radius 26, 1 pt inner stroke white at 6%.
-- Primary button (only one per screen): lilac `#ECE6F7`, text `#121014`, height 56, fully rounded.
+- Primary button (only one per screen): white `#F4F4F5`, text `#0A0A0B`, height 56, fully rounded. Red stays the brand and the tab selector, never a button (`primary-button.jpg`).
+- No lilac anywhere.
 - Done: green `#2FD67B`. No lime anywhere. Water: blue `#4AA3FF` on `#1D2733`.
 - Brand red: `#FF2A14` (logo, icon, wordmark off the wash). Replaces coral.
 - State words on a wash are white (with a green mark); green words only on black or tiles.
@@ -28,7 +29,7 @@ Open `mockup.html` in a browser to see every screen in a phone frame. This file 
    - Steps: "7,412", "of 10,000 · 74%", "↑ 12%" chip top right, 20 segment bar.
    - Water: "58 oz", "of 100 oz · 58%", "+8 oz" button top right, blue 20 segment bar. Always ounces.
    - Tapping a tile opens its full screen (hourly detail).
-7. "Start push day" lilac button, full width minus 16 pt each side.
+7. "Start push day" white button, full width minus 16 pt each side.
 8. Bottom nav (below).
 Nothing scrolls below; the Home fits one screen. No calories or protein anywhere.
 
@@ -49,7 +50,7 @@ Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, l
    - Right column from x 150: number Unbounded Bold 64 (shrinks to fit at four digits), "of 100 oz" Inter Medium 15 `#B9B9BF`, then the maths, Inter Semibold 18: "**42 oz** to go." / "**62 oz** over.", a grey line under it ("That's 3½ of your 12 oz glasses."), and "LAST DRINK / 5:40 PM · 6 oz" at the bottom.
    - At the goal: "Goal reached" Inter Bold 15 green above the number. Past it: the bottle brims, runs over the lip and down the outside, and the card floods from the floor up behind the bottle and the words (25% of the card at 150%, 50% at 200%, full from 300%). Flood `#3B8FF0` to `#11387F`, light surface line `#B4DCFF`, tilts with the phone.
 2. Quick add, 4 chips in a row (44 tall, `#1D1D20`, 8 pt gap): "+8 oz", "+16 oz", "+24 oz", "Other" (custom amount, either way).
-3. Action row (56 tall): "−" circle 56 (takes 12 oz off the newest drinks, never below zero) and the one lilac button "Add 12 oz" (the usual glass, set in Water settings).
+3. Action row (56 tall): "−" circle 56 (takes 12 oz off the newest drinks, never below zero) and the one white button "Add 12 oz" (the usual glass, set in Water settings).
 4. Undo slot under it: "Added 12 oz · Undo" pill for 5 s after any change; the slot keeps its height.
 5. By hour (scrolls up from under the nav): label + "58 oz · 6 drinks". 24 bars `#4AA3FF` on slots blue 9%, the hour now dashed. Drag across: one haptic tick per bar, the bar turns white, the others dim to 30%, a callout above it ("2 PM / 12 oz", white `#F4F3F7`, r12). Under it one sentence of maths: "**An hour** since your last drink."
 6. Today's drinks, one row per hour, 52 tall: hour stacked (PM / 5, Unbounded 19), a dot per drink (6–9 pt by size), the hour's oz (Unbounded 16) and drinks or time under it. A single drink has × to remove it; a group has a chevron that opens it into chips, 2 per row, 36 tall ("5:50 · 24 oz ×"). Newest 4 hours, then "Show N earlier hours · M drinks". 100 drinks = about 13 rows.
@@ -57,13 +58,13 @@ Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, l
 8. Bottom nav (Home tab on).
 
 ## Steps (top to bottom; `water-steps.html`)
-- No wash: flat black. Lilac bars and the green "done" carry the page; a fourth wash hue would fight the green. No lilac button (nothing to add).
+- No wash: flat black. White bars and the green "done" carry the page; a fourth wash hue would fight the green. No white button (nothing to add).
 - Header as Water, back button `#1D1D20`.
 1. Today's steps, Unbounded Bold 72, white; green `#2FD67B` once the goal is met.
 2. The maths, Inter Semibold 18: "**2,588** short of 10,000." / "**Goal met.** **1,206** past 10,000." ("Goal met." in green).
 3. Stats in one row like Home: "3.4 mi   6 floors   ▲ 640 vs usual" (numbers Unbounded 18, words Inter 13 grey; vs usual only with 4 weeks of history; no calories).
 4. Chart row: "TODAY BY HOUR" label left, D / W / M / Y switch right (32 tall, current a white pill). While a finger is on the chart the switch steps aside for the callout.
-5. Chart, full width minus 22 each side, 112 tall. Day: 24 bars, lilac white `#ECE6F7` from 250 steps an hour, grey `#4A4A52` below, the hour now dashed, a dashed "250 an hour" line. Week: 7 bars 26 wide r8, green met, lilac white short, today dashed, days to come empty slots, goal a dashed line labelled "10K". Month and Year the same language. Drag: haptic tick per bar (firmer on a goal-met or best bar), callout "4 – 5 PM / 910 steps", other bars 30%.
+5. Chart, full width minus 22 each side, 112 tall. Day: 24 bars, white `#F4F4F5` from 250 steps an hour, grey `#4A4A52` below, the hour now dashed, a dashed "250 an hour" line. Week: 7 bars 26 wide r8, green met, white short, today dashed, days to come empty slots, goal a dashed line labelled "10K". Month and Year the same language. Drag: haptic tick per bar (firmer on a goal-met or best bar), callout "4 – 5 PM / 910 steps", other bars 30%.
 6. Insights, over a hairline, 3 columns: best hour or day, the goal streak (green when it includes today), awards (the 3 newest, newest first, as 40 pt spun-coin medals 43 apart; see "Badges: medals"). Columns are 0.9 : 0.8 : 1.45 so the coins fit; the coins sit 10 pt above the numbers' line. Each award keeps its family shape from `StepAwards.swift`: rosette with tails for big days, flame for perfect week and month, swallowtail banner for distance, octagon for lifetime. Its metal comes from its rung on the badge ladder, with platinum at the top: 15K, 20K and 30K days are bronze, silver and platinum; Perfect week silver, Perfect month platinum; Marathon week, Century month and Ultra week bronze, silver and platinum; 1M, 5M and 10M steps bronze, silver and platinum. Best day is a record, so it is gold. The mark is struck and centred on its ink ("K", "M" and "." are Unbounded Bold outlines, like the digits); the banner and rosette let the mark run 1.3× and 1.12× wider than their inscribed circle. A new award gets a 2 pt green ring, 48 across. Tap opens All badges.
 7. Last 7 days, a row a day, 52 tall: weekday caps over date (Unbounded 19), the state as a coloured word ("Goal met" green, "2,588 to go" / "3,790 short" white, "Excused" grey), detail Inter 12 grey ("10,340 · 4.7 mi").
 8. Step goal row, then the bottom nav (Home tab on).
@@ -76,9 +77,9 @@ Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, l
 3. Today's workout, Unbounded Bold 48 ("Push Day"), then the stats row like Home: "48 min · 6 lifts · 20 sets".
 4. The lifts on one tile, a row each, 40 tall: equipment tile 30 (barbell, dumbbell, cable glyphs), name Inter Semibold 14.5 over its scheme ("4 × 8", 12 grey), the weight Unbounded 16 right with "LB" / "EACH" in 10 pt caps.
 5. Grey pills, 34 tall `#1D1D20`: Edit, Empty workout, Details. Under way: Details only.
-6. "Start push day", the one lilac button. Under way it reads "Resume" and names the lift and sets.
+6. "Start push day", the one white button. Under way it reads "Resume" and names the lift and sets.
 7. Below, scrolling: Start from (routines and recent), Exercises (107 lifts), your program, other programs, weekly volume.
-- Week done (target met): the week becomes the hero. "4 of 4" Unbounded 72 white; an 18 pt green tick disc, then "**Week done.** 4 workouts, 2 records." (Inter 16, white); stats "3h 14m · 82 sets · ▲ 9% volume"; the squares. A rest day has no lilac button: a Today tile ("Rest day" Unbounded 24, "Next: Pull Day · Mon") with grey pills Train anyway and Empty workout. Then Exercises as one row tile, 52 tall: search glyph, "Exercises", "107 lifts", chevron. Then Your program, 106 tall: "YOUR PROGRAM · WAVE 3" caps, Change, "Training Max Waves" Unbounded 19, and its four weeks as bars (green done, white this one, dark to come) labelled WEEK 1, WEEK 2, WEEK 3, LIGHTER, as on Programs. History, Records and Muscles are not on Train: Progress owns them.
+- Week done (target met): the week becomes the hero. "4 of 4" Unbounded 72 white; an 18 pt green tick disc, then "**Week done.** 4 workouts, 2 records." (Inter 16, white); stats "3h 14m · 82 sets · ▲ 9% volume"; the squares. A rest day has no white button: a Today tile ("Rest day" Unbounded 24, "Next: Pull Day · Mon") with grey pills Train anyway and Empty workout. Then Exercises as one row tile, 52 tall: search glyph, "Exercises", "107 lifts", chevron. Then Your program, 106 tall: "YOUR PROGRAM · WAVE 3" caps, Change, "Training Max Waves" Unbounded 19, and its four weeks as bars (green done, white this one, dark to come) labelled WEEK 1, WEEK 2, WEEK 3, LIGHTER, as on Programs. History, Records and Muscles are not on Train: Progress owns them.
 
 ## Workout preview (`train.html`)
 - Red wash. Header: back, "Fri, Dec 4 · Today"; Edit and Share as 40 pt circles (black 30%) at the right.
@@ -87,10 +88,10 @@ Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, l
 3. A superset is one block on white 3%: "SUPERSET · REST 1:30 AFTER BOTH" caps and Break right, A1/A2 tags and a 2 pt white 28% bracket.
 4. "+ Add a lift" ends the tile.
 5. One grey line of maths over the button: "About **48 min**. Done by 7:30 PM. Bench Press first."
-6. "Start push day", lilac. Then the nav (Train on).
+6. "Start push day", white. Then the nav (Train on).
 
 ## Logger (`train.html`)
-- Flat black, no wash, no nav: numbers read fastest on black. The only colours: lilac (the dock's Log button, or the pad's go key while the pad is up: the one fill), green (done), gold (records). Red only for the trash.
+- Flat black, no wash, no nav: numbers read fastest on black. The only colours: white (the dock's Log button, or the pad's go key while the pad is up: the one fill), green (done), gold (records). Red only for the trash.
 - Done sets in the logger: green `#2FD67B`, never a solid slab: row green 7%, check tile green 18% with a green tick, no hairline; drop sets the same at 5%. "Under last time" stays white. Remove: white word, red trash.
 - Header on the back-button line: ⌄ minimise 40 pt `#1D1D20` at 20, 56; "Push Day · 24:18 ›" (taps open the whole workout); Finish, a grey pill, right.
 - Lift strip at y 108: a 30 pt tile per lift, 10 apart, a 3 pt line under each filling green with its sets (a finished lift's glyph green too); the current lift ringed white; + tile adds a lift. Tap to jump, hold and drag to reorder. Hairline under it.
@@ -100,7 +101,7 @@ Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, l
   - Before the first set, one sentence on the target: "**Up 5 lb.** Last time was 180 × 8 on all 4 sets."
 - Set table: SET · PREVIOUS · LB · REPS · ✓ caps 10 `#6D6D74` (LB EACH for pairs). Columns 36 / flex / 66 / 52 / 40, 7 apart; rows 48 tall, 52 apart; boxes 40 tall `#1D1D20` r12, numbers Unbounded 17.
   - The set the dock logs: number on a white square, row white 5% with a white 13% ring.
-  - The box being typed: 2 pt white ring, lilac caret.
+  - The box being typed: 2 pt white ring, white caret.
   - Done: row green 7%, boxes lose their fill, numbers white 62%, check tile green 18% with a green tick.
   - Record: row gold 15%, numbers gold, the gold plate on a gold check tile.
   - Previous copies into the set on tap.
@@ -112,7 +113,7 @@ Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, l
   1. The line, 38 tall: green ▲ and "5 lb **over** last time" ("over" green, "under" white, "Same as last time" grey), detail grey right. Live while typing; after a beat it says "Set 1: 5 lb over last time". A record replaces it with the gold plate, "New record" gold and "140 × 8 · was 135 × 8" (tap: the record sheet).
   2. Rest, idle, 46: timer, "REST 2:00", "Starts when you log a set". Running, 68: "REST" + time Unbounded 26, "next · set 3 · 35 × 12", −15 / +15 / Skip keys (white 8%, r10), a 3 pt drain line.
   3. While the weight is typed: barbells show the plates, 60 tall (one side of the bar drawn, "45 + 25 A SIDE", "Was 45 + 10 + 10 + 2.5", a "Bar 45" tag; tap for the plate loader sheet). Dumbbells open the rack here, 92 tall: the app's dumbbell renders, the size in the middle lifted on a white 7% slot with its number Unbounded 14, the others 70%; flick, a tick per size; ⌄ closes it. Rest keeps running as a slim 42 pt line above the rack.
-  4. The action: "Log set 2 · 185 lb × 8", lilac, 56 tall, left aligned, this lift's sets as a ring round a check at the right. Or the pad: 4 × 4 keys 44 tall, 6 apart — digits Unbounded 20 on `#26262A`; −5 / +5 (Lighter / Heavier on dumbbells), Previous, hide, ⌫ on `#1B1B1E`; the go key lilac, "Next", then "Log ✓" on the set's last box.
+  4. The action: "Log set 2 · 185 lb × 8", white, 56 tall, left aligned, this lift's sets as a ring round a check at the right. Or the pad: 4 × 4 keys 44 tall, 6 apart — digits Unbounded 20 on `#26262A`; −5 / +5 (Lighter / Heavier on dumbbells), Previous, hide, ⌫ on `#1B1B1E`; the go key white, "Next", then "Log ✓" on the set's last box.
 - Taps to log a set as planned: one, as today.
 
 ## Record and Done (`train.html`)
@@ -124,7 +125,7 @@ Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, l
   4. Record tile: gold plate 56, "NEW RECORD" gold caps, the lift, "**140 × 8** · 5 lb over 135 × 8"; tap opens it.
   5. "EACH LIFT AGAINST LAST TIME": a row per lift, 42 tall, "4 × 8 · 185 lb" grey, and the change as a word right: "▲ +5 lb" green, "Same" grey, the gold plate and "+5 lb" gold on a record, a "First" tag.
   6. Scrolling: muscles worked, badges, the week, next time's weights, where it saved.
-  7. Bottom: Share, a 112 pt grey pill (opens the share card), and Done, the lilac button.
+  7. Bottom: Share, a 112 pt grey pill (opens the share card), and Done, the white button.
 
 ## Health (top to bottom; `health.html`)
 - No wash: flat black, on the tab and on every page behind it except Water. Readiness carries the colour (green Ready, amber Hold or Back off). A wash would either fight that word or repeat it, and it must not echo Water's blue or the red and violet days.
@@ -138,7 +139,7 @@ Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, l
    - Body: "▼ 0.6 lb a week", "184.2 LB", and a 32 pt + circle (white 8%) that opens the log sheet.
    - Supplements: "Caffeine next", "3 of 5" Unbounded 15 over five 7 pt dots (green taken, grey ring not yet), chevron.
    - Labs: "Nov 18 · 8 markers", "2 high" Inter Bold 13 amber (or "All in range" grey), chevron.
-7. Scrolling: sleep (two weeks against the 8 h line), "From Apple Health · stays on this phone". A deload suggestion, when it comes, sits above the hero. No lilac button on the tab.
+7. Scrolling: sleep (two weeks against the 8 h line), "From Apple Health · stays on this phone". A deload suggestion, when it comes, sits above the hero. No white button on the tab.
 - No readiness yet: the hero says "No reading yet" in grey with why and "Connect Apple Health" as a grey pill; never a number.
 
 ## Readiness (`health.html`)
@@ -154,20 +155,20 @@ Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, l
 1. Trend weight Unbounded 72 ("184.2", "lb" Inter 20 grey).
 2. "**Down 0.6 lb** a week. **6.2 lb** to 178." The rate is green only when it heads toward the goal; otherwise white. Nothing is ever red.
 3. Stats: "−2.5 lb in 30 days · −6.8 lb in 90 days".
-4. "Log weight", the one lilac button (scale glyph).
-5. TREND · 3 MONTHS with a 1M / 3M / 6M / 1Y / All switch right. Chart 88 tall: each weigh-in a 2 pt grey dot, the trend a lilac `#ECE6F7` line 2.8, today's end a 4 pt lilac dot, the goal a dashed white 42% line labelled "Goal 178" (only when it is near the data), faint 180 / 185 / 190 rules. Drag: one tick per day, a white rule, the day's weigh-in a 5 pt white dot, the other dots 35%, callout "Tue, Nov 10 · trend 185.6 / 186.4 lb". The switch steps aside for the callout.
+4. "Log weight", the one white button (scale glyph).
+5. TREND · 3 MONTHS with a 1M / 3M / 6M / 1Y / All switch right. Chart 88 tall: each weigh-in a 2 pt grey dot, the trend a white `#F4F4F5` line 2.8, today's end a 4 pt white dot, the goal a dashed white 42% line labelled "Goal 178" (only when it is near the data), faint 180 / 185 / 190 rules. Drag: one tick per day, a white rule, the day's weigh-in a 5 pt white dot, the other dots 35%, callout "Tue, Nov 10 · trend 185.6 / 186.4 lb". The switch steps aside for the callout.
 6. MEASUREMENTS · NOV 29 and "+ Log tape" right. Tiles 2 x 2, 60 tall r20: name, the change right ("▼ 0.5", always white: a bigger arm and a smaller waist are both up to you), the value Unbounded 18 with "in" or "%", a 46 pt sparkline. Pairs read "15.3 · 15.4" (left · right) and drop the sparkline. Tap a tile for its history.
 7. Scrolling: the five newest weigh-ins (tap to edit, hold to delete, Show all), Save to Apple Health.
 
 ## Log sheet (`health.html`)
 - A sheet from y 54, `#111113`, top corners 34, grabber; the page behind at black 62%. Status bar stays white. No nav.
 - Top row: "Log" Inter Bold 17, a Weight / Measurements switch, × 36 pt right.
-- The number Unbounded 84, left-aligned, "lb" 22 grey, a lilac caret while typing. It opens on the last weight; the first digit replaces it.
+- The number Unbounded 84, left-aligned, "lb" 22 grey, a white caret while typing. It opens on the last weight; the first digit replaces it.
 - The maths under it, 17: "**0.8 lb** down since yesterday." and grey "Last 184.6 · Thu, 7:38 AM. Type to replace." Out of range: the number and the line turn amber and Save is off.
 - Nudges: −1, −0.1, +0.1, +1 as Water's chips (44 tall).
 - When row between hairlines: "When · Today, 7:42 AM ›".
 - The pad: 3 x 4, keys 48 tall, 6 apart, digits Unbounded 22 on `#26262A`; "." and ⌫ on `#1B1B1E`.
-- "Save 183.8 lb", the one lilac button; "Saved to Apple Health too" 11 grey under it.
+- "Save 183.8 lb", the one white button; "Saved to Apple Health too" 11 grey under it.
 - Measurements uses the same sheet and pad a field at a time (body fat, neck, shoulders, chest, arms, forearms, waist, hips, thighs, calves; left and right linkable), with the figure showing where to measure. Goal weight and edit use it too.
 
 ## Supplements (`health.html`)
@@ -176,10 +177,10 @@ Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, l
 2. "**2 to go:** caffeine before training, magnesium tonight." ("**All taken.**" green when done.)
 3. The week as Train's squares, 26 pt, Monday first: green with a dark tick when every dose was taken, filled from the floor in green 32% by the share taken, today ringed white, days to come faint. "22 of 25 / this week" beside it.
 4. One tile, TODAY'S STACK: a row each, 50 tall, in the day's order (morning, before training, night, any time): pill tile 30, name over "5 g · Morning", the evidence tag ("Strong", "Some", "Weak"; Bruut's read of the research, never advice; none if unknown), the check tile 36 r11: green with a dark tick once taken, white 8% with a grey tick before. Tap the check to tick; tap the row to edit (name, dose, when; delete). "+ Add supplement" ends the tile.
-5. Scrolling: the evidence guide (graded, "I take this" adds one). No lilac button.
+5. Scrolling: the evidence guide (graded, "I take this" adds one). No white button.
 
 ## Labs (`health.html`)
-- Header back, "Fri, Dec 4 · Labs", + circle right: add a panel from a PDF, a photo of a paper report, or Apple Health. Read on the phone; every value is checked before "Save 8 markers" (that sheet's one lilac button).
+- Header back, "Fri, Dec 4 · Labs", + circle right: add a panel from a PDF, a photo of a paper report, or Apple Health. Read on the phone; every value is checked before "Save 8 markers" (that sheet's one white button).
 1. "6 of 8" Unbounded 64, then "in range. **2 high:** CK and creatinine." ("2 high:" amber). "All 8 in range." when clean.
 2. One grey line of advice, 13: why they are high and what to do before the next draw.
 3. The panel on one tile: "NOV 18 · QUEST" caps and "✓ Read on this phone" right. A row per marker, 37 tall, out of range first: name Inter Semibold 13.5 with an amber "HIGH" / "LOW" tag (amber 16%), a 50 pt range bar (the printed range white 34%, the dot white inside, amber outside), the value Unbounded 14.5 (amber when out) and the unit 10.5 grey.
@@ -194,14 +195,14 @@ Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, l
    - Equipment (45 lb bar · 7 plates), Units (lb · in · oz), Goals (4 a week · 10K · 100 oz), Workout (rest timer, auto-start, countdown, warm-ups, RPE, strength levels, sounds and haptics).
    - Coach voice (Plain / Raw), App icon (the icon's 22 pt thumb and name), Notifications (5 on).
    - Apple Health (On), Your data (Export CSV, Erase all data), Bruut Pro (7 days free), About (version, privacy).
-- No lilac button. Records, badges, the heatmap, maxes and recaps live on Progress, not here.
+- No white button. Records, badges, the heatmap, maxes and recaps live on Progress, not here.
 
 ## App icon (`health.html`)
 - Pushed from Profile. Header back, "Fri, Dec 4 · App icon".
 1. The carousel: each icon on a drawn phone 250 wide (grey body, black screen with a faint top light, island, 9:41), the icon at its real 60 pt in the middle of a 3 x 3 home grid of faint tiles, "Bruut" under it. The neighbours peek at both edges at 90% and 45%. The phone fades into a hairline at y 398. Swipe: it snaps with a tick.
 2. Dots under it, the current one a white 18 pt pill.
 3. The name Unbounded 48, its one line Inter 15 grey ("Gold is for records. You know the rule.").
-4. Over a hairline, the state: locked, the maths ("**1 more record** and it's yours." with the count in gold for Gold, white for the workout icons), a 10 segment bar, "9 of 10 records. The newest was tonight: …". Earned and not in use: the one lilac button "Use Blackout". In use: "In use" green.
+4. Over a hairline, the state: locked, the maths ("**1 more record** and it's yours." with the count in gold for Gold, white for the workout icons), a 10 segment bar, "9 of 10 records. The newest was tonight: …". Earned and not in use: the one white button "Use Blackout". In use: "In use" green.
 5. Footer, 12.5 grey: "Earn new icons by training. They're never for sale."
 
 ## Progress (top to bottom; `progress.html`)
@@ -211,7 +212,7 @@ Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, l
 1. Hero: the streak, "11" + "weeks" + "on target" (white, after a 16 pt green tick disc: it sits on the wash). Under it the maths, Inter Semibold 18: "**3 of 4** this week. One more by Sunday makes it 12."
 2. Twelve weeks, oldest left: a column per week, 18 wide, of 4 bars 7 tall (3 apart, r2.5), one per workout of the target, green when done; this week's still-to-come bars dashed white. "Sep 14" left and "This week" right, 11 pt.
 3. Stats row as Home: "44 workouts · 9 records · ▲6% stronger" (records gold), 13 pt gaps.
-4. Estimated maxes, one tile, 2 × 2 cells split by hairlines: the four main lifts (Bench Press, Back Squat, Deadlift, Overhead Press). Name 12.5 grey, the max Unbounded 28 + "LB", "▲ 18 lb" green (over 90 days, said in the tile's label), a 50 × 22 lilac-white line of the 90 days ending in a white dot. A cell opens the lift. "All lifts ›" opens the lift list.
+4. Estimated maxes, one tile, 2 × 2 cells split by hairlines: the four main lifts (Bench Press, Back Squat, Deadlift, Overhead Press). Name 12.5 grey, the max Unbounded 28 + "LB", "▲ 18 lb" green (over 90 days, said in the tile's label), a 50 × 22 white-white line of the 90 days ending in a white dot. A cell opens the lift. "All lifts ›" opens the lift list.
 5. Scrolling: the doors (below), then the nav (Progress on).
 - Doors, in this order, nothing else on the tab:
   - Calendar tile, 164 tall: "19" Unbounded 44, "workouts in 5 weeks", "5 record days" gold; the last 5 weeks as 18 pt squares (r5) on the right with weekday letters.
@@ -233,7 +234,7 @@ Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, l
 1. The estimated max, Unbounded 64, "LB / EST. MAX" caps beside it. Lifts that don't move a load show their best top set instead.
 2. "▲ 18 lb in 90 days." Inter Semibold 16, the change green when up ("Held" grey when not). The span switch (1M 3M 1Y All) on the same line, right.
 3. What the chart shows: Est. max, Top set, Volume, Reps at, as a full-width switch.
-4. The chart, 86 tall: a 10 pt dot per session, lilac white, gold where it set a new best; nothing drawn between them. Dashed guides at two round values, labelled right. Months under it. Drag: one tick per session, the session's dot gets a gold ring if it was a best (else white), a line up to the callout ("Fri, Nov 6 · 185 × 9 / 241 lb"), the other dots dim to 30%. Letting go keeps that session.
+4. The chart, 86 tall: a 10 pt dot per session, white, gold where it set a new best; nothing drawn between them. Dashed guides at two round values, labelled right. Months under it. Drag: one tick per session, the session's dot gets a gold ring if it was a best (else white), a line up to the callout ("Fri, Nov 6 · 185 × 9 / 241 lb"), the other dots dim to 30%. Letting go keeps that session.
 5. One sentence of maths for the session held: "**Your best.** 7 lb over today's 185 × 8." ("Your best." gold), or the change on the session before.
 6. Records, over a hairline, three columns: heaviest set (gold), most reps at the working weight, and the gold plate with its count, "On the wall ›" (the Records section: record board, rep records, timeline, strength level).
 7. Sessions, newest first, rows 50 tall: date stacked; the sets "**185 × 8** · 8 · 8 · 8" (top set Unbounded); under it the sets and volume, or the drop set ("**↳ D1** 135 × 10 · 7,110 lb"); the top set against last time right ("▲ +5 lb" green, "−5 lb" white, "Same" grey, the gold plate on a record). Five, then "Show all". Tap a session to hold it on the chart.
@@ -249,7 +250,7 @@ Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, l
 - Black. Hero: "14" + "badges" + "of 32 earned". Then a board per family with "2 of 6" right: medals 52 in a row of 4, the name on two lines, the date or progress under it.
 - The family is the shape: a hanging medal on a peg tab (records), round (barbell weight), hex (dumbbells), shield (body weight), flame (weeks on target), octagon (workouts). Only the numeral is on the face, centred on its ink; no caps or pips on the medal.
 - Colour (owner's call, option C in `badges-compare.html`): steel, bronze, silver up each ladder and platinum at the top; gold only for records. Locked is a gunmetal blank; in progress is the same blank with a white arc. How the medal is built: "Badges: medals" below.
-- Detail sheet (r34, `#151517`, grabber, ×): the medal 92, "PLATES · RUNG 4 OF 4" caps, the name Unbounded 26, "Not earned yet" or the date. The maths: "**20 lb** to go. Your heaviest is deadlift 385 × 3." A 20-segment lilac bar and "95%". The ladder as four small medals with their dates (the current one on white 7%). What it is, then how it's counted, grey. Share appears only once earned; no lilac button before.
+- Detail sheet (r34, `#151517`, grabber, ×): the medal 92, "PLATES · RUNG 4 OF 4" caps, the name Unbounded 26, "Not earned yet" or the date. The maths: "**20 lb** to go. Your heaviest is deadlift 385 × 3." A 20-segment white bar and "95%". The ladder as four small medals with their dates (the current one on white 7%). What it is, then how it's counted, grey. Share appears only once earned; no white button before.
 
 ## Muscles (`progress.html`)
 - Black. Hero: "82" + "sets" + "this week". "**13 of 15** muscle groups trained."
@@ -258,22 +259,22 @@ Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, l
 - Tap or drag across the body: the muscle under the finger stays bright, the rest dim to 45%, a callout ("Chest / 16 sets") sits above the figure. The row under the figures says it: "Chest **On target**" (green; "Building", "Low" white or grey, "Very high" white), the lifts that made the sets ("Bench 4 · Incline 3 · Fly 4 + D1 · Dips 4"), the number right. Every muscle follows as a row (the way in without tapping the body); a row opens the muscle's sheet.
 
 ## Monthly recap (`progress.html`)
-- Black. Header with back: "Fri, Dec 4 · Monthly recap"; Share as a 40 pt circle right, so no lilac on the page.
+- Black. Header with back: "Fri, Dec 4 · Monthly recap"; Share as a 40 pt circle right, so no white button on the page.
 1. "NOVEMBER 2026" caps, ‹ › 32 pt circles right (the next month greyed until it's over).
 2. Hero: "17" + "workouts" + "▲ 1 on October" green. Always against your own month before, never other people. Once the strength score exists it can lead instead.
 3. "Every week on target, and **4 records**." (records gold). Stats row: "14h 10m · 331k lb · 356 sets".
-4. Volume by week: "▲ 6% on October" green right; a bar a week, 44 wide, r10, lilac white 42%, the latest white, the value over each (Unbounded 12), the week under.
+4. Volume by week: "▲ 6% on October" green right; a bar a week, 44 wide, r10, white 42%, the latest white, the value over each (Unbounded 12), the week under.
 5. Records: a row per record, 46 tall: gold plate 28, the lift over its day, the set gold right.
 6. Overview, Body and Strength as tabs further down (Body and Strength as in the app, with their "on the way" notes).
 
 ## Exercise library (`library.html`)
-- Black, no wash: it sits behind Train, like the pages behind Progress. No lilac: picking a row is the action.
+- Black, no wash: it sits behind Train, like the pages behind Progress. No primary button: picking a row is the action.
 - Browse is a pushed page from Train's Exercises tile, with the nav (Train on). Header: back `#1D1D20`, "Fri, Dec 4 · Exercises".
 1. Hero as on Progress, numeral 92: "107" + "lifts" + "each with / a how-to" grey. The count is `ExerciseLibrary.all.count` (107); the dumbbell filter makes it "51 lifts / with dumbbells". The numeral never shrinks (`flex: none`); a long state wraps to two lines instead.
 2. Search, 44 tall, `#1D1D20`, fully rounded: "Search 107 lifts or a muscle" (matches names and muscles, as now).
 3. Two chip rows, 34 tall, scroll sideways: muscles (All, Chest, Back, Shoulders, Biceps, Triceps, Quads, Hamstrings, Glutes, Core), then kit with glyphs (Barbell, Dumbbells, Kettlebell, Cable, Machine, Bodyweight), a hairline, stations (Squat rack, Flat bench, Incline bench, Smith machine, Leg press). On is white with dark text and a × on a kit chip; never a colour.
 4. A tile per muscle in the library's order, "CHEST" caps and the count (Unbounded 12 grey) right. Rows 48 tall: kit tile 30, name Inter Semibold 14.5 over the kit line ("Dumbbells · a pair", 12 grey), and on the right your last top set from this phone ("185 × 8" Unbounded 14 over "Dec 4" 11 grey), else a chevron. A home gym missing a station: the kit line becomes "No incline bench at home" in amber and the row dims to 62% (`HomeKit.missing`); the lift stays listed.
-- Searching: the hero collapses; the field gets a 2 pt white ring, a lilac caret and a × circle. One sentence counts: "**17 lifts** have "press" in the name." The muscle chips become the result counts ("All 17", "Chest 7", "Shoulders 7"...). In each name the match stays white and the rest drops to 62%. No match: "No lift by that name yet. Try the muscle instead..." as now.
+- Searching: the hero collapses; the field gets a 2 pt white ring, a white caret and a × circle. One sentence counts: "**17 lifts** have "press" in the name." The muscle chips become the result counts ("All 17", "Chest 7", "Shoulders 7"...). In each name the match stays white and the rest drops to 62%. No match: "No lift by that name yet. Try the muscle instead..." as now.
 - Swap (from the logger's •••): a sheet from y 54 (`#111113`, top corners 34, grabber, × 36 right; the logger behind at black 62%). "SWAP OUT" caps, the lift Unbounded 30, then the maths: "**10 dumbbell lifts** for shoulders. Its superset with Tricep Pushdown breaks." Opens on the lift's kit and muscle (both chips on). Every row ends in a 32 pt swap circle (white 9%, ⇄), so a tap reads as "swap", not "add". The lift being swapped and any lift already in the workout dim with an "In this workout" tag. Swaps work until the lift has a set logged (`swapLift`).
 
 ## How-to (`library.html`)
@@ -283,14 +284,14 @@ Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, l
 3. Sections, each a caps label with a grey note right ("Barbell · rack · bench", "4 steps"): Setup, How to do it, Key cues, then Common mistakes, the safety line, Swap for (same movement) and the source line below the fold. Every item is a numbered line: the number Unbounded 12.5, the text Inter 13 / 1.36, white 88%. All text is `LiftHowToData` word for word; a lift without coaching says so, as now.
 
 ## Programs (`library.html`)
-- Black, pushed from Train's "Your program", nav (Train on). Header "Fri, Dec 4 · Programs". No lilac on the list.
+- Black, pushed from Train's "Your program", nav (Train on). Header "Fri, Dec 4 · Programs". No primary button on the list.
 1. Your program as the hero: "YOUR PROGRAM · WAVE 3" caps, the name Unbounded 40 over two lines, the wave as four bars (8 tall, green done, white this week, `#2C2C31` to come, the fourth labelled "LIGHTER"), then the maths, 16: "**Week 3 of 4.** Next is bench day: a top set of **205 × 1+**, then 5 × 10." Only Training Max Waves has this state (`ProgramState` wave, week, day; weights from the training max, here 90% of a 241 estimate = 215). Any other chosen program shows "4 days a week · Ongoing · Intermediate" in place of the bars and the sentence.
 2. Grey pills: "Check your maxes" (waves only), "Use my own plan".
 3. Days filter chips: All, 3 days, 4 days, 5+ days.
 4. "MORE PROGRAMS 7" tile, rows 56: name Inter Semibold 14.5 over `who` (12 grey, one line), days right ("3–4" Unbounded 16 + "DAYS" caps) over minutes. Fitting programs first (`KitFit.ordered`).
 - No program chosen: the "Picked for you" program takes the hero's place, with no bars.
 - Dumbbells only (`KitFit.dumbbellFirst`): the hero is "My plan" (Unbounded 48) and the sentence is plain: "**No program fits dumbbells only yet.** All 8 are built on the barbell lifts." Grey under it: "So Train builds your days from the lifts you log, on the dumbbells you own." Pills: "51 dumbbell lifts ›" (the library on the dumbbell filter) and "Your dumbbells" (Equipment). Each program row carries "Needs a barbell, rack and bench" in amber, name 75%. No invented dumbbell program.
-- A program (detail): header "Fri, Dec 4 · Program". Level and cycle caps, the name Unbounded 40, the blurb 14 white 72%, then "4 days a week · 65 min" and "✓ Fits your kit" in green (or "Needs a barbell, rack and bench" in amber). THE WEEK tile: a row per day, Monday first, 30 tall: weekday caps, the day's letter on a 26 x 24 tile (`TrainingProgram.week`), what the day is and its reps right; rest days grey. How it moves (the three rules, numbered) and the miss line follow below. Over the button, grey 12.5 centred: "Replaces **Training Max Waves** from your next workout. Your log stays as it is." (`Voice.programStart`). "Start program", the one lilac button. On the program you're on there's no button: "You're on this program", Check your maxes, Use my own plan.
+- A program (detail): header "Fri, Dec 4 · Program". Level and cycle caps, the name Unbounded 40, the blurb 14 white 72%, then "4 days a week · 65 min" and "✓ Fits your kit" in green (or "Needs a barbell, rack and bench" in amber). THE WEEK tile: a row per day, Monday first, 30 tall: weekday caps, the day's letter on a 26 x 24 tile (`TrainingProgram.week`), what the day is and its reps right; rest days grey. How it moves (the three rules, numbered) and the miss line follow below. Over the button, grey 12.5 centred: "Replaces **Training Max Waves** from your next workout. Your log stays as it is." (`Voice.programStart`). "Start program", the one white button. On the program you're on there's no button: "You're on this program", Check your maxes, Use my own plan.
 
 ## Plan editor (`library.html`)
 - Train's Edit opens a sheet from y 54 over Train (the red wash shows dimmed above it). No nav.
@@ -298,7 +299,7 @@ Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, l
 2. "LIFTS, IN ORDER" caps, "Hold to drag" right. One tile, rows 46: grip (≡) left, name Inter Semibold 14 over "sets of 8 · 185 lb" (12 grey), a sets stepper (− 4 +, 32 tall, white 8%, number Unbounded 15, 1 to 12 sets), and the 28 pt link circle that pairs the lift with the next one. A superset is the preview's block: white 3%, "SUPERSET · REST 1:30 AFTER BOTH" and Break, A1 / A2 tags and the bracket.
 3. Drag: the lifted row is `#2A2A2F`, 3.5% bigger, tilted 1.2°, deep shadow, as in the logger. Swipe a row left for Swap and Remove; a workout keeps at least one lift.
 4. "+ Add a lift" pill ("from 107" right) opens the library.
-5. Grey over the buttons: "Start opens this plan, today and next time." Then "Routine" (a 112 pt grey pill, save as a routine) and "Save 6 lifts", the one lilac button.
+5. Grey over the buttons: "Start opens this plan, today and next time." Then "Routine" (a 112 pt grey pill, save as a routine) and "Save 6 lifts", the one white button.
 
 ## Splash (`splash.html`, `splash-final.jpg`; earlier `splash-1.jpg`, `splash-2.jpg`)
 - **Chosen: D, Through the B, with the icon field** (owner's call). It takes 1.2 s and lands on the push day Home with no cut. Same rules as `SplashPlan`: cold launch only, nothing on a warm return, a tap plays out the rest in 0.2 s, and the 0 s frame is also the static launch screen. Brand red `#FF2A14` only; no lime, no other colour.
@@ -330,7 +331,7 @@ Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, l
 - **Platinum has two cues besides colour,** so it still differs from silver at 32 pt:
   - A mirror face replaces the spun one: a linear gradient at 172° running high, light at 40%, mid at 66%, a dark horizon at 69%, then light again at 88%.
   - A second bead: a 1 px white 85% ring at 0.912.
-  - Its rim and shadows are violet, from its colour ramp.
+  - Its rim and shadows are a neutral cool grey, from its colour ramp, with only a touch of blue in the darkest stops. No white.
 - **Colour ramps.** Each metal's ramp runs deep, dark, mid, light, high; the last column is the struck numeral's fill.
 
   | Metal | Deep | Dark | Mid | Light | High | Numeral |
@@ -338,11 +339,11 @@ Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, l
   | Steel | `#1C232B` | `#46515E` | `#7C8897` | `#B6C0CC` | `#EEF3F8` | `#4F5A68` |
   | Bronze | `#2B1205` | `#6B3717` | `#A8643A` | `#DC9D6E` | `#FFD8B8` | `#74401C` |
   | Silver | `#34373C` | `#80868E` | `#BCC1C7` | `#E4E6EA` | `#FFFFFF` | `#858B93` |
-  | Platinum | `#2F2552` | `#7D70A8` | `#CBC3E6` | `#F1EEFB` | `#FFFFFF` | `#8F84B8` |
+  | Platinum | `#252A31` | `#6C747E` | `#C9CED4` | `#F3F5F7` | `#FFFFFF` | `#7A828C` |
   | Gold (records only) | `#432905` | `#946112` | `#D79E30` | `#F6CB66` | `#FFF2C6` | `#9A6614` |
   | Gunmetal (locked) | `#08090A` | `#131416` | `#1D1F22` | `#2A2C30` | `#3D4046` | — |
 
-  - Steel is the cool grey with blue in its shadows. Bronze is warm, with umber shadows and a peach highlight. Silver is brighter and has more contrast than steel. Platinum is the brightest, a cool white with lilac and violet in its shadows and rim.
+  - Steel is the cool grey with blue in its shadows. Bronze is warm, with umber shadows and a peach highlight. Silver is brighter and has more contrast than steel. Platinum is the brightest, a neutral cool white-silver; at 32 pt it is told from silver by the brighter mirror face and the second bead more than by colour.
 - **Families.** The table gives each family's centre in the 100 box and its inscribed radius, which is the room the number has.
 
   | Family | Centre | Inscribed radius | Notes |
@@ -448,15 +449,15 @@ Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, l
 - Surface: near black `#0C0C0D`, 1 pt white 7.5% inner stroke. No wash (see below), no glow.
 - Header on every widget, top 15: the red BRUUT wordmark left (condensed black italic, 15.5 pt, `#FF2A14`), a grey caps label right (Inter Bold 10.5, tracking 8%, `#8D8D94`). The label is the widget's subject or its state; a state label takes the state's colour ("TRAINED" green, "RECORD" gold, "WEEK DONE" green). The icon mark never appears on a widget.
 - One huge thing per widget in Unbounded Bold (tracking −4.5%): small 32–44 (66 for a two-digit score), medium 42–48, large 44–60. Under it one sentence of maths, Inter Semibold 14, numbers white, words `#B9B9BF`. Stats rows as Home's (numbers Unbounded 15, words Inter 12 grey).
-- One accent per widget: green done, gold only for a record, lilac only for the one button, water blue only in the bottle. White means "current" (today's square, the set you're on). Records keep their gold count in a stats row; that is the one place two colours meet.
-- The one button is lilac `#ECE6F7` with `#121014` ink, 36–44 tall, and it is always an App Intent: Start (`StartWorkoutIntent`), Resume (opens the workout), +12 oz / Add 12 oz (`AddGlassIntent`). The water "−" is a grey key (`RemoveGlassIntent`). Small widgets other than Water have no button: the whole widget opens its screen.
+- One accent per widget: green done, gold only for a record, white `#F4F4F5` only for the one button (lilac is gone), water blue only in the bottle. White means "current" (today's square, the set you're on). Records keep their gold count in a stats row; that is the one place two colours meet.
+- The one button is white `#F4F4F5` with `#0A0A0B` ink (not red: red stays the wordmark), 36–44 tall, and it is always an App Intent: Start (`StartWorkoutIntent`), Resume (opens the workout), +12 oz / Add 12 oz (`AddGlassIntent`). The water "−" is a grey key (`RemoveGlassIntent`). Small widgets other than Water have no button: the whole widget opens its screen.
 - **The red wash, tested in Today medium.** Not used. It looks striking alone, but the red wordmark must turn black on it (breaking the brand rule on the widget that matters most), red reads as an alert among other apps, and tinted and clear modes remove the container background, so the design would lean on something iOS takes away. Black keeps "Push Day" the brightest thing and survives every mode.
 - **Red for "current", tested in Week.** Not used. A red ring on today adds a second accent beside green and gold and reads as "missed". Red stays the wordmark.
 - The set:
-  - **Today** S / M / L (kind `today`; the small is today's `next-up`): the workout name huge ("Push" / "Day" on two lines in the small), "6 lifts · 20 sets · about 48 min", "Bench Press first", lilac Start. Large adds the six lifts (glyph tile 24, name, scheme, weight Unbounded 14 + LB / EACH, rows 27) and a full-width Start. Under way: "7 of 20 sets · on Incline Press", the set track (green done, white current, white 12% to come; 4–5 pt, 2 pt between sets, 4 between lifts), Resume with the elapsed clock; large rows turn green "Done", white "Set 3", the rest 50%. Trained: "21,340 lb moved" huge, "**1,120 lb** more than last Push Day.", stats. Record day: the gold plate 112 with the set struck in its centre ("140", "LB × 8" in gold), the lift, "**5 lb** over your best, 135 × 8." Rest day: "Rest day", "**2 of 4** this week. Next: Pull Day, Mon.", the week as 26 pt squares.
+  - **Today** S / M / L (kind `today`; the small is today's `next-up`): the workout name huge ("Push" / "Day" on two lines in the small), "6 lifts · 20 sets · about 48 min", "Bench Press first", white Start. Large adds the six lifts (glyph tile 24, name, scheme, weight Unbounded 14 + LB / EACH, rows 27) and a full-width Start. Under way: "7 of 20 sets · on Incline Press", the set track (green done, white current, white 12% to come; 4–5 pt, 2 pt between sets, 4 between lifts), Resume with the elapsed clock; large rows turn green "Done", white "Set 3", the rest 50%. Trained: "21,340 lb moved" huge, "**1,120 lb** more than last Push Day.", stats. Record day: the gold plate 112 with the set struck in its centre ("140", "LB × 8" in gold), the lift, "**5 lb** over your best, 135 × 8." Rest day: "Rest day", "**2 of 4** this week. Next: Pull Day, Mon.", the week as 26 pt squares.
   - **Week** M (kind `week`): "2 of 4" Unbounded 44 with "this week. **2 to go.**" beside it; Train's seven squares, 36 pt, r12, gap 9: green with a dark tick trained, gold with a dark plate a record day, today a 2 pt white ring, a white dot on a planned day, white 5.5% otherwise. Week done: "4 of 4" green, "**4 workouts,** 2 records." The volume / sets / records line of the coded widget is dropped (one huge thing).
-  - **Steps** S / M / L (kind `steps`): number Unbounded 37 small (fits to 126 wide), 44 medium, 60 large; "of 10,000 · 74%" or the maths; Home's 20-segment bar (14–16 tall, r2, gap 2, white on `#2A2A2F`). Medium adds today by hour (24 bars, lilac from 250 an hour, grey under, the hour now dashed). Large adds the week (green met, lilac short, today dashed, goal dashed) and three insights (best hour, days at goal, best day). Goal met: the number and all 20 segments green, "**Goal met** · 2,410 over".
-  - **Water** S / M (kind `water`): the Water page's bottle (`bottle()` unchanged, 47 wide small, 58 medium) on the widget floor, the number Unbounded 37 / 48, "of 100 oz", "**42 oz** to go.", lilac +12 oz (small) or − and Add 12 oz (medium). Goal: "Goal reached" green, the bottle brims. Past it (medium): a low flood, 34 pt, so the words stay on black.
+  - **Steps** S / M / L (kind `steps`): number Unbounded 37 small (fits to 126 wide), 44 medium, 60 large; "of 10,000 · 74%" or the maths; Home's 20-segment bar (14–16 tall, r2, gap 2, white on `#2A2A2F`). Medium adds today by hour (24 bars, white from 250 an hour, grey under, the hour now dashed). Large adds the week (green met, grey short, today dashed, goal dashed) and three insights (best hour, days at goal, best day). Goal met: the number and all 20 segments green, "**Goal met** · 2,410 over".
+  - **Water** S / M (kind `water`): the Water page's bottle (`bottle()` unchanged, 47 wide small, 58 medium) on the widget floor, the number Unbounded 37 / 48, "of 100 oz", "**42 oz** to go.", white +12 oz (small) or − and Add 12 oz (medium). Goal: "Goal reached" green, the bottle brims. Past it (medium): a low flood, 34 pt, so the words stay on black.
   - **State** S / M (kind `state`), one per day state: Readiness (score Unbounded 64, band word Inter ExtraBold 17 in its colour, "▲ 6", the straight gauge 20 segments × 11 pt with the white needle; never a ring), Newest record (the gold plate 84 with the set, the lift and "Tonight · +5 lb"), Streak ("11" + "weeks" + "on target" green, this week's 4 segments), Trained, Rest day, Deload ("Same lifts, 10% lighter.", three full bars and an outlined fourth), Up next (= Today small).
   - **Next record** S (kind `next-record`): "250 LB", "Next record · **5 lb** to go", 20 segments, white (gold only once it's a record).
   - **Vs last time** M (kind `battle`): "185 × 8" Unbounded 48, "▲ **5 lb** over last time" (the logger's line), last time's set grey right.
@@ -464,9 +465,9 @@ Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, l
   - **Heatmap** S / M / L (kind `heatmap`): the count huge, the days as rounded squares (green trained, gold record day, white 5.5% rest, today outlined); large is the year in two halves.
   - **Month** S (kind `month`): "7 of 12", "workouts · **5 to go**", a 16 pt square per workout of the goal (green, gold record, the next one outlined).
   - **Workout track** M (kind `session`) and **Plate load** S (kind `session-small`), mid-workout: the lift Unbounded 30, "SET 3 OF 3 · 70 lb × 10 each", "7 / 20 sets", the track with lift codes under it; the logger's bar drawing with plates a side and "185 LB", or the rest countdown Unbounded 52 with a drain line.
-  - **New, not in the code yet:** Strength M (est. max Unbounded 52, "▲ 18 lb in 90 days." green, a dot per session, lilac, gold where it set a best, dashed guides), Next badge S (the spun-coin blank in gunmetal with the white progress arc, "20 LB TO GO", "Four plates · Deadlift 385 × 3 now"), Rest accessory (Lock Screen).
+  - **New, not in the code yet:** Strength M (est. max Unbounded 52, "▲ 18 lb in 90 days." green, a dot per session, white, gold where it set a best, dashed guides), Next badge S (the spun-coin blank in gunmetal with the white progress arc, "20 LB TO GO", "Four plates · Deadlift 385 × 3 now"), Rest accessory (Lock Screen).
 - Data each new one needs (none is in the App Group snapshots today): Strength needs the lift's est. max per session for 90 days; Next badge needs the nearest unearned badge (name, family, metal, number, progress, the gap); Newest record needs the record's date and the set it beat (the snapshot has today's record string and the board's `thisMonth` only); Steps large's "best hour" and "best day" come from `hours` and `week` as they are.
-- **Rendering modes.** Accented (tinted) and clear remove the background and paint content in one colour, so every state also has a word or a shape: lit vs dim segments, the bottle level, "Goal met", the band word, a solid square vs a ringed one. The lilac button becomes a 1.5 pt outline with a 20% fill and the same verb. The bottle and the plate use `.widgetAccentedRenderingMode(.desaturated)` (they go mono; the level and the struck set still read). The gold-vs-green difference between a record day and a trained day is lost in these modes; accepted.
+- **Rendering modes.** Accented (tinted) and clear remove the background and paint content in one colour, so every state also has a word or a shape: lit vs dim segments, the bottle level, "Goal met", the band word, a solid square vs a ringed one. The white button becomes a 1.5 pt outline with a 20% fill and the same verb. The bottle and the plate use `.widgetAccentedRenderingMode(.desaturated)` (they go mono; the level and the struck set still read). The gold-vs-green difference between a record day and a trained day is lost in these modes; accepted.
 
 ## Lock Screen (`widgets.html`, `widgets-2.jpg`)
 - Accessories are vibrant: white and white at 26% only, on the system's `AccessoryWidgetBackground` (circular). No brand on accessories.
@@ -477,18 +478,18 @@ Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, l
 
 ## Live Activity and Dynamic Island (`widgets.html`, `widgets-2.jpg`)
 - Banner 364 × 160 (128 for the quiet states), black `#0B0B0C`, corner 24. Header at 15: the red wordmark left, "Push Day · 24:18" right (Inter Semibold 12.5 grey; "Saved" when finished).
-- **Log set never moves:** the logger dock's lilac bar, 48 tall, inset 12, fully rounded, "Log set 2 · **70 × 10**" left (Inter Bold 15, the load Unbounded 15), this lift's sets as a ring round a check at the right (dark ink, done segments solid, others 22%). It shows in lifting, last set, resting, next lift, GO and record; Finish takes its place once every set is in.
+- **Log set never moves:** the logger dock's white bar, 48 tall, inset 12, fully rounded, "Log set 2 · **70 × 10**" left (Inter Bold 15, the load Unbounded 15), this lift's sets as a ring round a check at the right (dark ink, done segments solid, others 22%). It shows in lifting, last set, resting, next lift, GO and record; Finish takes its place once every set is in.
 - States (the 60 pt above the bar):
   - Lifting: glyph tile 36, the lift Unbounded 19, "SET 2 OF 3 · BEST 75 × 8" caps; "6 / 20 SETS" right; the set track 4 pt.
   - Last set: the same with "LAST SET · 3 OF 3"; the header reads "Last set".
   - Resting: the countdown Unbounded 44 white, "REST / OF 2:00" caps, −15 / +15 / Skip as quiet keys (32 tall, white 9%, r10), a 3 pt white drain line.
   - Next lift: the countdown, "UP NEXT · LIFT 3 OF 6" and the lift name in place of the keys; the bar holds the next lift's first set, ring empty.
-  - **Rest over, GO:** "**Rest over.** Set 3 of 3 is up." and the lilac bar grows to 82 pt with "GO" Unbounded 44 in it and "Log set 3 / 70 × 10" right. Inset, never a red slab. The update carries an `AlertConfiguration` so the screen wakes.
+  - **Rest over, GO:** "**Rest over.** Set 3 of 3 is up." and the white bar grows to 82 pt with "GO" Unbounded 44 in it and "Log set 3 / 70 × 10" right. Inset, never a red slab. The update carries an `AlertConfiguration` so the screen wakes.
   - New record: the gold plate 56, "New record" gold Inter ExtraBold 15, "**140 × 8** · was 135 × 8", rest still counting at the right. The only gold on the Lock Screen.
-  - All sets in: "All 20 sets in" Unbounded 24, the full track (green, the record gold), "Finish · saves to Health" with a flag, lilac.
+  - All sets in: "All 20 sets in" Unbounded 24, the full track (green, the record gold), "Finish · saves to Health" with a flag, white.
   - Finished: "Trained" green with the check disc and "· 20 of 20 sets", "21,340 lb moved" Unbounded 40, the stats row (record count gold). No button; it stays 15 minutes.
-  - Still training? (45 minutes idle) and No lift yet: Unbounded 22 question or prompt, a grey line, grey keys (Keep going / Finish, Open Bruut). No lilac: neither is the obvious answer.
-- Island expanded: 368 wide, corner 46. Leading (left 22, top 14, max 100 so it clears the camera): the lift Inter Semibold 15 over a caps line; trailing: the clock, the countdown Unbounded 30, "New record" gold, or "Saved". Bottom: the track (inset 22) and the same lilac bar (inset 14); resting adds the drain and the keys; GO grows the bar to 76. Keyline: lilac for GO, gold for a record, green when finished, none otherwise.
-- Compact (the pill around the camera, about 226 wide): lifting, this lift's sets as three 4 × 14 bars (green done, white current) and the load "70×10"; last set, the bars and "Last"; resting, a grey clock and the countdown white; GO, a lilac "GO" tag and "Set 3" in lilac; record, the plate and "140×8" gold; all in, three green bars and "20/20"; finished, the green check disc and "48m"; still, "?" and "45m" grey; empty, the red mark and the elapsed time.
-- Minimal (the 37 pt bubble): the set bars, the countdown, a lilac disc with "GO", the plate, the green check, "?", or the red mark. The red mark appears only where nothing else names the app (still, empty).
+  - Still training? (45 minutes idle) and No lift yet: Unbounded 22 question or prompt, a grey line, grey keys (Keep going / Finish, Open Bruut). No white bar: neither is the obvious answer.
+- Island expanded: 368 wide, corner 46. Leading (left 22, top 14, max 100 so it clears the camera): the lift Inter Semibold 15 over a caps line; trailing: the clock, the countdown Unbounded 30, "New record" gold, or "Saved". Bottom: the track (inset 22) and the same white bar (inset 14); resting adds the drain and the keys; GO grows the bar to 76. Keyline: white for GO, gold for a record, green when finished, none otherwise.
+- Compact (the pill around the camera, about 226 wide): lifting, this lift's sets as three 4 × 14 bars (green done, white current) and the load "70×10"; last set, the bars and "Last"; resting, a grey clock and the countdown white; GO, a white "GO" tag (dark text) and "Set 3" white; record, the plate and "140×8" gold; all in, three green bars and "20/20"; finished, the green check disc and "48m"; still, "?" and "45m" grey; empty, the red mark and the elapsed time.
+- Minimal (the 37 pt bubble): the set bars, the countdown, a white disc with a dark "GO", the plate, the green check, "?", or the red mark. The red mark appears only where nothing else names the app (still, empty).
 - Not changed from the code: the states and their order (`LiveLook.pick`), every intent, `ContentState` (no new field is needed).

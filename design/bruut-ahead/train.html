@@ -6,7 +6,7 @@
 /* VOICE work: a design review for one person
    IDEA the training flow in the AHEAD style: Train, the preview, the logger, the record and Done
    PICTURE a row of five phones (Train to Done), then a row of four logger states, a note under each phone
-   COLOUR graphite wall; red wash on training-day screens, violet on a rest day, the logger calm black, lilac white for the one button, green for done, in the logger too, gold for records only
+   COLOUR graphite wall; red wash on training-day screens, violet on a rest day, the logger calm black, white for the one button, green for done, in the logger too, gold for records only
    TYPE Unbounded (titles and numbers) + Inter (everything else)
    LAYOUT title across the top, then a row of phones per part with its notes */
 :root{color-scheme:light dark;--bg:light-dark(#e6e3df,#111112);--ink:light-dark(#141414,#ededed);--mute:light-dark(#5b5853,#a19f9b);--line:light-dark(#cfcac3,#2a2a2c);--card:light-dark(#f3f1ee,#1a1a1c)}
@@ -43,13 +43,13 @@ h1{font:700 clamp(30px,4.4vw,48px)/1.05 Unbounded,sans-serif;letter-spacing:-.03
 .k{font:600 11px Inter;letter-spacing:.08em;text-transform:uppercase;color:#8d8d94}
 .t{font-family:Unbounded,sans-serif;font-weight:700;letter-spacing:-.035em;line-height:1}
 .tile{background:#151517;border-radius:26px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
-.go{left:16px;right:16px;height:56px;border-radius:28px;background:#ece6f7;color:#121014;display:flex;align-items:center;justify-content:center;gap:8px;font:700 16px Inter;letter-spacing:-.01em}
+.go{left:16px;right:16px;height:56px;border-radius:28px;background:#f4f4f5;color:#0a0a0b;display:flex;align-items:center;justify-content:center;gap:8px;font:700 16px Inter;letter-spacing:-.01em}
 .num{font:700 18px/1 Unbounded,sans-serif;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
 .say{font:600 18px/1.3 Inter;letter-spacing:-.01em;color:rgba(255,255,255,.72)}
 .say b{color:#fff;font-weight:700}
 .cap{font:500 13px/1.4 Inter;color:#8d8d94}
 .hair{height:1px;background:rgba(255,255,255,.08)}
-.callout{background:#f4f3f7;color:#121014;border-radius:12px;padding:6px 10px 7px;text-align:center;white-space:nowrap;box-shadow:0 8px 20px rgba(0,0,0,.45)}
+.callout{background:#f4f3f7;color:#0a0a0b;border-radius:12px;padding:6px 10px 7px;text-align:center;white-space:nowrap;box-shadow:0 8px 20px rgba(0,0,0,.45)}
 .finger{width:46px;height:46px;border-radius:23px;background:rgba(255,255,255,.16);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.55),0 6px 18px rgba(0,0,0,.4)}
 .qp{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 13px;border-radius:17px;background:#1d1d20;box-shadow:inset 0 0 0 1px rgba(255,255,255,.07);font:600 13px Inter;color:#fff;white-space:nowrap}
 .qp svg{opacity:.8}
@@ -70,7 +70,7 @@ h1{font:700 clamp(30px,4.4vw,48px)/1.05 Unbounded,sans-serif;letter-spacing:-.03
 .pad{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:6px}
 .key{height:44px;border-radius:12px;background:#26262a;display:grid;place-items:center;font:600 20px/1 Unbounded,sans-serif;color:#fff}
 .key.fn{background:#1b1b1e;font:600 13px Inter;color:#b9b9bf}
-.key.go{background:#ece6f7;color:#121014;font:700 15px Inter;display:flex;gap:6px;justify-content:center;align-items:center}
+.key.go{background:#f4f4f5;color:#0a0a0b;font:700 15px Inter;display:flex;gap:6px;justify-content:center;align-items:center}
 .qkey{height:32px;padding:0 11px;border-radius:10px;background:rgba(255,255,255,.08);display:grid;place-items:center;font:600 12.5px Inter;color:#fff}
 .tag{height:24px;padding:0 9px;border-radius:12px;background:rgba(255,255,255,.1);display:inline-flex;align-items:center;font:600 11.5px Inter;color:#e4e4e8;white-space:nowrap}
 @media(max-width:600px){.rail{gap:20px}}
@@ -91,7 +91,7 @@ h1{font:700 clamp(30px,4.4vw,48px)/1.05 Unbounded,sans-serif;letter-spacing:-.03
 
 <section class="shot" data-shot="logger">
   <h2>The logger</h2>
-  <p>Every lift on one page: the lift you are on is open with its name big, the rest fold to slim rows. The dock's lilac button names the set it logs. Done is green here. No tab bar.</p>
+  <p>Every lift on one page: the lift you are on is open with its name big, the rest fold to slim rows. The dock's white button names the set it logs. Done is green here. No tab bar.</p>
   <div class="rail" id="logger"></div>
 </section>
 
@@ -267,7 +267,7 @@ function SET(top,{n,prev,w,r,state='todo',focus=null,dim=false,style=''}){
   const boxc=state==='done'?'background:transparent;color:rgba(255,255,255,.62)':state==='rec'?`background:transparent;color:${GOLD}`:'';
   const ring=f=>focus===f?'box-shadow:inset 0 0 0 2px #fff;background:#26262a':'';
   const ck=state==='done'?`<span class="ckb" style="background:rgba(47,214,123,.18)">${CHECK(DONEC,18,2.8)}</span>`:state==='rec'?`<span class="ckb" style="background:${GOLD}"><img src="${GOLDIMG}" width="26" height="26" style="display:block;filter:saturate(1.1)"></span>`:`<span class="ckb">${CHECK('#4a4a52',18,2.4)}</span>`;
-  return `<div class="lr cols" style="top:${top}px;${bg}${dim?'opacity:.35;':''}${style}"><span class="bdg" style="${bd}">${n}</span><span class="prv">${prev}</span><span class="box" style="${boxc};${ring('w')}"><span style="display:flex;align-items:center">${w}${focus==='w'?'<i style="display:block;width:2px;height:19px;background:#ece6f7;margin-left:3px;border-radius:1px"></i>':''}</span></span><span class="box" style="${boxc};${ring('r')}">${r}</span>${ck}</div>`}
+  return `<div class="lr cols" style="top:${top}px;${bg}${dim?'opacity:.35;':''}${style}"><span class="bdg" style="${bd}">${n}</span><span class="prv">${prev}</span><span class="box" style="${boxc};${ring('w')}"><span style="display:flex;align-items:center">${w}${focus==='w'?'<i style="display:block;width:2px;height:19px;background:#f4f4f5;margin-left:3px;border-radius:1px"></i>':''}</span></span><span class="box" style="${boxc};${ring('r')}">${r}</span>${ck}</div>`}
 /* a drop set under its set: indented, 40 tall, ↳ D1, how much lighter */
 const DROPR=(top,{k='D1',note,w,r,done=false})=>`<div class="cols" style="position:absolute;left:34px;right:14px;top:${top}px;height:40px;padding:0 6px;border-radius:14px;grid-template-columns:44px minmax(0,1fr) 58px 46px 40px;${done?'background:rgba(47,214,123,.05)':''}"><span class="bdg" style="height:34px;font:800 11px Inter;letter-spacing:0;color:#fff">↳ ${k}</span><span class="prv" style="font-size:12px;color:#6d6d74">${note}</span><span class="box" style="height:34px;font-size:15px;${done?'background:transparent;color:rgba(255,255,255,.62)':''}">${w}</span><span class="box" style="height:34px;font-size:15px;${done?'background:transparent;color:rgba(255,255,255,.62)':''}">${r}</span><span class="ckb" style="height:34px;${done?'background:rgba(47,214,123,.18)':''}">${CHECK(done?DONEC:'#4a4a52',16,2.8)}</span></div>`;
 const FOOTKEYS=top=>`<div style="left:20px;right:20px;top:${top}px;display:grid;grid-template-columns:1fr 112px;gap:8px"><span class="qk">${PLUS('#fff',11)}Add set</span><span class="qk" style="color:#b9b9bf">${PLUS('#b9b9bf',11)}Warm-up</span></div>`;
@@ -294,9 +294,9 @@ function RACKROW(sizes,sel){
 const HIDE='<svg width="20" height="14" viewBox="0 0 20 14"><rect x="1" y="1" width="18" height="8" rx="2" fill="none" stroke="#b9b9bf" stroke-width="1.4"/><path d="M5 4h1M9.5 4h1M14 4h1M7 6.5h6" stroke="#b9b9bf" stroke-width="1.4" stroke-linecap="round"/><path d="M7.5 11.2l2.5 2 2.5-2" fill="none" stroke="#b9b9bf" stroke-width="1.4" stroke-linecap="round"/></svg>';
 const BKSP='<svg width="20" height="14" viewBox="0 0 20 14"><path d="M6 1h12a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H6L1 7z" fill="none" stroke="#b9b9bf" stroke-width="1.5" stroke-linejoin="round"/><path d="M9.5 4.5l5 5M14.5 4.5l-5 5" stroke="#b9b9bf" stroke-width="1.5" stroke-linecap="round"/></svg>';
 const PAD=({down='−5',up='+5',go='Next'}={})=>`<div class="pad">${['1','2','3',['fn',down],'4','5','6',['fn',up],'7','8','9',['fn','Previous'],['fn',HIDE],'0',['fn',BKSP],['go',go]].map(k=>Array.isArray(k)?`<span class="key ${k[0]}">${k[1]}</span>`:`<span class="key">${k}</span>`).join('')}</div>`;
-/* the one lilac button: names the set it logs; the ring is this lift's sets */
-const RING=(p)=>{const r=11,c=2*Math.PI*r;return `<svg width="28" height="28" viewBox="0 0 28 28" style="position:absolute;right:14px;top:14px"><circle cx="14" cy="14" r="${r}" fill="none" stroke="#121014" stroke-opacity=".16" stroke-width="2.6"/><circle cx="14" cy="14" r="${r}" fill="none" stroke="#121014" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="${(c*p).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 14 14)"/><path d="M9.5 14.3l3 3 6-6.2" fill="none" stroke="#121014" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`};
-const LOG=(label,p)=>`<div style="height:72px;padding:8px"><div style="position:relative;height:56px;border-radius:28px;background:#ece6f7;color:#121014;display:flex;align-items:center;padding-left:22px;font:700 16px Inter;letter-spacing:-.01em">${label}${RING(p)}</div></div>`;
+/* the one white button: names the set it logs; the ring is this lift's sets */
+const RING=(p)=>{const r=11,c=2*Math.PI*r;return `<svg width="28" height="28" viewBox="0 0 28 28" style="position:absolute;right:14px;top:14px"><circle cx="14" cy="14" r="${r}" fill="none" stroke="#0a0a0b" stroke-opacity=".16" stroke-width="2.6"/><circle cx="14" cy="14" r="${r}" fill="none" stroke="#0a0a0b" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="${(c*p).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 14 14)"/><path d="M9.5 14.3l3 3 6-6.2" fill="none" stroke="#0a0a0b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`};
+const LOG=(label,p)=>`<div style="height:72px;padding:8px"><div style="position:relative;height:56px;border-radius:28px;background:#f4f4f5;color:#0a0a0b;display:flex;align-items:center;padding-left:22px;font:700 16px Inter;letter-spacing:-.01em">${label}${RING(p)}</div></div>`;
 const HEIGHTS={38:1};
 function DOCK(parts){return `<div class="dock">${parts.join('')}</div>`}
 const TOAST=(top,msg)=>`<div style="left:0;right:0;top:${top}px;display:flex;justify-content:center;z-index:4"><span style="display:inline-flex;align-items:center;gap:10px;height:36px;padding:0 5px 0 14px;border-radius:18px;background:#26262a;box-shadow:0 10px 24px rgba(0,0,0,.6),inset 0 0 0 1px rgba(255,255,255,.08);font:500 13px Inter;color:#d8d8dd">${msg}<span style="height:26px;padding:0 12px;border-radius:13px;background:#3a3a40;color:#fff;font:600 13px Inter;display:flex;align-items:center;gap:5px">${UNDO}Undo</span></span></div>`;
@@ -400,18 +400,18 @@ ${doneRow(L[3],'3 × 8 · 140 lb',VS(`<img src="${GOLDIMG}" width="16" height="1
 ${doneRow(L[4],'3 × 15 · 20 lb each',`<span class="tag" style="height:22px">First</span>`,604,true)}
 <div style="left:0;right:0;bottom:0;height:120px;background:linear-gradient(180deg,rgba(7,7,8,0),#070708 40%)"></div>
 <div style="left:16px;top:658px;width:112px;height:56px;border-radius:28px;background:#1d1d20;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);display:flex;align-items:center;justify-content:center;gap:8px;font:600 15px Inter">${SHARE()}Share</div>
-<div class="go" style="left:136px;top:658px">${CHECK('#121014',16,2.4)}Done</div>`;
+<div class="go" style="left:136px;top:658px">${CHECK('#0a0a0b',16,2.4)}Done</div>`;
 
 /* ---------- the rows ---------- */
 const TRAIN=[
-{n:'Train, a training day',p:'Red, as on Home. The week is a row of squares: green for a day trained, today outlined, a dot on a planned day. The sentence under it does the maths. Push Day is the one huge thing, with its lifts and their weights. Edit, Empty workout and Details are grey pills. Start is the lilac button. The exercise library and your program are further down.',h:trainDay},
-{n:'Train, week done',p:'Sunday, a rest day, so the wash is violet. With the week in, the hero switches from today\'s workout to the week: "4 of 4" in white (words on a wash are white), then "Week done." with a green tick and the maths. No lilac button on a rest day. "Train anyway" and "Empty workout" stay as grey pills. Below: Exercises (107 lifts), then your program, Training Max Waves in week 3 of 4. History, records and muscles live on Progress.',h:weekDone},
+{n:'Train, a training day',p:'Red, as on Home. The week is a row of squares: green for a day trained, today outlined, a dot on a planned day. The sentence under it does the maths. Push Day is the one huge thing, with its lifts and their weights. Edit, Empty workout and Details are grey pills. Start is the white button. The exercise library and your program are further down.',h:trainDay},
+{n:'Train, week done',p:'Sunday, a rest day, so the wash is violet. With the week in, the hero switches from today\'s workout to the week: "4 of 4" in white (words on a wash are white), then "Week done." with a green tick and the maths. No white button on a rest day. "Train anyway" and "Empty workout" stay as grey pills. Below: Exercises (107 lifts), then your program, Training Max Waves in week 3 of 4. History, records and muscles live on Progress.',h:weekDone},
 {n:'Workout preview',p:'Start on Home or Train opens this. Each lift shows its scheme and weight. The link button pairs a lift into a superset. A1 and A2 share a bracket with "rest 1:30 after both", and Break splits them. Edit and Share are at the top. The line above the button turns 48 minutes into a finish time.',h:preview},
 {n:'Record moment',p:'Set 1 of the overhead press beats your best. The app\'s gold plate drops over the logger and lands with one hit and a short gold flash, the only glow in the app. Under it, the record\'s rule and the maths. The record set stays bright in gold. Log set 2 still works through the overlay, so the record costs no taps.',h:record},
-{n:'Done',p:'The red wash comes back to close the workout. "Trained" is the green word, and the one huge number is the weight you moved, with how it compares to last Push Day. The record keeps its gold. Each lift says how it went: up in green, same in grey. The week and next time\'s weights are further down. Share opens the share card. Done is the lilac button.',h:done}];
+{n:'Done',p:'The red wash comes back to close the workout. "Trained" is the green word, and the one huge number is the weight you moved, with how it compares to last Push Day. The record keeps its gold. Each lift says how it went: up in green, same in grey. The week and next time\'s weights are further down. Share opens the share card. Done is the white button.',h:done}];
 const LOGGER=[
-{n:'A fresh lift, pad open',p:'Bench Press, nothing logged. The name is the hero. Under it, why the weight went up. A tap on 185 opens Bruut\'s own number pad in the dock. As you type, the dock shows the plates for each side and the live line "5 lb over last time". The pad\'s Next key is the lilac one, and it says Log ✓ on the last box.',h:L1},
-{n:'Mid-lift, one tap',p:'Set 1 is in: a green tick on a quiet green tint, never a solid slab. Set 2 is the white one. The lilac button names exactly what it logs: "Log set 2 · 185 lb × 8". Above it, the beat-last-time line and rest, which starts on its own when you log. Set 4 is swiped left to show Remove. Add set and Warm-up close the table. Warm-ups are off by default. The lifts to come are folded below.',h:L2},
+{n:'A fresh lift, pad open',p:'Bench Press, nothing logged. The name is the hero. Under it, why the weight went up. A tap on 185 opens Bruut\'s own number pad in the dock. As you type, the dock shows the plates for each side and the live line "5 lb over last time". The pad\'s Next key is the white one, and it says Log ✓ on the last box.',h:L1},
+{n:'Mid-lift, one tap',p:'Set 1 is in: a green tick on a quiet green tint, never a solid slab. Set 2 is the white one. The white button names exactly what it logs: "Log set 2 · 185 lb × 8". Above it, the beat-last-time line and rest, which starts on its own when you log. Set 4 is swiped left to show Remove. Add set and Warm-up close the table. Warm-ups are off by default. The lifts to come are folded below.',h:L2},
 {n:'Drop set by dragging',p:'Hold a set and drag it onto the set above: it becomes that set\'s drop set ("↳ D1", 10 lb lighter), just for today. There is no dialog. An Undo toast shows for 5 s instead. Here D1 is in, and set 3 is mid-drag onto set 2, which outlines and says what letting go does. Rest runs in the dock with −15, +15 and Skip.',h:L3},
 {n:'Dumbbells, while resting',p:'Lateral Raise is A1 of a superset (the A1/A2 switch is at the top). Tapping the weight opens the app\'s dumbbell rack in the dock. Flick to a size you own, and each size ticks. The pad stays under it with Lighter and Heavier. Rest after both lifts keeps counting as a slim line above the rack.',h:L4}];
 

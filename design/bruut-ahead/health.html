@@ -6,7 +6,7 @@
 /* VOICE work: a design review for one person
    IDEA the Health tab, the pages behind it, and Profile, in the AHEAD style
    PICTURE two rows of four phones: Health, readiness, body, the log sheet; then supplements, labs, profile, app icon. A note under each phone
-   COLOUR graphite wall; phones flat black (no wash in Health: readiness's green or amber is the colour), lilac white for the one button, green for good/done, amber for caution, water blue in its tile, gold for records only
+   COLOUR graphite wall; phones flat black (no wash in Health: readiness's green or amber is the colour), white for the one button, green for good/done, amber for caution, water blue in its tile, gold for records only
    TYPE Unbounded (titles and numbers) + Inter (everything else)
    LAYOUT title across the top, then a row of phones per part with its notes */
 :root{color-scheme:light dark;--bg:light-dark(#e6e3df,#111112);--ink:light-dark(#141414,#ededed);--mute:light-dark(#5b5853,#a19f9b);--line:light-dark(#cfcac3,#2a2a2c);--card:light-dark(#f3f1ee,#1a1a1c)}
@@ -41,14 +41,14 @@ h1{font:700 clamp(30px,4.4vw,48px)/1.05 Unbounded,sans-serif;letter-spacing:-.03
 .k{font:600 11px Inter;letter-spacing:.08em;text-transform:uppercase;color:#8d8d94}
 .t{font-family:Unbounded,sans-serif;font-weight:700;letter-spacing:-.035em;line-height:1}
 .tile{background:#151517;border-radius:26px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
-.go{left:16px;right:16px;height:56px;border-radius:28px;background:#ece6f7;color:#121014;display:flex;align-items:center;justify-content:center;gap:8px;font:700 16px Inter;letter-spacing:-.01em}
+.go{left:16px;right:16px;height:56px;border-radius:28px;background:#f4f4f5;color:#0a0a0b;display:flex;align-items:center;justify-content:center;gap:8px;font:700 16px Inter;letter-spacing:-.01em}
 .num{font:700 18px/1 Unbounded,sans-serif;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
 .say{font:600 18px/1.3 Inter;letter-spacing:-.01em;color:rgba(255,255,255,.72)}
 .say b{color:#fff;font-weight:700}
 .cap{font:500 13px/1.4 Inter;color:#8d8d94}
 .cap b{color:#fff;font-weight:600}
 .hair{height:1px;background:rgba(255,255,255,.08)}
-.callout{background:#f4f3f7;color:#121014;border-radius:12px;padding:6px 10px 7px;text-align:center;white-space:nowrap;box-shadow:0 8px 20px rgba(0,0,0,.45)}
+.callout{background:#f4f3f7;color:#0a0a0b;border-radius:12px;padding:6px 10px 7px;text-align:center;white-space:nowrap;box-shadow:0 8px 20px rgba(0,0,0,.45)}
 .callout i{display:block;font:600 11px/1.2 Inter;font-style:normal;color:#5d5b63}
 .callout b{display:block;font:700 16px/1.15 Unbounded,sans-serif;letter-spacing:-.03em}
 .finger{width:46px;height:46px;border-radius:23px;background:rgba(255,255,255,.16);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.55),0 6px 18px rgba(0,0,0,.4)}
@@ -240,10 +240,10 @@ function bodyChart(top,h,sel){const L=22,W=296,y0=177,y1=192,X=d=>L+d/91*W,Y=v=>
  [180,185,190].forEach(v=>{s+=`<line x1="${L}" x2="${L+W}" y1="${Y(v)}" y2="${Y(v)}" stroke="rgba(255,255,255,.05)"/><text x="${L+W}" y="${Y(v)-4}" text-anchor="end" font-family="Inter" font-size="9.5" font-weight="600" fill="#5d5d64">${v}</text>`});
  s+=`<line x1="${L}" x2="${L+W}" y1="${Y(178)}" y2="${Y(178)}" stroke="rgba(255,255,255,.42)" stroke-dasharray="3 3"/><text x="${L}" y="${Y(178)-5}" font-family="Inter" font-size="10" font-weight="600" fill="#b9b9bf">Goal 178</text>`;
  BD.forEach(p=>{if(p.w!=null&&p.d!==sel)s+=`<circle cx="${X(p.d).toFixed(1)}" cy="${Y(p.w).toFixed(1)}" r="2.1" fill="#8d8d94" opacity="${sel==null?.85:.35}"/>`});
- s+=`<path d="${BD.map((p,i)=>(i?'L':'M')+X(p.d).toFixed(1)+' '+Y(p.tr).toFixed(1)).join(' ')}" fill="none" stroke="#ece6f7" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" opacity="${sel==null?1:.9}"/>`;
- const last=BD[91];s+=`<circle cx="${X(91)}" cy="${Y(last.tr)}" r="4" fill="#ece6f7" stroke="#070708" stroke-width="2"/>`;
+ s+=`<path d="${BD.map((p,i)=>(i?'L':'M')+X(p.d).toFixed(1)+' '+Y(p.tr).toFixed(1)).join(' ')}" fill="none" stroke="#f4f4f5" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" opacity="${sel==null?1:.9}"/>`;
+ const last=BD[91];s+=`<circle cx="${X(91)}" cy="${Y(last.tr)}" r="4" fill="#f4f4f5" stroke="#070708" stroke-width="2"/>`;
  if(sel!=null){const p=BD[sel],cx=X(sel);
-  s+=`<line x1="${cx}" x2="${cx}" y1="${top-10}" y2="${top+h}" stroke="rgba(255,255,255,.55)"/><circle cx="${cx}" cy="${Y(p.tr)}" r="3.5" fill="#ece6f7" stroke="#070708" stroke-width="1.5"/><circle cx="${cx}" cy="${Y(p.w)}" r="5" fill="#fff" stroke="#070708" stroke-width="2"/>`}
+  s+=`<line x1="${cx}" x2="${cx}" y1="${top-10}" y2="${top+h}" stroke="rgba(255,255,255,.55)"/><circle cx="${cx}" cy="${Y(p.tr)}" r="3.5" fill="#f4f4f5" stroke="#070708" stroke-width="1.5"/><circle cx="${cx}" cy="${Y(p.w)}" r="5" fill="#fff" stroke="#070708" stroke-width="2"/>`}
  s+='</svg>';
  [['Sep',0],['Oct',27],['Nov',58],['Dec',88]].forEach(([m,d])=>{s+=`<span class="ab" style="left:${X(d)-(d?9:0)}px;top:${top+h+8}px;font:500 11px Inter;color:#8d8d94">${m}</span>`});
  if(sel!=null){const p=BD[sel],cx=X(sel),cw=152,lf=Math.max(16,Math.min(340-16-cw,cx-cw/2));
@@ -260,7 +260,7 @@ ${SB()}${head('Fri, Dec 4 · Body',{back:'#1d1d20',right:CIRC('<span style="font
 <div style="left:18px;top:104px;display:flex;align-items:baseline;gap:6px"><span class="t" style="font-size:72px;letter-spacing:-.05em">184.2</span><span style="font:600 20px Inter;color:#8d8d94">lb</span></div>
 <div class="say" style="left:22px;top:188px"><b style="color:${GREEN}">Down 0.6 lb</b> a week. <b>6.2 lb</b> to 178.</div>
 ${STATS([['−2.5','lb in 30 days'],['−6.8','lb in 90 days']],224,22,22)}
-<div class="go" style="top:256px">${G.scale.replace('stroke="currentColor"','stroke="#121014"')}Log weight</div>
+<div class="go" style="top:256px">${G.scale.replace('stroke="currentColor"','stroke="#0a0a0b"')}Log weight</div>
 <div class="k" style="left:22px;top:332px">Trend · 3 months</div>
 ${bodyChart(384,88,67)}
 <div class="k" style="left:22px;top:506px">Measurements · Nov 29</div><div style="right:22px;top:504px;font:600 12.5px Inter;color:#fff;display:flex;align-items:center;gap:5px">${PLUS('#fff',10)}Log tape</div>
@@ -281,7 +281,7 @@ ${SB('7:42')}${head('Fri, Dec 4 · Body',{back:'#1d1d20'})}
  <span class="ab" style="left:22px;top:28px;font:700 17px Inter;letter-spacing:-.01em">Log</span>
  <span class="ab" style="right:16px;top:20px;width:36px;height:36px;border-radius:18px;background:#1d1d20;display:grid;place-items:center">${XX('#b9b9bf',11)}</span>
  <div class="ab seg" style="left:68px;top:22px"><span class="on" style="padding:0 14px">Weight</span><span style="padding:0 14px">Measurements</span></div>
- <div class="ab" style="left:18px;top:84px;display:flex;align-items:baseline;gap:6px"><span class="t" style="font-size:84px;letter-spacing:-.055em">183.8</span><i style="display:block;width:3px;height:62px;border-radius:2px;background:#ece6f7;align-self:center;margin-left:2px"></i><span style="font:600 22px Inter;color:#8d8d94;margin-left:4px">lb</span></div>
+ <div class="ab" style="left:18px;top:84px;display:flex;align-items:baseline;gap:6px"><span class="t" style="font-size:84px;letter-spacing:-.055em">183.8</span><i style="display:block;width:3px;height:62px;border-radius:2px;background:#f4f4f5;align-self:center;margin-left:2px"></i><span style="font:600 22px Inter;color:#8d8d94;margin-left:4px">lb</span></div>
  <div class="ab say" style="left:22px;top:186px;font-size:17px"><b>0.8 lb</b> down since yesterday.</div>
  <div class="ab cap" style="left:22px;top:212px">Last 184.6 · Thu, 7:38 AM. Type to replace.</div>
  <div class="ab" style="left:16px;right:16px;top:248px;display:grid;grid-template-columns:repeat(4,1fr);gap:8px">${['−1','−0.1','+0.1','+1'].map(o=>`<span class="chip">${o}</span>`).join('')}</div>
@@ -289,7 +289,7 @@ ${SB('7:42')}${head('Fri, Dec 4 · Body',{back:'#1d1d20'})}
 </div>
 <div class="layer" style="left:0;right:0;top:0;bottom:0;z-index:8;pointer-events:none">
  ${PAD3}
- <div class="go" style="top:654px">${CHECK('#121014',16,2.4)}Save 183.8 lb</div>
+ <div class="go" style="top:654px">${CHECK('#0a0a0b',16,2.4)}Save 183.8 lb</div>
  <div style="left:0;right:0;top:716px;text-align:center;font:600 11px Inter;color:#6d6d74;display:flex;justify-content:center;gap:5px;align-items:center"><span style="color:#6d6d74">${G.heart.replace('width="15" height="13"','width="11" height="10"')}</span>Saved to Apple Health too</div>
 </div>
 <div class="layer" style="inset:0;z-index:9;pointer-events:none">${SB('7:42')}</div>`;
@@ -397,13 +397,13 @@ ${miniPhone(45,ICONS.gold,{locked:true})}
 const R1=[
 {n:'Health',p:'The tab opens on readiness: 78, a white needle on a gauge, never a ring. "Ready" is the green word (amber for Hold or Back off), and the sentence says what it does to today. Sleep, HRV and resting heart rate are the stats under it. Then Home\'s steps and water tiles, unchanged, and Body, Supplements and Labs as three rows on one tile, each with its number. The + on Body logs a weigh-in from here.',h:healthTab},
 {n:'Readiness',p:'Tapped from the hero. The same number and gauge, with yesterday and the 7-day average beside it. One line says why. Last night\'s four readings each sit on a bar showing your 30-day normal: a white dot inside it, an amber dot outside. Breathing is high, but one reading alone never changes the plan. This week\'s scores are at the foot. Sleep history and "not a diagnosis" are further down.',h:readiness},
-{n:'Body, scrubbing the trend',p:'Trend weight is the one huge number. The sentence works out the rate and how far there is to go, with "Down 0.6 lb" in green because it is heading toward the goal. Log weight is the one lilac button. The chart shows each weigh-in as a dot, the trend as a lilac line and the goal dashed. Drag along it: one tick per day, the callout gives that day\'s weigh-in and trend, and the range switch steps aside. The newest measurements are four tiles below.',h:body},
-{n:'Log a weigh-in',p:'The sheet opens on your last weight, so most mornings are a nudge or two and Save. The first digit you type replaces it, with a lilac caret. The sentence does the maths as you type. −1, −0.1, +0.1 and +1 are the nudges, When is for a weigh-in you missed, and the pad is Bruut\'s own, as in the logger. Save is the one lilac button and names what it saves. Measurements (waist, body fat, arms and more) use the same sheet and pad, one field at a time.',h:logSheet}];
+{n:'Body, scrubbing the trend',p:'Trend weight is the one huge number. The sentence works out the rate and how far there is to go, with "Down 0.6 lb" in green because it is heading toward the goal. Log weight is the one white button. The chart shows each weigh-in as a dot, the trend as a white line and the goal dashed. Drag along it: one tick per day, the callout gives that day\'s weigh-in and trend, and the range switch steps aside. The newest measurements are four tiles below.',h:body},
+{n:'Log a weigh-in',p:'The sheet opens on your last weight, so most mornings are a nudge or two and Save. The first digit you type replaces it, with a white caret. The sentence does the maths as you type. −1, −0.1, +0.1 and +1 are the nudges, When is for a weigh-in you missed, and the pad is Bruut\'s own, as in the logger. Save is the one white button and names what it saves. Measurements (waist, body fat, arms and more) use the same sheet and pad, one field at a time.',h:logSheet}];
 const R2=[
 {n:'Supplements',p:'"3 of 5" taken today is the hero. The sentence names what is left and when. The week is a row of squares like Train\'s: green with a tick when every dose was taken, part filled when only some were, today ringed. Tick a dose with its check (green once taken). Tap a row to edit it. The evidence tag is Bruut\'s own read of the research and never advice. + adds one, and the evidence guide is further down.',h:supplements},
 {n:'Labs',p:'An imported panel. Add one with + from a PDF, a photo of a paper report or Apple Health; it is read on the phone and you check every value before it saves. "6 of 8" in range is the hero, and "2 high" is the amber word. The grey line says why they\'re high and what to do before the next draw. Each marker sits on its printed range, with a white dot inside it and amber outside. Tap one to see it across your panels.',h:labs},
-{n:'Profile',p:'Opens from the avatar on any tab as one screen. The × sits where the avatar was. Your photo or monogram: tap it to pick a new photo from your library. Your name is the one huge thing, with "Lifting with Bruut since Oct 2026" and three numbers (records in gold). Then three short groups: your training setup, how Bruut looks and talks, and your data. No lilac button: nothing here is a single next step.',h:profile},
-{n:'App icon',p:'From Profile. The icons sit on a drawn phone at their real Home Screen size, and you swipe between them. A tick lands on each one and the dots show where you are. Under the phone: the name, one line of character, then its state. Gold is locked, so the sentence does the maths, "1 more record", over a bar in gold. An earned icon not in use (Blackout, one swipe left) gets the one lilac button, "Use Blackout". The one in use says "In use" in green.',h:appIcon}];
+{n:'Profile',p:'Opens from the avatar on any tab as one screen. The × sits where the avatar was. Your photo or monogram: tap it to pick a new photo from your library. Your name is the one huge thing, with "Lifting with Bruut since Oct 2026" and three numbers (records in gold). Then three short groups: your training setup, how Bruut looks and talks, and your data. No white button: nothing here is a single next step.',h:profile},
+{n:'App icon',p:'From Profile. The icons sit on a drawn phone at their real Home Screen size, and you swipe between them. A tick lands on each one and the dots show where you are. Under the phone: the name, one line of character, then its state. Gold is locked, so the sentence does the maths, "1 more record", over a bar in gold. An earned icon not in use (Blackout, one swipe left) gets the one white button, "Use Blackout". The one in use says "In use" in green.',h:appIcon}];
 
 const put=(el,list)=>{document.getElementById(el).innerHTML=list.map(s=>`<div class="dir"><div class="phone"><i class="vol"></i><div class="scr">${s.h}</div></div><div class="meta"><h3>${s.n}</h3><p>${s.p}</p></div></div>`).join('')};
 put('r1',R1);put('r2',R2);
