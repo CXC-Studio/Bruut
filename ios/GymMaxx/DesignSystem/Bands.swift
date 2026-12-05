@@ -11,7 +11,7 @@ import SwiftUI
 //   Beside the word sits one mark (`MarkView`): a ring that closes for
 //   progress you finish (a workout's sets, steps, the week), the glyph on
 //   a disc for a state with no progress, or the gold plate for a record.
-// - Filled means press it. `ActionButton` is the one coral fill on a
+// - Filled means press it. `ActionButton` is the one primary fill on a
 //   screen: rounded and inset, with what it starts shown above it (the
 //   owner's pick "D"). Its look is one switch, `ActionLook.current`.
 // - `SetTrack` draws a workout's shape: one segment per set, by lift.
@@ -477,7 +477,7 @@ struct SetTrackLine: View {
 
 // MARK: - Action
 
-/// How the one coral action looks, everywhere at once. The owner picked
+/// How the one primary action looks, everywhere at once. The owner picked
 /// `.inset` with its progress ("D"): what it starts is shown above it.
 enum ActionLook {
     /// Full width, edge to edge at a board's foot, 60 tall, square.
@@ -492,7 +492,7 @@ enum ActionLook {
     static let current: ActionLook = .inset
 }
 
-/// The one action on a screen, in coral. Filled means press it, so
+/// The one action on a screen, in white. Filled means press it, so
 /// nothing else on the screen is filled. `ActionButton` is the button;
 /// `ActionButtonLabel` is the same face for a button or link the screen
 /// builds itself. Its look comes from `ActionLook.current`.

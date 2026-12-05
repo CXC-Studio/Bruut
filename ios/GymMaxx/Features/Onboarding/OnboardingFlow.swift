@@ -88,7 +88,7 @@ struct OnboardingFlow: View {
     private static let questionCount = 7
 
     /// One question: the top row, one display title with a muted line
-    /// under it, the step's content, and CONTINUE, the step's one coral.
+    /// under it, the step's content, and CONTINUE, the step's one primary.
     private func question<Content: View>(_ title: String, sub: String? = nil, @ViewBuilder _ content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             topBar
@@ -162,7 +162,7 @@ struct OnboardingFlow: View {
         }
     }
 
-    /// The step's one coral action, in the kit's inset style (56 tall,
+    /// The step's one primary action, in the kit's inset style (56 tall,
     /// r14). The kit insets it 12; pulled out 12 here, it sits 16 from the
     /// screen's edges like the content above it.
     private func continueButton(_ title: String = "Continue", id: String = "obContinue", action: (() -> Void)? = nil) -> some View {
@@ -278,7 +278,7 @@ struct OnboardingFlow: View {
         .sprintAnimation(Motion.glide, value: days)
     }
 
-    /// One day count. Picked is white with a black numeral; never coral.
+    /// One day count. Picked is white with a black numeral; never the primary.
     private func dayKey(_ d: Int) -> some View {
         let on = days == d
         return Button {
@@ -1005,7 +1005,7 @@ private enum OptionGlyph {
 /// One option on an onboarding board: the glyph tile, a title and a
 /// detail, and a check tile on the right. Picked: the check tile turns
 /// white with a black check, and the row gets a white-6% fill with a white
-/// outline (every option board is pick-one). Never coral.
+/// outline (every option board is pick-one). Never the primary.
 private struct OptionRow: View {
     let title: String
     let detail: String

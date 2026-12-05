@@ -193,7 +193,17 @@ struct RootView: View {
                             .padding(.horizontal, Space.gutter)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
-                    BottomNav(selection: $tab)
+                    BottomNav(selection: $tab) { again in
+                        // The current tab tapped again goes back to its root.
+                        withAnimation(Motion.snap) {
+                            switch again {
+                            case .home: homePath = NavigationPath()
+                            case .train: trainPath = NavigationPath()
+                            case .progress: progressPath = NavigationPath()
+                            case .health: healthPath = NavigationPath()
+                            }
+                        }
+                    }
                 }
                 .padding(.bottom, Space.g1)
             }
@@ -306,14 +316,12 @@ private struct RouteScreen: View {
 // MARK: - Profile, one screen over every tab
 
 /// Profile is one screen over the tabs, not a page each tab pushes: the
-/// avatar on any tab opens it, Close puts it away, and switching tabs never
-/// lands on a stale copy. Deep links into it (the heatmap widget's
-/// calendar) open it with `path` already set.
+/// avatar on any tab opens it and its × puts it away.
 @Observable
 final class ProfilePresenter {
     static let shared = ProfilePresenter()
     var isShown = false
-    /// Profile's own stack: Calendar, Plate Wall, Settings and the rest.
+    /// Profile's own stack: Equipment, Settings and the rest.
     var path = NavigationPath()
 
     /// Opens Profile at its top, or at `path` (a deep link).
@@ -335,16 +343,7 @@ private struct ProfileRoot: View {
 
     var body: some View {
         NavigationStack(path: $presenter.path) {
-            ProfileView()
-                .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button { presenter.close() } label: {
-                            Image(systemName: "xmark").font(.system(size: 15, weight: .bold))
-                        }
-                        .accessibilityLabel("Close Profile")
-                        .accessibilityIdentifier("profileClose")
-                    }
-                }
+            ProfileView { presenter.close() }
                 .navigationDestination(for: Route.self) { route in
                     RouteScreen(route: route, zoom: zoom) { presenter.path = NavigationPath() }
                 }
@@ -379,7 +378,7 @@ private struct EdgeFades: View {
 }
 
 /// Rides above the nav while a workout is in progress: one tap away
-/// from every tab, with the rest countdown showing. No coral and nothing
+/// from every tab, with the rest countdown showing. No primary fill and nothing
 /// pulses (design-system.md §6.10): a white lift glyph in a small tile, and
 /// while resting the rest in steel words with white digits, never a fill.
 private struct WorkoutAccessory: View {

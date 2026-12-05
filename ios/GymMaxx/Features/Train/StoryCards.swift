@@ -9,7 +9,7 @@ import SwiftUI
 // Instagram lays its own controls over the top 14% and the bottom 20% of a
 // story, so everything that matters sits between them. Colour follows the
 // app: gold only for records, green for "done", the muscle figure's own
-// ramp; no coral, which is for the primary button.
+// ramp; no primary fill, which is for the primary button.
 
 // MARK: - Canvas
 
@@ -132,7 +132,7 @@ private struct StoryPage<Content: View>: View {
 
 // MARK: - Parts
 
-/// The small wordmark: the brand's own drawing, all coral; white only
+/// The small wordmark: the brand's own drawing, all red; white only
 /// over a photo or a coloured surface (`ink`).
 struct StoryMark: View {
     var size: CGFloat = 14

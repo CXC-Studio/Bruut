@@ -84,7 +84,7 @@ nonisolated struct BadgeInfo: Identifiable, Hashable, Sendable {
 /// One lift badge, earned or not, worked out from your log. Home's weekly
 /// recap reads `all`, `id`, `name`, `earned` and `earnedOn`.
 nonisolated struct LiftBadge: Identifiable, Hashable, Sendable {
-    /// Kept for older callers: gold for gold medals, coral for streaks.
+    /// Kept for older callers: gold for gold medals, red for streaks.
     nonisolated enum Tone: Sendable { case gold, red, white }
     nonisolated enum Mark: Hashable, Sendable { case text(String), flame }
 

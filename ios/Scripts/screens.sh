@@ -29,13 +29,16 @@ shot() {
 # Warm up once: the first launch after install is slow.
 xcrun simctl launch "$UDID" "$BUNDLE" $TRAINED >/dev/null; sleep 15
 
+# The four tabs (Home, Train, Progress, Health), Profile from the avatar,
+# and a few states worth seeing.
 shot s01-home         $TRAINED -screen home
 shot s02-home-day-one $NEW -screen home
 shot s03-home-rest    $TRAINED -restDay YES -screen home
 shot s04-train        $NEW $PPL -screen train
 shot s05-preview      $NEW $PPL -screen preview
 shot s06-logger       $NEW $PPL -screen logger
-shot s07-eat          $NEW $PPL -screen eat
+shot s07-progress     $TRAINED -screen progress
 shot s08-health       $TRAINED -screen health
 shot s09-profile      $TRAINED -screen profile
+shot s10-programs     $NEW $PPL -screen programs
 xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true

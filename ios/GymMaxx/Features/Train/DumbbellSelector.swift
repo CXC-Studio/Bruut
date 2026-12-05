@@ -68,7 +68,7 @@ struct DumbbellSelector: View {
                     NavigationLink {
                         EquipmentSettingsView()
                     } label: {
-                        // A quiet action, never coral: the sheet's one coral
+                        // A quiet action, never the primary: the sheet's one primary
                         // action is "Use 55 lb" at its foot.
                         QuietButton(title: "Edit my dumbbells", icon: "pencil")
                     }

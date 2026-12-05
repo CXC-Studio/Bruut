@@ -8,7 +8,7 @@ import SwiftUI
 ///   explained behind the ?), the latest weigh-in, the goal and the trend's
 ///   change over 7, 30 and 90 days. A change toward your goal is green;
 ///   anything else is plain white. Nothing is ever red.
-/// - One coral action: Log weight. Measurements log from their own card.
+/// - One primary action: Log weight. Measurements log from their own card.
 /// - The chart plots each day's weigh-in as a dot and the trend as a line,
 ///   over 1M, 3M, 6M, 1Y or All, with your goal dashed. Scrub it.
 /// - The five newest weigh-ins below; tap one to edit, touch and hold to

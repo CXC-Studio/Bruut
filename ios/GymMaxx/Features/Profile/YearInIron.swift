@@ -5,7 +5,7 @@ import SwiftUI
 // back. Every number comes from YearInIronModel, which reads only what
 // was saved; a page with nothing to show is left out. Records are said in
 // gold; the year's days are the calendar's green squares. The share page
-// carries the one coral action.
+// carries the one primary action.
 
 struct YearInIronView: View {
     @Environment(\.dismiss) private var dismiss
@@ -619,7 +619,7 @@ struct YearShareCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                // The brand mark, coral on the black card (fixed size).
+                // The brand mark, red on the black card (fixed size).
                 BrandWordmark(height: 14)
                 Spacer()
                 Text("Year in Iron").font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)

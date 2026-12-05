@@ -55,13 +55,13 @@ private typealias Context = ActivityViewContext<WorkoutActivityAttributes>
 private typealias LiveState = WorkoutActivityAttributes.ContentState
 
 /// The Live Activity's one switch: GO as the inset button's word (the
-/// owner's pick, off = this) or the round-2 full coral band.
+/// owner's pick, off = this) or the round-2 full primary band.
 enum LiveConfig {
     static let goBand = false
 }
 
 // The whole workout on the Lock Screen and in the Dynamic Island, in the
-// app's state language (round 3). LOG SET never moves: the inset coral
+// app's state language (round 3). LOG SET never moves: the inset primary
 // button at the banner's foot, 12 in, with this lift's ring inside it. The
 // 60 pt section above it changes per state: the set and the track, rest as
 // a plain section (steel-ink REST, white digits, the drain line), GO as a
@@ -195,7 +195,7 @@ struct WorkoutActivityWidget: Widget {
 
 // MARK: - Buttons
 
-/// LOG SET: the one coral button, always in the same place, with this
+/// LOG SET: the one primary button, always in the same place, with this
 /// lift's ring and the set's load.
 private struct LogSetButton: View {
     let state: LiveState
@@ -261,7 +261,7 @@ private struct StillButtons: View {
     }
 }
 
-/// A quiet Open Bruut: never coral.
+/// A quiet Open Bruut: never the primary.
 private struct OpenBruutKey: View {
     var body: some View {
         if let url = BruutScreen.workout.url {

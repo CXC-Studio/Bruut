@@ -677,10 +677,13 @@ enum ProgramEngine {
 // MARK: - The run on this phone
 
 /// Your run of the program you're on, kept in UserDefaults as JSON. One run
-/// at a time: starting a program starts its run from day 1. Nothing here
-/// reads or writes the log.
+/// is current; a run you switch away from goes on a shelf, so choosing that
+/// program again resumes where you left off. Restart sends one back to day
+/// 1. Nothing here reads or writes the log.
 enum ProgramRun {
     static let key = "programRun"
+    /// The runs of programs you switched away from, by program id.
+    static let shelfKey = "programRunShelf"
     /// Tests point this at a suite of their own.
     static var defaults: UserDefaults = .standard
 
@@ -695,9 +698,46 @@ enum ProgramRun {
         return run
     }
 
+    /// Makes `run` the current run. The one it replaces, when it's another
+    /// program's, goes on the shelf, so switching never loses a run; the
+    /// new one comes off it.
     static func save(_ run: ProgramProgress) {
         guard let data = try? JSONEncoder().encode(run) else { return }
+        var shelf = self.shelf
+        if let outgoing = saved, outgoing.program != run.program { shelf[outgoing.program] = outgoing }
+        shelf[run.program] = nil
+        keep(shelf)
         defaults.set(data, forKey: key)
+    }
+
+    /// The runs of programs you're not on, by program id.
+    static var shelf: [String: ProgramProgress] {
+        guard let data = defaults.data(forKey: shelfKey),
+              let shelf = try? JSONDecoder().decode([String: ProgramProgress].self, from: data) else { return [:] }
+        return shelf
+    }
+
+    private static func keep(_ shelf: [String: ProgramProgress]) {
+        if shelf.isEmpty {
+            defaults.removeObject(forKey: shelfKey)
+        } else if let data = try? JSONEncoder().encode(shelf) {
+            defaults.set(data, forKey: shelfKey)
+        }
+    }
+
+    /// Your run of this program if you've been on it: the current one or
+    /// the shelved one. Nil for a program you've never started here.
+    static func progress(for program: TrainingProgram) -> ProgramProgress? {
+        if let run = saved, run.program == program.id { return run }
+        return shelf[program.id]
+    }
+
+    /// True once a run of this program has moved: a workout finished or
+    /// started, a lift remembered or a day edited. The waves keep their own
+    /// place (`ProgramState`).
+    static func hasProgress(_ program: TrainingProgram) -> Bool {
+        guard let run = progress(for: program) else { return false }
+        return run.done > 0 || run.open != nil || !run.memory.isEmpty || !run.edits.isEmpty
     }
 
     /// Days a week for a program: the ones you said in setup, inside what
@@ -707,11 +747,21 @@ enum ProgramRun {
         return min(program.days.upperBound, max(program.days.lowerBound, said))
     }
 
-    /// Your run of this program: the saved one, or day 1 for a program
-    /// picked before runs were kept.
+    /// Your run of this program: the current or shelved one, or day 1 for a
+    /// program picked before runs were kept.
     static func run(for program: TrainingProgram) -> ProgramProgress {
-        if let run = saved, run.program == program.id { return run }
-        return ProgramProgress(program: program.id, perWeek: perWeek(program), started: .now)
+        progress(for: program) ?? ProgramProgress(program: program.id, perWeek: perWeek(program), started: .now)
+    }
+
+    /// Choosing a program: one you've been on before picks up where you
+    /// left off (its memory, edits and place); a new one starts at day 1.
+    /// The run you were on is shelved, not lost. The log stays as it is.
+    static func choose(_ program: TrainingProgram, perWeek days: Int? = nil, now: Date = .now) {
+        if let run = progress(for: program) {
+            save(run)
+        } else {
+            start(program, perWeek: days, now: now)
+        }
     }
 
     /// Start program: day 1 from the next workout, nothing remembered from
@@ -719,6 +769,20 @@ enum ProgramRun {
     static func start(_ program: TrainingProgram, perWeek days: Int? = nil, now: Date = .now) {
         let n = days.map { min(program.days.upperBound, max(program.days.lowerBound, $0)) } ?? perWeek(program)
         save(ProgramProgress(program: program.id, perWeek: n, started: now))
+    }
+
+    /// Restart from day 1: this program's run goes back to the start, with
+    /// nothing remembered and no edits. The current run stays current
+    /// (fresh); a shelved one is dropped, so choosing it again starts at day
+    /// 1. Other programs' runs and the log are untouched.
+    static func restart(_ program: TrainingProgram, now: Date = .now) {
+        if let run = saved, run.program == program.id {
+            save(ProgramProgress(program: program.id, perWeek: run.perWeek, started: now))
+        } else {
+            var shelf = self.shelf
+            shelf[program.id] = nil
+            keep(shelf)
+        }
     }
 
     /// A program workout started: what it asked, for when it's finished.

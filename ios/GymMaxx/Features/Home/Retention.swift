@@ -98,7 +98,7 @@ struct RecapCard: View {
     let recap: TrainingLog.Recap
     let open: () -> Void
 
-    /// One slim board row: the week in a line and a way in. No coral: on
+    /// One slim board row: the week in a line and a way in. No primary fill: on
     /// Home the START action is the one action.
     var body: some View {
         Button(action: open) {
@@ -512,7 +512,7 @@ struct RecapShareCard: View {
             HStack {
                 Text("Week \(recap.weekNumber)").font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
                 Spacer()
-                // The brand mark, coral on the black card (fixed size).
+                // The brand mark, red on the black card (fixed size).
                 BrandWordmark(height: 14)
             }
             Spacer(minLength: 0)

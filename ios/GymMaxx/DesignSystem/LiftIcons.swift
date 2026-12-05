@@ -136,7 +136,7 @@ nonisolated struct EquipmentGlyph: Shape {
 
 /// One equipment icon. Outline by default; filled when selected, like SF
 /// Symbols' `.fill` pairs. Takes the foreground style, so it tints like any
-/// symbol: white at rest, coral when picked. Never gold.
+/// symbol: white at rest, primary when picked. Never gold.
 struct EquipmentIcon: View {
     let kind: EquipmentGlyph.Kind
     var filled = false

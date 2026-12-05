@@ -157,7 +157,7 @@ struct ExerciseLibraryView: View {
     }
 
     /// A filter chip. Selected is white with dark text: a choice, not the
-    /// screen's action, so never coral.
+    /// screen's action, so never the primary.
     private func chip(_ title: String, glyph: EquipmentGlyph.Kind? = nil, on: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 5) {

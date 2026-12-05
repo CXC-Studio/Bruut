@@ -9,7 +9,7 @@ import SwiftUI
 //
 // Two views that are never the same measurement:
 // - Trained: weighted hard sets per muscle from your logged sets, on one
-//   coral ramp. Over 20 a week keeps the target colour and gets one small
+//   white ramp. Over 20 a week keeps the target colour and gets one small
 //   light marker dot and a plain note, never a brighter fill.
 // - Recovery: an estimate from your sets and the time since, on the
 //   neutral and amber status scale, labelled as an estimate.
@@ -997,7 +997,7 @@ struct MusclesView: View {
     private var still: Bool { reduceMotion || Motion.uiTesting }
 
     /// A window chip: the kit's chip, grey at rest, white when picked (a
-    /// state, not an action, so never coral). 44 pt to tap.
+    /// state, not an action, so never the primary). 44 pt to tap.
     private func windowChip(_ w: MuscleWindow) -> some View {
         Chip(title: w.title, selected: window == w, small: true) {
             guard window != w else { return }

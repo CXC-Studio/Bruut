@@ -129,9 +129,6 @@ final class ScreenshotTests: XCTestCase {
         section("Home") { launch(Self.newAccount) }
         waitFor("dayOneStart", 5)
         snap("02-home", expect: "dayOneStart")
-        tab("Start")
-        snap("02a-start-tab", expect: "previewStart")
-        tab("Home")
 
         // Train, preview and lift details
         // Never having picked a program means My plan; this walk is on the
@@ -159,7 +156,7 @@ final class ScreenshotTests: XCTestCase {
         // person would: picker, program page, Start program. The programs
         // list and the program page both run under the tab bar, and Start
         // program sits at the very foot of its page: tap() scrolls each one
-        // clear of the bar first, so the tap can't land on the Eat tab.
+        // clear of the bar first, so the tap can't land on a tab.
         section("Push pull legs") {
             launch(Self.newAccount)
             tab("Train")
@@ -256,29 +253,7 @@ final class ScreenshotTests: XCTestCase {
         tap("minimiseWorkout")
         snap("11-workout-accessory", expect: "workoutAccessory")
 
-        // Eat, add food, serving
-        section("Eat") { launch(Self.newAccount + Self.ppl) }
-        tab("Eat")
-        snap("12-eat", expect: "add-Dinner")
-        tap("add-Dinner")
-        tap("quickAdd-0")
-        tap("quickAdd-1")
-        snap("13-add-food-plate", expect: "logPlate")
-        tap("food-2")
-        snap("14-serving", expect: "addServing")
-        tap("addServing")
-        // Wait for the serving sheet to close: a tap while it slides away is
-        // lost, and the add sheet then covers the tab bar for Health.
-        waitGone("addServing")
-        pause(0.4)
-        tap("logPlate")
-        pause(1.0)
-        if !skipping, element("plateTray").exists { tap("logPlate"); pause(1.0) }
-        if !skipping, element("plateTray").exists { tap("close") }
-        waitGone("foodSearch")
-
-        // Health. Eat was scrolled down to Dinner, so the tab bar has shrunk
-        // to Eat and the workout bar: tab() scrolls up to bring Health back.
+        // Health
         section("Health") { launch(Self.newAccount + Self.ppl) }
         tab("Health")
         snap("15-health-today", expect: "readings")
@@ -331,7 +306,11 @@ final class ScreenshotTests: XCTestCase {
         // You
         section("Profile") { launch(Self.newAccount + Self.ppl) }
         tap("profileButton")
-        snap("20-profile", expect: "monthlyRecap")
+        snap("20-profile", expect: "profileClose")
+        closeProfile()
+        // Records, badges and recaps live on Progress now.
+        tab("Progress")
+        snap("20p-progress", expect: "progressHero")
         reveal("monthlyRecap")
         tap("monthlyRecap")
         waitFor("monthlyRecapView", 5)
@@ -381,10 +360,11 @@ final class ScreenshotTests: XCTestCase {
         closeProfile()
 
         // Back to the workout and finish. Started over, there's no workout
-        // running: start one from the Start tab, which opens the logger.
+        // running: start one from Train's preview, which opens the logger.
         section("Finish") {
             launch(Self.newAccount + Self.ppl)
-            tab("Start")
+            tab("Train")
+            tap("trainPlan", timeout: 8)
             tap("previewStart")
         }
         // Finishing with nothing ticked only offers Discard now, so log the
@@ -548,7 +528,7 @@ final class ScreenshotTests: XCTestCase {
         snap("36c-lab-ck")
         tap("close")
 
-        // Your numbers: the hub, each calculator, then Eat's nudge and Train's percent.
+        // Your numbers: the hub, each calculator, then Train's percent.
         section("Coach voice and equipment")
         relaunch(Self.ppl)
         tap("profileButton")
@@ -564,12 +544,8 @@ final class ScreenshotTests: XCTestCase {
         snap("38c-equipment", expect: "barPicker")
         back()
 
-        section("Your numbers") {
-            relaunch(Self.ppl)
-            tap("profileButton")
-        }
-        tap("yourNumbers")
-        waitFor("calcTile-maintenance", 5)
+        section("Your numbers") { relaunch(Self.ppl) }
+        openYourNumbers()
         snap("37-your-numbers", expect: "calcTile-maintenance", settle: 1.2)
         tap("calcTile-maintenance")
         snap("37b-maintenance", expect: "useCalorieBase")
@@ -620,13 +596,6 @@ final class ScreenshotTests: XCTestCase {
         segment("IPF GL")
         snap("37f2-strength-score-gl", expect: "scoreGoal")
         back()
-        back()
-        closeProfile()
-
-        section("Eat nudge") { relaunch(Self.ppl) }
-        tab("Eat")
-        waitFor("maintenanceNudge", 5)
-        snap("37g-eat-nudge", expect: "maintenanceNudge")
 
         section("Percent of max") { relaunch(Self.ppl) }
         tab("Train")
@@ -778,10 +747,12 @@ final class ScreenshotTests: XCTestCase {
         launch(Self.trained + extra)
     }
 
-    /// Profile, then Your numbers, from a tab's root.
+    /// Health, Body, then Your numbers.
     @MainActor
     private func openYourNumbers() {
-        tap("profileButton")
+        tab("Health")
+        tap("healthBody")
+        reveal("yourNumbers")
         tap("yourNumbers")
         waitFor("calcTile-maintenance", 5)
     }
@@ -960,10 +931,9 @@ final class ScreenshotTests: XCTestCase {
             edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)))
         }
         if element("monthlyRecapView").exists {
-            let close = element("profileClose")
-            if close.exists { close.tap(); Thread.sleep(forTimeInterval: 0.8) }
-            tap("profileButton")
-            notes.append("recapBack: left the monthly recap by closing and reopening Profile")
+            tab("Progress")
+            tab("Progress")
+            notes.append("recapBack: left the monthly recap from the Progress tab")
         }
     }
 
@@ -985,7 +955,7 @@ final class ScreenshotTests: XCTestCase {
 
     /// Taps the element with this accessibility identifier. It's scrolled
     /// clear of the tab bar and workout bar first, and a tap that would land
-    /// on something else instead (a tab, most often Eat in the middle) is
+    /// on something else instead (a tab in the bottom nav) is
     /// refused and fails the test.
     @MainActor
     @discardableResult
@@ -1063,7 +1033,7 @@ final class ScreenshotTests: XCTestCase {
     @MainActor
     private func clearBottom() -> CGFloat {
         var y = screen.maxY
-        let bar = app.tabBars.firstMatch
+        let bar = bottomNav
         if bar.exists, bar.isHittable { y = min(y, bar.frame.minY) }
         let acc = element("workoutAccessory")
         if acc.exists, acc.isHittable { y = min(y, acc.frame.minY) }
@@ -1092,7 +1062,7 @@ final class ScreenshotTests: XCTestCase {
     @MainActor
     private func covered(_ p: CGPoint, tapping id: String) -> Bool {
         guard screen.contains(p) else { return true }
-        var bars = [app.tabBars.firstMatch, element("workoutAccessory")]
+        var bars = [bottomNav, element("workoutAccessory")]
         if !inNavigationBar(id) { bars += app.navigationBars.allElementsBoundByIndex }
         return bars.contains { $0.exists && $0.isHittable && $0.frame.contains(p) }
     }
@@ -1199,37 +1169,30 @@ final class ScreenshotTests: XCTestCase {
     /// bar) while a screen scrolls down, and the other tabs leave it: they
     /// can't be found, let alone tapped. Scrolling back up brings them back,
     /// and so does tapping the shrunken bar; each is tried in turn.
+    /// The floating bottom nav (BottomNav).
+    @MainActor
+    private var bottomNav: XCUIElement {
+        app.descendants(matching: .any).matching(identifier: "bottomNav").firstMatch
+    }
+
+    /// Taps a tab in the bottom nav by its name ("Home", "Train", "Progress",
+    /// "Health"). The nav never shrinks, so one look is usually enough; a
+    /// scroll up is tried in case a sheet was still closing.
     @MainActor
     @discardableResult
     private func tab(_ label: String, file: StaticString = #filePath, line: UInt = #line) -> Bool {
         if skipping { return skipStep() }
-        let inBar = app.tabBars.buttons[label].firstMatch
-        let anywhere = app.buttons[label].firstMatch
-        let ways: [(note: String, act: () -> Void)] = [
-            ("", {}),
-            ("scrolled up", { self.app.swipeDown(velocity: .fast) }),
-            ("tapped the shrunken tab bar", { self.expandTabBar() }),
-            ("scrolled up twice more", { self.app.swipeDown(velocity: .fast); self.app.swipeDown(velocity: .fast) }),
-        ]
-        for (i, way) in ways.enumerated() {
-            way.act()
-            let found = inBar.waitForExistence(timeout: i == 0 ? 2 : 1)
-            let b = found ? inBar : anywhere
-            guard b.exists, b.isHittable else { continue }
+        let b = app.buttons["tab.\(label)"].firstMatch
+        for i in 0..<3 {
+            if i > 0 { app.swipeDown(velocity: .fast) }
+            guard b.waitForExistence(timeout: i == 0 ? 2 : 1), b.isHittable else { continue }
             b.tap()
-            if i > 1 { notes.append("tab \(label): \(way.note) to bring it back") }
             // A tap that lands while a sheet is still closing is lost; try once more.
             Thread.sleep(forTimeInterval: 0.5)
-            if found, inBar.exists, !inBar.isSelected { inBar.tap() }
+            if b.exists, !b.isSelected { b.tap() }
+            if i > 0 { notes.append("tab \(label): scrolled up to reach it") }
             return true
         }
-        return miss("tab \(label): not found, even after scrolling up and tapping the tab bar", file: file, line: line)
-    }
-
-    /// Taps the shrunken tab bar (the open tab), which opens it out again.
-    @MainActor
-    private func expandTabBar() {
-        let shown = app.tabBars.buttons.firstMatch
-        if shown.exists, shown.isHittable { shown.tap() }
+        return miss("tab \(label): not found in the bottom nav", file: file, line: line)
     }
 }

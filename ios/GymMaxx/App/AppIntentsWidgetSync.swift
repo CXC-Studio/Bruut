@@ -326,31 +326,52 @@ final class AppNavigator {
     static let shared = AppNavigator()
     var request: BruutScreen?
 
-    /// Shows the waiting request on RootView's tab and Home stack.
-    func apply(tab: inout AppTab, homePath: inout NavigationPath) {
+    /// Each tab's navigation stack, as RootView holds them.
+    struct Paths {
+        var home: NavigationPath
+        var train: NavigationPath
+        var progress: NavigationPath
+        var health: NavigationPath
+    }
+
+    /// Shows the waiting request on RootView's tabs. Everything is on a
+    /// tab now (Profile holds only settings), so Profile steps aside.
+    func apply(tab: inout AppTab, paths: inout Paths) {
         guard let screen = request else { return }
         request = nil
-        // The calendar opens inside Profile, the one Profile over the tabs;
-        // anything else is on a tab, so Profile steps aside.
-        if screen != .calendar { ProfilePresenter.shared.close() }
+        ProfilePresenter.shared.close()
         switch screen {
         case .plan:
-            tab = .start
+            // Today's plan: the workout preview, on Train.
+            var path = NavigationPath()
+            path.append(Route.workout)
+            paths.train = path
+            tab = .train
         case .calendar:
+            // History lives on Progress.
             var path = NavigationPath()
             path.append(CalendarLink())
-            tab = .home
-            ProfilePresenter.shared.show(path)
+            paths.progress = path
+            tab = .progress
         case .water:
             var path = NavigationPath()
             path.append(Route.water)
+            paths.home = path
             tab = .home
-            homePath = path
         case .muscles:
             var path = NavigationPath()
             path.append(Route.muscles)
+            paths.progress = path
+            tab = .progress
+        case .home:
+            paths.home = NavigationPath()
             tab = .home
-            homePath = path
+        case .progress:
+            paths.progress = NavigationPath()
+            tab = .progress
+        case .health:
+            paths.health = NavigationPath()
+            tab = .health
         case .workout:
             // The session opens the logger itself (GymMaxxApp.route).
             break

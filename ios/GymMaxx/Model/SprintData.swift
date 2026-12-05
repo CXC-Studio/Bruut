@@ -142,31 +142,6 @@ enum Mock {
         Record(lift: "Overhead Press", when: "Nov 2", weight: 165, gain: 5),
     ]
 
-    // MARK: Eat
-    static let calorieGoal = 2680, eaten = 1842, burned = 482
-    static var caloriesLeft: Int { calorieGoal - eaten + burned }
-    struct Macro: Identifiable { let name: String; let value: Int; let goal: Int; var id: String { name } }
-    static let macros = [Macro(name: "Protein", value: 148, goal: 200), Macro(name: "Carbs", value: 186, goal: 280), Macro(name: "Fat", value: 52, goal: 78)]
-
-    struct Food: Identifiable, Hashable { let name: String; let serving: String; let kcal: Int; var macros: String = ""; var id: String { name } }
-    struct Meal: Identifiable { let name: String; let foods: [Food]; var id: String { name }; var kcal: Int { foods.reduce(0) { $0 + $1.kcal } } }
-    static let meals: [Meal] = [
-        Meal(name: "Breakfast", foods: [Food(name: "Greek yogurt and berries", serving: "8 oz", kcal: 220), Food(name: "Espresso with oat milk", serving: "6 oz", kcal: 92), Food(name: "3 eggs, scrambled", serving: "3 large", kcal: 300)]),
-        Meal(name: "Lunch", foods: [Food(name: "Chicken bowl, brown rice", serving: "12 oz", kcal: 620), Food(name: "Apple", serving: "1 medium", kcal: 120)]),
-        Meal(name: "Dinner", foods: []),
-        Meal(name: "Snacks", foods: [Food(name: "Whey protein shake", serving: "1 scoop", kcal: 180), Food(name: "Almonds", serving: "1 oz", kcal: 170), Food(name: "RX Bar", serving: "1 bar", kcal: 210)]),
-    ]
-    static let recentFoods: [Food] = [
-        Food(name: "Grilled chicken breast", serving: "6 oz", kcal: 280, macros: "P 52 · C 0 · F 6"),
-        Food(name: "Whey protein shake", serving: "1 scoop", kcal: 180, macros: "P 30 · C 6 · F 3"),
-        Food(name: "Greek yogurt, plain", serving: "6 oz", kcal: 150, macros: "P 22 · C 8 · F 0"),
-        Food(name: "Cottage cheese", serving: "1 cup", kcal: 180, macros: "P 24 · C 8 · F 5"),
-        Food(name: "Jasmine rice, cooked", serving: "1 cup", kcal: 205, macros: "P 4 · C 45 · F 0"),
-        Food(name: "Salmon fillet", serving: "6 oz", kcal: 350, macros: "P 38 · C 0 · F 22"),
-    ]
-    /// Days on target this week, oldest first. nil is today.
-    static let eatWeek: [(String, Bool?)] = [("T", true), ("W", true), ("T", false), ("F", true), ("S", true), ("S", true), ("M", nil)]
-
     // MARK: Health
     static let readiness = 78
     struct Vital: Identifiable { let name: String; let value: String; let unit: String; let normal: String; let ok: Bool; var id: String { name } }

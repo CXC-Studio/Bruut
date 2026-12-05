@@ -1,16 +1,32 @@
 import Charts
 import SwiftUI
 
+/// Health: readiness, steps and water, then Body, Supplements and Labs as
+/// rows that open their own pages (design/bruut-ahead/DESIGN.md, "Health").
+/// Flat black, no wash: readiness carries the colour. The tab root is
+/// `HealthView()`; each row pushes `HealthView(page:)` with that one pane.
 struct HealthView: View {
     enum Pane: String, CaseIterable, Identifiable {
         case today = "Today", body = "Body", stack = "Stack", labs = "Labs"
         var id: Self { self }
+
+        /// The page's name in its header.
+        var title: String {
+            switch self {
+            case .today: "Health"
+            case .body: "Body"
+            case .stack: "Supplements"
+            case .labs: "Labs"
+            }
+        }
 
         /// Every pane shows only real data. Stack is the supplements you
         /// add yourself (it starts empty), Labs the panels you import.
         static var shown: [Pane] { allCases }
     }
 
+    /// The pushed page, or nil for the tab root (Today and the rows).
+    var page: Pane? = nil
     @State private var pane: Pane = .today
     @State private var marker: Mock.Marker?
     @State private var addingLabs = false
@@ -31,18 +47,18 @@ struct HealthView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.boardGap) {
-                RootHeader(small: Day.today, title: "Health")
-                tabs
+                if page == nil { DayHeader(title: "Health") }
 
                 Group {
-                    switch pane {
+                    switch page ?? .today {
                     case .today: today
-                    case .body: BodyPane()
+                    case .body:
+                        BodyPane()
+                        yourNumbers
                     case .stack: SupplementsPane()
                     case .labs: if Motion.uiTesting { labs } else { realLabs }
                     }
                 }
-                .transition(.opacity)
             }
             .sprintScreen()
             .padding(.top, Space.g1)
@@ -57,7 +73,7 @@ struct HealthView: View {
         }
         .task { await BodyStore.shared.refresh() }
         .bruutBackground()
-        .minimizingTopBar()
+        .modifier(HealthPageChrome(page: page))
         .sheet(item: $marker) { MarkerSheet(marker: $0) }
         .sheet(isPresented: $addingLabs) { LabImportView() }
         .alert("Apple Health records", isPresented: $showsHealthRecords) {
@@ -118,6 +134,7 @@ struct HealthView: View {
                 readinessEmpty
             }
             tiles
+            healthRows
             if Motion.uiTesting {
                 sleepChart
                 SleepScoreCard()
@@ -143,6 +160,50 @@ struct HealthView: View {
                 .frame(maxHeight: .infinity)
         }
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Body, Supplements and Labs on one board, a row each, each opening
+    /// its own page with the Health tab still lit.
+    private var healthRows: some View {
+        let latest = BodyStore.shared.latest
+        let panels = labStore.panels.count
+        return Board("Your body") {
+            EmptyView()
+        } content: {
+            NavigationLink { HealthView(page: .body) } label: {
+                BoardRow(icon: "scalemass.fill", title: "Body", detail: "Weight, trend and measurements",
+                         value: latest.map { _ in "Logged" } ?? "Log weight", chevron: true)
+            }
+            .pressFeel()
+            .accessibilityIdentifier("healthBody")
+            NavigationLink { HealthView(page: .stack) } label: {
+                BoardRow(icon: "pills.fill", title: "Supplements", detail: "Today's stack and the evidence",
+                         chevron: true)
+            }
+            .pressFeel()
+            .accessibilityIdentifier("healthSupplements")
+            NavigationLink { HealthView(page: .labs) } label: {
+                BoardRow(icon: "testtube.2", title: "Labs", detail: "Blood panels in lifting terms",
+                         value: panels == 0 ? "Add" : "\(panels) \(panels == 1 ? "panel" : "panels")",
+                         chevron: true, divider: false)
+            }
+            .pressFeel()
+            .accessibilityIdentifier("healthLabs")
+        }
+    }
+
+    /// Your numbers (maintenance, body fat, FFMI, strength score), under Body.
+    private var yourNumbers: some View {
+        Board("Calculators") {
+            EmptyView()
+        } content: {
+            NavigationLink { YourNumbersView() } label: {
+                BoardRow(icon: "chart.bar.fill", title: "Your numbers", detail: "Maintenance, body fat, maxes",
+                         chevron: true, divider: false)
+            }
+            .pressFeel()
+            .accessibilityIdentifier("yourNumbers")
+        }
     }
 
     /// Sleep as a board: white bars, amber under 6 hours, against the
@@ -594,6 +655,24 @@ private struct HealthEmptyBoard: View {
             EmptyState(systemImage: systemImage, title: title, message: message,
                        actionTitle: actionTitle, action: action)
                 .padding(.horizontal, 14)
+        }
+    }
+}
+
+/// The tab root hides the bar and fades into black under the status bar;
+/// a pushed page shows the bar with its name and the back button.
+private struct HealthPageChrome: ViewModifier {
+    let page: HealthView.Pane?
+
+    func body(content: Content) -> some View {
+        if let page {
+            content
+                .navigationTitle(page.title)
+                .toolbarVisibility(.visible, for: .navigationBar)
+                .navigationBarTitleDisplayMode(.inline)
+                .minimizingTopBar()
+        } else {
+            content.statusFade()
         }
     }
 }

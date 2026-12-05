@@ -31,7 +31,7 @@ nonisolated struct TrendPoint: Identifiable, Hashable, Sendable {
 ///   Scrubbing rewrites the number and the line in place, no floating
 ///   callout, and letting go puts them back.
 /// - Lines for trends with a dynamic range, bars for totals from zero.
-///   White data, gold only on records, never coral (coral is the screen's
+///   White data, gold only on records, never the primary (primary is the screen's
 ///   one action). Bars speak the goal charts' language (`GoalBars`): 2 pt
 ///   corners, faint dotted grid, the week still filling in as a dashed
 ///   outline. Amber marks a short night against a dashed 8 hour goal.

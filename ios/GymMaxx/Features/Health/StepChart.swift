@@ -213,7 +213,7 @@ struct StepChartCard: View {
     // MARK: Range control
 
     /// Four equal segments on one dark track. The picked one is a light
-    /// pill, not coral: picking a range isn't the screen's action.
+    /// pill, not primary: picking a range isn't the screen's action.
     private var rangePicker: some View {
         SegmentedTrack(options: StepRange.allCases, selected: range, title: { $0.rawValue },
                        identifier: { "stepRange-\($0.rawValue)" }, label: "Range") { r in

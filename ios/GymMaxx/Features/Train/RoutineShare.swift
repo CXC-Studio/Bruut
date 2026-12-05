@@ -69,7 +69,7 @@ nonisolated struct SharedRoutine: Codable, Identifiable, Equatable {
 /// Share today's routine by QR, Messages, AirDrop or a copied link. A form
 /// sheet (design-system.md §3): the system inline bar with Cancel on the
 /// leading side, the QR and the weights switch on boards, and Share link as
-/// the coral primary at the foot.
+/// the primary at the foot.
 struct ShareRoutineSheet: View {
     @Environment(WorkoutSession.self) private var session
     @Environment(\.dismiss) private var dismiss

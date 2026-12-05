@@ -3,8 +3,8 @@ name: Screens
 # Renders the main screens for design review: builds the app, opens each
 # screen with a launch argument (Scripts/screens.sh) and saves Simulator
 # screenshots, then uploads them and commits them under ios/Review.
-# Runs on a push to the design-review branch, or by hand once this file is
-# on the default branch (Actions, Screens, Run workflow).
+# Runs on a push to the design-review branch, or by hand (Actions, Screens,
+# Run workflow); either way the PNGs are committed under ios/Review.
 on:
   push:
     branches: ["claude/project-thread-j7ez2v", "claude/project-thread-uuhf2n"]
@@ -89,7 +89,7 @@ jobs:
       # Artifact downloads can be blocked where the review happens, so the
       # PNGs are also committed to this branch under ios/Review/<commit>.
       - name: Commit screenshots
-        if: always() && github.event_name == 'push'
+        if: always() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         run: |
           shopt -s nullglob
           files=(ios/screenshots/*.png)

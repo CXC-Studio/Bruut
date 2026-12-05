@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// Train: today's workout as a board with START at its foot, then quick
-/// links (exercises, history, records, muscles), the week, workouts to start
-/// from, and the program. Every number is from this phone's log; UI tests
-/// see the demo.
+/// Train: today's workout as a board with START at its foot, then the
+/// week, the exercise library, workouts to start from, and the program.
+/// History, records and muscles live on Progress. It wears the day's wash.
+/// Every number is from this phone's log; UI tests see the demo.
 struct TrainView: View {
     @Binding var path: NavigationPath
     @Environment(WorkoutSession.self) private var session
@@ -85,18 +85,16 @@ struct TrainView: View {
 
     var body: some View {
         let _ = reloads
-        let streak = TrainingLog.summary().streak
+        let rest = DayKind.isRest
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g5) {
-                // The week's count is the week board's hero, so the small
-                // line carries the streak instead of saying it twice.
-                RootHeader(small: Voice.streak(streak), title: "Train")
+                DayHeader(title: "Train")
 
                 if let interstitial { banner(interstitial) }
 
                 todayBoard
                 weekBoard
-                quickLinks
+                exercisesRow
                 startFrom
                 programSection
 
@@ -108,7 +106,9 @@ struct TrainView: View {
         }
         .scrollIndicators(.hidden)
         .bruutRefresh { await reload() }
+        .dayWash(rest: rest)
         .bruutBackground()
+        .statusFade(DayKind.top(rest: rest))
         .sheet(isPresented: $browsing) {
             ExerciseLibraryView(startKit: libraryKit)
                 .navigationTransition(.zoom(sourceID: "library", in: zoom))
@@ -119,7 +119,7 @@ struct TrainView: View {
     // MARK: Banner
 
     /// The one interstitial, folded to a row until tapped. Its buttons are
-    /// all secondary, so START stays the only coral on the screen.
+    /// all secondary, so START stays the only primary on the screen.
     @ViewBuilder private func banner(_ kind: Interstitial) -> some View {
         switch kind {
         case .welcomeBack(let days):
@@ -323,7 +323,7 @@ struct TrainView: View {
         .accessibilityIdentifier("todayBoard")
     }
 
-    /// The quiet actions: what you can do besides START. Never coral.
+    /// The quiet actions: what you can do besides START. Never the primary.
     @ViewBuilder private func actions(_ state: TodayState) -> some View {
         ScrollView(.horizontal) {
             HStack(spacing: Space.g2) {
@@ -438,53 +438,39 @@ struct TrainView: View {
         return bits.isEmpty ? "Saved to your log" : bits.joined(separator: " · ")
     }
 
-    // MARK: Quick links
+    // MARK: Exercises
 
-    /// Four ways off Train, each with its real number.
-    private var quickLinks: some View {
-        let cal = TrainingLog.calendar
-        let month = TrainingLog.logs.filter { cal.isDate($0.date, equalTo: .now, toGranularity: .month) }.count
-        let plates = PlateWall.current()
-        let sets = MuscleActivity.summary(of: MuscleActivity.loggedSets(session: session)).hardSets
+    /// The library as one row: the search glyph, "Exercises", the count and
+    /// a chevron. On a dumbbell-only kit it opens on the dumbbell lifts.
+    private var exercisesRow: some View {
         let dumbbells = KitFit.dumbbellFirst
-        return VStack(spacing: 10) {
-            HStack(spacing: 10) {
-                Button {
-                    libraryKit = dumbbells ? .dumbbell : nil
-                    browsing = true
-                } label: {
-                    QuickTile(tag: "Exercises", icon: "magnifyingglass",
-                              value: "\(dumbbells ? ExerciseLibrary.dumbbell.count : ExerciseLibrary.all.count)",
-                              label: dumbbells ? "dumbbell lifts" : "lifts")
-                }
-                .pressFeel()
-                .matchedTransitionSource(id: "library", in: zoom)
-                .accessibilityIdentifier("exerciseLibrary")
-
-                NavigationLink(value: CalendarLink()) {
-                    QuickTile(tag: "History", icon: "calendar", value: "\(month)", label: "this month")
-                }
-                .pressFeel()
-                .accessibilityIdentifier("trainHistory")
+        let count = dumbbells ? ExerciseLibrary.dumbbell.count : ExerciseLibrary.all.count
+        return Button {
+            libraryKit = dumbbells ? .dumbbell : nil
+            browsing = true
+        } label: {
+            HStack(spacing: Space.g3) {
+                Image(systemName: "magnifyingglass")
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(Color.white)
+                    .frame(width: 30, height: 30)
+                    .background(Sprint.s2, in: .rect(cornerRadius: 9, style: .continuous))
+                    .accessibilityHidden(true)
+                Text("Exercises").font(.subheadline.weight(.semibold)).foregroundStyle(Color.white)
+                Spacer(minLength: Space.g2)
+                Text("\(count) \(dumbbells ? "dumbbell lifts" : "lifts")")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Sprint.muted)
+                Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(Sprint.faint)
             }
-            HStack(spacing: 10) {
-                NavigationLink {
-                    PlateWallView(plates: plates)
-                } label: {
-                    QuickTile(tag: "Records", icon: "trophy.fill", value: "\(plates.count)",
-                              label: plates.count == 1 ? "record" : "records", gold: !plates.isEmpty)
-                }
-                .pressFeel()
-                .accessibilityIdentifier("trainRecords")
-
-                NavigationLink(value: Route.muscles) {
-                    QuickTile(tag: "Muscles", icon: "figure.arms.open", value: "\(sets)", label: "sets · 7 days")
-                        .zoomSource(ZoomID.muscles, in: stackZoom, cornerRadius: Radius.card)
-                }
-                .pressFeel()
-                .accessibilityIdentifier("trainMuscles")
-            }
+            .padding(.horizontal, 14)
+            .frame(minHeight: 52)
+            .boardCard()
+            .contentShape(.rect)
         }
+        .pressFeel()
+        .matchedTransitionSource(id: "library", in: zoom)
+        .accessibilityIdentifier("exerciseLibrary")
     }
 
     // MARK: This week

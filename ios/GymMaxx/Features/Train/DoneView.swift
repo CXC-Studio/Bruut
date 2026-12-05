@@ -6,7 +6,7 @@ import SwiftUI
 /// plate drops onto NEW RECORD), every lift against last time, what it
 /// worked, the badges it earned, the week, what's next time, and where it
 /// was saved. A session of one or two sets says SAVED in steel instead, with
-/// no celebration. DONE is the one coral action. Every number comes from
+/// no celebration. DONE is the one primary action. Every number comes from
 /// the summary worked out when the workout was finished; nothing is filled
 /// in when it's missing. No confetti, no glow, nothing looping, and nothing
 /// to wait for: everything but the award is there at once, and the award
@@ -799,7 +799,7 @@ struct DoneView: View {
     // MARK: Actions
 
     /// The footer: the closed ring and what was saved, then Share and DONE,
-    /// the one coral action.
+    /// the one primary action.
     private func actions(_ k: Kept) -> some View {
         let short = k.summary.sets <= 2
         return VStack(alignment: .leading, spacing: Space.g2) {
@@ -821,7 +821,7 @@ struct DoneView: View {
                 Spacer(minLength: 0)
             }
             .accessibilityElement(children: .combine)
-            // The coral button keeps its own 12 pt inset; the row is pulled
+            // The primary button keeps its own 12 pt inset; the row is pulled
             // out by as much, so both buttons line up with the boards.
             HStack(spacing: 0) {
                 Button { sharing = true } label: {

@@ -28,7 +28,7 @@ nonisolated enum HomeDay: Equatable, Sendable {
         return .plan(deload: deload)
     }
 
-    /// Start is the band's action (coral) only when training is the next step.
+    /// Start is the band's action (primary) only when training is the next step.
     var startIsPrimary: Bool {
         switch self {
         case .dayOne, .underWay, .comeback, .plan: true

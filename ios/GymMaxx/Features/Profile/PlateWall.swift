@@ -536,7 +536,7 @@ struct PlateShareCard: View {
     var body: some View {
         VStack(spacing: Space.g5) {
             HStack {
-                // The brand mark, coral on the black card (fixed size).
+                // The brand mark, red on the black card (fixed size).
                 BrandWordmark(height: 14)
                 Spacer()
                 Text(plate.dateText).font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)

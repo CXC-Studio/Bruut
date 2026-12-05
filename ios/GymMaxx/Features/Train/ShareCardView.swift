@@ -4,7 +4,7 @@ import SwiftUI
 /// the 9:16 cards this workout can fill: Summary; Record, only with a real
 /// record; Muscles; Minimal; and a transparent Sticker of the Summary to lay
 /// over a photo), Square (a 1080 × 1080 card) and Text. Then send the card
-/// on screen to Instagram Stories (the one coral action), save it, or open
+/// on screen to Instagram Stories (the one primary action), save it, or open
 /// the share sheet. Each card is drawn on the phone from the real workout;
 /// nothing leaves the app until you tap, and no card carries body weight or
 /// Health data.
@@ -226,7 +226,7 @@ struct ShareCardView: View {
         format == .square ? squareRender : renders[style]
     }
 
-    /// Save and More as secondary, Share to Stories as the one coral action.
+    /// Save and More as secondary, Share to Stories as the one primary action.
     /// With no Instagram the share sheet is the primary; the text pane
     /// copies or shares the words.
     private var actions: some View {
@@ -266,7 +266,7 @@ struct ShareCardView: View {
         .accessibilityIdentifier("storyInstagram")
     }
 
-    /// The system share sheet: "More" beside Share to Stories, the coral
+    /// The system share sheet: "More" beside Share to Stories, the primary
     /// "Share" when Instagram isn't there.
     @ViewBuilder private func shareButton(primary: Bool) -> some View {
         // Without the Photos key there's no Save button: the share sheet's
@@ -365,7 +365,7 @@ struct ShareCardView: View {
     }
 }
 
-/// The share button's look: coral and full width as the primary, the
+/// The share button's look: primary and full width as the primary, the
 /// secondary grey beside Share to Stories.
 private struct ShareButtonLook: ViewModifier {
     let primary: Bool

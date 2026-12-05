@@ -2,8 +2,8 @@ import SwiftUI
 
 /// First run only. The wordmark rises, then three short pages read like a
 /// story: each word lights up in turn, white on black, no glow. Skip is
-/// always there. The coral Next is the page's one action and the only
-/// coral fill; the all-coral wordmark is the brand mark, never a fill.
+/// always there. The primary Next is the page's one action and the only
+/// white fill; the all-red wordmark is the brand mark, never a fill.
 /// With Reduce Motion, each sentence shows whole.
 struct OnboardingView: View {
     let done: () -> Void
@@ -90,7 +90,7 @@ struct OnboardingView: View {
 
             Spacer(minLength: 0)
 
-            // The page's one action, in the kit's inset coral (style D),
+            // The page's one action, in the kit's inset primary (style D),
             // 16 from the screen's edges like every onboarding step.
             ActionButton(title: last ? "Continue" : "Next") {
                 if last {

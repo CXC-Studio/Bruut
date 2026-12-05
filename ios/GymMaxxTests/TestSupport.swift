@@ -93,4 +93,18 @@ func withProgramRun<T>(_ body: (UserDefaults) throws -> T) rethrows -> T {
     }
     return try body(scratch.defaults)
 }
+
+/// Runs `body` with the waves' place (`ProgramState`) kept in a suite of
+/// its own, removed afterwards.
+@MainActor
+func withProgramState<T>(_ body: (UserDefaults) throws -> T) rethrows -> T {
+    let scratch = scratchDefaults()
+    let before = ProgramState.defaults
+    ProgramState.defaults = scratch.defaults
+    defer {
+        ProgramState.defaults = before
+        scratch.defaults.removePersistentDomain(forName: scratch.name)
+    }
+    return try body(scratch.defaults)
+}
 #endif

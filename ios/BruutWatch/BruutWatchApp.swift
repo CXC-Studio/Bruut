@@ -1,7 +1,7 @@
 import SwiftUI
 import WatchKit
 
-/// The wrist logger. Turn the crown for the weight, tap the coral check to log
+/// The wrist logger. Turn the crown for the weight, tap the primary check to log
 /// the set, and the rest ring drains to the next one. For now it runs a
 /// sample workout on its own and saves nothing: no Health workout, no sync
 /// with the phone. It says so on screen; syncing comes with WatchConnectivity.
@@ -242,7 +242,7 @@ private struct RestFace: View {
     }
 }
 
-/// A secondary control: white words on white at 14%, never coral.
+/// A secondary control: white words on white at 14%, never the primary.
 private struct QuietWatchButton: View {
     let title: String
     let action: () -> Void

@@ -7,7 +7,7 @@ import SwiftUI
 /// Drawn in the board language: Restore and × in the top row, a muted lead
 /// over one display title, the free week (or what you get) on a board,
 /// the plans as boards (picked: a white 2 pt outline and a white radio),
-/// and one coral action at the foot. No other coral.
+/// and one primary action at the foot. No other primary.
 struct PaywallView: View {
     /// The line above the headline, like "Sam, your bench plan is ready".
     var lead: String? = nil
@@ -182,7 +182,7 @@ struct PaywallView: View {
         return "Subscribe for \(store.price(plan))\(plan == .monthly ? "/mo" : "/yr")"
     }
 
-    /// The screen's one coral action, the small print and the legal links.
+    /// The screen's one primary action, the small print and the legal links.
     private var footer: some View {
         VStack(spacing: 0) {
             Button {

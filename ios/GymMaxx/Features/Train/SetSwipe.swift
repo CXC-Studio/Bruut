@@ -68,7 +68,7 @@ struct SwipeToRemove<Content: View>: View {
 
     /// Behind the row: the trash and the word in red on a quiet white 8%
     /// key (14% once a let-go would remove it). Red is for the word only,
-    /// never a fill that could pass for coral.
+    /// never a fill that could pass for the primary.
     private var removeButton: some View {
         Button {
             withAnimation(settle) { open = nil }

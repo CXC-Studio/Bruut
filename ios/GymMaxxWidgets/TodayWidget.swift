@@ -6,7 +6,7 @@ import WidgetKit
 // language (round 3): no state is a fill. The state word takes its colour,
 // one mark sits in the slot on the right (a ring that closes, a glyph on a
 // 14% disc, the gold plate for a record), numbers are white upright
-// numerals, the set track shows the workout's shape, and coral is only the
+// numerals, the set track shows the workout's shape, and primary is only the
 // rounded inset button.
 
 struct TodayEntry: TimelineEntry {

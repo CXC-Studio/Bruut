@@ -101,7 +101,7 @@ struct PlanEditorSheet: View {
             .navigationTitle("Edit today")
             .navigationBarTitleDisplayMode(.inline)
             // A form sheet (design-system.md §3): Cancel on the leading
-            // side, no trailing Done, and the save as the coral primary at
+            // side, no trailing Done, and the save as the primary at
             // the foot.
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -139,7 +139,7 @@ struct PlanEditorSheet: View {
         .bruutSheet([.large])
     }
 
-    /// The one coral action: saves the plan Start opens, now and next time.
+    /// The one primary action: saves the plan Start opens, now and next time.
     private var saveFoot: some View {
         Button("Save \(draft.count) \(draft.count == 1 ? "lift" : "lifts")") {
             if programDay != nil {

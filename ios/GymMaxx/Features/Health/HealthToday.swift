@@ -504,7 +504,7 @@ struct SleepScoreCard: View {
 // MARK: - Deload, only when three things agree
 
 /// A deload suggestion: DELOAD WEEK in steel ink with the bars disc, the
-/// three things that agree, Snooze and the one coral Plan deload week.
+/// three things that agree, Snooze and the one primary Plan deload week.
 struct HealthDeloadCard: View {
     var plan: () -> Void
     var snooze: () -> Void

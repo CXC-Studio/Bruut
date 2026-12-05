@@ -7,7 +7,7 @@ import SwiftUI
 /// - The first digit replaces the number it opened with; ±0.1 and ±1 nudge it.
 /// - When defaults to now; change it to log a weigh-in you missed.
 /// - The unit follows the app's setting (`BodyUnits.app`).
-/// - Save is the sheet's one coral action. Out of range, it's off and the
+/// - Save is the sheet's one primary action. Out of range, it's off and the
 ///   line under the number says the range in amber.
 struct WeightEntrySheet: View {
     enum Mode: Equatable {

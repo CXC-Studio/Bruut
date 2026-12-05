@@ -37,16 +37,16 @@ nonisolated struct BrandGlyph: Shape {
 }
 
 /// The wordmark from the brand kit: BRUUT in the flat brand letters on the
-/// 11 degree slant, all five letters coral, like the widgets. The coral is
-/// the brand mark, not an action: it is never a fill, so the screen's
-/// coral button stays its only coral surface. On a coloured or
+/// 11 degree slant, all five letters red, like the widgets. The red is
+/// the brand mark, not an action: it is never a button fill (the screen's
+/// one action is the white primary). On a coloured or
 /// photographic surface (a sticker over a photo) pass `ink: .white`.
 /// `shown` brings it in letter by letter (nil shows all five); each letter
 /// rises into place with `animation`, one `Motion.stagger` after the last.
 /// Its size is fixed (shapes, not type), so share images stay exact.
 struct BrandWordmark: View {
     var height: CGFloat = 64
-    /// The letters' colour where coral can't be used; nil is coral.
+    /// The letters' colour where red can't be used; nil is red.
     var ink: Color? = nil
     var shown: Int? = nil
     var animation: Animation? = nil
@@ -84,7 +84,7 @@ struct BrandWordmark: View {
 ///   screenshot holds it), and a deep link skips it (GymMaxxApp);
 /// - Reduce Motion gets a plain cross-fade: no rise, no bloom, Home at full
 ///   size underneath;
-/// - the coral bloom never passes `brightest` (18%).
+/// - the red bloom never passes `brightest` (18%).
 nonisolated struct SplashPlan: Equatable, Sendable {
     enum Launch: Equatable, Sendable { case cold, warm }
     enum Style: Equatable, Sendable { case none, fade, full }
@@ -168,8 +168,8 @@ enum SplashClock {
 // MARK: - The splash
 
 /// Cold-start splash, about 1.15 s. Home is already laid out underneath;
-/// the splash is a black sheet over it. The all-coral BRUUT wordmark
-/// resolves letter by letter while one soft coral bloom swells behind it,
+/// the splash is a black sheet over it. The all-red BRUUT wordmark
+/// resolves letter by letter while one soft red bloom swells behind it,
 /// then the hand-off: the black sheet and the bloom fade, the wordmark
 /// grows past you and goes, and Home grows the last 4% to full size, so
 /// the splash lands on Home's first frame with no black between. A tap

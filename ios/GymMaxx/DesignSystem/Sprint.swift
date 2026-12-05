@@ -36,7 +36,7 @@ enum Sprint {
     /// #FFC94D: records only.
     static let gold = Color(red: 1.0, green: 0.79, blue: 0.30)
     static let goldSoft: Color = gold.opacity(0.16)
-    /// #2FD67B emerald: done, goal met, Ready. Never lime.
+    /// #2FD67B emerald: done, goal met, Ready. No yellow-green.
     static let green = Color(red: 0.184, green: 0.839, blue: 0.482)
     /// #FFB340: Hold and Back off, a high lab marker.
     static let amber = Color(red: 1.0, green: 0.70, blue: 0.25)

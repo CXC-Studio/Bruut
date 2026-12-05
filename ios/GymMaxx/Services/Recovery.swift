@@ -128,7 +128,7 @@ struct TodayReadiness: Hashable {
 
 extension ReadinessBand {
     /// Green for Ready; amber, the warning colour, for Hold and Back off.
-    /// Never the brand coral, so a caution never reads as a call to action.
+    /// Never the brand red, so a caution never reads as a call to action.
     @MainActor var tint: Color { self == .ready ? Sprint.green : Sprint.amber }
 }
 

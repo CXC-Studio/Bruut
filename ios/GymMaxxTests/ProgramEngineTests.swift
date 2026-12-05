@@ -269,6 +269,149 @@ struct ProgramEngineTests {
         }
     }
 
+    // MARK: Resume and restart
+
+    @Test func choosingAProgramAgainResumesWhereYouLeftOff() throws {
+        try withProgramRun { _ in
+            let meso = try program("meso")
+            let ppl = try program("ppl")
+            let never = try program("dbFull")
+
+            ProgramRun.choose(meso, perWeek: 4, now: TestDay.one)
+            let first = try #require(ProgramRun.saved)
+            #expect(first.program == "meso")
+            #expect(first.done == 0)
+            let movedBefore: Bool = ProgramRun.hasProgress(meso)
+            #expect(!movedBefore)
+
+            for _ in 0..<3 { ProgramRun.finish(meso, done: [:]) }
+            let mesoStatus = ProgramRun.status(meso)
+            let moved: Bool = ProgramRun.hasProgress(meso)
+            #expect(moved)
+
+            // Switching away shelves the run; a new program starts at day 1.
+            ProgramRun.choose(ppl)
+            let onPPL = try #require(ProgramRun.saved)
+            #expect(onPPL.program == "ppl")
+            #expect(onPPL.done == 0)
+            let shelvedMeso: Int? = ProgramRun.shelf["meso"]?.done
+            #expect(shelvedMeso == 3)
+            // The shelved program still says where it was.
+            let shelvedStatus = ProgramRun.status(meso)
+            #expect(shelvedStatus == mesoStatus)
+            ProgramRun.finish(ppl, done: [:])
+
+            // Choosing it again picks up where it left off.
+            ProgramRun.choose(meso)
+            let back = try #require(ProgramRun.saved)
+            #expect(back.program == "meso")
+            #expect(back.done == 3)
+            #expect(back.perWeek == 4)
+            #expect(back.started == TestDay.one)
+            let backStatus = ProgramRun.status(meso)
+            #expect(backStatus == mesoStatus)
+            let shelf: [String: ProgramProgress] = ProgramRun.shelf
+            #expect(shelf["meso"] == nil)
+            #expect(shelf["ppl"]?.done == 1)
+
+            // Choosing the program you're on changes nothing.
+            ProgramRun.choose(meso)
+            let same: Int? = ProgramRun.saved?.done
+            #expect(same == 3)
+
+            let neverMoved: Bool = ProgramRun.hasProgress(never)
+            #expect(!neverMoved)
+            let resume = Voice.programResume(status: "Week 1 of 5 · next: Upper · B", current: "PPL")
+            #expect(resume == "Picks up where you left off: week 1 of 5 · next: Upper · B. Replaces PPL from your next workout. Your log stays as it is.")
+        }
+    }
+
+    @Test func restartFromDayOneResetsTheRunAndLeavesTheLogAlone() throws {
+        try withLiftHistory { _ in
+            try withTrainingLog { _ in
+                try withProgramRun { _ in
+                    LiftHistory.add([logged("Goblet Squat", TestDay.one, 0, 40, 10)])
+                    TrainingLog.add(WorkoutLog(date: TestDay.one, volume: 400, records: [], sleep: nil, topSet: nil))
+                    let sets: [LoggedSet] = LiftHistory.all
+                    let logs: [WorkoutLog] = TrainingLog.logs
+
+                    let full = try program("dbFull")
+                    ProgramRun.choose(full, perWeek: 3, now: TestDay.one)
+                    let fullPlan = try plan(full.id)
+                    let day = try #require(ProgramEngine.day(fullPlan, run: ProgramRun.run(for: full),
+                                                             inputs: inputs(.dumbbellsOnly)))
+                    ProgramRun.open(full, day: day.open)
+                    let done: [DoneSet] = [DoneSet(position: 0, weight: 40, reps: 12), DoneSet(position: 1, weight: 40, reps: 12),
+                                           DoneSet(position: 2, weight: 40, reps: 12)]
+                    ProgramRun.finish(full, done: [0: done])
+                    ProgramRun.finish(full, done: [:])
+                    let before = try #require(ProgramRun.saved)
+                    #expect(before.done == 2)
+                    #expect(!before.memory.isEmpty)
+
+                    // The program you're on: back to day 1, still yours.
+                    ProgramRun.restart(full, now: TestDay.one)
+                    let after = try #require(ProgramRun.saved)
+                    #expect(after.program == "dbFull")
+                    #expect(after.done == 0)
+                    #expect(after.perWeek == 3)
+                    #expect(after.memory.isEmpty)
+                    #expect(after.edits.isEmpty)
+                    #expect(after.open == nil)
+                    let movedAfter: Bool = ProgramRun.hasProgress(full)
+                    #expect(!movedAfter)
+
+                    // A shelved program: restarting it drops its run and
+                    // leaves the one you're on alone.
+                    ProgramRun.finish(full, done: [:])
+                    let upper = try program("dbUL")
+                    ProgramRun.choose(upper)
+                    ProgramRun.finish(upper, done: [:])
+                    let shelvedBefore: Int? = ProgramRun.shelf["dbFull"]?.done
+                    #expect(shelvedBefore == 1)
+                    ProgramRun.restart(full)
+                    let shelvedAfter: ProgramProgress? = ProgramRun.shelf["dbFull"]
+                    #expect(shelvedAfter == nil)
+                    let current = try #require(ProgramRun.saved)
+                    #expect(current.program == "dbUL")
+                    #expect(current.done == 1)
+                    ProgramRun.choose(full)
+                    let restarted: Int? = ProgramRun.saved?.done
+                    #expect(restarted == 0)
+
+                    let setsAfter: [LoggedSet] = LiftHistory.all
+                    let logsAfter: [WorkoutLog] = TrainingLog.logs
+                    #expect(setsAfter == sets)
+                    #expect(logsAfter == logs)
+                }
+            }
+        }
+    }
+
+    @Test func theWavesKeepTheirPlaceUntilRestarted() {
+        withProgramState { _ in
+            let fresh: Bool = ProgramState.hasProgress
+            #expect(!fresh)
+            for _ in 0..<5 { ProgramState.advance() }
+            let day = ProgramState.day
+            let week = ProgramState.week
+            #expect(day == 1)
+            #expect(week == 1)
+            let moved: Bool = ProgramState.hasProgress
+            #expect(moved)
+
+            ProgramState.restart()
+            let dayAfter = ProgramState.day
+            let weekAfter = ProgramState.week
+            let waveAfter = ProgramState.wave
+            #expect(dayAfter == 0)
+            #expect(weekAfter == 0)
+            #expect(waveAfter == 1)
+            let movedAfter: Bool = ProgramState.hasProgress
+            #expect(!movedAfter)
+        }
+    }
+
     // MARK: Dumbbell programs
 
     @Test func dumbbellProgramsUseOnlyDumbbellsBodyWeightAndABench() throws {

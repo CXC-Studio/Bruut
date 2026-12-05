@@ -650,7 +650,7 @@ struct LoggerView: View {
     /// the effort row when it's on, rest (idle, running, or what to load
     /// while the pad is on a weight), then either the button that logs the
     /// set you're on or, while a cell is being filled in, the number pad.
-    /// No state is a fill here: the only colour surface is the coral
+    /// No state is a fill here: the only colour surface is the primary
     /// action (or the pad's go key). 108 tall at idle, 136 or so resting.
     private var dock: some View {
         VStack(spacing: 0) {
@@ -758,7 +758,7 @@ struct LoggerView: View {
     /// LOG SET 2 · 230 × 6 ✓, with this lift's ring. When rest has just
     /// ended it reads GO · LOG SET 3 for as long as the session's go label
     /// is up. Once the lift is done it moves to the next one, and once the
-    /// workout is done it finishes it. One coral element, always here.
+    /// workout is done it finishes it. One primary element, always here.
     @ViewBuilder
     private var primaryAction: some View {
         if session.isEmptyWorkout {

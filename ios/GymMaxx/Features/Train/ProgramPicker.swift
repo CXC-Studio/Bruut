@@ -75,39 +75,57 @@ enum MainLift: String, CaseIterable, Identifiable {
     func setTrainingMax(_ v: Int) { UserDefaults.standard.set(v, forKey: key) }
 }
 
-/// Where you are in the program. Days are numbered, not dated, so a
-/// missed week never breaks anything.
+/// Where you are in the waves. Days are numbered, not dated, so a missed
+/// week never breaks anything. Leaving the waves keeps the place, so
+/// choosing them again resumes it; `restart()` goes back to day 1.
 enum ProgramState {
+    /// Tests point this at a suite of their own.
+    static var defaults: UserDefaults = .standard
+
+    private static var uiTesting: Bool { ProcessInfo.processInfo.arguments.contains("-uiTesting") }
+
     static var tmPercent: Int {
         let v = UserDefaults.standard.integer(forKey: "tmPercent")
         return v == 85 ? 85 : 90
     }
     /// Week of the wave, 0 to 3 (3 is the lighter week).
     static var week: Int {
-        if ProcessInfo.processInfo.arguments.contains("-uiTesting") { return 2 }
-        return min(3, max(0, UserDefaults.standard.integer(forKey: "waveWeek")))
+        if uiTesting { return 2 }
+        return min(3, max(0, defaults.integer(forKey: "waveWeek")))
     }
     /// Day of the week's four, 0 to 3: squat, bench, deadlift, press.
     static var day: Int {
-        if ProcessInfo.processInfo.arguments.contains("-uiTesting") { return 1 }
-        return min(3, max(0, UserDefaults.standard.integer(forKey: "waveDay")))
+        if uiTesting { return 1 }
+        return min(3, max(0, defaults.integer(forKey: "waveDay")))
     }
     static var wave: Int {
-        if ProcessInfo.processInfo.arguments.contains("-uiTesting") { return 3 }
-        return max(1, UserDefaults.standard.integer(forKey: "waveNumber"))
+        if uiTesting { return 3 }
+        return max(1, defaults.integer(forKey: "waveNumber"))
     }
     static var lift: MainLift { MainLift.allCases[day] }
+
+    /// True once the waves have moved past wave 1, week 1, day 1.
+    static var hasProgress: Bool { day > 0 || week > 0 || wave > 1 }
 
     static func advance() {
         var d = day + 1, w = week
         if d > 3 { d = 0; w += 1 }
         if w > 3 {
             w = 0
-            UserDefaults.standard.set(wave + 1, forKey: "waveNumber")
-            UserDefaults.standard.set(true, forKey: "waveDonePending")
+            defaults.set(wave + 1, forKey: "waveNumber")
+            defaults.set(true, forKey: "waveDonePending")
         }
-        UserDefaults.standard.set(d, forKey: "waveDay")
-        UserDefaults.standard.set(w, forKey: "waveWeek")
+        defaults.set(d, forKey: "waveDay")
+        defaults.set(w, forKey: "waveWeek")
+    }
+
+    /// Restart from day 1: wave 1, week 1, day 1. The training maxes and
+    /// the log stay as they are.
+    static func restart() {
+        defaults.set(0, forKey: "waveWeek")
+        defaults.set(0, forKey: "waveDay")
+        defaults.set(1, forKey: "waveNumber")
+        defaults.removeObject(forKey: "waveDonePending")
     }
 }
 
@@ -307,8 +325,18 @@ struct ProgramDetailView: View {
     var onFinish: () -> Void = {}
     @AppStorage(TodayWorkout.programKey) private var current = ""
     @State private var week = 0
+    @State private var confirmRestart = false
+    /// Bumped by Restart from day 1, so the page reads the run again.
+    @State private var resets = 0
+
+    /// True when you've been on this program and it has moved: choosing it
+    /// resumes, and Restart from day 1 shows.
+    private var resumable: Bool {
+        program.kind == .waves ? ProgramState.hasProgress : ProgramRun.hasProgress(program)
+    }
 
     var body: some View {
+        let _ = resets
         let fits = KitFit.fits(program)
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g4) {
@@ -402,15 +430,20 @@ struct ProgramDetailView: View {
                         .hitArea44()
                         .accessibilityHint(Voice.programLeave(current: current))
                         .accessibilityIdentifier("leaveProgram")
+                        if resumable { restartButton }
                     }
                     .frame(maxWidth: .infinity)
                 } else {
                     // What starting it touches, said right above the button.
-                    Text(Voice.programStart(current: current))
+                    Text(resumable ? Voice.programResume(status: ProgramRun.status(program), current: current)
+                                   : Voice.programStart(current: current))
                         .tSub()
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("programScope")
                     startButton
+                    if resumable {
+                        restartButton.frame(maxWidth: .infinity)
+                    }
                 }
             }
             .sprintScreen()
@@ -422,6 +455,34 @@ struct ProgramDetailView: View {
         .navigationTitle(program.daysText + " · " + program.cycle)
         .toolbarVisibility(.visible, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog("Restart \(program.name) from day 1?", isPresented: $confirmRestart, titleVisibility: .visible) {
+            Button("Restart from day 1", role: .destructive) { restart() }
+                .accessibilityIdentifier("confirmRestartProgram")
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(Voice.programRestart)
+        }
+    }
+
+    /// Restart from day 1, quiet under the main button: it asks first.
+    private var restartButton: some View {
+        Button("Restart from day 1") { confirmRestart = true }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Sprint.muted)
+            .hitArea44()
+            .accessibilityHint(Voice.programRestart)
+            .accessibilityIdentifier("restartProgram")
+    }
+
+    /// Back to day 1. The log is never touched.
+    private func restart() {
+        if program.kind == .waves {
+            ProgramState.restart()
+        } else {
+            ProgramRun.restart(program)
+        }
+        Feel.selection()
+        resets += 1
     }
 
     /// "You're on this program · week 2 of 5 · next: Upper · B".
@@ -432,18 +493,20 @@ struct ProgramDetailView: View {
     }
 
     /// Start program: the waves ask for your maxes first; the others start
-    /// at once.
+    /// at once. A program you've been on says Resume and picks up where you
+    /// left off (the waves keep their maxes, so they skip the check).
     @ViewBuilder private var startButton: some View {
-        if program.kind == .waves {
+        if program.kind == .waves, !resumable {
             NavigationLink { TrainingMaxView(program: program, onFinish: onFinish) } label: {
                 Text("Start program")
             }
             .buttonStyle(.sprint())
             .accessibilityIdentifier("startProgram")
         } else {
-            Button("Start program") {
-                // Day 1 from the next workout; the log stays as it is.
-                ProgramRun.start(program)
+            Button(resumable ? "Resume program" : "Start program") {
+                // Where you left off, or day 1 from the next workout; the
+                // log stays as it is.
+                if program.kind != .waves { ProgramRun.choose(program) }
                 current = program.name
                 Feel.entered()
                 onFinish()
@@ -609,9 +672,8 @@ struct TrainingMaxView: View {
                 for lift in MainLift.allCases {
                     lift.setTrainingMax(ProgramMath.trainingMax(estimated: estimates[lift] ?? lift.estimated, percent: percent))
                 }
-                UserDefaults.standard.set(0, forKey: "waveWeek")
-                UserDefaults.standard.set(0, forKey: "waveDay")
-                UserDefaults.standard.set(1, forKey: "waveNumber")
+                // The maxes change; the place in the waves doesn't (a run
+                // you left resumes; Restart from day 1 is on the page).
                 current = program.name
                 Feel.entered()
                 onFinish()

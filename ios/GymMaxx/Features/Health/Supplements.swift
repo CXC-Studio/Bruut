@@ -481,7 +481,7 @@ private struct StackDayCell: View {
 // MARK: - Add and edit
 
 /// Name, dose and time of day, as a form sheet: Cancel on the left, the
-/// coral Save at the foot. Typing a known name shows its evidence.
+/// primary Save at the foot. Typing a known name shows its evidence.
 struct SupplementEditor: View {
     let isNew: Bool
     @State private var draft: SupplementEntry

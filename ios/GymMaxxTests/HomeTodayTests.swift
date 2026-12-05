@@ -60,7 +60,7 @@ struct HomeTodayTests {
         #expect(resolve() == .plan(deload: false))
     }
 
-    @Test func startIsCoralOnlyWhenTrainingIsNext() {
+    @Test func startIsPrimaryOnlyWhenTrainingIsNext() {
         #expect(HomeDay.plan(deload: false).startIsPrimary)
         #expect(HomeDay.comeback.startIsPrimary)
         #expect(HomeDay.underWay.startIsPrimary)

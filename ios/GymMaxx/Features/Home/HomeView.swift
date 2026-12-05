@@ -44,7 +44,6 @@ struct HomeView: View {
         await recovery.refresh()
         await StepsStore.shared.refresh()
         await BodyNumbers.shared.refresh()
-        await MealImports.shared.refresh()
         WaterStore.shared.refreshDay()
         reloads += 1
     }
@@ -70,10 +69,11 @@ struct HomeView: View {
         let _ = reloads
         let _ = program
         let done = trained
-        // Today's workout, the one Start opens: Train and the Start tab show the same.
+        // Today's workout, the one Start opens: Train shows the same.
         let workout = session.today
         let today = day(done, workout)
         let block = hero(today, trained: done, workout: workout)
+        let rest = restRecommended != nil
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g4) {
                 topRow
@@ -131,7 +131,10 @@ struct HomeView: View {
         }
         .scrollIndicators(.hidden)
         .bruutRefresh { await reload() }
+        // The day's wash: red on a training day, violet when readiness says rest.
+        .dayWash(rest: rest)
         .bruutBackground()
+        .statusFade(DayKind.top(rest: rest))
         .fullScreenCover(isPresented: Binding(get: { session.showsRecap }, set: { session.showsRecap = $0 }), onDismiss: {
             recapSeen = TrainingLog.calendar.component(.weekOfYear, from: .now)
         }) {
@@ -155,7 +158,7 @@ struct HomeView: View {
                     Text(now.formatted(.dateTime.month(.abbreviated))).font(HomeLook.month)
                     Text(now.formatted(.dateTime.weekday(.wide)))
                         .font(HomeLook.weekday)
-                        .foregroundStyle(Sprint.muted)
+                        .foregroundStyle(Color.white.opacity(0.86))
                         .padding(.leading, Space.g1)
                 }
                 .lineLimit(1)
@@ -177,9 +180,9 @@ struct HomeView: View {
             }
             HStack(spacing: 0) {
                 Text(Self.greeting(now))
-                    .foregroundStyle(Sprint.muted)
+                    .foregroundStyle(Color.white.opacity(0.86))
                 if !name.isEmpty {
-                    Text(", ").foregroundStyle(Sprint.muted)
+                    Text(", ").foregroundStyle(Color.white.opacity(0.86))
                     Text(name).foregroundStyle(Color.white)
                 }
             }
@@ -202,7 +205,7 @@ struct HomeView: View {
     // MARK: Today
 
     /// Today's block, whatever the day's state: a kicker, the big title, one
-    /// line, and the pill. Coral when training is the next step.
+    /// line, and the pill. The primary when training is the next step.
     private struct Hero {
         var kicker: String
         var title: String
@@ -596,117 +599,4 @@ private struct SectionLabel<Trailing: View>: View {
 
 extension SectionLabel where Trailing == EmptyView {
     init(text: String) { self.init(text: text) { EmptyView() } }
-}
-
-/// The day's numbers as half boards: calories and protein (each opens
-/// Eat), then Steps (its own screen) and Water, its own card with the
-/// bottle and the quick add where your thumb is. Each food board is the
-/// tag with its icon, the number, a thin bar (white for calories, green
-/// for protein) and the target under it. Every number is today's from
-/// Apple Health or from you; without one the board shows a dash and what
-/// fills it.
-private struct DayTiles: View {
-    var openEat: () -> Void
-    var openSteps: () -> Void
-    var openWater: () -> Void
-    @State private var steps = StepsStore.shared
-    @State private var meals = MealImports.shared
-    @State private var numbers = BodyNumbers.shared
-
-    var body: some View {
-        let target = FoodToday.target
-        let eaten = FoodToday.eaten
-        let proteinTarget = FoodToday.proteinTarget
-        let protein = FoodToday.protein
-        let hasFood = FoodToday.hasFood
-        VStack(spacing: Space.g3) {
-            pair {
-                Button(action: openEat) {
-                    FoodBoard(icon: "flame", title: "Calories",
-                              value: target.map { FoodToday.left(target: $0, eaten: eaten).grouped } ?? "–",
-                              unit: target == nil ? nil : "left",
-                              sub: target.map { hasFood ? "\(eaten.grouped) of \($0.grouped)" : "Nothing counted yet" } ?? "Set a target",
-                              fill: target.map { Double(eaten) / Double(max(1, $0)) } ?? 0,
-                              tint: Color.white)
-                }
-                .pressFeel()
-                .accessibilityIdentifier("caloriesTile")
-            } trailing: {
-                Button(action: openEat) {
-                    FoodBoard(icon: "fork.knife", title: "Protein",
-                              value: proteinTarget.map { "\(max(0, $0 - protein))" } ?? "–",
-                              unit: proteinTarget == nil ? nil : "g to go",
-                              sub: proteinTarget.map { hasFood ? "\(protein) of \($0) g" : "Nothing counted yet" } ?? "Set a target",
-                              fill: proteinTarget.map { Double(protein) / Double(max(1, $0)) } ?? 0,
-                              tint: Sprint.done)
-                }
-                .pressFeel()
-                .accessibilityIdentifier("proteinTile")
-            }
-            pair {
-                StepsTile(open: openSteps)
-            } trailing: {
-                // The bottle, today against the goal and the quick add
-                // ("addWater"); Steps stretches to its height.
-                WaterCard(open: openWater)
-            }
-        }
-        .task {
-            // Reads only: Home never asks for Health access. Each tile shows
-            // a dash until its number is in.
-            if !steps.loaded { await steps.refresh() }
-            if !numbers.loaded { await numbers.refresh() }
-            await meals.refresh()
-        }
-    }
-
-    /// Two half boards side by side at the same height.
-    private func pair<A: View, B: View>(@ViewBuilder _ leading: () -> A,
-                                        @ViewBuilder trailing: () -> B) -> some View {
-        HStack(alignment: .top, spacing: Space.g3) {
-            leading().frame(maxHeight: .infinity)
-            trailing().frame(maxHeight: .infinity)
-        }
-        .fixedSize(horizontal: false, vertical: true)
-    }
-}
-
-/// One food number on a half board: the number in tile figures with its
-/// unit, a thin bar toward the target, and the target under it. Never
-/// coral: the bar is white for calories and green for protein.
-private struct FoodBoard: View {
-    let icon: String
-    let title: String
-    let value: String
-    let unit: String?
-    let sub: String
-    let fill: Double
-    let tint: Color
-
-    var body: some View {
-        HalfBoard(icon: icon, title: title) {
-            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text(value)
-                    .font(.numeralTile)
-                    .foregroundStyle(Color.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                    .contentTransition(.numericText())
-                if let unit { UnitText(unit) }
-            }
-            Spacer(minLength: 0)
-            Bar(value: fill, tint: tint, height: 4)
-            Text(sub)
-                .font(.caption.weight(.medium))
-                .foregroundStyle(Sprint.muted)
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-        }
-        .contentShape(.rect)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title)
-        .accessibilityValue("\(value)\(unit.map { " \($0)" } ?? ""), \(sub)")
-        .accessibilityAddTraits(.isButton)
-    }
 }

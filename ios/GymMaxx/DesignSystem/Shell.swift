@@ -43,6 +43,8 @@ enum AppTab: String, Hashable, CaseIterable, Identifiable {
 /// only, 50 × 44. The pill slides between tabs.
 struct BottomNav: View {
     @Binding var selection: AppTab
+    /// The current tab tapped again: its stack goes back to the root.
+    var reselect: (AppTab) -> Void = { _ in }
     @Namespace private var pill
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -69,12 +71,13 @@ struct BottomNav: View {
         .shadow(color: .black.opacity(0.35), radius: 18, y: 8)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Tabs")
+        .accessibilityIdentifier("bottomNav")
     }
 
     private func button(_ tab: AppTab) -> some View {
         let on = tab == selection
         return Button {
-            guard tab != selection else { return }
+            guard tab != selection else { reselect(tab); return }
             Feel.selection()
             Motion.perform(Motion.snap, reduceMotion: reduceMotion) { selection = tab }
         } label: {

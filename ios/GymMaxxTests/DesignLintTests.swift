@@ -15,10 +15,12 @@ import Testing
 ///   count, and should then lower its limit here; it may never raise one.
 ///   Use the named steps (`.displayHero`, `.numeralRow`, …) instead.
 ///
-/// Coral has an explicit allow-list: the one place in each file that may
-/// use `Sprint.coral` directly, and why. The screens' one action goes
-/// through the kit (`ActionButton`, `.sprint(.primary)`), which lives in
-/// DesignSystem and isn't scanned.
+/// Brand red has an explicit allow-list: the one place in each file that
+/// may use `Sprint.red` directly, and why. The screens' one action is the
+/// white primary and goes through the kit (`ActionButton`,
+/// `.sprint(.primary)`), which lives in DesignSystem and isn't scanned.
+/// Coral, lilac and lime are gone from the app, the widgets and the Watch
+/// (design/bruut-ahead/DESIGN.md) and must not come back.
 struct DesignLintTests {
     /// The app target's sources: `ios/GymMaxx`.
     private static let appRoot = URL(fileURLWithPath: #filePath)
@@ -106,30 +108,50 @@ struct DesignLintTests {
         #expect(found == none)
     }
 
-    // MARK: Coral
+    // MARK: Brand red
 
-    /// The only files that may name `Sprint.coral` outside the kit, with
-    /// how many times, and why.
-    private static let coralAllowed: [String: Int] = [
+    /// The only files that may name `Sprint.red` outside the kit, with how
+    /// many times, and why. The day's wash and the nav's pill live in
+    /// DesignSystem.
+    private static let redAllowed: [String: Int] = [
         // The BRUUT wordmark (the brand mark, never a fill) and the cold
         // launch's one soft bloom behind it (at most 18%, gone with Home).
         "Components/Splash.swift": 2,
-        // The number pad's go key: the pad's one action while it is up.
-        "Components/Shared.swift": 1,
-        // The water card's quick add: that card's one action.
-        "Features/Water/WaterCard.swift": 1,
-        // The tracker's primary quick-add preset: the screen's one action.
-        "Features/Water/WaterTrackerView.swift": 1,
         // AlarmKit's alert tint for the rest alarm (a system surface).
         "App/RestAlarm.swift": 1,
     ]
 
-    @Test func coralOnlyWhereAllowed() {
-        let found = Self.counts(#"Sprint\.coral(?![A-Za-z])"#, in: Self.sources(Self.screens))
+    @Test func brandRedOnlyWhereAllowed() {
+        let found = Self.counts(#"Sprint\.red(?![A-Za-z])"#, in: Self.sources(Self.screens))
         var over: [String: Int] = [:]
-        for (path, n) in found where n > (Self.coralAllowed[path] ?? 0) { over[path] = n }
+        for (path, n) in found where n > (Self.redAllowed[path] ?? 0) { over[path] = n }
         let none: [String: Int] = [:]
         #expect(over == none)
+    }
+
+    /// Every `.swift` file in a target folder beside `ios/GymMaxx`
+    /// (`GymMaxxWidgets`, `BruutWatch`), without comment lines.
+    private static func target(_ name: String) -> [(path: String, lines: [String])] {
+        let dir = appRoot.deletingLastPathComponent().appendingPathComponent(name)
+        var out: [(String, [String])] = []
+        guard let walker = FileManager.default.enumerator(at: dir, includingPropertiesForKeys: nil) else { return [] }
+        for case let url as URL in walker where url.pathExtension == "swift" {
+            guard let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
+            let lines = text.components(separatedBy: "\n").filter {
+                !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//")
+            }
+            out.append((name + "/" + url.lastPathComponent, lines))
+        }
+        return out
+    }
+
+    @Test func noCoralLilacOrLime() {
+        let app = Self.sources(["App", "Components", "DesignSystem", "Features", "Model", "Services", "Shared"])
+        let files = app + Self.target("GymMaxxWidgets") + Self.target("BruutWatch")
+        #expect(files.count > 60)
+        let found = Self.counts(#"(?i)coral|lilac|\blime"#, in: files)
+        let none: [String: Int] = [:]
+        #expect(found == none)
     }
 
     // MARK: Ratchet
@@ -138,8 +160,8 @@ struct DesignLintTests {
     /// ever lower these.
     private static let literalLimits: [(name: String, pattern: String, limit: Int)] = [
         (".display(<n>)", #"\.display\(\d"#, 27),
-        (".numeral(<n>)", #"\.numeral\(\d"#, 48),
-        (".system(size:)", #"\.system\(size:"#, 97),
+        (".numeral(<n>)", #"\.numeral\(\d"#, 47),
+        (".system(size:)", #"\.system\(size:"#, 90),
     ]
 
     @Test func literalTypeSizesOnlyGoDown() {

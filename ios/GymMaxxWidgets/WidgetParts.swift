@@ -2,8 +2,8 @@ import SwiftUI
 import WidgetKit
 
 // The pieces every Bruut widget and the Live Activity are built from, on
-// the round-2 grid (widget-research.md, lib2.cjs): the coral BRUUT
-// wordmark and the 48 pt header, the coral icon mark where the name can't
+// the round-2 grid (widget-research.md, lib2.cjs): the red BRUUT
+// wordmark and the 48 pt header, the red icon mark where the name can't
 // fit, the near-black card, full-bleed state bands with a second signal
 // for the colourless modes, the solid glyph set, the workout track and the
 // plates. Sizes are the spec's, in points.
@@ -200,7 +200,7 @@ struct IconMarkView: View {
 /// Activity banner (36 pt). `.small` is the Home size, kept for callers.
 enum HeaderSize { case medium, small, live }
 
-/// The header every card shares: the coral BRUUT mark left, a caps tag
+/// The header every card shares: the red BRUUT mark left, a caps tag
 /// (and anything else) right, a hairline under it when the body is black.
 /// It always sits on the black strip, never on a band.
 struct CardHeader<Trailing: View>: View {
@@ -582,12 +582,12 @@ struct NumberText: View {
     }
 }
 
-// MARK: - The one coral action
+// MARK: - The one primary action
 
-/// The inset coral button's face: the verb in the display face, a note or a
+/// The inset primary button's face: the verb in the display face, a note or a
 /// load on the right, an optional ring for the lift under way, a trailing
-/// mark. Coral fill in full colour; a 1.5 pt white outline on an 18% field
-/// on tinted and clear screens; a 2 pt coral keyline on Always-On.
+/// mark. The primary fill in full colour; a 1.5 pt white outline on an 18% field
+/// on tinted and clear screens; a 2 pt primary keyline on Always-On.
 struct ActionButtonFace: View {
     enum Size { case small, medium, large, live, island }
     enum Trailing { case play, resume(Date), check, flag, plus, none }
@@ -699,7 +699,7 @@ struct ActionButtonFace: View {
     }
 }
 
-/// A quiet key: −, −15, +15, Skip, Keep going, Open Bruut. Never coral.
+/// A quiet key: −, −15, +15, Skip, Keep going, Open Bruut. Never the primary.
 struct QuietKey: View {
     let text: String
     var display = false

@@ -213,7 +213,7 @@ struct LabImportView: View {
 }
 
 /// Fix one value the reader got wrong, or drop it: a form sheet with
-/// Cancel on the left and the coral Save fix at the foot.
+/// Cancel on the left and the primary Save fix at the foot.
 private struct FixReadingSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State var reading: LabReading

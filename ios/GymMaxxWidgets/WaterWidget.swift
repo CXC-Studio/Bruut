@@ -54,7 +54,7 @@ struct WaterWidget: Widget {
 // Water in the state language: the bottle is the level, a ring only once
 // the goal is reached (closed). Past the goal the card floods from the
 // bottom like the app's card, capped at 30% so the green GOAL REACHED and
-// the ring stay on black. + glass is the inset coral button; − is a quiet
+// the ring stay on black. + glass is the inset primary button; − is a quiet
 // key. Widgets are still pictures: a still level with a slight surface curve.
 
 private struct WaterWidgetView: View {
@@ -132,7 +132,7 @@ private struct WaterWidgetView: View {
         }
     }
 
-    /// + glass (the one coral action) and − (a quiet key).
+    /// + glass (the one primary action) and − (a quiet key).
     private func buttons(_ snap: WaterSnapshot) -> some View {
         HStack(spacing: 6) {
             Button(intent: AddGlassIntent()) {
