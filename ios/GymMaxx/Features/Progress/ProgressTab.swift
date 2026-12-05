@@ -449,9 +449,16 @@ private struct RecordsDoor: View {
 /// fanned behind it at 32, and how many are earned.
 private struct BadgesDoor: View {
     let badges: [LiftBadge]
+    @State private var steps = StepsStore.shared
+    @State private var history = StepHistory.shared
+    @State private var inbox = BadgeInbox.shared
 
     var body: some View {
         let earned = badges.filter { !$0.locked }.sorted { ($0.earnedOn ?? .distantPast) > ($1.earnedOn ?? .distantPast) }
+        // The count is the Badges page's: lift badges and Steps awards.
+        let awards = StepAwards.all(store: steps, history: history, remembered: inbox.remembered).map(\.info)
+        let won = earned.count + awards.filter { !$0.locked }.count
+        let total = badges.count + awards.count
         let front = earned.first(where: { $0.metal == .platinum }) ?? earned.first
         let behind = earned.filter { $0.id != front?.id }.prefix(2)
         DoorTile(title: "Badges") {
@@ -468,11 +475,14 @@ private struct BadgesDoor: View {
             }
         } count: {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text("\(earned.count)").wide(.stat).foregroundStyle(Color.white)
-                Text("of \(badges.count)").font(.caption.weight(.medium)).foregroundStyle(Sprint.muted)
+                Text("\(won)").wide(.stat).foregroundStyle(Color.white)
+                Text("of \(total)").font(.caption.weight(.medium)).foregroundStyle(Sprint.muted)
             }
         }
-        .accessibilityLabel("Badges, \(earned.count) of \(badges.count) earned")
+        .accessibilityLabel("Badges, \(won) of \(total) earned")
+        .task(id: steps.loaded) {
+            if steps.loaded { await history.load() }
+        }
     }
 }
 
@@ -483,8 +493,8 @@ private struct MusclesDoor: View {
 
     var body: some View {
         DoorTile(title: "Muscles") {
-            HalftoneBody(side: .front, lit: lit, region: .upper, spacing: 2.6)
-                .frame(width: 64, height: 56)
+            HalftoneBody(side: .front, lit: lit, region: .upper, spacing: 2.8)
+                .frame(width: 84, height: 60)
         } count: {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text("\(sets)").wide(.stat).foregroundStyle(Color.white)

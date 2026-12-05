@@ -994,34 +994,40 @@ struct MusclesView: View {
         var levels: [Muscle: Int] = [:]
         for m in Muscle.allCases { levels[m] = level(m, s) }
         let callout = pick.map { m in (m.name, mode == .sets ? "\(MuscleShade.setsText(s.sets(m))) sets" : s.state(m).title) }
-        return VStack(spacing: Space.g2) {
-            ZStack {
-                if let callout, selected != nil {
-                    VStack(spacing: 0) {
-                        Text(callout.0).font(.caption2.weight(.semibold)).foregroundStyle(Color.black.opacity(0.6))
-                        Text(callout.1).wide(.small).foregroundStyle(Color.black)
+        // The callout floats over the front figure's head, as drawn, so no
+        // empty band is held for it above the bodies.
+        return HStack(spacing: Space.g3) {
+            ForEach([MuscleSide.front, .back], id: \.self) { side in
+                VStack(spacing: Space.g2) {
+                    HalftoneHeat(side: side, levels: levels, highlight: selected) { m in
+                        guard selected != m else { return }
+                        Feel.selection()
+                        selected = m
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 5)
-                    .background(Color.white, in: .rect(cornerRadius: 10, style: .continuous))
-                    .transition(.opacity)
+                    .frame(height: 260)
+                    Caps(text: side == .front ? "Front" : "Back")
                 }
+                .frame(maxWidth: .infinity)
             }
-            .frame(height: 40)
+        }
+        .overlay(alignment: .top) {
             HStack(spacing: Space.g3) {
-                ForEach([MuscleSide.front, .back], id: \.self) { side in
-                    VStack(spacing: Space.g2) {
-                        HalftoneHeat(side: side, levels: levels, highlight: selected) { m in
-                            guard selected != m else { return }
-                            Feel.selection()
-                            selected = m
+                ZStack {
+                    if let callout, selected != nil {
+                        VStack(spacing: 0) {
+                            Text(callout.0).font(.caption2.weight(.semibold)).foregroundStyle(Color.black.opacity(0.6))
+                            Text(callout.1).wide(.small).foregroundStyle(Color.black)
                         }
-                        .frame(height: 260)
-                        Caps(text: side == .front ? "Front" : "Back")
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 5)
+                        .background(Color.white, in: .rect(cornerRadius: 10, style: .continuous))
+                        .transition(.opacity)
                     }
-                    .frame(maxWidth: .infinity)
                 }
+                .frame(maxWidth: .infinity)
+                Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
             }
+            .allowsHitTesting(false)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Body map. Pick a muscle from the list below.")

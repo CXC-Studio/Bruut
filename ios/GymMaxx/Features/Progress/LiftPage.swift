@@ -150,7 +150,8 @@ struct LiftPage: View {
         let best = series.best(m)
         let value = best.map { LiftSeries.valueText($0.value) } ?? "–"
         let unit = series.unit(m).uppercased()
-        return HStack(alignment: .firstTextBaseline, spacing: 8) {
+        // "EST. MAX" sits on the number's baseline, "LB" over it.
+        return HStack(alignment: .lastTextBaseline, spacing: 8) {
             Text(value)
                 .font(.wide(.number))
                 .tracking(-0.05 * Wide.number.rawValue)
