@@ -88,25 +88,26 @@ Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, l
 6. "Start push day", lilac. Then the nav (Train on).
 
 ## Logger (`train.html`)
-- Flat black, no wash, no nav: numbers read fastest on black. The only colour surfaces: lilac (the dock's Log button, or the pad's go key while the pad is up), lime (done), gold (records).
+- Flat black, no wash, no nav: numbers read fastest on black. The only colours: lilac (the dock's Log button, or the pad's go key while the pad is up: the one fill), coral (done), gold (records).
+- Done sets in the logger: coral `#FF6B4A` (`Sprint.coral`), never lime and never a solid slab: row coral 7%, check tile coral 20% with a coral 28% hairline and a coral tick; drop sets the same at 5%. "Under last time" stays white.
 - Header on the back-button line: ⌄ minimise 40 pt `#1D1D20` at 20, 56; "Push Day · 24:18 ›" (taps open the whole workout); Finish, a grey pill, right.
-- Lift strip at y 108: a 30 pt tile per lift, 10 apart, a 3 pt line under each filling lime with its sets; the current lift ringed white; + tile adds a lift. Tap to jump, hold and drag to reorder. Hairline under it.
+- Lift strip at y 108: a 30 pt tile per lift, 10 apart, a 3 pt line under each filling coral with its sets (a finished lift's glyph coral too); the current lift ringed white; + tile adds a lift. Tap to jump, hold and drag to reorder. Hairline under it.
 - The current lift, the hero, at 160:
-  - Meta row: the lift drawing on a 44 pt tile (plays its rep; tap for how to), "SET 2 OF 4" Inter Bold 11 caps white (Done lime, Skipped grey), kit and best under it ("Barbell · Best 190 × 6", 12.5 grey), ••• right (Targets, warm-ups, Swap, Skip for today, Move).
+  - Meta row: the lift drawing on a 44 pt tile (plays its rep; tap for how to), "SET 2 OF 4" Inter Bold 11 caps white (Done coral, Skipped grey), kit and best under it ("Barbell · Best 190 × 6", 12.5 grey), ••• right (Targets, warm-ups, Swap, Skip for today, Move).
   - The name, Unbounded Bold 32, wraps to two lines rather than shrinking (28 for three-word names). Tap for history.
   - Before the first set, one sentence on the target: "**Up 5 lb.** Last time was 180 × 8 on all 4 sets."
 - Set table: SET · PREVIOUS · LB · REPS · ✓ caps 10 `#6D6D74` (LB EACH for pairs). Columns 36 / flex / 66 / 52 / 40, 7 apart; rows 48 tall, 52 apart; boxes 40 tall `#1D1D20` r12, numbers Unbounded 17.
   - The set the dock logs: number on a white square, row white 5% with a white 13% ring.
   - The box being typed: 2 pt white ring, lilac caret.
-  - Done: row lime 8.5%, boxes lose their fill, numbers white 62%, check tile solid lime.
+  - Done: row coral 7%, boxes lose their fill, numbers white 62%, check tile coral 20% with a coral tick.
   - Record: row gold 15%, numbers gold, the gold plate on a gold check tile.
   - Previous copies into the set on tap.
   - Footer: "+ Add set" (wide) and "+ Warm-up", white 8% r12, 40 tall. Warm-ups off by default.
-- Other lifts fold to one tile, rows 50 tall: tile, name, then "DONE" lime caps over "4 sets · 185 × 8", or "3 × 10" grey. Tap opens it. A superset keeps both lifts open, with an A1 / A2 switch in the meta row.
+- Other lifts fold to one tile, rows 50 tall: tile, name, then "DONE" coral caps over "4 sets · 185 × 8", or "3 × 10" grey. Tap opens it. A superset keeps both lifts open, with an A1 / A2 switch in the meta row.
 - Swipe a set left: the row slides 84 pt to show Remove (trash and the word in red on white 8%). A long swipe removes it. Undo toast follows. The last set only gives.
 - Drop set: hold a set and drag it onto the set above. The target gets a 2 pt white ring and a callout "Let go: drop set of set 2"; the lifted row is `#2A2A2F`, 3.5% bigger, tilted 1.2°, deep shadow. Let go: an indented "↳ D1" row, 40 tall, "10 lb lighter" where Previous goes. No dialog. Toast "Drop set, just for today · Undo" for 5 s, centred just above the dock.
 - Dock: one tile r26 `#151517`, 12 from the edges and the bottom, sections over hairlines:
-  1. The line, 38 tall: lime ▲ and "5 lb **over** last time" ("over" lime, "under" white, "Same as last time" grey), detail grey right. Live while typing; after a beat it says "Set 1: 5 lb over last time". A record replaces it with the gold plate, "New record" gold and "140 × 8 · was 135 × 8" (tap: the record sheet).
+  1. The line, 38 tall: coral ▲ and "5 lb **over** last time" ("over" coral, "under" white, "Same as last time" grey), detail grey right. Live while typing; after a beat it says "Set 1: 5 lb over last time". A record replaces it with the gold plate, "New record" gold and "140 × 8 · was 135 × 8" (tap: the record sheet).
   2. Rest, idle, 46: timer, "REST 2:00", "Starts when you log a set". Running, 68: "REST" + time Unbounded 26, "next · set 3 · 35 × 12", −15 / +15 / Skip keys (white 8%, r10), a 3 pt drain line.
   3. While the weight is typed: barbells show the plates, 60 tall (one side of the bar drawn, "45 + 25 A SIDE", "Was 45 + 10 + 10 + 2.5", a "Bar 45" tag; tap for the plate loader sheet). Dumbbells open the rack here, 92 tall: the app's dumbbell renders, the size in the middle lifted on a white 7% slot with its number Unbounded 14, the others 70%; flick, a tick per size; ⌄ closes it. Rest keeps running as a slim 42 pt line above the rack.
   4. The action: "Log set 2 · 185 lb × 8", lilac, 56 tall, left aligned, this lift's sets as a ring round a check at the right. Or the pad: 4 × 4 keys 44 tall, 6 apart — digits Unbounded 20 on `#26262A`; −5 / +5 (Lighter / Heavier on dumbbells), Previous, hide, ⌫ on `#1B1B1E`; the go key lilac, "Next", then "Log ✓" on the set's last box.
