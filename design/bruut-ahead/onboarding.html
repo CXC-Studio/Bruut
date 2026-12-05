@@ -107,7 +107,7 @@ canvas{display:block}
 <section class="band">
   <div class="wrap">
     <h1>Onboarding</h1>
-    <p class="lede">First open to first Home in seven screens, now in colour. Each question has its own colour: a wash from the top and a big halftone picture of the question in white dots. The icons are redrawn as one family, in the line of Bruut's equipment glyphs. The one main button is white and there's no lilac anywhere. Sample data: Sam, Friday, Dec 4.</p>
+    <p class="lede">First open to first Home in seven screens, in colour. Each question has its own colour: a wash from the top and a big halftone picture of the question in white dots. The icons are solid two-tone shapes in the colour of the step they sit in, never white lines. The one main button is white and there's no lilac anywhere. Sample data: Sam, Friday, Dec 4.</p>
   </div>
 </section>
 
@@ -125,7 +125,7 @@ canvas{display:block}
 
 <section class="shot ic" data-shot="onboarding-icons">
   <h2>The icon family</h2>
-  <p>Every icon in the flow, at 96, 44 and 28 px on black, each with the accent colour of the step it lives in. Drawn on the same 24 pt grid, with the same stroke and chamfers as the app's equipment glyphs, and centred on their own ink.</p>
+  <p>Every icon in the flow, at 96, 44 and 28 px on black, in the colour of the step it lives in. Solid shapes in two tones of that colour on the 24 pt grid of the app's equipment glyphs, details cut out, each centred on its own ink. Round 2 drew them as white lines over a small colour fill, which is why they read as white; the six treatments tried are below.</p>
   <div class="fam" id="fam"></div>
 </section>
 
@@ -175,9 +175,9 @@ stronger:{g:'Goal',n:'Get stronger',
  s:'M1.6 16L2.5 16M21.5 16L22.4 16M7.4 16L16.6 16M3.1 12.5L3.5 12.5L4.1 13.1L4.1 18.9L3.5 19.5L3.1 19.5L2.5 18.9L2.5 13.1ZM20.5 12.5L20.9 12.5L21.5 13.1L21.5 18.9L20.9 19.5L20.5 19.5L19.9 18.9L19.9 13.1ZM5.9 9.5L6.4 9.5L7.4 10.5L7.4 21.5L6.4 22.5L5.9 22.5L4.9 21.5L4.9 10.5ZM17.6 9.5L18.1 9.5L19.1 10.5L19.1 21.5L18.1 22.5L17.6 22.5L16.6 21.5L16.6 10.5ZM12 12.6L12 2.6M8.8 5.8L12 2.6L15.2 5.8',
  f:`${R(4.9,9.5,7.4,22.5,1)}${R(16.6,9.5,19.1,22.5,1)}`},
 muscle:{g:'Goal',n:'Build muscle',
- L:[['lo','f','M2.4 14L16 14L16 19.8L2.4 19.8Z'],['lo','f','M13.6 9.4L19.6 8.2C21 11 21.8 13.6 21.8 15.8C21.8 18.2 19.8 19.8 17.4 19.8L14.4 19.8Z'],['lo','f',R(12,2.4,20.2,9.4,1.8)],
-  ['hi','f','M2.4 14.6C2.4 9.4 5.6 6.6 8.9 6.6C12.2 6.6 14.4 9.4 14.4 14.4Z']],
- C:[['s','M13.4 8.8L14.2 15.2',1.3],['s','M2 15.4C6 15.9 10.4 15.6 14.4 14.6',1.3],['s','M14.6 5.9L18.2 5.9',1.2]],
+ L:[['lo','f','M2.4 14L18 14L18 19.8L2.4 19.8Z'],['lo','f','M16 9L20.4 8.2C21.3 10.8 21.8 13.2 21.8 15.6C21.8 18 20 19.8 17.6 19.8L16 19.8Z'],['lo','f',R(12.6,2.6,20.8,9.4,1.8)],
+  ['hi','f','M2.4 14.6C2.4 9.2 5.4 6.4 8.6 6.4C11.8 6.4 14.2 9 14.6 14.4Z']],
+ C:[['s','M2 15.4C6 15.9 10.4 15.6 14.8 14.6',1.3],['s','M14.8 6L18.4 6',1.2]],
  s:'M2.5 19.4L15.2 19.4C18.6 19.4 21 17 21 13.8C21 10.6 19.6 7.6 17.6 4.8L16.4 3.4L12.4 3.4L11 4.8L11 6.6L12.4 8L14.4 8C15.4 9.4 15.8 10.6 15.6 11.8C13.6 9.4 9.8 8.6 6.6 10.4C4.8 11.4 3.6 12.6 2.5 13.4ZM15.6 11.8C12.6 14.4 7 15.2 2.8 15M12.6 5.7L15.2 5.7',
  f:'M2.5 13.4C3.6 12.6 4.8 11.4 6.6 10.4C9.8 8.6 13.6 9.4 15.6 11.8C12.6 14.4 7 15.2 2.8 15Z'},
 leaner:{g:'Goal',n:'Lose fat, keep muscle',
@@ -387,7 +387,8 @@ const ART={
   [[24,26,92],[54,18,68],[250,18,68],[276,26,92]].forEach(([x,w,h])=>{mx.fillStyle=LIT;rr(x-w/2+ (x<150?0:0),51-h/2,w,h,9);mx.fillStyle=DUO;rr(x-w/2+7,51-h/2+7,w-14,h-14,4)})},
  week:(mx,W,H,o)=>{const pat=o.pat.split('');const w=34,g=(W-40-7*w)/6;pat.forEach((p,i)=>{const x=20+i*(w+g);const h=p==='-'?22:H-28;mx.fillStyle=p==='-'?DIM:LIT;mx.beginPath();mx.roundRect(x,H-24-h,w,h,10);mx.fill()})},
  glyph:(mx,W,H,o)=>{const I=ICONS[o.k];const s=(H-8)/20;mx.save();mx.translate(W/2-12*s,H/2-12*s-1);mx.scale(s,s);
-  if(I.f){mx.fillStyle=DUO;mx.fill(new Path2D(I.f))}mx.strokeStyle=LIT;mx.lineWidth=2.4;mx.lineCap='round';mx.lineJoin='round';mx.stroke(new Path2D(I.s));if(I.s2)mx.stroke(new Path2D(I.s2));mx.restore()},
+  mx.lineJoin='round';for(const l of I.L){const c=l[0]==='hi'?LIT:DUO;if(l[1]==='f'){mx.fillStyle=c;mx.fill(new Path2D(l[2]))}else{mx.strokeStyle=c;mx.lineWidth=l[3]||2;mx.lineCap='butt';mx.stroke(new Path2D(l[2]))}}
+  mx.globalCompositeOperation='destination-out';for(const c of I.C||[]){if(c[0]==='f')mx.fill(new Path2D(c[1]));else{mx.lineWidth=c[2]*1.4;mx.lineCap='round';mx.stroke(new Path2D(c[1]))}}mx.restore()},
  ecg:(mx,W,H,o)=>{const N=[6.9,7.6,5.8,7.2,8.1,7.0,7.4];const w=26,g=(W-40-7*w)/6;N.forEach((v,i)=>{const h=v/9*(H-30);mx.fillStyle=DIM;mx.beginPath();mx.roundRect(20+i*(w+g),H-h,w,h,8);mx.fill()});
   mx.strokeStyle=LIT;mx.lineWidth=9;mx.lineCap='round';mx.lineJoin='round';const y=H*.42;mx.beginPath();
   [[0,y],[W*.3,y],[W*.36,y-H*.22],[W*.44,y+H*.38],[W*.52,y-H*.4],[W*.58,y+H*.12],[W*.63,y],[W,y]].forEach(([x,yy],i)=>i?mx.lineTo(x,yy):mx.moveTo(x,yy));mx.stroke()}
@@ -623,7 +624,7 @@ ${GO('Go to Home',652,{left:144})}
 const sw=c=>`<i class="sw" style="background:${COL[c].hex}"></i>`;
 const ROW1=[
 {n:'1 · Your name',c:'red',k:'Skip',p:'Red, because first open arrives here from the splash, flying through the B into the same red. The mark lands in the corner in black, like Home\'s wordmark, and the field of equipment icons stays faintly in the red. The promise, said once: no account, no server. Skip is honest: Home just says "Good evening".',h:s1},
-{n:'2 · Your goal',c:'violet',k:'Back',p:'Violet, with the dot body front and back and the muscles the goal works lit white. Each answer\'s icon sits on a violet-tinted tile with its accent in violet. The picked answer takes a violet tint and a white outline. White text sits on dark tiles, never on bright colour.',h:s2()},
+{n:'2 · Your goal',c:'violet',k:'Back',p:'Violet, with the dot body front and back and the muscles the goal works lit white. Each answer\'s icon is solid violet in two tones: bright for the thing, shade for the structure. The picked answer takes a violet tint and a white outline. White text sits on dark tiles, never on bright colour.',h:s2()},
 {n:'3 · Experience',c:'emerald',k:'Back',p:'Emerald for growth. The picture is three plates in dots, and the ones you\'ve earned are lit: two for 1 to 3 years. The icons tell the same story, one plate on the bar, then two, then three. This and the goal choose the program together.',h:s3},
 {n:'4 · Days a week',c:'blue',k:'Back',p:'Blue. The week in dots: training days stand tall with their letter, rest days sit low. The picture is the split you picked, so the four keys under it change it live. The split is named in one tile below.',h:s4()},
 {n:'5 · Your kit',c:'red',k:'Back',p:'Red, the training colour. The picture is the answer: a power rack with a loaded bar, in dots, drawn like the Gym icon, with its plates as the duotone fill. Each place has an icon of real kit: the rack, a house with a bar, a hex dumbbell, a band with handles.',h:s5()}];
@@ -664,11 +665,11 @@ const TREAT=[
  ['mat','T4 · Iron and colour','Steel structure, one coloured part. Equipment looks real; the moon and heart have no iron, so the family splits in two.',''],
  ['dot','T5 · Halftone','The dot language. Lovely at 96, mush at 28: the dots are a pixel wide.',''],
  ['ink','T6 · Ink on colour','Black glyph cut into a solid colour chip. Loud: four bright chips per screen, so the picked answer stops standing out.','']];
-const tileOf=(mode,c,on,o={})=>{const sz=o.sz||42;let bg;
- if(mode==='ink')bg=c.l;else if(o.bare)bg='transparent';else bg=hexA(c.l,o.tint!=null?o.tint:(on?.22:.14));
- return `<span class="gl" style="width:${sz}px;height:${sz}px;border-radius:${o.r||13}px;background:${bg}">`};
+const tileOf=(mode,c,on,o={})=>{const sz=o.sz||44;let bg;
+ if(mode==='ink')bg=c.l;else if(o.bare)bg='transparent';else bg=hexA(c.l,o.tint!=null?o.tint:(on?.16:.10));
+ return `<span class="gl" style="width:${sz}px;height:${sz}px;border-radius:${o.r||14}px;background:${bg}">`};
 const ctxRow=(k,t,d,on,cn,mode,o={})=>{const c=COL[cn];const bgc=on?`linear-gradient(${hexA(c.l,.16)},${hexA(c.l,.16)}),#151517`:'#151517';
- return `<div class="ans ${on?'on':''}" style="background:${bgc};box-shadow:${on?'inset 0 0 0 2px #fff':'inset 0 0 0 1px rgba(255,255,255,.06)'};${o.pad?`padding-left:${o.pad}px;`:''}">${tileOf(mode,c,on,o)}${icon(k,o.is||28,cn,mode)}</span><span style="flex:1;min-width:0"><span class="ti">${t}</span><span class="de">${d}</span></span>${on?`<span style="flex:none;width:26px;height:26px;border-radius:13px;background:#fff;display:grid;place-items:center">${icon('check',14,'#0a0a0b')}</span>`:`<span style="flex:none;width:26px;height:26px;border-radius:13px;box-shadow:inset 0 0 0 2px rgba(255,255,255,.16)"></span>`}</div>`};
+ return `<div class="ans ${on?'on':''}" style="background:${bgc};box-shadow:${on?'inset 0 0 0 2px #fff':'inset 0 0 0 1px rgba(255,255,255,.06)'};${o.pad?`padding-left:${o.pad}px;`:''}">${tileOf(mode,c,on,o)}${icon(k,o.is||32,cn,mode)}</span><span style="flex:1;min-width:0"><span class="ti">${t}</span><span class="de">${d}</span></span>${on?`<span style="flex:none;width:26px;height:26px;border-radius:13px;background:#fff;display:grid;place-items:center">${icon('check',14,'#0a0a0b')}</span>`:`<span style="flex:none;width:26px;height:26px;border-radius:13px;box-shadow:inset 0 0 0 2px rgba(255,255,255,.16)"></span>`}</div>`};
 document.getElementById('optp').textContent='Eight icons in every treatment, at 96, 44 and 28 px on black, and on real answer rows (picked and not) from Goal and Kit. Round 2 is first, for reference. The pick is T3, two-tone solid: colour carries every icon, the two tones keep plates apart from the bar at 28 px, and solid shapes sit with the solid wash and dot art above.';
 document.getElementById('opts').innerHTML=TREAT.map(([m,n,d,pk])=>`<div class="opt ${pk?'on':''}"><div class="lab"><b>${n}</b><span>${d}</span>${pk?`<i>${pk}</i>`:''}</div>
 <div class="ico8">${EIGHT.map(([k,cn])=>{const chip=s=>`<span style="width:${s}px;height:${s}px;border-radius:${Math.round(s*.3)}px;background:${COL[cn].l};display:grid;place-items:center">${icon(k,Math.round(s*.7),cn,m)}</span>`;
@@ -677,9 +678,9 @@ document.getElementById('opts').innerHTML=TREAT.map(([m,n,d,pk])=>`<div class="o
  return `<div class="c"><div style="height:110px;display:grid;place-items:center">${big}</div><div class="sm">${sm(44)}${sm(28)}</div></div>`}).join('')}</div>
 <div class="ctx">${ctxRow('stronger','Get stronger','Heavier lifts on the big ones',true,'violet',m)}${ctxRow('muscle','Build muscle','More sets where you need them',false,'violet',m)}${ctxRow('gym','Gym','Bars, racks, cables, machines',true,'red',m)}${ctxRow('dumbbells','Dumbbells only','An adjustable pair or a rack',false,'red',m)}</div></div>`).join('')+
 `<div class="opt"><div class="lab"><b>The tile</b><span>T3 in four containers. Picked: a bigger glyph on a lighter tile, so the glyph carries the colour and the tile only holds it.</span><i>PICK: B</i></div><div class="ctn" style="grid-column:2 / 4">${[
- ['A · Round 2 tile','42 pt, r13, 14% tint, glyph 28.',{}],
+ ['A · Round 2 tile','42 pt, r13, 14% tint, glyph 28.',{sz:42,r:13,tint:.14,is:28}],
  ['B · Bigger glyph','44 pt, r14, 10% tint (16% picked), glyph 32.',{sz:44,r:14,tint:null,is:32,pick:1}],
- ['C · No tile','The glyph alone at 32. Clean, but rows lose their rhythm.',{bare:1,is:32,sz:36}],
+ ['C · No tile','The glyph alone at 32. Clean, but the rows lose their rhythm.',{bare:1,is:32,sz:36,tint:0}],
  ['D · Deep tile','44 pt, 26% tint, glyph 30. The tile competes with the glyph.',{sz:44,r:14,tint:.26,is:30}]].map(([n,d,o])=>{const oo=o.pick?{...o}:o;
   const row=(k,t,dd,on,cn)=>ctxRow(k,t,dd,on,cn,'two',o.pick?{...o,tint:on?.16:.1}:o);
   return `<div class="box"><b>${n}</b><span class="nt">${d}</span>${row('gym','Gym','Bars, racks, cables',true,'red')}${row('home','Home gym','A rack, a bench, your garage',false,'red')}${row('dumbbells','Dumbbells only','An adjustable pair',false,'red')}</div>`}).join('')}</div></div>
