@@ -276,8 +276,8 @@ nonisolated enum ProgramCatalog {
             r("DB Bench Press", 3, 8, 12, rest: 120, alt: "DB Floor Press"),
             r("Single-Arm DB Row", 3, 8, 12, rest: 90, alt: "Bent-Over DB Row"),
             r("DB Romanian Deadlift", 3, 8, 12, rest: 120),
-            r("Lateral Raise", 2, 12, 15, rest: 60, pair: 1),
-            r("DB Curl", 2, 10, 15, rest: 60, pair: 1),
+            r("Lateral Raise", 3, 12, 15, rest: 60, pair: 1),
+            r("DB Curl", 3, 10, 15, rest: 60, pair: 1),
         ]),
         ProgramDay(name: "Full body · B", slots: [
             r("Bulgarian Split Squat", 3, 8, 12, rest: 90, alt: "DB Reverse Lunge"),

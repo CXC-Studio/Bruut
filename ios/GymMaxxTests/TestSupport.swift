@@ -78,3 +78,19 @@ func newBench() -> Lift {
     return lift
 }
 #endif
+
+#if DEBUG
+/// Runs `body` with the program run kept in a suite of its own, removed
+/// afterwards, so a test never moves the phone's own program.
+@MainActor
+func withProgramRun<T>(_ body: (UserDefaults) throws -> T) rethrows -> T {
+    let scratch = scratchDefaults()
+    let before = ProgramRun.defaults
+    ProgramRun.defaults = scratch.defaults
+    defer {
+        ProgramRun.defaults = before
+        scratch.defaults.removePersistentDomain(forName: scratch.name)
+    }
+    return try body(scratch.defaults)
+}
+#endif
