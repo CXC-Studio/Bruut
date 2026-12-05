@@ -750,7 +750,7 @@ enum ProgramRun {
     /// Edit on a program day: the lifts as you left them become that day
     /// for every time it comes round. A lift kept or swapped keeps its slot's
     /// scheme and rest; a new one gets a rep range from the library.
-    static func edit(_ program: TrainingProgram, lifts: [Lift], name: String) {
+    static func edit(_ program: TrainingProgram, lifts: [Lift], name: String, kit: ProgramKit = KitFit.kit) {
         guard let plan = ProgramCatalog.plan(program.id) else { return }
         var current = run(for: program)
         guard let found = ProgramEngine.slots(plan, run: current) else { return }
@@ -759,7 +759,8 @@ enum ProgramRun {
         for lift in lifts {
             if let k = ProgramEngine.slotIndex(lift.id), day.slots.indices.contains(k) {
                 var s = day.slots[k]
-                if lift.name != s.lift && lift.name != s.alt {
+                // Swapped: not the lift this slot shows on your kit.
+                if lift.name != ProgramEngine.exercise(for: s, kit: kit)?.name {
                     s.lift = lift.name
                     s.alt = nil
                     if case .range = s.scheme {} else { s.scheme = Self.range(for: lift) }

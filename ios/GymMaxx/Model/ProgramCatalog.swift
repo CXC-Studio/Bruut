@@ -317,7 +317,7 @@ nonisolated enum ProgramCatalog {
         ]),
         ProgramDay(name: "Upper · volume", slots: [
             r("Incline DB Press", 3, 10, 15, rest: 90, alt: "Push-Up"),
-            r("Chest-Supported DB Row", 3, 10, 15, rest: 90, alt: "Bent-Over DB Row"),
+            r("Chest-Supported DB Row", 4, 10, 15, rest: 90, alt: "Bent-Over DB Row"),
             r("DB Fly", 2, 12, 15, rest: 60),
             r("Lateral Raise", 3, 12, 20, rest: 60, pair: 1),
             r("Rear Delt Fly", 3, 12, 20, rest: 60, pair: 1),
