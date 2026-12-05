@@ -6,7 +6,7 @@
 /* VOICE work: a design review for one person
    IDEA first open to first Home in seven screens, each question with its own colour moment, and one icon family for the whole flow
    PICTURE four parts: the questions, the payoff and dumbbell path, the icon family on its own, and the two colour directions compared
-   COLOUR graphite wall; black screens; each step's colour (red, violet, emerald, blue, red, emerald) lives in solid chips with black icons, the progress bar, the last words of the question, the dot picture and the picked row, which fills solid; the one primary button is white; no lilac, no lime
+   COLOUR graphite wall; black screens; each step's colour (red, violet, emerald, blue, red, emerald) lives in two-tone icons with no chip behind them, the progress bar, the last words of the question, the dot picture and the picked row, which takes a ring and glow; the one primary button is white; no lilac, no lime
    TYPE Unbounded (questions, titles and numbers) + Inter (everything else)
    LAYOUT title across the top, then a row of phones per part with a note under each */
 :root{color-scheme:light dark;--bg:light-dark(#e6e3df,#111112);--ink:light-dark(#141414,#ededed);--mute:light-dark(#5b5853,#a19f9b);--line:light-dark(#cfcac3,#2a2a2c);--card:light-dark(#f3f1ee,#1a1a1c)}
@@ -96,7 +96,6 @@ canvas{display:block}
 .ctn .box .ans{position:relative;left:auto;right:auto;height:58px}
 .ctn .box b{font:700 13px Unbounded;letter-spacing:-.02em}
 .ctn .box span.nt{font:500 12px/1.4 Inter;color:#a5a5ab}
-.ans.pk .ti{color:#0a0a0b}
 .fam .prof1{display:grid;grid-template-columns:360px 1fr;gap:20px;align-items:start}
 .fam .prof1 .grp{background:#151517;border-radius:22px;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
 .fam .prof1 .row{height:44px;display:flex;align-items:center;gap:11px;padding:0 14px 0 12px;border-bottom:1px solid rgba(255,255,255,.06)}
@@ -108,6 +107,23 @@ canvas{display:block}
 .fam .cmh i{font:700 10.5px Inter;font-style:normal;letter-spacing:.06em;background:#f4f4f5;color:#0a0a0b;border-radius:7px;padding:3px 7px;margin-left:8px;vertical-align:2px}
 .fam .cmh span{display:block;font:500 12.5px/1.45 Inter;color:#a5a5ab;margin:4px 0 12px}
 .fam .cmp2{display:flex;gap:14px;zoom:.8}
+.fam .cm.pk{box-shadow:inset 0 0 0 2px #f4f4f5}
+.fam .nm small{font:500 11px Inter;color:#6d6d74;margin-left:4px}
+.fam .lo4{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.fam .lc{background:#111113;border-radius:18px;padding:14px 16px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.05)}
+.fam .lh b{font:700 13px Unbounded;letter-spacing:-.02em}
+.fam .lr{display:flex;align-items:center;gap:10px;margin-top:10px}
+.fam .ln{flex:1;display:flex;align-items:center;gap:7px;font:600 12px Inter;color:#b9b9bf;white-space:nowrap}
+.fam .ln i{width:12px;height:12px;border-radius:4px;display:inline-block}
+.fam .lb{display:flex;gap:12px;padding:9px 12px;border-radius:12px}
+.fam .vio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.fam .vc{background:#0d0d0f;border-radius:20px;padding:14px 14px 16px}
+.fam .vh{display:flex;align-items:center;gap:8px}
+.fam .vh i{width:18px;height:18px;border-radius:6px;display:inline-block}
+.fam .vh b{font:700 13px Unbounded;letter-spacing:-.02em}
+.fam .vh em{font:700 10px Inter;font-style:normal;letter-spacing:.06em;background:#f4f4f5;color:#0a0a0b;border-radius:6px;padding:2px 6px}
+.fam .vc>span{display:block;font:500 12px/1.45 Inter;color:#a5a5ab;margin:5px 0 10px;min-height:52px}
+.fam .vc .mini{height:300px;border-radius:26px;margin:0 auto}
 .prof{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
 .prof .box{background:#0d0d0f;border-radius:18px;padding:14px}
 .prof .grp{background:#151517;border-radius:22px;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
@@ -119,25 +135,25 @@ canvas{display:block}
 <section class="band">
   <div class="wrap">
     <h1>Onboarding</h1>
-    <p class="lede">First open to first Home in seven screens. Black screens, with each question's colour carried by solid chips: every icon is a black shape on a chip of the step's colour, the picked answer fills with that colour, and the bar, the end of the question and the dot picture take it too. The one main button is white. Sample data: Sam, Friday, Dec 4.</p>
+    <p class="lede">First open to first Home in seven screens. Black screens, with each question's colour carried by two-tone icons that sit right on the rows, no chip behind them. The picked answer takes a ring of the step colour, and the bar, the end of the question and the dot picture take it too. The one main button is white. Sample data: Sam, Friday, Dec 4.</p>
   </div>
 </section>
 
 <section class="shot" data-shot="onboarding-1">
   <h2>The questions</h2>
-  <p>Red, violet, emerald, blue, red: each step changes colour, so the flow moves forward. No wash: the colour comes from the chips, the progress bar, the last words of the question, the halftone picture (now in coloured dots) and the picked answer, which fills solid with black text. Unpicked rows stay dark with a coloured chip.</p>
+  <p>Red, violet, emerald, blue, red: each step changes colour, so the flow moves forward. No wash: the colour comes from the icons, the progress bar, the last words of the question, the halftone picture in coloured dots and the picked answer, which keeps its dark row and takes a ring, a soft glow and a coloured check. Every row's icon is two-tone in the step colour, with no chip or tile.</p>
   <div class="rail" id="row1"></div>
 </section>
 
 <section class="shot" data-shot="onboarding-2">
   <h2>Apple Health, the payoff, and the dumbbell path</h2>
-  <p>Health is emerald, the colour of "Ready". The payoff is the richest screen: the week as solid colour tiles marked in black with each day's lift, readiness, and a chip on every lift. Dumbbells only is a full answer: it asks which dumbbells, then picks Dumbbell Upper Lower.</p>
+  <p>Health is emerald, the colour of "Ready". The payoff is the richest screen: the week as solid colour tiles marked in black with each day's lift, readiness, and a two-tone icon on every lift. Dumbbells only is a full answer: it asks which dumbbells, then picks Dumbbell Upper Lower.</p>
   <div class="rail" id="row2"></div>
 </section>
 
 <section class="shot ic" data-shot="onboarding-icons">
   <h2>The icon family</h2>
-  <p>Round 4, the owner's pick: ink on colour. Every icon is one black shape on a solid chip of its step's colour, shown at 96, 44 and 28 px. Below: the picked state, the same chips on Profile, and the two readings of "without a wash".</p>
+  <p>Round 5: the chips were too much, so the round-3 two-tone icons come back with nothing behind them. First the two ways the owner named, no tile (A) and a black tile (B), on Goal and Kit; then two picked states; then the family, the dark-tone check, Profile, and the violet question.</p>
   <div class="fam" id="fam"></div>
 </section>
 
@@ -281,7 +297,7 @@ play:{g:'Control',n:'Start',L:[['hi','f','M7 4.2L19.2 11L19.2 13L7 19.8L5.8 19.1
 };
 
 /* step palettes: hi is the step's light tone, lo the same hue in shade (still clear of the dark tile) */
-const PAL={violet:{hi:'#9b8cff',lo:'#6450f2'},red:{hi:'#ff5a47',lo:'#c9321f'},emerald:{hi:'#33d880',lo:'#17924f'},blue:{hi:'#55a8ff',lo:'#2a6ad6'},
+const PAL={violet:{hi:'#9b8cff',lo:'#7462f7'},red:{hi:'#ff5a47',lo:'#d93b26'},emerald:{hi:'#33d880',lo:'#1ba85b'},blue:{hi:'#55a8ff',lo:'#367be6'},
  white:{hi:'#f4f4f5',lo:'#8d8d94'},steel:{hi:'#c9ccd2',lo:'#6b7078'}};
 let _icn=0;
 const HEXPAL={'#ff5a47':'red','#ff2a14':'red','#8c7bff':'violet','#2fd67b':'emerald','#4aa3ff':'blue'};
@@ -426,12 +442,22 @@ const drawField=c=>{const dpr=2,W=340,H=440;c.width=W*dpr;c.height=H*dpr;const k
   const a=.11*fade*mk;if(a<.003)continue;
   k.save();k.globalAlpha=a;k.translate(x,y);k.scale(30/24,30/24);k.translate(-12,-12);k.lineWidth=1.7;k.stroke(new Path2D(GLYPHS[kind]));k.restore()}}};
 
-/* ---------- onboarding pieces, round 4. dir 'F': black screens, colour from the chips, the bar, the headline and the picked row (the pick).
+/* ---------- onboarding pieces, round 5. dir 'F': black screens, colour from the two-tone icons, the bar, the headline and the picked row (the pick).
    dir 'W': the same with the step wash kept (for the comparison only) ---------- */
 const STEPS=6;
 const CH=n=>COL[n].ch;
-/* the chip: a solid step-colour rounded square with the icon in black ink. on=true flips it (black chip, colour icon) for a picked row */
-const chipG=(k,sz,cn,on=false)=>`<span class="gl" style="width:${sz}px;height:${sz}px;border-radius:${Math.round(sz*.3)}px;background:${on?'#0a0a0b':CH(cn)}">${on?icon(k,Math.round(sz*.72),{hi:CH(cn),lo:CH(cn)},'mono'):icon(k,Math.round(sz*.72),'#0a0a0b','ink')}</span>`;
+/* round 5: the round-3 two-tone icons, no chip. OPT.tile 'none' = the icon sits on the row, filling the slot the chip took;
+   'black' = on a near-black tile with a hairline. OPT.pick 'fill' = the picked row fills solid, icon turns black two-tone;
+   'ring' = the picked row stays dark with a step-colour ring and glow, coloured check, icon stays in colour */
+let OPT={tile:'none',pick:'ring'};
+const withOpt=(o,f)=>{const keep=OPT;OPT={...OPT,...o};try{return f()}finally{OPT=keep}};
+const INK2={hi:'#0a0a0b',lo:'rgba(10,10,11,.5)'};
+const glyphG=(k,sz,cn,on=false)=>{const fill=on&&OPT.pick==='fill';
+ if(OPT.tile==='black')return `<span class="gl" style="width:${sz}px;height:${sz}px;border-radius:${Math.round(sz*.3)}px;background:#0a0a0b;box-shadow:inset 0 0 0 1px rgba(255,255,255,.09)">${icon(k,Math.round(sz*.74),cn)}</span>`;
+ return `<span class="gl" style="width:${sz}px;height:${sz}px">${icon(k,Math.round(sz*.94),fill?INK2:cn)}</span>`};
+/* the picked look shared by rows, keys and pills */
+const PK=(ch,on)=>!on?{bg:'#151517',sh:'inset 0 0 0 1px rgba(255,255,255,.06)',tc:'',dc:''}:OPT.pick==='fill'?{bg:ch,sh:'none',tc:'color:#0a0a0b;font-weight:700',dc:'color:rgba(10,10,11,.78)'}:{bg:`linear-gradient(${hexA(ch,.13)},${hexA(ch,.13)}),#151517`,sh:`inset 0 0 0 2px ${ch},0 0 22px ${hexA(ch,.22)}`,tc:'font-weight:700',dc:'color:rgba(255,255,255,.74)'};
+const CHK=(ch,on,sz=26)=>on?`<span style="flex:none;width:${sz}px;height:${sz}px;border-radius:${sz/2}px;background:${OPT.pick==='fill'?'#0a0a0b':ch};display:grid;place-items:center">${icon('check',Math.round(sz*.54),OPT.pick==='fill'?ch:'#0a0a0b')}</span>`:`<span style="flex:none;width:${sz}px;height:${sz}px;border-radius:${sz/2}px;box-shadow:inset 0 0 0 2px rgba(255,255,255,.16)"></span>`;
 const head=(n,{skip='Skip',mark=false,dir='F'}={})=>{const cn=STEPC[n-1],c=COL[cn];const L=mark?104:72,R=skip?(skip.length>5?116:88):22;
  const seg=i=>dir==='W'?(i<n?'#fff':'rgba(0,0,0,.28)'):(i<n?c.ch:'rgba(255,255,255,.13)');
  const glass=dir==='W'?'rgba(0,0,0,.3)':'#1d1d20';
@@ -440,9 +466,9 @@ const head=(n,{skip='Skip',mark=false,dir='F'}={})=>{const cn=STEPC[n-1],c=COL[c
 ${skip?`<div style="right:20px;top:58px;height:36px;padding:0 14px;border-radius:18px;background:${glass};display:flex;align-items:center;font:600 14px Inter;color:#fff;z-index:2">${skip}</div>`:''}`};
 /* the question; <em> marks the words that take the step colour (white on a wash) */
 const Q=(top,text,cn,dir='F',size=30)=>`<div class="q" style="left:20px;right:18px;top:${top}px;font-size:${size}px;z-index:2">${text.replace(/<em>(.*?)<\/em>/g,(m,t)=>`<span style="color:${dir==='W'?'#fff':CH(cn)}">${t}</span>`)}</div>`;
-/* an answer row. Not picked: dark row, colour chip. Picked: the whole row fills with the step colour, black text, the chip goes black */
-const ANS=({top,h=62,k,t,d,on=false,step,gs=44})=>{const cn=STEPC[step-1],ch=CH(cn);
- return `<div class="ans ${on?'pk':''}" style="top:${top}px;height:${h}px;background:${on?ch:'#151517'};box-shadow:${on?'none':'inset 0 0 0 1px rgba(255,255,255,.06)'};z-index:2">${k?chipG(k,gs,cn,on):''}<span style="flex:1;min-width:0"><span class="ti" style="${on?'color:#0a0a0b;font-weight:700':''}">${t}</span>${d?`<span class="de" style="${on?'color:rgba(10,10,11,.78)':''}">${d}</span>`:''}</span>${on?`<span style="flex:none;width:26px;height:26px;border-radius:13px;background:#0a0a0b;display:grid;place-items:center">${icon('check',14,ch)}</span>`:`<span style="flex:none;width:26px;height:26px;border-radius:13px;box-shadow:inset 0 0 0 2px rgba(255,255,255,.16)"></span>`}</div>`};
+/* an answer row. Not picked: dark row, the two-tone icon in colour. Picked: per OPT.pick */
+const ANS=({top,h=62,k,t,d,on=false,step,gs=44})=>{const cn=STEPC[step-1],ch=CH(cn),P=PK(ch,on);
+ return `<div class="ans ${on?'pk':''}" style="top:${top}px;height:${h}px;background:${P.bg};box-shadow:${P.sh};z-index:2">${k?glyphG(k,gs,cn,on):''}<span style="flex:1;min-width:0"><span class="ti" style="${P.tc}">${t}</span>${d?`<span class="de" style="${P.dc}">${d}</span>`:''}</span>${CHK(ch,on)}</div>`};
 const GO=(t,top=652,o={})=>`<div class="go" style="top:${top}px;${o.left?`left:${o.left}px;`:''}">${o.icon||''}${t}</div>`;
 const PLAY=icon('play',15,'#0a0a0b');
 
@@ -470,7 +496,7 @@ const s1=`
 ${FIELD}${SB('6:31')}${head(1,{mark:true})}
 ${Q(118,'What should<br>we call <em>you?</em>','red')}
 <div style="left:22px;right:24px;top:196px;display:flex;gap:10px;align-items:flex-start;z-index:2">
- ${chipG('lock',28,'red')}
+ ${glyphG('lock',28,'red')}
  <span class="sub" style="font-size:14px;line-height:1.38"><b>No account. No server.</b> What you tell Bruut stays on this phone.</span></div>
 <div style="left:16px;right:16px;top:254px;height:64px;border-radius:20px;background:#151517;box-shadow:inset 0 0 0 2px #ff2a14;display:flex;align-items:center;padding:0 18px;z-index:2">
  <span class="t" style="font-size:26px;letter-spacing:-.04em">Sam</span><i style="display:block;width:2.5px;height:28px;background:#ff2a14;margin-left:3px;border-radius:2px"></i>
@@ -500,7 +526,7 @@ ${GO('Continue')}`;
 
 /* 4. DAYS, blue: the week in dots, training days tall */
 const SPLIT={2:'F--F---',3:'F-F-F--',4:'UL-UL--',5:'UL-PPL-',6:'PPLPPL-'};
-const dayKey=(d,on,left,w,top,ch)=>`<div style="left:${left}px;top:${top}px;width:${w}px;height:70px;border-radius:20px;background:${on?ch:'#151517'};box-shadow:${on?'none':'inset 0 0 0 1px rgba(255,255,255,.06)'};display:grid;place-items:center;z-index:2"><span class="t" style="font-size:28px;color:${on?'#0a0a0b':'#8d8d94'}">${d}</span></div>`;
+const dayKey=(d,on,left,w,top,ch)=>{const P=PK(ch,on);return `<div style="left:${left}px;top:${top}px;width:${w}px;height:70px;border-radius:20px;background:${P.bg};box-shadow:${P.sh};display:grid;place-items:center;z-index:${on?3:2}"><span class="t" style="font-size:28px;color:${on?(OPT.pick==='fill'?'#0a0a0b':ch):'#8d8d94'}">${d}</span></div>`};
 const s4=()=>{const ch=CH('blue'),w=(308-4*8)/5,top=388;let keys='';[2,3,4,5,6].forEach((d,i)=>keys+=dayKey(d,d===4,16+i*(w+8),w,top,ch));
  const wk=['M','T','W','T','F','S','S'],pat=SPLIT[4].split('');
  return `
@@ -512,7 +538,7 @@ ${Q(284,'How many<br><em>days a week?</em>','blue')}
 <div class="sub" style="left:22px;right:22px;top:354px;z-index:2">The days you can really make.</div>
 ${keys}
 <div class="tile" style="left:16px;right:16px;top:474px;height:84px;z-index:2"></div>
-<div style="left:32px;top:494px;display:flex;gap:12px;align-items:center;z-index:3">${chipG('showup',44,'blue')}<span><span style="display:block;font:600 15.5px Inter;letter-spacing:-.015em">Upper, Lower, Upper, Lower</span><span style="display:block;font:500 12.5px/1.35 Inter;color:#8d8d94;margin-top:3px;width:220px">Every lift twice a week, where strength moves fastest.</span></span></div>
+<div style="left:32px;top:494px;display:flex;gap:12px;align-items:center;z-index:3">${glyphG('showup',44,'blue')}<span><span style="display:block;font:600 15.5px Inter;letter-spacing:-.015em">Upper, Lower, Upper, Lower</span><span style="display:block;font:500 12.5px/1.35 Inter;color:#8d8d94;margin-top:3px;width:220px">Every lift twice a week, where strength moves fastest.</span></span></div>
 ${GO('Continue')}`};
 
 /* 5. KIT, red: the kit in dots, a rack for the gym, the hex dumbbell when dumbbells only */
@@ -527,7 +553,7 @@ ${GO('Continue')}`;
 
 /* 5b. KIT, dumbbells only: the answers fold, which dumbbells and a bench open under them */
 const RACKS=[['adjustable','Adjustable 5–52.5',true],['adjustable','Adjustable 10–90'],['fixed','Fixed 5–50'],['fixed','Fixed 5–100'],['dbrack','Gym rack 5–120'],['other','Other']];
-const chipI=(k,t,on,cn)=>`<span class="chip" style="padding-left:6px;${on?`background:${CH(cn)};box-shadow:none;color:#0a0a0b;font-weight:700`:''}">${chipG(k,24,cn,on)}${t}${on?`<span style="margin-left:2px;width:18px;height:18px;border-radius:9px;background:#0a0a0b;display:grid;place-items:center">${icon('check',11,CH(cn))}</span>`:''}</span>`;
+const chipI=(k,t,on,cn)=>{const ch=CH(cn),P=PK(ch,on);return `<span class="chip" style="padding-left:${OPT.tile==='black'?6:8}px;${on?`background:${P.bg};box-shadow:${OPT.pick==='fill'?'none':`inset 0 0 0 2px ${ch}`};${P.tc}`:''}">${glyphG(k,OPT.tile==='black'?24:22,cn,on)}${t}${on?CHK(ch,1,18).replace('flex:none;','flex:none;margin-left:2px;'):''}</span>`};
 const s5b=`
 ${SB('9:12')}${head(5,{skip:''})}
 ${artCV('glyph',[40,94,260,108],{k:'dumbbells'},4,1,ART_C('red'))}
@@ -548,14 +574,14 @@ ${Q(228,'Readiness<br><em>from day one</em>','emerald')}
 <div class="sub" style="left:22px;right:24px;top:298px;z-index:2">Your iPhone and Watch already keep your sleep and heart rate. Bruut turns them into a score that sets today's weights.</div>
 <div class="tile" style="left:16px;right:16px;top:366px;height:262px;z-index:2"></div>
 <div class="k" style="left:32px;top:382px;z-index:3">From Apple Health</div>
-${HROWS.map(([k,n,d,v],i)=>`<div style="left:16px;right:16px;top:${402+i*44}px;height:44px;padding:0 16px 0 12px;display:flex;align-items:center;gap:12px;z-index:3;${i<HROWS.length-1?'box-shadow:inset 0 -1px 0 rgba(255,255,255,.06)':''}">${chipG(k,34,'emerald')}<span style="flex:1;min-width:0"><span style="display:block;font:600 13.5px/1.2 Inter;letter-spacing:-.01em;white-space:nowrap">${n}</span><span style="display:block;font:500 11.5px Inter;color:#8d8d94;margin-top:2px;white-space:nowrap">${d}</span></span><span style="font:700 10px Inter;letter-spacing:.08em;color:${v==='Save'?'#0a0a0b':'#8d8d94'};${v==='Save'?`height:20px;padding:0 7px;border-radius:10px;background:${CH('emerald')};display:inline-flex;align-items:center`:''}">${v.toUpperCase()}</span></div>`).join('')}
+${HROWS.map(([k,n,d,v],i)=>`<div style="left:16px;right:16px;top:${402+i*44}px;height:44px;padding:0 16px 0 12px;display:flex;align-items:center;gap:12px;z-index:3;${i<HROWS.length-1?'box-shadow:inset 0 -1px 0 rgba(255,255,255,.06)':''}">${glyphG(k,34,'emerald')}<span style="flex:1;min-width:0"><span style="display:block;font:600 13.5px/1.2 Inter;letter-spacing:-.01em;white-space:nowrap">${n}</span><span style="display:block;font:500 11.5px Inter;color:#8d8d94;margin-top:2px;white-space:nowrap">${d}</span></span><span style="font:700 10px Inter;letter-spacing:.08em;color:${v==='Save'?'#0a0a0b':'#8d8d94'};${v==='Save'?`height:20px;padding:0 7px;border-radius:10px;background:${CH('emerald')};display:inline-flex;align-items:center`:''}">${v.toUpperCase()}</span></div>`).join('')}
 ${GO('Connect Apple Health',652,{icon:icon('heart',20,{hi:'#ff2a14',lo:'#ff2a14'},'mono')})}
 <div style="left:0;right:0;top:714px;text-align:center;font:500 11px Inter;color:#6d6d74;z-index:5">Apple asks next. It's read here and kept here.</div>`;
 
 /* the week from today: training days filled with the step colour and the day's lift in black, today ringed in white, rest days dark */
 const weekRow=(top,days,ch)=>`<div style="left:22px;top:${top}px;display:flex;gap:8px;z-index:2">${days.map(([d,k],i)=>{const today=i===0,plan=!!k;
  return `<span style="display:flex;flex-direction:column;align-items:center;gap:5px"><span style="width:36px;height:36px;border-radius:12px;background:${plan?ch:'#1d1d20'};${today?'box-shadow:0 0 0 2px #070708,0 0 0 4px #fff;':''}display:grid;place-items:center;font:700 14px Unbounded;letter-spacing:-.02em;color:#0a0a0b">${plan?k:''}</span><span style="font:700 10px Inter;letter-spacing:.08em;color:${plan||today?'#fff':'#6d6d74'}">${d}</span></span>`}).join('')}</div>`;
-const liftRow=(top,[g,n,s,sub],cn)=>`<div style="left:16px;right:16px;top:${top}px;height:42px;padding:0 16px 0 12px;display:flex;align-items:center;gap:12px;z-index:2;box-shadow:inset 0 -1px 0 rgba(255,255,255,.06)">${chipG(g,32,cn)}<span style="flex:1;min-width:0"><span style="display:block;font:600 14px/1.2 Inter;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${n}</span><span style="display:block;font:500 11.5px Inter;color:#8d8d94;margin-top:2px;white-space:nowrap">${sub}</span></span><span class="num" style="font-size:14.5px">${s}</span></div>`;
+const liftRow=(top,[g,n,s,sub],cn)=>`<div style="left:16px;right:16px;top:${top}px;height:42px;padding:0 16px 0 12px;display:flex;align-items:center;gap:12px;z-index:2;box-shadow:inset 0 -1px 0 rgba(255,255,255,.06)">${glyphG(g,32,cn)}<span style="flex:1;min-width:0"><span style="display:block;font:600 14px/1.2 Inter;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${n}</span><span style="display:block;font:500 11.5px Inter;color:#8d8d94;margin-top:2px;white-space:nowrap">${sub}</span></span><span class="num" style="font-size:14.5px">${s}</span></div>`;
 const STATS=(items,top,left=22,gap=18)=>`<div style="left:${left}px;top:${top}px;display:flex;gap:${gap}px;align-items:baseline;z-index:2">${items.map(([v,w])=>`<span style="display:flex;align-items:baseline;gap:5px"><span class="num" style="font-size:18px">${v}</span><span style="font:500 13px Inter;color:rgba(255,255,255,.66);white-space:nowrap">${w}</span></span>`).join('')}</div>`;
 const pillW=(t,top,right=20)=>`<div style="right:${right}px;top:${top-3}px;height:36px;padding:0 10px 0 14px;border-radius:18px;background:#1d1d20;display:flex;align-items:center;gap:4px;font:600 12.5px Inter;color:#fff;z-index:2">${t}${icon('chev',14,'#fff')}</div>`;
 const DATE=`<div style="left:20px;top:58px;height:36px;padding:0 14px;border-radius:18px;background:#1d1d20;display:flex;align-items:center;font:600 13px Inter;color:#fff;z-index:2">Fri, Dec 4</div>`;
@@ -615,7 +641,7 @@ ${SB('9:13')}${DATE}${pillW('Change',61)}
 <div style="left:22px;right:22px;top:218px;font:500 14px/1.4 Inter;color:rgba(255,255,255,.72);z-index:2">A heavier and a lighter day for each half, on your 5 to 52.5 lb pair. 4 days a week.</div>
 ${weekRow(268,[['F',''],['S','U'],['S','L'],['M',''],['T','U'],['W','L'],['T','']],CH('violet'))}
 <div class="say" style="left:22px;top:332px;font-size:15px;z-index:2"><b>4 days</b> this week. The first is tomorrow.</div>
-<div style="left:22px;top:362px;height:30px;padding:0 12px 0 4px;border-radius:15px;background:#1d1d20;display:flex;align-items:center;gap:8px;font:600 12.5px Inter;color:rgba(255,255,255,.82);z-index:2">${chipG('sleep',22,'violet')}Readiness comes after a few nights</div>
+<div style="left:22px;top:362px;height:30px;padding:0 12px 0 4px;border-radius:15px;background:#1d1d20;display:flex;align-items:center;gap:8px;font:600 12.5px Inter;color:rgba(255,255,255,.82);z-index:2">${glyphG('sleep',22,'violet')}Readiness comes after a few nights</div>
 <div class="k" style="left:22px;top:410px;color:${CH('violet')};z-index:2">Tomorrow</div>
 <div class="t" style="left:19px;top:426px;font-size:30px;z-index:2">Upper · strength</div>
 ${STATS([['55','min'],['6','lifts'],['19','sets']],466)}
@@ -629,36 +655,52 @@ ${GO('Go to Home',652,{left:144})}
 /* ---------- the rows ---------- */
 const sw=c=>`<i class="sw" style="background:${COL[c].ch}"></i>`;
 const ROW1=[
-{n:'1 · Your name',c:'red',k:'Skip',p:'Red. The splash\'s mark lands in the corner in red over the faint field of equipment icons; the field ring and caret are red too. The promise, said once, with a red lock chip: no account, no server. Skip is honest: Home just says "Good evening".',h:s1},
-{n:'2 · Your goal',c:'violet',k:'Back',p:'Violet. The dot body in violet dots, lit where the goal works, and the end of the question in violet. Every answer has a violet chip with its icon in black. The picked answer fills with violet, its text turns black and its chip turns black.',h:s2()},
-{n:'3 · Experience',c:'emerald',k:'Back',p:'Emerald. Three plates in emerald dots, the earned ones lit: two for 1 to 3 years. The chips tell the same story, one plate, then two, then three. This and the goal choose the program together.',h:s3},
-{n:'4 · Days a week',c:'blue',k:'Back',p:'Blue. The week in blue dots: training days stand tall with their letter, rest days sit low, so the keys under it change it live. The picked key fills with blue. The split is named in one tile with a blue chip.',h:s4()},
-{n:'5 · Your kit',c:'red',k:'Back',p:'Red. A power rack with a loaded bar in red dots. Each place has a red chip with real kit drawn in black: the rack, a house with a bar, a hex dumbbell, a band with handles. Gym is picked, so its row is solid red.',h:s5()}];
+{n:'1 · Your name',c:'red',k:'Skip',p:'Red. The splash\'s mark lands in the corner in red over the faint field of equipment icons; the field ring and caret are red too. The promise, said once, with a red two-tone lock: no account, no server. Skip is honest: Home just says "Good evening".',h:s1},
+{n:'2 · Your goal',c:'violet',k:'Back',p:'Violet. The dot body in violet dots, lit where the goal works, and the end of the question in violet. Every answer has its icon in two violets, right on the row. The picked answer keeps its dark row and takes a violet ring, a soft glow and a violet check; its text goes bold.',h:s2()},
+{n:'3 · Experience',c:'emerald',k:'Back',p:'Emerald. Three plates in emerald dots, the earned ones lit: two for 1 to 3 years. The icons tell the same story, one plate, then two, then three. This and the goal choose the program together.',h:s3},
+{n:'4 · Days a week',c:'blue',k:'Back',p:'Blue. The week in blue dots: training days stand tall with their letter, rest days sit low, so the keys under it change it live. The picked key takes the blue ring, its number in blue. The split is named in one tile with a blue icon.',h:s4()},
+{n:'5 · Your kit',c:'red',k:'Back',p:'Red. A power rack with a loaded bar in red dots. Each place has real kit drawn in two reds: the rack, a house with a bar, a hex dumbbell, a band with handles. Gym is picked, so its row takes the red ring.',h:s5()}];
 const ROW2=[
-{n:'6 · Apple Health',c:'emerald',k:'Not now',p:'Emerald, the colour of "Ready". A week of sleep with a heartbeat across it, in emerald dots. Then what is read and what is saved, each row with an emerald chip: moon, heart with its trace, shoe, scale, the rings. Not now is honest: the plan runs as written.',h:s6},
-{n:'7 · Your first week',c:'red',k:'the payoff',p:'The richest screen, now carried by colour on black: the week as solid red tiles with each day\'s lift in black (S, B, D, P: squat, bench, deadlift, press), today ringed in white, the green Ready mark, "Day" in red and a red chip on every lift. Start is the white button.',h:s7},
+{n:'6 · Apple Health',c:'emerald',k:'Not now',p:'Emerald, the colour of "Ready". A week of sleep with a heartbeat across it, in emerald dots. Then what is read and what is saved, each row with a two-tone emerald icon: moon, heart with its trace, shoe, scale, the rings. Not now is honest: the plan runs as written.',h:s6},
+{n:'7 · Your first week',c:'red',k:'the payoff',p:'The richest screen, now carried by colour on black: the week as solid red tiles with each day\'s lift in black (S, B, D, P: squat, bench, deadlift, press), today ringed in white, the green Ready mark, "Day" in red and a red two-tone icon on every lift. Start is the white button.',h:s7},
 {n:'First Home',c:'red',k:'after the B',p:'Home keeps its own day wash, as Home is specced; the onboarding screens before it are black. The current tab is the red pill with black ink. The 10,000 steps and 100 oz goals were never asked: they show here as defaults and change in Profile.',h:sHome},
-{n:'5 · Dumbbells only',c:'red',k:'variant',p:'The picture turns into the hex dumbbell. The other answers fold to one line, and two chip rows open: which dumbbells and a bench, each pill with a small red chip. A picked pill fills with red and its chip turns black, the same rule as the rows.',h:s5b},
+{n:'5 · Dumbbells only',c:'red',k:'variant',p:'The picture turns into the hex dumbbell. The other answers fold to one line, and two rows of pills open: which dumbbells and a bench, each pill with a small two-tone red icon. A picked pill takes the red ring and a red check, the same rule as the rows.',h:s5b},
 {n:'7 · Dumbbell first week',c:'violet',k:'variant',p:'The real program, Dumbbell Upper Lower, with day one "Upper · strength" from the catalogue: 55 min, 6 lifts, 19 sets. It is 9:12 PM, so the first workout is tomorrow and the screen is violet. The week\'s tiles are violet with U and L in black. Health was skipped, so no number is invented.',h:s7b}];
 
 const put=(el,list)=>{document.getElementById(el).innerHTML=list.map(s=>`<div class="dir"><div class="phone"><i class="vol"></i><div class="scr">${s.h}</div></div><div class="meta"><h3>${sw(s.c)}${s.n}<small>${s.k}</small></h3><p>${s.p}</p></div></div>`).join('')};
 put('row1',ROW1);put('row2',ROW2);
 
-/* the icon family, on its own: chips at 96, 44 and 28 */
+/* the icon family, round 5: two-tone solid, no chip */
 const GROUPS=[['Goal','violet',['stronger','muscle','leaner','showup']],['Experience','emerald',['exp0','exp1','exp2']],['Kit','red',['gym','home','dumbbells','bands']],['Dumbbells and bench','red',['adjustable','fixed','dbrack','other','flat','incline','nobench']],['Apple Health','emerald',['sleep','heart','steps','weight','workouts']],['The plan','red',['barbell','dumbbell','lock']]];
+const PH=h=>`<div class="phone"><i class="vol"></i><div class="scr">${h}</div></div>`;
+const CMP=items=>`<div class="cmp">${items.map(([n,pick,d,html])=>`<div class="cm${pick?' pk':''}"><div class="cmh"><b>${n}</b>${pick?'<i>PICK</i>':''}<span>${d}</span></div><div class="cmp2">${html}</div></div>`).join('')}</div>`;
+const OLDLO={red:'#c9321f',violet:'#6450f2',emerald:'#17924f',blue:'#2a6ad6'};
+const CR={red:['3.4','4.0'],violet:['3.5','4.2'],emerald:['4.6','5.9'],blue:['3.6','4.5']};
+const LOSET={red:['gym','dumbbells','barbell','home'],violet:['stronger','muscle','leaner','showup'],emerald:['heart','sleep','exp1','steps'],blue:['showup','lock','stronger','gym']};
+const asViolet=(ch,pal,f)=>{const c0={...COL.violet},p0=PAL.violet;COL.violet.ch=ch;COL.violet.l=ch;PAL.violet=pal;try{return f()}finally{Object.assign(COL.violet,c0);PAL.violet=p0}};
+const miniGoal=()=>`<div class="scr mini"><div class="layer" style="left:0;right:0;top:-38px;height:340px">${head(2,{skip:''})}${Q(112,'What are you<br><em>training for?</em>','violet')}${ANS({top:196,k:'stronger',t:'Get stronger',d:'Heavier lifts on the big ones',on:true,step:2})}${ANS({top:264,k:'muscle',t:'Build muscle',d:'More sets where you need them',step:2})}</div></div>`;
+const VIOS=[['Light violet #8C7BFF','Now. 6.1:1 on black: the words, ring and icons all read.','#8c7bff',{hi:'#9b8cff',lo:'#7462f7'}],
+ ['White #F4F4F5','No hue: calm, but the step stops moving the colour forward, and white is already the button.','#f4f4f5',{hi:'#f4f4f5',lo:'#8d8d94'}],
+ ['Deep violet #4A33FF','The wash colour. 3.1:1 on black: the words and ring go dim; the icon needs a lighter top tone (#7B68FF) to read.','#4a33ff',{hi:'#7b68ff',lo:'#4a33ff'}]];
 document.getElementById('fam').innerHTML=`<div class="rules">
-<div class="rule"><b>Ink on colour</b>Every icon is one solid black shape (#0A0A0B) on a chip of the step's colour: red #FF2A14, violet #8C7BFF, emerald #2FD67B, blue #4AA3FF. No white, no outlines, no second tone.</div>
-<div class="rule"><b>Negative space</b>The round-3 silhouettes on the 24 pt grid of the app's glyphs. Plates stand apart from bars by gaps and cut-outs of 1 to 1.3 pt, so they stay distinct at 28.</div>
-<div class="rule"><b>The chip</b>A rounded square, radius 30% of its side, the icon at 72% of it. 44 in answers, 34 in Health rows, 32 in lift rows, 28 in Profile, 24 inside a pill.</div>
-<div class="rule"><b>Picked flips it</b>The row fills with the step colour, its text turns black, and the chip turns black with the icon in colour. Controls (back, check, open, play) stay plain ink.</div></div>`+
-GROUPS.map(([g,c,ks])=>`<h4>${g}</h4><div class="grid">${ks.map(k=>`<div class="cell"><div class="sizes">${chipG(k,96,c)}${chipG(k,44,c)}${chipG(k,28,c)}</div><div class="nm">${ICONS[k].n}</div></div>`).join('')}</div>`).join('')+
-`<h4>Picked: the chip flips</h4><div class="grid">${[['stronger','violet'],['gym','red'],['exp1','emerald'],['showup','blue']].map(([k,c])=>`<div class="cell" style="background:${CH(c)}"><div class="sizes">${chipG(k,96,c,true)}${chipG(k,44,c,true)}${chipG(k,28,c,true)}</div><div class="nm" style="color:#0a0a0b">${ICONS[k].n}</div></div>`).join('')}<div class="cell"><div class="sizes" style="gap:22px;height:96px;align-items:center;padding-left:6px">${['back','check','chev','play'].map(k=>icon(k,30,'#fff')).join('')}</div><div class="nm">Controls stay plain ink</div></div></div>
-<h4>The same chips across Bruut: Profile, no wash</h4>
-<div class="prof1"><div class="grp">${[['barbell','red','Equipment','45 lb bar · 7 plates'],['showup','violet','Goals','4 a week · 10K · 100 oz'],['dumbbell','red','Workout','Rest 2:00 · haptics'],['heart','emerald','Apple Health','On'],['steps','emerald','Steps','Read from Health'],['lock','blue','Your data','On this phone']].map(([k,cn,t,v])=>`<div class="row">${chipG(k,28,cn)}<span style="flex:1;font:600 14.5px Inter;letter-spacing:-.01em;white-space:nowrap">${t}</span><span style="font:500 13px Inter;color:#8d8d94;white-space:nowrap">${v}</span>${icon('chev',12,'#55555b')}</div>`).join('')}</div>
-<p class="pn">Profile on health.html's dark tiles: each row's chip in the colour of what it is about (training red, goals violet, Health emerald, your data blue), icon in black. The list itself stays black.</p></div>
-<h4>(a) or (b): did "without a wash" mean the screens?</h4>
-<div class="cmp">${[['a','No wash, ink on colour chips','The pick: black screens, colour from the chips, the bar, the headline, the dots and the picked row.',s2('F'),s5('F')],['b','Wash kept, ink on colour chips','The round-2 wash and white dots, with the new chips and picked row. Busier: two colour fields fight.',s2('W'),s5('W')]].map(([l,n,d,g,k])=>`<div class="cm"><div class="cmh"><b>(${l}) ${n}</b>${l==='a'?'<i>PICK</i>':''}<span>${d}</span></div><div class="cmp2"><div class="phone"><i class="vol"></i><div class="scr">${g}</div></div><div class="phone"><i class="vol"></i><div class="scr">${k}</div></div></div></div>`).join('')}</div>`;
-
+<div class="rule"><b>Two-tone solid</b>Back to round 3, without the chip. The part you load or hold in the step's bright tone, the structure in its darker tone, details cut out. No white, no outline.</div>
+<div class="rule"><b>No tile</b>The icon sits right on the row and takes the room the chip had: about 41 in a 44 answer slot, 32 in Health rows, 30 in lift rows, 26 in Profile, 21 in a pill.</div>
+<div class="rule"><b>Dark tone, lifted</b>The shade is now 4:1 or better on the #151517 row and on black, so the structure never sinks at 28 px. Red #D93B26, violet #7462F7, emerald #1BA85B, blue #367BE6.</div>
+<div class="rule"><b>The pick: ring</b>The picked row stays dark, takes a 2 pt ring and a soft glow in the step colour, a coloured check and bold white text. The icon keeps its colour.</div></div>
+<h4>A or B: no tile, or a black tile · Goal and Kit</h4>`+
+CMP([['A · No tile',1,'The two-tone icon right on the row, larger. Quietest: the colour lives in the icon, the ring and the words.',withOpt({tile:'none'},()=>PH(s2())+PH(s5()))],
+ ['B · Black tile',0,'A near-black #0A0A0B tile, radius 30%, a hairline edge, on the #151517 row. Tidy rhythm, but it is a second box inside the row, at the size of the old chip.',withOpt({tile:'black'},()=>PH(s2())+PH(s5()))]])+
+`<h4>The picked answer: (1) or (2) · Goal and Days</h4>`+
+CMP([['(1) Solid fill',0,'The row fills with the step colour, black text, the icon turns black two-tone. Loudest pick; it is the round-4 look without the chip.',withOpt({pick:'fill'},()=>PH(s2())+PH(s4()))],
+ ['(2) Ring and glow',1,'Calmer: the row stays dark with a 2 pt ring, a 13% tint and a soft glow, a coloured check, bold white text. Still unmistakable, and the icon stays in colour.',withOpt({pick:'ring'},()=>PH(s2())+PH(s4()))]])+
+`<h4>The family: two-tone solid, no tile, at 96, 44 and 28</h4>`+
+GROUPS.map(([g,c,ks])=>`<div class="grid">${ks.map(k=>`<div class="cell"><div class="sizes">${glyphG(k,96,c)}${glyphG(k,44,c)}${glyphG(k,28,c)}</div><div class="nm">${ICONS[k].n} <small>${({'Dumbbells and bench':'Dumbbells','Apple Health':'Health'})[g]||g}</small></div></div>`).join('')}</div>`).join('<div style="height:12px"></div>')+
+`<h4>The dark tone at 28 px: round 3, then lifted</h4><div class="lo4">${Object.keys(OLDLO).map(c=>`<div class="lc"><div class="lh"><b>${COL[c].n}</b></div>${[['Round 3',OLDLO[c],CR[c][0]],['Round 5',PAL[c].lo,CR[c][1]]].map(([n,lo,r])=>`<div class="lr"><span class="ln">${n}<i style="background:${lo}"></i>${lo.toUpperCase()} · ${r}:1</span><span class="lb" style="background:#000">${LOSET[c].map(k=>icon(k,28,{hi:PAL[c].hi,lo})).join('')}</span><span class="lb" style="background:#151517">${LOSET[c].map(k=>icon(k,28,{hi:PAL[c].hi,lo})).join('')}</span></div>`).join('')}</div>`).join('')}</div>
+<h4>The same icons across Bruut: Profile</h4>
+<div class="prof1"><div class="grp">${[['barbell','red','Equipment','45 lb bar · 7 plates'],['showup','violet','Goals','4 a week · 10K · 100 oz'],['dumbbell','red','Workout','Rest 2:00 · haptics'],['heart','emerald','Apple Health','On'],['steps','emerald','Steps','Read from Health'],['lock','blue','Your data','On this phone']].map(([k,cn,t,v])=>`<div class="row">${glyphG(k,28,cn)}<span style="flex:1;font:600 14.5px Inter;letter-spacing:-.01em;white-space:nowrap">${t}</span><span style="font:500 13px Inter;color:#8d8d94;white-space:nowrap">${v}</span>${icon('chev',12,'#55555b')}</div>`).join('')}</div>
+<p class="pn">Profile on health.html's dark tiles, no tile behind the icons: each icon two-tone in the colour of what the row is about (training red, goals violet, Health emerald, your data blue), at 26 in the 28 slot. Controls (back, check, open, play) stay plain.</p></div>
+<h4>Owner's question: the goal step's violet</h4>
+<div class="vio">${VIOS.map(([n,d,ch,pal],i)=>`<div class="vc"><div class="vh"><i style="background:${ch}"></i><b>${n}</b>${i===0?'<em>NOW</em>':''}</div><span>${d}</span>${asViolet(ch,pal,miniGoal)}</div>`).join('')}</div>`;
 
 /* ---------- the icon treatments, compared ---------- */
 const EIGHT=[['dumbbells','red'],['gym','red'],['flat','red'],['muscle','violet'],['stronger','violet'],['showup','violet'],['sleep','emerald'],['heart','emerald']];
@@ -666,30 +708,30 @@ const TREAT=[
  ['wire','Round 2','A white 1.7 line over a small colour fill. The white line is what you see; the colour is a sliver.',''],
  ['mono','T1 · Solid colour','Filled shapes in the step colour, details cut out. Colour carries it, but one flat tone loses the plates against the bar.',''],
  ['line','T2 · Colour line','The same drawings, stroke in the step colour at 2.0 over a darker fill. Still a wireframe, only tinted; thin at 28.',''],
- ['two','T3 · Two-tone solid','Solid shapes in two tones of the step colour: the part you load or look at bright, the structure in shade. Cut-outs for detail.','ROUND 3'],
+ ['two','T3 · Two-tone solid','Solid shapes in two tones of the step colour: the part you load or look at bright, the structure in shade. Cut-outs for detail.','OWNER\'S PICK'],
  ['mat','T4 · Iron and colour','Steel structure, one coloured part. Equipment looks real; the moon and heart have no iron, so the family splits in two.',''],
  ['dot','T5 · Halftone','The dot language. Lovely at 96, mush at 28: the dots are a pixel wide.',''],
- ['ink','T6 · Ink on colour','Black glyph on a solid colour chip. On a wash it was loud; on black, with the picked row filled solid, it carries the colour.','OWNER\'S PICK']];
+ ['ink','T6 · Ink on colour','Black glyph on a solid colour chip. On a wash it was loud; on black, with the picked row filled solid, it carries the colour.','ROUND 4']];
 const tileOf=(mode,c,on,o={})=>{const sz=o.sz||44;let bg;
  if(mode==='ink')bg=c.l;else if(o.bare)bg='transparent';else bg=hexA(c.l,o.tint!=null?o.tint:(on?.16:.10));
  return `<span class="gl" style="width:${sz}px;height:${sz}px;border-radius:${o.r||14}px;background:${bg}">`};
 const ctxRow=(k,t,d,on,cn,mode,o={})=>{const c=COL[cn];const bgc=on?`linear-gradient(${hexA(c.l,.16)},${hexA(c.l,.16)}),#151517`:'#151517';
  return `<div class="ans ${on?'on':''}" style="background:${bgc};box-shadow:${on?'inset 0 0 0 2px #fff':'inset 0 0 0 1px rgba(255,255,255,.06)'};${o.pad?`padding-left:${o.pad}px;`:''}">${tileOf(mode,c,on,o)}${icon(k,o.is||32,cn,mode)}</span><span style="flex:1;min-width:0"><span class="ti">${t}</span><span class="de">${d}</span></span>${on?`<span style="flex:none;width:26px;height:26px;border-radius:13px;background:#fff;display:grid;place-items:center">${icon('check',14,'#0a0a0b')}</span>`:`<span style="flex:none;width:26px;height:26px;border-radius:13px;box-shadow:inset 0 0 0 2px rgba(255,255,255,.16)"></span>`}</div>`};
-document.getElementById('optp').textContent='Eight icons in every treatment, at 96, 44 and 28 px on black, and on answer rows from Goal and Kit. Round 3 picked T3, two-tone solid. In round 4 the owner chose T6, ink on colour, on screens without a wash: that is now the family (see The icon family).';
+document.getElementById('optp').textContent='Eight icons in every treatment, at 96, 44 and 28 px on black, and on answer rows from Goal and Kit. Round 4 tried T6, ink on colour chips; the owner found the chips too much. The owner\'s pick is T3, two-tone solid, now with no chip behind it (see The icon family).';
 document.getElementById('opts').innerHTML=TREAT.map(([m,n,d,pk])=>`<div class="opt ${pk?'on':''}"><div class="lab"><b>${n}</b><span>${d}</span>${pk?`<i>${pk}</i>`:''}</div>
 <div class="ico8">${EIGHT.map(([k,cn])=>{const chip=s=>`<span style="width:${s}px;height:${s}px;border-radius:${Math.round(s*.3)}px;background:${COL[cn].l};display:grid;place-items:center">${icon(k,Math.round(s*.7),cn,m)}</span>`;
  const big=m==='ink'?chip(96):icon(k,96,cn,m);
  const sm=s=>m==='ink'?chip(s):icon(k,s,cn,m);
  return `<div class="c"><div style="height:110px;display:grid;place-items:center">${big}</div><div class="sm">${sm(44)}${sm(28)}</div></div>`}).join('')}</div>
 <div class="ctx">${ctxRow('stronger','Get stronger','Heavier lifts on the big ones',true,'violet',m)}${ctxRow('muscle','Build muscle','More sets where you need them',false,'violet',m)}${ctxRow('gym','Gym','Bars, racks, cables, machines',true,'red',m)}${ctxRow('dumbbells','Dumbbells only','An adjustable pair or a rack',false,'red',m)}</div></div>`).join('')+
-`<div class="opt"><div class="lab"><b>The tile</b><span>T3 in four containers. Picked: a bigger glyph on a lighter tile, so the glyph carries the colour and the tile only holds it.</span><i>PICK: B</i></div><div class="ctn" style="grid-column:2 / 4">${[
+`<div class="opt"><div class="lab"><b>The tile</b><span>T3 in four containers. Picked: a bigger glyph on a lighter tile, so the glyph carries the colour and the tile only holds it.</span><i>ROUND 3: B</i></div><div class="ctn" style="grid-column:2 / 4">${[
  ['A · Round 2 tile','42 pt, r13, 14% tint, glyph 28.',{sz:42,r:13,tint:.14,is:28}],
  ['B · Bigger glyph','44 pt, r14, 10% tint (16% picked), glyph 32.',{sz:44,r:14,tint:null,is:32,pick:1}],
  ['C · No tile','The glyph alone at 32. Clean, but the rows lose their rhythm.',{bare:1,is:32,sz:36,tint:0}],
  ['D · Deep tile','44 pt, 26% tint, glyph 30. The tile competes with the glyph.',{sz:44,r:14,tint:.26,is:30}]].map(([n,d,o])=>{const oo=o.pick?{...o}:o;
   const row=(k,t,dd,on,cn)=>ctxRow(k,t,dd,on,cn,'two',o.pick?{...o,tint:on?.16:.1}:o);
   return `<div class="box"><b>${n}</b><span class="nt">${d}</span>${row('gym','Gym','Bars, racks, cables',true,'red')}${row('home','Home gym','A rack, a bench, your garage',false,'red')}${row('dumbbells','Dumbbells only','An adjustable pair',false,'red')}</div>`}).join('')}</div></div>
-<div class="opt"><div class="lab"><b>Without a wash</b><span>Profile, on health.html's dark tiles. Each row keeps its own colour (left), or all rows go to one neutral, white over grey (right).</span><i>PICK: COLOUR</i></div><div class="prof" style="grid-column:2 / 4">${[['Per-row colour',[['barbell','red','Equipment','45 lb bar · 7 plates'],['showup','violet','Goals','4 a week · 10K'],['heart','emerald','Apple Health','On'],['lock','blue','Your data','On this phone']]],
+<div class="opt"><div class="lab"><b>Without a wash</b><span>Profile, on health.html's dark tiles. Each row keeps its own colour (left), or all rows go to one neutral, white over grey (right).</span><i>ROUND 3: COLOUR</i></div><div class="prof" style="grid-column:2 / 4">${[['Per-row colour',[['barbell','red','Equipment','45 lb bar · 7 plates'],['showup','violet','Goals','4 a week · 10K'],['heart','emerald','Apple Health','On'],['lock','blue','Your data','On this phone']]],
  ['One neutral',[['barbell','white','Equipment','45 lb bar · 7 plates'],['showup','white','Goals','4 a week · 10K'],['heart','white','Apple Health','On'],['lock','white','Your data','On this phone']]]].map(([n,rows])=>`<div class="box"><div style="font:700 13px Unbounded;letter-spacing:-.02em;margin:0 0 10px 2px">${n}</div><div class="grp">${rows.map(([k,cn,t,v])=>`<div class="row"><span class="gl" style="width:28px;height:28px;border-radius:9px;background:${cn==='white'?'#232326':hexA(PAL[cn].hi,.12)}">${icon(k,20,cn,'two')}</span><span style="flex:1;font:600 14.5px Inter;letter-spacing:-.01em;white-space:nowrap">${t}</span><span style="font:500 13px Inter;color:#8d8d94;white-space:nowrap">${v}</span>${icon('chev',12,'#55555b')}</div>`).join('')}</div></div>`).join('')}</div></div>`;
 
 const draw=()=>{document.querySelectorAll('canvas.field').forEach(drawField);document.querySelectorAll('canvas.art').forEach(c=>{try{drawArt(c)}catch(e){console.log(e)}});document.querySelectorAll('canvas.hb').forEach(c=>{try{halftone(c)}catch(e){console.log(e)}});centreIcons(document)};
