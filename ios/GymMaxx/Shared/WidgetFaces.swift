@@ -106,6 +106,7 @@ struct FaceNumber: View {
         text
             .lineLimit(1)
             .minimumScaleFactor(min(1, minimum / max(size, 1)))
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: max(1, fit), alignment: alignment)
             .frame(height: size)
     }
@@ -460,6 +461,7 @@ struct StepsLargeFace: View {
                 .foregroundStyle(Color.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(height: 16)
             Text(label)
                 .font(TileType.words(11))
@@ -738,6 +740,7 @@ struct WaterMediumFace: View {
                         .foregroundStyle(Color.white)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text("of \(face.goal.formatted()) \(face.unit)")
                         .font(TileType.words(14))
                         .foregroundStyle(FaceInk.quiet)

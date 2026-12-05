@@ -66,6 +66,7 @@ private enum LockType {
             .foregroundStyle(Color.white)
             .lineLimit(1)
             .minimumScaleFactor(0.6)
+            .fixedSize(horizontal: false, vertical: true)
             .frame(height: size)
     }
 

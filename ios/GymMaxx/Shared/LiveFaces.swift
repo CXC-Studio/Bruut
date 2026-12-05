@@ -79,6 +79,7 @@ enum LiveType {
             .foregroundStyle(color)
             .lineLimit(1)
             .minimumScaleFactor(0.6)
+            .fixedSize(horizontal: false, vertical: true)
             .frame(height: size)
     }
 
@@ -688,6 +689,7 @@ struct LiveBannerFace: View {
                     Text(s.volume.map { WidgetText.number($0) } ?? "\(s.done)")
                         .font(TileType.number(40)).tracking(-2).foregroundStyle(Color.white)
                         .lineLimit(1).minimumScaleFactor(0.6)
+                        .fixedSize(horizontal: false, vertical: true)
                     LiveType.words(s.volume == nil ? "sets" : "lb moved", 13.5, color: LiveInk.second)
                 }
                 .frame(height: 40)
@@ -867,6 +869,7 @@ struct IslandBottomFace: View {
                     Text(s.volume.map { WidgetText.number($0) } ?? "\(s.done)")
                         .font(TileType.number(36)).tracking(-1.8).foregroundStyle(Color.white)
                         .lineLimit(1).minimumScaleFactor(0.6)
+                        .fixedSize(horizontal: false, vertical: true)
                     LiveType.words(s.volume == nil ? "sets" : "lb moved", 13, color: LiveInk.second)
                 }
                 LiveStats(face: face)
