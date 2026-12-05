@@ -37,7 +37,7 @@ h1{font:700 clamp(30px,4.4vw,48px)/1.05 Unbounded,sans-serif;letter-spacing:-.03
 .bar{display:flex;align-items:center;gap:10px;margin-top:14px}
 .bar button{font:600 14px Inter,sans-serif;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:0 18px;min-height:44px;cursor:pointer;flex:none}
 .bar button:hover{border-color:var(--ink)}
-.bar input{flex:1;accent-color:#ff6b4a;height:28px}
+.bar input{flex:1;accent-color:#ff2a14;height:28px}
 .bar output{font:600 13px Inter;font-variant-numeric:tabular-nums;color:var(--mute);width:46px;text-align:right;flex:none}
 .hint{font-size:13px;color:var(--mute);margin:8px 2px 0}
 .tag{display:inline-block;font:700 12px Inter;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin-bottom:6px}
@@ -47,7 +47,7 @@ h1{font:700 clamp(30px,4.4vw,48px)/1.05 Unbounded,sans-serif;letter-spacing:-.03
 .times{list-style:none;padding:0;margin:4px 0 16px;display:grid;gap:4px;font-size:15px}
 .times li{display:grid;grid-template-columns:92px minmax(0,1fr);gap:10px}
 .times b{font-variant-numeric:tabular-nums;font-weight:600}
-.pick{display:inline-block;font:700 12px Inter;background:#ff6b4a;color:#160603;border-radius:999px;padding:3px 10px;margin-left:8px;vertical-align:4px;letter-spacing:.02em}
+.pick{display:inline-block;font:700 12px Inter;background:#ff2a14;color:#fff;border-radius:999px;padding:3px 10px;margin-left:8px;vertical-align:4px;letter-spacing:.02em}
 .strip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-top:6px}
 .frame .fit{width:100%}
 .frame .cap{font-size:12.5px;line-height:1.35;margin-top:8px;color:var(--mute)}
@@ -181,7 +181,8 @@ const ring=(tau,amp,hz,damp)=>tau<0?0:amp*Math.exp(-damp*tau)*Math.sin(6.2832*hz
 const ringC=(tau,amp,hz,damp)=>tau<0?0:amp*Math.exp(-damp*tau)*Math.cos(6.2832*hz*tau);
 const mix=(a,b,p)=>a.map((v,i)=>Math.round(lerp(v,b[i],p)));
 const rgb=(c,a=1)=>`rgba(${c[0]},${c[1]},${c[2]},${a})`;
-const CORAL=[255,107,74],INK=[10,10,11],WHITE=[255,255,255];
+/* the brand red: the same #FF2A14 as the top of the day's wash */
+const CORAL=[255,42,20],INK=[10,10,11],WHITE=[255,255,255];
 const rng=seed=>()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
 
 /* ================= wordmark metrics (measured from the DOM so canvas and Home match) ================= */
@@ -334,16 +335,16 @@ const drawBarbell=(k,cy,offs,flex)=>{
    const off=-offs[i]*side;const x0=side<0?p.x:340-p.x-p.w;const x=x0+off;const cx=x+p.w/2,y=yAt(cx);
    const sl=.194*p.h/2;
    k.beginPath();k.moveTo(x+sl,y-p.h/2);k.lineTo(x+p.w+sl,y-p.h/2);k.lineTo(x+p.w-sl,y+p.h/2);k.lineTo(x-sl,y+p.h/2);k.closePath();
-   k.fillStyle='#ff6b4a';k.fill();
-   k.beginPath();k.moveTo(x+sl+1,y-p.h/2+2);k.lineTo(x-sl+1,y+p.h/2-2);k.strokeStyle='rgba(255,220,205,.45)';k.lineWidth=1.2;k.stroke();
+   k.fillStyle='#ff2a14';k.fill();
+   k.beginPath();k.moveTo(x+sl+1,y-p.h/2+2);k.lineTo(x-sl+1,y+p.h/2-2);k.strokeStyle='rgba(255,190,175,.5)';k.lineWidth=1.2;k.stroke();
   }
  });
 };
 const A={id:'a',tag:'A',name:'Load and slam',
  line:'Plates slide onto a bar, the bar drops and slams, BRUUT lands with the hit and the red wash spreads up from the floor.',
  still:k=>{drawBarbell(k,400,[0,0,0],0);drawWord(k,centred(170,400-12-70*M.cap/2,70),rgb(CORAL))},
- times:[['0 – 0.26 s','Plates slide on from both ends, biggest first, 50 ms apart, and stop hard against the collars.'],['0.26 – 0.46','The bar lifts 18 pt, then drops 46 pt.'],['0.46','The slam: the screen jolts 5 pt, the bar flexes, BRUUT punches in, a coral ring goes out.'],['0.46 – 0.90','A red shock front runs out from the hit and leaves the day\'s wash behind it.'],['0.58 – 0.88','The bar falls out of the bottom of the screen.'],['0.60 – 1.02','BRUUT rises to its Home spot, turning black on the red.'],['0.68 – 1.20','Home builds from the floor up, 30 ms apart: nav first, greeting last.']],
- frames:[[0,'Launch screen: one steel bar'],[.22,'Plates load from both ends'],[.52,'Slam: BRUUT lands, the red runs out'],[.8,'Bar falls away, BRUUT rises, turning black'],[1.2,'Home']],
+ times:[['0 – 0.26 s','Plates slide on from both ends, biggest first, 50 ms apart, and stop hard against the collars.'],['0.26 – 0.46','The bar lifts 18 pt, then drops 46 pt.'],['0.46','The slam: the screen jolts 5 pt, the bar flexes, BRUUT punches in, a red ring goes out.'],['0.46 – 0.90','A red shock front runs out from the hit and leaves the day\'s wash behind it.'],['0.56 – 0.78','The bar falls out of the bottom of the screen.'],['0.60 – 1.02','BRUUT rises to its Home spot. Where the wash turns bright (262 pt down) the letters flip from red to black as they pass, so red-on-black becomes Home\'s black-on-red in one clean sweep.'],['0.68 – 1.20','Home builds from the floor up, 30 ms apart: nav first, greeting last.']],
+ frames:[[0,'Launch screen: one steel bar'],[.22,'Plates load from both ends'],[.52,'Slam: BRUUT lands, the red runs out'],[.8,'BRUUT rises through the line and flips black'],[1.2,'Home']],
  rmText:'Reduce Motion: the loaded bar and BRUUT appear as a still, hold, and cross-fade into Home. No slide, slam, jolt or ring.',
  handoff:'The red that spreads from the slam becomes the day\'s wash, and BRUUT shrinks into Home\'s wordmark.',
  run(t,st,u,k){
@@ -355,30 +356,30 @@ const A={id:'a',tag:'A',name:'Load and slam',
   /* lift and drop */
   let cy=372;if(t<hit){cy-=18*E.outQ(seg(t,.26,.36));cy+=46*E.inQ(seg(t,.36,hit))}else cy=400;
   const flex=t<hit?0:ring(tau,7,6,8);
-  const fall=E.inC(seg(t,.58,.88));
+  const fall=E.inC(seg(t,.56,.78));
   /* the hit: a red shock front runs out from the floor and leaves the day's wash behind it */
   if(t>=hit){
    const p=E.outC(seg(t,hit,.9)),R=lerp(8,620,p),cyr=400+jolt;
    st.wash={o:1,ty:0,s:1,clip:p<1?`circle(${R.toFixed(1)}px at 170px ${cyr.toFixed(1)}px)`:'none'};
-   const fa=(1-p)*.9;
-   if(fa>0){const g=u.createRadialGradient(170,cyr,Math.max(0,R-46),170,cyr,R+4);
-    g.addColorStop(0,'rgba(255,42,20,0)');g.addColorStop(.72,`rgba(255,58,28,${fa})`);g.addColorStop(1,'rgba(255,42,20,0)');
-    u.fillStyle=g;u.fillRect(0,0,W,H)}
+   const fa=(1-p)*.8;
+   if(fa>0){const g=u.createRadialGradient(170,cyr,0,170,cyr,R+3);
+    g.addColorStop(0,'rgba(255,42,20,0)');g.addColorStop(Math.max(0,1-34/R),`rgba(232,34,16,${fa*.12})`);g.addColorStop(Math.max(0,1-8/R),`rgba(255,52,26,${fa})`);g.addColorStop(1,'rgba(255,42,20,0)');
+    u.fillStyle=g;u.beginPath();u.arc(170,cyr,R+3,0,6.2832);u.fill()}
   }else st.wash={o:0,ty:0,s:1};
   /* bar */
-  k.save();k.translate(0,jolt+fall*440);k.globalAlpha=1-seg(t,.76,.88);
+  k.save();k.translate(0,jolt+fall*440);k.globalAlpha=1-seg(t,.66,.78);
   drawBarbell(k,cy,offs,flex);k.restore();
   /* ring */
-  if(t>=hit&&tau<.4){const p=E.outC(tau/.4);k.beginPath();k.ellipse(170,400+jolt,lerp(20,260,p),lerp(8,120,p),0,0,6.2832);k.strokeStyle=rgb(CORAL,.9*(1-p));k.lineWidth=lerp(4,.5,p);k.stroke()}
+  if(t>=hit&&tau<.4){const p=E.outC(tau/.4);k.beginPath();k.ellipse(170,400+jolt,lerp(20,260,p),lerp(8,120,p),0,0,6.2832);k.strokeStyle=rgb(CORAL,.8*(1-p));k.lineWidth=lerp(2.5,.5,p);k.stroke()}
   /* word */
   if(t>=hit){
    const sIn=E.outBack(seg(t,hit,hit+.16)),aIn=seg(t,hit,hit+.05);
    const from=centred(170,388-70*M.cap/2,70);from.y+=jolt;
    const mv=E.io(seg(t,.6,1.02));
    const b=lerpBox(from,HOMEWORD,mv);
-   const col=mix(CORAL,INK,E.ioQ(seg(t,.68,.98)));
    const sc=lerp(1.5,1,sIn);
-   if(t<1.2)drawWord(k,b,rgb(col),{sx:sc,sy:sc,alpha:aIn});
+   /* red on black, black on red: the letters flip where the wash gets bright, a line they rise through */
+   if(t<1.2)drawWord(k,b,rgb(CORAL),{sx:sc,sy:sc,alpha:aIn,inkY:t<.56?-200:262,above:rgb(INK)});
   }
   st.word=t>=1.2?1:0;
   rise(st,t,.68);
@@ -386,10 +387,10 @@ const A={id:'a',tag:'A',name:'Load and slam',
 
 /* ================= B · Dot swarm ================= */
 const B={id:'b',tag:'B',name:'Dot swarm',
- line:'Coral dots swarm in and lock into BRUUT, then split: the top rows fly up and fuse into Home\'s wordmark, the rest fall into the halftone body.',
+ line:'Red dots swarm in and lock into BRUUT, then split: the top rows fly up and fuse into Home\'s wordmark, the rest fall into the halftone body.',
  still:k=>{k.fillStyle=rgb(CORAL);for(const s of PB.src){k.beginPath();k.arc(s.x,s.y,s.r,0,6.2832);k.fill()}},
- times:[['0 – 0.44 s','About 600 coral dots fly in from all round, each on its own slight curve, and lock into BRUUT.'],['0.44 – 0.62','A light passes across the word, left to right.'],['0.58 – 1.08','The top rows fly up to the corner and fuse into the black wordmark; the rest fall and become the body, white where the muscles worked.'],['0.56 – 1.00','The red wash comes down from the top.'],['0.74 – 1.20','Home\'s other pieces come up.']],
- frames:[[0,'Launch screen: scattered coral dots'],[.28,'Dots swarm into BRUUT'],[.52,'Locked, a light passes across'],[.82,'Top rows fly up, the rest fall into the body'],[1.2,'Home']],
+ times:[['0 – 0.44 s','About 600 red dots fly in from all round, each on its own slight curve, and lock into BRUUT.'],['0.44 – 0.62','A light passes across the word, left to right.'],['0.58 – 1.08','The top rows fly up to the corner and fuse into the black wordmark; the rest fall and become the body, white where the muscles worked.'],['0.56 – 1.00','The red wash comes down from the top.'],['0.74 – 1.20','Home\'s other pieces build from the floor up.']],
+ frames:[[0,'Launch screen: scattered red dots'],[.28,'Dots swarm into BRUUT'],[.52,'Locked, a light passes across'],[.82,'Top rows fly up, the rest fall into the body'],[1.2,'Home']],
  rmText:'Reduce Motion: the dotted BRUUT appears still, holds, and cross-fades into Home and its dot body. No swarm, no flight.',
  handoff:'The word\'s dots become Home\'s dot body and its wordmark; the wash comes down behind them.',
  run(t,st,u,k){
@@ -401,7 +402,7 @@ const B={id:'b',tag:'B',name:'Dot swarm',
    /* swarm in */
    const dx=p.s.x-p.o.x,dy=p.s.y-p.o.y,len=Math.hypot(dx,dy)||1,arc=Math.sin(Math.PI*q1)*p.curl;
    x=lerp(p.o.x,p.s.x,q1)-dy/len*arc;y=lerp(p.o.y,p.s.y,q1)+dx/len*arc;r=p.s.r*lerp(.75,1,q1);a=lerp(.6,1,q1);
-   if(wOn){const g=Math.exp(-Math.pow((p.s.x-wave)/20,2));r*=1+.4*g;c=mix(CORAL,[255,196,176],g)}
+   if(wOn){const g=Math.exp(-Math.pow((p.s.x-wave)/20,2));r*=1+.4*g;c=mix(CORAL,[255,170,150],g)}
    /* split */
    const d2=p.kind==='mini'?.58+p.r0*.05:p.kind==='body'?.6+(p.d?(p.d.y-230)/194*.1:0)+p.r2*.04:.6;
    const q2=E.io(seg(t,d2,d2+.4));
@@ -429,10 +430,10 @@ const B={id:'b',tag:'B',name:'Dot swarm',
 
 /* ================= C · Racked ================= */
 const C={id:'c',tag:'C',name:'Racked',
- line:'BRUUT is racked: it drops a few points onto the hooks with a heavy settle and one coral bloom, then the red pours down over it and it shrinks into Home\'s corner.',
+ line:'BRUUT is racked: it drops a few points onto the hooks with a heavy settle and one red bloom, then the red pours down over it and it shrinks into Home\'s corner.',
  still:k=>drawWord(k,centred(170,372,86),rgb(CORAL)),
- times:[['0 – 0.24 s','BRUUT drops 24 pt, speeding up like a weight.'],['0.24','It lands: squashes 8%, the screen dips 2 pt, one coral bloom swells behind it (18% at most).'],['0.24 – 0.52','A heavy settle: one small rebound, then still.'],['0.50 – 1.05','The red pours down from the top; where it covers the letters they turn black.'],['0.54 – 1.04','BRUUT shrinks into its Home spot.'],['0.74 – 1.20','Home\'s pieces come up.']],
- frames:[[0,'Launch screen: BRUUT, held high'],[.27,'Lands on the rack: squash, coral bloom'],[.62,'Settled; the red pours down'],[.86,'Black where the red covers it'],[1.2,'Home']],
+ times:[['0 – 0.24 s','BRUUT drops 24 pt, speeding up like a weight.'],['0.24','It lands: squashes 8%, the screen dips 2 pt, one red bloom swells behind it (26% at most, gone by 0.62).'],['0.24 – 0.52','A heavy settle: one small rebound, then still.'],['0.46 – 1.04','The red pours down from the top, fast at first, then easing into place; where it covers the letters they turn black.'],['0.54 – 1.04','BRUUT shrinks into its Home spot.'],['0.74 – 1.20','Home builds from the floor up, greeting last.']],
+ frames:[[0,'Launch screen: BRUUT, held high'],[.27,'Lands on the rack: squash, red bloom'],[.68,'Settled; the red pours down over it'],[.86,'Black where the red covers it'],[1.2,'Home']],
  rmText:'Reduce Motion: BRUUT fades in at rest, holds, and cross-fades into Home. No drop, bloom or pour.',
  handoff:'The wash pours over the word and turns it black, so it is already Home\'s wordmark as it shrinks into place.',
  run(t,st,u,k){
@@ -443,15 +444,15 @@ const C={id:'c',tag:'C',name:'Racked',
   const sq=t>=hit?ringC(tau,.08,4.5,13):0;
   const dip=ring(tau,2,6,12);
   /* bloom */
-  if(t>=hit&&t<.62){const q=seg(t,hit,.62),a=.18*(q<.2?q/.2:Math.pow(1-(q-.2)/.8,1.6));
+  if(t>=hit&&t<.62){const q=seg(t,hit,.62),a=.26*(q<.2?q/.2:Math.pow(1-(q-.2)/.8,1.6));
    const p=E.outC(seg(t,hit,.62));
    u.save();u.translate(170,366);u.scale(1,.42);const r=lerp(110,230,p);
    const g=u.createRadialGradient(0,0,0,0,0,r);g.addColorStop(0,rgb(CORAL,a));g.addColorStop(1,rgb(CORAL,0));u.fillStyle=g;u.beginPath();u.arc(0,0,r,0,6.2832);u.fill();u.restore()}
   /* pour */
-  const pour=E.io(seg(t,.5,1.05));
+  const pour=E.outQ(seg(t,.46,1.04));
   const washY=-580*(1-pour);
   st.wash={o:1,ty:washY,s:1};
-  const inkY=washY+580*.3;
+  const inkY=washY+580*.5;
   const rest=centred(170,372,86);
   const mv=E.io(seg(t,.54,1.04));
   const b=lerpBox({x:rest.x,y:rest.y+dy+dip,s:86},HOMEWORD,mv);
@@ -469,10 +470,10 @@ const markPath=(k,T,offs)=>{
 const D={id:'d',tag:'D',name:'Through the B',
  line:'It opens on the app icon\'s mark. The three plates clack onto the B one by one, then the B grows into a window and you fly through it into Home.',
  still:k=>{const T={k:180/795,ax:495.5,ay:500,cx:170,cy:360,dx:0};k.beginPath();markPath(k,T,[0,0,0,0]);k.fillStyle=rgb(CORAL);k.fill()},
- times:[['0 – 0.34 s','The plates slide right and clack onto the B: 0.12, 0.23, 0.34 s. Each clack nudges the B 2 pt.'],['0.34 – 0.46','A wind-up: the mark tightens to 94%.'],['0.44 – 1.02','The mark grows 34 times, aimed at the B\'s middle bar. Inside it you see Home; the coral clears to show it by 0.74.'],['0.44 – 1.20','Home comes forward from 112% to full size behind the window.']],
+ times:[['0 – 0.34 s','The plates slide right and clack onto the B: 0.12, 0.23, 0.34 s. Each clack nudges the B 2 pt.'],['0.34 – 0.46','A wind-up: the mark tightens to 94%.'],['0.44 – 1.02','The mark grows 34 times, aimed at the B\'s middle bar. Inside it you see Home; the red clears to show it by 0.74.'],['0.44 – 1.20','Home comes forward from 112% to full size behind the window.']],
  frames:[[0,'Launch screen: the icon\'s mark, plates apart'],[.34,'Last plate clacks on: the icon'],[.62,'The B grows; Home shows through it'],[.84,'Flying through the B'],[1.2,'Home']],
  rmText:'Reduce Motion: the icon\'s mark appears still, holds, and cross-fades into Home. No clacks, no zoom.',
- handoff:'The B is the window: Home is inside it from the first frame of the zoom, and the coral clears to the red wash.',
+ handoff:'The B is the window: Home is inside it from the first frame of the zoom, and the mark\'s red clears into the wash\'s red: the same colour, so the only change is that Home appears.',
  run(t,st,u,k){
   const k0=180/795;
   /* plates in, last first-in-line: biggest (index 2) lands first */
@@ -575,7 +576,7 @@ const buildPage=()=>{
 };
 
 const REC=`<h2>Recommendation: C, Racked</h2>
-<p>Racked is the one to build. It is the calmest of the four and the most Bruut: one heavy drop, one hit, one coral bloom, then the day's red pours over the word and turns it black, so the splash's BRUUT simply is Home's BRUUT when it lands. No new art, no particles: the wordmark you already have, a spring, a gradient and a mask. It keeps today's rules (1.2 s, none on a warm return, a cross-fade under Reduce Motion, tap to skip) and the launch screen is just BRUUT on black.</p>
+<p>Racked is the one to build. It is the calmest of the four and the most Bruut: one heavy drop, one hit, one red bloom, then the day's red pours over the word and turns it black, so the splash's BRUUT simply is Home's BRUUT when it lands. No new art, no particles: the wordmark you already have, a spring, a gradient and a mask. It keeps today's rules (1.2 s, none on a warm return, a cross-fade under Reduce Motion, tap to skip) and the launch screen is just BRUUT on black.</p>
 <p>A, Load and slam, is the loudest and the most "gym", and worth keeping for a big moment (first launch after onboarding, or a new record day). B, the dot swarm, ties the brand to the halftone body beautifully but is the hardest to make feel crisp and costs the most to draw. D, Through the B, is the best on the first launch from the home screen because it starts on the icon itself; it says less about the word.</p>`;
 
 /* ================= review sheets for the JPEGs ================= */
@@ -588,7 +589,7 @@ const buildSheet=n=>{
  for(const f of el.querySelectorAll('[data-frame]')){const [id,t]=f.dataset.frame.split(':');const sc=new Screen(f);sc.show(CONCEPTS.find(x=>x.id===id),+t,false)}
 };
 
-const start=()=>{measure();buildBody();buildB();if(sheetN)buildSheet(sheetN);else buildPage();window.__ready=true};
+const start=()=>{window.__dbg={Screen,CONCEPTS,M};measure();buildBody();buildB();if(sheetN)buildSheet(sheetN);else buildPage();window.__ready=true};
 Promise.all([document.fonts.load(WORDFONT(100)),document.fonts.load('700 20px Unbounded'),document.fonts.load('500 14px Inter')]).catch(()=>{}).then(()=>document.fonts.ready).then(start);
 }
 </script>
