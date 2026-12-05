@@ -18,28 +18,38 @@ struct StartWorkoutControl: ControlWidget {
     }
 }
 
-/// Adds the usual glass of water without opening Bruut (AddGlassIntent).
-struct LogWaterControl: ControlWidget {
-    var body: some ControlWidgetConfiguration {
-        StaticControlConfiguration(kind: "com.skyhuddle.bruut.control.log-water") {
-            ControlWidgetButton(action: AddGlassIntent()) {
-                Label("Add a Glass", systemImage: "drop.fill")
-            }
-        }
-        .displayName("Log Water")
-        .description("Adds your usual glass to today's water without opening Bruut.")
+/// Your drink as the app saved it ("12 oz"), so the controls say what one
+/// tap adds. The app reloads the controls when it changes.
+nonisolated struct DrinkSizeProvider: ControlValueProvider {
+    var previewValue: String { "12 oz" }
+
+    func currentValue() async throws -> String {
+        WaterSnapshot.load()?.drinkText ?? "12 oz"
     }
 }
 
-/// Takes the usual glass off today without opening Bruut (RemoveGlassIntent).
+/// Adds your drink without opening Bruut (AddGlassIntent): "Add 12 oz".
+struct LogWaterControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: WaterSnapshot.addControlKind, provider: DrinkSizeProvider()) { drink in
+            ControlWidgetButton(action: AddGlassIntent()) {
+                Label("Add \(drink)", systemImage: "drop.fill")
+            }
+        }
+        .displayName("Log Water")
+        .description("Adds your drink to today's water without opening Bruut.")
+    }
+}
+
+/// Takes your drink off today without opening Bruut (RemoveGlassIntent).
 struct RemoveWaterControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
-        StaticControlConfiguration(kind: "com.skyhuddle.bruut.control.remove-water") {
+        StaticControlConfiguration(kind: WaterSnapshot.removeControlKind, provider: DrinkSizeProvider()) { drink in
             ControlWidgetButton(action: RemoveGlassIntent()) {
-                Label("Remove a Glass", systemImage: "drop")
+                Label("Take off \(drink)", systemImage: "drop")
             }
         }
         .displayName("Remove Water")
-        .description("Takes your usual glass off today's water without opening Bruut.")
+        .description("Takes your drink off today's water without opening Bruut.")
     }
 }

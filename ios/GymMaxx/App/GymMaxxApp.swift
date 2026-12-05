@@ -283,6 +283,21 @@ struct RootView: View {
             tab = .progress
             progressPath.append(Route.monthlyRecap)
         case "health": tab = .health
+        case "readiness", "body", "logSheet", "supplements", "labs":
+            tab = .health
+            let route: Route = switch screen {
+            case "readiness": .readiness
+            case "supplements": .supplements
+            case "labs": .labs
+            default: .body
+            }
+            healthPath.append(route)
+        case "water", "drink":
+            tab = .health
+            healthPath.append(Route.water)
+        case "steps":
+            tab = .health
+            healthPath.append(Route.steps)
         case "preview":
             tab = .train
             trainPath.append(Route.workout)
@@ -330,11 +345,18 @@ struct RootView: View {
                     session.finish()
                 }
             }
-        case "profile", "logger":
+        case "profile", "logger", "iconPicker":
             // A cover needs the root on screen first.
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(600))
-                if screen == "profile" { profile.show() } else { session.start() }
+                switch screen {
+                case "profile": profile.show()
+                case "iconPicker":
+                    var path = NavigationPath()
+                    path.append(Route.appIcon)
+                    profile.show(path)
+                default: session.start()
+                }
             }
         default: tab = .home
         }
@@ -383,6 +405,11 @@ private struct RouteScreen: View {
         case .lift(let name): LiftPage(name: name)
         case .records: PlateWallView()
         case .badges: BadgesView()
+        case .readiness: ReadinessPage()
+        case .body: BodyPage()
+        case .supplements: SupplementsPage()
+        case .labs: LabsPage()
+        case .appIcon: AppIconPicker()
         }
     }
 }

@@ -67,6 +67,17 @@ WAIT=12 shot s26-recap        $TRAINED $WAVES -screen recap
 # The muscle map with the chest picked (its callout), and Year in Iron.
 WAIT=12 shot s27-muscle-callout $TRAINED $WAVES -screen muscleCallout
 WAIT=12 shot s28-year-in-iron $TRAINED $WAVES -screen yearInIron
+# Health and the pages behind it, Water with the drink picker, Steps, and
+# Profile's app icon picker.
+WAIT=12 shot s29-readiness    $TRAINED -screen readiness
+WAIT=12 shot s30-body         $TRAINED -screen body
+WAIT=14 shot s31-log-sheet    $TRAINED -screen logSheet
+WAIT=12 shot s32-supplements  $TRAINED -screen supplements
+WAIT=12 shot s33-labs         $TRAINED -screen labs
+WAIT=12 shot s34-water        $TRAINED -screen water
+WAIT=14 shot s35-drink        $TRAINED -screen drink
+WAIT=12 shot s36-steps        $TRAINED -screen steps
+WAIT=14 shot s37-icon-picker  $TRAINED -screen iconPicker
 # Last: finishing a workout moves the program on a day for later launches.
 WAIT=12 shot s13-record       $TRAINED -screen record
 WAIT=12 shot s14-done         $TRAINED -screen done

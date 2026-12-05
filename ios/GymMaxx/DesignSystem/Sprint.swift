@@ -576,4 +576,11 @@ enum Route: Hashable {
     case records
     /// Every badge, a board per family.
     case badges
+    /// Health's pages: readiness, body, supplements and labs.
+    case readiness
+    case body
+    case supplements
+    case labs
+    /// Profile › App icon.
+    case appIcon
 }

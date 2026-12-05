@@ -159,9 +159,9 @@ struct DesignLintTests {
     /// Literal type sizes in feature code when the lint was written. Only
     /// ever lower these.
     private static let literalLimits: [(name: String, pattern: String, limit: Int)] = [
-        (".display(<n>)", #"\.display\(\d"#, 15),
-        (".numeral(<n>)", #"\.numeral\(\d"#, 43),
-        (".system(size:)", #"\.system\(size:"#, 72),
+        (".display(<n>)", #"\.display\(\d"#, 13),
+        (".numeral(<n>)", #"\.numeral\(\d"#, 33),
+        (".system(size:)", #"\.system\(size:"#, 60),
     ]
 
     @Test func literalTypeSizesOnlyGoDown() {

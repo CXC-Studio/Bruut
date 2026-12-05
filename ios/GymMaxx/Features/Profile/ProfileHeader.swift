@@ -1,11 +1,7 @@
 import SwiftUI
 
 // Who you are, at the top of Profile: your photo (tap to change it), your
-// name, when you started, and three numbers from your log. In the board
-// language: one dark card, a hairline over the numbers (a centred stat
-// grid of `StatCell`s), gold only on the record count. At accessibility
-// sizes the photo sits over the name, the name wraps instead of
-// shrinking, and the numbers stack as rows.
+// name, when you started, and three numbers from your log.
 
 // MARK: - Avatar
 
@@ -73,51 +69,37 @@ struct ProfileMonogram: View {
 
 // MARK: - Header
 
-/// One of the header's three numbers.
-struct ProfileStat: Identifiable {
-    enum Tone { case plain, gold, green }
-    let id: String
-    let value: String
-    let label: String
-    /// A short line under it: "2 of 4 this week". nil for none.
-    var sub: String? = nil
-    var tone: Tone = .plain
-    /// The record plate beside the label.
-    var plate = false
-    /// What VoiceOver reads, when the words on screen aren't enough.
-    var spoken: String? = nil
-}
-
+/// Who you are, at the top of Profile (DESIGN.md, "Profile"): the photo,
+/// 80 pt, with a white photo disc on its corner (tap to pick from your
+/// library, never the camera), your name in Unbounded 36 and "Lifting
+/// with Bruut / since Oct 2026" under it, then the stats row with the
+/// records in gold. At accessibility sizes the photo sits over the name.
 struct ProfileHeader: View {
     /// What you call yourself; empty before you've said.
     let name: String
-    /// "Lifting since Oct 2026"; nil before the first workout.
+    /// "Oct 2026"; nil before the first workout.
     let since: String?
     /// The three numbers; empty before the first workout.
-    let stats: [ProfileStat]
+    let stats: [AheadStat]
     let onEdit: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var big: Bool { typeSize.isAccessibilitySize }
-    private var title: String { name.isEmpty ? "You" : name }
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: Space.g4) {
             identity
-                .padding(Space.g4)
-            BoardRule()
             if stats.isEmpty {
-                empty
-            } else if big {
-                stacked
+                Text("Your workouts, records and streak show here after your first session.")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Sprint.muted)
+                    .fixedSize(horizontal: false, vertical: true)
             } else {
-                columns
+                StatsRow(stats: stats)
+                    .accessibilityIdentifier("profileStats")
             }
         }
-        .boardCard()
     }
-
-    // MARK: Photo and name
 
     private var identity: some View {
         let layout = big
@@ -125,37 +107,25 @@ struct ProfileHeader: View {
             : AnyLayout(HStackLayout(alignment: .center, spacing: Space.g4))
         return layout {
             photoButton
-            VStack(alignment: .leading, spacing: Space.g1) {
-                Text(title)
-                    .font(.displayScreen)
-                    .textCase(.uppercase)
-                    .lineLimit(big ? nil : 2)
-                    .minimumScaleFactor(big ? 1 : 0.8)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-                if let since {
-                    Text(since)
-                        .tSub()
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Button(action: onEdit) {
-                    // The small secondary button, but it wraps at large sizes.
-                    Text(name.isEmpty ? "Add your name and photo" : "Edit profile")
-                        .font(.subheadline.weight(.semibold))
+            Button(action: onEdit) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(name.isEmpty ? "You" : name)
+                        .wide(.profile)
                         .foregroundStyle(Color.white)
-                        .multilineTextAlignment(.leading)
+                        .lineLimit(big ? nil : 1)
+                        .minimumScaleFactor(big ? 1 : 0.6)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(since.map { "Lifting with Bruut\nsince \($0)" } ?? (name.isEmpty ? "Add your name and photo" : "Lifting with Bruut"))
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(Sprint.muted)
                         .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, Space.g3)
-                        .padding(.vertical, 6)
-                        .frame(minHeight: 32)
-                        .background(Sprint.s2, in: .rect(cornerRadius: Radius.small, style: .continuous))
-                        .contentShape(MinHitShape())
                 }
-                .pressFeel()
-                .padding(.top, Space.g1)
-                .accessibilityIdentifier("editProfile")
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(.rect)
             }
-            if !big { Spacer(minLength: 0) }
+            .buttonStyle(.plain)
+            .accessibilityHint("Edits your name and photo")
+            .accessibilityIdentifier("editProfile")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -163,119 +133,22 @@ struct ProfileHeader: View {
     /// The photo is the way in: tap it to change it.
     private var photoButton: some View {
         Button(action: onEdit) {
-            ProfileAvatar(size: 84)
+            ProfileAvatar(size: 80)
                 .overlay(alignment: .bottomTrailing) {
-                    Image(systemName: "pencil")
-                        .font(.system(size: 11, weight: .heavy))
-                        .foregroundStyle(Color.white)
-                        .frame(width: 26, height: 26)
-                        .background(Sprint.s3, in: .circle)
-                        .overlay { Circle().strokeBorder(BoardPalette.surface, lineWidth: 2.5) }
-                        .offset(x: 2, y: 2)
+                    Image(systemName: "photo")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Color.black)
+                        .frame(width: 28, height: 28)
+                        .background(Sprint.primary, in: .circle)
+                        .overlay { Circle().strokeBorder(Sprint.bg, lineWidth: 3) }
+                        .offset(x: 4, y: 2)
                         .dynamicTypeSize(.large)
                 }
                 .contentShape(.circle)
         }
         .pressFeel()
         .accessibilityLabel("Profile photo")
-        .accessibilityHint("Double-tap to change.")
+        .accessibilityHint("Double-tap to pick one from your library.")
         .accessibilityIdentifier("profilePhoto")
-    }
-
-    // MARK: Numbers
-
-    /// Three columns split by hairlines, the default sizes: a stat grid,
-    /// so each column is the kit's centred `StatCell`.
-    private var columns: some View {
-        HStack(alignment: .top, spacing: 0) {
-            ForEach(stats.indices, id: \.self) { i in
-                if i > 0 {
-                    Rectangle().fill(BoardPalette.rule).frame(width: 0.5).accessibilityHidden(true)
-                }
-                column(stats[i])
-            }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func column(_ s: ProfileStat) -> some View {
-        StatCell(label: s.label, value: s.value, sub: s.sub, valueSize: 30, tint: color(s.tone),
-                 labelSize: 11, inset: Space.g3,
-                 plate: s.plate ? (s.tone == .gold ? Sprint.gold : Sprint.muted) : nil)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(s.spoken ?? spoken(s))
-    }
-
-    /// Accessibility sizes: one row a number, the label beside it.
-    private var stacked: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(stats.indices, id: \.self) { i in
-                if i > 0 { BoardRule() }
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
-                        Text(stats[i].value)
-                            .bigNumber(30, .heavy)
-                            .foregroundStyle(color(stats[i].tone))
-                        label(stats[i])
-                    }
-                    if let sub = stats[i].sub {
-                        Text(sub).tSub().fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, Space.g4)
-                .padding(.vertical, Space.g3)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(stats[i].spoken ?? spoken(stats[i]))
-            }
-        }
-    }
-
-    private func label(_ s: ProfileStat) -> some View {
-        HStack(spacing: 4) {
-            if s.plate { BoardPlate(size: 10, color: s.tone == .gold ? Sprint.gold : Sprint.muted) }
-            Text(s.label)
-                .font(.system(size: 11, weight: .semibold))
-                .tracking(0.6)
-                .textCase(.uppercase)
-                .foregroundStyle(Sprint.muted)
-                .lineLimit(big ? nil : 1)
-                .minimumScaleFactor(big ? 1 : 0.8)
-                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-        }
-    }
-
-    private func color(_ tone: ProfileStat.Tone) -> Color {
-        switch tone {
-        case .plain: Color.white
-        case .gold: Sprint.gold
-        case .green: Sprint.done
-        }
-    }
-
-    private func spoken(_ s: ProfileStat) -> String {
-        [ "\(s.value) \(s.label)", s.sub ].compactMap { $0 }.joined(separator: ", ")
-    }
-
-    // MARK: Nothing yet
-
-    /// No zeros in a row: what fills this space, and when.
-    private var empty: some View {
-        HStack(spacing: Space.g3) {
-            Image(systemName: "figure.strengthtraining.traditional")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Sprint.muted)
-                .frame(width: 34, height: 34)
-                .background(Color.white.opacity(0.08), in: .circle)
-                .accessibilityHidden(true)
-            Text("Your workouts, records and streak show here after your first session.")
-                .tSub()
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, Space.g4)
-        .padding(.vertical, Space.g3)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("profileStatsEmpty")
     }
 }

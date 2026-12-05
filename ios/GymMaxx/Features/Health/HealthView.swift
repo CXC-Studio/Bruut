@@ -1,68 +1,66 @@
 import Charts
 import SwiftUI
 
-/// Health: readiness, steps and water, then Body, Supplements and Labs as
-/// rows that open their own pages (design/bruut-ahead/DESIGN.md, "Health").
-/// Flat black, no wash: readiness carries the colour. The tab root is
-/// `HealthView()`; each row pushes `HealthView(page:)` with that one pane.
+/// Health (design/bruut-ahead/DESIGN.md, "Health"): the tab opens on one
+/// number, readiness, and what it means for today's workout. Under it the
+/// steps and water tiles, then Body, Supplements and Labs as three rows on
+/// one tile, each opening its own page, then sleep. Flat black: readiness
+/// carries the colour.
 struct HealthView: View {
-    enum Pane: String, CaseIterable, Identifiable {
-        case today = "Today", body = "Body", stack = "Stack", labs = "Labs"
-        var id: Self { self }
-
-        /// The page's name in its header.
-        var title: String {
-            switch self {
-            case .today: "Health"
-            case .body: "Body"
-            case .stack: "Supplements"
-            case .labs: "Labs"
-            }
-        }
-
-        /// Every pane shows only real data. Stack is the supplements you
-        /// add yourself (it starts empty), Labs the panels you import.
-        static var shown: [Pane] { allCases }
-    }
-
-    /// The pushed page, or nil for the tab root (Today and the rows).
-    var page: Pane? = nil
-    @State private var pane: Pane = .today
-    @State private var marker: Mock.Marker?
-    @State private var addingLabs = false
-    @State private var showsHealthRecords = false
     @State private var deload = ProcessInfo.processInfo.arguments.contains("-deloadSuggested") || UserDefaults.standard.bool(forKey: "deloadSuggested")
     @State private var recovery = Recovery.shared
-    @State private var labStore = LabStore.shared
-    /// Steps and the water tracker, pushed from Today's tiles.
-    @State private var showsSteps = false
-    @State private var showsWater = false
-    @Environment(\.zoomNamespace) private var zoom
+    @State private var logging = false
+    @State private var toast: String?
+    @State private var toastToken = 0
+    @Environment(WorkoutSession.self) private var session
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Today's call, read from `Recovery` on each draw. Nil means no
-    /// readiness today, and the Today pane shows why instead of a number.
+    /// readiness today: the tab says why instead of a number.
     private var call: HealthCall? { HealthCall.today }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Space.boardGap) {
-                if page == nil { DayHeader(title: "Health") }
-
-                Group {
-                    switch page ?? .today {
-                    case .today: today
-                    case .body:
-                        BodyPane()
-                        yourNumbers
-                    case .stack: SupplementsPane()
-                    case .labs: if Motion.uiTesting { labs } else { realLabs }
+            VStack(alignment: .leading, spacing: 0) {
+                DayHeader(title: "Health")
+                    .padding(.bottom, Space.g2)
+                if deload {
+                    HealthDeloadCard {
+                        Feel.entered()
+                        UserDefaults.standard.set(3, forKey: "waveWeek")
+                        UserDefaults.standard.set(false, forKey: "deloadSuggested")
+                        Motion.perform(Motion.glide, reduceMotion: reduceMotion) { deload = false }
+                    } snooze: {
+                        UserDefaults.standard.set(false, forKey: "deloadSuggested")
+                        Motion.perform(Motion.glide, reduceMotion: reduceMotion) { deload = false }
                     }
+                    .transition(.blurReplace)
+                    .padding(.bottom, Space.g4)
                 }
+                if let call {
+                    readiness(call)
+                } else {
+                    readinessEmpty
+                        .padding(.bottom, Space.g5)
+                }
+                HStack(alignment: .top, spacing: 10) {
+                    HealthStepsTile()
+                    HealthWaterTile { note($0) }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, 10)
+                HealthRowsTile { logging = true }
+                    .padding(.bottom, Space.g6)
+                sleep
+                    .padding(.bottom, Space.g5)
+                Label("From Apple Health · stays on this phone", systemImage: "lock.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Sprint.faint)
+                    .frame(maxWidth: .infinity)
             }
             .sprintScreen()
             .padding(.top, Space.g1)
-            .padding(.bottom, Space.g8)
+            .padding(.bottom, Space.g8 * 2)
         }
         .scrollIndicators(.hidden)
         .bruutRefresh {
@@ -71,191 +69,97 @@ struct HealthView: View {
             await StepsStore.shared.refresh()
             await MainActor.run { SupplementStore.shared.reload() }
         }
-        .task { await BodyStore.shared.refresh() }
+        .task {
+            await BodyStore.shared.refresh()
+            if !StepsStore.shared.loaded { await StepsStore.shared.connect() }
+        }
         .bruutBackground()
-        .modifier(HealthPageChrome(page: page))
-        .sheet(item: $marker) { MarkerSheet(marker: $0) }
-        .sheet(isPresented: $addingLabs) { LabImportView() }
-        .alert("Apple Health records", isPresented: $showsHealthRecords) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("This needs the Health Records capability turned on for Bruut first. Until then, add a PDF or a photo.")
-        }
-        .navigationDestination(isPresented: $showsSteps) {
-            StepsView().zoomDestination(ZoomID.steps, in: zoom)
-        }
-        .navigationDestination(isPresented: $showsWater) {
-            WaterTrackerView().zoomDestination(ZoomID.water, in: zoom)
-        }
-    }
-
-    /// Today, Body, Stack, Labs: the kit's page tabs, white under the
-    /// picked one. They span the screen's content width; the negative inset
-    /// undoes the screen margin, since the tabs bring their own.
-    private var tabs: some View {
-        PageTabs(options: Pane.shown, selected: pane, title: { $0.rawValue },
-                 identifier: { "pane-\($0.rawValue)" }) { p in
-            Feel.selection()
-            Motion.perform(Motion.snap, reduceMotion: reduceMotion) { pane = p }
-        }
-        .padding(.horizontal, -Space.gutter)
-        .accessibilityIdentifier("healthPane")
-    }
-
-    // MARK: Today
-
-    private var today: some View {
-        VStack(alignment: .leading, spacing: Space.boardGap) {
-            if deload {
-                HealthDeloadCard {
-                    Feel.entered()
-                    UserDefaults.standard.set(3, forKey: "waveWeek")
-                    UserDefaults.standard.set(false, forKey: "deloadSuggested")
-                    Motion.perform(Motion.glide, reduceMotion: reduceMotion) { deload = false }
-                } snooze: {
-                    UserDefaults.standard.set(false, forKey: "deloadSuggested")
-                    Motion.perform(Motion.glide, reduceMotion: reduceMotion) { deload = false }
+        .statusFade()
+        .overlay(alignment: .bottom) {
+            if let toast {
+                UndoToast(message: toast) {
+                    _ = WaterMoments.shared.perform { WaterStore.shared.undo() }
+                    withAnimation(Motion.uiTesting ? nil : .easeOut(duration: 0.2)) { self.toast = nil }
                 }
-                .transition(.blurReplace)
+                .padding(.bottom, 96)
+                .transition(.opacity)
             }
-            if let call {
-                VerdictCard(call: call)
-                if Motion.uiTesting {
-                    ReadingsPanel(readings: call.readings)
-                    // The plan board and the legs question are demo content
-                    // (Mock lifts, a fixed split), so only UI tests show them.
-                    TodayPlanCard(call: call)
-                    LegsCheckCard()
-                } else if !call.readings.isEmpty {
-                    ReadingsPanel(readings: call.readings,
-                                  note: "Readiness is guidance from your sleep, HRV and resting heart rate against your own normal. It isn't a diagnosis.")
+        }
+        .sheet(isPresented: $logging) { WeightEntrySheet(store: BodyStore.shared, mode: .new) }
+        .task(id: toastToken) {
+            guard toastToken > 0 else { return }
+            try? await Task.sleep(for: .seconds(5))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.2)) { toast = nil }
+        }
+    }
+
+    private func note(_ message: String) {
+        withAnimation(Motion.uiTesting ? nil : .easeOut(duration: 0.2)) { toast = message }
+        toastToken += 1
+    }
+
+    // MARK: Readiness
+
+    /// The score, the gauge, what it does to today's workout, and last
+    /// night's three numbers. The hero opens the Readiness page.
+    private func readiness(_ call: HealthCall) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            NavigationLink(value: Route.readiness) {
+                VStack(alignment: .leading, spacing: 14) {
+                    ReadinessHero(call: call)
+                    ReadinessMeter(score: call.readiness)
                 }
-            } else {
-                readinessEmpty
+                .contentShape(.rect)
             }
-            tiles
-            healthRows
-            if Motion.uiTesting {
-                sleepChart
-                SleepScoreCard()
-            } else {
-                realSleep
+            .buttonStyle(.plain)
+            .accessibilityHint("Opens readiness")
+            .accessibilityIdentifier("healthReadiness")
+            ReadinessSentence(band: call.verdict, workout: session.title)
+                .padding(.top, 18)
+            let stats = Self.stats(call.readings)
+            if !stats.isEmpty {
+                StatsRow(stats: stats)
+                    .padding(.top, 10)
             }
-            Label("From Apple Health · stays on this phone", systemImage: "lock.fill")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Sprint.faint)
-                .frame(maxWidth: .infinity)
+        }
+        .padding(.bottom, Space.g5)
+    }
+
+    /// "7:24 sleep · 64 HRV · 58 resting HR".
+    static func stats(_ readings: [Reading]) -> [AheadStat] {
+        let words = ["Sleep": "sleep", "HRV": "HRV", "Resting heart rate": "resting HR"]
+        return ReadingOrder.sorted(readings).compactMap { r in
+            words[r.name].map { AheadStat(value: r.display, word: $0) }
         }
     }
 
-    /// The same two tiles as Home: steps, and the water card with the
-    /// bottle, the flood past the goal and the quick add. Steps stretches to
-    /// the water card's height.
-    private var tiles: some View {
-        HStack(alignment: .top, spacing: Space.g3) {
-            StepsTile(open: { showsSteps = true }, identifier: "stepsCard")
-                .task { if !StepsStore.shared.loaded { await StepsStore.shared.connect() } }
-                .frame(maxHeight: .infinity)
-            WaterCard(open: { showsWater = true })
-                .frame(maxHeight: .infinity)
-        }
-        .fixedSize(horizontal: false, vertical: true)
-    }
-
-    /// Body, Supplements and Labs on one board, a row each, each opening
-    /// its own page with the Health tab still lit.
-    private var healthRows: some View {
-        let latest = BodyStore.shared.latest
-        let panels = labStore.panels.count
-        return Board("Your body") {
-            EmptyView()
-        } content: {
-            NavigationLink { HealthView(page: .body) } label: {
-                BoardRow(icon: "scalemass.fill", title: "Body", detail: "Weight, trend and measurements",
-                         value: latest.map { _ in "Logged" } ?? "Log weight", chevron: true)
-            }
-            .pressFeel()
-            .accessibilityIdentifier("healthBody")
-            NavigationLink { HealthView(page: .stack) } label: {
-                BoardRow(icon: "pills.fill", title: "Supplements", detail: "Today's stack and the evidence",
-                         chevron: true)
-            }
-            .pressFeel()
-            .accessibilityIdentifier("healthSupplements")
-            NavigationLink { HealthView(page: .labs) } label: {
-                BoardRow(icon: "testtube.2", title: "Labs", detail: "Blood panels in lifting terms",
-                         value: panels == 0 ? "Add" : "\(panels) \(panels == 1 ? "panel" : "panels")",
-                         chevron: true, divider: false)
-            }
-            .pressFeel()
-            .accessibilityIdentifier("healthLabs")
-        }
-    }
-
-    /// Your numbers (maintenance, body fat, FFMI, strength score), under Body.
-    private var yourNumbers: some View {
-        Board("Calculators") {
-            EmptyView()
-        } content: {
-            NavigationLink { YourNumbersView() } label: {
-                BoardRow(icon: "chart.bar.fill", title: "Your numbers", detail: "Maintenance, body fat, maxes",
-                         chevron: true, divider: false)
-            }
-            .pressFeel()
-            .accessibilityIdentifier("yourNumbers")
-        }
-    }
-
-    /// Sleep as a board: white bars, amber under 6 hours, against the
-    /// dashed 8 hour goal (`TrendChart`'s sleep kind).
-    private func sleepBoard<Content: View>(_ trailing: String, @ViewBuilder content: () -> Content) -> some View {
-        Board("Sleep") {
-            Text(trailing).boardTag(14).foregroundStyle(Sprint.muted)
-        } content: {
-            content()
-                .padding(14)
-        }
-    }
-
-    /// Two weeks of demo nights, for the screenshot walk.
-    private var sleepChart: some View {
-        let nights = Mock.sleepNights
-        let avg = nights.reduce(0, +) / Double(nights.count)
-        return sleepBoard(String(format: "2 weeks · avg %.1f h", avg)) {
-            TrendChart(kind: .sleep, points: TrendPoint.series(nights, dates: TrendPoint.dates(nights.count, every: 1)),
-                       caption: "Last night", context: "Amber under 6 hours, against the 8 hour goal",
-                       contextTint: Sprint.muted, height: 130, identifier: "sleepChart")
-        }
-    }
-
-    /// No readiness today: NO READING YET in steel ink with the clock disc,
-    /// why, and the next step. Never a number.
+    /// No readiness today: "No reading yet" in grey, why, and the next step.
+    /// Never a number.
     @ViewBuilder private var readinessEmpty: some View {
         if !recovery.loaded {
-            Board("Readiness") {
-                EmptyView()
-            } content: {
-                HStack(spacing: Space.g3) {
-                    ProgressView().tint(Sprint.muted)
-                    Text("Reading Apple Health").tSub()
-                }
-                .padding(14)
+            HStack(spacing: Space.g3) {
+                ProgressView().tint(Sprint.muted)
+                Text("Reading Apple Health").font(.subheadline.weight(.medium)).foregroundStyle(Sprint.muted)
             }
+            .frame(minHeight: 120)
         } else {
             let empty = recovery.emptyState
-            Board("Readiness") {
-                Text("Today").boardTag(14).foregroundStyle(Sprint.muted)
-            } content: {
-                StateHeadline(kind: .neutral, title: "No reading yet",
-                              line: "\(empty.title). \(empty.detail) Until then, workouts run as written.",
-                              size: .hero)
+            VStack(alignment: .leading, spacing: Space.g2) {
+                Text("No reading yet")
+                    .wide(.screen)
+                    .foregroundStyle(Sprint.muted)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                Text("\(empty.title). \(empty.detail) Until then, workouts run as written.")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Color.white.opacity(0.86))
+                    .fixedSize(horizontal: false, vertical: true)
                 if recovery.needsAccess {
                     Button { nextStep() } label: {
-                        QuietButton(title: "Connect Apple Health", icon: "heart.fill")
+                        GreyPill(title: "Connect Apple Health", icon: "heart.fill")
                     }
                     .buttonStyle(.plain)
-                    .padding(.horizontal, 14)
-                    .padding(.bottom, Space.g2)
                 }
             }
             .accessibilityElement(children: .contain)
@@ -263,33 +167,45 @@ struct HealthView: View {
         }
     }
 
-    /// Two weeks of real nights from Apple Health, or how to get them.
-    @ViewBuilder private var realSleep: some View {
-        let nights = Array(recovery.nights.suffix(14))
+    // MARK: Sleep
+
+    /// Two weeks of nights as bars, scrolled with a finger: white, amber
+    /// under 6 hours, against the dashed 8 hour goal.
+    @ViewBuilder private var sleep: some View {
+        let nights: [(Date, Double)] = Motion.uiTesting
+            ? Array(zip(TrendPoint.dates(Mock.sleepNights.count, every: 1), Mock.sleepNights))
+            : recovery.nights.suffix(14).map { ($0.date, $0.sleep) }
         if nights.isEmpty {
             if recovery.loaded {
-                HealthEmptyBoard(tag: "Sleep", systemImage: "moon.zzz",
-                                 title: "No sleep in Apple Health yet",
-                                 message: "Wear your Apple Watch to bed, or set up Sleep in the Health app, and your nights show here.",
-                                 actionTitle: recovery.needsAccess ? "Connect Apple Health" : "Open the Health app",
-                                 action: { nextStep() })
-                    .accessibilityIdentifier("sleepEmpty")
+                VStack(alignment: .leading, spacing: Space.g2) {
+                    HealthCaps(title: "Sleep")
+                    Text("No sleep in Apple Health yet. Wear your Apple Watch to bed, or set up Sleep in the Health app, and your nights show here.")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Sprint.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button { nextStep() } label: {
+                        GreyPill(title: recovery.needsAccess ? "Connect Apple Health" : "Open the Health app", icon: "heart.fill")
+                    }
+                    .buttonStyle(.plain)
+                }
+                .accessibilityIdentifier("sleepEmpty")
             }
         } else {
-            let avg = Recovery.mean(nights.map(\.sleep)) ?? 0
-            let latest = recovery.lastNight != nil
-                ? "Last night"
-                : "Latest " + (nights.last?.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) ?? "")
-            sleepBoard(String(format: "%d nights · avg %.1f h", nights.count, avg)) {
-                TrendChart(kind: .sleep, points: TrendPoint.series(nights.map(\.sleep), dates: nights.map(\.date)),
-                           caption: latest, context: "Amber under 6 hours, against the 8 hour goal",
+            let values = nights.map(\.1)
+            let avg = values.reduce(0, +) / Double(values.count)
+            VStack(alignment: .leading, spacing: Space.g3) {
+                HealthCaps(title: "Sleep", trailing: "\(nights.count) nights · avg \(Recovery.hm(avg))")
+                TrendChart(kind: .sleep, points: TrendPoint.series(values, dates: nights.map(\.0)),
+                           caption: recovery.lastNight != nil || Motion.uiTesting ? "Last night" : "Latest",
+                           context: "Amber under 6 hours, against the 8 hour goal",
                            contextTint: Sprint.muted, height: 130, identifier: "sleepChart")
+                    .padding(Space.g4)
+                    .aheadTile(radius: 22)
             }
         }
     }
 
-    /// Opens the Health permission sheet if Bruut hasn't asked yet, or the
-    /// Health app, where sleep and weigh-ins are set up.
+    /// Asks Apple Health if Bruut hasn't yet, or opens the Health app.
     private func nextStep() {
         if recovery.needsAccess {
             Task {
@@ -300,125 +216,326 @@ struct HealthView: View {
             openURL(url)
         }
     }
+}
 
-    // MARK: Body
-    // The Body pane lives in BodyPane.swift.
+// MARK: - The two tiles
 
-    // MARK: Labs
+/// Steps on Health: the count, "of 10,000 · 74%" and twenty segments,
+/// green at the goal. Opens Steps.
+struct HealthStepsTile: View {
+    @State private var steps = StepsStore.shared
 
-    /// Add a panel and Apple Health, quiet, at the foot of the labs board.
-    private var labActions: some View {
-        HStack(spacing: Space.g2) {
-            Button { addingLabs = true } label: {
-                QuietButton(title: "Add a panel", icon: "plus")
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("addLabs")
-            Button { showsHealthRecords = true } label: {
-                QuietButton(title: "From Apple Health", icon: "heart.fill")
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, Space.g1)
-    }
-
-    /// The demo panel, for the screenshot walk: one row per marker with its
-    /// range bar, the first marker to watch over time, and a note.
-    private var labs: some View {
-        let markers = Mock.markers
-        let watch = markers.filter { !$0.inRange }
-        return VStack(alignment: .leading, spacing: Space.boardGap) {
-            Board("Latest panel") {
-                Text("Mar 18 · Quest").boardTag(14).foregroundStyle(Sprint.muted)
-            } content: {
-                ForEach(markers) { m in
-                    Button { marker = m } label: {
-                        LabMarkerRow(name: m.name, value: m.display, unit: m.unit,
-                                     band: LabBand(scale: m.scale, ok: m.ok, value: m.value), chevron: true)
-                    }
-                    .pressFeel()
-                    .accessibilityIdentifier("marker-\(m.id)")
-                }
-                labActions
-            }
-            if let first = watch.first {
-                Board("\(first.name) over time") {
-                    Text("\(first.history.count) panels").boardTag(14).foregroundStyle(Sprint.muted)
-                } content: {
-                    MarkerChart(marker: first)
-                        .frame(height: 120)
-                        .padding(14)
-                }
-            }
-            Board("Before your next draw") {
-                EmptyView()
-            } content: {
-                Text("Skip hard training for 48 hours and tell the lab you take creatine. Both move CK and creatinine.")
-                    .font(.subheadline)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(14)
-            }
-            Text("Bruut explains. Your doctor interprets. Lab results stay on this phone.").tSub()
-                .padding(.horizontal, Space.g1)
-        }
-    }
-
-    /// Only the panels you added and checked. Starts empty.
-    private var realLabs: some View {
-        VStack(alignment: .leading, spacing: Space.boardGap) {
-            if labStore.panels.isEmpty {
-                Board("Your labs") {
-                    EmptyView()
-                } content: {
-                    EmptyState(systemImage: "cross.vial", title: "No lab results yet",
-                               message: "Add a PDF or a photo of a report. You check every value before it's saved, and results stay on this phone.")
-                        .padding(.horizontal, 14)
-                    BoardRule()
-                    labActions
-                }
-            } else {
-                ForEach(Array(labStore.panels.enumerated()), id: \.element.id) { i, panel in
-                    panelBoard(panel, latest: i == 0)
-                }
-            }
-            Text(labStore.panels.isEmpty
-                 ? "Bruut shows what the report says. Your doctor interprets."
-                 : "Touch and hold a panel to delete it. Bruut shows what the report says. Your doctor interprets.")
-                .tSub()
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, Space.g1)
-        }
-    }
-
-    /// One saved panel: a row per marker, with a range bar when the report
-    /// printed a range Bruut can read.
-    private func panelBoard(_ panel: LabStore.Panel, latest: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            BoardHeader {
-                Text(latest ? "Latest panel" : "Panel").boardTag().fixedSize()
-                    .accessibilityAddTraits(.isHeader)
-            } trailing: {
-                Text("\(panel.added.formatted(.dateTime.month(.abbreviated).day())) · \(panel.source)")
-                    .boardTag(14)
-                    .truncationMode(.middle)
+    var body: some View {
+        let goal = max(steps.goal.goal, 1)
+        let count = steps.count
+        let met = steps.loaded && count >= goal
+        let pct = Int((Double(count) / Double(goal) * 100).rounded())
+        NavigationLink(value: Route.steps) {
+            VStack(alignment: .leading, spacing: 0) {
+                Label("Steps", systemImage: "figure.walk")
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(Sprint.muted)
+                    .frame(minHeight: 26, alignment: .leading)
+                Text(steps.loaded ? count.formatted() : "–")
+                    .wide(.tile)
+                    .foregroundStyle(met ? Sprint.done : Color.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .contentTransition(.numericText())
+                    .padding(.top, Space.g2)
+                Text(steps.loaded ? "of \(goal.formatted()) · \(pct)%" : "From Apple Health")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(Sprint.muted)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Spacer(minLength: Space.g3)
+                SegmentBar(fraction: steps.loaded ? Double(count) / Double(goal) : 0,
+                           fill: met ? Sprint.done : Color.white)
             }
-            ForEach(Array(panel.readings.enumerated()), id: \.offset) { i, r in
-                let band = LabBand.report(r.range, value: r.value)
-                LabMarkerRow(name: r.name, value: r.value.formatted(), unit: r.unit, band: band,
-                             detail: band == nil ? (r.range.map { "Report range \($0)" } ?? "No range on report") : nil,
-                             divider: latest || (i < panel.readings.count - 1))
-            }
-            if latest { labActions }
+            .padding(14)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .aheadTile(radius: 22)
+            .contentShape(.rect)
         }
-        .boardCard()
-        .contextMenu {
-            Button("Delete this panel", systemImage: "trash", role: .destructive) {
-                labStore.delete(panel.id)
+        .buttonStyle(.plain)
+        .pressFeel()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Steps")
+        .accessibilityValue(steps.loaded ? "\(count.formatted()) of \(goal.formatted())" : "Not read yet")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("stepsCard")
+    }
+}
+
+/// Water on Health: today in ounces, "of 100 oz · 58%", twenty blue
+/// segments, and your drink as a chip that adds it in one tap.
+struct HealthWaterTile: View {
+    /// Says what was added, for the page's Undo.
+    let added: (String) -> Void
+    @State private var water = WaterStore.shared
+    @State private var moments = WaterMoments.shared
+
+    var body: some View {
+        let reached = water.reachedGoal
+        NavigationLink(value: Route.water) {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    Label("Water", systemImage: "drop.fill")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Sprint.muted)
+                        .labelStyle(WaterLabelStyle())
+                    Spacer(minLength: 4)
+                    Color.clear.frame(width: 1, height: 26)
+                }
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Text(water.todayText).wide(.tile)
+                    Text(water.unit.label).wide(.row)
+                }
+                .foregroundStyle(reached ? Sprint.done : Color.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .padding(.top, Space.g2)
+                Text("of \(water.goalText) · \(water.percent)%")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(Sprint.muted)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Spacer(minLength: Space.g3)
+                SegmentBar(fraction: water.progress, fill: reached ? Sprint.done : Sprint.water, empty: Sprint.waterTrack)
             }
+            .padding(14)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .aheadTile(radius: 22)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .pressFeel()
+        .overlay(alignment: .topTrailing) {
+            // Your drink, one tap: the same amount as every other add.
+            Button {
+                let entry: WaterEntry? = moments.perform { water.addQuick() }
+                if let entry { added("Added " + water.unit.drinkLabel(entry.milliliters)) }
+            } label: {
+                Text(water.quickAddText)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(HealthLook.waterChipInk)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: 26)
+                    .background(HealthLook.waterChip, in: .capsule)
+                    .frame(minHeight: Space.minHit)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 4)
+            .padding(.trailing, 12)
+            .accessibilityLabel("Add \(water.unit.spoken(water.quickAddMilliliters, style: .preset))")
+            .accessibilityIdentifier("addWater")
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Water")
+        .accessibilityIdentifier("homeWater")
+    }
+}
+
+/// The drop in Water's blue beside a grey word.
+private struct WaterLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 5) {
+            configuration.icon.foregroundStyle(Sprint.water)
+            configuration.title
         }
     }
+}
+
+// MARK: - Body, Supplements, Labs
+
+/// One tile, three rows 52 tall, each opening its page: Body with the
+/// rate and the trend (and a + that logs a weigh-in), Supplements with
+/// what's next and five dots, Labs with the last panel and what's out of
+/// range.
+struct HealthRowsTile: View {
+    let logWeight: () -> Void
+    @State private var body_ = BodyStore.shared
+    @State private var stack = SupplementStore.shared
+    @State private var labs = LabStore.shared
+
+    var body: some View {
+        VStack(spacing: 0) {
+            bodyRow
+            supplementsRow
+            labsRow
+        }
+        .padding(.vertical, 4)
+        .aheadTile(radius: 22)
+    }
+
+    private var bodyRow: some View {
+        let units = body_.units
+        let rate = body_.weeklyRate.map { units.mass($0) }
+        let note: String = {
+            guard let rate else { return body_.hasWeights ? "Trend weight" : "Log a weigh-in" }
+            if abs(rate) < 0.05 { return "Steady" }
+            return "\(rate < 0 ? "▼" : "▲") \(BodyFormat.one(abs(rate))) \(units.massSymbol) a week"
+        }()
+        return HStack(spacing: 0) {
+            NavigationLink(value: Route.body) {
+                row(icon: "scalemass.fill", title: "Body", note: note) {
+                    if let trend = body_.trend {
+                        valueText(BodyFormat.one(units.mass(trend)), unit: units.massSymbol)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("healthBody")
+            Button(action: logWeight) {
+                Image(systemName: "plus")
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(Color.white)
+                    .frame(width: 32, height: 32)
+                    .background(Sprint.s2, in: .circle)
+                    .frame(width: Space.minHit, height: Space.minHit)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .padding(.trailing, 8)
+            .accessibilityLabel("Log weight")
+            .accessibilityIdentifier("healthLogWeight")
+        }
+        .overlay(alignment: .bottom) { TileRule().padding(.leading, 62) }
+    }
+
+    private var supplementsRow: some View {
+        let items = stack.items
+        let taken = stack.takenToday
+        let next = items.first { !stack.isTaken($0) }
+        let note = items.isEmpty ? "Add what you take" : next.map { "\($0.name) next" } ?? "All taken"
+        return NavigationLink(value: Route.supplements) {
+            row(icon: "pills.fill", title: "Supplements", note: note, chevron: true) {
+                if !items.isEmpty {
+                    VStack(alignment: .trailing, spacing: 4) {
+                        valueText("\(taken) of \(items.count)", unit: nil)
+                        HStack(spacing: 3) {
+                            ForEach(Array(items.prefix(8).enumerated()), id: \.offset) { _, item in
+                                Circle()
+                                    .fill(stack.isTaken(item) ? Sprint.done : Color.white.opacity(0.18))
+                                    .frame(width: 7, height: 7)
+                            }
+                        }
+                        .accessibilityHidden(true)
+                    }
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .overlay(alignment: .bottom) { TileRule().padding(.leading, 62) }
+        .accessibilityIdentifier("healthSupplements")
+    }
+
+    private var labsRow: some View {
+        let summary = LabSummary.current(labs)
+        return NavigationLink(value: Route.labs) {
+            row(icon: "testtube.2", title: "Labs",
+                note: summary.map { "\($0.dateText) · \($0.rows.count) markers" } ?? "Add a panel", chevron: true) {
+                if let summary {
+                    let out = summary.rows.filter { $0.band?.flag != nil }
+                    let high = out.filter { $0.band?.flag == "High" }.count
+                    let low = out.count - high
+                    Text(out.isEmpty ? "All in range" : high > 0 ? "\(high) high" : "\(low) low")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(out.isEmpty ? Sprint.muted : Sprint.amber)
+                        .lineLimit(1)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("healthLabs")
+    }
+
+    private func valueText(_ value: String, unit: String?) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 3) {
+            Text(value).wide(.row).foregroundStyle(Color.white)
+            if let unit {
+                Text(unit.uppercased()).font(HealthLook.rowUnit).foregroundStyle(Sprint.muted)
+            }
+        }
+        .lineLimit(1)
+        .fixedSize()
+    }
+
+    private func row<Trailing: View>(icon: String, title: String, note: String, chevron: Bool = false,
+                                     @ViewBuilder trailing: () -> Trailing) -> some View {
+        HStack(spacing: Space.g3) {
+            GlyphTile(systemName: icon, size: 34)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(HealthLook.rowName).foregroundStyle(Color.white).lineLimit(1)
+                Text(note).font(HealthLook.rowNote).foregroundStyle(Sprint.muted).lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
+            Spacer(minLength: Space.g2)
+            trailing()
+            if chevron {
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Sprint.faint)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, chevron ? 16 : 4)
+        .frame(minHeight: HealthLook.rowHeight + 4)
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Labs, summed up
+
+/// The latest lab panel as rows: the demo panel under UI tests, else the
+/// newest panel you added. Out of range first.
+struct LabSummary {
+    struct Row: Identifiable {
+        let id: String
+        let name: String
+        let value: String
+        let unit: String
+        let band: LabBand?
+        let detail: String?
+        /// The demo marker behind it, for its history.
+        let marker: Mock.Marker?
+    }
+
+    let dateText: String
+    let source: String
+    let rows: [Row]
+    let panelID: UUID?
+
+    static func current(_ store: LabStore) -> LabSummary? {
+        if Motion.uiTesting {
+            let rows = Mock.markers.map { m in
+                Row(id: m.id, name: m.name, value: m.display, unit: m.unit,
+                    band: LabBand(scale: m.scale, ok: m.ok, value: m.value), detail: nil, marker: m)
+            }
+            return LabSummary(dateText: "Nov 18", source: "Quest", rows: sorted(rows), panelID: nil)
+        }
+        guard let panel = store.panels.first else { return nil }
+        let rows = panel.readings.enumerated().map { i, r in
+            let band = LabBand.report(r.range, value: r.value)
+            return Row(id: "\(i)-\(r.name)", name: r.name, value: r.value.formatted(), unit: r.unit, band: band,
+                       detail: band == nil ? (r.range.map { "Report range \($0)" } ?? "No range on report") : nil,
+                       marker: nil)
+        }
+        return LabSummary(dateText: panel.added.formatted(.dateTime.month(.abbreviated).day()), source: panel.source,
+                          rows: sorted(rows), panelID: panel.id)
+    }
+
+    private static func sorted(_ rows: [Row]) -> [Row] {
+        rows.filter { $0.band?.flag != nil } + rows.filter { $0.band?.flag == nil }
+    }
+
+    /// "2 high: CK and creatinine." and the like, for the page's sentence.
+    var outOfRange: [Row] { rows.filter { $0.band?.flag != nil } }
 }
 
 // MARK: - Lab rows
@@ -638,41 +755,3 @@ struct MarkerSheet: View {
     }
 }
 
-/// A Health board with nothing in it yet: the kit's empty state, what's
-/// missing, and the next step when there is one.
-private struct HealthEmptyBoard: View {
-    let tag: String
-    let systemImage: String
-    let title: String
-    let message: String
-    var actionTitle: String?
-    var action: () -> Void = {}
-
-    var body: some View {
-        Board(tag) {
-            EmptyView()
-        } content: {
-            EmptyState(systemImage: systemImage, title: title, message: message,
-                       actionTitle: actionTitle, action: action)
-                .padding(.horizontal, 14)
-        }
-    }
-}
-
-/// The tab root hides the bar and fades into black under the status bar;
-/// a pushed page shows the bar with its name and the back button.
-private struct HealthPageChrome: ViewModifier {
-    let page: HealthView.Pane?
-
-    func body(content: Content) -> some View {
-        if let page {
-            content
-                .navigationTitle(page.title)
-                .toolbarVisibility(.visible, for: .navigationBar)
-                .navigationBarTitleDisplayMode(.inline)
-                .minimizingTopBar()
-        } else {
-            content.statusFade()
-        }
-    }
-}

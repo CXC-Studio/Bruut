@@ -261,6 +261,14 @@ struct HomeWidgetDataTests {
         #expect(oz.glassText == "+12 oz")
         #expect(ml.glassText == "+350 ml")
         #expect(ml.number(.infinity) == "0")
+        // Your drink at a litre or more reads in litres, as the app says it.
+        let litre = WaterSnapshot(day: .now, milliliters: 0, goal: 0, glass: 1_000, ounces: false)
+        let big = WaterSnapshot(day: .now, milliliters: 0, goal: 0, glass: 1_500, ounces: false)
+        let jug = WaterSnapshot(day: .now, milliliters: 0, goal: 0, glass: WaterUnit.ounces.inMilliliters(32), ounces: true)
+        #expect(litre.glassText == "+1 L")
+        #expect(big.glassText == "+1.5 L")
+        #expect(big.drinkText == WaterUnit.milliliters.drinkLabel(1_500))
+        #expect(jug.glassText == "+32 oz")
     }
 }
 #endif

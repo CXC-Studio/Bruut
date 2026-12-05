@@ -18,6 +18,9 @@ struct WeightEntrySheet: View {
 
     let store: BodyStore
     let mode: Mode
+    /// Switches the sheet to measurements (the Weight · Measurements
+    /// switch); nil hides the switch.
+    var measure: (() -> Void)? = nil
 
     @State private var draft: BodyDraft
     @State private var date: Date
@@ -27,9 +30,10 @@ struct WeightEntrySheet: View {
     /// What it opened with, as shown, to tell a real edit from none.
     private let original: String?
 
-    init(store: BodyStore, mode: Mode) {
+    init(store: BodyStore, mode: Mode, measure: (() -> Void)? = nil) {
         self.store = store
         self.mode = mode
+        self.measure = measure
         let u = store.units
         var start: Double?
         var when = Date.now
@@ -66,25 +70,35 @@ struct WeightEntrySheet: View {
     }
 
     var body: some View {
-        VStack(spacing: Space.g3) {
-            FormSheetBar(title: title, identifier: "weightCancel") { dismiss() }
-            Spacer(minLength: Space.g2)
+        VStack(alignment: .leading, spacing: Space.g3) {
+            SheetTopRow(title: mode == .new ? "Log" : title, close: { dismiss() }) {
+                if mode == .new, let measure {
+                    MiniTrack(options: ["Weight", "Measurements"], selected: "Weight", title: { $0 },
+                              identifier: { "logKind-\($0)" }, label: "Log") { kind in
+                        if kind == "Measurements" { measure() }
+                    }
+                }
+            }
+            Spacer(minLength: 0)
             numberBlock
             nudges
-            Spacer(minLength: Space.g2)
             if mode != .goal { whenRow }
-            NumberPad(keys: Self.keys, columns: 3, height: 52) { press($0) }
+            NumberPad(keys: Self.keys, columns: 3, height: 48) { press($0) }
             Button(saveTitle) { save() }
                 .buttonStyle(.sprint(.primary, .large))
                 .disabled(!isValid)
                 .opacity(isValid ? 1 : 0.45)
                 .accessibilityIdentifier("saveWeight")
             secondaryAction
+                .frame(maxWidth: .infinity)
         }
         .padding(.horizontal, Space.gutter)
-        .padding(.top, Space.g4)
+        .padding(.top, Space.g3)
         .padding(.bottom, Space.g2)
-        .bruutSheet()
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(Ahead.sheet)
+        .presentationCornerRadius(34)
         .confirmationDialog("Delete this weigh-in?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
                 if case .edit(let id) = mode, store.deleteWeight(id) { dismiss() }
@@ -97,37 +111,58 @@ struct WeightEntrySheet: View {
 
     // MARK: Number
 
+    /// The number in Unbounded 84 on the left with the unit and a caret,
+    /// then the maths: what changed since the last weigh-in, and what it
+    /// opened on.
     private var numberBlock: some View {
-        VStack(spacing: Space.g1) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
+        VStack(alignment: .leading, spacing: Space.g2) {
+            HStack(alignment: .lastTextBaseline, spacing: 6) {
                 Text(draft.display)
-                    .font(.numeral(92))
+                    .wide(.entry)
                     .foregroundStyle(draft.value == nil ? Sprint.faint : isValid ? Color.white : Sprint.amber)
                     .contentTransition(.numericText())
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
+                Capsule().fill(Color.white).frame(width: 2.5, height: 54)
+                    .opacity(draft.fresh ? 0 : 1)
+                    .accessibilityHidden(true)
                 Text(units.massSymbol)
-                    .font(.display(TypeScale.m, .heavy))
+                    .font(.title2.weight(.medium))
                     .foregroundStyle(Sprint.muted)
             }
             .animation(.snappy(duration: 0.16), value: draft)
-            Text(reference)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(draft.value != nil && !isValid ? Sprint.amber : Sprint.muted)
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .contentTransition(.opacity)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(title)
+            .accessibilityValue(draft.value.map { "\(BodyFormat.one($0)) \(units.massSpoken)" } ?? "empty")
+            .accessibilityHint("Swipe up or down to change it by a tenth.")
+            .accessibilityAdjustableAction { d in nudge(d == .increment ? 0.1 : -0.1) }
+            .accessibilityIdentifier("weightValue")
+            VStack(alignment: .leading, spacing: 2) {
+                if let maths {
+                    MathLine(text: maths, size: HealthLook.sheetSentence)
+                }
+                Text(reference)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(draft.value != nil && !isValid ? Sprint.amber : Sprint.muted)
+                    .lineLimit(2)
+                    .contentTransition(.opacity)
+            }
         }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title)
-        .accessibilityValue(draft.value.map { "\(BodyFormat.one($0)) \(units.massSpoken)" } ?? "empty")
-        .accessibilityHint("Swipe up or down to change it by a tenth.")
-        .accessibilityAdjustableAction { d in nudge(d == .increment ? 0.1 : -0.1) }
-        .accessibilityIdentifier("weightValue")
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// The line under the number: what it opened on, the change, or the range.
+    /// "0.8 lb down since yesterday." while typing a new weigh-in.
+    private var maths: Text? {
+        guard mode == .new, let last = store.latest, let v = draft.value, isValid else { return nil }
+        let change = v - units.mass(last.value)
+        let when = store.calendar.isDateInYesterday(last.date) ? "yesterday"
+            : store.calendar.isDateInToday(last.date) ? "this morning" : "last time"
+        if abs(change) < 0.05 { return Text("Same as \(when).") }
+        let amount = Text("\(BodyFormat.one(abs(change))) \(units.massSymbol)").foregroundStyle(Color.white).fontWeight(.heavy)
+        return Text("\(amount) \(change < 0 ? "down" : "up") since \(when).")
+    }
+
+    /// The grey line: what it opened on, or the range in amber.
     private var reference: String {
         if draft.value != nil, !isValid {
             return "Between \(BodyLimits.weightRangeText(units))"
@@ -136,11 +171,7 @@ struct WeightEntrySheet: View {
         case .new:
             guard let last = store.latest else { return "Your first weigh-in. Type it in." }
             let lastShown = units.mass(last.value)
-            if draft.fresh || draft.value == nil {
-                return "Last \(BodyFormat.one(lastShown)) · \(BodyDates.short(last.date, calendar: store.calendar)). Type to replace."
-            }
-            let change = (draft.value ?? lastShown) - lastShown
-            return "\(BodyFormat.signed(change)) \(units.massSymbol) since \(BodyDates.short(last.date, calendar: store.calendar))"
+            return "Last \(BodyFormat.one(lastShown)) · \(BodyDates.short(last.date, calendar: store.calendar)). Type to replace."
         case .edit:
             return store.healthSyncEnabled ? "Changes in Apple Health too" : "Logged in Bruut"
         case .goal:
@@ -156,12 +187,7 @@ struct WeightEntrySheet: View {
         HStack(spacing: Space.g2) {
             ForEach([-1.0, -0.1, 0.1, 1.0], id: \.self) { step in
                 Button { nudge(step) } label: {
-                    Text(step > 0 ? "+\(stepText(step))" : "\u{2212}\(stepText(step))")
-                        .font(.numeralStat)
-                        .monospacedDigit()
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(Sprint.s2, in: .capsule)
-                        .contentShape(.capsule)
+                    AheadChip(title: step > 0 ? "+\(stepText(step))" : "\u{2212}\(stepText(step))")
                 }
                 .buttonStyle(.plain)
                 .pressFeel()
@@ -172,6 +198,8 @@ struct WeightEntrySheet: View {
 
     private func stepText(_ step: Double) -> String { abs(step) < 1 ? "0.1" : "1" }
 
+    /// "When · Today, 7:42 AM ›" between hairlines; change it to log a
+    /// weigh-in you missed.
     private var whenRow: some View {
         HStack {
             Label("When", systemImage: "clock")
@@ -183,7 +211,9 @@ struct WeightEntrySheet: View {
                 .labelsHidden()
                 .tint(Sprint.green)
         }
-        .frame(minHeight: 44)
+        .frame(minHeight: 48)
+        .overlay(alignment: .top) { TileRule() }
+        .overlay(alignment: .bottom) { TileRule() }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("weightDate")
     }
