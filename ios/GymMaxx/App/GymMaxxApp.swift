@@ -289,13 +289,20 @@ struct RootView: View {
                 try? await Task.sleep(for: .milliseconds(600))
                 session.start()
                 try? await Task.sleep(for: .milliseconds(500))
-                // The first set (the demo bench's record), then the second.
+                // A record needs a best to beat: 5 lb over it on set 1
+                // (the trained account's lifts have one).
+                if screen != "loggerMid", session.lift.best > 0 {
+                    session.pickWeight(session.lift.best + 5)
+                }
                 _ = session.log(0)
-                if screen == "loggerMid" || screen == "done" {
+                if screen != "record" {
                     try? await Task.sleep(for: .milliseconds(400))
                     _ = session.log(1)
                 }
                 if screen == "done" {
+                    // Three sets in, so it reads Trained, not a short session.
+                    try? await Task.sleep(for: .milliseconds(400))
+                    _ = session.log(2)
                     try? await Task.sleep(for: .milliseconds(400))
                     session.finish()
                 }

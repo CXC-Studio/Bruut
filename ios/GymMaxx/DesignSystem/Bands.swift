@@ -666,6 +666,8 @@ struct RestBand<Lead: View>: View {
                             .tracking(0.8)
                             .textCase(.uppercase)
                             .foregroundStyle(Sprint.muted)
+                            .lineLimit(1)
+                            .fixedSize()
                             .accessibilityLabel("Rest")
                         Text(TimeInterval(left).clock)
                             .wide(.rest)
@@ -678,7 +680,8 @@ struct RestBand<Lead: View>: View {
                             .animation(still ? nil : .snappy(duration: 0.28), value: left)
                             .lineLimit(1)
                             .fixedSize()
-                        lead
+                        // Undo and the like give way first when room is short.
+                        lead.layoutPriority(-1)
                     }
                     if let next {
                         Text(next)
