@@ -998,11 +998,8 @@ struct IslandCompactTrailingFace: View {
             case .complete: LiveType.wide(s.duration.map { "\(max(1, $0 / 60))m" } ?? "Saved", 15)
             case .stillTraining:
                 if let at = s.lastLogged {
-                    Text(at, style: .timer)
-                        .font(TileType.number(13))
-                        .foregroundStyle(LiveInk.quiet)
-                        .multilineTextAlignment(.trailing)
-                        .frame(width: 52, alignment: .trailing)
+                    // Drawn when the activity goes stale, 45 minutes on: "45m".
+                    LiveType.wide("\(max(0, Int(Date.now.timeIntervalSince(at) / 60)))m", 15, color: LiveInk.quiet)
                 } else {
                     LiveType.wide("\(s.done)/\(s.total)", 15, color: LiveInk.quiet)
                 }

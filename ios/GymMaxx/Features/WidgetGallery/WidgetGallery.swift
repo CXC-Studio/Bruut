@@ -391,11 +391,11 @@ enum GalleryDemo {
                           liftDone: 2, glyph: "dumbbell", track: "dddd|ddc|oooo|ooo|ooo|ooo")
         case .resting:
             state = State(phase: .resting, lift: "Incline Press", set: 3, of: 3, load: "70 × 10",
-                          restStarts: now.addingTimeInterval(-36), restEnds: now.addingTimeInterval(87), record: nil, done: 7, total: 20,
+                          restStarts: now.addingTimeInterval(-33), restEnds: now.addingTimeInterval(87), record: nil, done: 7, total: 20,
                           liftDone: 2, glyph: "dumbbell", track: "dddd|ddc|oooo|ooo|ooo|ooo")
         case .nextLift:
             state = State(phase: .resting, lift: "Cable Fly", set: 1, of: 4, load: "35 × 12",
-                          restStarts: now.addingTimeInterval(-36), restEnds: now.addingTimeInterval(87), record: nil, done: 7, total: 20,
+                          restStarts: now.addingTimeInterval(-33), restEnds: now.addingTimeInterval(87), record: nil, done: 7, total: 20,
                           liftDone: 0, glyph: "stack", track: "dddd|ddd|cooo|ooo|ooo|ooo")
         case .go:
             began = now.addingTimeInterval(-(26 * 60 + 40))
@@ -403,7 +403,7 @@ enum GalleryDemo {
                           liftDone: 2, glyph: "dumbbell", track: "dddd|ddc|oooo|ooo|ooo|ooo")
         case .record:
             state = State(phase: .resting, lift: "Incline Press", set: 2, of: 3, load: "140 × 8",
-                          restStarts: now.addingTimeInterval(-9), restEnds: now.addingTimeInterval(111), record: "140 × 8",
+                          restStarts: now.addingTimeInterval(-4), restEnds: now.addingTimeInterval(116), record: "140 × 8",
                           done: 12, total: 20, liftDone: 1, recordLift: "Overhead Press", records: 1, glyph: "barbell",
                           track: "dddd|ddd|dddd|rco|ooo|ooo")
         case .allIn:
