@@ -61,6 +61,17 @@ WAIT=12 shot s23-badges       $TRAINED -screen badges
 WAIT=14 shot s24-badge-detail $TRAINED -badgeDetail YES -screen badgeDetail
 WAIT=12 shot s25-muscles      $TRAINED -screen muscles
 WAIT=12 shot s26-recap        $TRAINED -screen recap
+# Health and the pages behind it, Water with the drink picker, Steps, and
+# Profile's app icon picker.
+WAIT=12 shot s27-readiness    $TRAINED -screen readiness
+WAIT=12 shot s28-body         $TRAINED -screen body
+WAIT=14 shot s29-log-sheet    $TRAINED -screen logSheet
+WAIT=12 shot s30-supplements  $TRAINED -screen supplements
+WAIT=12 shot s31-labs         $TRAINED -screen labs
+WAIT=12 shot s32-water        $TRAINED -screen water
+WAIT=14 shot s33-drink        $TRAINED -screen drink
+WAIT=12 shot s34-steps        $TRAINED -screen steps
+WAIT=14 shot s35-icon-picker  $TRAINED -screen iconPicker
 # Last: finishing a workout moves the program on a day for later launches.
 WAIT=12 shot s13-record       $TRAINED -screen record
 WAIT=12 shot s14-done         $TRAINED -screen done

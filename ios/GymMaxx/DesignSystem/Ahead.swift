@@ -14,6 +14,10 @@ import UIKit
 enum Wide: CGFloat {
     /// 112: a Progress page's hero numeral ("11" weeks, "9" records).
     case mega = 112
+    /// 96: Health's readiness score.
+    case score = 96
+    /// 84: the log sheet's number.
+    case entry = 84
     /// 92: the library's count.
     case giant = 92
     /// 72: the week done hero, "4 of 4".
@@ -28,6 +32,8 @@ enum Wide: CGFloat {
     case door = 44
     /// 40: a program's name, the how-to's lift, the record's number.
     case screen = 40
+    /// 36: Profile's name.
+    case profile = 36
     /// 34: the plan editor's name.
     case sheet = 34
     /// 32: the logger's lift.
@@ -38,16 +44,24 @@ enum Wide: CGFloat {
     case rest = 26
     /// 24: the rest day tile, a big row number.
     case tile = 24
+    /// 22: the weight pad's digits.
+    case pad = 22
     /// 20: the stats row's numbers and the pad's digits.
     case stat = 20
     /// 19: a program's name on a tile.
     case name = 19
+    /// 18: a Steps or Water stat, a measurement's value.
+    case figure = 18
     /// 17: the set table's numbers.
     case cell = 17
     /// 16: a lift row's weight, the record card's lift.
     case row = 16
+    /// 15: a Health row's number ("3 of 5"), a header's count.
+    case value = 15
     /// 14: the rack's size, a last top set.
     case small = 14
+    /// 13: a readiness square's score.
+    case chip = 13
     /// 12.5: a weight inside a line of text, a count.
     case micro = 12.5
 
@@ -94,6 +108,8 @@ enum Ahead {
     static let toCome = Color(red: 0.173, green: 0.173, blue: 0.192)
     /// Black 30%: a circle or a planned day on a wash.
     static let onWash = Color.black.opacity(0.3)
+    /// #111113: a sheet that holds a keypad (the log sheet).
+    static let sheet = Color(red: 0.067, green: 0.067, blue: 0.075)
     /// The radius of every tile.
     static let tileRadius: CGFloat = 26
     /// The side inset of a screen's words (22 pt in the mockups).

@@ -458,7 +458,7 @@ struct WaterStoreTests {
         // The 12 oz preset becomes the 350 ml preset.
         #expect(store.quickAddMilliliters == 350)
         #expect(store.quickAddText == "+350 ml")
-        #expect(store.presetMilliliters == [250, 350, 500, 750])
+        #expect(store.presetMilliliters == [250, 350, 500, 600, 750, 1_000])
         #expect(makeWater(d, clock).unit == .milliliters)
 
         store.setUnit(.ounces)
@@ -473,14 +473,137 @@ struct WaterStoreTests {
         #expect(store.quickAddText == "+300 ml")
     }
 
+    // MARK: Your drink
+
+    @Test func yourDrinkStartsAtTwelveOuncesOr350Millilitres() {
+        let scratch = scratchDefaults()
+        defer { scratch.defaults.removePersistentDomain(forName: scratch.name) }
+        let clock = WaterClock(waterDate(ny, 2027, 6, 1, 9))
+        let us = makeWater(scratch.defaults, clock)
+        let usDrink = us.drinkText
+        let usIndex = us.drinkPresetIndex
+        #expect(near(us.quickAddMilliliters, 12 * ozMl))
+        #expect(usDrink == "12 oz")
+        #expect(usIndex == 1)
+
+        let other = scratchDefaults()
+        defer { other.defaults.removePersistentDomain(forName: other.name) }
+        let metric = makeWater(other.defaults, clock, locale: "de_DE")
+        let metricDrink = metric.drinkText
+        let metricIndex = metric.drinkPresetIndex
+        #expect(metric.quickAddMilliliters == 350)
+        #expect(metricDrink == "350 ml")
+        #expect(metricIndex == 1)
+    }
+
+    @Test func yourDrinkPresetsAndTheirLabels() {
+        let ozNames = WaterUnit.ounces.presetNames
+        let mlNames = WaterUnit.milliliters.presetNames
+        #expect(ozNames.count == WaterUnit.ounces.presets.count)
+        #expect(mlNames.count == WaterUnit.milliliters.presets.count)
+        let ozLabels = WaterUnit.ounces.presetMilliliters.map { WaterUnit.ounces.drinkLabel($0) }
+        let mlLabels = WaterUnit.milliliters.presetMilliliters.map { WaterUnit.milliliters.drinkLabel($0) }
+        #expect(ozLabels == ["8 oz", "12 oz", "16 oz", "20 oz", "24 oz", "32 oz"])
+        #expect(mlLabels == ["250 ml", "350 ml", "500 ml", "600 ml", "750 ml", "1 L"])
+        let litre = "+" + WaterUnit.milliliters.drinkLabel(1_000)
+        let litreAndHalf = "+" + WaterUnit.milliliters.drinkLabel(1_500)
+        #expect(litre == "+1 L")
+        #expect(litreAndHalf == "+1.5 L")
+        #expect(WaterUnit.ounces.drinkRange == 4...64)
+        #expect(WaterUnit.milliliters.drinkRange == 100...2_000)
+        #expect(WaterUnit.ounces.drinkStep == 1)
+        #expect(WaterUnit.milliliters.drinkStep == 10)
+
+        let scratch = scratchDefaults()
+        defer { scratch.defaults.removePersistentDomain(forName: scratch.name) }
+        let store = makeWater(scratch.defaults, WaterClock(waterDate(ny, 2027, 6, 1, 9)))
+        #expect(store.setQuickAdd(20))
+        let index = store.drinkPresetIndex
+        let text = store.quickAddText
+        #expect(index == 3)
+        #expect(text == "+20 oz")
+        store.setUnit(.milliliters)
+        // The 20 oz bottle becomes the 600 ml one.
+        #expect(store.quickAddMilliliters == 600)
+        #expect(store.setQuickAdd(1_000))
+        let metricText = store.quickAddText
+        #expect(metricText == "+1 L")
+    }
+
+    @Test func aCustomDrinkStaysInsideItsRange() {
+        let scratch = scratchDefaults()
+        defer { scratch.defaults.removePersistentDomain(forName: scratch.name) }
+        let d = scratch.defaults
+        let clock = WaterClock(waterDate(ny, 2027, 6, 1, 9))
+        let store = makeWater(d, clock)
+
+        #expect(store.setQuickAdd(10))
+        let custom = store.drinkText
+        let index = store.drinkPresetIndex
+        #expect(custom == "10 oz")
+        #expect(index == nil)
+        #expect(near(makeWater(d, clock).quickAddMilliliters, 10 * ozMl))
+
+        #expect(!store.setQuickAdd(3))
+        #expect(!store.setQuickAdd(65))
+        #expect(!store.setQuickAdd(90, unit: .milliliters))
+        #expect(!store.setQuickAdd(2_010, unit: .milliliters))
+        #expect(near(store.quickAddMilliliters, 10 * ozMl))
+        #expect(store.setQuickAdd(4))
+        #expect(store.setQuickAdd(64))
+        #expect(store.setQuickAdd(2_000, unit: .milliliters))
+        let big = WaterUnit.milliliters.drinkLabel(store.quickAddMilliliters)
+        #expect(big == "2 L")
+    }
+
+    @Test func aOneOffAmountNeverChangesYourDrink() throws {
+        let scratch = scratchDefaults()
+        defer { scratch.defaults.removePersistentDomain(forName: scratch.name) }
+        let d = scratch.defaults
+        let clock = WaterClock(waterDate(ny, 2027, 6, 1, 9))
+        let store = makeWater(d, clock)
+        #expect(store.setQuickAdd(20))
+
+        let other = try #require(store.add(16))
+        #expect(near(other.milliliters, 16 * ozMl))
+        #expect(near(store.quickAddMilliliters, 20 * ozMl))
+        #expect(near(makeWater(d, clock).quickAddMilliliters, 20 * ozMl))
+
+        let quick = try #require(store.addQuick())
+        #expect(near(quick.milliliters, 20 * ozMl))
+        #expect(near(store.todayMilliliters, 36 * ozMl))
+    }
+
+    @Test func undoTakesBackTheAddAndKeepsYourDrink() throws {
+        let scratch = scratchDefaults()
+        defer { scratch.defaults.removePersistentDomain(forName: scratch.name) }
+        let d = scratch.defaults
+        let clock = WaterClock(waterDate(ny, 2027, 6, 1, 9))
+        let store = makeWater(d, clock)
+        #expect(store.setQuickAdd(20))
+
+        let first = try #require(store.addQuick())
+        let second = try #require(store.addQuick())
+        #expect(store.canUndo)
+        #expect(store.undo())
+        let ids = store.todayEntries.map(\.id)
+        #expect(ids == [first.id])
+        #expect(!ids.contains(second.id))
+        #expect(near(store.todayMilliliters, 20 * ozMl))
+        #expect(makeWater(d, clock).todayEntries.count == 1)
+        #expect(near(store.quickAddMilliliters, 20 * ozMl))
+        let text = store.quickAddText
+        #expect(text == "+20 oz")
+    }
+
     @Test func unitConversionAndRounding() {
         #expect(WaterUnit.ounces.inMilliliters(1) == 29.5735)
         #expect(near(WaterUnit.ounces.amount(fromMilliliters: 29.5735), 1, 0.000001))
         #expect(WaterUnit.milliliters.inMilliliters(350) == 350)
         #expect(WaterUnit.ounces.label == "oz")
         #expect(WaterUnit.milliliters.label == "ml")
-        #expect(WaterUnit.ounces.presets == [8, 12, 16, 24])
-        #expect(WaterUnit.milliliters.presets == [250, 350, 500, 750])
+        #expect(WaterUnit.ounces.presets == [8, 12, 16, 20, 24, 32])
+        #expect(WaterUnit.milliliters.presets == [250, 350, 500, 600, 750, 1_000])
         #expect(WaterUnit.ounces.format(12 * ozMl) == "12 oz")
         #expect(WaterUnit.ounces.format(12.4 * ozMl) == "12 oz")
         #expect(WaterUnit.milliliters.format(12 * ozMl) == "355 ml")

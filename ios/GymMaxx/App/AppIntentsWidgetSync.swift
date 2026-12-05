@@ -254,9 +254,15 @@ enum HomeWidgets {
         let snapshot = WaterSnapshot(day: store.today, milliliters: max(0, store.todayMilliliters + waiting),
                                      goal: store.goalMilliliters, glass: store.quickAddMilliliters,
                                      ounces: store.unit == .ounces, hours: hours, week: week)
-        guard snapshot != WaterSnapshot.load() else { return }
+        let old = WaterSnapshot.load()
+        guard snapshot != old else { return }
         snapshot.save()
         WidgetCenter.shared.reloadTimelines(ofKind: WaterSnapshot.widgetKind)
+        // Your drink changed: the controls say "Add 20 oz" now.
+        if old?.glass != snapshot.glass || old?.ounces != snapshot.ounces {
+            ControlCenter.shared.reloadControls(ofKind: WaterSnapshot.addControlKind)
+            ControlCenter.shared.reloadControls(ofKind: WaterSnapshot.removeControlKind)
+        }
     }
 
     /// Logs the glasses tapped in a widget or control while the app wasn't

@@ -176,15 +176,12 @@ struct StepSegments: View {
 
 /// Water on Home: the tile fills like a glass to today's share of the goal,
 /// with a slow wave on top. The percentage, what's in and what's left in
-/// ounces, Undo, and a quick 8 oz. A tap anywhere else opens the tracker.
+/// ounces, Undo, and your drink in one tap. A tap anywhere else opens the tracker.
 struct HomeWaterTile: View {
     var open: () -> Void
     @State private var water = WaterStore.shared
     @State private var moments = WaterMoments.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    /// The quick add, always in ounces.
-    private static let glass: Double = 8
 
     var body: some View {
         let pct = Int((water.progress * 100).rounded())
@@ -215,8 +212,9 @@ struct HomeWaterTile: View {
                         _ = moments.perform { water.undo() }
                     }
                     .accessibilityIdentifier("homeUndoWater")
-                    roundButton("plus", label: "Add 8 ounces", enabled: true) {
-                        _ = moments.perform { water.add(Self.glass, unit: .ounces) }
+                    // One tap adds your drink, the same amount everywhere.
+                    roundButton("plus", label: "Add \(water.unit.spoken(water.quickAddMilliliters, style: .preset))", enabled: true) {
+                        _ = moments.perform { water.addQuick() }
                     }
                     .accessibilityIdentifier("addWater")
                 }

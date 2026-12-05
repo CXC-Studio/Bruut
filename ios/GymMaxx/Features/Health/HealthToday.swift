@@ -124,219 +124,154 @@ struct HealthCall {
     }
 }
 
-// MARK: - Today's call board
+// MARK: - Readiness by day
 
-/// Today's call as a board, the way the Ink states say it: READINESS over
-/// the word in its colour (green Ready, amber Hold and Back off), what it
-/// does to the workout under it, and the score as a white number beside
-/// the gauge disc. A score is not progress, so it is never a ring. The
-/// long why folds away at the foot.
-struct VerdictCard: View {
-    let call: HealthCall
-    @State private var showsWhy = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    /// The app's readiness band as the kit's gauge mark.
-    static func gauge(_ band: ReadinessBand) -> ReadinessGauge {
-        switch band {
-        case .ready: .ready
-        case .hold: .hold
-        case .backOff: .backOff
+/// Readiness day by day, for "▲ 6 on yesterday", the 7-day average and
+/// the week's squares: real scores from `Recovery.history`, or a demo week
+/// ending on today's demo call under UI tests.
+enum ReadinessDays {
+    /// Scores by day, oldest first, today last when there is one.
+    static func scores(today: Int?) -> [(date: Date, score: Int)] {
+        let cal = Calendar.current
+        let start = cal.startOfDay(for: .now)
+        if Motion.uiTesting {
+            let week = [74, 80, 76, 64, 69, 72, today ?? Mock.readiness]
+            return week.enumerated().compactMap { i, s in
+                cal.date(byAdding: .day, value: i - (week.count - 1), to: start).map { (date: $0, score: s) }
+            }
         }
+        return Recovery.shared.history
     }
+
+    /// Today's score less yesterday's, nil without both.
+    static func change(_ days: [(date: Date, score: Int)]) -> Int? {
+        let cal = Calendar.current
+        guard let today = days.last, cal.isDateInToday(today.date),
+              let yesterday = days.last(where: { cal.isDateInYesterday($0.date) }) else { return nil }
+        return today.score - yesterday.score
+    }
+
+    /// The mean of the last seven days' scores, nil with fewer than three.
+    static func average(_ days: [(date: Date, score: Int)]) -> Int? {
+        let cal = Calendar.current
+        guard let from = cal.date(byAdding: .day, value: -6, to: cal.startOfDay(for: .now)) else { return nil }
+        let week = days.filter { $0.date >= from }.map(\.score)
+        guard (week.count >= 3) else { return nil }
+        return Int((Double(week.reduce(0, +)) / Double(week.count)).rounded())
+    }
+
+    /// "▲ 6 on yesterday", "▼ 4 on yesterday", "Same as yesterday".
+    static func changeText(_ d: Int) -> String {
+        d == 0 ? "Same as yesterday" : "\(d > 0 ? "▲" : "▼") \(abs(d)) on yesterday"
+    }
+}
+
+// MARK: - The hero
+
+/// Readiness as one number: the score in Unbounded 96, and beside it the
+/// band word in its colour (green Ready, amber Hold and Back off) with the
+/// change on yesterday. On the tab a READINESS › label sits over the word;
+/// on the page the 7-day average sits under it.
+struct ReadinessHero: View {
+    let call: HealthCall
+    var page = false
 
     var body: some View {
-        let gauge = Self.gauge(call.verdict)
-        VStack(alignment: .leading, spacing: 0) {
-            BoardHeader {
-                Text("Readiness").boardTag().accessibilityAddTraits(.isHeader)
-            } trailing: {
-                Text("Today").boardTag(14).foregroundStyle(Sprint.muted)
-            }
-            VStack(spacing: 0) {
-                StateHeadline(kind: gauge.kind, title: call.verdict.word, line: call.plan, size: .hero) {
-                    HStack(spacing: Space.g3) {
-                        RollNumber(call.readiness, from: 0, font: .numeralBig)
-                        GaugeDisc(gauge: gauge, size: .row)
+        let days = ReadinessDays.scores(today: call.readiness)
+        let change = ReadinessDays.change(days)
+        let average = ReadinessDays.average(days)
+        let band = call.verdict
+        HStack(alignment: .center, spacing: Space.g3) {
+            Text("\(call.readiness)")
+                .wide(.score)
+                .foregroundStyle(Color.white)
+                .lineLimit(1)
+                .fixedSize()
+                .contentTransition(.numericText())
+            VStack(alignment: .leading, spacing: 3) {
+                if !page {
+                    HStack(spacing: 3) {
+                        Text("Readiness")
+                        Image(systemName: "chevron.right").imageScale(.small)
                     }
+                    .font(HealthLook.caps)
+                    .tracking(0.9)
+                    .textCase(.uppercase)
+                    .foregroundStyle(Sprint.muted)
                 }
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Readiness \(call.readiness), \(call.verdict.word). \(call.plan)")
-            .accessibilityIdentifier("verdict")
-            why
-        }
-        .boardCard()
-    }
-
-    /// "Why this call", muted, and the reason under it when it's open.
-    private var why: some View {
-        VStack(alignment: .leading, spacing: Space.g2) {
-            Button {
-                Motion.perform(Motion.settle, reduceMotion: reduceMotion) { showsWhy.toggle() }
-            } label: {
-                HStack(spacing: 4) {
-                    Text(showsWhy ? "Hide why" : "Why this call")
-                    Image(systemName: "chevron.down")
-                        .font(.caption2.weight(.heavy))
-                        .rotationEffect(.degrees(showsWhy ? 180 : 0))
+                Text(band.word)
+                    .font(HealthLook.bandWord)
+                    .foregroundStyle(band.tint)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                if let change {
+                    changeLine(change)
                 }
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(Sprint.muted)
-                .frame(minHeight: Space.minHit)
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("verdictWhy")
-            if showsWhy {
-                VStack(alignment: .leading, spacing: Space.g2) {
-                    Text(call.reason)
+                if page, let average {
+                    Text("7-day average \(Text("\(average)").foregroundStyle(Color.white))")
                         .font(.footnote.weight(.medium))
-                        .foregroundStyle(StateTone.line)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text("Guidance from your sleep, HRV and resting heart rate trends. Not a diagnosis.")
-                        .tCap()
-                        .fixedSize(horizontal: false, vertical: true)
+                        .foregroundStyle(Sprint.muted)
+                        .lineLimit(1)
                 }
-                .padding(.bottom, Space.g3)
-                .transition(.opacity.combined(with: .move(edge: .top)))
             }
+            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .top) { BoardRule() }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Readiness \(call.readiness), \(band.word)")
+        .accessibilityValue([change.map(ReadinessDays.changeText), average.map { "7-day average \($0)" }]
+            .compactMap { $0 }.joined(separator: ", "))
+        .accessibilityIdentifier("readinessHero")
+    }
+
+    private func changeLine(_ d: Int) -> some View {
+        let arrow = d > 0 ? "▲" : d < 0 ? "▼" : "="
+        return Text("\(Text("\(arrow) \(abs(d))").foregroundStyle(Color.white)) on yesterday")
+            .font(.footnote.weight(.medium))
+            .foregroundStyle(Sprint.muted)
+            .lineLimit(1)
     }
 }
 
-/// What today's call does to the workout, lift by lift, and which muscles
-/// are ready. Its own board, so the call reads first.
-struct TodayPlanCard: View {
-    let call: HealthCall
-
-    private var lifts: [Lift] { Array(Mock.lifts.prefix(3)) }
-    private var change: String {
-        call.verdict == .backOff ? "Swapped" : call.verdict == .hold ? "One set lighter" : "As written"
-    }
+/// What readiness does to today's workout, one line in white with the
+/// workout's name bold: "Push Day runs as written."
+struct ReadinessSentence: View {
+    let band: ReadinessBand
+    let workout: String
+    var page = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            BoardHeader {
-                Text(Mock.workoutName).boardTag().accessibilityAddTraits(.isHeader)
-            } trailing: {
-                if call.verdict == .ready {
-                    StateTag(text: change)
-                } else {
-                    StateTag(text: change, tint: Sprint.amber, ink: Color.black)
-                }
-            }
-            ForEach(Array(lifts.enumerated()), id: \.element.id) { i, l in
-                LiftRow(name: l.name, glyph: l.glyph, scheme: scheme(l), weight: weight(l), divider: i < lifts.count - 1)
-            }
-            HStack(alignment: .top, spacing: Space.g2) {
-                Image(systemName: "figure.strengthtraining.traditional")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(Sprint.done)
-                    .padding(.top, 1)
-                    .accessibilityHidden(true)
-                Text("Chest and triceps are fresh. Quads are still recovering from Thursday.").tSub()
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, Space.g3)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(alignment: .top) { BoardRule() }
-        }
-        .boardCard()
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("todayPlan")
+        MathLine(text: line, size: page ? HealthLook.sheetSentence : HealthLook.sentence)
+            .accessibilityIdentifier("readinessSentence")
     }
 
-    private func scheme(_ l: Lift) -> String {
-        switch call.verdict {
-        case .ready: "\(l.sets) × \(l.reps)"
-        case .hold: "\(max(1, l.sets - 1)) × \(l.reps)"
-        case .backOff: "3 × 3"
+    private var line: Text {
+        let name = Text(workout).foregroundStyle(Color.white).fontWeight(.heavy)
+        switch band {
+        case .ready:
+            return page ? Text("\(Text("Run \(workout)").foregroundStyle(Color.white).fontWeight(.heavy)) as written.") : Text("\(name) runs as written.")
+        case .hold:
+            return Text("\(name) keeps its weights, one set lighter.")
+        case .backOff:
+            return Text("Swap to a technique day.").foregroundStyle(Color.white).fontWeight(.heavy)
         }
-    }
-
-    private func weight(_ l: Lift) -> String {
-        call.verdict == .backOff ? "\(ProgramMath.round(Double(l.today) * 0.6))" : "\(l.today)"
     }
 }
 
-/// One question, one row of chips. Sore legs explain what changes.
-struct LegsCheckCard: View {
-    @AppStorage("legsFeel") private var legs = ""
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+// MARK: - Last night
 
-    var body: some View {
-        Board("Legs") {
-            EmptyView()
-        } content: {
-            VStack(alignment: .leading, spacing: Space.g3) {
-                Text("How do your legs feel?").tTitle()
-                HStack(spacing: Space.g2) {
-                    ForEach(["Fresh", "OK", "Sore"], id: \.self) { f in
-                        Chip(title: f, selected: legs == f) {
-                            Feel.selection()
-                            Motion.perform(Motion.settle, reduceMotion: reduceMotion) { legs = legs == f ? "" : f }
-                        }
-                    }
-                }
-                if legs == "Sore" {
-                    Text("Today is upper body, so the plan stands. Your step goal is already eased for recovery.").tSub()
-                        .fixedSize(horizontal: false, vertical: true)
-                        .transition(.blurReplace)
-                }
-            }
-            .padding(14)
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("legsCheck")
-    }
-}
-
-// MARK: - Last night against your normal
-
-/// Last night's readings as rows on one board: each one's change against
-/// your normal (green when it's the better way, muted otherwise) and the
-/// number in white.
-struct ReadingsPanel: View {
-    let readings: [Reading]
-    var note = "Bruut changes your plan only when two readings agree. One odd night is just a night."
-
-    /// Sleep first, then the heart, the way the night reads.
-    private var ordered: [Reading] {
+/// Last night's readings against your normal, in the order a night reads:
+/// sleep, then the heart, then breathing.
+enum ReadingOrder {
+    static func sorted(_ readings: [Reading]) -> [Reading] {
         let order = ["Sleep", "HRV", "Resting heart rate", "Breathing rate"]
         return readings.sorted { (order.firstIndex(of: $0.name) ?? order.count) < (order.firstIndex(of: $1.name) ?? order.count) }
     }
-
-    var body: some View {
-        let rows = ordered
-        VStack(alignment: .leading, spacing: 0) {
-            BoardHeader {
-                Text("Last night").boardTag().accessibilityAddTraits(.isHeader)
-            } trailing: {
-                Text("Vs your normal").boardTag(14).foregroundStyle(Sprint.muted)
-            }
-            ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
-                ReadingRow(reading: r, divider: i < rows.count - 1)
-            }
-            Text(note).tCap()
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 14)
-                .padding(.vertical, Space.g3)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(alignment: .top) { BoardRule() }
-        }
-        .boardCard()
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("readings")
-    }
 }
 
-/// One reading on the board: its glyph tile, the name, the change against
-/// your normal (▲ or ▼, green when it's the better way) and the value.
+/// One reading, 50 tall: its glyph tile (30), the name over your normal,
+/// a 52 pt range bar (a white dot inside your normal, amber outside), the
+/// value in Unbounded 16 with its unit in caps, and under it the change
+/// (green the better way) or "Above normal" in amber.
 struct ReadingRow: View {
     let reading: Reading
     var divider = true
@@ -344,6 +279,7 @@ struct ReadingRow: View {
     private var short: String {
         switch reading.name {
         case "Resting heart rate": "Resting HR"
+        case "Breathing rate": "Breathing"
         default: reading.name
         }
     }
@@ -365,7 +301,7 @@ struct ReadingRow: View {
         reading.value - (reading.normal.lowerBound + reading.normal.upperBound) / 2
     }
 
-    /// "▲ 32 min", "▼ 3", or nil when it rounds to your normal.
+    /// "▲ 9 min", "▼ 3", or nil when it rounds to your normal.
     private var change: (text: String, better: Bool)? {
         let size = abs(delta)
         let amount: String
@@ -385,119 +321,133 @@ struct ReadingRow: View {
         return ((up ? "▲ " : "▼ ") + amount, up == higherIsBetter)
     }
 
+    /// "Normal 6:50 – 7:40".
+    private var normalLine: String {
+        "Normal " + reading.normalText.replacingOccurrences(of: " to ", with: " – ")
+    }
+
     var body: some View {
         HStack(spacing: Space.g3) {
-            Image(systemName: icon)
-                .font(.footnote.weight(.bold))
-                .foregroundStyle(Color.white)
-                .frame(width: 30, height: 30)
-                .background(Sprint.s2, in: .rect(cornerRadius: 9, style: .continuous))
+            GlyphTile(systemName: icon, size: 30)
             VStack(alignment: .leading, spacing: 2) {
-                Text(short).font(.subheadline.weight(.semibold)).foregroundStyle(Color.white)
+                Text(short)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.white)
                     .lineLimit(1)
-                if let expected = reading.expected {
-                    Text(expected).font(.caption.weight(.medium)).foregroundStyle(Sprint.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            Spacer(minLength: Space.g2)
-            if let change {
-                Text(change.text)
-                    .font(.footnote.weight(.semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(change.better ? Sprint.done : Sprint.muted)
-                    .lineLimit(1)
-            } else {
-                Text("= normal")
-                    .font(.footnote.weight(.semibold))
+                Text(reading.expected ?? normalLine)
+                    .font(HealthLook.rowNote)
                     .foregroundStyle(Sprint.muted)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
-            value
+            .layoutPriority(1)
+            Spacer(minLength: Space.g2)
+            RangeDotBar(scale: reading.scale, range: reading.normal, value: reading.value, width: 52)
+            VStack(alignment: .trailing, spacing: 1) {
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Text(reading.display).wide(.row).foregroundStyle(Color.white)
+                    Text(reading.unit.uppercased())
+                        .font(HealthLook.rowUnit)
+                        .foregroundStyle(Sprint.muted)
+                }
+                .lineLimit(1)
+                .fixedSize()
+                changeText
+            }
+            .frame(minWidth: 72, alignment: .trailing)
         }
-        .padding(.horizontal, 14)
-        .frame(minHeight: reading.expected == nil ? 48 : 56)
+        .frame(minHeight: 50)
         .overlay(alignment: .bottom) {
-            if divider { BoardRule().padding(.leading, 14) }
+            if divider { TileRule().padding(.leading, 42) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(reading.name) \(reading.display) \(reading.unit). Your normal \(reading.normalText). \(reading.expected ?? (reading.off ? "Outside your normal" : "Inside your normal"))")
     }
 
-    /// The number in white: sleep as "7 h 24", the rest with their unit.
-    @ViewBuilder private var value: some View {
-        if reading.unit == "h" {
-            let minutes = Int((reading.value * 60).rounded())
-            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text("\(minutes / 60)").font(.numeralStat)
-                UnitText("h")
-                Text(String(format: "%02d", minutes % 60)).font(.numeralStat)
+    @ViewBuilder private var changeText: some View {
+        Group {
+            if reading.counts {
+                Text(delta > 0 ? "Above normal" : "Below normal").foregroundStyle(Sprint.amber)
+            } else if let change {
+                Text(change.text).foregroundStyle(change.better ? Sprint.done : Sprint.muted)
+            } else {
+                Text("Normal").foregroundStyle(Sprint.muted)
             }
-            .foregroundStyle(Color.white)
-            .fixedSize()
-        } else {
-            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text(reading.display).font(.numeralStat).foregroundStyle(Color.white)
-                UnitText(reading.unit)
-            }
-            .fixedSize()
         }
+        .font(.caption2.weight(.bold))
+        .monospacedDigit()
+        .lineLimit(1)
     }
 }
 
-// MARK: - Sleep score
+// MARK: - This week
 
-/// Apple-style points (50, 30, 20) you can read, plus a sleep need that
-/// rises after hard training.
-struct SleepScoreCard: View {
-    private let parts: [(String, Int, Int)] = [("Duration", 44, 50), ("Bedtime", 26, 30), ("Interruptions", 16, 20)]
-    private var score: Int { parts.reduce(0) { $0 + $1.1 } }
-    private var band: String {
-        switch score {
-        case 96...: "Very high"
-        case 81...95: "High"
-        case 61...80: "OK"
-        case 41...60: "Low"
-        default: "Very low"
-        }
-    }
+/// This week, Monday first: a 36 pt square a day with its score in
+/// Unbounded 13, green or amber on a 14% fill of the same; today ringed
+/// white; days to come a faint weekday letter.
+struct ReadinessWeekRow: View {
+    let days: [(date: Date, score: Int)]
 
     var body: some View {
-        let week = Mock.sleepNights.suffix(7)
-        let avg = week.reduce(0, +) / Double(max(1, week.count))
-        let legs = StepsStore.shared.legsRecovering || ProcessInfo.processInfo.arguments.contains("-legsYesterday")
-        Board("Sleep score") {
-            Text(band).boardTag(14).foregroundStyle(Sprint.muted)
-        } content: {
-            VStack(alignment: .leading, spacing: Space.g3) {
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    RollNumber(score, font: .numeralBig)
-                    Text("of 100").tCap()
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Sleep score \(score) of 100, \(band)")
-                ForEach(parts.indices, id: \.self) { i in
-                    let p = parts[i]
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text(p.0).font(.subheadline)
-                            Spacer()
-                            Text("\(p.1) of \(p.2)").font(.subheadline.weight(.semibold)).monospacedDigit()
-                        }
-                        Bar(value: Double(p.1) / Double(p.2), tint: Color.white, height: 4)
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-                Text(legs ? "Tonight you need 8:20, up 25 minutes after yesterday's squats." : "Tonight you need 7:55. Lights out by 10:50 for a 6:45 alarm.")
-                    .font(.subheadline.weight(.semibold))
-                    .fixedSize(horizontal: false, vertical: true)
-                Text("This week averaged \(Recovery.hm(avg)). Judge the week, not one night.").tSub()
-                    .fixedSize(horizontal: false, vertical: true)
+        let cal = Calendar.current
+        let week = Self.week(cal)
+        let today = cal.startOfDay(for: .now)
+        HStack(spacing: 6) {
+            ForEach(week, id: \.self) { d in
+                let s = days.first { cal.isDate($0.date, inSameDayAs: d) }?.score
+                cell(d, score: s, isToday: cal.isDate(d, inSameDayAs: today), future: d > today)
             }
-            .padding(14)
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("sleepScore")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("This week")
+        .accessibilityValue(week.compactMap { d -> String? in
+            guard let s = days.first(where: { cal.isDate($0.date, inSameDayAs: d) })?.score else { return nil }
+            return "\(d.formatted(.dateTime.weekday(.wide))) \(s)"
+        }.joined(separator: ", "))
+        .accessibilityIdentifier("readinessWeek")
+    }
+
+    private func cell(_ d: Date, score: Int?, isToday: Bool, future: Bool) -> some View {
+        let tint: Color = score.map { ReadinessBand(score: $0).tint } ?? Sprint.faint
+        return ZStack {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(score == nil ? Color.white.opacity(0.04) : tint.opacity(0.14))
+            if let score {
+                Text("\(score)").wide(.chip).foregroundStyle(tint)
+            } else {
+                Text(future ? String(d.formatted(.dateTime.weekday(.narrow))) : "–")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Sprint.faint)
+            }
+            if isToday {
+                RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white, lineWidth: 2)
+            }
+        }
+        .frame(maxWidth: 44)
+        .frame(height: 36)
+    }
+
+    /// Monday to Sunday of this week.
+    static func week(_ cal: Calendar) -> [Date] {
+        var c = cal
+        c.firstWeekday = 2
+        let start = c.dateInterval(of: .weekOfYear, for: .now)?.start ?? c.startOfDay(for: .now)
+        return (0..<7).compactMap { c.date(byAdding: .day, value: $0, to: start) }
+    }
+
+    /// "3 ready · 2 hold" for the week so far.
+    static func summary(_ days: [(date: Date, score: Int)]) -> String {
+        let cal = Calendar.current
+        let week = Set(Self.week(cal).map { cal.startOfDay(for: $0) })
+        let scores = days.filter { week.contains(cal.startOfDay(for: $0.date)) }.map { ReadinessBand(score: $0.score) }
+        var parts: [String] = []
+        let ready = scores.filter { $0 == .ready }.count
+        let hold = scores.filter { $0 == .hold }.count
+        let off = scores.filter { $0 == .backOff }.count
+        if ready > 0 { parts.append("\(ready) ready") }
+        if hold > 0 { parts.append("\(hold) hold") }
+        if off > 0 { parts.append("\(off) back off") }
+        return parts.joined(separator: " · ")
     }
 }
 

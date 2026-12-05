@@ -16,6 +16,8 @@ struct WaterHourStrip: View {
     /// The hour now, for the dashed bar; nil on another day.
     let current: Int?
     @Binding var selected: Int?
+    /// The bars' colour: white in the goal charts, blue on Water's page.
+    var tint: Color? = nil
 
     @State private var picked: Int?
     @State private var plotWidth: CGFloat = 300
@@ -25,7 +27,7 @@ struct WaterHourStrip: View {
     var body: some View {
         // Swift Charts' closures get locals, never main-actor statics.
         let radius = GoalBars.radius
-        let bar = GoalBars.missed
+        let bar = tint ?? GoalBars.missed
         let dimmed = GoalBars.dimmed
         let faint = Sprint.faint
         let chosen = selected

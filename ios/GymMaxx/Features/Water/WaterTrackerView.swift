@@ -1,59 +1,41 @@
 import SwiftUI
 
-/// The water tracker, pushed from Home's water card and Health's water
-/// tile, in the widget language (tag headers over hairlines, the number as
-/// the hero, colour only for state) and short: everything that matters in
-/// about a screen and a half, however many drinks the day has.
+/// Water (design/bruut-ahead/DESIGN.md, "Water"): the one page with its own
+/// colour, a blue wash behind the top. The only white button is the add.
 ///
-/// 1. The hero board: the bottle standing on the card's floor and today
-///    against the goal beside it. The card is the bottle's container: past
-///    the goal it runs over and floods the card from the bottom up, behind
-///    the bottle and the numbers (a quarter full at 150%, half at 200%, to
-///    the top from 300%), leaning and swishing as the phone tilts.
-/// 2. The presets: + to add each, − under each to take the same off
-///    today's newest drinks, Custom for any amount either way, and Undo
-///    for the last change.
-/// 3. Today by hour: 24 slim bars to scrub with a finger.
-/// 4. Today's drinks: the newest few rows, runs of the same amount merged
-///    ("12 oz × 6 · 2:10–2:40 PM"), and "Show all" for the full list, where
-///    swipe-to-delete and Edit live.
-/// 5. The last seven days against the goal: the goal chart (scrubbed like
-///    Steps) and a row a day (`DateStack`), then the settings row.
-/// The ••• menu holds Water settings and Reset today (with a confirmation;
-/// Undo can put the day back).
+/// 1. The hero tile: the bottle on the left is the gauge (past the goal it
+///    runs over and floods the tile), today against the goal beside it, the
+///    maths in one sentence, and the last drink.
+/// 2. Three one-off sizes near your drink and Other, then − (takes your
+///    drink off the newest drinks) and the white "Add 12 oz". Touch and hold
+///    the add to change your drink. "Added 12 oz · Undo" for 5 seconds.
+/// 3. By hour: 24 blue bars to drag along.
+/// 4. Today's drinks, a row per hour, newest first: a dot per drink, the
+///    hour's total, × on a single drink, and a group opens into chips.
+/// 5. The last seven days, then Water settings: goal, your drink, units.
 struct WaterTrackerView: View {
     @State private var water = WaterStore.shared
     @State private var moments = WaterMoments.shared
     @State private var sheet: WaterEntrySheet.Mode?
     @State private var showsSettings = false
-    @State private var showsAll = false
+    @State private var showsDrink = Motion.uiTesting && UserDefaults.standard.string(forKey: "screen") == "drink"
+    @State private var showsOther = false
     @State private var confirmsReset = false
-    @State private var undoShown = false
-    /// Goes up with each change, restarting Undo's 5 s.
-    @State private var undoToken = 0
-    @State private var lastAmount: Double = 0
-    /// What Undo would take back: an add, or a removal.
-    @State private var lastWasRemoval = false
-    /// The hour being scrubbed in the strip.
+    @State private var toast: String?
+    /// Goes up with each change, restarting the toast's 5 s.
+    @State private var toastToken = 0
     @State private var hour: Int?
-    /// Where the bottle stands in the hero card, for the scene behind.
+    @State private var scrolled = false
     @State private var bottleFrame: CGRect = .zero
+    @State private var openHours: Set<Int> = []
+    @State private var showsEarlier = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// The bottle's height in the hero, and its leading inset.
     private static let bottleHeight: CGFloat = 236
-    private static let bottleInset: CGFloat = Space.g2
-    /// Rows of today's drinks before "Show all".
-    private static let rowsShown = 5
+    /// Hours of today's drinks before "Show earlier hours".
+    private static let hoursShown = 4
 
-    private var undoVisible: Bool { undoShown && water.canUndoLast }
-
-    /// Past the goal the hero holds water.
     private var flooded: Bool { water.progress > 1.0005 }
-
-    /// Secondary text in the hero: grey on the dry card, near-white on the
-    /// water.
-    private var ink: Color { flooded ? Color.white.opacity(0.82) : Sprint.muted }
 
     private var fade: Animation? {
         if Motion.uiTesting { return nil }
@@ -62,46 +44,51 @@ struct WaterTrackerView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 10) {
-                VStack(spacing: 10) {
-                    heroCard
-                    controls
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 10) {
+                    heroTile
+                    chips
+                    actionRow
                     undoSlot
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("waterTracker")
+                .padding(.bottom, Space.g4)
 
-                hourCard
-                todayCard
+                hourBlock
+                    .padding(.bottom, Space.g6)
+                drinksBlock
+                    .padding(.bottom, Space.g6)
                 WaterWeekBoard(water: water)
-                settingsRow
+                    .padding(.bottom, Space.g6)
+                settingsBlock
             }
             .padding(.horizontal, Space.gutter)
-            .padding(.top, Space.g2)
-            .padding(.bottom, Space.g6)
-        }
-        .scrollIndicators(.hidden)
-        .background(Sprint.bg)
-        .navigationTitle("Water")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarVisibility(.visible, for: .navigationBar)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Button { showsSettings = true } label: {
-                        Label("Water settings", systemImage: "gearshape")
-                    }
-                    Button(role: .destructive) { confirmsReset = true } label: {
-                        Label("Reset today…", systemImage: "arrow.counterclockwise")
-                    }
-                    .disabled(!water.canRemove)
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                }
-                .accessibilityLabel("Water options")
-                .accessibilityIdentifier("waterSettings")
+            .padding(.top, 60)
+            .padding(.bottom, Space.g8 * 2)
+            .background(alignment: .top) {
+                LinearGradient(stops: [.init(color: HealthLook.waterWash, location: 0),
+                                       .init(color: HealthLook.waterWash.opacity(0.45), location: 0.45),
+                                       .init(color: Sprint.bg, location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: 520)
+                    .padding(.top, -60)
+                    .accessibilityHidden(true)
             }
         }
+        .scrollIndicators(.hidden)
+        .trackScrolled($scrolled, threshold: 200)
+        .overlay(alignment: .top) {
+            PinnedBackHeader(title: "Water", onWash: true, scrolled: scrolled) {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(water.todayText).wide(.row).foregroundStyle(Color.white)
+                    Text("of \(water.goalText)").font(.caption.weight(.medium)).foregroundStyle(Sprint.muted)
+                }
+                .lineLimit(1)
+                .fixedSize()
+            }
+        }
+        .aheadPage()
         .confirmationDialog("Reset today?", isPresented: $confirmsReset, titleVisibility: .visible) {
             Button("Reset today", role: .destructive) { resetToday() }
             Button("Cancel", role: .cancel) {}
@@ -109,59 +96,46 @@ struct WaterTrackerView: View {
             Text("Clears the \(water.format(water.todayMilliliters)) logged today. Undo can put it back.")
         }
         .sheet(item: $sheet) { mode in
-            WaterEntrySheet(mode: mode, onAdded: { entry in noteAdded(entry) },
-                            onRemoved: { ml in noteRemoved(ml) })
+            WaterEntrySheet(mode: mode, onAdded: { entry in note("Added " + water.format(entry.milliliters)) },
+                            onRemoved: { ml in note("Removed " + water.format(ml)) })
         }
-        .sheet(isPresented: $showsAll) { WaterDayListSheet() }
         .sheet(isPresented: $showsSettings) { WaterSettingsSheet() }
-        .task(id: undoToken) {
-            guard undoToken > 0 else { return }
+        .sheet(isPresented: $showsDrink) { YourDrinkSheet() }
+        .sheet(isPresented: $showsOther) {
+            OtherAmountSheet { ml in add(ml) }
+        }
+        .task(id: toastToken) {
+            guard toastToken > 0 else { return }
             try? await Task.sleep(for: .seconds(5))
             guard !Task.isCancelled else { return }
-            withAnimation(fade) { undoShown = false }
+            withAnimation(fade) { toast = nil }
         }
     }
 
     // MARK: Hero
 
-    /// The tag header with the day on the right, then the bottle on the
-    /// card's floor and the numbers beside it, over the scene that draws
-    /// the bottle and, past the goal, floods the card.
-    private var heroCard: some View {
+    private var heroTile: some View {
         let bottleWidth = Self.bottleHeight * WaterBottleGeometry.aspect
-        return VStack(spacing: 0) {
-            BoardHeader {
-                Text("Water")
-                    .boardTag()
-                    .foregroundStyle(.white)
-            } trailing: {
-                Text(Day.header(water.today))
-                    .boardTag(14)
-                    .foregroundStyle(ink)
-            }
-            HStack(alignment: .top, spacing: Space.g3) {
-                // The bottle itself is drawn by the scene behind; this holds
-                // its place and speaks for it.
-                Color.clear
-                    .frame(width: bottleWidth, height: Self.bottleHeight)
-                    .onGeometryChange(for: CGRect.self) { proxy in
-                        proxy.frame(in: .named("waterHeroScene"))
-                    } action: { rect in
-                        bottleFrame = rect
-                    }
-                    .accessibilityElement()
-                    .accessibilityLabel(water.accessibilitySummary)
-
-                progress
-                    .padding(.top, Space.g3)
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
-            }
-            .padding(.leading, Self.bottleInset)
-            .padding(.trailing, 14)
+        return HStack(alignment: .top, spacing: Space.g4) {
+            // The scene behind draws the bottle; this holds its place.
+            Color.clear
+                .frame(width: bottleWidth, height: Self.bottleHeight)
+                .onGeometryChange(for: CGRect.self) { proxy in
+                    proxy.frame(in: .named("waterHeroScene"))
+                } action: { rect in
+                    bottleFrame = rect
+                }
+                .padding(.top, Space.g4)
+                .accessibilityElement()
+                .accessibilityLabel(water.accessibilitySummary)
+            numbers
+                .frame(maxWidth: .infinity, alignment: .topLeading)
         }
+        .padding(.leading, Space.g2)
+        .padding(.trailing, Space.g4)
+        .padding(.vertical, Space.g4)
+        .frame(minHeight: 300, alignment: .top)
         .background {
-            // The real share, past 1 over the goal: the bottle runs over and
-            // the card floods.
             WaterSceneView(fill: water.progress, style: .hero,
                            disturbance: water.changeCount,
                            celebrate: moments.celebrations,
@@ -169,417 +143,455 @@ struct WaterTrackerView: View {
                            bottle: bottleFrame)
         }
         .coordinateSpace(.named("waterHeroScene"))
-        .boardCard()
+        .aheadTile()
     }
 
-    /// "64", "/ 100 OZ", "64% of daily goal", "36 oz remaining": each
-    /// number once, beside the bottle. At the goal, GOAL REACHED in green
-    /// with the closed ring sits over the number; the bottle stays the
-    /// gauge, so there's no ring before it.
-    private var progress: some View {
-        VStack(alignment: .leading, spacing: 2) {
+    private var numbers: some View {
+        let ink: Color = flooded ? Color.white.opacity(0.82) : Sprint.muted
+        return VStack(alignment: .leading, spacing: 0) {
             if water.reachedGoal {
-                HStack(alignment: .center, spacing: Space.g2) {
-                    Text("Goal reached")
-                        .font(.displaySection)
-                        .textCase(.uppercase)
-                        .foregroundStyle(Sprint.done)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                    MarkView(mark: .ring(progress: 1), size: .row)
-                }
-                .padding(.bottom, Space.g1)
+                Text("Goal reached")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(Sprint.done)
+                    .padding(.bottom, 2)
             }
             Text(water.todayText)
-                .font(.numeral(64, .black))
-                .foregroundStyle(.white)
+                .wide(.number)
+                .foregroundStyle(Color.white)
                 .lineLimit(1)
-                .minimumScaleFactor(0.45)
+                .minimumScaleFactor(0.5)
                 .contentTransition(.numericText(value: water.todayMilliliters))
-            Text("/ " + water.goalText)
-                .font(.numeral(20))
-                .textCase(.uppercase)
+            Text("of \(water.goalText)")
+                .font(.subheadline.weight(.medium))
                 .foregroundStyle(ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            Text("\(water.percentText) of daily goal")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white)
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .contentTransition(.numericText(value: water.progress))
-                .padding(.top, Space.g3)
-            Text(statusText)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(water.reachedGoal ? Sprint.positive : ink)
-                .monospacedDigit()
-                .lineLimit(2)
-                .minimumScaleFactor(0.8)
+                .padding(.bottom, Space.g4)
+            Text(sentence)
+                .font(HealthLook.sheetSentence)
+                .foregroundStyle(Color.white.opacity(0.86))
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, Space.g1)
+            Text(aside)
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(ink)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: Space.g4)
+            if let last = water.todayEntries.max(by: { $0.date < $1.date }) {
+                Text("Last drink")
+                    .font(HealthLook.caps)
+                    .tracking(0.9)
+                    .textCase(.uppercase)
+                    .foregroundStyle(ink)
+                Text("\(last.date.formatted(date: .omitted, time: .shortened)) · \(water.format(last.milliliters))")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Color.white)
+                    .padding(.top, 2)
+            }
         }
         .animation(fade, value: water.todayMilliliters)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(water.accessibilitySummary)
-        .accessibilityValue(water.reachedGoal ? "Goal reached" : "\(water.unit.spoken(water.remainingMilliliters)) remaining")
+        .accessibilityValue(water.reachedGoal ? "Goal reached" : "\(water.unit.spoken(water.remainingMilliliters)) to go")
         .accessibilityIdentifier("waterProgress")
     }
 
-    /// What is left, or past the goal how far over ("10 oz over"); GOAL
-    /// REACHED itself is the line over the number.
-    private var statusText: String {
-        guard water.reachedGoal else { return "\(water.remainingText) remaining" }
+    /// "42 oz to go." or "62 oz over.", the number bold white.
+    private var sentence: AttributedString {
         let over = water.todayMilliliters - water.goalMilliliters
-        guard water.unit.rounded(over) > 0 else { return "Right on the goal" }
-        return "\(water.format(over)) over"
+        if water.reachedGoal {
+            guard water.unit.rounded(over) > 0 else { return AttributedString("Right on the goal.") }
+            return Self.bold(water.format(over), " over.")
+        }
+        return Self.bold(water.remainingText, " to go.")
     }
 
-    // MARK: Presets
+    /// "That's 3½ of your 12 oz drinks." under the goal; past it, where
+    /// the extra goes.
+    private var aside: String {
+        if water.reachedGoal { return flooded ? "The extra fills the tile." : "Every drink from here is extra." }
+        let drink = max(water.quickAddMilliliters, 1)
+        let halves = Int((water.remainingMilliliters / drink * 2).rounded(.up))
+        let label = water.drinkText
+        if halves <= 2 { return "About one more of your \(label) drinks." }
+        let whole = halves / 2
+        let count = halves % 2 == 1 ? "\(whole)½" : "\(whole)"
+        return "That's \(count) of your \(label) drinks."
+    }
 
-    /// Each preset as + to add it and − under it to take it off, the usual
-    /// glass in white, and Custom for any amount either way.
-    private var controls: some View {
-        HStack(spacing: Space.tile) {
-            ForEach(Array(water.presetMilliliters.enumerated()), id: \.offset) { index, ml in
-                VStack(spacing: Space.tile) {
-                    presetButton(index, ml)
-                    removeButton(index, ml)
-                }
-            }
-            VStack(spacing: Space.tile) {
-                Button { sheet = .add } label: {
-                    VStack(spacing: 2) {
-                        Image(systemName: "plus")
-                            .font(.system(size: 15, weight: .heavy))
-                        Text("Custom")
-                            .font(.caption2.weight(.bold))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                    }
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: 56)
-                    .background(Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
-                    .contentShape(.rect)
-                }
-                .buttonStyle(WaterPresetPress())
-                .accessibilityLabel("Custom amount")
-                .accessibilityIdentifier("waterCustom")
+    static func bold(_ strong: String, _ rest: String) -> AttributedString {
+        var a = AttributedString(strong)
+        a.font = HealthLook.sheetSentence.weight(.heavy)
+        a.foregroundColor = Color.white
+        return a + AttributedString(rest)
+    }
 
-                Button { sheet = .remove } label: {
-                    Image(systemName: "minus")
-                        .font(.system(size: 14, weight: .heavy))
-                        .foregroundStyle(Color.white.opacity(0.85))
-                        .frame(maxWidth: .infinity, minHeight: Space.minHit)
-                        .background(Sprint.s1, in: .rect(cornerRadius: Radius.control, style: .continuous))
-                        .sprintStroke(radius: Radius.control)
-                        .contentShape(.rect)
+    // MARK: Adding
+
+    /// The three presets nearest your drink, smallest first: one-off
+    /// sizes that never change your drink.
+    private var nearby: [Double] {
+        let all = water.presetMilliliters
+        let at = water.drinkPresetIndex ?? (all.indices.min { abs(all[$0] - water.quickAddMilliliters) < abs(all[$1] - water.quickAddMilliliters) } ?? 1)
+        let others = all.indices.filter { abs(all[$0] - water.quickAddMilliliters) >= 0.5 }
+        let near = others.sorted { (abs($0 - at), $0) < (abs($1 - at), $1) }.prefix(3)
+        return near.sorted().map { all[$0] }
+    }
+
+    private var chips: some View {
+        HStack(spacing: Space.g2) {
+            ForEach(Array(nearby.enumerated()), id: \.offset) { i, ml in
+                Button { add(ml) } label: {
+                    AheadChip(title: "+" + water.unit.number(ml, style: .preset), unit: water.unit.label)
                 }
-                .buttonStyle(WaterPresetPress())
-                .disabled(!water.canRemove)
-                .opacity(water.canRemove ? 1 : 0.4)
-                .accessibilityLabel("Remove a custom amount")
-                .accessibilityIdentifier("waterRemoveCustom")
+                .buttonStyle(.plain)
+                .pressFeel()
+                .accessibilityLabel("Add \(water.unit.spoken(ml, style: .preset)) once")
+                .accessibilityIdentifier("waterPreset-\(i)")
             }
+            Button { showsOther = true } label: {
+                Text("Other")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.white)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(Sprint.s2, in: .capsule)
+                    .contentShape(.capsule)
+            }
+            .buttonStyle(.plain)
+            .pressFeel()
+            .accessibilityLabel("A different amount")
+            .accessibilityIdentifier("waterCustom")
         }
     }
 
-    private func presetButton(_ index: Int, _ ml: Double) -> some View {
-        let primary = abs(ml - water.quickAddMilliliters) < 0.5
-        return Button { add(ml) } label: {
-            VStack(spacing: 0) {
-                Text("+" + water.unit.number(ml, style: .preset))
-                    .font(.numeral(20))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                Text(water.unit.label)
-                    .font(.caption2.weight(.bold))
-                    .textCase(.uppercase)
-            }
-            .foregroundStyle(primary ? Sprint.onPrimary : Color.white)
-            .frame(maxWidth: .infinity, minHeight: 56)
-            .background(primary ? Sprint.primary : Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
-            .contentShape(.rect)
-        }
-        .buttonStyle(WaterPresetPress())
-        .accessibilityLabel("Add \(water.unit.spoken(ml, style: .preset))")
-        .accessibilityIdentifier("waterPreset-\(index)")
-    }
-
-    /// − under a preset: the same amount off today, newest drinks first.
-    private func removeButton(_ index: Int, _ ml: Double) -> some View {
-        Button { remove(ml) } label: {
-            Text("−" + water.unit.number(ml, style: .preset))
-                .font(.numeral(17))
-                .foregroundStyle(Color.white.opacity(0.85))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .frame(maxWidth: .infinity, minHeight: Space.minHit)
-                .background(Sprint.s1, in: .rect(cornerRadius: Radius.control, style: .continuous))
-                .sprintStroke(radius: Radius.control)
-                .contentShape(.rect)
-        }
-        .buttonStyle(WaterPresetPress())
-        .disabled(!water.canRemove)
-        .opacity(water.canRemove ? 1 : 0.4)
-        .accessibilityLabel("Remove \(water.unit.spoken(ml, style: .preset))")
-        .accessibilityHint("Takes it off today's newest drinks")
-        .accessibilityIdentifier("waterRemove-\(index)")
-    }
-
-    /// Keeps its height whether or not Undo shows, so nothing jumps.
-    private var undoSlot: some View {
+    /// − beside the one white button. Touch and hold the add for your drink.
+    private var actionRow: some View {
         HStack(spacing: Space.g3) {
-            if undoVisible {
-                Text((lastWasRemoval ? "Removed " : "Added ") + water.format(lastAmount))
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(Sprint.muted)
-                    .monospacedDigit()
-                WaterUndoButton(spoken: lastWasRemoval
-                                ? "Undo removing \(water.unit.spoken(lastAmount))"
-                                : "Undo \(water.unit.spoken(lastAmount))") { undo() }
-            }
-        }
-        .frame(maxWidth: .infinity, minHeight: 32)
-        .transition(.opacity)
-    }
-
-    // MARK: Today by hour
-
-    private var hourCard: some View {
-        let hours = WaterDaySummary.hourly(water.todayEntries, calendar: water.calendar)
-        let now = water.calendar.component(.hour, from: Date())
-        return VStack(spacing: 0) {
-            BoardHeader {
-                Text("By hour")
-                    .boardTag()
-                    .foregroundStyle(.white)
-            } trailing: {
-                Text(hourReadout(hours))
-                    .font(.numeral(15))
-                    .textCase(.uppercase)
-                    .foregroundStyle(hour == nil ? Sprint.muted : Color.white)
-                    .lineLimit(1)
-                    .contentTransition(.numericText())
-            }
-            VStack(alignment: .leading, spacing: Space.g2) {
-                WaterHourStrip(hours: hours, current: now, selected: $hour)
-                    .frame(height: 72)
-                if hours.indices.contains(now), (hours[now] > 0) {
-                    GoalBarLegend(met: nil, today: "this hour so far")
+            Button { removeDrink() } label: {
+                VStack(spacing: 1) {
+                    Image(systemName: "minus").font(.headline.weight(.bold))
+                    Text(water.drinkText).font(.caption2.weight(.semibold)).foregroundStyle(Sprint.muted)
+                        .lineLimit(1).minimumScaleFactor(0.7)
                 }
+                .foregroundStyle(Color.white)
+                .frame(width: 56, height: 56)
+                .background(Sprint.s2, in: .circle)
+                .contentShape(.circle)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, Space.g3)
+            .buttonStyle(.plain)
+            .pressFeel()
+            .disabled(!water.canRemove)
+            .opacity(water.canRemove ? 1 : 0.4)
+            .accessibilityLabel("Take off \(water.unit.spoken(water.quickAddMilliliters, style: .preset))")
+            .accessibilityHint("Takes it off today's newest drinks")
+            .accessibilityIdentifier("waterRemoveDrink")
+
+            HStack(spacing: Space.g2) {
+                Image(systemName: "drop.fill").font(.subheadline.weight(.bold))
+                Text("Add \(water.drinkText)").font(.headline.weight(.semibold))
+            }
+            .foregroundStyle(Sprint.onPrimary)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, minHeight: 56)
+            .background(Sprint.primary, in: .capsule)
+            .contentShape(.capsule)
+            .onTapGesture { add(water.quickAddMilliliters) }
+            .onLongPressGesture(minimumDuration: 0.45) {
+                Feel.selection()
+                showsDrink = true
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Add \(water.unit.spoken(water.quickAddMilliliters, style: .preset))")
+            .accessibilityHint("Touch and hold to change your drink")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { add(water.quickAddMilliliters) }
+            .accessibilityAction(named: "Change your drink") { showsDrink = true }
+            .accessibilityIdentifier("addWater")
         }
-        .boardCard()
     }
 
-    /// The scrubbed hour, or the day's busiest hour.
-    private func hourReadout(_ hours: [Double]) -> String {
-        if let h = hour, hours.indices.contains(h) {
-            return WaterHourStrip.label(h) + "M · " + water.format(hours[h])
+    /// Keeps its height whether or not the toast shows, so nothing jumps.
+    private var undoSlot: some View {
+        HStack {
+            if let toast, water.canUndoLast {
+                UndoToast(message: toast) { undo() }
+                    .transition(.opacity)
+            }
         }
-        guard let peak = hours.indices.max(by: { hours[$0] < hours[$1] }), hours[peak] > 0 else {
-            return "Nothing yet"
+        .frame(maxWidth: .infinity, minHeight: 40)
+    }
+
+    // MARK: By hour
+
+    private var hourBlock: some View {
+        let entries = water.todayEntries
+        let hours = WaterDaySummary.hourly(entries, calendar: water.calendar)
+        let now = water.calendar.component(.hour, from: Date())
+        let total = water.format(water.todayMilliliters)
+        let trailing = hour.map { h in "\(WaterHourStrip.label(h))M · \(water.format(hours[h]))" }
+            ?? "\(total) · \(entries.count) drink\(entries.count == 1 ? "" : "s")"
+        return VStack(alignment: .leading, spacing: Space.g3) {
+            HealthCaps(title: "By hour", trailing: trailing)
+            WaterHourStrip(hours: hours, current: now, selected: $hour, tint: Sprint.water)
+                .frame(height: 96)
+            Text(sinceLast)
+                .font(HealthLook.sheetSentence)
+                .foregroundStyle(Color.white.opacity(0.86))
+                .fixedSize(horizontal: false, vertical: true)
         }
-        return "Peak " + WaterHourStrip.label(peak) + "M · " + water.format(hours[peak])
+    }
+
+    /// "An hour since your last drink." in plain words.
+    private var sinceLast: String {
+        guard let last = water.todayEntries.map(\.date).max() else { return "Nothing yet today. Your first drink starts the chart." }
+        let minutes = max(0, Int(Date().timeIntervalSince(last) / 60))
+        switch minutes {
+        case ..<10: return "You just had a drink."
+        case ..<50: return "\(minutes) minutes since your last drink."
+        case ..<90: return "An hour since your last drink."
+        default: return "\(Int((Double(minutes) / 60).rounded())) hours since your last drink."
+        }
     }
 
     // MARK: Today's drinks
 
-    /// "37 drinks · avg 12 oz · first 7:05 AM".
-    static func summaryLine(_ totals: WaterDaySummary.Totals, water: WaterStore) -> String {
-        guard totals.count > 0 else { return "No drinks yet" }
-        var parts = ["\(totals.count) drink\(totals.count == 1 ? "" : "s")", "avg " + water.format(totals.average)]
-        if let first = totals.first {
-            parts.append("first " + first.formatted(date: .omitted, time: .shortened))
+    /// Today's drinks by hour, newest hour first.
+    private var hourGroups: [(hour: Int, entries: [WaterEntry])] {
+        let cal = water.calendar
+        let grouped = Dictionary(grouping: water.todayEntries) { cal.component(.hour, from: $0.date) }
+        return grouped.keys.sorted(by: >).map { h in
+            (hour: h, entries: (grouped[h] ?? []).sorted { $0.date > $1.date })
         }
-        return parts.joined(separator: " · ")
     }
 
-    private var todayCard: some View {
+    private var drinksBlock: some View {
         let all = water.todayEntries
-        let runs = WaterDaySummary.runs(all)
-        let shown = Array(runs.prefix(Self.rowsShown))
-        let hidden = shown.count < runs.count || shown.contains { $0.count > 1 }
-        return VStack(spacing: 0) {
-            BoardHeader {
-                Text("Today")
-                    .boardTag()
-                    .foregroundStyle(.white)
-            } trailing: {
-                Text(Self.summaryLine(WaterDaySummary.totals(all), water: water))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Sprint.muted)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-            }
+        let totals = WaterDaySummary.totals(all)
+        let groups = hourGroups
+        let shown = showsEarlier ? groups : Array(groups.prefix(Self.hoursShown))
+        let earlier = groups.dropFirst(Self.hoursShown)
+        var trailing = ""
+        if totals.count > 0 {
+            trailing = "avg " + water.format(totals.average)
+            if let first = totals.first { trailing += " · first " + first.formatted(date: .omitted, time: .shortened) }
+        }
+        return VStack(alignment: .leading, spacing: 0) {
+            HealthCaps(title: "Today's drinks", trailing: trailing.isEmpty ? nil : trailing)
+                .padding(.bottom, Space.g2)
             if all.isEmpty {
-                Text("Nothing logged today. Tap an amount above; each tap is saved straight away.")
+                Text("Nothing logged today. Tap Add; each tap is saved straight away.")
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(Sprint.muted)
-                    .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(14)
+                    .padding(.vertical, Space.g3)
                     .accessibilityIdentifier("waterEmpty")
             } else {
-                ForEach(Array(shown.enumerated()), id: \.element.id) { index, run in
-                    runRow(run, index: index)
-                    if index < shown.count - 1 || hidden { BoardRule().padding(.leading, 14) }
+                if all.count >= 20 {
+                    Text("\(all.count) drinks in \(groups.count) hours.")
+                        .font(HealthLook.sheetSentence)
+                        .foregroundStyle(Color.white.opacity(0.86))
+                        .padding(.bottom, Space.g2)
                 }
-                if hidden {
-                    Button { showsAll = true } label: {
+                ForEach(shown, id: \.hour) { g in
+                    hourRow(g.hour, g.entries)
+                }
+                if !showsEarlier, !earlier.isEmpty {
+                    let count = earlier.reduce(0) { $0 + $1.entries.count }
+                    Button { withAnimation(fade) { showsEarlier = true } } label: {
                         HStack {
-                            Text("Show all (\(all.count))")
+                            Text("Show \(earlier.count) earlier hour\(earlier.count == 1 ? "" : "s")")
                                 .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(Color.white)
                             Spacer(minLength: Space.g2)
-                            Image(systemName: "chevron.right")
-                                .font(.footnote.weight(.bold))
-                                .foregroundStyle(Sprint.faint)
+                            Text("\(count) drink\(count == 1 ? "" : "s")")
+                                .font(.footnote.weight(.medium))
+                                .foregroundStyle(Sprint.muted)
                         }
-                        .padding(.horizontal, 14)
                         .frame(minHeight: Space.minHit)
                         .contentShape(.rect)
                     }
-                    .pressFeel()
+                    .buttonStyle(.plain)
                     .accessibilityIdentifier("waterShowAll")
                 }
             }
         }
-        .boardCard()
     }
 
-    /// One row: a drink, or a run of the same amount in a row. Tap edits
-    /// the newest drink in it; the menu and VoiceOver can delete it.
-    private func runRow(_ run: WaterDaySummary.Run, index: Int) -> some View {
-        let time: String = {
-            let last = run.latest.date.formatted(date: .omitted, time: .shortened)
-            guard run.count > 1 else { return last }
-            let first = run.first.date.formatted(.dateTime.hour().minute())
-            return "\(first)–\(last)"
-        }()
-        let amount = water.format(run.milliliters).uppercased() + (run.count > 1 ? " × \(run.count)" : "")
-        let spoken = run.count > 1
-            ? "\(run.count) drinks of \(water.unit.spoken(run.milliliters)), \(time)"
-            : "\(time), \(water.unit.spoken(run.milliliters))"
-        return Button { sheet = .edit(run.latest) } label: {
+    /// One hour, 52 tall: AM or PM over the hour, a dot per drink, the
+    /// hour's total. A single drink has its time and ×; a group says how
+    /// many and opens into chips, two to a row, each with its own ×.
+    private func hourRow(_ h: Int, _ entries: [WaterEntry]) -> some View {
+        let total = entries.reduce(0) { $0 + $1.milliliters }
+        let single = entries.count == 1
+        let open = openHours.contains(h)
+        return VStack(spacing: 0) {
             HStack(spacing: Space.g3) {
-                Text(time)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(h < 12 ? "AM" : "PM").font(.caption2.weight(.bold)).foregroundStyle(Sprint.muted)
+                    Text("\(h % 12 == 0 ? 12 : h % 12)").wide(.name).foregroundStyle(Color.white)
+                }
+                .frame(width: 40, alignment: .leading)
+                HStack(spacing: 4) {
+                    ForEach(0..<min(entries.count, 10), id: \.self) { _ in
+                        Circle().fill(Sprint.water).frame(width: 6, height: 6)
+                    }
+                }
+                .accessibilityHidden(true)
                 Spacer(minLength: Space.g2)
-                Text(amount)
-                    .font(.numeral(20))
-                    .foregroundStyle(.white)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.bold))
-                    .foregroundStyle(Sprint.faint)
-                    .accessibilityHidden(true)
+                VStack(alignment: .trailing, spacing: 1) {
+                    HStack(alignment: .firstTextBaseline, spacing: 2) {
+                        Text(water.number(total)).wide(.row)
+                        Text(water.unit.label).font(.caption.weight(.semibold))
+                    }
+                    .foregroundStyle(Color.white)
+                    Text(single ? entries[0].date.formatted(date: .omitted, time: .shortened) : "\(entries.count) drinks")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(Sprint.muted)
+                }
+                if single {
+                    Button { remove(entry: entries[0]) } label: {
+                        Image(systemName: "xmark")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(Sprint.faint)
+                            .frame(width: 28, height: 44)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Delete the \(water.unit.spoken(total)) at \(entries[0].date.formatted(date: .omitted, time: .shortened))")
+                } else {
+                    Image(systemName: open ? "chevron.up" : "chevron.down")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Sprint.faint)
+                        .frame(width: 28, height: 44)
+                        .accessibilityHidden(true)
+                }
             }
-            .padding(.horizontal, 14)
-            .frame(minHeight: Space.minHit)
+            .frame(minHeight: 52)
             .contentShape(.rect)
-        }
-        .pressFeel()
-        .contextMenu {
-            Button { sheet = .edit(run.latest) } label: { Label("Edit", systemImage: "pencil") }
-            Button(role: .destructive) { remove(entry: run.latest) } label: {
-                Label(run.count > 1 ? "Delete the last one" : "Delete", systemImage: "trash")
+            .onTapGesture {
+                if single {
+                    sheet = .edit(entries[0])
+                } else {
+                    withAnimation(fade) {
+                        if open { openHours.remove(h) } else { openHours.insert(h) }
+                    }
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            if open, !single {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: Space.g2), GridItem(.flexible(), spacing: Space.g2)],
+                          spacing: Space.g2) {
+                    ForEach(entries) { e in drinkChip(e) }
+                }
+                .padding(.bottom, Space.g3)
             }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(spoken)
-        .accessibilityHint("Edits the newest drink")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction(named: "Delete") { remove(entry: run.latest) }
-        .accessibilityIdentifier("waterEntry-\(index)")
+        .overlay(alignment: .bottom) { TileRule() }
     }
 
-    /// Settings, as a row at the foot of the page too.
-    private var settingsRow: some View {
-        Button { showsSettings = true } label: {
-            HStack {
-                Text("Water settings")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                Spacer(minLength: Space.g2)
-                Text(water.goalText + " · " + water.quickAddText)
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(Sprint.muted)
-                    .monospacedDigit()
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.bold))
-                    .foregroundStyle(Sprint.faint)
+    private func drinkChip(_ e: WaterEntry) -> some View {
+        HStack(spacing: Space.g2) {
+            Text(e.date.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()))
+                .font(.caption.weight(.medium))
+                .foregroundStyle(Sprint.muted)
+            Spacer(minLength: 2)
+            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                Text(water.number(e.milliliters)).wide(.chip)
+                Text(water.unit.label).font(.caption2.weight(.semibold))
             }
-            .padding(.horizontal, 14)
-            .frame(minHeight: Space.minHit)
+            .foregroundStyle(Color.white)
+            Button { remove(entry: e) } label: {
+                Image(systemName: "xmark")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(Sprint.faint)
+                    .frame(width: 24, height: 36)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Delete \(water.unit.spoken(e.milliliters)) at \(e.date.formatted(date: .omitted, time: .shortened))")
+        }
+        .padding(.leading, Space.g3)
+        .frame(minHeight: 36)
+        .background(Sprint.s2, in: .capsule)
+        .onTapGesture { sheet = .edit(e) }
+    }
+
+    // MARK: Settings
+
+    private var settingsBlock: some View {
+        VStack(alignment: .leading, spacing: Space.g2) {
+            HealthCaps(title: "Water settings")
+            VStack(spacing: 0) {
+                settingRow("Daily goal", water.goalText, id: "waterGoalRow") { showsSettings = true }
+                settingRow("Your drink", water.drinkText, id: "yourDrinkRow") { showsDrink = true }
+                settingRow("Units", water.unit.label, id: "waterUnitsRow", divider: false) { showsSettings = true }
+            }
+            .aheadTile(radius: 22)
+            .accessibilityIdentifier("waterSettingsRow")
+            Button { confirmsReset = true } label: {
+                Text("Reset today")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Sprint.muted)
+                    .frame(minHeight: Space.minHit)
+            }
+            .buttonStyle(.plain)
+            .disabled(!water.canRemove)
+            .opacity(water.canRemove ? 1 : 0.4)
+            .accessibilityIdentifier("waterReset")
+        }
+    }
+
+    private func settingRow(_ title: String, _ value: String, id: String, divider: Bool = true,
+                            action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: Space.g2) {
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.white)
+                Spacer(minLength: Space.g2)
+                Text(value).font(.footnote.weight(.medium)).foregroundStyle(Sprint.muted)
+                Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Sprint.faint)
+            }
+            .padding(.horizontal, 16)
+            .frame(minHeight: 48)
+            .overlay(alignment: .bottom) { if divider { TileRule().padding(.leading, 16) } }
             .contentShape(.rect)
         }
-        .pressFeel()
-        .boardCard()
-        .accessibilityIdentifier("waterSettingsRow")
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(id)
     }
 
     // MARK: Actions
 
-    /// Saves at once, every tap its own entry: nothing waits on the bottle.
+    /// Saves at once, every tap its own entry.
     private func add(_ ml: Double) {
         let added: WaterEntry? = moments.perform({ water.add(ml, unit: .milliliters) })
         guard let entry = added else { return }
-        noteAdded(entry)
+        note("Added " + water.unit.drinkLabel(entry.milliliters))
     }
 
-    /// Takes `ml` off today's newest drinks, never below zero.
-    private func remove(_ ml: Double) {
-        let removed: Double = moments.perform({ water.removeAmount(ml, unit: .milliliters) })
+    private func removeDrink() {
+        let removed: Double = moments.perform({ water.removeQuick() })
         guard removed > 0 else { return }
-        noteRemoved(removed)
+        note("Removed " + water.format(removed))
     }
 
-    private func noteAdded(_ entry: WaterEntry) {
-        lastAmount = entry.milliliters
-        lastWasRemoval = false
-        withAnimation(fade) { undoShown = true }
-        undoToken += 1
-    }
-
-    private func noteRemoved(_ ml: Double) {
-        lastAmount = ml
-        lastWasRemoval = true
-        withAnimation(fade) { undoShown = true }
-        undoToken += 1
+    private func note(_ message: String) {
+        withAnimation(fade) { toast = message }
+        toastToken += 1
     }
 
     private func undo() {
         _ = moments.perform { water.undo() }
-        withAnimation(fade) { undoShown = false }
+        withAnimation(fade) { toast = nil }
     }
 
     private func remove(entry: WaterEntry) {
         let total = water.todayMilliliters
         let removed: Bool = moments.perform({ water.remove(entry.id) })
-        if removed { noteRemoved(max(0, total - water.todayMilliliters)) }
+        if removed { note("Removed " + water.format(max(0, total - water.todayMilliliters))) }
     }
 
     private func resetToday() {
         let total = water.todayMilliliters
         let cleared: Bool = moments.perform({ water.resetToday() })
-        if cleared { noteRemoved(total) }
-    }
-}
-
-/// A preset key going down a touch under the finger.
-private struct WaterPresetPress: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.95 : 1)
-            .brightness(configuration.isPressed ? 0.06 : 0)
-            .animation(Motion.animation(Motion.snap, reduceMotion: reduceMotion), value: configuration.isPressed)
+        if cleared { note("Removed " + water.format(total)) }
     }
 }

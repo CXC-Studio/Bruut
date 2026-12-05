@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Water's settings as rows, for Settings' Water group and the tracker's
 /// settings sheet: the daily goal (a stepper, or tap the number to type
-/// one), the unit, the quick add, and saving to Apple Health. The caller
+/// one), the unit, your drink, and saving to Apple Health. The caller
 /// draws the card around them.
 struct WaterSettingsRows: View {
     @State private var water = WaterStore.shared
@@ -10,6 +10,7 @@ struct WaterSettingsRows: View {
     @State private var goalDraft = ""
     /// Waiting on Apple's permission sheet.
     @State private var enabling = false
+    @State private var choosingDrink = false
 
     /// The goal's limits in the display unit, inside `WaterStore.goalRange`.
     private var goalRange: ClosedRange<Double> {
@@ -37,17 +38,6 @@ struct WaterSettingsRows: View {
         }
     }
 
-    /// The preset the quick add matches, or -1 for none.
-    private var quickAddBinding: Binding<Int> {
-        Binding {
-            water.presetMilliliters.firstIndex { abs($0 - water.quickAddMilliliters) < 0.5 } ?? -1
-        } set: { index in
-            let presets = water.unit.presets
-            guard presets.indices.contains(index) else { return }
-            water.setQuickAdd(presets[index])
-        }
-    }
-
     private var healthBinding: Binding<Bool> {
         Binding {
             enabling || water.healthStatus == .on || water.healthStatus == .denied
@@ -71,13 +61,6 @@ struct WaterSettingsRows: View {
         case .denied: "Allow in Settings > Health > Bruut"
         case .unavailable: "Apple Health isn't available on this device. Water stays in Bruut."
         }
-    }
-
-    /// A preset as the quick add's switch shows it, like "12 oz".
-    private func presetTitle(_ index: Int) -> String {
-        let presets = water.unit.presets
-        guard presets.indices.contains(index) else { return "" }
-        return water.unit.format(water.unit.inMilliliters(presets[index]), style: .preset)
     }
 
     var body: some View {
@@ -124,17 +107,25 @@ struct WaterSettingsRows: View {
                 .accessibilityIdentifier("waterUnit")
             }
 
-            VStack(alignment: .leading, spacing: Space.g2) {
-                TitleSub(title: "Quick add", sub: "What Home's water button logs in one tap")
-                SegmentedTrack(options: Array(water.unit.presets.indices), selected: quickAddBinding.wrappedValue,
-                               title: { presetTitle($0) }, identifier: { "waterQuickAdd-\($0)" },
-                               label: "Quick add") { index in
-                    quickAddBinding.wrappedValue = index
+            Button { choosingDrink = true } label: {
+                HStack(spacing: Space.g2) {
+                    TitleSub(title: "Your drink", sub: "What every one-tap add logs: Water, Home, widgets and Control Centre")
+                    Spacer(minLength: Space.g2)
+                    Text(water.drinkText)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.white)
+                        .lineLimit(1)
+                        .fixedSize()
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Sprint.faint)
                 }
-                .accessibilityIdentifier("waterQuickAdd")
+                .padding(.vertical, Space.g3)
+                .contentShape(.rect)
             }
-            .padding(.vertical, Space.g3)
+            .buttonStyle(.plain)
             .overlay(alignment: .bottom) { BoardRule() }
+            .accessibilityIdentifier("waterQuickAdd")
 
             Toggle(isOn: healthBinding) {
                 VStack(alignment: .leading, spacing: Space.g1) {
@@ -156,6 +147,7 @@ struct WaterSettingsRows: View {
             .padding(.vertical, Space.g3)
             .accessibilityIdentifier("waterHealth")
         }
+        .sheet(isPresented: $choosingDrink) { YourDrinkSheet() }
         .alert("Daily goal", isPresented: $typingGoal) {
             TextField(water.unit.label, text: $goalDraft)
                 .keyboardType(.decimalPad)

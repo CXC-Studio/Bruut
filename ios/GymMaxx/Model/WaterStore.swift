@@ -48,12 +48,53 @@ nonisolated enum WaterUnit: String, Codable, CaseIterable, Identifiable, Sendabl
         }
     }
 
-    /// The quick-add presets in this unit.
+    /// Your drink's presets in this unit (DESIGN.md, "Quick-add size"):
+    /// cup, can, glass, bottle, big bottle, jug.
     var presets: [Double] {
         switch self {
-        case .ounces: [8, 12, 16, 24]
-        case .milliliters: [250, 350, 500, 750]
+        case .ounces: [8, 12, 16, 20, 24, 32]
+        case .milliliters: [250, 350, 500, 600, 750, 1_000]
         }
+    }
+
+    /// What each preset is, in the same order as `presets`.
+    var presetNames: [String] {
+        switch self {
+        case .ounces: ["Cup", "Can", "Glass", "Bottle", "Big bottle", "Jug"]
+        case .milliliters: ["Cup", "Can", "Bottle", "Tall bottle", "Big bottle", "Litre"]
+        }
+    }
+
+    /// Your drink's limits in this unit: 4 to 64 oz, 100 to 2,000 ml.
+    var drinkRange: ClosedRange<Double> {
+        switch self {
+        case .ounces: 4...64
+        case .milliliters: 100...2_000
+        }
+    }
+
+    /// The custom stepper's step: 1 oz or 10 ml.
+    var drinkStep: Double {
+        switch self {
+        case .ounces: 1
+        case .milliliters: 10
+        }
+    }
+
+    /// A drink as its label says it: whole ounces or millilitres, and a
+    /// litre or more in litres ("12 oz", "350 ml", "1 L", "1.5 L").
+    func drinkLabel(_ ml: Double) -> String {
+        let value = rounded(ml, style: .preset)
+        if self == .milliliters, value >= 1_000 {
+            return WaterUnit.litres(value) + " L"
+        }
+        return format(ml, style: .preset)
+    }
+
+    /// Millilitres as litres, up to two decimals: "1", "1.5", "1.25".
+    static func litres(_ ml: Double) -> String {
+        let l = (ml / 10).rounded() / 100
+        return l.formatted(.number.precision(.fractionLength(0...2)).grouping(.never))
     }
 
     /// The presets in millilitres, in the same order as `presets`.
@@ -662,12 +703,14 @@ final class WaterStore {
         if !isDemo { defaults.set(newUnit.rawValue, forKey: Self.unitKey) }
     }
 
-    /// Sets the preferred quick add, in `unit` or the display unit. False
-    /// when the amount isn't valid.
+    /// Sets your drink (the one-tap add everywhere), in `unit` or the
+    /// display unit. False, and nothing changed, when the amount isn't
+    /// valid or is outside `WaterUnit.drinkRange` (4 to 64 oz, 100 to
+    /// 2,000 ml). The widgets and controls follow through `HomeWidgets`.
     @discardableResult
     func setQuickAdd(_ amount: Double, unit: WaterUnit? = nil) -> Bool {
         let inUnit = unit ?? self.unit
-        guard Self.isValid(amount, unit: inUnit) else { return false }
+        guard Self.isValid(amount, unit: inUnit), inUnit.drinkRange.contains(amount) else { return false }
         quickAddMilliliters = inUnit.inMilliliters(amount)
         if !isDemo { defaults.set(quickAddMilliliters, forKey: Self.quickAddKey) }
         return true
@@ -680,7 +723,7 @@ final class WaterStore {
     /// "58".
     func number(_ ml: Double) -> String { unit.number(ml) }
     /// "+12 oz" or "+350 ml".
-    func presetText(_ ml: Double) -> String { "+" + unit.format(ml, style: .preset) }
+    func presetText(_ ml: Double) -> String { "+" + unit.drinkLabel(ml) }
     /// The presets for the current unit, in millilitres.
     var presetMilliliters: [Double] { unit.presetMilliliters }
 
@@ -700,6 +743,12 @@ final class WaterStore {
     }
     /// "+12 oz".
     var quickAddText: String { presetText(quickAddMilliliters) }
+    /// "12 oz": your drink without the plus.
+    var drinkText: String { unit.drinkLabel(quickAddMilliliters) }
+    /// The preset your drink is, or nil for a custom size.
+    var drinkPresetIndex: Int? {
+        presetMilliliters.firstIndex { abs($0 - quickAddMilliliters) < 0.5 }
+    }
     /// "58 of 100 ounces, 58 percent of your goal".
     var accessibilitySummary: String {
         "\(number(todayMilliliters)) of \(unit.spoken(goalMilliliters)), \(percent) percent of your goal"

@@ -209,16 +209,35 @@ final class Recovery {
     /// no sleep last night, or fewer than `baselineNeeded` nights before it.
     var today: TodayReadiness? {
         guard let last = lastNight, baseline.count >= Self.baselineNeeded else { return nil }
+        let value = Self.score(last, baseline: baseline)
+        return TodayReadiness(score: value, band: ReadinessBand(score: value), why: why(last))
+    }
+
+    /// One night's score against the nights before it: HRV up is good,
+    /// resting heart rate up is not, and sleep counts either way. 20 to 99.
+    static func score(_ night: Night, baseline: [Night]) -> Int {
         var score = 73.0
-        if let h = last.hrv, let normal = Self.mean(baseline.compactMap(\.hrv)), normal > 0 {
+        if let h = night.hrv, let normal = mean(baseline.compactMap(\.hrv)), normal > 0 {
             score += (h - normal) / normal * 50
         }
-        if let r = last.restingHR, let normal = Self.mean(baseline.compactMap(\.restingHR)), normal > 0 {
+        if let r = night.restingHR, let normal = mean(baseline.compactMap(\.restingHR)), normal > 0 {
             score -= (r - normal) / normal * 50
         }
-        score += (last.sleep - 7) * 8
-        let value = Int(min(99, max(20, score)).rounded())
-        return TodayReadiness(score: value, band: ReadinessBand(score: value), why: why(last))
+        score += (night.sleep - 7) * 8
+        return Int(min(99, max(20, score)).rounded())
+    }
+
+    /// Each night's score, oldest first, judged against the nights before it
+    /// in the window, the way today's is: for "▲ 6 on yesterday", the
+    /// 7-day average and the week's squares. Nights without enough before
+    /// them are left out.
+    var history: [(date: Date, score: Int)] {
+        var out: [(date: Date, score: Int)] = []
+        for i in nights.indices where i >= Self.baselineNeeded {
+            let n = nights[i]
+            out.append((date: Calendar.current.startOfDay(for: n.date), score: Self.score(n, baseline: Array(nights[..<i]))))
+        }
+        return out
     }
 
     /// Why there's no readiness today, and the next step. Plain words, no number.
