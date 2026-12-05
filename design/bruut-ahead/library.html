@@ -125,8 +125,8 @@ const head=(text,{back='#1d1d20',right=''}={})=>`${back?`<div style="left:20px;t
 const STATS=(items,top,left=22,gap=18)=>`<div style="left:${left}px;top:${top}px;display:flex;gap:${gap}px;align-items:baseline">${items.map(([v,w,c])=>`<span style="display:flex;align-items:baseline;gap:5px"><span class="num" style="font-size:17px;${c?`color:${c}`:''}">${v}</span><span style="font:500 13px Inter;color:rgba(255,255,255,.62);white-space:nowrap">${w}</span></span>`).join('')}</div>`;
 /* the hero pattern from progress.html: a huge numeral, the noun beside it, its state under the noun */
 const HERO=({top,n,size=96,col='#fff',noun,state,stateC='#b9b9bf'})=>`<div style="left:16px;right:16px;top:${top}px;display:flex;align-items:flex-start;gap:${size*.12}px">
-<span class="t" style="font-size:${size}px;letter-spacing:-.06em;color:${col}">${n}</span>
-<span style="padding-top:${size*.29}px"><span class="t" style="display:block;font-size:24px;white-space:nowrap">${noun}</span><span style="display:block;margin-top:9px;font:700 15px Inter;letter-spacing:-.01em;color:${stateC};white-space:nowrap">${state}</span></span></div>`;
+<span class="t" style="font-size:${size}px;letter-spacing:-.06em;color:${col};padding-right:.04em;flex:none">${n}</span>
+<span style="padding-top:${size*.29}px"><span class="t" style="display:block;font-size:24px;white-space:nowrap">${noun}</span><span style="display:block;margin-top:9px;font:700 15px Inter;letter-spacing:-.01em;color:${stateC};white-space:nowrap;line-height:1.25">${state}</span></span></div>`;
 
 /* ---------- the kit glyphs (tiles in lists and chips) ---------- */
 const G={
@@ -234,7 +234,7 @@ const halftone=c=>{
 /* 1. BROWSE: from Train's Exercises tile */
 const browse=`
 ${SB()}${head('Fri, Dec 4 · Exercises')}
-${HERO({top:98,n:'107',noun:'lifts',state:'each with a how-to'})}
+${HERO({top:98,n:'107',size:92,noun:'lifts',state:'each with<br>a how-to'})}
 ${searchField(208,'Search 107 lifts or a muscle')}
 ${muscleChips(264)}
 ${kitChips(306)}
@@ -287,8 +287,8 @@ ${SB('6:58')}
  <span class="ab t" style="left:20px;top:48px;font-size:30px">Lateral Raise</span>
  <span class="ab" style="left:22px;right:22px;top:92px;font:500 14px/1.4 Inter;color:rgba(255,255,255,.72)"><b style="color:#fff;font-weight:700">10 dumbbell lifts</b> for shoulders. Its superset with Tricep Pushdown breaks.</span>
  <div class="ab chips" style="left:16px;top:148px"><span class="chip" style="width:34px;padding:0;justify-content:center">${SEARCH(14)}</span>${chip('Dumbbells',{g:'db',on:true,x:true})}${chip('Shoulders',{on:true,x:true})}${chip('Barbell',{g:'bar'})}</div>
- <div class="layer" style="left:0;right:0;top:-54px;bottom:0">${board(250,'Shoulders · dumbbells','10',SHOULDERS_DB.slice(0,9),{action:'swap',per:{'Lateral Raise':{note:'In this workout',dim:true},'Leaning Lateral Raise':{press:true}}},500)}</div>
- <div class="finger" style="left:250px;top:${250-54+40+5*48+1}px"></div>
+ <div class="ab layer" style="left:0;right:0;top:-54px;bottom:0">${board(250,'Shoulders · dumbbells','10',SHOULDERS_DB.slice(0,9),{action:'swap',per:{'Lateral Raise':{note:'In this workout',dim:true},'Leaning Lateral Raise':{press:true}}},500)}</div>
+ <div class="ab finger" style="left:252px;top:${250-54+40+5*48+1}px"></div>
 </div>`;
 
 /* 5. HOW TO: Bench Press (LiftHowToData, source .plan), opened from the lift page's art tile */
@@ -380,19 +380,20 @@ const editor=`
  <span class="ab" style="left:20px;top:66px;display:flex;align-items:center;gap:10px"><span class="t" style="font-size:34px">Push Day</span>${PEN}</span>
  <span class="ab" style="left:0;right:0;top:112px">${STATS([['6','lifts'],['20','sets'],['48','min']],0,22,16).replace('<div style="left:22px;top:0px;','<div style="position:absolute;left:22px;top:0px;')}</span>
  <span class="ab k" style="left:22px;top:150px">Lifts, in order</span><span class="ab" style="right:22px;top:149px;font:600 11px Inter;color:#6d6d74">Hold to drag</span>
- <div class="layer" style="left:0;right:0;top:-54px;bottom:0">
-  <div class="tile" style="left:16px;right:16px;top:224px;height:322px"></div>
+ <div class="ab layer" style="left:0;right:0;top:-54px;bottom:0">
+  <div class="tile" style="left:16px;right:16px;top:224px;height:302px;overflow:hidden"></div>
   ${planRow(224,['Bench Press',4,'sets of 8 · 185 lb'])}
   ${planRow(270,['Incline DB Press',3,'sets of 10 · 70 lb each'])}
-  ${planRow(316,['Cable Fly',4,'sets of 12 · 35 lb'],{shift:124})}
   ${planRow(362,['Seated OHP',3,'sets of 8 · 140 lb'],{link:false})}
-  <div style="left:16px;right:16px;top:408px;height:118px;background:rgba(255,255,255,.03);box-shadow:inset 0 -1px 0 rgba(255,255,255,.06)"></div>
+  <div style="left:12px;right:20px;top:313px;height:46px;border-radius:14px;background:#2a2a2f;box-shadow:inset 0 0 0 1px rgba(255,255,255,.16),0 22px 40px rgba(0,0,0,.75);transform:scale(1.035) rotate(-1.2deg);z-index:2"></div>
+  <div style="left:12px;right:20px;top:313px;height:46px;transform:scale(1.035) rotate(-1.2deg);z-index:3">${planRow(0,['Cable Fly',4,'sets of 12 · 35 lb'],{last:true,left:0}).replace('right:16px;top:0px','right:0;top:0px')}</div>
+  <div class="finger" style="left:14px;top:313px;z-index:4"></div>
+  <div style="left:16px;right:16px;top:408px;height:118px;background:rgba(255,255,255,.03);border-radius:0 0 26px 26px"></div>
   <div style="left:30px;right:30px;top:416px;display:flex;justify-content:space-between;align-items:center"><span class="k" style="font-size:10px">Superset · rest 1:30 after both</span><span style="font:600 12.5px Inter">Break</span></div>
   <i style="left:30px;top:440px;width:2px;height:80px;border-radius:1px;background:rgba(255,255,255,.28)"></i>
   ${planRow(434,['Lateral Raise',3,'sets of 15 · 20 lb each'],{tag:'A1',link:false,left:24})}
   ${planRow(480,['Tricep Pushdown',3,'sets of 12 · 65 lb'],{tag:'A2',link:false,left:24,last:true})}
-  <div style="left:30px;top:526px;height:20px;display:flex;align-items:center;gap:9px;font:600 14px Inter;transform:translateY(-2px)"></div>
-  <div style="left:16px;right:16px;top:556px;height:44px;border-radius:22px;background:#1d1d20;box-shadow:inset 0 0 0 1px rgba(255,255,255,.07);display:flex;align-items:center;gap:9px;padding:0 16px;font:600 14px Inter">${PLUS('#fff',13)}Add a lift<span style="margin-left:auto;font:500 12px Inter;color:#8d8d94">from 107</span></div>
+  <div style="left:16px;right:16px;top:540px;height:44px;border-radius:22px;background:#1d1d20;box-shadow:inset 0 0 0 1px rgba(255,255,255,.07);display:flex;align-items:center;gap:9px;padding:0 16px;font:600 14px Inter">${PLUS('#fff',13)}Add a lift<span style="margin-left:auto;font:500 12px Inter;color:#8d8d94">from 107</span></div>
   <div style="left:22px;right:22px;top:618px;font:500 12.5px/1.4 Inter;color:#8d8d94;text-align:center">Start opens this plan, today and next time.</div>
   <div style="left:16px;top:646px;width:112px;height:56px;border-radius:28px;background:#1d1d20;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);display:flex;align-items:center;justify-content:center;gap:8px;font:600 14px Inter">${SAVE}Routine</div>
   <div class="go" style="left:136px;top:646px">Save 6 lifts</div>
@@ -410,7 +411,7 @@ const ROW2=[
 {n:'Programs',p:'Train\'s "Your program" opens this. The one you\'re running is the hero: Training Max Waves, wave 3, week 3 of 4, the bars lime for weeks done and white for this one. The sentence works out the next session from your training max. Below, the other seven, each with days a week, minutes and one line about who it\'s for. Filter by days. No lilac: nothing to start here.',h:programs},
 {n:'Programs, dumbbells only',p:'What the code really offers. Every program needs a barbell, rack and bench, so for a dumbbell-only lifter the page doesn\'t pretend. The hero is "My plan", the sentence says no program fits yet, and each program carries the amber "Needs a barbell, rack and bench". The two pills go to the 51 dumbbell lifts and your rack. Nothing invented.',h:progDB},
 {n:'A program',p:'Power Upper Lower, which you\'re not on. The name is the hero, then its one-line pitch, days, minutes and "Fits your kit" in lime. The week day by day: what each training day is and its reps, rest days grey. How it moves (three rules) and what happens on a miss are below. Over the one lilac button, the sentence says exactly what changes: the program you\'re on is replaced, your log isn\'t.',h:detail},
-{n:'Edit today',p:'From Train\'s Edit. A sheet over Train, so the red wash shows above it. Rename it at the top. Each lift has a grip to drag, a sets stepper and a link button that pairs it with the next lift as a superset. Swipe left for Swap and Remove (shown on Cable Fly). Add a lift opens the library. "Routine" saves it for another day. Save is the lilac button.',h:editor}];
+{n:'Edit today',p:'From Train\'s Edit. A sheet over Train, so the red wash shows above it. Rename it at the top. Each lift has a grip to drag, a sets stepper and a link button that pairs it with the next lift as a superset. Cable Fly is lifted mid-drag, tilted, with a deep shadow. Swipe a lift left for Swap and Remove. Add a lift opens the library. "Routine" saves it for another day. Save is the lilac button.',h:editor}];
 
 const put=(el,list)=>{document.getElementById(el).innerHTML=list.map(s=>`<div class="dir"><div class="phone"><i class="vol"></i><div class="scr">${s.h}</div></div><div class="meta"><h3>${s.n}</h3><p>${s.p}</p></div></div>`).join('')};
 put('row1',ROW1);put('row2',ROW2);
