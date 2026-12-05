@@ -22,7 +22,9 @@ shot() {
   for a in $*; do args+=("${a//_/ }"); done
   xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
   xcrun simctl launch "$UDID" "$BUNDLE" "${args[@]}" >/dev/null
-  sleep 7
+  # Stops staged after launch (a cover, a set logged) get longer: on a
+  # busy runner the first frame alone can take several seconds.
+  sleep "${WAIT:-7}"
   xcrun simctl io "$UDID" screenshot --type=png "$OUT/$name.png" >/dev/null 2>&1 && echo "saved $name"
 }
 
@@ -36,20 +38,20 @@ shot s02-home-day-one $NEW -screen home
 shot s03-home-rest    $TRAINED -restDay YES -screen home
 shot s04-train        $NEW $PPL -screen train
 shot s05-preview      $NEW $PPL -screen preview
-shot s06-logger       $NEW $PPL -screen logger
+WAIT=12 shot s06-logger       $NEW $PPL -screen logger
 shot s07-progress     $TRAINED -screen progress
 shot s08-health       $TRAINED -screen health
-shot s09-profile      $TRAINED -screen profile
+WAIT=12 shot s09-profile      $TRAINED -screen profile
 shot s10-programs     $NEW $PPL -screen programs
 # The workout itself and what follows it, then the plan, the library and
 # a how-to.
-shot s11-logger-pad   $NEW $PPL -screen loggerPad
-shot s12-logger-mid   $NEW $PPL -screen loggerMid
-shot s15-editor       $NEW $PPL -screen editor
+WAIT=12 shot s11-logger-pad   $NEW $PPL -screen loggerPad
+WAIT=12 shot s12-logger-mid   $NEW $PPL -screen loggerMid
+WAIT=12 shot s15-editor       $NEW $PPL -screen editor
 shot s16-library      $NEW $PPL -screen library
 shot s17-howto        $NEW $PPL -screen howto
 shot s18-program      $NEW $PPL -screen program
 # Last: finishing a workout moves the program on a day for later launches.
-shot s13-record       $TRAINED -screen record
-shot s14-done         $TRAINED -screen done
+WAIT=12 shot s13-record       $TRAINED -screen record
+WAIT=12 shot s14-done         $TRAINED -screen done
 xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
