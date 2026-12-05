@@ -386,6 +386,8 @@ struct StepGoalSheet: View {
                 }
                 .padding(.horizontal, 14)
                 .boardCard()
+                StepTileStyleBoard()
+
                 VStack(alignment: .leading, spacing: Space.g2) {
                     Caps(text: "How your goal bends")
                     ForEach([StepDayKind.normal, .legDay, .lowSleep, .sick], id: \.self) { k in
@@ -433,3 +435,31 @@ struct StepGoalSheet: View {
     }
 }
 
+/// How Steps looks on Home and Health: the small widget's three styles,
+/// and the walker on Track and Stride.
+struct StepTileStyleBoard: View {
+    @State private var tileStyles = HomeTileStyles.shared
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Row {
+                Text("Home tile").tTitle()
+            } trailing: {
+                SegmentedTrack(options: StepsTileStyle.allCases, selected: tileStyles.steps, title: { $0.title },
+                               identifier: { "stepsTile-\($0.rawValue)" }, label: "Home tile") { style in
+                    tileStyles.setSteps(style)
+                }
+                .frame(width: 228)
+                .accessibilityIdentifier("stepsTileStyle")
+            }
+            Toggle(isOn: Binding(get: { tileStyles.walker }, set: { tileStyles.setWalker($0) })) {
+                TitleSub(title: "Walker", sub: "Walks the lane on Track and the line on Stride")
+            }
+            .tint(Sprint.done)
+            .padding(.vertical, Space.g3)
+            .accessibilityIdentifier("stepsTileWalker")
+        }
+        .padding(.horizontal, 14)
+        .boardCard()
+    }
+}

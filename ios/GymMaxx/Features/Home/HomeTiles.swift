@@ -1,305 +1,457 @@
 import SwiftUI
 
-// Home's two summary tiles, the same size so they read as a pair. Each
-// shows the day at a glance; a tap opens its full screen (Steps, the water
-// tracker) for the hourly detail.
+// Home's two tiles, Steps and Water, side by side (DESIGN.md, "Push day
+// Home" item 6 as the widget rounds refined it: steps-final.jpg,
+// water-styles-1.jpg, water-styles-2.jpg). Each is drawn in the style
+// picked for it, the same three as the small widgets: Steps in Track (the
+// default, walker A riding the lane), Hourly or Stride; Water in Bottle
+// (the default), Loop or Glasses. The tile says "Steps" with the white
+// shoe or "Water" with the white drop, never BRUUT, and no percentage.
+// Health shows the same pair. A tap opens the full page; touch and hold
+// picks the style.
+//
+// The mockup's tile is 150 x 132 on a 340 pt screen; here it is that tile
+// scaled to half the row (`k`), lanes, type and all.
 
-// MARK: - Kicker
+/// The mockup's tile.
+private enum TileBox {
+    static let width: CGFloat = 150
+    static let height: CGFloat = 132
+    static let radius: CGFloat = 26
+}
 
-/// The small caps over a block, with a chevron when the block opens
-/// something: "STEPS TODAY ›".
-struct HomeKicker: View {
-    let text: String
-    var chevron = false
-    var color: Color = Sprint.muted
+/// The two tiles, 8 apart, the same size.
+struct HomeTilePair: View {
+    /// "homeSteps" on Home; Health's is "stepsCard", which the UI tests use.
+    var stepsID = "homeSteps"
+    let openSteps: () -> Void
+    let openWater: () -> Void
+    /// Says what a one-tap add logged, for the screen's Undo.
+    var added: (String) -> Void = { _ in }
 
     var body: some View {
-        HStack(spacing: 5) {
-            Text(text)
-                .font(HomeLook.kicker)
-                .tracking(0.8)
-                .textCase(.uppercase)
-                .lineLimit(1)
-            if chevron {
-                Image(systemName: "chevron.right")
-                    .font(HomeLook.chevron)
-                    .opacity(0.8)
-                    .accessibilityHidden(true)
-            }
+        HStack(alignment: .top, spacing: Space.g2) {
+            HomeStepsTile(identifier: stepsID, open: openSteps)
+            HomeWaterTile(added: added, open: openWater)
         }
-        .foregroundStyle(color)
+    }
+}
+
+/// The tile's surface: #151517 at r26 (scaled) with the 6% inner line.
+private struct TileSurface: ViewModifier {
+    let k: CGFloat
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: TileBox.radius * k, style: .circular)
+        content
+            .background(Sprint.s1, in: shape)
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(Color.white.opacity(0.06), lineWidth: 1) }
+    }
+}
+
+/// A tile laid out at the mockup's points times `k`.
+private struct ScaledTile<Content: View>: View {
+    @ViewBuilder let content: (_ k: CGFloat, _ size: CGSize) -> Content
+
+    var body: some View {
+        GeometryReader { geo in
+            let k = geo.size.width / TileBox.width
+            content(k, geo.size)
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+                .modifier(TileSurface(k: k))
+        }
+        .aspectRatio(TileBox.width / TileBox.height, contentMode: .fit)
+    }
+}
+
+/// An Unbounded number that shrinks to fit `width`, never under `minimum`,
+/// placed by the top of its CSS line box (line-height 1).
+private struct TileNumber: View {
+    let text: Text
+    let size: CGFloat
+    let width: CGFloat
+    let minimum: CGFloat
+    var alignment: Alignment = .leading
+
+    var body: some View {
+        text
+            .lineLimit(1)
+            .minimumScaleFactor(min(1, minimum / max(size, 1)))
+            .frame(maxWidth: width, alignment: alignment)
+            .frame(height: size)
     }
 }
 
 // MARK: - Steps
 
-/// Steps on Home: today against the goal, the miles, a track of twenty
-/// segments that fill toward the goal, what's left, and how today compares
-/// with yesterday at this time. A tap opens Steps.
+/// Steps on Home and Health in the picked style. The walker walks to
+/// today's count when the tile appears, cheers at the goal, then stands.
 struct HomeStepsTile: View {
-    var open: () -> Void
+    var identifier = "homeSteps"
+    let open: () -> Void
+
     @State private var steps = StepsStore.shared
+    @State private var history = StepHistory.shared
+    @State private var styles = HomeTileStyles.shared
+    /// When the walk began; nil once he stands.
+    @State private var walkStart: Date?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var goal: Int { steps.goal.goal }
+    private var count: Int { steps.loaded ? steps.count : 0 }
+    private var met: Bool { goal > 0 && count >= goal }
+    private var target: Double { goal > 0 ? Double(count) / Double(goal) : 0 }
+    private var milesText: String { StepsTileWords.miles(steps.loaded ? steps.today.miles : 0) }
+    private var countText: String { steps.loaded ? count.formatted() : "–" }
+
+    /// Track and Stride carry the walker.
+    private var walks: Bool { styles.walker && styles.steps != .hourly }
 
     var body: some View {
-        let count = steps.count
-        let goal = steps.goal.goal
-        let loaded = steps.loaded
-        let miles = steps.today.miles
         Button(action: open) {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    HomeKicker(text: "Steps today", chevron: true)
-                    Spacer(minLength: Space.g2)
-                    HomeKicker(text: "Distance")
-                }
-                HStack(alignment: .firstTextBaseline) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(loaded ? count.formatted() : "–")
-                            .font(HomeLook.tileNumber)
-                            .contentTransition(.numericText())
-                        if goal > 0 {
-                            Text("/ \(goal.formatted())").font(HomeLook.unit).foregroundStyle(Sprint.dim)
-                        }
-                    }
-                    Spacer(minLength: Space.g2)
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text(loaded ? miles.formatted(.number.precision(.fractionLength(1))) : "–")
-                            .font(HomeLook.tileNumber)
-                        Text("mi").font(HomeLook.unit).foregroundStyle(Sprint.dim)
+            ScaledTile { k, size in
+                TimelineView(.animation(minimumInterval: 1.0 / 60, paused: walkStart == nil)) { timeline in
+                    let frame = walkerFrame(at: timeline.date)
+                    switch styles.steps {
+                    case .track: track(k: k, size: size, frame: frame)
+                    case .hourly: hourly(k: k, size: size)
+                    case .stride: strideTile(k: k, size: size, frame: frame)
                     }
                 }
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .pressFeel()
+        .contextMenu { stylePicker }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Steps")
+        .accessibilityValue(spoken)
+        .accessibilityHint("Opens steps. Touch and hold to change the tile's style.")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier(identifier)
+        .task(id: walkKey) { await walk() }
+        .task(id: styles.steps) {
+            // Hourly's ghost bars are your usual day: four weeks of hours.
+            if styles.steps == .hourly { await history.load() }
+        }
+    }
+
+    // MARK: The walker's clock
+
+    private var walkKey: String { "\(styles.steps.rawValue)-\(walks)-\(steps.loaded)-\(count)-\(goal)" }
+
+    /// The screenshot walk draws the mockup's still (mid-stride); Reduce
+    /// Motion and a finished walk, standing at today's count.
+    private func walkerFrame(at date: Date) -> WalkerAnimation.Frame {
+        if Motion.uiTesting { return WalkerAnimation.Frame(value: target, phase: .pi / 2, pose: .walk, finished: true) }
+        guard let start = walkStart else { return WalkerAnimation.Frame(value: target, phase: 0, pose: .stand, finished: true) }
+        return WalkerAnimation.frame(target: target, elapsed: date.timeIntervalSince(start))
+    }
+
+    private func walk() async {
+        guard walks, steps.loaded, !Motion.uiTesting, !reduceMotion, goal > 0 else {
+            walkStart = nil
+            return
+        }
+        walkStart = .now
+        try? await Task.sleep(for: .seconds(WalkerAnimation.duration(target: target)))
+        if !Task.isCancelled { walkStart = nil }
+    }
+
+    // MARK: Track
+
+    private func track(k: CGFloat, size: CGSize, frame: WalkerAnimation.Frame) -> some View {
+        let m = TrackMetrics.tile.scaled(k)
+        let safe = m.safeInsets(scale: k)
+        let width = max(0, size.width - 2 * safe.x)
+        return ZStack(alignment: .topLeading) {
+            StepsTrackArt(progress: TrackProgress(value: frame.value), metrics: m, k: k, walker: styles.walker,
+                          phase: frame.phase, pose: frame.pose)
+            VStack(spacing: 0) {
+                TileNameRow(icon: .shoe, title: "Steps", k: k, textSize: 12.5, gap: 5)
+                    .frame(height: 13 * k)
+                    .padding(.bottom, 4 * k)
+                TileNumber(text: Text(countText).font(TileType.number(m.number)).tracking(-0.045 * m.number)
+                               .foregroundStyle(met ? Sprint.done : Color.white),
+                           size: m.number, width: width - 10 * k, minimum: m.numberMin, alignment: .center)
+                TileType.text(StepsTileWords.track(steps: count, goal: goal), size: m.sentence)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(maxWidth: width - 6 * k)
+                    .padding(.top, 4 * k)
+                Text(milesText)
+                    .font(TileType.words(m.miles))
+                    .foregroundStyle(TileInk.quiet)
+                    .lineLimit(1)
+                    .padding(.top, 3 * k)
+            }
+            .frame(width: width, height: max(0, size.height - 2 * safe.y))
+            .offset(x: safe.x, y: safe.y)
+        }
+    }
+
+    // MARK: Hourly
+
+    private func hourly(k: CGFloat, size: CGSize) -> some View {
+        let cal = Calendar.current
+        let now = Date.now
+        let hours = steps.loaded ? steps.today.hours : Array(repeating: 0, count: 24)
+        let bars = HourlyBars(hours: hours, usual: Self.usualDay(history.recentHours, now: now, calendar: cal),
+                              hourNow: cal.component(.hour, from: now), goal: goal)
+        let at = met ? HourlyBars.metAt(hours: hours, goal: goal, calendar: cal, day: now)?
+            .formatted(date: .omitted, time: .shortened) : nil
+        let barHeight = 22 * k
+        return ZStack(alignment: .topLeading) {
+            TileNameRow(icon: .shoe, title: "Steps", k: k)
+                .offset(x: 16 * k, y: 16 * k)
+            TileNumber(text: Text(countText).font(TileType.number(26 * k)).tracking(-0.04 * 26 * k)
+                           .foregroundStyle(met ? Sprint.done : Color.white),
+                       size: 26 * k, width: 118 * k, minimum: 16 * k)
+                .offset(x: 16 * k, y: 42 * k)
+            TileType.text(StepsTileWords.hourly(steps: count, goal: goal, miles: milesText, metAt: at), size: 11 * k)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-                .padding(.top, Space.g2)
-                Spacer(minLength: Space.g2)
-                StepSegments(progress: goal > 0 ? Double(count) / Double(goal) : 0)
-                HStack(spacing: Space.g2) {
-                    leftText(count: count, goal: goal)
-                    Spacer(minLength: Space.g1)
-                    if let shown = trend(count: count) { shown }
-                }
-                .font(HomeLook.note)
+                .frame(maxWidth: 118 * k, alignment: .leading)
+                .offset(x: 16 * k, y: 74 * k)
+            HourlyBarsArt(bars: bars, met: met, height: barHeight, k: k)
+                .frame(width: 118 * k)
+                .offset(x: 16 * k, y: size.height - 10 * k - barHeight - 7 * k)
+        }
+    }
+
+    /// Your usual day, hour by hour: each hour's mean over the days before
+    /// today that have steps. Nil with fewer than seven such days.
+    static func usualDay(_ samples: [StepHourSample], now: Date, calendar cal: Calendar) -> [Int]? {
+        let today = cal.startOfDay(for: now)
+        var byDay: [Date: [Int]] = [:]
+        for s in samples {
+            let day = cal.startOfDay(for: s.start)
+            guard day < today else { continue }
+            let h = cal.component(.hour, from: s.start)
+            guard (0..<24).contains(h) else { continue }
+            byDay[day, default: Array(repeating: 0, count: 24)][h] += s.steps
+        }
+        let active = byDay.values.filter { $0.reduce(0, +) > 0 }
+        guard active.count >= 7 else { return nil }
+        return (0..<24).map { h in active.map { $0[h] }.reduce(0, +) / active.count }
+    }
+
+    // MARK: Stride
+
+    private func strideTile(k: CGFloat, size: CGSize, frame: WalkerAnimation.Frame) -> some View {
+        let short = steps.loaded ? StepsTileWords.short(count) : (number: "–", suffix: "")
+        let width = 118 * k
+        let horizon = StrideHorizon(value: frame.value, width: width)
+        return ZStack(alignment: .topLeading) {
+            TileNameRow(icon: .shoe, title: "Steps", k: k)
+                .offset(x: 16 * k, y: 16 * k)
+            TileNumber(text: TileType.short(short.number, suffix: short.suffix, size: 31 * k,
+                                            color: met ? Sprint.done : Color.white),
+                       size: 31 * k, width: width, minimum: 16 * k)
+                .offset(x: 15 * k, y: 41 * k)
+            StrideArt(horizon: horizon, walkerHeight: 11 * k, k: k, walker: styles.walker,
+                      phase: frame.phase, pose: frame.pose)
+                .frame(width: width)
+                .offset(x: 16 * k, y: 76 * k)
+            TileType.text(StepsTileWords.stride(steps: count, goal: goal, miles: milesText), size: 11 * k)
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .padding(.top, 10)
-            }
-            .foregroundStyle(Color.white)
-            .padding(.horizontal, Space.g5)
-            .padding(.vertical, 18)
-            .frame(maxWidth: .infinity, minHeight: HomeLook.tileHeight, alignment: .topLeading)
-            .boardCard()
-            .contentShape(.rect(cornerRadius: Radius.card, style: .continuous))
-        }
-        .pressFeel()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Steps today")
-        .accessibilityValue(spoken(count: count, goal: goal, miles: miles))
-        .accessibilityHint("Opens steps")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityIdentifier("homeSteps")
-    }
-
-    @ViewBuilder
-    private func leftText(count: Int, goal: Int) -> some View {
-        if goal <= 0 {
-            Text("Goal paused").foregroundStyle(Sprint.muted)
-        } else if count >= goal {
-            Text("Goal hit").fontWeight(.bold).foregroundStyle(HomeLook.ahead)
-        } else {
-            HStack(spacing: 4) {
-                Text((goal - count).formatted()).fontWeight(.bold).foregroundStyle(Color.white)
-                Text("to go").foregroundStyle(Sprint.muted)
-            }
+                .minimumScaleFactor(0.7)
+                .frame(maxWidth: width, alignment: .leading)
+                .frame(height: 13 * k, alignment: .bottomLeading)
+                .offset(x: 16 * k, y: size.height - 13 * k - 13 * k)
         }
     }
 
-    /// "9% better than yesterday": against yesterday up to this time of day.
-    private func trend(count: Int) -> AnyView? {
-        guard let y = steps.yesterdaySoFar, y > 0, steps.loaded else { return nil }
-        let pct = Int((Double(count - y) / Double(y) * 100).rounded())
-        if pct > 0 {
-            return AnyView(HStack(spacing: 4) {
-                Image(systemName: "arrow.up.right").font(HomeLook.chevron)
-                Text("\(pct)%").fontWeight(.bold)
-                Text("better than yesterday")
+    // MARK: Style and words
+
+    @ViewBuilder private var stylePicker: some View {
+        Picker("Steps tile", selection: Binding(get: { styles.steps }, set: { styles.setSteps($0) })) {
+            ForEach(StepsTileStyle.allCases) { s in
+                Text(s.title).tag(s)
             }
-            .foregroundStyle(HomeLook.ahead))
         }
-        if pct == 0 { return AnyView(Text("Same as yesterday").foregroundStyle(Sprint.muted)) }
-        return AnyView(Text("\(-pct)% behind yesterday").foregroundStyle(Sprint.muted))
+        Toggle("Walker", isOn: Binding(get: { styles.walker }, set: { styles.setWalker($0) }))
     }
 
-    private func spoken(count: Int, goal: Int, miles: Double) -> String {
+    private var spoken: String {
+        guard steps.loaded else { return "From Apple Health" }
         var parts = ["\(count.formatted()) steps"]
-        if goal > 0 { parts.append(count >= goal ? "goal hit" : "\((goal - count).formatted()) to go") }
-        parts.append("\(miles.formatted(.number.precision(.fractionLength(1)))) miles")
-        if let y = steps.yesterdaySoFar, y > 0 {
-            let pct = Int((Double(count - y) / Double(y) * 100).rounded())
-            if pct > 0 { parts.append("\(pct) percent better than yesterday") }
-            if pct < 0 { parts.append("\(-pct) percent behind yesterday") }
-        }
+        if goal > 0 { parts.append(StepsTileWords.track(steps: count, goal: goal).string) }
+        parts.append(milesText.replacingOccurrences(of: " mi", with: " miles"))
         return parts.joined(separator: ", ")
-    }
-}
-
-/// Twenty short segments that fill left to right toward the goal, white on
-/// the way and green once the goal is hit.
-struct StepSegments: View {
-    let progress: Double
-    private static let count = 20
-
-    var body: some View {
-        let filled = min(1, max(0, progress)) * Double(Self.count)
-        let done = progress >= 1
-        HStack(spacing: 3) {
-            ForEach(0..<Self.count, id: \.self) { i in
-                let f = min(1, max(0, filled - Double(i)))
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        HomeLook.stepEmpty
-                        if done {
-                            HomeLook.stepFull
-                        } else if f > 0 {
-                            HomeLook.stepWarm.frame(width: geo.size.width * CGFloat(f))
-                        }
-                    }
-                }
-                .clipShape(.rect(cornerRadius: 3, style: .continuous))
-            }
-        }
-        .frame(height: 8)
-        .accessibilityHidden(true)
     }
 }
 
 // MARK: - Water
 
-/// Water on Home: the tile fills like a glass to today's share of the goal,
-/// with a slow wave on top. The percentage, what's in and what's left in
-/// ounces, Undo, and your drink in one tap. A tap anywhere else opens the tracker.
+/// Water on Home and Health in the picked style. The chip (Bottle and
+/// Loop) or the next glass (Glasses) adds your drink, the one size every
+/// one-tap add uses; anywhere else opens Water.
 struct HomeWaterTile: View {
-    var open: () -> Void
+    var added: (String) -> Void = { _ in }
+    let open: () -> Void
+
     @State private var water = WaterStore.shared
     @State private var moments = WaterMoments.shared
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var styles = HomeTileStyles.shared
+
+    /// Today, the goal and your drink in the display unit, as they're shown.
+    private var amount: Int { Int(water.unit.rounded(water.todayMilliliters)) }
+    private var goalAmount: Int { Int(water.unit.rounded(water.goalMilliliters)) }
+    private var drink: Double { max(1, water.unit.rounded(water.quickAddMilliliters, style: .preset)) }
+    private var unit: String { water.unit.label }
+    private var met: Bool { water.reachedGoal }
 
     var body: some View {
-        let pct = Int((water.progress * 100).rounded())
-        ZStack(alignment: .topLeading) {
-            WaterFill(fraction: water.fillFraction, moving: !reduceMotion)
-                .animation(reduceMotion ? nil : .spring(duration: 0.5, bounce: 0.1), value: water.fillFraction)
-            VStack(alignment: .leading, spacing: 0) {
-                HomeKicker(text: "Water", chevron: true, color: water.fillFraction > 0.75 ? HomeLook.onWater : Sprint.muted)
-                HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
-                    Text("\(pct)%")
-                        .font(HomeLook.tilePercent)
-                        .contentTransition(.numericText())
-                    Text(water.reachedGoal ? "goal hit" : "to goal").font(.subheadline.weight(.semibold))
-                }
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .padding(.top, Space.g1)
-                Spacer(minLength: Space.g2)
-                HStack(spacing: Space.g2) {
-                    Text("\(oz(water.todayMilliliters)) of \(oz(water.goalMilliliters)) oz · \(oz(water.remainingMilliliters)) left")
-                        .font(HomeLook.note)
-                        .foregroundStyle(HomeLook.onWater)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    Spacer(minLength: Space.g1)
-                    roundButton("arrow.uturn.backward", label: "Undo last drink", enabled: water.canUndoLast) {
-                        _ = moments.perform { water.undo() }
-                    }
-                    .accessibilityIdentifier("homeUndoWater")
-                    // One tap adds your drink, the same amount everywhere.
-                    roundButton("plus", label: "Add \(water.unit.spoken(water.quickAddMilliliters, style: .preset))", enabled: true) {
-                        _ = moments.perform { water.addQuick() }
-                    }
-                    .accessibilityIdentifier("addWater")
-                }
+        ScaledTile { k, size in
+            switch styles.water {
+            case .bottle: bottle(k: k, size: size)
+            case .loop: loop(k: k, size: size)
+            case .glasses: glasses(k: k, size: size)
             }
-            .foregroundStyle(Color.white)
-            .padding(.horizontal, Space.g5)
-            .padding(.top, 18)
-            .padding(.bottom, 14)
         }
-        .frame(maxWidth: .infinity, minHeight: HomeLook.tileHeight, alignment: .topLeading)
-        .boardCard()
-        .contentShape(.rect(cornerRadius: Radius.card, style: .continuous))
+        .contentShape(.rect)
         .onTapGesture(perform: open)
+        .contextMenu { stylePicker }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Water")
-        .accessibilityValue("\(pct) percent of your goal, \(oz(water.todayMilliliters)) of \(oz(water.goalMilliliters)) ounces")
+        .accessibilityValue("\(water.unit.spoken(water.todayMilliliters)) of \(water.unit.spoken(water.goalMilliliters)). "
+                            + WaterTileWords.sentence(amount: amount, goal: goalAmount, unit: unit).string)
         .accessibilityAction(named: "Open water") { open() }
         .accessibilityIdentifier("homeWater")
     }
 
-    private func oz(_ ml: Double) -> String {
-        Int((ml / WaterUnit.millilitersPerOunce).rounded()).formatted()
+    private func amountText(_ size: CGFloat) -> Text {
+        TileType.amount(amount.formatted(), unit: unit, size: size, color: met ? Sprint.done : Color.white)
     }
 
-    private func roundButton(_ icon: String, label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(HomeLook.roundButton)
-                .foregroundStyle(Color.white)
-                .frame(width: 36, height: 36)
-                .background(Color.white.opacity(0.14), in: .circle)
-                .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
-                .frame(width: Space.minHit, height: Space.minHit)
-                .contentShape(.circle)
+    private func addDrink() {
+        let entry: WaterEntry? = moments.perform { water.addQuick() }
+        if let entry { added("Added " + water.unit.drinkLabel(entry.milliliters)) }
+    }
+
+    private func chip(k: CGFloat, height: CGFloat = 26, size: CGFloat = 12, padding: CGFloat = 8,
+                      maxWidth: CGFloat = 62, alignment: Alignment = .trailing) -> some View {
+        Button(action: addDrink) {
+            TileDrinkChip(text: water.quickAddText, k: k, height: height, size: size, padding: padding,
+                          maxWidth: maxWidth, alignment: alignment)
+                .frame(minHeight: Space.minHit)
+                .contentShape(.rect)
         }
-        .pressFeel()
-        .disabled(!enabled)
-        .opacity(enabled ? 1 : 0.4)
-        .accessibilityLabel(label)
+        .buttonStyle(.plain)
+        .accessibilityLabel("Add \(water.unit.spoken(water.quickAddMilliliters, style: .preset))")
+        .accessibilityIdentifier("addWater")
     }
-}
 
-/// The water in the tile: a fill from the bottom to `fraction` of the
-/// height, its top a gentle wave that drifts while motion is on.
-private struct WaterFill: View {
-    let fraction: Double
-    let moving: Bool
+    // MARK: Bottle
 
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: !moving || fraction <= 0)) { timeline in
-            let phase = moving ? timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3) / 3 : 0
-            WaveShape(fraction: fraction, phase: phase)
-                .fill(HomeLook.water)
+    private func bottle(k: CGFloat, size: CGSize) -> some View {
+        let bottleWidth = 30 * k
+        let bottleHeight = bottleWidth / WaterBottleGeometry.aspect
+        return ZStack(alignment: .topLeading) {
+            WaterBottleView(fill: water.progress, style: .compact, disturbance: water.changeCount,
+                            celebrate: moments.celebrations, tiltEnabled: false)
+                .frame(width: bottleWidth, height: bottleHeight)
+                .offset(x: size.width - 14 * k - bottleWidth, y: size.height - 10.4 * k - bottleHeight)
+            TileNameRow(icon: .drop, title: "Water", k: k)
+                .offset(x: 16 * k, y: 16 * k)
+            TileNumber(text: amountText(26 * k), size: 26 * k, width: 84 * k, minimum: 15 * k)
+                .offset(x: 16 * k, y: 45 * k)
+            TileType.text(WaterTileWords.sentence(amount: amount, goal: goalAmount, unit: unit), size: 11.5 * k)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(maxWidth: 86 * k, alignment: .leading)
+                .offset(x: 16 * k, y: 77 * k)
+            Text("of \(goalAmount.formatted()) \(unit)")
+                .font(TileType.words(10.5 * k))
+                .foregroundStyle(TileInk.quiet)
+                .lineLimit(1)
+                .offset(x: 16 * k, y: 96 * k)
+            chip(k: k)
+                .frame(width: size.width - 12 * k, alignment: .trailing)
+                .offset(y: 12 * k - (Space.minHit - 26 * k) / 2)
         }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
-/// A fill whose top edge is a sine wave, two crests across the width.
-private nonisolated struct WaveShape: Shape {
-    var fraction: Double
-    var phase: Double
-
-    var animatableData: Double {
-        get { fraction }
-        set { fraction = newValue }
     }
 
-    func path(in rect: CGRect) -> Path {
-        var p = Path()
-        guard fraction > 0 else { return p }
-        let top = rect.maxY - rect.height * CGFloat(min(1, fraction))
-        let amp: CGFloat = fraction >= 1 ? 0 : 3
-        p.move(to: CGPoint(x: rect.minX, y: rect.maxY))
-        var x = rect.minX
-        while x <= rect.maxX {
-            let t = (x - rect.minX) / max(1, rect.width)
-            let y = top + amp * sin((t * 2 + CGFloat(phase)) * 2 * .pi)
-            p.addLine(to: CGPoint(x: x, y: y))
-            x += 4
+    // MARK: Loop
+
+    private func loop(k: CGFloat, size: CGSize) -> some View {
+        let m = TrackMetrics.tile.scaled(k)
+        let b = m.inset + m.lane + m.laneStroke / 2 + m.drop * 0.15 + 7 * k
+        let width = max(0, size.width - 2 * b)
+        return ZStack(alignment: .topLeading) {
+            WaterLoopArt(progress: TrackProgress(value: water.progress), metrics: m, k: k)
+            VStack(spacing: 0) {
+                TileNameRow(icon: .drop, title: "Water", k: k, iconSize: 14, textSize: 12.5, gap: 5)
+                    .frame(height: 13 * k)
+                    .padding(.bottom, 4 * k)
+                TileNumber(text: amountText(m.number), size: m.number, width: width - 10 * k,
+                           minimum: m.numberMin, alignment: .center)
+                TileType.text(WaterTileWords.sentence(amount: amount, goal: goalAmount, unit: unit, laps: true),
+                              size: m.sentence)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(maxWidth: width - 4 * k)
+                    .padding(.top, 4 * k)
+                chip(k: k, height: 20, size: 11, padding: 9, maxWidth: (width - 10 * k) / k, alignment: .center)
+                    .padding(.top, 5 * k - (Space.minHit - 20 * k) / 2)
+                    .padding(.bottom, -(Space.minHit - 20 * k) / 2)
+            }
+            .frame(width: width, height: max(0, size.height - 2 * b))
+            .offset(x: b, y: b)
         }
-        p.addLine(to: CGPoint(x: rect.maxX, y: top))
-        p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
-        p.closeSubpath()
-        return p
+    }
+
+    // MARK: Glasses
+
+    private func glasses(k: CGFloat, size: CGSize) -> some View {
+        let plan = GlassPlan(goal: Double(goalAmount), drink: drink)
+        let two = plan.rows > 1
+        let row = (two ? 12.5 : 19) * k
+        let artHeight = CGFloat(plan.rows) * row + CGFloat(plan.rows - 1) * 4 * k
+        let canAdd = plan.next(amount: Double(amount), goal: Double(goalAmount)) != nil
+        let numberSize = (two ? 23 : 26) * k
+        let art = GlassesArt(plan: plan, amount: Double(amount), goal: Double(goalAmount), rowHeight: row, k: k)
+            .frame(width: 118 * k)
+        let pad = max(0, (Space.minHit - artHeight) / 2)
+        return ZStack(alignment: .topLeading) {
+            TileNameRow(icon: .drop, title: "Water", k: k)
+                .offset(x: 16 * k, y: 16 * k)
+            TileNumber(text: amountText(numberSize), size: numberSize, width: 118 * k, minimum: 15 * k)
+                .offset(x: 16 * k, y: (two ? 38 : 41) * k)
+            TileType.text(WaterTileWords.sentence(amount: amount, goal: goalAmount, unit: unit), size: 11.5 * k)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(maxWidth: 118 * k, alignment: .leading)
+                .offset(x: 16 * k, y: (two ? 66 : 73) * k)
+            Group {
+                if canAdd {
+                    // The next glass is the add: the row is one target.
+                    Button(action: addDrink) {
+                        art
+                            .padding(.vertical, pad)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Add \(water.unit.spoken(water.quickAddMilliliters, style: .preset))")
+                    .accessibilityIdentifier("addWater")
+                } else {
+                    art.padding(.vertical, pad)
+                }
+            }
+            .offset(x: 16 * k, y: size.height - 14 * k - artHeight - pad)
+        }
+    }
+
+    // MARK: Style
+
+    @ViewBuilder private var stylePicker: some View {
+        Picker("Water tile", selection: Binding(get: { styles.water }, set: { styles.setWater($0) })) {
+            ForEach(WaterTileStyle.allCases) { s in
+                Text(s.title).tag(s)
+            }
+        }
     }
 }

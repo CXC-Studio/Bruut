@@ -250,7 +250,7 @@ struct RootView: View {
         case .home: stack($homePath, homeZoom) { HomeView(path: $homePath) }
         case .train: stack($trainPath, trainZoom) { TrainView(path: $trainPath) }
         case .progress: stack($progressPath, progressZoom) { ProgressTab(path: $progressPath) }
-        case .health: stack($healthPath, healthZoom) { HealthView() }
+        case .health: stack($healthPath, healthZoom) { HealthView(path: $healthPath) }
         }
     }
 

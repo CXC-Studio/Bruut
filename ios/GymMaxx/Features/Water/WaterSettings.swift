@@ -11,6 +11,7 @@ struct WaterSettingsRows: View {
     /// Waiting on Apple's permission sheet.
     @State private var enabling = false
     @State private var choosingDrink = false
+    @State private var tileStyles = HomeTileStyles.shared
 
     /// The goal's limits in the display unit, inside `WaterStore.goalRange`.
     private var goalRange: ClosedRange<Double> {
@@ -126,6 +127,17 @@ struct WaterSettingsRows: View {
             .buttonStyle(.plain)
             .overlay(alignment: .bottom) { BoardRule() }
             .accessibilityIdentifier("waterQuickAdd")
+
+            Row {
+                TitleSub(title: "Home tile", sub: "How Water looks on Home and Health")
+            } trailing: {
+                SegmentedTrack(options: WaterTileStyle.allCases, selected: tileStyles.water, title: { $0.title },
+                               identifier: { "waterTile-\($0.rawValue)" }, label: "Home tile") { style in
+                    tileStyles.setWater(style)
+                }
+                .frame(width: 196)
+                .accessibilityIdentifier("waterTileStyle")
+            }
 
             Toggle(isOn: healthBinding) {
                 VStack(alignment: .leading, spacing: Space.g1) {

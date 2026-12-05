@@ -85,17 +85,6 @@ struct HomeView: View {
                     }
                     .rise(1, $shown)
 
-                VStack(spacing: Space.g3) {
-                    HomeStepsTile { path.append(Route.steps) }
-                    HomeWaterTile { path.append(Route.water) }
-                }
-                .task {
-                    // Reads only: Home never asks for Health access. Each
-                    // tile shows a dash until its number is in.
-                    if !StepsStore.shared.loaded { await StepsStore.shared.refresh() }
-                }
-                .rise(2, $shown)
-
                 if firstDone, showsRecapCard {
                     RecapCard(recap: TrainingLog.recap()) { session.showsRecap = true }.rise(3, $shown)
                 }
@@ -140,9 +129,35 @@ struct HomeView: View {
         }) {
             RecapView(recap: TrainingLog.recap())
         }
+        // A drink added from the water tile: "Added 12 oz · Undo" for 5 s.
+        .overlay(alignment: .bottom) {
+            if let toast {
+                UndoToast(message: toast) {
+                    _ = WaterMoments.shared.perform { WaterStore.shared.undo() }
+                    withAnimation(Motion.uiTesting ? nil : .easeOut(duration: 0.2)) { self.toast = nil }
+                }
+                .padding(.bottom, 96)
+                .transition(.opacity)
+            }
+        }
+        .task(id: toastToken) {
+            guard toastToken > 0 else { return }
+            try? await Task.sleep(for: .seconds(5))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.2)) { toast = nil }
+        }
         // Content is local, so there's nothing to wait for: the blocks rise
         // in on first appear, with no placeholder pause.
         .onAppear { shown = true }
+    }
+
+    @State private var toast: String?
+    @State private var toastToken = 0
+
+    /// Shows what the water tile added, with Undo.
+    private func note(_ message: String) {
+        withAnimation(Motion.uiTesting ? nil : .easeOut(duration: 0.2)) { toast = message }
+        toastToken += 1
     }
 
     // MARK: Top row
@@ -285,7 +300,8 @@ struct HomeView: View {
 
     /// The day, top to bottom: the state word (not on a plain plan day),
     /// the title in the wide face, the stats or one line, then the half of
-    /// the body today trains (tap for the muscle map) and the button.
+    /// the body today trains (tap for the muscle map), the steps and water
+    /// tiles, and the button.
     private func heroBlock(_ hero: Hero) -> some View {
         let muscles = Self.muscles(hero.lifts)
         let side = HalftonePick.side(for: muscles)
@@ -305,6 +321,18 @@ struct HomeView: View {
             .accessibilityValue(muscles.isEmpty ? "" : "Today: \(Self.names(muscles, limit: 4))")
             .accessibilityHint("Opens the muscle map")
             .accessibilityIdentifier("homeBody")
+
+            // Steps and water, side by side, between the body and the button.
+            HomeTilePair(openSteps: { path.append(Route.steps) },
+                         openWater: { path.append(Route.water) },
+                         added: note)
+                .padding(.top, Space.g2)
+                .task {
+                    // Reads only: Home never asks for Health access. Each
+                    // tile shows a dash until its number is in.
+                    if !StepsStore.shared.loaded { await StepsStore.shared.refresh() }
+                }
+                .rise(2, $shown)
 
             Button(action: hero.action) {
                 HStack(spacing: Space.g2) {

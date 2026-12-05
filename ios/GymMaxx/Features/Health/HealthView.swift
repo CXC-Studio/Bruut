@@ -7,6 +7,7 @@ import SwiftUI
 /// one tile, each opening its own page, then sleep. Flat black: readiness
 /// carries the colour.
 struct HealthView: View {
+    @Binding var path: NavigationPath
     @State private var deload = ProcessInfo.processInfo.arguments.contains("-deloadSuggested") || UserDefaults.standard.bool(forKey: "deloadSuggested")
     @State private var recovery = Recovery.shared
     @State private var logging = false
@@ -43,12 +44,12 @@ struct HealthView: View {
                     readinessEmpty
                         .padding(.bottom, Space.g5)
                 }
-                HStack(alignment: .top, spacing: 10) {
-                    HealthStepsTile()
-                    HealthWaterTile { note($0) }
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.bottom, 10)
+                // Home's two tiles, the same pair in the same styles.
+                HomeTilePair(stepsID: "stepsCard",
+                             openSteps: { path.append(Route.steps) },
+                             openWater: { path.append(Route.water) },
+                             added: { note($0) })
+                    .padding(.bottom, Space.g2)
                 HealthRowsTile { logging = true }
                     .padding(.bottom, Space.g6)
                 sleep
@@ -215,124 +216,6 @@ struct HealthView: View {
         } else if let url = URL(string: "x-apple-health://") {
             openURL(url)
         }
-    }
-}
-
-// MARK: - The two tiles
-
-/// Steps on Health: the count, "of 10,000 · 74%" and twenty segments,
-/// green at the goal. Opens Steps.
-struct HealthStepsTile: View {
-    @State private var steps = StepsStore.shared
-
-    var body: some View {
-        let goal = max(steps.goal.goal, 1)
-        let count = steps.count
-        let met = steps.loaded && count >= goal
-        let pct = Int((Double(count) / Double(goal) * 100).rounded())
-        NavigationLink(value: Route.steps) {
-            VStack(alignment: .leading, spacing: 0) {
-                Label("Steps", systemImage: "shoe.fill")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(HealthLook.tileLabel)
-                    .frame(minHeight: 26, alignment: .leading)
-                Text(steps.loaded ? count.formatted() : "–")
-                    .wide(.rest)
-                    .foregroundStyle(met ? Sprint.done : Color.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                    .contentTransition(.numericText())
-                    .padding(.top, Space.g2)
-                Text(steps.loaded ? "of \(goal.formatted()) · \(pct)%" : "From Apple Health")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(Sprint.muted)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Spacer(minLength: Space.g3)
-                SegmentBar(fraction: steps.loaded ? Double(count) / Double(goal) : 0,
-                           fill: met ? Sprint.done : Color.white)
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .aheadTile(radius: 22)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .pressFeel()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Steps")
-        .accessibilityValue(steps.loaded ? "\(count.formatted()) of \(goal.formatted())" : "Not read yet")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityIdentifier("stepsCard")
-    }
-}
-
-/// Water on Health: today in ounces, "of 100 oz · 58%", twenty blue
-/// segments, and your drink as a chip that adds it in one tap.
-struct HealthWaterTile: View {
-    /// Says what was added, for the page's Undo.
-    let added: (String) -> Void
-    @State private var water = WaterStore.shared
-    @State private var moments = WaterMoments.shared
-
-    var body: some View {
-        let reached = water.reachedGoal
-        NavigationLink(value: Route.water) {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    Label("Water", systemImage: "drop.fill")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(HealthLook.waterLabel)
-                    Spacer(minLength: 4)
-                    Color.clear.frame(width: 1, height: 26)
-                }
-                Text("\(water.todayText) \(water.unit.label)")
-                    .wide(.rest)
-                .foregroundStyle(reached ? Sprint.done : Color.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .padding(.top, Space.g2)
-                Text("of \(water.goalText) · \(water.percent)%")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(Sprint.muted)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Spacer(minLength: Space.g3)
-                SegmentBar(fraction: water.progress, fill: reached ? Sprint.done : Sprint.water, empty: Sprint.waterTrack)
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .aheadTile(radius: 22)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .pressFeel()
-        .overlay(alignment: .topTrailing) {
-            // Your drink, one tap: the same amount as every other add.
-            Button {
-                let entry: WaterEntry? = moments.perform { water.addQuick() }
-                if let entry { added("Added " + water.unit.drinkLabel(entry.milliliters)) }
-            } label: {
-                Text(water.quickAddText)
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(HealthLook.waterChipInk)
-                    .lineLimit(1)
-                    .fixedSize()
-                    .padding(.horizontal, 10)
-                    .frame(minHeight: 26)
-                    .background(HealthLook.waterChip, in: .capsule)
-                    .frame(minHeight: Space.minHit)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .padding(.top, 4)
-            .padding(.trailing, 12)
-            .accessibilityLabel("Add \(water.unit.spoken(water.quickAddMilliliters, style: .preset))")
-            .accessibilityIdentifier("addWater")
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Water")
-        .accessibilityIdentifier("homeWater")
     }
 }
 

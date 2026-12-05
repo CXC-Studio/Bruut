@@ -81,6 +81,15 @@ WAIT=12 shot s34-water        $HEALTH -screen water
 WAIT=14 shot s35-drink        $HEALTH -screen drink
 WAIT=12 shot s36-steps        $HEALTH -screen steps
 WAIT=14 shot s37-icon-picker  $HEALTH -screen iconPicker
+# Home's Steps and Water tiles in every style (Track and Bottle are s01):
+# mid-day at 7,412 steps and 58 oz, then each style past its goal (2.7x the
+# steps, two laps; 156 oz). The styles are launch arguments; demo only.
+PAST="-uiTesting -onboarded YES -firstWorkoutDone YES -healthOff NO -waterOz 156 -stepsBest YES"
+shot s38-home-hourly-loop     $TRAINED -stepsTileStyle hourly -waterTileStyle loop -screen home
+shot s39-home-stride-glasses  $TRAINED -stepsTileStyle stride -waterTileStyle glasses -screen home
+shot s40-home-track-loop-past $PAST -stepsTileStyle track -waterTileStyle loop -screen home
+shot s41-home-hourly-glasses-past $PAST -stepsTileStyle hourly -waterTileStyle glasses -screen home
+shot s42-home-stride-bottle-past  $PAST -stepsTileStyle stride -waterTileStyle bottle -screen home
 # Last: finishing a workout moves the program on a day for later launches.
 WAIT=12 shot s13-record       $TRAINED -screen record
 WAIT=12 shot s14-done         $TRAINED -screen done

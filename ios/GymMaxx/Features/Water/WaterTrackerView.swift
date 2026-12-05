@@ -26,12 +26,12 @@ struct WaterTrackerView: View {
     @State private var toastToken = 0
     @State private var hour: Int?
     @State private var scrolled = false
-    @State private var bottleFrame: CGRect = .zero
+    /// The hero tile's width, which the bottle and the words scale with.
+    @State private var heroWidth: CGFloat = 0
     @State private var openHours: Set<Int> = []
     @State private var showsEarlier = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private static let bottleHeight: CGFloat = 262
     /// Hours of today's drinks before "Show earlier hours".
     private static let hoursShown = 4
 
@@ -114,36 +114,34 @@ struct WaterTrackerView: View {
 
     // MARK: Hero
 
+    /// The hero as the mockup draws it (water-steps.html, `heroW`): a 308 x
+    /// 314 tile with the bottle's 5:12 box 128 wide on its floor at the
+    /// left (inset 8), the words from x 150. Scaled to the tile as drawn,
+    /// so the bottle keeps its share of the tile on every phone.
     private var heroTile: some View {
-        let bottleWidth = Self.bottleHeight * WaterBottleGeometry.aspect
-        return HStack(alignment: .top, spacing: Space.g4) {
-            // The scene behind draws the bottle; this holds its place.
-            Color.clear
-                .frame(width: bottleWidth, height: Self.bottleHeight)
-                .onGeometryChange(for: CGRect.self) { proxy in
-                    proxy.frame(in: .named("waterHeroScene"))
-                } action: { rect in
-                    bottleFrame = rect
-                }
-                .padding(.top, Space.g2)
-                .accessibilityElement()
-                .accessibilityLabel(water.accessibilitySummary)
-            numbers
-                .frame(maxWidth: .infinity, alignment: .topLeading)
-        }
-        .padding(.leading, Space.g2)
-        .padding(.trailing, Space.g4)
-        .padding(.vertical, Space.g4)
-        .frame(minHeight: 314, alignment: .top)
-        .background {
-            WaterSceneView(fill: water.progress, style: .hero,
-                           disturbance: water.changeCount,
-                           celebrate: moments.celebrations,
-                           tiltEnabled: true,
-                           bottle: bottleFrame)
-        }
-        .coordinateSpace(.named("waterHeroScene"))
-        .aheadTile()
+        let k = heroWidth > 0 ? heroWidth / 308 : 1
+        let bottleWidth = 128 * k
+        let bottle = CGRect(x: 8 * k, y: -1.08 * k, width: bottleWidth, height: bottleWidth / WaterBottleGeometry.aspect)
+        return numbers
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .padding(.leading, 150 * k)
+            .padding(.trailing, Space.g3)
+            .padding(.top, Space.g4)
+            .padding(.bottom, Space.g5)
+            .frame(minHeight: 314 * k, alignment: .top)
+            .background {
+                WaterSceneView(fill: water.progress, style: .hero,
+                               disturbance: water.changeCount,
+                               celebrate: moments.celebrations,
+                               tiltEnabled: true,
+                               bottle: bottle)
+            }
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.size.width
+            } action: { width in
+                heroWidth = width
+            }
+            .aheadTile()
     }
 
     private var numbers: some View {
