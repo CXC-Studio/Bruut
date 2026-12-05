@@ -917,31 +917,26 @@ struct WorkoutPreview: View {
                         .multilineTextAlignment(.center)
                         .accessibilityIdentifier("previewMaths")
                 }
+                // Start right under the maths, above the floating tab bar.
+                Button {
+                    session.start()
+                } label: {
+                    HStack(spacing: Space.g2) {
+                        if !session.isActive { Image(systemName: "play.fill").imageScale(.small) }
+                        Text(session.isActive ? "Back to workout" : startWord)
+                    }
+                }
+                .buttonStyle(.sprint())
+                .accessibilityIdentifier("previewStart")
             }
             .sprintScreen()
             .padding(.top, Space.g1)
-            .padding(.bottom, Space.g6)
+            .padding(.bottom, 120)
         }
         .scrollIndicators(.hidden)
         .dayWash(rest: false)
         .bruutBackground()
         .statusFade(DayKind.top(rest: false))
-        // Start sits in the bottom safe area, so the list scrolls clear of it.
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            Button {
-                session.start()
-            } label: {
-                HStack(spacing: Space.g2) {
-                    if !session.isActive { Image(systemName: "play.fill").imageScale(.small) }
-                    Text(session.isActive ? "Back to workout" : startWord)
-                }
-            }
-            .buttonStyle(.sprint())
-            .padding(.horizontal, Space.gutter)
-            .padding(.top, Space.g2)
-            .padding(.bottom, Space.g2)
-            .accessibilityIdentifier("previewStart")
-        }
         .sheet(item: $detail) { lift in
             LiftDetailSheet(lift: lift, footer: "Close")
                 .navigationTransition(.zoom(sourceID: lift.id, in: zoom))

@@ -94,7 +94,6 @@ struct LiftHowToPage: View {
     /// helpers mid. A real demonstration, once filmed, sits above it.
     private func figure(main: String, helpers: String) -> some View {
         let mainMuscles = Muscle.named(in: main)
-        let week = Muscle.works(primary: main, secondary: helpers)
         let slug = ExerciseArt.slug(for: name)
         let demo = slug.map { DemonstrationProvider.demonstration(for: $0) != nil } ?? false
         return VStack(spacing: 0) {
@@ -105,11 +104,15 @@ struct LiftHowToPage: View {
                     .padding(.vertical, Space.g3)
                 TileRule()
             }
-            MuscleMapView(mode: .sets, week: week, selected: .constant(nil), interactive: false,
-                          fresh: Set(mainMuscles), identifier: "howToMuscles")
-                .frame(height: 170)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, Space.g3)
+            // The halftone figure, front and back: today's main muscles lit.
+            HStack(spacing: Space.g4) {
+                HalftoneBody(side: .front, lit: Set(mainMuscles), spacing: 3.0)
+                    .frame(width: 112, height: 170)
+                HalftoneBody(side: .back, lit: Set(mainMuscles), spacing: 3.0)
+                    .frame(width: 112, height: 170)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, Space.g4)
         }
         .aheadTile()
         .accessibilityElement(children: .ignore)

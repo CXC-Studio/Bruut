@@ -1551,7 +1551,7 @@ private struct SetRow: View {
                     .strokeBorder(Color.white.opacity(active ? 0.55 : 0), lineWidth: 1.5)
                 // The sweep from the leading edge: a quick snap.
                 RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
-                    .fill(set.isRecord ? Sprint.gold.opacity(0.14) : Sprint.done.opacity(0.10))
+                    .fill(set.isRecord ? Sprint.gold.opacity(0.14) : Sprint.done.opacity(0.07))
                     .mask(alignment: .leading) {
                         Rectangle().scaleEffect(x: set.done ? 1 : 0, anchor: .leading)
                     }
@@ -1697,13 +1697,13 @@ private struct SetRow: View {
                         .opacity(set.done ? 0 : 1)
                     CheckGlyph()
                         .trim(from: 0, to: set.done ? 1 : 0)
-                        .stroke(BoardPalette.greenInk, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                        .stroke(Sprint.done, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
                         .animation(still ? nil : Motion.fade.delay(0.04), value: set.done)
                 }
             }
             .frame(width: 22, height: 22)
             .frame(width: SetGrid.check, height: SetGrid.height)
-            .background(set.done ? (set.isRecord ? Sprint.gold : Sprint.done) : Sprint.s2,
+            .background(set.done ? (set.isRecord ? Sprint.gold : Sprint.done.opacity(0.18)) : Sprint.s2,
                         in: .rect(cornerRadius: Radius.small, style: .continuous))
             .scaleEffect(set.done ? 1 : 0.94)
             .animation(still ? nil : Motion.settle, value: set.done)
@@ -1909,12 +1909,12 @@ private struct WarmupSetRow: View {
                         .opacity(done ? 0 : 1)
                     CheckGlyph()
                         .trim(from: 0, to: done ? 1 : 0)
-                        .stroke(BoardPalette.greenInk, style: StrokeStyle(lineWidth: 2.8, lineCap: .round, lineJoin: .round))
+                        .stroke(Sprint.done, style: StrokeStyle(lineWidth: 2.8, lineCap: .round, lineJoin: .round))
                         .animation(still ? nil : Motion.fade, value: done)
                 }
                 .frame(width: 18, height: 18)
                 .frame(width: SetGrid.check, height: 36)
-                .background(done ? Sprint.done : Sprint.s2, in: .rect(cornerRadius: Radius.small, style: .continuous))
+                .background(done ? Sprint.done.opacity(0.18) : Sprint.s2, in: .rect(cornerRadius: Radius.small, style: .continuous))
                 .frame(height: SetGrid.height)
                 .contentShape(.rect)
             }
@@ -2627,12 +2627,12 @@ private struct DropRow: View {
                     .opacity(drop.done ? 0 : 1)
                 CheckGlyph()
                     .trim(from: 0, to: drop.done ? 1 : 0)
-                    .stroke(BoardPalette.greenInk, style: StrokeStyle(lineWidth: 2.8, lineCap: .round, lineJoin: .round))
+                    .stroke(Sprint.done, style: StrokeStyle(lineWidth: 2.8, lineCap: .round, lineJoin: .round))
                     .animation(still ? nil : Motion.fade, value: drop.done)
             }
             .frame(width: 18, height: 18)
             .frame(width: SetGrid.check, height: Self.height)
-            .background(drop.done ? Sprint.done : Sprint.s2, in: .rect(cornerRadius: Radius.small, style: .continuous))
+            .background(drop.done ? Sprint.done.opacity(0.18) : Sprint.s2, in: .rect(cornerRadius: Radius.small, style: .continuous))
             .frame(height: 40)
             .contentShape(.rect)
         }
@@ -2812,7 +2812,7 @@ private struct FoldedLiftRow: View {
         switch fold {
         case .done(let detail):
             VStack(alignment: .trailing, spacing: 1) {
-                Text("Done").boardTag(14).foregroundStyle(Sprint.done)
+                Text("Done").font(.caption2.weight(.bold)).textCase(.uppercase).foregroundStyle(Sprint.done)
                 Text(detail).tCap().monospacedDigit().lineLimit(1)
             }
             .fixedSize()
