@@ -5,7 +5,7 @@ One code job at a time on `claude/bruut-ahead-design`. Spec for each item is in 
 - [x] Programs engine, eleven programs, three dumbbell programs (92280b3)
 - [x] Nine app icons with unlock rules, Watch icon (672489d)
 - [x] (3ff2e34) Phase 1, shell: colour tokens (red, emerald, white button, no lilac/lime/coral), four tabs with red nav pill, Eat removed, Health tab, Profile from avatar, Train tiles removed, program resume plus "Restart from day 1"
-- [ ] Phase 2, Train: Train screen, workout preview, logger (emerald done state), record and done screens, plan editor, programs picker, exercise library and how-to
+- [x] (ced357d) Phase 2, Train: Train screen, workout preview, logger (emerald done state), record and done screens, plan editor, programs picker, exercise library and how-to
 - [ ] Phase 3, Progress: calendar, lift page, records and plate wall, muscles, monthly recap, badges as spun-coin medals (steel, bronze, silver, platinum; gold records only), step awards as the same medals
 - [ ] Phase 4, Health: readiness, body, log sheet, supplements, labs; Water page; Steps page
 - [ ] Phase 5, Home tiles: Steps tile (Track, Hourly, Stride; walker A; shoe and "Steps", no BRUUT, no percent), Water tile (Bottle, Loop, Glasses), usual drink size setting used everywhere
