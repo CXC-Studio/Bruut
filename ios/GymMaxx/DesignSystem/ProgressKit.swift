@@ -176,7 +176,7 @@ nonisolated struct SparkPath: Shape {
     }
 }
 
-struct Sparkline: View {
+struct MaxSpark: View {
     let values: [Double]
 
     var body: some View {

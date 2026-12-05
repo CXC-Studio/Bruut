@@ -307,7 +307,7 @@ private struct MaxesTile: View {
                     gain(m)
                     Spacer(minLength: 4)
                     if m.line.count > 1 {
-                        Sparkline(values: m.line).frame(width: 50, height: 22)
+                        MaxSpark(values: m.line).frame(width: 50, height: 22)
                     }
                 }
             }
