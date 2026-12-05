@@ -107,17 +107,10 @@ nonisolated struct MonthRecap: Sendable {
 
             // Volume a week through the month, a bar per calendar week with
             // most of its days in the month, labelled by its first day ("Nov
-            // 2"). The odd days at either end join the week beside them, so
-            // the bars add up to the month.
+            // 2"), counting that week's days in the month.
             let spans = Self.weeks(of: r, calendar: cal)
-            var weeks: [Double] = spans.map { w in
+            let weeks: [Double] = spans.map { w in
                 Double(mine.filter { $0.date >= w.lowerBound && $0.date < w.upperBound }.reduce(0) { $0 + $1.volume })
-            }
-            if let first = spans.first, let last = spans.last, !weeks.isEmpty {
-                let before = mine.filter { $0.date < first.lowerBound }.reduce(0) { $0 + $1.volume }
-                let after = mine.filter { $0.date >= last.upperBound }.reduce(0) { $0 + $1.volume }
-                weeks[0] += Double(before)
-                weeks[weeks.count - 1] += Double(after)
             }
             let labels = spans.map { $0.lowerBound.formatted(.dateTime.month(.abbreviated).day()) }
             // Those weeks against the weekly target, counted by days trained

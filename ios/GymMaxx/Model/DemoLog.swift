@@ -12,7 +12,10 @@ import Foundation
 
 /// One demo lift: its name and its top set each session, oldest first. The
 /// newest session uses the last entry; older sessions than the table holds
-/// repeat the first. Every set of a session is the top set.
+/// repeat the first. Every set of a session is the top set. A table opens
+/// on the same set several times: how many sessions a lift gets depends on
+/// the day the walk runs, and a lighter first session would turn the next
+/// heavier one into a record.
 nonisolated struct DemoLift: Sendable {
     let name: String
     let sets: Int
@@ -46,7 +49,7 @@ enum DemoLog {
     static let days: [DemoDay] = [
         DemoDay(name: "Leg Day", lifts: [
             DemoLift(name: "Back Squat", sets: 4, table: [
-                (265, 5), (255, 5), (260, 5), (265, 5), (260, 5), (265, 5), (270, 5), (265, 5),
+                (265, 5), (265, 5), (265, 5), (265, 5), (265, 5), (265, 5), (270, 5), (265, 5),
                 (270, 5), (265, 5), (270, 5), (275, 5), (270, 5), (275, 5), (270, 5)]),
             flat("Romanian Deadlift", sets: 3, 225, 8),
             flat("Leg Press", sets: 3, 360, 10),
@@ -54,7 +57,7 @@ enum DemoLog {
         ], hour: 18, minute: 40, minutes: 56),
         DemoDay(name: "Pull Day", lifts: [
             DemoLift(name: "Deadlift", sets: 3, table: [
-                (365, 3), (355, 3), (360, 3), (365, 3), (355, 3), (365, 3), (375, 3), (365, 3),
+                (365, 3), (365, 3), (365, 3), (365, 3), (365, 3), (365, 3), (375, 3), (365, 3),
                 (370, 3), (375, 3), (380, 3), (375, 3), (385, 3), (375, 3), (380, 3)]),
             flat("Barbell Row", sets: 4, 155, 8),
             flat("Lat Pulldown", sets: 3, 140, 10),
@@ -62,7 +65,7 @@ enum DemoLog {
         ], hour: 18, minute: 12, minutes: 48),
         DemoDay(name: "Push Day", lifts: [
             DemoLift(name: "Bench Press", sets: 4, table: [
-                (185, 7), (175, 7), (180, 7), (180, 6), (185, 6), (185, 7), (180, 7), (190, 5),
+                (185, 7), (185, 7), (185, 7), (185, 7), (185, 7), (185, 7), (185, 7), (190, 5),
                 (185, 7), (180, 7), (185, 8), (185, 9), (180, 8), (180, 8), (185, 8)],
                      drop: (135, 10)),
             DemoLift(name: "Incline DB Press", sets: 3, table: [
@@ -75,7 +78,7 @@ enum DemoLog {
         ], hour: 18, minute: 31, minutes: 51),
         DemoDay(name: "Upper Day", lifts: [
             DemoLift(name: "Standing OHP", sets: 4, table: [
-                (135, 6), (130, 6), (135, 6), (135, 5), (135, 6), (135, 6), (140, 6), (135, 6),
+                (135, 6), (135, 6), (135, 6), (135, 6), (135, 6), (135, 6), (140, 6), (135, 6),
                 (140, 6), (135, 6), (140, 6), (145, 6), (140, 6), (140, 6), (145, 6)]),
             flat("Seated Cable Row", sets: 3, 150, 10),
             flat("Lateral Raise", sets: 3, 25, 15),

@@ -114,8 +114,6 @@ struct BadgeCell: View {
     var identifier: String? = nil
     let open: (BadgeInfo) -> Void
     @ScaledMetric(relativeTo: .caption2) private var statusHeight: CGFloat = 14
-    /// Two lines are kept for every name, so the dates line up across a row.
-    @ScaledMetric(relativeTo: .caption) private var nameHeight: CGFloat = 30
 
     private var status: String {
         if !info.locked { return info.earnedShort ?? "Earned" }
@@ -133,7 +131,7 @@ struct BadgeCell: View {
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
                     .minimumScaleFactor(0.85)
-                    .frame(maxWidth: .infinity, minHeight: nameHeight, alignment: .top)
+                    .frame(maxWidth: .infinity)
                 Text(status)
                     .font(.caption2.weight(.medium))
                     .foregroundStyle(Sprint.muted)

@@ -997,8 +997,8 @@ struct MusclesView: View {
         var levels: [Muscle: Int] = [:]
         for m in Muscle.allCases { levels[m] = level(m, s) }
         let callout = pick.map { m in (m.name, mode == .sets ? "\(MuscleShade.setsText(s.sets(m))) sets" : s.state(m).title) }
-        // The callout floats over the front figure's head, as drawn, so no
-        // empty band is held for it above the bodies.
+        // The callout floats over the front figure's head, as drawn: a band
+        // above the bodies holds it, clear of the switches.
         return HStack(spacing: Space.g3) {
             ForEach([MuscleSide.front, .back], id: \.self) { side in
                 VStack(spacing: Space.g2) {
@@ -1013,6 +1013,7 @@ struct MusclesView: View {
                 .frame(maxWidth: .infinity)
             }
         }
+        .padding(.top, 34)
         .overlay(alignment: .top) {
             HStack(spacing: Space.g3) {
                 ZStack {
@@ -1030,7 +1031,6 @@ struct MusclesView: View {
                         .padding(.bottom, 7)
                         .background(Color(red: 0.957, green: 0.953, blue: 0.969), in: .rect(cornerRadius: 12, style: .continuous))
                         .shadow(color: Color.black.opacity(0.45), radius: 10, x: 0, y: 8)
-                        .offset(y: -18)
                         .transition(.opacity)
                     }
                 }
