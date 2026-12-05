@@ -179,6 +179,24 @@ struct DayHeader: View {
     }
 }
 
+// MARK: - The small green mark
+
+/// The small green mark beside a state word on the wash ("on target",
+/// "ready"): an emerald disc with a dark tick. The word itself stays white
+/// (DESIGN.md, "Look"). A mark, never a slab: keep it small.
+struct GreenTick: View {
+    var size: CGFloat = 16
+
+    var body: some View {
+        Image(systemName: "checkmark")
+            .font(.system(size: size * 0.55, weight: .heavy))
+            .foregroundStyle(BoardPalette.greenInk)
+            .frame(width: size, height: size)
+            .background(Sprint.green, in: .circle)
+            .accessibilityHidden(true)
+    }
+}
+
 // MARK: - The day's wash
 
 /// What today is for the wash: a rest day when readiness says Back off

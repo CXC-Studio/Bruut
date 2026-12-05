@@ -188,13 +188,7 @@ private struct ProgressHero: View {
                         .font(.displaySection)
                         .foregroundStyle(Color.white)
                     HStack(spacing: 6) {
-                        if streak > 0 {
-                            Image(systemName: "checkmark")
-                                .font(.caption2.weight(.heavy))
-                                .foregroundStyle(BoardPalette.greenInk)
-                                .frame(width: 16, height: 16)
-                                .background(Sprint.green, in: .circle)
-                        }
+                        if streak > 0 { GreenTick() }
                         Text(streak > 0 ? "on target" : "streak")
                             .font(.subheadline.weight(.bold))
                             .foregroundStyle(Color.white)
