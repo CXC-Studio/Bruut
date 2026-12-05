@@ -1,5 +1,6 @@
 import SwiftUI
 import UserNotifications
+import Combine
 
 @main
 struct GymMaxxApp: App {
@@ -199,7 +200,7 @@ struct RootView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
-        .onChange(of: tab, initial: true) { _, now in opened.insert(now) }
+        .onChange(of: tab, initial: true) { _, now in _ = opened.insert(now) }
         .fullScreenCover(isPresented: $session.showsLogger) {
             // The zoom lets a swipe down or a pinch close the cover, and a
             // press on the top bar with a little travel could start one and
