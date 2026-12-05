@@ -36,8 +36,9 @@ struct TrainView: View {
     /// day only when you picked them and have a bar, rack and bench; else
     /// today's plan, and the program card says why.
     private var today: TodayWorkout { session.today }
-    /// Today is the program's day (and no workout is under way).
-    private var onWaves: Bool { !session.isActive && today.isProgramDay }
+    /// Today is a Training Max Waves day (and no workout is under way): it
+    /// has its day page, welcome back and its own Start.
+    private var onWaves: Bool { !session.isActive && today.isWaves }
     /// Reduce Motion: cards swap and fold without the spring.
     private var calm: Animation? { reduceMotion ? nil : Motion.glide }
 
@@ -228,6 +229,13 @@ struct TrainView: View {
     private func boardLine(_ t: TodayWorkout) -> String {
         let count = setCount(t)
         if session.isActive { return "\(session.setsDone) of \(count) sets done" }
+        if t.ownDays {
+            var bits: [String] = []
+            if let note = t.note { bits.append(note) }
+            if t.readiness != .green { bits.append("readiness \(t.readiness.tag.lowercased())") }
+            bits.append("\(Voice.count(t.items.count, "lift", "lifts")) · \(Voice.count(count, "set", "sets"))")
+            return bits.joined(separator: " · ")
+        }
         if t.isProgramDay {
             var bits: [String] = []
             if let top = t.topSet {
@@ -259,7 +267,7 @@ struct TrainView: View {
                 if program && t.deload {
                     StateTag(text: "Lighter week")
                 } else if program {
-                    Text("Week \((t.week ?? 0) + 1) of 4").boardTag(14).foregroundStyle(Sprint.muted)
+                    Text(t.weekText ?? "").boardTag(14).foregroundStyle(Sprint.muted)
                 } else {
                     Text("\(setCount(t)) sets").boardTag(14).foregroundStyle(Sprint.muted)
                 }
@@ -390,7 +398,7 @@ struct TrainView: View {
                              trailing: Voice.about(TrainPace.estimate(today)))
             }
             Button { start() } label: {
-                ActionButtonLabel(title: onWaves ? "Start \(today.name.lowercased())" : "Start",
+                ActionButtonLabel(title: (onWaves || today.ownDays) && !session.isActive ? "Start \(today.name.lowercased())" : "Start",
                                   note: lifts.first.map { "\($0.name) first" })
             }
             .pressFeel()
@@ -634,7 +642,7 @@ struct TrainView: View {
 
             if !barbell {
                 VStack(alignment: .leading, spacing: Space.g2) {
-                    Text("Every program here is built on the barbell lifts, so none fits dumbbells only yet. Your plan builds from what you log.")
+                    Text("The dumbbell programs fit your kit. The barbell ones need a bar, a rack and a bench.")
                         .tSub()
                         .fixedSize(horizontal: false, vertical: true)
                     Button {
@@ -696,8 +704,9 @@ struct TrainView: View {
                     Text("Wave \(ProgramState.wave) · week \(week + 1) of 4\(week == 3 ? " · lighter week" : "")")
                         .font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted)
                 } else if let p {
-                    Text("\(p.daysText) a week · \(p.cycle) · \(p.level)")
+                    Text(ProgramRun.status(p) ?? "\(p.daysText) a week · \(p.cycle) · \(p.level)")
                         .font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted)
+                        .fixedSize(horizontal: false, vertical: true)
                 } else {
                     Text("Your saved lifts, on weights from your log · pick a program")
                         .font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted)
@@ -712,8 +721,13 @@ struct TrainView: View {
         .boardCard()
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(p?.kind == .waves ? "Your program, \(program), wave \(ProgramState.wave), week \(week + 1) of 4. Change program"
-                                              : "Your program, \(program.isEmpty ? "My plan" : program). Change program")
+        .accessibilityLabel(programLabel(p, week: week))
+    }
+
+    private func programLabel(_ p: TrainingProgram?, week: Int) -> String {
+        guard let p else { return "Your program, My plan. Change program" }
+        if p.kind == .waves { return "Your program, \(program), wave \(ProgramState.wave), week \(week + 1) of 4. Change program" }
+        return "Your program, \(program). \(ProgramRun.status(p) ?? ""). Change program"
     }
 
     private func programTile(_ p: TrainingProgram) -> some View {
@@ -891,7 +905,7 @@ struct WorkoutPreview: View {
             ShareRoutineSheet()
         }
         .toolbar {
-            if !session.isActive && programDay == nil {
+            if !session.isActive && (programDay?.editable ?? true) {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Edit", systemImage: "slider.horizontal.3") { editing = true }
                         .accessibilityIdentifier("previewEdit")
@@ -926,7 +940,7 @@ struct WorkoutPreview: View {
                 if t.deload {
                     StateTag(text: "Lighter week")
                 } else {
-                    Text("Week \((t.week ?? 0) + 1) of 4").boardTag(14).foregroundStyle(Sprint.muted)
+                    Text(t.weekText ?? "").boardTag(14).foregroundStyle(Sprint.muted)
                 }
             }
             VStack(alignment: .leading, spacing: 4) {
@@ -936,7 +950,8 @@ struct WorkoutPreview: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.55)
                     .accessibilityAddTraits(.isHeader)
-                Text("\(t.setCount) sets · the program's day, so it isn't edited here").tSub()
+                Text(t.ownDays ? "\(t.setCount) sets · \(t.note ?? "Edit keeps a change for this day")"
+                               : "\(t.setCount) sets · the program's day, so it isn't edited here").tSub()
             }
             .padding(.horizontal, 14)
             .padding(.vertical, Space.g3)

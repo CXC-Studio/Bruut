@@ -3,7 +3,15 @@ import Foundation
 /// A training plan. Methods can't be owned, but names and authors' text
 /// can, so every program ships under Bruut's own name and wording.
 nonisolated struct TrainingProgram: Identifiable, Hashable, Sendable {
-    enum Kind: Hashable, Sendable { case waves, tiered, novice, ppl, powerUL, mesocycle, volumeTM, weeklyVI }
+    enum Kind: Hashable, Sendable {
+        case waves, tiered, novice, ppl, powerUL, mesocycle, volumeTM, weeklyVI
+        case dumbbellFullBody, dumbbellUpperLower, dumbbellPPL
+    }
+
+    /// The kit a program is built on. Barbell programs need a bar, a rack
+    /// and a bench; dumbbell ones run on dumbbells and the floor, with a
+    /// bench used where you have one.
+    enum Needs: Hashable, Sendable { case barbell, dumbbells }
 
     let id: String
     let name: String
@@ -23,6 +31,7 @@ nonisolated struct TrainingProgram: Identifiable, Hashable, Sendable {
     /// Monday to Sunday: a letter per training day, "-" for rest.
     let week: String
     let kind: Kind
+    var needs: Needs = .barbell
 
     var detail: String { "\(daysText) · \(cycle) · \(level)" }
 
@@ -58,8 +67,8 @@ nonisolated struct TrainingProgram: Identifiable, Hashable, Sendable {
               who: "Your first months under a bar",
               blurb: "Three big lifts, five sets of five, a little heavier every time you hit them.",
               daysText: "3 days", days: 3...3, cycle: "Ongoing", level: "Beginner", minutes: 45,
-              rules: ["Every lift is 5 sets of 5 at one weight.",
-                      "Get all 25 reps and it goes up 5 lb next time.",
+              rules: ["Every lift is 5 sets of 5 at one weight. Deadlift is one set of 5.",
+                      "Get every rep and it goes up 5 lb next time, 10 lb on deadlift.",
                       "Miss three sessions in a row and it drops about 10%."],
               miss: "Miss reps and you repeat the weight. Three misses in a row and it drops about 10%.",
               week: "A-B-A--", kind: .novice),
@@ -85,7 +94,7 @@ nonisolated struct TrainingProgram: Identifiable, Hashable, Sendable {
               who: "Late beginners with time to train",
               blurb: "Nine sets around one all-out set each day, and that set decides next week's weights.",
               daysText: "4 to 5 days", days: 4...5, cycle: "Ongoing", level: "Intermediate", minutes: 75,
-              rules: ["Each day climbs to one all-out set at 95% of your training max.",
+              rules: ["Each heavy day climbs to one all-out set at 95% of your training max.",
                       "2 to 3 reps on it adds 5 lb, 4 to 5 adds 5 to 10, 6 or more adds 10 to 15.",
                       "A second lift follows at set percentages of its own max."],
               miss: "0 or 1 rep on the all-out set holds the max where it is.",
@@ -99,7 +108,33 @@ nonisolated struct TrainingProgram: Identifiable, Hashable, Sendable {
                       "Friday: one set of 5 that beats last Friday by 5 lb."],
               miss: "Miss Friday's record and the week repeats before the weight drops.",
               week: "V-L-R--", kind: .weeklyVI),
+        .init(id: "dbFull", name: "Dumbbell Full Body", words: ["Dumbbell", "Full", "Body"],
+              who: "Dumbbells at home, three days a week",
+              blurb: "Three full-body days of dumbbell basics. A rep more each time, then the next pair up.",
+              daysText: "3 days", days: 3...3, cycle: "Ongoing", level: "Beginner", minutes: 55,
+              rules: dumbbellRules, miss: dumbbellMiss,
+              week: "A-B-C--", kind: .dumbbellFullBody, needs: .dumbbells),
+        .init(id: "dbUL", name: "Dumbbell Upper Lower", words: ["Dumbbell", "Upper", "Lower"],
+              who: "Dumbbells, four days, upper and lower",
+              blurb: "A heavier and a lighter day for each half of the body. Nothing here needs a barbell.",
+              daysText: "4 days", days: 4...4, cycle: "Ongoing", level: "Beginner+", minutes: 55,
+              rules: dumbbellRules, miss: dumbbellMiss,
+              week: "UL-UL--", kind: .dumbbellUpperLower, needs: .dumbbells),
+        .init(id: "dbPPL", name: "Dumbbell Push Pull Legs", words: ["Dumbbell", "Push", "Pull", "Legs"],
+              who: "Building muscle with a rack of dumbbells",
+              blurb: "Push, pull and legs twice a week, built from dumbbells and the floor.",
+              daysText: "6 days", days: 6...6, cycle: "Ongoing", level: "Intermediate", minutes: 60,
+              rules: dumbbellRules, miss: dumbbellMiss,
+              week: "PPLPPL-", kind: .dumbbellPPL, needs: .dumbbells),
     ]
+
+    /// Double progression, said once for the three dumbbell programs.
+    private static let dumbbellRules: [String] = [
+        "Every lift has a rep range, like 8 to 12.",
+        "Same pair until every set reaches the top, one rep more a set each time.",
+        "Then the next pair you own, back at the bottom of the range.",
+    ]
+    private static let dumbbellMiss: String = "Every set under the range? One pair lighter next time. A light day never counts."
 
     static func named(_ name: String) -> TrainingProgram? { all.first { $0.name == name } }
 }

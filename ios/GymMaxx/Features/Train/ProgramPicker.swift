@@ -130,11 +130,14 @@ struct ProgramsView: View {
     @AppStorage("goal") private var goal = 0
 
     /// Muscle goals look at the hypertrophy plans first, everything else at
-    /// the strength ones, then the first that fits your days.
+    /// the strength ones, then the first that fits your kit and your days.
     private var picked: TrainingProgram {
-        let order = goal == 1 ? ["meso", "ppl", "powerUL"] : ["waves", "powerUL", "tiered", "weeklyVI"]
+        let order = goal == 1 ? ["meso", "ppl", "powerUL", "dbPPL", "dbUL", "dbFull"]
+                              : ["waves", "powerUL", "tiered", "weeklyVI", "dbUL", "dbFull", "dbPPL"]
         let ranked = order.compactMap { id in TrainingProgram.all.first { $0.id == id } } + TrainingProgram.all
-        return ranked.first { $0.days.contains(daysPerWeek) } ?? TrainingProgram.all[0]
+        return ranked.first { KitFit.fits($0) && $0.days.contains(daysPerWeek) }
+            ?? ranked.first { KitFit.fits($0) }
+            ?? ranked.first { $0.days.contains(daysPerWeek) } ?? TrainingProgram.all[0]
     }
 
     private var goalText: String {
@@ -190,7 +193,7 @@ struct ProgramsView: View {
                 .accessibilityIdentifier("program-0")
 
                 if KitFit.dumbbellFirst {
-                    Text("Every program here is built on the barbell lifts, so none fits dumbbells only yet. Train builds your days from the lifts you log.")
+                    Text("The dumbbell programs fit your kit. The barbell ones need a bar, a rack and a bench.")
                         .tSub()
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -235,7 +238,8 @@ struct ProgramsView: View {
                     Text(p.name).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.85)
                     if p.name == current { StateTag(text: "Yours", tint: Color.white.opacity(0.14)) }
                 }
-                Text(p.who).font(.caption.weight(.medium)).foregroundStyle(Sprint.muted).lineLimit(2)
+                Text(p.name == current ? (ProgramRun.status(p) ?? p.who) : p.who)
+                    .font(.caption.weight(.medium)).foregroundStyle(Sprint.muted).lineLimit(2)
                 if !fits {
                     Label("Needs a \(KitFit.needs(p).lowercased())", systemImage: "exclamationmark.triangle.fill")
                         .font(.caption2.weight(.bold)).foregroundStyle(Sprint.amber)
@@ -372,10 +376,14 @@ struct ProgramDetailView: View {
                 .boardCard()
 
                 if program.kind == .waves { waveTable } else { weekRow }
+                if let plan = ProgramCatalog.plan(program.id) { daysBoard(plan) }
 
                 if program.name == current {
                     VStack(spacing: Space.g2) {
-                        Text("You're on this program").tSub()
+                        Text(onLine)
+                            .tSub()
+                            .multilineTextAlignment(.center)
+                            .accessibilityIdentifier("programStatus")
                         if program.kind == .waves {
                             NavigationLink { TrainingMaxView(program: program, onFinish: onFinish) } label: {
                                 Text("Check your maxes")
@@ -416,6 +424,13 @@ struct ProgramDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
+    /// "You're on this program · week 2 of 5 · next: Upper · B".
+    private var onLine: String {
+        guard let status = ProgramRun.status(program) else { return "You're on this program" }
+        let lower: String = status.prefix(1).lowercased() + String(status.dropFirst())
+        return "You're on this program · " + lower
+    }
+
     /// Start program: the waves ask for your maxes first; the others start
     /// at once.
     @ViewBuilder private var startButton: some View {
@@ -427,6 +442,8 @@ struct ProgramDetailView: View {
             .accessibilityIdentifier("startProgram")
         } else {
             Button("Start program") {
+                // Day 1 from the next workout; the log stays as it is.
+                ProgramRun.start(program)
                 current = program.name
                 Feel.entered()
                 onFinish()
@@ -474,6 +491,45 @@ struct ProgramDetailView: View {
                 .overlay(alignment: .top) { BoardRule() }
         }
         .boardCard()
+    }
+
+    /// Each day of the program, as it runs on your kit: its name, then a
+    /// line per lift with its sets and reps.
+    private func daysBoard(_ plan: ProgramPlan) -> some View {
+        let days = Self.dayLines(plan)
+        return VStack(alignment: .leading, spacing: 0) {
+            BoardHeader {
+                Text("The days").boardTag()
+            } trailing: {
+                Text(plan.weeks.map { "\($0)-week blocks" } ?? "No fixed length").boardTag(14).foregroundStyle(Sprint.muted)
+            }
+            ForEach(Array(days.enumerated()), id: \.offset) { i, day in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("\(i + 1) · \(day.name)").font(.subheadline.weight(.semibold))
+                    Text(day.lines).tSub().fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .top) { BoardRule().padding(.leading, 14) }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .boardCard()
+        .accessibilityIdentifier("programDays")
+    }
+
+    /// The days as the board shows them, with your kit's stand-ins for
+    /// lifts it can't do.
+    private static func dayLines(_ plan: ProgramPlan) -> [(name: String, lines: String)] {
+        let kit = KitFit.kit
+        return plan.days.map { day in
+            let lines: [String] = day.slots.compactMap { slot in
+                guard let e = ProgramEngine.exercise(for: slot, kit: kit) else { return nil }
+                return "\(e.name)  \(slot.target)"
+            }
+            return (day.name, lines.joined(separator: "\n"))
+        }
     }
 
     private var weekRow: some View {

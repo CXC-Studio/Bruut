@@ -3,7 +3,9 @@ import SwiftUI
 /// Today's plan before you start: drag to reorder, swipe or tap minus to
 /// remove, change the sets, swap a lift for another from the library, add
 /// lifts, rename it, and save it as a routine. Save makes it the plan Start
-/// opens, now and next time.
+/// opens, now and next time. On a program's day it edits that day instead:
+/// the change keeps for each time the day comes round, and a swapped lift
+/// keeps its place's sets, reps and rest.
 struct PlanEditorSheet: View {
     @Environment(WorkoutSession.self) private var session
     @Environment(\.dismiss) private var dismiss
@@ -12,11 +14,17 @@ struct PlanEditorSheet: View {
     @State private var picking: Pick?
     @State private var savedRoutine = false
     @State private var loaded = false
+    /// Today is a program's day built from its days: edits go to that day.
+    @State private var programDay: TodayWorkout?
 
     /// What the library is open for: a new lift, or a swap for one.
     private enum Pick: Identifiable {
         case add
         case replace(String)
+        var isSwap: Bool {
+            if case .replace = self { return true }
+            return false
+        }
         var id: String {
             switch self {
             case .add: "add"
@@ -26,6 +34,13 @@ struct PlanEditorSheet: View {
     }
 
     private var sets: Int { draft.reduce(0) { $0 + $1.sets } }
+
+    /// What saving touches: the plan, or the program's day each time it comes round.
+    private var liftsFooter: String {
+        let how = "Drag to reorder. Swipe left to remove."
+        guard let day = programDay else { return "\(how) A workout keeps at least one lift." }
+        return "\(how) Saved to \(day.name) in \(day.program ?? "your program"), each time it comes round."
+    }
 
     var body: some View {
         NavigationStack {
@@ -57,7 +72,7 @@ struct PlanEditorSheet: View {
                 } header: {
                     Text("Lifts, in order")
                 } footer: {
-                    Text("Drag to reorder. Swipe left to remove. A workout keeps at least one lift.")
+                    Text(liftsFooter)
                 }
                 .listRowBackground(Sprint.s1)
 
@@ -95,24 +110,31 @@ struct PlanEditorSheet: View {
             }
             .safeAreaInset(edge: .bottom, spacing: 0) { saveFoot }
             .sheet(item: $picking) { pick in
-                ExerciseLibraryView { e in
+                ExerciseLibraryView(onPick: { e in
                     switch pick {
                     case .add:
                         draft.append(Lift.fresh(e))
                     case .replace(let id):
                         guard let i = draft.firstIndex(where: { $0.id == id }) else { return }
-                        draft[i] = Lift.fresh(e).withSets(draft[i].sets)
+                        draft[i] = replacement(e, for: draft[i])
                     }
                     savedRoutine = false
-                }
+                }, swapping: pick.isSwap)
             }
             .onChange(of: draft.map(\.id)) { savedRoutine = false }
         }
         .onAppear {
             guard !loaded else { return }
             loaded = true
-            draft = session.lifts
-            name = session.title == TodayPlan.defaultName ? "" : session.title
+            let today = session.today
+            if !session.isActive, today.ownDays {
+                programDay = today
+                draft = today.items.map(\.shown)
+                name = today.name
+            } else {
+                draft = session.lifts
+                name = session.title == TodayPlan.defaultName ? "" : session.title
+            }
         }
         .bruutSheet([.large])
     }
@@ -120,7 +142,11 @@ struct PlanEditorSheet: View {
     /// The one coral action: saves the plan Start opens, now and next time.
     private var saveFoot: some View {
         Button("Save \(draft.count) \(draft.count == 1 ? "lift" : "lifts")") {
-            session.applyEdits(draft, name: name)
+            if programDay != nil {
+                session.applyProgramEdits(draft, name: name)
+            } else {
+                session.applyEdits(draft, name: name)
+            }
             Feel.entered()
             dismiss()
         }
@@ -132,6 +158,16 @@ struct PlanEditorSheet: View {
         .padding(.top, Space.g2)
         .padding(.bottom, Space.g2)
         .background(Sprint.bg)
+    }
+
+    /// A swap: the library lift with the sets of the one it replaces. On a
+    /// program day it keeps that lift's place (its id), so the day keeps
+    /// the place's reps and rest.
+    private func replacement(_ e: Exercise, for old: Lift) -> Lift {
+        let fresh = Lift.fresh(e)
+        guard programDay != nil else { return fresh.withSets(old.sets) }
+        return fresh.programmed(id: old.id, name: e.name, sets: old.sets, reps: old.reps, today: fresh.today,
+                                rest: old.restSeconds)
     }
 
     private func row(_ lift: Lift) -> some View {
