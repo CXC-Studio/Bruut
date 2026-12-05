@@ -307,8 +307,8 @@ enum ProgramRules {
             return SlotMemory(weight: top, reps: reps, hit: hit, planned: p.reps.count)
         case .linear, .record:
             let limit = p.kind == .linear ? 3 : 2
-            let before = before?.misses ?? 0
-            let carried = before >= limit ? 0 : before
+            let missed = before?.misses ?? 0
+            let carried = missed >= limit ? 0 : missed
             return SlotMemory(weight: p.weight, reps: reps, hit: hit, planned: p.reps.count, misses: hit ? 0 : carried + 1)
         case .tier:
             return SlotMemory(weight: p.weight, reps: reps, hit: hit, planned: p.reps.count, stage: p.stage)

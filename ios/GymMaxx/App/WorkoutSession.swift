@@ -1311,9 +1311,9 @@ final class WorkoutSession {
         guard !isActive else { showsLogger = true; return }
         guard !plan.isEmpty else { startPlan(); return }
         lifts = Self.unique(plan.map(\.lift))
-        // The program's supersets, by its lifts' own ids.
-        for (first, second) in dayPairs { pairs[first] = second }
-        for (first, rest) in dayRest { pairRest[first] = rest }
+        // The program's supersets, by its lifts' own ids; none left from another day.
+        pairs = dayPairs
+        pairRest = dayRest
         if Motion.uiTesting {
             title = Mock.workoutName
         } else {

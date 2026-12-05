@@ -382,28 +382,46 @@ Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, l
   - Use `.drawingGroup()` per medal in grids.
 - **Where it is used.** In `progress.html`: the Badges page and its sheet (the ladder is steel, bronze, silver, then the platinum blank in progress) and the Progress tab's Badges door (The 100s in platinum in front, beside the gold plate). C1 and C2 in `badges-final.jpg`. `badges-compare.html` keeps the A/B/C colour comparison as it was decided.
 
-## App icon (`icons.html`, `icons-1.jpg`, `icons-2.jpg`)
-- **Pick: a, red on black.** The owner's mark S (`ios/Scripts/app-icon/owner/mark.py`, unchanged geometry: 11°, three plates and the B) in brand red `#FF2A14` on the app's black. It is the logo itself in red, the clearest red at 40 px, the same picture in dark mode, and the splash's first frame, so iOS's launch zoom lands on the same image. Flat fills only; iOS adds the glass.
+## App icon (`icons.html`, `icons-1.jpg`, `icons-2.jpg`, `icons-metal.jpg`)
+- **Main icon: a, red on black. Approved by the owner.** The owner's mark S (`ios/Scripts/app-icon/owner/mark.py`, unchanged geometry: 11°, three plates and the B) in brand red `#FF2A14` on the app's black. It is the logo itself in red, the clearest red at 40 px, the same picture in dark mode, and the splash's first frame, so iOS's launch zoom lands on the same image. Flat fills only; iOS adds the glass.
 - **Not chosen** (all in `icons.html`): **b** black on red (loudest, but the logo turns black, the tile melts into warm wallpapers and red neighbours, and dark mode has to flip it back to a; kept as the Inverse alternate). **c1** red halftone dots fading from the top (good above 120 px, a dirty band at 60 and 40). **c2** a soft red wash from the top (close second; at 60 px the top reads as a brown haze, a glow by another name). **d** black on Home's wash (the B's bottom sinks into the dark red; looks like any red gradient app).
 - **Colours.** Field: a barely-there lift, `#101012` at the top to `#050506` at the bottom. Mark: `#FF2A14`, one flat fill. Red on that field is 5.1–5.4 : 1 (coral was 7.2 : 1); it holds at 40 px on dark, light and warm wallpapers because the tile is always black around it.
-- **Mark scale and centring.** The ink spans 75% of the tile width (was 78%): 768 × 466 px of 1024. Margins left 113, right 143, top 267, bottom 291: 15 px left of centre (the plates are lighter than the B) and 12 px high (optical lift), both from `mark.fit`. At 78% the plates touch the squircle's shoulders once iOS adds its glass edge.
-- **Appearances (iOS 18+).** Default as above. Dark: the same mark on `#0A0A0B` to `#000000`. Tinted: a white mark on black, which iOS colours with the person's tint. Each alternate ships the same three files.
-- **Alternates.** Same mark, flat colours. Metals (Gold, Iron, Platinum) get one soft two-stop ramp across the whole mark and nothing else: no bevels, no shine. Earned by training, never sold. Picker order follows how hard each is to earn.
+- **Mark scale and centring.** The ink spans 75% of the tile width (was 78%): 768 × 466 px of 1024. Margins left 113, right 143, top 267, bottom 291: 15 px left of centre (the plates are lighter than the B) and 12 px high (optical lift), both from `mark.fit`. At 78% the plates touch the squircle's shoulders once iOS adds its glass edge. Every alternate uses the same scale.
+- **Appearances (iOS 18+).** Default as above. Dark: the same mark on `#0A0A0B` to `#000000`. Tinted: a flat white mark on black, which iOS colours with the person's tint. Every alternate ships the same three files; the material icons keep their material in dark mode (on the deeper black, floor of light at 80%) and go flat white when tinted.
+- **Alternates.** Earned by training, never sold. Picker order follows how hard each is to earn. Approved as drawn: **Blackout**, **Inverse**, **Halftone**. Reworked as real material (owner: "make them those colors and the color logo needs to really shine"): **Gold**, **Iron**, **Emerald**, **Platinum**. Chalk is unchanged.
 
   | Icon | Line | Earned | Look |
   |---|---|---|---|
-  | Bruut (main) | "Red on black. The house colours." | Day one | `#FF2A14` on black |
-  | Blackout | "Grey on black. Says nothing, lifts anyway." | Day one (kept) | flat `#4B4B51` on black |
-  | Inverse · **proposed** | "Black on red. Same mark, louder." | 10 workouts (existing workouts rule) | `#070708` on `#FF2E18`→`#F0240F`; dark mode is red on black |
-  | Gold | "Gold is for records. You know the rule." | 10 records (kept) | `#F8D27A`→`#D49A2C` on warm black |
-  | Iron | "Bare metal, nothing polished." | 50 workouts (kept) | `#A3ABB5`→`#5E6670` on blue-black |
-  | Emerald · **proposed** | "Green means done. Twelve weeks of it." | Weekly target hit 12 weeks running (the "12 weeks" badge run; snowflakes count) | `#2FD67B` on black |
-  | Chalk | "Black on chalk. A hundred sessions of dust." | 100 workouts (kept) | `#070708` on `#F1EEE8`→`#E2DED5`; dark is chalk on black |
-  | Halftone · **proposed** | "Every muscle, one dot at a time." | Every muscle group on the map trained in one 7-day window | the mark printed in red dots on an 11° lattice, solid at the top, opening downward, over the mark at 18% |
-  | Platinum · **proposed** | "The top rung. Not silver. Look again." | Top rung of any lift badge ladder | `#FBFAFF`→`#C4BBE3` on violet black |
+  | Bruut (main) · **approved** | "Red on black. The house colours." | Day one | flat `#FF2A14` on black |
+  | Blackout · **approved** | "Grey on black. Says nothing, lifts anyway." | Day one (kept) | flat `#4B4B51` on black |
+  | Inverse · **approved**, new | "Black on red. Same mark, louder." | 10 workouts (existing workouts rule) | flat `#070708` on `#FF2E18`→`#F0240F`; dark mode is red on black |
+  | Gold · material | "Gold is for records. You know the rule." | 10 records (kept) | polished 24k gold, below |
+  | Iron · material | "Bare metal, nothing polished." | 50 workouts (kept) | brushed cast steel, below |
+  | Emerald · material, new | "Green means done. Twelve weeks of it." | Weekly target hit 12 weeks running (proposed rule; the "12 weeks" badge run, snowflakes count) | glossy green enamel, below |
+  | Chalk | "Black on chalk. A hundred sessions of dust." | 100 workouts (kept) | flat `#070708` on `#F1EEE8`→`#E2DED5`; dark is chalk on black |
+  | Halftone · **approved**, new | "Every muscle, one dot at a time." | Every muscle group on the map trained in one 7-day window (proposed rule) | the mark printed in red dots on an 11° lattice (pitch 25 px of 1024), solid at the top, opening downward, clipped to the mark, over the mark at 18% |
+  | Platinum · material, new | "The top rung. Not silver. Look again." | Top rung of any lift badge ladder (proposed rule) | mirror-polished white silver, below |
 
+- **Materials** (`icons-metal.jpg`). Still a flat 2D mark on a black tile: no perspective, nothing extruded. One light, top-left, for all four. Layers, bottom to top:
+  1. **Floor of light:** a soft radial of the material's colour on the tile, an ellipse 880 × 300 centred at (512, 790) plus a fainter one behind the mark, 8% at most.
+  2. **Body:** each piece (three plates and the B) gets its own linear ramp along the light, 15° off vertical, spanning the piece, so every piece carries its own specular band and dark horizon.
+  3. **Hotspot:** a white radial at each piece's top-left corner (r 150 on the B, 95 on a plate).
+  4. **Grain** (metals only): brushed streaks along the 11° lean (fractal noise 0.55 × 0.012, overlay) plus fine noise.
+  5. **Gloss** (Emerald only): a hard-edged white sheen over the top 30% of each piece.
+  6. **Glint:** one sharp diagonal band across the whole mark (screen blend).
+  7. **Chamfers:** a light edge on the top-left made from the mark minus itself shifted 13.5 px (1.3%), plus a 4.5 px bright line inside it. A dark edge on the bottom-right from a 6.5 px shift (0.6%), kept thin so it never reads as a side face.
+- **Intensities.** Each material was drawn at three strengths: sheen, polished, mirror. The picks are Gold mirror, Platinum mirror, Emerald polished and Iron polished. Emerald's mirror glint turns into a scratch at 40 px; Iron's mirror reads as chrome.
+
+  | Material | Body ramp (offset: colour) | Light edge / dark edge | Glint · hotspot · grain · floor |
+  |---|---|---|---|
+  | Gold (mirror) | 0 `#FFF6D2` · .14 `#FFE58A` · .34 `#ECB628` · .49 `#9C6406` · .54 `#7A4E00` · .63 `#C98E14` · .82 `#F7CF58` · 1 `#966204` | `#FFF6D2` / `#5A3800` | 75% · 60% · 6% · `#F6C744` 8% on `#100C06`→`#050403` |
+  | Platinum (mirror) | 0 `#FFFFFF` · .28 `#F7F6FB` · .45 `#D3D1E0` · .52 `#5A5480` · .56 `#423D66` · .66 `#AFA9CC` · .86 `#FAF9FF` · 1 `#A29CC0` | `#FFFFFF` / `#3A2F66` | 80% · 65% · 8% · `#E4E0F2` 7% on `#0E0C15`→`#050408` |
+  | Emerald (polished) | 0 `#9CF5C6` · .30 `#45E08C` · .55 `#2FD67B` · .82 `#159A55` · 1 `#0B5A33`; gloss 22% | `#D6FFE9` / `#06402A` | 40% · 35% · none · `#2FD67B` 7% on the app's black |
+  | Iron (polished) | 0 `#A7B2BF` · .26 `#73808E` · .52 `#45505D` · .68 `#262E38` · .86 `#56616F` · 1 `#222932` | `#B9C3CF` / `#05080C` | 22% · 22% · 26% (brushed) · `#7C8897` 4% on `#0D0F12`→`#050607` |
+
+- **At 60 px.** Gold reads as yellow gold, not mustard, with the horizon still showing as metal. Platinum is the brightest icon on the page, cool white with a grey-violet band, and is easy to tell from Iron. Emerald is the done green with a light top. Iron is a cool, mid steel grey with a soft sheen: lighter and bluer than Blackout's flat grey, and darker and duller than Platinum. The fine grain and the glint vanish at 60 px, as intended; the banding stays broad, so nothing turns into grey mush.
 - **Owner decisions for the proposed rules.** Emerald needs a new `IconUnlock` case for a week run (or reuse the badge "weeks-12"). Halftone needs a muscle count: the code's map has 18 groups (`Muscle`), the mockups say 15; and whether a set counts for its helper muscles. Platinum depends on the platinum top rung shipping (the code still tops ladders with gold), and should count lift badges only, since a 30K step day would make it a one-day icon. Inverse uses the existing workouts rule. Left out: Lilac (the one-button colour) and Coral (retired).
-- **Files.** Production 1024 × 1024 PNGs (RGB, no alpha, square) with `Contents.json` for every set, including the four new ones, are staged outside the repo for the drop-in once approved. Dropping them in also needs the new case names in `AppIconChoice`, the alternate names in `project.yml`, new `IconPreview*` images, the main icon's line in `AppIconStore.swift`, and the icon script README updated to red and 75%.
+- **Files.** Production 1024 × 1024 PNGs (RGB, no alpha, square) with `Contents.json` for every set, including the four new ones, are staged outside the repo for the drop-in. Dropping them in also needs the new case names in `AppIconChoice`, the alternate names in `project.yml`, new `IconPreview*` images, the main icon's line in `AppIconStore.swift`, and the icon script README updated to red, 75% and the material construction.
 
 ## Onboarding (`onboarding.html`, `onboarding-1.jpg`, `onboarding-2.jpg`)
 - **Seven screens from first open to first Home** (today: a three-page story plus thirteen screens). One decision per screen, the question in Unbounded Bold 32 (tracking -4%, two or three lines), one grey line under it (Inter 14.5, white 62%) that says why it is asked.
