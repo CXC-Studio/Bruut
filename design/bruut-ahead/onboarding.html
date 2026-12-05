@@ -20,7 +20,7 @@ body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,-apple-system,sy
 h1{font:700 clamp(30px,4.4vw,48px)/1.05 Unbounded,sans-serif;letter-spacing:-.03em;margin:0 0 12px}
 .lede{max-width:82ch;color:var(--mute);margin:0;font-size:17px}
 .shot{padding:28px max(2vw,16px) 36px;max-width:1996px;margin:0 auto}
-.shot.six{max-width:1290px}
+.shot.six{max-width:1240px}
 .shot.six .rail{flex-wrap:wrap;row-gap:30px;overflow:visible}
 .shot.ic{max-width:1400px;padding-inline:24px}
 .shot h2{font:700 26px/1.1 Unbounded,sans-serif;letter-spacing:-.03em;margin:0 0 6px}
@@ -90,13 +90,13 @@ canvas{display:block}
 
 <section class="shot" data-shot="onboarding-1">
   <h2>The questions</h2>
-  <p>Red, violet, emerald, blue, red: each step changes colour, so the flow moves forward. The picture at the top shows what is being asked: the launch mark and its field, the muscles, the plates you've added, the week, the kit. A picked answer takes a tint of the step's colour and a white outline. White text stays on dark, never on a bright colour.</p>
+  <p>Red, violet, emerald, blue, red: each step changes colour, so the flow moves forward. The picture at the top shows what is being asked: the launch mark and its field, the muscles, the plates you've earned, the week, the kit. A picked answer takes a tint of the step's colour and a white outline. White text stays on dark, never on a bright colour.</p>
   <div class="rail" id="row1"></div>
 </section>
 
 <section class="shot" data-shot="onboarding-2">
   <h2>Apple Health, the payoff, and the dumbbell path</h2>
-  <p>Health is emerald, the colour of "Ready". The payoff wears today's wash, the same one Home will, and is the richest screen: the week in white tiles marked in colour with each day's lift, the dot body, and readiness. Dumbbells only is a full answer: it asks which dumbbells, then picks Dumbbell Upper Lower.</p>
+  <p>Health is emerald, the colour of "Ready". The payoff wears today's wash, the same one Home will, and is the richest screen: the week in white tiles marked in colour with each day's lift, readiness, and lift icons in the day's colour. Dumbbells only is a full answer: it asks which dumbbells, then picks Dumbbell Upper Lower.</p>
   <div class="rail" id="row2"></div>
 </section>
 
@@ -282,13 +282,12 @@ const ART={
  body:(mx,W,H,o)=>{const hot=o.hot.split(',');drawBody(mx,'front',[40,2,160,156],[W/2-150,0,140,H],hot);drawBody(mx,'back',[40,2,160,156],[W/2+10,0,140,H],hot)},
  legs:(mx,W,H,o)=>drawBody(mx,'front',[40,2,160,298],[0,0,W,H],o.hot.split(',')),
  plates:(mx,W,H,o)=>{const cy=H/2,rr=(x,y,w,h,r)=>{mx.beginPath();mx.roundRect(x,y,w,h,r);mx.fill()};
-  mx.fillStyle=LIT;rr(18,cy-7,84,14,5);rr(100,cy-26,16,52,5);rr(250,cy-7,72,14,5);rr(314,cy-18,12,36,4);
+  mx.fillStyle=LIT;rr(18,cy-7,84,14,5);rr(116,cy-7,140,14,5);rr(100,cy-26,16,52,5);rr(250,cy-7,72,14,5);rr(314,cy-18,12,36,4);
   [[124,40,H-4],[172,36,H-30],[216,30,H-56]].forEach(([x,w,h],i)=>{const on=i<o.n;mx.fillStyle=on?LIT:DIM;rr(x,cy-h/2,w,h,12);
-   if(on){mx.fillStyle=DUO;rr(x+8,cy-h/2+8,w-16,h-16,6)}});
-  mx.fillStyle=LIT;rr(116,cy-7,140,14,5)},
+   if(on){mx.fillStyle='#000';rr(x+w/2-2,cy-h/2+12,4,h-24,2)}});},
  rack:(mx,W,H,o)=>{const rr=(x,y,w,h,r)=>{mx.beginPath();mx.roundRect(x,y,w,h,r);mx.fill()};mx.fillStyle=LIT;
   rr(76,4,14,H-14,5);rr(210,4,14,H-14,5);rr(76,4,148,12,5);rr(44,H-16,212,12,5);
-  rr(90,108,34,10,4);rr(176,108,34,10,4);rr(90,56,14,16,4);rr(196,56,14,16,4);
+  rr(90,56,14,16,4);rr(196,56,14,16,4);
   rr(6,46,288,11,5);
   [[24,26,92],[54,18,68],[250,18,68],[276,26,92]].forEach(([x,w,h])=>{mx.fillStyle=LIT;rr(x-w/2+ (x<150?0:0),51-h/2,w,h,9);mx.fillStyle=DUO;rr(x-w/2+7,51-h/2+7,w-14,h-14,4)})},
  week:(mx,W,H,o)=>{const pat=o.pat.split('');const w=34,g=(W-40-7*w)/6;pat.forEach((p,i)=>{const x=20+i*(w+g);const h=p==='-'?22:H-28;mx.fillStyle=p==='-'?DIM:LIT;mx.beginPath();mx.roundRect(x,H-24-h,w,h,10);mx.fill()})},
@@ -385,31 +384,31 @@ ${GO('Continue')}`;
 const EXP=[['exp0','Under a year','Form cues on every lift'],['exp1','1 to 3 years','Steady weekly jumps'],['exp2','3 years or more','Waves and lighter weeks']];
 const s3=`
 ${bg(3)}${SB('6:31')}${head(3,{skip:''})}
-${artCV('plates',[0,100,340,128],{n:2},4.2)}
-${Q(244,'How long have<br>you been lifting?')}
-<div class="sub" style="left:22px;right:22px;top:314px;z-index:2">Beginners get weight added every session.</div>
-${EXP.map(([k,t,d],i)=>ANS({top:350+i*70,k,t,d,on:i===1,step:3})).join('')}
+${artCV('plates',[0,112,340,132],{n:2},4.2)}
+${Q(266,'How long have<br>you been lifting?')}
+<div class="sub" style="left:22px;right:22px;top:336px;z-index:2">Beginners get weight added every session.</div>
+${EXP.map(([k,t,d],i)=>ANS({top:376+i*72,h:64,k,t,d,on:i===1,step:3})).join('')}
 ${GO('Continue')}`;
 
 /* 4. DAYS, blue: the week in dots, training days tall */
 const SPLIT={2:'F--F---',3:'F-F-F--',4:'UL-UL--',5:'UL-PPL-',6:'PPLPPL-'};
 const dayKey=(d,on,left,w,top,dir,c)=>`<div style="left:${left}px;top:${top}px;width:${w}px;height:70px;border-radius:20px;background:${on?(dir==='A'?'#151517':`linear-gradient(${hexA(c.l,.2)},${hexA(c.l,.2)}),#151517`):'#151517'};box-shadow:inset 0 0 0 ${on?2:1}px ${on?(dir==='B'?c.l:'#fff'):'rgba(255,255,255,.06)'};display:grid;place-items:center;z-index:2"><span class="t" style="font-size:28px;color:${on?'#fff':'#8d8d94'}">${d}</span></div>`;
-const s4=(dir='F')=>{const c=COL.blue,w=(308-4*8)/5;const top=dir==='B'?236:372;let keys='';[2,3,4,5,6].forEach((d,i)=>keys+=dayKey(d,d===4,16+i*(w+8),w,top,dir,c));
+const s4=(dir='F')=>{const c=COL.blue,w=(308-4*8)/5;const top=dir==='B'?236:388;let keys='';[2,3,4,5,6].forEach((d,i)=>keys+=dayKey(d,d===4,16+i*(w+8),w,top,dir,c));
  const wk=['M','T','W','T','F','S','S'],pat=SPLIT[4].split('');
- const letters=dir!=='B'?`<div style="left:20px;right:20px;top:236px;display:grid;grid-template-columns:repeat(7,34px);justify-content:space-between;z-index:2">${wk.map((d,i)=>`<span style="text-align:center;font:700 10.5px Inter;letter-spacing:.08em;color:${pat[i]==='-'?'rgba(255,255,255,.45)':'#fff'}">${d}</span>`).join('')}</div>
- <div style="left:20px;right:20px;top:198px;display:grid;grid-template-columns:repeat(7,34px);justify-content:space-between;z-index:3">${pat.map(p=>`<span style="text-align:center;font:700 15px Unbounded;color:#0a0a0b">${p==='-'?'':p}</span>`).join('')}</div>`:'';
+ const letters=dir!=='B'?`<div style="left:20px;right:20px;top:252px;display:grid;grid-template-columns:repeat(7,34px);justify-content:space-between;z-index:2">${wk.map((d,i)=>`<span style="text-align:center;font:700 10.5px Inter;letter-spacing:.08em;color:${pat[i]==='-'?'rgba(255,255,255,.45)':'#fff'}">${d}</span>`).join('')}</div>
+ <div style="left:20px;right:20px;top:214px;display:grid;grid-template-columns:repeat(7,34px);justify-content:space-between;z-index:3">${pat.map(p=>`<span style="text-align:center;font:700 15px Unbounded;color:#0a0a0b">${p==='-'?'':p}</span>`).join('')}</div>`:'';
  return `
 ${bg(4,dir)}${SB('6:31')}${head(4,{skip:'',dir})}
-${dir!=='B'?artCV('week',[0,92,340,164],{pat:SPLIT[4]},4.2):''}${letters}
-${Q(dir==='B'?112:266,'How many<br>days a week?')}
-<div class="sub" style="left:22px;right:22px;top:${dir==='B'?194:336}px;z-index:2">The days you can really make.</div>
+${dir!=='B'?artCV('week',[0,108,340,164],{pat:SPLIT[4]},4.2):''}${letters}
+${Q(dir==='B'?112:284,'How many<br>days a week?')}
+<div class="sub" style="left:22px;right:22px;top:${dir==='B'?194:354}px;z-index:2">The days you can really make.</div>
 ${keys}
 ${dir==='B'?`<div class="tile" style="left:16px;right:16px;top:322px;height:150px"></div>
 <div class="k" style="left:32px;top:340px">Your week</div>
 <div style="left:32px;right:32px;top:364px;display:grid;grid-template-columns:repeat(7,1fr);gap:6px">${wk.map((d,i)=>{const l=pat[i]==='-'?'':pat[i];return `<span style="display:flex;flex-direction:column;align-items:center;gap:6px"><span style="width:100%;height:36px;border-radius:11px;background:${l?c.l:'rgba(255,255,255,.035)'};display:grid;place-items:center;font:700 13px Unbounded;color:#0a0a0b">${l}</span><span style="font:700 10px Inter;letter-spacing:.08em;color:${l?'#b9b9bf':'#55555b'}">${d}</span></span>`}).join('')}</div>
 <div style="left:32px;right:32px;top:432px;font:600 15px Inter">Upper, Lower, Upper, Lower</div>`:
-`<div class="tile" style="left:16px;right:16px;top:458px;height:84px;z-index:2"></div>
-<div style="left:32px;top:474px;display:flex;gap:12px;align-items:center;z-index:3"><span class="gl" style="width:42px;height:42px;border-radius:13px;background:${hexA(c.l,.15)}">${icon('showup',26,c.l)}</span><span><span style="display:block;font:600 15.5px Inter;letter-spacing:-.015em">Upper, Lower, Upper, Lower</span><span style="display:block;font:500 12.5px/1.35 Inter;color:#8d8d94;margin-top:3px;width:220px">Every lift twice a week, where strength moves fastest.</span></span></div>`}
+`<div class="tile" style="left:16px;right:16px;top:474px;height:84px;z-index:2"></div>
+<div style="left:32px;top:490px;display:flex;gap:12px;align-items:center;z-index:3"><span class="gl" style="width:42px;height:42px;border-radius:13px;background:${hexA(c.l,.15)}">${icon('showup',26,c.l)}</span><span><span style="display:block;font:600 15.5px Inter;letter-spacing:-.015em">Upper, Lower, Upper, Lower</span><span style="display:block;font:500 12.5px/1.35 Inter;color:#8d8d94;margin-top:3px;width:220px">Every lift twice a week, where strength moves fastest.</span></span></div>`}
 ${GO('Continue')}`};
 
 /* 5. KIT, red: the kit in dots, a rack for the gym, the hex dumbbell when dumbbells only */
@@ -520,7 +519,7 @@ ${weekRow(268,[['F',''],['S','U'],['S','L'],['M',''],['T','U'],['W','L'],['T',''
 ${STATS([['55','min'],['6','lifts'],['19','sets']],466)}
 <div class="tile" style="left:16px;right:16px;top:494px;height:150px;z-index:2"></div>
 ${UPPER.map((r,i)=>liftRow(498+i*42,r,COL.violet.l,false)).join('')}
-<div style="left:32px;right:32px;top:624px;font:600 12.5px Inter;color:#8d8d94;z-index:2;display:none"></div>
+<div style="left:32px;right:32px;top:624px;font:600 12.5px Inter;color:#8d8d94;z-index:2">+ DB Pullover, Hammer Curl, DB Skull Crusher</div>
 <div style="left:16px;top:652px;width:120px" class="gp">Train now</div>
 ${GO('Go to Home',652,{left:144})}
 <div style="left:0;right:0;top:716px;text-align:center;font:500 11px Inter;color:#6d6d74;z-index:5">Every lift fits your pair. Your first sets find the weights.</div>`;
@@ -532,17 +531,17 @@ const ROW1=[
 {n:'2 · Your goal',c:'violet',k:'Back',p:'Violet, with the dot body front and back and the muscles the goal works lit white. Each answer\'s icon sits on a violet-tinted tile with its accent in violet. The picked answer takes a violet tint and a white outline. White text sits on dark tiles, never on bright colour.',h:s2()},
 {n:'3 · Experience',c:'emerald',k:'Back',p:'Emerald for growth. The picture is three plates in dots, and the ones you\'ve earned are lit: two for 1 to 3 years. The icons tell the same story, one plate on the bar, then two, then three. This and the goal choose the program together.',h:s3},
 {n:'4 · Days a week',c:'blue',k:'Back',p:'Blue. The week in dots: training days stand tall with their letter, rest days sit low. The picture is the split you picked, so the four keys under it change it live. The split is named in one tile below.',h:s4()},
-{n:'5 · Your kit',c:'red',k:'Back',p:'Red, the training colour. The picture is the answer: a power rack with a loaded bar, in dots, built from the same drawing as the Gym icon. Each place has an icon of real kit: the rack, a house with a bar, a hex dumbbell, a band with handles.',h:s5()}];
+{n:'5 · Your kit',c:'red',k:'Back',p:'Red, the training colour. The picture is the answer: a power rack with a loaded bar, in dots, drawn like the Gym icon, with its plates as the duotone fill. Each place has an icon of real kit: the rack, a house with a bar, a hex dumbbell, a band with handles.',h:s5()}];
 const ROW2=[
 {n:'6 · Apple Health',c:'emerald',k:'Not now',p:'Emerald, the colour of "Ready". The picture is a week of sleep with a heartbeat across it. Then what is read and what is saved, each row with its own icon: moon, heart with its trace, shoe, scale, the rings. Not now is honest: the plan runs as written.',h:s6},
-{n:'7 · Your first week',c:'red',k:'the payoff',p:'The richest screen. Today\'s red wash, the program, and the week in white tiles marked in red with each day\'s lift: S, B, D, P (squat, bench, deadlift, press). Today has a white ring. Ready 78 from Health. Beside today\'s workout, the dot body with the legs lit. Start is the white button.',h:s7},
+{n:'7 · Your first week',c:'red',k:'the payoff',p:'The richest screen. Today\'s red wash, the program, and the week in white tiles marked in red with each day\'s lift: S, B, D, P (squat, bench, deadlift, press). Today has a white ring. Ready 78 from Health, with the green Ready mark. Each lift has its barbell or dumbbell icon, tinted red. Start is the white button.',h:s7},
 {n:'First Home',c:'red',k:'after the B',p:'Home lands in the same red as the payoff, so the handoff has no cut. The current tab is the red pill with black ink. The 10,000 steps and 100 oz goals were never asked: they show here as defaults and change in Profile.',h:sHome},
 {n:'5 · Dumbbells only',c:'red',k:'variant',p:'The picture turns into the hex dumbbell. The other answers fold to one line, and two chip rows open: which dumbbells (adjustable, fixed pairs, a gym rack) and a bench (flat, adjustable, none), each with its own icon. Picked chips are tinted with a white outline and check.',h:s5b},
 {n:'7 · Dumbbell first week',c:'violet',k:'variant',p:'The real program, Dumbbell Upper Lower, with day one "Upper · strength" from the catalogue: 55 min, 6 lifts, 19 sets. It is 9:12 PM, so the first workout is tomorrow and today wears the rest-day violet. The week\'s tiles are marked U and L in violet. Health was skipped, so no number is invented.',h:s7b}];
 const ROW3=[
 {n:'A · Goal',c:'violet',k:'wash + picture',p:'The wash and the dot body give the question a moment. Answers stay neutral: white outline, plain grey tiles.',h:s2('A')},
 {n:'A · Days',c:'blue',k:'wash + picture',p:'The dotted week is the answer, and it changes as you tap.',h:s4('A')},
-{n:'A · Kit',c:'red',k:'wash + picture',p:'The kit in dots, from the same drawing as its icon.',h:s5('A')},
+{n:'A · Kit',c:'red',k:'wash + picture',p:'The kit in dots, drawn like its icon.',h:s5('A')},
 {n:'B · Goal',c:'violet',k:'black + tiles',p:'Solid violet icon tiles, a violet bar and a violet picked answer. Clear, but the screen still reads as black.',h:s2('B')},
 {n:'B · Days',c:'blue',k:'black + tiles',p:'The week as filled blue tiles. Tidy, but it is a list, not a moment.',h:s4('B')},
 {n:'B · Kit',c:'red',k:'black + tiles',p:'Red tiles make all four answers loud at once, so the picked one stands out less.',h:s5('B')}];
