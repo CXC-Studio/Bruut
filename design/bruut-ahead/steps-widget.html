@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Steps Widget Studies</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600;700;800&family=Inter:wght@400;500;600;700;800&family=Barlow+Condensed:ital,wght@1,800;1,900&display=swap" rel="stylesheet">
+<style>
+/* VOICE a design review for the founder: five ways to draw one number
+   IDEA the small Steps widget and the Home Steps tile are one design; five concepts, three states each
+   PICTURE true size on a wallpaper first, then 2x, then the in-app tile beside Water
+   COLOUR warm paper page; black surfaces; white for progress, emerald only when the goal is met, no lilac
+   TYPE Unbounded numbers, Inter words, the BRUUT wordmark in a condensed black italic
+   LAYOUT shot 1: concepts side by side at mid-day; shot 2: every state, tinted, tile states */
+:root{color-scheme:light dark;--bg:#e8e5e1;--ink:#141414;--mute:#5b5853;--line:#cfcac3;--card:#f3f1ee}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111112;--ink:#ededed;--mute:#a19f9b;--line:#2a2a2c;--card:#1a1a1c}}
+:root[data-theme=light]{color-scheme:light;--bg:#e8e5e1;--ink:#141414;--mute:#5b5853;--line:#cfcac3;--card:#f3f1ee}
+:root[data-theme=dark]{color-scheme:dark;--bg:#111112;--ink:#ededed;--mute:#a19f9b;--line:#2a2a2c;--card:#1a1a1c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,-apple-system,system-ui,sans-serif;overflow-x:clip}
+.shot{margin:0 auto;padding:34px 34px 40px;width:1400px}
+.shot+.shot{border-top:1px solid var(--line)}
+.shot h1{font:700 34px/1.05 Unbounded,sans-serif;letter-spacing:-.035em;margin:0 0 10px}
+.lede{margin:0 0 20px;color:var(--mute);font-size:14.5px;max-width:118ch}
+.lede b{color:var(--ink)}
+.k{font:700 10.5px Inter;letter-spacing:.09em;text-transform:uppercase;color:var(--mute);margin:0 0 8px}
+.note{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 20px;font-size:13.5px;line-height:1.5;margin:0 0 22px}
+.note h3{margin:0 0 6px;font:700 15px Inter}
+.note b{color:var(--ink)}
+
+/* concept rows */
+.crow{display:grid;grid-template-columns:240px 262px 316px 1fr;gap:16px;align-items:start;padding:20px 0;border-top:1px solid var(--line)}
+.ccap h3{margin:0 0 4px;font:700 19px/1.15 Unbounded;letter-spacing:-.03em}
+.ccap .num{font:700 11px Inter;letter-spacing:.09em;color:var(--mute);margin-bottom:6px;text-transform:uppercase}
+.ccap p{margin:0 0 8px;font-size:13px;line-height:1.45;color:var(--mute)}
+.ccap p b{color:var(--ink)}
+.tag{display:inline-block;font:700 10.5px/1 Inter;letter-spacing:.07em;text-transform:uppercase;padding:6px 9px;border-radius:7px;background:var(--ink);color:var(--bg)}
+.tag.alt{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}
+.sub{font:600 11px Inter;color:var(--mute);margin-top:7px;letter-spacing:.01em}
+
+.patch{position:relative;border-radius:24px;overflow:hidden;padding:20px;display:flex;gap:22px;align-items:flex-start;background-color:#18171a;background-image:radial-gradient(90% 70% at 15% 10%,#3b3530 0%,rgba(0,0,0,0) 70%),radial-gradient(80% 70% at 100% 100%,#262b36 0%,rgba(0,0,0,0) 70%)}
+.patch.tw{background-color:#1b130d;background-image:radial-gradient(90% 70% at 20% 10%,#5a3d24 0%,rgba(0,0,0,0) 70%),radial-gradient(70% 60% at 100% 100%,#3a2a1d 0%,rgba(0,0,0,0) 70%)}
+.icons{display:flex;flex-direction:column;gap:20px;padding-top:4px}
+.ic{width:60px;text-align:center;font:500 11px/1 Inter;color:rgba(255,255,255,.92)}
+.ic i{display:block;width:60px;height:60px;border-radius:14px;margin-bottom:6px}
+.big{border-radius:30px;padding:0;background:#1a191c;overflow:hidden}
+.app{background:#070708;border-radius:24px;padding:16px}
+.dark{background:#141416;border-radius:24px;padding:18px}
+
+/* widget */
+.w{position:relative;flex:none;overflow:hidden;border-radius:22px;background:var(--wbg);box-shadow:inset 0 0 0 1px var(--wst);color:var(--fg);font-family:Inter,sans-serif;isolation:isolate;width:158px;height:158px}
+.a{position:absolute}
+.U{font-family:Unbounded,sans-serif;font-weight:700;letter-spacing:-.045em;line-height:1;white-space:nowrap}
+.wm{font:italic 900 15.5px/1 'Barlow Condensed',sans-serif;color:var(--red);letter-spacing:.015em}
+.hdr{position:absolute;left:16px;right:16px;top:15px;display:flex;justify-content:space-between;align-items:baseline;height:14px}
+.lab{font:700 10.5px/1 Inter;letter-spacing:.08em;text-transform:uppercase;color:var(--fg3);white-space:nowrap}
+.sent{font:500 12.5px/1.2 Inter;color:var(--fg3);white-space:nowrap}
+.sent b{font-weight:650;color:var(--fg)}
+.sent b.ok{color:var(--green)}
+.segs{display:grid;gap:2px}
+.segs i{display:block;border-radius:2.5px;background:var(--off)}
+/* in-app tile */
+.tile{position:relative;flex:none;width:150px;height:132px;border-radius:26px;background:#151517;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06);color:#fff;font-family:Inter,sans-serif;overflow:hidden}
+.tlab{position:absolute;left:16px;top:16px;display:flex;gap:6px;align-items:center;font:600 13px/1 Inter;color:#b9b9bf;white-space:nowrap}
+.chip{position:absolute;right:12px;top:12px;height:28px;padding:0 10px;border-radius:14px;background:#2a2a2e;color:#e8e8ec;font:600 12px/28px Inter;white-space:nowrap}
+.pair{display:flex;gap:8px}
+
+/* modes (as widgets.html) */
+.full{--trk:#2e2e33;--wbg:#0c0c0d;--wst:rgba(255,255,255,.075);--fg:#fff;--fg2:#b9b9bf;--fg3:#8d8d94;--off:#2a2a2f;--low:#55555c;--red:#ff2a14;--green:#2fd67b;--ring:#0c0c0d}
+.tile.full{--trk:#303036;--wbg:#151517;--off:#2c2c31;--ring:#151517}
+.tint{--wbg:rgba(46,27,10,.62);--wst:rgba(255,214,170,.16);--fg:#ffe7cf;--fg2:rgba(255,231,207,.74);--fg3:rgba(255,231,207,.56);--off:rgba(255,214,170,.17);--low:rgba(255,214,170,.36);--red:#ffb06a;--green:#ffb06a;--ring:#2b1d10;--trk:rgba(255,214,170,.2)}
+.tint.w{backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4)}
+
+/* states sheet */
+.srow{display:grid;grid-template-columns:200px repeat(4,261px);gap:16px;align-items:start;padding:16px 0;border-top:1px solid var(--line)}
+.trow{display:grid;grid-template-columns:200px repeat(3,330px);gap:16px;align-items:start;padding:16px 0;border-top:1px solid var(--line)}
+.shead{font:700 10.5px Inter;letter-spacing:.09em;text-transform:uppercase;color:var(--mute)}
+.slab h3{margin:0 0 4px;font:700 17px/1.15 Unbounded;letter-spacing:-.03em}
+.slab p{margin:0;font-size:12.5px;line-height:1.42;color:var(--mute)}
+.cellcap{font:500 12px/1.35 Inter;color:var(--mute);margin-top:8px}
+.cellcap b{color:var(--ink)}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+/* ================= helpers ================= */
+const A=(st,h='')=>`<div class="a" style="${st}">${h}</div>`;
+const fmt=n=>n.toLocaleString('en-US');
+const HDR=(met)=>`<div class="hdr"><span class="wm">BRUUT</span><span class="lab" style="${met?'color:var(--green)':''}">Steps</span></div>`;
+const SHOE='<svg width="15" height="12" viewBox="0 0 15 12" style="display:block"><path d="M1 9.5c0-2 .3-4.5 1-7.5l3 .6c.4 1.6 1.6 2.6 3.2 2.9l3.6.7c1.6.3 2.6 1.4 2.6 2.8v.5z" fill="currentColor"/></svg>';
+const DROP='<svg width="11" height="14" viewBox="0 0 11 14" style="display:block"><path d="M5.5 1C3.5 4 1 6.6 1 9a4.5 4.5 0 0 0 9 0c0-2.4-2.5-5-4.5-8z" fill="currentColor"/></svg>';
+const FLAG=(s,c)=>`<svg width="${s}" height="${s}" viewBox="0 0 14 14" style="display:block"><path d="M3 13.2V1.3" stroke="${c}" stroke-width="1.8" stroke-linecap="round"/><path d="M3.4 1.6h8.2l-1.9 2.9 1.9 2.9H3.4z" fill="${c}"/></svg>`;
+const SC=(w,h,s,inner)=>`<div style="width:${w*s}px;height:${h*s}px;flex:none"><div style="width:${w}px;height:${h}px;transform:scale(${s});transform-origin:0 0">${inner}</div></div>`;
+function fitAll(){document.querySelectorAll('[data-fit]').forEach(el=>{const max=+el.dataset.fit;let fs=parseFloat(getComputedStyle(el).fontSize);let guard=80;while(el.scrollWidth>max+0.5&&guard--){fs-=.5;el.style.fontSize=fs+'px'}})}
+
+/* ================= data ================= */
+const GOAL=10000;
+const HS=[0,0,0,0,0,0,60,720,880,310,260,640,1280,420,350,290,910,1204,88,0,0,0,0,0];   // 7,412 by 6:42 PM
+const HS2=HS.slice();HS2[18]=1450;HS2[19]=1620;HS2[20]=610;HS2[21]=202;                   // 11,206 by 9:12 PM
+const HS0=Array(24).fill(0);HS0[6]=120;HS0[7]=192;                                         // 312 by 7:40 AM
+const ST={
+  mid:  {key:'mid',  steps:7412, hs:HS, now:18,mi:'3.4',time:'6:42 PM',trend:'↑ 12%',name:'Mid-day'},
+  met:  {key:'met',  steps:11206,hs:HS2,now:21,mi:'5.1',time:'9:12 PM',trend:'↑ 21%',name:'Goal met',hit:'7:44 PM'},
+  early:{key:'early',steps:312,  hs:HS0,now:7, mi:'0.1',time:'7:40 AM',trend:'↓ 9%', name:'Early morning'}};
+for(const s of Object.values(ST)){s.met=s.steps>=GOAL;s.p=Math.min(1,s.steps/GOAL);s.pct=Math.round(s.steps/GOAL*100);s.left=GOAL-s.steps;s.over=s.steps-GOAL}
+const numCol=s=>s.met?'color:var(--green)':'';
+/* the one sentence, shared by widget and tile */
+const SENT=(s,short=false)=>s.met?`<b class="ok">Goal met.</b> +${fmt(s.over)}`:`<b>${fmt(s.left)}</b> to go.`;
+
+const WG=(mode,inner)=>`<div class="w ${mode}">${inner}</div>`;
+const TL=(s,inner,{lab='left:16px;top:16px',chip='right:12px;top:12px'}={})=>`<div class="tile full"><div class="tlab" style="${lab}">${SHOE}Steps</div><div class="chip" style="${chip}">${s.trend}</div>${inner}</div>`;
+const WATER=()=>`<div class="tile full"><div class="tlab" style="color:#9fcfff">${DROP}Water</div><div class="chip" style="background:#22303f;color:#bfe0ff">+8 oz</div><div class="a U" style="left:16px;top:44px;font-size:26px;letter-spacing:-.04em">58 oz</div><div class="a" style="left:16px;top:76px;font:500 12px Inter;color:#8d8d94;white-space:nowrap">of 100 oz · 58%</div><div class="a" style="left:16px;right:16px;bottom:16px">${segBar(20,.6,14,'#4aa3ff','#1d2733')}</div></div>`;
+
+/* ================= V1 Segments ================= */
+function segBar(n,p,h,on='var(--fg)',off='var(--off)'){
+  const f=p*n;let s='';
+  for(let i=0;i<n;i++){const fr=Math.max(0,Math.min(1,f-i));
+    s+=`<i style="height:${h}px;background:${fr>=1?on:fr<=0?off:`linear-gradient(90deg,${on} ${(fr*100).toFixed(0)}%,${off} ${(fr*100).toFixed(0)}%)`}"></i>`}
+  return `<div class="segs" style="grid-template-columns:repeat(${n},1fr)">${s}</div>`}
+const v1={id:'segments',n:'1',name:'Segments',
+  w:(s,mode)=>WG(mode,HDR(s.met)+
+    A('left:16px;top:41px',`<div class="U" data-fit="126" style="font-size:40px;${numCol(s)}">${fmt(s.steps)}</div>`)+
+    A('left:16px;top:89px',`<div class="sent">${SENT(s)}</div>`)+
+    A('left:16px;right:16px;bottom:16px',segBar(20,s.p,20,s.met?'var(--green)':'var(--fg)'))),
+  t:s=>TL(s,
+    A('left:16px;top:44px',`<div class="U" data-fit="118" style="font-size:26px;letter-spacing:-.04em;${s.met?'color:#2fd67b':''}">${fmt(s.steps)}</div>`)+
+    A('left:16px;top:76px',`<div class="sent" style="font-size:12px">${SENT(s)}</div>`)+
+    A('left:16px;right:16px;bottom:16px',segBar(20,s.p,14,s.met?'#2fd67b':'#fff','#2c2c31')))};
+
+/* ================= V2 Hour skyline ================= */
+function sky(s,w,h,{dot=true}={}){
+  const n=24,g=w>=124?2:1.6,bw=(w-(n-1)*g)/n,mx=Math.max(1450,...s.hs);
+  let cum=0,hitAt=99;s.hs.forEach((v,i)=>{cum+=v;if(cum>=GOAL&&hitAt===99)hitAt=i});
+  let out='';
+  s.hs.forEach((v,i)=>{const x=(i*(bw+g)).toFixed(2);
+    if(i>s.now){out+=`<rect x="${x}" y="${h-2}" width="${bw.toFixed(2)}" height="2" rx="1" fill="var(--off)"/>`;return}
+    const bh=Math.max(2,v/mx*h);
+    const col=i>=hitAt?'var(--green)':v>=250?'var(--fg)':'var(--low)';
+    out+=`<rect x="${x}" y="${(h-bh).toFixed(2)}" width="${bw.toFixed(2)}" height="${bh.toFixed(2)}" rx="${Math.min(1.5,bw/2)}" fill="${col}"/>`;
+    if(i===s.now&&dot&&!s.met)out+=`<circle cx="${(+x+bw/2).toFixed(2)}" cy="${(h-bh-4.5).toFixed(2)}" r="2" fill="var(--fg)"/>`;
+  });
+  return `<svg width="${w}" height="${h}" style="display:block;overflow:visible">${out}</svg>`}
+const v2={id:'skyline',n:'2',name:'Hour skyline',
+  w:(s,mode)=>WG(mode,HDR(s.met)+
+    A('left:16px;top:40px',`<div class="U" data-fit="126" style="font-size:34px;${numCol(s)}">${fmt(s.steps)}</div>`)+
+    A('left:16px;top:80px',`<div class="sent" data-fit="126">${s.met?`<b class="ok">Goal met</b> at ${s.hit}`:SENT(s)}</div>`)+
+    A('left:16px;bottom:16px',sky(s,126,40))),
+  t:s=>TL(s,
+    A('left:16px;top:44px',`<div class="U" data-fit="118" style="font-size:26px;letter-spacing:-.04em;${s.met?'color:#2fd67b':''}">${fmt(s.steps)}</div>`)+
+    A('left:16px;top:76px',`<div class="sent" data-fit="118" style="font-size:12px">${s.met?`<b class="ok">Goal met</b> at ${s.hit}`:SENT(s)}</div>`)+
+    A('left:16px;bottom:15px',sky(s,118,23)))};
+
+/* ================= V3 Track ================= */
+function rr(x,y,w,h,r){ // rounded rect from top centre, clockwise
+  const cx=x+w/2,segs=[['L',x+w-r-cx],['A',Math.PI*r/2],['L',h-2*r],['A',Math.PI*r/2],['L',w-2*r],['A',Math.PI*r/2],['L',h-2*r],['A',Math.PI*r/2],['L',cx-x-r]];
+  const d=`M${cx} ${y}H${x+w-r}A${r} ${r} 0 0 1 ${x+w} ${y+r}V${y+h-r}A${r} ${r} 0 0 1 ${x+w-r} ${y+h}H${x+r}A${r} ${r} 0 0 1 ${x} ${y+h-r}V${y+r}A${r} ${r} 0 0 1 ${x+r} ${y}Z`;
+  const total=segs.reduce((a,b)=>a+b[1],0);
+  const pt=t=>{let L=t*total;
+    const pts=[[cx,y],[x+w-r,y],[x+w,y+r],[x+w,y+h-r],[x+w-r,y+h],[x+r,y+h],[x,y+h-r],[x,y+r],[x+r,y],[cx,y]];
+    const centres=[null,null,[x+w-r,y+r],null,[x+w-r,y+h-r],null,[x+r,y+h-r],null,[x+r,y+r]];
+    const a0=[0,0,-Math.PI/2,0,0,0,Math.PI/2,0,Math.PI];
+    for(let i=0;i<segs.length;i++){const [k,len]=segs[i];
+      if(L<=len||i===segs.length-1){const f=len?L/len:0;
+        if(k==='L'){const [x1,y1]=pts[i],[x2,y2]=pts[i+1];return [x1+(x2-x1)*f,y1+(y2-y1)*f]}
+        const [ox,oy]=centres[i],ang=a0[i]+f*Math.PI/2;return [ox+r*Math.cos(ang),oy+r*Math.sin(ang)]}
+      L-=len}};
+  return {d,pt}}
+function track(s,W,H,inset,r,sw){
+  const R=rr(inset,inset,W-2*inset,H-2*inset,r),p=s.p,col=s.met?'var(--green)':'var(--fg)';
+  const [tx,ty]=R.pt(Math.min(p,.9999));const cx=W/2;
+  return `<svg width="${W}" height="${H}" style="position:absolute;left:0;top:0;overflow:visible">
+    <path d="${R.d}" fill="none" stroke="var(--trk,var(--off))" stroke-width="${sw}"/>
+    ${p>0?`<path d="${R.d}" pathLength="1000" fill="none" stroke="${col}" stroke-width="${sw}" stroke-dasharray="${(p*1000).toFixed(1)} 1000"/>`:''}
+    <rect x="${cx-1.25}" y="${inset-sw/2-1.5}" width="2.5" height="${sw+3}" rx="1" fill="${s.met?'var(--ring)':'var(--fg2)'}"/>
+    ${s.met?'':`<circle cx="${tx.toFixed(2)}" cy="${ty.toFixed(2)}" r="${sw*.95}" fill="var(--fg)" stroke="var(--ring)" stroke-width="2"/>`}
+  </svg>`}
+const v3={id:'track',n:'3',name:'Track',
+  w:(s,mode)=>WG(mode,track(s,158,158,8,14,5)+
+    `<div class="hdr" style="left:21px;right:21px;top:22px"><span class="wm">BRUUT</span><span class="lab" style="${s.met?'color:var(--green)':''}">Steps</span></div>`+
+    A('left:0;right:0;top:62px;display:flex;justify-content:center',`<div class="U" data-fit="112" style="font-size:34px;${numCol(s)}">${fmt(s.steps)}</div>`)+
+    A('left:0;right:0;top:106px;text-align:center',`<div class="sent">${SENT(s)}</div>`)),
+  t:s=>TL(s,`<div class="full" style="position:absolute;inset:0;--off:#2c2c31;--ring:#151517">${track(s,150,132,7,19,4.5)}</div>`+
+    A('left:0;right:0;top:52px;display:flex;justify-content:center',`<div class="U" data-fit="104" style="font-size:26px;letter-spacing:-.04em;${s.met?'color:#2fd67b':''}">${fmt(s.steps)}</div>`)+
+    A('left:0;right:0;top:86px;text-align:center',`<div class="sent" style="font-size:12px">${SENT(s)}</div>`),
+    {lab:'left:20px;top:21px',chip:'right:17px;top:16px;height:24px;line-height:24px;padding:0 8px;font-size:11.5px;border-radius:12px'})};
+
+/* ================= V4 Halftone field ================= */
+function field(s,w,h,cols,rows){
+  const px=w/cols,py=h/rows,tot=cols*rows,lit=s.p*tot,full=Math.floor(lit/rows),part=Math.round(lit-full*rows);
+  const col=s.met?'var(--green)':'var(--fg)';const rmax=Math.min(px,py)/2-.35;
+  let o='';
+  for(let c=0;c<cols;c++)for(let r=0;r<rows;r++){
+    const on=c<full||(c===full&&(rows-1-r)<part);
+    const ramp=.55+.45*(r/(rows-1)); // halftone: grows towards the ground
+    const cx=(c+.5)*px,cy=(r+.5)*py;
+    o+=on?`<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${(rmax*ramp).toFixed(2)}" fill="${col}"/>`
+         :`<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${(rmax*ramp*.62).toFixed(2)}" fill="var(--off)"/>`}
+  return `<svg width="${w}" height="${h}" style="display:block">${o}</svg>`}
+const v4={id:'field',n:'4',name:'Halftone field',
+  w:(s,mode)=>WG(mode,HDR(s.met)+
+    A('left:16px;top:40px',`<div class="U" data-fit="126" style="font-size:36px;${numCol(s)}">${fmt(s.steps)}</div>`)+
+    A('left:16px;top:83px',`<div class="sent">${SENT(s)}</div>`)+
+    A('left:16px;bottom:14px',field(s,126,36,18,5))),
+  t:s=>TL(s,
+    A('left:16px;top:44px',`<div class="U" data-fit="118" style="font-size:26px;letter-spacing:-.04em;${s.met?'color:#2fd67b':''}">${fmt(s.steps)}</div>`)+
+    A('left:16px;top:75px',`<div class="sent" style="font-size:12px">${SENT(s)}</div>`)+
+    `<div class="full" style="position:absolute;left:16px;bottom:13px;--off:#2c2c31">${field(s,119,24,17,4)}</div>`)};
+
+/* ================= V5 Stride ================= */
+const short=n=>n<1000?{n:fmt(n),k:''}:{n:(Math.floor(n/100)/10).toFixed(1),k:'K'};
+function horizon(s,w,{dot=4.5}={}){
+  const p=s.p,col=s.met?'var(--green)':'var(--fg)',x=Math.max(dot,Math.min(w-dot,p*w));
+  return `<div style="position:relative;width:${w}px;height:18px">
+    <div style="position:absolute;left:0;right:0;top:12px;height:2px;border-radius:1px;background:var(--off)"></div>
+    ${[.25,.5,.75].map(f=>`<div style="position:absolute;left:${(f*w-1).toFixed(1)}px;top:9px;width:2px;height:8px;border-radius:1px;background:var(--off)"></div>`).join('')}
+    <div style="position:absolute;left:0;top:11.5px;height:3px;border-radius:1.5px;width:${(p*w).toFixed(1)}px;background:${col}"></div>
+    <div style="position:absolute;right:-3px;top:-1px">${FLAG(14,s.met?'var(--green)':'var(--fg3)')}</div>
+    ${s.met?'':`<div style="position:absolute;left:${(x-dot).toFixed(1)}px;top:${13-dot}px;width:${dot*2}px;height:${dot*2}px;border-radius:50%;background:var(--fg);box-shadow:0 0 0 2px var(--ring)"></div>`}
+  </div>`}
+const v5={id:'stride',n:'5',name:'Stride',
+  w:(s,mode)=>{const k=short(s.steps);return WG(mode,HDR(s.met)+
+    A('left:15px;top:36px',`<div class="U" data-fit="128" style="font-size:58px;letter-spacing:-.055em;${numCol(s)}">${k.n}<span style="font-size:.4em;letter-spacing:-.03em;margin-left:.06em">${k.k}</span></div>`)+
+    A('left:16px;top:101px',horizon(s,126))+
+    A('left:16px;bottom:15px',`<div class="sent">${s.met?`<b class="ok">Goal met</b> · ${s.mi} mi`:`<b>${fmt(s.steps)}</b> · ${s.mi} mi`}</div>`))},
+  t:s=>{const k=short(s.steps);return TL(s,
+    A('left:15px;top:44px',`<div class="U" data-fit="118" style="font-size:32px;letter-spacing:-.05em;${s.met?'color:#2fd67b':''}">${k.n}<span style="font-size:.42em;letter-spacing:-.03em;margin-left:.06em">${k.k}</span></div>`)+
+    `<div class="full" style="position:absolute;left:16px;top:80px;--off:#2c2c31;--ring:#151517">${horizon(s,118,{dot:4})}</div>`+
+    A('left:16px;bottom:14px',`<div class="sent" style="font-size:12px">${s.met?`<b class="ok">Goal met</b> · ${s.mi} mi`:`<b>${fmt(s.steps)}</b> · ${s.mi} mi`}</div>`))}};
+
+const V=[v1,v2,v3,v4,v5];
+window.V=V;window.ST=ST;
+</script>
+<script>
+/* ================= page ================= */
+const CAP={
+  segments:{idea:'Today’s Home tile, perfected. The number, what’s left in words, and 20 segments; the segment you’re in fills part-way.',good:'Already the app’s language, so nothing new to learn. Reads at a glance as “three quarters”.',cost:'The safest; the least new.',tag:''},
+  skyline:{idea:'The day as 24 hour bars. White hours were 250+ steps, grey were quiet, stubs are still to come; a dot sits over now.',good:'The only one that shows <b>when</b> you walked. Goal met turns the bars green from the hour you crossed.',cost:'Shows the day, not the distance to the goal; you read the % from the words.',tag:''},
+  track:{idea:'A running track round the edge of the widget, concentric with its corners. Start and finish at the top; a runner dot at the tip.',good:'The most iconic shape, and the number gets the whole middle. Works for any goal.',cost:'At true size it reads as a frame round the widget, and beside Water the tile breaks the Home grid. A ring by another name.',tag:''},
+  field:{idea:'Ground covered: a halftone field of 90 dots that fills left to right, each column bottom-up. Dots grow toward the ground.',good:'The most “Bruut” texture; a striking object on the Home Screen.',cost:'Pretty before it’s precise: 74% is harder to read than in a bar.',tag:''},
+  stride:{idea:'Typographic. “7.4K” as big as it fits, a horizon line with a marker walking to the goal flag, the exact count and miles under.',good:'Biggest number of the five; distance makes it feel like a walk, not a quota.',cost:'Needs today’s distance in the widget snapshot (a new field). “7.4K” rounds down, so the exact count sits under the line.',tag:''}};
+const PICK={segments:'<span class="tag alt">Runner-up</span>',skyline:'',track:'',field:'',stride:'<span class="tag">Ship this</span>'};
+const icon=(g,l)=>`<div class="ic"><i style="background:${g}"></i>${l}</div>`;
+function shot1(){
+  const s=ST.mid;
+  return `<section class="shot" data-shot="1">
+  <h1>Steps: five designs</h1>
+  <p class="lede">The small Home Screen widget and the Steps tile on Home are <b>one design</b>. Five concepts, each at mid-day (<b>7,412 of 10,000</b>): true size on a wallpaper beside two app icons, the same widget at 2×, and the in-app tile beside Water at 1.4×. One accent: white for progress, emerald only once the goal is met. The red BRUUT wordmark only on the widget.</p>
+  <div class="note"><h3>Ship Stride (5).</h3>It has the biggest number of the five (“7.4K” at 58 pt, against 40 for Segments), so it reads from arm’s length. The line to the flag says how far is left without a percentage, and at the goal the number, line and flag all turn emerald. It holds at 312 and in the tinted Home Screen, and the tile is the same drawing. Its costs: one new snapshot field, today’s walking distance (Health’s distanceWalkingRunning), and a rounding rule: round <b>down</b> to one decimal, so 9,960 shows 9.9K and never 10.0K before the goal. If Stride ships, Water’s tile should take the same grammar. <b>Runner-up: Segments (1)</b>, which needs no new data and is already the app’s language; ship it if distance is unwanted. Tried and dropped: the number cropped off the edge (“7,41…” loses the count and looks broken) and red for “now” (a second accent).</div>
+  ${V.map(v=>{const c=CAP[v.id];return `<div class="crow">
+    <div class="ccap"><div class="num">Concept ${v.n}</div><h3>${v.name}</h3><p>${c.idea}</p><p><b>Good:</b> ${c.good}</p><p><b>Cost:</b> ${c.cost}</p>${PICK[v.id]}</div>
+    <div><div class="patch">${v.w(s,'full')}<div class="icons">${icon('linear-gradient(160deg,#f6596e,#d42d4b)','Music')}${icon('linear-gradient(160deg,#7bd389,#3ea458)','Maps')}</div></div><div class="sub">True size · 158 pt</div></div>
+    <div>${SC(158,158,2,v.w(s,'full'))}<div class="sub">2×</div></div>
+    <div><div class="app">${SC(308,132,1.4,`<div class="pair">${v.t(s)}${WATER()}</div>`)}</div><div class="sub">In the app, Home · beside Water · 1.4×</div></div>
+  </div>`}).join('')}
+  </section>`}
+function shot2(){
+  const ks=['mid','met','early'];
+  return `<section class="shot" data-shot="2">
+  <h1>Every state</h1>
+  <p class="lede"><b>Mid-day</b> 7,412 at 6:42 PM · <b>Goal met</b> 11,206 at 9:12 PM · <b>Early morning</b> 312 at 7:40 AM. Then the widget in the tinted Home Screen, where the wallpaper shows through and every colour becomes one tint. Widgets at 1.65×, tiles at 2.2×.</p>
+  <div class="srow" style="border-top:0;padding-top:0"><div></div>${['Mid-day','Goal met','Early morning','Tinted · mid-day'].map(t=>`<div class="shead">${t}</div>`).join('')}</div>
+  ${V.map(v=>`<div class="srow"><div class="slab"><div class="shead" style="margin-bottom:4px">Concept ${v.n} · widget</div><h3>${v.name}</h3></div>
+    ${ks.map(k=>`<div class="dark" style="padding:0;background:none">${SC(158,158,1.65,v.w(ST[k],'full'))}</div>`).join('')}
+    <div class="patch tw" style="padding:0;border-radius:36px;background-size:cover"><div style="padding:0">${SC(158,158,1.65,v.w(ST.mid,'tint'))}</div></div>
+  </div>`).join('')}
+  <div class="trow" style="margin-top:14px;border-top:0"><div></div>${['Mid-day','Goal met','Early morning'].map(t=>`<div class="shead">${t}</div>`).join('')}</div>
+  ${V.map(v=>`<div class="trow"><div class="slab"><div class="shead" style="margin-bottom:4px">Concept ${v.n} · Home tile</div><h3>${v.name}</h3></div>
+    ${ks.map(k=>`<div>${SC(150,132,2.2,v.t(ST[k]))}</div>`).join('')}
+  </div>`).join('')}
+  </section>`}
+document.getElementById('root').innerHTML=shot1()+shot2();
+document.fonts.ready.then(()=>{fitAll();requestAnimationFrame(()=>{window.__ready=true})});
+</script>
+</body>
+</html>
