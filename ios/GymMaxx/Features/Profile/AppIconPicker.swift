@@ -6,7 +6,7 @@ import SwiftUI
 /// where you are. Under the phone, one board: the icon's name, one line of
 /// character, then its state. The one in use says so in green. A locked one
 /// shows the closing ring at your real progress and what earns it. An
-/// earned one that isn't in use gets the screen's one coral action, "USE
+/// earned one that isn't in use gets the screen's one action, "USE
 /// IRON". Icons are only ever earned by training, never sold.
 struct AppIconPicker: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -15,6 +15,10 @@ struct AppIconPicker: View {
     @State private var focus: AppIconChoice?
     @State private var switching = false
     @State private var failed = false
+    /// Read when the screen appears, not in `init` (Settings builds this
+    /// view on every redraw) or `body` (it walks the log, the sets and the
+    /// badges, too much to redo on every swipe).
+    @State private var counted: IconProgress?
 
     private let all = AppIconChoice.allCases
 
@@ -23,7 +27,7 @@ struct AppIconPicker: View {
     }
 
     var body: some View {
-        let progress = store.progress
+        let progress = counted ?? IconProgress(workouts: 0, records: 0)
         let shown = focus ?? store.current
         ScrollView {
             VStack(spacing: Space.g3) {
@@ -47,6 +51,7 @@ struct AppIconPicker: View {
         .navigationTitle("App icon")
         .toolbarVisibility(.visible, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear { counted = store.progress }
         .onChange(of: focus) { old, new in
             // A tick as each icon settles, not on the first layout.
             if old != nil, new != nil, old != new { Feel.selection() }
@@ -122,7 +127,7 @@ struct AppIconPicker: View {
 /// The icon's name as the board's tag, its line of character, then one
 /// state: IN USE in green; a locked icon's goal in white with the closing
 /// ring at your real count; an earned one in white with the closed ring,
-/// and the coral USE action at the board's foot.
+/// and the USE action at the board's foot.
 private struct IconBoard: View {
     let choice: AppIconChoice
     let progress: IconProgress
@@ -158,9 +163,8 @@ private struct IconBoard: View {
             StateHeadline(kind: .open, title: "Earned", line: choice.unlock.earned, size: .compact,
                           mark: .ring(progress: 1))
         } else {
-            let have = min(choice.unlock.have(progress), choice.unlock.goal ?? 0)
             StateHeadline(kind: .open, title: choice.unlock.howTo, line: choice.unlock.status(progress), size: .compact,
-                          mark: .ring(progress: choice.unlock.fraction(progress), value: "\(have)"))
+                          mark: .ring(progress: choice.unlock.fraction(progress), value: choice.unlock.ringValue(progress)))
         }
     }
 

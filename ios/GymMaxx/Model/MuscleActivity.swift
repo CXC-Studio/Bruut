@@ -221,6 +221,44 @@ enum MuscleActivity {
         return out
     }
 
+    // MARK: Every muscle (the Halftone icon)
+
+    /// The muscles the map paints as trained from per-muscle sets: anything
+    /// off the untrained plate, so one secondary half set counts.
+    static func trained(_ perMuscle: [Muscle: Double]) -> Set<Muscle> {
+        Set(perMuscle.filter { MuscleShade.tone(sets: $0.value) != .untrained }.keys)
+    }
+
+    /// The muscles the map's 7-day view shows as trained at `now`.
+    static func trained(_ logged: [LoggedSet], now: Date) -> Set<Muscle> {
+        trained(setsPerMuscle(logged, now: now, days: MuscleWindow.week.days))
+    }
+
+    /// The most muscles the map's 7-day view has ever shown as trained at
+    /// once: the window ending at each workout, credited exactly as the map
+    /// credits it (`setsPerMuscle`).
+    static func mostTrainedInAWeek(_ logged: [LoggedSet]) -> Int {
+        let days = MuscleWindow.week.days
+        let span = Double(days) * day
+        let sorted = logged.sorted { $0.date < $1.date }
+        let all = Muscle.allCases.count
+        var best = 0
+        var lower = 0
+        var i = 0
+        while i < sorted.count {
+            let end = sorted[i].date
+            var last = i
+            while last + 1 < sorted.count, (sorted[last + 1].date == end) { last += 1 }
+            // Only the sets inside the window ending at this workout.
+            while (sorted[lower].date <= end.addingTimeInterval(-span)) { lower += 1 }
+            let n = trained(Array(sorted[lower...last]), now: end).count
+            best = max(best, n)
+            if best >= all { break }
+            i = last + 1
+        }
+        return best
+    }
+
     // MARK: Recovery estimate
 
     /// How long a muscle takes to come back from its last session, by the

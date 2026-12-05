@@ -389,9 +389,11 @@ enum LiftBadgeRules {
 
     static let weekLadder = [4, 12, 26, 52]
 
-    static func weeks(_ weeks: [TrainingWeek], streak: Int) -> [LiftBadge] {
-        // The first week each run length was reached. A run grows a week at
-        // a time, so a run of 12 passed 4 on the way.
+    /// The first week each run length on target was reached, from every
+    /// week oldest first. A run grows a week at a time, so a run of 12
+    /// passed 4 on the way. A snowflake week keeps the run going; this week
+    /// counts once its target is hit.
+    static func runsReached(_ weeks: [TrainingWeek]) -> [Int: Date] {
         var run = 0
         var reached: [Int: Date] = [:]
         for week in weeks {
@@ -402,6 +404,17 @@ enum LiftBadgeRules {
             }
             if run > 0, reached[run] == nil { reached[run] = week.start }
         }
+        return reached
+    }
+
+    /// The longest run of weeks on target ever reached, the way the week
+    /// badges count it. The Emerald icon reads it.
+    static func longestRun(_ weeks: [TrainingWeek]) -> Int {
+        runsReached(weeks).keys.max() ?? 0
+    }
+
+    static func weeks(_ weeks: [TrainingWeek], streak: Int) -> [LiftBadge] {
+        let reached = runsReached(weeks)
         return weekLadder.enumerated().map { i, n in
             var b = LiftBadge(id: "weeks-\(n)", name: n == 52 ? "A year on target" : "\(n) weeks", family: .flame,
                               section: .weeks, ladder: "weeks", numeral: "\(n)", caption: "WEEKS",
