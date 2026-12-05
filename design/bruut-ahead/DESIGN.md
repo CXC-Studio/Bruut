@@ -381,3 +381,26 @@ Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, l
   - Contact shadow: `.shadow(color: .black.opacity(0.65), radius: s * 0.012, y: s * 0.02)`.
   - Use `.drawingGroup()` per medal in grids.
 - **Where it is used.** In `progress.html`: the Badges page and its sheet (the ladder is steel, bronze, silver, then the platinum blank in progress) and the Progress tab's Badges door (The 100s in platinum in front, beside the gold plate). C1 and C2 in `badges-final.jpg`. `badges-compare.html` keeps the A/B/C colour comparison as it was decided.
+
+## App icon (`icons.html`, `icons-1.jpg`, `icons-2.jpg`)
+- **Pick: a, red on black.** The owner's mark S (`ios/Scripts/app-icon/owner/mark.py`, unchanged geometry: 11°, three plates and the B) in brand red `#FF2A14` on the app's black. It is the logo itself in red, the clearest red at 40 px, the same picture in dark mode, and the splash's first frame, so iOS's launch zoom lands on the same image. Flat fills only; iOS adds the glass.
+- **Not chosen** (all in `icons.html`): **b** black on red (loudest, but the logo turns black, the tile melts into warm wallpapers and red neighbours, and dark mode has to flip it back to a; kept as the Inverse alternate). **c1** red halftone dots fading from the top (good above 120 px, a dirty band at 60 and 40). **c2** a soft red wash from the top (close second; at 60 px the top reads as a brown haze, a glow by another name). **d** black on Home's wash (the B's bottom sinks into the dark red; looks like any red gradient app).
+- **Colours.** Field: a barely-there lift, `#101012` at the top to `#050506` at the bottom. Mark: `#FF2A14`, one flat fill. Red on that field is 5.1–5.4 : 1 (coral was 7.2 : 1); it holds at 40 px on dark, light and warm wallpapers because the tile is always black around it.
+- **Mark scale and centring.** The ink spans 75% of the tile width (was 78%): 768 × 466 px of 1024. Margins left 113, right 143, top 267, bottom 291: 15 px left of centre (the plates are lighter than the B) and 12 px high (optical lift), both from `mark.fit`. At 78% the plates touch the squircle's shoulders once iOS adds its glass edge.
+- **Appearances (iOS 18+).** Default as above. Dark: the same mark on `#0A0A0B` to `#000000`. Tinted: a white mark on black, which iOS colours with the person's tint. Each alternate ships the same three files.
+- **Alternates.** Same mark, flat colours. Metals (Gold, Iron, Platinum) get one soft two-stop ramp across the whole mark and nothing else: no bevels, no shine. Earned by training, never sold. Picker order follows how hard each is to earn.
+
+  | Icon | Line | Earned | Look |
+  |---|---|---|---|
+  | Bruut (main) | "Red on black. The house colours." | Day one | `#FF2A14` on black |
+  | Blackout | "Grey on black. Says nothing, lifts anyway." | Day one (kept) | flat `#4B4B51` on black |
+  | Inverse · **proposed** | "Black on red. Same mark, louder." | 10 workouts (existing workouts rule) | `#070708` on `#FF2E18`→`#F0240F`; dark mode is red on black |
+  | Gold | "Gold is for records. You know the rule." | 10 records (kept) | `#F8D27A`→`#D49A2C` on warm black |
+  | Iron | "Bare metal, nothing polished." | 50 workouts (kept) | `#A3ABB5`→`#5E6670` on blue-black |
+  | Emerald · **proposed** | "Green means done. Twelve weeks of it." | Weekly target hit 12 weeks running (the "12 weeks" badge run; snowflakes count) | `#2FD67B` on black |
+  | Chalk | "Black on chalk. A hundred sessions of dust." | 100 workouts (kept) | `#070708` on `#F1EEE8`→`#E2DED5`; dark is chalk on black |
+  | Halftone · **proposed** | "Every muscle, one dot at a time." | Every muscle group on the map trained in one 7-day window | the mark printed in red dots on an 11° lattice, solid at the top, opening downward, over the mark at 18% |
+  | Platinum · **proposed** | "The top rung. Not silver. Look again." | Top rung of any lift badge ladder | `#FBFAFF`→`#C4BBE3` on violet black |
+
+- **Owner decisions for the proposed rules.** Emerald needs a new `IconUnlock` case for a week run (or reuse the badge "weeks-12"). Halftone needs a muscle count: the code's map has 18 groups (`Muscle`), the mockups say 15; and whether a set counts for its helper muscles. Platinum depends on the platinum top rung shipping (the code still tops ladders with gold), and should count lift badges only, since a 30K step day would make it a one-day icon. Inverse uses the existing workouts rule. Left out: Lilac (the one-button colour) and Coral (retired).
+- **Files.** Production 1024 × 1024 PNGs (RGB, no alpha, square) with `Contents.json` for every set, including the four new ones, are staged outside the repo for the drop-in once approved. Dropping them in also needs the new case names in `AppIconChoice`, the alternate names in `project.yml`, new `IconPreview*` images, the main icon's line in `AppIconStore.swift`, and the icon script README updated to red and 75%.
