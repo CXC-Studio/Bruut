@@ -395,7 +395,7 @@ const ART={
   [[24,26,92],[54,18,68],[250,18,68],[276,26,92]].forEach(([x,w,h])=>{mx.fillStyle=LIT;rr(x-w/2+ (x<150?0:0),51-h/2,w,h,9);mx.fillStyle=DUO;rr(x-w/2+7,51-h/2+7,w-14,h-14,4)})},
  week:(mx,W,H,o)=>{const pat=o.pat.split('');const w=34,g=(W-40-7*w)/6;pat.forEach((p,i)=>{const x=20+i*(w+g);const h=p==='-'?22:H-28;mx.fillStyle=p==='-'?DIM:LIT;mx.beginPath();mx.roundRect(x,H-24-h,w,h,10);mx.fill()})},
  glyph:(mx,W,H,o)=>{const I=ICONS[o.k];const s=(H-8)/20;mx.save();mx.translate(W/2-12*s,H/2-12*s-1);mx.scale(s,s);
-  mx.lineJoin='round';for(const l of I.L){const c=l[0]==='hi'?LIT:DUO;if(l[1]==='f'){mx.fillStyle=c;mx.fill(new Path2D(l[2]))}else{mx.strokeStyle=c;mx.lineWidth=l[3]||2;mx.lineCap='butt';mx.stroke(new Path2D(l[2]))}}
+  mx.lineJoin='round';for(const l of I.L){const c=LIT;if(l[1]==='f'){mx.fillStyle=c;mx.fill(new Path2D(l[2]))}else{mx.strokeStyle=c;mx.lineWidth=l[3]||2;mx.lineCap='butt';mx.stroke(new Path2D(l[2]))}}
   mx.globalCompositeOperation='destination-out';for(const c of I.C||[]){if(c[0]==='f')mx.fill(new Path2D(c[1]));else{mx.lineWidth=c[2]*1.4;mx.lineCap='round';mx.stroke(new Path2D(c[1]))}}mx.restore()},
  ecg:(mx,W,H,o)=>{const N=[6.9,7.6,5.8,7.2,8.1,7.0,7.4];const w=26,g=(W-40-7*w)/6;N.forEach((v,i)=>{const h=v/9*(H-30);mx.fillStyle=DIM;mx.beginPath();mx.roundRect(20+i*(w+g),H-h,w,h,8);mx.fill()});
   mx.strokeStyle=LIT;mx.lineWidth=9;mx.lineCap='round';mx.lineJoin='round';const y=H*.42;mx.beginPath();
