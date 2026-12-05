@@ -354,7 +354,7 @@ const maxCell=(m,x,y)=>`<div style="left:${x}px;top:${y}px;width:154px;height:94
 const progTop=`
 <div class="wash" style="${RED}"></div>${SB()}
 ${head('Fri, Dec 4 · Progress',{right:`<div style="right:22px;top:58px">${AVA}</div>`})}
-${HERO({top:100,n:'11',noun:'weeks',state:'on target'})}
+${HERO({top:100,n:'11',noun:'weeks',state:`<span style="display:inline-flex;align-items:center;gap:6px"><span style="width:16px;height:16px;border-radius:8px;background:${GREEN};display:grid;place-items:center"><svg width="10" height="10" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#062614" stroke-width="5.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>on target</span>`,stateC:'#fff'})}
 <div class="say" style="left:22px;right:22px;top:228px"><b>3 of 4</b> this week. One more by Sunday makes it 12.</div>
 ${streak(290)}
 ${STATS([['44','workouts'],['9','records',GOLD],['▲6%','stronger']],366,22,13)}
@@ -415,8 +415,8 @@ ${month(196)}
 <div style="left:30px;top:500px" class="t"><span style="font-size:19px">Push Day</span></div>
 <div style="right:30px;top:503px;font:500 12px Inter;color:#8d8d94">6:31 – 7:22 PM · 51 min</div>
 ${wrow('bar','Bench Press','4 × 8 · 180 lb · ↳ D1 135 × 10',`<span class="num" style="font-size:15px">180<span style="font:600 10px Inter;color:#8d8d94;margin-left:3px">LB</span></span>`,530)}
-${wrow('db','Incline Dumbbell Press','3 × 10 · 65 lb each',`<span class="num" style="font-size:15px">65<span style="font:600 10px Inter;color:#8d8d94;margin-left:3px">EACH</span></span>`,570)}
-${wrow('bar','Seated Overhead Press','3 × 8 · 135 lb · record',`<span style="display:flex;align-items:center;gap:6px">${plateImg(18)}<span class="num" style="font-size:15px;color:${GOLD}">135</span></span>`,610,true)}
+${wrow('db','Incline DB Press','3 × 10 · 65 lb each',`<span class="num" style="font-size:15px">65<span style="font:600 10px Inter;color:#8d8d94;margin-left:3px">EACH</span></span>`,570)}
+${wrow('bar','Seated OHP','3 × 8 · 135 lb · record',`<span style="display:flex;align-items:center;gap:6px">${plateImg(18)}<span class="num" style="font-size:15px;color:${GOLD}">135</span></span>`,610,true)}
 ${TABS(2)}`;
 
 /* ---------- 4. A LIFT: Bench Press, the history scrubbed ---------- */
@@ -477,7 +477,7 @@ const records=`
 ${SB()}${head('Fri, Dec 4 · Records',{back:'#1d1d20'})}
 ${HERO({top:100,n:'9',col:GOLD,noun:'records',state:'on 5 lifts',stateC:'#b9b9bf'})}
 <div class="say" style="left:22px;right:22px;top:228px;font-size:16px">Newest today: <b>140 × 8</b> on the seated overhead press.</div>
-${rack(284,'Seated Overhead Press','2 plates',[['140','LB × 8','DEC 4',-4],['135','LB × 8','NOV 13',1.5]])}
+${rack(284,'Seated OHP','2 plates',[['140','LB × 8','DEC 4',-4],['135','LB × 8','NOV 13',1.5]])}
 <span style="left:236px;top:${284+80}px;width:64px;height:84px;border-radius:12px;border:1.5px dashed rgba(255,255,255,.12);display:grid;place-items:center;font:600 11px/1.3 Inter;text-align:center;color:#6d6d74">Next<br>one</span>
 <i style="left:265px;top:${284+54}px;width:6px;height:22px;border-radius:2px;background:linear-gradient(90deg,#3a3a3f,#8a8a92,#3a3a3f)"></i>
 ${rack(468,'Bench Press','3 plates',[['185','LB × 9','NOV 6',1],['185','LB × 8','OCT 30',-1.5],['190','LB × 6','OCT 23',.5]])}
@@ -540,15 +540,15 @@ ${STATS([['14h 10m',''],['331k','lb'],['356','sets']],306,22,18)}
 <div class="k" style="left:22px;top:350px">Volume by week</div><div style="right:22px;top:348px;font:600 12px Inter;color:${GREEN}">${UP()}6% on October</div>
 ${WK.map(([d,v],i)=>{const h=v/89*70,x=22+i*76;return `<span style="left:${x}px;width:68px;top:${380+70-h-18}px;text-align:center;font:700 12px Unbounded;letter-spacing:-.03em;color:${i===3?'#fff':'#b9b9bf'}">${v}k</span><i style="left:${x+12}px;top:${380+70-h}px;width:44px;height:${h}px;border-radius:10px;background:${i===3?'#fff':'rgba(236,230,247,.42)'}"></i><span style="left:${x}px;width:68px;top:458px;text-align:center;font:500 11px Inter;color:#8d8d94">${d}</span>`}).join('')}
 <div class="k" style="left:22px;top:494px">Records</div>
-${recRow('Incline Dumbbell Press','70 × 10','Sat, Nov 21',512)}
+${recRow('Incline DB Press','70 × 10','Sat, Nov 21',512)}
 ${recRow('Deadlift','385 × 3','Mon, Nov 16',558)}
-${recRow('Seated Overhead Press','135 × 8','Fri, Nov 13',604)}
+${recRow('Seated OHP','135 × 8','Fri, Nov 13',604)}
 ${recRow('Bench Press','185 × 9','Fri, Nov 6',650,true)}
 ${TABS(2)}`;
 
 /* ---------- the rows ---------- */
 const ROW1=[
-{n:'Progress',p:'A main tab, so it wears the day\'s colour like Home and Train: red, because today was Push Day. The one huge thing is the streak: 11 weeks on your target, with "on target" in green. The sentence does this week\'s maths. Under it, twelve weeks of four bars each, green per workout, with this week\'s fourth dashed. Then the four main lifts\' estimated maxes, each with its 90-day line. Tap one to open the lift.',h:progTop},
+{n:'Progress',p:'A main tab, so it wears the day\'s colour like Home and Train: red, because today was Push Day. The one huge thing is the streak: 11 weeks on your target, with "on target" in white beside a green tick, since words on the wash stay white. The sentence does this week\'s maths. Under it, twelve weeks of four bars each, green per workout, with this week\'s fourth dashed. Then the four main lifts\' estimated maxes, each with its 90-day line. Tap one to open the lift.',h:progTop},
 {n:'Progress, scrolled',p:'The doors. Calendar shows the last five weeks as squares: green on a day trained, gold on a record day, today ringed. Records, Badges and Muscles each show what is behind them: the gold plate and its count, your newest medals, this week\'s dot body. Then November\'s recap, and Year in Iron, which opens on Dec 26. Nothing else lives on the tab.',h:progScrolled},
 {n:'Calendar, a day picked',p:'November, paged back with the arrows or a swipe. The month in one line: workouts, pounds, records in gold. A day trained is green, a record day gold, a rest day dark. The picked day has a white ring. Under the grid, the day\'s state as a word ("New record" in gold), then the workout itself. Tap it for every set. Below, the month\'s trained days as rows.',h:calendar},
 {n:'A lift, scrubbed',p:'Bench Press, from the maxes or any lift row. The one huge thing is the estimated max. Pick what the chart shows and how far back. Each dot is a session, gold where it set a new best. Drag along it: a tick per session, a callout with the date and top set, the others dim. Then the records and every session with its sets, drop sets as "↳ D1". The drawing at the top right opens How to.',h:lift}];

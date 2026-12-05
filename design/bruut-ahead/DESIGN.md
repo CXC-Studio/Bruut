@@ -10,6 +10,7 @@ Open `mockup.html` in a browser to see every screen in a phone frame. This file 
 - Primary button (only one per screen): lilac `#ECE6F7`, text `#121014`, height 56, fully rounded.
 - Done: green `#2FD67B`. No lime anywhere. Water: blue `#4AA3FF` on `#1D2733`.
 - Brand red: `#FF2A14` (logo, icon, wordmark off the wash). Replaces coral.
+- State words on a wash are white (with a green mark); green words only on black or tiles.
 - Grey text: `#B9B9BF` labels, `#8D8D94` captions.
 
 ## Type
@@ -76,8 +77,8 @@ Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, l
 4. The lifts on one tile, a row each, 40 tall: equipment tile 30 (barbell, dumbbell, cable glyphs), name Inter Semibold 14.5 over its scheme ("4 × 8", 12 grey), the weight Unbounded 16 right with "LB" / "EACH" in 10 pt caps.
 5. Grey pills, 34 tall `#1D1D20`: Edit, Empty workout, Details. Under way: Details only.
 6. "Start push day", the one lilac button. Under way it reads "Resume" and names the lift and sets.
-7. Below, scrolling: Start from (routines and recent), the four quick tiles, your program, other programs, weekly volume.
-- Week done (target met): the week becomes the hero. "4 of 4" Unbounded 72 green; "**Week done.** 4 workouts, 2 records." ("Week done." green); stats "3h 14m · 82 sets · ▲ 9% volume"; the squares. A rest day has no lilac button: a Today tile ("Rest day" Unbounded 24, "Next: Pull Day · Mon") with grey pills Train anyway and Empty workout. Then the quick tiles 2 × 2, 60 tall: Exercises (212 lifts), History (14 this month), Records (9, gold), Muscles (82 sets · 7 days). Then Your program with its weeks as capsules (green done, white this one).
+7. Below, scrolling: Start from (routines and recent), Exercises (107 lifts), your program, other programs, weekly volume.
+- Week done (target met): the week becomes the hero. "4 of 4" Unbounded 72 white; an 18 pt green tick disc, then "**Week done.** 4 workouts, 2 records." (Inter 16, white); stats "3h 14m · 82 sets · ▲ 9% volume"; the squares. A rest day has no lilac button: a Today tile ("Rest day" Unbounded 24, "Next: Pull Day · Mon") with grey pills Train anyway and Empty workout. Then Exercises as one row tile, 52 tall: search glyph, "Exercises", "107 lifts", chevron. Then Your program, 106 tall: "YOUR PROGRAM · WAVE 3" caps, Change, "Training Max Waves" Unbounded 19, and its four weeks as bars (green done, white this one, dark to come) labelled WEEK 1, WEEK 2, WEEK 3, LIGHTER, as on Programs. History, Records and Muscles are not on Train: Progress owns them.
 
 ## Workout preview (`train.html`)
 - Red wash. Header: back, "Fri, Dec 4 · Today"; Edit and Share as 40 pt circles (black 30%) at the right.
@@ -207,7 +208,7 @@ Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, l
 - A main tab, so it wears the day's wash like Home and Train (red on a training day, violet on a rest day). Every page behind it is flat black: gold, green and the dot body carry those pages.
 - The pattern on every Progress page: a huge numeral (Unbounded Bold 112, tracking -6%), the noun beside it (Unbounded 24) and its state under the noun as a coloured word (Inter Bold 15). Gap between numeral and noun 12% of the numeral's size, noun top at 29% of it.
 - Header as Train: "Fri, Dec 4 · Progress" at 22, 67; avatar right. Scrolled: black behind it, "11 weeks on target" on the right.
-1. Hero: the streak, "11" + "weeks" + "on target" (green). Under it the maths, Inter Semibold 18: "**3 of 4** this week. One more by Sunday makes it 12."
+1. Hero: the streak, "11" + "weeks" + "on target" (white, after a 16 pt green tick disc: it sits on the wash). Under it the maths, Inter Semibold 18: "**3 of 4** this week. One more by Sunday makes it 12."
 2. Twelve weeks, oldest left: a column per week, 18 wide, of 4 bars 7 tall (3 apart, r2.5), one per workout of the target, green when done; this week's still-to-come bars dashed white. "Sep 14" left and "This week" right, 11 pt.
 3. Stats row as Home: "44 workouts · 9 records · ▲6% stronger" (records gold), 13 pt gaps.
 4. Estimated maxes, one tile, 2 × 2 cells split by hairlines: the four main lifts (Bench Press, Back Squat, Deadlift, Overhead Press). Name 12.5 grey, the max Unbounded 28 + "LB", "▲ 18 lb" green (over 90 days, said in the tile's label), a 50 × 22 lilac-white line of the 90 days ending in a white dot. A cell opens the lift. "All lifts ›" opens the lift list.
@@ -217,7 +218,6 @@ Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, l
   - Records, Badges, Muscles: three tiles in a row, 136 tall. Title + chevron, a picture of what is behind (the gold plate 56; the newest medal, 48 (today The 100s in platinum), with two earned ones fanned behind at 32; this week's dot body, chest up), the count (9 plates in gold, 14 of 32, 82 sets).
   - Monthly recap tile: "November" Unbounded 24, "**17 workouts** · ▲ 1 on October", four week bars (the latest white).
   - Year in Iron row, 66 tall: a "2026" tile, "Your year, page by page. Opens Dec 26." It opens the pages when the year is ready.
-- Train's quick tiles (History, Records, Muscles) open these same pages.
 
 ## Calendar (`progress.html`)
 - Black. Header with back: "Fri, Dec 4 · Calendar".
