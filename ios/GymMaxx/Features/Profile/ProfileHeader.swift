@@ -51,13 +51,13 @@ struct ProfileMonogram: View {
             if initials.isEmpty {
                 BoardPlate(size: size * 0.46, color: Sprint.muted)
             } else {
+                // Unbounded, like every name in the AHEAD style.
                 Text(initials)
-                    .font(.system(size: size * (initials.count > 1 ? 0.38 : 0.46), weight: .black).width(.condensed).italic())
+                    .font(.custom(AheadFont.bold, fixedSize: size * (initials.count > 1 ? 0.32 : 0.4)))
+                    .tracking(-size * 0.016)
                     .foregroundStyle(Color.white)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
-                    // Optical centre: the italic leans right.
-                    .offset(x: -size * 0.015)
                     .padding(.horizontal, size * 0.16)
             }
         }

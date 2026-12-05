@@ -183,15 +183,17 @@ enum Mock {
         static func == (a: Marker, b: Marker) -> Bool { a.id == b.id }
         func hash(into h: inout Hasher) { h.combine(id) }
     }
+    /// The mockup's panel (health.html, Labs): Nov 18 from Quest, CK and
+    /// creatinine high after training, the rest in range.
     static let markers = [
-        Marker(id: "ldl", name: "LDL", value: 118, display: "118", unit: "mg/dL", rangeText: "Under 100", scale: 0...200, ok: 0...100, history: [(128, "Aug 30"), (124, "Dec 2"), (118, "Mar 18")]),
-        Marker(id: "fer", name: "Ferritin", value: 42, display: "42", unit: "ng/mL", rangeText: "50 to 400", scale: 0...450, ok: 50...400, history: [(38, "Aug 30"), (40, "Dec 2"), (42, "Mar 18")]),
-        Marker(id: "tes", name: "Testosterone", value: 742, display: "742", unit: "ng/dL", rangeText: "264 to 916", scale: 0...1100, ok: 264...916, history: [(688, "Aug 30"), (710, "Dec 2"), (742, "Mar 18")]),
-        Marker(id: "vd", name: "Vitamin D", value: 58, display: "58", unit: "ng/mL", rangeText: "30 to 100", scale: 0...120, ok: 30...100, history: [(44, "Aug 30"), (51, "Dec 2"), (58, "Mar 18")]),
-        Marker(id: "hdl", name: "HDL", value: 62, display: "62", unit: "mg/dL", rangeText: "Over 40", scale: 0...100, ok: 40...100, history: [(58, "Aug 30"), (60, "Dec 2"), (62, "Mar 18")]),
-        Marker(id: "a1c", name: "HbA1c", value: 5.2, display: "5.2", unit: "%", rangeText: "Under 5.7", scale: 4...7, ok: 4...5.7, history: [(5.3, "Aug 30"), (5.2, "Dec 2"), (5.2, "Mar 18")]),
-        Marker(id: "ck", name: "Creatine kinase (CK)", value: 612, display: "612", unit: "U/L", rangeText: "30 to 220", scale: 0...800, ok: 30...220, history: [(240, "Aug 30"), (188, "Dec 2"), (612, "Mar 18")]),
-        Marker(id: "cre", name: "Creatinine", value: 1.28, display: "1.28", unit: "mg/dL", rangeText: "0.7 to 1.2", scale: 0.4...1.8, ok: 0.7...1.2, history: [(1.12, "Aug 30"), (1.21, "Dec 2"), (1.28, "Mar 18")]),
+        Marker(id: "ck", name: "CK", value: 612, display: "612", unit: "U/L", rangeText: "30 to 220", scale: 0...800, ok: 30...220, history: [(240, "Mar 12"), (188, "Jul 8"), (612, "Nov 18")]),
+        Marker(id: "cre", name: "Creatinine", value: 1.28, display: "1.28", unit: "mg/dL", rangeText: "0.7 to 1.2", scale: 0.4...1.8, ok: 0.7...1.2, history: [(1.12, "Mar 12"), (1.21, "Jul 8"), (1.28, "Nov 18")]),
+        Marker(id: "tes", name: "Testosterone", value: 742, display: "742", unit: "ng/dL", rangeText: "264 to 916", scale: 0...1100, ok: 264...916, history: [(688, "Mar 12"), (710, "Jul 8"), (742, "Nov 18")]),
+        Marker(id: "vd", name: "Vitamin D", value: 58, display: "58", unit: "ng/mL", rangeText: "30 to 100", scale: 0...120, ok: 30...100, history: [(44, "Mar 12"), (51, "Jul 8"), (58, "Nov 18")]),
+        Marker(id: "ldl", name: "LDL", value: 96, display: "96", unit: "mg/dL", rangeText: "Under 100", scale: 0...200, ok: 0...100, history: [(112, "Mar 12"), (104, "Jul 8"), (96, "Nov 18")]),
+        Marker(id: "hdl", name: "HDL", value: 62, display: "62", unit: "mg/dL", rangeText: "Over 40", scale: 0...100, ok: 40...100, history: [(58, "Mar 12"), (60, "Jul 8"), (62, "Nov 18")]),
+        Marker(id: "a1c", name: "HbA1c", value: 5.2, display: "5.2", unit: "%", rangeText: "Under 5.7", scale: 4...7, ok: 4...5.7, history: [(5.3, "Mar 12"), (5.2, "Jul 8"), (5.2, "Nov 18")]),
+        Marker(id: "fer", name: "Ferritin", value: 64, display: "64", unit: "ng/mL", rangeText: "50 to 400", scale: 0...450, ok: 50...400, history: [(58, "Mar 12"), (61, "Jul 8"), (64, "Nov 18")]),
     ]
 
     // MARK: Profile

@@ -232,12 +232,12 @@ struct HealthStepsTile: View {
         let pct = Int((Double(count) / Double(goal) * 100).rounded())
         NavigationLink(value: Route.steps) {
             VStack(alignment: .leading, spacing: 0) {
-                Label("Steps", systemImage: "figure.walk")
+                Label("Steps", systemImage: "shoe.fill")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Sprint.muted)
+                    .foregroundStyle(HealthLook.tileLabel)
                     .frame(minHeight: 26, alignment: .leading)
                 Text(steps.loaded ? count.formatted() : "–")
-                    .wide(.tile)
+                    .wide(.rest)
                     .foregroundStyle(met ? Sprint.done : Color.white)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
@@ -282,15 +282,12 @@ struct HealthWaterTile: View {
                 HStack {
                     Label("Water", systemImage: "drop.fill")
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Sprint.muted)
-                        .labelStyle(WaterLabelStyle())
+                        .foregroundStyle(HealthLook.waterLabel)
                     Spacer(minLength: 4)
                     Color.clear.frame(width: 1, height: 26)
                 }
-                HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text(water.todayText).wide(.tile)
-                    Text(water.unit.label).wide(.row)
-                }
+                Text("\(water.todayText) \(water.unit.label)")
+                    .wide(.rest)
                 .foregroundStyle(reached ? Sprint.done : Color.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
@@ -336,16 +333,6 @@ struct HealthWaterTile: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Water")
         .accessibilityIdentifier("homeWater")
-    }
-}
-
-/// The drop in Water's blue beside a grey word.
-private struct WaterLabelStyle: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 5) {
-            configuration.icon.foregroundStyle(Sprint.water)
-            configuration.title
-        }
     }
 }
 
@@ -418,9 +405,11 @@ struct HealthRowsTile: View {
                         valueText("\(taken) of \(items.count)", unit: nil)
                         HStack(spacing: 3) {
                             ForEach(Array(items.prefix(8).enumerated()), id: \.offset) { _, item in
-                                Circle()
-                                    .fill(stack.isTaken(item) ? Sprint.done : Color.white.opacity(0.18))
-                                    .frame(width: 7, height: 7)
+                                if stack.isTaken(item) {
+                                    Circle().fill(Sprint.done).frame(width: 7, height: 7)
+                                } else {
+                                    Circle().strokeBorder(HealthLook.dotRing, lineWidth: 1.4).frame(width: 7, height: 7)
+                                }
                             }
                         }
                         .accessibilityHidden(true)
@@ -436,7 +425,7 @@ struct HealthRowsTile: View {
     private var labsRow: some View {
         let summary = LabSummary.current(labs)
         return NavigationLink(value: Route.labs) {
-            row(icon: "testtube.2", title: "Labs",
+            row(icon: "flask.fill", title: "Labs",
                 note: summary.map { "\($0.dateText) · \($0.rows.count) markers" } ?? "Add a panel", chevron: true) {
                 if let summary {
                     let out = summary.rows.filter { $0.band?.flag != nil }

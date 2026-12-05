@@ -41,8 +41,9 @@ final class StepHistory {
         if Motion.uiTesting {
             // The screenshot walk's lifter: the sample steps, 60 weeks back,
             // with the sample day's shape spread over each day.
-            let demo = (try? await MockSteps().days(420)) ?? []
-            days = demo.map { Day(date: $0.0, steps: $0.1, miles: nil) }
+            // Oldest first, as Health's are; a mile is about 2,180 steps.
+            let demo = ((try? await MockSteps().days(420)) ?? []).sorted { $0.0 < $1.0 }
+            days = demo.map { Day(date: $0.0, steps: $0.1, miles: (Double($0.1) / 2_180 * 10).rounded() / 10) }
             let shape = (try? await MockSteps().today())?.hours ?? []
             recentHours = Self.spread(demo.suffix(Self.hourWindow + 1).dropLast().map { ($0.0, $0.1) }, shape: shape, cal: cal)
             finish()

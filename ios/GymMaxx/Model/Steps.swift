@@ -201,12 +201,22 @@ struct HealthKitSteps: StepsReader {
 struct MockSteps: StepsReader {
     func requestAccess() async throws {}
 
+    /// The mockup's day (water-steps.html, Steps): 7,412 by 6:42 PM, the
+    /// hour now still going. The hours slide so the day ends on the hour
+    /// it is, whatever the clock says.
     func today() async throws -> StepToday? {
-        var hours = [0, 0, 0, 0, 0, 0, 120, 640, 910, 380, 260, 540, 1_180, 420, 310, 280, 650, 1_290, 441, 0, 0, 0, 0, 0]
+        let mockup = [0, 0, 0, 0, 0, 0, 60, 720, 880, 310, 260, 640, 1_280, 420, 350, 290, 910, 1_204, 88, 0, 0, 0, 0, 0]
+        let now = Calendar.current.component(.hour, from: .now)
+        let shift = 18 - now
+        var hours = (0..<24).map { (h: Int) -> Int in
+            let i = h + shift
+            return (h <= now && mockup.indices.contains(i)) ? mockup[i] : 0
+        }
         // A big day for screenshots: past 2x the goal and a new best.
         if ProcessInfo.processInfo.arguments.contains("-stepsBest") { hours = hours.map { $0 * 27 / 10 } }
         let total = hours.reduce(0, +)
-        return StepToday(hours: hours, watch: total - 1_211, phone: 1_211, miles: 4.1, floors: 6, activeKcal: 312)
+        let miles = (Double(total) / 2_180 * 10).rounded() / 10
+        return StepToday(hours: hours, watch: max(0, total - 1_211), phone: min(total, 1_211), miles: miles, floors: 6, activeKcal: 312)
     }
 
     /// The demo yesterday was a little slower by this time.
@@ -224,7 +234,7 @@ struct MockSteps: StepsReader {
             let date = cal.date(byAdding: .day, value: -back, to: today) ?? today
             let drift = 1 - min(0.24, Double(max(0, 56 - back)) / 56 * 0.24)
             var v = Int(Double(pattern[i % pattern.count]) * (back < 56 ? drift : 1))
-            if back == 0 { v = 8_421 }
+            if back == 0 { v = 7_412 }
             return (date, v)
         }
     }

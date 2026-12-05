@@ -34,6 +34,21 @@ enum HealthLook {
     static let waterChipInk = Color(red: 0.749, green: 0.878, blue: 1.0)
     /// #1F6BFF: the top of Water's wash.
     static let waterWash = Color(red: 0.122, green: 0.420, blue: 1.0)
+    /// #B9B9BF: a Health tile's label ("Steps").
+    static let tileLabel = Color(red: 0.725, green: 0.725, blue: 0.749)
+    /// #9FCFFF: Water's label and drop on its tile.
+    static let waterLabel = Color(red: 0.624, green: 0.812, blue: 1.0)
+    /// #232326, #2E2E33 and #3A3A3F: the drink sheets, their tiles and
+    /// their round buttons (water-widget.html).
+    static let drinkSheet = Color(red: 0.137, green: 0.137, blue: 0.149)
+    static let drinkTile = Color(red: 0.180, green: 0.180, blue: 0.200)
+    static let drinkButton = Color(red: 0.227, green: 0.227, blue: 0.247)
+    /// #A3A3AA: a drink sheet's grey line.
+    static let sheetNote = Color(red: 0.639, green: 0.639, blue: 0.667)
+    /// #E4E4E8: a "Strong" evidence tag.
+    static let strongInk = Color(red: 0.894, green: 0.894, blue: 0.910)
+    /// #55555B: the ring of a dose not taken yet.
+    static let dotRing = Color(red: 0.333, green: 0.333, blue: 0.357)
     /// #4A4A52: a Steps bar under 250 an hour.
     static let quietBar = Color(red: 0.290, green: 0.290, blue: 0.322)
     /// The height of a row on a Health tile.

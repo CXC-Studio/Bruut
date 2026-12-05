@@ -17,6 +17,9 @@ PPL="-program 6-Day_Push_Pull_Legs"
 # Progress reads the trained account on Training Max Waves, whose week
 # (Mon, Wed, Fri, Sat) is the demo log's, so planned days show their dot.
 WAVES="-program Training_Max_Waves"
+# Health and Profile as the mockups draw them: the lifter has a name, so
+# the avatar is a monogram and Profile says it.
+HEALTH="$TRAINED -userName Sam"
 
 shot() {
   local name="$1"; shift
@@ -43,8 +46,8 @@ shot s04-train        $NEW $PPL -screen train
 shot s05-preview      $NEW $PPL -screen preview
 WAIT=12 shot s06-logger       $NEW $PPL -screen logger
 shot s07-progress     $TRAINED $WAVES -screen progress
-shot s08-health       $TRAINED -screen health
-WAIT=12 shot s09-profile      $TRAINED -screen profile
+shot s08-health       $HEALTH -screen health
+WAIT=12 shot s09-profile      $HEALTH -screen profile
 shot s10-programs     $NEW $PPL -screen programs
 # The workout itself and what follows it, then the plan, the library and
 # a how-to.
@@ -69,15 +72,15 @@ WAIT=12 shot s27-muscle-callout $TRAINED $WAVES -screen muscleCallout
 WAIT=12 shot s28-year-in-iron $TRAINED $WAVES -screen yearInIron
 # Health and the pages behind it, Water with the drink picker, Steps, and
 # Profile's app icon picker.
-WAIT=12 shot s29-readiness    $TRAINED -screen readiness
-WAIT=12 shot s30-body         $TRAINED -screen body
-WAIT=14 shot s31-log-sheet    $TRAINED -screen logSheet
-WAIT=12 shot s32-supplements  $TRAINED -screen supplements
-WAIT=12 shot s33-labs         $TRAINED -screen labs
-WAIT=12 shot s34-water        $TRAINED -screen water
-WAIT=14 shot s35-drink        $TRAINED -screen drink
-WAIT=12 shot s36-steps        $TRAINED -screen steps
-WAIT=14 shot s37-icon-picker  $TRAINED -screen iconPicker
+WAIT=12 shot s29-readiness    $HEALTH -screen readiness
+WAIT=12 shot s30-body         $HEALTH -chartScrub YES -screen body
+WAIT=14 shot s31-log-sheet    $HEALTH -screen logSheet
+WAIT=12 shot s32-supplements  $HEALTH -screen supplements
+WAIT=12 shot s33-labs         $HEALTH -screen labs
+WAIT=12 shot s34-water        $HEALTH -screen water
+WAIT=14 shot s35-drink        $HEALTH -screen drink
+WAIT=12 shot s36-steps        $HEALTH -screen steps
+WAIT=14 shot s37-icon-picker  $HEALTH -screen iconPicker
 # Last: finishing a workout moves the program on a day for later launches.
 WAIT=12 shot s13-record       $TRAINED -screen record
 WAIT=12 shot s14-done         $TRAINED -screen done

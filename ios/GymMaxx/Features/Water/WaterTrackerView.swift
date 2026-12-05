@@ -31,7 +31,7 @@ struct WaterTrackerView: View {
     @State private var showsEarlier = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private static let bottleHeight: CGFloat = 236
+    private static let bottleHeight: CGFloat = 252
     /// Hours of today's drinks before "Show earlier hours".
     private static let hoursShown = 4
 
@@ -134,7 +134,7 @@ struct WaterTrackerView: View {
         .padding(.leading, Space.g2)
         .padding(.trailing, Space.g4)
         .padding(.vertical, Space.g4)
-        .frame(minHeight: 300, alignment: .top)
+        .frame(minHeight: 314, alignment: .top)
         .background {
             WaterSceneView(fill: water.progress, style: .hero,
                            disturbance: water.changeCount,
@@ -166,7 +166,7 @@ struct WaterTrackerView: View {
                 .foregroundStyle(ink)
                 .padding(.bottom, Space.g4)
             Text(sentence)
-                .font(HealthLook.sheetSentence)
+                .font(HealthLook.sentence)
                 .foregroundStyle(Color.white.opacity(0.86))
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.bottom, Space.g1)
@@ -219,7 +219,7 @@ struct WaterTrackerView: View {
 
     static func bold(_ strong: String, _ rest: String) -> AttributedString {
         var a = AttributedString(strong)
-        a.font = HealthLook.sheetSentence.weight(.heavy)
+        a.font = HealthLook.sentence.weight(.heavy)
         a.foregroundColor = Color.white
         return a + AttributedString(rest)
     }

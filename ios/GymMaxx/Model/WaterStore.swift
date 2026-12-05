@@ -831,11 +831,13 @@ final class WaterStore {
         return value
     }
 
-    /// `ounces` as a few drinks spread over today before now: 58 is
-    /// 16 + 12 + 16 + 14.
+    /// `ounces` as the mockup's day of drinks (water-steps.html): 58 is
+    /// 12 + 8 + 12 + 8 + 12 + 6, spaced as 7:20 AM to 5:40 PM are, with the
+    /// last an hour before now. Early in the day they squeeze in after
+    /// midnight.
     static func demoEntries(ounces: Double, now: Date, calendar: Calendar) -> [WaterEntry] {
         guard ounces > 0 else { return [] }
-        let pattern: [Double] = [16, 12, 16, 14]
+        let pattern: [Double] = [12, 8, 12, 8, 12, 6]
         var amounts: [Double] = []
         var left = min(ounces, 400)
         var i = 0
@@ -846,10 +848,24 @@ final class WaterStore {
             i += 1
         }
         let start = calendar.startOfDay(for: now)
-        let span = max(0, now.timeIntervalSince(start))
+        // Minutes before now for the mockup's six: 7:20, 9:05, 10:40,
+        // 12:30, 2:15 and 5:40 seen from 6:42 PM.
+        let back: [Double] = [682, 577, 482, 372, 267, 62]
+        let latest = now.addingTimeInterval(-62 * 60)
+        let earliest = max(start.addingTimeInterval(20 * 60), now.addingTimeInterval(-682 * 60))
         var result: [WaterEntry] = []
         for (n, oz) in amounts.enumerated() {
-            let at = start.addingTimeInterval(span * Double(n + 1) / Double(amounts.count + 1))
+            let at: Date
+            if latest > earliest {
+                // Where this drink falls in the mockup's day, 0 to 1.
+                let share: Double = amounts.count == back.count
+                    ? (682 - back[n]) / 620
+                    : (amounts.count > 1 ? Double(n) / Double(amounts.count - 1) : 1)
+                at = earliest.addingTimeInterval(latest.timeIntervalSince(earliest) * share)
+            } else {
+                let span = max(0, now.timeIntervalSince(start))
+                at = start.addingTimeInterval(span * Double(n + 1) / Double(amounts.count + 1))
+            }
             result.append(WaterEntry(date: at, milliliters: WaterUnit.ounces.inMilliliters(oz)))
         }
         return result

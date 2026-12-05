@@ -103,10 +103,10 @@ struct LabsPage: View {
         }
         var parts: [Text] = []
         if !high.isEmpty {
-            parts.append(Text("\(Text("\(high.count) high:").fontWeight(.heavy)) \(SupplementsPage.list(high)).").foregroundStyle(Sprint.amber))
+            parts.append(Text("\(Text("\(high.count) high:").foregroundStyle(Sprint.amber).fontWeight(.heavy)) \(SupplementsPage.list(high))."))
         }
         if !low.isEmpty {
-            parts.append(Text("\(Text("\(low.count) low:").fontWeight(.heavy)) \(SupplementsPage.list(low)).").foregroundStyle(Sprint.amber))
+            parts.append(Text("\(Text("\(low.count) low:").foregroundStyle(Sprint.amber).fontWeight(.heavy)) \(SupplementsPage.list(low))."))
         }
         return parts.reduce(Text("in range.")) { Text("\($0) \($1)") }
     }
@@ -114,7 +114,7 @@ struct LabsPage: View {
     private func advice(_ s: LabSummary) -> String {
         let ids = Set(s.outOfRange.compactMap { $0.marker?.id })
         if ids.contains("ck") || ids.contains("cre") {
-            return "Skip hard training for 48 hours before your next draw, and tell the lab you take creatine. Both move CK and creatinine."
+            return "Hard training and creatine both raise them. Before your next draw, skip heavy work for 48 hours and tell the lab you take creatine."
         }
         if s.outOfRange.isEmpty { return "Steady. Keep the same draw routine so the next panel compares fairly." }
         return "Bring the ones out of range up at your next checkup."
@@ -155,19 +155,8 @@ struct LabsPage: View {
                     }
                 }
             }
-            if Motion.uiTesting || store.panels.count <= 1 {
-                TileRule()
-                HStack(spacing: Space.g2) {
-                    Button { adding = true } label: { GreyPill(title: "Add a panel", icon: "plus") }
-                        .buttonStyle(.plain)
-                    Button { showsHealthRecords = true } label: { GreyPill(title: "From Apple Health", icon: "heart.fill") }
-                        .buttonStyle(.plain)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 4)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
         }
+        .padding(.bottom, 4)
         .aheadTile(radius: 22)
     }
 
@@ -208,8 +197,8 @@ struct LabsPage: View {
             .frame(minWidth: 78, alignment: .trailing)
         }
         .padding(.horizontal, 16)
-        .frame(minHeight: 40)
-        .overlay(alignment: .bottom) { if divider { TileRule().padding(.leading, 16) } }
+        .frame(minHeight: 38)
+        .overlay(alignment: .bottom) { if divider { TileRule().padding(.horizontal, 14) } }
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(r.name), \(r.value) \(r.unit)")

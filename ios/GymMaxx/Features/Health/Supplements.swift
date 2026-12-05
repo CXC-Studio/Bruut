@@ -171,16 +171,29 @@ final class SupplementStore {
         UserDefaults.standard.set(data, forKey: Self.key)
     }
 
-    /// The mockup's stack, for the screenshot walk only.
+    /// The mockup's stack (health.html, Supplements), for the screenshot
+    /// walk only: five, three ticked today, every dose the days before but
+    /// magnesium two days back.
     private static var demo: [SupplementEntry] {
-        let today = dayKey(.now)
-        let added = Calendar.current.date(byAdding: .day, value: -30, to: .now) ?? .now
-        return Mock.slots.flatMap { slot -> [SupplementEntry] in
-            let s: SupplementSlot = slot.name == "Morning" ? .morning : slot.name == "Night" ? .night : .training
-            return slot.items.map { item in
-                SupplementEntry(name: item.name, dose: item.dose, slot: s, added: added,
-                                takenDays: item.taken ? [today] : [])
+        let cal = Calendar.current
+        let added = cal.date(byAdding: .day, value: -30, to: .now) ?? .now
+        let stack: [(name: String, dose: String, slot: SupplementSlot, today: Bool)] = [
+            ("Creatine", "5 g", .morning, true),
+            ("Vitamin D3", "2,000 IU", .morning, true),
+            ("Omega-3", "2 g", .morning, true),
+            ("Caffeine", "200 mg", .training, false),
+            ("Magnesium glycinate", "400 mg", .night, false),
+        ]
+        return stack.map { item in
+            var days: [String] = []
+            for back in 0..<30 {
+                guard let day = cal.date(byAdding: .day, value: -back, to: .now) else { continue }
+                if back == 0 && !item.today { continue }
+                if back == 2 && item.slot == .night { continue }
+                days.append(dayKey(day))
             }
+            return SupplementEntry(name: item.name, dose: item.dose, slot: item.slot, added: added,
+                                   takenDays: days.sorted())
         }
     }
 }
@@ -263,16 +276,11 @@ struct SupplementsPage: View {
         let taken = store.takenToday
         let total = store.items.count
         return VStack(alignment: .leading, spacing: Space.g1) {
-            HStack(alignment: .lastTextBaseline, spacing: 8) {
-                Text("\(taken) of \(total)")
-                    .wide(.number)
-                    .foregroundStyle(taken == total ? Sprint.done : Color.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                Text("taken")
-                    .font(HealthLook.bigUnit)
-                    .foregroundStyle(Sprint.muted)
-            }
+            Text("\(taken) of \(total)")
+                .wide(.number)
+                .foregroundStyle(taken == total ? Sprint.done : Color.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(taken) of \(total) taken today")
             .accessibilityIdentifier("stackHero")
@@ -294,10 +302,21 @@ struct SupplementsPage: View {
             case .night: when = " tonight"
             case .anytime: when = ""
             }
-            return item.name.lowercased() + when
+            return Self.spoken(item.name) + when
         }
         let lead = Text("\(left.count) to go:").foregroundStyle(Color.white).fontWeight(.heavy)
-        return Text("\(lead) \(Self.list(parts)).")
+        return Text("\(lead) \(parts.joined(separator: ", ")).")
+    }
+
+    /// A name inside a sentence: "Magnesium glycinate" says "magnesium",
+    /// "Omega-3" says "omega-3", "Vitamin D3" says "vitamin D3".
+    static func spoken(_ name: String) -> String {
+        var words = name.split(separator: " ").map(String.init)
+        if words.count == 2, words[1] == words[1].lowercased() { words = [words[0]] }
+        guard let first = words.first, let c = first.first else { return name }
+        let rest = first.dropFirst()
+        let head = rest.contains(where: { $0.isUppercase }) ? first : c.lowercased() + rest
+        return ([head] + words.dropFirst()).joined(separator: " ")
     }
 
     /// "a", "a and b", "a, b and c".
@@ -324,21 +343,20 @@ struct SupplementsPage: View {
         }
         let taken = cells.reduce(0) { $0 + $1.taken }
         let possible = cells.reduce(0) { $0 + $1.possible }
-        return HStack(alignment: .bottom, spacing: Space.g3) {
+        let todayIndex = monday.firstIndex { cal.isDate($0, inSameDayAs: today) }
+        return HStack(alignment: .center, spacing: Space.g4) {
             HStack(spacing: 5) {
-                ForEach(Array(cells.enumerated()), id: \.offset) { _, c in
-                    VStack(spacing: 4) {
-                        StackDayCell(taken: c.taken, possible: c.possible)
-                            .frame(width: 26, height: 26)
-                        Text(c.letter).font(.caption2.weight(.bold)).foregroundStyle(c.future ? Sprint.faint : Sprint.muted)
-                    }
+                ForEach(Array(cells.enumerated()), id: \.offset) { i, c in
+                    StackDayCell(taken: c.taken, possible: c.possible, letter: c.letter,
+                                 future: c.future, isToday: i == todayIndex)
+                        .frame(width: 26, height: 26)
                 }
             }
-            Spacer(minLength: Space.g2)
-            VStack(alignment: .trailing, spacing: 0) {
-                Text("\(taken) of \(possible)").wide(.row).foregroundStyle(Color.white)
-                Text("this week").font(.caption.weight(.medium)).foregroundStyle(Sprint.muted)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("\(taken) of \(possible)").wide(.small).foregroundStyle(Color.white)
+                Text("this week").font(.caption2.weight(.medium)).foregroundStyle(Sprint.muted)
             }
+            Spacer(minLength: 0)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("This week: \(taken) of \(possible) taken")
@@ -365,9 +383,12 @@ struct SupplementsPage: View {
     }
 
     private var stack: some View {
-        VStack(alignment: .leading, spacing: Space.g2) {
-            HealthCaps(title: "Today's stack")
+        VStack(alignment: .leading, spacing: 0) {
             VStack(spacing: 0) {
+                HealthCaps(title: "Today's stack", trailing: "Tap a row to edit")
+                    .padding(.horizontal, 16)
+                    .padding(.top, 14)
+                    .padding(.bottom, 4)
                 ForEach(ordered) { item in
                     row(item)
                 }
@@ -399,7 +420,7 @@ struct SupplementsPage: View {
         return HStack(spacing: Space.g2) {
             Button { editor = item } label: {
                 HStack(spacing: Space.g3) {
-                    GlyphTile(systemName: "pills.fill", size: 30)
+                    GlyphTile(systemName: "pill.fill", size: 30, tint: on ? Color.white : HealthLook.tileLabel)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.name)
                             .font(.subheadline.weight(.semibold))
@@ -413,7 +434,7 @@ struct SupplementsPage: View {
                         }
                     }
                     Spacer(minLength: Space.g2)
-                    EvidenceChip(name: item.name)
+                    EvidenceChip(name: item.name, hidesWeak: true)
                 }
                 .frame(minHeight: 50)
                 .contentShape(.rect)
@@ -526,21 +547,38 @@ struct SupplementsPage: View {
 private struct StackDayCell: View {
     let taken: Int
     let possible: Int
+    let letter: String
+    let future: Bool
+    let isToday: Bool
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
         let share = possible > 0 ? min(1, Double(taken) / Double(possible)) : 0
-        shape
-            .fill(possible == 0 ? Color.white.opacity(0.035) : BoardPalette.restCell)
-            .overlay {
+        let full = possible > 0 && share >= 1
+        ZStack {
+            shape.fill(full ? Sprint.done : Color.white.opacity(0.05))
+            if !full, share > 0 {
                 GeometryReader { g in
                     Rectangle()
-                        .fill(share >= 1 ? Sprint.done : Sprint.done.opacity(0.5))
+                        .fill(Sprint.done.opacity(0.32))
                         .frame(height: g.size.height * share)
                         .frame(maxHeight: .infinity, alignment: .bottom)
                 }
+                .clipShape(shape)
             }
-            .clipShape(shape)
+            if full {
+                Image(systemName: "checkmark")
+                    .font(.caption.weight(.heavy))
+                    .foregroundStyle(BoardPalette.greenInk)
+            } else {
+                Text(letter)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(future || possible == 0 ? Color.white.opacity(0.35) : Color.white)
+            }
+            if isToday {
+                shape.strokeBorder(Color.white, lineWidth: 2)
+            }
+        }
     }
 }
 

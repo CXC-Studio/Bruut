@@ -105,7 +105,6 @@ struct StepChartCard: View {
     @State private var selected: Int?
     /// An earlier day's hours, for Day paged back.
     @State private var pastHours: [Int] = []
-    @State private var showSource = false
     @State private var plotWidth: CGFloat = 300
     @State private var inbox = BadgeInbox.shared
     @State private var open: BadgeInfo?
@@ -161,19 +160,6 @@ struct StepChartCard: View {
             chart(p)
             insights(p)
                 .padding(.top, Space.g2)
-            Button { Motion.perform(Motion.settle, reduceMotion: reduceMotion) { showSource.toggle() } } label: {
-                Text(showSource
-                     ? "Watch \(store.today.watch.formatted()) + iPhone \(store.today.phone.formatted()) today. Apple Health counts each step once, which is why other apps can disagree. Days before Bruut kept your goal are judged against today's floor."
-                     : "From Apple Health · Watch and iPhone, counted once")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(Sprint.faint)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, minHeight: Space.minHit, alignment: .leading)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("stepSource")
         }
         .accessibilityIdentifier("stepHours")
         .sheet(item: $open) { BadgeDetailSheet(info: $0) }
@@ -320,9 +306,16 @@ struct StepChartCard: View {
         let heldTitle = held.map { label($0) } ?? ""
         let heldUnit = range == .year ? "a day" : "steps"
         let calloutFont: Font = .wide(.row)
+        // Every bar sits in a faint slot as tall as the chart, fainter for
+        // what's still to come, so an empty hour or day still reads as a place.
+        let tallest = max(p.bars.map(\.steps).max() ?? 0, goal ?? 0)
+        let top = max(1, Int((Double(tallest) * 1.08).rounded(.up)))
         return Chart {
             ForEach(p.bars) { b in
-                BarMark(x: .value("Bar", "\(b.index)"), y: .value("Steps", b.steps), width: .fixed(width))
+                BarMark(x: .value("Bar", "\(b.index)"), yStart: .value("Floor", 0), yEnd: .value("Slot", top), width: .fixed(width))
+                    .cornerRadius(min(radius, width / 2))
+                    .foregroundStyle(Color.white.opacity(b.isFuture ? 0.02 : 0.045))
+                BarMark(x: .value("Bar", "\(b.index)"), yStart: .value("Floor", 0), yEnd: .value("Steps", b.steps), width: .fixed(width))
                     .cornerRadius(min(radius, width / 2))
                     .foregroundStyle(fills[b.index] ?? Color.clear)
                     .opacity((picked == nil) || (picked == b.index) ? 1 : dimmed)
@@ -358,6 +351,7 @@ struct StepChartCard: View {
             }
         }
         .chartXScale(domain: keys)
+        .chartYScale(domain: 0...top)
         .chartXSelection(value: $raw)
         .chartOverlay { proxy in
             if let current {
@@ -420,6 +414,9 @@ struct StepChartCard: View {
                 if b.index % 6 == 0 {
                     let h = b.index
                     out["\(h)"] = h == 0 ? "12 AM" : h == 12 ? "12 PM" : h < 12 ? "\(h) AM" : "\(h - 12) PM"
+                } else if b.index == 23 {
+                    // The day's end, under the last slot.
+                    out["23"] = "12 AM"
                 }
             case .week:
                 out["\(b.index)"] = b.start.formatted(.dateTime.weekday(.narrow))

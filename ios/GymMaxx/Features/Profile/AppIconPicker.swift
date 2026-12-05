@@ -27,6 +27,14 @@ struct AppIconPicker: View {
         _focus = State(initialValue: AppIconStore.shared.current)
     }
 
+    /// The screenshot walk opens on the first icon still to earn, as the
+    /// mockup shows Gold, else the first earned one not in use.
+    private static func staged(_ store: AppIconStore, progress: IconProgress) -> AppIconChoice? {
+        guard Motion.uiTesting, UserDefaults.standard.string(forKey: "screen") == "iconPicker" else { return nil }
+        let all = AppIconChoice.allCases
+        return all.first { !$0.unlock.isMet(by: progress) } ?? all.first { $0 != store.current }
+    }
+
     var body: some View {
         let progress = counted ?? IconProgress(workouts: 0, records: 0)
         let shown = focus ?? store.current
@@ -45,8 +53,10 @@ struct AppIconPicker: View {
                     .padding(.top, Space.g3)
                 Text("Earn new icons by training. They're never for sale.")
                     .font(.footnote.weight(.medium))
-                    .foregroundStyle(Sprint.muted)
+                    .foregroundStyle(Sprint.faint)
+                    .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity)
                     .padding(.horizontal, Space.gutter)
                     .padding(.top, Space.g6)
             }
@@ -55,7 +65,11 @@ struct AppIconPicker: View {
         }
         .scrollIndicators(.hidden)
         .aheadPage()
-        .onAppear { counted = store.progress }
+        .onAppear {
+            let progress = store.progress
+            counted = progress
+            if let choice = Self.staged(store, progress: progress) { focus = choice }
+        }
         .onChange(of: focus) { old, new in
             // A tick as each icon settles, not on the first layout.
             if old != nil, new != nil, old != new { Feel.selection() }
@@ -98,7 +112,7 @@ struct AppIconPicker: View {
                                    .init(color: .black.opacity(0), location: 1)],
                            startPoint: .top, endPoint: .bottom)
         }
-        .overlay(alignment: .bottom) { TileRule().padding(.horizontal, Space.gutter) }
+        .overlay(alignment: .bottom) { TileRule() }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("App icon")
         .accessibilityValue("\(shown.title), \((all.firstIndex(of: shown) ?? 0) + 1) of \(all.count)")

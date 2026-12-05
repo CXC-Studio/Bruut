@@ -23,13 +23,20 @@ struct BodyMeasurementsCard: View {
         store.siteReadings.values.compactMap { $0.last?.date }.max()
     }
 
-    /// The four parts measured most recently.
+    /// The four parts measured most recently; on the same day, the ones a
+    /// cut is read by first (waist, body fat, arms, chest).
     private var newest: [BodyPart] {
         let parts = store.loggedParts
+        let order: [BodyPart] = [.waist, .bodyFat, .arm, .chest, .shoulders, .hips, .thigh, .neck, .forearm, .calf]
         func latest(_ p: BodyPart) -> Date {
-            p.sites.compactMap { store.latest($0)?.date }.max() ?? .distantPast
+            let d = p.sites.compactMap { store.latest($0)?.date }.max() ?? .distantPast
+            return store.calendar.startOfDay(for: d)
         }
-        return Array(parts.sorted { latest($0) > latest($1) }.prefix(4))
+        func rank(_ p: BodyPart) -> Int { order.firstIndex(of: p) ?? order.count }
+        return Array(parts.sorted { a, b in
+            let da = latest(a), db = latest(b)
+            return da != db ? da > db : rank(a) < rank(b)
+        }.prefix(4))
     }
 
     var body: some View {

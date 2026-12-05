@@ -346,9 +346,10 @@ struct RootView: View {
                 }
             }
         case "profile", "logger", "iconPicker":
-            // A cover needs the root on screen first.
+            // A cover needs the root on screen and settled first: at 600 ms
+            // a busy first launch sometimes dropped it.
             Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(600))
+                try? await Task.sleep(for: .milliseconds(1500))
                 switch screen {
                 case "profile": profile.show()
                 case "iconPicker":

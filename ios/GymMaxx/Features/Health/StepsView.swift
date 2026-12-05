@@ -37,6 +37,8 @@ struct StepsView: View {
                         .padding(.bottom, Space.g4)
                 }
                 StepGoalRow(store: store) { showsGoal = true }
+                    .padding(.bottom, Space.g3)
+                StepSourceNote(store: store)
             }
             .sprintScreen()
             .padding(.top, 60)
@@ -210,9 +212,8 @@ struct StepDaysBoard: View {
     var body: some View {
         let rows = days
         if !rows.isEmpty {
-            let met = rows.filter { $0.value.met }.count
             VStack(spacing: 0) {
-                HealthCaps(title: "Last 7 days", trailing: "\(met) of \(rows.count) on goal")
+                HealthCaps(title: "Last 7 days")
                     .padding(.bottom, Space.g1)
                 ForEach(Array(rows.enumerated()), id: \.element.id) { i, row in
                     dayRow(row.value, miles: row.miles, isToday: i == 0, last: i == rows.count - 1)
@@ -253,6 +254,32 @@ private struct StepDayRow: Identifiable {
     let value: StepDayValue
     let miles: Double?
     var id: Date { value.date }
+}
+
+// MARK: - Where the steps come from
+
+/// "From Apple Health · Watch and iPhone, counted once" at the foot; a tap
+/// says how today splits and why other apps can disagree.
+struct StepSourceNote: View {
+    let store: StepsStore
+    @State private var open = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button { Motion.perform(Motion.settle, reduceMotion: reduceMotion) { open.toggle() } } label: {
+            Text(open
+                 ? "Watch \(store.today.watch.formatted()) + iPhone \(store.today.phone.formatted()) today. Apple Health counts each step once, which is why other apps can disagree. Days before Bruut kept your goal are judged against today's floor."
+                 : "From Apple Health · Watch and iPhone, counted once")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(Sprint.faint)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: Space.minHit, alignment: .leading)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("stepSource")
+    }
 }
 
 // MARK: - The goal

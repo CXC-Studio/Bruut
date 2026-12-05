@@ -180,7 +180,7 @@ struct BodyPage: View {
             } else {
                 let left = BodyGoalMath.remaining(current: trend, goal: goal, start: start)
                 let bold = Text("\(BodyFormat.one(units.mass(left))) \(units.massSymbol)").foregroundStyle(Color.white).fontWeight(.heavy)
-                out = Text("\(out) \(bold) to \(BodyFormat.one(units.mass(goal))).")
+                out = Text("\(out) \(bold) to \(BodyFormat.trimmed(units.mass(goal))).")
             }
         } else {
             out = Text("\(out) Set a goal.")
@@ -419,12 +419,16 @@ struct BodyWeightChart: View {
             HStack(spacing: Space.g2) {
                 Caps(text: "Trend · \(range.spoken.replacingOccurrences(of: "Last ", with: ""))")
                 Spacer(minLength: Space.g2)
+                // The switch steps aside while a day is held.
                 MiniTrack(options: BodyRange.allCases, selected: range, title: { $0.short },
                           identifier: { "bodyRange-\($0.rawValue)" }, label: "Range") { r in
                     range = r
                     selected = nil
                     Feel.selection()
                 }
+                .fixedSize()
+                .opacity(held == nil ? 1 : 0)
+                .allowsHitTesting(held == nil)
             }
             if pts.isEmpty {
                 Text("No weigh-ins in this range.")
@@ -439,7 +443,8 @@ struct BodyWeightChart: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("bodyweightChart")
         .onAppear {
-            if ProcessInfo.processInfo.arguments.contains("-chartScrub"), pts.count > 4 { selected = pts.count - 4 }
+            // A held day about three weeks back, as the mockup scrubs it.
+            if ProcessInfo.processInfo.arguments.contains("-chartScrub"), pts.count > 4 { selected = max(0, pts.count - 25) }
         }
         .task {
             guard !drawn else { return }
@@ -512,7 +517,7 @@ struct BodyWeightChart: View {
                     .foregroundStyle(line)
                     .lineStyle(StrokeStyle(lineWidth: 2.8, lineCap: .round, lineJoin: .round))
             }
-            if held == nil, let last {
+            if let last {
                 PointMark(x: .value("Day", last.day), y: .value("Trend", u.mass(last.trend)))
                     .symbolSize(70)
                     .foregroundStyle(line)

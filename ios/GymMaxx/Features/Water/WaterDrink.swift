@@ -26,10 +26,15 @@ struct YourDrinkSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.g4) {
-            SheetTopRow(title: "Your drink") { dismiss() }
+            // No ×: the grabber and a swipe down close it, as in the mockup.
+            Text("Your drink")
+                .wide(.pad)
+                .foregroundStyle(Color.white)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.top, Space.g4)
             Text("What you usually drink at once. One tap adds it everywhere: Water, Home, your widgets, Lock Screen and Control Centre.")
                 .font(.footnote.weight(.medium))
-                .foregroundStyle(Sprint.muted)
+                .foregroundStyle(HealthLook.sheetNote)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, -Space.g2)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.g2), count: 3), spacing: Space.g2) {
@@ -45,7 +50,10 @@ struct YourDrinkSheet: View {
         .padding(.horizontal, Space.gutter)
         .padding(.top, Space.g3)
         .padding(.bottom, Space.g2)
-        .bruutSheet([.medium, .large])
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(HealthLook.drinkSheet)
+        .presentationCornerRadius(38)
         .accessibilityIdentifier("yourDrinkSheet")
     }
 
@@ -75,8 +83,8 @@ struct YourDrinkSheet: View {
                     .foregroundStyle(Sprint.muted)
                     .lineLimit(1)
             }
-            .frame(maxWidth: .infinity, minHeight: 96)
-            .background(Sprint.s2, in: .rect(cornerRadius: 18, style: .continuous))
+            .frame(maxWidth: .infinity, minHeight: 104)
+            .background(HealthLook.drinkTile, in: .rect(cornerRadius: 18, style: .continuous))
             .overlay {
                 if on { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.white, lineWidth: 2) }
             }
@@ -107,8 +115,8 @@ struct YourDrinkSheet: View {
             DrinkStepper(amount: $amount, range: unit.drinkRange, step: unit.drinkStep) { label($0) }
         }
         .padding(.horizontal, Space.g4)
-        .frame(minHeight: 56)
-        .background(Sprint.s2, in: .rect(cornerRadius: 18, style: .continuous))
+        .frame(minHeight: 52)
+        .background(HealthLook.drinkTile, in: .rect(cornerRadius: 16, style: .continuous))
     }
 
     private func save() {
@@ -152,10 +160,16 @@ struct OtherAmountSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.g4) {
-            SheetTopRow(title: "A different amount") { dismiss() }
+            Text("A different amount")
+                .wide(.pad)
+                .foregroundStyle(Color.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.top, Space.g4)
             Text("Just this once. Your drink stays \(water.drinkText).")
                 .font(.footnote.weight(.medium))
-                .foregroundStyle(Sprint.muted)
+                .foregroundStyle(HealthLook.sheetNote)
                 .padding(.top, -Space.g2)
             HStack {
                 roundButton("minus", label: "Less") { change(-unit.drinkStep) }
@@ -217,7 +231,10 @@ struct OtherAmountSheet: View {
         .padding(.horizontal, Space.gutter)
         .padding(.top, Space.g3)
         .padding(.bottom, Space.g2)
-        .bruutSheet([.medium])
+        .presentationDetents([.medium])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(HealthLook.drinkSheet)
+        .presentationCornerRadius(38)
     }
 
     private func change(_ by: Double) {
@@ -232,8 +249,8 @@ struct OtherAmountSheet: View {
             Image(systemName: icon)
                 .font(.headline.weight(.bold))
                 .foregroundStyle(Color.white)
-                .frame(width: 52, height: 52)
-                .background(Sprint.s2, in: .circle)
+                .frame(width: 56, height: 56)
+                .background(HealthLook.drinkButton, in: .circle)
                 .contentShape(.circle)
         }
         .buttonStyle(.plain)
@@ -273,8 +290,8 @@ struct DrinkStepper: View {
             Image(systemName: icon)
                 .font(.footnote.weight(.bold))
                 .foregroundStyle(Color.white)
-                .frame(width: 32, height: 32)
-                .background(Sprint.s3, in: .circle)
+                .frame(width: 34, height: 34)
+                .background(HealthLook.drinkButton, in: .circle)
                 .contentShape(MinHitShape())
         }
         .buttonStyle(.plain)

@@ -25,6 +25,7 @@ struct WeightEntrySheet: View {
     @State private var draft: BodyDraft
     @State private var date: Date
     @State private var confirmDelete = false
+    @State private var pickingDate = false
     @Environment(\.dismiss) private var dismiss
 
     /// What it opened with, as shown, to tell a real edit from none.
@@ -47,7 +48,12 @@ struct WeightEntrySheet: View {
         case .goal:
             start = (store.goal ?? store.trend).map { u.mass($0) }
         }
-        _draft = State(initialValue: BodyDraft(start))
+        var draft = BodyDraft(start)
+        // The screenshot walk shows a weigh-in being typed, as the mockup does.
+        if mode == .new, Motion.uiTesting, UserDefaults.standard.string(forKey: "screen") == "logSheet" {
+            for key in ["1", "8", "3", ".", "8"] { draft.press(key) }
+        }
+        _draft = State(initialValue: draft)
         _date = State(initialValue: when)
         original = start.map(BodyFormat.one)
     }
@@ -79,12 +85,16 @@ struct WeightEntrySheet: View {
                     }
                 }
             }
-            Spacer(minLength: 0)
             numberBlock
+                .padding(.top, Space.g2)
             nudges
             if mode != .goal { whenRow }
+            Spacer(minLength: 0)
             NumberPad(keys: Self.keys, columns: 3, height: 48) { press($0) }
-            Button(saveTitle) { save() }
+            Button { save() } label: {
+                Label(saveTitle, systemImage: "checkmark")
+                    .frame(maxWidth: .infinity)
+            }
                 .buttonStyle(.sprint(.primary, .large))
                 .disabled(!isValid)
                 .opacity(isValid ? 1 : 0.45)
@@ -107,6 +117,21 @@ struct WeightEntrySheet: View {
             Text(store.healthSyncEnabled ? "It's deleted from Apple Health too." : "This can't be undone.")
         }
         .onAppear { Feel.prepareLogger() }
+        .sheet(isPresented: $pickingDate) {
+            VStack(alignment: .leading, spacing: Space.g3) {
+                SheetTopRow(title: "When") { pickingDate = false }
+                DatePicker("When", selection: $date, in: BodyLimits.earliest...Date.now,
+                           displayedComponents: [.date, .hourAndMinute])
+                    .datePickerStyle(.graphical)
+                    .labelsHidden()
+                    .tint(Sprint.green)
+                    .accessibilityIdentifier("weightDatePicker")
+            }
+            .padding(.horizontal, Space.gutter)
+            .padding(.top, Space.g3)
+            .presentationDetents([.large])
+            .presentationBackground(Ahead.sheet)
+        }
     }
 
     // MARK: Number
@@ -123,7 +148,8 @@ struct WeightEntrySheet: View {
                     .contentTransition(.numericText())
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
-                Capsule().fill(Color.white).frame(width: 2.5, height: 54)
+                Capsule().fill(Color.white).frame(width: 3, height: 62)
+                    .alignmentGuide(.lastTextBaseline) { d in d[.bottom] - 4 }
                     .opacity(draft.fresh ? 0 : 1)
                     .accessibilityHidden(true)
                 Text(units.massSymbol)
@@ -201,20 +227,29 @@ struct WeightEntrySheet: View {
     /// "When · Today, 7:42 AM ›" between hairlines; change it to log a
     /// weigh-in you missed.
     private var whenRow: some View {
-        HStack {
-            Label("When", systemImage: "clock")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Sprint.muted)
-            Spacer()
-            DatePicker("When", selection: $date, in: BodyLimits.earliest...Date.now,
-                       displayedComponents: [.date, .hourAndMinute])
-                .labelsHidden()
-                .tint(Sprint.green)
+        Button { pickingDate = true } label: {
+            HStack(spacing: Space.g2) {
+                Label("When", systemImage: "clock")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Sprint.muted)
+                Spacer(minLength: Space.g2)
+                Text(BodyDates.short(date, calendar: store.calendar))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.white)
+                    .lineLimit(1)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Sprint.faint)
+                    .accessibilityHidden(true)
+            }
+            .frame(minHeight: 50)
+            .contentShape(.rect)
         }
-        .frame(minHeight: 48)
+        .buttonStyle(.plain)
         .overlay(alignment: .top) { TileRule() }
         .overlay(alignment: .bottom) { TileRule() }
-        .accessibilityElement(children: .contain)
+        .accessibilityLabel("When, \(BodyDates.spoken(date))")
+        .accessibilityHint("Changes the date and time")
         .accessibilityIdentifier("weightDate")
     }
 

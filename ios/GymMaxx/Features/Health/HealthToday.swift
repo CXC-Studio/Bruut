@@ -89,7 +89,7 @@ struct HealthCall {
         case .ready:
             return HealthCall(
                 verdict: .ready, readiness: Mock.readiness,
-                reason: "HRV and sleep are inside your normal. Breathing rate is a touch high, but one reading alone never changes the plan.",
+                reason: "Sleep and HRV are inside your normal. Breathing is a touch high, but one reading never changes the plan.",
                 plan: "Run \(workout) as written.",
                 readings: [
                     Reading(name: "HRV", value: 64, display: "64", unit: "ms", normal: 52...70, normalText: "52 to 70", scale: 35...85),
@@ -392,7 +392,7 @@ struct ReadinessWeekRow: View {
         let cal = Calendar.current
         let week = Self.week(cal)
         let today = cal.startOfDay(for: .now)
-        HStack(spacing: 6) {
+        HStack(spacing: 7) {
             ForEach(week, id: \.self) { d in
                 let s = days.first { cal.isDate($0.date, inSameDayAs: d) }?.score
                 cell(d, score: s, isToday: cal.isDate(d, inSameDayAs: today), future: d > today)
@@ -410,8 +410,8 @@ struct ReadinessWeekRow: View {
     private func cell(_ d: Date, score: Int?, isToday: Bool, future: Bool) -> some View {
         let tint: Color = score.map { ReadinessBand(score: $0).tint } ?? Sprint.faint
         return ZStack {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(score == nil ? Color.white.opacity(0.04) : tint.opacity(0.14))
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(score == nil ? Color.white.opacity(0.045) : tint.opacity(0.14))
             if let score {
                 Text("\(score)").wide(.chip).foregroundStyle(tint)
             } else {
@@ -420,11 +420,10 @@ struct ReadinessWeekRow: View {
                     .foregroundStyle(Sprint.faint)
             }
             if isToday {
-                RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white, lineWidth: 2)
+                RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white, lineWidth: 2)
             }
         }
-        .frame(maxWidth: 44)
-        .frame(height: 36)
+        .frame(width: 36, height: 36)
     }
 
     /// Monday to Sunday of this week.
@@ -582,14 +581,27 @@ enum Evidence {
     }
 }
 
-/// A supplement's evidence grade as a small steel tag: STRONG, SOME or
-/// WEAK (weak in muted ink). VoiceOver reads the outcome with it.
+/// A supplement's evidence grade as a small grey pill: "Strong", "Some" or
+/// "Weak" (Strong brightest, Weak muted). `hidesWeak` leaves weak out, as
+/// today's stack does. VoiceOver reads the outcome with it.
 struct EvidenceChip: View {
     let name: String
+    var hidesWeak = false
 
     var body: some View {
-        if let e = Evidence.of(name) {
-            StateTag(text: e.grade.rawValue, ink: e.grade == .weak ? Sprint.muted : Color.white)
+        if let e = Evidence.of(name), !(hidesWeak && e.grade == Evidence.Grade.weak) {
+            let ink: Color = switch e.grade {
+            case Evidence.Grade.strong: HealthLook.strongInk
+            case Evidence.Grade.some: HealthLook.tileLabel
+            case Evidence.Grade.weak: Sprint.muted
+            }
+            Text(e.grade.rawValue)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(ink)
+                .lineLimit(1)
+                .padding(.horizontal, 8)
+                .frame(height: 22)
+                .background(Color.white.opacity(0.08), in: .capsule)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Evidence \(e.grade.rawValue.lowercased()) for \(e.outcome)")
         }

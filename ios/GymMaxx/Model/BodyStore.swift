@@ -80,6 +80,9 @@ final class BodyStore {
     private(set) var changeCount = 0
 
     let isDemo: Bool
+    /// The screenshot walk's sample shows "Save to Apple Health" on, as
+    /// the mockups do. Nothing is ever written to Health in a demo.
+    private let demoHealthOn: Bool
     let units: BodyUnits
     let calendar: Calendar
     private let defaults: UserDefaults
@@ -110,6 +113,7 @@ final class BodyStore {
             self.health = HealthKitBodySync()
         }
         self.isDemo = seed != nil
+        if case .sample? = seed { self.demoHealthOn = true } else { self.demoHealthOn = false }
         self.weightHistory = HistoryStore<WeightEntry>(key: Self.weightsKey, version: Self.version, defaults: defaults, log: Self.log)
         self.measurementHistory = HistoryStore<MeasurementEntry>(key: Self.measurementsKey, version: Self.version, defaults: defaults, log: Self.log)
 
@@ -481,7 +485,8 @@ final class BodyStore {
     }
 
     private func currentHealthStatus() -> BodyHealthStatus {
-        if isDemo || !health.isAvailable { return .unavailable }
+        if isDemo { return demoHealthOn ? .on : .unavailable }
+        if !health.isAvailable { return .unavailable }
         guard defaults.bool(forKey: Self.healthSyncKey) else { return .off }
         return health.canSave(.mass) ? .on : .denied
     }
@@ -538,22 +543,29 @@ final class BodyStore {
     static func demo(now: Date, calendar: Calendar) -> (weights: [WeightEntry], measurements: [MeasurementEntry], goal: Double) {
         let today = calendar.startOfDay(for: now)
         var weights: [WeightEntry] = []
-        for back in stride(from: 92, through: 0, by: -1) {
+        // The mockup's cut (health.html, Body): about 0.6 lb a week down a
+        // straight line, scattered a pound either way, so the trend ends near
+        // 184.2 with 178 still to go. Today isn't weighed yet; yesterday was
+        // 184.6, so the log sheet opens on it.
+        for back in stride(from: 92, through: 1, by: -1) {
             // Skips about one morning in six, like a real log.
             if back % 6 == 4 { continue }
             guard let day = calendar.date(byAdding: .day, value: -back, to: today),
                   let at = calendar.date(bySettingHour: 7, minute: 10 + (back * 7) % 40, second: 0, of: day) else { continue }
-            let drift = 188.6 - Double(92 - back) * 0.041
-            let noise = sin(Double(back) * 1.7) * 0.9 + sin(Double(back) * 0.45) * 0.4
-            let lb = (drift + noise) * 10
-            weights.append(WeightEntry(date: at, kilograms: lb.rounded() / 10 * BodyUnits.kgPerLb))
+            let drift = 191.1 - Double(92 - back) * 0.085
+            let wobble = sin(Double(back) * 12.9898) * 43_758.5453
+            let noise = (wobble - wobble.rounded(.down) - 0.5) * 2.0
+            let lb = back == 1 ? 184.6 : (drift + noise)
+            weights.append(WeightEntry(date: at, kilograms: (lb * 10).rounded() / 10 * BodyUnits.kgPerLb))
         }
         var measurements: [MeasurementEntry] = []
+        // Centimetres; the last two sessions are the mockup's tiles in
+        // inches (waist 33.5, body fat 17.8, arms 15.3 and 15.4, chest 42.0).
         let sessions: [(Int, [BodySite: Double])] = [
-            (84, [.bodyFat: 19.2, .neck: 40.6, .shoulders: 124.5, .chest: 106.0, .leftArm: 38.1, .rightArm: 38.6, .waist: 90.2, .hips: 101.6, .leftThigh: 60.2, .rightThigh: 60.5]),
-            (56, [.bodyFat: 18.4, .neck: 40.4, .chest: 105.4, .leftArm: 38.4, .rightArm: 38.9, .waist: 88.6, .hips: 100.8]),
-            (28, [.bodyFat: 17.8, .neck: 40.1, .shoulders: 124.8, .chest: 105.0, .leftArm: 38.6, .rightArm: 39.1, .waist: 87.1, .hips: 100.1, .leftThigh: 59.6, .rightThigh: 59.9]),
-            (3, [.bodyFat: 17.1, .neck: 39.9, .shoulders: 125.2, .chest: 104.6, .leftArm: 38.9, .rightArm: 39.2, .waist: 85.9, .hips: 99.4, .leftThigh: 59.3, .rightThigh: 59.5]),
+            (84, [.bodyFat: 19.4, .neck: 40.6, .shoulders: 124.5, .chest: 104.9, .leftArm: 37.8, .rightArm: 38.1, .waist: 88.4, .hips: 101.6, .leftThigh: 60.2, .rightThigh: 60.5]),
+            (56, [.bodyFat: 18.8, .neck: 40.4, .chest: 105.2, .leftArm: 38.1, .rightArm: 38.4, .waist: 87.6, .hips: 100.8]),
+            (28, [.bodyFat: 18.2, .neck: 40.1, .shoulders: 124.8, .chest: 105.92, .leftArm: 38.35, .rightArm: 38.61, .waist: 86.36, .hips: 100.1, .leftThigh: 59.6, .rightThigh: 59.9]),
+            (5, [.bodyFat: 17.8, .neck: 39.9, .shoulders: 125.2, .chest: 106.68, .leftArm: 38.86, .rightArm: 39.12, .waist: 85.09, .hips: 99.4, .leftThigh: 59.3, .rightThigh: 59.5]),
         ]
         for (back, values) in sessions {
             guard let day = calendar.date(byAdding: .day, value: -back, to: today),
