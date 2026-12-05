@@ -133,7 +133,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,-apple-s
 .full{--water:#4aa3ff;--wtrk:#1d2733;--glo:#33414f}
 .tile.full{--wtrk:#1f2a36;--glo:#36444f}
 .wbtn{display:inline-flex;align-items:center;gap:5px;border-radius:999px;background:#f4f4f5;color:#0a0a0b;font-family:Inter,sans-serif;font-weight:700;white-space:nowrap;letter-spacing:-.01em}
-.tchip{position:absolute;height:26px;padding:0 10px;border-radius:13px;background:#22303f;color:#bfe0ff;font:650 12px/26px Inter;white-space:nowrap}
+.tchip{position:absolute;height:26px;padding:0 8px;border-radius:13px;background:#22303f;color:#bfe0ff;font:650 12px/26px Inter;white-space:nowrap}
 .wsb{display:grid;grid-template-columns:250px 1fr;gap:22px;padding:22px 0;border-top:1px solid var(--line)}
 .wsh h3{margin:0 0 8px;font:700 21px/1.15 Unbounded;letter-spacing:-.03em;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .wsh p{margin:0;font-size:13px;line-height:1.48;color:var(--mute)}
@@ -142,6 +142,28 @@ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,-apple-s
 .pairrow{margin-bottom:18px}
 .fitw{display:grid;grid-template-columns:120px repeat(5,182px);gap:14px;align-items:start;padding:10px 0;border-top:1px solid var(--line)}
 .fitw .slab h3{font-size:16px}
+.fit6{display:grid;grid-template-columns:130px repeat(6,158px);gap:14px;align-items:start;padding:10px 0;border-top:1px solid var(--line)}
+.fit6 .slab h3{font:700 16px/1.15 Unbounded;letter-spacing:-.03em;margin:0 0 4px}
+.wpg{position:absolute;inset:0;background:linear-gradient(180deg,#1f6bff 0%,#123f9e 20%,#06132f 48%,#000 66%)}
+.hero3{left:16px;right:16px;top:110px;height:236px;border-radius:26px;background:rgba(10,14,24,.55);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+.cir{border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none}
+.qchip{flex:1;height:44px;border-radius:22px;background:#1d1d20;font:600 14px/44px Inter;text-align:center;color:#fff;white-space:nowrap}
+.bigbtn{flex:1;height:56px;border-radius:28px;background:#f4f4f5;color:#0a0a0b;font:700 17px Inter;display:flex;align-items:center;justify-content:center;gap:8px;letter-spacing:-.01em}
+.undo{height:36px;border-radius:18px;background:#1d1d20;padding:0 6px 0 16px;display:flex;align-items:center;gap:12px;font:600 13.5px Inter;color:#d6d6db}
+.undo span{height:28px;border-radius:14px;background:#2c2c31;padding:0 12px;font:700 13px/28px Inter;color:#fff}
+.slist{border-radius:18px;background:#151517;overflow:hidden}.slist div{display:flex;justify-content:space-between;align-items:center;height:50px;padding:0 16px;font:500 15px Inter}.slist div+div{border-top:1px solid rgba(255,255,255,.07)}.slist b{font-weight:500;color:#9a9aa1}.slist .hl b{color:#fff;font-weight:600}
+.dsheet{position:absolute;left:8px;right:8px;bottom:8px;border-radius:38px;background:#232326;padding:12px 16px 18px;color:#fff;font-family:Inter,sans-serif;box-shadow:0 -10px 40px rgba(0,0,0,.45)}
+.grab{width:36px;height:5px;border-radius:3px;background:#55555b;margin:0 auto 14px}
+.pgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.ptile{position:relative;height:104px;border-radius:18px;background:#2e2e33;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:10px}
+.ptile.on{box-shadow:inset 0 0 0 2px #f4f4f5;background:#34343a}
+.ptile .pv{flex:1;display:flex;align-items:flex-end;padding-bottom:6px}
+.pn{font:700 18px/1 Unbounded;letter-spacing:-.04em}.pn span{font-size:.55em;margin-left:.1em}
+.pw{font:500 11px/1 Inter;color:#9a9aa1;margin-top:4px}
+.srow4{display:flex;justify-content:space-between;align-items:center;height:52px;padding:0 10px 0 16px;border-radius:16px;background:#2e2e33;margin-top:8px;font:500 15px Inter}
+.mchip{flex:1;height:36px;border-radius:18px;background:#2e2e33;font:600 14px/36px Inter;text-align:center}.mchip.on{box-shadow:inset 0 0 0 2px #f4f4f5}
+.rulerow{display:flex;gap:16px;padding:12px 0;align-items:flex-start}.rulerow+.rulerow{border-top:1px solid var(--line)}
+.rulerow .cellcap{max-width:286px}
 </style>
 </head>
 <body>
@@ -873,7 +895,10 @@ ${runs}
 </svg>`}
 
 /* ================= WATER STYLES ================= */
-const UN={oz:{goal:100,glass:12,tile:8,u:'oz'},ml:{goal:3000,glass:350,tile:250,u:'ml'}};
+const UN={oz:{goal:100,glass:12,u:'oz'},ml:{goal:3000,glass:350,u:'ml'}};
+const UU=(u,glass,goal)=>({...UN[u],glass,goal:goal||UN[u].goal});
+/* button labels: whole oz or ml; a litre or more reads in litres ("+1 L", "+1.5 L") */
+const AMT=(n,U)=>U.u==='ml'&&n>=1000?`${+(n/1000).toFixed(2)} L`:`${fmt(n)} ${U.u}`;
 const WB='#4aa3ff',WOFF='#1d2733';
 const ico=(g,l)=>`<div class="ic"><i style="background:${g}"></i>${l}</div>`;
 const DROPI=(s,c='#fff',bg='#0c0c0d')=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" style="display:block"><path d="M12 2.4C8.9 7 5.4 10.5 5.4 14.7a6.6 6.6 0 0 0 13.2 0C18.6 10.5 15.1 7 12 2.4z" fill="${c}"/><path d="M8.9 15.1a3.2 3.2 0 0 0 2.8 3" fill="none" stroke="${bg}" stroke-width="1.7" stroke-linecap="round"/></svg>`;
@@ -883,8 +908,8 @@ function wSent(v,U,{laps=false}={}){const g=U.goal,u=U.u;
   if(v<g*1.05)return `<b class="ok">Goal met.</b>`;
   if(laps&&v>=2*g){const l=Math.floor(v/g),r=v-l*g;return `<b class="ok">${l} laps</b>${r?` + ${fmt(r)} ${u}`:''}`}
   return `<b>${fmt(v-g)} ${u}</b> over.`}
-const WBTN=(U,h=34,fs=13.5)=>`<div class="wbtn" style="height:${h}px;font-size:${fs}px;padding:0 ${Math.round(h*.38)}px 0 ${Math.round(h*.3)}px">${DROPI(Math.round(fs),'#0a0a0b','#f4f4f5')}+${fmt(U.glass)} ${U.u}</div>`;
-const TCHIP=(U,st='')=>`<div class="tchip" style="${st}">+${fmt(U.tile)} ${U.u}</div>`;
+const WBTN=(U,h=34,fs=13.5,max=90)=>`<div class="wbtn" data-fit="${max}" data-min="10" style="height:${h}px;font-size:${fs}px;padding:0 ${Math.round(h*.36)}px 0 ${Math.round(h*.28)}px">${DROPI(Math.round(fs),'#0a0a0b','#f4f4f5')}+${AMT(U.glass,U)}</div>`;
+const TCHIP=(U,st='',max=60)=>`<div class="tchip" data-fit="${max}" data-min="9.5" style="${st}">+${AMT(U.glass,U)}</div>`;
 const WHDR=`<div class="hdr"><span class="wm">BRUUT</span><span style="position:relative;top:2px">${DROPI(16)}</span></div>`;
 const TLABEL=(st='left:16px;top:16px')=>`<div class="a" style="${st};display:flex;align-items:center;gap:6px;height:14px">${DROPI(15,'#fff','#151517')}<span style="font:600 13px Inter;color:#fff">Water</span></div>`;
 
@@ -894,9 +919,9 @@ function bottleW(v,U=UN.oz,mode='full'){const g=U.goal,met=v>=g;
   ${A('right:11px;bottom:10px',`<div class="img">${bottle({w:43,fill:Math.min(1,v/g),over:met})}</div>`)}
   ${A('left:16px;top:41px',`<div class="U" data-fit="82" data-min="18" style="font-size:36px;${met?'color:var(--green)':''}">${NUMW(v,U)}</div>`)}
   ${A('left:16px;top:84px',`<div class="sent" data-fit="84" style="font-size:12px">${wSent(v,U)}</div>`)}
-  ${A('left:12px;bottom:12px',WBTN(U,33,U.u==='ml'?12:13))}</div>`}
+  ${A('left:12px;bottom:12px',WBTN(U,33,13,90))}</div>`}
 function bottleT(v,U=UN.oz){const g=U.goal,met=v>=g;
-  return `<div class="tile full">${TLABEL()}${TCHIP(U,'right:12px;top:12px')}
+  return `<div class="tile full">${TLABEL()}${TCHIP(U,'right:12px;top:12px',62)}
   ${A('right:14px;bottom:11px',bottle({w:30,fill:Math.min(1,v/g),over:met}))}
   ${A('left:16px;top:45px',`<div class="U" data-fit="84" data-min="15" style="font-size:26px;letter-spacing:-.04em;${met?'color:#2fd67b':''}">${NUMW(v,U)}</div>`)}
   ${A('left:16px;top:77px',`<div class="sent" data-fit="86" style="font-size:11.5px">${wSent(v,U)}</div>`)}
@@ -923,37 +948,43 @@ function loopCol(v,U,g,big){const b=wsafe(g),met=v>=U.goal,w=g.W-2*b.bx;
   return A(`left:${b.bx}px;width:${w}px;top:${b.by}px;bottom:${b.by}px;display:flex;flex-direction:column;align-items:center;justify-content:center`,
     row+`<div class="U" data-fit="${Math.floor(w-(big?12:10))}" data-min="${g.min}" style="font-size:${g.num}px;${met?'color:var(--green)':''}">${NUMW(v,U)}</div>`+
     `<div class="sent" data-fit="${Math.floor(w-4)}" style="font-size:${big?12:11}px;margin-top:${big?6:4}px">${wSent(v,U,{laps:true})}</div>`+
-    `<div style="margin-top:${big?7:5}px">${big?WBTN(U,25,11.5):TCHIP(U,'position:static;height:20px;line-height:20px;font-size:11px;padding:0 9px')}</div>`)}
+    `<div style="margin-top:${big?7:5}px">${big?WBTN(U,25,11.5,w-6):TCHIP(U,'position:static;height:20px;line-height:20px;font-size:11px;padding:0 9px',w-10)}</div>`)}
 const loopW=(v,U=UN.oz,mode='full')=>`<div class="w ${mode}">${waterTrack(v,U,GW.w)}${loopCol(v,U,GW.w,true)}</div>`;
 const loopT=(v,U=UN.oz)=>`<div class="tile full">${waterTrack(v,U,GW.t)}${loopCol(v,U,GW.t,false)}</div>`;
 
-/* ---- 3 Glasses: the goal as eight glasses; the next empty one is the add button ---- */
-function glasses(v,U,w,h,n=8){const g=U.goal,per=g/n,gap=3.6,gw=(w-(n-1)*gap)/n,met=v>=g,bh=Math.max(2.2,h*.13);let o='',next=met?-1:Math.floor(v/per);
-  for(let i=0;i<n;i++){const x=i*(gw+gap),f=Math.max(0,Math.min(1,v/per-i)),id='gc'+(BID++),isNext=i===next,ins=gw*.14;
-    const yb=h-.8,X=t=>(x+.75+ins*t).toFixed(2),X2=t=>(x+gw-.75-ins*t).toFixed(2),ty=y=>(y-.8)/(yb-.8);
-    const pts=`${X(0)},.8 ${X2(0)},.8 ${X2(1)},${yb} ${X(1)},${yb}`;
-    const col=met?'var(--green)':f>=1?'var(--water)':isNext?'#f4f4f5':'var(--glo)';
-    const yt=yb-bh, inner=`${X(0)},.8 ${X2(0)},.8 ${X2(ty(yt))},${yt.toFixed(2)} ${X(ty(yt))},${yt.toFixed(2)}`;
-    o+=`<clipPath id="${id}"><polygon points="${inner}"/></clipPath>`;
-    if(f>0){const lv=yt-(yt-2.2)*f;o+=`<rect x="${x}" y="${lv.toFixed(2)}" width="${gw}" height="${h}" fill="${met?'var(--green)':'var(--water)'}" clip-path="url(#${id})"/><rect x="${x}" y="${lv.toFixed(2)}" width="${gw}" height="1.1" fill="#fff" fill-opacity="${met?.35:.45}" clip-path="url(#${id})"/>`}
-    // heavy glass base, then the rim and walls
-    o+=`<polygon points="${X(ty(yt))},${yt.toFixed(2)} ${X2(ty(yt))},${yt.toFixed(2)} ${X2(1)},${yb} ${X(1)},${yb}" fill="${col}" fill-opacity="${isNext?1:met||f>=1?1:.9}"/>`;
-    o+=`<polygon points="${pts}" fill="none" stroke="${col}" stroke-width="${isNext?1.6:1.3}" stroke-linejoin="round"/>`;
-    if(isNext){const cx=x+gw/2,cy=(yt+.8)/2+.4,a=Math.min(gw*.26,3.2);o+=`<path d="M${(cx-a).toFixed(2)} ${cy.toFixed(2)}h${(2*a).toFixed(2)}M${cx.toFixed(2)} ${(cy-a).toFixed(2)}v${(2*a).toFixed(2)}" stroke="#f4f4f5" stroke-width="1.6" stroke-linecap="round"/>`}}
-  return `<svg width="${w}" height="${h}" style="display:block;overflow:visible">${o}</svg>`}
-function glassW(v,U=UN.oz,mode='full'){const met=v>=U.goal;return `<div class="w ${mode}">${WHDR}
-  ${A('left:16px;top:40px',`<div class="U" data-fit="126" data-min="18" style="font-size:36px;${met?'color:var(--green)':''}">${NUMW(v,U)}</div>`)}
-  ${A('left:16px;top:83px',`<div class="sent" data-fit="126" style="font-size:12px">${wSent(v,U)}</div>`)}
-  ${A('left:16px;bottom:16px',glasses(v,U,126,21))}</div>`}
-function glassT(v,U=UN.oz){const met=v>=U.goal;return `<div class="tile full">${TLABEL()}
-  ${A('left:16px;top:41px',`<div class="U" data-fit="118" data-min="15" style="font-size:26px;letter-spacing:-.04em;${met?'color:#2fd67b':''}">${NUMW(v,U)}</div>`)}
-  ${A('left:16px;top:73px',`<div class="sent" data-fit="118" style="font-size:11.5px">${wSent(v,U)}</div>`)}
-  ${A('left:16px;bottom:15px',glasses(v,U,118,19))}</div>`}
+/* ---- 3 Glasses: one glass = one of your drinks. Goal 100 oz at 12 oz = 8 glasses + a small 4 oz one.
+   The next glass to fill is drawn white with a "+": it is the add button. ---- */
+function glassPlan(U){const g=U.goal;let k=1,n=Math.ceil(g/U.glass-1e-9);
+  while(n>16){k++;n=Math.ceil(g/(U.glass*k)-1e-9)}          // more than 16 drinks: each glass holds k drinks
+  const amt=U.glass*k,rem=g-(n-1)*amt,rows=n>9?2:1;return {n,amt,rem,rows,k,cols:Math.ceil(n/rows)}}
+function glasses(v,U,w,hRow){const P=glassPlan(U),gap=3.6,rg=4,met=v>=U.goal,H=P.rows*hRow+(P.rows-1)*rg;
+  const gw=Math.min(hRow*.78,(w-(P.cols-1)*gap)/P.cols);let o='',next=-1;
+  for(let i=0;i<P.n;i++){const cap=i===P.n-1?P.rem:P.amt,f=Math.max(0,Math.min(1,(v-i*P.amt)/cap));if(f<1-1e-9&&next<0)next=i}
+  if(met)next=-1;
+  for(let i=0;i<P.n;i++){const r=Math.floor(i/P.cols),c=i%P.cols,cap=i===P.n-1?P.rem:P.amt,f=Math.max(0,Math.min(1,(v-i*P.amt)/cap));
+    const sc=i===P.n-1?Math.max(.55,Math.sqrt(P.rem/P.amt)):1,h=hRow*sc,ww=gw*(.6+.4*sc),x=c*(gw+gap)+(gw-ww)/2,y0=r*(hRow+rg)+(hRow-h);
+    const id='gc'+(BID++),isNext=i===next,ins=ww*.14,bh=Math.max(2,h*.13),yb=y0+h-.8,yt=yb-bh,Y0=y0+.8;
+    const X=t=>(x+.75+ins*t).toFixed(2),X2=t=>(x+ww-.75-ins*t).toFixed(2),ty=y=>(y-Y0)/(yb-Y0);
+    const col=met?'var(--green)':f>=1-1e-9?'var(--water)':isNext?'#f4f4f5':'var(--glo)';
+    o+=`<clipPath id="${id}"><polygon points="${X(0)},${Y0} ${X2(0)},${Y0} ${X2(ty(yt))},${yt.toFixed(2)} ${X(ty(yt))},${yt.toFixed(2)}"/></clipPath>`;
+    if(f>0){const lv=yt-(yt-Y0-1.4)*f;o+=`<rect x="${x}" y="${lv.toFixed(2)}" width="${ww}" height="${h}" fill="${met?'var(--green)':'var(--water)'}" clip-path="url(#${id})"/><rect x="${x}" y="${lv.toFixed(2)}" width="${ww}" height="1.1" fill="#fff" fill-opacity="${met?.35:.45}" clip-path="url(#${id})"/>`}
+    o+=`<polygon points="${X(ty(yt))},${yt.toFixed(2)} ${X2(ty(yt))},${yt.toFixed(2)} ${X2(1)},${yb.toFixed(2)} ${X(1)},${yb.toFixed(2)}" fill="${col}" fill-opacity="${isNext||met||f>=1-1e-9?1:.9}"/>`;
+    o+=`<polygon points="${X(0)},${Y0} ${X2(0)},${Y0} ${X2(1)},${yb.toFixed(2)} ${X(1)},${yb.toFixed(2)}" fill="none" stroke="${col}" stroke-width="${isNext?1.6:1.3}" stroke-linejoin="round"/>`;
+    if(isNext){const cx=x+ww/2,cy=(yt+Y0)/2+.3,a=Math.min(ww*.26,3.2,h*.18);o+=`<path d="M${(cx-a).toFixed(2)} ${cy.toFixed(2)}h${(2*a).toFixed(2)}M${cx.toFixed(2)} ${(cy-a).toFixed(2)}v${(2*a).toFixed(2)}" stroke="#f4f4f5" stroke-width="1.6" stroke-linecap="round"/>`}}
+  return `<svg width="${w}" height="${H}" style="display:block;overflow:visible">${o}</svg>`}
+function glassW(v,U=UN.oz,mode='full'){const met=v>=U.goal,two=glassPlan(U).rows>1;return `<div class="w ${mode}">${WHDR}
+  ${A('left:16px;top:40px',`<div class="U" data-fit="126" data-min="18" style="font-size:${two?32:36}px;${met?'color:var(--green)':''}">${NUMW(v,U)}</div>`)}
+  ${A(`left:16px;top:${two?78:83}px`,`<div class="sent" data-fit="126" style="font-size:12px">${wSent(v,U)}</div>`)}
+  ${A('left:16px;bottom:16px',glasses(v,U,126,two?15:21))}</div>`}
+function glassT(v,U=UN.oz){const met=v>=U.goal,two=glassPlan(U).rows>1;return `<div class="tile full">${TLABEL()}
+  ${A(`left:16px;top:${two?38:41}px`,`<div class="U" data-fit="118" data-min="15" style="font-size:${two?23:26}px;letter-spacing:-.04em;${met?'color:#2fd67b':''}">${NUMW(v,U)}</div>`)}
+  ${A(`left:16px;top:${two?66:73}px`,`<div class="sent" data-fit="118" style="font-size:11.5px">${wSent(v,U)}</div>`)}
+  ${A('left:16px;bottom:14px',glasses(v,U,118,two?12.5:19))}</div>`}
 
 const WSTY=[
- ['bottle','Bottle','default','The Water page’s glass bottle on the widget floor, filling by volume; past the goal it brims and spills. The white “+12 oz” is the one button (adds your usual glass). On the Home tile the bottle sits right of the number, with the “+8 oz” chip as today.',bottleW,bottleT],
+ ['bottle','Bottle','default','The Water page’s glass bottle on the widget floor, filling by volume; past the goal it brims and spills. The white “+12 oz” is the one button (adds your drink). On the Home tile the bottle sits right of the number, with the same “+12 oz” as a chip.',bottleW,bottleT],
  ['loop','Loop','pair with Steps','Track’s lane in water blue, same geometry, so Steps and Water sit as a matched pair. A white drop rides the lane, turning with it like walker A, round end leading and its tail trailing. Emerald when the goal closes; past it, a second lap in the inner lane.',loopW,loopT],
- ['glasses','Glasses','new','Your goal as eight glasses filling left to right. The next empty glass carries a white “+” and is the add button, so there is nothing else to tap. Clear and countable, and the most different of the three.',glassW,glassT]];
+ ['glasses','Glasses','new','One glass per drink: 100 oz at 12 oz is eight glasses and a small 4 oz one. The next glass carries a white “+” and is the add button, so there is nothing else to tap. Clear and countable, and the most different of the three.',glassW,glassT]];
 const WS=[[0,'Empty'],[58,'Part way'],[100,'Goal met'],[156,'Past goal']];
 function wshot1(){
   return `<section class="shot" data-shot="1">
@@ -972,7 +1003,6 @@ function wEdit(){
     <div class="sheet"><div style="display:flex;align-items:center;gap:10px;margin-bottom:12px"><span class="wm" style="color:#ff2a14;font-size:17px">BRUUT</span><b style="font:600 16px Inter">Water</b></div>
       <div class="srow3"><span>Style</span><span style="color:#9a9aa1">Bottle ›</span></div>
       <div class="list">${opt('Bottle',bottleW(58),1)}${opt('Loop',loopW(58),0)}${opt('Glasses',glassW(58),0)}</div>
-      <div style="font:500 12px/1.4 Inter;color:#8d8d94;margin:10px 4px 0">The glass for “+” is set in Water settings (12 oz).</div>
     </div></div></div>`}
 function wshot2(){
   const T=[0,24,64,128,256],TM=[0,710,1890,3790,7570];
@@ -983,16 +1013,103 @@ function wshot2(){
     <div>${WSTY.map(([k,t,tag,d,fw,ft])=>`<div class="pairrow"><div class="k" style="margin:0 0 8px">Steps Track + Water ${t}</div><div style="display:flex;gap:14px;align-items:flex-start"><div class="patch" style="padding:14px;gap:14px">${trackW3(T3.mid)}${fw(58)}</div><div class="app" style="width:max-content">${SC(308,132,1.3,`<div class="pair">${trackT3(T3.mid)}${ft(58)}</div>`)}</div></div></div>`).join('')}
       <div class="sub">Home Screen at true size, and the in-app Home pair at 1.3×</div></div>
   </div>
-  <div class="k" style="margin-top:26px">Number fit · 0 · 24 · 64 · 128 · 256 oz, and 0 · 710 · 1,890 · 3,790 · 7,570 ml (goal 3,000 ml, glass 350 ml) · 1.15×</div>
+  <div class="k" style="margin-top:26px">Number fit · 0 · 24 · 64 · 128 · 256 oz, and 0 · 710 · 1,890 · 3,790 · 7,570 ml (goal 3,000 ml, drink 350 ml) · 1.15×</div>
   ${WSTY.map(([k,t,tag,d,fw,ft])=>`<div class="fitw"><div class="slab"><h3>${t}</h3><p>widget, oz</p></div>${T.map(v=>SC(158,158,1.15,fw(v))).join('')}</div>
     <div class="fitw"><div class="slab"><p>widget, ml</p></div>${TM.map(v=>SC(158,158,1.15,fw(v,UN.ml))).join('')}</div>
     <div class="fitw"><div class="slab"><p>Home tile, oz</p></div>${T.map(v=>SC(150,132,1.15,ft(v))).join('')}</div>`).join('')}
   </section>`}
 
+/* ================= YOUR DRINK: the quick-add size ================= */
+const PRE={oz:[[8,'Cup'],[12,'Can'],[16,'Glass'],[20,'Bottle'],[24,'Big bottle'],[32,'Jug']],ml:[[250,'Cup'],[350,'Can'],[500,'Bottle'],[600,'Tall bottle'],[750,'Big bottle'],[1000,'Litre']]};
+function vessel(oz,on){const h=Math.round(18+oz*.85),bottleish=oz>=20,w=bottleish?Math.round(12+oz*.12):Math.round(13+oz*.35),c=on?'#fff':'#c9ccd2';
+  const lv=h*.42;
+  if(!bottleish)return `<svg width="${w+2}" height="${h+2}" viewBox="-1 -1 ${w+2} ${h+2}"><defs><clipPath id="vc${BID}"><path d="M1 1H${w-1}L${w-2.6} ${h-1}H2.6Z"/></clipPath></defs><rect x="0" y="${lv}" width="${w}" height="${h}" fill="#4aa3ff" clip-path="url(#vc${BID++})"/><path d="M1 1H${w-1}L${w-2.6} ${h-1}H2.6Z" fill="none" stroke="${c}" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
+  const nk=w*.42,sh=h*.22;const P=`M${(w-nk)/2} 1V${sh*.55}C${(w-nk)/2} ${sh} 1 ${sh} 1 ${sh*1.5}V${h-3}Q1 ${h-1} 3 ${h-1}H${w-3}Q${w-1} ${h-1} ${w-1} ${h-3}V${sh*1.5}C${w-1} ${sh} ${(w+nk)/2} ${sh} ${(w+nk)/2} ${sh*.55}V1Z`;
+  return `<svg width="${w+2}" height="${h+2}" viewBox="-1 -1 ${w+2} ${h+2}"><defs><clipPath id="vc${BID}"><path d="${P}"/></clipPath></defs><rect x="0" y="${lv}" width="${w}" height="${h}" fill="#4aa3ff" clip-path="url(#vc${BID++})"/><path d="${P}" fill="none" stroke="${c}" stroke-width="1.6" stroke-linejoin="round"/></svg>`}
+function ptile(n,word,U,on){const oz=U.u==='ml'?n/29.57:n;
+  return `<div class="ptile${on?' on':''}"><div class="pv">${vessel(oz,on)}</div><div class="pn">${U.u==='ml'&&n>=1000?'1<span>L</span>':`${fmt(n)}<span>${U.u}</span>`}</div><div class="pw">${word}</div>${on?`<i class="ck" style="right:8px;top:8px;width:20px;height:20px">${CHECK2}</i>`:''}</div>`}
+const CIR=(t,s=56,st='')=>`<div class="cir" style="width:${s}px;height:${s}px;${st}">${t}</div>`;
+const MINUS=s=>`<svg width="${s}" height="${s}" viewBox="0 0 20 20"><path d="M4.5 10h11" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>`;
+const PLUS=s=>`<svg width="${s}" height="${s}" viewBox="0 0 20 20"><path d="M4.5 10h11M10 4.5v11" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>`;
+function waterPage(drink=20,undo=true){const U=UU('oz',drink),v=78;
+  const others=PRE.oz.map(p=>p[0]).filter(n=>n!==drink).sort((a,b)=>Math.abs(a-drink)-Math.abs(b-drink)).slice(0,3).sort((a,b)=>a-b);
+  return `<div class="wpg"></div>
+  <div class="a" style="left:20px;top:56px;display:flex;align-items:center;gap:12px"><div class="cir" style="width:40px;height:40px;background:rgba(0,0,0,.3)"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M9 2L4 7l5 5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><span style="font:500 14px Inter;color:rgba(255,255,255,.86)">Sat, Dec 5 · Water</span></div>
+  <div class="a hero3">
+    <div class="a" style="left:12px;bottom:12px">${bottle({w:86,fill:v/100})}</div>
+    <div class="a" style="left:122px;top:20px"><div class="U" style="font-size:54px">${v}</div><div style="font:500 15px Inter;color:#b9b9bf;margin-top:6px">of 100 oz</div>
+      <div style="font:600 18px/1.3 Inter;color:#b9b9bf;margin-top:16px"><b style="color:#fff">22 oz</b> to go.</div>
+      <div style="font:500 13px/1.35 Inter;color:#8d8d94;margin-top:4px">About one more of your<br>20 oz drinks.</div>
+      <div style="font:700 10.5px Inter;letter-spacing:.08em;color:#8d8d94;margin-top:14px">LAST DRINK</div><div style="font:600 13px Inter;margin-top:3px">5:40 PM · 20 oz</div></div>
+  </div>
+  <div class="a" style="left:16px;right:16px;top:364px;display:flex;gap:8px">${others.map(n=>`<div class="qchip">+${n} oz</div>`).join('')}<div class="qchip">Other</div></div>
+  <div class="a" style="left:16px;right:16px;top:420px;display:flex;gap:10px">${CIR(MINUS(18),56,'background:#1d1d20')}<div class="bigbtn">${DROPI(17,'#0a0a0b','#f4f4f5')}Add ${drink} oz</div></div>
+  <div class="a" style="left:0;right:0;top:488px;height:36px;display:flex;justify-content:center">${undo?`<div class="undo">Added ${drink} oz<span>Undo</span></div>`:''}</div>
+  <div class="a" style="left:16px;right:16px;top:546px"><div style="font:700 10.5px Inter;letter-spacing:.09em;color:#8d8d94;margin:0 4px 8px">WATER SETTINGS</div>
+    <div class="slist"><div><span>Daily goal</span><b>100 oz ›</b></div><div class="hl"><span>Your drink</span><b>${drink} oz ›</b></div><div><span>Units</span><b>oz ›</b></div></div></div>`}
+function drinkSheet(U,sel){const P=PRE[U.u];
+  return `<div class="dsheet" style="top:206px"><div class="grab"></div>
+    <div style="font:700 21px Unbounded;letter-spacing:-.03em">Your drink</div>
+    <div style="font:500 13.5px/1.4 Inter;color:#a3a3aa;margin:6px 0 14px">What you usually drink at once. One tap adds it everywhere: Water, Home, your widgets, Lock Screen and Control Centre.</div>
+    <div class="pgrid">${P.map(([n,w])=>ptile(n,w,U,n===sel)).join('')}</div>
+    <div class="srow4"><span>Custom</span><div style="display:flex;align-items:center;gap:12px">${CIR(MINUS(14),34,'background:#3a3a3f')}<b class="U" style="font-size:16px;min-width:62px;text-align:center">${AMT(sel,U)}</b>${CIR(PLUS(14),34,'background:#3a3a3f')}</div></div>
+    <div class="bigbtn" style="margin-top:12px;height:52px">Use ${AMT(sel,U)}</div>
+  </div>`}
+function onceSheet(){
+  return `<div class="dsheet" style="top:292px"><div class="grab"></div>
+    <div style="font:700 21px Unbounded;letter-spacing:-.03em">A different amount</div>
+    <div style="font:500 13.5px/1.4 Inter;color:#a3a3aa;margin:6px 0 18px">Just this once. Your drink stays 20 oz.</div>
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:0 6px">${CIR(MINUS(20),56,'background:#3a3a3f')}<div class="U" style="font-size:46px">16<span style="font-size:.45em;margin-left:.08em">oz</span></div>${CIR(PLUS(20),56,'background:#3a3a3f')}</div>
+    <div style="display:flex;gap:6px;margin:18px 0 0">${[8,12,16,24,32].map(n=>`<div class="mchip${n===16?' on':''}">${n}</div>`).join('')}</div>
+    <div class="bigbtn" style="margin-top:16px;height:52px">${DROPI(17,'#0a0a0b','#f4f4f5')}Add 16 oz</div>
+    <div style="text-align:center;font:600 14.5px Inter;color:rgba(255,255,255,.82);margin-top:14px">Make 16 oz my drink</div>
+  </div>`}
+const PH=(inner,cap)=>`<div><div class="phone2"><div class="scr2">${inner}</div></div><div class="sub" style="max-width:414px">${cap}</div></div>`;
+function wshot3(){
+  const SZ=[8,12,16,20,24,32],SM=[250,350,500,600,750,1000];
+  const rule=[[64,[8,12,20,32]],[100,[8,12,20,32]]];
+  const ruleCap=(g,d)=>{const U=UU('oz',d,g),P=glassPlan(U),full=P.rem===P.amt;return `${g} ÷ ${d} = <b>${full?P.n:P.n-1} glass${(full?P.n:P.n-1)>1?'es':''}</b>${full?'':` + a small ${fmt(P.rem)} oz one`}`};
+  const rowL=(lab,sub,cells)=>`<div class="fit6"><div class="slab">${lab?`<h3>${lab}</h3>`:''}<p>${sub}</p></div>${cells}</div>`;
+  return `<section class="shot" data-shot="3">
+  <h1>Water · your drink</h1>
+  <p class="lede">The one-tap add is <b>your drink</b>: one saved size, used by every one-tap add (the Water page’s white button, the Home tile chip, all three widget styles, the Lock Screen and the Control Centre button). Someone who drinks 20 oz at a time sets 20 once, and every “+” says <b>+20 oz</b>. It replaces today’s 8 oz chip vs 12 oz button: one amount everywhere.</p>
+  <div class="note" style="display:grid;grid-template-columns:repeat(4,1fr);gap:22px">
+    <div><h3>Default 12 oz (350 ml)</h3>It is what the code already ships (WaterStore’s default) and what the widget and Water page say. A can or a glass; a 100 oz goal is about eight taps. 8 oz would be 13 taps a day.</div>
+    <div><h3>Set on the Water page</h3>Water settings › <b>Your drink</b>, or <b>touch and hold</b> the white Add button. Six presets with a picture, plus a custom stepper (1 oz or 10 ml steps).</div>
+    <div><h3>Widgets follow the app</h3>Edit Widget offers Style only. WidgetKit could list fixed sizes per widget (no keyboard), but two widgets could then add different amounts: the mismatch we are removing. Change it once in Bruut; every widget updates.</div>
+    <div><h3>One saved size, not two</h3>A second size (“glass 8 / bottle 20”) means two buttons or a choice on every widget, and the small widget only has room for one. Other amounts are one tap away on the Water page.</div>
+  </div>
+  <div style="display:flex;gap:24px;align-items:flex-start">
+    ${PH(waterPage(20,true),'<b>1 · Water page.</b> The white button adds your drink (“Add 20 oz”); touch and hold it to change the size. The chips are one-off amounts (the three presets nearest your drink, then Other). Every add shows “Added 20 oz · Undo” for 5 s; “−” takes one drink off; any drink can be removed in Today’s drinks.')}
+    ${PH(waterPage(20,false)+'<div class="dim"></div>'+drinkSheet(UN.oz,20),'<b>2 · Your drink.</b> Presets 8 · 12 · 16 · 20 · 24 · 32 oz (metric 250 · 350 · 500 · 600 · 750 ml · 1 L), the picture growing with the size, and a custom stepper from 4 to 64 oz (100 to 2,000 ml). “Use 20 oz” saves it and updates every widget at once.')}
+    ${PH(waterPage(20,false)+'<div class="dim"></div>'+onceSheet(),'<b>3 · Once, without changing it.</b> “Other” opens a stepper with quick sizes. “Add 16 oz” logs it once; “Make 16 oz my drink” saves it instead. Undo appears as for any add.')}
+  </div>
+  <div class="k" style="margin-top:22px">Your drink in metric</div>
+  <div class="dsheet" style="position:static;width:auto;display:inline-block;padding:14px"><div class="pgrid" style="grid-template-columns:repeat(6,104px)">${PRE.ml.map(([n,w])=>ptile(n,w,UN.ml,n===350)).join('')}</div></div>
+
+  <div style="border-top:1px solid var(--line);margin-top:24px;padding-top:20px"><h3 style="margin:0 0 6px;font:700 21px/1.15 Unbounded;letter-spacing:-.03em">Glasses: one glass = one drink</h3>
+  <p class="lede" style="margin-bottom:10px">Each glass is one tap of your drink, so “+” always fills exactly one glass, and the count changes with the size: 100 oz at 20 oz is <b>five glasses</b>. When the goal is not a whole number of drinks, the last glass is drawn smaller and holds only what is left (100 at 12 = eight glasses + a 4 oz one), so the goal is met exactly as the last glass fills. That removes the rounding of “eight glasses of 12.5 oz”. Over nine glasses they wrap to two rows; over sixteen drinks each glass holds two. Widget and Home tile at 0.92×.</p>
+  ${rule.map(([g,ds])=>`<div class="rulerow"><div class="shead" style="width:86px;flex:none;padding-top:8px">Goal ${g} oz</div>${ds.map(d=>{const U=UU('oz',d,g),v=Math.min(g-1,d*(g===64?(d>=32?1:2):3));return `<div><div style="display:flex;gap:8px">${SC(158,158,.92,glassW(v,U))}${SC(150,132,.92,glassT(v,U))}</div><div class="cellcap"><b>${d} oz drink</b> · ${ruleCap(g,d)} · ${v} oz drunk</div></div>`}).join('')}</div>`).join('')}</div>
+
+  <div class="k" style="margin-top:20px">Every “+” at every size · 58 oz / 1,720 ml drunk · true size</div>
+  <div class="fit6" style="border-top:0;padding-bottom:0"><div></div>${SZ.map((n,i)=>`<div class="shead">${n} oz · ${AMT(SM[i],UN.ml)}</div>`).join('')}</div>
+  ${rowL('Bottle','widget, oz',SZ.map(n=>bottleW(58,UU('oz',n))).join(''))}
+  ${rowL('','widget, ml',SM.map(n=>bottleW(1720,UU('ml',n))).join(''))}
+  ${rowL('Loop','widget, oz',SZ.map(n=>loopW(58,UU('oz',n))).join(''))}
+  ${rowL('','widget, ml',SM.map(n=>loopW(1720,UU('ml',n))).join(''))}
+  ${rowL('Glasses','widget, oz',SZ.map(n=>glassW(58,UU('oz',n))).join(''))}
+  ${rowL('','widget, ml',SM.map(n=>glassW(1720,UU('ml',n))).join(''))}
+  ${rowL('Home tile','Bottle, oz',SZ.map(n=>bottleT(58,UU('oz',n))).join(''))}
+  ${rowL('','Bottle, ml',SM.map(n=>bottleT(1720,UU('ml',n))).join(''))}
+  ${rowL('','Loop, oz',SZ.map(n=>loopT(58,UU('oz',n))).join(''))}
+  ${rowL('','Loop, ml',SM.map(n=>loopT(1720,UU('ml',n))).join(''))}
+  <p class="lede" style="margin-top:14px">Labels use whole ounces or millilitres; a litre or more reads in litres (“+1 L”, “+1.5 L”) so it fits the pill. Lock Screen and Control Centre say the same: “+20 oz”.</p>
+  </section>`}
+
 </script>
 <script>
 /* ================= page ================= */
-document.getElementById('root').innerHTML=wshot1()+wshot2();
+document.getElementById('root').innerHTML=wshot1()+wshot2()+wshot3();
 ANIM.forEach(a=>a.still());
 document.fonts.ready.then(()=>{fitAll();ANIM.forEach(a=>a.still());requestAnimationFrame(()=>window.__ready=true)});
 </script>
