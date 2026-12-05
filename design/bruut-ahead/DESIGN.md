@@ -63,7 +63,7 @@ Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, l
 3. Stats in one row like Home: "3.4 mi   6 floors   ▲ 640 vs usual" (numbers Unbounded 18, words Inter 13 grey; vs usual only with 4 weeks of history; no calories).
 4. Chart row: "TODAY BY HOUR" label left, D / W / M / Y switch right (32 tall, current a white pill). While a finger is on the chart the switch steps aside for the callout.
 5. Chart, full width minus 22 each side, 112 tall. Day: 24 bars, lilac white `#ECE6F7` from 250 steps an hour, grey `#4A4A52` below, the hour now dashed, a dashed "250 an hour" line. Week: 7 bars 26 wide r8, green met, lilac white short, today dashed, days to come empty slots, goal a dashed line labelled "10K". Month and Year the same language. Drag: haptic tick per bar (firmer on a goal-met or best bar), callout "4 – 5 PM / 910 steps", other bars 30%.
-6. Insights, over a hairline, 3 columns: best hour or day, the goal streak (green when it includes today), awards (3 newest medals as 26 pt lilac discs; a new one gets a green ring; tap opens All badges).
+6. Insights, over a hairline, 3 columns: best hour or day, the goal streak (green when it includes today), awards (the 3 newest, newest first, as 40 pt spun-coin medals 43 apart; see "Badges: medals"). Columns are 0.9 : 0.8 : 1.45 so the coins fit; the coins sit 10 pt above the numbers' line. Each award keeps its family shape from `StepAwards.swift`: rosette with tails for big days, flame for perfect week and month, swallowtail banner for distance, octagon for lifetime. Its metal comes from its rung on the badge ladder, with platinum at the top: 15K, 20K and 30K days are bronze, silver and platinum; Perfect week silver, Perfect month platinum; Marathon week, Century month and Ultra week bronze, silver and platinum; 1M, 5M and 10M steps bronze, silver and platinum. Best day is a record, so it is gold. The mark is struck and centred on its ink ("K", "M" and "." are Unbounded Bold outlines, like the digits); the banner and rosette let the mark run 1.3× and 1.12× wider than their inscribed circle. A new award gets a 2 pt green ring, 48 across. Tap opens All badges.
 7. Last 7 days, a row a day, 52 tall: weekday caps over date (Unbounded 19), the state as a coloured word ("Goal met" green, "2,588 to go" / "3,790 short" white, "Excused" grey), detail Inter 12 grey ("10,340 · 4.7 mi").
 8. Step goal row, then the bottom nav (Home tab on).
 - Week (and Month, Year): the chart row adds the period in one number, "THIS WEEK · A DAY / 8,912" (Unbounded 36) and "**2 of 5** days at 10,000 · ▲ 6% on last week". Today's steps stay on the scrolled header.
@@ -353,6 +353,8 @@ Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, l
   | Octagon (workouts) | 50, 50 | 47 | |
   | Shield (body weight) | 50, 47 | 37 | |
   | Flame (weeks on target) | 50, 63 | 33 | |
+  | Rosette (step days) | 50, 41 | 36 | 16 lobes at r 39, depth 7.5%; ribbon tails 27–52 × 60–98 behind; the mark may run 1.12× wider |
+  | Banner (distance) | 50, 42 | 37 | Swallowtail, notch at 80; the mark may run 1.3× wider |
 
 - **Number size by digit count.** The face's room is D = 2 × the inscribed radius × 0.79. Take the smaller of the two sizes:
 

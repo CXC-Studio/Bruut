@@ -86,6 +86,129 @@ h1{font:700 clamp(30px,4.4vw,48px)/1.05 Unbounded,sans-serif;letter-spacing:-.03
 
 <script>
 {
+/* ---------- the medal kit: spun-coin badges (badges-metal.html); awards here use it ---------- */
+/* ===================== Bruut medal kit v2 =====================
+   One light, top-left. Layers bottom to top: contact shadow · rim (turned, conic) · chamfer pair · groove · face (spun conic + turning lines + fine grain) · numeral (struck or raised).
+   Numerals are centred on their INK: they are drawn from the font's own outlines, so the ink box is exact and is placed on the face centre.
+   T1 spun coin, struck numerals · T2 plate (the record plate's construction: reeded edge, fluted band, dark centre, raised metal numerals) · T3 polished bezel, matte face, raised numerals. */
+const MK=(()=>{
+const CIRC=(cx,cy,r)=>`M${cx} ${cy-r}A${r} ${r} 0 1 1 ${cx-.001} ${cy-r}Z`;
+/* d: the outline · c: the centre everything scales about · ir: the inscribed radius about c (the numeral's room) · outer: extra outline at k=1 only */
+const FAM={
+ plate:{d:CIRC(50,50,47),c:[50,50],ir:47},
+ round:{d:CIRC(50,50,47),c:[50,50],ir:47},
+ record:{d:CIRC(50,57,41),c:[50,57],ir:41,outer:'M42 4H58Q61 4 61 7V22H39V7Q39 4 42 4Z'},
+ hex:{d:'M50 3L91 26.5V73.5L50 97L9 73.5V26.5Z',c:[50,50],ir:41},
+ oct:{d:'M31 3H69L97 31V69L69 97H31L3 69V31Z',c:[50,50],ir:47},
+ shield:{d:'M50 4L89 15V47C89 72 72 88 50 97C28 88 11 72 11 47V15Z',c:[50,47],ir:37},
+ flame:{d:'M50 2C58 19 85 31 85 60C85 82 69 98 50 98C31 98 15 82 15 60C15 46 23 36 31 29C33 39 37 45 43 47C41 31 44 15 50 2Z',c:[50,63],ir:33},
+ rosette:{d:'M50.00 2.00L51.52 2.31L52.98 3.13L54.36 4.17L55.69 5.09L57.04 5.62L58.49 5.65L60.07 5.31L61.74 4.87L63.40 4.67L64.92 4.97L66.21 5.84L67.25 7.15L68.12 8.64L69.00 10.00L70.04 11.00L71.37 11.59L72.96 11.88L74.67 12.11L76.28 12.57L77.58 13.42L78.43 14.72L78.89 16.33L79.12 18.04L79.41 19.63L80.00 20.96L81.00 22.00L82.36 22.88L83.85 23.75L85.16 24.79L86.03 26.08L86.33 27.60L86.13 29.26L85.69 30.93L85.35 32.51L85.38 33.96L85.91 35.31L86.83 36.64L87.87 38.02L88.69 39.48L89.00 41.00L88.69 42.52L87.87 43.98L86.83 45.36L85.91 46.69L85.38 48.04L85.35 49.49L85.69 51.07L86.13 52.74L86.33 54.40L86.03 55.92L85.16 57.21L83.85 58.25L82.36 59.12L81.00 60.00L80.00 61.04L79.41 62.37L79.12 63.96L78.89 65.67L78.43 67.28L77.58 68.58L76.28 69.43L74.67 69.89L72.96 70.12L71.37 70.41L70.04 71.00L69.00 72.00L68.12 73.36L67.25 74.85L66.21 76.16L64.92 77.03L63.40 77.33L61.74 77.13L60.07 76.69L58.49 76.35L57.04 76.38L55.69 76.91L54.36 77.83L52.98 78.87L51.52 79.69L50.00 80.00L48.48 79.69L47.02 78.87L45.64 77.83L44.31 76.91L42.96 76.38L41.51 76.35L39.93 76.69L38.26 77.13L36.60 77.33L35.08 77.03L33.79 76.16L32.75 74.85L31.88 73.36L31.00 72.00L29.96 71.00L28.63 70.41L27.04 70.12L25.33 69.89L23.72 69.43L22.42 68.58L21.57 67.28L21.11 65.67L20.88 63.96L20.59 62.37L20.00 61.04L19.00 60.00L17.64 59.12L16.15 58.25L14.84 57.21L13.97 55.92L13.67 54.40L13.87 52.74L14.31 51.07L14.65 49.49L14.62 48.04L14.09 46.69L13.17 45.36L12.13 43.98L11.31 42.52L11.00 41.00L11.31 39.48L12.13 38.02L13.17 36.64L14.09 35.31L14.62 33.96L14.65 32.51L14.31 30.93L13.87 29.26L13.67 27.60L13.97 26.08L14.84 24.79L16.15 23.75L17.64 22.88L19.00 22.00L20.00 20.96L20.59 19.63L20.88 18.04L21.11 16.33L21.57 14.72L22.42 13.42L23.72 12.57L25.33 12.11L27.04 11.88L28.63 11.59L29.96 11.00L31.00 10.00L31.88 8.64L32.75 7.15L33.79 5.84L35.08 4.97L36.60 4.67L38.26 4.87L39.93 5.31L41.51 5.65L42.96 5.62L44.31 5.09L45.64 4.17L47.02 3.13L48.48 2.31Z',c:[50,41],ir:36,wx:1.12,outer:'M37 60L27 97L35.5 91.5L42 98L52 64ZM63 60L73 97L64.5 91.5L58 98L48 64Z'},
+ marker:{d:'M50 3H78Q87 3 87 12V97L50 80L13 97V12Q13 3 22 3Z',c:[50,42],ir:37,wx:1.3}};
+/* colour model: deep · dark · mid · light · high, plus the numeral's fill when struck */
+const M={
+ steel: {dp:'#1c232b',dk:'#46515e',md:'#7c8897',lt:'#b6c0cc',hi:'#eef3f8',num:'#4f5a68',name:'Steel'},
+ bronze:{dp:'#2b1205',dk:'#6b3717',md:'#a8643a',lt:'#dc9d6e',hi:'#ffd8b8',num:'#74401c',name:'Bronze'},
+ silver:{dp:'#34373c',dk:'#80868e',md:'#bcc1c7',lt:'#e4e6ea',hi:'#ffffff',num:'#858b93',name:'Silver'},
+ plat:  {dp:'#2f2552',dk:'#7d70a8',md:'#cbc3e6',lt:'#f1eefb',hi:'#ffffff',num:'#8f84b8',name:'Platinum',mirror:1},
+ gold:  {dp:'#432905',dk:'#946112',md:'#d79e30',lt:'#f6cb66',hi:'#fff2c6',num:'#9a6614',name:'Gold'},
+ gun:   {dp:'#08090a',dk:'#131416',md:'#1d1f22',lt:'#2a2c30',hi:'#3d4046',num:'#17181b',name:'Locked'}};
+const hx=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const mix=(a,b,t)=>{const A=hx(a),B=hx(b);return '#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('')};
+const ramp=(k,v)=>{const R=[k.dp,k.dk,k.md,k.lt,k.hi];v=Math.max(0,Math.min(1,v))*4;const i=Math.min(3,Math.floor(v));return mix(R[i],R[i+1],v-i)};
+/* the spun-metal bow-tie: bright toward the light (315°) and opposite (135°), dark at 45° and 225°; seeded jitter for streaks */
+function conic(k,{phase=315,lo=.18,hi=.95,back=.78,jit=.07,step=6,seed=1}={}){
+ let s=seed,st=[];const rnd=()=>(s=(s*9301+49297)%233280)/233280;
+ for(let a=0;a<=360;a+=step){const t=(a-phase)*Math.PI/180,c=Math.cos(2*t),front=Math.cos(t)>0;
+  let v=lo+(hi-lo)*(.5+.5*c)*(front?1:back);if(a>0&&a<360)v+=(rnd()-.5)*jit;st.push(`${ramp(k,v)} ${a}deg`)}
+ return st.join(',')}
+const pct=(c)=>`${c[0]}% ${c[1]}%`;
+const svgU=s=>`url('data:image/svg+xml,${encodeURIComponent(s).replace(/'/g,'%27')}')`;
+const tf=(F,k)=>`translate(${F.c[0]} ${F.c[1]}) scale(${k}) translate(${-F.c[0]} ${-F.c[1]})`;
+function mask(F,k1,k0=0,outer=false){
+ const p=`<path d="${F.d}" transform="${tf(F,k1)}"/>`+(outer&&F.outer?`<path d="${F.outer}"/>`:'');
+ const hole=k0?`<path d="${F.d}" transform="${tf(F,k0)}" fill="#000"/>`:'';
+ const m=svgU(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><g fill="#fff">${p}</g>${hole}</svg>`);
+ return `-webkit-mask:${m} center/100% 100% no-repeat;mask:${m} center/100% 100% no-repeat;mask-mode:luminance;`}
+const NOISE=svgU(`<svg xmlns="http://www.w3.org/2000/svg" width="140" height="140"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values=".33 .33 .33 0 0 .33 .33 .33 0 0 .33 .33 .33 0 0 0 0 0 0 1"/></filter><rect width="140" height="140" filter="url(#n)"/></svg>`);
+const L=(st)=>`<i style="position:absolute;inset:0;display:block;${st}"></i>`;
+let ID=0;
+
+/* numerals are drawn from Unbounded Bold's own outlines (glyphs.js: digit paths, advances, ink bounds, kerning, from the font file),
+   so the ink box is known exactly and nothing is snapped to the pixel grid. Tracking -30/1000 em. */
+const GLYPH={"0":{"d":"M463 -16Q335 -16 240 32Q145 81 94 169Q42 257 42 375Q42 493 94 581Q145 669 240 718Q335 766 463 766Q590 766 684 718Q779 669 831 581Q883 493 883 375Q883 257 831 169Q779 81 684 32Q590 -16 463 -16ZM463 152Q564 152 620 210Q676 269 676 375Q676 482 620 540Q564 598 463 598Q362 598 305 540Q248 482 248 375Q248 269 305 210Q362 152 463 152Z","a":925,"b":[42,-16,883,766]},"1":{"d":"M446 750V0H241V678L337 589L14 532V692L294 750Z","a":520,"b":[14,0,446,750]},"2":{"d":"M34 480Q40 568 92 632Q144 697 230 732Q317 766 426 766Q530 766 608 734Q685 703 728 647Q771 591 771 517Q771 460 740 410Q709 361 643 314Q577 266 470 214L264 111L256 164H792V0H50V144L372 325Q447 368 488 398Q530 427 548 452Q565 477 565 505Q565 536 548 558Q532 581 499 594Q466 607 418 607Q358 607 320 590Q282 572 263 544Q244 515 240 480Z","a":835,"b":[34,0,792,766]},"3":{"d":"M47 508Q53 579 98 638Q143 696 228 731Q313 766 435 766Q539 766 616 740Q694 714 736 667Q779 620 779 556Q779 506 748 464Q718 422 652 398Q587 373 482 374V395Q580 399 650 381Q720 363 758 322Q795 281 795 218Q795 150 751 97Q707 44 624 14Q540 -16 419 -16Q302 -16 215 16Q128 48 80 108Q31 167 28 247H234Q242 197 286 170Q331 143 419 143Q499 143 542 167Q584 191 584 234Q584 259 570 276Q557 293 523 302Q489 310 428 310H299V450H428Q507 450 538 471Q570 492 570 527Q570 565 534 586Q497 607 424 607Q346 607 304 581Q262 555 254 508Z","a":839,"b":[28,-16,795,766]},"4":{"d":"M708 750V0H503V659H566L176 228L175 293H828V140H24V286L446 750Z","a":861,"b":[24,0,828,750]},"5":{"d":"M124 750H711V596H185L268 632L226 363L175 362Q197 400 235 431Q273 462 329 480Q385 499 459 499Q555 499 624 468Q694 436 732 380Q770 325 770 252Q770 174 726 114Q683 53 602 18Q520 -16 405 -16Q294 -16 212 16Q129 49 82 104Q36 160 29 229H235Q245 190 289 166Q333 143 405 143Q455 143 490 156Q525 170 544 194Q563 219 563 253Q563 285 546 310Q529 335 495 348Q461 362 411 362Q369 362 336 353Q303 344 278 330Q254 316 237 300H58Z","a":807,"b":[29,-16,770,750]},"6":{"d":"M449 766Q546 766 622 736Q697 707 744 656Q790 606 800 543H608Q594 573 558 594Q522 615 454 615Q381 615 332 588Q284 560 260 509Q237 458 237 383Q237 302 263 247Q289 192 338 164Q387 136 458 136Q507 136 540 150Q574 163 591 186Q608 210 608 238Q608 268 592 290Q576 313 544 325Q512 337 464 337Q400 337 342 309Q284 281 236 226L166 274Q197 336 246 384Q295 433 362 461Q430 489 515 489Q609 489 676 458Q743 427 780 372Q816 318 816 245Q816 169 774 110Q731 51 651 18Q571 -16 455 -16Q317 -16 226 34Q134 84 88 172Q43 260 43 374Q43 488 88 577Q134 666 224 716Q315 766 449 766Z","a":857,"b":[43,-16,816,766]},"7":{"d":"M123 0 536 644V586H13V750H725V585L360 0Z","a":753,"b":[13,0,725,750]},"8":{"d":"M446 766Q631 766 729 710Q827 653 827 552Q827 462 742 416Q657 370 505 376V396Q668 408 759 360Q850 312 850 208Q850 99 746 42Q643 -16 446 -16Q250 -16 146 42Q42 99 42 208Q42 312 134 360Q225 409 388 396V376Q236 370 150 416Q65 462 65 552Q65 653 163 710Q261 766 446 766ZM446 142Q541 142 590 164Q640 185 640 226Q640 268 590 289Q541 310 446 310Q351 310 302 289Q252 268 252 226Q252 185 302 164Q351 142 446 142ZM446 453Q503 453 542 462Q580 470 600 488Q621 505 621 531Q621 568 576 588Q531 608 446 608Q362 608 317 588Q272 568 272 531Q272 505 292 488Q312 470 351 462Q390 453 446 453Z","a":892,"b":[42,-16,850,766]},"9":{"d":"M408 -16Q311 -16 236 14Q160 43 114 94Q67 145 57 207H248Q263 177 300 156Q336 135 402 135Q477 135 525 162Q573 190 596 242Q620 293 620 367Q620 448 594 503Q568 558 518 586Q469 614 399 614Q349 614 316 600Q283 587 266 564Q248 541 248 512Q248 482 264 460Q281 438 313 426Q345 413 393 413Q457 413 516 441Q574 469 621 524L691 476Q661 414 612 366Q562 317 495 289Q428 261 341 261Q248 261 180 292Q113 323 77 378Q41 433 40 505Q41 581 83 640Q125 699 206 732Q287 766 402 766Q540 766 632 716Q723 666 769 578Q815 490 814 376Q815 262 769 174Q723 85 632 34Q542 -16 408 -16Z","a":857,"b":[40,-16,814,766]},"K":{"d":"M70 0V750H276V165L221 208L646 750H865L257 0ZM428 358 580 484 875 0H640Z","a":870,"b":[70,0,875,750]},"M":{"d":"M1166 750V0H969V676L1013 671L723 0H513L222 669L267 674V0H70V750H390L659 106H579L846 750Z","a":1236,"b":[70,0,1166,750]},".":{"d":"M150 -10Q118 -10 92 5Q65 20 50 46Q35 73 35 105Q35 137 50 163Q65 189 92 204Q118 220 150 220Q183 220 209 204Q235 189 250 163Q265 137 265 105Q265 73 250 46Q235 20 209 5Q183 -10 150 -10Z","a":300,"b":[35,-10,265,220]}},KERN={"K0":-34,"K3":-9,"K4":-19,"K5":-7,"K6":-32,"K7":7,"K8":-9,"K9":-17,"01":-4,"07":-12,"0.":-26,"41":-34,"42":-3,"47":-34,"51":-8,"52":-2,"57":-6,"67":-2,"70":-5,"74":-67,"75":-8,"76":-5,"7.":-116,"87":-2,"91":-4,"97":-10,"9.":-14,".0":-26,".1":-88,".6":-14,".7":-58,".9":-9};
+function ink(n){let x=0,x0=1e9,x1=-1e9,y0=1e9,y1=-1e9,parts=[];
+ for(let i=0;i<n.length;i++){const g=GLYPH[n[i]];if(i)x+=(KERN[n[i-1]+n[i]]||0)-30;
+  parts.push(`<path transform="translate(${x} 0)" d="${g.d}"/>`);x0=Math.min(x0,x+g.b[0]);x1=Math.max(x1,x+g.b[2]);y0=Math.min(y0,g.b[1]);y1=Math.max(y1,g.b[3]);x+=g.a}
+ return {parts:parts.join(''),x0,x1,y0,y1,w:x1-x0,h:y1-y0}}
+/* the size ladder, by digit count: [ink height / face, ink width / face] maxima; the smaller fit wins */
+const LADDER={1:[.46,1],2:[.42,.60],3:[.38,.66],4:[.31,.70]};
+function numeral(n,F,kFace,mode,k,u,id){
+ const D=2*F.ir*kFace,o=Math.max(.6,Math.min(1.2,u*100*.012))/u;
+ const cx=F.c[0],cy=F.c[1];
+ let defs='',fill,filt='';
+ if(mode==='struck'){                 /* struck in: shadow inside the top-left wall, light on the bottom-right wall */
+  fill=k===M.gun?mix(k.md,k.dk,.15):u<.5?mix(k.num,k.dp,.5):k.num;
+  defs=`<filter id="${id}d" x="-20%" y="-20%" width="140%" height="140%"><feOffset in="SourceAlpha" dx="${o}" dy="${o}" result="a"/><feComposite in="SourceAlpha" in2="a" operator="out" result="tl"/><feFlood flood-color="${k.dp}" flood-opacity="${k===M.gun?.45:.85}"/><feComposite in2="tl" operator="in" result="tlc"/><feOffset in="SourceAlpha" dx="${-o*.8}" dy="${-o*.8}" result="b"/><feComposite in="SourceAlpha" in2="b" operator="out" result="br"/><feFlood flood-color="${k.hi}" flood-opacity="${k===M.gun?.3:.75}"/><feComposite in2="br" operator="in" result="brc"/><feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="tlc"/><feMergeNode in="brc"/></feMerge></filter>`;
+  filt=`filter="url(#${id}d)"`;
+ }else{                               /* raised: light on the top-left edge, dark on the bottom-right, a short cast shadow */
+  defs=`<linearGradient id="${id}g" x1="0" y1="1" x2=".35" y2="0"><stop offset="0" stop-color="${k.hi}"/><stop offset=".55" stop-color="${k.lt}"/><stop offset="1" stop-color="${k.md}"/></linearGradient>
+  <filter id="${id}e" x="-20%" y="-20%" width="140%" height="140%"><feOffset in="SourceAlpha" dx="${o*.9}" dy="${o*.9}" result="a"/><feComposite in="SourceAlpha" in2="a" operator="out" result="tl"/><feFlood flood-color="#fff" flood-opacity=".9"/><feComposite in2="tl" operator="in" result="tlc"/><feOffset in="SourceAlpha" dx="${-o}" dy="${-o}" result="b"/><feComposite in="SourceAlpha" in2="b" operator="out" result="br"/><feFlood flood-color="${k.dp}" flood-opacity=".8"/><feComposite in2="br" operator="in" result="brc"/><feOffset in="SourceAlpha" dx="${o*.9}" dy="${o*1.2}" result="s"/><feGaussianBlur in="s" stdDeviation="${o*.5}" result="sb"/><feFlood flood-color="#000" flood-opacity=".7"/><feComposite in2="sb" operator="in" result="sh"/><feMerge><feMergeNode in="sh"/><feMergeNode in="SourceGraphic"/><feMergeNode in="tlc"/><feMergeNode in="brc"/></feMerge></filter>`;
+  fill=k===M.gun?'#2a2c30':`url(#${id}g)`;filt=`filter="url(#${id}e)"`;
+ }
+ const I=ink(n),[hf,wf]=LADDER[Math.min(4,n.length)],q=Math.min(hf*D/I.h,wf*(F.wx||1)*D/I.w);   /* wx: a face wider than its inscribed circle (banner, rosette) lets the number run wider */
+ const tx=cx-(I.x0+I.x1)/2*q,ty=cy+(I.y0+I.y1)/2*q;
+ return {defs,q,body:`<g class="mnum" data-n="${n}" data-cx="${cx}" data-cy="${cy}" fill="${fill}" ${filt}><g transform="translate(${tx.toFixed(3)} ${ty.toFixed(3)}) scale(${q.toFixed(5)} ${(-q).toFixed(5)})">${I.parts}</g></g>`}}
+
+/* b: {fam, metal, state:'earned'|'prog'|'locked', p, num} · t: 'T1'|'T2'|'T3' */
+function medal(b,s=56,t=MK.T){
+ const F=FAM[b.fam]||FAM.plate,earned=b.state==='earned',k=earned?M[b.metal]:M.gun,u=s/100,id='k'+(ID++);
+ const px=v=>(v/u).toFixed(2), C=pct(F.c), mirror=earned&&k.mirror;
+ const seed=(b.num||'0').split('').reduce((a,c)=>a+c.charCodeAt(0),7)+ID;
+ let html='',svg='',defs='';
+ const lin=`linear-gradient(135deg,rgba(255,255,255,.22),rgba(255,255,255,0) 45%,rgba(0,0,0,.28))`;
+ const turn=`repeating-radial-gradient(circle at ${C},rgba(255,255,255,.07) 0 ${Math.max(.5,u*.9)}px,rgba(0,0,0,.07) ${Math.max(.5,u*.9)}px ${Math.max(1.2,u*2)}px)`;
+ const grain=`${NOISE} 0 0/${Math.round(70)}px`;
+ /* platinum's mirror face: a crisp dark horizon across a lilac-white field, the reflection a polished face makes; it survives 32 px */
+ const mirrorBg=`linear-gradient(172deg,${k.hi} 0%,${k.lt} 40%,${mix(k.lt,k.md,.6)} 60%,${k.md} 66%,${mix(k.dk,k.md,.35)} 69%,${mix(k.md,k.lt,.3)} 74%,${k.lt} 88%,${k.md} 100%)`;
+ const edge=(kk,w,a,bb,rev)=>{const g=id+'s'+Math.round(kk*100)+(rev?'r':'');defs+=`<linearGradient id="${g}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${rev?bb:a}"/><stop offset=".5" stop-color="${rev?bb:a}" stop-opacity=".0"/><stop offset="1" stop-color="${rev?a:bb}"/></linearGradient>`;
+  return `<path d="${F.d}" transform="${tf(F,kk)}" fill="none" stroke="url(#${g})" stroke-width="${px(w)}" vector-effect="non-scaling-stroke"/>`};
+ const strokeK=(kk,w,c,op=1)=>`<path d="${F.d}" transform="${tf(F,kk)}" fill="none" stroke="${c}" stroke-opacity="${op}" stroke-width="${w}" vector-effect="non-scaling-stroke"/>`;
+ let kFace,mode;
+ if(t==='T1'){                                           /* spun coin */
+  kFace=.79;mode='struck';
+  html+=L(mask(F,1,0,true)+`background:${lin},conic-gradient(from 0deg at ${C},${conic(k,{phase:300,lo:.2,hi:.97,back:.7,seed})})`);
+  html+=L(mask(F,.835,.79)+`background:linear-gradient(135deg,${mix(k.dp,k.dk,.25)},${mix(k.dp,k.dk,.6)})`);
+  html+=L(mask(F,.79)+(mirror?`background:${grain},${turn},${mirrorBg};background-blend-mode:overlay,normal,normal`:`background:${grain},${turn},${lin},conic-gradient(from 0deg at ${C},${conic(k,{phase:315,lo:.32,hi:1,back:.82,seed:seed+3})});background-blend-mode:overlay,normal,soft-light,normal`));
+  svg+=edge(1,1,`rgba(255,255,255,${earned?.85:.25})`,k.dp)+edge(.835,1,k.dp,`rgba(255,255,255,${earned?.6:.16})`)+edge(.79,1,k.dp,`rgba(255,255,255,${earned?.6:.12})`);
+  if(mirror)svg+=strokeK(.912,Math.max(.8,u*1.1),'#fff',.85);
+ }else if(t==='T2'){                                     /* plate */
+  kFace=.6;mode='raised';
+  const ring=mirror?mirrorBg:`${lin},conic-gradient(from 0deg at ${C},${conic(k,{phase:310,lo:.2,hi:.95,seed})})`;
+  const rp=s<48?5:s<80?3.6:3,fp=s<48?12:s<80?9:7.5;
+  html+=L(mask(F,1,.93,true)+`background:repeating-conic-gradient(from 0deg at ${C},rgba(255,255,255,.24) 0 ${rp*.3}deg,rgba(0,0,0,.34) ${rp*.3}deg ${rp*.72}deg,rgba(0,0,0,0) ${rp*.72}deg ${rp}deg),${ring}`);
+  html+=L(mask(F,.93,.66)+`background:repeating-conic-gradient(from 0deg at ${C},rgba(255,255,255,.3) 0 ${fp*.1}deg,rgba(0,0,0,.36) ${fp*.1}deg ${fp*.6}deg,rgba(255,255,255,0) ${fp*.6}deg ${fp}deg),${grain},${ring};background-blend-mode:normal,overlay,normal`);
+  html+=L(mask(F,.66,.6)+`background:linear-gradient(135deg,${k.hi},${k.lt} 40%,${k.dk})`);
+  html+=L(mask(F,.6)+`background:${grain},radial-gradient(circle at ${pct([F.c[0]+8,F.c[1]+10])},#1c1c1f,#0d0d0f 70%);background-blend-mode:overlay,normal;opacity:1`);
+  svg+=edge(1,1,`rgba(255,255,255,${earned?.8:.22})`,k.dp)+edge(.93,1,k.dp,`rgba(255,255,255,${earned?.5:.15})`)+edge(.6,1.2,'#000',`rgba(255,255,255,${earned?.45:.12})`);
+  if(mirror)svg+=strokeK(.63,Math.max(.8,u*1.1),'#fff',.95);
+ }else{                                                  /* T3 polished bezel, matte face */
+  kFace=.76;mode='raised';
+  const pol=`conic-gradient(from 0deg at ${C},${k.hi} 0deg,${k.lt} 18deg,${k.dk} 34deg,${k.dp} 52deg,${k.md} 92deg,${k.lt} 118deg,${k.hi} 132deg,${k.md} 150deg,${k.dk} 200deg,${k.dp} 228deg,${k.dk} 262deg,${k.lt} 290deg,${k.hi} 316deg,${k.lt} 338deg,${k.hi} 360deg)`;
+  html+=L(mask(F,1,.76,true)+`background:${pol}`);
+  html+=L(mask(F,.76)+(mirror?`background:${grain},${mirrorBg};background-blend-mode:overlay,normal`:`background:${grain},conic-gradient(from 0deg at ${C},${conic(k,{phase:315,lo:.3,hi:.95,back:.85,jit:.03,step:10,seed})}),radial-gradient(circle at ${pct([F.c[0]-14,F.c[1]-16])},${k.lt},${k.md} 55%,${mix(k.md,k.dk,.6)});background-blend-mode:overlay,soft-light,normal`));
+  svg+=edge(1,1,`rgba(255,255,255,${earned?.9:.22})`,k.dp)+edge(.76,1.2,k.dp,`rgba(255,255,255,${earned?.6:.14})`);
+  if(mirror)svg+=strokeK(.88,Math.max(.8,u*1.2),k.dp,.55);
+ }
+ if(b.fam==='record')svg+=`<circle cx="50" cy="12.5" r="3.6" fill="#070708"/>`;
+ if(b.state==='prog'&&b.p){const kk=t==='T2'?.965:t==='T1'?.92:.88,w=Math.max(1.6,u*3.2);
+  svg+=strokeK(kk,w,'#fff',.12)+`<path d="${F.d}" transform="${tf(F,kk)}" pathLength="100" fill="none" stroke="#fff" stroke-opacity=".95" stroke-width="${w}" stroke-linecap="round" stroke-dasharray="${(b.p*100).toFixed(1)} 200" vector-effect="non-scaling-stroke"/>`}
+ if(b.num){const N=numeral(b.num,F,kFace,mode,k,u,id);defs+=N.defs;svg+=`<circle class="mface" cx="${F.c[0]}" cy="${F.c[1]}" r="${(F.ir*kFace).toFixed(3)}" fill="#00f" style="display:none"/>`+N.body}
+ return `<span class="mk" style="position:relative;display:block;width:${s}px;height:${s}px;flex:none;filter:drop-shadow(0 ${Math.max(1,u*2).toFixed(1)}px ${Math.max(1,u*2.4).toFixed(1)}px rgba(0,0,0,.65))">${html}<svg viewBox="0 0 100 100" width="${s}" height="${s}" style="position:absolute;inset:0;overflow:visible"><defs>${defs}</defs>${svg}</svg></span>`}
+
+function ready(){window.__medals=true;if(location.hash==='#scan')document.documentElement.classList.add('scan')}
+return {medal,ready,ink,M,FAM,LADDER,T:'T1'};
+})();
+
 /* ---------- shared pieces, as in mockup.html ---------- */
 const SB0=`<div class="isl"></div><div class="sb"><span>6:42</span><span class="r"><svg width="18" height="11" viewBox="0 0 18 11"><rect x="0" y="7" width="3" height="4" rx="1" fill="#fff"/><rect x="5" y="5" width="3" height="6" rx="1" fill="#fff"/><rect x="10" y="2.5" width="3" height="8.5" rx="1" fill="#fff"/><rect x="15" y="0" width="3" height="11" rx="1" fill="#fff"/></svg><svg width="26" height="12" viewBox="0 0 26 12"><rect x=".5" y=".5" width="22" height="11" rx="3.5" fill="none" stroke="#fff" opacity=".5"/><rect x="2" y="2" width="15" height="8" rx="2" fill="#fff"/><rect x="24" y="4" width="1.6" height="4" rx=".8" fill="#fff" opacity=".5"/></svg></span></div>`;
 const SB=(t='6:42')=>SB0.replace('6:42',t);
@@ -304,12 +427,13 @@ const HS2=HS.slice();HS2[18]=1450;HS2[19]=1620;HS2[20]=610;HS2[21]=202; /* 11,20
 const SPAL={slot:'rgba(255,255,255,.045)',slot2:'rgba(255,255,255,.02)',bar:v=>v>=250?'#ece6f7':'#4a4a52',now:'#ece6f7',when:h=>`${hh(h).replace(' PM','').replace(' AM','')} – ${hh(h+1)}`,val:v=>fmt(v)+' <span style="font:600 11px Inter;letter-spacing:0;color:#5d5b63">steps</span>',cw:104};
 const SEG=on=>`<div class="seg">${['D','W','M','Y'].map(x=>`<span class="${x===on?'on':''}">${x}</span>`).join('')}</div>`;
 const STATS=(items,top)=>`<div style="left:22px;top:${top}px;display:flex;gap:20px;align-items:baseline">${items.map(([v,w])=>`<span style="display:flex;align-items:baseline;gap:5px"><span class="num">${v}</span><span style="font:500 13px Inter;color:#8d8d94">${w}</span></span>`).join('')}</div>`;
-const MEDAL=(t,x,ring)=>`<span style="position:absolute;left:${x}px;top:2px;width:26px;height:26px;border-radius:13px;background:#ece6f7;color:#121014;display:grid;place-items:center;font:700 8px Unbounded;letter-spacing:-.04em;${ring?`box-shadow:0 0 0 2px #070708,0 0 0 3.5px ${ring}`:''}">${t}</span>`;
+/* an award: a 40 pt spun coin, metal by its rung (StepAwards.swift ladders; the top rung platinum, gold only for the Best day record); a new one gets a green ring */
+const MEDAL=(fam,metal,num,x,ring)=>`${ring?`<span style="position:absolute;left:${x-4}px;top:-4px;width:48px;height:48px;border-radius:24px;box-shadow:inset 0 0 0 2px ${ring}"></span>`:''}<span style="position:absolute;left:${x}px;top:0">${MK.medal({fam,metal,state:'earned',num},40,'T1')}</span>`;
 const INSIGHTS=(top,cells,medals)=>`<div class="hair" style="left:22px;right:22px;top:${top}px"></div>
-<div style="left:22px;right:22px;top:${top+14}px;display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:10px">${cells.map(([v,l,c])=>`<span><span class="num" style="display:block;font-size:20px;color:${c||'#fff'}">${v}</span><span style="display:block;font:500 12px/1.35 Inter;color:#8d8d94;margin-top:6px">${l}</span></span>`).join('')}
-<span><span style="position:relative;display:block;height:30px">${medals}</span><span style="display:block;font:500 12px/1.35 Inter;color:#8d8d94;margin-top:6px">Awards ›</span></span></div>`;
-const MED0=MEDAL('12K',0)+MEDAL('10K',30)+MEDAL('26',60);
-const MED_NEW=MEDAL('12K',0)+MEDAL('10K',30)+MEDAL('2d',60,'#2fd67b');
+<div style="left:22px;right:22px;top:${top+14}px;display:grid;grid-template-columns:.9fr .8fr 1.45fr;gap:10px">${cells.map(([v,l,c])=>`<span><span class="num" style="display:block;font-size:20px;color:${c||'#fff'}">${v}</span><span style="display:block;font:500 12px/1.35 Inter;color:#8d8d94;margin-top:6px">${l}</span></span>`).join('')}
+<span><span style="position:relative;display:block;height:40px;margin-top:-10px">${medals}</span><span style="display:block;font:500 12px/1.35 Inter;color:#8d8d94;margin-top:6px">Awards ›</span></span></div>`;
+const MED0=MEDAL('flame','silver','7',0)+MEDAL('marker','bronze','26.2',43)+MEDAL('rosette','bronze','15K',86); /* Perfect week, Marathon week, 15K day */
+const MED_NEW=MEDAL('oct','silver','5M',0,'#2fd67b')+MEDAL('flame','silver','7',43)+MEDAL('marker','bronze','26.2',86); /* 5 million steps, new today */
 const DAYROW=(top,[dw,dn,word,col,det])=>`<div style="left:22px;right:22px;top:${top}px;height:52px;display:grid;grid-template-columns:44px minmax(0,1fr);gap:10px;align-items:center;border-top:1px solid rgba(255,255,255,.08)"><span class="stack"><i>${dw}</i><b>${dn}</b></span><span><span style="display:block;font:600 16px Inter;letter-spacing:-.01em;color:${col}">${word}</span><span style="display:block;font:500 12px Inter;color:#8d8d94;margin-top:3px">${det}</span></span></div>`;
 const LAST7=[['Fri',4,'2,588 to go','#fff','7,412 so far · 3.4 mi'],['Thu',3,'Goal met','#2fd67b','10,340 · 4.7 mi'],['Wed',2,'3,790 short','#fff','6,210 · 2.8 mi'],['Tue',1,'Goal met','#2fd67b','11,480 · 5.2 mi'],['Mon',30,'880 short','#fff','9,120 · 4.1 mi']];
 
