@@ -6,7 +6,7 @@
 /* VOICE work: a design review for one person
    IDEA the training flow in the AHEAD style: Train, the preview, the logger, the record and Done
    PICTURE a row of five phones (Train to Done), then a row of four logger states, a note under each phone
-   COLOUR graphite wall; red wash on training-day screens, violet on a rest day, the logger calm black, lilac white for the one button, lime for done (green inside the logger), gold for records only
+   COLOUR graphite wall; red wash on training-day screens, violet on a rest day, the logger calm black, lilac white for the one button, green for done, in the logger too, gold for records only
    TYPE Unbounded (titles and numbers) + Inter (everything else)
    LAYOUT title across the top, then a row of phones per part with its notes */
 :root{color-scheme:light dark;--bg:light-dark(#e6e3df,#111112);--ink:light-dark(#141414,#ededed);--mute:light-dark(#5b5853,#a19f9b);--line:light-dark(#cfcac3,#2a2a2c);--card:light-dark(#f3f1ee,#1a1a1c)}
@@ -120,7 +120,7 @@ const SLIDERS='<svg width="15" height="13" viewBox="0 0 15 13"><path d="M1 3h13M
 const LIST='<svg width="14" height="12" viewBox="0 0 14 12"><path d="M4.5 1.5H13M4.5 6H13M4.5 10.5H13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="1.4" cy="1.5" r="1.1" fill="currentColor"/><circle cx="1.4" cy="6" r="1.1" fill="currentColor"/><circle cx="1.4" cy="10.5" r="1.1" fill="currentColor"/></svg>';
 const SHARE=(c='#fff')=>`<svg width="15" height="18" viewBox="0 0 15 18"><path d="M7.5 11V1.5M4 4.8l3.5-3.3L11 4.8" fill="none" stroke="${c}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.5 7.5H3a1.5 1.5 0 0 0-1.5 1.5v6.5A1.5 1.5 0 0 0 3 17h9a1.5 1.5 0 0 0 1.5-1.5V9A1.5 1.5 0 0 0 12 7.5h-1.5" fill="none" stroke="${c}" stroke-width="1.8" stroke-linecap="round"/></svg>`;
 const LINK='<svg width="14" height="14" viewBox="0 0 14 14"><path d="M6 8a2.6 2.6 0 0 0 3.7 0l2.2-2.2a2.6 2.6 0 0 0-3.7-3.7L7.4 3M8 6a2.6 2.6 0 0 0-3.7 0L2.1 8.2a2.6 2.6 0 0 0 3.7 3.7l.8-.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
-const CHECK=(c='#1a1f05',w=14,sw=2.4)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="${c}" stroke-width="${sw*24/w}" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const CHECK=(c='#062614',w=14,sw=2.4)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="${c}" stroke-width="${sw*24/w}" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const DOTS='<svg width="20" height="5" viewBox="0 0 20 5"><circle cx="2.5" cy="2.5" r="2.2" fill="#8d8d94"/><circle cx="10" cy="2.5" r="2.2" fill="#8d8d94"/><circle cx="17.5" cy="2.5" r="2.2" fill="#8d8d94"/></svg>';
 const TIMER=(c='#8d8d94')=>`<svg width="12" height="13" viewBox="0 0 12 13"><circle cx="6" cy="7.2" r="4.9" fill="none" stroke="${c}" stroke-width="1.5"/><path d="M6 4.6v2.8M4.3 1h3.4" stroke="${c}" stroke-width="1.5" stroke-linecap="round"/></svg>`;
 const UNDO='<svg width="12" height="11" viewBox="0 0 12 11"><path d="M4 1L1 4l3 3M1.5 4H7a4 4 0 0 1 0 6H5" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -165,13 +165,13 @@ const head=(text,{back=null,right=''}={})=>`${back?`<div style="left:20px;top:56
 <div style="left:${back?72:22}px;top:67px;${GREET}">${text}</div>${right}`;
 const STATS=(items,top,left=22,gap=20)=>`<div style="left:${left}px;top:${top}px;display:flex;gap:${gap}px;align-items:baseline">${items.map(([v,w,c])=>`<span style="display:flex;align-items:baseline;gap:5px"><span class="num" style="${c?`color:${c}`:''}">${v}</span><span style="font:500 13px Inter;color:rgba(255,255,255,.62)">${w}</span></span>`).join('')}</div>`;
 
-/* the week as squares, Monday first: lime with a tick when trained, today outlined, a planned day white on black 30% */
+/* the week as squares, Monday first: green with a tick when trained, today outlined, a planned day white on black 30% */
 const DAYS=['M','T','W','T','F','S','S'];
 function week(top,kinds,{left=22,cell=30,gap=6,dark=false}={}){
   return `<div style="left:${left}px;top:${top}px;display:flex;gap:${gap}px">${kinds.map((k,i)=>{
    const today=k.endsWith('*'),kk=k.replace('*','');
-   const bg=kk==='done'?'#d4f542':kk==='plan'?(dark?'#1d1d20':'rgba(0,0,0,.3)'):(dark?'rgba(255,255,255,.045)':'rgba(0,0,0,.16)');
-   const inner=kk==='done'?CHECK('#1a1f05',15,2.6):`<span style="font:700 12px Inter;color:${kk==='plan'||today?'#fff':'rgba(255,255,255,.4)'}">${DAYS[i]}</span>`;
+   const bg=kk==='done'?'#2fd67b':kk==='plan'?(dark?'#1d1d20':'rgba(0,0,0,.3)'):(dark?'rgba(255,255,255,.045)':'rgba(0,0,0,.16)');
+   const inner=kk==='done'?CHECK('#062614',15,2.6):`<span style="font:700 12px Inter;color:${kk==='plan'||today?'#fff':'rgba(255,255,255,.4)'}">${DAYS[i]}</span>`;
    return `<span style="position:relative;width:${cell}px;height:${cell}px;border-radius:${cell*.32}px;background:${bg};display:grid;place-items:center;${today?'box-shadow:inset 0 0 0 2px #fff':''}">${inner}${kk==='plan'?`<i style="position:absolute;left:50%;bottom:5px;width:4px;height:4px;margin-left:-2px;border-radius:2px;background:#fff"></i>`:''}</span>`}).join('')}</div>`}
 
 /* a lift as a row in a list: tile, name over its scheme, the weight */
@@ -206,8 +206,8 @@ const BODY='<svg width="12" height="14" viewBox="0 0 12 14"><circle cx="6" cy="2
 const weekDone=`
 <div class="wash" style="${VIO}"></div>${SB('9:14')}
 ${head('Sun, Dec 6 · Train',{right:`<div style="right:22px;top:58px">${AVA}</div>`})}
-<div class="t" style="left:18px;top:104px;font-size:72px;letter-spacing:-.05em;color:#d4f542">4 of 4</div>
-<div class="say" style="left:22px;top:188px;color:rgba(255,255,255,.82)"><b style="color:#d4f542">Week done.</b> 4 workouts, 2 records.</div>
+<div class="t" style="left:18px;top:104px;font-size:72px;letter-spacing:-.05em;color:#2fd67b">4 of 4</div>
+<div class="say" style="left:22px;top:188px;color:rgba(255,255,255,.82)"><b style="color:#2fd67b">Week done.</b> 4 workouts, 2 records.</div>
 ${STATS([['3h 14m',''],['82','sets'],['▲ 9%','volume']],226)}
 ${week(266,['done','rest','done','rest','done','done','rest*'],{cell:36,gap:8,left:22})}
 <div class="tile" style="left:16px;right:16px;top:330px;height:118px">
@@ -221,7 +221,7 @@ ${week(266,['done','rest','done','rest','done','done','rest*'],{cell:36,gap:8,le
 <div class="tile" style="left:16px;right:16px;top:596px;height:96px">
  <span class="ab k" style="left:18px;top:18px">Your program</span><span class="ab" style="right:18px;top:16px;font:600 12px Inter;color:#8d8d94;display:flex;align-items:center;gap:6px">Change ${CHEVR()}</span>
  <span class="ab t" style="left:18px;top:40px;font-size:19px">Hypertrophy Block</span>
- <span class="ab" style="left:18px;top:66px;display:flex;gap:4px">${[2,2,1,0,0].map(s=>`<i style="display:block;width:30px;height:5px;border-radius:3px;background:${s===2?'#d4f542':s===1?'#fff':'#2c2c31'}"></i>`).join('')}</span>
+ <span class="ab" style="left:18px;top:66px;display:flex;gap:4px">${[2,2,1,0,0].map(s=>`<i style="display:block;width:30px;height:5px;border-radius:3px;background:${s===2?'#2fd67b':s===1?'#fff':'#2c2c31'}"></i>`).join('')}</span>
 </div>
 ${TABS(1)}`;
 
@@ -381,7 +381,7 @@ const doneRow=(l,line,right,top,last)=>`<div style="left:22px;right:22px;top:${t
 const done=`
 <div class="wash" style="${RED};height:520px"></div>${SB('7:31')}
 ${head('Fri, Dec 4 · Push Day')}
-<div style="left:22px;top:104px;height:30px;padding:0 12px 0 6px;border-radius:15px;background:rgba(0,0,0,.32);display:flex;align-items:center;gap:7px;font:600 13px Inter"><span style="width:20px;height:20px;border-radius:10px;background:#d4f542;display:grid;place-items:center">${CHECK('#1a1f05',12,2.4)}</span><span style="color:#d4f542">Trained</span><span style="color:rgba(255,255,255,.8)">· 20 of 20 sets</span></div>
+<div style="left:22px;top:104px;height:30px;padding:0 12px 0 6px;border-radius:15px;background:rgba(0,0,0,.32);display:flex;align-items:center;gap:7px;font:600 13px Inter"><span style="width:20px;height:20px;border-radius:10px;background:#2fd67b;display:grid;place-items:center">${CHECK('#062614',12,2.4)}</span><span style="color:#2fd67b">Trained</span><span style="color:rgba(255,255,255,.8)">· 20 of 20 sets</span></div>
 <div class="t" style="left:18px;top:148px;font-size:64px;letter-spacing:-.05em">21,340</div>
 <div class="say" style="left:22px;top:222px;color:rgba(255,255,255,.8)">lb moved. <b>1,120 lb</b> more than last Push Day.</div>
 ${STATS([['48','min'],['20','sets'],['6','lifts'],['1','record',GOLD]],282,22,16)}
@@ -392,9 +392,9 @@ ${STATS([['48','min'],['20','sets'],['6','lifts'],['1','record',GOLD]],282,22,16
  <span class="ab" style="left:80px;top:54px;font:500 12.5px Inter;color:#b9b9bf"><b style="font:700 13px Unbounded;letter-spacing:-.03em;color:${GOLD}">140 × 8</b> · 5 lb over 135 × 8</span>
  <span class="ab" style="right:16px;top:34px">${CHEVR()}</span></div>
 <div class="k" style="left:22px;top:418px">Each lift against last time</div>
-${doneRow(L[0],'4 × 8 · 185 lb',VS(UP('#d4f542')+'+5 lb','#d4f542'),436)}
+${doneRow(L[0],'4 × 8 · 185 lb',VS(UP('#2fd67b')+'+5 lb','#2fd67b'),436)}
 ${doneRow(L[1],'3 × 10 · 70 lb each',VS('Same','#8d8d94'),478)}
-${doneRow(L[2],'4 × 12 · 35 lb · 1 drop set',VS(UP('#d4f542')+'+2 reps','#d4f542'),520)}
+${doneRow(L[2],'4 × 12 · 35 lb · 1 drop set',VS(UP('#2fd67b')+'+2 reps','#2fd67b'),520)}
 ${doneRow(L[3],'3 × 8 · 140 lb',VS(`<img src="${GOLDIMG}" width="16" height="16">+5 lb`,GOLD),562)}
 ${doneRow(L[4],'3 × 15 · 20 lb each',`<span class="tag" style="height:22px">First</span>`,604,true)}
 <div style="left:0;right:0;bottom:0;height:120px;background:linear-gradient(180deg,rgba(7,7,8,0),#070708 40%)"></div>
@@ -403,11 +403,11 @@ ${doneRow(L[4],'3 × 15 · 20 lb each',`<span class="tag" style="height:22px">Fi
 
 /* ---------- the rows ---------- */
 const TRAIN=[
-{n:'Train, a training day',p:'Red, as on Home. The week is a row of squares: lime for a day trained, today outlined, a dot on a planned day. The sentence under it does the maths. Push Day is the one huge thing, with its lifts and their weights. Edit, Empty workout and Details are grey pills. Start is the lilac button. Records, programs and the exercise library are further down.',h:trainDay},
-{n:'Train, week done',p:'Sunday, a rest day, so the wash is violet. With the week in, the hero switches from today\'s workout to the week: "4 of 4" in lime, then a sentence that does the maths. No lilac button on a rest day. "Train anyway" and "Empty workout" stay as grey pills. Below: exercise library, history, records (in gold) and muscles, then your program.',h:weekDone},
+{n:'Train, a training day',p:'Red, as on Home. The week is a row of squares: green for a day trained, today outlined, a dot on a planned day. The sentence under it does the maths. Push Day is the one huge thing, with its lifts and their weights. Edit, Empty workout and Details are grey pills. Start is the lilac button. Records, programs and the exercise library are further down.',h:trainDay},
+{n:'Train, week done',p:'Sunday, a rest day, so the wash is violet. With the week in, the hero switches from today\'s workout to the week: "4 of 4" in green, then a sentence that does the maths. No lilac button on a rest day. "Train anyway" and "Empty workout" stay as grey pills. Below: exercise library, history, records (in gold) and muscles, then your program.',h:weekDone},
 {n:'Workout preview',p:'Start on Home or Train opens this. Each lift shows its scheme and weight. The link button pairs a lift into a superset. A1 and A2 share a bracket with "rest 1:30 after both", and Break splits them. Edit and Share are at the top. The line above the button turns 48 minutes into a finish time.',h:preview},
 {n:'Record moment',p:'Set 1 of the overhead press beats your best. The app\'s gold plate drops over the logger and lands with one hit and a short gold flash, the only glow in the app. Under it, the record\'s rule and the maths. The record set stays bright in gold. Log set 2 still works through the overlay, so the record costs no taps.',h:record},
-{n:'Done',p:'The red wash comes back to close the workout. "Trained" is the lime word, and the one huge number is the weight you moved, with how it compares to last Push Day. The record keeps its gold. Each lift says how it went: up in lime, same in grey. The week and next time\'s weights are further down. Share opens the share card. Done is the lilac button.',h:done}];
+{n:'Done',p:'The red wash comes back to close the workout. "Trained" is the green word, and the one huge number is the weight you moved, with how it compares to last Push Day. The record keeps its gold. Each lift says how it went: up in green, same in grey. The week and next time\'s weights are further down. Share opens the share card. Done is the lilac button.',h:done}];
 const LOGGER=[
 {n:'A fresh lift, pad open',p:'Bench Press, nothing logged. The name is the hero. Under it, why the weight went up. A tap on 185 opens Bruut\'s own number pad in the dock. As you type, the dock shows the plates for each side and the live line "5 lb over last time". The pad\'s Next key is the lilac one, and it says Log ✓ on the last box.',h:L1},
 {n:'Mid-lift, one tap',p:'Set 1 is in: a green tick on a quiet green tint, never a solid slab. Set 2 is the white one. The lilac button names exactly what it logs: "Log set 2 · 185 lb × 8". Above it, the beat-last-time line and rest, which starts on its own when you log. Set 4 is swiped left to show Remove. Add set and Warm-up close the table. Warm-ups are off by default. The lifts to come are folded below.',h:L2},

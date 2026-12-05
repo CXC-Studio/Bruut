@@ -6,7 +6,7 @@
 /* VOICE work: a design review for one person
    IDEA Water and Steps redrawn in the AHEAD style: one huge number, a sentence that does the maths, state as a coloured word
    PICTURE two rows of four phone screens, Water then Steps, a note under each phone
-   COLOUR graphite wall; phones black, a blue wash on Water only, lilac white for the one button, lime for done, water blue
+   COLOUR graphite wall; phones black, a blue wash on Water only, lilac white for the one button, green for done, water blue
    TYPE Unbounded (titles and numbers) + Inter (everything else)
    LAYOUT title across the top, then a row of phones per page with its notes */
 :root{color-scheme:light dark;--bg:light-dark(#e6e3df,#111112);--ink:light-dark(#141414,#ededed);--mute:light-dark(#5b5853,#a19f9b);--line:light-dark(#cfcac3,#2a2a2c);--card:light-dark(#f3f1ee,#1a1a1c)}
@@ -80,7 +80,7 @@ h1{font:700 clamp(30px,4.4vw,48px)/1.05 Unbounded,sans-serif;letter-spacing:-.03
 
 <section class="shot" data-shot="steps">
   <h2>Steps</h2>
-  <p>No wash: black lets the lilac bars and the lime "done" carry the page. No lilac button either, because there is nothing to add. Steps come from Apple Health.</p>
+  <p>No wash: black lets the lilac bars and the green "done" carry the page. No lilac button either, because there is nothing to add. Steps come from Apple Health.</p>
   <div class="rail" id="steps"></div>
 </section>
 
@@ -262,10 +262,10 @@ ${ACTIONS}
 <div class="k" style="left:22px;top:582px">By hour</div><div style="right:22px;top:580px;font:500 13px Inter;color:#8d8d94">6 drinks</div>
 ${hourBars({top:610,h:70,vals:HOURS_W,now:18,palette:WPAL})}
 ${TABS}`},
-{n:'Past the goal, tilted',p:'162 oz with the phone tipped a little. The bottle is brim full and runs over the lip. The extra floods the card behind it: a quarter of the card at 150%, half at 200%, full at 300%. Both water lines stay level as the phone tilts. "Goal reached" is the lime word. Undo shows for 5 seconds after each change.',h:`
+{n:'Past the goal, tilted',p:'162 oz with the phone tipped a little. The bottle is brim full and runs over the lip. The extra floods the card behind it: a quarter of the card at 150%, half at 200%, full at 300%. Both water lines stay level as the phone tilts. "Goal reached" is the green word. Undo shows for 5 seconds after each change.',h:`
 <div class="wash" style="${WASH_B}"></div>${head('Water',{back:'rgba(0,0,0,.3)'})}${SB()}
 ${heroW({oz:162,fill:1.62,tilt:-6,floodShare:.31,lines:`
- ${L1('Goal reached','left:1px;top:28px;font:700 15px Inter;color:#d4f542;letter-spacing:-.01em')}
+ ${L1('Goal reached','left:1px;top:28px;font:700 15px Inter;color:#2fd67b;letter-spacing:-.01em')}
  ${L1(`<span class="t" style="font-size:64px;letter-spacing:-.05em">162</span>`,'left:-1px;top:52px')}
  ${L1('of 100 oz','left:1px;top:124px;font:500 15px Inter;color:#b9b9bf')}
  ${L1('<b style="color:#fff">62 oz</b> over.','left:1px;top:160px;font:600 18px/1.25 Inter;color:rgba(255,255,255,.75)')}
@@ -309,15 +309,15 @@ const INSIGHTS=(top,cells,medals)=>`<div class="hair" style="left:22px;right:22p
 <div style="left:22px;right:22px;top:${top+14}px;display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:10px">${cells.map(([v,l,c])=>`<span><span class="num" style="display:block;font-size:20px;color:${c||'#fff'}">${v}</span><span style="display:block;font:500 12px/1.35 Inter;color:#8d8d94;margin-top:6px">${l}</span></span>`).join('')}
 <span><span style="position:relative;display:block;height:30px">${medals}</span><span style="display:block;font:500 12px/1.35 Inter;color:#8d8d94;margin-top:6px">Awards ›</span></span></div>`;
 const MED0=MEDAL('12K',0)+MEDAL('10K',30)+MEDAL('26',60);
-const MED_NEW=MEDAL('12K',0)+MEDAL('10K',30)+MEDAL('2d',60,'#d4f542');
+const MED_NEW=MEDAL('12K',0)+MEDAL('10K',30)+MEDAL('2d',60,'#2fd67b');
 const DAYROW=(top,[dw,dn,word,col,det])=>`<div style="left:22px;right:22px;top:${top}px;height:52px;display:grid;grid-template-columns:44px minmax(0,1fr);gap:10px;align-items:center;border-top:1px solid rgba(255,255,255,.08)"><span class="stack"><i>${dw}</i><b>${dn}</b></span><span><span style="display:block;font:600 16px Inter;letter-spacing:-.01em;color:${col}">${word}</span><span style="display:block;font:500 12px Inter;color:#8d8d94;margin-top:3px">${det}</span></span></div>`;
-const LAST7=[['Fri',4,'2,588 to go','#fff','7,412 so far · 3.4 mi'],['Thu',3,'Goal met','#d4f542','10,340 · 4.7 mi'],['Wed',2,'3,790 short','#fff','6,210 · 2.8 mi'],['Tue',1,'Goal met','#d4f542','11,480 · 5.2 mi'],['Mon',30,'880 short','#fff','9,120 · 4.1 mi']];
+const LAST7=[['Fri',4,'2,588 to go','#fff','7,412 so far · 3.4 mi'],['Thu',3,'Goal met','#2fd67b','10,340 · 4.7 mi'],['Wed',2,'3,790 short','#fff','6,210 · 2.8 mi'],['Tue',1,'Goal met','#2fd67b','11,480 · 5.2 mi'],['Mon',30,'880 short','#fff','9,120 · 4.1 mi']];
 
-/* the week: Monday first, lime met, white short, today dashed, the goal a dashed line */
+/* the week: Monday first, green met, white short, today dashed, the goal a dashed line */
 function weekBars(top,h){const days=[['M',9120],['T',11480],['W',6210],['T',10340],['F',7412],['S',null],['S',null]],goal=10000,mx=Math.max(goal*1.15,11480*1.08),L=22,Wd=296,sw=Wd/7,bw=26;
  let s='';days.forEach(([d,v],i)=>{const x=L+i*sw+(sw-bw)/2;
   s+=`<i class="ab" style="left:${x}px;top:${top}px;width:${bw}px;height:${h}px;border-radius:8px;background:rgba(255,255,255,${v==null?.025:.045})"></i>`;
-  if(v){const bh=v/mx*h,today=i===4;s+=today?`<i class="ab" style="left:${x}px;top:${top+h-bh}px;width:${bw}px;height:${bh}px;border-radius:8px;border:1.5px dashed #ece6f7"></i>`:`<i class="ab" style="left:${x}px;top:${top+h-bh}px;width:${bw}px;height:${bh}px;border-radius:8px;background:${v>=goal?'#d4f542':'#ece6f7'}"></i>`}
+  if(v){const bh=v/mx*h,today=i===4;s+=today?`<i class="ab" style="left:${x}px;top:${top+h-bh}px;width:${bw}px;height:${bh}px;border-radius:8px;border:1.5px dashed #ece6f7"></i>`:`<i class="ab" style="left:${x}px;top:${top+h-bh}px;width:${bw}px;height:${bh}px;border-radius:8px;background:${v>=goal?'#2fd67b':'#ece6f7'}"></i>`}
   s+=`<span class="ab" style="left:${x}px;width:${bw}px;top:${top+h+9}px;text-align:center;font:600 11px Inter;color:${i===4?'#fff':'#8d8d94'}">${d}</span>`});
  const gy=top+h-goal/mx*h;s+=`<i class="ab" style="left:${L}px;width:${Wd}px;top:${gy}px;border-top:1px dashed rgba(255,255,255,.4)"></i><span class="ab" style="right:22px;top:${gy-17}px;font:600 10px Inter;color:#b9b9bf">10K</span>`;
  return `<div style="left:0;top:0;right:0;bottom:0">${s}</div>`}
@@ -336,9 +336,9 @@ ${TABS}`;
 
 const STEPS=[
 {n:'Mid-day',p:'7,412 at 6:42 PM. The sentence says how far is left, and the stats below are distance, floors, and today against your usual by this time. Hours past 250 steps are lilac and the slower ones grey. The dashed bar is the hour still going. Under the chart: best hour, goal streak, awards.',h:stepsTop({n:'7,412',say:'<b>2,588</b> short of 10,000.',stats:[['3.4','mi'],['6','floors'],['▲ 640','vs usual']],vals:HS,now:18,ins:[['1,280','Best hour<br>12 PM'],['1','Day streak<br>on goal']],med:MED0})},
-{n:'Goal met',p:'11,206 at 9:12 PM. The number turns lime, and lime is used only for "done" (here, the goal met days and the streak). "Goal met" leads the sentence. The streak counts today now, and a new award gets a lime ring, which opens with its own moment when you tap it.',h:stepsTop({t:'9:12',n:'11,206',col:'#d4f542',say:'<b style="color:#d4f542">Goal met.</b> <b>1,206</b> past 10,000.',stats:[['5.1','mi'],['9','floors'],['▲ 1,890','vs usual']],vals:HS2,now:21,ins:[['1,620','Best hour<br>7 PM'],['2','Day streak<br>on goal','#d4f542']],med:MED_NEW,row:['Fri',4,'Goal met','#d4f542','11,206 · 5.1 mi']})},
+{n:'Goal met',p:'11,206 at 9:12 PM. The number turns green, and green is used only for "done" (here, the goal met days and the streak). "Goal met" leads the sentence. The streak counts today now, and a new award gets a green ring, which opens with its own moment when you tap it.',h:stepsTop({t:'9:12',n:'11,206',col:'#2fd67b',say:'<b style="color:#2fd67b">Goal met.</b> <b>1,206</b> past 10,000.',stats:[['5.1','mi'],['9','floors'],['▲ 1,890','vs usual']],vals:HS2,now:21,ins:[['1,620','Best hour<br>7 PM'],['2','Day streak<br>on goal','#2fd67b']],med:MED_NEW,row:['Fri',4,'Goal met','#2fd67b','11,206 · 5.1 mi']})},
 {n:'Dragging a bar',p:'Put a finger on the chart and drag. Each bar gives a haptic tick and shows its number in the callout above it. Bars that met their goal or are the best of the period get a firmer tick. The other bars dim. Let go and the chart goes back to normal. VoiceOver: swipe up or down to step through the bars.',h:stepsTop({n:'7,412',say:'<b>2,588</b> short of 10,000.',stats:[['3.4','mi'],['6','floors'],['▲ 640','vs usual']],vals:HS,now:18,sel:16,ins:[['1,280','Best hour<br>12 PM'],['1','Day streak<br>on goal']],med:MED0})},
-{n:'Week, scrolled',p:'W on the switch. The chart\'s header gives the week in one number, the average a day, and one sentence. Goal met days are lime, short days lilac white, today dashed, and the goal a dashed line. Below, the last 7 days as rows: the date stacked, the state as a coloured word, the detail in grey.',h:`
+{n:'Week, scrolled',p:'W on the switch. The chart\'s header gives the week in one number, the average a day, and one sentence. Goal met days are green, short days lilac white, today dashed, and the goal a dashed line. Below, the last 7 days as rows: the date stacked, the state as a coloured word, the detail in grey.',h:`
 ${head('Steps',{scrolled:true,right:'<span class="num" style="font-size:15px">7,412</span><span style="font:500 12px Inter;color:#8d8d94">today</span>'})}${SB()}
 <div class="k" style="left:22px;top:114px">This week · a day</div><div style="right:22px;top:110px">${SEG('W')}</div>
 <div class="t" style="left:21px;top:134px;font-size:36px">8,912</div>

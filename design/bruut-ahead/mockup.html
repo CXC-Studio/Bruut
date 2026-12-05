@@ -6,7 +6,7 @@
 /* VOICE work: a design review for one person
    IDEA Bruut's screens redrawn in AHEAD's language: black glass, one colour wash per day, wide heavy titles
    PICTURE eight phone screens in a sideways rail, with a small style board above
-   COLOUR graphite wall; phones black with a red wash for training days, violet for rest, lilac white buttons, lime for done
+   COLOUR graphite wall; phones black with a red wash for training days, violet for rest, lilac white buttons, green for done
    TYPE Unbounded (titles and numbers) + Inter (everything else)
    LAYOUT title and style board across the top, the phone rail beneath with a note under each phone */
 :root{color-scheme:light dark;--bg:light-dark(#e6e3df,#111112);--ink:light-dark(#141414,#ededed);--mute:light-dark(#5b5853,#a19f9b);--line:light-dark(#cfcac3,#2a2a2c);--card:light-dark(#f3f1ee,#1a1a1c)}
@@ -82,10 +82,10 @@ h1{font:700 clamp(30px,4.4vw,48px)/1.05 Unbounded,sans-serif;letter-spacing:-.03
 .set .n{font:700 16px Unbounded;color:#fff}
 .cell{height:54px;border-radius:16px;background:#1d1d20;display:flex;align-items:center;justify-content:space-between;padding:0 16px;font:700 17px Unbounded;letter-spacing:-.03em}
 .cell small{font:600 14px Inter;color:#a2a2a9}
-.done .cell{background:#2d3313;color:#eef7c9}
-.done .cell small{color:#c9d48f}
+.done .cell{background:#0f3320;color:#d5f5e3}
+.done .cell small{color:#9fd9b8}
 .cur .cell{background:#1d1d20;box-shadow:inset 0 0 0 1.5px #ece6f7}
-.ck{width:28px;height:28px;border-radius:14px;background:#d4f542;display:grid;place-items:center}
+.ck{width:28px;height:28px;border-radius:14px;background:#2fd67b;display:grid;place-items:center}
 .next{background:#151517;border-radius:22px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
 canvas.hb{display:block}
 @media(max-width:760px){.board{grid-template-columns:minmax(0,1fr)}}
@@ -111,7 +111,7 @@ canvas.hb{display:block}
           <li>One colour wash per day type that fades to black by mid screen.</li>
           <li>Wide, heavy titles in normal case, like his "Full Body" and "Starting workout".</li>
           <li>Lilac white buttons with dark text, grey pill chips for details.</li>
-          <li>Lime only for finished sets, so done reads at a glance.</li>
+          <li>Green only for finished sets, so done reads at a glance.</li>
         </ul>
       </div>
     </div>
@@ -125,7 +125,7 @@ canvas.hb{display:block}
 
 <script>
 {
-const CHIPS=[['Black','#070708'],['Card','#151517'],['Training red','#ff2a14'],['Rest violet','#3d2bff'],['Lilac white','#ece6f7'],['Done lime','#d4f542'],['Water blue','#4aa3ff']];
+const CHIPS=[['Black','#070708'],['Card','#151517'],['Training red','#ff2a14'],['Rest violet','#3d2bff'],['Lilac white','#ece6f7'],['Done green','#2fd67b'],['Water blue','#4aa3ff']];
 document.getElementById('chips').innerHTML=CHIPS.map(([n,c])=>`<div class="chip"><i style="background:${c}"></i><div><b>${n}</b><span>${c}</span></div></div>`).join('');
 
 /* ---------- body geometry from the Home mockups (local 200 x 300) ---------- */
@@ -260,20 +260,20 @@ const HOMES=[
 
 /* hourly steps so far, 12 AM to now (6 PM) */
 const HOURS=[0,0,0,0,0,0,40,520,880,310,260,640,980,420,350,290,410,1204,108];
-const stepsBars=()=>{const mx=Math.max(...HOURS);return `<div style="left:22px;right:22px;top:258px;height:120px;display:grid;grid-template-columns:repeat(24,1fr);gap:3px;align-items:end">${Array.from({length:24},(_,i)=>{const v=HOURS[i];const h=v==null?6:Math.max(4,v/mx*112);const c=i===17?'#d4f542':v==null?'#1d1d20':i===18?'rgba(236,230,247,.55)':'#ece6f7';return `<i style="display:block;height:${h.toFixed(0)}px;border-radius:3px;background:${c}"></i>`}).join('')}</div>
+const stepsBars=()=>{const mx=Math.max(...HOURS);return `<div style="left:22px;right:22px;top:258px;height:120px;display:grid;grid-template-columns:repeat(24,1fr);gap:3px;align-items:end">${Array.from({length:24},(_,i)=>{const v=HOURS[i];const h=v==null?6:Math.max(4,v/mx*112);const c=i===17?'#2fd67b':v==null?'#1d1d20':i===18?'rgba(236,230,247,.55)':'#ece6f7';return `<i style="display:block;height:${h.toFixed(0)}px;border-radius:3px;background:${c}"></i>`}).join('')}</div>
 <div style="left:22px;right:22px;top:386px;display:flex;justify-content:space-between;font:500 11px Inter;color:#8d8d94"><span>12 AM</span><span>6 AM</span><span>12 PM</span><span>6 PM</span><span>12 AM</span></div>`};
 const WEEK=[['M',9120],['T',11480],['W',6210],['T',10340],['F',7412],['S',null],['S',null]];
 const DRINKS=[['5:40 PM',6],['2:15 PM',16],['12:30 PM',8],['10:05 AM',12],['7:20 AM',16]];
 
 const SCREENS=[
 ...HOMES,
-{n:'Steps, tapped in',p:'Black, with lilac bars like his set screen. Lime marks your best hour, and the week sits under the day so nothing needs a tab.',h:`
+{n:'Steps, tapped in',p:'Black, with lilac bars like his set screen. Green marks your best hour, and the week sits under the day so nothing needs a tab.',h:`
 ${SB}${BACKB.replace('rgba(0,0,0,.3)','#1d1d20')}
 <div style="left:22px;top:118px;${GREET};font-size:14px">Fri, Dec 4 · Steps</div>
 <div class="t" style="left:19px;top:140px;font-size:54px">7,412</div>
 <div style="left:22px;top:202px;${GREET}">of 10,000 steps · 3.4 mi</div>
 ${stepsBars()}
-<div class="pills" style="left:22px;right:22px;top:414px"><span class="pill g" style="color:#d4f542">Best hour · 5 PM · 1,204</span><span class="pill g">Up 12% vs yesterday</span></div>
+<div class="pills" style="left:22px;right:22px;top:414px"><span class="pill g" style="color:#2fd67b">Best hour · 5 PM · 1,204</span><span class="pill g">Up 12% vs yesterday</span></div>
 <div class="next" style="left:16px;right:16px;top:462px;height:150px"><div style="position:absolute;left:18px;top:16px;font:600 13px Inter;color:#b9b9bf">This week · 8,890 a day</div><div style="position:absolute;left:18px;right:18px;bottom:16px;height:96px;display:grid;grid-template-columns:repeat(7,1fr);gap:10px;align-items:end">${WEEK.map(([d,v],i)=>`<div style="display:flex;flex-direction:column;align-items:center;gap:6px"><i style="display:block;width:100%;height:${v?Math.round(v/11480*64):6}px;border-radius:6px;background:${i===4?'#ece6f7':v?'#3a3a40':'#1d1d20'}"></i><span style="font:600 11px Inter;color:${i===4?'#fff':'#8d8d94'}">${d}</span></div>`).join('')}</div></div>
 <div class="foot" style="top:630px">2,588 to go. A 25 minute walk gets you there.</div>
 ${TABS}`},
@@ -306,14 +306,14 @@ ${STATROW(198)}
 ${[['Bench Press (Barbell)',4],['Incline Dumbbell Press',3],['Overhead Press (Barbell)',3],['Lateral Raise (Cable)',3],['Triceps Pushdown (Rope)',3],['Overhead Triceps Extension',3]].map(([n,s],i)=>`<div class="row" style="top:${248+i*50}px"><span style="display:flex;align-items:center;gap:8px;min-width:0"><b>${i+1}</b><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${n}</span></span><span>${s} sets</span></div>`).join('')}
 <div class="go" style="top:610px">Let's go</div>
 <div class="foot" style="top:676px">52 minutes, just for you</div>`},
-{n:'Logging a set',p:'His dark logging screen in our units: finished sets turn lime, the current one gets a lilac outline, and the button says exactly what you are logging.',h:`
+{n:'Logging a set',p:'His dark logging screen in our units: finished sets turn green, the current one gets a lilac outline, and the button says exactly what you are logging.',h:`
 ${SB}
 <div style="left:20px;top:58px;width:40px;height:40px;border-radius:20px;background:#1d1d20;display:grid;place-items:center"><svg width="10" height="16" viewBox="0 0 10 16"><path d="M8 2L2 8l6 6" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
 <div style="left:70px;top:69px;font:600 14px Inter;color:#c9c9ce">1 of 6 ⌄</div>
 <div style="right:20px;top:62px;display:flex;gap:8px;align-items:center"><span style="font:700 14px Inter;display:flex;gap:5px;align-items:center"><svg width="14" height="13" viewBox="0 0 14 13"><path d="M7 12.5S.5 8.6.5 4.2A3.4 3.4 0 0 1 7 2.6a3.4 3.4 0 0 1 6.5 1.6C13.5 8.6 7 12.5 7 12.5z" fill="#ff2a14"/></svg>128</span><span class="pill g" style="height:32px">Finish</span></div>
 <div class="t" style="left:20px;right:22px;top:118px;font-size:28px;line-height:1.05">Bench Press<br>(Barbell)</div>
 <div class="pills" style="left:22px;top:190px"><span class="pill g">⇆ Swap</span><span class="pill g">${CLK}Last · 185 lb × 8</span></div>
-${[['done','185','8'],['done','185','8'],['cur','185','8'],['','185','8']].map(([k,w,r],i)=>`<div class="set ${k}" style="top:${244+i*66}px"><span class="n">${k==='done'?'<span class="ck"><svg width="13" height="10" viewBox="0 0 13 10"><path d="M1.5 5l3.5 3.5L11.5 1.5" fill="none" stroke="#1a1f05" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>':'#'+(i+1)}</span><span class="cell">${w}<small>lb</small></span><span class="cell" style="justify-content:center">${r}</span></div>`).join('')}
+${[['done','185','8'],['done','185','8'],['cur','185','8'],['','185','8']].map(([k,w,r],i)=>`<div class="set ${k}" style="top:${244+i*66}px"><span class="n">${k==='done'?'<span class="ck"><svg width="13" height="10" viewBox="0 0 13 10"><path d="M1.5 5l3.5 3.5L11.5 1.5" fill="none" stroke="#062614" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>':'#'+(i+1)}</span><span class="cell">${w}<small>lb</small></span><span class="cell" style="justify-content:center">${r}</span></div>`).join('')}
 <div style="left:20px;right:20px;top:516px;height:50px;border-radius:25px;background:#1d1d20;display:flex;align-items:center;justify-content:center;font:600 15px Inter">+ Add set</div>
 <div class="foot" style="top:580px">You did 185 lb × 8 last time. Go for 190?</div>
 <div class="go" style="top:626px">Log set 3 · 185 lb × 8</div>`}
