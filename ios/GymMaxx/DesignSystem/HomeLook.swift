@@ -356,6 +356,7 @@ struct HalftoneHeat: View {
         }
         .accessibilityHidden(true)
     }
+}
 
 // MARK: - Start
 
