@@ -188,7 +188,8 @@ struct ProgramEngineTests {
         #expect(light.deload)
         #expect(light.items.first?.sets.count == 2)
         #expect(light.note == "Lighter week, easy sets")
-        #expect(light.open.slots.allSatisfy(\.eased))
+        let allEased: Bool = light.open.slots.allSatisfy { $0.eased }
+        #expect(allEased)
         #expect(ProgramEngine.blockSets(5, week: 2, deload: false) == 8)
     }
 
