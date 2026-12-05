@@ -28,14 +28,18 @@ struct HealthKitRecovery: RecoveryReader {
     private let resting = HKQuantityType(.restingHeartRate)
 
     /// One request covers everything Health and readiness read: sleep, HRV,
-    /// resting heart rate, workouts, and weigh-ins, body fat and waist for
-    /// the Body pane. Saving weight is asked for only when you turn on
-    /// "Save to Apple Health" there (HealthKitBodySync).
+    /// resting heart rate, workouts, weigh-ins, body fat and waist for the
+    /// Body pane, and steps (with distance, flights and active energy, as
+    /// Steps.swift reads them), so onboarding's one Connect also fills
+    /// Home's Steps tile on day one. Saving weight is asked for only when
+    /// you turn on "Save to Apple Health" there (HealthKitBodySync).
     func requestAccess() async throws {
         guard HKHealthStore.isHealthDataAvailable() else { return }
         let read: Set<HKObjectType> = [sleep, hrv, resting, HKObjectType.workoutType(),
                                        HKQuantityType(.bodyMass), HKQuantityType(.bodyFatPercentage),
-                                       HKQuantityType(.waistCircumference)]
+                                       HKQuantityType(.waistCircumference),
+                                       HKQuantityType(.stepCount), HKQuantityType(.distanceWalkingRunning),
+                                       HKQuantityType(.flightsClimbed), HKQuantityType(.activeEnergyBurned)]
         let share: Set<HKSampleType> = [HKObjectType.workoutType()]
         try await store.requestAuthorization(toShare: share, read: read)
     }

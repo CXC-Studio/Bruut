@@ -146,16 +146,13 @@ struct ProgramsView: View {
     private let filters = ["All", "3 days", "4 days", "5+ days"]
 
     @AppStorage("goal") private var goal = 0
+    @AppStorage("experience") private var experience = 1
 
     /// Muscle goals look at the hypertrophy plans first, everything else at
-    /// the strength ones, then the first that fits your kit and your days.
+    /// the strength ones, new lifters at the beginner plans, then the first
+    /// that fits your kit and your days (ProgramChoice, as onboarding picks).
     private var picked: TrainingProgram {
-        let order = goal == 1 ? ["meso", "ppl", "powerUL", "dbPPL", "dbUL", "dbFull"]
-                              : ["waves", "powerUL", "tiered", "weeklyVI", "dbUL", "dbFull", "dbPPL"]
-        let ranked = order.compactMap { id in TrainingProgram.all.first { $0.id == id } } + TrainingProgram.all
-        return ranked.first { KitFit.fits($0) && $0.days.contains(daysPerWeek) }
-            ?? ranked.first { KitFit.fits($0) }
-            ?? ranked.first { $0.days.contains(daysPerWeek) } ?? TrainingProgram.all[0]
+        ProgramChoice.pick(goal: goal, experience: experience, days: daysPerWeek, fits: { KitFit.fits($0) })
     }
 
     private var goalText: String {

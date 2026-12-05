@@ -114,8 +114,8 @@ struct DesignLintTests {
     /// many times, and why. The day's wash and the nav's pill live in
     /// DesignSystem.
     private static let redAllowed: [String: Int] = [
-        // The BRUUT wordmark (the brand mark, never a fill) and the cold
-        // launch's one soft bloom behind it (at most 18%, gone with Home).
+        // The BRUUT wordmark (the brand mark, never a fill) and the
+        // splash's mark, the app icon's red (D, Through the B).
         "Components/Splash.swift": 2,
         // AlarmKit's alert tint for the rest alarm (a system surface).
         "App/RestAlarm.swift": 1,
@@ -159,9 +159,9 @@ struct DesignLintTests {
     /// Literal type sizes in feature code when the lint was written. Only
     /// ever lower these.
     private static let literalLimits: [(name: String, pattern: String, limit: Int)] = [
-        (".display(<n>)", #"\.display\(\d"#, 13),
+        (".display(<n>)", #"\.display\(\d"#, 12),
         (".numeral(<n>)", #"\.numeral\(\d"#, 33),
-        (".system(size:)", #"\.system\(size:"#, 59),
+        (".system(size:)", #"\.system\(size:"#, 58),
     ]
 
     @Test func literalTypeSizesOnlyGoDown() {

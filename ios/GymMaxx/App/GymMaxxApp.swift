@@ -17,6 +17,8 @@ struct GymMaxxApp: App {
     @State private var splash = SplashClock.showsOnLaunch()
     /// Home's scale while the splash hands off into it (SplashView).
     @State private var homeScale: CGFloat = 1
+    /// The splash after onboarding's payoff: the zoom only, no clacks.
+    @State private var handoff = false
     /// The unit tests run inside the app. Then it shows nothing and starts
     /// nothing: no onboarding, Health, notifications or widgets.
     static let hostsUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
@@ -33,22 +35,27 @@ struct GymMaxxApp: App {
                     RootView()
                         .transition(.opacity)
                 } else {
-                    FirstRunView {
-                        withAnimation(Motion.calm) {
-                            onboarded = true
-                            finishedFirstRun = true
-                        }
+                    FirstRunView { _ in
+                        // The payoff plays the splash's zoom into the first
+                        // Home; Bruut Pro rises over it (ProOffer).
+                        handoff = true
+                        splash = true
+                        onboarded = true
+                        finishedFirstRun = true
                     }
                         .transition(.opacity)
                 }
             }
             // Home is laid out under the splash from the first frame and
-            // grows the last few percent into place as it hands off.
-            .scaleEffect(homeScale)
+            // settles from 112% to full size through the B.
+            .scaleEffect(homeScale, anchor: UnitPoint(x: 0.5, y: 0.45))
             .overlay {
                 if splash {
-                    // Fully faded by the time it calls back, so it just goes.
-                    SplashView(homeScale: $homeScale) { splash = false }
+                    // Fully clear by the time it calls back, so it just goes.
+                    SplashView(homeScale: $homeScale, handoff: handoff) {
+                        splash = false
+                        handoff = false
+                    }
                 }
             }
             .environment(session)
@@ -158,6 +165,8 @@ struct RootView: View {
     @State private var healthPath = NavigationPath()
     /// The nav steps aside while the keyboard is up.
     @State private var keyboardUp = false
+    /// Bruut Pro, once, over the first Home (ProOffer).
+    @State private var proShown = false
     /// Home's workout card zooms open into the live workout.
     @Namespace private var workoutZoom
     /// One zoom namespace per tab's stack (`zoomNamespace`), so a screen
@@ -246,6 +255,23 @@ struct RootView: View {
             Perf.rootAppeared()
             stageForScreens()
         }
+        .sheet(isPresented: $proShown, onDismiss: proClosed) {
+            ProOfferSheet { proShown = false }
+        }
+        .task {
+            // After the zoom into Home has landed.
+            guard ProOffer.pending else { return }
+            try? await Task.sleep(for: .milliseconds(ProOffer.staged ? 600 : 1300))
+            proShown = true
+        }
+    }
+
+    /// The Pro sheet closed: it never comes back, and Start on the payoff
+    /// goes on to the logger.
+    private func proClosed() {
+        let start = ProOffer.startAfter
+        ProOffer.clear()
+        if start, !session.isActive { session.start() }
     }
 
     @ViewBuilder private func page(_ t: AppTab) -> some View {

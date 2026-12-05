@@ -1,80 +1,108 @@
-import Charts
 import SwiftUI
-import UserNotifications
 
-/// The thirteen first-run screens after the glow story: seven quick
-/// questions, Apple Health, your real nights, the build, the plan, the soft
-/// paywall and the first workout. Answers stay on the phone.
+/// First open to first Home in seven screens (design/bruut-ahead/DESIGN.md,
+/// "Onboarding"; onboarding.html): name, goal, experience, days, kit,
+/// Apple Health, then the payoff, your first week. One decision a screen
+/// on plain black; each step's colour is in its icons, the bar, the last
+/// words of the question, the dot picture and the picked answer (a ring
+/// and a glow). Bruut Pro is not a step: it rises once as a sheet over
+/// the first Home (ProOffer). Answers stay on the phone.
+///
+/// Not asked, and where it comes from instead: bar and plates (Loading's
+/// defaults, Profile > Equipment), session length (each program knows its
+/// minutes), the five-rep weights (the waves' estimates, then your logged
+/// sets), units (lb, in, oz; Profile), the steps and water goals (10,000
+/// and 100 oz; Profile), notifications (asked when a workout starts, by
+/// RestAlerts). The program is picked from the answers (ProgramChoice)
+/// and saved when the payoff's either button is tapped.
 struct OnboardingFlow: View {
-    /// true when they tapped Start workout on the last screen.
+    /// true when they tapped Start on the payoff.
     let done: (_ startNow: Bool) -> Void
 
     enum Step: Int, CaseIterable {
-        case welcome, name, goal, experience, days, equipment, lifts, health, recovery, building, reveal, paywall, first
-        /// The seven numbered questions show a progress bar.
-        var question: Int? { (1...7).contains(rawValue) ? rawValue : nil }
+        case name = 1, goal, experience, days, kit, health, payoff
+
+        var tone: ObTone {
+            switch self {
+            case .name, .kit: .red
+            case .goal: .gold
+            case .experience, .health: .emerald
+            case .days: .blue
+            case .payoff: .red
+            }
+        }
     }
 
-    @State private var step: Step = .welcome
+    /// Onboarding's own answer to "Where do you lift?" (0 gym, 1 home gym,
+    /// 2 dumbbells only, 3 bands and bodyweight), so the step shows it
+    /// again. What the app reads is `gymKind` and `homeKit`.
+    static let placeKey = "kitPlace"
+
+    /// Screenshots (-uiTesting): `-obStep 4` opens on that step with its
+    /// answer picked.
+    private static var stagedStep: Step? {
+        guard Motion.uiTesting else { return nil }
+        return Step(rawValue: UserDefaults.standard.integer(forKey: "obStep"))
+    }
+
+    @State private var step: Step = OnboardingFlow.stagedStep ?? .name
     @State private var forward = true
+    @State private var answered: Set<Step> = OnboardingFlow.stagedStep == nil ? [] : Set(Step.allCases)
+    @State private var connecting = false
     @AppStorage("userName") private var name = ""
     @AppStorage("goal") private var goal = 0
     @AppStorage("experience") private var experience = 1
     @AppStorage("daysPerWeek") private var days = 4
-    @AppStorage("sessionMinutes") private var minutes = 60
-    @AppStorage("gymKind") private var gym = 0
+    @AppStorage(HomeKit.gymKey) private var gym = 0
     @AppStorage(HomeKit.key) private var homeKit = ""
-    @AppStorage(Loading.barKey) private var bar = 45.0
-    @AppStorage(Loading.platesKey) private var platesText = ""
-    @AppStorage("start-bench") private var bench = 205
-    @AppStorage("start-squat") private var squat = 265
-    @AppStorage("start-deadlift") private var deadlift = 315
+    @AppStorage(OnboardingFlow.placeKey) private var place = 0
+    @AppStorage(Loading.dumbbellRackKey) private var rackText = ""
+    @AppStorage(TodayWorkout.programKey) private var program = ""
     @State private var recovery = Recovery.shared
-    @State private var built = 0.0
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var askedNotifications = false
-    @State private var notificationsOn = false
     @FocusState private var nameFocused: Bool
 
     var body: some View {
         ZStack {
-            Color.clear.bruutBackground().ignoresSafeArea()
+            Sprint.bg.ignoresSafeArea()
             screen
                 .id(step)
                 .transition(.asymmetric(insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity),
                                         removal: .move(edge: forward ? .leading : .trailing).combined(with: .opacity)))
         }
         .sprintAnimation(Motion.glide, value: step)
+        .task { stageRack() }
+    }
+
+    /// Screenshots (-uiTesting): `-obRack dial-52` saves that rack first.
+    private func stageRack() {
+        guard Motion.uiTesting, let id = UserDefaults.standard.string(forKey: "obRack"),
+              let preset = DumbbellRack.presets.first(where: { $0.id == id }) else { return }
+        Loading.storeDumbbellRack(DumbbellRack(preset: preset))
+        rackText = UserDefaults.standard.string(forKey: Loading.dumbbellRackKey) ?? ""
     }
 
     @ViewBuilder private var screen: some View {
         switch step {
-        case .welcome: welcome
-        case .name: question("What should we call you?", sub: "Your plan uses it.") { nameField }
-        case .goal: question("What are you training for?") {
-            cards(Self.goals, glyphs: Self.goalGlyphs, selection: $goal, id: "goal")
-        }
-        case .experience: question("How long have you been lifting?") {
-            cards(Self.experienceLevels, glyphs: Self.experienceGlyphs, selection: $experience, id: "exp")
-        }
-        case .days: question("How many days a week?") { daysPicker }
-        case .equipment: question("Where do you lift?") { equipmentPicker }
-        case .lifts: question("What can you lift for 5?", sub: "Five clean reps, in pounds. A guess is fine.") { liftsPicker }
-        case .health: healthPrimer
-        case .recovery: recoveryScreen
-        case .building: buildingScreen
-        case .reveal: revealScreen
-        case .paywall:
-            PaywallView(lead: name.isEmpty ? "Your bench plan is ready" : "\(name), your bench plan is ready",
-                        onClose: { go(.first) }, onBought: { go(.first) })
-        case .first: firstWorkout
+        case .name: nameStep
+        case .goal: goalStep
+        case .experience: experienceStep
+        case .days: daysStep
+        case .kit: kitStep
+        case .health: healthStep
+        case .payoff:
+            OnboardingPayoff(onStart: { finish(start: true) }, onHome: { finish(start: false) })
         }
     }
+
+    // MARK: Moving
 
     private func go(_ next: Step) {
         forward = next.rawValue > step.rawValue
         nameFocused = false
         if next != step { Feel.selection() }
+        // The payoff shows the program the answers pick; Change on it
+        // picks another.
+        if next == .payoff { program = ProgramChoice.forYou.name }
         step = next
     }
 
@@ -82,176 +110,192 @@ struct OnboardingFlow: View {
         if let next = Step(rawValue: step.rawValue + 1) { go(next) }
     }
 
-    // MARK: Frame
-
-    /// The seven questions, for the progress segments and the step tag.
-    private static let questionCount = 7
-
-    /// One question: the top row, one display title with a muted line
-    /// under it, the step's content, and CONTINUE, the step's one primary.
-    private func question<Content: View>(_ title: String, sub: String? = nil, @ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            topBar
-            heading(title, sub: sub)
-                .padding(.top, Space.g2)
-                .padding(.bottom, Space.g5)
-            content()
-            Spacer(minLength: Space.g4)
-            continueButton()
-        }
-        .padding(.horizontal, Space.g4)
+    private func back() {
+        if let previous = Step(rawValue: step.rawValue - 1) { go(previous) }
     }
 
-    /// A step's title: 44 for a question, 34 where the screen is busy.
-    private func heading(_ title: String, sub: String? = nil, hero: Bool = true) -> some View {
-        VStack(alignment: .leading, spacing: Space.g2) {
-            Text(title)
-                .font(hero ? Font.displayHero : Font.displayTitle)
-                .textCase(.uppercase)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
-            if let sub {
-                Text(sub)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Sprint.muted)
+    /// An answer: one tick, the value, and the step counts as answered
+    /// (its Continue comes on).
+    private func pick(_ s: Step, _ set: () -> Void) {
+        Feel.selection()
+        set()
+        answered.insert(s)
+    }
+
+    private func isOn(_ s: Step, _ match: Bool) -> Bool { answered.contains(s) && match }
+
+    /// The step's Continue, on from the first pick.
+    private func continueButton(_ s: Step) -> some View {
+        ObPrimary("Continue", enabled: answered.contains(s), action: advance)
+            .accessibilityIdentifier("obContinue")
+    }
+
+    /// A step's frame: its content from the top, the button at the foot.
+    private func page<Content: View, Foot: View>(scrolls: Bool = false, @ViewBuilder _ content: () -> Content,
+                                                 @ViewBuilder foot: () -> Foot) -> some View {
+        VStack(spacing: 0) {
+            if scrolls {
+                ScrollView {
+                    VStack(spacing: 0) { content() }.padding(.bottom, 12)
+                }
+                .scrollIndicators(.hidden)
+                .scrollBounceBehavior(.basedOnSize)
+            } else {
+                VStack(spacing: 0) { content() }
+                Spacer(minLength: 8)
+            }
+            foot().padding(.horizontal, 16)
+        }
+        .padding(.bottom, 8)
+    }
+
+    // MARK: 1. Name
+
+    private var trimmedName: String { name.trimmingCharacters(in: .whitespaces) }
+
+    private var nameStep: some View {
+        let tone = Step.name.tone
+        return VStack(alignment: .leading, spacing: 0) {
+            ObHeader(step: 1, tone: tone, mark: true, skip: "Skip", onSkip: {
+                name = ""
+                go(.goal)
+            })
+            ObQuestion(lines: [("What should", ""), ("we call ", "you?")], tone: tone)
+                .padding(.top, 22)
+                .padding(.horizontal, 20)
+            HStack(alignment: .top, spacing: 10) {
+                ObIconView(icon: .lock, size: 26, tone: tone)
+                    .frame(width: 28, height: 28)
+                Text("\(Text("No account. No server.").font(ObType.subBold).foregroundStyle(Color.white)) What you tell Bruut stays on this phone.")
+                    .font(ObType.sub)
+                    .foregroundStyle(Color.white.opacity(0.7))
+                    .lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            .padding(.top, 13)
+            .padding(.leading, 22)
+            .padding(.trailing, 24)
+            nameField(tone)
+                .padding(.top, 19)
+                .padding(.horizontal, 16)
+            ObPrimary("Continue", enabled: !trimmedName.isEmpty, action: advance)
+                .accessibilityIdentifier("obContinue")
+                .padding(.top, 26)
+                .padding(.horizontal, 16)
+            Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(alignment: .top) { NameField() }
     }
 
-    /// Progress segments in white (done) and white 16% (to come), then the
-    /// back button and the muted step tag.
-    private var topBar: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if let n = step.question {
-                HStack(spacing: Space.g1) {
-                    ForEach(1...Self.questionCount, id: \.self) { i in
-                        Capsule()
-                            .fill(i <= n ? Color.white : Color.white.opacity(0.16))
-                            .frame(height: 4)
-                    }
-                }
-                .padding(.top, 6)
+    private func nameField(_ tone: ObTone) -> some View {
+        HStack(spacing: 8) {
+            TextField("", text: $name)
+                .font(ObType.wide(26))
+                .tracking(-0.04 * 26)
+                .foregroundStyle(Color.white)
+                .tint(tone.ink)
+                .textContentType(.givenName)
+                .textInputAutocapitalization(.words)
+                .autocorrectionDisabled()
+                .submitLabel(.continue)
+                .focused($nameFocused)
+                .onSubmit { if !trimmedName.isEmpty { advance() } }
+                .accessibilityLabel("First name")
+                .accessibilityIdentifier("obName")
+            Text("First name")
+                .font(ObType.answerLine)
+                .foregroundStyle(ObInk.quiet)
                 .accessibilityHidden(true)
-            }
-            HStack(spacing: Space.g3) {
-                Button { if let back = Step(rawValue: step.rawValue - 1) { go(back) } } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(Color.white)
-                        .frame(width: 40, height: 40)
-                        .background(Sprint.s2, in: .circle)
-                        .frame(width: Space.minHit, height: Space.minHit)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Back")
-                .accessibilityIdentifier("obBack")
-                Spacer(minLength: Space.g2)
-                if let n = step.question {
-                    Text("Step \(n) of \(Self.questionCount)")
-                        .boardTag(14)
-                        .foregroundStyle(Sprint.muted)
-                        .monospacedDigit()
-                        .accessibilityLabel("Question \(n) of \(Self.questionCount)")
-                }
-            }
-            .frame(height: Space.minHit)
-            .padding(.top, Space.g1)
+        }
+        .padding(.horizontal, 18)
+        .frame(height: 64)
+        .background(Sprint.s1, in: .rect(cornerRadius: 20, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(tone.ink, lineWidth: 2) }
+        .onAppear { if !Motion.uiTesting { nameFocused = true } }
+    }
+
+    // MARK: 2. Goal
+
+    /// The four goals, for the step and for Programs' "Picked for you".
+    static let goals: [(String, String)] = [("Get stronger", "Heavier lifts on the big ones"), ("Build muscle", "More sets where you need them"),
+                                            ("Lose fat, keep muscle", "Train hard while you lean out"), ("Just show up", "A plan that fits a busy week")]
+    private static let goalIcons: [ObIcon] = [.stronger, .muscle, .leaner, .showup]
+
+    /// Where each goal works, lit on the dot body.
+    private var goalMuscles: Set<Muscle> {
+        switch goal {
+        case 1: [.chest, .frontdelts, .sidedelts, .biceps, .triceps, .lats, .upperback]
+        case 2: [.abs, .obliques, .chest, .lats, .lowerback]
+        case 3: [.chest, .frontdelts, .sidedelts, .reardelts, .traps, .lats, .upperback, .biceps, .triceps, .abs]
+        default: [.chest, .frontdelts, .sidedelts, .reardelts, .traps, .upperback, .lats, .triceps]
         }
     }
 
-    /// The step's one primary action, in the kit's inset style (56 tall,
-    /// r14). The kit insets it 12; pulled out 12 here, it sits 16 from the
-    /// screen's edges like the content above it.
-    private func continueButton(_ title: String = "Continue", id: String = "obContinue", action: (() -> Void)? = nil) -> some View {
-        ActionButton(title: title) { if let action { action() } else { advance() } }
-            .accessibilityIdentifier(id)
-            .padding(.horizontal, -Space.g3)
-    }
-
-    // MARK: 1. Welcome
-
-    private var welcome: some View {
-        VStack(alignment: .leading, spacing: Space.g5) {
-            Spacer()
-            VStack(alignment: .leading, spacing: Space.g3) {
-                BrandWordmark(height: 60)
-                Text("Lift heavy. Log fast.\nIt reads your recovery.")
-                    .font(.headline)
-                    .foregroundStyle(Color.white.opacity(0.75))
+    private var goalStep: some View {
+        let tone = Step.goal.tone
+        return page {
+            ObHeader(step: 2, tone: tone, back: back)
+            HStack(spacing: 20) {
+                HalftoneBody(side: .front, lit: goalMuscles, region: .upper, spacing: 3.6, tint: tone.dot)
+                HalftoneBody(side: .back, lit: goalMuscles, region: .upper, spacing: 3.6, tint: tone.dot)
             }
-            VStack(spacing: 0) {
-                BoardRow(icon: "heart.fill", title: "Readiness on day one", detail: "From the sleep and HRV your iPhone already has.")
-                BoardRow(icon: "dumbbell.fill", title: "The weight, picked for you", detail: "Every set starts at a number. Tap to log it.")
-                BoardRow(icon: "circle.grid.2x2.fill", title: "Plates per side, done", detail: "For your bar and the plates your gym has.", divider: false)
-            }
-            .padding(.vertical, Space.g1)
-            .boardCard()
-            Spacer()
-            ActionButton(title: "Get started") { advance() }
-                .accessibilityIdentifier("obGetStarted")
-                .padding(.horizontal, -Space.g3)
-        }
-        .padding(.horizontal, Space.g4)
-    }
-
-    // MARK: 2. Name
-
-    private var nameField: some View {
-        TextField("Your first name", text: $name)
-            .font(.displayScreen)
-            .tint(Color.white)
-            .textContentType(.givenName)
-            .textInputAutocapitalization(.words)
-            .autocorrectionDisabled()
-            .submitLabel(.continue)
-            .focused($nameFocused)
-            .onSubmit { advance() }
-            .padding(.horizontal, Space.g4)
-            .frame(height: 64)
-            .boardCard(radius: Radius.control)
-            .overlay {
-                RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
-                    .strokeBorder(Color.white, lineWidth: 2)
-                    .opacity(nameFocused ? 1 : 0)
-            }
-            .accessibilityIdentifier("obName")
-            .onAppear { if !Motion.uiTesting { nameFocused = true } }
-    }
-
-    // MARK: 3, 4. Cards
-
-    static let goals: [(String, String)] = [("Get stronger", "Heavier lifts on the big three"), ("Build muscle", "More sets where you need them"),
-                                            ("Lose fat, keep muscle", "Train hard, eat a little less"), ("Show up", "A plan that fits a busy week")]
-    static let experienceLevels: [(String, String)] = [("Under a year", "Form cues on every lift"), ("1 to 3 years", "Steady weekly jumps"), ("3 years or more", "Waves, heavy days and deloads")]
-
-    private static let goalGlyphs: [OptionGlyph] = [.equipment(.barbell), .symbol("figure.strengthtraining.traditional"),
-                                                    .symbol("flame.fill"), .symbol("calendar")]
-    private static let experienceGlyphs: [OptionGlyph] = [.symbol("gauge.with.dots.needle.0percent"),
-                                                          .symbol("gauge.with.dots.needle.50percent"),
-                                                          .symbol("gauge.with.dots.needle.100percent")]
-
-    /// Pick one: the options as rows on one board.
-    private func cards(_ list: [(String, String)], glyphs: [OptionGlyph], selection: Binding<Int>, id: String) -> some View {
-        VStack(spacing: 0) {
-            ForEach(Array(list.enumerated()), id: \.offset) { i, item in
-                OptionRow(title: item.0, detail: item.1,
-                          glyph: glyphs.indices.contains(i) ? glyphs[i] : .symbol("circle"),
-                          on: selection.wrappedValue == i, divider: i < list.count - 1) {
-                    guard selection.wrappedValue != i else { return }
-                    Feel.selection()
-                    selection.wrappedValue = i
+            .frame(width: 300, height: 160)
+            ObQuestion(lines: [("What are you", ""), ("", "training for?")], tone: tone)
+                .padding(.top, 6)
+                .padding(.horizontal, 20)
+            ObSub(text: "It picks your program. Change it any time.")
+                .padding(.top, 5)
+                .padding(.horizontal, 22)
+            VStack(spacing: 6) {
+                ForEach(Array(Self.goals.enumerated()), id: \.offset) { i, g in
+                    ObAnswer(icon: Self.goalIcons[i], title: g.0, detail: g.1, on: isOn(.goal, goal == i), tone: tone) {
+                        pick(.goal) { goal = i }
+                    }
+                    .accessibilityIdentifier("goal-\(i)")
                 }
-                .accessibilityIdentifier("\(id)-\(i)")
             }
+            .padding(.top, 12)
+            .padding(.horizontal, 16)
+        } foot: {
+            continueButton(.goal)
         }
-        .boardCard()
-        .sprintAnimation(Motion.snap, value: selection.wrappedValue)
     }
 
-    // MARK: 5. Days
+    // MARK: 3. Experience
+
+    private static let levels: [(ObIcon, String, String)] = [(.exp0, "Under a year", "Form cues on every lift"),
+                                                            (.exp1, "1 to 3 years", "Steady weekly jumps"),
+                                                            (.exp2, "3 years or more", "Waves and lighter weeks")]
+
+    private var experienceStep: some View {
+        let tone = Step.experience.tone
+        let lit = answered.contains(.experience) ? min(2, max(0, experience)) + 1 : 1
+        return page {
+            ObHeader(step: 3, tone: tone, back: back)
+            DotPicture(key: "plates-\(lit)", size: CGSize(width: 340, height: 132), colour: tone.dot) { DotArt.plates(lit: lit) }
+                .padding(.top, 16)
+            ObQuestion(lines: [("How long have", ""), ("you been ", "lifting?")], tone: tone)
+                .padding(.top, 22)
+                .padding(.horizontal, 20)
+            ObSub(text: "Beginners get weight added every session.")
+                .padding(.top, 5)
+                .padding(.horizontal, 22)
+            VStack(spacing: 8) {
+                ForEach(Array(Self.levels.enumerated()), id: \.offset) { i, l in
+                    ObAnswer(icon: l.0, title: l.1, detail: l.2, on: isOn(.experience, experience == i), tone: tone, height: 64) {
+                        pick(.experience) { experience = i }
+                    }
+                    .accessibilityIdentifier("exp-\(i)")
+                }
+            }
+            .padding(.top, 20)
+            .padding(.horizontal, 16)
+        } foot: {
+            continueButton(.experience)
+        }
+    }
+
+    // MARK: 4. Days
 
     static let splits: [Int: (String, String)] = [
         2: ("Full body, twice", "Every lift twice a week in two longer sessions."),
@@ -260,38 +304,96 @@ struct OnboardingFlow: View {
         5: ("Upper, Lower, Push, Pull, Legs", "Strength early in the week, size work after."),
         6: ("Push, Pull, Legs, twice", "High volume. Readiness will tell you when to back off."),
     ]
+    /// The split as a week, Monday first: a letter a training day.
+    static let splitWeeks: [Int: String] = [2: "F--F---", 3: "F-F-F--", 4: "UL-UL--", 5: "UL-PPL-", 6: "PPLPPL-"]
 
-    private var daysPicker: some View {
-        VStack(alignment: .leading, spacing: Space.g5) {
-            HStack(spacing: Space.tile) {
-                ForEach(2...6, id: \.self) { d in dayKey(d) }
+    private var daysStep: some View {
+        let tone = Step.days.tone
+        let shown = answered.contains(.days) ? min(6, max(2, days)) : 0
+        let week = Self.splitWeeks[shown] ?? "-------"
+        return page {
+            ObHeader(step: 4, tone: tone, back: back)
+            weekPicture(week, tone: tone)
+                .padding(.top, 12)
+            ObQuestion(lines: [("How many", ""), ("", "days a week?")], tone: tone)
+                .padding(.top, 12)
+                .padding(.horizontal, 20)
+            ObSub(text: "The days you can really make.")
+                .padding(.top, 5)
+                .padding(.horizontal, 22)
+            HStack(spacing: 8) {
+                ForEach(2...6, id: \.self) { d in dayKey(d, on: shown == d, tone: tone) }
             }
-            VStack(alignment: .leading, spacing: Space.g2) {
-                Text("About how long?").tCap()
-                SegmentedTrack(options: [45, 60, 75], selected: minutes, title: { "\($0) min" },
-                               identifier: { "minutes-\($0)" }, label: "Session length") { minutes = $0 }
+            .padding(.top, 14)
+            .padding(.horizontal, 16)
+            if let split = Self.splits[shown] {
+                HStack(spacing: 12) {
+                    ObIconView(icon: .showup, size: 41, tone: tone)
+                        .frame(width: 44, height: 44)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(split.0).font(ObType.answer).foregroundStyle(Color.white).lineLimit(1)
+                        Text(split.1).font(ObType.answerLine).foregroundStyle(ObInk.grey)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 16)
+                .frame(minHeight: 84)
+                .aheadTile()
+                .padding(.top, 16)
+                .padding(.horizontal, 16)
+                .accessibilityElement(children: .combine)
             }
-            if let split = Self.splits[days] {
-                splitBoard(split)
-            }
+        } foot: {
+            continueButton(.days)
         }
-        .sprintAnimation(Motion.glide, value: days)
     }
 
-    /// One day count. Picked is white with a black numeral; never the primary.
-    private func dayKey(_ d: Int) -> some View {
-        let on = days == d
-        return Button {
-            guard days != d else { return }
-            Feel.selection()
-            days = d
+    /// The week in dots: training days tall with their letter, rest days low.
+    private func weekPicture(_ week: String, tone: ObTone) -> some View {
+        let letters = Array(week)
+        let names = ["M", "T", "W", "T", "F", "S", "S"]
+        let gap: CGFloat = (340 - 40 - 7 * 34) / 6
+        return DotPicture(key: "week-\(week)", size: CGSize(width: 340, height: 164), colour: tone.dot) { DotArt.week(week) }
+            .overlay(alignment: .topLeading) {
+                HStack(spacing: gap) {
+                    ForEach(0..<7, id: \.self) { i in
+                        Text(letters[i] == "-" ? "" : String(letters[i]))
+                            .font(ObType.wide(15))
+                            .foregroundStyle(ObInk.black)
+                            .frame(width: 34)
+                    }
+                }
+                .padding(.leading, 20)
+                .offset(y: 104)
+            }
+            .overlay(alignment: .topLeading) {
+                HStack(spacing: gap) {
+                    ForEach(0..<7, id: \.self) { i in
+                        Text(names[i])
+                            .font(ObType.weekLetter)
+                            .tracking(0.84)
+                            .foregroundStyle(letters[i] == "-" ? Color.white.opacity(0.4) : Color.white)
+                            .frame(width: 34)
+                    }
+                }
+                .padding(.leading, 20)
+                .offset(y: 144)
+            }
+            .accessibilityHidden(true)
+    }
+
+    private func dayKey(_ d: Int, on: Bool, tone: ObTone) -> some View {
+        Button {
+            pick(.days) { days = d }
         } label: {
             Text("\(d)")
-                .font(.numeralTile)
-                .foregroundStyle(on ? Color.black : Color.white)
-                .frame(maxWidth: .infinity, minHeight: 58)
-                .background(on ? Color.white : Color.white.opacity(0.08), in: .rect(cornerRadius: Radius.control, style: .continuous))
-                .contentShape(.rect(cornerRadius: Radius.control, style: .continuous))
+                .font(ObType.wide(28))
+                .tracking(-0.035 * 28)
+                .foregroundStyle(on ? tone.ink : ObInk.grey)
+                .frame(maxWidth: .infinity, minHeight: 70, maxHeight: 70)
+                .obPicked(on, tone: tone, radius: 20)
+                .contentShape(.rect(cornerRadius: 20, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(d) days")
@@ -299,665 +401,338 @@ struct OnboardingFlow: View {
         .accessibilityIdentifier("days-\(d)")
     }
 
-    private func splitBoard(_ split: (String, String)) -> some View {
-        Board("Your split") {
-            Text("\(days) days").boardTag(14).foregroundStyle(Sprint.muted)
-        } content: {
-            HStack(alignment: .top, spacing: Space.g3) {
-                OptionGlyph.symbol("calendar").tile
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(split.0).tTitle().contentTransition(.opacity)
-                    Text(split.1).tSub().contentTransition(.opacity)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(14)
-            .accessibilityElement(children: .combine)
+    // MARK: 5. Kit
+
+    private static let places: [(ObIcon, String, String)] = [(.gym, "Gym", "Bars, racks, cables, machines"),
+                                                            (.home, "Home gym", "A rack, a bench, your garage"),
+                                                            (.dumbbells, "Dumbbells only", "An adjustable pair or a rack"),
+                                                            (.bands, "Bands and bodyweight", "No weights, or nearly none")]
+
+    /// Stores the place in what the app already reads: `gymKind` (0 gym,
+    /// 1 home, 2 bands) and the home gym's kit. Dumbbells only is a home
+    /// gym with no rack, its bench as picked ("none" for no bench).
+    private func choosePlace(_ i: Int) {
+        let was = place
+        place = i
+        switch i {
+        case 0:
+            gym = 0
+        case 1:
+            gym = 1
+            if was == 2 || homeKit == "none" { homeKit = "" }
+        case 2:
+            gym = 1
+            if was != 2 || answered.contains(.kit) == false { homeKit = HomeKit.text([.bench]) }
+        default:
+            gym = 2
         }
     }
 
-    // MARK: 6. Equipment
+    private var expanded: Bool { answered.contains(.kit) && (place == 1 || place == 2) }
 
-    private static let gymKinds: [(String, String, EquipmentGlyph.Kind)] = [
-        ("Gym", "Barbells, racks, cables and machines", .barbell),
-        ("Home gym", "A rack and what's in your garage", .rack),
-        ("Bands only", "Bands and bodyweight", .bands),
-    ]
-
-    private var equipmentPicker: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Space.g4) {
-                VStack(spacing: 0) {
-                    ForEach(Array(Self.gymKinds.enumerated()), id: \.offset) { i, g in
-                        OptionRow(title: g.0, detail: g.1, glyph: .equipment(g.2), on: gym == i,
-                                  divider: i < Self.gymKinds.count - 1) {
-                            guard gym != i else { return }
-                            Feel.selection()
-                            gym = i
+    private var kitStep: some View {
+        let tone = Step.kit.tone
+        return page(scrolls: expanded) {
+            ObHeader(step: 5, tone: tone, back: back)
+            if expanded {
+                let icon: ObIcon = place == 2 ? .dumbbells : .home
+                DotPicture(key: "glyph-\(icon.rawValue)", size: CGSize(width: 260, height: 108), step: 4, colour: tone.dot) {
+                    DotArt.glyph(icon)
+                }
+                .padding(.top, -2)
+                ObQuestion(lines: [("Where do", ""), ("", "you lift?")], tone: tone)
+                    .padding(.top, 6)
+                    .padding(.horizontal, 20)
+                VStack(spacing: 6) {
+                    ForEach(Array(Self.places.enumerated()), id: \.offset) { i, p in
+                        let on = place == i
+                        ObAnswer(icon: p.0, title: p.1, detail: on ? p.2 : nil, on: on, tone: tone,
+                                 height: on ? 58 : 44, slot: on ? 44 : 30) {
+                            pick(.kit) { choosePlace(i) }
                         }
                         .accessibilityIdentifier("gym-\(i)")
                     }
                 }
-                .boardCard()
-                if gym < 2 {
-                    barAndPlates
-                        .transition(.opacity)
-                    if gym == 1 { homeGymGrid.transition(.opacity) }
-                } else {
-                    Text("Bruut will build around bands and bodyweight, with dumbbell and kettlebell swaps when you have them.").tSub()
+                .padding(.top, 10)
+                .padding(.horizontal, 16)
+                if place == 2 { dumbbellsAndBench(tone) } else { homeStations(tone) }
+            } else {
+                Group {
+                    if answered.contains(.kit), place == 3 {
+                        DotPicture(key: "glyph-bands", size: CGSize(width: 300, height: 150), step: 4.2, colour: tone.dot) {
+                            DotArt.glyph(.bands, size: CGSize(width: 300, height: 150))
+                        }
+                    } else {
+                        DotPicture(key: "rack", size: CGSize(width: 300, height: 150), colour: tone.dot) { DotArt.rack() }
+                    }
                 }
+                .padding(.top, 2)
+                ObQuestion(lines: [("Where do", ""), ("", "you lift?")], tone: tone)
+                    .padding(.top, 14)
+                    .padding(.horizontal, 20)
+                ObSub(text: "Bruut only plans weights you can load.")
+                    .padding(.top, 5)
+                    .padding(.horizontal, 22)
+                VStack(spacing: 6) {
+                    ForEach(Array(Self.places.enumerated()), id: \.offset) { i, p in
+                        ObAnswer(icon: p.0, title: p.1, detail: p.2, on: isOn(.kit, place == i), tone: tone) {
+                            pick(.kit) { choosePlace(i) }
+                        }
+                        .accessibilityIdentifier("gym-\(i)")
+                    }
+                }
+                .padding(.top, 12)
+                .padding(.horizontal, 16)
             }
-            .sprintAnimation(Motion.glide, value: gym)
+        } foot: {
+            continueButton(.kit)
         }
-        .scrollIndicators(.hidden)
-        .scrollBounceBehavior(.basedOnSize)
     }
 
-    private var barAndPlates: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            BoardHeader {
-                Text("Your bar").boardTag().accessibilityAddTraits(.isHeader)
-            } trailing: {
-                Picker("Bar", selection: $bar) {
-                    ForEach([45.0, 35.0, 33.0, 25.0, 15.0], id: \.self) { Text("\(Plates.text($0)) lb").tag($0) }
-                }
-                .tint(Sprint.muted)
-            }
-            VStack(alignment: .leading, spacing: Space.g3) {
-                Text("Plates you can use").tTitle()
-                HStack(spacing: Space.tile) {
-                    ForEach(Loading.allPlates, id: \.self) { p in plateKey(p) }
-                }
-                Text("The plate loader only uses what you tap. Dumbbells and stacks are in Settings.").tSub()
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(14)
+    /// A caps line over a row of pills, with a note on the right.
+    private func pillsHead(_ title: String, _ note: String) -> some View {
+        HStack {
+            ObCaps(text: title, colour: ObInk.label)
+            Spacer(minLength: 8)
+            Text(note).font(ObType.small).foregroundStyle(ObInk.quiet).lineLimit(1)
         }
-        .boardCard()
+        .padding(.horizontal, 22)
     }
 
-    /// One plate size. Owned is a white key with a black number.
-    private func plateKey(_ p: Double) -> some View {
-        let on = Loading.plates.contains(p)
-        return Button {
-            var list = Loading.plates
-            if let i = list.firstIndex(of: p) { if list.count > 1 { list.remove(at: i) } } else { list.append(p) }
-            let before = platesText
-            Loading.storePlates(list)
-            platesText = UserDefaults.standard.string(forKey: Loading.platesKey) ?? ""
-            if platesText != before { Feel.selection() }
-        } label: {
-            Text(Plates.text(p))
-                .font(.numeralMicro)
-                .foregroundStyle(on ? Color.black : Sprint.muted)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .background(on ? Color.white : Color.white.opacity(0.08), in: .rect(cornerRadius: Radius.key, style: .continuous))
-                .contentShape(.rect(cornerRadius: Radius.key, style: .continuous))
+    /// The racks, in the mockup's order, then Other (set in Profile).
+    private static let racks: [(String, ObIcon)] = [("dial-52", .adjustable), ("selector-90", .adjustable), ("fixed-50", .fixed),
+                                                     ("fixed-100", .fixed), ("gym-120", .dbrack), ("fixed-100-by-10", .fixed)]
+
+    /// Dumbbell lifts that need no bench, of all of them.
+    private static let benchFree: (none: Int, all: Int) = {
+        let lifts = ExerciseLibrary.all.filter { $0.equipment == .dumbbell }
+        let free = lifts.filter { e in !e.stations.contains { $0 == .bench || $0 == .incline } }
+        return (free.count, lifts.count)
+    }()
+
+    private func dumbbellsAndBench(_ tone: ObTone) -> some View {
+        let _ = rackText
+        let rack = Loading.dumbbellRack
+        let have = HomeKit.have(homeKit)
+        let bench = have.contains(.incline) ? 1 : (have.contains(.bench) ? 0 : 2)
+        return VStack(alignment: .leading, spacing: 0) {
+            pillsHead("Your dumbbells", "Pounds per hand")
+                .padding(.top, 14)
+            ScrollView(.horizontal) {
+                HStack(spacing: 6) {
+                    ForEach(Self.racks, id: \.0) { id, icon in
+                        if let preset = DumbbellRack.presets.first(where: { $0.id == id }) {
+                            ObChip(title: preset.name, on: rack.presetID == id, tone: tone, action: {
+                                Feel.selection()
+                                Loading.storeDumbbellRack(DumbbellRack(preset: preset))
+                                rackText = UserDefaults.standard.string(forKey: Loading.dumbbellRackKey) ?? ""
+                            }) {
+                                ObIconView(icon: icon, size: 21, tone: tone)
+                            }
+                            .accessibilityIdentifier("rack-\(id)")
+                        }
+                    }
+                    ObChip(title: "Other", on: rack.presetID == nil, tone: tone, action: {
+                        Feel.selection()
+                        var mine = Loading.dumbbellRack
+                        mine.makeCustom()
+                        Loading.storeDumbbellRack(mine)
+                        rackText = UserDefaults.standard.string(forKey: Loading.dumbbellRackKey) ?? ""
+                    }) {
+                        ObIconView(icon: .other, size: 21, tone: tone)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 2)
+            }
+            .scrollIndicators(.hidden)
+            .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.8),
+                                         .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing))
+            .padding(.top, 6)
+            pillsHead("A bench?", "\(Self.benchFree.none) of \(Self.benchFree.all) lifts need none")
+                .padding(.top, 12)
+            HStack(spacing: 6) {
+                benchChip("Flat", .flat, on: bench == 0, tone: tone) { [.bench] }
+                benchChip("Adjustable", .incline, on: bench == 1, tone: tone) { [.bench, .incline] }
+                benchChip("None", .nobench, on: bench == 2, tone: tone) { [] }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(Plates.text(p)) lb plates")
-        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    /// Home gym: what's in the garage, so lifts that need a missing rack or
-    /// bench are marked in the library. Owned is a white tile.
-    private var homeGymGrid: some View {
+    private func benchChip(_ title: String, _ icon: ObIcon, on: Bool, tone: ObTone,
+                           kit: @escaping () -> Set<EquipmentGlyph.Kind>) -> some View {
+        ObChip(title: title, on: on, tone: tone, action: {
+            Feel.selection()
+            let set = kit()
+            homeKit = set.isEmpty ? "none" : HomeKit.text(set)
+        }) {
+            ObIconView(icon: icon, size: 21, tone: tone)
+        }
+        .accessibilityIdentifier("bench-\(title.lowercased())")
+    }
+
+    /// Home gym: the stations, so lifts that need a missing rack or bench
+    /// are planned around (KitFit) and marked in the library.
+    private func homeStations(_ tone: ObTone) -> some View {
         let have = HomeKit.have(homeKit)
         return VStack(alignment: .leading, spacing: 0) {
-            BoardHeader {
-                Text("What's in your gym?").boardTag().accessibilityAddTraits(.isHeader)
-            } trailing: {
-                Text("\(have.count) of \(HomeKit.choices.count)").boardTag(14).foregroundStyle(Sprint.muted)
-            }
-            VStack(alignment: .leading, spacing: Space.g3) {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.tile), count: 3), spacing: Space.tile) {
-                    ForEach(HomeKit.choices, id: \.self) { k in homeKey(k, have: have) }
+            pillsHead("In your gym", "\(have.count) of \(HomeKit.choices.count)")
+                .padding(.top, 14)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 6, alignment: .leading)], alignment: .leading, spacing: 6) {
+                ForEach(HomeKit.choices, id: \.self) { k in
+                    ObChip(title: k.title, on: have.contains(k), tone: tone, action: {
+                        Feel.selection()
+                        var next = have
+                        if next.contains(k) { next.remove(k) } else { next.insert(k) }
+                        homeKit = next.isEmpty ? "none" : HomeKit.text(next)
+                    }) {
+                        stationIcon(k, tone: tone)
+                    }
+                    .accessibilityIdentifier("home-\(k.rawValue)")
                 }
-                Text("Lifts that need something you don't have are marked in the library, so you know before you pick them.").tSub()
-                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(14)
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
         }
-        .boardCard()
     }
 
-    private func homeKey(_ k: EquipmentGlyph.Kind, have: Set<EquipmentGlyph.Kind>) -> some View {
-        let on = have.contains(k)
-        return Button {
-            var next = have
-            if on { next.remove(k) } else { next.insert(k) }
-            Feel.selection()
-            homeKit = HomeKit.text(next)
-        } label: {
+    @ViewBuilder private func stationIcon(_ k: EquipmentGlyph.Kind, tone: ObTone) -> some View {
+        switch k {
+        case .rack: ObIconView(icon: .gym, size: 21, tone: tone)
+        case .bench: ObIconView(icon: .flat, size: 21, tone: tone)
+        case .incline: ObIconView(icon: .incline, size: 21, tone: tone)
+        default: EquipmentIcon(kind: k, filled: false, size: 18).foregroundStyle(tone.hi)
+        }
+    }
+
+    // MARK: 6. Apple Health
+
+    private static let healthRows: [(ObIcon, String, String, Bool)] = [
+        (.sleep, "Sleep", "Short night, lighter day", false),
+        (.heart, "HRV and resting heart rate", "Your readiness score", false),
+        (.steps, "Steps", "The tile on Home", false),
+        (.weight, "Weight", "Your trend on Body", false),
+        (.workouts, "Workouts", "Count in Fitness and your rings", true),
+    ]
+
+    private var healthStep: some View {
+        let tone = Step.health.tone
+        return page {
+            ObHeader(step: 6, tone: tone, skip: "Not now", back: back, onSkip: { go(.payoff) })
+            DotPicture(key: "heartbeat", size: CGSize(width: 340, height: 118), colour: tone.dot) { DotArt.heartbeat() }
+                .padding(.top, 2)
+            ObQuestion(lines: [("Readiness", ""), ("", "from day one")], tone: tone)
+                .padding(.top, 12)
+                .padding(.horizontal, 20)
+            ObSub(text: "Your iPhone and Watch already keep your sleep and heart rate. Bruut turns them into a score that sets today's weights.")
+                .padding(.top, 5)
+                .padding(.leading, 22)
+                .padding(.trailing, 24)
+            VStack(alignment: .leading, spacing: 0) {
+                ObCaps(text: "From Apple Health")
+                    .padding(.leading, 16)
+                    .padding(.top, 16)
+                    .padding(.bottom, 6)
+                ForEach(Array(Self.healthRows.enumerated()), id: \.offset) { i, row in
+                    HStack(spacing: 12) {
+                        ObIconView(icon: row.0, size: 32, tone: tone).frame(width: 34, height: 34)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(row.1).font(ObType.rowName).foregroundStyle(Color.white).lineLimit(1)
+                            Text(row.2).font(ObType.rowLine).foregroundStyle(ObInk.grey).lineLimit(1)
+                        }
+                        Spacer(minLength: 8)
+                        if row.3 {
+                            Text("SAVE").font(ObType.tag).tracking(0.8).foregroundStyle(ObInk.black)
+                                .padding(.horizontal, 7)
+                                .frame(height: 20)
+                                .background(tone.ink, in: .capsule)
+                        } else {
+                            Text("READ").font(ObType.tag).tracking(0.8).foregroundStyle(ObInk.grey)
+                        }
+                    }
+                    .padding(.leading, 12)
+                    .padding(.trailing, 16)
+                    .frame(height: 44)
+                    .overlay(alignment: .bottom) { if i < Self.healthRows.count - 1 { TileRule() } }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .padding(.bottom, 8)
+            .aheadTile()
+            .padding(.top, 9)
+            .padding(.horizontal, 16)
+        } foot: {
             VStack(spacing: 6) {
-                EquipmentIcon(kind: k, filled: on, size: 22)
-                Text(k.title).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
-            }
-            .foregroundStyle(on ? Color.black : Sprint.muted)
-            .frame(maxWidth: .infinity, minHeight: 62)
-            .background(on ? Color.white : Color.white.opacity(0.06), in: .rect(cornerRadius: Radius.key, style: .continuous))
-            .contentShape(.rect(cornerRadius: Radius.key, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(k.title)
-        .accessibilityAddTraits(on ? .isSelected : [])
-        .accessibilityIdentifier("home-\(k.rawValue)")
-    }
-
-    // MARK: 7. Lifts
-
-    private var liftsPicker: some View {
-        VStack(alignment: .leading, spacing: Space.g3) {
-            VStack(spacing: 0) {
-                liftRow("Bench", value: $bench, divider: true)
-                liftRow("Squat", value: $squat, divider: true)
-                liftRow("Deadlift", value: $deadlift, divider: false)
-            }
-            .boardCard()
-            Text("Not sure? Week one finds them for you.").tCap()
-        }
-    }
-
-    private func liftRow(_ title: String, value: Binding<Int>, divider: Bool) -> some View {
-        HStack(spacing: Space.g3) {
-            Text(title).tTitle()
-            Spacer(minLength: Space.g2)
-            stepper("minus", "Less \(title.lowercased())") { nudge(value, by: -5) }
-            Text("\(value.wrappedValue)")
-                .font(.numeralTile)
-                .foregroundStyle(Color.white)
-                .frame(minWidth: 64)
-                .contentTransition(.numericText(value: Double(value.wrappedValue)))
-            stepper("plus", "More \(title.lowercased())") { nudge(value, by: 5) }
-        }
-        .padding(.horizontal, 14)
-        .frame(minHeight: 64)
-        .overlay(alignment: .bottom) {
-            if divider { BoardRule().padding(.leading, 14) }
-        }
-    }
-
-    /// Five pounds up or down, kept between 45 and 900, with one tick.
-    private func nudge(_ value: Binding<Int>, by step: Int) {
-        let next = min(900, max(45, value.wrappedValue + step))
-        guard next != value.wrappedValue else { return }
-        Feel.selection()
-        value.wrappedValue = next
-    }
-
-    private func stepper(_ icon: String, _ label: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(Color.white)
-                .frame(width: 36, height: 36)
-                .background(Sprint.s2, in: .circle)
-                .frame(width: Space.minHit, height: Space.minHit)
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .buttonRepeatBehavior(.enabled)
-        .accessibilityLabel(label)
-    }
-
-    // MARK: 8. Health primer
-
-    private var healthPrimer: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            topBar
-            VStack(alignment: .leading, spacing: Space.g4) {
-                Image(systemName: "heart.fill")
-                    .font(.title.weight(.bold))
-                    .foregroundStyle(Color(red: 1, green: 0.22, blue: 0.4))
-                    .frame(width: 64, height: 64)
-                    .background(Color.white, in: .rect(cornerRadius: Radius.control, style: .continuous))
-                    .accessibilityHidden(true)
-                heading("Readiness from day one",
-                        sub: "Bruut reads the sleep, HRV and resting heart rate your iPhone and Watch already saved. With a few nights there, you get a score today.",
-                        hero: false)
-                Board("Apple Health") {
-                    Text("On this iPhone").boardTag(14).foregroundStyle(Sprint.muted)
-                } content: {
-                    BoardRow(icon: "moon.fill", title: "Sleep", detail: "Short night, lighter target", value: "Read")
-                    BoardRow(icon: "waveform.path.ecg", title: "HRV and resting HR", detail: "Sets your readiness", value: "Read")
-                    BoardRow(icon: "dumbbell.fill", title: "Workouts", detail: "Lifts count in Fitness", value: "Write", divider: false)
+                ObPrimary("Connect Apple Health", enabled: !connecting, action: connect) {
+                    ObIconView(icon: .heart, size: 20, tone: .plain(ObTone.red.ink))
                 }
-            }
-            .padding(.top, Space.g2)
-            Spacer(minLength: Space.g4)
-            continueButton { Task { await recovery.connect(); go(.recovery) } }
-            Text("Apple asks next. Change it any time in Settings.")
-                .tCap()
-                .frame(maxWidth: .infinity)
-                .padding(.bottom, Space.g2)
-        }
-        .padding(.horizontal, Space.g4)
-    }
-
-    // MARK: 9. Recovery
-
-    private var recoveryScreen: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            topBar
-            recoveryBody
-                .padding(.top, Space.g2)
-            Spacer(minLength: Space.g4)
-            continueButton()
-        }
-        .padding(.horizontal, Space.g4)
-    }
-
-    @ViewBuilder private var recoveryBody: some View {
-        if let today = recovery.today {
-            VStack(alignment: .leading, spacing: Space.g4) {
-                heading("Your last \(recovery.recentNights.count) nights", sub: "Bars are sleep. The line is HRV.", hero: false)
-                VStack(alignment: .leading, spacing: Space.g3) {
-                    NightsChart(nights: recovery.recentNights)
-                        .frame(height: 150)
-                    nightsLegend
-                }
-                .padding(14)
-                .boardCard()
-                readinessBoard(today)
-            }
-        } else {
-            // No readiness yet: say why and what happens meanwhile.
-            // Never a number made up from an answer.
-            VStack(alignment: .leading, spacing: Space.g4) {
-                heading("Readiness comes later", sub: recovery.emptyState.detail, hero: false)
-                Text("Until then, your plan runs as written and weights come from your logs.").tCap()
+                .accessibilityIdentifier("obConnectHealth")
+                Text("Apple asks next. It's read here and kept here.")
+                    .font(ObType.small)
+                    .foregroundStyle(ObInk.quiet)
             }
         }
     }
 
-    private var nightsLegend: some View {
-        HStack(spacing: Space.g4) {
-            legendItem("square.fill", String(format: "Sleep %.1f h avg", recovery.sleepAverage), tint: Color.white)
-            if recovery.hrvAverage > 0 {
-                legendItem("circle.fill", "HRV \(Int(recovery.hrvAverage.rounded())) ms avg", tint: Sprint.steelInk)
-            }
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private func legendItem(_ icon: String, _ text: String, tint: Color) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: icon).font(.system(size: 8)).foregroundStyle(tint).accessibilityHidden(true)
-            Text(text).tCap()
+    /// One Apple Health request for everything on the list, steps
+    /// included, so Home's Steps tile works on day one.
+    private func connect() {
+        guard !connecting else { return }
+        connecting = true
+        Task {
+            await recovery.connect()
+            await StepsStore.shared.refresh()
+            connecting = false
+            go(.payoff)
         }
     }
 
-    /// Readiness as a state: the call in its colour (green Ready, amber
-    /// Hold or Back off), the reason under it, and the score as a white
-    /// number beside its gauge disc. A score is not progress: no ring.
-    private func readinessBoard(_ today: TodayReadiness) -> some View {
-        let gauge = ReadinessMark.gauge(today.score)
-        return VStack(alignment: .leading, spacing: 0) {
-            BoardHeader {
-                Text("Readiness today").boardTag()
-            } trailing: {
-                EmptyView()
-            }
-            StateHeadline(kind: gauge.kind, title: today.band.word, line: today.why, size: .foot) {
-                ReadinessMark(score: today.score)
-            }
-        }
-        .boardCard()
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("obReadiness")
-    }
+    // MARK: Done
 
-    // MARK: 10. Building
-
-    private var buildItems: [String] {
-        let split = Self.splits[days]?.0 ?? "Your split"
-        return [recovery.hasData ? "Readiness baseline from \(recovery.nights.count) nights" : "Readiness after a few nights of Apple Health sleep",
-                "Starting weights from your lifts",
-                "\(split), \(days) days",
-                gym < 2 ? "Plate math for your \(Plates.text(bar)) lb bar" : "Swaps for bands and bodyweight"]
-    }
-
-    /// The plan builds in front of you: the week lays itself out day by
-    /// day, each training day stamping in with its split and a light tap,
-    /// while the steps behind it tick off in green. Continue arrives with
-    /// the last day. Reduce Motion shows the finished week.
-    private var buildingScreen: some View {
-        let week = weekDays
-        let landed = Int((built * Double(week.count)).rounded(.down))
-        let finished = built >= 1
-        return VStack(alignment: .leading, spacing: Space.g6) {
-            Spacer()
-            VStack(alignment: .leading, spacing: Space.g2) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(name.isEmpty ? "Building your program" : "Building your program, \(name)").tCap()
-                    Spacer()
-                    Text("\(Int(built * 100))%").tCap().monospacedDigit()
-                        .contentTransition(.numericText(value: built))
-                }
-                Text(finished ? "Your week is set" : "\(days) days a week")
-                    .font(.displayHero).textCase(.uppercase)
-                    .lineLimit(1).minimumScaleFactor(0.7)
-                    .contentTransition(.opacity)
-            }
-            .accessibilityElement(children: .combine)
-
-            weekGrid(week, landed: landed)
-
-            buildChecklist
-
-            Spacer()
-            continueButton()
-                .opacity(finished ? 1 : 0)
-                .offset(y: finished ? 0 : 12)
-                .disabled(!finished)
-        }
-        .padding(.horizontal, Space.g4)
-        .task { await build() }
-        .onChange(of: landed) { old, new in
-            if new > old { Feel.rollTick() }
-        }
-        .onChange(of: finished) { _, done in
-            if done { Feel.success() }
-        }
-    }
-
-    private var buildChecklist: some View {
-        VStack(alignment: .leading, spacing: Space.g3) {
-            ForEach(Array(buildItems.enumerated()), id: \.offset) { i, item in
-                let on = built >= Double(i + 1) / Double(buildItems.count)
-                HStack(spacing: Space.g3) {
-                    ZStack {
-                        Circle()
-                            .strokeBorder(Sprint.s3, lineWidth: 2)
-                            .opacity(on ? 0 : 1)
-                        Image(systemName: "checkmark")
-                            .font(.footnote.weight(.heavy))
-                            .foregroundStyle(Sprint.done)
-                            .opacity(on ? 1 : 0)
-                    }
-                    .frame(width: 22, height: 22)
-                    .scaleEffect(on ? 1 : 0.8)
-                    .accessibilityHidden(true)
-                    Text(item)
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(on ? Color.white : Sprint.faint)
-                }
-                .sprintAnimation(Motion.snap, value: on)
-            }
-        }
-    }
-
-    /// Seven columns, Monday first. Training days stamp in with a white
-    /// outline and their split; rest days stay quiet.
-    private func weekGrid(_ week: [(String, String)], landed: Int) -> some View {
-        let names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-        return HStack(spacing: Space.tile) {
-            ForEach(names, id: \.self) { d in
-                let index = week.firstIndex { $0.0 == d }
-                let on = index.map { $0 < landed } ?? false
-                VStack(spacing: Space.g2) {
-                    Text(String(d.prefix(1))).tCap()
-                    weekTile(index.map { week[$0].1 }, on: on)
-                        .frame(height: 112)
-                        .sprintAnimation(Motion.snap, value: on)
-                }
-                .frame(maxWidth: .infinity)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(index.map { "\(d), \(week[$0].1)" } ?? "\(d), rest")
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("obWeekGrid")
-    }
-
-    /// One day of the building week: a quiet cell, and for a training day
-    /// a white outline and its split stamping in over it.
-    private func weekTile(_ split: String?, on: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Radius.key, style: .continuous)
-        return ZStack {
-            shape.fill(split == nil ? BoardPalette.restCell : Sprint.s2)
-            shape
-                .fill(Color.white.opacity(0.08))
-                .overlay { shape.strokeBorder(Color.white, lineWidth: 1.5) }
-                .scaleEffect(on ? 1 : 0.4)
-                .opacity(on ? 1 : 0)
-            if let split {
-                Text(split)
-                    .font(.display(13, .black)).textCase(.uppercase)
-                    .foregroundStyle(Color.white)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2).minimumScaleFactor(0.7)
-                    .padding(.horizontal, 3)
-                    .opacity(on ? 1 : 0)
-            }
-        }
-    }
-
-    private func build() async {
-        if Motion.uiTesting || reduceMotion { built = 1; return }
-        built = 0
-        for _ in 0..<40 {
-            try? await Task.sleep(for: .milliseconds(55))
-            if Task.isCancelled { return }
-            // A steady progress tick, linear on purpose: kept off the springs.
-            withAnimation(.linear(duration: 0.05)) { built = min(1, built + 0.025) }
-        }
-    }
-
-    // MARK: 11. Reveal
-
-    /// Five-rep max to a one-rep estimate, then a goal 12 weeks out that
-    /// grows less for people who have lifted longer.
-    private var benchNow: Int { Int((Double(bench) * 1.13).rounded()) }
-    private var benchGoal: Int {
-        let growth = [1.12, 1.08, 1.05][min(experience, 2)]
-        return Int((Double(benchNow) * growth / 5).rounded(.up)) * 5
-    }
-    private var goalMonth: String {
-        (Calendar.current.date(byAdding: .weekOfYear, value: 12, to: .now) ?? .now).formatted(.dateTime.month(.wide))
-    }
-    private func firstSet(_ fiveRM: Int) -> Int { Int((Double(fiveRM) * 0.85 / 5).rounded()) * 5 }
-
-    private var weekDays: [(String, String)] {
-        switch days {
-        case 2: [("Mon", "Full body"), ("Thu", "Full body")]
-        case 3: [("Mon", "Full A"), ("Wed", "Full B"), ("Fri", "Full A")]
-        case 5: [("Mon", "Upper"), ("Tue", "Lower"), ("Thu", "Push"), ("Fri", "Pull"), ("Sat", "Legs")]
-        case 6: [("Mon", "Push"), ("Tue", "Pull"), ("Wed", "Legs"), ("Thu", "Push"), ("Fri", "Pull"), ("Sat", "Legs")]
-        default: [("Mon", "Upper"), ("Tue", "Lower"), ("Thu", "Upper"), ("Fri", "Lower")]
-        }
-    }
-
-    private var revealScreen: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            topBar
-            VStack(alignment: .leading, spacing: Space.g4) {
-                VStack(alignment: .leading, spacing: Space.g1) {
-                    Text(name.isEmpty ? "Your 12 weeks" : "\(name), your 12 weeks").tCap()
-                    // The one stamped headline in onboarding: it lands once the
-                    // screen has slid in.
-                    Text("Bench \(benchGoal) by \(goalMonth)")
-                        .font(.displayTitle).textCase(.uppercase)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .stampIn(delay: .milliseconds(320))
-                        .accessibilityAddTraits(.isHeader)
-                }
-                VStack(alignment: .leading, spacing: Space.g2) {
-                    ProjectionChart(now: benchNow, goal: benchGoal, month: goalMonth)
-                        .frame(height: 140)
-                    Text("An estimate from your answers, not a promise. Adapt adjusts it as you train.").tCap()
-                }
-                .padding(14)
-                .boardCard()
-                revealWeek
-                firstSetBoard
-            }
-            .padding(.top, Space.g2)
-            Spacer(minLength: Space.g4)
-            continueButton("Start my program", id: "obStartProgram")
-        }
-        .padding(.horizontal, Space.g4)
-    }
-
-    /// The training days, day one outlined in white.
-    private var revealWeek: some View {
-        HStack(spacing: Space.tile) {
-            ForEach(Array(weekDays.enumerated()), id: \.offset) { i, d in
-                let shape = RoundedRectangle(cornerRadius: Radius.key, style: .continuous)
-                VStack(spacing: 2) {
-                    Text(d.0).font(.caption2.weight(.semibold)).foregroundStyle(i == 0 ? Color.white : Sprint.muted)
-                    Text(d.1).font(.caption.weight(.bold)).lineLimit(1).minimumScaleFactor(0.7)
-                        .foregroundStyle(Color.white)
-                }
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .background(Color.white.opacity(0.06), in: shape)
-                .overlay { shape.strokeBorder(Color.white, lineWidth: 1.5).opacity(i == 0 ? 1 : 0) }
-            }
-        }
-    }
-
-    private var firstSetBoard: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(weekDays.first?.0 ?? "Day 1"), first set").tCap()
-                Text("Bench 5 × 5").tTitle()
-            }
-            Spacer()
-            HStack(alignment: .firstTextBaseline, spacing: 2) {
-                Text("\(firstSet(bench))").font(.numeralBig).foregroundStyle(Color.white)
-                Text("lb").font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
-            }
-        }
-        .padding(14)
-        .boardCard()
-        .accessibilityElement(children: .combine)
-    }
-
-    // MARK: 13. First workout
-
-    private var firstPlan: [(Exercise, String, Int?)] {
-        let lib = ExerciseLibrary.named
-        var out: [(Exercise, String, Int?)] = []
-        if let e = lib("Bench Press") { out.append((e, "5 × 5", firstSet(bench))) }
-        if let e = lib("Barbell Row") { out.append((e, "4 × 8", max(65, firstSet(bench) - 40))) }
-        if let e = lib("Standing OHP") { out.append((e, "3 × 8", max(45, firstSet(bench) * 55 / 100 / 5 * 5))) }
-        if let e = lib("Pull-Up") { out.append((e, "3 × max", nil)) }
-        return out
-    }
-
-    private var firstWorkout: some View {
-        VStack(alignment: .leading, spacing: Space.g4) {
-            firstHeader
-                .padding(.top, Space.g6)
-            firstPlanBoard
-            alertsBoard
-            Spacer(minLength: 0)
-            VStack(spacing: 0) {
-                continueButton("Start workout", id: "obStart") { finish(start: true) }
-                Button("I'll start later") { finish(start: false) }
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Sprint.muted)
-                    .frame(minHeight: Space.minHit)
-                    .accessibilityIdentifier("obLater")
-                Text("Saved on this iPhone. Nothing is uploaded.").tCap()
-            }
-        }
-        .padding(.horizontal, Space.g4)
-        .padding(.bottom, Space.g2)
-    }
-
-    /// Day one's name, with readiness on the right as a white number and
-    /// its gauge disc, or the steel "nothing yet" disc when there is none
-    /// (the day runs as written).
-    private var firstHeader: some View {
-        HStack(alignment: .center, spacing: Space.g3) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Day 1 · \(recovery.today?.band.word ?? "As written")").tCap()
-                Text(weekDays.first?.1 ?? "Upper")
-                    .font(.displayHero)
-                    .textCase(.uppercase)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .accessibilityAddTraits(.isHeader)
-            }
-            Spacer(minLength: Space.g2)
-            if let today = recovery.today {
-                ReadinessMark(score: today.score, size: .hero)
-            } else {
-                DiscGlyph(kind: .neutral, size: .hero)
-            }
-        }
-    }
-
-    private var firstPlanBoard: some View {
-        let plan = firstPlan
-        return Board("First workout") {
-            Text("\(plan.count) lifts").boardTag(14).foregroundStyle(Sprint.muted)
-        } content: {
-            ForEach(Array(plan.enumerated()), id: \.offset) { i, item in
-                HStack(spacing: Space.g3) {
-                    TitleSub(title: item.0.name, sub: item.1)
-                    Spacer(minLength: Space.g2)
-                    HStack(alignment: .firstTextBaseline, spacing: 2) {
-                        Text(item.2.map(String.init) ?? "BW").font(.numeralRow).foregroundStyle(Color.white)
-                        if item.2 != nil { Text("lb").font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted) }
-                    }
-                }
-                .padding(.horizontal, 14)
-                .frame(minHeight: 56)
-                .overlay(alignment: .bottom) {
-                    if i < plan.count - 1 { BoardRule().padding(.leading, 14) }
-                }
-                .accessibilityElement(children: .combine)
-            }
-        }
-    }
-
-    private var alertsBoard: some View {
-        HStack(spacing: Space.g3) {
-            if notificationsOn {
-                DiscGlyph(kind: .trained, size: .row)
-            } else {
-                Image(systemName: "bell.fill")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(Color.white)
-                    .frame(width: 32, height: 32)
-                    .background(Sprint.s2, in: .circle)
-                    .accessibilityHidden(true)
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(notificationsOn ? "Rest timer is on" : "Rest timer alerts?").tTitle()
-                Text(notificationsOn ? "It shows on your Lock Screen between sets." : "A buzz when your next set is up.").tSub()
-            }
-            .contentTransition(.opacity)
-            Spacer(minLength: 0)
-            if !notificationsOn {
-                Button("Allow") { Task { await allowNotifications() } }
-                    .buttonStyle(.sprint(.quiet, .small))
-                    .accessibilityIdentifier("obAllowAlerts")
-            }
-        }
-        .padding(14)
-        .boardCard()
-        .sprintAnimation(Motion.glide, value: notificationsOn)
-    }
-
-    private func allowNotifications() async {
-        if Motion.uiTesting { notificationsOn = true; return }
-        let granted = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false
-        if granted { Feel.success() }
-        notificationsOn = granted
-        askedNotifications = true
-    }
-
+    /// Either payoff button: the program is saved from day 1, then the
+    /// splash's zoom into the first Home, and Bruut Pro once over it.
     private func finish(start: Bool) {
-        FirstPlan.lifts = firstPlan.map { Lift.planned($0.0, scheme: $0.1, weight: $0.2) }
+        let p = TrainingProgram.named(program) ?? ProgramChoice.forYou
+        if p.kind == .waves {
+            ProgramState.restart()
+        } else {
+            ProgramRun.start(p, perWeek: days)
+        }
+        program = p.name
+        ProOffer.arm(startAfter: start)
         done(start)
     }
 }
 
-/// The first workout the onboarding builds, handed to the logger once.
+/// The name step's faint field of equipment icons, the splash's, behind
+/// the mark and the question: white 11%, clear round the mark, gone by
+/// the name field.
+private struct NameField: View {
+    var body: some View {
+        GeometryReader { geo in
+            let top = geo.safeAreaInsets.top
+            let size = CGSize(width: geo.size.width, height: 440 + top)
+            let mark = CGPoint(x: 57, y: top + 22)
+            let icons = IconField.layout(size: size, mark: mark, clear: CGSize(width: 66, height: 38), top: -100)
+            Canvas { ctx, _ in
+                for it in icons {
+                    let fade = min(1, max(0, (380 + top - it.y) / 200)) * min(1, max(0, (it.y - top + 4) / 26))
+                    let near = min(1, max(0, (hypot((it.x - mark.x) / 66, (it.y - mark.y) / 38) - 1) / 0.5))
+                    IconField.draw(&ctx, kind: it.kind, at: CGPoint(x: it.x, y: it.y), size: 30, alpha: 0.11 * fade * near)
+                }
+            }
+            .frame(width: size.width, height: size.height)
+            .offset(y: -top)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The first workout the onboarding built, handed to the logger once.
+/// Now empty: the program's day 1 is the first workout.
 enum FirstPlan {
     static var lifts: [Lift] = []
 }
@@ -976,236 +751,19 @@ extension Lift {
     }
 }
 
-// MARK: - Pieces
-
-/// The 40 pt glyph tile on an onboarding option: an SF Symbol or one of
-/// Bruut's equipment glyphs, white on the control grey.
-private enum OptionGlyph {
-    case symbol(String)
-    case equipment(EquipmentGlyph.Kind)
-
-    var tile: some View {
-        glyph
-            .foregroundStyle(Color.white)
-            .frame(width: 40, height: 40)
-            .background(Sprint.s2, in: .rect(cornerRadius: Radius.key, style: .continuous))
-            .accessibilityHidden(true)
-    }
-
-    @ViewBuilder private var glyph: some View {
-        switch self {
-        case .symbol(let name):
-            Image(systemName: name).font(.body.weight(.bold))
-        case .equipment(let kind):
-            EquipmentIcon(kind: kind, size: 22)
-        }
-    }
-}
-
-/// One option on an onboarding board: the glyph tile, a title and a
-/// detail, and a check tile on the right. Picked: the check tile turns
-/// white with a black check, and the row gets a white-6% fill with a white
-/// outline (every option board is pick-one). Never the primary.
-private struct OptionRow: View {
-    let title: String
-    let detail: String
-    let glyph: OptionGlyph
-    let on: Bool
-    var divider = true
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: Space.g3) {
-                glyph.tile
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).tTitle().foregroundStyle(Color.white)
-                    Text(detail).tSub()
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: Space.g2)
-                CheckTile(on: on)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, Space.g2)
-            .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
-            .background { picked }
-            .overlay(alignment: .bottom) {
-                if divider { BoardRule().padding(.leading, 14) }
-            }
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    /// The picked row: white 6% and a white outline, 4 in from the row.
-    private var picked: some View {
-        let shape = RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
-        return shape
-            .fill(Color.white.opacity(0.06))
-            .overlay { shape.strokeBorder(Color.white, lineWidth: 1.5) }
-            .padding(Space.g1)
-            .opacity(on ? 1 : 0)
-    }
-}
-
-/// The 30 pt check tile: white with a black check when picked, white 8%
-/// and empty when not.
-private struct CheckTile: View {
-    let on: Bool
-
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: Radius.key, style: .continuous)
-                .fill(on ? Color.white : Color.white.opacity(0.08))
-            Image(systemName: "checkmark")
-                .font(.footnote.weight(.heavy))
-                .foregroundStyle(Color.black)
-                .opacity(on ? 1 : 0)
-        }
-        .frame(width: 30, height: 30)
-        .accessibilityHidden(true)
-    }
-}
-
-/// Readiness as the board language draws it: the score as a white number
-/// beside its gauge disc (green up for Ready, amber pause for Hold, amber
-/// down on a hatched disc for Back off). A score is not progress, so it is
-/// never a ring.
-struct ReadinessMark: View {
-    let score: Int
-    var size: MarkSize = .row
-
-    static func gauge(_ score: Int) -> ReadinessGauge {
-        switch ReadinessBand(score: score) {
-        case .ready: .ready
-        case .hold: .hold
-        case .backOff: .backOff
-        }
-    }
-
-    var body: some View {
-        HStack(spacing: Space.g2) {
-            Text("\(score)")
-                .font(size == .hero ? Font.numeralBig : Font.numeralTile)
-                .foregroundStyle(Color.white)
-            GaugeDisc(gauge: Self.gauge(score), size: size)
-        }
-        .accessibilityElement()
-        .accessibilityLabel("Readiness \(score)")
-    }
-}
-
-/// Sleep as bars, HRV as a steel line over them, last night in white.
-struct NightsChart: View {
-    let nights: [Night]
-
-    var body: some View {
-        let maxH = max(1, nights.compactMap(\.hrv).max() ?? 1)
-        let lastID = nights.last?.id
-        let lastBar = Color.white
-        let bar = Color.white.opacity(0.22)
-        let hrv = Sprint.steelInk
-        let corner = Radius.micro
-        Chart {
-            ForEach(nights) { n in
-                BarMark(x: .value("Night", n.date, unit: .day), y: .value("Sleep", n.sleep), width: .ratio(0.55))
-                    .foregroundStyle(n.id == lastID ? lastBar : bar)
-                    .cornerRadius(corner)
-            }
-            ForEach(nights.filter { $0.hrv != nil }) { n in
-                // HRV drawn on the sleep scale so both fit one chart.
-                LineMark(x: .value("Night", n.date, unit: .day), y: .value("HRV", (n.hrv ?? 0) / maxH * 9.5))
-                    .foregroundStyle(hrv)
-                    .interpolationMethod(.catmullRom)
-                    .symbol(.circle)
-                    .symbolSize(24)
-            }
-        }
-        .chartYScale(domain: 0...10)
-        .chartYAxis(.hidden)
-        .chartXAxis {
-            AxisMarks(values: .stride(by: .day)) { _ in
-                AxisValueLabel(format: .dateTime.weekday(.narrow))
-            }
-        }
-        .accessibilityLabel("Sleep and HRV, last \(nights.count) nights")
-    }
-}
-
-/// Bench now, the goal, and an easing curve between them over 12 weeks,
-/// drawn in white.
-struct ProjectionChart: View {
-    let now: Int
-    let goal: Int
-    let month: String
-
-    private var points: [(Int, Double)] {
-        (0...12).map { w in (w, Double(now) + Double(goal - now) * (1 - pow(1 - Double(w) / 12, 1.6))) }
-    }
-
-    var body: some View {
-        let ink = Color.white
-        let area = LinearGradient(colors: [Color.white.opacity(0.16), .clear], startPoint: .top, endPoint: .bottom)
-        let rule = Sprint.faint
-        Chart {
-            RuleMark(y: .value("Goal", goal))
-                .foregroundStyle(rule)
-                .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
-                .annotation(position: .top, alignment: .leading) { Text("\(goal) goal").tCap() }
-            ForEach(points, id: \.0) { p in
-                AreaMark(x: .value("Week", p.0), yStart: .value("Base", Double(now) - 6), yEnd: .value("Bench", p.1))
-                    .foregroundStyle(area)
-                LineMark(x: .value("Week", p.0), y: .value("Bench", p.1))
-                    .foregroundStyle(ink)
-                    .lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round))
-            }
-            PointMark(x: .value("Week", 0), y: .value("Bench", now))
-                .foregroundStyle(ink)
-                .annotation(position: .bottom, alignment: .leading) { Text("Now \(now)").tCap() }
-            PointMark(x: .value("Week", 12), y: .value("Bench", goal))
-                .foregroundStyle(ink)
-                .symbolSize(90)
-                .annotation(position: .bottom, alignment: .trailing) { Text(month).tCap() }
-        }
-        .chartYScale(domain: Double(now - 6)...Double(goal + 6))
-        .chartXAxis(.hidden)
-        .chartYAxis(.hidden)
-        .accessibilityLabel("Bench from \(now) now to \(goal) by \(month)")
-    }
-}
-
-/// First run: the glow story, then the thirteen screens. Tapping Start
-/// workout at the end opens the logger on the plan they just built.
+/// First run: the seven onboarding screens. Either payoff button lands on
+/// the first Home (GymMaxxApp plays the zoom), where Bruut Pro rises once;
+/// Start goes on to the logger after it.
 struct FirstRunView: View {
-    let done: () -> Void
-    @Environment(WorkoutSession.self) private var session
-    @State private var storyDone = false
+    let done: (_ startNow: Bool) -> Void
 
     var body: some View {
-        Group {
-            if storyDone {
-                OnboardingFlow { startNow in
-                    UserDefaults.standard.set(false, forKey: "firstWorkoutDone")
-                    TrainingLog.startFresh()
-                    LiftHistory.erase()
-                    SavedWorkout.delete()
-                    // The first workout becomes today's plan, saved, so Start
-                    // opens it after a relaunch and again after it's done.
-                    if !FirstPlan.lifts.isEmpty, startNow || !Motion.uiTesting {
-                        session.adoptPlan(FirstPlan.lifts)
-                    }
-                    if startNow, !FirstPlan.lifts.isEmpty {
-                        session.start()
-                    }
-                    done()
-                }
-                .transition(.opacity)
-            } else {
-                OnboardingView { withAnimation(Motion.glide) { storyDone = true } }
-                    .transition(.opacity)
-            }
+        OnboardingFlow { startNow in
+            UserDefaults.standard.set(false, forKey: "firstWorkoutDone")
+            TrainingLog.startFresh()
+            LiftHistory.erase()
+            SavedWorkout.delete()
+            done(startNow)
         }
     }
 }

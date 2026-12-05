@@ -76,52 +76,60 @@ struct BrandWordmark: View {
 
 // MARK: - When the splash shows, and for how long
 
-/// The launch splash's rules as plain numbers, so the tests hold them:
-/// - a cold launch shows it for at most `longest` (1.2 s), a warm return
-///   (back within `warmWindow` of leaving, even if iOS ended the process
+/// The launch splash's rules as plain numbers, so the tests hold them
+/// (DESIGN.md "Splash": D, Through the B, with the icon field):
+/// - a cold launch shows it for `longest` (1.2 s), a warm return (back
+///   within `warmWindow` of leaving, even if iOS ended the process
 ///   meanwhile) shows nothing;
 /// - it shows only once onboarding is done, never under UI tests (unless a
 ///   screenshot holds it), and a deep link skips it (GymMaxxApp);
-/// - Reduce Motion gets a plain cross-fade: no rise, no bloom, Home at full
-///   size underneath;
-/// - the red bloom never passes `brightest` (18%).
+/// - the plates clack onto the B at `clacks`, the B opens at `zoomStart`
+///   and Home settles from `homeFrom` (112%) to full size by the end;
+/// - a tap plays out the rest in `tapFinish` (0.2 s);
+/// - Reduce Motion gets the still mark and field, a hold and a cross-fade:
+///   no clacks, no zoom, Home at full size underneath;
+/// - after onboarding's payoff the same zoom plays from the loaded mark,
+///   with no clacks (`handoff`).
 nonisolated struct SplashPlan: Equatable, Sendable {
     enum Launch: Equatable, Sendable { case cold, warm }
     enum Style: Equatable, Sendable { case none, fade, full }
 
     let style: Style
-    /// Seconds for the wordmark to resolve, letter by letter.
-    let resolve: Double
-    /// Seconds it holds, whole, before the hand-off.
-    let hold: Double
-    /// Seconds for the hand-off into Home.
-    let handoff: Double
-    /// The bloom's peak opacity behind the wordmark; 0 is none.
-    let bloom: Double
-    /// Home's scale under the splash; it grows to 1 in the hand-off.
+    /// Where on the timeline it starts: 0 on a launch, after the last
+    /// clack when the mark is already loaded.
+    let from: Double
+    /// Where it ends: Home, full size.
+    let total: Double
+    /// Home's scale under the window; it settles to 1.
     let homeFrom: Double
+    /// When each plate lands on the B, nearest first.
+    let clacks: [Double]
 
-    /// Everything, start to Home.
-    var total: Double { resolve + hold + handoff }
+    /// Seconds on screen.
+    var length: Double { total - from }
 
     /// The longest a splash may take.
     static let longest = 1.2
-    /// The brightest the bloom may get.
-    static let brightest = 0.18
+    /// A tap plays out the rest in this long.
+    static let tapFinish = 0.2
+    /// The B starts to open into Home.
+    static let zoomStart = 0.44
     /// Back within ten minutes of leaving is a warm return.
     static let warmWindow: TimeInterval = 10 * 60
 
-    static let skipped = SplashPlan(style: .none, resolve: 0, hold: 0, handoff: 0, bloom: 0, homeFrom: 1)
+    static let skipped = SplashPlan(style: .none, from: 0, total: 0, homeFrom: 1, clacks: [])
 
     /// The plan for this launch.
     static func plan(_ launch: Launch, reduceMotion: Bool) -> SplashPlan {
         guard launch == .cold else { return .skipped }
-        if reduceMotion {
-            return SplashPlan(style: .fade, resolve: 0.2, hold: 0.4, handoff: 0.25, bloom: 0, homeFrom: 1)
-        }
-        // The last letter starts rising 0.22 s in (four staggers) and is
-        // up by 0.5 s; the bloom peaks as the hand-off starts at 0.7 s.
-        return SplashPlan(style: .full, resolve: 0.5, hold: 0.2, handoff: 0.45, bloom: 0.16, homeFrom: 0.96)
+        if reduceMotion { return SplashPlan(style: .fade, from: 0, total: 0.85, homeFrom: 1, clacks: []) }
+        return SplashPlan(style: .full, from: 0, total: 1.2, homeFrom: 1.12, clacks: [0.12, 0.23, 0.34])
+    }
+
+    /// Onboarding's payoff into the first Home: the zoom only.
+    static func handoff(reduceMotion: Bool) -> SplashPlan {
+        if reduceMotion { return SplashPlan(style: .fade, from: 0.2, total: 0.85, homeFrom: 1, clacks: []) }
+        return SplashPlan(style: .full, from: 0.34, total: 1.2, homeFrom: 1.12, clacks: [])
     }
 
     /// Cold, unless the app was last left less than `warmWindow` ago. A
@@ -139,13 +147,69 @@ nonisolated struct SplashPlan: Equatable, Sendable {
     }
 }
 
+/// The splash's timeline as pure maths (splash.html, `makeD`): where the
+/// plates are, how far the mark has zoomed, and Home's scale, at a time.
+nonisolated enum ThroughTheB {
+    static func seg(_ t: Double, _ a: Double, _ b: Double) -> Double { min(1, max(0, (t - a) / (b - a))) }
+    static func lerp(_ a: Double, _ b: Double, _ p: Double) -> Double { a + (b - a) * p }
+    static func inQ(_ p: Double) -> Double { p * p }
+    static func outQ(_ p: Double) -> Double { 1 - (1 - p) * (1 - p) }
+    static func outC(_ p: Double) -> Double { 1 - pow(1 - p, 3) }
+    static func ioQ(_ p: Double) -> Double { p < 0.5 ? 2 * p * p : 1 - pow(-2 * p + 2, 2) / 2 }
+    /// A damped wobble that starts at 0 the moment something lands.
+    static func ring(_ tau: Double, _ amp: Double, _ hz: Double, _ damp: Double) -> Double {
+        tau < 0 ? 0 : amp * exp(-damp * tau) * sin(2 * .pi * hz * tau)
+    }
+
+    /// When each plate (far, middle, near) starts and lands.
+    static let starts: [Double] = [0.14, 0.06, 0]
+    static let lands: [Double] = [0.34, 0.23, 0.12]
+
+    /// Each piece's sideways offset in tile units (far, middle, near plate,
+    /// the B): the plates slide in from the left and clack on, each clack
+    /// nudging the B (a damped 9 Hz ring). No nudges without clacks.
+    static func offsets(_ t: Double, clacks: Bool) -> [Double] {
+        var out: [Double] = (0..<3).map { i in
+            let q = seg(t, starts[i], lands[i])
+            let from = -Double(3 - i) * 95
+            return q >= 1 ? 0 : from * (1 - inQ(q))
+        }
+        var nudge = 0.0
+        if clacks { for l in lands { nudge += ring(t - l, 9, 9, 22) } }
+        for i in 0..<3 where t >= lands[i] { out[i] += nudge }
+        out.append(nudge)
+        return out
+    }
+
+    /// How many times bigger the mark is: a wind-up to 94%, then 60 times
+    /// over 0.44 to 0.98, slow and then a rush.
+    static func zoom(_ t: Double) -> Double {
+        let wind = 1 - 0.06 * outQ(seg(t, 0.34, 0.46))
+        let p = seg(t, SplashPlan.zoomStart, 0.98)
+        return exp(lerp(log(wind), log(60), pow(p, 2.4)))
+    }
+
+    /// Home's scale behind the window: 112% to full size, easing out.
+    static func homeScale(_ t: Double, from: Double) -> Double {
+        lerp(from, 1, outC(seg(t, SplashPlan.zoomStart, 1.2)))
+    }
+}
+
 /// When the app last went to the background, kept across launches so a
 /// quick return after iOS ended the process still counts as warm.
 enum SplashClock {
     static let leftKey = "splash.leftAt"
 
-    /// Screenshots: hold the splash, whole, with the bloom at its peak.
-    static let held = ProcessInfo.processInfo.arguments.contains("-splashHold")
+    /// Screenshots (-uiTesting): `-splashAt 0.7` holds the splash at that
+    /// moment; `-splashHold YES` holds it at 0.2 s, the field settled.
+    static let frozen: Double? = {
+        let d = UserDefaults.standard
+        guard ProcessInfo.processInfo.arguments.contains("-uiTesting") else { return nil }
+        if d.object(forKey: "splashAt") != nil { return d.double(forKey: "splashAt") }
+        return d.bool(forKey: "splashHold") ? 0.2 : nil
+    }()
+
+    static var held: Bool { frozen != nil }
 
     /// Called as the app goes to the background.
     static func noteLeft(at date: Date = .now) {
@@ -167,42 +231,44 @@ enum SplashClock {
 
 // MARK: - The splash
 
-/// Cold-start splash, about 1.15 s. Home is already laid out underneath;
-/// the splash is a black sheet over it. The all-red BRUUT wordmark
-/// resolves letter by letter while one soft red bloom swells behind it,
-/// then the hand-off: the black sheet and the bloom fade, the wordmark
-/// grows past you and goes, and Home grows the last 4% to full size, so
-/// the splash lands on Home's first frame with no black between. A tap
-/// skips to the hand-off. Reduce Motion: the word fades in, holds, and
-/// cross-fades into Home, with no bloom and nothing moving. No haptic.
-///
-/// The bloom is the one glow Bruut allows (the owner, Dec 2026): it
-/// swells once to at most 18% and is gone when Home is up.
+/// D, Through the B (DESIGN.md "Splash"), 1.2 s over Home. The app icon's
+/// mark in brand red on black over a faint field of Bruut's equipment
+/// glyphs; the field settles in from the centre, the plates clack onto
+/// the B one by one (each clack sends a shudder through the field), the
+/// mark winds up, then grows sixty times into a window onto Home while the
+/// icons stream out past you. The mark's red clears into the wash's red,
+/// so Home simply appears; Home settles from 112%. A tap plays out the
+/// rest in 0.2 s. Reduce Motion: the still mark and field, a hold, a
+/// cross-fade. `handoff` is onboarding's payoff into the first Home: the
+/// same zoom from the loaded mark, no clacks.
 struct SplashView: View {
     /// Home's scale under the splash, owned by GymMaxxApp.
     @Binding var homeScale: CGFloat
+    var handoff = false
     var done: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var shown = 0
-    @State private var swell = false
-    @State private var bloom: Double = 0
-    @State private var leaving = false
+    @State private var started: Date?
+    @State private var tapped: (at: Date, t: Double)?
     @State private var finished = false
 
-    private let height: CGFloat = 64
+    private var plan: SplashPlan {
+        handoff ? SplashPlan.handoff(reduceMotion: reduceMotion) : SplashPlan.plan(.cold, reduceMotion: reduceMotion)
+    }
 
     var body: some View {
-        ZStack {
-            Sprint.bg
-                .ignoresSafeArea()
-                .opacity(leaving ? 0 : 1)
-            SplashBloom(diameter: height * 5.6)
-                .scaleEffect(x: swell ? (leaving ? 1.25 : 1) : 0.6, y: swell ? (leaving ? 0.7 : 0.56) : 0.34)
-                .opacity(leaving ? 0 : bloom)
-            BrandWordmark(height: height, shown: shown, animation: rise, reduceMotion: reduceMotion)
-                .scaleEffect((leaving && !reduceMotion) ? 1.5 : 1)
-                .opacity(leaving ? 0 : 1)
+        let current = plan
+        GeometryReader { geo in
+            let size = geo.size
+            let mark = CGPoint(x: size.width / 2, y: size.height * 360 / 736)
+            let field = IconField.layout(size: size, mark: mark, top: size.height * 46 / 736)
+            TimelineView(.animation(paused: SplashClock.frozen != nil)) { tl in
+                let t = time(tl.date, current)
+                Canvas { ctx, canvas in
+                    SplashFrame.draw(&ctx, size: canvas, t: t, plan: current, mark: mark, field: field)
+                }
+            }
         }
+        .ignoresSafeArea()
         .contentShape(.rect)
         .onTapGesture { skip() }
         .accessibilityElement()
@@ -211,62 +277,48 @@ struct SplashView: View {
         .onDisappear { homeScale = 1 }
     }
 
-    /// Each letter's rise; the wordmark staggers them by `Motion.stagger`.
-    /// The splash keeps its own curves (design-system.md §6.9).
-    private var rise: Animation {
-        reduceMotion ? Motion.fade : .spring(duration: 0.28, bounce: 0)
-    }
-
-    private func wait(_ seconds: Double) async {
-        try? await Task.sleep(for: .milliseconds(Int(seconds * 1000)))
+    /// The moment on the timeline: from the start at real speed, or after
+    /// a tap, sped up to end `tapFinish` later.
+    private func time(_ now: Date, _ plan: SplashPlan) -> Double {
+        if let frozen = SplashClock.frozen { return frozen }
+        guard let started else { return plan.from }
+        if let tapped {
+            let rate = (plan.total - tapped.t) / SplashPlan.tapFinish
+            return min(plan.total, tapped.t + now.timeIntervalSince(tapped.at) * rate)
+        }
+        return min(plan.total, plan.from + now.timeIntervalSince(started))
     }
 
     private func run() async {
-        let plan = SplashPlan.plan(.cold, reduceMotion: reduceMotion)
-        if SplashClock.held {
-            shown = 5
-            swell = true
-            bloom = plan.bloom
+        let plan = self.plan
+        if let frozen = SplashClock.frozen {
+            homeScale = plan.style == .full ? ThroughTheB.homeScale(frozen, from: plan.homeFrom) : 1
             return
         }
         guard plan.style != .none else { finish(); return }
-        // Covered: Home steps back a touch, ready to grow into place.
         homeScale = plan.homeFrom
-        shown = 5
-        if plan.bloom > 0 {
-            withAnimation(.easeOut(duration: plan.resolve + plan.hold)) {
-                swell = true
-                bloom = plan.bloom
+        started = .now
+        if plan.style == .full {
+            let wait = max(0, SplashPlan.zoomStart - plan.from)
+            try? await Task.sleep(for: .milliseconds(Int(wait * 1000)))
+            if !Task.isCancelled, tapped == nil {
+                // Out of the window's rush: ease out, as the timeline does.
+                withAnimation(.timingCurve(0.215, 0.61, 0.355, 1, duration: plan.total - SplashPlan.zoomStart)) { homeScale = 1 }
             }
         }
-        await wait(plan.resolve + plan.hold)
-        // A tap already handed off, or a deep link took the splash away.
-        guard !leaving, !Task.isCancelled else { return }
-        handOff(plan.handoff)
-        await wait(plan.handoff)
+        while !Task.isCancelled, time(.now, plan) < plan.total {
+            try? await Task.sleep(for: .milliseconds(30))
+        }
         guard !Task.isCancelled else { return }
         finish()
     }
 
-    /// Black, bloom and word go; Home grows into place under them.
-    private func handOff(_ seconds: Double) {
-        // Fast out of the gate, settling as Home arrives.
-        let curve: Animation = reduceMotion ? .easeOut(duration: seconds) : .timingCurve(0.4, 0, 0.2, 1, duration: seconds)
-        withAnimation(curve) {
-            leaving = true
-            homeScale = 1
-        }
-    }
-
-    /// A tap: straight to a short hand-off.
+    /// A tap: the rest plays out in 0.2 s.
     private func skip() {
-        // Already handing off: let it land.
-        guard !leaving, !finished else { return }
-        handOff(0.2)
-        Task {
-            await wait(0.2)
-            finish()
-        }
+        guard !finished, tapped == nil, started != nil, SplashClock.frozen == nil else { return }
+        let now = Date.now
+        tapped = (at: now, t: time(now, self.plan))
+        withAnimation(.easeOut(duration: SplashPlan.tapFinish)) { homeScale = 1 }
     }
 
     private func finish() {
@@ -277,16 +329,72 @@ struct SplashView: View {
     }
 }
 
-/// The bloom behind the wordmark: brand red in the middle at the opacity it's
-/// given, fading to nothing at its edge. Never anywhere but the splash.
-private struct SplashBloom: View {
-    let diameter: CGFloat
+/// One frame of the splash, drawn over Home: black everywhere but the
+/// mark (even-odd), the field outside the mark, then the mark's red.
+enum SplashFrame {
+    static let markWidth: CGFloat = 180
+    private static let centre = CGPoint(x: BruutMark.bounds.midX, y: BruutMark.bounds.midY)
 
-    var body: some View {
-        RadialGradient(gradient: Gradient(colors: [Sprint.red, .clear]), center: .center,
-                       startRadius: 0, endRadius: diameter / 2)
-            .frame(width: diameter, height: diameter)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+    static func draw(_ ctx: inout GraphicsContext, size: CGSize, t: Double, plan: SplashPlan, mark at: CGPoint,
+                     field: [FieldIcon]) {
+        typealias M = ThroughTheB
+        let red = Sprint.red
+        let k0 = markWidth / BruutMark.bounds.width
+        let screen = Path(CGRect(origin: .zero, size: size))
+        if plan.style == .fade {
+            // Reduce Motion: the loaded mark on the still field fades in,
+            // holds, and cross-fades into Home.
+            let inA = M.seg(t, 0, 0.2), out = M.ioQ(M.seg(t, 0.6, 0.85))
+            ctx.fill(screen, with: .color(Sprint.bg.opacity(1 - out)))
+            let a = inA * (1 - out)
+            for it in field {
+                IconField.draw(&ctx, kind: it.kind, at: CGPoint(x: it.x, y: it.y), size: 30, alpha: 0.07 * Double(it.clear) * a)
+            }
+            let still = BruutMark.path(k: k0, anchor: centre, at: at, offsets: [0, 0, 0, 0])
+            ctx.fill(still, with: .color(red.opacity(a)))
+            return
+        }
+        guard t < 0.98 else { return }
+        let offs = M.offsets(t, clacks: !plan.clacks.isEmpty).map { CGFloat($0) }
+        let z = M.zoom(t)
+        let aim = BruutMark.aim
+        let c0 = CGPoint(x: at.x + (aim.x - centre.x) * k0, y: at.y + (aim.y - centre.y) * k0)
+        let mp = M.ioQ(M.seg(t, SplashPlan.zoomStart, 0.98))
+        let zc = CGPoint(x: M.lerp(c0.x, size.width / 2, mp), y: M.lerp(c0.y, size.height * 368 / 736, mp))
+        let markPath = BruutMark.path(k: k0 * z, anchor: aim, at: zc, offsets: offs)
+        var hole = screen
+        hole.addPath(markPath)
+        // The last black (the B's slot, near the top) melts away instead of cutting.
+        let black = 1 - M.ioQ(M.seg(t, 0.92, 0.97))
+        ctx.fill(hole, with: .color(Sprint.bg.opacity(black)), style: FillStyle(eoFill: true))
+        let fade = 1 - M.ioQ(M.seg(t, 0.6, 0.9))
+        if fade > 0 {
+            ctx.drawLayer { layer in
+                layer.clip(to: hole, style: FillStyle(eoFill: true))
+                let fz = pow(z, 0.6)
+                let zx = Double(zc.x), zy = Double(zc.y)
+                for it in field {
+                    var a = 0.07 * Double(it.clear) * fade
+                    guard a > 0.002 else { continue }
+                    var s = 1.0
+                    var x = Double(it.x), y = Double(it.y)
+                    // Settle in from the centre outward, then a shudder per clack.
+                    let delay = Double(it.dn) * 0.1
+                    let p = M.outC(M.seg(t, delay, delay + 0.12))
+                    a *= p
+                    s = M.lerp(0.86, 1, p)
+                    for c in plan.clacks { x += M.ring(t - c - Double(it.d) / 1500, 1.6, 11, 20) }
+                    // The zoom: out from the zoom point, slower than the mark.
+                    if z != 1 {
+                        x = zx + (x - zx) * fz
+                        y = zy + (y - zy) * fz
+                        s *= pow(fz, 0.7)
+                    }
+                    IconField.draw(&layer, kind: it.kind, at: CGPoint(x: x, y: y), size: 30 * s, alpha: a)
+                }
+            }
+        }
+        let clearing = t >= SplashPlan.zoomStart ? 1 - M.ioQ(M.seg(t, 0.5, 0.74)) : 1
+        if clearing > 0 { ctx.fill(markPath, with: .color(red.opacity(clearing))) }
     }
 }

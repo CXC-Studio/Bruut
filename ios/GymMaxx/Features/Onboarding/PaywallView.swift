@@ -1,15 +1,19 @@
 import SwiftUI
 
-/// Soft paywall. Closable, and logging stays free either way. Yearly is
+/// Bruut Pro. Closable, and logging stays free either way. Yearly is
 /// picked by default and is the only plan with the free week. The billed
 /// price is always the biggest price on screen.
 ///
-/// Drawn in the board language: Restore and × in the top row, a muted lead
-/// over one display title, the free week (or what you get) on a board,
-/// the plans as boards (picked: a white 2 pt outline and a white radio),
-/// and one primary action at the foot. No other primary.
+/// Drawn in the onboarding's style (DESIGN.md "Bruut Pro"): black
+/// #0B0B0C, grey Restore left and a 36 pt #1D1D20 × right, a caps lead
+/// over "Try it free for *7 days*" in Unbounded 30 with "7 days" in brand
+/// red, the free week on a tile (a white disc for today, steel discs for
+/// the days to come), the plans as answer rows with the ring in brand red,
+/// then the white primary, the small print and the legal links. After
+/// onboarding it rises once as a sheet over the first Home (ProOffer);
+/// Profile and Settings open it too.
 struct PaywallView: View {
-    /// The line above the headline, like "Sam, your bench plan is ready".
+    /// The caps line above the headline, like "Sam, your plan is ready".
     var lead: String? = nil
     var onClose: () -> Void
     var onBought: () -> Void = {}
@@ -21,25 +25,24 @@ struct PaywallView: View {
     @Environment(\.openURL) private var openURL
 
     private var trial: Bool { plan == .yearly && store.trialEligible }
+    private let tone = ObTone.red
 
     var body: some View {
         VStack(spacing: 0) {
             topRow
             ScrollView {
-                VStack(alignment: .leading, spacing: Space.g4) {
+                VStack(alignment: .leading, spacing: 0) {
                     heading
-                    if store.trialEligible { timeline } else { perks }
-                    plans
+                    if store.trialEligible { timeline.padding(.top, 14) } else { perks.padding(.top, 14) }
+                    plans.padding(.top, 12)
                 }
-                .padding(.horizontal, Space.g4)
-                .padding(.top, Space.g1)
-                .padding(.bottom, Space.g4)
+                .padding(.bottom, 12)
             }
             .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize)
             footer
         }
-        .bruutBackground()
+        .background(ObInk.sheet.ignoresSafeArea())
         .sprintAnimation(Motion.glide, value: plan)
         .task { await store.load() }
         .sheet(isPresented: $showsPrivacy) {
@@ -58,15 +61,15 @@ struct PaywallView: View {
         HStack {
             Button("Restore") { Task { await store.restore(); if store.isPro { onBought() } } }
                 .buttonStyle(.plain)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Sprint.muted)
+                .font(ObType.restore)
+                .foregroundStyle(ObInk.grey)
                 .frame(minHeight: Space.minHit)
                 .contentShape(.rect)
                 .accessibilityIdentifier("paywallRestore")
             Spacer()
             Button(action: onClose) {
                 Image(systemName: "xmark")
-                    .font(.subheadline.weight(.bold))
+                    .font(.footnote.weight(.bold))
                     .foregroundStyle(Color.white)
                     .frame(width: 36, height: 36)
                     .background(Sprint.s2, in: .circle)
@@ -77,98 +80,112 @@ struct PaywallView: View {
             .accessibilityLabel("Close")
             .accessibilityIdentifier("paywallClose")
         }
-        .padding(.horizontal, Space.g4)
-        .frame(height: Space.minHit)
+        .padding(.leading, 22)
+        .padding(.trailing, 12)
+        .padding(.top, 12)
     }
 
     private var heading: some View {
-        VStack(alignment: .leading, spacing: Space.g1) {
-            Text(lead ?? "Bruut Pro")
-                .font(.caption.weight(.bold))
-                .tracking(0.5)
-                .textCase(.uppercase)
-                .foregroundStyle(Sprint.muted)
-            Text(store.trialEligible ? "Try it free for \(Store.trialDays) days" : "Get Bruut Pro")
-                .font(.displayHero)
-                .textCase(.uppercase)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
+        VStack(alignment: .leading, spacing: 10) {
+            ObCaps(text: lead ?? "Bruut Pro")
+                .padding(.horizontal, 22)
+            Group {
+                if store.trialEligible {
+                    ObQuestion(lines: [("Try it free", ""), ("for ", "\(Store.trialDays) days")], tone: tone)
+                } else {
+                    ObQuestion(lines: [("Get Bruut Pro", "")], tone: tone)
+                }
+            }
+            .padding(.horizontal, 20)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 4)
     }
 
-    // MARK: Boards
+    // MARK: Tiles
 
-    /// The free week, step by step: today in white, the reminder and the
-    /// bill in steel. One straight steel line joins them.
+    /// The free week, step by step: today on a white disc, the reminder
+    /// and the bill on steel ones, a steel line between them.
     private var timeline: some View {
-        Board("Your free week") {
-            Text("\(Store.trialDays) days").boardTag(14).foregroundStyle(Sprint.muted)
-        } content: {
-            VStack(alignment: .leading, spacing: 0) {
-                TimelineStep(icon: "lock.open.fill", title: "Today", detail: "Adapt, every program, full history", now: true, line: true)
-                TimelineStep(icon: "bell.fill", title: "Day \(Store.trialDays - 2)", detail: "We remind you it ends soon", now: false, line: true)
-                TimelineStep(icon: "checkmark", title: "Day \(Store.trialDays)", detail: "Billed \(store.price(.yearly)) unless you cancel", now: false, line: false)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                ObCaps(text: "Your free week", colour: ObInk.label)
+                Spacer()
+                ObCaps(text: "\(Store.trialDays) days")
             }
-            .padding(.vertical, Space.g2)
+            .padding(.horizontal, 16)
+            .padding(.top, 16)
+            .padding(.bottom, 12)
+            TimelineStep(icon: "lock.open.fill", title: "Today", detail: "Adapt, every program, full history", now: true, line: true)
+            TimelineStep(icon: "bell.fill", title: "Day \(Store.trialDays - 2)", detail: "We remind you it ends soon", now: false, line: true)
+            TimelineStep(icon: "checkmark", title: "Day \(Store.trialDays)", detail: "Billed \(store.price(.yearly)) unless you cancel", now: false, line: false)
+                .padding(.bottom, 14)
         }
+        .aheadTile()
+        .padding(.horizontal, 16)
     }
 
     private var perks: some View {
-        Board("What you get") {
-            EmptyView()
-        } content: {
-            VStack(spacing: 0) {
-                PerkRow(icon: "gauge.with.dots.needle.67percent", text: "Adapt picks today's weight from your recovery", divider: true)
-                PerkRow(icon: "chart.bar.fill", text: "Every program, with waves and deloads", divider: true)
-                PerkRow(icon: "trophy.fill", text: "Full history and records for every lift", divider: false)
-            }
+        VStack(alignment: .leading, spacing: 0) {
+            ObCaps(text: "What you get", colour: ObInk.label)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+            PerkRow(icon: "gauge.with.dots.needle.67percent", text: "Adapt picks today's weight from your recovery", divider: true)
+            PerkRow(icon: "chart.bar.fill", text: "Every program, with waves and deloads", divider: true)
+            PerkRow(icon: "trophy.fill", text: "Full history and records for every lift", divider: false)
         }
+        .aheadTile()
+        .padding(.horizontal, 16)
     }
 
     private var plans: some View {
-        VStack(spacing: Space.g2) {
-            planCard(.yearly, title: "Yearly",
-                     sub: store.trialEligible ? "\(Store.trialDays) days free, \(store.yearlyPerMonth)/mo" : "\(store.yearlyPerMonth)/mo",
-                     price: store.price(.yearly), per: "/yr", badge: "Save \(store.savePercent)%")
-            planCard(.monthly, title: "Monthly", sub: "No trial", price: store.price(.monthly), per: "/mo", badge: nil)
+        VStack(spacing: 8) {
+            planRow(.yearly, title: "Yearly",
+                    sub: store.trialEligible ? "\(Store.trialDays) days free, \(store.yearlyPerMonth)/mo" : "\(store.yearlyPerMonth)/mo",
+                    price: store.price(.yearly), per: "/yr", badge: "Save \(store.savePercent)%", height: 64)
+            planRow(.monthly, title: "Monthly", sub: "No trial", price: store.price(.monthly), per: "/mo", badge: nil, height: 56)
         }
+        .padding(.horizontal, 16)
     }
 
-    private func planCard(_ p: Store.Plan, title: String, sub: String, price: String, per: String, badge: String?) -> some View {
+    /// A plan as an answer row: the check on the left, the ring when picked.
+    private func planRow(_ p: Store.Plan, title: String, sub: String, price: String, per: String, badge: String?,
+                         height: CGFloat) -> some View {
         let on = plan == p
         return Button {
             guard plan != p else { return }
             Feel.selection()
             plan = p
         } label: {
-            HStack(spacing: Space.g3) {
-                PlanRadio(on: on)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: Space.g2) {
-                        Text(title)
-                            .font(.displaySection)
-                            .textCase(.uppercase)
-                            .foregroundStyle(Color.white)
-                        if let badge { StateTag(text: badge) }
+            HStack(spacing: 12) {
+                ObCheck(on: on, tone: tone, size: 24)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 7) {
+                        Text(title).font(ObType.planName).foregroundStyle(Color.white)
+                        if let badge {
+                            Text(badge.uppercased())
+                                .font(ObType.planTag)
+                                .tracking(0.57)
+                                .foregroundStyle(Sprint.green)
+                                .padding(.horizontal, 6)
+                                .frame(height: 18)
+                                .background(Sprint.green.opacity(0.16), in: .rect(cornerRadius: 6, style: .continuous))
+                        }
                     }
-                    Text(sub).tSub()
+                    Text(sub).font(ObType.planSub).foregroundStyle(ObInk.grey).lineLimit(1)
                 }
-                Spacer(minLength: Space.g2)
+                Spacer(minLength: 8)
                 HStack(alignment: .firstTextBaseline, spacing: 1) {
-                    Text(price).font(.numeralRow).foregroundStyle(Color.white)
-                    Text(per).font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
+                    Text(price).font(ObType.wide(17)).tracking(-0.5).foregroundStyle(Color.white)
+                    Text(per).font(ObType.planPer).foregroundStyle(ObInk.grey)
                 }
+                .lineLimit(1)
+                .fixedSize()
             }
-            .padding(.horizontal, 14)
-            .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
-            .boardCard(radius: Radius.board)
-            .overlay {
-                RoundedRectangle(cornerRadius: Radius.board, style: .continuous)
-                    .strokeBorder(Color.white, lineWidth: 2)
-                    .opacity(on ? 1 : 0)
-            }
-            .contentShape(.rect(cornerRadius: Radius.board, style: .continuous))
+            .padding(.leading, 14)
+            .padding(.trailing, 16)
+            .frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
+            .obPicked(on, tone: tone)
+            .contentShape(.rect(cornerRadius: 22, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
@@ -178,43 +195,40 @@ struct PaywallView: View {
     // MARK: Foot
 
     private var buyTitle: String {
+        if store.busy { return "Talking to the App Store" }
         if trial { return Store.trialDays == 7 ? "Start free week" : "Start free trial" }
         return "Subscribe for \(store.price(plan))\(plan == .monthly ? "/mo" : "/yr")"
     }
 
     /// The screen's one primary action, the small print and the legal links.
     private var footer: some View {
-        VStack(spacing: 0) {
-            Button {
-                Task {
-                    switch await store.buy(plan) {
-                    case .bought: onBought()
-                    case .failed: failed = true
-                    case .cancelled, .pending: break
-                    }
-                }
-            } label: {
-                ActionButtonLabel(title: buyTitle,
-                                  detail: store.busy ? "Talking to the App Store" : nil)
-                    .contentTransition(.opacity)
-            }
-            .pressFeel()
-            .disabled(store.busy)
+        VStack(spacing: 8) {
+            ObPrimary(buyTitle, enabled: !store.busy, action: buy)
             .accessibilityIdentifier("paywallBuy")
-            // The kit's inset puts the button 12 in; the screen wants 16.
-            .padding(.horizontal, Space.g4 - Space.g3)
+            .padding(.horizontal, 16)
 
             Text(fine)
-                .tCap()
+                .font(ObType.fine)
+                .foregroundStyle(ObInk.quiet)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity)
-                .padding(.horizontal, Space.g4)
+                .padding(.horizontal, 24)
                 .contentTransition(.opacity)
 
             legalLinks
         }
-        .padding(.bottom, Space.g1)
+        .padding(.bottom, 4)
+    }
+
+    private func buy() {
+        Task {
+            switch await store.buy(plan) {
+            case .bought: onBought()
+            case .failed: failed = true
+            case .cancelled, .pending: break
+            }
+        }
     }
 
     private var fine: String {
@@ -229,7 +243,7 @@ struct PaywallView: View {
     /// Apple asks for both on a subscription screen. Terms open Apple's
     /// standard EULA; the policy shows in the app until it has a page.
     private var legalLinks: some View {
-        HStack(spacing: Space.g5) {
+        HStack(spacing: 22) {
             if let terms = Legal.termsURL {
                 Button("Terms of Use") { openURL(terms) }
                     .accessibilityIdentifier("paywallTerms")
@@ -240,8 +254,8 @@ struct PaywallView: View {
             .accessibilityIdentifier("paywallPrivacy")
         }
         .buttonStyle(.plain)
-        .font(.caption.weight(.semibold))
-        .foregroundStyle(Sprint.muted)
+        .font(ObType.legal)
+        .foregroundStyle(ObInk.grey)
         .frame(maxWidth: .infinity, minHeight: 32)
     }
 }
@@ -261,10 +275,10 @@ private struct PerkRow: View {
                 .font(.footnote.weight(.bold))
                 .foregroundStyle(Color.white)
                 .frame(width: 30, height: 30)
-                .background(Sprint.s2, in: .rect(cornerRadius: Radius.key, style: .continuous))
+                .background(Sprint.s2, in: .circle)
                 .accessibilityHidden(true)
             Text(text)
-                .font(.subheadline.weight(.semibold))
+                .font(ObType.stepTitle)
                 .foregroundStyle(Color.white)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: Space.g2)
@@ -273,19 +287,19 @@ private struct PerkRow: View {
                 .foregroundStyle(Sprint.done)
                 .accessibilityHidden(true)
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 16)
         .padding(.vertical, Space.g2)
         .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
         .overlay(alignment: .bottom) {
-            if divider { BoardRule().padding(.leading, 14) }
+            if divider { TileRule().padding(.leading, 16) }
         }
         .accessibilityElement(children: .combine)
     }
 }
 
 /// One step of the free week. Today is a white disc with a black glyph;
-/// the days to come are steel with a white glyph. A steel line runs down
-/// to the next step: straight, one colour, no gradient.
+/// the days to come are steel (#2C2E33) with a white glyph. A steel line
+/// runs down to the next step.
 private struct TimelineStep: View {
     let icon: String
     let title: String
@@ -294,50 +308,27 @@ private struct TimelineStep: View {
     let line: Bool
 
     var body: some View {
-        HStack(alignment: .top, spacing: Space.g3) {
+        HStack(alignment: .top, spacing: 12) {
             VStack(spacing: 0) {
                 Image(systemName: icon)
-                    .font(.footnote.weight(.bold))
-                    .foregroundStyle(now ? Color.black : Color.white)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(now ? ObInk.black : Color.white)
                     .frame(width: 30, height: 30)
-                    .background(now ? Color.white : BoardPalette.steel, in: .circle)
+                    .background(now ? Sprint.primary : ObInk.steel, in: .circle)
                 if line {
                     Rectangle()
-                        .fill(BoardPalette.steel)
-                        .frame(width: 2, height: 18)
+                        .fill(ObInk.steel)
+                        .frame(width: 2, height: 16)
                 }
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).tTitle().foregroundStyle(Color.white)
-                Text(detail).tSub()
+                Text(title).font(ObType.stepTitle).foregroundStyle(Color.white)
+                Text(detail).font(ObType.stepLine).foregroundStyle(ObInk.grey)
             }
-            .padding(.top, 5)
+            .padding(.top, 2)
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 16)
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// The plan's radio: a white disc with a black check when picked, a
-/// white-30% ring when not.
-private struct PlanRadio: View {
-    let on: Bool
-
-    var body: some View {
-        ZStack {
-            Circle()
-                .strokeBorder(Color.white.opacity(0.3), lineWidth: 2)
-                .opacity(on ? 0 : 1)
-            Circle()
-                .fill(Color.white)
-                .opacity(on ? 1 : 0)
-            Image(systemName: "checkmark")
-                .font(.caption2.weight(.heavy))
-                .foregroundStyle(Color.black)
-                .opacity(on ? 1 : 0)
-        }
-        .frame(width: 22, height: 22)
-        .accessibilityHidden(true)
     }
 }

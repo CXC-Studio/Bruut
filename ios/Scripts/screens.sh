@@ -109,6 +109,26 @@ shot s53-island-expanded          $GALLERY -screen widgets11
 shot s54-island-expanded-compact  $GALLERY -screen widgets12
 shot s55-island-compact           $GALLERY -screen widgets13
 shot s56-island-minimal           $GALLERY -screen widgets14
+# Onboarding (phase 7): each of the seven steps opened with -obStep and its
+# answer picked (launch arguments, -uiTesting only), the dumbbells-only kit
+# and its violet payoff for tomorrow, Bruut Pro as the sheet over the first
+# Home, and the splash held at the moments splash-final.jpg shows.
+OB="-uiTesting -onboarded NO -waterOz 58"
+shot s57-ob-name          $OB -obStep 1 -userName Sam
+shot s58-ob-goal          $OB -obStep 2 -goal 0
+shot s59-ob-experience    $OB -obStep 3 -experience 1
+shot s60-ob-days          $OB -obStep 4 -daysPerWeek 4
+shot s61-ob-kit           $OB -obStep 5 -kitPlace 0 -gymKind 0
+shot s62-ob-kit-dumbbells $OB -obStep 5 -kitPlace 2 -gymKind 1 -homeKit bench -obRack dial-52
+shot s63-ob-health        $OB -obStep 6
+shot s64-ob-payoff        $OB -obStep 7 -goal 0 -experience 1 -daysPerWeek 4 -kitPlace 0 -gymKind 0 -obTomorrow NO
+shot s65-ob-payoff-dumbbells $OB -obStep 7 -goal 0 -experience 1 -daysPerWeek 4 -kitPlace 2 -gymKind 1 -homeKit bench -obRack dial-52 -obTomorrow YES
+WAIT=10 shot s66-pro-sheet $NEW -userName Sam -proSheet YES -screen home
+shot s67-splash-000       $TRAINED -splashAt 0
+shot s68-splash-020       $TRAINED -splashAt 0.2
+shot s69-splash-045       $TRAINED -splashAt 0.45
+shot s70-splash-070       $TRAINED -splashAt 0.7
+shot s71-splash-095       $TRAINED -splashAt 0.95
 # Last: finishing a workout moves the program on a day for later launches.
 WAIT=12 shot s13-record       $TRAINED -screen record
 WAIT=12 shot s14-done         $TRAINED -screen done

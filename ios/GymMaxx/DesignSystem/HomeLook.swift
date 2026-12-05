@@ -82,14 +82,20 @@ struct HalftoneBody: View {
     var region: Region = .full
     /// The distance between dots, in points.
     var spacing: CGFloat = 3.4
+    /// Onboarding's dot body: every dot in the step's colour, lit muscles
+    /// full, the rest at 20%. Nil is Home's white on the wash.
+    var tint: Color? = nil
 
     var body: some View {
         GeometryReader { geo in
             let paint = HalftoneDots.paint(side: side, lit: lit, region: region, size: geo.size, spacing: spacing)
+            let litInk = tint ?? HomeLook.lit
+            let restInk = tint.map { $0.opacity(0.2) } ?? HomeLook.bodyDot
+            let dimInk = tint.map { $0.opacity(0.14) } ?? HomeLook.bodyDim
             Canvas { ctx, _ in
-                ctx.fill(paint.dim, with: .color(HomeLook.bodyDim))
-                ctx.fill(paint.rest, with: .color(HomeLook.bodyDot))
-                ctx.fill(paint.lit, with: .color(HomeLook.lit))
+                ctx.fill(paint.dim, with: .color(dimInk))
+                ctx.fill(paint.rest, with: .color(restInk))
+                ctx.fill(paint.lit, with: .color(litInk))
             }
         }
         .mask(fade)
