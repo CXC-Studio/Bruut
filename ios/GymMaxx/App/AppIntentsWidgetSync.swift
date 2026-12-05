@@ -30,6 +30,7 @@ enum HomeWidgets {
         watchWorkouts(session)
         watchWater()
         watchSteps()
+        loadUsualDayForWidgets()
     }
 
     /// Takes in waiting glasses and rewrites both snapshots where they
@@ -210,15 +211,33 @@ enum HomeWidgets {
         }
         let hours = steps.today.hours.count == 24 ? steps.today.hours : Array(repeating: 0, count: 24)
         let old = StepsSnapshot.load()
-        var snapshot = StepsSnapshot(asOf: now, day: today, steps: steps.count, goal: steps.goal.goal, hours: hours, week: week)
+        // Hourly's ghost bars: your usual day from the four weeks of hours
+        // StepHistory read (nil until it has, or without a week of history).
+        let history = StepHistory.shared
+        let usual = history.loaded ? HomeStepsTile.usualDay(history.recentHours, now: now, calendar: cal) : old?.usual
+        var snapshot = StepsSnapshot(asOf: now, day: today, steps: steps.count, goal: steps.goal.goal, hours: hours, week: week,
+                                     miles: steps.today.miles, usual: usual)
         // Same numbers: keep the old time, so a redraw isn't asked for each launch.
         if let old, old.day == snapshot.day, old.steps == snapshot.steps, old.hours == snapshot.hours, old.week == snapshot.week,
-           old.goal == snapshot.goal, now.timeIntervalSince(old.asOf) < StepsSnapshot.freshFor / 2 {
+           old.goal == snapshot.goal, old.miles == snapshot.miles, old.usual == snapshot.usual,
+           now.timeIntervalSince(old.asOf) < StepsSnapshot.freshFor / 2 {
             snapshot.asOf = old.asOf
         }
         guard snapshot != old else { return }
         snapshot.save()
-        WidgetCenter.shared.reloadTimelines(ofKind: StepsSnapshot.widgetKind)
+        for kind in StepsSnapshot.widgetKinds { WidgetCenter.shared.reloadTimelines(ofKind: kind) }
+    }
+
+    /// Hourly's ghost bars need four weeks of hours from Health. StepHistory
+    /// reads them for the Steps page and the Hourly tile; with a Steps
+    /// widget on a Home Screen it reads them once a launch here too.
+    private static func loadUsualDayForWidgets() {
+        Task { @MainActor in
+            guard !Motion.uiTesting, let configs = try? await WidgetCenter.shared.currentConfigurations(),
+                  configs.contains(where: { StepsSnapshot.widgetKinds.contains($0.kind) }) else { return }
+            await StepHistory.shared.load()
+            publishSteps()
+        }
     }
 
     private static func watchSteps() {
@@ -227,6 +246,7 @@ enum HomeWidgets {
             _ = store.today
             _ = store.history
             _ = store.loaded
+            _ = StepHistory.shared.version
         } onChange: {
             Task { @MainActor in
                 publishSteps()
@@ -257,7 +277,7 @@ enum HomeWidgets {
         let old = WaterSnapshot.load()
         guard snapshot != old else { return }
         snapshot.save()
-        WidgetCenter.shared.reloadTimelines(ofKind: WaterSnapshot.widgetKind)
+        for kind in WaterSnapshot.widgetKinds { WidgetCenter.shared.reloadTimelines(ofKind: kind) }
         // Your drink changed: the controls say "Add 20 oz" now.
         if old?.glass != snapshot.glass || old?.ounces != snapshot.ounces {
             ControlCenter.shared.reloadControls(ofKind: WaterSnapshot.addControlKind)

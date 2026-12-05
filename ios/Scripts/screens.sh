@@ -90,6 +90,24 @@ shot s39-home-stride-glasses  $TRAINED -stepsTileStyle stride -waterTileStyle gl
 shot s40-home-track-loop-past $PAST -stepsTileStyle track -waterTileStyle loop -screen home
 shot s41-home-hourly-glasses-past $PAST -stepsTileStyle hourly -waterTileStyle glasses -screen home
 shot s42-home-stride-bottle-past  $PAST -stepsTileStyle stride -waterTileStyle bottle -screen home
+# The widgets (phase 6): a Home Screen widget can't be opened by a launch
+# argument, so the app's gallery (WidgetGalleryView, -uiTesting only) draws
+# the extension's own faces at the widgets' sizes with the mockups' demo
+# numbers. A picture of the faces, not the system's widgets.
+GALLERY="-uiTesting -onboarded YES"
+shot s43-widgets-steps-track      $GALLERY -screen widgets1
+shot s44-widgets-steps-hourly-stride $GALLERY -screen widgets2
+shot s45-widgets-steps-medium-large $GALLERY -screen widgets3
+shot s46-widgets-water-bottle-loop $GALLERY -screen widgets4
+shot s47-widgets-water-loop-glasses $GALLERY -screen widgets5
+shot s48-widgets-water-medium     $GALLERY -screen widgets6
+shot s49-widgets-lock-screen      $GALLERY -screen widgets7
+shot s50-live-banner-1            $GALLERY -screen widgets8
+shot s51-live-banner-2            $GALLERY -screen widgets9
+shot s52-live-banner-island       $GALLERY -screen widgets10
+shot s53-island-expanded          $GALLERY -screen widgets11
+shot s54-island-expanded-compact  $GALLERY -screen widgets12
+shot s55-island-compact-minimal   $GALLERY -screen widgets13
 # Last: finishing a workout moves the program on a day for later launches.
 WAIT=12 shot s13-record       $TRAINED -screen record
 WAIT=12 shot s14-done         $TRAINED -screen done

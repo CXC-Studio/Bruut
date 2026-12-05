@@ -7,9 +7,20 @@ import SwiftUI
 // 150 x 132 tile, times `k` for the tile as drawn, so the tile is the
 // mockup scaled to the phone. The rules (where the tip is, what the words
 // say, how many glasses) are in Shared/HomeTileRules.swift.
+//
+// The small Steps and Water widgets draw the same pieces at the widget's
+// own sizes (k = 1, the widget palette below), so this file is compiled
+// into the app and the widget extension. Every isolation is written out.
 
-/// The tiles' colours beyond `Sprint` (the mockups' `.tile.full`).
-enum TileInk {
+/// The tiles' colours (the mockups' `.tile.full`), and the widget's where
+/// they differ (`.full`).
+nonisolated enum TileInk {
+    /// #151517: the in-app tile's surface.
+    static let tile = Color(red: 0.082, green: 0.082, blue: 0.090)
+    /// #2FD67B: emerald, the goal met.
+    static let done = Color(red: 0.184, green: 0.839, blue: 0.482)
+    /// #4AA3FF: water blue.
+    static let water = Color(red: 0.290, green: 0.639, blue: 1.0)
     /// #303036: Track's empty lane on a tile.
     static let lane = Color(red: 0.188, green: 0.188, blue: 0.212)
     /// #8D8D94: plain words, the miles, the start tick, the flag before the goal.
@@ -28,31 +39,55 @@ enum TileInk {
     static let glass = Color(red: 0.212, green: 0.267, blue: 0.310)
     /// #F4F4F5: the next glass, the add.
     static let next = Color(red: 0.957, green: 0.957, blue: 0.961)
+    /// #22303F with #BFE0FF ink: the tile's "+12 oz" chip.
+    static let chip = Color(red: 0.133, green: 0.188, blue: 0.247)
+    static let chipInk = Color(red: 0.749, green: 0.878, blue: 1.0)
+
+    // The Home Screen widget's palette (widgets.html `.full`).
+
+    /// #0C0C0D: the widget's surface.
+    static let widget = Color(red: 0.047, green: 0.047, blue: 0.051)
+    /// #2E2E33: Track's empty lane on the widget.
+    static let widgetLane = Color(red: 0.180, green: 0.180, blue: 0.200)
+    /// #232327: your usual day on the widget.
+    static let widgetGhost = Color(red: 0.137, green: 0.137, blue: 0.153)
+    /// #2A2A2F: a segment, a line or an hour still to come on the widget.
+    static let widgetOff = Color(red: 0.165, green: 0.165, blue: 0.184)
+    /// #1D2733: the Loop's empty lane on the widget.
+    static let widgetWaterLane = Color(red: 0.114, green: 0.153, blue: 0.200)
+    /// #33414F: an empty glass on the widget.
+    static let widgetGlass = Color(red: 0.200, green: 0.255, blue: 0.310)
+    /// #B9B9BF: the second grey.
+    static let second = Color(red: 0.725, green: 0.725, blue: 0.749)
 }
 
 /// The tiles' type: Unbounded Bold for the numbers, the system face for
 /// the words, at the mockup's size times the tile's scale. Fixed sizes,
 /// like a widget's: the tile is a picture of the day, read at a glance.
-enum TileType {
-    static func number(_ size: CGFloat) -> Font { .custom(AheadFont.bold, fixedSize: size) }
+nonisolated enum TileType {
+    /// The bundled face (Resources/Fonts), in the app and the widgets.
+    static let fontName = "Unbounded-Bold"
+
+    static func number(_ size: CGFloat) -> Font { .custom(fontName, fixedSize: size) }
     static func words(_ size: CGFloat, _ weight: Font.Weight = .medium) -> Font { .system(size: size, weight: weight) }
 
     /// A line of tile words: plain runs grey, bold runs white, the goal's
     /// words emerald (`.sent` in the mockups).
-    static func text(_ words: TileWords, size: CGFloat) -> Text {
+    static func text(_ words: TileWords, size: CGFloat, plain: Color = TileInk.quiet,
+                     plainWeight: Font.Weight = .medium) -> Text {
         var out = AttributedString()
         for run in words.runs {
             var part = AttributedString(run.text)
             switch run.weight {
             case .plain:
-                part.font = Font.system(size: size, weight: .medium)
-                part.foregroundColor = TileInk.quiet
+                part.font = Font.system(size: size, weight: plainWeight)
+                part.foregroundColor = plain
             case .bold:
                 part.font = Font.system(size: size, weight: .semibold)
                 part.foregroundColor = Color.white
             case .met:
                 part.font = Font.system(size: size, weight: .semibold)
-                part.foregroundColor = Sprint.done
+                part.foregroundColor = TileInk.done
             }
             out += part
         }
@@ -72,15 +107,16 @@ enum TileType {
         return Text(n + u)
     }
 
-    /// "7.4K": Stride's number, the K at 42%.
-    static func short(_ number: String, suffix: String, size: CGFloat, color: Color) -> Text {
+    /// "7.4K": Stride's number, the K at 42% (40% on the widget).
+    static func short(_ number: String, suffix: String, size: CGFloat, color: Color,
+                      tracking: CGFloat = -0.05, suffixScale: CGFloat = 0.42) -> Text {
         var n = AttributedString(number)
         n.font = Self.number(size)
-        n.tracking = -0.05 * size
+        n.tracking = tracking * size
         n.foregroundColor = color
         guard !suffix.isEmpty else { return Text(n) }
         var s = AttributedString("\u{200A}" + suffix)
-        s.font = Self.number(size * 0.42)
+        s.font = Self.number(size * suffixScale)
         s.tracking = -0.013 * size
         s.foregroundColor = color
         return Text(n + s)
@@ -93,15 +129,16 @@ enum TileType {
 /// out in the surface colour, on the 24 pt grid.
 struct TileShoe: View {
     var size: CGFloat = 15
-    var surface: Color = Sprint.s1
+    var surface: Color = TileInk.tile
+    var color: Color = .white
 
     var body: some View {
         Canvas { ctx, _ in
             var c = ctx
             c.scaleBy(x: size / 24, y: size / 24)
             let shoe = TileGlyph.shoe
-            c.fill(shoe, with: .color(.white))
-            c.stroke(shoe, with: .color(.white), style: StrokeStyle(lineWidth: 1.2, lineJoin: .round))
+            c.fill(shoe, with: .color(color))
+            c.stroke(shoe, with: .color(color), style: StrokeStyle(lineWidth: 1.2, lineJoin: .round))
             c.stroke(TileGlyph.shoeSole, with: .color(surface), lineWidth: 1.7)
             c.stroke(TileGlyph.shoeLaces, with: .color(surface), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
         }
@@ -114,7 +151,7 @@ struct TileShoe: View {
 struct TileDrop: View {
     var size: CGFloat = 15
     var color: Color = .white
-    var surface: Color = Sprint.s1
+    var surface: Color = TileInk.tile
 
     var body: some View {
         Canvas { ctx, _ in
@@ -156,7 +193,7 @@ struct TileNameRow: View {
 
 // MARK: - The walker
 
-enum WalkerDraw {
+nonisolated enum WalkerDraw {
     /// Draws walker A (or the upright one) with `transform` from grid
     /// units: the keyline in `surface` first, then the figure.
     static func draw(in ctx: GraphicsContext, transform: CGAffineTransform, phase: Double, pose: WalkerPose,
@@ -190,14 +227,16 @@ struct StepsTrackArt: View {
     var walker = true
     var phase: Double = .pi / 2
     var pose: WalkerPose = .walk
-    var surface: Color = Sprint.s1
+    var surface: Color = TileInk.tile
+    /// The empty lane: #303036 on the tile, #2E2E33 on the widget.
+    var lane: Color = TileInk.lane
 
     var body: some View {
         Canvas { ctx, size in
             let m = metrics
             let outer = TrackLoop(size: size, inset: m.inset, radius: m.radius)
             let inner = TrackLoop(size: size, inset: m.inset + m.lane, radius: m.radius - m.lane)
-            ctx.stroke(outer.path(), with: .color(TileInk.lane), lineWidth: m.stroke)
+            ctx.stroke(outer.path(), with: .color(lane), lineWidth: m.stroke)
             let tip: (point: CGPoint, angle: CGFloat)
             var half = m.stroke / 2
             if progress.lane == .outer, !progress.atGoal {
@@ -209,11 +248,11 @@ struct StepsTrackArt: View {
                 }
                 tip = outer.point(at: progress.tip)
             } else if progress.atGoal {
-                ctx.stroke(outer.path(), with: .color(Sprint.done), lineWidth: m.stroke)
+                ctx.stroke(outer.path(), with: .color(TileInk.done), lineWidth: m.stroke)
                 tip = outer.point(at: 0)
             } else {
-                ctx.stroke(outer.path(), with: .color(Sprint.done), lineWidth: m.stroke)
-                ctx.stroke(inner.path(), with: .color(progress.innerDone ? Sprint.done : TileInk.lane), lineWidth: m.laneStroke)
+                ctx.stroke(outer.path(), with: .color(TileInk.done), lineWidth: m.stroke)
+                ctx.stroke(inner.path(), with: .color(progress.innerDone ? TileInk.done : lane), lineWidth: m.laneStroke)
                 if progress.tip > 0 {
                     ctx.stroke(inner.path(to: progress.tip), with: .color(.white), lineWidth: m.laneStroke)
                 }
@@ -243,13 +282,17 @@ struct HourlyBarsArt: View {
     let met: Bool
     let height: CGFloat
     let k: CGFloat
+    /// Between bars: 2.2 on the small sizes, 3 on the medium widget's 306.
+    var gap: CGFloat? = nil
+    var ghost: Color = TileInk.ghost
+    var off: Color = TileInk.off
 
     var body: some View {
         Canvas { ctx, size in
             let n = bars.values.count
             guard n > 0 else { return }
             let h = height
-            let g = 2.2 * k
+            let g = gap ?? 2.2 * k
             let bw = max(0.5, (size.width - CGFloat(n - 1) * g) / CGFloat(n))
             let rx = min(1.6 * k, bw / 2)
             let scale = CGFloat(max(1, bars.scale))
@@ -258,17 +301,17 @@ struct HourlyBarsArt: View {
                 if let usual = bars.usual {
                     let gh = min(h, max(2 * k, CGFloat(usual[i]) / scale * h))
                     ctx.fill(Path(roundedRect: CGRect(x: x, y: h - gh, width: bw, height: gh), cornerRadius: rx),
-                             with: .color(TileInk.ghost))
+                             with: .color(ghost))
                 } else if i > bars.now {
                     ctx.fill(Path(roundedRect: CGRect(x: x, y: h - 2 * k, width: bw, height: 2 * k), cornerRadius: k),
-                             with: .color(TileInk.off))
+                             with: .color(off))
                 }
                 let v = bars.values[i]
                 if i <= bars.now, v > 0 || i == bars.now {
                     let bh = min(h, max(2 * k, CGFloat(v) / scale * h))
                     let ink: Color
                     if let hit = bars.hit, i >= hit {
-                        ink = Sprint.done
+                        ink = TileInk.done
                     } else {
                         ink = v >= HourlyBars.busyHour ? .white : TileInk.low
                     }
@@ -300,7 +343,8 @@ struct StrideArt: View {
     var walker = true
     var phase: Double = .pi / 2
     var pose: WalkerPose = .walk
-    var surface: Color = Sprint.s1
+    var surface: Color = TileInk.tile
+    var off: Color = TileInk.off
 
     var body: some View {
         let ly = walkerHeight + 3 * k
@@ -311,13 +355,13 @@ struct StrideArt: View {
         Canvas { ctx, size in
             ctx.translateBy(x: 0, y: top)
             let w = size.width - right
-            let ink: Color = horizon.met ? Sprint.done : .white
-            ctx.fill(Path(roundedRect: CGRect(x: 0, y: ly - k, width: w, height: 2 * k), cornerRadius: k), with: .color(TileInk.off))
+            let ink: Color = horizon.met ? TileInk.done : .white
+            ctx.fill(Path(roundedRect: CGRect(x: 0, y: ly - k, width: w, height: 2 * k), cornerRadius: k), with: .color(off))
             if !horizon.met {
                 for f in [0.25, 0.5, 0.75] {
                     let x = CGFloat(f) * horizon.flagX - k
                     ctx.fill(Path(roundedRect: CGRect(x: x, y: ly - 4 * k, width: 2 * k, height: 8 * k), cornerRadius: k),
-                             with: .color(TileInk.off))
+                             with: .color(off))
                 }
             }
             ctx.fill(Path(roundedRect: CGRect(x: 0, y: ly - 1.5 * k, width: horizon.walkedX, height: 3 * k), cornerRadius: 1.5 * k),
@@ -325,7 +369,7 @@ struct StrideArt: View {
             var flag = ctx
             flag.translateBy(x: horizon.flagX - 1.6 * k, y: ly - 18.4 * k)
             flag.scaleBy(x: k, y: k)
-            let flagInk: Color = horizon.met ? Sprint.done : TileInk.quiet
+            let flagInk: Color = horizon.met ? TileInk.done : TileInk.quiet
             flag.stroke(TileGlyph.flagPole, with: .color(flagInk), style: StrokeStyle(lineWidth: 2, lineCap: .round))
             flag.fill(TileGlyph.flagCloth, with: .color(flagInk))
             flag.stroke(TileGlyph.flagCloth, with: .color(flagInk), style: StrokeStyle(lineWidth: 1, lineJoin: .round))
@@ -357,31 +401,33 @@ struct WaterLoopArt: View {
     let progress: TrackProgress
     let metrics: TrackMetrics
     let k: CGFloat
-    var surface: Color = Sprint.s1
+    var surface: Color = TileInk.tile
+    /// The empty lane: #1F2A36 on the tile, #1D2733 on the widget.
+    var lane: Color = TileInk.waterLane
 
     var body: some View {
         Canvas { ctx, size in
             let m = metrics
             let outer = TrackLoop(size: size, inset: m.inset, radius: m.radius)
             let inner = TrackLoop(size: size, inset: m.inset + m.lane, radius: m.radius - m.lane)
-            ctx.stroke(outer.path(), with: .color(TileInk.waterLane), lineWidth: m.stroke)
+            ctx.stroke(outer.path(), with: .color(lane), lineWidth: m.stroke)
             let tip: (point: CGPoint, angle: CGFloat)
             if progress.lane == .outer, !progress.atGoal {
                 let tick = CGRect(x: size.width / 2 - 1.1 * k, y: m.inset - m.stroke / 2 - 1.5 * k,
                                   width: 2.2 * k, height: m.stroke + 3 * k)
                 ctx.fill(Path(roundedRect: tick, cornerRadius: 1.1 * k), with: .color(TileInk.waterTick))
                 if progress.tip > 0 {
-                    ctx.stroke(outer.path(to: progress.tip), with: .color(Sprint.water), lineWidth: m.stroke)
+                    ctx.stroke(outer.path(to: progress.tip), with: .color(TileInk.water), lineWidth: m.stroke)
                 }
                 tip = outer.point(at: progress.tip)
             } else if progress.atGoal {
-                ctx.stroke(outer.path(), with: .color(Sprint.done), lineWidth: m.stroke)
+                ctx.stroke(outer.path(), with: .color(TileInk.done), lineWidth: m.stroke)
                 tip = outer.point(at: 0)
             } else {
-                ctx.stroke(outer.path(), with: .color(Sprint.done), lineWidth: m.stroke)
-                ctx.stroke(inner.path(), with: .color(progress.innerDone ? Sprint.done : TileInk.waterLane), lineWidth: m.laneStroke)
+                ctx.stroke(outer.path(), with: .color(TileInk.done), lineWidth: m.stroke)
+                ctx.stroke(inner.path(), with: .color(progress.innerDone ? TileInk.done : lane), lineWidth: m.laneStroke)
                 if progress.tip > 0 {
-                    ctx.stroke(inner.path(to: progress.tip), with: .color(Sprint.water), lineWidth: m.laneStroke)
+                    ctx.stroke(inner.path(to: progress.tip), with: .color(TileInk.water), lineWidth: m.laneStroke)
                 }
                 tip = inner.point(at: progress.tip)
             }
@@ -413,6 +459,8 @@ struct GlassesArt: View {
     let goal: Double
     let rowHeight: CGFloat
     let k: CGFloat
+    /// An empty glass: #36444F on the tile, #33414F on the widget.
+    var empty: Color = TileInk.glass
 
     var body: some View {
         let rg = 4 * k
@@ -442,7 +490,7 @@ struct GlassesArt: View {
                 func xr(_ t: CGFloat) -> CGFloat { x + ww - 0.75 * k - ins * t }
                 let tt = (yt - top) / max(0.001, yb - top)
                 let full = f >= 1 - 1e-9
-                let ink: Color = met ? Sprint.done : full ? Sprint.water : isNext ? TileInk.next : TileInk.glass
+                let ink: Color = met ? TileInk.done : full ? TileInk.water : isNext ? TileInk.next : empty
                 var cup = Path()
                 cup.move(to: CGPoint(x: xl(0), y: top))
                 cup.addLine(to: CGPoint(x: xr(0), y: top))
@@ -453,7 +501,7 @@ struct GlassesArt: View {
                     let level = yt - (yt - top - 1.4 * k) * CGFloat(f)
                     var water = ctx
                     water.clip(to: cup)
-                    water.fill(Path(CGRect(x: x, y: level, width: ww, height: h)), with: .color(met ? Sprint.done : Sprint.water))
+                    water.fill(Path(CGRect(x: x, y: level, width: ww, height: h)), with: .color(met ? TileInk.done : TileInk.water))
                     water.fill(Path(CGRect(x: x, y: level, width: ww, height: 1.1 * k)),
                                with: .color(Color.white.opacity(met ? 0.35 : 0.45)))
                 }
@@ -504,12 +552,12 @@ struct TileDrinkChip: View {
     var body: some View {
         Text(text)
             .font(TileType.words(size * k, .semibold))
-            .foregroundStyle(HealthLook.waterChipInk)
+            .foregroundStyle(TileInk.chipInk)
             .lineLimit(1)
             .minimumScaleFactor(9.5 / size)
             .padding(.horizontal, padding * k)
             .frame(height: height * k)
-            .background(HealthLook.waterChip, in: .capsule)
+            .background(TileInk.chip, in: .capsule)
             .frame(maxWidth: maxWidth * k, alignment: alignment)
     }
 }

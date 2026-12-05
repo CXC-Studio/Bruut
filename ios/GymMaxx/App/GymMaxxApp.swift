@@ -26,6 +26,9 @@ struct GymMaxxApp: App {
             Group {
                 if Self.hostsUnitTests {
                     Color.clear
+                } else if let page = WidgetGallery.page {
+                    // The screenshot walk's widget gallery (-uiTesting only).
+                    WidgetGalleryView(page: page)
                 } else if onboarded || finishedFirstRun {
                     RootView()
                         .transition(.opacity)

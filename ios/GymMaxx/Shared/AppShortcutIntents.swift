@@ -151,7 +151,7 @@ enum WaterIntake {
         let ml = min(snapshot.glass, snapshot.total(on: now, calendar: .autoupdatingCurrent))
         WaterInbox.append(PendingWater(id: UUID(), date: now, milliliters: ml, remove: true))
         snapshot.adding(-ml, at: now, calendar: .autoupdatingCurrent).save()
-        WidgetCenter.shared.reloadTimelines(ofKind: WaterSnapshot.widgetKind)
+        for kind in WaterSnapshot.widgetKinds { WidgetCenter.shared.reloadTimelines(ofKind: kind) }
     }
 
     static func addGlass(now: Date = .now) {
@@ -164,6 +164,6 @@ enum WaterIntake {
         if let snapshot {
             snapshot.adding(snapshot.glass, at: now, calendar: .autoupdatingCurrent).save()
         }
-        WidgetCenter.shared.reloadTimelines(ofKind: WaterSnapshot.widgetKind)
+        for kind in WaterSnapshot.widgetKinds { WidgetCenter.shared.reloadTimelines(ofKind: kind) }
     }
 }

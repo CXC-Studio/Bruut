@@ -215,6 +215,20 @@ nonisolated struct StepsSnapshot: Codable, Hashable, Sendable {
     var hours: [Int]
     /// The last seven days, today last.
     var week: [Day]
+    // Added for the phase 6 widgets (Dec 2026). Optional with no value by
+    // default, so a snapshot from an older build still decodes and the
+    // memberwise init keeps its old shape.
+    /// Today's walking and running distance in miles, from Health: the
+    /// "3.4 mi" under Track, Hourly and Stride.
+    var miles: Double? = nil
+    /// Your usual day, hour by hour (24, midnight first): each hour's mean
+    /// over the recent days that have steps. Hourly's ghost bars. Nil
+    /// without a week of history.
+    var usual: [Int]? = nil
+
+    /// The widget kinds that draw this snapshot: the small Steps widget
+    /// (Style in Edit Widget) and the medium, large and Lock Screen ones.
+    static let widgetKinds = ["steps", "steps-more"]
 
     func isFresh(at now: Date) -> Bool { now.timeIntervalSince(asOf) < Self.freshFor }
     func steps(on now: Date, calendar: Calendar) -> Int { calendar.isDate(day, inSameDayAs: now) ? steps : 0 }
@@ -252,6 +266,7 @@ nonisolated struct StepsSnapshot: Codable, Hashable, Sendable {
         week.append(Day(day: today, steps: 8_421, goal: 10_000))
         return StepsSnapshot(asOf: now, day: today, steps: 8_421, goal: 10_000,
                              hours: [0, 0, 0, 0, 0, 0, 120, 640, 910, 380, 260, 540, 1_180, 420, 310, 280, 650, 1_290, 441, 0, 0, 0, 0, 0],
-                             week: week)
+                             week: week, miles: 3.9,
+                             usual: [0, 0, 0, 0, 0, 0, 180, 640, 780, 430, 360, 520, 900, 470, 410, 380, 720, 960, 700, 460, 260, 130, 40, 0])
     }
 }

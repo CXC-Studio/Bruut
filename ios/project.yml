@@ -72,6 +72,9 @@ targets:
     sources:
       - GymMaxxWidgets
       - GymMaxx/Shared
+      # Unbounded Bold for the widgets' numbers, as in the app (UIAppFonts).
+      - path: GymMaxx/Resources/Fonts/Unbounded-Bold.ttf
+        buildPhase: resources
     entitlements:
       path: Support/GymMaxxWidgets.entitlements
       properties:
@@ -80,6 +83,7 @@ targets:
       path: Support/GymMaxxWidgets-Info.plist
       properties:
         CFBundleDisplayName: Bruut
+        UIAppFonts: [Unbounded-Bold.ttf]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
