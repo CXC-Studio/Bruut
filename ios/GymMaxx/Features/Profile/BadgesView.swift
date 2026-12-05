@@ -131,9 +131,9 @@ private struct MetalKey: View {
 
 // MARK: - The cell
 
-/// One badge in a row or grid: the medal, its name on two lines (always
-/// two, so every cell is the same height), and a status line: the date
-/// earned, the percent so far, or "Not yet". Tap for its sheet.
+/// One badge in a row or grid: the medal, its name (up to two lines) with
+/// a status line right under it: the date earned, the percent so far, or
+/// "Not yet". Tap for its sheet.
 struct BadgeCell: View {
     let info: BadgeInfo
     var medal: CGFloat = 52
@@ -156,7 +156,7 @@ struct BadgeCell: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(info.locked ? Sprint.muted : Color.white)
                     .multilineTextAlignment(.center)
-                    .lineLimit(2, reservesSpace: true)
+                    .lineLimit(2)
                     .minimumScaleFactor(0.85)
                     .frame(maxWidth: .infinity)
                 Text(status)

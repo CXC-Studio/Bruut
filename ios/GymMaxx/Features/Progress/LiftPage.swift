@@ -28,7 +28,13 @@ struct LiftPage: View {
         self.name = name
         let base = LiftKit.lift(named: name) ?? PlateWall.fallback(name)
         let lift = LiftHistory.apply(base)
-        let series = LiftSeries.forSheet(lift)
+        var series = LiftSeries.forSheet(lift)
+        if Motion.uiTesting, series.isEmpty {
+            // The screenshot walk's log: the same sets the Progress tab's
+            // maxes are read from, so the page and its cell agree.
+            let key = lift.name.lowercased()
+            series = LiftSeries.build(PlateWall.currentSets().filter { $0.lift.lowercased() == key }, lift: lift)
+        }
         let board = LiftRecordBoard.build(series)
         let metric = series.heroMetric
         let span: LiftSeries.Span = series.sessions.count > 3 ? .threeMonths : series.defaultSpan()

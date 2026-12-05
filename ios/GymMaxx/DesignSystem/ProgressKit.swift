@@ -63,6 +63,12 @@ struct BigCount: View {
             .alignmentGuide(.firstTextBaseline) { d in d[.firstTextBaseline] + lift }
             .layoutPriority(-1)
         }
+        // Unbounded's line box is 995 above the baseline and 245 below
+        // per 1000, its figures 750 tall with nothing under the line: the
+        // empty band above the caps and below the baseline is trimmed so
+        // the number sits right under the header, as drawn.
+        .padding(.top, -size * 0.22)
+        .padding(.bottom, -size * 0.2)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([number, noun, state].compactMap { $0 }.joined(separator: " "))
         .accessibilityAddTraits(.isHeader)

@@ -221,21 +221,29 @@ struct ProgressMax: Identifiable {
                 line.append(Double(b.e1rm))
             }
             if let b = best, line.last != Double(b.e1rm) { line.append(Double(b.e1rm)) }
-            return ProgressMax(lift: lift, value: best?.e1rm,
-                               gain: StrengthTrend.gain(sets, days: 90, now: now, calendar: cal), line: line)
+            let gain = best.flatMap { b in baseline(sets, now: now).map { b.e1rm - $0 } }
+            return ProgressMax(lift: lift, value: best?.e1rm, gain: gain, line: line)
         }
     }
 
-    /// How much stronger the four lifts are over 90 days, as one percent:
-    /// the summed estimates now against then. Nil without a then.
-    static func stronger(now: Date = .now) -> Int? {
+    /// The estimate the 90 days are measured from: the best as of 90 days
+    /// ago, or, when the log is younger than that, the first workout's.
+    static func baseline(_ sets: [LoggedSet], now: Date) -> Int? {
         let cal = TrainingLog.calendar
         guard let then = cal.date(byAdding: .day, value: -90, to: now) else { return nil }
+        if let old = StrengthTrend.best(sets, through: then) { return old.e1rm }
+        guard let first = sets.map(\.date).filter({ $0 <= now }).min() else { return nil }
+        return StrengthTrend.best(sets, through: first)?.e1rm
+    }
+
+    /// How much stronger the four lifts are over 90 days, as one percent:
+    /// the summed estimates now against their baselines.
+    static func stronger(now: Date = .now) -> Int? {
         var before = 0, after = 0
         for lift in MainLift.allCases {
             let sets = sets(lift, now: now)
-            guard let old = StrengthTrend.best(sets, through: then), let new = StrengthTrend.best(sets, through: now) else { continue }
-            before += old.e1rm
+            guard let old = baseline(sets, now: now), let new = StrengthTrend.best(sets, through: now) else { continue }
+            before += old
             after += new.e1rm
         }
         guard before > 0 else { return nil }
