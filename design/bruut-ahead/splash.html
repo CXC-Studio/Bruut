@@ -308,7 +308,7 @@ class Screen{
   const st={wash:{o:1,ty:0,s:1},home:1,word:1,els:{}};
   const u=this.ctx(this.cu),k=this.ctx(this.ct);
   if(rm)reduced(concept,t,st,u,k);else concept.run(t,st,u,k);
-  this.wash.style.opacity=st.wash.o;this.wash.style.clipPath=st.wash.clip||'none';this.wash.style.transform=`translateY(${st.wash.ty}px) scale(${st.wash.s})`;
+  this.wash.style.opacity=st.wash.o;this.wash.style.clipPath=st.wash.clip||'none';{const m=st.wash.mask==null?'none':`linear-gradient(180deg,#000 ${(st.wash.mask-22).toFixed(1)}px,transparent ${(st.wash.mask+22).toFixed(1)}px)`;this.wash.style.maskImage=m;this.wash.style.webkitMaskImage=m}this.wash.style.transform=`translateY(${st.wash.ty}px) scale(${st.wash.s})`;
   this.c.style.transform=st.home===1?'':`scale(${st.home})`;this.c.style.transformOrigin='170px 330px';this.wash.style.transformOrigin='170px 330px';
   this.word.style.opacity=st.word;
   for(const key of CONTENT){const e=this.el[key],v=st.els[key]||{o:1,ty:0};e.style.opacity=v.o;e.style.transform=v.ty?`translateY(${v.ty}px)`:''}
@@ -434,10 +434,10 @@ const B={id:'b',tag:'B',name:'Dot swarm',
 const C={id:'c',tag:'C',name:'Racked',
  line:'BRUUT is racked: it drops a few points onto the hooks with a heavy settle and one red bloom, then the red pours down over it and it shrinks into Home\'s corner.',
  still:k=>drawWord(k,centred(170,372,86),rgb(CORAL)),
- times:[['0 – 0.24 s','BRUUT drops 24 pt, speeding up like a weight.'],['0.24','It lands: squashes 8%, the screen dips 2 pt, one red bloom swells behind it (26% at most, gone by 0.62).'],['0.24 – 0.52','A heavy settle: one small rebound, then still.'],['0.46 – 1.04','The red pours down from the top, fast at first, then easing into place; where it covers the letters they turn black.'],['0.54 – 1.04','BRUUT shrinks into its Home spot.'],['0.74 – 1.20','Home builds from the floor up, greeting last.']],
- frames:[[0,'Launch screen: BRUUT, held high'],[.27,'Lands on the rack: squash, red bloom'],[.68,'Settled; the red pours down over it'],[.86,'Black where the red covers it'],[1.2,'Home']],
+ times:[['0 – 0.24 s','BRUUT drops 24 pt, speeding up like a weight.'],['0.24','It lands: squashes 8%, the screen dips 2 pt, one red bloom swells behind it (26% at most, gone by 0.62).'],['0.24 – 0.52','A heavy settle: one small rebound, then still.'],['0.48 – 0.94','BRUUT rises and shrinks into its Home spot.'],['0.50 – 1.06','The red pours down from the top: Home\'s own wash, uncovered by a front with a soft edge.'],['0.74','The crossing: the front meets the rising word 167 pt down, where the red is already bright. Above the front the letters are black, below it still red, so red-on-black turns into Home\'s black-on-red in one sweep, and nothing is ever red on red.'],['0.74 – 1.20','Home builds from the floor up, greeting last.']],
+ frames:[[0,'Launch screen: BRUUT, held high'],[.27,'Lands on the rack: squash, red bloom'],[.67,'Rising; the red pours in from the top'],[.745,'The crossing: black above the front, red below'],[1.2,'Home']],
  rmText:'Reduce Motion: BRUUT fades in at rest, holds, and cross-fades into Home. No drop, bloom or pour.',
- handoff:'The wash pours over the word and turns it black, so it is already Home\'s wordmark as it shrinks into place.',
+ handoff:'The wash pours down as the word rises; where they cross, the letters flip from red to black, so BRUUT is already Home\'s black wordmark for the last stretch into its corner.',
  run(t,st,u,k){
   hideAll(st);
   const hit=.24,tau=t-hit;
@@ -450,13 +450,14 @@ const C={id:'c',tag:'C',name:'Racked',
    const p=E.outC(seg(t,hit,.62));
    u.save();u.translate(170,366);u.scale(1,.42);const r=lerp(110,230,p);
    const g=u.createRadialGradient(0,0,0,0,0,r);g.addColorStop(0,rgb(CORAL,a));g.addColorStop(1,rgb(CORAL,0));u.fillStyle=g;u.beginPath();u.arc(0,0,r,0,6.2832);u.fill();u.restore()}
-  /* pour */
-  const pour=E.outQ(seg(t,.46,1.04));
-  const washY=-580*(1-pour);
-  st.wash={o:1,ty:washY,s:1};
-  const inkY=washY+580*.5;
+  /* pour: Home's own wash is uncovered from the top by a front with a 44 pt soft edge. Above the front the
+     letters are black on red, below it red on black; the word rises as the front falls, so they cross
+     high up (about 167 pt down, 0.74 s in) where the wash is already bright behind the black */
+  const front=lerp(-30,640,E.io(seg(t,.5,1.06)));
+  st.wash={o:1,ty:0,s:1,mask:t<1.06?front:null};
+  const inkY=front;
   const rest=centred(170,372,86);
-  const mv=E.io(seg(t,.54,1.04));
+  const mv=E.io(seg(t,.48,.94));
   const b=lerpBox({x:rest.x,y:rest.y+dy+dip,s:86},HOMEWORD,mv);
   if(t<1.2)drawWord(k,b,rgb(CORAL),{sx:1+sq*.5,sy:1-sq,inkY,above:rgb(INK)});
   st.word=t>=1.2?1:0;
