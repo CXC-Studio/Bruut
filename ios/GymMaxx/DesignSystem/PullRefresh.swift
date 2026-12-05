@@ -4,13 +4,13 @@ import UIKit
 // Pull to refresh with the rendered barbell.
 //
 // The indicator is Bruut's barbell glyph made real: a short knurled steel
-// bar seen exactly side-on, a coral plate and a smaller off-white plate each
+// bar seen exactly side-on, a red plate and a smaller off-white plate each
 // side, rendered in Blender (Scripts/equipment/refresh_bar.py) and lit for
 // where it lives, from the top of a black screen. It comes in layers: the
-// bare bar, the coral plates, the white plates.
+// bare bar, the red plates, the white plates.
 //
 // Pulling: the bare bar appears once it fits, growing to full size with the
-// pull; the coral plates slide on, then the white plates, which arm the
+// pull; the red plates slide on, then the white plates, which arm the
 // refresh with one mechanical haptic. Refreshing: the space stays open and
 // the bar does a slow, small lift. Done: the bar settles, fades, and the
 // space closes. Reduce Motion: the loaded bar at full size, still, fading.
@@ -56,8 +56,8 @@ struct BruutRefresh: ViewModifier {
 
     /// Pull that arms a refresh: the white plates go on, one haptic.
     static let lock: CGFloat = 116
-    /// Pull at which the coral plates go on.
-    static let coralAt: CGFloat = 92
+    /// Pull at which the red plates go on.
+    static let redAt: CGFloat = 92
     /// A pair that's on stays on until the pull drops this far below its mark.
     static let slack: CGFloat = 8
     /// Clear space above the bar in the gap: clears the stack's top edge
@@ -231,9 +231,9 @@ struct BruutRefresh: ViewModifier {
         withAnimation(animation) { stage = next }
     }
 
-    /// The pairs on at this pull: 0 (the bare bar), 1 (coral), 2 (white too: armed).
+    /// The pairs on at this pull: 0 (the bare bar), 1 (red), 2 (white too: armed).
     static func pairs(at pull: CGFloat, current: Int) -> Int {
-        let marks: [CGFloat] = [coralAt, lock]
+        let marks: [CGFloat] = [redAt, lock]
         var result: Int = 0
         for (index, mark) in marks.enumerated() {
             let threshold: CGFloat = (index < current) ? (mark - slack) : mark
@@ -298,7 +298,7 @@ struct BruutRefresh: ViewModifier {
 
 // MARK: - The barbell
 
-/// The rendered barbell with `stage` pairs on: 0 the bare bar, 1 the coral
+/// The rendered barbell with `stage` pairs on: 0 the bare bar, 1 the red
 /// plates, 2 the white plates too. Plates slide along the bar as `stage`
 /// changes; under Reduce Motion they fade.
 struct RefreshBarbell: View {
@@ -314,8 +314,8 @@ struct RefreshBarbell: View {
         // The plates never overlap each other in this view, only the bar.
         ZStack(alignment: .topLeading) {
             RefreshPiece(layer: RefreshArt.bar, canvas: size)
-            piece(RefreshArt.coralLeft, on: stage >= 1, slide: -RefreshArt.coralTravel, size: size)
-            piece(RefreshArt.coralRight, on: stage >= 1, slide: RefreshArt.coralTravel, size: size)
+            piece(RefreshArt.redLeft, on: stage >= 1, slide: -RefreshArt.redTravel, size: size)
+            piece(RefreshArt.redRight, on: stage >= 1, slide: RefreshArt.redTravel, size: size)
             piece(RefreshArt.whiteLeft, on: stage >= 2, slide: -RefreshArt.whiteTravel, size: size)
             piece(RefreshArt.whiteRight, on: stage >= 2, slide: RefreshArt.whiteTravel, size: size)
         }
@@ -362,13 +362,13 @@ nonisolated struct RefreshLayer: Sendable {
 nonisolated enum RefreshArt {
     static let aspect: CGFloat = 2.09150
     static let bar = RefreshLayer(asset: "RefreshBar", rect: CGRect(x: 0.02500, y: 0.40305, width: 0.95000, height: 0.19608))
-    static let coralLeft = RefreshLayer(asset: "RefreshCoralLeft", rect: CGRect(x: 0.10833, y: 0.05664, width: 0.09271, height: 0.88889))
-    static let coralRight = RefreshLayer(asset: "RefreshCoralRight", rect: CGRect(x: 0.79896, y: 0.05664, width: 0.09271, height: 0.88889))
+    static let redLeft = RefreshLayer(asset: "RefreshRedLeft", rect: CGRect(x: 0.10833, y: 0.05664, width: 0.09271, height: 0.88889))
+    static let redRight = RefreshLayer(asset: "RefreshRedRight", rect: CGRect(x: 0.79896, y: 0.05664, width: 0.09271, height: 0.88889))
     static let whiteLeft = RefreshLayer(asset: "RefreshWhiteLeft", rect: CGRect(x: 0.04063, y: 0.19608, width: 0.07500, height: 0.60784))
     static let whiteRight = RefreshLayer(asset: "RefreshWhiteRight", rect: CGRect(x: 0.88438, y: 0.19608, width: 0.07500, height: 0.61002))
     /// How far each plate slides on from past the sleeve end, in fractions
     /// of the canvas width (outward on each side).
-    static let coralTravel: CGFloat = 0.20732
+    static let redTravel: CGFloat = 0.20732
     static let whiteTravel: CGFloat = 0.12173
 }
 // END GENERATED

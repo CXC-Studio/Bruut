@@ -891,10 +891,10 @@ const TLABEL=(st='left:16px;top:16px')=>`<div class="a" style="${st};display:fle
 /* ---- 1 Bottle (default) ---- */
 function bottleW(v,U=UN.oz,mode='full'){const g=U.goal,met=v>=g;
   return `<div class="w ${mode}">${WHDR}
-  ${A('right:11px;bottom:10px',`<div class="img">${bottle({w:45,fill:Math.min(1,v/g),over:met})}</div>`)}
+  ${A('right:11px;bottom:10px',`<div class="img">${bottle({w:43,fill:Math.min(1,v/g),over:met})}</div>`)}
   ${A('left:16px;top:41px',`<div class="U" data-fit="82" data-min="18" style="font-size:36px;${met?'color:var(--green)':''}">${NUMW(v,U)}</div>`)}
   ${A('left:16px;top:84px',`<div class="sent" data-fit="84" style="font-size:12px">${wSent(v,U)}</div>`)}
-  ${A('left:12px;bottom:12px',WBTN(U,34,13))}</div>`}
+  ${A('left:12px;bottom:12px',WBTN(U,33,U.u==='ml'?12:13))}</div>`}
 function bottleT(v,U=UN.oz){const g=U.goal,met=v>=g;
   return `<div class="tile full">${TLABEL()}${TCHIP(U,'right:12px;top:12px')}
   ${A('right:14px;bottom:11px',bottle({w:30,fill:Math.min(1,v/g),over:met}))}
@@ -903,11 +903,11 @@ function bottleT(v,U=UN.oz){const g=U.goal,met=v>=g;
   ${A('left:16px;top:96px',`<div style="font:500 10.5px/1 Inter;color:var(--fg3)">of ${fmt(g)} ${U.u}</div>`)}</div>`}
 
 /* ---- 2 Loop: Track's lane in water blue; a drop rides it like walker A ---- */
-function dropOn(tip,dh,half){const n=[-Math.sin(tip.ang),Math.cos(tip.ang)],d=dh/2-half,x=tip.x+n[0]*d,y=tip.y+n[1]*d,s=dh/16.6,rot=tip.ang*180/Math.PI+180;
+function dropOn(tip,dh){const s=dh/13.2,rot=tip.ang*180/Math.PI-90;
   const P='M12 2.4C8.9 7 5.4 10.5 5.4 14.7a6.6 6.6 0 0 0 13.2 0C18.6 10.5 15.1 7 12 2.4z';
-  // drawn with its round base on the lane's outer edge, tip to the centre
-  return `<g transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${rot.toFixed(1)}) scale(${s.toFixed(3)}) translate(-12 -11.2)"><path d="${P}" fill="var(--ring)" stroke="var(--ring)" stroke-width="4.2" stroke-linejoin="round"/><path d="${P}" fill="#fff"/></g>`}
-const GW={w:{...G3.w,dh:11,num:30,min:18},t:{...G3.t,dh:10,num:24,min:15}};
+  // round end on the lane, leading; the tail trails behind it, so the drop reads as moving
+  return `<g transform="translate(${tip.x.toFixed(2)} ${tip.y.toFixed(2)}) rotate(${rot.toFixed(1)}) scale(${s.toFixed(3)}) translate(-12 -14.7)"><path d="${P}" fill="var(--ring)" stroke="var(--ring)" stroke-width="${(3.4/s).toFixed(2)}" stroke-linejoin="round"/><path d="${P}" fill="#fff"/></g>`}
+const GW={w:{...G3.w,dh:9.6,num:30,min:18},t:{...G3.t,dh:8.6,num:24,min:15}};
 function wsafe(g){const b=g.inset+g.lane+g.lsw/2+g.dh*.15+6;return {bx:b+(g===GW.w?3:1),by:b+(g===GW.w?3:1)}}
 function waterTrack(v,U,g,o={}){
   const f=v/U.goal,O=loop(g.W,g.H,g.inset,g.r),I=loop(g.W,g.H,g.inset+g.lane,g.r-g.lane);
@@ -916,7 +916,7 @@ function waterTrack(v,U,g,o={}){
   if(f<1){s+=`<rect x="${g.W/2-1.1}" y="${g.inset-g.sw/2-1.5}" width="2.2" height="${g.sw+3}" rx="1.1" fill="#4b6178"/>`+arc(O,f,'var(--water)',g.sw);tip=O.at(f)}
   else if(f<1.05){s+=arc(O,1,'var(--green)',g.sw);tip=O.at(0)}
   else{s+=arc(O,1,'var(--green)',g.sw)+`<path d="${I.d}" fill="none" stroke="var(--wtrk)" stroke-width="${g.lsw}"/>`;const x=f-1,fr=x-Math.floor(x);if(x>=1)s+=arc(I,1,'var(--green)',g.lsw);s+=arc(I,fr,'var(--water)',g.lsw);tip=I.at(fr);half=g.lsw/2}
-  s+=dropOn(tip,g.dh,half);
+  s+=dropOn(tip,g.dh);
   return `<svg width="${g.W}" height="${g.H}" style="position:absolute;left:0;top:0;overflow:visible">${s}</svg>`}
 function loopCol(v,U,g,big){const b=wsafe(g),met=v>=U.goal,w=g.W-2*b.bx;
   const row=big?`<div style="display:flex;align-items:center;gap:6px;height:15px;margin-bottom:6px"><span class="wm">BRUUT</span>${DROPI(16)}</div>`:`<div style="display:flex;align-items:center;gap:5px;height:13px;margin-bottom:4px">${DROPI(14,'#fff','#151517')}<span style="font:600 12.5px Inter;color:#fff">Water</span></div>`;
@@ -928,27 +928,31 @@ const loopW=(v,U=UN.oz,mode='full')=>`<div class="w ${mode}">${waterTrack(v,U,GW
 const loopT=(v,U=UN.oz)=>`<div class="tile full">${waterTrack(v,U,GW.t)}${loopCol(v,U,GW.t,false)}</div>`;
 
 /* ---- 3 Glasses: the goal as eight glasses; the next empty one is the add button ---- */
-function glasses(v,U,w,h,n=8){const g=U.goal,per=g/n,gap=3,gw=(w-(n-1)*gap)/n,met=v>=g;let o='',next=met?-1:Math.floor(v/per);
-  for(let i=0;i<n;i++){const x=i*(gw+gap),f=Math.max(0,Math.min(1,v/per-i)),id='gc'+(BID++);
-    const pts=`${(x+.7).toFixed(2)},1 ${(x+gw-.7).toFixed(2)},1 ${(x+gw*.88).toFixed(2)},${h-1} ${(x+gw*.12).toFixed(2)},${h-1}`;
-    o+=`<clipPath id="${id}"><polygon points="${pts}"/></clipPath>`;
-    if(f>0)o+=`<rect x="${x}" y="${(1+(h-2)*(1-f)).toFixed(2)}" width="${gw}" height="${h}" fill="${met?'var(--green)':'var(--water)'}" clip-path="url(#${id})"/>`;
-    const isNext=i===next;
-    o+=`<polygon points="${pts}" fill="none" stroke="${isNext?'#f4f4f5':met?'var(--green)':f>=1?'var(--water)':'var(--glo)'}" stroke-width="${isNext?1.7:1.3}" stroke-linejoin="round"/>`;
-    if(isNext){const cx=x+gw/2,cy=h*.55,a=Math.min(gw,h)*.22;o+=`<path d="M${cx-a} ${cy}h${2*a}M${cx} ${cy-a}v${2*a}" stroke="#f4f4f5" stroke-width="1.7" stroke-linecap="round"/>`}}
+function glasses(v,U,w,h,n=8){const g=U.goal,per=g/n,gap=3.6,gw=(w-(n-1)*gap)/n,met=v>=g,bh=Math.max(2.2,h*.13);let o='',next=met?-1:Math.floor(v/per);
+  for(let i=0;i<n;i++){const x=i*(gw+gap),f=Math.max(0,Math.min(1,v/per-i)),id='gc'+(BID++),isNext=i===next,ins=gw*.14;
+    const yb=h-.8,X=t=>(x+.75+ins*t).toFixed(2),X2=t=>(x+gw-.75-ins*t).toFixed(2),ty=y=>(y-.8)/(yb-.8);
+    const pts=`${X(0)},.8 ${X2(0)},.8 ${X2(1)},${yb} ${X(1)},${yb}`;
+    const col=met?'var(--green)':f>=1?'var(--water)':isNext?'#f4f4f5':'var(--glo)';
+    const yt=yb-bh, inner=`${X(0)},.8 ${X2(0)},.8 ${X2(ty(yt))},${yt.toFixed(2)} ${X(ty(yt))},${yt.toFixed(2)}`;
+    o+=`<clipPath id="${id}"><polygon points="${inner}"/></clipPath>`;
+    if(f>0){const lv=yt-(yt-2.2)*f;o+=`<rect x="${x}" y="${lv.toFixed(2)}" width="${gw}" height="${h}" fill="${met?'var(--green)':'var(--water)'}" clip-path="url(#${id})"/><rect x="${x}" y="${lv.toFixed(2)}" width="${gw}" height="1.1" fill="#fff" fill-opacity="${met?.35:.45}" clip-path="url(#${id})"/>`}
+    // heavy glass base, then the rim and walls
+    o+=`<polygon points="${X(ty(yt))},${yt.toFixed(2)} ${X2(ty(yt))},${yt.toFixed(2)} ${X2(1)},${yb} ${X(1)},${yb}" fill="${col}" fill-opacity="${isNext?1:met||f>=1?1:.9}"/>`;
+    o+=`<polygon points="${pts}" fill="none" stroke="${col}" stroke-width="${isNext?1.6:1.3}" stroke-linejoin="round"/>`;
+    if(isNext){const cx=x+gw/2,cy=(yt+.8)/2+.4,a=Math.min(gw*.26,3.2);o+=`<path d="M${(cx-a).toFixed(2)} ${cy.toFixed(2)}h${(2*a).toFixed(2)}M${cx.toFixed(2)} ${(cy-a).toFixed(2)}v${(2*a).toFixed(2)}" stroke="#f4f4f5" stroke-width="1.6" stroke-linecap="round"/>`}}
   return `<svg width="${w}" height="${h}" style="display:block;overflow:visible">${o}</svg>`}
 function glassW(v,U=UN.oz,mode='full'){const met=v>=U.goal;return `<div class="w ${mode}">${WHDR}
   ${A('left:16px;top:40px',`<div class="U" data-fit="126" data-min="18" style="font-size:36px;${met?'color:var(--green)':''}">${NUMW(v,U)}</div>`)}
   ${A('left:16px;top:83px',`<div class="sent" data-fit="126" style="font-size:12px">${wSent(v,U)}</div>`)}
-  ${A('left:16px;bottom:15px',glasses(v,U,126,27))}</div>`}
+  ${A('left:16px;bottom:16px',glasses(v,U,126,21))}</div>`}
 function glassT(v,U=UN.oz){const met=v>=U.goal;return `<div class="tile full">${TLABEL()}
   ${A('left:16px;top:41px',`<div class="U" data-fit="118" data-min="15" style="font-size:26px;letter-spacing:-.04em;${met?'color:#2fd67b':''}">${NUMW(v,U)}</div>`)}
   ${A('left:16px;top:73px',`<div class="sent" data-fit="118" style="font-size:11.5px">${wSent(v,U)}</div>`)}
-  ${A('left:16px;bottom:14px',glasses(v,U,118,23))}</div>`}
+  ${A('left:16px;bottom:15px',glasses(v,U,118,19))}</div>`}
 
 const WSTY=[
  ['bottle','Bottle','default','The Water page’s glass bottle on the widget floor, filling by volume; past the goal it brims and spills. The white “+12 oz” is the one button (adds your usual glass). On the Home tile the bottle sits right of the number, with the “+8 oz” chip as today.',bottleW,bottleT],
- ['loop','Loop','pair with Steps','Track’s lane in water blue, same geometry, so Steps and Water sit as a matched pair. A white drop rides the lane like walker A: round base on the outer edge, tip to the centre. Emerald when the goal closes; past it, a second lap in the inner lane.',loopW,loopT],
+ ['loop','Loop','pair with Steps','Track’s lane in water blue, same geometry, so Steps and Water sit as a matched pair. A white drop rides the lane, turning with it like walker A, round end leading and its tail trailing. Emerald when the goal closes; past it, a second lap in the inner lane.',loopW,loopT],
  ['glasses','Glasses','new','Your goal as eight glasses filling left to right. The next empty glass carries a white “+” and is the add button, so there is nothing else to tap. Clear and countable, and the most different of the three.',glassW,glassT]];
 const WS=[[0,'Empty'],[58,'Part way'],[100,'Goal met'],[156,'Past goal']];
 function wshot1(){
@@ -958,7 +962,8 @@ function wshot1(){
   ${WSTY.map(([k,t,tag,d,fw,ft])=>`<div class="wsb"><div class="wsh"><h3>${t} ${tag==='default'?'<span class="tag">Default</span>':`<span class="tag alt">${tag}</span>`}</h3><p>${d}</p></div>
     <div><div class="wrow">${WS.map(([v,l])=>`<div>${SC(158,158,1.3,fw(v))}<div class="cellcap"><b>${l}</b> · ${v} oz</div></div>`).join('')}</div>
     <div class="wrow" style="margin-top:12px">${WS.map(([v])=>SC(150,132,1.3,ft(v))).join('')}</div>
-    <div class="wrow" style="margin-top:12px;gap:12px"><div class="patch" style="padding:14px;gap:8px">${WS.map(([v])=>fw(v)).join('')}</div><div class="app" style="padding:12px;display:flex;gap:6px">${WS.map(([v])=>ft(v)).join('')}</div></div><div class="sub">True size</div></div></div>`).join('')}
+    <div class="wrow" style="margin-top:14px;gap:12px;align-items:flex-end"><div class="patch" style="padding:14px;gap:10px">${WS.map(([v])=>fw(v)).join('')}</div><div class="sub" style="margin:0 0 4px">True size<br>Home Screen</div></div>
+    <div class="wrow" style="margin-top:10px;gap:12px;align-items:flex-end"><div class="app" style="padding:12px;display:flex;gap:8px">${WS.map(([v])=>ft(v)).join('')}</div><div class="sub" style="margin:0 0 4px">True size<br>in the app</div></div></div></div>`).join('')}
   </section>`}
 function wEdit(){
   const opt=(name,w,on)=>`<div class="opt"><div class="thumb">${SC(158,158,.36,w)}</div><span>${name}</span>${on?`<i class="ck">${CHECK2}</i>`:''}</div>`;

@@ -85,7 +85,7 @@ nonisolated struct BadgeInfo: Identifiable, Hashable, Sendable {
 /// recap reads `all`, `id`, `name`, `earned` and `earnedOn`.
 nonisolated struct LiftBadge: Identifiable, Hashable, Sendable {
     /// Kept for older callers: gold for gold medals, coral for streaks.
-    nonisolated enum Tone: Sendable { case gold, coral, white }
+    nonisolated enum Tone: Sendable { case gold, red, white }
     nonisolated enum Mark: Hashable, Sendable { case text(String), flame }
 
     let id: String
@@ -114,7 +114,7 @@ nonisolated struct LiftBadge: Identifiable, Hashable, Sendable {
 
     /// Records are always gold; ladders climb to gold at the top.
     var metal: MedalMetal { family == .record ? .gold : .ladder(rung, of: rungs) }
-    var tone: Tone { metal == .gold ? .gold : (family == .flame ? .coral : .white) }
+    var tone: Tone { metal == .gold ? .gold : (family == .flame ? .red : .white) }
     var mark: Mark { family == .flame ? .flame : .text(numeral) }
 
     var spec: MedalSpec {

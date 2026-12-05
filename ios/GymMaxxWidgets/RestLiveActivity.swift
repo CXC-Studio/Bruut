@@ -185,7 +185,7 @@ struct WorkoutActivityWidget: Widget {
 
     private func keyline(_ look: LiveLook) -> Color {
         switch look {
-        case .go: WS.coral
+        case .go: WS.primary
         case .record: WS.gold
         case .complete: WS.green
         default: WS.muted
@@ -461,16 +461,16 @@ private struct GoBand: View {
         Button(intent: LogSetIntent()) {
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 10) {
-                    DisplayText("Go", size: WS.d64, color: WS.coralInk)
+                    DisplayText("Go", size: WS.d64, color: WS.onPrimary)
                     BodyText("\(setOf(state)) · \(firstWord(state.lift)) \(state.load)", size: WS.t15, weight: .semibold,
-                             color: WS.coralInk)
+                             color: WS.onPrimary)
                 }
                 Spacer(minLength: 8)
-                DisplayText("Log set", size: 20, color: WS.coralInk)
+                DisplayText("Log set", size: 20, color: WS.onPrimary)
             }
             .padding(WS.marginLive)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(WS.coral)
+            .background(WS.primary)
         }
         .buttonStyle(.plain)
     }
@@ -627,7 +627,7 @@ private struct CompactLeading: View {
         switch look {
         case .setReady, .lastSet: ProgressRingMark(progress: liftRing(s), diameter: WS.slotCompact)
         case .resting, .nextLift: Glyph("clock", size: 18, color: WS.steelInk)
-        case .go: Glyph("bolt", size: 19, color: WS.coral)
+        case .go: Glyph("bolt", size: 19, color: WS.primary)
         case .record: PlateGlyph(size: 18, color: WS.gold)
         case .allIn, .complete: ProgressRingMark(progress: 1, diameter: WS.slotCompact)
         case .stillTraining: Glyph("q", size: 18)
@@ -648,7 +648,7 @@ private struct CompactTrailing: View {
             case .lastSet: DisplayText("Last", size: WS.d22)
             case .resting, .nextLift:
                 if let range = restRange(s) { Countdown(range: range, size: 21, width: 48, alignment: .trailing) }
-            case .go: DisplayText("Go", size: WS.d22, color: WS.coral)
+            case .go: DisplayText("Go", size: WS.d22, color: WS.primary)
             case .record: NumberText((s.record ?? "").replacingOccurrences(of: " ", with: ""), size: 19, color: WS.gold)
             case .allIn: NumberText("\(s.done)/\(s.total)", size: 21)
             case .stillTraining:
@@ -683,7 +683,7 @@ private struct Minimal: View {
         case .setReady, .lastSet: ProgressRingMark(progress: liftRing(state), diameter: WS.slotMinimal)
         case .resting, .nextLift:
             if let range = restRange(state) { Countdown(range: range, size: 15, width: 34, alignment: .center) }
-        case .go: Glyph("bolt", size: 18, color: WS.coral)
+        case .go: Glyph("bolt", size: 18, color: WS.primary)
         case .record: PlateGlyph(size: 20, color: WS.gold)
         case .allIn, .complete: ProgressRingMark(progress: 1, diameter: WS.slotMinimal)
         case .stillTraining: Glyph("q", size: 16)

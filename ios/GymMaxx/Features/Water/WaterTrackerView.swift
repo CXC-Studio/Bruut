@@ -237,7 +237,7 @@ struct WaterTrackerView: View {
     // MARK: Presets
 
     /// Each preset as + to add it and − under it to take it off, the usual
-    /// glass in coral, and Custom for any amount either way.
+    /// glass in white, and Custom for any amount either way.
     private var controls: some View {
         HStack(spacing: Space.tile) {
             ForEach(Array(water.presetMilliliters.enumerated()), id: \.offset) { index, ml in
@@ -295,9 +295,9 @@ struct WaterTrackerView: View {
                     .font(.caption2.weight(.bold))
                     .textCase(.uppercase)
             }
-            .foregroundStyle(primary ? Sprint.onAccent : Color.white)
+            .foregroundStyle(primary ? Sprint.onPrimary : Color.white)
             .frame(maxWidth: .infinity, minHeight: 56)
-            .background(primary ? Sprint.coral : Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
+            .background(primary ? Sprint.primary : Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
             .contentShape(.rect)
         }
         .buttonStyle(WaterPresetPress())

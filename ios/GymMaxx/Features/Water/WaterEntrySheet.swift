@@ -163,7 +163,7 @@ struct WaterEntrySheet: View {
             }
             .padding(.horizontal, Space.gutter)
             .padding(.top, Space.g2)
-            // The save is the sheet's one coral action, at its foot.
+            // The save is the sheet's one white action, at its foot.
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 Button(confirmTitle) { confirm() }
                     .buttonStyle(.sprint(.primary, .large))

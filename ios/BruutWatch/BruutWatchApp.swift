@@ -13,20 +13,20 @@ struct BruutWatchApp: App {
 }
 
 /// The board language at watch scale. The Watch target can't see the app's
-/// Swift, so these mirror `DesignSystem/Sprint.swift` (`coral`, `coralInk`,
+/// Swift, so these mirror `DesignSystem/Sprint.swift` (`primary`, `onPrimary`,
 /// `done`, `steelInk`, `muted`) and `BoardPalette.greenInk`. Change them there
 /// first, then here.
-/// Coral is the log button only. A state is a word in its colour on black,
+/// White is the log button only. A state is a word in its colour on black,
 /// never a filled screen: rest is steel ink, done is green.
 nonisolated enum WatchInk {
     /// #B9C2CD: rest and waiting words.
     static let steelInk = Color(red: 0.725, green: 0.761, blue: 0.804)
-    /// #FF6B4A: the one action (the log button).
-    static let coral = Color(red: 1.0, green: 0.42, blue: 0.29)
-    /// #1F0700: the glyph on coral.
-    static let coralInk = Color(red: 0.12, green: 0.027, blue: 0.0)
-    /// #5ED48A: done.
-    static let green = Color(red: 0.369, green: 0.831, blue: 0.541)
+    /// #F4F4F5: the one action (the log button).
+    static let primary = Color(red: 0.957, green: 0.957, blue: 0.961)
+    /// #0A0A0B: the glyph on the white button.
+    static let onPrimary = Color(red: 0.039, green: 0.039, blue: 0.043)
+    /// #2FD67B emerald: done.
+    static let green = Color(red: 0.184, green: 0.839, blue: 0.482)
     /// #04220F: ink on green.
     static let greenInk = Color(red: 0.016, green: 0.133, blue: 0.059)
     /// #9A9A9A: secondary text.
@@ -160,18 +160,18 @@ private struct SetView: View {
     }
 }
 
-/// The screen's one coral fill: a full-width rounded button (r14) with a
-/// coral-ink check, the watch's version of the app's inset action.
+/// The screen's one white fill: a full-width rounded button (r14) with a
+/// black check, the watch's version of the app's inset action.
 private struct LogButton: View {
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             WatchCheckGlyph()
-                .stroke(WatchInk.coralInk, style: StrokeStyle(lineWidth: 3.5, lineCap: .square, lineJoin: .miter))
+                .stroke(WatchInk.onPrimary, style: StrokeStyle(lineWidth: 3.5, lineCap: .square, lineJoin: .miter))
                 .frame(width: 30, height: 30)
                 .frame(maxWidth: .infinity, minHeight: 50)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(WatchInk.coral))
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(WatchInk.primary))
                 .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)

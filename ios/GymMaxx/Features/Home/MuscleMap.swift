@@ -151,20 +151,20 @@ enum MuscleShade {
     /// A plate with nothing on it: slate #525662, a step lighter.
     static let neutral = Color(red: 0.322, green: 0.337, blue: 0.384)
 
-    // The trained ramp, designed in OKLCH so each step is clearly apart
-    // (OKLab distance 0.12 to 0.22) and none turns brown: muted rose for a
-    // little, pink while building, coral at the target.
-    /// Under 5 sets: #B36F84.
-    static let light = Color(red: 0.702, green: 0.435, blue: 0.518)
-    /// 5 to 9: #F39C9E.
-    static let moderate = Color(red: 0.953, green: 0.612, blue: 0.620)
-    /// 10 or more: coral, the target.
-    static let high = Color(red: 1.0, green: 0.42, blue: 0.29)
-    /// The marker dot on a muscle over 20 sets: #FFF4EF.
-    static let marker = Color(red: 1.0, green: 0.957, blue: 0.937)
+    // The trained ramp is brightness, as on the halftone body: grey for a
+    // little, light grey while building, white at the target. No colour:
+    // red is the brand and green is done.
+    /// Under 5 sets: #6B6B70 (white 42%).
+    static let light = Color(red: 0.420, green: 0.420, blue: 0.439)
+    /// 5 to 9: #B3B3B8 (white 70%).
+    static let moderate = Color(red: 0.702, green: 0.702, blue: 0.722)
+    /// 10 or more: white #F4F4F5, the target.
+    static let high = Color(red: 0.957, green: 0.957, blue: 0.961)
+    /// The marker dot on a white plate over 20 sets: ink #0A0A0B.
+    static let marker = Color(red: 0.039, green: 0.039, blue: 0.043)
 
-    // Recovery: the status scale (neutral, pale amber, amber), never coral
-    // or red, and no olive or brown step. Fresh is the neutral plate.
+    // Recovery: the status scale (neutral, pale amber, amber), never
+    // red, and no olive or brown step. Fresh is the neutral plate.
     /// Recovering: #E3CFA5.
     static let recovering = Color(red: 0.890, green: 0.812, blue: 0.647)
     /// Recently worked: amber #FFB340.

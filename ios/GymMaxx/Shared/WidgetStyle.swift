@@ -11,20 +11,23 @@ nonisolated enum WidgetStyle {
 
     /// The card: near black, #0E0E0E.
     static let card = Color(red: 0.055, green: 0.055, blue: 0.055)
-    /// The one action (START, GO, LOG SET, + glass) and the BRUUT mark. #FF6B4A
-    static let coral = Color(red: 1.0, green: 0.42, blue: 0.29)
-    static let coralInk = Color(red: 0.122, green: 0.027, blue: 0.0)
+    /// The brand: the BRUUT wordmark and the icon mark. #FF2A14 (= Sprint.red)
+    static let red = Color(red: 1.0, green: 0.165, blue: 0.078)
+    /// The one button (START, GO, LOG SET, + glass): white #F4F4F5 with
+    /// #0A0A0B ink (= Sprint.primary, Sprint.onPrimary). Never red.
+    static let primary = Color(red: 0.957, green: 0.957, blue: 0.961)
+    static let onPrimary = Color(red: 0.039, green: 0.039, blue: 0.043)
     /// Records, nothing else. #FFC94D
     static let gold = Color(red: 1.0, green: 0.788, blue: 0.302)
     static let goldInk = Color(red: 0.165, green: 0.110, blue: 0.0)
-    /// Done, closed, gaining. #5ED48A
-    static let green = Color(red: 0.369, green: 0.831, blue: 0.541)
+    /// Done, closed, gaining. Emerald #2FD67B (= Sprint.green)
+    static let green = Color(red: 0.184, green: 0.839, blue: 0.482)
     static let greenInk = Color(red: 0.016, green: 0.133, blue: 0.059)
     /// Caution: Hold, and Back off hatched. #FFB340
     static let amber = Color(red: 1.0, green: 0.702, blue: 0.251)
     static let amberInk = Color(red: 0.169, green: 0.090, blue: 0.0)
-    /// Water only. #66B8FF
-    static let info = Color(red: 0.4, green: 0.722, blue: 1.0)
+    /// Water only. #4AA3FF (= Sprint.water)
+    static let info = Color(red: 0.290, green: 0.639, blue: 1.0)
     static let infoInk = Color(red: 0.0, green: 0.102, blue: 0.2)
     /// Resting, rest day, deload. #2E3238
     static let steel = Color(red: 0.180, green: 0.196, blue: 0.220)
@@ -72,7 +75,7 @@ nonisolated enum WidgetStyle {
     static let slotMinimal: CGFloat = 24
     static let slotButton: CGFloat = 24
 
-    /// The inset coral button: 12 in from the card's sides and bottom.
+    /// The inset white button: 12 in from the card's sides and bottom.
     static let buttonInset: CGFloat = 12
     static let buttonSmall: CGFloat = 36
     static let buttonMedium: CGFloat = 40

@@ -132,7 +132,7 @@ struct NumberPad: View {
 
     private func ink(_ k: Key) -> Color {
         switch k.role {
-        case .go: Sprint.coralInk
+        case .go: Sprint.onPrimary
         case .fn: pressed.contains(k.id) ? Color.black : Color.white
         case .digit: Color.white
         }
@@ -140,7 +140,7 @@ struct NumberPad: View {
 
     private func background(_ k: Key) -> Color {
         switch k.role {
-        case .go: Sprint.coral
+        case .go: Sprint.primary
         case .fn: pressed.contains(k.id) ? Color.white : Color.white.opacity(0.06)
         case .digit: Sprint.s2
         }

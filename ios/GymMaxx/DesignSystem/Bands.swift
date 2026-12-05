@@ -511,7 +511,7 @@ struct ActionButton: View {
     }
 }
 
-/// The coral action's face: the verb in the display face, one optional
+/// The primary action's face (white #F4F4F5, black ink): the verb in the display face, one optional
 /// line under it, an optional note on the right ("Bench Press first"), an
 /// optional ring for the lift under way, and a play mark, the workout
 /// clock and a bolt, a check, or a plus. In the logger's dock the verb is
@@ -535,19 +535,19 @@ struct ActionButtonLabel: View {
         case .band:
             face(titleSize: 30)
                 .frame(maxWidth: .infinity, minHeight: dock ? 62 : 60)
-                .background(Sprint.coral)
+                .background(Sprint.primary)
                 .contentShape(.rect)
         case .inset:
             face(titleSize: dock ? 30 : 28)
                 .frame(maxWidth: .infinity, minHeight: dock ? 50 : 56)
-                .background(Sprint.coral, in: .rect(cornerRadius: Radius.control, style: .continuous))
+                .background(Sprint.primary, in: .rect(cornerRadius: Radius.control, style: .continuous))
                 .contentShape(.rect(cornerRadius: Radius.control, style: .continuous))
                 .padding(dock ? EdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6)
                               : EdgeInsets(top: 4, leading: 12, bottom: 12, trailing: 12))
         case .compact:
             face(titleSize: 22)
                 .frame(maxWidth: .infinity, minHeight: 48)
-                .background(Sprint.coral, in: .rect(cornerRadius: Radius.control, style: .continuous))
+                .background(Sprint.primary, in: .rect(cornerRadius: Radius.control, style: .continuous))
                 .contentShape(.rect(cornerRadius: Radius.control, style: .continuous))
                 .padding(dock ? EdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6)
                               : EdgeInsets(top: 4, leading: 12, bottom: 12, trailing: 12))
@@ -558,10 +558,10 @@ struct ActionButtonLabel: View {
         HStack(spacing: Space.g3) {
             if let ring {
                 ZStack {
-                    Circle().stroke(Sprint.coralInk.opacity(0.22), lineWidth: 3)
+                    Circle().stroke(Sprint.onPrimary.opacity(0.22), lineWidth: 3)
                     Circle()
                         .trim(from: 0, to: min(1, max(0, ring)))
-                        .stroke(Sprint.coralInk, style: StrokeStyle(lineWidth: 3, lineCap: .butt))
+                        .stroke(Sprint.onPrimary, style: StrokeStyle(lineWidth: 3, lineCap: .butt))
                         .rotationEffect(.degrees(-90))
                 }
                 .frame(width: 22, height: 22)
@@ -608,7 +608,7 @@ struct ActionButtonLabel: View {
                 Image(systemName: "plus").font(.system(size: 22, weight: .black))
             }
         }
-        .foregroundStyle(Sprint.coralInk)
+        .foregroundStyle(Sprint.onPrimary)
         .padding(.horizontal, Space.g4)
     }
 }

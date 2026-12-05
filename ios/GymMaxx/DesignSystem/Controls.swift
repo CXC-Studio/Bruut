@@ -204,8 +204,10 @@ struct RootHeader: View {
 /// header. It opens the one Profile over the tabs (`ProfilePresenter`),
 /// never a copy pushed onto the tab.
 struct ProfileButton: View {
+    var size: CGFloat = 40
+
     var body: some View {
-        Button { ProfilePresenter.shared.show() } label: { Avatar() }
+        Button { ProfilePresenter.shared.show() } label: { Avatar(size: size).frame(minWidth: 44, minHeight: 44).contentShape(.rect) }
             .buttonStyle(.plain)
             .accessibilityLabel("Your profile")
             .accessibilityIdentifier("profileButton")

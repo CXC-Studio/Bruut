@@ -49,8 +49,8 @@ struct GymMaxxApp: App {
             }
             .environment(session)
             .preferredColorScheme(.dark)
-            // Selection is white, never coral (design-system.md §4): the
-            // selected tab, back chevrons, ProgressView and alert buttons.
+            // Selection is white, never red (red is the brand and the nav's
+            // pill): back chevrons, ProgressView and alert buttons.
             // Toggles are the one exception: on reads green (BruutToggleStyle).
             .tint(.white)
             .toggleStyle(.bruut)
@@ -111,7 +111,10 @@ struct GymMaxxApp: App {
         case "calendar": if onboarded || finishedFirstRun { AppNavigator.shared.request = .calendar }
         case "water": if onboarded || finishedFirstRun { AppNavigator.shared.request = .water }
         case "muscles": if onboarded || finishedFirstRun { AppNavigator.shared.request = .muscles }
-        case "home", "health", "comeback": break
+        case "health": if onboarded || finishedFirstRun { AppNavigator.shared.request = .health }
+        case "progress": if onboarded || finishedFirstRun { AppNavigator.shared.request = .progress }
+        case "home": if onboarded || finishedFirstRun { AppNavigator.shared.request = .home }
+        case "comeback": break
         default: received = SharedRoutine(url: url)
         }
     }
@@ -133,57 +136,70 @@ final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate {
     }
 }
 
-enum AppTab: Hashable { case home, train, eat, health, start }
-
+/// The four tabs (Home, Train, Progress, Health) under the floating nav
+/// (Shell.swift). Each tab keeps its own navigation stack, made the first
+/// time the tab is opened and kept while you switch, so a tab comes back
+/// where you left it. Pages pushed from a tab keep the nav with that tab lit;
+/// the logger, Done and Profile cover it.
 struct RootView: View {
     @Environment(WorkoutSession.self) private var session
     @State private var tab: AppTab = .home
+    /// Tabs opened so far: their stacks stay alive.
+    @State private var opened: Set<AppTab> = [.home]
     /// The one Profile, over whichever tab is showing.
     @State private var profile = ProfilePresenter.shared
     @State private var homePath = NavigationPath()
     @State private var trainPath = NavigationPath()
-    @State private var eatPath = NavigationPath()
+    @State private var progressPath = NavigationPath()
     @State private var healthPath = NavigationPath()
-    @State private var startPath = NavigationPath()
+    /// The nav steps aside while the keyboard is up.
+    @State private var keyboardUp = false
     /// Home's workout card zooms open into the live workout.
     @Namespace private var workoutZoom
     /// One zoom namespace per tab's stack (`zoomNamespace`), so a screen
     /// open in two tabs at once never finds the other tab's source.
     @Namespace private var homeZoom
     @Namespace private var trainZoom
-    @Namespace private var eatZoom
+    @Namespace private var progressZoom
     @Namespace private var healthZoom
-    @Namespace private var startZoom
 
     var body: some View {
         @Bindable var session = session
-        TabView(selection: $tab) {
-            // One symbol family, all filled, all the same optical weight, and
-            // each one says what a lifter does there.
-            Tab("Home", systemImage: "house.fill", value: AppTab.home) {
-                stack($homePath, homeZoom) { HomeView(path: $homePath) }
-            }
-            Tab("Train", systemImage: "figure.strengthtraining.traditional", value: AppTab.train) {
-                stack($trainPath, trainZoom) { TrainView(path: $trainPath) }
-            }
-            Tab("Eat", systemImage: "fork.knife", value: AppTab.eat) {
-                stack($eatPath, eatZoom) { EatView() }
-            }
-            Tab("Health", systemImage: "heart.fill", value: AppTab.health) {
-                stack($healthPath, healthZoom) { HealthView() }
-            }
-            // Its own glass circle at the trailing edge, the way Music and
-            // Photos split search off: today's workout is one tap from anywhere.
-            Tab(value: AppTab.start, role: Self.startRole) {
-                stack($startPath, startZoom) { WorkoutPreview() }
-            } label: {
-                Label(session.isActive ? "Workout" : "Start", systemImage: session.isActive ? "bolt.fill" : "play.fill")
+        ZStack {
+            ForEach(AppTab.allCases) { t in
+                if opened.contains(t) {
+                    page(t)
+                        .opacity(tab == t ? 1 : 0)
+                        .allowsHitTesting(tab == t)
+                        .accessibilityHidden(tab != t)
+                        .zIndex(tab == t ? 1 : 0)
+                }
             }
         }
-        .tabBarMinimizeBehavior(.onScrollDown)
-        .workoutAccessory(session.isActive)
-        // The tab change's tick goes through Feel, so the Haptics setting holds.
-        .onChange(of: tab) { Feel.selection() }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !keyboardUp {
+                VStack(spacing: Space.g2) {
+                    if session.isActive {
+                        WorkoutAccessory()
+                            .frame(height: 50)
+                            .background {
+                                ZStack {
+                                    Capsule().fill(.ultraThinMaterial)
+                                    Capsule().fill(BottomNav.fill)
+                                }
+                            }
+                            .overlay { Capsule().strokeBorder(Color.white.opacity(0.09), lineWidth: 1) }
+                            .padding(.horizontal, Space.gutter)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                    BottomNav(selection: $tab)
+                }
+                .padding(.bottom, Space.g1)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
+        .onChange(of: tab, initial: true) { _, now in opened.insert(now) }
         .fullScreenCover(isPresented: $session.showsLogger) {
             // The zoom lets a swipe down or a pinch close the cover, and a
             // press on the top bar with a little travel could start one and
@@ -200,13 +216,27 @@ struct RootView: View {
         .onChange(of: session.showsLogger) { _, shown in if shown { profile.close() } }
         .onChange(of: session.showsDone) { _, shown in if shown { profile.close() } }
         .environment(\.workoutZoom, workoutZoom)
-        // A screen an App Intent or a widget asked for (AppNavigator).
+        // A screen an App Intent, a widget or a link asked for (AppNavigator).
         .onChange(of: AppNavigator.shared.request, initial: true) {
-            AppNavigator.shared.apply(tab: &tab, homePath: &homePath)
+            var paths = AppNavigator.Paths(home: homePath, train: trainPath, progress: progressPath, health: healthPath)
+            AppNavigator.shared.apply(tab: &tab, paths: &paths)
+            homePath = paths.home
+            trainPath = paths.train
+            progressPath = paths.progress
+            healthPath = paths.health
         }
         .onAppear {
             Perf.rootAppeared()
             stageForScreens()
+        }
+    }
+
+    @ViewBuilder private func page(_ t: AppTab) -> some View {
+        switch t {
+        case .home: stack($homePath, homeZoom) { HomeView(path: $homePath) }
+        case .train: stack($trainPath, trainZoom) { TrainView(path: $trainPath) }
+        case .progress: stack($progressPath, progressZoom) { ProgressTab(path: $progressPath) }
+        case .health: stack($healthPath, healthZoom) { HealthView() }
         }
     }
 
@@ -217,27 +247,21 @@ struct RootView: View {
         guard Motion.uiTesting, let screen = UserDefaults.standard.string(forKey: "screen") else { return }
         switch screen {
         case "train": tab = .train
-        case "eat": tab = .eat
+        case "progress": tab = .progress
         case "health": tab = .health
-        case "preview": tab = .start
+        case "preview":
+            tab = .train
+            trainPath.append(Route.workout)
+        case "programs":
+            tab = .train
+            trainPath.append(Route.programs)
         case "profile", "logger":
-            // A cover needs the tab view on screen first.
+            // A cover needs the root on screen first.
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(600))
                 if screen == "profile" { profile.show() } else { session.start() }
             }
         default: tab = .home
-        }
-    }
-
-    /// iOS 27's prominent role puts Start in the tab bar's separate
-    /// trailing slot by name. On iOS 26 the search role is what gives a tab
-    /// that slot, so it stays.
-    private static var startRole: TabRole {
-        if #available(iOS 27, *) {
-            return .prominent
-        } else {
-            return .search
         }
     }
 
@@ -273,7 +297,6 @@ private struct RouteScreen: View {
         case .together: TrainTogetherView()
         case .steps: StepsView().zoomDestination(ZoomID.steps, in: zoom)
         case .monthlyRecap: MonthlyRecapView().zoomDestination(ZoomID.monthlyRecap, in: zoom)
-        case .eat: EatView()
         case .water: WaterTrackerView().zoomDestination(ZoomID.water, in: zoom)
         }
     }
@@ -331,24 +354,21 @@ private struct ProfileRoot: View {
     }
 }
 
-/// Scrolling content fades out under the status bar, and dims a little under
-/// the glass tab bar and workout accessory. Sits in
-/// the stack's safe areas only, so it never dims content a screen shows.
+/// Scrolling content dims a little under the floating nav and the workout
+/// bar. The fade under the status bar is each root's own (`statusFade`), so
+/// a washed root can fade into its wash. Sits in the stack's bottom safe
+/// area only, so it never dims content a screen shows.
 private struct EdgeFades: View {
     var body: some View {
         GeometryReader { g in
             VStack(spacing: 0) {
-                LinearGradient(stops: [.init(color: Sprint.bg, location: 0), .init(color: Sprint.bg.opacity(0.85), location: 0.55),
-                                       .init(color: Sprint.bg.opacity(0), location: 1)],
-                               startPoint: .top, endPoint: .bottom)
-                    .frame(height: g.safeAreaInsets.top + 10)
                 Spacer(minLength: 0)
-                // Light on purpose: the glass bar should bend the content under
-                // it, not sit on a black band.
+                // Light on purpose: the frosted nav should sit over the
+                // content, not on a black band.
                 LinearGradient(stops: [.init(color: Sprint.bg.opacity(0), location: 0), .init(color: Sprint.bg.opacity(0.35), location: 0.5),
                                        .init(color: Sprint.bg.opacity(0.55), location: 1)],
                                startPoint: .top, endPoint: .bottom)
-                    .frame(height: g.safeAreaInsets.bottom + 20)
+                    .frame(height: min(g.safeAreaInsets.bottom, 90) + 20)
             }
             .ignoresSafeArea()
         }
@@ -357,19 +377,7 @@ private struct EdgeFades: View {
     }
 }
 
-private extension View {
-    /// The workout bar shows only while a workout is under way. Before the
-    /// user starts one, the tab bar stands alone.
-    @ViewBuilder func workoutAccessory(_ active: Bool) -> some View {
-        if #available(iOS 26.1, *) {
-            tabViewBottomAccessory(isEnabled: active) { WorkoutAccessory() }
-        } else {
-            tabViewBottomAccessory { if active { WorkoutAccessory() } }
-        }
-    }
-}
-
-/// Rides above the glass tab bar while a workout is in progress: one tap away
+/// Rides above the nav while a workout is in progress: one tap away
 /// from every tab, with the rest countdown showing. No coral and nothing
 /// pulses (design-system.md §6.10): a white lift glyph in a small tile, and
 /// while resting the rest in steel words with white digits, never a fill.

@@ -55,7 +55,7 @@ struct BrandWordmark: View {
     private static let letters: [BrandGlyph.Letter] = [.b, .r, .u, .u, .t]
 
     var body: some View {
-        let color = ink ?? Sprint.coral
+        let color = ink ?? Sprint.red
         let stagger = Motion.stagger
         HStack(spacing: height * 0.09) {
             ForEach(Array(Self.letters.enumerated()), id: \.offset) { i, l in
@@ -277,13 +277,13 @@ struct SplashView: View {
     }
 }
 
-/// The bloom behind the wordmark: coral in the middle at the opacity it's
+/// The bloom behind the wordmark: brand red in the middle at the opacity it's
 /// given, fading to nothing at its edge. Never anywhere but the splash.
 private struct SplashBloom: View {
     let diameter: CGFloat
 
     var body: some View {
-        RadialGradient(gradient: Gradient(colors: [Sprint.coral, .clear]), center: .center,
+        RadialGradient(gradient: Gradient(colors: [Sprint.red, .clear]), center: .center,
                        startRadius: 0, endRadius: diameter / 2)
             .frame(width: diameter, height: diameter)
             .allowsHitTesting(false)

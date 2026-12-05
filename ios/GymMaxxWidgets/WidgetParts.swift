@@ -159,9 +159,9 @@ nonisolated struct IconMark: Shape {
     }
 }
 
-/// The coral wordmark at a cap height. Accented screens draw it white
+/// The red wordmark at a cap height. Accented screens draw it white
 /// (accentable), the Lock Screen and StandBy at night in an opaque grey;
-/// `ink` puts it in one colour where coral can't be used.
+/// `ink` puts it in one colour where red can't be used.
 struct MarkView: View {
     @Environment(\.widgetRenderingMode) private var renderingMode
     var height: CGFloat = WS.mark
@@ -169,7 +169,7 @@ struct MarkView: View {
 
     var body: some View {
         let mode = InkMode(renderingMode)
-        let color = ink ?? (mode == .full ? WS.coral : mode == .accented ? Color.white : WS.vibrantGrey)
+        let color = ink ?? (mode == .full ? WS.red : mode == .accented ? Color.white : WS.vibrantGrey)
         BruutMark()
             .fill(color, style: FillStyle(eoFill: true))
             .frame(width: height * BruutMark.aspect, height: height)
@@ -178,7 +178,7 @@ struct MarkView: View {
     }
 }
 
-/// The coral icon mark alone.
+/// The red icon mark alone.
 struct IconMarkView: View {
     @Environment(\.widgetRenderingMode) private var renderingMode
     var height: CGFloat = WS.iconMark
@@ -187,7 +187,7 @@ struct IconMarkView: View {
     var body: some View {
         let mode = InkMode(renderingMode)
         IconMark()
-            .fill(ink ?? (mode == .full ? WS.coral : Color.white))
+            .fill(ink ?? (mode == .full ? WS.red : Color.white))
             .frame(width: height * IconMark.aspect, height: height)
             .widgetAccentable()
             .accessibilityLabel("Bruut")
@@ -623,7 +623,7 @@ struct ActionButtonFace: View {
     var body: some View {
         let mode = InkMode(renderingMode)
         let full = mode.isFull && !dimmed
-        let ink: Color = full ? WS.coralInk : (dimmed && mode.isFull ? WS.coral : .white)
+        let ink: Color = full ? WS.onPrimary : (dimmed && mode.isFull ? WS.primary : .white)
         HStack(spacing: 10) {
             if let ring {
                 ZStack {
@@ -690,9 +690,9 @@ struct ActionButtonFace: View {
     @ViewBuilder
     private func shaped<S: InsettableShape>(_ shape: S, full: Bool, dimmed: Bool) -> some View {
         if full {
-            shape.fill(WS.coral)
+            shape.fill(WS.primary)
         } else if dimmed {
-            shape.strokeBorder(WS.coral, lineWidth: 2)
+            shape.strokeBorder(WS.primary, lineWidth: 2)
         } else {
             shape.fill(Color.white.opacity(0.18)).overlay { shape.strokeBorder(Color.white, lineWidth: 1.5) }
         }
