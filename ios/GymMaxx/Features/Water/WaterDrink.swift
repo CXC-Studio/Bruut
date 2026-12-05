@@ -51,8 +51,8 @@ struct YourDrinkSheet: View {
         .padding(.top, Space.g3)
         .padding(.bottom, Space.g2)
         .frame(maxHeight: .infinity, alignment: .top)
-        // Tall enough for the whole sheet under the grabber, as drawn.
-        .presentationDetents([.height(600), .large])
+        // The whole sheet under the grabber and no more, as drawn.
+        .presentationDetents([.height(510), .large])
         .presentationDragIndicator(.visible)
         .presentationBackground(HealthLook.drinkSheet)
         .presentationCornerRadius(38)
