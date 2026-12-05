@@ -5,8 +5,8 @@
 <style>
 /* VOICE work: a design review for one person
    IDEA first open to first Home in seven screens, each question with its own colour moment, and one icon family for the whole flow
-   PICTURE four parts: the questions, the payoff and dumbbell path, the icon family on its own, and the two colour directions compared
-   COLOUR graphite wall; black screens; each step's colour (red, violet, emerald, blue, red, emerald) lives in two-tone icons with no chip behind them, the progress bar, the last words of the question, the dot picture and the picked row, which takes a ring and glow; the one primary button is white; no lilac, no lime
+   PICTURE four parts: the questions, the payoff, Bruut Pro and first Home, the onboarding icons with the goal-colour question, and the icon treatments compared
+   COLOUR graphite wall; black screens; each step's colour (red, gold to confirm, emerald, blue, red, emerald) lives in two-tone icons with no chip behind them, the progress bar, the last words of the question, the dot picture and the picked row, which takes a ring and glow; the one primary button is white; no lilac, no lime
    TYPE Unbounded (questions, titles and numbers) + Inter (everything else)
    LAYOUT title across the top, then a row of phones per part with a note under each */
 :root{color-scheme:light dark;--bg:light-dark(#e6e3df,#111112);--ink:light-dark(#141414,#ededed);--mute:light-dark(#5b5853,#a19f9b);--line:light-dark(#cfcac3,#2a2a2c);--card:light-dark(#f3f1ee,#1a1a1c)}
@@ -22,6 +22,15 @@ h1{font:700 clamp(30px,4.4vw,48px)/1.05 Unbounded,sans-serif;letter-spacing:-.03
 .shot{padding:28px max(2vw,16px) 36px;max-width:1996px;margin:0 auto}
 .shot.six{max-width:1240px}
 .shot.six .rail{flex-wrap:wrap;row-gap:30px;overflow:visible}
+.flow{height:760px;box-sizing:border-box;border-radius:40px;background:#0b0b0c;color:#fff;padding:30px 28px}
+.flow .fh{font:700 22px Unbounded;letter-spacing:-.03em;margin-bottom:18px}
+.flow .fr{display:flex;align-items:flex-start;gap:12px;padding:9px 0;border-top:1px solid rgba(255,255,255,.07)}
+.flow .fr i{flex:none;width:12px;height:12px;border-radius:4px;margin-top:5px}
+.flow .fr b{flex:none;width:18px;font:700 15px Unbounded;color:#8d8d94}
+.flow .fr span{font:600 15.5px/1.3 Inter;letter-spacing:-.01em}
+.flow .fr small{display:block;font:500 12.5px/1.35 Inter;color:#8d8d94;margin-top:2px}
+.flow .fe{margin:14px 0 6px;font:700 10.5px Inter;letter-spacing:.1em;text-transform:uppercase;color:#ff2a14}
+.flow p{font:500 13px/1.5 Inter;color:#a5a5ab;margin:18px 0 0}
 .shot.ic{max-width:1400px;padding-inline:24px}
 .shot h2{font:700 26px/1.1 Unbounded,sans-serif;letter-spacing:-.03em;margin:0 0 6px}
 .shot>p{margin:0 0 20px;color:var(--mute);font-size:15px;max-width:150ch}
@@ -108,6 +117,11 @@ canvas{display:block}
 .fam .cmh span{display:block;font:500 12.5px/1.45 Inter;color:#a5a5ab;margin:4px 0 12px}
 .fam .cmp2{display:flex;gap:14px;zoom:.8}
 .fam .cm.pk{box-shadow:inset 0 0 0 2px #f4f4f5}
+.fam .cmp3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.fam .cmh .sq{display:inline-block;width:13px;height:13px;border-radius:4px;margin:0 7px 0 0;padding:0;vertical-align:-1px}
+.fam .cmp3 .cmh span{min-height:74px}
+.fam .gnow{display:flex;align-items:center;gap:22px;flex-wrap:wrap;margin-top:12px;background:#111113;border-radius:16px;padding:12px 18px;font:600 13px Inter;color:#e8e8ec}
+.fam .gnow .gi{display:flex;align-items:center;gap:8px}
 .fam .nm small{font:500 11px Inter;color:#6d6d74;margin-left:4px}
 .fam .lo4{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .fam .lc{background:#111113;border-radius:18px;padding:14px 16px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.05)}
@@ -135,25 +149,25 @@ canvas{display:block}
 <section class="band">
   <div class="wrap">
     <h1>Onboarding</h1>
-    <p class="lede">First open to first Home in seven screens. Black screens, with each question's colour carried by two-tone icons that sit right on the rows, no chip behind them. The picked answer takes a ring of the step colour, and the bar, the end of the question and the dot picture take it too. The one main button is white. Sample data: Sam, Friday, Dec 4.</p>
+    <p class="lede">First open to first Home in seven screens. Black screens, with each question's colour carried by two-tone icons that sit right on the rows, no chip behind them. The picked answer takes a ring of the step colour, and the bar, the end of the question and the dot picture take it too. The one main button is white. Round 6: the goal step is shown in gold for the owner to confirm, and Bruut Pro is out of the steps: it comes once, right after the payoff. Sample data: Sam, Friday, Dec 4.</p>
   </div>
 </section>
 
-<section class="shot" data-shot="onboarding-1">
-  <h2>The questions</h2>
-  <p>Red, violet, emerald, blue, red: each step changes colour, so the flow moves forward. No wash: the colour comes from the icons, the progress bar, the last words of the question, the halftone picture in coloured dots and the picked answer, which keeps its dark row and takes a ring, a soft glow and a coloured check. Every row's icon is two-tone in the step colour, with no chip or tile.</p>
+<section class="shot six" data-shot="onboarding-1">
+  <h2>The questions, and the dumbbell path</h2>
+  <p>Red, gold (to confirm), emerald, blue, red: each step changes colour, so the flow moves forward. No wash: the colour comes from the icons, the progress bar, the last words of the question, the halftone picture in coloured dots and the picked answer, which keeps its dark row and takes a ring, a soft glow and a coloured check. Every row's icon is two-tone in the step colour, with no chip or tile.</p>
   <div class="rail" id="row1"></div>
 </section>
 
-<section class="shot" data-shot="onboarding-2">
-  <h2>Apple Health, the payoff, and the dumbbell path</h2>
-  <p>Health is emerald, the colour of "Ready". The payoff is the richest screen: the week as solid colour tiles marked in black with each day's lift, readiness, and a two-tone icon on every lift. Dumbbells only is a full answer: it asks which dumbbells, then picks Dumbbell Upper Lower.</p>
+<section class="shot six" data-shot="onboarding-2">
+  <h2>Apple Health, the payoff, Bruut Pro, first Home</h2>
+  <p>Health is emerald, the colour of "Ready". The payoff is the richest screen: the week as solid colour tiles marked in black with each day's lift, readiness, and a two-tone icon on every lift. Then, once and outside the steps, Bruut Pro as a sheet over the first Home; closing it leaves you on Home. Last, the dumbbell payoff: Dumbbells only picks Dumbbell Upper Lower.</p>
   <div class="rail" id="row2"></div>
 </section>
 
 <section class="shot ic" data-shot="onboarding-icons">
-  <h2>The icon family</h2>
-  <p>Round 5: the chips were too much, so the round-3 two-tone icons come back with nothing behind them. First the two ways the owner named, no tile (A) and a black tile (B), on Goal and Kit; then two picked states; then the family, the dark-tone check, Profile, and the violet question.</p>
+  <h2>Onboarding icons and the goal colour</h2>
+  <p>Round 6. No tile and the ring are confirmed. Still open: the goal step's colour, shown here in gold against light violet and an orange that is clearly not records gold. These icons are for onboarding only until the owner decides about the rest of the app.</p>
   <div class="fam" id="fam"></div>
 </section>
 
@@ -298,9 +312,10 @@ play:{g:'Control',n:'Start',L:[['hi','f','M7 4.2L19.2 11L19.2 13L7 19.8L5.8 19.1
 
 /* step palettes: hi is the step's light tone, lo the same hue in shade (still clear of the dark tile) */
 const PAL={violet:{hi:'#9b8cff',lo:'#7462f7'},red:{hi:'#ff5a47',lo:'#d93b26'},emerald:{hi:'#33d880',lo:'#1ba85b'},blue:{hi:'#55a8ff',lo:'#367be6'},
+ gold:{hi:'#ffc94d',lo:'#c98e14'},orange:{hi:'#ff8c33',lo:'#d0600a'},
  white:{hi:'#f4f4f5',lo:'#8d8d94'},steel:{hi:'#c9ccd2',lo:'#6b7078'}};
 let _icn=0;
-const HEXPAL={'#ff5a47':'red','#ff2a14':'red','#8c7bff':'violet','#2fd67b':'emerald','#4aa3ff':'blue'};
+const HEXPAL={'#ff5a47':'red','#ff2a14':'red','#8c7bff':'violet','#2fd67b':'emerald','#4aa3ff':'blue','#ffc94d':'gold','#ff7a1a':'orange'};
 /* draw one. mode: two (two-tone, the pick) · mono (one colour, details cut) · mat (steel structure, colour on the part) · dot (halftone)
    · ink (black, on a colour chip) · line (round-2 drawing, colour stroke) · wire (round-2: white stroke over a colour fill) */
 const icon=(k,size=24,pal=PAL.red,mode='two')=>{
@@ -357,8 +372,11 @@ const COL={
  red:{n:'Brand red',w:[255,42,20],l:'#ff5a47',hex:'#ff2a14',ch:'#ff2a14'},
  violet:{n:'Violet',w:[74,51,255],l:'#8c7bff',hex:'#4a33ff',ch:'#8c7bff'},
  emerald:{n:'Emerald',w:[11,138,75],l:'#2fd67b',hex:'#2fd67b',ch:'#2fd67b'},
- blue:{n:'Water blue',w:[31,107,255],l:'#4aa3ff',hex:'#4aa3ff',ch:'#4aa3ff'}};
-const STEPC=['red','violet','emerald','blue','red','emerald'];
+ blue:{n:'Water blue',w:[31,107,255],l:'#4aa3ff',hex:'#4aa3ff',ch:'#4aa3ff'},
+ gold:{n:'Records gold',w:[255,201,77],l:'#ffc94d',hex:'#ffc94d',ch:'#ffc94d'},
+ orange:{n:'Orange',w:[255,122,26],l:'#ff7a1a',hex:'#ff7a1a',ch:'#ff7a1a'}};
+/* round 6: the goal step shows in records gold for the owner to confirm (violet and orange on the icons sheet) */
+const STEPC=['red','gold','emerald','blue','red','emerald'];
 const rgba=(c,a)=>`rgba(${c[0]},${c[1]},${c[2]},${a})`;
 const hexA=(h,a)=>{const n=parseInt(h.slice(1),16);return `rgba(${n>>16},${n>>8&255},${n&255},${a})`};
 /* the day washes' eased fade (DESIGN.md), for any colour: the colour darkens as it fades */
@@ -508,8 +526,8 @@ ${keyboard(['“Sam”','Sky','Skylar'],'continue')}`;
 const GOALS=[['stronger','Get stronger','Heavier lifts on the big ones'],['muscle','Build muscle','More sets where you need them'],['leaner','Lose fat, keep muscle','Train hard while you lean out'],['showup','Just show up','A plan that fits a busy week']];
 const s2=(dir='F')=>`
 ${bg(2,dir)}${SB('6:31')}${head(2,{skip:'',dir})}
-${artCV('body',[20,96,300,160],{hot:'chest,shoulders,traps,upperback,lats,triceps'},3.6,1,ART_C('violet',dir))}
-${Q(262,'What are you<br><em>training for?</em>','violet',dir)}
+${artCV('body',[20,96,300,160],{hot:'chest,shoulders,traps,upperback,lats,triceps'},3.6,1,ART_C(STEPC[1],dir))}
+${Q(262,'What are you<br><em>training for?</em>',STEPC[1],dir)}
 <div class="sub" style="left:22px;right:22px;top:332px;z-index:2">It picks your program. Change it any time.</div>
 ${GOALS.map(([k,t,d],i)=>ANS({top:364+i*68,k,t,d,on:i===0,step:2})).join('')}
 ${GO('Continue')}`;
@@ -652,55 +670,88 @@ ${UPPER.map((r,i)=>liftRow(498+i*42,r,'violet')).join('')}
 ${GO('Go to Home',652,{left:144})}
 <div style="left:0;right:0;top:716px;text-align:center;font:500 11px Inter;color:#6d6d74;z-index:5">Every lift fits your pair. Your first sets find the weights.</div>`;
 
+/* 8. BRUUT PRO, once, right after the payoff: a sheet over the first Home. The words and offer are PaywallView.swift's and Store.swift's
+   (7-day free week on yearly only; prices are the code's fallbacks and the StoreKit config: the App Store shows local prices) */
+const SV={
+unlock:'<svg width="15" height="15" viewBox="0 0 16 16"><rect x="2.5" y="7" width="11" height="8" rx="2" fill="currentColor"/><path d="M5 7V4.6a3 3 0 0 1 5.8-1.1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>',
+bell:'<svg width="15" height="15" viewBox="0 0 16 16"><path d="M8 1.6c-2.6 0-4.4 2-4.4 4.6v2.6L2.2 11.2h11.6l-1.4-2.4V6.2C12.4 3.6 10.6 1.6 8 1.6z" fill="currentColor"/><path d="M6.2 12.8a1.8 1.8 0 0 0 3.6 0" fill="currentColor"/></svg>',
+x:'<svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>'};
+const tlStep=(top,ic,title,detail,now,line)=>`<div style="left:16px;top:${top}px;width:30px;height:30px;border-radius:15px;background:${now?'#f4f4f5':'#2c2e33'};color:${now?'#0a0a0b':'#fff'};display:grid;place-items:center">${ic}</div>
+${line?`<i style="left:30px;top:${top+30}px;width:2px;height:16px;background:#2c2e33"></i>`:''}
+<div style="left:58px;top:${top+2}px;right:12px"><span style="display:block;font:600 14px/1.2 Inter;letter-spacing:-.01em;color:#fff">${title}</span><span style="display:block;font:500 12px/1.3 Inter;color:#8d8d94;margin-top:2px">${detail}</span></div>`;
+const planRow=(top,h,on,title,tag,sub,price,per)=>{const ch=CH('red'),P=PK(ch,on);return `<div style="left:16px;right:16px;top:${top}px;height:${h}px;border-radius:22px;background:${P.bg};box-shadow:${P.sh};display:flex;align-items:center;gap:12px;padding:0 16px 0 14px;z-index:3">${CHK(ch,on,24)}<span style="flex:1;min-width:0"><span style="display:flex;align-items:center;gap:7px;font:700 15.5px/1.2 Inter;letter-spacing:-.015em;color:#fff">${title}${tag?`<span style="height:18px;padding:0 6px;border-radius:6px;background:rgba(47,214,123,.16);color:#2fd67b;font:700 9.5px Inter;letter-spacing:.06em;display:inline-flex;align-items:center">${tag}</span>`:''}</span><span style="display:block;font:500 12px Inter;color:#8d8d94;margin-top:3px">${sub}</span></span><span style="display:flex;align-items:baseline;gap:1px"><span class="num" style="font-size:17px">${price}</span><span style="font:600 11.5px Inter;color:#8d8d94">${per}</span></span></div>`};
+const sPay=`
+${sHome}
+<div style="left:0;right:0;top:0;bottom:0;background:rgba(0,0,0,.62);z-index:6"></div>
+<div class="layer" style="left:0;right:0;top:48px;bottom:0;border-radius:34px 34px 0 0;background:#0b0b0c;box-shadow:inset 0 1px 0 rgba(255,255,255,.08);z-index:7">
+ <i style="left:50%;top:7px;width:36px;height:5px;margin-left:-18px;border-radius:3px;background:rgba(255,255,255,.22)"></i>
+ <div style="left:22px;top:24px;font:600 14px Inter;color:#8d8d94">Restore</div>
+ <div style="right:16px;top:16px;width:36px;height:36px;border-radius:18px;background:#1d1d20;display:grid;place-items:center">${SV.x}</div>
+ <div class="k" style="left:22px;top:66px">Sam, your plan is ready</div>
+ <div class="q" style="left:20px;right:18px;top:86px">Try it free<br>for <span style="color:#ff2a14">7 days</span></div>
+ <div class="tile" style="left:16px;right:16px;top:168px;height:178px"></div>
+ <div class="k" style="left:32px;top:184px;z-index:2;color:#b9b9bf">Your free week</div><div class="k" style="right:32px;top:184px;z-index:2">7 days</div>
+ <div class="layer" style="left:16px;right:16px;top:210px;height:130px;z-index:2">${tlStep(0,SV.unlock,'Today','Adapt, every program, full history',true,true)}${tlStep(46,SV.bell,'Day 5','We remind you it ends soon',false,true)}${tlStep(92,icon('check',14,'#fff'),'Day 7','Billed $49.99 unless you cancel',false,false)}</div>
+ ${planRow(358,64,true,'Yearly','SAVE 58%','7 days free, $4.17/mo','$49.99','/yr')}
+ ${planRow(430,56,false,'Monthly','','No trial','$9.99','/mo')}
+ <div style="left:24px;right:24px;top:614px;text-align:center;font:500 10.5px/1.4 Inter;color:#6d6d74">Free for 7 days, then $49.99 a year. Renews yearly until you cancel in Settings. Logging stays free.</div>
+ <div style="left:0;right:0;top:650px;display:flex;justify-content:center;gap:22px;font:600 11.5px Inter;color:#8d8d94">Terms of Use<span>Privacy Policy</span></div>
+ <i style="left:50%;bottom:8px;width:134px;height:5px;margin-left:-67px;border-radius:3px;background:#fff"></i>
+</div>
+${GO('Start free week',598).replace('z-index:5','z-index:8').replace('class="go" style="','class="go" style="z-index:8;')}`;
+
 /* ---------- the rows ---------- */
 const sw=c=>`<i class="sw" style="background:${COL[c].ch}"></i>`;
 const ROW1=[
 {n:'1 · Your name',c:'red',k:'Skip',p:'Red. The splash\'s mark lands in the corner in red over the faint field of equipment icons; the field ring and caret are red too. The promise, said once, with a red two-tone lock: no account, no server. Skip is honest: Home just says "Good evening".',h:s1},
-{n:'2 · Your goal',c:'violet',k:'Back',p:'Violet. The dot body in violet dots, lit where the goal works, and the end of the question in violet. Every answer has its icon in two violets, right on the row. The picked answer keeps its dark row and takes a violet ring, a soft glow and a violet check; its text goes bold.',h:s2()},
+{n:'2 · Your goal',c:'gold',k:'Back · gold, to confirm',p:'Shown in records gold, the owner\'s ask (light violet and an orange are on the icons sheet). The dot body in gold dots, lit where the goal works, the end of the question in gold, every icon in two golds. The picked answer keeps its dark row and takes a gold ring, a soft glow and a gold check. The clash: everywhere else in Bruut gold means a record.',h:s2()},
 {n:'3 · Experience',c:'emerald',k:'Back',p:'Emerald. Three plates in emerald dots, the earned ones lit: two for 1 to 3 years. The icons tell the same story, one plate, then two, then three. This and the goal choose the program together.',h:s3},
 {n:'4 · Days a week',c:'blue',k:'Back',p:'Blue. The week in blue dots: training days stand tall with their letter, rest days sit low, so the keys under it change it live. The picked key takes the blue ring, its number in blue. The split is named in one tile with a blue icon.',h:s4()},
-{n:'5 · Your kit',c:'red',k:'Back',p:'Red. A power rack with a loaded bar in red dots. Each place has real kit drawn in two reds: the rack, a house with a bar, a hex dumbbell, a band with handles. Gym is picked, so its row takes the red ring.',h:s5()}];
+{n:'5 · Your kit',c:'red',k:'Back',p:'Red. A power rack with a loaded bar in red dots. Each place has real kit drawn in two reds: the rack, a house with a bar, a hex dumbbell, a band with handles. Gym is picked, so its row takes the red ring.',h:s5()},
+{n:'5 · Dumbbells only',c:'red',k:'variant of 5',p:'The picture turns into the hex dumbbell. The other answers fold to one line, and two rows of pills open: which dumbbells and a bench, each pill with a small two-tone red icon. A picked pill takes the red ring and a red check, the same rule as the rows.',h:s5b}];
 const ROW2=[
 {n:'6 · Apple Health',c:'emerald',k:'Not now',p:'Emerald, the colour of "Ready". A week of sleep with a heartbeat across it, in emerald dots. Then what is read and what is saved, each row with a two-tone emerald icon: moon, heart with its trace, shoe, scale, the rings. Not now is honest: the plan runs as written.',h:s6},
 {n:'7 · Your first week',c:'red',k:'the payoff',p:'The richest screen, now carried by colour on black: the week as solid red tiles with each day\'s lift in black (S, B, D, P: squat, bench, deadlift, press), today ringed in white, the green Ready mark, "Day" in red and a red two-tone icon on every lift. Start is the white button.',h:s7},
-{n:'First Home',c:'red',k:'after the B',p:'Home keeps its own day wash, as Home is specced; the onboarding screens before it are black. The current tab is the red pill with black ink. The 10,000 steps and 100 oz goals were never asked: they show here as defaults and change in Profile.',h:sHome},
-{n:'5 · Dumbbells only',c:'red',k:'variant',p:'The picture turns into the hex dumbbell. The other answers fold to one line, and two rows of pills open: which dumbbells and a bench, each pill with a small two-tone red icon. A picked pill takes the red ring and a red check, the same rule as the rows.',h:s5b},
-{n:'7 · Dumbbell first week',c:'violet',k:'variant',p:'The real program, Dumbbell Upper Lower, with day one "Upper · strength" from the catalogue: 55 min, 6 lifts, 19 sets. It is 9:12 PM, so the first workout is tomorrow and the screen is violet. The week\'s tiles are violet with U and L in black. Health was skipped, so no number is invented.',h:s7b}];
+{n:'After 7 · Bruut Pro',c:'red',k:'once, after the payoff',p:'Out of the steps, as the owner asked: it rises once as a sheet over the first Home, after either button on the payoff. Over Home, not before it: the plan is already made and in sight, so it reads as an offer, not a gate, and one × lands you in the app. The words and offer are the app\'s own: 7 days free on yearly, $49.99 a year ($4.17/mo, save 58%) or $9.99 a month, no trial. Logging stays free.',h:sPay},
+{n:'First Home',c:'red',k:'after Pro is closed',p:'Confirmed: Home keeps its own day wash, the only wash after the black onboarding screens. Closing Pro lands here; if you tapped Start on the payoff, closing it goes on to the logger. The current tab is the red pill with black ink. The 10,000 steps and 100 oz goals were never asked: they show here as defaults and change in Profile.',h:sHome},
+{n:'7 · Dumbbell first week',c:'violet',k:'variant of 7',p:'The real program, Dumbbell Upper Lower, with day one "Upper · strength" from the catalogue: 55 min, 6 lifts, 19 sets. It is 9:12 PM, so the first workout is tomorrow and the screen is violet. The week\'s tiles are violet with U and L in black. Health was skipped, so no number is invented.',h:s7b}];
 
-const put=(el,list)=>{document.getElementById(el).innerHTML=list.map(s=>`<div class="dir"><div class="phone"><i class="vol"></i><div class="scr">${s.h}</div></div><div class="meta"><h3>${sw(s.c)}${s.n}<small>${s.k}</small></h3><p>${s.p}</p></div></div>`).join('')};
-put('row1',ROW1);put('row2',ROW2);
+const put=(el,list)=>{document.getElementById(el).innerHTML=list.map(s=>s.card?`<div class="dir">${s.card}</div>`:`<div class="dir"><div class="phone"><i class="vol"></i><div class="scr">${s.h}</div></div><div class="meta"><h3>${sw(s.c)}${s.n}<small>${s.k}</small></h3><p>${s.p}</p></div></div>`).join('')};
+const FLOW=[['1','Name','red'],['2','Goal','gold','gold, to confirm'],['3','Experience','emerald'],['4','Days a week','blue'],['5','Kit','red','dumbbells only: which, and a bench'],['6','Apple Health','emerald'],['7','Your first week','red','the payoff']];
+const flowCard=`<div class="flow"><div class="fh">The order</div>${FLOW.map(([n,t,c,x])=>`<div class="fr"><i style="background:${COL[c].ch}"></i><b>${n}</b><span>${t}${x?`<small>${x}</small>`:''}</span></div>`).join('')}
+<div class="fe">Onboarding ends</div>
+<div class="fr"><i style="background:#f4f4f5"></i><b>+</b><span>Bruut Pro<small>once, a sheet over Home; × to close</small></span></div>
+<div class="fr"><i style="background:#ff2a14"></i><b>→</b><span>First Home<small>its own red wash; or the logger, if you tapped Start</small></span></div>
+<p>The paywall is no longer a step: the bar counts the six questions, the payoff ends the flow, and Pro comes after it, once.</p></div>`;
+put('row1',ROW1);put('row2',[...ROW2,{card:flowCard}]);
 
 /* the icon family, round 5: two-tone solid, no chip */
-const GROUPS=[['Goal','violet',['stronger','muscle','leaner','showup']],['Experience','emerald',['exp0','exp1','exp2']],['Kit','red',['gym','home','dumbbells','bands']],['Dumbbells and bench','red',['adjustable','fixed','dbrack','other','flat','incline','nobench']],['Apple Health','emerald',['sleep','heart','steps','weight','workouts']],['The plan','red',['barbell','dumbbell','lock']]];
+const GROUPS=[['Goal','gold',['stronger','muscle','leaner','showup']],['Experience','emerald',['exp0','exp1','exp2']],['Kit','red',['gym','home','dumbbells','bands']],['Dumbbells and bench','red',['adjustable','fixed','dbrack','other','flat','incline','nobench']],['Apple Health','emerald',['sleep','heart','steps','weight','workouts']],['The plan','red',['barbell','dumbbell','lock']]];
 const PH=h=>`<div class="phone"><i class="vol"></i><div class="scr">${h}</div></div>`;
-const CMP=items=>`<div class="cmp">${items.map(([n,pick,d,html])=>`<div class="cm${pick?' pk':''}"><div class="cmh"><b>${n}</b>${pick?'<i>PICK</i>':''}<span>${d}</span></div><div class="cmp2">${html}</div></div>`).join('')}</div>`;
-const OLDLO={red:'#c9321f',violet:'#6450f2',emerald:'#17924f',blue:'#2a6ad6'};
-const CR={red:['3.4','4.0'],violet:['3.5','4.2'],emerald:['4.6','5.9'],blue:['3.6','4.5']};
-const LOSET={red:['gym','dumbbells','barbell','home'],violet:['stronger','muscle','leaner','showup'],emerald:['heart','sleep','exp1','steps'],blue:['showup','lock','stronger','gym']};
-const asViolet=(ch,pal,f)=>{const c0={...COL.violet},p0=PAL.violet;COL.violet.ch=ch;COL.violet.l=ch;PAL.violet=pal;try{return f()}finally{Object.assign(COL.violet,c0);PAL.violet=p0}};
-const miniGoal=()=>`<div class="scr mini"><div class="layer" style="left:0;right:0;top:-38px;height:340px">${head(2,{skip:''})}${Q(112,'What are you<br><em>training for?</em>','violet')}${ANS({top:196,k:'stronger',t:'Get stronger',d:'Heavier lifts on the big ones',on:true,step:2})}${ANS({top:264,k:'muscle',t:'Build muscle',d:'More sets where you need them',step:2})}</div></div>`;
-const VIOS=[['Light violet #8C7BFF','Now. 6.1:1 on black: the words, ring and icons all read.','#8c7bff',{hi:'#9b8cff',lo:'#7462f7'}],
- ['White #F4F4F5','No hue: calm, but the step stops moving the colour forward, and white is already the button.','#f4f4f5',{hi:'#f4f4f5',lo:'#8d8d94'}],
- ['Deep violet #4A33FF','The wash colour. 3.1:1 on black: the words and ring go dim; the icon needs a lighter top tone (#7B68FF) to read.','#4a33ff',{hi:'#7b68ff',lo:'#4a33ff'}]];
+const OLDLO={red:'#c9321f',violet:'#6450f2',emerald:'#17924f',blue:'#2a6ad6',gold:'',orange:''};
+const CR={red:['3.4','4.0'],violet:['3.5','4.2'],emerald:['4.6','5.9'],blue:['3.6','4.5'],gold:['','6.4'],orange:['','4.6']};
+const LOSET={red:['gym','dumbbells','barbell','home'],violet:['stronger','muscle','leaner','showup'],emerald:['heart','sleep','exp1','steps'],blue:['showup','lock','stronger','gym'],gold:['stronger','muscle','leaner','showup'],orange:['stronger','muscle','leaner','showup']};
+const withStep=(cn,f)=>{const k=STEPC[1];STEPC[1]=cn;try{return f()}finally{STEPC[1]=k}};
+const GOALC=[['gold','Records gold #FFC94D','In the flow now, as asked. It reads well (12:1 on the row), but in Bruut gold means a record: the gold plate, "NEW RECORD", the record count. A first-day goal in gold says "record" before there is one.','SHOWN IN FLOW'],
+ ['violet','Light violet #8C7BFF','Round 5, unchanged. No clash with anything; 5.6:1 on the row.',''],
+ ['orange','Orange #FF7A1A','The alternative that is clearly not records gold: a warm step with no meaning elsewhere. It sits between brand red and the amber "Hold" on Health, so it must stay this orange. 7:1 on the row.','']];
+const GOLDNOW=`<div class="gnow"><span class="k" style="position:static;color:#8d8d94">Where gold lives today</span>
+<span class="gi"><svg width="34" height="34" viewBox="0 0 34 34"><circle cx="17" cy="17" r="15" fill="#946112"/><circle cx="17" cy="17" r="12.5" fill="#d79e30"/><circle cx="17" cy="17" r="5" fill="#432905"/></svg>the gold plate</span>
+<span class="gi"><b style="color:#ffc94d;font:700 11px Inter;letter-spacing:.08em">NEW RECORD</b></span>
+<span class="gi">Bench Press <b class="num" style="font-size:14px;color:#ffc94d">140 × 8</b></span>
+<span class="gi">38 workouts · <b style="color:#ffc94d">9 records</b></span>
+<span class="gi"><b style="color:#ffb340">Hold</b>&nbsp;amber, on Health</span></div>`;
 document.getElementById('fam').innerHTML=`<div class="rules">
-<div class="rule"><b>Two-tone solid</b>Back to round 3, without the chip. The part you load or hold in the step's bright tone, the structure in its darker tone, details cut out. No white, no outline.</div>
-<div class="rule"><b>No tile</b>The icon sits right on the row and takes the room the chip had: about 41 in a 44 answer slot, 32 in Health rows, 30 in lift rows, 26 in Profile, 21 in a pill.</div>
-<div class="rule"><b>Dark tone, lifted</b>The shade is now 4:1 or better on the #151517 row and on black, so the structure never sinks at 28 px. Red #D93B26, violet #7462F7, emerald #1BA85B, blue #367BE6.</div>
-<div class="rule"><b>The pick: ring</b>The picked row stays dark, takes a 2 pt ring and a soft glow in the step colour, a coloured check and bold white text. The icon keeps its colour.</div></div>
-<h4>A or B: no tile, or a black tile · Goal and Kit</h4>`+
-CMP([['A · No tile',1,'The two-tone icon right on the row, larger. Quietest: the colour lives in the icon, the ring and the words.',withOpt({tile:'none'},()=>PH(s2())+PH(s5()))],
- ['B · Black tile',0,'A near-black #0A0A0B tile, radius 30%, a hairline edge, on the #151517 row. Tidy rhythm, but it is a second box inside the row, at the size of the old chip.',withOpt({tile:'black'},()=>PH(s2())+PH(s5()))]])+
-`<h4>The picked answer: (1) or (2) · Goal and Days</h4>`+
-CMP([['(1) Solid fill',0,'The row fills with the step colour, black text, the icon turns black two-tone. Loudest pick; it is the round-4 look without the chip.',withOpt({pick:'fill'},()=>PH(s2())+PH(s4()))],
- ['(2) Ring and glow',1,'Calmer: the row stays dark with a 2 pt ring, a 13% tint and a soft glow, a coloured check, bold white text. Still unmistakable, and the icon stays in colour.',withOpt({pick:'ring'},()=>PH(s2())+PH(s4()))]])+
-`<h4>The family: two-tone solid, no tile, at 96, 44 and 28</h4>`+
+<div class="rule"><b>Confirmed: no tile</b>The round-3 two-tone icons, bright tone for the part you load or hold, darker tone for the structure, sitting right on the row: 41 in a 44 answer slot, 32 in Health rows, 30 in lift rows, 21 in a pill.</div>
+<div class="rule"><b>Confirmed: ring</b>The picked row stays dark with a 13% tint, a 2 pt ring and a soft glow in the step colour, a coloured check and bold white text; the icon keeps its colour.</div>
+<div class="rule"><b>Dark tone, lifted</b>The shade is 4:1 or better on the #151517 row and on black, so the structure holds at 28 px. Red #D93B26, violet #7462F7, emerald #1BA85B, blue #367BE6, gold #C98E14, orange #D0600A.</div>
+<div class="rule"><b>Onboarding only, for now</b>The owner has not decided whether these icons go app-wide. They are drawn for onboarding; the rest of Bruut keeps its glyphs until that is settled.</div></div>
+<h4>Owner's question: the goal step in gold · confirm one</h4>
+<div class="cmp3">${GOALC.map(([cn,n,d,tag])=>`<div class="cm${tag?' pk':''}"><div class="cmh"><b><i class="sq" style="background:${COL[cn].ch}"></i>${n}</b>${tag?`<i>${tag}</i>`:''}<span>${d}</span></div><div class="cmp2" style="justify-content:center">${withStep(cn,()=>PH(s2()))}</div></div>`).join('')}</div>
+${GOLDNOW}
+<h4>The onboarding icons: two-tone solid, no tile, at 96, 44 and 28 (goal in gold)</h4>`+
 GROUPS.map(([g,c,ks])=>`<div class="grid">${ks.map(k=>`<div class="cell"><div class="sizes">${glyphG(k,96,c)}${glyphG(k,44,c)}${glyphG(k,28,c)}</div><div class="nm">${ICONS[k].n} <small>${({'Dumbbells and bench':'Dumbbells','Apple Health':'Health'})[g]||g}</small></div></div>`).join('')}</div>`).join('<div style="height:12px"></div>')+
-`<h4>The dark tone at 28 px: round 3, then lifted</h4><div class="lo4">${Object.keys(OLDLO).map(c=>`<div class="lc"><div class="lh"><b>${COL[c].n}</b></div>${[['Round 3',OLDLO[c],CR[c][0]],['Round 5',PAL[c].lo,CR[c][1]]].map(([n,lo,r])=>`<div class="lr"><span class="ln">${n}<i style="background:${lo}"></i>${lo.toUpperCase()} · ${r}:1</span><span class="lb" style="background:#000">${LOSET[c].map(k=>icon(k,28,{hi:PAL[c].hi,lo})).join('')}</span><span class="lb" style="background:#151517">${LOSET[c].map(k=>icon(k,28,{hi:PAL[c].hi,lo})).join('')}</span></div>`).join('')}</div>`).join('')}</div>
-<h4>The same icons across Bruut: Profile</h4>
-<div class="prof1"><div class="grp">${[['barbell','red','Equipment','45 lb bar · 7 plates'],['showup','violet','Goals','4 a week · 10K · 100 oz'],['dumbbell','red','Workout','Rest 2:00 · haptics'],['heart','emerald','Apple Health','On'],['steps','emerald','Steps','Read from Health'],['lock','blue','Your data','On this phone']].map(([k,cn,t,v])=>`<div class="row">${glyphG(k,28,cn)}<span style="flex:1;font:600 14.5px Inter;letter-spacing:-.01em;white-space:nowrap">${t}</span><span style="font:500 13px Inter;color:#8d8d94;white-space:nowrap">${v}</span>${icon('chev',12,'#55555b')}</div>`).join('')}</div>
-<p class="pn">Profile on health.html's dark tiles, no tile behind the icons: each icon two-tone in the colour of what the row is about (training red, goals violet, Health emerald, your data blue), at 26 in the 28 slot. Controls (back, check, open, play) stay plain.</p></div>
-<h4>Owner's question: the goal step's violet</h4>
-<div class="vio">${VIOS.map(([n,d,ch,pal],i)=>`<div class="vc"><div class="vh"><i style="background:${ch}"></i><b>${n}</b>${i===0?'<em>NOW</em>':''}</div><span>${d}</span>${asViolet(ch,pal,miniGoal)}</div>`).join('')}</div>`;
+`<h4>The dark tone at 28 px, on black and on the row</h4><div class="lo4">${Object.keys(OLDLO).map(c=>`<div class="lc"><div class="lh"><b>${COL[c].n}</b></div>${(OLDLO[c]?[['Round 3',OLDLO[c],CR[c][0]],['Now',PAL[c].lo,CR[c][1]]]:[['New',PAL[c].lo,CR[c][1]]]).map(([n,lo,r])=>`<div class="lr"><span class="ln">${n}<i style="background:${lo}"></i>${lo.toUpperCase()} · ${r}:1</span><span class="lb" style="background:#000">${LOSET[c].map(k=>icon(k,28,{hi:PAL[c].hi,lo})).join('')}</span><span class="lb" style="background:#151517">${LOSET[c].map(k=>icon(k,28,{hi:PAL[c].hi,lo})).join('')}</span></div>`).join('')}</div>`).join('')}</div>`;
 
 /* ---------- the icon treatments, compared ---------- */
 const EIGHT=[['dumbbells','red'],['gym','red'],['flat','red'],['muscle','violet'],['stronger','violet'],['showup','violet'],['sleep','emerald'],['heart','emerald']];

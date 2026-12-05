@@ -37,17 +37,17 @@ enum HomeLook {
 
     // MARK: Colour
 
-    /// Today's muscles on the body.
-    static let lit = Sprint.coral
+    /// Today's muscles on the body: bright white, on the day's wash.
+    static let lit = Color.white
     /// The other muscles.
     static let bodyDot = Color(white: 0.40)
     /// The body between and around the muscles.
     static let bodyDim = Color(white: 0.24)
     /// A step segment on its way to full.
-    static let stepWarm = LinearGradient(colors: [Color(red: 1.0, green: 0.70, blue: 0.48), Color(red: 1.0, green: 0.54, blue: 0.36)],
+    static let stepWarm = LinearGradient(colors: [Color.white.opacity(0.72), Color.white.opacity(0.88)],
                                          startPoint: .leading, endPoint: .trailing)
-    /// A full step segment.
-    static let stepFull = Sprint.coral
+    /// A full step segment: white until the goal (green then).
+    static let stepFull = Sprint.primary
     /// An empty step segment.
     static let stepEmpty = Color(white: 0.15)
     /// Better than yesterday.
@@ -70,7 +70,7 @@ enum HomeLook {
 // MARK: - The halftone body
 
 /// The muscle map's plates as a halftone: a hex grid of dots, big and
-/// coral on today's muscles, small and grey on the rest, and smaller still
+/// white on today's muscles, small and grey on the rest, and smaller still
 /// on the body between them. Dots near the top of a muscle are a little
 /// bigger, so the figure reads as lit from above. `region` shows the half
 /// that today trains, fading out where the tiles start.
@@ -238,9 +238,9 @@ enum HalftoneDots {
 
 // MARK: - Start
 
-/// Home's pill under today's workout: coral when training is the next
-/// step ("Start", "Resume"), a quiet glass pill otherwise ("Start another",
-/// "Train anyway").
+/// Home's pill under today's workout: the one white button when training
+/// is the next step ("Start", "Resume"), black 30% on the wash otherwise
+/// ("Start another", "Train anyway").
 struct HomePillStyle: ButtonStyle {
     var primary = true
 
@@ -251,8 +251,8 @@ struct HomePillStyle: ButtonStyle {
             .minimumScaleFactor(0.8)
             .padding(.horizontal, Space.g5)
             .frame(minWidth: 116, minHeight: Space.minHit)
-            .foregroundStyle(primary ? Sprint.coralInk : Color.white)
-            .background(primary ? Sprint.coral : Color.white.opacity(0.1), in: .capsule)
+            .foregroundStyle(primary ? Sprint.onPrimary : Color.white)
+            .background(primary ? Sprint.primary : Color.black.opacity(0.3), in: .capsule)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(Motion.snap, value: configuration.isPressed)
             .contentShape(.capsule)

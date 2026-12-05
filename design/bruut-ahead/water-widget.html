@@ -1,0 +1,995 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Water Widget Styles</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600;700;800&family=Inter:wght@400;500;600;700;800&family=Barlow+Condensed:ital,wght@1,800;1,900&display=swap" rel="stylesheet">
+<style>
+/* VOICE a design review for the founder: three ways to draw today's water
+   IDEA one Style switch in Edit Widget sets both the small Water widget and the in-app Home tile
+   PICTURE every state at 1.3x and true size, then beside Steps Track on Home, the switcher and number-fit tests
+   COLOUR black surfaces; water blue #4AA3FF for water, emerald only once the goal is met, red only for the BRUUT wordmark
+   TYPE Unbounded numbers, Inter words, the BRUUT wordmark in a condensed black italic
+   LAYOUT sheet 1: the three styles in four states; sheet 2: pairing, switcher, number fit */
+:root{color-scheme:light dark;--bg:#e8e5e1;--ink:#141414;--mute:#5b5853;--line:#cfcac3;--card:#f3f1ee}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111112;--ink:#ededed;--mute:#a19f9b;--line:#2a2a2c;--card:#1a1a1c}}
+:root[data-theme=light]{color-scheme:light;--bg:#e8e5e1;--ink:#141414;--mute:#5b5853;--line:#cfcac3;--card:#f3f1ee}
+:root[data-theme=dark]{color-scheme:dark;--bg:#111112;--ink:#ededed;--mute:#a19f9b;--line:#2a2a2c;--card:#1a1a1c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,-apple-system,system-ui,sans-serif;overflow-x:clip}
+.shot{margin:0 auto;padding:34px 34px 40px;width:1400px}
+.shot+.shot{border-top:1px solid var(--line)}
+.shot h1{font:700 34px/1.05 Unbounded,sans-serif;letter-spacing:-.035em;margin:0 0 10px}
+.lede{margin:0 0 20px;color:var(--mute);font-size:14.5px;max-width:118ch}
+.lede b{color:var(--ink)}
+.k{font:700 10.5px Inter;letter-spacing:.09em;text-transform:uppercase;color:var(--mute);margin:0 0 8px}
+.note{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 20px;font-size:13.5px;line-height:1.5;margin:0 0 22px}
+.note h3{margin:0 0 6px;font:700 15px Inter}
+.note b{color:var(--ink)}
+
+/* concept rows */
+.crow{display:grid;grid-template-columns:240px 262px 316px 1fr;gap:16px;align-items:start;padding:20px 0;border-top:1px solid var(--line)}
+.ccap h3{margin:0 0 4px;font:700 19px/1.15 Unbounded;letter-spacing:-.03em}
+.ccap .num{font:700 11px Inter;letter-spacing:.09em;color:var(--mute);margin-bottom:6px;text-transform:uppercase}
+.ccap p{margin:0 0 8px;font-size:13px;line-height:1.45;color:var(--mute)}
+.ccap p b{color:var(--ink)}
+.tag{display:inline-block;font:700 10.5px/1 Inter;letter-spacing:.07em;text-transform:uppercase;padding:6px 9px;border-radius:7px;background:var(--ink);color:var(--bg)}
+.tag.alt{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}
+.sub{font:600 11px Inter;color:var(--mute);margin-top:7px;letter-spacing:.01em}
+
+.patch{position:relative;border-radius:24px;overflow:hidden;padding:20px;display:flex;gap:22px;align-items:flex-start;background-color:#18171a;background-image:radial-gradient(90% 70% at 15% 10%,#3b3530 0%,rgba(0,0,0,0) 70%),radial-gradient(80% 70% at 100% 100%,#262b36 0%,rgba(0,0,0,0) 70%)}
+.patch.tw{background-color:#1b130d;background-image:radial-gradient(90% 70% at 20% 10%,#5a3d24 0%,rgba(0,0,0,0) 70%),radial-gradient(70% 60% at 100% 100%,#3a2a1d 0%,rgba(0,0,0,0) 70%)}
+.icons{display:flex;flex-direction:column;gap:20px;padding-top:4px}
+.ic{width:60px;text-align:center;font:500 11px/1 Inter;color:rgba(255,255,255,.92)}
+.ic i{display:block;width:60px;height:60px;border-radius:14px;margin-bottom:6px}
+.big{border-radius:30px;padding:0;background:#1a191c;overflow:hidden}
+.app{background:#070708;border-radius:24px;padding:16px}
+.dark{background:#141416;border-radius:24px;padding:18px}
+
+/* widget */
+.w{position:relative;flex:none;overflow:hidden;border-radius:22px;background:var(--wbg);box-shadow:inset 0 0 0 1px var(--wst);color:var(--fg);font-family:Inter,sans-serif;isolation:isolate;width:158px;height:158px}
+.a{position:absolute}
+.U{font-family:Unbounded,sans-serif;font-weight:700;letter-spacing:-.045em;line-height:1;white-space:nowrap}
+.wm{font:italic 900 15.5px/1 'Barlow Condensed',sans-serif;color:var(--red);letter-spacing:.015em}
+.hdr{position:absolute;left:16px;right:16px;top:15px;display:flex;justify-content:space-between;align-items:baseline;height:14px}
+.lab{font:700 10.5px/1 Inter;letter-spacing:.08em;text-transform:uppercase;color:var(--fg3);white-space:nowrap}
+.sent{font:500 12.5px/1.2 Inter;color:var(--fg3);white-space:nowrap}
+.sent b{font-weight:650;color:var(--fg)}
+.sent b.ok{color:var(--green)}
+.segs{display:grid;gap:2px}
+.segs i{display:block;border-radius:2.5px;background:var(--off)}
+/* in-app tile */
+.tile{position:relative;flex:none;width:150px;height:132px;border-radius:26px;background:#151517;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06);color:#fff;font-family:Inter,sans-serif;overflow:hidden}
+.tlab{position:absolute;left:16px;top:16px;display:flex;gap:6px;align-items:center;font:600 13px/1 Inter;color:#b9b9bf;white-space:nowrap}
+.chip{position:absolute;right:12px;top:12px;height:28px;padding:0 10px;border-radius:14px;background:#2a2a2e;color:#e8e8ec;font:600 12px/28px Inter;white-space:nowrap}
+.pair{display:flex;gap:8px}
+
+/* modes (as widgets.html) */
+.full{--ghost:#232327;--trk:#2e2e33;--wbg:#0c0c0d;--wst:rgba(255,255,255,.075);--fg:#fff;--fg2:#b9b9bf;--fg3:#8d8d94;--off:#2a2a2f;--low:#55555c;--red:#ff2a14;--green:#2fd67b;--ring:#0c0c0d}
+.tile.full{--ghost:#26262b;--trk:#303036;--wbg:#151517;--off:#2c2c31;--ring:#151517}
+.tint{--wbg:rgba(46,27,10,.62);--wst:rgba(255,214,170,.16);--fg:#ffe7cf;--fg2:rgba(255,231,207,.74);--fg3:rgba(255,231,207,.56);--off:rgba(255,214,170,.17);--low:rgba(255,214,170,.36);--red:#ffb06a;--green:#ffb06a;--ring:#2b1d10;--trk:rgba(255,214,170,.2);--ghost:rgba(255,214,170,.1)}
+.tint.w{backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4)}
+
+/* states sheet */
+.srow{display:grid;grid-template-columns:200px repeat(4,261px);gap:16px;align-items:start;padding:16px 0;border-top:1px solid var(--line)}
+.trow{display:grid;grid-template-columns:200px repeat(3,330px);gap:16px;align-items:start;padding:16px 0;border-top:1px solid var(--line)}
+.shead{font:700 10.5px Inter;letter-spacing:.09em;text-transform:uppercase;color:var(--mute)}
+.slab h3{margin:0 0 4px;font:700 17px/1.15 Unbounded;letter-spacing:-.03em}
+.slab p{margin:0;font-size:12.5px;line-height:1.42;color:var(--mute)}
+.cellcap{font:500 12px/1.35 Inter;color:var(--mute);margin-top:8px}
+.cellcap b{color:var(--ink)}
+
+/* round 2 */
+.replay{font:600 12px Inter;border:0;border-radius:999px;padding:7px 13px;background:var(--ink);color:var(--bg);cursor:pointer}
+.grid6{display:grid;grid-template-columns:repeat(6,198px);gap:16px;align-items:start}
+.lrow2{display:grid;grid-template-columns:260px repeat(4,206px);gap:16px;align-items:start;padding:14px 0;border-top:1px solid var(--line)}
+.poses{display:flex;gap:10px;background:#0c0c0d;border-radius:22px;padding:18px 20px;width:max-content}
+.pose{display:flex;flex-direction:column;align-items:center;gap:10px;width:112px;padding:8px 0}
+.pose span{font:600 11px Inter;color:#8d8d94}
+.poses2{display:grid;grid-template-columns:repeat(3,max-content);gap:16px}
+.srow2{display:grid;grid-template-columns:repeat(5,237px);gap:16px;align-items:start}
+.together{display:grid;grid-template-columns:430px 1fr;gap:28px;align-items:start}
+.phone2{width:414px;padding:12px;border-radius:62px;background:linear-gradient(150deg,#55555b 0%,#232326 22%,#2e2e32 60%,#4a4a50 100%)}
+.scr2{position:relative;width:390px;height:720px;border-radius:50px;overflow:hidden;color:#fff;font-family:Inter,sans-serif}
+.wp2{position:absolute;inset:0;background-color:#18171a;background-image:radial-gradient(70% 45% at 20% 18%,#3b3530 0%,rgba(0,0,0,0) 70%),radial-gradient(60% 50% at 90% 70%,#262b36 0%,rgba(0,0,0,0) 70%)}
+.dim{position:absolute;inset:0;background:rgba(0,0,0,.45);backdrop-filter:blur(14px)}
+.sheet{position:absolute;left:14px;right:14px;top:282px;border-radius:34px;background:rgba(38,38,42,.96);padding:18px 16px 16px;box-shadow:0 20px 50px rgba(0,0,0,.4)}
+.srow3{display:flex;justify-content:space-between;align-items:center;height:44px;padding:0 14px;border-radius:12px;background:#323236;font:500 15px Inter}
+.list{margin-top:8px;border-radius:12px;background:#323236;padding:4px 0}
+.opt{display:flex;align-items:center;gap:14px;padding:7px 14px;font:500 15px Inter;position:relative}
+.opt+.opt{border-top:1px solid rgba(255,255,255,.07)}
+.thumb{border-radius:8px;overflow:hidden;width:57px;height:57px}
+.ck{position:absolute;right:14px;width:22px;height:22px;border-radius:50%;background:#f4f4f5;display:flex;align-items:center;justify-content:center}
+.tog{width:51px;height:31px;border-radius:16px;background:#34c759;position:relative}.tog i{position:absolute;right:2px;top:2px;width:27px;height:27px;border-radius:50%;background:#fff}
+.r1{margin:0 auto;width:1400px;padding:40px 34px 0;border-top:6px solid var(--ink)}
+.r1 h1{font:700 40px/1 Unbounded;letter-spacing:-.04em;margin:0}
+
+/* round 3 */
+.ba{display:grid;grid-template-columns:230px 1fr;gap:20px;align-items:start;padding:18px 0;border-top:1px solid var(--line)}
+.balab p{margin:8px 0 0;font-size:13px;line-height:1.45;color:var(--mute)}
+.r3pair{display:flex;gap:18px;align-items:flex-start}
+.grid4{display:grid;grid-template-columns:repeat(4,237px);gap:18px;align-items:start}
+.icons3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.ic3{background:#0c0c0d;border-radius:22px;padding:20px;color:#fff}
+.ic3 h3{margin:14px 0 4px;font:700 15px Inter}.ic3 p{margin:0;font-size:12.5px;line-height:1.45;color:#a3a1a8}
+.icrow{display:flex;align-items:flex-end;gap:22px;padding:6px 4px}
+.opts3{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.ob p{margin:8px 0 10px;font-size:13px;line-height:1.45;color:var(--mute)}.ob p b{color:var(--ink)}
+.orow{display:flex;gap:14px;background:#070708;border-radius:24px;padding:14px;width:max-content}
+.fitrow{display:grid;grid-template-columns:110px repeat(4,198px);gap:16px;align-items:start;padding:12px 0;border-top:1px solid var(--line)}
+
+/* round 4 */
+.r4opt{padding:22px 0;border-top:1px solid var(--line)}
+.r4h{display:flex;gap:16px;align-items:flex-start;margin-bottom:14px}
+.r4h h3{margin:2px 0 4px;font:700 19px/1.2 Unbounded;letter-spacing:-.03em;display:flex;gap:10px;align-items:center}
+.r4h p{margin:0;font-size:13.5px;line-height:1.45;color:var(--mute);max-width:130ch}.r4h p b{color:var(--ink)}
+.r4k{flex:none;width:38px;height:38px;border-radius:12px;background:var(--ink);color:var(--bg);font:700 19px/38px Unbounded;text-align:center}
+.r4row{display:flex;gap:14px;margin-bottom:14px}
+.r4true{display:grid;grid-template-columns:repeat(5,158px);gap:12px;width:max-content;padding:18px}
+
+/* water */
+.full{--water:#4aa3ff;--wtrk:#1d2733;--glo:#33414f}
+.tile.full{--wtrk:#1f2a36;--glo:#36444f}
+.wbtn{display:inline-flex;align-items:center;gap:5px;border-radius:999px;background:#f4f4f5;color:#0a0a0b;font-family:Inter,sans-serif;font-weight:700;white-space:nowrap;letter-spacing:-.01em}
+.tchip{position:absolute;height:26px;padding:0 10px;border-radius:13px;background:#22303f;color:#bfe0ff;font:650 12px/26px Inter;white-space:nowrap}
+.wsb{display:grid;grid-template-columns:250px 1fr;gap:22px;padding:22px 0;border-top:1px solid var(--line)}
+.wsh h3{margin:0 0 8px;font:700 21px/1.15 Unbounded;letter-spacing:-.03em;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.wsh p{margin:0;font-size:13px;line-height:1.48;color:var(--mute)}
+.wrow{display:flex;gap:18px;align-items:flex-start}
+.wrow .cellcap{margin-top:6px}
+.pairrow{margin-bottom:18px}
+.fitw{display:grid;grid-template-columns:120px repeat(5,182px);gap:14px;align-items:start;padding:10px 0;border-top:1px solid var(--line)}
+.fitw .slab h3{font-size:16px}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+/* ================= helpers ================= */
+const A=(st,h='')=>`<div class="a" style="${st}">${h}</div>`;
+const fmt=n=>n.toLocaleString('en-US');
+const HDR=(met)=>`<div class="hdr"><span class="wm">BRUUT</span><span class="lab" style="${met?'color:var(--green)':''}">Steps</span></div>`;
+const SHOE='<svg width="15" height="12" viewBox="0 0 15 12" style="display:block"><path d="M1 9.5c0-2 .3-4.5 1-7.5l3 .6c.4 1.6 1.6 2.6 3.2 2.9l3.6.7c1.6.3 2.6 1.4 2.6 2.8v.5z" fill="currentColor"/></svg>';
+const DROP='<svg width="11" height="14" viewBox="0 0 11 14" style="display:block"><path d="M5.5 1C3.5 4 1 6.6 1 9a4.5 4.5 0 0 0 9 0c0-2.4-2.5-5-4.5-8z" fill="currentColor"/></svg>';
+const FLAG=(s,c)=>`<svg width="${s}" height="${s}" viewBox="0 0 14 14" style="display:block"><path d="M3 13.2V1.3" stroke="${c}" stroke-width="1.8" stroke-linecap="round"/><path d="M3.4 1.6h8.2l-1.9 2.9 1.9 2.9H3.4z" fill="${c}"/></svg>`;
+const SC=(w,h,s,inner)=>`<div style="width:${w*s}px;height:${h*s}px;flex:none"><div style="width:${w}px;height:${h}px;transform:scale(${s});transform-origin:0 0">${inner}</div></div>`;
+function fitAll(){document.querySelectorAll('[data-fit]').forEach(el=>{const max=+el.dataset.fit;let fs=parseFloat(getComputedStyle(el).fontSize);let guard=80;const mn=+el.dataset.min||0;while(el.scrollWidth>max+0.5&&guard--&&fs>mn){fs-=.5;el.style.fontSize=fs+'px'}})}
+
+/* ================= data ================= */
+const GOAL=10000;
+const HS=[0,0,0,0,0,0,60,720,880,310,260,640,1280,420,350,290,910,1204,88,0,0,0,0,0];   // 7,412 by 6:42 PM
+const HS2=HS.slice();HS2[18]=1450;HS2[19]=1620;HS2[20]=610;HS2[21]=202;                   // 11,206 by 9:12 PM
+const HS0=Array(24).fill(0);HS0[6]=120;HS0[7]=192;                                         // 312 by 7:40 AM
+const ST={
+  mid:  {key:'mid',  steps:7412, hs:HS, now:18,mi:'3.4',time:'6:42 PM',trend:'↑ 12%',name:'Mid-day'},
+  met:  {key:'met',  steps:11206,hs:HS2,now:21,mi:'5.1',time:'9:12 PM',trend:'↑ 21%',name:'Goal met',hit:'7:44 PM'},
+  early:{key:'early',steps:312,  hs:HS0,now:7, mi:'0.1',time:'7:40 AM',trend:'↓ 9%', name:'Early morning'}};
+for(const s of Object.values(ST)){s.met=s.steps>=GOAL;s.p=Math.min(1,s.steps/GOAL);s.pct=Math.round(s.steps/GOAL*100);s.left=GOAL-s.steps;s.over=s.steps-GOAL}
+const numCol=s=>s.met?'color:var(--green)':'';
+/* the one sentence, shared by widget and tile */
+const SENT=(s,short=false)=>s.met?`<b class="ok">Goal met.</b> +${fmt(s.over)}`:`<b>${fmt(s.left)}</b> to go.`;
+
+const WG=(mode,inner)=>`<div class="w ${mode}">${inner}</div>`;
+const TL=(s,inner,{lab='left:16px;top:16px',chip='right:12px;top:12px'}={})=>`<div class="tile full"><div class="tlab" style="${lab}">${SHOE}Steps</div><div class="chip" style="${chip}">${s.trend}</div>${inner}</div>`;
+const WATER=()=>`<div class="tile full"><div class="tlab" style="color:#9fcfff">${DROP}Water</div><div class="chip" style="background:#22303f;color:#bfe0ff">+8 oz</div><div class="a U" style="left:16px;top:44px;font-size:26px;letter-spacing:-.04em">58 oz</div><div class="a" style="left:16px;top:76px;font:500 12px Inter;color:#8d8d94;white-space:nowrap">of 100 oz · 58%</div><div class="a" style="left:16px;right:16px;bottom:16px">${segBar(20,.6,14,'#4aa3ff','#1d2733')}</div></div>`;
+
+/* ================= V1 Segments ================= */
+function segBar(n,p,h,on='var(--fg)',off='var(--off)'){
+  const f=p*n;let s='';
+  for(let i=0;i<n;i++){const fr=Math.max(0,Math.min(1,f-i));
+    s+=`<i style="height:${h}px;background:${fr>=1?on:fr<=0?off:`linear-gradient(90deg,${on} ${(fr*100).toFixed(0)}%,${off} ${(fr*100).toFixed(0)}%)`}"></i>`}
+  return `<div class="segs" style="grid-template-columns:repeat(${n},1fr)">${s}</div>`}
+const v1={id:'segments',n:'1',name:'Segments',
+  w:(s,mode)=>WG(mode,HDR(s.met)+
+    A('left:16px;top:41px',`<div class="U" data-fit="126" style="font-size:40px;${numCol(s)}">${fmt(s.steps)}</div>`)+
+    A('left:16px;top:89px',`<div class="sent">${SENT(s)}</div>`)+
+    A('left:16px;right:16px;bottom:16px',segBar(20,s.p,20,s.met?'var(--green)':'var(--fg)'))),
+  t:s=>TL(s,
+    A('left:16px;top:44px',`<div class="U" data-fit="118" style="font-size:26px;letter-spacing:-.04em;${s.met?'color:#2fd67b':''}">${fmt(s.steps)}</div>`)+
+    A('left:16px;top:76px',`<div class="sent" style="font-size:12px">${SENT(s)}</div>`)+
+    A('left:16px;right:16px;bottom:16px',segBar(20,s.p,14,s.met?'#2fd67b':'#fff','#2c2c31')))};
+
+/* ================= V2 Hour skyline ================= */
+function sky(s,w,h,{dot=true}={}){
+  const n=24,g=w>=124?2:1.6,bw=(w-(n-1)*g)/n,mx=Math.max(1450,...s.hs);
+  let cum=0,hitAt=99;s.hs.forEach((v,i)=>{cum+=v;if(cum>=GOAL&&hitAt===99)hitAt=i});
+  let out='';
+  s.hs.forEach((v,i)=>{const x=(i*(bw+g)).toFixed(2);
+    if(i>s.now){out+=`<rect x="${x}" y="${h-2}" width="${bw.toFixed(2)}" height="2" rx="1" fill="var(--off)"/>`;return}
+    const bh=Math.max(2,v/mx*h);
+    const col=i>=hitAt?'var(--green)':v>=250?'var(--fg)':'var(--low)';
+    out+=`<rect x="${x}" y="${(h-bh).toFixed(2)}" width="${bw.toFixed(2)}" height="${bh.toFixed(2)}" rx="${Math.min(1.5,bw/2)}" fill="${col}"/>`;
+    if(i===s.now&&dot&&!s.met)out+=`<circle cx="${(+x+bw/2).toFixed(2)}" cy="${(h-bh-4.5).toFixed(2)}" r="2" fill="var(--fg)"/>`;
+  });
+  return `<svg width="${w}" height="${h}" style="display:block;overflow:visible">${out}</svg>`}
+const v2={id:'skyline',n:'2',name:'Hour skyline',
+  w:(s,mode)=>WG(mode,HDR(s.met)+
+    A('left:16px;top:40px',`<div class="U" data-fit="126" style="font-size:34px;${numCol(s)}">${fmt(s.steps)}</div>`)+
+    A('left:16px;top:80px',`<div class="sent" data-fit="126">${s.met?`<b class="ok">Goal met</b> at ${s.hit}`:SENT(s)}</div>`)+
+    A('left:16px;bottom:16px',sky(s,126,40))),
+  t:s=>TL(s,
+    A('left:16px;top:44px',`<div class="U" data-fit="118" style="font-size:26px;letter-spacing:-.04em;${s.met?'color:#2fd67b':''}">${fmt(s.steps)}</div>`)+
+    A('left:16px;top:76px',`<div class="sent" data-fit="118" style="font-size:12px">${s.met?`<b class="ok">Goal met</b> at ${s.hit}`:SENT(s)}</div>`)+
+    A('left:16px;bottom:15px',sky(s,118,23)))};
+
+/* ================= V3 Track ================= */
+function rr(x,y,w,h,r){ // rounded rect from top centre, clockwise
+  const cx=x+w/2,segs=[['L',x+w-r-cx],['A',Math.PI*r/2],['L',h-2*r],['A',Math.PI*r/2],['L',w-2*r],['A',Math.PI*r/2],['L',h-2*r],['A',Math.PI*r/2],['L',cx-x-r]];
+  const d=`M${cx} ${y}H${x+w-r}A${r} ${r} 0 0 1 ${x+w} ${y+r}V${y+h-r}A${r} ${r} 0 0 1 ${x+w-r} ${y+h}H${x+r}A${r} ${r} 0 0 1 ${x} ${y+h-r}V${y+r}A${r} ${r} 0 0 1 ${x+r} ${y}Z`;
+  const total=segs.reduce((a,b)=>a+b[1],0);
+  const pt=t=>{let L=t*total;
+    const pts=[[cx,y],[x+w-r,y],[x+w,y+r],[x+w,y+h-r],[x+w-r,y+h],[x+r,y+h],[x,y+h-r],[x,y+r],[x+r,y],[cx,y]];
+    const centres=[null,null,[x+w-r,y+r],null,[x+w-r,y+h-r],null,[x+r,y+h-r],null,[x+r,y+r]];
+    const a0=[0,0,-Math.PI/2,0,0,0,Math.PI/2,0,Math.PI];
+    for(let i=0;i<segs.length;i++){const [k,len]=segs[i];
+      if(L<=len||i===segs.length-1){const f=len?L/len:0;
+        if(k==='L'){const [x1,y1]=pts[i],[x2,y2]=pts[i+1];return [x1+(x2-x1)*f,y1+(y2-y1)*f]}
+        const [ox,oy]=centres[i],ang=a0[i]+f*Math.PI/2;return [ox+r*Math.cos(ang),oy+r*Math.sin(ang)]}
+      L-=len}};
+  return {d,pt}}
+function track(s,W,H,inset,r,sw){
+  const R=rr(inset,inset,W-2*inset,H-2*inset,r),p=s.p,col=s.met?'var(--green)':'var(--fg)';
+  const [tx,ty]=R.pt(Math.min(p,.9999));const cx=W/2;
+  return `<svg width="${W}" height="${H}" style="position:absolute;left:0;top:0;overflow:visible">
+    <path d="${R.d}" fill="none" stroke="var(--trk,var(--off))" stroke-width="${sw}"/>
+    ${p>0?`<path d="${R.d}" pathLength="1000" fill="none" stroke="${col}" stroke-width="${sw}" stroke-dasharray="${(p*1000).toFixed(1)} 1000"/>`:''}
+    <rect x="${cx-1.25}" y="${inset-sw/2-1.5}" width="2.5" height="${sw+3}" rx="1" fill="${s.met?'var(--ring)':'var(--fg2)'}"/>
+    ${s.met?'':`<circle cx="${tx.toFixed(2)}" cy="${ty.toFixed(2)}" r="${sw*.95}" fill="var(--fg)" stroke="var(--ring)" stroke-width="2"/>`}
+  </svg>`}
+const v3={id:'track',n:'3',name:'Track',
+  w:(s,mode)=>WG(mode,track(s,158,158,8,14,5)+
+    `<div class="hdr" style="left:21px;right:21px;top:22px"><span class="wm">BRUUT</span><span class="lab" style="${s.met?'color:var(--green)':''}">Steps</span></div>`+
+    A('left:0;right:0;top:62px;display:flex;justify-content:center',`<div class="U" data-fit="112" style="font-size:34px;${numCol(s)}">${fmt(s.steps)}</div>`)+
+    A('left:0;right:0;top:106px;text-align:center',`<div class="sent">${SENT(s)}</div>`)),
+  t:s=>TL(s,`<div class="full" style="position:absolute;inset:0;--off:#2c2c31;--ring:#151517">${track(s,150,132,7,19,4.5)}</div>`+
+    A('left:0;right:0;top:52px;display:flex;justify-content:center',`<div class="U" data-fit="104" style="font-size:26px;letter-spacing:-.04em;${s.met?'color:#2fd67b':''}">${fmt(s.steps)}</div>`)+
+    A('left:0;right:0;top:86px;text-align:center',`<div class="sent" style="font-size:12px">${SENT(s)}</div>`),
+    {lab:'left:20px;top:21px',chip:'right:17px;top:16px;height:24px;line-height:24px;padding:0 8px;font-size:11.5px;border-radius:12px'})};
+
+/* ================= V4 Halftone field ================= */
+function field(s,w,h,cols,rows){
+  const px=w/cols,py=h/rows,tot=cols*rows,lit=s.p*tot,full=Math.floor(lit/rows),part=Math.round(lit-full*rows);
+  const col=s.met?'var(--green)':'var(--fg)';const rmax=Math.min(px,py)/2-.35;
+  let o='';
+  for(let c=0;c<cols;c++)for(let r=0;r<rows;r++){
+    const on=c<full||(c===full&&(rows-1-r)<part);
+    const ramp=.55+.45*(r/(rows-1)); // halftone: grows towards the ground
+    const cx=(c+.5)*px,cy=(r+.5)*py;
+    o+=on?`<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${(rmax*ramp).toFixed(2)}" fill="${col}"/>`
+         :`<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${(rmax*ramp*.62).toFixed(2)}" fill="var(--off)"/>`}
+  return `<svg width="${w}" height="${h}" style="display:block">${o}</svg>`}
+const v4={id:'field',n:'4',name:'Halftone field',
+  w:(s,mode)=>WG(mode,HDR(s.met)+
+    A('left:16px;top:40px',`<div class="U" data-fit="126" style="font-size:36px;${numCol(s)}">${fmt(s.steps)}</div>`)+
+    A('left:16px;top:83px',`<div class="sent">${SENT(s)}</div>`)+
+    A('left:16px;bottom:14px',field(s,126,36,18,5))),
+  t:s=>TL(s,
+    A('left:16px;top:44px',`<div class="U" data-fit="118" style="font-size:26px;letter-spacing:-.04em;${s.met?'color:#2fd67b':''}">${fmt(s.steps)}</div>`)+
+    A('left:16px;top:75px',`<div class="sent" style="font-size:12px">${SENT(s)}</div>`)+
+    `<div class="full" style="position:absolute;left:16px;bottom:13px;--off:#2c2c31">${field(s,119,24,17,4)}</div>`)};
+
+/* ================= V5 Stride ================= */
+const short=n=>n<1000?{n:fmt(n),k:''}:{n:(Math.floor(n/100)/10).toFixed(1),k:'K'};
+function horizon(s,w,{dot=4.5}={}){
+  const p=s.p,col=s.met?'var(--green)':'var(--fg)',x=Math.max(dot,Math.min(w-dot,p*w));
+  return `<div style="position:relative;width:${w}px;height:18px">
+    <div style="position:absolute;left:0;right:0;top:12px;height:2px;border-radius:1px;background:var(--off)"></div>
+    ${[.25,.5,.75].map(f=>`<div style="position:absolute;left:${(f*w-1).toFixed(1)}px;top:9px;width:2px;height:8px;border-radius:1px;background:var(--off)"></div>`).join('')}
+    <div style="position:absolute;left:0;top:11.5px;height:3px;border-radius:1.5px;width:${(p*w).toFixed(1)}px;background:${col}"></div>
+    <div style="position:absolute;right:-3px;top:-1px">${FLAG(14,s.met?'var(--green)':'var(--fg3)')}</div>
+    ${s.met?'':`<div style="position:absolute;left:${(x-dot).toFixed(1)}px;top:${13-dot}px;width:${dot*2}px;height:${dot*2}px;border-radius:50%;background:var(--fg);box-shadow:0 0 0 2px var(--ring)"></div>`}
+  </div>`}
+const v5={id:'stride',n:'5',name:'Stride',
+  w:(s,mode)=>{const k=short(s.steps);return WG(mode,HDR(s.met)+
+    A('left:15px;top:36px',`<div class="U" data-fit="128" style="font-size:58px;letter-spacing:-.055em;${numCol(s)}">${k.n}<span style="font-size:.4em;letter-spacing:-.03em;margin-left:.06em">${k.k}</span></div>`)+
+    A('left:16px;top:101px',horizon(s,126))+
+    A('left:16px;bottom:15px',`<div class="sent">${s.met?`<b class="ok">Goal met</b> · ${s.mi} mi`:`<b>${fmt(s.steps)}</b> · ${s.mi} mi`}</div>`))},
+  t:s=>{const k=short(s.steps);return TL(s,
+    A('left:15px;top:44px',`<div class="U" data-fit="118" style="font-size:32px;letter-spacing:-.05em;${s.met?'color:#2fd67b':''}">${k.n}<span style="font-size:.42em;letter-spacing:-.03em;margin-left:.06em">${k.k}</span></div>`)+
+    `<div class="full" style="position:absolute;left:16px;top:80px;--off:#2c2c31;--ring:#151517">${horizon(s,118,{dot:4})}</div>`+
+    A('left:16px;bottom:14px',`<div class="sent" style="font-size:12px">${s.met?`<b class="ok">Goal met</b> · ${s.mi} mi`:`<b>${fmt(s.steps)}</b> · ${s.mi} mi`}</div>`))}};
+
+const V=[v1,v2,v3,v4,v5];
+window.V=V;window.ST=ST;
+</script>
+<script>
+/* ================= ROUND 2 ================= */
+const MI=n=>(n*0.000459).toFixed(1);
+const S2=(steps,extra={})=>({steps,mi:MI(steps),...extra});
+const TS={
+  early:S2(312,{name:'Early morning',time:'7:40 AM'}),
+  mid:S2(7412,{name:'Mid-day',time:'6:42 PM'}),
+  goal:S2(10140,{name:'Goal met',time:'7:52 PM'}),
+  past:S2(11206,{name:'Past the goal',time:'9:12 PM'}),
+  big:S2(16500,{name:'Big day',time:'8:30 PM'}),
+  two:S2(21000,{name:'Two laps',time:'9:40 PM'})};
+/* the words under the number */
+function tSent(st){const s=st.steps;
+  if(s<GOAL)return `<b>${fmt(GOAL-s)}</b> to go.`;
+  if(s<GOAL+500)return `<b class="ok">Goal met.</b>`;
+  if(s<2*GOAL)return `<b>${fmt(s-GOAL)}</b> past ${fmt(GOAL)}.`;
+  return `<b class="ok">2 laps</b> + ${fmt(s-2*GOAL)}`;}
+
+/* ---- rounded-rect loop: path, point and heading at t (from top centre, clockwise) ---- */
+function loop(W,H,inset,r){
+  const x=inset,y=inset,w=W-2*inset,h=H-2*inset,cx=x+w/2,q=Math.PI*r/2;
+  const d=`M${cx} ${y}H${x+w-r}A${r} ${r} 0 0 1 ${x+w} ${y+r}V${y+h-r}A${r} ${r} 0 0 1 ${x+w-r} ${y+h}H${x+r}A${r} ${r} 0 0 1 ${x} ${y+h-r}V${y+r}A${r} ${r} 0 0 1 ${x+r} ${y}Z`;
+  const S=[{l:x+w-r-cx,a:[cx,y],b:[x+w-r,y]},{q:1,c:[x+w-r,y+r],a0:-Math.PI/2},{l:h-2*r,a:[x+w,y+r],b:[x+w,y+h-r]},{q:1,c:[x+w-r,y+h-r],a0:0},
+    {l:w-2*r,a:[x+w-r,y+h],b:[x+r,y+h]},{q:1,c:[x+r,y+h-r],a0:Math.PI/2},{l:h-2*r,a:[x,y+h-r],b:[x,y+r]},{q:1,c:[x+r,y+r],a0:Math.PI},{l:cx-x-r,a:[x+r,y],b:[cx,y]}];
+  S.forEach(s=>s.len=s.q?q:s.l);const total=S.reduce((a,s)=>a+s.len,0);
+  const at=t=>{t=Math.max(0,Math.min(1,t));let L=t*total;
+    for(const s of S){if(L<=s.len+1e-9){const f=s.len?L/s.len:0;
+      if(!s.q){const dx=s.b[0]-s.a[0],dy=s.b[1]-s.a[1];return {x:s.a[0]+dx*f,y:s.a[1]+dy*f,ang:Math.atan2(dy,dx)}}
+      const a=s.a0+f*Math.PI/2;return {x:s.c[0]+r*Math.cos(a),y:s.c[1]+r*Math.sin(a),ang:a+Math.PI/2}}L-=s.len}
+    return {x:cx,y,ang:0}};
+  return {d,at,total}}
+
+/* ---- the walker: one figure on the 24 pt glyph grid, round caps and joins ---- */
+function walkerPts(ph,pose){
+  const D=Math.PI/180,P=(o,len,a)=>[o[0]+len*Math.sin(a),o[1]+len*Math.cos(a)];
+  let lift=0;if(pose==='walk')lift=.5-.5*Math.abs(Math.cos(ph));if(pose==='cheer')lift=1.2;
+  const ch=pose==='cheer',hip=[11.8,13.4-lift],sh=ch?[12.2,8.1-lift]:[12.8,7.7-lift],head=ch?[12.2,3.4-lift]:[13.4,3.5-lift];
+  const legs=[],arms=[];
+  for(const o of [Math.PI,0]){const p=ph+o;let th,fl,ua,fa;
+    if(pose==='walk'){th=27*Math.sin(p)*D;fl=(5+48*Math.max(0,Math.cos(p)))*D;ua=-26*Math.sin(p)*D;fa=ua+(24+14*Math.max(0,-Math.sin(p)))*D}
+    else if(pose==='stand'){th=(o?-3:4)*D;fl=0;ua=(o?-6:7)*D;fa=ua+10*D}
+    else {th=(o?-8:10)*D;fl=4*D;ua=(o?-128:128)*D;fa=ua+(o?-14:14)*D} // cheer: arms up in a V
+    const k=P(hip,4.9,th);legs.push([hip,k,P(k,4.9,th-fl)]);
+    const e=P(sh,3.7,ua);arms.push([sh,e,P(e,3.4,fa)]);}
+  return {hip,sh,head,legs,arms}}
+function walkerG(ph,pose,{sw=2.6,col='var(--fg)',halo=null,hr=2.55}={}){
+  const W=walkerPts(ph,pose),pl=a=>a.map(p=>p[0].toFixed(2)+','+p[1].toFixed(2)).join(' ');
+  const parts=[W.legs[0],W.arms[0],[W.hip,W.sh],W.legs[1],W.arms[1]];
+  const draw=(c,w,r)=>parts.map(a=>`<polyline points="${pl(a)}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`).join('')+`<circle cx="${W.head[0].toFixed(2)}" cy="${W.head[1].toFixed(2)}" r="${r}" fill="${c}"/>`;
+  return (halo?draw(halo,sw+3.4,hr+1.7):'')+draw(col,sw,hr)}
+/* place the figure: centre (x,y), height in pt, heading in radians */
+function walkerAt(x,y,ht,ang,{ph=0,pose='walk',orient='upright',col='var(--fg)',halo='var(--ring)',sw,o_cx}={}){
+  const s=ht/22;let rot=0,mir=1;
+  if(orient==='loop')rot=ang*180/Math.PI;           // walks on the outside of the loop, head out
+  else{const c=Math.cos(ang);mir=Math.abs(c)>.2?(c<0?-1:1):(o_cx!==undefined&&x<o_cx?-1:1)} // upright, faces the way it goes
+  const w=sw??(ht<14?3.1:2.6);
+  return `<g transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${rot.toFixed(1)}) scale(${(s*mir).toFixed(3)} ${s.toFixed(3)}) translate(-12 -12.2)">${walkerG(ph,pose,{sw:w,col,halo})}</g>`}
+
+/* ---- the Track ---- */
+const L2COL={dark:'#0d6b39',red:'var(--red)'};
+function trackSVG(st,o={}){
+  const {W=158,H=158,inset=8,r=14,sw=5,lane=6.5,lsw=3.6,lap2='lane',marker='walker',orient='upright',ph=Math.PI/2,pose='walk',wh=14}=o;
+  const v=st.steps/GOAL,O=loop(W,H,inset,r),I=loop(W,H,inset+lane,r-lane);
+  const arc=(P,f,col,w)=>f<=0?'':f>=1?`<path d="${P.d}" fill="none" stroke="${col}" stroke-width="${w}"/>`:`<path d="${P.d}" pathLength="1000" fill="none" stroke="${col}" stroke-width="${w}" stroke-dasharray="${(f*1000).toFixed(2)} 1000"/>`;
+  let g=`<path d="${O.d}" fill="none" stroke="var(--trk)" stroke-width="${sw}"/>`,tip;
+  if(v<1){g+=`<rect x="${W/2-1.1}" y="${inset-sw/2-2}" width="2.2" height="${sw+4}" rx="1.1" fill="var(--fg3)"/>`+arc(O,v,'var(--fg)',sw);tip=O.at(v)}
+  else if(st.steps<GOAL+500){g+=arc(O,1,'var(--green)',sw);tip=O.at(0)}
+  else{g+=arc(O,1,'var(--green)',sw);
+    if(lap2==='lane'){g+=`<path d="${I.d}" fill="none" stroke="var(--trk)" stroke-width="${lsw}"/>`;
+      const f=v-1;if(f<1){g+=arc(I,f,'var(--fg)',lsw);tip=I.at(f)}else{g+=arc(I,1,'var(--green)',lsw)+arc(I,f-1,'var(--fg)',lsw);tip=I.at(f-1)}}
+    else{const c2=L2COL[lap2],f=v-1;if(f<1){g+=arc(O,f,c2,sw);tip=O.at(f)}else{g+=arc(O,1,c2,sw)+arc(O,f-1,'var(--green)',sw);tip=O.at(f-1)}}}
+  const atGoal=v>=1&&st.steps<GOAL+500;
+  if(marker==='walker')g+=walkerAt(tip.x,tip.y,wh,tip.ang,{ph,pose:atGoal&&pose!=='stand'?'cheer':pose,orient,o_cx:W/2});
+  if(marker==='dot'&&!atGoal)g+=`<circle cx="${tip.x.toFixed(2)}" cy="${tip.y.toFixed(2)}" r="${sw*.95}" fill="var(--fg)" stroke="var(--ring)" stroke-width="2"/>`;
+  return `<svg width="${W}" height="${H}" style="position:absolute;left:0;top:0;overflow:visible">${g}</svg>`}
+/* centred number block: number, words, miles */
+function tBlock(st,{top,size,fit,sent=12.5,mi=11}){const met=st.steps>=GOAL;
+  return A(`left:0;right:0;top:${top}px;display:flex;flex-direction:column;align-items:center`,
+    `<div class="U" data-fit="${fit}" style="font-size:${size}px;${met?'color:var(--green)':''}">${fmt(st.steps)}</div>`+
+    `<div class="sent" data-fit="${fit}" style="font-size:${sent}px;margin-top:${Math.round(size*.24)}px">${tSent(st)}</div>`+
+    `<div style="font:500 ${mi}px/1 Inter;color:var(--fg3);margin-top:5px;letter-spacing:.01em">${st.mi} mi</div>`)}
+function trackW(st,mode='full',o={}){const lane=st.steps>=GOAL+500&&(o.lap2||'lane')==='lane';
+  return `<div class="w ${mode}">${trackSVG(st,o)}<div class="hdr" style="left:${lane?24:21}px;right:${lane?24:21}px;top:${lane?24:22}px"><span class="wm">BRUUT</span><span class="lab" style="${st.steps>=GOAL?'color:var(--green)':''}">Steps</span></div>${tBlock(st,{top:56,size:34,fit:lane?100:112})}</div>`}
+function trackT(st,o={}){const lane=st.steps>=GOAL+500&&(o.lap2||'lane')==='lane';
+  return `<div class="tile full">${trackSVG(st,{W:150,H:132,inset:7,r:19,sw:4.5,lane:6,lsw:3.2,wh:12.5,...o})}<div class="tlab" style="left:${lane?22:20}px;top:${lane?23:21}px;${lane?'font-size:12px;gap:5px':''}">${SHOE}Steps</div><div class="chip" style="right:${lane?20:17}px;top:${lane?19:16}px;height:${lane?22:24}px;line-height:${lane?22:24}px;padding:0 ${lane?6:8}px;font-size:${lane?10.5:11.5}px;border-radius:12px">${o.trend||'↑ 12%'}</div>${tBlock(st,{top:50,size:25,fit:lane?96:104,sent:11.5,mi:10.5})}</div>`}
+/* Water in the same language: the loop in water blue, green at the goal */
+function waterT(oz=58,goal=100){const v=oz/goal,O=loop(150,132,7,19);const met=v>=1;
+  const g=`<path d="${O.d}" fill="none" stroke="#1d2733" stroke-width="4.5"/>${met?`<path d="${O.d}" fill="none" stroke="#2fd67b" stroke-width="4.5"/>`:`<rect x="73.9" y="2.5" width="2.2" height="9" rx="1.1" fill="#4b6178"/><path d="${O.d}" pathLength="1000" fill="none" stroke="#4aa3ff" stroke-width="4.5" stroke-dasharray="${v*1000} 1000"/>`}`;
+  const tip=O.at(Math.min(v,1));
+  const drop=met?'':`<g transform="translate(${tip.x.toFixed(2)} ${tip.y.toFixed(2)})"><circle r="6.6" fill="#151517"/><path d="M0 -4.6C-1.6 -2.2 -3.4 -.4 -3.4 1.3a3.4 3.4 0 0 0 6.8 0C3.4 -.4 1.6 -2.2 0 -4.6z" fill="#4aa3ff"/></g>`;
+  return `<div class="tile full"><svg width="150" height="132" style="position:absolute;left:0;top:0;overflow:visible">${g}${drop}</svg><div class="tlab" style="left:20px;top:21px;color:#9fcfff">${DROP}Water</div><div class="chip" style="right:17px;top:16px;height:24px;line-height:24px;padding:0 8px;font-size:11.5px;border-radius:12px;background:#22303f;color:#bfe0ff">+8 oz</div>
+  ${A('left:0;right:0;top:50px;display:flex;flex-direction:column;align-items:center',`<div class="U" style="font-size:25px;${met?'color:#2fd67b':''}">${oz}<span style="font-size:.6em;margin-left:.12em">oz</span></div><div class="sent" style="font-size:11.5px;margin-top:6px">${met?'<b class="ok">Goal reached.</b>':`<b>${goal-oz} oz</b> to go.`}</div><div style="font:500 10.5px/1 Inter;color:var(--fg3);margin-top:5px">of ${goal} oz</div>`)}</div>`}
+
+/* ---- Skyline, refined ---- */
+const USUAL=[0,0,0,0,0,0,180,640,780,430,360,520,900,470,410,380,720,960,700,460,260,130,40,0]; // your usual day, by hour
+const SK={early:{steps:312,hs:HS0,now:7,mi:'0.1'},mid:{steps:7412,hs:HS,now:18,mi:'3.4'},met:{steps:11206,hs:HS2,now:21,mi:'5.1',hit:'7:44 PM'}};
+function sky2(s,w,h,{ghost=true,from=5,lab=false}={}){
+  const n=24-from,vals=s.hs.slice(from);vals[0]+=s.hs.slice(0,from).reduce((a,b)=>a+b,0);
+  const us=USUAL.slice(from),now=s.now-from,g=w>200?3:2.2,bw=(w-(n-1)*g)/n,mx=Math.max(1650,...vals),rx=Math.min(1.6,bw/2);
+  let cum=0,hit=99;vals.forEach((v,i)=>{cum+=v;if(cum>=GOAL&&hit===99)hit=i});
+  let o='';
+  vals.forEach((v,i)=>{const x=i*(bw+g);
+    if(ghost){const gh=Math.max(2,us[i]/mx*h);o+=`<rect x="${x.toFixed(2)}" y="${(h-gh).toFixed(2)}" width="${bw.toFixed(2)}" height="${gh.toFixed(2)}" rx="${rx}" fill="var(--ghost)"/>`}
+    else if(i>now)o+=`<rect x="${x.toFixed(2)}" y="${h-2}" width="${bw.toFixed(2)}" height="2" rx="1" fill="var(--off)"/>`;
+    if(i<=now&&(v>0||i===now)){const bh=Math.max(2,v/mx*h);o+=`<rect x="${x.toFixed(2)}" y="${(h-bh).toFixed(2)}" width="${bw.toFixed(2)}" height="${bh.toFixed(2)}" rx="${rx}" fill="${i>=hit?'var(--green)':v>=250?'var(--fg)':'var(--low)'}"/>`}
+    if(i===now&&s.steps<GOAL)o+=`<circle cx="${(x+bw/2).toFixed(2)}" cy="${h+4.6}" r="1.7" fill="var(--fg)"/>`;});
+  if(lab)[[6,'6 AM'],[12,'Noon'],[18,'6 PM'],[23,'11 PM']].forEach(([hr,t])=>{const i=hr-from,x=i*(bw+g)+bw/2;o+=`<text x="${x.toFixed(1)}" y="${h+15}" text-anchor="${hr===23?'end':'middle'}" style="font:600 9px Inter;fill:var(--fg3)">${t}</text>`});
+  return `<svg width="${w}" height="${h+(lab?17:7)}" style="display:block;overflow:visible">${o}</svg>`}
+const skySent=s=>s.steps>=GOAL?`<b class="ok">Goal met</b> at ${s.hit} · ${s.mi} mi`:`<b>${fmt(GOAL-s.steps)}</b> to go · ${s.mi} mi`;
+function skyW(s,mode='full',o={}){return `<div class="w ${mode}">${HDR(s.steps>=GOAL)}
+  ${A('left:16px;top:40px',`<div class="U" data-fit="126" style="font-size:34px;${s.steps>=GOAL?'color:var(--green)':''}">${fmt(s.steps)}</div>`)}
+  ${A('left:16px;top:80px',`<div class="sent" data-fit="126" style="font-size:12px">${skySent(s)}</div>`)}
+  ${A('left:16px;bottom:11px',sky2(s,126,37,o))}</div>`}
+function skyT(s,o={}){return `<div class="tile full"><div class="tlab">${SHOE}Steps</div><div class="chip">${s.steps>=GOAL?'↑ 21%':s.steps<1000?'↓ 9%':'↑ 12%'}</div>
+  ${A('left:16px;top:44px',`<div class="U" data-fit="118" style="font-size:26px;letter-spacing:-.04em;${s.steps>=GOAL?'color:#2fd67b':''}">${fmt(s.steps)}</div>`)}
+  ${A('left:16px;top:75px',`<div class="sent" data-fit="118" style="font-size:11.5px">${skySent(s)}</div>`)}
+  ${A('left:16px;bottom:10px',sky2(s,118,22,o))}</div>`}
+function skyM(s,mode='full',o={}){const met=s.steps>=GOAL;return `<div class="w ${mode}" style="width:338px">${HDR(met)}
+  ${A('left:16px;top:38px',`<div class="U" style="font-size:44px;${met?'color:var(--green)':''}">${fmt(s.steps)}</div>`)}
+  ${A('right:16px;top:44px;text-align:right',`<div class="sent" style="font-size:13px">${met?`<b class="ok">Goal met</b> at ${s.hit}`:`<b>${fmt(GOAL-s.steps)}</b> to go`}</div><div style="font:500 12px/1 Inter;color:var(--fg3);margin-top:6px">${s.mi} mi · ${Math.round(s.steps/GOAL*100)}%</div>`)}
+  ${A('left:16px;top:94px',sky2(s,306,34,{...o,lab:true}))}</div>`}
+
+/* ---- Stride, refined ---- */
+const SR={early:{steps:312},mid:{steps:7412},near:{steps:9960},met:{steps:11206},big:{steps:16500}};
+for(const s of Object.values(SR))s.mi=MI(s.steps);
+const short2=n=>n<1000?{n:fmt(n),k:''}:{n:(Math.floor(n/100)/10).toFixed(1),k:'K'};
+const FLAG2=(c)=>`<path d="M1.6 18.4V1.4" stroke="${c}" stroke-width="2" stroke-linecap="round"/><path d="M2.4 1.6h9.4l-2.2 3.6 2.2 3.6H2.4z" fill="${c}" stroke="${c}" stroke-width="1" stroke-linejoin="round"/>`;
+function horizon2(s,w,{wh=13,ph=Math.PI/2,pose}={}){
+  const v=s.steps/GOAL,scale=v>=1?Math.max(1.35,v):1,fx=w/scale,met=v>=1,col=met?'var(--green)':'var(--fg)',ly=wh+3;
+  const wx=Math.max(5,Math.min(w-4,met?Math.max(v/scale*w,fx+17):v/scale*w));
+  let o=`<rect x="0" y="${ly-1}" width="${w}" height="2" rx="1" fill="var(--off)"/>`;
+  if(!met)[.25,.5,.75].forEach(f=>o+=`<rect x="${(f*fx-1).toFixed(2)}" y="${ly-4}" width="2" height="8" rx="1" fill="var(--off)"/>`);
+  o+=`<rect x="0" y="${ly-1.5}" width="${wx.toFixed(2)}" height="3" rx="1.5" fill="${col}"/>`;
+  o+=`<g transform="translate(${(fx-1.6).toFixed(2)} ${ly-18.4})">${FLAG2(met?'var(--green)':'var(--fg3)')}</g>`;
+  if(!(met&&v<1.05))o+=walkerAt(wx,ly-wh/2-.6,wh,0,{ph,pose:pose||'walk',orient:'upright',col});
+  else o+=walkerAt(wx-12,ly-wh/2-.6,wh,0,{pose:'cheer',orient:'upright',col});
+  return `<svg width="${w}" height="${ly+4}" style="display:block;overflow:visible">${o}</svg>`}
+const strSent=s=>s.steps>=GOAL?`<b class="ok">${fmt(s.steps)}</b> · ${s.mi} mi`:`<b>${fmt(s.steps)}</b> · ${s.mi} mi`;
+function strW(s,mode='full'){const k=short2(s.steps),met=s.steps>=GOAL;return `<div class="w ${mode}">${HDR(met)}
+  ${A('left:15px;top:35px',`<div class="U" data-fit="128" style="font-size:54px;letter-spacing:-.055em;${met?'color:var(--green)':''}">${k.n}<span style="font-size:.4em;letter-spacing:-.03em;margin-left:.06em">${k.k}</span></div>`)}
+  ${A('left:16px;top:94px',horizon2(s,126))}
+  ${A('left:16px;bottom:16px',`<div class="sent" style="font-size:12px">${strSent(s)}</div>`)}</div>`}
+function strT(s){const k=short2(s.steps),met=s.steps>=GOAL;return `<div class="tile full"><div class="tlab">${SHOE}Steps</div><div class="chip">${met?'↑ 21%':s.steps<1000?'↓ 9%':'↑ 12%'}</div>
+  ${A('left:15px;top:43px',`<div class="U" data-fit="118" style="font-size:31px;letter-spacing:-.05em;${met?'color:#2fd67b':''}">${k.n}<span style="font-size:.42em;letter-spacing:-.03em;margin-left:.06em">${k.k}</span></div>`)}
+  ${A('left:16px;top:76px',horizon2(s,118,{wh:11}))}
+  ${A('left:16px;bottom:13px',`<div class="sent" style="font-size:11.5px">${strSent(s)}</div>`)}</div>`}
+
+/* ---- the in-app tile, animated ---- */
+const ANIM=[];
+function playAll(){ANIM.forEach(a=>a.play())}
+function animTile(id,steps,trend){
+  const el=()=>document.getElementById(id);let raf=0;
+  const draw=(v,ph,pose,final)=>{const st={steps:final?steps:Math.round(v*GOAL),mi:MI(final?steps:v*GOAL)};el().innerHTML=trackT(st,{ph,pose,trend});const n=el().querySelector('[data-fit]');if(n){let fs=parseFloat(getComputedStyle(n).fontSize),g=40;while(n.scrollWidth>+n.dataset.fit+.5&&g--){fs-=.5;n.style.fontSize=fs+'px'}}};
+  const T=steps/GOAL,ease=x=>x<.5?2*x*x:1-Math.pow(-2*x+2,2)/2,w1=Math.min(1,T)*2.6,cel=T>=1?1.1:0,w2=T>1?(T-1)*2.6+.4:0,inplace=2.2;
+  const a={play(){cancelAnimationFrame(raf);let t0=null,last=null,ph=0;
+    const f=ts=>{if(t0===null){t0=ts;last=ts}const t=(ts-t0)/1000,dt=(ts-last)/1000;last=ts;let v,pose='walk';
+      if(t<w1){v=ease(t/w1)*Math.min(1,T);ph+=dt*9.5}
+      else if(t<w1+cel){v=Math.min(1,T);pose='cheer'}
+      else if(t<w1+cel+w2){v=1+ease((t-w1-cel)/w2)*(T-1);ph+=dt*9.5}
+      else if(t<w1+cel+w2+inplace){v=T;ph+=dt*7}
+      else{draw(T,0,'stand',true);return}
+      draw(v,ph,pose,false);raf=requestAnimationFrame(f)};
+    raf=requestAnimationFrame(f)},
+    still(){draw(T,Math.PI/2,'walk',true)}};
+  ANIM.push(a);return `<div id="${id}" style="width:150px;height:132px"></div>`}
+
+/* ---- page, round 2 ---- */
+const SCW=(s,inner,w=158,h=158)=>SC(w,h,s,inner);
+const PATCH=(inner,tw)=>`<div class="patch ${tw?'tw':''}">${inner}<div class="icons">${icon('linear-gradient(160deg,#f6596e,#d42d4b)','Music')}${icon('linear-gradient(160deg,#7bd389,#3ea458)','Maps')}</div></div>`;
+function r2shot1(){
+  const ks=['early','mid','goal','past','big','two'];
+  return `<section class="shot" data-shot="r2a">
+  <h1>Round 2 · Track</h1>
+  <p class="lede">The favourite, polished. The number block sits in the optical centre: <b>the count</b>, <b>the words</b> (“2,588 to go.” / “Goal met.” / “1,206 past 10,000.”), and <b>miles</b> as a quiet third line. Before the goal a short grey start line marks the top; at the goal the loop closes into <b>one unbroken green ring</b>, no seam. Past the goal a second lap opens in an inner lane. A small walker leads the line.</p>
+  <div class="note"><h3>Picks</h3><b>Lap 2: the inner lane</b>, in white while you walk it, green once it closes (white means “under way” everywhere in Bruut, green means done). Red reads as a warning; dark green over emerald reads as a gap. <b>Walker: upright, 14 pt, facing the way it walks</b>, sitting on the line with a black halo. Turning it fully with the loop was tried: it lies sideways all afternoon and walks upside down along the bottom, so it turns by facing, not by rotating. Keep the runner dot as the fallback for people who turn off motion or pick the plain style.</div>
+  <div class="crow" style="grid-template-columns:262px 316px 1fr;border-top:0;padding-top:4px">
+    <div>${PATCH(trackW(TS.mid))}<div class="sub">True size · 158 pt · 6:42 PM</div></div>
+    <div>${SCW(2,trackW(TS.mid))}<div class="sub">2×</div></div>
+    <div><div class="app" style="display:flex;gap:14px;align-items:flex-start">${SC(150,132,1.4,animTile('anA',7412,'↑ 12%'))}${SC(150,132,1.4,animTile('anB',11206,'↑ 21%'))}</div>
+      <div class="sub" style="display:flex;align-items:center;gap:12px">In the app, 1.4× · open the HTML: it walks the line, cheers at the goal, walks in place, then stands <button class="replay" onclick="playAll()">↻ Replay</button></div></div>
+  </div>
+  <div class="k" style="margin-top:22px">Every state · widget at 1.25×</div>
+  <div class="grid6">${ks.map(k=>`<div>${SCW(1.25,trackW(TS[k]))}<div class="cellcap"><b>${TS[k].name}</b> · ${fmt(TS[k].steps)}</div></div>`).join('')}</div>
+  <div class="k" style="margin-top:18px">Every state · Home tile at 1.25×</div>
+  <div class="grid6">${ks.map(k=>`<div>${SC(150,132,1.25,trackT(TS[k],{trend:TS[k].steps<1000?'↓ 9%':TS[k].steps<GOAL?'↑ 12%':'↑ 21%'}))}</div>`).join('')}</div>
+
+  <div class="k" style="margin-top:30px">Past the goal · three ways to draw lap 2, at 11,206 (112%), 16,500 (165%) and 21,000 (210%)</div>
+  ${[['dark','Darker green over emerald','A lap in <b>#0D6B39</b> painted over the first. On black it reads as a shadow or a gap in the ring, not as more. At true size, 112% looks like a broken loop.',''],
+     ['red','Brand red over emerald','Loud and on-brand, but red on a finished ring reads as <b>over the limit</b>: an alert, not a bonus. It also puts the logo colour into the data.',''],
+     ['lane','Inner lane (white, then green)','A real track has lanes. Lap 2 opens <b>inside</b>, in white while under way, green when it closes. One accent, reads as extra, and the number still gets the middle.','<span class="tag">Pick</span>']].map(([k,t,d,tag])=>`<div class="lrow2"><div class="slab"><h3>${t}</h3><p>${d}</p>${tag}</div>${['past','big','two'].map(s=>`<div>${SCW(1.3,trackW(TS[s],'full',{lap2:k}))}<div class="cellcap">${fmt(TS[s].steps)} · “${tSent(TS[s]).replace(/<[^>]+>/g,'')}”</div></div>`).join('')}<div>${k==='lane'?SCW(1.3,trackW(TS.big,'tint',{lap2:k})):''}${k==='lane'?'<div class="cellcap">Tinted: lanes still read by position</div>':''}</div></div>`).join('')}
+
+  <div class="k" style="margin-top:30px">The walker · one figure on the 24 pt glyph grid, round caps and joins like the equipment icons</div>
+  <div class="poses">
+    ${[['stand',0,'Stand · idle'],...[0,1,2,3,4,5].map(i=>['walk',i*Math.PI/3,`Walk ${i+1}`]),['cheer',0,'Goal · arms up']].map(([p,ph,l])=>`<div class="pose"><svg width="64" height="64" viewBox="0 0 24 24" style="overflow:visible">${walkerG(ph,p,{sw:2.2,col:'#fff',hr:2.6})}</svg><span>${l}</span></div>`).join('')}
+  </div>
+  <div class="note" style="margin-top:16px"><b>In the app (Home tile):</b> a real six-frame walk cycle (above) while steps come in, standing when idle, arms up at the goal. Drawn in code from the same figure, so the stride stays smooth at any size, and it turns to face the way it walks at each corner.<br><br><b>On a widget:</b> no continuous animation. iOS redraws a widget a few times an hour; each refresh the walker <b>moves to the new spot</b> (the system slides it with its widget transition) and <b>takes the next of three poses</b> (Walk 2, Walk 4, Stand), so over a day it seems to stride. At the goal it holds the arms-up pose.<br><br><b>At true size</b> the walker needs 14 pt (12.5 on the tile) and a heavier stroke (3.1 on the grid instead of the icons’ 1.7), its own optical size. At the goal it stands at the start line with its arms up.</div>
+  <div class="poses2">
+    ${[['dot','Fallback · runner dot',{marker:'dot'}],['loop','Walker turned with the loop (dropped)',{orient:'loop'}],['up','Walker upright, facing its way (pick)',{orient:'upright'}]].map(([k,l,o])=>`<div><div class="patch" style="padding:16px;gap:16px;align-items:flex-end">${trackW(TS.mid,'full',o)}${SCW(1.3,trackW({steps:4300,mi:'2.0'},'full',o))}</div><div class="sub">${l} · true size and 1.3× (at 4,300)</div></div>`).join('')}
+  </div>
+  </section>`}
+function r2shot2(){
+  const sk=['early','mid','met'],sr=['early','mid','near','met','big'];
+  return `<section class="shot" data-shot="r2b">
+  <h1>Round 2 · Hourly and Stride</h1>
+  <p class="lede"><b>Hourly (2)</b>: the day from 5 AM (night hours fold into the first bar), wider bars, a dot under the hour you’re in, and your <b>usual day</b> as faint ghost bars behind, so early morning isn’t bare and you can see if you’re ahead. Distance joins the words. It also makes the <b>medium</b> Steps widget, where hourly has room. <b>Stride (5)</b>: the same walker stands on the horizon line, the flag is redrawn in the glyph style, and past the goal the walker keeps going beyond the flag.</p>
+  <div class="k">Hourly · small widget, 1.5×</div>
+  <div class="srow2">${sk.map(k=>`<div>${SCW(1.5,skyW(SK[k]))}<div class="cellcap"><b>${{early:'Early · 312 at 7:40 AM',mid:'Mid-day · 7,412 at 6:42 PM',met:'Goal met · 11,206'}[k]}</b></div></div>`).join('')}
+    <div>${SCW(1.5,skyW(SK.early,'full',{ghost:false}))}<div class="cellcap"><b>No history yet</b> · baseline ticks instead of ghosts</div></div>
+    <div class="patch tw" style="padding:0;border-radius:33px">${SCW(1.5,skyW(SK.mid,'tint'))}</div></div>
+  <div class="k" style="margin-top:20px">Hourly · medium widget (338 × 158), 1.2×, and the Home tile, 1.5×</div>
+  <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start">${['early','mid','met'].map(k=>SC(338,158,1.2,skyM(SK[k]))).join('')}</div>
+  <div style="display:flex;gap:16px;margin-top:16px">${sk.map(k=>SC(150,132,1.5,skyT(SK[k]))).join('')}</div>
+  <div class="k" style="margin-top:30px">Stride · small widget, 1.5×</div>
+  <div class="srow2" style="grid-template-columns:repeat(5,237px)">${sr.map(k=>`<div>${SCW(1.5,strW(SR[k]))}<div class="cellcap"><b>${{early:'Early · 312',mid:'Mid-day · 7,412',near:'9,960 shows 9.9K',met:'Goal met · 11,206',big:'Past it · 16,500'}[k]}</b>${k==='near'?' · rounds down, never 10.0K before the goal':''}${k==='big'?' · the walker goes past the flag':''}</div></div>`).join('')}</div>
+  <div style="display:flex;gap:16px;margin-top:16px;align-items:flex-start">${['early','mid','met','big'].map(k=>SC(150,132,1.5,strT(SR[k]))).join('')}<div class="patch tw" style="padding:0;border-radius:33px">${SCW(1.5,strW(SR.mid,'tint'))}</div></div>
+  </section>`}
+function editSheet(){
+  const opt=(name,w,on)=>`<div class="opt"><div class="thumb">${SC(158,158,.36,w)}</div><span>${name}</span>${on?`<i class="ck">${CHECK2}</i>`:''}</div>`;
+  return `<div class="phone2"><div class="scr2"><div class="wp2"></div><div class="dim"></div>
+    <div class="a" style="left:116px;top:96px">${trackW(TS.mid)}</div>
+    <div class="sheet"><div style="display:flex;align-items:center;gap:10px;margin-bottom:12px"><span class="wm" style="color:#ff2a14;font-size:17px">BRUUT</span><b style="font:600 16px Inter">Steps</b></div>
+      <div class="srow3"><span>Style</span><span style="color:#9a9aa1">Track ›</span></div>
+      <div class="list">${opt('Track',trackW(TS.mid),1)}${opt('Hourly',skyW(SK.mid),0)}${opt('Stride',strW(SR.mid),0)}</div>
+      <div class="srow3" style="margin-top:10px"><span>Walker</span><span class="tog"><i></i></span></div>
+    </div></div></div>`}
+const CHECK2='<svg width="14" height="14" viewBox="0 0 14 14"><path d="M2.6 7.4l2.9 2.9 5.9-6.4" fill="none" stroke="#0a0a0b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function r2shot3(){
+  return `<section class="shot" data-shot="r2c">
+  <h1>Round 2 · How they live together</h1>
+  <p class="lede">Don’t pick one: keep all three as <b>styles of the same small widget</b>. A widget can carry one setting, edited from its menu (Edit Widget). Bruut’s Steps widget gets a <b>Style</b> option (Track, Hourly, Stride) with Track as the default, and a Walker switch. The <b>in-app Home tile is Track</b>, with the animated walker, and <b>Water joins it</b>: the same loop in water blue, a drop at the tip, green when the goal is reached, so the pair reads as one row. The <b>medium</b> Steps widget is Hourly, where the hours have room.</p>
+  <div class="together">
+    <div>${editSheet()}<div class="sub">Edit Widget · iOS draws this sheet; Bruut supplies the options (a StepsStyle choice, each with a picture) and the Walker switch</div></div>
+    <div style="display:flex;flex-direction:column;gap:22px">
+      <div style="display:flex;gap:18px;align-items:flex-start">
+        <div><div class="patch" style="flex-direction:column;gap:22px;padding:24px;width:max-content">
+          <div style="display:flex;gap:22px">${trackW(TS.mid)}${strW(SR.mid)}</div>${skyM(SK.mid)}</div>
+          <div class="sub">Home Screen, true size · small Track (default), small Stride (picked in Edit Widget), medium Hourly</div></div>
+        <div class="note" style="margin:0;flex:1"><h3>Where each one lives</h3>
+          <b>Small Steps widget:</b> Style = <b>Track</b> (default), Hourly or Stride; Walker on or off.<br>
+          <b>Medium Steps widget:</b> Hourly, with your usual day behind it.<br>
+          <b>Large Steps widget:</b> as now (week and insights), the hours drawn as Hourly.<br>
+          <b>In the app, Home:</b> Steps is Track with the live walker; <b>Water joins it</b> as the same loop in water blue with a drop at the tip, green at the goal.<br>
+          <b>Water widget and page</b> keep the bottle; Lock Screen is unchanged.<br><br>
+          <b>Data to add:</b> today’s walking distance (for miles), and your usual day by hour (an average of recent weeks) for the ghost bars. Hours today and the goal are already in the widget data.</div>
+      </div>
+      <div style="display:flex;gap:16px">
+        <div><div class="app" style="width:max-content">${SC(308,132,1.28,`<div class="pair">${trackT(TS.mid)}${waterT(58)}</div>`)}</div><div class="sub">In the app, Home · Steps and Water as one pair · 1.28×</div></div>
+        <div><div class="app" style="width:max-content">${SC(308,132,1.28,`<div class="pair">${trackT(TS.past,{trend:'↑ 21%'})}${waterT(100)}</div>`)}</div><div class="sub">Both goals met · Steps on lap 2, Water closed green</div></div>
+      </div>
+    </div>
+  </div>
+  </section>`}
+
+</script>
+<script>
+/* ================= ROUND 3 ================= */
+/* the step icon: three candidates on the 24 pt grid */
+const SHOE_D='M3 18.6V7.3L4.3 6h3.9l2.8 5.3 6.3 1.6c2.3.6 3.7 2.2 3.7 4.4v1.3z';
+const ICO={
+  outline:(s,c='#fff')=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" style="display:block"><path d="${SHOE_D}" fill="none" stroke="${c}" stroke-width="1.9" stroke-linejoin="round"/><path d="M3.4 15.4h17.4" stroke="${c}" stroke-width="1.9" stroke-linecap="round"/><path d="M9.1 8.9l-1.9 1.1M10.9 12l-1.8 1.2" stroke="${c}" stroke-width="1.5" stroke-linecap="round"/></svg>`,
+  solid:(s,c='#fff',bg='#151517')=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" style="display:block"><path d="${SHOE_D}" fill="${c}" stroke="${c}" stroke-width="1.2" stroke-linejoin="round"/><path d="M2.4 15.3h19.2" stroke="${bg}" stroke-width="1.7"/><path d="M9.3 8.8l-2.4 1.4M11.2 11.9l-2.3 1.5" stroke="${bg}" stroke-width="1.5" stroke-linecap="round"/></svg>`,
+  prints:(s,c='#fff')=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" style="display:block"><g fill="${c}"><g transform="rotate(-14 8 9)"><ellipse cx="8" cy="6.3" rx="2.9" ry="3.9"/><ellipse cx="8" cy="12.4" rx="2.2" ry="2.1"/></g><g transform="rotate(-14 16 14.5)"><ellipse cx="16" cy="11.8" rx="2.9" ry="3.9"/><ellipse cx="16" cy="17.9" rx="2.2" ry="2.1"/></g></g></svg>`};
+const STEPICON=(s,bg)=>ICO.solid(s,'#fff',bg);
+
+/* words: the count past the goal says "past goal" so it fits inside the lane */
+function tSent3(st){const s=st.steps,l=Math.floor(s/GOAL),rem=s-l*GOAL;
+  if(s<GOAL)return `<b>${fmt(GOAL-s)}</b> to go.`;
+  if(s<GOAL+500)return `<b class="ok">Goal met.</b>`;
+  if(l<2)return `<b>${fmt(s-GOAL)}</b> past goal.`;
+  return `<b class="ok">${l} laps</b>${rem?` + ${fmt(rem)}`:''}`;}
+
+/* the walker inside the loop: always upright, pushed inward off the line so nothing crosses the ring */
+function walkerInside(tip,ht,half,o={}){
+  const n=[-Math.sin(tip.ang),Math.cos(tip.ang)],hx=ht*.25,hy=ht*.5,gap=1.3;
+  const d=half+gap+Math.abs(n[0])*hx+Math.abs(n[1])*hy,x=tip.x+n[0]*d,y=tip.y+n[1]*d;
+  // faces the way it walks along the top and bottom; on the sides it faces the centre
+  const c=Math.cos(tip.ang);const face=Math.abs(c)>.35?(c<0?-1:1):(n[0]<0?-1:1);
+  const s=ht/22;
+  return {x,y,hx,hy,svg:`<g transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${(s*face).toFixed(3)} ${s.toFixed(3)}) translate(-12.4 -11.9)">${walkerG(o.ph??Math.PI/2,o.pose||'walk',{sw:ht<14?3.1:2.8,col:o.col||'var(--fg)',halo:'var(--ring)'})}</g>`}}
+
+/* geometry for widget and tile */
+const G3={w:{W:158,H:158,inset:8,r:14,sw:5,lane:6.5,lsw:3.6,wh:13,num:32,min:18,sent:12,mi:11},
+          t:{W:150,H:132,inset:7,r:19,sw:4.5,lane:6,lsw:3.2,wh:11,num:24,min:15,sent:11,mi:10}};
+/* the safe box for the words: inside the inner lane, minus the walker's band, plus padding */
+function safe3(g){const inner=g.inset+g.lane+g.lsw/2,bx=inner+1.3+g.wh*.5+3,by=inner+1.3+g.wh+2.5;return {bx,by,w:g.W-2*bx,h:g.H-2*by}}
+function track3(st,g,o={}){
+  const v=st.steps/GOAL,O=loop(g.W,g.H,g.inset,g.r),I=loop(g.W,g.H,g.inset+g.lane,g.r-g.lane);
+  const arc=(P,f,col,w)=>f<=0?'':f>=1?`<path d="${P.d}" fill="none" stroke="${col}" stroke-width="${w}"/>`:`<path d="${P.d}" pathLength="1000" fill="none" stroke="${col}" stroke-width="${w}" stroke-dasharray="${(f*1000).toFixed(2)} 1000"/>`;
+  let s=`<path d="${O.d}" fill="none" stroke="var(--trk)" stroke-width="${g.sw}"/>`,tip,half=g.sw/2,atGoal=false;
+  if(v<1){s+=`<rect x="${g.W/2-1.1}" y="${g.inset-g.sw/2-1.5}" width="2.2" height="${g.sw+3}" rx="1.1" fill="var(--fg3)"/>`+arc(O,v,'var(--fg)',g.sw);tip=O.at(o.at??v)}
+  else if(st.steps<GOAL+500){s+=arc(O,1,'var(--green)',g.sw);tip=O.at(0);atGoal=true}
+  else{s+=arc(O,1,'var(--green)',g.sw)+`<path d="${I.d}" fill="none" stroke="var(--trk)" stroke-width="${g.lsw}"/>`;
+    const f=v-1,frac=f-Math.floor(f);if(f>=1)s+=arc(I,1,'var(--green)',g.lsw);s+=arc(I,frac,'var(--fg)',g.lsw);tip=I.at(o.at??frac);half=g.lsw/2}
+  if(o.marker!=='none'){const wm=o.wmode||WMODE,wo={ph:o.ph,pose:atGoal&&o.pose!=='stand'?'cheer':o.pose};const W=wm==='in'?walkerInside(tip,g.wh,half,wo):walkerOn(tip,g.wh,half,wm,wo);s+=W.svg;
+    if(o.debug)s+=`<rect x="${(W.x-W.hx).toFixed(1)}" y="${(W.y-W.hy).toFixed(1)}" width="${(2*W.hx).toFixed(1)}" height="${(2*W.hy).toFixed(1)}" fill="none" stroke="#ff2a14" stroke-width=".6" stroke-dasharray="1.5 1"/>`}
+  if(o.debug){const b=safe3(g);s+=`<rect x="${b.bx}" y="${b.by}" width="${b.w}" height="${b.h}" rx="4" fill="none" stroke="#4aa3ff" stroke-width=".7" stroke-dasharray="2 1.5"/>`}
+  return `<svg width="${g.W}" height="${g.H}" style="position:absolute;left:0;top:0;overflow:visible">${s}</svg>`}
+/* the centred block: name row, number, words, quiet line */
+function block3(st,g,{name=true,icon=true,line='mi',bg='#0c0c0d',label=false}={}){
+  const b=safe3(g),met=st.steps>=GOAL,big=g===G3.w;
+  const row=label?`<div style="display:flex;align-items:center;gap:5px;height:13px;margin-bottom:4px">${STEPICON(15,bg)}<span style="font:600 12.5px Inter;color:#fff">Steps</span></div>`
+    :(name||icon)?`<div style="display:flex;align-items:center;gap:${big?6:5}px;height:${big?15:13}px;margin-bottom:${big?7:4}px">${name?`<span class="wm" style="font-size:${big?15.5:13.5}px">BRUUT</span>`:''}${icon?STEPICON(big?17:15,bg):''}</div>`:'';
+  const q=line==='mi'?`${st.mi} mi`:line==='both'?`${st.mi} mi · <span style="color:var(--fg2)">${st.trend||'↑ 21%'}</span>`:'';
+  return A(`left:${b.bx}px;width:${b.w}px;top:${b.by}px;height:${b.h}px;display:flex;flex-direction:column;align-items:center;justify-content:center`,
+    row+`<div class="U" data-fit="${Math.floor(b.w-(big?12:10))}" data-min="${g.min}" style="font-size:${g.num}px;${met?'color:var(--green)':''}">${fmt(st.steps)}</div>`+
+    `<div class="sent" data-fit="${Math.floor(b.w-6)}" style="font-size:${g.sent}px;margin-top:${big?7:4}px">${tSent3(st)}</div>`+
+    (q?`<div style="font:500 ${g.mi}px/1 Inter;color:var(--fg3);margin-top:${big?5:3}px;white-space:nowrap">${q}</div>`:''))}
+function trackW3(st,mode='full',o={}){return `<div class="w ${mode}">${track3(st,G3.w,o)}${block3(st,G3.w,o)}</div>`}
+function trackT3(st,o={}){return `<div class="tile full">${track3(st,G3.t,o)}${block3(st,G3.t,{bg:'#151517',label:true,...o})}</div>`}
+/* water, same loop, white drop icon, as a partner */
+function waterT3(oz=58,goal=100){const v=oz/goal,met=v>=1,O=loop(150,132,7,19);
+  let s=`<path d="${O.d}" fill="none" stroke="#1d2733" stroke-width="4.5"/>`+(met?`<path d="${O.d}" fill="none" stroke="#2fd67b" stroke-width="4.5"/>`:`<rect x="73.9" y="3" width="2.2" height="7.5" rx="1.1" fill="#4b6178"/><path d="${O.d}" pathLength="1000" fill="none" stroke="#4aa3ff" stroke-width="4.5" stroke-dasharray="${v*1000} 1000"/>`);
+  return `<div class="tile full"><svg width="150" height="132" style="position:absolute;left:0;top:0">${s}</svg>${A('left:24px;right:24px;top:28px;bottom:28px;display:flex;flex-direction:column;align-items:center;justify-content:center',`<div style="display:flex;align-items:center;gap:6px;height:13px;margin-bottom:5px"><span style="color:#fff;display:block">${DROP}</span><span style="font:600 12.5px Inter;color:#fff">Water</span></div><div class="U" style="font-size:25px;${met?'color:#2fd67b':''}">${oz}<span style="font-size:.6em;margin-left:.12em">oz</span></div><div class="sent" style="font-size:11px;margin-top:5px">${met?'<b class="ok">Goal reached.</b>':`<b>${goal-oz} oz</b> to go.`}</div><div style="font:500 10px/1 Inter;color:var(--fg3);margin-top:4px">of ${goal} oz</div>`)}</div>`}
+
+/* ---- page, round 3 ---- */
+const T3={early:{steps:312},mid:{steps:7412},goal:{steps:10140},past:{steps:11206},two:{steps:21000},t9:{steps:9999},t28:{steps:28888},t100:{steps:100000}};
+for(const s of Object.values(T3))s.mi=MI(s.steps);
+function r3shot1(){
+  const ks=['early','mid','goal','past','two','t100'];
+  const before=`<div class="r3pair"><div><div class="patch" style="padding:16px">${trackW(TS.two)}</div><div class="sub">True size</div></div><div>${SCW(1.8,trackW(TS.two))}<div class="sub">1.8×</div></div><div><div class="app" style="padding:14px">${SC(150,132,1.9,trackT(TS.two,{trend:'↑ 21%'}))}</div><div class="sub">In the app · 1.9×</div></div></div>`;
+  const after=`<div class="r3pair"><div><div class="patch" style="padding:16px">${trackW3(T3.two)}</div><div class="sub">True size</div></div><div>${SCW(1.8,trackW3(T3.two))}<div class="sub">1.8×</div></div><div><div class="app" style="padding:14px">${SC(150,132,1.9,animTile3('an3',21000))}</div><div class="sub">In the app · 1.9× · animates in the HTML <button class="replay" onclick="playAll()">↻ Replay</button></div></div></div>`;
+  return `<section class="shot" data-shot="r3a">
+  <h1>Round 3 · Track</h1>
+  <p class="lede">Four fixes from your notes, shown at 21,000 (two laps). <b>1</b> The walker always sits <b>inside</b> the track, upright, and never crosses the ring or the edge. <b>2</b> The number scales to fit inside the inner lane with room to spare (18 pt minimum on the widget). <b>3</b> A new, white step icon. <b>4</b> BRUUT on both: the name and the icon share one centred row above the number, so nothing else moves. The “↑ 21%” chip is gone from the tile.</p>
+  <div class="ba"><div class="balab"><span class="tag alt">Before</span><p>Round 2. The walker rides the inner lane at the top right and pokes past the edge; “21,000” runs into the ring; grey shoe, no name on the tile.</p></div>${before}</div>
+  <div class="ba"><div class="balab"><span class="tag">After</span><p>The walker stands just inside the lane, facing the centre on the sides. The count sits inside the dashed safe area (see sheet 2). The name row: red BRUUT and the white shoe on both.</p></div>${after}</div>
+  <div class="k" style="margin-top:24px">After · every state · widget 1.25×, Home tile 1.32×</div>
+  <div class="grid6">${ks.map(k=>`<div>${SCW(1.25,trackW3(T3[k]))}<div class="cellcap"><b>${fmt(T3[k].steps)}</b> · “${tSent3(T3[k]).replace(/<[^>]+>/g,'')}”</div></div>`).join('')}</div>
+  <div class="grid6" style="margin-top:14px">${ks.map(k=>`<div>${SC(150,132,1.32,trackT3(T3[k]))}</div>`).join('')}</div>
+  </section>`}
+function r3shot2(){
+  const pos=[[.04,'Top · just started'],[.125,'Top-right corner'],[.25,'Right side'],[.375,'Bottom-right corner'],[.5,'Bottom'],[.625,'Bottom-left corner'],[.75,'Left side'],[.875,'Top-left corner']];
+  const lanePos=[[.08,'Lap 2 · top'],[.25,'Lap 2 · right'],[.5,'Lap 2 · bottom'],[.75,'Lap 2 · left']];
+  const tests=['t9','two','t28','t100'];
+  return `<section class="shot" data-shot="r3b">
+  <h1>Round 3 · Walker and number fit</h1>
+  <p class="lede">The walker never hangs upside down and never lies on its side: it stays upright and steps <b>inward off the line</b> by exactly its own size, so on the top it walks just under the line, on the bottom it stands on it, and on the sides it stands beside it facing the centre. The number, words and name live in a safe area (blue dashes) that the walker’s band (red dashes) can never reach.</p>
+  <div class="k">Around the loop · widget 1.5×, guides on</div>
+  <div class="grid4">${pos.map(([f,l])=>`<div>${SCW(1.5,trackW3({steps:Math.round(f*GOAL),mi:MI(f*GOAL)},'full',{debug:true}))}<div class="cellcap"><b>${l}</b> · ${fmt(Math.round(f*GOAL))}</div></div>`).join('')}</div>
+  <div class="k" style="margin-top:20px">Lap 2, inner lane · widget 1.5×, and the same at true size</div>
+  <div class="grid4">${lanePos.map(([f,l])=>`<div>${SCW(1.5,trackW3({steps:Math.round((1+f)*GOAL),mi:MI((1+f)*GOAL)},'full',{debug:true}))}<div class="cellcap"><b>${l}</b> · ${fmt(Math.round((1+f)*GOAL))}</div></div>`).join('')}</div>
+  <div class="patch" style="margin-top:16px;width:max-content;gap:18px">${pos.map(([f])=>trackW3({steps:Math.round(f*GOAL),mi:MI(f*GOAL)})).slice(0,4).join('')}</div><div class="sub">True size, no guides · 400 · 1,250 · 2,500 · 3,750</div>
+  <div class="k" style="margin-top:26px">Number fit · 9,999 · 21,000 · 28,888 · 100,000 · widget and Home tile 1.5×, guides on</div>
+  <div class="grid4">${tests.map(k=>`<div class="fcell">${SCW(1.5,trackW3(T3[k],'full',{debug:true}))}<div class="cellcap"><b>${fmt(T3[k].steps)}</b> · number at <b class="fs">…</b> pt</div></div>`).join('')}</div>
+  <div class="grid4" style="margin-top:14px">${tests.map(k=>`<div>${SC(150,132,1.5,trackT3(T3[k],{debug:true}))}<div class="cellcap"><b>${fmt(T3[k].steps)}</b> on the tile</div></div>`).join('')}</div>
+  </section>`}
+function r3shot3(){
+  const cand=[['outline','Outline','The onboarding Steps glyph in white: 1.9 stroke, sole line, two laces. Matches the icon family, but at 15 pt the inside closes up.'],
+              ['solid','Solid (pick)','The same sneaker filled white, with the sole and laces cut out. Reads at 15 pt on black, sits well next to the wordmark.'],
+              ['prints','Footprints','Two prints. Clear “walking”, but softer than the rest of the family and reads as “track your feet” more than “steps”.']];
+  return `<section class="shot" data-shot="r3c">
+  <h1>Round 3 · Step icon and the name</h1>
+  <div class="k">Step icon · three candidates, 64 pt, 17 pt (widget), 15 pt (tile)</div>
+  <div class="icons3">${cand.map(([k,t,d])=>`<div class="ic3"><div class="icrow">${ICO[k](64)}${ICO[k](17)}${ICO[k](15)}</div><h3>${t}</h3><p>${d}</p></div>`).join('')}</div>
+  <p class="lede" style="margin-top:12px">The pick goes everywhere Steps shows an icon: the widget’s name row, the Home tile, the Steps page header, the Lock Screen row. It replaces the grey shoe in mockup.html and widgets.html when those are next touched.</p>
+  <div class="k" style="margin-top:22px">The name on the Home tile · two ways, at 7,412 and 21,000 · 1.6×</div>
+  <div class="opts3">
+    <div class="ob"><span class="tag">A · pick</span><p><b>Chip removed.</b> BRUUT and the shoe on one row above the number, the same row as the widget. Nothing else moves.</p><div class="orow">${SC(150,132,1.6,trackT3(T3.mid,{label:false}))}${SC(150,132,1.6,trackT3(T3.two,{label:false}))}</div></div>
+    <div class="ob"><span class="tag alt">B</span><p><b>Keeps the 21%</b>, quietly, after the miles: “3.4 mi · ↑ 12%”. Same layout; one more thing to read.</p><div class="orow">${SC(150,132,1.6,trackT3({...T3.mid,trend:'↑ 12%'},{line:'both',label:false}))}${SC(150,132,1.6,trackT3({...T3.two,trend:'↑ 21%'},{line:'both',label:false}))}</div></div>
+  </div>
+  <div class="note" style="margin-top:20px"><h3>Honest note: the name inside the app</h3>On the Home Screen the name earns its place: the widget sits among other apps’ widgets. Inside Bruut’s own Home it repeats what the whole screen already says, and if Steps carries it, Water and the other tiles would be expected to as well; below, Steps carries it and Water doesn’t, which looks uneven. Our view: <b>BRUUT on the widget, the shoe and “Steps” on the tile.</b> Mocked as asked so you can choose.</div>
+  <div class="opts3" style="margin-top:14px">
+    <div class="ob"><span class="tag alt">As asked</span><p>Steps with the name, beside Water.</p><div class="app" style="width:max-content">${SC(308,132,1.35,`<div class="pair">${trackT3(T3.mid,{label:false})}${waterT3(58)}</div>`)}</div></div>
+    <div class="ob"><span class="tag alt">Our view</span><p>Name only on the widget; the tile says “Steps” with the new white shoe.</p><div class="app" style="width:max-content">${SC(308,132,1.35,`<div class="pair">${trackT3(T3.mid,{name:false,label:true})}${waterT3(58)}</div>`)}</div></div>
+  </div>
+  </section>`}
+/* animated round-3 tile */
+function animTile3(id,steps,mode=WMODE){
+  const el=()=>document.getElementById(id);let raf=0;
+  const fit=()=>el().querySelectorAll('[data-fit]').forEach(n=>{let fs=parseFloat(getComputedStyle(n).fontSize),g=60;const mn=+n.dataset.min||0;while(n.scrollWidth>+n.dataset.fit+.5&&g--&&fs>mn){fs-=.5;n.style.fontSize=fs+'px'}});
+  const draw=(v,ph,pose,final)=>{const s=final?steps:Math.round(v*GOAL);el().innerHTML=trackT3({steps:s,mi:MI(s)},{ph,pose,wmode:mode});fit()};
+  const T=steps/GOAL,ease=x=>x<.5?2*x*x:1-Math.pow(-2*x+2,2)/2,w1=Math.min(1,T)*2.6,cel=T>=1?1.1:0,w2=T>1?(T-1)*2.2+.4:0,inplace=2.2;
+  const a={play(){cancelAnimationFrame(raf);let t0=null,last=null,ph=0;
+    const f=ts=>{if(t0===null){t0=ts;last=ts}const t=(ts-t0)/1000,dt=(ts-last)/1000;last=ts;let v,pose='walk';
+      if(t<w1){v=ease(t/w1)*Math.min(1,T);ph+=dt*9.5}
+      else if(t<w1+cel){v=Math.min(1,T);pose='cheer'}
+      else if(t<w1+cel+w2){v=1+ease((t-w1-cel)/w2)*(T-1);ph+=dt*9.5}
+      else if(t<w1+cel+w2+inplace){v=T;ph+=dt*7}
+      else{draw(T,0,'stand',true);return}
+      draw(v,ph,pose,false);raf=requestAnimationFrame(f)};raf=requestAnimationFrame(f)},
+    still(){draw(T,Math.PI/2,'walk',true)}};
+  ANIM.push(a);return `<div id="${id}" style="width:150px;height:132px"></div>`}
+
+/* ---- Hourly and Stride, round 3: the same name row, the same fit rules ---- */
+const NAMEROW_W=`<div class="hdr"><span class="wm">BRUUT</span><span style="position:relative;top:2px">${STEPICON(17,'#0c0c0d')}</span></div>`;
+const NAMEROW_T=`<div class="a" style="left:16px;top:16px;display:flex;align-items:center;gap:6px;height:14px">${STEPICON(15,'#151517')}<span style="font:600 13px Inter;color:#fff">Steps</span></div>`;
+function hitLabel(hs){let c=0;for(let i=0;i<24;i++){c+=hs[i];if(c>=GOAL){const h=i%12||12;return `${h} ${i<12?'AM':'PM'}`}}return ''}
+function skyData(steps){if(steps<GOAL&&steps<8000)return {steps,hs:HS,now:18,mi:MI(steps)};const f=steps/11206,hs=HS2.map(v=>Math.round(v*f));return {steps,hs,now:21,mi:MI(steps),hit:steps===11206?'7:44 PM':'by '+hitLabel(hs)}}
+const skySent3=s=>s.steps>=GOAL?`<b class="ok">Goal met</b> ${s.hit&&s.hit.startsWith('by')?s.hit:'at '+s.hit} · ${s.mi} mi`:`<b>${fmt(GOAL-s.steps)}</b> to go · ${s.mi} mi`;
+function skyW3(s,mode='full'){const met=s.steps>=GOAL;return `<div class="w ${mode}">${NAMEROW_W}
+  ${A('left:16px;top:40px',`<div class="U" data-fit="126" data-min="18" style="font-size:34px;${met?'color:var(--green)':''}">${fmt(s.steps)}</div>`)}
+  ${A('left:16px;top:80px',`<div class="sent" data-fit="126" style="font-size:12px">${skySent3(s)}</div>`)}
+  ${A('left:16px;bottom:11px',sky2(s,126,37))}</div>`}
+function skyT3(s){const met=s.steps>=GOAL;return `<div class="tile full">${NAMEROW_T}
+  ${A('left:16px;top:42px',`<div class="U" data-fit="118" data-min="16" style="font-size:26px;letter-spacing:-.04em;${met?'color:#2fd67b':''}">${fmt(s.steps)}</div>`)}
+  ${A('left:16px;top:74px',`<div class="sent" data-fit="118" style="font-size:11px">${skySent3(s)}</div>`)}
+  ${A('left:16px;bottom:10px',sky2(s,118,22))}</div>`}
+const short3=n=>n<1000?{n:fmt(n),k:''}:n>=100000?{n:String(Math.floor(n/1000)),k:'K'}:{n:(Math.floor(n/100)/10).toFixed(1),k:'K'};
+function strW3(s,mode='full'){const k=short3(s.steps),met=s.steps>=GOAL;return `<div class="w ${mode}">${NAMEROW_W}
+  ${A('left:15px;top:35px',`<div class="U" data-fit="126" data-min="18" style="font-size:54px;letter-spacing:-.055em;${met?'color:var(--green)':''}">${k.n}<span style="font-size:.4em;letter-spacing:-.03em;margin-left:.06em">${k.k}</span></div>`)}
+  ${A('left:16px;top:94px',horizon2(s,126))}
+  ${A('left:16px;bottom:16px',`<div class="sent" data-fit="126" style="font-size:12px">${strSent(s)}</div>`)}</div>`}
+function strT3(s){const k=short3(s.steps),met=s.steps>=GOAL;return `<div class="tile full">${NAMEROW_T}
+  ${A('left:15px;top:41px',`<div class="U" data-fit="118" data-min="16" style="font-size:31px;letter-spacing:-.05em;${met?'color:#2fd67b':''}">${k.n}<span style="font-size:.42em;letter-spacing:-.03em;margin-left:.06em">${k.k}</span></div>`)}
+  ${A('left:16px;top:76px',horizon2(s,118,{wh:11}))}
+  ${A('left:16px;bottom:13px',`<div class="sent" data-fit="118" style="font-size:11px">${strSent(s)}</div>`)}</div>`}
+function editSheet3(){
+  const m=T3.mid,opt=(name,w,on)=>`<div class="opt"><div class="thumb">${SC(158,158,.36,w)}</div><span>${name}</span>${on?`<i class="ck">${CHECK2}</i>`:''}</div>`;
+  return `<div class="phone2"><div class="scr2"><div class="wp2"></div><div class="dim"></div>
+    <div class="a" style="left:116px;top:96px">${trackW3(m)}</div>
+    <div class="sheet"><div style="display:flex;align-items:center;gap:10px;margin-bottom:12px"><span class="wm" style="color:#ff2a14;font-size:17px">BRUUT</span><b style="font:600 16px Inter">Steps</b></div>
+      <div class="srow3"><span>Style</span><span style="color:#9a9aa1">Track ›</span></div>
+      <div class="list">${opt('Track',trackW3(m),1)}${opt('Hourly',skyW3(skyData(7412)),0)}${opt('Stride',strW3(m),0)}</div>
+      <div class="srow3" style="margin-top:10px"><span>Walker</span><span class="tog"><i></i></span></div>
+    </div></div></div>`}
+function r3shot4(){
+  const m=T3.mid,sm=skyData(7412),tests=[9999,21000,28888,100000];
+  const styles=[['Track · default',trackW3(m),trackT3(m)],['Hourly',skyW3(sm),skyT3(sm)],['Stride',strW3(m),strT3(m)]];
+  return `<section class="shot" data-shot="r3d">
+  <h1>Round 3 · Three styles, one switcher</h1>
+  <p class="lede">All three stay: <b>Track</b> (default), <b>Hourly</b> and <b>Stride</b> are styles of the same small widget, chosen in Edit Widget, and the in-app tile follows the same choice. Every style now has the red BRUUT and the white shoe on its top row, no chip, numbers that scale to fit (minimum 18 pt on the widget, 16 on the tile), and the same goal colours: emerald from the goal on, a second lap in Track, green hours in Hourly, the walker past the flag in Stride.</p>
+  <div class="together" style="grid-template-columns:430px 1fr">
+    <div>${editSheet3()}<div class="sub">Edit Widget · Style: Track, Hourly, Stride · Walker on or off</div></div>
+    <div>
+      <div class="k">Widget · 7,412 · 1.45×</div>
+      <div style="display:flex;gap:18px">${styles.map(([t,w])=>`<div>${SCW(1.45,w)}<div class="cellcap"><b>${t}</b></div></div>`).join('')}</div>
+      <div class="k" style="margin-top:18px">In-app Home tile · 7,412 · 1.5×</div>
+      <div class="app" style="display:flex;gap:16px;width:max-content">${styles.map(([t,w,ti])=>SC(150,132,1.5,ti)).join('')}</div>
+      <div class="k" style="margin-top:18px">True size</div>
+      <div class="patch" style="width:max-content;gap:18px">${styles.map(([t,w])=>w).join('')}</div>
+    </div>
+  </div>
+  <div class="k" style="margin-top:26px">Number fit in every style · 9,999 · 21,000 · 28,888 · 100,000 · widget 1.25×, tile 1.25×</div>
+  ${[['Track',n=>trackW3({steps:n,mi:MI(n)}),n=>trackT3({steps:n,mi:MI(n)})],['Hourly',n=>skyW3(skyData(n)),n=>skyT3(skyData(n))],['Stride',n=>strW3({steps:n,mi:MI(n)}),n=>strT3({steps:n,mi:MI(n)})]].map(([t,fw,ft])=>`<div class="fitrow"><div class="slab"><h3>${t}</h3></div>${tests.map(n=>SCW(1.25,fw(n))).join('')}</div><div class="fitrow" style="padding-top:0;border-top:0"><div></div>${tests.map(n=>SC(150,132,1.25,ft(n))).join('')}</div>`).join('')}
+  </section>`}
+
+
+
+/* ================= ROUND 4: the walker back on the line, facing in ================= */
+let WMODE='A';
+function walkerOn(tip,ht,half,mode,o={}){
+  const n=[-Math.sin(tip.ang),Math.cos(tip.ang)],hx=ht*.25,hy=ht*.5,s=ht/22,c=Math.cos(tip.ang);
+  let x,y,rot=0,face=1;
+  let ex=hx,ey=hy;
+  if(mode==='A'){const d=hy-half;x=tip.x+n[0]*d;y=tip.y+n[1]*d;rot=tip.ang*180/Math.PI+180;face=-1;const cs=Math.abs(Math.cos(tip.ang)),sn=Math.abs(Math.sin(tip.ang));ex=cs*hx+sn*hy;ey=sn*hx+cs*hy}
+  else{const ext=Math.abs(n[0])*hx+Math.abs(n[1])*hy,d=ext-half;x=tip.x+n[0]*d;y=tip.y+n[1]*d;
+    if(mode==='B')face=Math.abs(c)>.35?(c<0?-1:1):(n[0]<0?-1:1);
+    else{face=Math.abs(c)>.35?(c<0?-1:1):(n[0]<0?1:-1);rot=14*n[0]}}
+  return {x,y,hx:ex,hy:ey,svg:`<g transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${rot.toFixed(1)}) scale(${(s*face).toFixed(3)} ${s.toFixed(3)}) translate(-12.4 -11.9)">${walkerG(o.ph??Math.PI/2,o.pose||'walk',{sw:ht<14?3.1:2.8,col:'var(--fg)',halo:'var(--ring)'})}</g>`}}
+function r4shot(){
+  const pos=[[.04,'Top'],[.25,'Right side'],[.5,'Bottom'],[.75,'Left side'],[.875,'Top-left corner']];
+  const st1=f=>({steps:Math.round(f*GOAL),mi:MI(f*GOAL)}),st2=f=>{f=f<.07?.08:f;return {steps:Math.round((1+f)*GOAL),mi:MI((1+f)*GOAL)}};
+  const OPT=[
+   ['A','Turns with the track, head to the centre <span class="tag">Owner’s pick</span>','On the lane, feet on its outer edge, body pointing at the number. The most literal “facing the inside”: he lies sideways on the sides and walks <b>upside down along the top</b>, which you turned down in round 2. Around corners he rotates smoothly, the only option with no flip.',''],
+   ['B','Upright on the lane, facing the centre','On the lane, never past its outer edge: along the top his head is on the lane and he walks just under it; along the bottom he stands on it; on the sides he stands on it and faces the number. Along the top and bottom he faces the way he walks. Around corners he does not rotate; he turns to face the centre once at each corner (a quick mirror, eased in the app).',''],
+   ['C','Upright, walking his way, leaning in','Same spot as B, but always in profile facing the direction of travel, leaning 14° toward the centre on the sides. At true size the lean barely reads, and on the left side he faces outward, which is what you didn’t want. Around corners the lean eases in; he flips twice a lap.','']];
+  return `<section class="shot" data-shot="r4a" style="width:1560px">
+  <h1>Round 4 · The walker on the track, facing in</h1>
+  <p class="lede" style="max-width:150ch">Three readings of “on the track but facing the inside”. Everything else is round 3 as it was (number fit, white shoe, the BRUUT row, three styles, the wording). In all three he stays inside the widget’s edge, keeps a black keyline so he reads on white and on green, and never reaches the name, number or words. Shown at 1.8× and at true size, at the top, right side, bottom, left side and a corner, on lap 1 and lap 2.</p>
+  ${OPT.map(([k,t,d,tag])=>`<div class="r4opt"><div class="r4h"><span class="r4k">${k}</span><div><h3>${t} ${tag}</h3><p>${d}</p></div></div>
+    <div class="r4row">${pos.map(([f,l])=>`<div>${SCW(1.8,trackW3(st1(f),'full',{wmode:k}))}<div class="cellcap"><b>${l}</b> · lap 1 · ${fmt(st1(f).steps)}</div></div>`).join('')}</div>
+    <div class="r4row">${pos.map(([f,l])=>`<div>${SCW(1.8,trackW3(st2(f),'full',{wmode:k}))}<div class="cellcap"><b>${l}</b> · lap 2 · ${fmt(st2(f).steps)}</div></div>`).join('')}</div>
+    <div class="patch r4true">${pos.map(([f])=>trackW3(st1(f),'full',{wmode:k})).join('')}${pos.map(([f])=>trackW3(st2(f),'full',{wmode:k})).join('')}</div><div class="sub">True size · the same ten</div>
+  </div>`).join('')}
+  <div class="r4opt"><div class="r4h"><span class="r4k" style="background:#2fd67b;color:#0a0a0b">A</span><div><h3>Confirmed: A, on the widget and in-app tile</h3><p>The owner’s pick at 7,412 and 21,000. The tile animates in the HTML: he walks the lane with his head to the centre, turning smoothly through every corner, cheers at the goal, then stands.</p></div></div>
+    <div class="r4row" style="align-items:flex-start">
+      <div class="patch" style="padding:16px;gap:16px">${trackW3(T3.mid)}${trackW3(T3.two)}</div>
+      ${SCW(1.8,trackW3(T3.mid))}
+      <div><div class="app" style="display:flex;gap:14px;width:max-content">${SC(150,132,1.8,animTile3('an4a',7412,'A'))}${SC(150,132,1.8,animTile3('an4b',21000,'A'))}</div><div class="sub">In the app · 1.8× <button class="replay" onclick="playAll()">↻ Replay</button></div></div>
+    </div></div>
+  </section>`}
+
+
+
+function rfinal(){
+  const ks=[['early','312'],['mid','7,412'],['goal','Goal met'],['past','Past goal'],['two','2 laps'],['t100','100,000']];
+  const m=T3.mid,sm=skyData(7412);
+  const styles=[['Track · default',trackW3(m),trackT3(m)],['Hourly',skyW3(sm),skyT3(sm)],['Stride',strW3(m),strT3(m)]];
+  return `<section class="shot" data-shot="final">
+  <h1>Steps · final</h1>
+  <p class="lede">Track with walker A: he rides the lane, feet on its outer edge, head always to the centre, turning with the track (upside down along the top). Black keyline, never past the widget edge, never on the name row, number or words. Confirmed: the red BRUUT only on the Home Screen widget; the in-app tile says “Steps” with the white shoe; no percentage chip anywhere; lap 2 in the inner lane. Track is the default style; Hourly and Stride stay in Edit Widget.</p>
+  <div class="k">Track · widget · 1.25×</div>
+  <div class="grid6">${ks.map(([k,l])=>`<div>${SCW(1.25,trackW3(T3[k]))}<div class="cellcap"><b>${l}</b> · “${tSent3(T3[k]).replace(/<[^>]+>/g,'')}”</div></div>`).join('')}</div>
+  <div class="k" style="margin-top:16px">Track · in-app Home tile · 1.32×</div>
+  <div class="grid6">${ks.map(([k])=>`<div>${SC(150,132,1.32,trackT3(T3[k]))}</div>`).join('')}</div>
+  <div class="k" style="margin-top:16px">True size</div>
+  <div class="patch" style="width:max-content;gap:14px;padding:18px">${ks.map(([k])=>trackW3(T3[k])).join('')}</div>
+  <div class="together" style="grid-template-columns:430px 1fr;margin-top:26px">
+    <div>${editSheet3()}<div class="sub">Edit Widget · Style: Track (default), Hourly, Stride · Walker on or off</div></div>
+    <div>
+      <div class="k">The three styles · widget · 1.45×</div>
+      <div style="display:flex;gap:18px">${styles.map(([t,w])=>`<div>${SCW(1.45,w)}<div class="cellcap"><b>${t}</b></div></div>`).join('')}</div>
+      <div class="k" style="margin-top:18px">In-app Home tile · 1.5×</div>
+      <div class="app" style="display:flex;gap:16px;width:max-content">${styles.map(([t,w,ti])=>SC(150,132,1.5,ti)).join('')}</div>
+      <div class="k" style="margin-top:18px">True size</div>
+      <div class="patch" style="width:max-content;gap:18px">${styles.map(([t,w])=>w).join('')}</div>
+    </div>
+  </div>
+  </section>`}
+
+</script>
+<script>
+
+/* ---------- the bottle: an open glass bottle, drawn in a 100 x 240 box (1 unit = 1 mm),
+   shown from y 36 to 238. Heavy glass body, rounded shoulder, short neck, rolled lip. ---------- */
+let BID=0;
+const SURF=f=>{ /* fill share (0..1) to the surface's height, by volume: body, shoulder, neck */
+  const body=126*85*85,sh=27*66*66,nk=19*58*58,v=Math.min(1,f)*(body+sh+nk);
+  if(v<=body)return 222-v/(85*85);
+  if(v<=body+sh)return 96-(v-body)/(66*66);
+  return 69-(v-body-sh)/(58*58)};
+const RX=y=>y>=96?42.5:y>=69?29+(y-69)/27*13.5:29;
+function bottle({w=128,fill=.5,tilt=0,over=false,flooded=0}){
+  const id='b'+(BID++),h=w*202/100;
+  const ys=over?49.5:SURF(fill),rx=RX(ys),ry=rx*.13;
+  const OUT='M18.5 57 L18.5 68 C18.5 77 4 81 4 95 L4 224 A46 9 0 0 0 96 224 L96 95 C96 81 81.5 77 81.5 68 L81.5 57 Z';
+  const CAV='M21 26 L79 26 L79 69 C79 78 92.5 84 92.5 96 L92.5 219 A42.5 7 0 0 1 7.5 219 L7.5 96 C7.5 84 21 78 21 69 Z';
+  const ticks=[108,126,144,162,180,198].map((y,i)=>`<path d="M${i%2?73:69} ${y+2} L78 ${y+1.6}" stroke="#fff" stroke-opacity=".55" stroke-width=".8" stroke-linecap="round"/>`).join('');
+  const bubbles=[[30,200,1.1],[36,176,.8],[61,190,1],[66,158,.7],[44,212,.7],[57,140,.6]].filter(b=>b[1]>ys+6).map(([x,y,r])=>`<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="#cfeaff" stroke-opacity=".55" stroke-width=".45"/>`).join('');
+  const runs=over?[
+    ['M16 54 C14.6 59 18.2 63 17.6 70 C16.6 79 5.6 83 5 96 L5 '+(flooded?236:204),5,flooded?0:205,1.5],
+    ['M70 58.6 C70.4 63 71.6 66 71.4 70 C71.2 74 71.4 77 71.4 80',71.4,82,1.7],
+    ['M83.6 56 C85.4 62 82.8 67 83.4 72 C85.6 80 94.8 84 95 98 L95 '+(flooded?236:170),95,flooded?0:172,1.6]
+  ].map(([d,cx,cy,r])=>`<path d="${d}" fill="none" stroke="#5fb0ff" stroke-opacity=".9" stroke-width="1.9" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#e4f4ff" stroke-opacity=".7" stroke-width=".5" transform="translate(-.45 0)"/>${cy?`<ellipse cx="${cx}" cy="${cy}" rx="${r}" ry="${r*1.25}" fill="#5fb0ff"/><circle cx="${cx-.5}" cy="${cy-.6}" r=".55" fill="#fff" fill-opacity=".8"/>`:''}`).join(''):'';
+  return `<svg width="${w}" height="${h.toFixed(1)}" viewBox="0 36 100 202" style="display:block;overflow:visible">
+<defs>
+ <clipPath id="${id}c"><path d="${CAV}"/></clipPath>
+ <linearGradient id="${id}w" x1="0" x2="1"><stop offset="0" stop-color="#4ea3f7"/><stop offset=".16" stop-color="#2b78d8"/><stop offset=".5" stop-color="#174fa6"/><stop offset=".84" stop-color="#2670d2"/><stop offset="1" stop-color="#58aaf7"/></linearGradient>
+ <linearGradient id="${id}d" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#061a45" stop-opacity="0"/><stop offset="1" stop-color="#061a45" stop-opacity=".5"/></linearGradient>
+ <linearGradient id="${id}g" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity=".26"/><stop offset=".07" stop-color="#fff" stop-opacity=".07"/><stop offset=".5" stop-color="#fff" stop-opacity=".015"/><stop offset=".93" stop-color="#fff" stop-opacity=".06"/><stop offset="1" stop-color="#fff" stop-opacity=".2"/></linearGradient>
+ <linearGradient id="${id}s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".12" stop-color="#fff" stop-opacity=".62"/><stop offset=".6" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+ <radialGradient id="${id}f" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#bfe3ff" stop-opacity=".75"/><stop offset="1" stop-color="#6fb8ff" stop-opacity=".45"/></radialGradient>
+ <linearGradient id="${id}n" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".1"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+ <filter id="${id}b" x="-20%" y="-200%" width="140%" height="500%"><feGaussianBlur stdDeviation="2.4"/></filter>
+</defs>
+${flooded?'':`<ellipse cx="50" cy="234" rx="47" ry="5.5" fill="#000" fill-opacity=".7" filter="url(#${id}b)"/>`}
+<!-- back: far wall, far lip, the open mouth -->
+<path d="${OUT}" fill="#fff" fill-opacity=".04"/>
+<ellipse cx="50" cy="48" rx="30.5" ry="3.6" fill="#000" fill-opacity=".18"/><path d="M19.5 48 L19.5 62 A30.5 3.6 0 0 0 80.5 62 L80.5 48 A30.5 3.6 0 0 0 19.5 48 Z" fill="url(#${id}n)"/>
+<path d="M14.5 48 A35.5 4.3 0 0 1 85.5 48" fill="none" stroke="#fff" stroke-opacity=".42" stroke-width=".9"/>
+<path d="M19 48 A31 3.7 0 0 1 81 48" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width=".6"/>
+<!-- the water -->
+<g clip-path="url(#${id}c)"><g transform="rotate(${tilt} 50 ${ys.toFixed(2)})">
+ <rect x="-60" y="${ys.toFixed(2)}" width="220" height="260" fill="url(#${id}w)"/>
+ <rect x="-60" y="${ys.toFixed(2)}" width="220" height="${(226-ys).toFixed(1)}" fill="url(#${id}d)"/>
+ <ellipse cx="50" cy="${ys.toFixed(2)}" rx="${rx.toFixed(2)}" ry="${ry.toFixed(2)}" fill="url(#${id}f)"/>
+ <path d="M${(50-rx).toFixed(2)} ${ys.toFixed(2)} A${rx.toFixed(2)} ${ry.toFixed(2)} 0 0 0 ${(50+rx).toFixed(2)} ${ys.toFixed(2)}" fill="none" stroke="#e8f6ff" stroke-opacity=".95" stroke-width=".9"/>
+ <path d="M${(50-rx).toFixed(2)} ${ys.toFixed(2)} A${rx.toFixed(2)} ${ry.toFixed(2)} 0 0 1 ${(50+rx).toFixed(2)} ${ys.toFixed(2)}" fill="none" stroke="#cfeaff" stroke-opacity=".5" stroke-width=".6"/>
+</g>
+ <rect x="9.5" y="${(ys+6).toFixed(1)}" width="3.2" height="${Math.max(0,212-ys).toFixed(1)}" fill="#a8d8ff" fill-opacity=".22"/>
+ <ellipse cx="50" cy="220" rx="30" ry="3.6" fill="#8fd0ff" fill-opacity="${fill>.05?.22:0}"/>
+ ${bubbles}
+</g>
+${over?`<g><ellipse cx="50" cy="47.4" rx="30.5" ry="3.6" fill="url(#${id}f)"/><path d="M19.5 47.4 A30.5 3.6 0 0 0 80.5 47.4" fill="none" stroke="#e8f6ff" stroke-opacity=".95" stroke-width=".8"/><path d="M26 46.2 C36 44.9 52 44.8 62 45.6" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width=".6" stroke-linecap="round"/></g>`:''}
+<!-- front glass -->
+<path d="${OUT}" fill="url(#${id}g)"/>
+<path d="M7.5 99 L7.5 218 M92.5 99 L92.5 218" stroke="#fff" stroke-opacity=".13" stroke-width=".8"/>
+<rect x="10.5" y="100" width="4.4" height="116" rx="2.2" fill="url(#${id}s)"/>
+<rect x="18.6" y="104" width="1.3" height="104" rx=".65" fill="url(#${id}s)" opacity=".5"/>
+<rect x="85.2" y="102" width="2.4" height="110" rx="1.2" fill="url(#${id}s)" opacity=".65"/>
+<path d="M8.6 93 C9.6 85 15.6 80 20.6 76" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="1.5" stroke-linecap="round"/>
+<path d="M91.6 93 C90.8 86 86 81.5 81.8 78.5" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="1" stroke-linecap="round"/>
+<path d="M18.5 68 A31.5 3.8 0 0 0 81.5 68" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width=".7"/>
+<path d="M7.6 219 A42.4 7 0 0 0 92.4 219" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width=".8"/>
+<path d="M12 229.5 A40 6.2 0 0 0 88 229.5" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="1.1"/>
+<rect x="24" y="226.4" width="12" height="1.4" rx=".7" fill="#fff" fill-opacity=".6"/>
+${ticks}
+<path d="${OUT}" fill="none" stroke="#fff" stroke-opacity=".62" stroke-width="1"/>
+<!-- the lip, rolled, in front -->
+<path d="M14.5 48 L14.5 55 A35.5 4.3 0 0 0 85.5 55 L85.5 48 A35.5 4.3 0 0 1 14.5 48 Z" fill="${over?'#4aa3ff':'#fff'}" fill-opacity="${over?.42:.12}"/>
+<path d="M14.5 48 A35.5 4.3 0 0 1 85.5 48 A35.5 4.3 0 0 1 14.5 48 Z M19.5 48 A30.5 3.6 0 0 1 80.5 48 A30.5 3.6 0 0 1 19.5 48 Z" fill="#fff" fill-opacity=".2" fill-rule="evenodd"/>
+<path d="M14.5 48 A35.5 4.3 0 0 0 85.5 48" fill="none" stroke="#fff" stroke-opacity=".95" stroke-width="1.1"/>
+<path d="M19.5 48 A30.5 3.6 0 0 0 80.5 48" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width=".7"/>
+<path d="M14.5 48 L14.5 55 A35.5 4.3 0 0 0 85.5 55 L85.5 48" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width=".9"/>
+<path d="M17 52.6 A33 4 0 0 0 30 56.4" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="1.2" stroke-linecap="round"/>
+${runs}
+</svg>`}
+
+/* ================= WATER STYLES ================= */
+const UN={oz:{goal:100,glass:12,tile:8,u:'oz'},ml:{goal:3000,glass:350,tile:250,u:'ml'}};
+const WB='#4aa3ff',WOFF='#1d2733';
+const ico=(g,l)=>`<div class="ic"><i style="background:${g}"></i>${l}</div>`;
+const DROPI=(s,c='#fff',bg='#0c0c0d')=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" style="display:block"><path d="M12 2.4C8.9 7 5.4 10.5 5.4 14.7a6.6 6.6 0 0 0 13.2 0C18.6 10.5 15.1 7 12 2.4z" fill="${c}"/><path d="M8.9 15.1a3.2 3.2 0 0 0 2.8 3" fill="none" stroke="${bg}" stroke-width="1.7" stroke-linecap="round"/></svg>`;
+const NUMW=(v,U)=>`${fmt(v)}<span style="font-size:.5em;margin-left:.08em;letter-spacing:-.02em">${U.u}</span>`;
+function wSent(v,U,{laps=false}={}){const g=U.goal,u=U.u;
+  if(v<g)return `<b>${fmt(g-v)} ${u}</b> to go.`;
+  if(v<g*1.05)return `<b class="ok">Goal met.</b>`;
+  if(laps&&v>=2*g){const l=Math.floor(v/g),r=v-l*g;return `<b class="ok">${l} laps</b>${r?` + ${fmt(r)} ${u}`:''}`}
+  return `<b>${fmt(v-g)} ${u}</b> over.`}
+const WBTN=(U,h=34,fs=13.5)=>`<div class="wbtn" style="height:${h}px;font-size:${fs}px;padding:0 ${Math.round(h*.38)}px 0 ${Math.round(h*.3)}px">${DROPI(Math.round(fs),'#0a0a0b','#f4f4f5')}+${fmt(U.glass)} ${U.u}</div>`;
+const TCHIP=(U,st='')=>`<div class="tchip" style="${st}">+${fmt(U.tile)} ${U.u}</div>`;
+const WHDR=`<div class="hdr"><span class="wm">BRUUT</span><span style="position:relative;top:2px">${DROPI(16)}</span></div>`;
+const TLABEL=(st='left:16px;top:16px')=>`<div class="a" style="${st};display:flex;align-items:center;gap:6px;height:14px">${DROPI(15,'#fff','#151517')}<span style="font:600 13px Inter;color:#fff">Water</span></div>`;
+
+/* ---- 1 Bottle (default) ---- */
+function bottleW(v,U=UN.oz,mode='full'){const g=U.goal,met=v>=g;
+  return `<div class="w ${mode}">${WHDR}
+  ${A('right:11px;bottom:10px',`<div class="img">${bottle({w:45,fill:Math.min(1,v/g),over:met})}</div>`)}
+  ${A('left:16px;top:41px',`<div class="U" data-fit="82" data-min="18" style="font-size:36px;${met?'color:var(--green)':''}">${NUMW(v,U)}</div>`)}
+  ${A('left:16px;top:84px',`<div class="sent" data-fit="84" style="font-size:12px">${wSent(v,U)}</div>`)}
+  ${A('left:12px;bottom:12px',WBTN(U,34,13))}</div>`}
+function bottleT(v,U=UN.oz){const g=U.goal,met=v>=g;
+  return `<div class="tile full">${TLABEL()}${TCHIP(U,'right:12px;top:12px')}
+  ${A('right:14px;bottom:11px',bottle({w:30,fill:Math.min(1,v/g),over:met}))}
+  ${A('left:16px;top:45px',`<div class="U" data-fit="84" data-min="15" style="font-size:26px;letter-spacing:-.04em;${met?'color:#2fd67b':''}">${NUMW(v,U)}</div>`)}
+  ${A('left:16px;top:77px',`<div class="sent" data-fit="86" style="font-size:11.5px">${wSent(v,U)}</div>`)}
+  ${A('left:16px;top:96px',`<div style="font:500 10.5px/1 Inter;color:var(--fg3)">of ${fmt(g)} ${U.u}</div>`)}</div>`}
+
+/* ---- 2 Loop: Track's lane in water blue; a drop rides it like walker A ---- */
+function dropOn(tip,dh,half){const n=[-Math.sin(tip.ang),Math.cos(tip.ang)],d=dh/2-half,x=tip.x+n[0]*d,y=tip.y+n[1]*d,s=dh/16.6,rot=tip.ang*180/Math.PI+180;
+  const P='M12 2.4C8.9 7 5.4 10.5 5.4 14.7a6.6 6.6 0 0 0 13.2 0C18.6 10.5 15.1 7 12 2.4z';
+  // drawn with its round base on the lane's outer edge, tip to the centre
+  return `<g transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${rot.toFixed(1)}) scale(${s.toFixed(3)}) translate(-12 -11.2)"><path d="${P}" fill="var(--ring)" stroke="var(--ring)" stroke-width="4.2" stroke-linejoin="round"/><path d="${P}" fill="#fff"/></g>`}
+const GW={w:{...G3.w,dh:11,num:30,min:18},t:{...G3.t,dh:10,num:24,min:15}};
+function wsafe(g){const b=g.inset+g.lane+g.lsw/2+g.dh*.15+6;return {bx:b+(g===GW.w?3:1),by:b+(g===GW.w?3:1)}}
+function waterTrack(v,U,g,o={}){
+  const f=v/U.goal,O=loop(g.W,g.H,g.inset,g.r),I=loop(g.W,g.H,g.inset+g.lane,g.r-g.lane);
+  const arc=(P,x,col,w)=>x<=0?'':x>=1?`<path d="${P.d}" fill="none" stroke="${col}" stroke-width="${w}"/>`:`<path d="${P.d}" pathLength="1000" fill="none" stroke="${col}" stroke-width="${w}" stroke-dasharray="${(x*1000).toFixed(2)} 1000"/>`;
+  let s=`<path d="${O.d}" fill="none" stroke="var(--wtrk)" stroke-width="${g.sw}"/>`,tip,half=g.sw/2;
+  if(f<1){s+=`<rect x="${g.W/2-1.1}" y="${g.inset-g.sw/2-1.5}" width="2.2" height="${g.sw+3}" rx="1.1" fill="#4b6178"/>`+arc(O,f,'var(--water)',g.sw);tip=O.at(f)}
+  else if(f<1.05){s+=arc(O,1,'var(--green)',g.sw);tip=O.at(0)}
+  else{s+=arc(O,1,'var(--green)',g.sw)+`<path d="${I.d}" fill="none" stroke="var(--wtrk)" stroke-width="${g.lsw}"/>`;const x=f-1,fr=x-Math.floor(x);if(x>=1)s+=arc(I,1,'var(--green)',g.lsw);s+=arc(I,fr,'var(--water)',g.lsw);tip=I.at(fr);half=g.lsw/2}
+  s+=dropOn(tip,g.dh,half);
+  return `<svg width="${g.W}" height="${g.H}" style="position:absolute;left:0;top:0;overflow:visible">${s}</svg>`}
+function loopCol(v,U,g,big){const b=wsafe(g),met=v>=U.goal,w=g.W-2*b.bx;
+  const row=big?`<div style="display:flex;align-items:center;gap:6px;height:15px;margin-bottom:6px"><span class="wm">BRUUT</span>${DROPI(16)}</div>`:`<div style="display:flex;align-items:center;gap:5px;height:13px;margin-bottom:4px">${DROPI(14,'#fff','#151517')}<span style="font:600 12.5px Inter;color:#fff">Water</span></div>`;
+  return A(`left:${b.bx}px;width:${w}px;top:${b.by}px;bottom:${b.by}px;display:flex;flex-direction:column;align-items:center;justify-content:center`,
+    row+`<div class="U" data-fit="${Math.floor(w-(big?12:10))}" data-min="${g.min}" style="font-size:${g.num}px;${met?'color:var(--green)':''}">${NUMW(v,U)}</div>`+
+    `<div class="sent" data-fit="${Math.floor(w-4)}" style="font-size:${big?12:11}px;margin-top:${big?6:4}px">${wSent(v,U,{laps:true})}</div>`+
+    `<div style="margin-top:${big?7:5}px">${big?WBTN(U,25,11.5):TCHIP(U,'position:static;height:20px;line-height:20px;font-size:11px;padding:0 9px')}</div>`)}
+const loopW=(v,U=UN.oz,mode='full')=>`<div class="w ${mode}">${waterTrack(v,U,GW.w)}${loopCol(v,U,GW.w,true)}</div>`;
+const loopT=(v,U=UN.oz)=>`<div class="tile full">${waterTrack(v,U,GW.t)}${loopCol(v,U,GW.t,false)}</div>`;
+
+/* ---- 3 Glasses: the goal as eight glasses; the next empty one is the add button ---- */
+function glasses(v,U,w,h,n=8){const g=U.goal,per=g/n,gap=3,gw=(w-(n-1)*gap)/n,met=v>=g;let o='',next=met?-1:Math.floor(v/per);
+  for(let i=0;i<n;i++){const x=i*(gw+gap),f=Math.max(0,Math.min(1,v/per-i)),id='gc'+(BID++);
+    const pts=`${(x+.7).toFixed(2)},1 ${(x+gw-.7).toFixed(2)},1 ${(x+gw*.88).toFixed(2)},${h-1} ${(x+gw*.12).toFixed(2)},${h-1}`;
+    o+=`<clipPath id="${id}"><polygon points="${pts}"/></clipPath>`;
+    if(f>0)o+=`<rect x="${x}" y="${(1+(h-2)*(1-f)).toFixed(2)}" width="${gw}" height="${h}" fill="${met?'var(--green)':'var(--water)'}" clip-path="url(#${id})"/>`;
+    const isNext=i===next;
+    o+=`<polygon points="${pts}" fill="none" stroke="${isNext?'#f4f4f5':met?'var(--green)':f>=1?'var(--water)':'var(--glo)'}" stroke-width="${isNext?1.7:1.3}" stroke-linejoin="round"/>`;
+    if(isNext){const cx=x+gw/2,cy=h*.55,a=Math.min(gw,h)*.22;o+=`<path d="M${cx-a} ${cy}h${2*a}M${cx} ${cy-a}v${2*a}" stroke="#f4f4f5" stroke-width="1.7" stroke-linecap="round"/>`}}
+  return `<svg width="${w}" height="${h}" style="display:block;overflow:visible">${o}</svg>`}
+function glassW(v,U=UN.oz,mode='full'){const met=v>=U.goal;return `<div class="w ${mode}">${WHDR}
+  ${A('left:16px;top:40px',`<div class="U" data-fit="126" data-min="18" style="font-size:36px;${met?'color:var(--green)':''}">${NUMW(v,U)}</div>`)}
+  ${A('left:16px;top:83px',`<div class="sent" data-fit="126" style="font-size:12px">${wSent(v,U)}</div>`)}
+  ${A('left:16px;bottom:15px',glasses(v,U,126,27))}</div>`}
+function glassT(v,U=UN.oz){const met=v>=U.goal;return `<div class="tile full">${TLABEL()}
+  ${A('left:16px;top:41px',`<div class="U" data-fit="118" data-min="15" style="font-size:26px;letter-spacing:-.04em;${met?'color:#2fd67b':''}">${NUMW(v,U)}</div>`)}
+  ${A('left:16px;top:73px',`<div class="sent" data-fit="118" style="font-size:11.5px">${wSent(v,U)}</div>`)}
+  ${A('left:16px;bottom:14px',glasses(v,U,118,23))}</div>`}
+
+const WSTY=[
+ ['bottle','Bottle','default','The Water page’s glass bottle on the widget floor, filling by volume; past the goal it brims and spills. The white “+12 oz” is the one button (adds your usual glass). On the Home tile the bottle sits right of the number, with the “+8 oz” chip as today.',bottleW,bottleT],
+ ['loop','Loop','pair with Steps','Track’s lane in water blue, same geometry, so Steps and Water sit as a matched pair. A white drop rides the lane like walker A: round base on the outer edge, tip to the centre. Emerald when the goal closes; past it, a second lap in the inner lane.',loopW,loopT],
+ ['glasses','Glasses','new','Your goal as eight glasses filling left to right. The next empty glass carries a white “+” and is the add button, so there is nothing else to tap. Clear and countable, and the most different of the three.',glassW,glassT]];
+const WS=[[0,'Empty'],[58,'Part way'],[100,'Goal met'],[156,'Past goal']];
+function wshot1(){
+  return `<section class="shot" data-shot="1">
+  <h1>Water · three styles</h1>
+  <p class="lede">Like Steps, the small Water widget gets a <b>Style</b> in Edit Widget: <b>Bottle</b> (default), <b>Loop</b> and <b>Glasses</b>. The in-app Home tile follows the same choice. Water blue for water, emerald only once the goal is met, the red BRUUT only on the Home Screen widget, a white drop and “Water” on the in-app tile. Every state: empty, part way (58 oz), goal met (100), past goal (156). Widgets and tiles at 1.3×, then true size.</p>
+  ${WSTY.map(([k,t,tag,d,fw,ft])=>`<div class="wsb"><div class="wsh"><h3>${t} ${tag==='default'?'<span class="tag">Default</span>':`<span class="tag alt">${tag}</span>`}</h3><p>${d}</p></div>
+    <div><div class="wrow">${WS.map(([v,l])=>`<div>${SC(158,158,1.3,fw(v))}<div class="cellcap"><b>${l}</b> · ${v} oz</div></div>`).join('')}</div>
+    <div class="wrow" style="margin-top:12px">${WS.map(([v])=>SC(150,132,1.3,ft(v))).join('')}</div>
+    <div class="wrow" style="margin-top:12px;gap:12px"><div class="patch" style="padding:14px;gap:8px">${WS.map(([v])=>fw(v)).join('')}</div><div class="app" style="padding:12px;display:flex;gap:6px">${WS.map(([v])=>ft(v)).join('')}</div></div><div class="sub">True size</div></div></div>`).join('')}
+  </section>`}
+function wEdit(){
+  const opt=(name,w,on)=>`<div class="opt"><div class="thumb">${SC(158,158,.36,w)}</div><span>${name}</span>${on?`<i class="ck">${CHECK2}</i>`:''}</div>`;
+  return `<div class="phone2"><div class="scr2"><div class="wp2"></div><div class="dim"></div>
+    <div class="a" style="left:116px;top:96px">${bottleW(58)}</div>
+    <div class="sheet"><div style="display:flex;align-items:center;gap:10px;margin-bottom:12px"><span class="wm" style="color:#ff2a14;font-size:17px">BRUUT</span><b style="font:600 16px Inter">Water</b></div>
+      <div class="srow3"><span>Style</span><span style="color:#9a9aa1">Bottle ›</span></div>
+      <div class="list">${opt('Bottle',bottleW(58),1)}${opt('Loop',loopW(58),0)}${opt('Glasses',glassW(58),0)}</div>
+      <div style="font:500 12px/1.4 Inter;color:#8d8d94;margin:10px 4px 0">The glass for “+” is set in Water settings (12 oz).</div>
+    </div></div></div>`}
+function wshot2(){
+  const T=[0,24,64,128,256],TM=[0,710,1890,3790,7570];
+  return `<section class="shot" data-shot="2">
+  <h1>Water · with Steps, the switcher, number fit</h1>
+  <div class="together" style="grid-template-columns:430px 1fr">
+    <div>${wEdit()}<div class="sub">Edit Widget · Style: Bottle (default), Loop, Glasses</div></div>
+    <div>${WSTY.map(([k,t,tag,d,fw,ft])=>`<div class="pairrow"><div class="k" style="margin:0 0 8px">Steps Track + Water ${t}</div><div style="display:flex;gap:14px;align-items:flex-start"><div class="patch" style="padding:14px;gap:14px">${trackW3(T3.mid)}${fw(58)}</div><div class="app" style="width:max-content">${SC(308,132,1.3,`<div class="pair">${trackT3(T3.mid)}${ft(58)}</div>`)}</div></div></div>`).join('')}
+      <div class="sub">Home Screen at true size, and the in-app Home pair at 1.3×</div></div>
+  </div>
+  <div class="k" style="margin-top:26px">Number fit · 0 · 24 · 64 · 128 · 256 oz, and 0 · 710 · 1,890 · 3,790 · 7,570 ml (goal 3,000 ml, glass 350 ml) · 1.15×</div>
+  ${WSTY.map(([k,t,tag,d,fw,ft])=>`<div class="fitw"><div class="slab"><h3>${t}</h3><p>widget, oz</p></div>${T.map(v=>SC(158,158,1.15,fw(v))).join('')}</div>
+    <div class="fitw"><div class="slab"><p>widget, ml</p></div>${TM.map(v=>SC(158,158,1.15,fw(v,UN.ml))).join('')}</div>
+    <div class="fitw"><div class="slab"><p>Home tile, oz</p></div>${T.map(v=>SC(150,132,1.15,ft(v))).join('')}</div>`).join('')}
+  </section>`}
+
+</script>
+<script>
+/* ================= page ================= */
+document.getElementById('root').innerHTML=wshot1()+wshot2();
+ANIM.forEach(a=>a.still());
+document.fonts.ready.then(()=>{fitAll();ANIM.forEach(a=>a.still());requestAnimationFrame(()=>window.__ready=true)});
+</script>
+</body>
+</html>

@@ -588,7 +588,7 @@ function block3(st,g,{name=true,icon=true,line='mi',bg='#0c0c0d',label=false}={}
     `<div class="sent" data-fit="${Math.floor(b.w-6)}" style="font-size:${g.sent}px;margin-top:${big?7:4}px">${tSent3(st)}</div>`+
     (q?`<div style="font:500 ${g.mi}px/1 Inter;color:var(--fg3);margin-top:${big?5:3}px;white-space:nowrap">${q}</div>`:''))}
 function trackW3(st,mode='full',o={}){return `<div class="w ${mode}">${track3(st,G3.w,o)}${block3(st,G3.w,o)}</div>`}
-function trackT3(st,o={}){return `<div class="tile full">${track3(st,G3.t,o)}${block3(st,G3.t,{bg:'#151517',...o})}</div>`}
+function trackT3(st,o={}){return `<div class="tile full">${track3(st,G3.t,o)}${block3(st,G3.t,{bg:'#151517',label:true,...o})}</div>`}
 /* water, same loop, white drop icon, as a partner */
 function waterT3(oz=58,goal=100){const v=oz/goal,met=v>=1,O=loop(150,132,7,19);
   let s=`<path d="${O.d}" fill="none" stroke="#1d2733" stroke-width="4.5"/>`+(met?`<path d="${O.d}" fill="none" stroke="#2fd67b" stroke-width="4.5"/>`:`<rect x="73.9" y="3" width="2.2" height="7.5" rx="1.1" fill="#4b6178"/><path d="${O.d}" pathLength="1000" fill="none" stroke="#4aa3ff" stroke-width="4.5" stroke-dasharray="${v*1000} 1000"/>`);
@@ -637,12 +637,12 @@ function r3shot3(){
   <p class="lede" style="margin-top:12px">The pick goes everywhere Steps shows an icon: the widget’s name row, the Home tile, the Steps page header, the Lock Screen row. It replaces the grey shoe in mockup.html and widgets.html when those are next touched.</p>
   <div class="k" style="margin-top:22px">The name on the Home tile · two ways, at 7,412 and 21,000 · 1.6×</div>
   <div class="opts3">
-    <div class="ob"><span class="tag">A · pick</span><p><b>Chip removed.</b> BRUUT and the shoe on one row above the number, the same row as the widget. Nothing else moves.</p><div class="orow">${SC(150,132,1.6,trackT3(T3.mid))}${SC(150,132,1.6,trackT3(T3.two))}</div></div>
-    <div class="ob"><span class="tag alt">B</span><p><b>Keeps the 21%</b>, quietly, after the miles: “3.4 mi · ↑ 12%”. Same layout; one more thing to read.</p><div class="orow">${SC(150,132,1.6,trackT3({...T3.mid,trend:'↑ 12%'},{line:'both'}))}${SC(150,132,1.6,trackT3({...T3.two,trend:'↑ 21%'},{line:'both'}))}</div></div>
+    <div class="ob"><span class="tag">A · pick</span><p><b>Chip removed.</b> BRUUT and the shoe on one row above the number, the same row as the widget. Nothing else moves.</p><div class="orow">${SC(150,132,1.6,trackT3(T3.mid,{label:false}))}${SC(150,132,1.6,trackT3(T3.two,{label:false}))}</div></div>
+    <div class="ob"><span class="tag alt">B</span><p><b>Keeps the 21%</b>, quietly, after the miles: “3.4 mi · ↑ 12%”. Same layout; one more thing to read.</p><div class="orow">${SC(150,132,1.6,trackT3({...T3.mid,trend:'↑ 12%'},{line:'both',label:false}))}${SC(150,132,1.6,trackT3({...T3.two,trend:'↑ 21%'},{line:'both',label:false}))}</div></div>
   </div>
   <div class="note" style="margin-top:20px"><h3>Honest note: the name inside the app</h3>On the Home Screen the name earns its place: the widget sits among other apps’ widgets. Inside Bruut’s own Home it repeats what the whole screen already says, and if Steps carries it, Water and the other tiles would be expected to as well; below, Steps carries it and Water doesn’t, which looks uneven. Our view: <b>BRUUT on the widget, the shoe and “Steps” on the tile.</b> Mocked as asked so you can choose.</div>
   <div class="opts3" style="margin-top:14px">
-    <div class="ob"><span class="tag alt">As asked</span><p>Steps with the name, beside Water.</p><div class="app" style="width:max-content">${SC(308,132,1.35,`<div class="pair">${trackT3(T3.mid)}${waterT3(58)}</div>`)}</div></div>
+    <div class="ob"><span class="tag alt">As asked</span><p>Steps with the name, beside Water.</p><div class="app" style="width:max-content">${SC(308,132,1.35,`<div class="pair">${trackT3(T3.mid,{label:false})}${waterT3(58)}</div>`)}</div></div>
     <div class="ob"><span class="tag alt">Our view</span><p>Name only on the widget; the tile says “Steps” with the new white shoe.</p><div class="app" style="width:max-content">${SC(308,132,1.35,`<div class="pair">${trackT3(T3.mid,{name:false,label:true})}${waterT3(58)}</div>`)}</div></div>
   </div>
   </section>`}
@@ -665,7 +665,7 @@ function animTile3(id,steps,mode=WMODE){
 
 /* ---- Hourly and Stride, round 3: the same name row, the same fit rules ---- */
 const NAMEROW_W=`<div class="hdr"><span class="wm">BRUUT</span><span style="position:relative;top:2px">${STEPICON(17,'#0c0c0d')}</span></div>`;
-const NAMEROW_T=`<div class="a" style="left:16px;top:16px;display:flex;align-items:center;gap:6px;height:14px"><span class="wm" style="font-size:14px">BRUUT</span>${STEPICON(15,'#151517')}</div>`;
+const NAMEROW_T=`<div class="a" style="left:16px;top:16px;display:flex;align-items:center;gap:6px;height:14px">${STEPICON(15,'#151517')}<span style="font:600 13px Inter;color:#fff">Steps</span></div>`;
 function hitLabel(hs){let c=0;for(let i=0;i<24;i++){c+=hs[i];if(c>=GOAL){const h=i%12||12;return `${h} ${i<12?'AM':'PM'}`}}return ''}
 function skyData(steps){if(steps<GOAL&&steps<8000)return {steps,hs:HS,now:18,mi:MI(steps)};const f=steps/11206,hs=HS2.map(v=>Math.round(v*f));return {steps,hs,now:21,mi:MI(steps),hit:steps===11206?'7:44 PM':'by '+hitLabel(hs)}}
 const skySent3=s=>s.steps>=GOAL?`<b class="ok">Goal met</b> ${s.hit&&s.hit.startsWith('by')?s.hit:'at '+s.hit} · ${s.mi} mi`:`<b>${fmt(GOAL-s.steps)}</b> to go · ${s.mi} mi`;
@@ -760,7 +760,7 @@ function rfinal(){
   const styles=[['Track · default',trackW3(m),trackT3(m)],['Hourly',skyW3(sm),skyT3(sm)],['Stride',strW3(m),strT3(m)]];
   return `<section class="shot" data-shot="final">
   <h1>Steps · final</h1>
-  <p class="lede">Track with walker A: he rides the lane, feet on its outer edge, head always to the centre, turning with the track (upside down along the top). Black keyline, never past the widget edge, never on the name row, number or words. Track is the default style; Hourly and Stride stay in Edit Widget.</p>
+  <p class="lede">Track with walker A: he rides the lane, feet on its outer edge, head always to the centre, turning with the track (upside down along the top). Black keyline, never past the widget edge, never on the name row, number or words. Confirmed: the red BRUUT only on the Home Screen widget; the in-app tile says “Steps” with the white shoe; no percentage chip anywhere; lap 2 in the inner lane. Track is the default style; Hourly and Stride stay in Edit Widget.</p>
   <div class="k">Track · widget · 1.25×</div>
   <div class="grid6">${ks.map(([k,l])=>`<div>${SCW(1.25,trackW3(T3[k]))}<div class="cellcap"><b>${l}</b> · “${tSent3(T3[k]).replace(/<[^>]+>/g,'')}”</div></div>`).join('')}</div>
   <div class="k" style="margin-top:16px">Track · in-app Home tile · 1.32×</div>
