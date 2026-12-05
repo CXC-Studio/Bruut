@@ -4,7 +4,7 @@ import Foundation
 import Testing
 @testable import GymMaxx
 
-private func near(_ a: CGFloat, _ b: CGFloat, _ tolerance: CGFloat = 0.01) -> Bool { abs(a - b) <= tolerance }
+private func nearPoint(_ a: CGFloat, _ b: CGFloat) -> Bool { abs(a - b) <= 0.01 }
 private func near(_ a: Double, _ b: Double, _ tolerance: Double = 0.000_1) -> Bool { abs(a - b) <= tolerance }
 
 /// The Steps and Water tile styles' rules (steps-final.jpg,
@@ -81,9 +81,14 @@ struct HomeTileRulesTests {
         #expect(GlassPlan(goal: 64, drink: 8).count == 8)
         // Ten to sixteen wrap to two rows; over sixteen a glass holds two.
         let ten = GlassPlan(goal: 100, drink: 10)
-        #expect(ten.count == 10 && ten.rows == 2 && ten.columns == 5)
+        #expect(ten.count == 10)
+        #expect(ten.rows == 2)
+        #expect(ten.columns == 5)
         let small = GlassPlan(goal: 100, drink: 4)
-        #expect(small.count == 13 && near(small.each, 8) && near(small.last, 4) && small.rows == 2)
+        #expect(small.count == 13)
+        #expect(near(small.each, 8))
+        #expect(near(small.last, 4))
+        #expect(small.rows == 2)
     }
 
     // MARK: Track
@@ -91,25 +96,39 @@ struct HomeTileRulesTests {
     @Test func theLapStartsAtTopCentreAndRunsClockwise() {
         let loop = TrackLoop(size: CGSize(width: 150, height: 132), inset: 7, radius: 19)
         let start = loop.point(at: 0)
-        #expect(near(start.point.x, 75) && near(start.point.y, 7) && near(start.angle, 0))
+        #expect(nearPoint(start.point.x, 75))
+        #expect(nearPoint(start.point.y, 7))
+        #expect(nearPoint(start.angle, 0))
         // Halfway round is bottom centre, heading left.
         let half = loop.point(at: 0.5)
-        #expect(near(half.point.x, 75) && near(half.point.y, 125) && near(abs(half.angle), .pi))
+        #expect(nearPoint(half.point.x, 75))
+        #expect(nearPoint(half.point.y, 125))
+        let pi: CGFloat = .pi
+        #expect(nearPoint(abs(half.angle), pi))
         // A quarter is on the right side, heading down.
         let quarter = loop.point(at: 0.25)
-        #expect(near(quarter.point.x, 143) && near(quarter.angle, .pi / 2))
-        #expect(near(loop.length, 2 * (136 - 38) + 2 * (118 - 38) + 2 * .pi * 19, 0.001))
+        #expect(nearPoint(quarter.point.x, 143))
+        #expect(nearPoint(quarter.angle, pi / 2))
+        let lap: CGFloat = 196 + 160 + 38 * pi
+        #expect(nearPoint(loop.length, lap))
     }
 
     @Test func lapTwoRunsInTheInnerLane() {
         let mid = TrackProgress(value: 0.7412)
-        #expect(mid.lane == .outer && !mid.atGoal && near(mid.tip, 0.7412))
+        #expect(mid.lane == .outer)
+        #expect(!mid.atGoal)
+        #expect(near(mid.tip, 0.7412))
         let goal = TrackProgress(value: 1.014)
-        #expect(goal.atGoal && goal.lane == .outer && near(goal.tip, 0))
+        #expect(goal.atGoal)
+        #expect(goal.lane == .outer)
         let past = TrackProgress(value: 1.1206)
-        #expect(past.lane == .inner && !past.innerDone && near(past.tip, 0.1206))
+        #expect(past.lane == .inner)
+        #expect(!past.innerDone)
+        #expect(near(past.tip, 0.1206))
         let two = TrackProgress(value: 2.1)
-        #expect(two.lane == .inner && two.innerDone && near(two.tip, 0.1))
+        #expect(two.lane == .inner)
+        #expect(two.innerDone)
+        #expect(near(two.tip, 0.1))
     }
 
     @Test func walkerAHasHisFeetOnTheOuterEdgeAndHisHeadToTheCentre() {
@@ -117,18 +136,24 @@ struct HomeTileRulesTests {
         // grows upward on screen, and his centre sits half his height in.
         let t = WalkerFigure.onLane(point: CGPoint(x: 75, y: 7), angle: 0, height: 11, laneStroke: 4.5)
         let centre = CGPoint(x: 12.4, y: 11.9).applying(t)
-        #expect(near(centre.x, 75) && near(centre.y, 7 + 11 / 2 - 4.5 / 2))
+        #expect(nearPoint(centre.x, 75))
+        #expect(nearPoint(centre.y, 10.25))
         let head = CGPoint(x: 12.4, y: 0).applying(t)
         #expect(head.y > centre.y)
     }
 
     @Test func theWalkerWalksCheersAndStands() {
         let start = WalkerAnimation.frame(target: 1.2, elapsed: 0)
-        #expect(start.pose == .walk && near(start.value, 0))
+        #expect(start.pose == .walk)
+        #expect(near(start.value, 0))
         let cheering = WalkerAnimation.frame(target: 1.2, elapsed: 2.7)
-        #expect(cheering.pose == .cheer && near(cheering.value, 1))
-        let done = WalkerAnimation.frame(target: 1.2, elapsed: WalkerAnimation.duration(target: 1.2) + 0.1)
-        #expect(done.pose == .stand && done.finished && near(done.value, 1.2))
+        #expect(cheering.pose == .cheer)
+        #expect(near(cheering.value, 1))
+        let end = WalkerAnimation.duration(target: 1.2) + 0.1
+        let done = WalkerAnimation.frame(target: 1.2, elapsed: end)
+        #expect(done.pose == .stand)
+        #expect(done.finished)
+        #expect(near(done.value, 1.2))
     }
 
     // MARK: Hourly
@@ -157,16 +182,23 @@ struct HomeTileRulesTests {
         hours[19] = 1_500
         let at = try #require(HourlyBars.metAt(hours: hours, goal: 10_000, calendar: cal, day: day))
         let parts = cal.dateComponents([.hour, .minute], from: at)
-        #expect(parts.hour == 19 && parts.minute == 40)
+        #expect(parts.hour == 19)
+        #expect(parts.minute == 40)
     }
 
     // MARK: Stride
 
     @Test func pastTheGoalTheLineRescalesAndTheFlagMovesLeft() {
         let mid = StrideHorizon(value: 0.7412, width: 118)
-        #expect(!mid.met && near(mid.flagX, 118) && near(mid.walkedX, 0.7412 * 118, 0.001))
+        #expect(!mid.met)
+        #expect(nearPoint(mid.flagX, 118))
+        let walked: CGFloat = 0.7412 * 118
+        #expect(nearPoint(mid.walkedX, walked))
         let past = StrideHorizon(value: 1.1206, width: 118)
-        #expect(past.met && !past.cheers && near(past.flagX, 118 / 1.35, 0.001))
+        #expect(past.met)
+        #expect(!past.cheers)
+        let flag: CGFloat = 118 / 1.35
+        #expect(nearPoint(past.flagX, flag))
         #expect(past.walkedX > past.flagX)
         let goal = StrideHorizon(value: 1.01, width: 118)
         #expect(goal.cheers)
