@@ -134,12 +134,14 @@ struct FaceSegments: View {
 }
 
 /// The one button: white, fully rounded, the drop and your drink
-/// ("+12 oz"), the label shrinking to fit (`WBTN`).
+/// ("+12 oz"), as wide as its words, the label shrinking to fit
+/// `maxWidth` (`WBTN`).
 struct FaceAddPill: View {
     let text: String
     let height: CGFloat
     let size: CGFloat
     let maxWidth: CGFloat
+    var alignment: Alignment = .leading
 
     var body: some View {
         let lead = (height * 0.28).rounded()
@@ -153,14 +155,13 @@ struct FaceAddPill: View {
                 .foregroundStyle(FaceInk.buttonInk)
                 .lineLimit(1)
                 .minimumScaleFactor(10 / size)
-                .frame(maxWidth: max(10, maxWidth - lead - trail - icon - 5))
-                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.leading, lead)
         .padding(.trailing, trail)
         .frame(height: height)
         .background(FaceInk.button, in: .capsule)
         .widgetAccentable()
+        .frame(maxWidth: maxWidth, alignment: alignment)
     }
 }
 
@@ -585,8 +586,9 @@ struct WaterSmallFace: View {
         .accessibilityLabel(WaterWidgetSpeech.line(face))
     }
 
-    @ViewBuilder private func addButton(height: CGFloat, size: CGFloat, maxWidth: CGFloat) -> some View {
-        let pill = FaceAddPill(text: face.addText, height: height, size: size, maxWidth: maxWidth)
+    @ViewBuilder private func addButton(height: CGFloat, size: CGFloat, maxWidth: CGFloat,
+                                       alignment: Alignment = .leading) -> some View {
+        let pill = FaceAddPill(text: face.addText, height: height, size: size, maxWidth: maxWidth, alignment: alignment)
         if interactive && face.loaded {
             Button(intent: AddGlassIntent()) { pill }
                 .buttonStyle(.plain)
@@ -642,7 +644,7 @@ struct WaterSmallFace: View {
                     .minimumScaleFactor(0.7)
                     .frame(maxWidth: w - 4)
                     .padding(.top, 6)
-                addButton(height: 25, size: 11.5, maxWidth: w - 6)
+                addButton(height: 25, size: 11.5, maxWidth: w - 6, alignment: .center)
                     .padding(.top, 7)
             }
             .frame(width: w, height: h)

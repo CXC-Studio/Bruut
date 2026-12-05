@@ -18,26 +18,24 @@ enum WidgetGallery {
         return min(pages, max(1, Int(screen.dropFirst("widgets".count)) ?? 1))
     }
 
-    static let pages = 13
+    static let pages = 14
 }
 
 struct WidgetGalleryView: View {
     let page: Int
 
     var body: some View {
-        ZStack(alignment: .top) {
-            GalleryBackdrop(lock: page == 7)
-            VStack(spacing: 14) {
-                Text(GalleryDemo.title(page))
-                    .font(TileType.words(12, .semibold))
-                    .foregroundStyle(Color.white.opacity(0.55))
-                content
-            }
-            .padding(.top, 62)
+        VStack(spacing: 12) {
+            Text(GalleryDemo.title(page))
+                .font(TileType.words(12, .semibold))
+                .foregroundStyle(Color.white.opacity(0.55))
+            content
         }
+        .padding(.top, 60)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background { GalleryBackdrop(lock: page == 7) }
         .ignoresSafeArea()
         .preferredColorScheme(.dark)
-        .statusBarHidden(false)
     }
 
     @ViewBuilder private var content: some View {
@@ -62,10 +60,10 @@ struct WidgetGalleryView: View {
                 }
             }
         case 3:
-            VStack(spacing: 10) {
-                labelled("Medium · 7,412") { StepsMediumFace(face: d.steps(7_412)).widget(338, 158) }
-                labelled("Medium · 11,206") { StepsMediumFace(face: d.steps(11_206)).widget(338, 158) }
-                labelled("Large · 7,412") { StepsLargeFace(face: d.steps(7_412)).widget(338, 354) }
+            VStack(spacing: 12) {
+                StepsMediumFace(face: d.steps(7_412)).widget(338, 158)
+                StepsMediumFace(face: d.steps(11_206)).widget(338, 158)
+                StepsLargeFace(face: d.steps(7_412)).widget(338, 354)
             }
         case 4:
             VStack(spacing: 10) {
@@ -88,10 +86,10 @@ struct WidgetGalleryView: View {
                 }
             }
         case 6:
-            VStack(spacing: 10) {
-                labelled("Medium · 58 oz") { WaterMediumFace(face: d.water(58)).widget(338, 158) }
-                labelled("Medium · 104 oz") { WaterMediumFace(face: d.water(104)).widget(338, 158) }
-                labelled("Medium · 162 oz") { WaterMediumFace(face: d.water(162)).widget(338, 158) }
+            VStack(spacing: 12) {
+                WaterMediumFace(face: d.water(58)).widget(338, 158)
+                WaterMediumFace(face: d.water(104)).widget(338, 158)
+                WaterMediumFace(face: d.water(162)).widget(338, 158)
                 stepsGrid([(d.steps(7_412), "Track · walker off"), (d.steps(4_300), "Track · 4,300")]) { face in
                     StepsSmallFace(face: face, style: .track, walker: face.steps != 7_412)
                 }
@@ -110,11 +108,10 @@ struct WidgetGalleryView: View {
                 islands([.complete, .stillTraining, .empty])
                 compacts([.setReady, .lastSet])
             }
+        case 13:
+            compacts([.resting, .nextLift, .go, .record, .allIn, .complete, .stillTraining, .empty])
         default:
-            VStack(spacing: 10) {
-                compacts([.resting, .nextLift, .go, .record, .allIn, .complete, .stillTraining, .empty])
-                minimals([.setReady, .resting, .go, .record, .complete, .stillTraining, .empty])
-            }
+            minimals([.setReady, .lastSet, .resting, .go, .record, .complete, .stillTraining, .empty])
         }
     }
 
@@ -317,15 +314,16 @@ enum GalleryDemo {
         switch page {
         case 1: "Steps · small · Track"
         case 2: "Steps · small · Hourly and Stride"
-        case 3: "Steps · medium (Hourly) and large"
+        case 3: "Steps · medium (Hourly) 7,412 and 11,206 · large 7,412"
         case 4: "Water · small · Bottle and Loop"
         case 5: "Water · small · Loop and Glasses"
-        case 6: "Water · medium · and Track with the walker off"
+        case 6: "Water · medium 58, 104, 162 oz · Track, walker off"
         case 7: "Lock Screen · Steps and Water"
         case 8, 9, 10: "Live Activity · Lock Screen"
         case 11: "Dynamic Island · expanded"
         case 12: "Dynamic Island · expanded and compact"
-        default: "Dynamic Island · compact and minimal"
+        case 13: "Dynamic Island · compact"
+        default: "Dynamic Island · minimal"
         }
     }
 
@@ -393,11 +391,11 @@ enum GalleryDemo {
                           liftDone: 2, glyph: "dumbbell", track: "dddd|ddc|oooo|ooo|ooo|ooo")
         case .resting:
             state = State(phase: .resting, lift: "Incline Press", set: 3, of: 3, load: "70 × 10",
-                          restStarts: now.addingTimeInterval(-36), restEnds: now.addingTimeInterval(84), record: nil, done: 7, total: 20,
+                          restStarts: now.addingTimeInterval(-36), restEnds: now.addingTimeInterval(87), record: nil, done: 7, total: 20,
                           liftDone: 2, glyph: "dumbbell", track: "dddd|ddc|oooo|ooo|ooo|ooo")
         case .nextLift:
             state = State(phase: .resting, lift: "Cable Fly", set: 1, of: 4, load: "35 × 12",
-                          restStarts: now.addingTimeInterval(-36), restEnds: now.addingTimeInterval(84), record: nil, done: 7, total: 20,
+                          restStarts: now.addingTimeInterval(-36), restEnds: now.addingTimeInterval(87), record: nil, done: 7, total: 20,
                           liftDone: 0, glyph: "stack", track: "dddd|ddd|cooo|ooo|ooo|ooo")
         case .go:
             began = now.addingTimeInterval(-(26 * 60 + 40))

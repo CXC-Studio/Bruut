@@ -1,5 +1,6 @@
 #if DEBUG
 import Foundation
+import SwiftUI
 import Testing
 @testable import GymMaxx
 
@@ -232,6 +233,26 @@ struct WidgetFaceRulesTests {
         #expect(WaterFace.mediumWords(amount: 100, goal: 100, unit: "oz").string == "Goal met.")
         #expect(WaterFace.mediumWords(amount: 104, goal: 100, unit: "oz").string == "4 oz over.")
         #expect(WaterFace.mediumWords(amount: 162, goal: 100, unit: "oz").string == "62 oz over.")
+    }
+
+    // MARK: The Live Activity's lift icon
+
+    @Test func theIconPathsParse() {
+        let line = LiftIcon.parse("M1.5 12L22.5 12").boundingRect
+        #expect(abs(line.width - 21) < 0.001)
+        let curve = LiftIcon.parse("M0 0C0 10 10 10 10 0Z").boundingRect
+        #expect(curve.height > 0)
+        let negative = LiftIcon.parse("M-2 -3L4 5").boundingRect
+        #expect(abs(negative.minX + 2) < 0.001)
+        #expect(abs(negative.minY + 3) < 0.001)
+    }
+
+    @Test func everyKitHasAnIcon() {
+        let box = CGRect(x: 0, y: 0, width: 24, height: 24)
+        for key in [LiftGlyph.barbell, LiftGlyph.dumbbell, LiftGlyph.stack, LiftGlyph.body] {
+            let r = LiftIcon(name: key).path(in: box).boundingRect
+            #expect(r.width > 10)
+        }
     }
 
     @Test func displayAmountsRoundAsTheAppShowsThem() {

@@ -163,6 +163,84 @@ struct LiveSetRing: View {
     }
 }
 
+/// The lift's kit as the equipment icons draw it (widgets.html `EQ`):
+/// outlines on the 24 pt grid, stroked with round caps. Barbell,
+/// dumbbell, a cable stack, bodyweight (LiftGlyph's keys).
+nonisolated struct LiftIcon: Shape {
+    let name: String
+
+    private static let paths: [String: String] = [
+        "barbell": "M1.5 12L3.5 12M20.5 12L22.5 12M9.6 12L14.4 12M4.5 4.5L6.3 4.5L6.3 19.5L4.5 19.5L3.5 18.5L3.5 5.5L4.5 4.5ZM17.7 4.5L19.5 4.5L20.5 5.5L20.5 18.5L19.5 19.5L17.7 19.5L17.7 4.5ZM8.3 8L8.3 16M15.7 8L15.7 16",
+        "dumbbell": "M2.595 14.333L4.151 12.778L11.222 19.849L9.667 21.405L7.969 21.405L2.595 16.031L2.595 14.333ZM12.778 4.151L14.333 2.595L16.031 2.595L21.405 7.969L21.405 9.667L19.849 11.222L12.778 4.151ZM6.626 13.131L10.869 17.374M13.131 6.626L17.374 10.869M8.747 15.253L15.253 8.747",
+        "stack": "M4.5 21L4.5 4.5L14.5 4.5M3 21L6 21M17 7.5C18.105 7.5 19 6.605 19 5.5C19 4.395 18.105 3.5 17 3.5C15.895 3.5 15 4.395 15 5.5C15 6.605 15.895 7.5 17 7.5ZM19 5.5L19 15.2M19 15.2L15.4 18.5L22.6 18.5Z",
+        "body": "M3 3.5L21 3.5M7 3.5L9.6 10.8M17 3.5L14.4 10.8M9.6 10.8L14.4 10.8M12 9C13.105 9 14 8.105 14 7C14 5.895 13.105 5 12 5C10.895 5 10 5.895 10 7C10 8.105 10.895 9 12 9ZM12 10.8L12 16.4M12 16.4L10 21.4M12 16.4L14 21.4",
+    ]
+
+    func path(in rect: CGRect) -> Path {
+        let k = min(rect.width, rect.height) / 24
+        let p = Self.parse(Self.paths[name] ?? Self.paths["barbell"] ?? "")
+        return p.applying(CGAffineTransform(scaleX: k, y: k)
+            .concatenating(CGAffineTransform(translationX: rect.minX + (rect.width - 24 * k) / 2,
+                                             y: rect.minY + (rect.height - 24 * k) / 2)))
+    }
+
+    /// An SVG path of absolute M, L, C and Z, as the icons are written.
+    static func parse(_ d: String) -> Path {
+        var tokens: [String] = []
+        var number = ""
+        func flush() {
+            if !number.isEmpty { tokens.append(number) }
+            number = ""
+        }
+        for ch in d {
+            if ch.isLetter {
+                flush()
+                tokens.append(String(ch))
+            } else if ch == " " || ch == "," {
+                flush()
+            } else if ch == "-" {
+                flush()
+                number = "-"
+            } else {
+                number.append(ch)
+            }
+        }
+        flush()
+        var p = Path()
+        var i = 0
+        var command = "M"
+        func next() -> CGFloat {
+            defer { i += 1 }
+            return i < tokens.count ? CGFloat(Double(tokens[i]) ?? 0) : 0
+        }
+        while i < tokens.count {
+            if let c = tokens[i].first, c.isLetter {
+                command = tokens[i]
+                i += 1
+                if command == "Z" {
+                    p.closeSubpath()
+                    continue
+                }
+            }
+            switch command {
+            case "M":
+                let x = next(), y = next()
+                p.move(to: CGPoint(x: x, y: y))
+                command = "L"
+            case "L":
+                let x = next(), y = next()
+                p.addLine(to: CGPoint(x: x, y: y))
+            case "C":
+                let x1 = next(), y1 = next(), x2 = next(), y2 = next(), x = next(), y = next()
+                p.addCurve(to: CGPoint(x: x, y: y), control1: CGPoint(x: x1, y: y1), control2: CGPoint(x: x2, y: y2))
+            default:
+                i += 1
+            }
+        }
+        return p
+    }
+}
+
 /// The flag (`FLAG`) on a 14 grid.
 nonisolated struct LiveFlag: Shape {
     func path(in r: CGRect) -> Path {
@@ -316,6 +394,8 @@ struct LiveGreyKey: View {
         Text(text)
             .font(.system(size: 13, weight: .semibold))
             .foregroundStyle(Color.white)
+            .lineLimit(1)
+            .fixedSize()
             .padding(.horizontal, padding)
             .frame(height: height)
             .background(LiveInk.key, in: .capsule)
@@ -500,8 +580,8 @@ struct LiveBannerFace: View {
         case .setReady, .lastSet:
             ZStack(alignment: .topLeading) {
                 HStack(spacing: 10) {
-                    GlyphShape(name: face.glyph)
-                        .fill(LiveInk.second)
+                    LiftIcon(name: face.glyph)
+                        .stroke(LiveInk.second, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
                         .frame(width: 20, height: 20)
                         .frame(width: 36, height: 36)
                         .background(LiveInk.tile, in: RoundedRectangle(cornerRadius: 11, style: .continuous))

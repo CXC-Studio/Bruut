@@ -107,7 +107,8 @@ shot s51-live-banner-2            $GALLERY -screen widgets9
 shot s52-live-banner-island       $GALLERY -screen widgets10
 shot s53-island-expanded          $GALLERY -screen widgets11
 shot s54-island-expanded-compact  $GALLERY -screen widgets12
-shot s55-island-compact-minimal   $GALLERY -screen widgets13
+shot s55-island-compact           $GALLERY -screen widgets13
+shot s56-island-minimal           $GALLERY -screen widgets14
 # Last: finishing a workout moves the program on a day for later launches.
 WAIT=12 shot s13-record       $TRAINED -screen record
 WAIT=12 shot s14-done         $TRAINED -screen done
