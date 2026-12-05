@@ -219,6 +219,9 @@ struct RootView: View {
                 .navigationTransition(.zoom(sourceID: WorkoutZoom.id, in: workoutZoom))
                 .interactiveDismissDisabled()
         }
+        .overlay {
+            if profile.staged { ProfileRoot() }
+        }
         .fullScreenCover(isPresented: $session.showsDone) { DoneView() }
         .fullScreenCover(isPresented: $profile.isShown, onDismiss: { profile.path = NavigationPath() }) {
             ProfileRoot()
@@ -345,25 +348,19 @@ struct RootView: View {
                     session.finish()
                 }
             }
-        case "profile", "logger", "iconPicker":
-            // A cover needs the root on screen and settled first: at 600 ms
-            // a busy first launch sometimes dropped it.
+        case "profile", "iconPicker":
+            // Profile drawn over the tabs from the first frame, as its cover
+            // shows it: a cover asked for during a busy launch was dropped
+            // about one run in two.
+            var path = NavigationPath()
+            if screen == "iconPicker" { path.append(Route.appIcon) }
+            profile.path = path
+            profile.staged = true
+        case "logger":
+            // A cover needs the root on screen and settled first.
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(1500))
-                switch screen {
-                case "profile", "iconPicker":
-                    var path = NavigationPath()
-                    if screen == "iconPicker" { path.append(Route.appIcon) }
-                    // A busy launch can drop the cover: ask again until
-                    // Profile is on screen.
-                    for _ in 0..<4 where !profile.appeared {
-                        profile.close()
-                        try? await Task.sleep(for: .milliseconds(300))
-                        profile.show(path)
-                        try? await Task.sleep(for: .milliseconds(1500))
-                    }
-                default: session.start()
-                }
+                session.start()
             }
         default: tab = .home
         }
@@ -429,8 +426,9 @@ private struct RouteScreen: View {
 final class ProfilePresenter {
     static let shared = ProfilePresenter()
     var isShown = false
-    /// Profile is on screen (the cover has appeared).
-    var appeared = false
+    /// The screenshot walk's Profile, drawn over the tabs without the cover
+    /// (RootView.stageForScreens).
+    var staged = false
     /// Profile's own stack: Equipment, Settings and the rest.
     var path = NavigationPath()
 
@@ -442,6 +440,7 @@ final class ProfilePresenter {
 
     func close() {
         isShown = false
+        staged = false
     }
 }
 
@@ -461,8 +460,6 @@ private struct ProfileRoot: View {
         }
         .environment(\.zoomNamespace, zoom)
         .overlay { EdgeFades() }
-        .onAppear { presenter.appeared = true }
-        .onDisappear { presenter.appeared = false }
     }
 }
 
