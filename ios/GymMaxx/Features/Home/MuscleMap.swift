@@ -859,7 +859,10 @@ struct MusclesView: View {
     @State private var mode: MuscleMode = ProcessInfo.processInfo.arguments.contains("-muscleRecovery") ? .recovery : .sets
     @State private var window: MuscleWindow = .week
     @State private var side: MuscleSide = .front
-    @State private var selected: Muscle?
+    /// The muscle picked on the figure. The screenshot walk's callout stop
+    /// opens with the chest picked, as drawn.
+    @State private var selected: Muscle? =
+        Motion.uiTesting && UserDefaults.standard.string(forKey: "screen") == "muscleCallout" ? .chest : nil
     @State private var detail: Muscle?
     /// The flip: degrees about the upright axis, and whether the figure is
     /// drawn mirrored for the second half of the turn.
@@ -1014,13 +1017,20 @@ struct MusclesView: View {
             HStack(spacing: Space.g3) {
                 ZStack {
                     if let callout, selected != nil {
-                        VStack(spacing: 0) {
-                            Text(callout.0).font(.caption2.weight(.semibold)).foregroundStyle(Color.black.opacity(0.6))
-                            Text(callout.1).wide(.small).foregroundStyle(Color.black)
+                        // White bubble, 12 round, a soft drop shadow: the
+                        // muscle in small grey, its sets wide.
+                        VStack(spacing: 1) {
+                            Text(callout.0).font(.caption2.weight(.semibold)).foregroundStyle(Color.black.opacity(0.62))
+                            Text(callout.1).wide(.row).foregroundStyle(Color.black)
                         }
+                        .lineLimit(1)
+                        .fixedSize()
                         .padding(.horizontal, 12)
-                        .padding(.vertical, 5)
-                        .background(Color.white, in: .rect(cornerRadius: 10, style: .continuous))
+                        .padding(.top, 6)
+                        .padding(.bottom, 7)
+                        .background(Color(red: 0.957, green: 0.953, blue: 0.969), in: .rect(cornerRadius: 12, style: .continuous))
+                        .shadow(color: Color.black.opacity(0.45), radius: 10, x: 0, y: 8)
+                        .offset(y: -18)
                         .transition(.opacity)
                     }
                 }
@@ -1055,7 +1065,7 @@ struct MusclesView: View {
             HStack(alignment: .center, spacing: Space.g3) {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 8) {
-                        Text(m.name).font(.headline).foregroundStyle(Color.white)
+                        Text(m.name).font(.subheadline.weight(.semibold)).foregroundStyle(Color.white)
                         Text(word.0).font(.subheadline.weight(.bold)).foregroundStyle(word.1)
                     }
                     if !made.isEmpty {
@@ -1068,6 +1078,7 @@ struct MusclesView: View {
                     .foregroundStyle(Color.white)
             }
             .padding(.vertical, Space.g2)
+            .overlay(alignment: .top) { TileRule().padding(.top, -Space.g1) }
             .contentShape(.rect)
         }
         .buttonStyle(.plain)

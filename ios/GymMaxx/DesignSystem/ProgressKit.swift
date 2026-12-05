@@ -324,3 +324,20 @@ struct ProgressCaps: View {
         }
     }
 }
+
+// MARK: - A lift in a sentence
+
+/// A lift's name inside a sentence: lower case, its short forms said in
+/// full ("Seated OHP" → "seated overhead press", "Incline DB Press" →
+/// "incline dumbbell press").
+nonisolated enum LiftWords {
+    static let long: [String: String] = ["OHP": "overhead press", "DB": "dumbbell", "RDL": "Romanian deadlift",
+                                         "KB": "kettlebell", "EZ-Bar": "EZ-bar"]
+
+    static func inSentence(_ name: String) -> String {
+        name.split(separator: " ").map { word in
+            let w = String(word)
+            return long[w] ?? w.lowercased()
+        }.joined(separator: " ")
+    }
+}

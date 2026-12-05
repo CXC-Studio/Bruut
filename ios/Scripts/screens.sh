@@ -14,6 +14,9 @@ xcrun simctl install "$UDID" "$APP"
 TRAINED="-uiTesting -onboarded YES -firstWorkoutDone YES -healthOff NO -waterOz 58"
 NEW="-uiTesting -onboarded YES -firstWorkoutDone NO -waterOz 58"
 PPL="-program 6-Day_Push_Pull_Legs"
+# Progress reads the trained account on Training Max Waves, whose week
+# (Mon, Wed, Fri, Sat) is the demo log's, so planned days show their dot.
+WAVES="-program Training_Max_Waves"
 
 shot() {
   local name="$1"; shift
@@ -39,7 +42,7 @@ shot s03-home-rest    $TRAINED -restDay YES -screen home
 shot s04-train        $NEW $PPL -screen train
 shot s05-preview      $NEW $PPL -screen preview
 WAIT=12 shot s06-logger       $NEW $PPL -screen logger
-shot s07-progress     $TRAINED -screen progress
+shot s07-progress     $TRAINED $WAVES -screen progress
 shot s08-health       $TRAINED -screen health
 WAIT=12 shot s09-profile      $TRAINED -screen profile
 shot s10-programs     $NEW $PPL -screen programs
@@ -53,14 +56,17 @@ shot s17-howto        $NEW $PPL -screen howto
 shot s18-program      $NEW $PPL -screen program
 # Progress and the pages behind it. Pushed pages open after launch, so
 # they get a longer wait.
-WAIT=12 shot s19-progress-doors $TRAINED -screen progressDoors
-WAIT=12 shot s20-calendar     $TRAINED -screen calendar
-WAIT=12 shot s21-lift         $TRAINED -screen lift
-WAIT=12 shot s22-records      $TRAINED -screen records
-WAIT=12 shot s23-badges       $TRAINED -screen badges
-WAIT=14 shot s24-badge-detail $TRAINED -badgeDetail YES -screen badgeDetail
-WAIT=12 shot s25-muscles      $TRAINED -screen muscles
-WAIT=12 shot s26-recap        $TRAINED -screen recap
+WAIT=12 shot s19-progress-doors $TRAINED $WAVES -screen progressDoors
+WAIT=12 shot s20-calendar     $TRAINED $WAVES -screen calendar
+WAIT=12 shot s21-lift         $TRAINED $WAVES -screen lift
+WAIT=12 shot s22-records      $TRAINED $WAVES -screen records
+WAIT=12 shot s23-badges       $TRAINED $WAVES -screen badges
+WAIT=14 shot s24-badge-detail $TRAINED $WAVES -badgeDetail YES -screen badgeDetail
+WAIT=12 shot s25-muscles      $TRAINED $WAVES -screen muscles
+WAIT=12 shot s26-recap        $TRAINED $WAVES -screen recap
+# The muscle map with the chest picked (its callout), and Year in Iron.
+WAIT=12 shot s27-muscle-callout $TRAINED $WAVES -screen muscleCallout
+WAIT=12 shot s28-year-in-iron $TRAINED $WAVES -screen yearInIron
 # Last: finishing a workout moves the program on a day for later launches.
 WAIT=12 shot s13-record       $TRAINED -screen record
 WAIT=12 shot s14-done         $TRAINED -screen done

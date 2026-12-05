@@ -9,11 +9,8 @@ import SwiftUI
 struct ProgressTab: View {
     @Binding var path: NavigationPath
     @Environment(WorkoutSession.self) private var session
-    /// The Year in Iron being shown, built when its row is tapped.
-    @State private var yearRecap: YearInIron?
     /// Bumped by pull to refresh, so the log-based boards are read again.
     @State private var reloads = 0
-    @Namespace private var zoom
     /// The tab stack's namespace, for the screens pushed through `Route`.
     @Environment(\.zoomNamespace) private var stackZoom
 
@@ -67,10 +64,6 @@ struct ProgressTab: View {
         .statusFade(DayKind.top(rest: rest))
         // A badge newly earned from the log lands here once (BadgeInbox).
         .badgeMoments(badges.map(\.info))
-        .fullScreenCover(item: $yearRecap) { recap in
-            YearInIronView(recap: recap)
-                .zoomDestination(ProfileZoom.yearInIron, in: zoom)
-        }
     }
 
     // MARK: Hero
@@ -141,12 +134,12 @@ struct ProgressTab: View {
 
     @ViewBuilder
     private func doors(logs: [WorkoutLog], plates: [RecordPlate], badges: [LiftBadge]) -> some View {
-        let heat = WorkoutHeatmap.make(logs: logs, sets: LiftHistory.all, calendar: TrainingLog.calendar, now: .now)
+        let heat = WorkoutHeatmap.make(logs: logs, sets: PlateWall.currentSets(), calendar: TrainingLog.calendar, now: .now)
         let logged = MuscleActivity.loggedSets(session: session)
         let muscles = MuscleActivity.summary(of: logged)
         VStack(spacing: 10) {
             NavigationLink(value: CalendarLink()) {
-                CalendarDoor(heat: heat)
+                CalendarDoor(heat: heat, plan: PlanWeek.days())
             }
             .pressFeel()
             .accessibilityIdentifier("progressCalendar")
@@ -182,8 +175,16 @@ struct ProgressTab: View {
                 .accessibilityIdentifier("monthlyRecap")
             }
 
-            YearDoor(status: YearInIron.currentStatus()) {
-                if case .ready(let year) = YearInIron.currentStatus() { yearRecap = YearInIron.current(year: year) }
+            let year = YearInIron.currentStatus()
+            if case .ready(let y) = year {
+                NavigationLink(value: YearInIronLink(year: y)) {
+                    YearDoor(status: year)
+                }
+                .pressFeel()
+                .accessibilityIdentifier("yearInIron")
+            } else {
+                YearDoor(status: year)
+                    .accessibilityIdentifier("yearInIron")
             }
         }
     }
@@ -209,9 +210,12 @@ struct ProgressMax: Identifiable {
             : LiftHistory.sets(for: lift.exercise)
     }
 
+    /// The tile's order: Bench Press, Back Squat, Deadlift, Overhead Press.
+    static let order: [MainLift] = [.bench, .squat, .deadlift, .press]
+
     static func current(now: Date = .now) -> [ProgressMax] {
         let cal = TrainingLog.calendar
-        return MainLift.allCases.map { lift in
+        return order.map { lift in
             let sets = sets(lift, now: now)
             let best = StrengthTrend.best(sets, through: now)
             var line: [Double] = []
@@ -356,6 +360,8 @@ private struct MaxesTile: View {
 /// days in gold, and those weeks as small squares on the right.
 private struct CalendarDoor: View {
     let heat: WorkoutHeatmap
+    /// The program's training days, Monday 0, for the planned squares.
+    var plan: Set<Int> = []
 
     var body: some View {
         HStack(alignment: .top, spacing: Space.g3) {
@@ -415,13 +421,16 @@ private struct CalendarDoor: View {
                 shape.fill(Sprint.gold.opacity(0.95))
             } else if day.trained {
                 shape.fill(Sprint.green.opacity(0.95))
+            } else if PlanWeek.isPlanned(day, in: plan, calendar: TrainingLog.calendar) {
+                shape.fill(Sprint.s2)
+                Circle().fill(Color.white).frame(width: 3, height: 3)
             } else if day.isFuture {
                 shape.fill(Color.white.opacity(0.02))
             } else {
-                shape.fill(Color.white.opacity(0.06))
+                shape.fill(Color.white.opacity(0.045))
             }
             if day.isToday {
-                shape.strokeBorder(Color.white, lineWidth: 1.5)
+                shape.strokeBorder(Color.white, lineWidth: 2)
             }
         }
         .frame(width: 18, height: 18)
@@ -590,42 +599,40 @@ private struct RecapDoor: View {
 /// Year in Iron, a 66 tall row: the year on a small tile and when it opens.
 private struct YearDoor: View {
     let status: YearInIronStatus
-    let open: () -> Void
 
     var body: some View {
         let ready: Bool = { if case .ready = status { return true } else { return false } }()
         let year = Calendar.current.component(.year, from: .now)
-        Button(action: open) {
-            HStack(spacing: Space.g3) {
-                Text(String(year))
-                    .wide(.small)
-                    .foregroundStyle(Color.white)
-                    .padding(.horizontal, 10)
-                    .frame(height: 38)
-                    .background(Sprint.s2, in: .rect(cornerRadius: 12, style: .continuous))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Year in Iron").font(.subheadline.weight(.semibold)).foregroundStyle(Color.white)
-                    Text(ready ? "Your year, page by page. It's ready." : "Your year, page by page. Opens Dec 26.")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(Sprint.muted)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                }
-                Spacer(minLength: 0)
-                if ready {
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.heavy))
-                        .foregroundStyle(Sprint.faint)
-                        .accessibilityHidden(true)
-                }
+        HStack(spacing: Space.g3) {
+            Text(String(year))
+                .font(.wide(.micro))
+                .foregroundStyle(Sprint.muted)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .padding(.horizontal, 5)
+                .frame(width: 40, height: 40)
+                .background(Sprint.s2, in: .rect(cornerRadius: 12, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Year in Iron").font(.subheadline.weight(.semibold)).foregroundStyle(Color.white)
+                Text(ready ? "Your year, page by page. It's ready." : "Your year, page by page. Opens Dec 26.")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(Sprint.muted)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
-            .padding(.horizontal, 14)
-            .frame(height: 66)
-            .aheadTile()
-            .contentShape(.rect)
+            Spacer(minLength: 0)
+            if ready {
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.heavy))
+                    .foregroundStyle(Sprint.faint)
+                    .accessibilityHidden(true)
+            }
         }
-        .buttonStyle(.plain)
-        .disabled(!ready)
-        .accessibilityIdentifier("yearInIron")
+        .padding(.horizontal, 14)
+        .frame(height: 66)
+        .aheadTile()
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(ready ? .isButton : [])
     }
 }

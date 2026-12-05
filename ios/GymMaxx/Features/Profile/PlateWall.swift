@@ -83,7 +83,7 @@ private struct PlateWallHero: View {
         let cal = TrainingLog.calendar
         let when = cal.isDateInToday(p.date) ? "today" : (cal.isDateInYesterday(p.date) ? "yesterday" : PlateWall.dayText(p.date))
         let set = Text(p.setText).foregroundStyle(Color.white).bold()
-        return Text("Newest \(when): \(set) on the \(p.lift.lowercased()).")
+        return Text("Newest \(when): \(set) on the \(LiftWords.inSentence(p.lift)).")
     }
 }
 
@@ -123,13 +123,12 @@ private struct PlateRackBoard: View {
             .accessibilityAddTraits(.isHeader)
             ZStack(alignment: .top) {
                 PlateRod()
-                    .padding(.horizontal, 10)
                     .padding(.top, PlateRackMetrics.rodTop)
                 ScrollView(.horizontal) {
                     LazyHStack(alignment: .top, spacing: PlateRackMetrics.gap) {
-                        ForEach(rack.plates) { plate in
+                        ForEach(Array(rack.plates.enumerated()), id: \.element.id) { i, plate in
                             Button { open(plate) } label: {
-                                HungPlate(plate: plate, zoom: zoom, tilt: still ? 0 : tilt)
+                                HungPlate(plate: plate, zoom: zoom, tilt: still ? 0 : tilt, newest: i == 0)
                             }
                             .pressFeel()
                             .accessibilityElement(children: .ignore)
@@ -214,6 +213,8 @@ private struct HungPlate: View {
     var zoom: Namespace.ID? = nil
     /// Degrees from upright, swinging about the peg's top.
     var tilt: Double = 0
+    /// The newest plate on the bar hangs furthest off true.
+    var newest = false
 
     var body: some View {
         let side = PlateRackMetrics.side
@@ -223,9 +224,11 @@ private struct HungPlate: View {
             VStack(spacing: 0) {
                 // A steel pin through the plate near its rim.
                 Circle()
-                    .fill(Sprint.steelInk.opacity(0.8))
-                    .frame(width: 5, height: 5)
-                    .padding(.bottom, -9)
+                    .fill(RadialGradient(colors: [Color(red: 0.85, green: 0.85, blue: 0.87), Color(red: 0.35, green: 0.35, blue: 0.38)],
+                                         center: UnitPoint(x: 0.35, y: 0.35), startRadius: 0, endRadius: 5))
+                    .frame(width: 8, height: 8)
+                    .shadow(color: Color.black.opacity(0.6), radius: 1, x: 0, y: 1)
+                    .padding(.bottom, -12)
                     .zIndex(1)
                 EngravedPlate(set: plate.setText, side: side)
                     .shadow(color: Color.black.opacity(0.55), radius: 5, x: 0, y: 4)
@@ -236,7 +239,7 @@ private struct HungPlate: View {
             }
             // Swings from the peg, so the pivot is the top of this stack;
             // hung a degree or two off true, like a real plate.
-            .rotationEffect(.degrees(tilt + Self.lean(plate.id)), anchor: .top)
+            .rotationEffect(.degrees(tilt + Self.lean(plate.id, newest: newest)), anchor: .top)
         }
         .frame(width: side)
         .frame(minHeight: Space.minHit)
@@ -245,10 +248,13 @@ private struct HungPlate: View {
 }
 
 extension HungPlate {
-    /// A degree or two either way, the same for a plate every time.
-    static func lean(_ id: String) -> Double {
+    /// A degree or two either way, the same for a plate every time; the
+    /// newest one, hung last, about four degrees, as drawn.
+    static func lean(_ id: String, newest: Bool = false) -> Double {
+        if newest { return -4 }
         let h = id.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF }
-        return Double(h % 5) * 0.8 - 1.6
+        let leans: [Double] = [1.5, -1.5, 2, 1, -2, -1]
+        return leans[h % leans.count]
     }
 }
 
@@ -315,50 +321,54 @@ private struct DateTag: View {
     var body: some View {
         VStack(spacing: 0) {
             Rectangle()
-                .fill(Sprint.steelInk.opacity(0.35))
-                .frame(width: 1, height: 8)
+                .fill(Color.white.opacity(0.3))
+                .frame(width: 1, height: 12)
             Text(text)
-                .font(.caption2.weight(.bold))
+                .font(.caption2.weight(.heavy))
                 .textCase(.uppercase)
-                .tracking(0.5)
+                .tracking(0.6)
                 .monospacedDigit()
-                .foregroundStyle(Sprint.steelInk)
+                .foregroundStyle(Color(red: 0.85, green: 0.85, blue: 0.87))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .padding(.horizontal, 7)
-                .frame(minHeight: 20)
-                .background(BoardPalette.steel, in: .rect(cornerRadius: Radius.tag, style: .continuous))
+                .frame(minWidth: 48, minHeight: 19)
+                .background(LinearGradient(colors: [Color(red: 0.29, green: 0.29, blue: 0.31), Color(red: 0.18, green: 0.18, blue: 0.2)],
+                                           startPoint: .top, endPoint: .bottom),
+                            in: .rect(cornerRadius: 4, style: .continuous))
+                .overlay(alignment: .top) {
+                    Rectangle().fill(Color.white.opacity(0.18)).frame(height: 1).padding(.horizontal, 3)
+                }
         }
         .accessibilityHidden(true)
     }
 }
 
-/// The steel bar the pegs stand on: flat, in the kit's steel, one hairline
-/// of light along its top edge.
+/// The steel bar the pegs stand on, across the whole tile: light along
+/// its top edge, dark under it.
 private struct PlateRod: View {
     var body: some View {
-        Capsule()
-            .fill(BoardPalette.steel)
+        Rectangle()
+            .fill(LinearGradient(stops: [.init(color: Color(red: 0.54, green: 0.54, blue: 0.57), location: 0),
+                                         .init(color: Color(red: 0.29, green: 0.29, blue: 0.31), location: 0.45),
+                                         .init(color: Color(red: 0.165, green: 0.165, blue: 0.18), location: 1)],
+                                 startPoint: .top, endPoint: .bottom))
             .frame(height: PlateRackMetrics.rodHeight)
-            .overlay(alignment: .top) {
-                Capsule().fill(Color.white.opacity(0.10)).frame(height: 1).padding(.horizontal, 6)
-            }
+            .shadow(color: Color.black.opacity(0.6), radius: 0, x: 0, y: 1)
             .accessibilityHidden(true)
     }
 }
 
-/// One peg: a short steel post with a cap where it meets the bar.
+/// One peg: a steel post 6 wide hanging from the bar, round along its length.
 private struct PlatePeg: View {
     var body: some View {
-        VStack(spacing: 0) {
-            RoundedRectangle(cornerRadius: 2, style: .continuous)
-                .fill(Sprint.steelInk.opacity(0.55))
-                .frame(width: 12, height: 5)
-            RoundedRectangle(cornerRadius: 2, style: .continuous)
-                .fill(Sprint.steelInk.opacity(0.32))
-                .frame(maxWidth: 7, maxHeight: .infinity)
-        }
-        .accessibilityHidden(true)
+        RoundedRectangle(cornerRadius: 2, style: .continuous)
+            .fill(LinearGradient(colors: [Color(red: 0.23, green: 0.23, blue: 0.25), Color(red: 0.54, green: 0.54, blue: 0.57),
+                                          Color(red: 0.23, green: 0.23, blue: 0.25)],
+                                 startPoint: .leading, endPoint: .trailing))
+            .frame(width: 6)
+            .frame(maxHeight: .infinity)
+            .accessibilityHidden(true)
     }
 }
 

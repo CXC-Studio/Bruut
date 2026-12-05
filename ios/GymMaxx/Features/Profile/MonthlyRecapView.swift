@@ -48,13 +48,20 @@ nonisolated struct MonthRecap: Sendable {
     var weekLabels: [String] = []
     /// Sets logged in the month; nil when unknown.
     var sets: Int? = nil
+    /// The weeks that count for the month (the ones with most of their
+    /// days in it) and how many of them met the weekly target; nil when
+    /// not worked out.
+    var weeksInMonth: Int? = nil
+    var weeksOnTarget: Int? = nil
 
     /// The weeks' bars: real pounds when known, else the scaled bars.
     var weekBars: [Double] { weekVolumes.isEmpty ? volumeBars : weekVolumes.map { Double($0) } }
 
     /// Finished months with at least one workout, oldest first. Empty until
     /// a whole month is behind you, and Profile hides the recap until then.
-    @MainActor static var months: [MonthRecap] { Motion.uiTesting ? demo : fromLog() }
+    /// The screenshot walk reads the demo log (`DemoLog`), the same one the
+    /// calendar reads, so the two agree.
+    @MainActor static var months: [MonthRecap] { fromLog() }
 
     @MainActor static var latest: MonthRecap? { months.last }
 
@@ -75,8 +82,9 @@ nonisolated struct MonthRecap: Sendable {
         let cal = TrainingLog.calendar
         guard let thisMonth = cal.dateInterval(of: .month, for: now)?.start else { return [] }
         let logs = TrainingLog.logs.filter { $0.date < thisMonth }
-        let sets = LiftHistory.all
+        let sets = PlateWall.currentSets(now: now)
         let plates = PlateWall.current(now: now)
+        let target = TrainingLog.target
         let starts = Set(logs.compactMap { cal.dateInterval(of: .month, for: $0.date)?.start }).sorted()
         let nameFormat = Date.FormatStyle().month(.wide)
 
@@ -97,16 +105,28 @@ nonisolated struct MonthRecap: Sendable {
             let top = sets.filter { r.contains($0.date) }
                 .max { a, b in a.weight == b.weight ? a.reps < b.reps : a.weight < b.weight }
 
-            // Volume a week through the month, scaled so the biggest week is 55.
-            var weeks: [Double] = []
-            var labels: [String] = []
-            var day = start
-            while day < r.upperBound {
-                let end = min(r.upperBound, cal.date(byAdding: .day, value: 7, to: day) ?? r.upperBound)
-                weeks.append(Double(mine.filter { $0.date >= day && $0.date < end }.reduce(0) { $0 + $1.volume }))
-                labels.append(day.formatted(.dateTime.month(.abbreviated).day()))
-                day = end
+            // Volume a week through the month, a bar per calendar week with
+            // most of its days in the month, labelled by its first day ("Nov
+            // 2"). The odd days at either end join the week beside them, so
+            // the bars add up to the month.
+            let spans = Self.weeks(of: r, calendar: cal)
+            var weeks: [Double] = spans.map { w in
+                Double(mine.filter { $0.date >= w.lowerBound && $0.date < w.upperBound }.reduce(0) { $0 + $1.volume })
             }
+            if let first = spans.first, let last = spans.last, !weeks.isEmpty {
+                let before = mine.filter { $0.date < first.lowerBound }.reduce(0) { $0 + $1.volume }
+                let after = mine.filter { $0.date >= last.upperBound }.reduce(0) { $0 + $1.volume }
+                weeks[0] += Double(before)
+                weeks[weeks.count - 1] += Double(after)
+            }
+            let labels = spans.map { $0.lowerBound.formatted(.dateTime.month(.abbreviated).day()) }
+            // Those weeks against the weekly target, counted by days trained
+            // (the whole week, as the streak counts it).
+            let hit = spans.filter { w in
+                let days = Set(TrainingLog.logs.filter { $0.date >= w.lowerBound && $0.date < w.upperBound }
+                    .map { cal.startOfDay(for: $0.date) })
+                return days.count >= target
+            }.count
             let setCount = sets.filter { r.contains($0.date) }.count
             let peak = weeks.max() ?? 0
             let bars = weeks.map { peak > 0 ? $0 / peak * 55 : 0 }
@@ -132,8 +152,26 @@ nonisolated struct MonthRecap: Sendable {
                               volumeBars: bars, bodyweightTrend: [],
                               year: start.formatted(.dateTime.year()), hours: hours, recordList: list,
                               weekVolumes: weeks.map { Int($0) }, weekLabels: labels,
-                              sets: setCount > 0 ? setCount : nil)
+                              sets: setCount > 0 ? setCount : nil,
+                              weeksInMonth: spans.isEmpty ? nil : spans.count, weeksOnTarget: spans.isEmpty ? nil : hit)
         }
+    }
+
+    /// The calendar weeks with at least four of their days in `month`,
+    /// each as its own range.
+    nonisolated static func weeks(of month: Range<Date>, calendar cal: Calendar) -> [Range<Date>] {
+        var out: [Range<Date>] = []
+        guard var start = cal.dateInterval(of: .weekOfYear, for: month.lowerBound)?.start else { return [] }
+        while start < month.upperBound, out.count < 7 {
+            let end = cal.date(byAdding: .day, value: 7, to: start) ?? month.upperBound
+            let inside = (0..<7).filter { i in
+                guard let d = cal.date(byAdding: .day, value: i, to: start) else { return false }
+                return month.contains(d)
+            }.count
+            if inside >= 4 { out.append(start..<end) }
+            start = end
+        }
+        return out
     }
 
     static let demo: [MonthRecap] = [
@@ -314,9 +352,15 @@ struct MonthlyRecapView: View {
         return "Same as \(month.previous)"
     }
 
-    /// "Best lift: Bench 230 × 5, and 4 records." (records gold).
+    /// "Every week on target, and **4 records**." (records gold), or "3 of
+    /// 4 weeks on target"; the month's best lift when the weeks aren't known.
     private var sentence: Text {
-        let lead = Text("Best lift: \(month.best)")
+        let lead: Text
+        if let n = month.weeksInMonth, let hit = month.weeksOnTarget {
+            lead = hit >= n ? Text("Every week on target") : Text("\(hit) of \(n) weeks on target")
+        } else {
+            lead = Text("Best lift: \(month.best)")
+        }
         guard month.records > 0 else { return Text("\(lead). No new records this month.") }
         let gold = Text("\(month.records) \(month.records == 1 ? "record" : "records")").foregroundStyle(Sprint.gold)
         return Text("\(lead), and \(gold).")
@@ -379,8 +423,7 @@ struct MonthlyRecapView: View {
 
     @ViewBuilder private var records: some View {
         VStack(alignment: .leading, spacing: Space.g2) {
-            ProgressCaps(text: "Records", trailing: "\(month.records)",
-                         trailingColor: month.records > 0 ? Sprint.gold : Sprint.muted)
+            ProgressCaps(text: "Records")
             if month.recordList.isEmpty {
                 Text(month.records == 0 ? "No new records in \(month.name)." : "\(countLabel(month.records, "record")) in \(month.name).")
                     .font(.subheadline.weight(.medium))

@@ -29,11 +29,16 @@ struct LiftPage: View {
         let base = LiftKit.lift(named: name) ?? PlateWall.fallback(name)
         let lift = LiftHistory.apply(base)
         var series = LiftSeries.forSheet(lift)
-        if Motion.uiTesting, series.isEmpty {
-            // The screenshot walk's log: the same sets the Progress tab's
-            // maxes are read from, so the page and its cell agree.
+        if Motion.uiTesting {
+            // The screenshot walk's log (`DemoLog`): the same sets the
+            // Progress tab's maxes, the calendar and the wall read, so the
+            // page and its cell agree, with the bench's drop sets.
             let key = lift.name.lowercased()
             series = LiftSeries.build(PlateWall.currentSets().filter { $0.lift.lowercased() == key }, lift: lift)
+            let drops = PlateWall.currentDrops().filter { $0.lift.lowercased() == key }
+            series.drops = Dictionary(grouping: drops, by: { $0.date })
+                .mapValues { LiftHistory.dropLines($0) }
+                .filter { !$0.value.isEmpty }
         }
         let board = LiftRecordBoard.build(series)
         let metric = series.heroMetric
@@ -86,7 +91,7 @@ struct LiftPage: View {
                         changeRow
                             .padding(.bottom, Space.g3)
                         if series.metrics.count > 1 {
-                            SegmentedTrack(options: series.metrics, selected: metric, title: Self.title,
+                            SegmentedTrack(options: Self.ordered(series.metrics), selected: metric, title: Self.title,
                                            identifier: { "metric-\($0.rawValue)" }, label: "Chart shows") { m in
                                 metric = m
                                 reload()
@@ -129,6 +134,12 @@ struct LiftPage: View {
     }
 
     private static func title(_ m: LiftSeries.Metric) -> String { m == .estimate ? "Est. max" : m.title }
+
+    /// The switch reads Est. max, Top set, Volume, Reps at, as drawn: the
+    /// estimate first wherever a lift has one.
+    private static func ordered(_ metrics: [LiftSeries.Metric]) -> [LiftSeries.Metric] {
+        metrics.filter { $0 == .estimate } + metrics.filter { $0 != .estimate }
+    }
 
     private func reload() {
         let pts = series.plot(metric, in: span, at: metric == .repsAt ? series.keyWeights().first : nil).points
@@ -368,7 +379,7 @@ private struct SessionRow: View {
     private var detail: String {
         let volume = session.volume > 0 ? " · \(session.volume.formatted()) lb" : ""
         if let drop = series.drops[session.date]?.first {
-            return "↳ D1 \(drop.set)\(volume)"
+            return "↳ D1 \(drop.set.replacingOccurrences(of: "×", with: " × "))\(volume)"
         }
         return "\(session.setCount) \(session.setCount == 1 ? "set" : "sets")\(volume)"
     }

@@ -21,14 +21,30 @@ struct BadgeDetailSheet: View {
     private var status: String {
         if let short = info.earnedShort, !info.locked { return "Earned \(short)" }
         if !info.locked { return "Earned" }
-        return info.progress > 0 ? "In progress" : "Not earned yet"
+        return "Not earned yet"
     }
 
-    /// "PLATES · RUNG 4 OF 4 · PLATINUM", or "RECORDS · GOLD".
+    /// "PLATES · RUNG 4 OF 4", or "RECORDS · GOLD".
     private var tierCaps: String {
         let family = info.section.title
         if info.spec.family == .record || info.spec.metal == .gold { return "\(family) · Gold" }
-        return "\(family) · Rung \(info.spec.rung) of \(info.spec.rungs) · \(info.spec.metal.name)"
+        return "\(family) · Rung \(info.spec.rung) of \(info.spec.rungs)"
+    }
+
+    /// "**20 lb** to go. Your heaviest is deadlift 385." from the rules'
+    /// "Deadlift 385 now. 20 lb to go."; any other line as it is, its first
+    /// sentence white.
+    static func maths(_ line: String) -> Text {
+        let parts = line.components(separatedBy: " now. ")
+        if parts.count == 2, parts[1].hasSuffix(" to go.") {
+            let gap = String(parts[1].dropLast(" to go.".count))
+            let lift = LiftWords.inSentence(parts[0])
+            return Text("\(Text(gap).foregroundStyle(Color.white).bold()) to go. Your heaviest is \(lift).")
+        }
+        guard let dot = line.range(of: ". ") else { return Text(line).foregroundStyle(Color.white) }
+        let head = String(line[..<dot.upperBound])
+        let rest = String(line[dot.upperBound...])
+        return Text("\(Text(head).foregroundStyle(Color.white))\(rest)")
     }
 
     var body: some View {
@@ -42,15 +58,10 @@ struct BadgeDetailSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if ladder.count > 1 { ladderRow }
-                VStack(alignment: .leading, spacing: Space.g2) {
-                    if info.spec.rung == info.spec.rungs, info.spec.metal == .platinum {
-                        Text("It turns platinum: the top of every ladder. Gold stays for records.")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Color.white)
-                    }
+                VStack(alignment: .leading, spacing: Space.g3) {
                     Text(info.rule)
                         .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Color.white.opacity(0.9))
+                        .foregroundStyle(Color.white.opacity(0.85))
                     Text(info.source)
                         .font(.footnote.weight(.medium))
                         .foregroundStyle(Sprint.faint)
@@ -83,7 +94,7 @@ struct BadgeDetailSheet: View {
         .background(Sprint.s1)
         .presentationBackground(Sprint.s1)
         .presentationCornerRadius(34)
-        .presentationDetents([.large])
+        .presentationDetents([.fraction(0.64), .large])
         .presentationDragIndicator(.visible)
         .accessibilityIdentifier("badgeSheet")
         .onAppear {
@@ -121,9 +132,9 @@ struct BadgeDetailSheet: View {
     private var toGo: some View {
         VStack(alignment: .leading, spacing: Space.g3) {
             if !info.toGo.isEmpty {
-                Text(info.toGo)
+                Self.maths(info.toGo)
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(Color.white.opacity(0.72))
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: Space.g3) {
@@ -146,32 +157,32 @@ struct BadgeDetailSheet: View {
         }
     }
 
-    /// The ladder as small medals with their dates, this one on white 7%.
+    /// The ladder as small medals with their dates in a row, this one on
+    /// white 7% with a hairline.
     private var ladderRow: some View {
-        VStack(alignment: .leading, spacing: Space.g2) {
-            Caps(text: "The ladder")
-            HStack(spacing: 4) {
-                ForEach(ladder) { b in
-                    let current = b.id == info.id
-                    VStack(spacing: 4) {
-                        Medal(spec: b.spec, size: 40)
-                        Text(b.name)
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(Color.white)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                        Text(b.locked ? (b.progress > 0 ? "\(Int((b.progress * 100).rounded()))%" : "Not yet") : (b.earnedShort ?? "Earned"))
-                            .font(.caption2.weight(.medium))
-                            .foregroundStyle(Sprint.muted)
-                            .lineLimit(1)
-                    }
-                    .padding(.vertical, 8)
-                    .padding(.horizontal, 2)
-                    .frame(maxWidth: .infinity)
-                    .background(current ? Color.white.opacity(0.07) : Color.clear,
-                                in: .rect(cornerRadius: 14, style: .continuous))
-                    .accessibilityElement(children: .combine)
+        HStack(spacing: 6) {
+            ForEach(ladder) { b in
+                let current = b.id == info.id
+                HStack(spacing: 5) {
+                    Medal(spec: b.spec, size: 26)
+                    Text(b.locked ? (b.progress > 0 ? "\(Int((b.progress * 100).rounded()))%" : "Not yet") : (b.earnedShort ?? "Earned"))
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(current ? Color.white : Sprint.muted)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                 }
+                .padding(.horizontal, 5)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .background(current ? Color.white.opacity(0.07) : Color.clear,
+                            in: .rect(cornerRadius: 12, style: .continuous))
+                .overlay {
+                    if current {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(b.name), \(b.locked ? "not yet earned" : (b.earned ?? "earned"))")
             }
         }
     }

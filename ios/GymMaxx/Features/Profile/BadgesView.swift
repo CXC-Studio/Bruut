@@ -26,9 +26,7 @@ struct BadgesView: View {
                     .padding(.bottom, Space.g4)
                 BigCount(number: "\(earned)", noun: earned == 1 ? "badge" : "badges",
                          state: "of \(all.count) earned", stateColor: Sprint.muted)
-                    .padding(.bottom, Space.g4)
-                MetalKey()
-                    .padding(.bottom, Space.g5)
+                    .padding(.bottom, Space.g6)
                 group(lifts)
                 if !stepAwards.isEmpty {
                     Text("Steps")
@@ -104,31 +102,6 @@ struct BadgesView: View {
     }
 }
 
-/// The four metals in a line, and the rule that keeps gold for records.
-private struct MetalKey: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: Space.g3) {
-                ForEach(MedalMetal.ladderMetals, id: \.self) { m in
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(LinearGradient(colors: [MetalRamp.of(m).high.color(), MetalRamp.of(m).mid.color()],
-                                                 startPoint: .topLeading, endPoint: .bottomTrailing))
-                            .frame(width: 10, height: 10)
-                        Text(m.name).font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-            Text("Platinum is the top rung. Gold is records only.")
-                .font(.caption.weight(.medium))
-                .foregroundStyle(Sprint.faint)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Each ladder climbs steel, bronze, silver, then platinum at the top. Gold is only for records.")
-    }
-}
-
 // MARK: - The cell
 
 /// One badge in a row or grid: the medal, its name (up to two lines) with
@@ -141,6 +114,8 @@ struct BadgeCell: View {
     var identifier: String? = nil
     let open: (BadgeInfo) -> Void
     @ScaledMetric(relativeTo: .caption2) private var statusHeight: CGFloat = 14
+    /// Two lines are kept for every name, so the dates line up across a row.
+    @ScaledMetric(relativeTo: .caption) private var nameHeight: CGFloat = 30
 
     private var status: String {
         if !info.locked { return info.earnedShort ?? "Earned" }
@@ -154,14 +129,14 @@ struct BadgeCell: View {
                 Medal(spec: info.spec, size: medal)
                 Text(info.name)
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(info.locked ? Sprint.muted : Color.white)
+                    .foregroundStyle(Color.white)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
                     .minimumScaleFactor(0.85)
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity, minHeight: nameHeight, alignment: .top)
                 Text(status)
                     .font(.caption2.weight(.medium))
-                    .foregroundStyle(info.locked ? Sprint.faint : Sprint.muted)
+                    .foregroundStyle(Sprint.muted)
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)

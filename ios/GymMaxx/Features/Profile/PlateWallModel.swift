@@ -181,37 +181,31 @@ enum PlateWall {
 
     // MARK: Demo (UI tests only)
 
-    /// Sets for the demo workouts TrainingLog seeds under -uiTesting: two
-    /// lifts a workout, a little heavier every second session, flagged by
-    /// the real rule. Never saved, never shown outside UI test runs.
+    /// Sets for the demo workouts TrainingLog seeds under -uiTesting
+    /// (`DemoLog`), flagged by the real rule. Never saved, never shown
+    /// outside UI test runs.
     static func demoSets(now: Date) -> [LoggedSet] {
         guard Motion.uiTesting else { return [] }
         return demo(dates: TrainingLog.logs.map(\.date).filter { $0 <= now })
     }
 
+    /// The demo's drop sets, kept apart from the working sets as the app
+    /// keeps them. Empty outside UI test runs.
+    static func demoDrops(now: Date = .now) -> [LoggedSet] {
+        guard Motion.uiTesting else { return [] }
+        return DemoLog.build(dates: TrainingLog.logs.map(\.date).filter { $0 <= now }).drops
+    }
+
+    /// The drop sets the calendar and a lift's page read: this phone's, or
+    /// the demo's under -uiTesting.
+    static func currentDrops(now: Date = .now) -> [LoggedSet] {
+        Motion.uiTesting ? demoDrops(now: now) : LiftHistory.allDrops
+    }
+
     /// The demo history for workouts on `dates`. Split out so it stays
     /// testable without the -uiTesting flag.
     static func demo(dates: [Date]) -> [LoggedSet] {
-        let days: [[(name: String, base: Int, reps: Int)]] = [
-            [("Bench Press", 185, 5), ("Incline DB Press", 55, 10)],
-            [("Back Squat", 225, 5), ("Deadlift", 275, 5)],
-        ]
-        var sessions: [String: Int] = [:]
-        var out: [LoggedSet] = []
-        for (i, date) in dates.sorted().enumerated() {
-            var position = 0
-            for lift in days[i % days.count] {
-                let n = sessions[lift.name, default: 0]
-                sessions[lift.name] = n + 1
-                let weight = lift.base + 5 * (n / 2)
-                for k in 0..<3 {
-                    out.append(LoggedSet(lift: lift.name, date: date, position: position, weight: weight,
-                                         reps: k == 2 ? lift.reps - 1 : lift.reps, repsRight: nil, rpe: nil, record: false))
-                    position += 1
-                }
-            }
-        }
-        return flagged(out, lift: resolve)
+        DemoLog.build(dates: dates).sets
     }
 
     // MARK: Pieces

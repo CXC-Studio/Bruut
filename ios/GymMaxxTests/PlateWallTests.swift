@@ -172,7 +172,17 @@ struct PlateWallTests {
     @Test func theDemoHistoryIsFlaggedByTheRule() {
         let dates = (0..<12).map { TestDay.one.addingTimeInterval(Double($0) * 86_400 * 2) }
         let sets = PlateWall.demo(dates: dates)
-        #expect(sets.count == 12 * 6)
+        // Every demo day (Leg, Pull, Push, Upper) holds 13 working sets.
+        #expect(sets.count == 12 * 13)
+        #expect(Set(sets.map(\.date)) == Set(dates))
+        // The bench's drop set rides apart, once per Push Day, never a record.
+        let drops = DemoLog.build(dates: dates).drops
+        #expect(drops.count == 3)
+        #expect(drops.allSatisfy { $0.dropOf != nil && !$0.record })
+        // The newest workout is Push Day, with its record in the log.
+        let newest = DemoLog.build(dates: dates).logs.last
+        #expect(newest?.name == "Push Day")
+        #expect(newest?.records.contains("Seated OHP") == true)
         #expect(sets.map(\.record) == PlateWall.flagged(sets, lift: PlateWall.resolve).map(\.record))
         let racks = PlateWall.racks(PlateWall.plates(from: sets, lift: PlateWall.resolve))
         #expect(racks.count >= 2)

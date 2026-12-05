@@ -271,9 +271,14 @@ struct RootView: View {
         case "badges", "badgeDetail":
             tab = .progress
             progressPath.append(Route.badges)
-        case "muscles":
+        case "muscles", "muscleCallout":
             tab = .progress
             progressPath.append(Route.muscles)
+        case "yearInIron":
+            tab = .progress
+            if case .ready(let year) = YearInIron.currentStatus() {
+                progressPath.append(YearInIronLink(year: year))
+            }
         case "recap":
             tab = .progress
             progressPath.append(Route.monthlyRecap)
@@ -344,6 +349,7 @@ struct RootView: View {
                     RouteScreen(route: route, zoom: zoom) { path.wrappedValue = NavigationPath() }
                 }
                 .navigationDestination(for: CalendarLink.self) { _ in WorkoutCalendarView() }
+                .navigationDestination(for: YearInIronLink.self) { link in YearInIronPage(year: link.year) }
         }
         .environment(\.zoomNamespace, zoom)
         .overlay { EdgeFades() }

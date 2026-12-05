@@ -129,8 +129,9 @@ nonisolated struct LiftBadge: Identifiable, Hashable, Sendable {
     }
 
     /// Every lift badge, earned or not, from this phone's log. The
-    /// screenshot walk shows the demo state.
-    @MainActor static var all: [LiftBadge] { Motion.uiTesting ? demo : LiftBadgeRules.fromPhone() }
+    /// screenshot walk reads the demo log (`DemoLog`), so its badges agree
+    /// with its records, maxes and calendar.
+    @MainActor static var all: [LiftBadge] { LiftBadgeRules.fromPhone() }
 
     @MainActor static var earnedCount: Int { all.filter { !$0.locked }.count }
 
@@ -188,7 +189,7 @@ enum LiftBadgeRules {
         let now = BodyNumbers.shared.lb
         let input = Input(
             logs: TrainingLog.logs,
-            sets: LiftHistory.all,
+            sets: PlateWall.currentSets(),
             kind: { name in
                 ExerciseLibrary.named(name).map { Kind(equipment: $0.equipment, pattern: $0.pattern, unilateral: $0.unilateral) }
             },
