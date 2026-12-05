@@ -214,7 +214,7 @@ Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, l
 5. Scrolling: the doors (below), then the nav (Progress on).
 - Doors, in this order, nothing else on the tab:
   - Calendar tile, 164 tall: "19" Unbounded 44, "workouts in 5 weeks", "5 record days" gold; the last 5 weeks as 18 pt squares (r5) on the right with weekday letters.
-  - Records, Badges, Muscles: three tiles in a row, 136 tall. Title + chevron, a picture of what is behind (the gold plate 56; the newest gold medal with two earned shapes fanned behind; this week's dot body, chest up), the count (9 plates in gold, 14 of 32, 82 sets).
+  - Records, Badges, Muscles: three tiles in a row, 136 tall. Title + chevron, a picture of what is behind (the gold plate 56; the newest medal, 48 (today The 100s in platinum), with two earned ones fanned behind at 32; this week's dot body, chest up), the count (9 plates in gold, 14 of 32, 82 sets).
   - Monthly recap tile: "November" Unbounded 24, "**17 workouts** · ▲ 1 on October", four week bars (the latest white).
   - Year in Iron row, 66 tall: a "2026" tile, "Your year, page by page. Opens Dec 26." It opens the pages when the year is ready.
 - Train's quick tiles (History, Records, Muscles) open these same pages.
@@ -247,8 +247,8 @@ Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, l
 
 ## Badges (`progress.html`)
 - Black. Hero: "14" + "badges" + "of 32 earned". Then a board per family with "2 of 6" right: medals 52 in a row of 4, the name on two lines, the date or progress under it.
-- The family is the shape: round (records), a plate with a centre hole (barbell weight), hex (dumbbells), shield (body weight), flame (weeks on target), octagon (workouts). The numeral Unbounded inside, caps under it.
-- Earned: lilac white, dark numeral. Records: gold. Not yet: `#1D1D20` with a white 16% edge and a grey numeral. This replaces the app's steel, bronze, silver and gold ladder (the spec keeps gold for records); the rung is said in words ("Rung 4 of 4").
+- The family is the shape: a hanging medal on a peg tab (records), round (barbell weight), hex (dumbbells), shield (body weight), flame (weeks on target), octagon (workouts). Only the numeral is on the face, centred on its ink; no caps or pips on the medal.
+- Colour (owner's call, option C in `badges-compare.html`): steel, bronze, silver up each ladder and platinum at the top; gold only for records. Locked is a gunmetal blank; in progress is the same blank with a white arc. How the medal is built: "Badges: medals" below.
 - Detail sheet (r34, `#151517`, grabber, ×): the medal 92, "PLATES · RUNG 4 OF 4" caps, the name Unbounded 26, "Not earned yet" or the date. The maths: "**20 lb** to go. Your heaviest is deadlift 385 × 3." A 20-segment lilac bar and "95%". The ladder as four small medals with their dates (the current one on white 7%). What it is, then how it's counted, grey. Share appears only once earned; no lilac button before.
 
 ## Muscles (`progress.html`)
@@ -315,3 +315,67 @@ Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, l
 - **Field variants tried** (all in `splash.html` and `splash-final.jpg`). Chosen: white 7% on the 11° grid, 68 pt, icons 30 pt; it reads as texture, not as a second logo. Red 9% on the same grid pulls the eye off the mark. White 6% on a straight grid, 78 pt apart, icons 32 pt, looks like wallpaper.
 - **Not chosen** (still in `splash.html` under "Not chosen"; `splash-1.jpg` and `splash-2.jpg` show all four, with D before the icon field): **A · Load and slam** (a red-plated bar slams down, BRUUT punches in and rises into Home's wordmark, the wash uncovered by an ellipse from the hit), **B · Dot swarm** (about 600 red dots lock into a halftone BRUUT, then fuse into the wordmark and Home's halftone body), **C · Racked** (BRUUT drops, lands with a squash and a bloom, rises into place as the wash pours down; the letters flip from red to black where the wash's front meets them).
 - **Build notes.** One `Canvas` (or `TimelineView` + `Canvas`) above Home. Each frame: fill the screen black with the mark cut out (even-odd), draw the field clipped to outside the mark, then the mark's red fill. Home underneath is scaled about (170, 330) and, while the mark is smaller than the screen, clipped to the mark's bounds so its red never fringes the screen's rounded edge. The mark's paths come from `mark.py` (`mark_paths` for variant S); the glyphs reuse `EquipmentGlyph` paths stroked at 30 pt / 24 × 1.7. The field's layout is computed once; per icon the frame needs its settle-in delay, its distance (for the shudder delay), and its position scaled from the zoom point.
+
+## Badges: medals (`badges-metal.html`, `badges-metal.jpg`, `badges-final.jpg`)
+- **Chosen: T1, the spun coin.** It is the only treatment that still reads as metal at 32 pt: the whole face carries the colour, and the struck number is part of the metal. It also keeps the record plate special. **T2, the plate** (reeded edge, fluted band, dark centre, raised metal number, built like the gold record plate) has the most legible number, but badges then look like record plates and at 32 pt the metal is only a ring. **T3, the polished bezel** (mirror bezel, matte face, raised number) is busy at 32 pt and its matte faces look like plastic. All three are in `badges-metal.html`.
+- **One light, top-left, on every medal.** No glow anywhere. A small contact shadow sits under each medal: y 2% of the size, blur 2.4%, black 65%.
+- **Construction.** Each layer is the family's outline scaled about its centre c; the numbers below are fractions of the outline.
+  1. **Rim, 1.00.** The turned edge: an angular gradient forming a bow-tie, brightest at 300° (clockwise from 12) and opposite, darkest at 90° from those. Values run 0.20 to 0.97 on the metal's ramp, with the back lobe at 70%, a stop every 6° and ±3.5% jitter for streaks. A linear sheen lies over it at 135°: white 22%, clear at 45%, black 28%.
+  2. **Outer chamfer, 1.00.** A 1 px stroke, white 85% at the top-left fading through clear to the deep tone at the bottom-right.
+  3. **Groove, 0.835 to 0.79.** A linear fill from deep mixed 25% toward dark, to deep mixed 60% toward dark. Its two walls are 1 px chamfer pairs, dark at the top-left and light at the bottom-right, because the groove is recessed.
+  4. **Face, 0.79.** The spun face: an angular gradient brightest at 315° and opposite, values 0.32 to 1.0, back lobe 82%. Over it go fine turning rings (a repeating radial of white and black at 7%, period 2% of the size, never under 1.2 px), the 135° sheen in soft-light, and a fine grain (fractal noise, tile 70 px, overlay at about 22%).
+  5. **Number, struck in.** Fill is the metal's numeral colour; under 50 pt it is mixed 50% toward deep. An inner shadow runs along the top-left wall (offset o, deep at 85%) and a light catch along the bottom-right wall (offset 0.8 o, high at 75%). o = 1.2% of the size, clamped to 0.6–1.2 pt.
+  6. **In progress.** A white 12% track and a white 95% arc on 0.92, width max(1.6 pt, 3.2%), round caps, starting at 12 o'clock and running clockwise.
+- **Locked and in progress.** Both use the same blank in gunmetal. The number is barely struck: fill is 85% mid and 15% dark, shadow 45%, light catch 30%.
+- **Platinum has two cues besides colour,** so it still differs from silver at 32 pt:
+  - A mirror face replaces the spun one: a linear gradient at 172° running high, light at 40%, mid at 66%, a dark horizon at 69%, then light again at 88%.
+  - A second bead: a 1 px white 85% ring at 0.912.
+  - Its rim and shadows are violet, from its colour ramp.
+- **Colour ramps.** Each metal's ramp runs deep, dark, mid, light, high; the last column is the struck numeral's fill.
+
+  | Metal | Deep | Dark | Mid | Light | High | Numeral |
+  |---|---|---|---|---|---|---|
+  | Steel | `#1C232B` | `#46515E` | `#7C8897` | `#B6C0CC` | `#EEF3F8` | `#4F5A68` |
+  | Bronze | `#2B1205` | `#6B3717` | `#A8643A` | `#DC9D6E` | `#FFD8B8` | `#74401C` |
+  | Silver | `#34373C` | `#80868E` | `#BCC1C7` | `#E4E6EA` | `#FFFFFF` | `#858B93` |
+  | Platinum | `#2F2552` | `#7D70A8` | `#CBC3E6` | `#F1EEFB` | `#FFFFFF` | `#8F84B8` |
+  | Gold (records only) | `#432905` | `#946112` | `#D79E30` | `#F6CB66` | `#FFF2C6` | `#9A6614` |
+  | Gunmetal (locked) | `#08090A` | `#131416` | `#1D1F22` | `#2A2C30` | `#3D4046` | — |
+
+  - Steel is the cool grey with blue in its shadows. Bronze is warm, with umber shadows and a peach highlight. Silver is brighter and has more contrast than steel. Platinum is the brightest, a cool white with lilac and violet in its shadows and rim.
+- **Families.** The table gives each family's centre in the 100 box and its inscribed radius, which is the room the number has.
+
+  | Family | Centre | Inscribed radius | Notes |
+  |---|---|---|---|
+  | Round (barbell plates) | 50, 50 | 47 | |
+  | Record | 50, 57 | 41 | Peg tab 39–61 × 4–22, with a 3.6 hole at 50, 12.5 |
+  | Hex (dumbbells) | 50, 50 | 41 | |
+  | Octagon (workouts) | 50, 50 | 47 | |
+  | Shield (body weight) | 50, 47 | 37 | |
+  | Flame (weeks on target) | 50, 63 | 33 | |
+
+- **Number size by digit count.** The face's room is D = 2 × the inscribed radius × 0.79. Take the smaller of the two sizes:
+
+  | Digits | Max ink height | Max ink width |
+  |---|---|---|
+  | 1 | 0.46 D | — |
+  | 2 | 0.42 D | 0.60 D |
+  | 3 | 0.38 D | 0.66 D |
+  | 4 | 0.31 D | 0.70 D |
+
+  - The type is Unbounded Bold with tracking −30/1000 em and the font's kerning.
+  - The figures are proportional on purpose. Unbounded has tabular figures, but its tabular 1 is padded, so "100" and "1000" look gappy, and a single centred number gains nothing from tabular widths.
+- **Centring.** The number is centred on its ink: the outline's real bounds, overshoot included, not the font box.
+  - The mockup draws the digits from Unbounded's own outlines. Live text was snapped to the pixel grid by the browser and landed up to 2 px off.
+  - Check: all 96 numbers on `badges-metal.html` (32 to 220 pt, every family) were scanned at 2x against the face's inscribed disc. The largest left/right or top/bottom margin difference is 0.81 px; the mean is 0.0.
+- **SwiftUI.**
+  - The medal is a `ZStack` of the family `Shape` (a 100-box `Path`, scaled), one layer per band. Bands are an even-odd path of two scaled outlines.
+  - Rim and face are each an `AngularGradient(stops:center:angle:)`. Precompute the 60 stops per metal once. SwiftUI's angle 0 is at 3 o'clock, so the angles above are measured from 12 o'clock and need offsetting by 90°. The centre is `UnitPoint(c / 100)`.
+  - Turning rings: a `Canvas` of concentric strokes, cached. Drop them below 40 pt.
+  - Grain: a small pre-made noise image tiled over the face with `.blendMode(.overlay)`, masked to the face.
+  - Chamfers: `.stroke(LinearGradient(...), lineWidth: 1 / displayScale)` on the scaled outlines.
+  - Number: build the outline from CoreText (`CTFontCreatePathForGlyph`, advances and kerning), centre its `boundingRect` on c, and scale it with the table above. Struck: `.fill(color.shadow(.inner(color: deep.opacity(0.85), radius: 0, x: o, y: o)).shadow(.inner(color: high.opacity(0.75), radius: 0, x: -0.8 * o, y: -0.8 * o)))`, using iOS 16 `ShapeStyle` inner shadows. `Text` works too if it is offset by the glyph bounds from `CTFontGetBoundingRectsForGlyphs`.
+  - Progress: `shape.trim(from: 0, to: p).stroke(.white.opacity(0.95), style: StrokeStyle(lineWidth: w, lineCap: .round))`, rotated −90° so it starts at 12 o'clock.
+  - Contact shadow: `.shadow(color: .black.opacity(0.65), radius: s * 0.012, y: s * 0.02)`.
+  - Use `.drawingGroup()` per medal in grids.
+- **Where it is used.** In `progress.html`: the Badges page and its sheet (the ladder is steel, bronze, silver, then the platinum blank in progress) and the Progress tab's Badges door (The 100s in platinum in front, beside the gold plate). C1 and C2 in `badges-final.jpg`. `badges-compare.html` keeps the A/B/C colour comparison as it was decided.

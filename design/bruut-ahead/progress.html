@@ -6,7 +6,7 @@
 /* VOICE work: a design review for one person
    IDEA the Progress tab in the AHEAD style, and every page behind it
    PICTURE two rows of four phones, a note under each
-   COLOUR graphite wall; the day's red wash on the tab root only, every page behind it calm black; lilac white for bars and earned badges, green for done, gold for records only
+   COLOUR graphite wall; the day's red wash on the tab root only, every page behind it calm black; lilac white for bars, metal badges (steel, bronze, silver, platinum), green for done, gold for records only
    TYPE Unbounded (titles and numbers) + Inter (everything else)
    LAYOUT title across the top, then a row of phones per part with its notes */
 :root{color-scheme:light dark;--bg:light-dark(#e6e3df,#111112);--ink:light-dark(#141414,#ededed);--mute:light-dark(#5b5853,#a19f9b);--line:light-dark(#cfcac3,#2a2a2c);--card:light-dark(#f3f1ee,#1a1a1c)}
@@ -193,27 +193,131 @@ const halftone=c=>{
   x.globalAlpha=al;x.fillStyle='#fff';x.beginPath();x.arc(xx,y,st*(on?.47:R[L])*lit,0,6.283);x.fill()}
 };
 
-/* ---------- badges: the family is the shape; earned is lilac white, records gold, locked dark ---------- */
-let MID=0;
-const MSH={
- round:'<circle cx="50" cy="50" r="46"/>',
- plate:'<circle cx="50" cy="50" r="46"/>',
- hex:'<path d="M50 4 L90 27 V73 L50 96 L10 73 V27 Z"/>',
- shield:'<path d="M50 4 L88 16 V48 C88 72 72 88 50 96 C28 88 12 72 12 48 V16 Z"/>',
- flame:'<path d="M50 3 C58 20 84 32 84 60 C84 82 68 97 50 97 C32 97 16 82 16 60 C16 46 24 37 31 30 C33 40 37 46 43 48 C41 32 44 16 50 3 Z"/>',
- oct:'<path d="M31 4 H69 L96 31 V69 L69 96 H31 L4 69 V31 Z"/>'};
-function medal(shape,{s=52,st='on',num='',cap=''}={}){
- const id='md'+(MID++),g=st==='gold'?['#fff1c4','#ffcf5c','#d9971f']:['#ffffff','#ece6f7','#cdc4e0'];
- const ink=st==='gold'?'#3a2600':st==='on'?'#121014':'#6d6d74';
- const fill=st==='off'?'#1d1d20':`url(#${id})`,stroke=st==='off'?'rgba(255,255,255,.16)':'rgba(0,0,0,.25)';
- const bevel=st==='off'?'rgba(255,255,255,.06)':st==='gold'?'rgba(110,64,0,.32)':'rgba(18,16,20,.13)';
- const shp=MSH[shape],fs=num.length>=3?25:31,ny=cap?(shape==='flame'?64:57):(shape==='flame'?70:61);
- return `<svg width="${s}" height="${s}" viewBox="0 0 100 100" style="display:block;overflow:visible"><defs><linearGradient id="${id}" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="${g[0]}"/><stop offset=".45" stop-color="${g[1]}"/><stop offset="1" stop-color="${g[2]}"/></linearGradient></defs>
- <g fill="${fill}" stroke="${stroke}" stroke-width="1.6">${shp}</g>
- <g fill="none" stroke="${bevel}" stroke-width="2.4" transform="translate(50 52) scale(.82) translate(-50 -50)">${shp}</g>
- ${shape==='plate'?`<circle cx="50" cy="50" r="7" fill="${st==='off'?'#151517':'rgba(18,16,20,.16)'}"/>`:''}
- <text x="50" y="${shape==='plate'?ny-4:ny}" text-anchor="middle" font-family="Unbounded" font-weight="700" font-size="${fs}" letter-spacing="-1.2" fill="${ink}">${num}</text>
- ${cap?`<text x="50" y="${(shape==='plate'?ny-4:ny)+15}" text-anchor="middle" font-family="Inter" font-weight="800" font-size="9.5" letter-spacing="1.2" fill="${ink}" opacity=".7">${cap}</text>`:''}</svg>`}
+/* ---------- badges: the medal kit (badges-metal.html, T1 spun coin). The family is the shape; steel, bronze, silver, platinum up each ladder; gold is records only ---------- */
+/*@@KIT-BEGIN@@*/
+/* ===================== Bruut medal kit v2 =====================
+   One light, top-left. Layers bottom to top: contact shadow · rim (turned, conic) · chamfer pair · groove · face (spun conic + turning lines + fine grain) · numeral (struck or raised).
+   Numerals are centred on their INK: they are drawn from the font's own outlines, so the ink box is exact and is placed on the face centre.
+   T1 spun coin, struck numerals · T2 plate (the record plate's construction: reeded edge, fluted band, dark centre, raised metal numerals) · T3 polished bezel, matte face, raised numerals. */
+const MK=(()=>{
+const CIRC=(cx,cy,r)=>`M${cx} ${cy-r}A${r} ${r} 0 1 1 ${cx-.001} ${cy-r}Z`;
+/* d: the outline · c: the centre everything scales about · ir: the inscribed radius about c (the numeral's room) · outer: extra outline at k=1 only */
+const FAM={
+ plate:{d:CIRC(50,50,47),c:[50,50],ir:47},
+ round:{d:CIRC(50,50,47),c:[50,50],ir:47},
+ record:{d:CIRC(50,57,41),c:[50,57],ir:41,outer:'M42 4H58Q61 4 61 7V22H39V7Q39 4 42 4Z'},
+ hex:{d:'M50 3L91 26.5V73.5L50 97L9 73.5V26.5Z',c:[50,50],ir:41},
+ oct:{d:'M31 3H69L97 31V69L69 97H31L3 69V31Z',c:[50,50],ir:47},
+ shield:{d:'M50 4L89 15V47C89 72 72 88 50 97C28 88 11 72 11 47V15Z',c:[50,47],ir:37},
+ flame:{d:'M50 2C58 19 85 31 85 60C85 82 69 98 50 98C31 98 15 82 15 60C15 46 23 36 31 29C33 39 37 45 43 47C41 31 44 15 50 2Z',c:[50,63],ir:33}};
+/* colour model: deep · dark · mid · light · high, plus the numeral's fill when struck */
+const M={
+ steel: {dp:'#1c232b',dk:'#46515e',md:'#7c8897',lt:'#b6c0cc',hi:'#eef3f8',num:'#4f5a68',name:'Steel'},
+ bronze:{dp:'#2b1205',dk:'#6b3717',md:'#a8643a',lt:'#dc9d6e',hi:'#ffd8b8',num:'#74401c',name:'Bronze'},
+ silver:{dp:'#34373c',dk:'#80868e',md:'#bcc1c7',lt:'#e4e6ea',hi:'#ffffff',num:'#858b93',name:'Silver'},
+ plat:  {dp:'#2f2552',dk:'#7d70a8',md:'#cbc3e6',lt:'#f1eefb',hi:'#ffffff',num:'#8f84b8',name:'Platinum',mirror:1},
+ gold:  {dp:'#432905',dk:'#946112',md:'#d79e30',lt:'#f6cb66',hi:'#fff2c6',num:'#9a6614',name:'Gold'},
+ gun:   {dp:'#08090a',dk:'#131416',md:'#1d1f22',lt:'#2a2c30',hi:'#3d4046',num:'#17181b',name:'Locked'}};
+const hx=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const mix=(a,b,t)=>{const A=hx(a),B=hx(b);return '#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('')};
+const ramp=(k,v)=>{const R=[k.dp,k.dk,k.md,k.lt,k.hi];v=Math.max(0,Math.min(1,v))*4;const i=Math.min(3,Math.floor(v));return mix(R[i],R[i+1],v-i)};
+/* the spun-metal bow-tie: bright toward the light (315°) and opposite (135°), dark at 45° and 225°; seeded jitter for streaks */
+function conic(k,{phase=315,lo=.18,hi=.95,back=.78,jit=.07,step=6,seed=1}={}){
+ let s=seed,st=[];const rnd=()=>(s=(s*9301+49297)%233280)/233280;
+ for(let a=0;a<=360;a+=step){const t=(a-phase)*Math.PI/180,c=Math.cos(2*t),front=Math.cos(t)>0;
+  let v=lo+(hi-lo)*(.5+.5*c)*(front?1:back);if(a>0&&a<360)v+=(rnd()-.5)*jit;st.push(`${ramp(k,v)} ${a}deg`)}
+ return st.join(',')}
+const pct=(c)=>`${c[0]}% ${c[1]}%`;
+const svgU=s=>`url('data:image/svg+xml,${encodeURIComponent(s).replace(/'/g,'%27')}')`;
+const tf=(F,k)=>`translate(${F.c[0]} ${F.c[1]}) scale(${k}) translate(${-F.c[0]} ${-F.c[1]})`;
+function mask(F,k1,k0=0,outer=false){
+ const p=`<path d="${F.d}" transform="${tf(F,k1)}"/>`+(outer&&F.outer?`<path d="${F.outer}"/>`:'');
+ const hole=k0?`<path d="${F.d}" transform="${tf(F,k0)}" fill="#000"/>`:'';
+ const m=svgU(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><g fill="#fff">${p}</g>${hole}</svg>`);
+ return `-webkit-mask:${m} center/100% 100% no-repeat;mask:${m} center/100% 100% no-repeat;mask-mode:luminance;`}
+const NOISE=svgU(`<svg xmlns="http://www.w3.org/2000/svg" width="140" height="140"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values=".33 .33 .33 0 0 .33 .33 .33 0 0 .33 .33 .33 0 0 0 0 0 0 1"/></filter><rect width="140" height="140" filter="url(#n)"/></svg>`);
+const L=(st)=>`<i style="position:absolute;inset:0;display:block;${st}"></i>`;
+let ID=0;
+
+/* numerals are drawn from Unbounded Bold's own outlines (glyphs.js: digit paths, advances, ink bounds, kerning, from the font file),
+   so the ink box is known exactly and nothing is snapped to the pixel grid. Tracking -30/1000 em. */
+const GLYPH={"0":{"d":"M463 -16Q335 -16 240 32Q145 81 94 169Q42 257 42 375Q42 493 94 581Q145 669 240 718Q335 766 463 766Q590 766 684 718Q779 669 831 581Q883 493 883 375Q883 257 831 169Q779 81 684 32Q590 -16 463 -16ZM463 152Q564 152 620 210Q676 269 676 375Q676 482 620 540Q564 598 463 598Q362 598 305 540Q248 482 248 375Q248 269 305 210Q362 152 463 152Z","a":925,"b":[42,-16,883,766]},"1":{"d":"M446 750V0H241V678L337 589L14 532V692L294 750Z","a":520,"b":[14,0,446,750]},"2":{"d":"M34 480Q40 568 92 632Q144 697 230 732Q317 766 426 766Q530 766 608 734Q685 703 728 647Q771 591 771 517Q771 460 740 410Q709 361 643 314Q577 266 470 214L264 111L256 164H792V0H50V144L372 325Q447 368 488 398Q530 427 548 452Q565 477 565 505Q565 536 548 558Q532 581 499 594Q466 607 418 607Q358 607 320 590Q282 572 263 544Q244 515 240 480Z","a":835,"b":[34,0,792,766]},"3":{"d":"M47 508Q53 579 98 638Q143 696 228 731Q313 766 435 766Q539 766 616 740Q694 714 736 667Q779 620 779 556Q779 506 748 464Q718 422 652 398Q587 373 482 374V395Q580 399 650 381Q720 363 758 322Q795 281 795 218Q795 150 751 97Q707 44 624 14Q540 -16 419 -16Q302 -16 215 16Q128 48 80 108Q31 167 28 247H234Q242 197 286 170Q331 143 419 143Q499 143 542 167Q584 191 584 234Q584 259 570 276Q557 293 523 302Q489 310 428 310H299V450H428Q507 450 538 471Q570 492 570 527Q570 565 534 586Q497 607 424 607Q346 607 304 581Q262 555 254 508Z","a":839,"b":[28,-16,795,766]},"4":{"d":"M708 750V0H503V659H566L176 228L175 293H828V140H24V286L446 750Z","a":861,"b":[24,0,828,750]},"5":{"d":"M124 750H711V596H185L268 632L226 363L175 362Q197 400 235 431Q273 462 329 480Q385 499 459 499Q555 499 624 468Q694 436 732 380Q770 325 770 252Q770 174 726 114Q683 53 602 18Q520 -16 405 -16Q294 -16 212 16Q129 49 82 104Q36 160 29 229H235Q245 190 289 166Q333 143 405 143Q455 143 490 156Q525 170 544 194Q563 219 563 253Q563 285 546 310Q529 335 495 348Q461 362 411 362Q369 362 336 353Q303 344 278 330Q254 316 237 300H58Z","a":807,"b":[29,-16,770,750]},"6":{"d":"M449 766Q546 766 622 736Q697 707 744 656Q790 606 800 543H608Q594 573 558 594Q522 615 454 615Q381 615 332 588Q284 560 260 509Q237 458 237 383Q237 302 263 247Q289 192 338 164Q387 136 458 136Q507 136 540 150Q574 163 591 186Q608 210 608 238Q608 268 592 290Q576 313 544 325Q512 337 464 337Q400 337 342 309Q284 281 236 226L166 274Q197 336 246 384Q295 433 362 461Q430 489 515 489Q609 489 676 458Q743 427 780 372Q816 318 816 245Q816 169 774 110Q731 51 651 18Q571 -16 455 -16Q317 -16 226 34Q134 84 88 172Q43 260 43 374Q43 488 88 577Q134 666 224 716Q315 766 449 766Z","a":857,"b":[43,-16,816,766]},"7":{"d":"M123 0 536 644V586H13V750H725V585L360 0Z","a":753,"b":[13,0,725,750]},"8":{"d":"M446 766Q631 766 729 710Q827 653 827 552Q827 462 742 416Q657 370 505 376V396Q668 408 759 360Q850 312 850 208Q850 99 746 42Q643 -16 446 -16Q250 -16 146 42Q42 99 42 208Q42 312 134 360Q225 409 388 396V376Q236 370 150 416Q65 462 65 552Q65 653 163 710Q261 766 446 766ZM446 142Q541 142 590 164Q640 185 640 226Q640 268 590 289Q541 310 446 310Q351 310 302 289Q252 268 252 226Q252 185 302 164Q351 142 446 142ZM446 453Q503 453 542 462Q580 470 600 488Q621 505 621 531Q621 568 576 588Q531 608 446 608Q362 608 317 588Q272 568 272 531Q272 505 292 488Q312 470 351 462Q390 453 446 453Z","a":892,"b":[42,-16,850,766]},"9":{"d":"M408 -16Q311 -16 236 14Q160 43 114 94Q67 145 57 207H248Q263 177 300 156Q336 135 402 135Q477 135 525 162Q573 190 596 242Q620 293 620 367Q620 448 594 503Q568 558 518 586Q469 614 399 614Q349 614 316 600Q283 587 266 564Q248 541 248 512Q248 482 264 460Q281 438 313 426Q345 413 393 413Q457 413 516 441Q574 469 621 524L691 476Q661 414 612 366Q562 317 495 289Q428 261 341 261Q248 261 180 292Q113 323 77 378Q41 433 40 505Q41 581 83 640Q125 699 206 732Q287 766 402 766Q540 766 632 716Q723 666 769 578Q815 490 814 376Q815 262 769 174Q723 85 632 34Q542 -16 408 -16Z","a":857,"b":[40,-16,814,766]}},KERN={"01":-4,"07":-12,"41":-34,"42":-3,"47":-34,"51":-8,"52":-2,"57":-6,"67":-2,"70":-5,"74":-67,"75":-8,"76":-5,"87":-2,"91":-4,"97":-10};
+function ink(n){let x=0,x0=1e9,x1=-1e9,y0=1e9,y1=-1e9,parts=[];
+ for(let i=0;i<n.length;i++){const g=GLYPH[n[i]];if(i)x+=(KERN[n[i-1]+n[i]]||0)-30;
+  parts.push(`<path transform="translate(${x} 0)" d="${g.d}"/>`);x0=Math.min(x0,x+g.b[0]);x1=Math.max(x1,x+g.b[2]);y0=Math.min(y0,g.b[1]);y1=Math.max(y1,g.b[3]);x+=g.a}
+ return {parts:parts.join(''),x0,x1,y0,y1,w:x1-x0,h:y1-y0}}
+/* the size ladder, by digit count: [ink height / face, ink width / face] maxima; the smaller fit wins */
+const LADDER={1:[.46,1],2:[.42,.60],3:[.38,.66],4:[.31,.70]};
+function numeral(n,F,kFace,mode,k,u,id){
+ const D=2*F.ir*kFace,o=Math.max(.6,Math.min(1.2,u*100*.012))/u;
+ const cx=F.c[0],cy=F.c[1];
+ let defs='',fill,filt='';
+ if(mode==='struck'){                 /* struck in: shadow inside the top-left wall, light on the bottom-right wall */
+  fill=k===M.gun?mix(k.md,k.dk,.15):u<.5?mix(k.num,k.dp,.5):k.num;
+  defs=`<filter id="${id}d" x="-20%" y="-20%" width="140%" height="140%"><feOffset in="SourceAlpha" dx="${o}" dy="${o}" result="a"/><feComposite in="SourceAlpha" in2="a" operator="out" result="tl"/><feFlood flood-color="${k.dp}" flood-opacity="${k===M.gun?.45:.85}"/><feComposite in2="tl" operator="in" result="tlc"/><feOffset in="SourceAlpha" dx="${-o*.8}" dy="${-o*.8}" result="b"/><feComposite in="SourceAlpha" in2="b" operator="out" result="br"/><feFlood flood-color="${k.hi}" flood-opacity="${k===M.gun?.3:.75}"/><feComposite in2="br" operator="in" result="brc"/><feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="tlc"/><feMergeNode in="brc"/></feMerge></filter>`;
+  filt=`filter="url(#${id}d)"`;
+ }else{                               /* raised: light on the top-left edge, dark on the bottom-right, a short cast shadow */
+  defs=`<linearGradient id="${id}g" x1="0" y1="1" x2=".35" y2="0"><stop offset="0" stop-color="${k.hi}"/><stop offset=".55" stop-color="${k.lt}"/><stop offset="1" stop-color="${k.md}"/></linearGradient>
+  <filter id="${id}e" x="-20%" y="-20%" width="140%" height="140%"><feOffset in="SourceAlpha" dx="${o*.9}" dy="${o*.9}" result="a"/><feComposite in="SourceAlpha" in2="a" operator="out" result="tl"/><feFlood flood-color="#fff" flood-opacity=".9"/><feComposite in2="tl" operator="in" result="tlc"/><feOffset in="SourceAlpha" dx="${-o}" dy="${-o}" result="b"/><feComposite in="SourceAlpha" in2="b" operator="out" result="br"/><feFlood flood-color="${k.dp}" flood-opacity=".8"/><feComposite in2="br" operator="in" result="brc"/><feOffset in="SourceAlpha" dx="${o*.9}" dy="${o*1.2}" result="s"/><feGaussianBlur in="s" stdDeviation="${o*.5}" result="sb"/><feFlood flood-color="#000" flood-opacity=".7"/><feComposite in2="sb" operator="in" result="sh"/><feMerge><feMergeNode in="sh"/><feMergeNode in="SourceGraphic"/><feMergeNode in="tlc"/><feMergeNode in="brc"/></feMerge></filter>`;
+  fill=k===M.gun?'#2a2c30':`url(#${id}g)`;filt=`filter="url(#${id}e)"`;
+ }
+ const I=ink(n),[hf,wf]=LADDER[Math.min(4,n.length)],q=Math.min(hf*D/I.h,wf*D/I.w);
+ const tx=cx-(I.x0+I.x1)/2*q,ty=cy+(I.y0+I.y1)/2*q;
+ return {defs,q,body:`<g class="mnum" data-n="${n}" data-cx="${cx}" data-cy="${cy}" fill="${fill}" ${filt}><g transform="translate(${tx.toFixed(3)} ${ty.toFixed(3)}) scale(${q.toFixed(5)} ${(-q).toFixed(5)})">${I.parts}</g></g>`}}
+
+/* b: {fam, metal, state:'earned'|'prog'|'locked', p, num} · t: 'T1'|'T2'|'T3' */
+function medal(b,s=56,t=MK.T){
+ const F=FAM[b.fam]||FAM.plate,earned=b.state==='earned',k=earned?M[b.metal]:M.gun,u=s/100,id='k'+(ID++);
+ const px=v=>(v/u).toFixed(2), C=pct(F.c), mirror=earned&&k.mirror;
+ const seed=(b.num||'0').split('').reduce((a,c)=>a+c.charCodeAt(0),7)+ID;
+ let html='',svg='',defs='';
+ const lin=`linear-gradient(135deg,rgba(255,255,255,.22),rgba(255,255,255,0) 45%,rgba(0,0,0,.28))`;
+ const turn=`repeating-radial-gradient(circle at ${C},rgba(255,255,255,.07) 0 ${Math.max(.5,u*.9)}px,rgba(0,0,0,.07) ${Math.max(.5,u*.9)}px ${Math.max(1.2,u*2)}px)`;
+ const grain=`${NOISE} 0 0/${Math.round(70)}px`;
+ /* platinum's mirror face: a crisp dark horizon across a lilac-white field, the reflection a polished face makes; it survives 32 px */
+ const mirrorBg=`linear-gradient(172deg,${k.hi} 0%,${k.lt} 40%,${mix(k.lt,k.md,.6)} 60%,${k.md} 66%,${mix(k.dk,k.md,.35)} 69%,${mix(k.md,k.lt,.3)} 74%,${k.lt} 88%,${k.md} 100%)`;
+ const edge=(kk,w,a,bb,rev)=>{const g=id+'s'+Math.round(kk*100)+(rev?'r':'');defs+=`<linearGradient id="${g}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${rev?bb:a}"/><stop offset=".5" stop-color="${rev?bb:a}" stop-opacity=".0"/><stop offset="1" stop-color="${rev?a:bb}"/></linearGradient>`;
+  return `<path d="${F.d}" transform="${tf(F,kk)}" fill="none" stroke="url(#${g})" stroke-width="${px(w)}" vector-effect="non-scaling-stroke"/>`};
+ const strokeK=(kk,w,c,op=1)=>`<path d="${F.d}" transform="${tf(F,kk)}" fill="none" stroke="${c}" stroke-opacity="${op}" stroke-width="${w}" vector-effect="non-scaling-stroke"/>`;
+ let kFace,mode;
+ if(t==='T1'){                                           /* spun coin */
+  kFace=.79;mode='struck';
+  html+=L(mask(F,1,0,true)+`background:${lin},conic-gradient(from 0deg at ${C},${conic(k,{phase:300,lo:.2,hi:.97,back:.7,seed})})`);
+  html+=L(mask(F,.835,.79)+`background:linear-gradient(135deg,${mix(k.dp,k.dk,.25)},${mix(k.dp,k.dk,.6)})`);
+  html+=L(mask(F,.79)+(mirror?`background:${grain},${turn},${mirrorBg};background-blend-mode:overlay,normal,normal`:`background:${grain},${turn},${lin},conic-gradient(from 0deg at ${C},${conic(k,{phase:315,lo:.32,hi:1,back:.82,seed:seed+3})});background-blend-mode:overlay,normal,soft-light,normal`));
+  svg+=edge(1,1,`rgba(255,255,255,${earned?.85:.25})`,k.dp)+edge(.835,1,k.dp,`rgba(255,255,255,${earned?.6:.16})`)+edge(.79,1,k.dp,`rgba(255,255,255,${earned?.6:.12})`);
+  if(mirror)svg+=strokeK(.912,Math.max(.8,u*1.1),'#fff',.85);
+ }else if(t==='T2'){                                     /* plate */
+  kFace=.6;mode='raised';
+  const ring=mirror?mirrorBg:`${lin},conic-gradient(from 0deg at ${C},${conic(k,{phase:310,lo:.2,hi:.95,seed})})`;
+  const rp=s<48?5:s<80?3.6:3,fp=s<48?12:s<80?9:7.5;
+  html+=L(mask(F,1,.93,true)+`background:repeating-conic-gradient(from 0deg at ${C},rgba(255,255,255,.24) 0 ${rp*.3}deg,rgba(0,0,0,.34) ${rp*.3}deg ${rp*.72}deg,rgba(0,0,0,0) ${rp*.72}deg ${rp}deg),${ring}`);
+  html+=L(mask(F,.93,.66)+`background:repeating-conic-gradient(from 0deg at ${C},rgba(255,255,255,.3) 0 ${fp*.1}deg,rgba(0,0,0,.36) ${fp*.1}deg ${fp*.6}deg,rgba(255,255,255,0) ${fp*.6}deg ${fp}deg),${grain},${ring};background-blend-mode:normal,overlay,normal`);
+  html+=L(mask(F,.66,.6)+`background:linear-gradient(135deg,${k.hi},${k.lt} 40%,${k.dk})`);
+  html+=L(mask(F,.6)+`background:${grain},radial-gradient(circle at ${pct([F.c[0]+8,F.c[1]+10])},#1c1c1f,#0d0d0f 70%);background-blend-mode:overlay,normal;opacity:1`);
+  svg+=edge(1,1,`rgba(255,255,255,${earned?.8:.22})`,k.dp)+edge(.93,1,k.dp,`rgba(255,255,255,${earned?.5:.15})`)+edge(.6,1.2,'#000',`rgba(255,255,255,${earned?.45:.12})`);
+  if(mirror)svg+=strokeK(.63,Math.max(.8,u*1.1),'#fff',.95);
+ }else{                                                  /* T3 polished bezel, matte face */
+  kFace=.76;mode='raised';
+  const pol=`conic-gradient(from 0deg at ${C},${k.hi} 0deg,${k.lt} 18deg,${k.dk} 34deg,${k.dp} 52deg,${k.md} 92deg,${k.lt} 118deg,${k.hi} 132deg,${k.md} 150deg,${k.dk} 200deg,${k.dp} 228deg,${k.dk} 262deg,${k.lt} 290deg,${k.hi} 316deg,${k.lt} 338deg,${k.hi} 360deg)`;
+  html+=L(mask(F,1,.76,true)+`background:${pol}`);
+  html+=L(mask(F,.76)+(mirror?`background:${grain},${mirrorBg};background-blend-mode:overlay,normal`:`background:${grain},conic-gradient(from 0deg at ${C},${conic(k,{phase:315,lo:.3,hi:.95,back:.85,jit:.03,step:10,seed})}),radial-gradient(circle at ${pct([F.c[0]-14,F.c[1]-16])},${k.lt},${k.md} 55%,${mix(k.md,k.dk,.6)});background-blend-mode:overlay,soft-light,normal`));
+  svg+=edge(1,1,`rgba(255,255,255,${earned?.9:.22})`,k.dp)+edge(.76,1.2,k.dp,`rgba(255,255,255,${earned?.6:.14})`);
+  if(mirror)svg+=strokeK(.88,Math.max(.8,u*1.2),k.dp,.55);
+ }
+ if(b.fam==='record')svg+=`<circle cx="50" cy="12.5" r="3.6" fill="#070708"/>`;
+ if(b.state==='prog'&&b.p){const kk=t==='T2'?.965:t==='T1'?.92:.88,w=Math.max(1.6,u*3.2);
+  svg+=strokeK(kk,w,'#fff',.12)+`<path d="${F.d}" transform="${tf(F,kk)}" pathLength="100" fill="none" stroke="#fff" stroke-opacity=".95" stroke-width="${w}" stroke-linecap="round" stroke-dasharray="${(b.p*100).toFixed(1)} 200" vector-effect="non-scaling-stroke"/>`}
+ if(b.num){const N=numeral(b.num,F,kFace,mode,k,u,id);defs+=N.defs;svg+=`<circle class="mface" cx="${F.c[0]}" cy="${F.c[1]}" r="${(F.ir*kFace).toFixed(3)}" fill="#00f" style="display:none"/>`+N.body}
+ return `<span class="mk" style="position:relative;display:block;width:${s}px;height:${s}px;flex:none;filter:drop-shadow(0 ${Math.max(1,u*2).toFixed(1)}px ${Math.max(1,u*2.4).toFixed(1)}px rgba(0,0,0,.65))">${html}<svg viewBox="0 0 100 100" width="${s}" height="${s}" style="position:absolute;inset:0;overflow:visible"><defs>${defs}</defs>${svg}</svg></span>`}
+
+function ready(){window.__medals=true;if(location.hash==='#scan')document.documentElement.classList.add('scan')}
+return {medal,ready,ink,M,FAM,LADDER,T:'T1'};
+})();
+
+/*@@KIT-END@@*/
+MK.ready();
+const medal=(fam,o={})=>MK.medal({fam,metal:o.metal||"silver",state:o.st||"earned",p:o.p||0,num:o.num||""},o.s||52,"T1");
 
 /* ---------- the dataset: Fri, Dec 4, 7:48 PM, after Push Day (as in train.html) ---------- */
 /* each day of the last 5 weeks: r rest, 1-3 trained (green by volume), g a record day, p planned, f to come */
@@ -265,7 +369,7 @@ const door=(x,w,title,visual,num,unit,numC='#fff')=>`<div class="tile" style="le
  <span class="ab" style="left:13px;top:13px;right:11px;display:flex;align-items:center;justify-content:space-between;font:600 12.5px Inter;color:#b9b9bf">${title}${CHEVR('#55555b',.85)}</span>
  <span class="ab" style="left:0;right:0;top:36px;height:58px;display:grid;place-items:center">${visual}</span>
  <span class="ab" style="left:13px;bottom:14px;display:flex;align-items:baseline;gap:4px"><span class="num" style="font-size:19px;color:${numC}">${num}</span><span style="font:500 11.5px Inter;color:#8d8d94;white-space:nowrap">${unit}</span></span></div>`;
-const MEDALS3=`<span style="position:relative;width:80px;height:46px;display:block"><span class="ab" style="left:0;top:9px;transform:rotate(-8deg)">${medal('hex',{s:32,num:''})}</span><span class="ab" style="left:48px;top:9px;transform:rotate(8deg)">${medal('flame',{s:32,num:''})}</span><span class="ab" style="left:17px;top:0;filter:drop-shadow(0 4px 8px rgba(0,0,0,.7))">${medal('round',{s:46,st:'gold',num:'5'})}</span></span>`;
+const MEDALS3=`<span style="position:relative;width:82px;height:48px;display:block"><span class="ab" style="left:0;top:10px;transform:rotate(-8deg)">${medal('plate',{s:32,metal:'silver'})}</span><span class="ab" style="left:50px;top:10px;transform:rotate(8deg)">${medal('hex',{s:32,metal:'silver'})}</span><span class="ab" style="left:17px;top:0">${medal('hex',{s:48,metal:'plat',num:'100'})}</span></span>`;
 const progScrolled=`
 ${SB()}${head('Fri, Dec 4 · Progress',{scrolled:true,right:RNUM('11','weeks on target')})}
 <div class="tile" style="left:16px;right:16px;top:110px;height:164px">
@@ -388,19 +492,19 @@ ${SB()}${head('Fri, Dec 4 · Badges',{back:'#1d1d20'})}
 ${HERO({top:100,n:'14',noun:'badges',state:'of 32 earned',stateC:'#b9b9bf'})}
 <div class="k" style="left:22px;top:232px">Records</div><div style="right:22px;top:230px;font:500 12px Inter;color:#8d8d94">2 of 6</div>
 <div style="left:22px;right:22px;top:254px;display:grid;grid-template-columns:repeat(4,1fr);gap:8px">
- ${bcell(medal('round',{st:'gold',num:'1',cap:'RECORD'}),'First<br>record','Oct 14')}${bcell(medal('round',{st:'gold',num:'5',cap:'RECORDS'}),'5<br>records','Nov 13')}${bcell(medal('round',{st:'off',num:'10',cap:'RECORDS'}),'10<br>records','9 of 10')}${bcell(medal('round',{st:'off',num:'25',cap:'RECORDS'}),'25<br>records','36%')}
+ ${bcell(medal('record',{metal:'gold',num:'1'}),'First<br>record','Oct 14')}${bcell(medal('record',{metal:'gold',num:'5'}),'5<br>records','Nov 13')}${bcell(medal('record',{st:'prog',p:.9,num:'10'}),'10<br>records','9 of 10')}${bcell(medal('record',{st:'prog',p:.36,num:'25'}),'25<br>records','36%')}
 </div>
 <div style="left:0;right:0;top:0;bottom:0;background:rgba(0,0,0,.62);z-index:5"></div>
 <div style="left:0;right:0;top:300px;bottom:0;border-radius:34px 34px 0 0;background:#151517;box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 -20px 40px rgba(0,0,0,.5);z-index:6">
  <i class="ab" style="left:50%;top:8px;width:36px;height:5px;margin-left:-18px;border-radius:3px;background:rgba(255,255,255,.22)"></i>
  <span class="ab" style="right:16px;top:18px;width:32px;height:32px;border-radius:16px;background:#26262a;display:grid;place-items:center"><svg width="11" height="11" viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8" stroke="#b9b9bf" stroke-width="1.9" stroke-linecap="round"/></svg></span>
- <span class="ab" style="left:20px;top:28px">${medal('plate',{s:92,st:'off',num:'405',cap:'LB'})}</span>
+ <span class="ab" style="left:20px;top:28px">${medal('plate',{s:92,st:'prog',p:.95,num:'405'})}</span>
  <span class="ab" style="left:128px;top:40px;font:700 11px Inter;letter-spacing:.08em;color:#8d8d94">PLATES · RUNG 4 OF 4</span>
  <span class="ab t" style="left:127px;top:60px;font-size:26px">Four plates</span>
  <span class="ab" style="left:128px;top:96px;font:500 12.5px Inter;color:#8d8d94">Not earned yet</span>
  <span class="ab say" style="left:22px;right:22px;top:138px"><b>20 lb</b> to go. Your heaviest is deadlift 385 × 3.</span>
  <span class="ab" style="left:22px;right:72px;top:202px">${segbar(19)}</span><span class="ab num" style="right:22px;top:198px;font-size:14px">95%</span>
- <span class="ab" style="left:22px;right:22px;top:230px;display:grid;grid-template-columns:repeat(4,1fr);gap:6px">${ladder.map(([n,l,s,st])=>`<span style="display:flex;align-items:center;gap:5px;height:44px;padding:0 5px;border-radius:12px;background:${st==='off'?'rgba(255,255,255,.07)':'transparent'};${st==='off'?'box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)':''}">${medal('plate',{s:26,st,num:n})}<span style="font:600 10.5px Inter;white-space:nowrap;color:${st==='off'?'#fff':'#b9b9bf'}">${s}</span></span>`).join('')}</span>
+ <span class="ab" style="left:22px;right:22px;top:230px;display:grid;grid-template-columns:repeat(4,1fr);gap:6px">${ladder.map(([n,l,s,st])=>`<span style="display:flex;align-items:center;gap:5px;height:44px;padding:0 5px;border-radius:12px;background:${st==='off'?'rgba(255,255,255,.07)':'transparent'};${st==='off'?'box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)':''}">${medal('plate',{s:26,st:st==='off'?'prog':'earned',p:.95,metal:['steel','bronze','silver'][ladder.findIndex(r=>r[0]===n)]||'plat',num:''})}<span style="font:600 10.5px Inter;white-space:nowrap;color:${st==='off'?'#fff':'#b9b9bf'}">${s}</span></span>`).join('')}</span>
  <span class="ab" style="left:22px;right:22px;top:296px;font:500 14px/1.45 Inter;color:rgba(255,255,255,.85)">405 lb on a squat, deadlift or barbell press for at least one rep: four 45s a side.</span>
  <span class="ab" style="left:22px;right:22px;top:348px;font:500 12.5px/1.45 Inter;color:#8d8d94">Counts your logged barbell squats, hinges and presses. Curls, rows and hip thrusts don't. Share appears once it's earned.</span>
 </div>`;
@@ -450,7 +554,7 @@ const ROW1=[
 {n:'A lift, scrubbed',p:'Bench Press, from the maxes or any lift row. The one huge thing is the estimated max. Pick what the chart shows and how far back. Each dot is a session, gold where it set a new best. Drag along it: a tick per session, a callout with the date and top set, the others dim. Then the records and every session with its sets, drop sets as "↳ D1". The drawing at the top right opens How to.',h:lift}];
 const ROW2=[
 {n:'Records, the Plate Wall',p:'Gold is the page\'s colour, because every number here is a record. Each lift has a steel bar with its plates hung on pegs, newest first. Each plate is engraved with its set and has its date on a small steel tag. Flick a bar and the plates swing on their pegs. Tap a plate and it drops into its own sheet with what it beat, Replay and Share. An empty peg waits for the next one.',h:records},
-{n:'Badges, one open',p:'All badges, one family to a board. The shape says the family: round for records, a plate for barbell weight, a hex for dumbbells, a shield for body weight, a flame for weeks on target. Earned badges are lilac white, records are gold, and locked ones are dark. Tap one and its sheet says exactly how far is left, with the ladder above and below. Share appears once it\'s earned.',h:badges},
+{n:'Badges, one open',p:'All badges, one family to a board. The shape says the family: a hanging medal for records, a plate for barbell weight, a hex for dumbbells, a shield for body weight, a flame for weeks on target. Badges are struck metal: steel, bronze and silver up each ladder and platinum at the top, so you can see the climb. Gold is only ever a record. Locked is a gunmetal blank; in progress adds a white arc. Tap one and its sheet says exactly how far is left, with the ladder above and below. Share appears once it\'s earned.',h:badges},
 {n:'Muscles',p:'The same dot body as Home, front and back, for the past 7 days. The more sets, the brighter the dots: 10 or more is full white. Tap or drag across a muscle: the others dim, and a callout shows its sets. The row under it says which lifts made them, and "On target" in green. Recovery switches the dots to what is still recovering. 4 weeks shows the weekly average.',h:muscles},
 {n:'Monthly recap',p:'November, from the recap door or Home\'s week recap. The big number is workouts, against your own October and never against other people. The month\'s records in gold, and volume by week, the latest in white. Overview, Body and Strength stay as tabs further down. Share is a header button, so the page has no lilac at all.',h:recap}];
 
