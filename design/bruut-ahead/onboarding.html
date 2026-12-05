@@ -78,6 +78,29 @@ canvas{display:block}
 .fam .rules{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:6px}
 .fam .rule{background:#111113;border-radius:16px;padding:14px 16px;font:500 13px/1.45 Inter;color:#b9b9bf}
 .fam .rule b{display:block;color:#fff;font:700 14px Unbounded;letter-spacing:-.02em;margin-bottom:4px}
+.opts{background:#070708;color:#fff;border-radius:28px;padding:22px 24px 26px}
+.opt{display:grid;grid-template-columns:150px 1fr 344px;gap:18px;align-items:start;padding:18px 0;border-top:1px solid rgba(255,255,255,.07)}
+.opt:first-child{border-top:0;padding-top:4px}
+.opt .lab b{display:block;font:700 15px/1.2 Unbounded;letter-spacing:-.02em;margin-bottom:6px}
+.opt .lab span{display:block;font:500 12.5px/1.45 Inter;color:#a5a5ab}
+.opt .lab i{display:inline-block;font:700 10.5px Inter;font-style:normal;letter-spacing:.06em;background:#f4f4f5;color:#0a0a0b;border-radius:7px;padding:3px 7px;margin-top:8px}
+.opt.on{background:linear-gradient(90deg,rgba(255,255,255,.05),rgba(255,255,255,0));margin:0 -24px;padding-left:24px;padding-right:24px}
+.ico8{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}
+.ico8 .c{display:flex;flex-direction:column;align-items:center;gap:8px}
+.ico8 .sm{display:flex;gap:10px;align-items:center;height:44px}
+.ctx{position:relative;display:flex;flex-direction:column;gap:6px}
+.ctx .ans{position:relative;left:auto;right:auto;height:58px}
+.ctx .k2{font:600 10px Inter;letter-spacing:.08em;text-transform:uppercase;color:#6d6d74;margin:2px 0 0 4px}
+.ctn{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin-top:6px}
+.ctn .box{background:#0d0d0f;border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:6px}
+.ctn .box .ans{position:relative;left:auto;right:auto;height:58px}
+.ctn .box b{font:700 13px Unbounded;letter-spacing:-.02em}
+.ctn .box span.nt{font:500 12px/1.4 Inter;color:#a5a5ab}
+.prof{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+.prof .box{background:#0d0d0f;border-radius:18px;padding:14px}
+.prof .grp{background:#151517;border-radius:22px;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
+.prof .row{height:42px;display:flex;align-items:center;gap:11px;padding:0 14px 0 12px;border-bottom:1px solid rgba(255,255,255,.06)}
+.prof .row:last-child{border-bottom:0}
 @media(max-width:600px){.rail{gap:20px}.fam .rules{grid-template-columns:1fr 1fr}}
 </style>
 
@@ -106,6 +129,12 @@ canvas{display:block}
   <div class="fam" id="fam"></div>
 </section>
 
+<section class="shot ic" data-shot="onboarding-icons-options">
+  <h2>Icons: six treatments</h2>
+  <p id="optp"></p>
+  <div class="opts" id="opts"></div>
+</section>
+
 <section class="shot six" data-shot="onboarding-colour">
   <h2>Two colour directions, three screens</h2>
   <p>A: a wash in the step's colour from the top, with a big halftone picture of the question; answers stay neutral with a white outline. B: black screens, colour carried by solid icon tiles, a coloured bar and a coloured picked answer. Picked: A, with B's tinted picked answer and coloured icon tiles. A gives each question a moment you remember; B alone still reads as black.</p>
@@ -114,109 +143,175 @@ canvas{display:block}
 
 <script>
 {
-/* ---------- Bruut onboarding icons: one family, drawn like EquipmentGlyph (GlyphData.swift) ----------
-   24 pt grid, live area 2 to 22. One stroke: 1.7, round caps and joins. Corners: 45 degree chamfers of 1 (small parts 0.6,
-   big boxes 1.6). Duotone: the ink stroke (white) over ONE accent fill in the step's colour; the fill always sits under
-   a stroked edge, as the app's plate fills do. Every icon is centred on its own ink box when drawn (see icon()). */
+/* ---------- Bruut icons, round 3: solid shapes, colour first ----------
+   24 pt grid (GlyphData.swift), live area 2 to 22, 45 degree chamfers. Each icon is a stack of layers:
+   [tone, kind, d, width]  tone: hi (the bright tone: the part you load, hold or look at), lo (the shade: structure, second plane),
+   in (an inner detail: the shade in two-tone, cut out in one colour);  kind: f fill, s stroke (round caps, butt for bars).
+   C: cut-outs (kind, d, width), punched out of everything under them, so the tile shows through.
+   T: layers drawn over the cuts (an arrow or slash that needs a gap around it).
+   s / f: the round-2 line drawing, kept for the line treatments. */
 const R=(x0,y0,x1,y1,c=1)=>`M${x0+c} ${y0}L${x1-c} ${y0}L${x1} ${y0+c}L${x1} ${y1-c}L${x1-c} ${y1}L${x0+c} ${y1}L${x0} ${y1-c}L${x0} ${y0+c}Z`;
-const RT=(x0,y0,x1,y1,c=1)=>`M${x0+c} ${y0}L${x1-c} ${y0}L${x1} ${y0+c}L${x1} ${y1}L${x0} ${y1}L${x0} ${y0+c}Z`; /* chamfered top only */
-const POLY=pts=>'M'+pts.map(p=>p.join(' ')).join('L')+'Z';
-const HEX=(cx,cy,r)=>POLY([0,1,2,3,4,5].map(i=>{const a=(i*60-90)*Math.PI/180;return [+(cx+r*Math.cos(a)).toFixed(2),+(cy+r*Math.sin(a)).toFixed(2)]}));
+const RT=(x0,y0,x1,y1,c=1)=>`M${x0+c} ${y0}L${x1-c} ${y0}L${x1} ${y0+c}L${x1} ${y1}L${x0} ${y1}L${x0} ${y0+c}Z`;
+const CIRC=(cx,cy,r)=>`M${cx-r} ${cy}a${r} ${r} 0 1 0 ${2*r} 0a${r} ${r} 0 1 0 ${-2*r} 0Z`;
 const ARC=(cx,cy,r,a0,a1)=>{const p=a=>{const t=(a-90)*Math.PI/180;return [(cx+r*Math.cos(t)).toFixed(2),(cy+r*Math.sin(t)).toFixed(2)]};const [x0,y0]=p(a0),[x1,y1]=p(a1);return `M${x0} ${y0}A${r} ${r} 0 ${a1-a0>180?1:0} 1 ${x1} ${y1}`};
 const BAND=(cx,cy,r0,r1,a0,a1)=>{const p=(r,a)=>{const t=(a-90)*Math.PI/180;return [(cx+r*Math.cos(t)).toFixed(2),(cy+r*Math.sin(t)).toFixed(2)]};const L=a1-a0>180?1:0;const [a,b]=p(r1,a0),[c,d]=p(r1,a1),[e,f]=p(r0,a1),[g,h]=p(r0,a0);return `M${a} ${b}A${r1} ${r1} 0 ${L} 1 ${c} ${d}L${e} ${f}A${r0} ${r0} 0 ${L} 0 ${g} ${h}Z`};
 
-/* the hex dumbbell, side on: heads as tall chamfered hexes (the faces read as two ridges), a knurled handle */
-const HEXHEAD=(x0,x1)=>R(x0,5,x1,19,2.2);
-const hexDB={s:`${HEXHEAD(2.5,8.3)}${HEXHEAD(15.7,21.5)}M8.3 12L15.7 12M2.5 9.4L8.3 9.4M2.5 14.6L8.3 14.6M15.7 9.4L21.5 9.4M15.7 14.6L21.5 14.6`,f:`${HEXHEAD(2.5,8.3)}${HEXHEAD(15.7,21.5)}`};
+/* shared parts */
+const HEXH=(x0,x1)=>R(x0,4.5,x1,19.5,2.4);
+const hexDB={L:[['lo','s','M8 12L16 12',3],['lo','f',HEXH(2.4,8.6)],['lo','f',HEXH(15.4,21.6)],['hi','f',R(2.4,8.8,8.6,15.2,0)],['hi','f',R(15.4,8.8,21.6,15.2,0)]],
+ C:[['s','M1.6 8.8L9.4 8.8M14.6 8.8L22.4 8.8M1.6 15.2L9.4 15.2M14.6 15.2L22.4 15.2',.9]],
+ s:`${R(2.5,5,8.3,19,2.2)}${R(15.7,5,21.5,19,2.2)}M8.3 12L15.7 12M2.5 9.4L8.3 9.4M2.5 14.6L8.3 14.6M15.7 9.4L21.5 9.4M15.7 14.6L21.5 14.6`,f:`${R(2.5,5,8.3,19,2.2)}${R(15.7,5,21.5,19,2.2)}`};
+const PAD=R(2.4,7.2,21.6,12.2,1.4);
+const ARM='M2.4 20L15.2 20C18.8 20 21.4 17.4 21.4 14C21.4 10.6 19.9 7.4 17.8 4.6L16.4 3L12.2 3L10.6 4.6L10.6 6.8L12.2 8.4L14.2 8.4C15 9.4 15.4 10.5 15.4 11.6C13.4 9.2 9.6 8.4 6.4 10.2C4.8 11.1 3.6 12.2 2.4 13Z';
+const BICEP='M2.4 13C3.6 12.2 4.8 11.1 6.4 10.2C9.6 8.4 13.4 9.2 15.4 11.6C12.4 14.4 7 15.2 2.4 15Z';
+const HEART='M12 21C6.2 17.2 2.2 13.6 2.2 8.9C2.2 5.6 4.6 3.2 7.5 3.2C9.4 3.2 11 4.2 12 5.9C13 4.2 14.6 3.2 16.5 3.2C19.4 3.2 21.8 5.6 21.8 8.9C21.8 13.6 17.8 17.2 12 21Z';
 
 const ICONS={
 /* ----- goal ----- */
 stronger:{g:'Goal',n:'Get stronger',
- s:`M1.6 16L2.5 16M21.5 16L22.4 16M7.4 16L16.6 16${R(2.5,12.5,4.1,19.5,.6)}${R(19.9,12.5,21.5,19.5,.6)}${R(4.9,9.5,7.4,22.5,1)}${R(16.6,9.5,19.1,22.5,1)}M12 12.6L12 2.6M8.8 5.8L12 2.6L15.2 5.8`,
+ L:[['lo','s','M1.4 16.4L22.6 16.4',2.2],['lo','f',R(2,13,4.4,19.8,.7)],['lo','f',R(19.6,13,22,19.8,.7)],['hi','f',R(4.9,9.6,8,23,1.1)],['hi','f',R(16,9.6,19.1,23,1.1)]],
+ C:[['s','M12 12.4L12 1.6',5],['s','M7.6 6.6L12 2.2L16.4 6.6',5]],
+ T:[['hi','s','M12 13.2L12 3',2.6],['hi','s','M8.4 6.6L12 3L15.6 6.6',2.6]],
+ s:'M1.6 16L2.5 16M21.5 16L22.4 16M7.4 16L16.6 16M3.1 12.5L3.5 12.5L4.1 13.1L4.1 18.9L3.5 19.5L3.1 19.5L2.5 18.9L2.5 13.1ZM20.5 12.5L20.9 12.5L21.5 13.1L21.5 18.9L20.9 19.5L20.5 19.5L19.9 18.9L19.9 13.1ZM5.9 9.5L6.4 9.5L7.4 10.5L7.4 21.5L6.4 22.5L5.9 22.5L4.9 21.5L4.9 10.5ZM17.6 9.5L18.1 9.5L19.1 10.5L19.1 21.5L18.1 22.5L17.6 22.5L16.6 21.5L16.6 10.5ZM12 12.6L12 2.6M8.8 5.8L12 2.6L15.2 5.8',
  f:`${R(4.9,9.5,7.4,22.5,1)}${R(16.6,9.5,19.1,22.5,1)}`},
 muscle:{g:'Goal',n:'Build muscle',
+ L:[['lo','f','M2.4 14L16 14L16 19.8L2.4 19.8Z'],['lo','f','M13.6 9.4L19.6 8.2C21 11 21.8 13.6 21.8 15.8C21.8 18.2 19.8 19.8 17.4 19.8L14.4 19.8Z'],['lo','f',R(12,2.4,20.2,9.4,1.8)],
+  ['hi','f','M2.4 14.6C2.4 9.4 5.6 6.6 8.9 6.6C12.2 6.6 14.4 9.4 14.4 14.4Z']],
+ C:[['s','M13.4 8.8L14.2 15.2',1.3],['s','M2 15.4C6 15.9 10.4 15.6 14.4 14.6',1.3],['s','M14.6 5.9L18.2 5.9',1.2]],
  s:'M2.5 19.4L15.2 19.4C18.6 19.4 21 17 21 13.8C21 10.6 19.6 7.6 17.6 4.8L16.4 3.4L12.4 3.4L11 4.8L11 6.6L12.4 8L14.4 8C15.4 9.4 15.8 10.6 15.6 11.8C13.6 9.4 9.8 8.6 6.6 10.4C4.8 11.4 3.6 12.6 2.5 13.4ZM15.6 11.8C12.6 14.4 7 15.2 2.8 15M12.6 5.7L15.2 5.7',
  f:'M2.5 13.4C3.6 12.6 4.8 11.4 6.6 10.4C9.8 8.6 13.6 9.4 15.6 11.8C12.6 14.4 7 15.2 2.8 15Z'},
 leaner:{g:'Goal',n:'Lose fat, keep muscle',
+ L:[['hi','f','M12 2L18 9.1L16.6 11.4L19 13.8L19 18.6L15.2 22L8.8 22L5 18.6L5 13.8L7.8 10.4L9.6 13Z'],['in','f','M12 13.2L14.4 16.4L13.6 20L10.4 20L9.6 16.4Z']],
+ C:[],
  s:'M12 2.5L17.6 9.1L16.2 11.3L18.5 13.7L18.5 18.3L15 21.5L9 21.5L5.5 18.3L5.5 13.7L8.1 10.5L9.7 12.9ZM12 13.5L14 16.3L13.3 19.5L10.7 19.5L10 16.3Z',
  f:'M12 13.5L14 16.3L13.3 19.5L10.7 19.5L10 16.3Z'},
 showup:{g:'Goal',n:'Just show up',
- s:`${R(3,5,21,21,1.6)}M3 9.8L21 9.8M8 3L8 7M16 3L16 7M8.4 15.2L11 17.8L15.8 13`,
- f:'M4.6 5L19.4 5L21 6.6L21 9.8L3 9.8L3 6.6Z'},
+ L:[['hi','f',R(2.6,5,21.4,21.4,1.8)],['lo','f',RT(2.6,5,21.4,9.6,1.8)]],
+ C:[['s','M2 9.9L22 9.9',1.2],['s','M8.2 15.4L10.9 18.1L15.9 13.1',2.2],['s','M8 2L8 7.6M16 2L16 7.6',4.6]],
+ T:[['hi','s','M8 2.8L8 6.8',2.4],['hi','s','M16 2.8L16 6.8',2.4]],
+ s:`${R(3,5,21,21,1.6)}M3 9.8L21 9.8M8 3L8 7M16 3L16 7M8.4 15.2L11 17.8L15.8 13`,f:'M4.6 5L19.4 5L21 6.6L21 9.8L3 9.8L3 6.6Z'},
 /* ----- experience: plates on a sleeve, one per stage ----- */
-exp0:{g:'Experience',n:'Under a year',s:`M2 12L4.6 12${R(4.6,9,6.4,15,.6)}${R(7.4,3.5,10,20.5,1)}M10 12L21.5 12M21.5 10.4L21.5 13.6`,f:R(7.4,3.5,10,20.5,1)},
-exp1:{g:'Experience',n:'1 to 3 years',s:`M2 12L4.6 12${R(4.6,9,6.4,15,.6)}${R(7.4,3.5,10,20.5,1)}${R(11,5,13.6,19,1)}M13.6 12L21.5 12M21.5 10.4L21.5 13.6`,f:`${R(7.4,3.5,10,20.5,1)}${R(11,5,13.6,19,1)}`},
-exp2:{g:'Experience',n:'3 years or more',s:`M2 12L4.6 12${R(4.6,9,6.4,15,.6)}${R(7.4,3.5,10,20.5,1)}${R(11,5,13.6,19,1)}${R(14.6,7,16.8,17,1)}M16.8 12L21.5 12M21.5 10.4L21.5 13.6`,f:`${R(7.4,3.5,10,20.5,1)}${R(11,5,13.6,19,1)}${R(14.6,7,16.8,17,1)}`},
+exp0:{g:'Experience',n:'Under a year',L:[['lo','s','M1.6 12L21.4 12',2.2],['lo','f',R(4.2,8.6,6.6,15.4,.7)],['lo','s','M21.6 9.8L21.6 14.2',2.2],['hi','f',R(7.4,3.2,10.4,20.8,1.1)]],C:[],
+ s:'M2 12L4.6 12M5.2 9L5.8 9L6.4 9.6L6.4 14.4L5.8 15L5.2 15L4.6 14.4L4.6 9.6ZM8.4 3.5L9 3.5L10 4.5L10 19.5L9 20.5L8.4 20.5L7.4 19.5L7.4 4.5ZM10 12L21.5 12M21.5 10.4L21.5 13.6',f:R(7.4,3.5,10,20.5,1)},
+exp1:{g:'Experience',n:'1 to 3 years',L:[['lo','s','M1.6 12L21.4 12',2.2],['lo','f',R(4.2,8.6,6.6,15.4,.7)],['lo','s','M21.6 9.8L21.6 14.2',2.2],['hi','f',R(7.4,3.2,10.4,20.8,1.1)],['hi','f',R(11.4,4.8,14.2,19.2,1.1)]],C:[],
+ s:'M2 12L4.6 12M5.2 9L5.8 9L6.4 9.6L6.4 14.4L5.8 15L5.2 15L4.6 14.4L4.6 9.6ZM8.4 3.5L9 3.5L10 4.5L10 19.5L9 20.5L8.4 20.5L7.4 19.5L7.4 4.5ZM12 5L12.6 5L13.6 6L13.6 18L12.6 19L12 19L11 18L11 6ZM13.6 12L21.5 12M21.5 10.4L21.5 13.6',f:`${R(7.4,3.5,10,20.5,1)}${R(11,5,13.6,19,1)}`},
+exp2:{g:'Experience',n:'3 years or more',L:[['lo','s','M1.6 12L21.4 12',2.2],['lo','f',R(4.2,8.6,6.6,15.4,.7)],['lo','s','M21.6 9.8L21.6 14.2',2.2],['hi','f',R(7.4,3.2,10.4,20.8,1.1)],['hi','f',R(11.4,4.8,14.2,19.2,1.1)],['hi','f',R(15.2,6.6,17.6,17.4,1)]],C:[],
+ s:'M2 12L4.6 12M5.2 9L5.8 9L6.4 9.6L6.4 14.4L5.8 15L5.2 15L4.6 14.4L4.6 9.6ZM8.4 3.5L9 3.5L10 4.5L10 19.5L9 20.5L8.4 20.5L7.4 19.5L7.4 4.5ZM12 5L12.6 5L13.6 6L13.6 18L12.6 19L12 19L11 18L11 6ZM15.6 7L15.8 7L16.8 8L16.8 16L15.8 17L15.6 17L14.6 16L14.6 8ZM16.8 12L21.5 12M21.5 10.4L21.5 13.6',f:`${R(7.4,3.5,10,20.5,1)}${R(11,5,13.6,19,1)}${R(14.6,7,16.8,17,1)}`},
 /* ----- kit ----- */
 gym:{g:'Kit',n:'Gym',
- s:`M5 3L5 21M19 3L19 21M3 21L21 21M5 15.5L19 15.5M5 8.4L7.4 8.4M19 8.4L16.6 8.4M1.5 10.2L22.5 10.2${R(2,6.4,3.8,14,.6)}${R(20.2,6.4,22,14,.6)}`,
- f:`${R(2,6.4,3.8,14,.6)}${R(20.2,6.4,22,14,.6)}`},
+ L:[['lo','s','M6.4 2.8L6.4 20.4M17.6 2.8L17.6 20.4',2.6],['lo','s','M3 20.8L21 20.8',2.6],['hi','s','M1 9.6L23 9.6',2.4],['hi','f',R(1.4,4.2,4.6,15,.9)],['hi','f',R(19.4,4.2,22.6,15,.9)]],C:[],
+ s:'M5 3L5 21M19 3L19 21M3 21L21 21M5 15.5L19 15.5M5 8.4L7.4 8.4M19 8.4L16.6 8.4M1.5 10.2L22.5 10.2M2.6 6.4L3.2 6.4L3.8 7L3.8 13.4L3.2 14L2.6 14L2 13.4L2 7ZM20.8 6.4L21.4 6.4L22 7L22 13.4L21.4 14L20.8 14L20.2 13.4L20.2 7Z',f:`${R(2,6.4,3.8,14,.6)}${R(20.2,6.4,22,14,.6)}`},
 home:{g:'Kit',n:'Home gym',
- s:`M2.5 11.2L12 3.4L21.5 11.2M4.8 9.4L4.8 21L19.2 21L19.2 9.4M7.3 16.2L16.7 16.2${R(8.2,12.6,10,19.8,.6)}${R(14,12.6,15.8,19.8,.6)}`,
- f:`${R(8.2,12.6,10,19.8,.6)}${R(14,12.6,15.8,19.8,.6)}`},
+ L:[['lo','s','M2.2 11.4L12 3.4L21.8 11.4',2.4],['lo','s','M5 9.6L5 21L19 21L19 9.6',2.4],['hi','s','M7.4 16.4L16.6 16.4',2],['hi','f',R(8,12.4,10.4,20.4,.7)],['hi','f',R(13.6,12.4,16,20.4,.7)]],C:[],
+ s:'M2.5 11.2L12 3.4L21.5 11.2M4.8 9.4L4.8 21L19.2 21L19.2 9.4M7.3 16.2L16.7 16.2M8.8 12.6L9.4 12.6L10 13.2L10 19.2L9.4 19.8L8.8 19.8L8.2 19.2L8.2 13.2ZM14.6 12.6L15.2 12.6L15.8 13.2L15.8 19.2L15.2 19.8L14.6 19.8L14 19.2L14 13.2Z',f:`${R(8.2,12.6,10,19.8,.6)}${R(14,12.6,15.8,19.8,.6)}`},
 dumbbells:{g:'Kit',n:'Dumbbells only',...hexDB},
 bands:{g:'Kit',n:'Bands and bodyweight',
- s:'M3.3 7L6 7L6 17L3.3 17L2 15.7L2 8.3L3.3 7ZM18 7L20.7 7L22 8.3L22 15.7L20.7 17L18 17L18 7ZM6 12C8 8.6 10 8.6 12 12C14 15.4 16 15.4 18 12',
- f:'M3.3 7L6 7L6 17L3.3 17L2 15.7L2 8.3L3.3 7ZM18 7L20.7 7L22 8.3L22 15.7L20.7 17L18 17L18 7Z'},
-/* ----- dumbbells and bench (the follow-up) ----- */
+ L:[['lo','f',R(1.8,6.6,6.2,17.4,1.3)],['lo','f',R(17.8,6.6,22.2,17.4,1.3)],['hi','s','M6.2 12C8.1 8 10.1 8 12 12C13.9 16 15.9 16 17.8 12',2.6]],
+ C:[['s','M4 9.4L4 14.6M20 9.4L20 14.6',1.2]],
+ s:'M3.3 7L6 7L6 17L3.3 17L2 15.7L2 8.3L3.3 7ZM18 7L20.7 7L22 8.3L22 15.7L20.7 17L18 17L18 7ZM6 12C8 8.6 10 8.6 12 12C14 15.4 16 15.4 18 12',f:'M3.3 7L6 7L6 17L3.3 17L2 15.7L2 8.3L3.3 7ZM18 7L20.7 7L22 8.3L22 15.7L20.7 17L18 17L18 7Z'},
+/* ----- dumbbells and bench ----- */
 adjustable:{g:'Dumbbells',n:'Adjustable',
- s:`${R(2.5,6,9,18,1)}${R(15,6,21.5,18,1)}M4.7 6L4.7 18M6.85 6L6.85 18M17.15 6L17.15 18M19.3 6L19.3 18M9 12L15 12`,
- f:`${R(2.5,6,9,18,1)}${R(15,6,21.5,18,1)}`},
+ L:[['lo','s','M8.6 12L15.4 12',2.8],['hi','f',R(2.2,5.4,9,18.6,1.2)],['hi','f',R(15,5.4,21.8,18.6,1.2)]],
+ C:[['s','M4.5 4.6L4.5 19.4M6.75 4.6L6.75 19.4M17.25 4.6L17.25 19.4M19.5 4.6L19.5 19.4',1.1]],
+ s:`${R(2.5,6,9,18,1)}${R(15,6,21.5,18,1)}M4.7 6L4.7 18M6.85 6L6.85 18M17.15 6L17.15 18M19.3 6L19.3 18M9 12L15 12`,f:`${R(2.5,6,9,18,1)}${R(15,6,21.5,18,1)}`},
 fixed:{g:'Dumbbells',n:'Fixed pairs',...hexDB},
 dbrack:{g:'Dumbbells',n:'Gym rack',
- s:'M2.5 11.5L21.5 11.5M2.5 19L21.5 19M4.5 11.5L4.5 21.5M19.5 11.5L19.5 21.5M2.8 21.5L6.2 21.5M17.8 21.5L21.2 21.5M4.9 8.9a2.3 2.3 0 1 0 4.6 0a2.3 2.3 0 1 0 -4.6 0ZM9.7 8.9a2.3 2.3 0 1 0 4.6 0a2.3 2.3 0 1 0 -4.6 0ZM14.5 8.9a2.3 2.3 0 1 0 4.6 0a2.3 2.3 0 1 0 -4.6 0ZM7.3 16.4a2.3 2.3 0 1 0 4.6 0a2.3 2.3 0 1 0 -4.6 0ZM12.100000000000001 16.4a2.3 2.3 0 1 0 4.6 0a2.3 2.3 0 1 0 -4.6 0Z',
- f:'M4.9 8.9a2.3 2.3 0 1 0 4.6 0a2.3 2.3 0 1 0 -4.6 0ZM9.7 8.9a2.3 2.3 0 1 0 4.6 0a2.3 2.3 0 1 0 -4.6 0ZM14.5 8.9a2.3 2.3 0 1 0 4.6 0a2.3 2.3 0 1 0 -4.6 0ZM7.3 16.4a2.3 2.3 0 1 0 4.6 0a2.3 2.3 0 1 0 -4.6 0ZM12.100000000000001 16.4a2.3 2.3 0 1 0 4.6 0a2.3 2.3 0 1 0 -4.6 0Z'},
-other:{g:'Dumbbells',n:'Other',s:`${R(3.5,3.5,20.5,20.5,1.6)}M12 8L12 16M8 12L16 12`,f:''},
+ L:[['lo','s','M2.4 12L21.6 12M2.4 19.8L21.6 19.8',2],['lo','s','M4.4 12L4.4 22M19.6 12L19.6 22',2.2],
+  ...[[7,8.5],[12,8.5],[17,8.5],[9.5,16.3],[14.5,16.3]].map(([x,y])=>['hi','f',CIRC(x,y,2.45)])],
+ C:[...[[7,8.5],[12,8.5],[17,8.5],[9.5,16.3],[14.5,16.3]].map(([x,y])=>['f',CIRC(x,y,.75)])],
+ s:'M2.5 11.5L21.5 11.5M2.5 19L21.5 19M4.5 11.5L4.5 21.5M19.5 11.5L19.5 21.5M2.8 21.5L6.2 21.5M17.8 21.5L21.2 21.5'+[[7.2,8.9],[12,8.9],[16.8,8.9],[9.6,16.4],[14.4,16.4]].map(([x,y])=>CIRC(x,y,2.3)).join(''),
+ f:[[7.2,8.9],[12,8.9],[16.8,8.9],[9.6,16.4],[14.4,16.4]].map(([x,y])=>CIRC(x,y,2.3)).join('')},
+other:{g:'Dumbbells',n:'Other',L:[['hi','f',R(3,3,21,21,2.2)]],C:[['s','M12 7.4L12 16.6M7.4 12L16.6 12',2.4]],
+ s:`${R(3.5,3.5,20.5,20.5,1.6)}M12 8L12 16M8 12L16 12`,f:''},
 flat:{g:'Bench',n:'Flat bench',
- s:'M3.7 8.5L20.3 8.5L21.5 9.7L21.5 10.8L20.3 12L3.7 12L2.5 10.8L2.5 9.7L3.7 8.5ZM6 12L6 19.5M18 12L18 19.5M4.5 19.5L7.5 19.5M16.5 19.5L19.5 19.5',
- f:'M3.7 8.5L20.3 8.5L21.5 9.7L21.5 10.8L20.3 12L3.7 12L2.5 10.8L2.5 9.7L3.7 8.5Z'},
+ L:[['lo','s','M6.2 12L6.2 19.6M17.8 12L17.8 19.6',2.4],['lo','s','M3.8 20.2L8.6 20.2M15.4 20.2L20.2 20.2',2.2],['hi','f',PAD]],C:[],
+ s:'M3.7 8.5L20.3 8.5L21.5 9.7L21.5 10.8L20.3 12L3.7 12L2.5 10.8L2.5 9.7L3.7 8.5ZM6 12L6 19.5M18 12L18 19.5M4.5 19.5L7.5 19.5M16.5 19.5L19.5 19.5',f:'M3.7 8.5L20.3 8.5L21.5 9.7L21.5 10.8L20.3 12L3.7 12L2.5 10.8L2.5 9.7L3.7 8.5Z'},
 incline:{g:'Bench',n:'Adjustable bench',
- s:'M5.2 16.6L13.6 5.4L16.2 7.3L7.8 18.5ZM9.5 16.5L19.5 16.5M10.5 16.5L10.5 19.5M18.5 16.5L18.5 19.5M3 20.5L21 20.5',
- f:'M5.2 16.6L13.6 5.4L16.2 7.3L7.8 18.5Z'},
+ L:[['lo','s','M10.8 17.8L10.8 20.4M18 17.8L18 20.4',2.2],['lo','s','M2.8 21L21.2 21',2.2],['lo','s','M8.6 17L12.8 11.4',1.8],['hi','f','M4.4 16.2L13.2 4.2L13.9 4L16.6 6L16.7 6.8L7.9 18.8L7.2 18.9L4.5 16.9Z'],['hi','f',R(9,14.8,20.4,17.9,.9)]],C:[],
+ s:'M5.2 16.6L13.6 5.4L16.2 7.3L7.8 18.5ZM9.5 16.5L19.5 16.5M10.5 16.5L10.5 19.5M18.5 16.5L18.5 19.5M3 20.5L21 20.5',f:'M5.2 16.6L13.6 5.4L16.2 7.3L7.8 18.5Z'},
 nobench:{g:'Bench',n:'No bench',
- s:'M3 15.5L21 15.5M6 15.5L6 19.5M18 15.5L18 19.5M4.5 19.5L7.5 19.5M16.5 19.5L19.5 19.5M3.5 4L20.5 21',
- f:'',dim:'M3.7 8.5L20.3 8.5L21.5 9.7L21.5 10.8L20.3 12L3.7 12L2.5 10.8L2.5 9.7L3.7 8.5Z'},
+ L:[['lo','s','M6.2 12L6.2 19.6M17.8 12L17.8 19.6',2.4],['lo','s','M3.8 20.2L8.6 20.2M15.4 20.2L20.2 20.2',2.2],['lo','f',PAD]],
+ C:[['s','M3.4 3.4L20.6 20.6',5.2]],T:[['hi','s','M4 4L20 20',2.6]],
+ s:'M3 15.5L21 15.5M6 15.5L6 19.5M18 15.5L18 19.5M4.5 19.5L7.5 19.5M16.5 19.5L19.5 19.5M3.5 4L20.5 21',f:''},
 /* ----- health ----- */
 sleep:{g:'Health',n:'Sleep',
- s:'M10.28 4.63A8.2 8.2 0 1 0 19 14.6A6.8 6.8 0 0 1 10.28 4.63ZM15.4 3L19 3L15.4 7L19 7',
- f:'M10.28 4.63A8.2 8.2 0 1 0 19 14.6A6.8 6.8 0 0 1 10.28 4.63Z'},
+ L:[['hi','f','M10.1 3.9A8.8 8.8 0 1 0 20 14.9A7.2 7.2 0 0 1 10.1 3.9Z'],['lo','s','M15 2.4L19.4 2.4L15 7.2L19.4 7.2',2]],C:[],
+ s:'M10.28 4.63A8.2 8.2 0 1 0 19 14.6A6.8 6.8 0 0 1 10.28 4.63ZM15.4 3L19 3L15.4 7L19 7',f:'M10.28 4.63A8.2 8.2 0 1 0 19 14.6A6.8 6.8 0 0 1 10.28 4.63Z'},
 heart:{g:'Health',n:'HRV and resting heart rate',
- s:'M12 20.6C6.4 16.8 2.6 13.4 2.6 8.9C2.6 5.8 4.9 3.6 7.6 3.6C9.5 3.6 11 4.6 12 6.2C13 4.6 14.5 3.6 16.4 3.6C19.1 3.6 21.4 5.8 21.4 8.9C21.4 13.4 17.6 16.8 12 20.6ZM1.6 11.6L6.6 11.6L8.4 8.4L11.2 15.2L13.2 10.6L14.4 11.6L22.4 11.6',
- f:'M12 20.6C6.4 16.8 2.6 13.4 2.6 8.9C2.6 5.8 4.9 3.6 7.6 3.6C9.5 3.6 11 4.6 12 6.2C13 4.6 14.5 3.6 16.4 3.6C19.1 3.6 21.4 5.8 21.4 8.9C21.4 13.4 17.6 16.8 12 20.6Z'},
+ L:[['hi','f',HEART],['lo','f','M12 21C6.2 17.2 2.2 13.6 2.2 8.9L2.2 12.4L6.6 12.4L8.4 9.2L11.2 16L13.2 11.4L14.4 12.4L21.8 12.4L21.8 8.9C21.8 13.6 17.8 17.2 12 21Z']],
+ C:[['s','M1 12L6.4 12L8.4 8.4L11.2 15.2L13.2 10.6L14.6 12L23 12',1.5]],
+ s:'M12 20.6C6.4 16.8 2.6 13.4 2.6 8.9C2.6 5.8 4.9 3.6 7.6 3.6C9.5 3.6 11 4.6 12 6.2C13 4.6 14.5 3.6 16.4 3.6C19.1 3.6 21.4 5.8 21.4 8.9C21.4 13.4 17.6 16.8 12 20.6ZM1.6 11.6L6.6 11.6L8.4 8.4L11.2 15.2L13.2 10.6L14.4 11.6L22.4 11.6',f:HEART},
 steps:{g:'Health',n:'Steps',
- s:'M2.5 17L2.5 6.6L3.6 5.5L7.4 5.5L8.6 8.4C10.8 10.6 13.6 11.6 17 12C20 12.4 21.5 14 21.5 16.2L21.5 17ZM2.5 17L2.5 19.4L3.6 20.5L20.4 20.5L21.5 19.4L21.5 17M9.4 9.6L10.8 7.8M12.2 11L13.4 9.2',
- f:'M2.5 17L21.5 17L21.5 19.4L20.4 20.5L3.6 20.5L2.5 19.4Z'},
+ L:[['hi','f','M2.4 16.4L2.4 6.4L3.6 5.2L7.6 5.2L8.8 8.2C11 10.4 13.8 11.4 17.2 11.8C20.4 12.2 21.6 13.8 21.6 16L21.6 16.4Z'],['lo','f','M2.4 17.8L21.6 17.8L21.6 19.6L20.4 20.8L3.6 20.8L2.4 19.6Z']],
+ C:[['s','M9.6 9.8L11.2 7.6M12.6 11.2L14 9',1.3]],
+ s:'M2.5 17L2.5 6.6L3.6 5.5L7.4 5.5L8.6 8.4C10.8 10.6 13.6 11.6 17 12C20 12.4 21.5 14 21.5 16.2L21.5 17ZM2.5 17L2.5 19.4L3.6 20.5L20.4 20.5L21.5 19.4L21.5 17M9.4 9.6L10.8 7.8M12.2 11L13.4 9.2',f:'M2.5 17L21.5 17L21.5 19.4L20.4 20.5L3.6 20.5L2.5 19.4Z'},
 weight:{g:'Health',n:'Weight',
- s:`${R(3,3,21,21,3)}M7.4 11.2A4.6 4.6 0 0 1 16.6 11.2ZM12 11.2L13.6 8.2`,
- f:'M7.4 11.2A4.6 4.6 0 0 1 16.6 11.2Z'},
+ L:[['hi','f',R(2.6,2.6,21.4,21.4,3.2)],['in','f','M6.8 11.6A5.2 5.2 0 0 1 17.2 11.6Z']],C:[],T:[['hi','s','M12 11.4L13.8 8.2',1.6]],
+ s:`${R(3,3,21,21,3)}M7.4 11.2A4.6 4.6 0 0 1 16.6 11.2ZM12 11.2L13.6 8.2`,f:'M7.4 11.2A4.6 4.6 0 0 1 16.6 11.2Z'},
 workouts:{g:'Health',n:'Workouts',
- s:`${BAND(12,12,6.8,9.6,0,300)}${ARC(12,12,3.6,0,250)}`,
- f:BAND(12,12,6.8,9.6,0,300)},
-/* ----- interface ----- */
-back:{g:'Interface',n:'Back',s:'M15 4.5L7.5 12L15 19.5',f:'',w:2.2},
-check:{g:'Interface',n:'Picked',s:'M5 12.6L9.8 17.4L19.2 7.6',f:'',w:2.4},
-chev:{g:'Interface',n:'Open',s:'M9 4.5L16.5 12L9 19.5',f:'',w:2.2},
-lock:{g:'Interface',n:'Stays on this phone',s:`${R(4.5,10.5,19.5,21,1.6)}M8 10.5L8 7.4C8 5.2 9.8 3.4 12 3.4C14.2 3.4 16 5.2 16 7.4L16 10.5M12 14.4L12 17`,f:R(4.5,10.5,19.5,21,1.6)},
-play:{g:'Interface',n:'Start',s:'M7 4.4L19 11.1L19 12.9L7 19.6L6 19L6 5Z',f:'',w:1.7,fillInk:1},
+ L:[['hi','s',ARC(12,12,8.4,0,300),3.2],['lo','s',ARC(12,12,3.8,0,250),3]],C:[],
+ s:`${BAND(12,12,6.8,9.6,0,300)}${ARC(12,12,3.6,0,250)}`,f:BAND(12,12,6.8,9.6,0,300)},
 /* ----- the plan ----- */
-barbell:{g:'Plan',n:'Barbell lift',s:'M1.5 12L3.5 12M20.5 12L22.5 12M9.6 12L14.4 12M4.5 4.5L6.3 4.5L6.3 19.5L4.5 19.5L3.5 18.5L3.5 5.5L4.5 4.5ZM17.7 4.5L19.5 4.5L20.5 5.5L20.5 18.5L19.5 19.5L17.7 19.5L17.7 4.5ZM8.3 8L8.3 16M15.7 8L15.7 16',
+barbell:{g:'Plan',n:'Barbell lift',
+ L:[['lo','s','M1.2 12L22.8 12',2.2],['hi','f',R(3.4,4.2,6.6,19.8,1.1)],['hi','f',R(17.4,4.2,20.6,19.8,1.1)],['hi','f',R(7.6,7.6,9.6,16.4,.7)],['hi','f',R(14.4,7.6,16.4,16.4,.7)]],C:[],
+ s:'M1.5 12L3.5 12M20.5 12L22.5 12M9.6 12L14.4 12M4.5 4.5L6.3 4.5L6.3 19.5L4.5 19.5L3.5 18.5L3.5 5.5L4.5 4.5ZM17.7 4.5L19.5 4.5L20.5 5.5L20.5 18.5L19.5 19.5L17.7 19.5L17.7 4.5ZM8.3 8L8.3 16M15.7 8L15.7 16',
  f:'M4.5 4.5L6.3 4.5L6.3 19.5L4.5 19.5L3.5 18.5L3.5 5.5L4.5 4.5ZM17.7 4.5L19.5 4.5L20.5 5.5L20.5 18.5L19.5 19.5L17.7 19.5L17.7 4.5Z'},
-dumbbell:{g:'Plan',n:'Dumbbell lift',s:'M2.595 14.333L4.151 12.778L11.222 19.849L9.667 21.405L7.969 21.405L2.595 16.031L2.595 14.333ZM12.778 4.151L14.333 2.595L16.031 2.595L21.405 7.969L21.405 9.667L19.849 11.222L12.778 4.151ZM6.626 13.131L10.869 17.374M13.131 6.626L17.374 10.869M8.747 15.253L15.253 8.747',
+dumbbell:{g:'Plan',n:'Dumbbell lift',
+ L:[['lo','s','M8.2 15.8L15.8 8.2',2.8],['hi','f','M2.2 14.2L4.1 12.3L11.7 19.9L9.8 21.8L7.9 21.8L2.2 16.1Z'],['hi','f','M12.3 4.1L14.2 2.2L16.1 2.2L21.8 7.9L21.8 9.8L19.9 11.7Z']],
+ C:[['s','M5.6 13.2L10.8 18.4M13.2 5.6L18.4 10.8',1.2]],
+ s:'M2.595 14.333L4.151 12.778L11.222 19.849L9.667 21.405L7.969 21.405L2.595 16.031L2.595 14.333ZM12.778 4.151L14.333 2.595L16.031 2.595L21.405 7.969L21.405 9.667L19.849 11.222L12.778 4.151ZM6.626 13.131L10.869 17.374M13.131 6.626L17.374 10.869M8.747 15.253L15.253 8.747',
  f:'M2.595 14.333L4.151 12.778L11.222 19.849L9.667 21.405L7.969 21.405L2.595 16.031L2.595 14.333ZM12.778 4.151L14.333 2.595L16.031 2.595L21.405 7.969L21.405 9.667L19.849 11.222L12.778 4.151Z'},
-ready:{g:'Plan',n:'Ready',s:'M7.4 12.4L10.6 15.6L16.8 9.2',f:'M12 2.6A9.4 9.4 0 1 1 11.99 2.6Z',ink:'#062614',w:2.2},
-week:{g:'Plan',n:'Your week',s:`${R(2.5,4,7.5,9,1)}${R(9.5,4,14.5,9,1)}${R(16.5,4,21.5,9,1)}${R(2.5,11.5,7.5,16.5,1)}${R(9.5,11.5,14.5,16.5,1)}${R(16.5,11.5,21.5,16.5,1)}M2.5 20.5L21.5 20.5`,f:`${R(2.5,4,7.5,9,1)}${R(9.5,4,14.5,9,1)}${R(9.5,11.5,14.5,16.5,1)}`}
+ready:{g:'Plan',n:'Ready',L:[['hi','f',CIRC(12,12,9.6)]],C:[['s','M7.4 12.4L10.6 15.6L16.8 9.2',2.4]],s:'M7.4 12.4L10.6 15.6L16.8 9.2',f:CIRC(12,12,9.4)},
+lock:{g:'Interface',n:'Stays on this phone',L:[['lo','s','M8 10.6L8 7.6C8 5.3 9.8 3.4 12 3.4C14.2 3.4 16 5.3 16 7.6L16 10.6',2.4],['hi','f',R(4.2,10.2,19.8,21.2,1.8)]],
+ C:[['f',CIRC(12,14.6,1.7)],['s','M12 15L12 17.8',1.7]],
+ s:`${R(4.5,10.5,19.5,21,1.6)}M8 10.5L8 7.4C8 5.2 9.8 3.4 12 3.4C14.2 3.4 16 5.2 16 7.4L16 10.5M12 14.4L12 17`,f:R(4.5,10.5,19.5,21,1.6)},
+/* ----- interface controls: one ink, never coloured ----- */
+back:{g:'Control',n:'Back',L:[['hi','s','M15 4.5L7.5 12L15 19.5',2.4]],C:[],ui:1},
+check:{g:'Control',n:'Picked',L:[['hi','s','M5 12.6L9.8 17.4L19.2 7.6',2.6]],C:[],ui:1},
+chev:{g:'Control',n:'Open',L:[['hi','s','M9 4.5L16.5 12L9 19.5',2.4]],C:[],ui:1},
+play:{g:'Control',n:'Start',L:[['hi','f','M7 4.2L19.2 11L19.2 13L7 19.8L5.8 19.1L5.8 4.9Z']],C:[],ui:1}
 };
-/* draw one: ink stroke over the accent fill, centred on its own ink box after layout (centreIcons) */
-const icon=(k,size=24,acc='#ff2a14',ink='#fff')=>{const I=ICONS[k];const w=(I.w||1.7);
- return `<svg class="ic" data-k="${k}" width="${size}" height="${size}" viewBox="0 0 24 24" style="display:block;overflow:visible"><g>`+
- (I.dim?`<path d="${I.dim}" fill="none" stroke="${ink}" stroke-opacity=".35" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"/>`:'')+
- (I.f?`<path d="${I.f}" fill="${acc}"/>`:'')+(I.fillInk?`<path d="${I.s}" fill="${ink}"/>`:'')+
- (I.s2?`<path d="${I.s2}" fill="none" stroke="${ink}" stroke-width="${w*.82}" stroke-linejoin="round"/>`:'')+
- `<path d="${I.s}" fill="none" stroke="${I.ink||ink}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`+
- `</g></svg>`};
-/* optical centring: measure each icon's ink box (strokes included) and move the viewBox so that box sits in the middle */
-const centreIcons=root=>root.querySelectorAll('svg.ic').forEach(sv=>{if(sv.dataset.c)return;const g=sv.querySelector('g');let b;try{b=g.getBBox()}catch(e){return}
- if(!b.width)return;const I=ICONS[sv.dataset.k],pad=(I.w||1.7)/2;const cx=b.x+b.width/2,cy=b.y+b.height/2;
+
+/* step palettes: hi is the step's light tone, lo the same hue in shade (still clear of the dark tile) */
+const PAL={violet:{hi:'#9b8cff',lo:'#6450f2'},red:{hi:'#ff5a47',lo:'#c9321f'},emerald:{hi:'#33d880',lo:'#17924f'},blue:{hi:'#55a8ff',lo:'#2a6ad6'},
+ white:{hi:'#f4f4f5',lo:'#8d8d94'},steel:{hi:'#c9ccd2',lo:'#6b7078'}};
+let _icn=0;
+const HEXPAL={'#ff5a47':'red','#ff2a14':'red','#8c7bff':'violet','#2fd67b':'emerald','#4aa3ff':'blue'};
+/* draw one. mode: two (two-tone, the pick) · mono (one colour, details cut) · mat (steel structure, colour on the part) · dot (halftone)
+   · ink (black, on a colour chip) · line (round-2 drawing, colour stroke) · wire (round-2: white stroke over a colour fill) */
+const icon=(k,size=24,pal=PAL.red,mode='two')=>{
+ if(typeof pal==='string'){const h=pal.toLowerCase();pal=HEXPAL[h]?PAL[HEXPAL[h]]:PAL[h]||{hi:pal,lo:pal}}
+ if(mode==='two'&&typeof ICON_MODE!=='undefined')mode=ICON_MODE;
+ const I=ICONS[k],id='i'+(++_icn);if(!I)return '';
+ const ui=I.ui;if(ui&&mode!=='ink')mode='ui';
+ let defs='',hi=pal.hi,lo=pal.lo,inCut=false;
+ if(mode==='mono'){lo=hi;inCut=true}
+ if(mode==='ui'){lo=hi}
+ if(mode==='ink'){hi=lo='#0a0a0b';inCut=true}
+ if(mode==='mat'){defs+=`<linearGradient id="${id}s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8a9099"/><stop offset=".55" stop-color="#5d626b"/><stop offset="1" stop-color="#3a3d44"/></linearGradient>`;lo=`url(#${id}s)`}
+ const col=t=>t==='hi'?hi:lo;
+ const lay=(l,c)=>l[1]==='f'?`<path d="${l[2]}" fill="${c}"/>`:`<path d="${l[2]}" fill="none" stroke="${c}" stroke-width="${l[3]||2}" stroke-linecap="${/^M[\d.]+ [\d.]+L[\d.]+ [\d.]+$/.test(l[2])&&!ui?'butt':'round'}" stroke-linejoin="round"/>`;
+ const cuts=[...(I.C||[])];if(inCut)(I.L||[]).filter(l=>l[0]==='in').forEach(l=>cuts.push(['f',l[2]]));
+ const body=(I.L||[]).filter(l=>!(inCut&&l[0]==='in')).map(l=>lay(l,col(l[0]))).join('');
+ const top=(I.T||[]).map(l=>lay(l,col(l[0]))).join('');
+ const maxW=Math.max(1.4,...(I.L||[]).concat(I.T||[]).map(l=>l[1]==='s'?l[3]||2:0));
+ const bb=`<g class="bb" opacity="0">${(I.L||[]).concat(I.T||[]).map(l=>lay(l,'#000')).join('')}</g>`;
+ let g;
+ if(mode==='line'||mode==='wire'){const w=mode==='line'?2:1.7;
+  g=(I.f?`<path d="${I.f}" fill="${mode==='line'?lo:hi}"/>`:'')+`<path d="${I.s||''}" fill="none" stroke="${mode==='line'?hi:'#fff'}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`}
+ else{
+  const mk=cuts.length?`<mask id="${id}" maskUnits="userSpaceOnUse" x="-12" y="-12" width="48" height="48"><rect x="-12" y="-12" width="48" height="48" fill="#fff"/>${cuts.map(c=>c[0]==='f'?`<path d="${c[1]}" fill="#000"/>`:`<path d="${c[1]}" fill="none" stroke="#000" stroke-width="${c[2]}" stroke-linecap="round" stroke-linejoin="round"/>`).join('')}</mask>`:'';
+  defs+=mk;
+  if(mode==='dot'){const st=1.25;
+   defs+=`<pattern id="${id}p" patternUnits="userSpaceOnUse" width="${st}" height="${(st*1.732).toFixed(3)}"><circle cx="${st/2}" cy="${st*.433}" r="${st*.4}" fill="${hi}"/><circle cx="0" cy="${st*1.299}" r="${st*.4}" fill="${hi}"/><circle cx="${st}" cy="${st*1.299}" r="${st*.4}" fill="${hi}"/></pattern>`;
+   const sil=(I.L||[]).filter(l=>!(l[0]==='in')).map(l=>lay(l,'#fff')).join('')+(I.T||[]).map(l=>lay(l,'#fff')).join('');
+   defs+=`<mask id="${id}d" maskUnits="userSpaceOnUse" x="-12" y="-12" width="48" height="48"><g ${mk?`mask="url(#${id})"`:''}>${(I.L||[]).filter(l=>l[0]!=='in').map(l=>lay(l,'#fff')).join('')}</g>${(I.T||[]).map(l=>lay(l,'#fff')).join('')}</mask>`;
+   g=`<rect x="-4" y="-4" width="32" height="32" fill="url(#${id}p)" mask="url(#${id}d)"/>`}
+  else g=`<g ${mk?`mask="url(#${id})"`:''}>${body}</g>${top}`}
+ return `<svg class="ic" data-k="${k}" data-pad="${maxW/2}" width="${size}" height="${size}" viewBox="0 0 24 24" style="display:block;overflow:visible"><defs>${defs}</defs>${bb}${g}</svg>`};
+/* optical centring on the measured ink box */
+const centreIcons=root=>root.querySelectorAll('svg.ic').forEach(sv=>{if(sv.dataset.c)return;const g=sv.querySelector('g.bb');let b;try{b=g.getBBox()}catch(e){return}
+ if(!b.width)return;const pad=+sv.dataset.pad||1;const cx=b.x+b.width/2,cy=b.y+b.height/2;
  const side=Math.max(24,b.width+2*pad,b.height+2*pad);sv.setAttribute('viewBox',`${(cx-side/2).toFixed(2)} ${(cy-side/2).toFixed(2)} ${side} ${side}`);sv.dataset.c=1});
 
 /* ---------- shared pieces, as in library.html and train.html ---------- */
@@ -326,19 +421,19 @@ const drawField=c=>{const dpr=2,W=340,H=440;c.width=W*dpr;c.height=H*dpr;const k
 const STEPS=6;
 const head=(n,{skip='Skip',mark=false,dir='F',back=true}={})=>{const c=COL[STEPC[n-1]];const L=mark?104:72,R=skip?(dir==='B'?(skip.length>5?96:70):(skip.length>5?116:88)):22;
  const seg=i=>dir==='B'?(i<n?c.l:'rgba(255,255,255,.14)'):(i<n?'#fff':'rgba(0,0,0,.28)');
- return `${mark?MARK(70,'position:absolute;left:22px;top:60px;z-index:2','#0a0a0b'):`<div style="left:20px;top:56px;width:40px;height:40px;border-radius:20px;background:${dir==='B'?'#1d1d20':'rgba(0,0,0,.3)'};display:grid;place-items:center;z-index:2">${icon('back',18)}</div>`}
+ return `${mark?MARK(70,'position:absolute;left:22px;top:60px;z-index:2','#0a0a0b'):`<div style="left:20px;top:56px;width:40px;height:40px;border-radius:20px;background:${dir==='B'?'#1d1d20':'rgba(0,0,0,.3)'};display:grid;place-items:center;z-index:2">${icon('back',18,'#fff')}</div>`}
 <div style="left:${L}px;right:${R}px;top:74px;height:4px;display:grid;grid-template-columns:repeat(${STEPS},1fr);gap:4px;z-index:2">${Array.from({length:STEPS},(_,i)=>`<i style="display:block;border-radius:2px;background:${seg(i)}"></i>`).join('')}</div>
 ${skip?(dir==='B'?`<div style="right:22px;top:66px;font:600 14px Inter;color:#b9b9bf;z-index:2">${skip}</div>`:`<div style="right:20px;top:58px;height:36px;padding:0 14px;border-radius:18px;background:rgba(0,0,0,.3);display:flex;align-items:center;font:600 14px Inter;color:#fff;z-index:2">${skip}</div>`):''}`};
 const Q=(top,text,size=30)=>`<div class="q" style="left:20px;right:18px;top:${top}px;font-size:${size}px;z-index:2">${text}</div>`;
-const RADIO=(on,dir,c)=>on?`<span style="flex:none;width:26px;height:26px;border-radius:13px;background:${dir==='B'?c.l:'#fff'};display:grid;place-items:center">${icon('check',14,'',dir==='B'?'#0a0a0b':'#0a0a0b')}</span>`:`<span style="flex:none;width:26px;height:26px;border-radius:13px;box-shadow:inset 0 0 0 2px rgba(255,255,255,.16)"></span>`;
-const tileBg=(on,dir,c)=>dir==='A'?(on?'#2a2a2f':'#1d1d20'):dir==='B'?rgba(c.w,1):hexA(c.l,on?.26:.15);
-const ANS=({top,h=62,k,t,d,on=false,dir='F',step,gs=42})=>{const c=COL[STEPC[step-1]];
+const RADIO=(on,dir,c)=>on?`<span style="flex:none;width:26px;height:26px;border-radius:13px;background:${dir==='B'?c.l:'#fff'};display:grid;place-items:center">${icon('check',14,'#0a0a0b')}</span>`:`<span style="flex:none;width:26px;height:26px;border-radius:13px;box-shadow:inset 0 0 0 2px rgba(255,255,255,.16)"></span>`;
+const tileBg=(on,dir,c)=>dir==='A'?(on?'#2a2a2f':'#1d1d20'):dir==='B'?rgba(c.w,1):hexA(c.l,on?.16:.10);
+const ANS=({top,h=62,k,t,d,on=false,dir='F',step,gs=44})=>{const c=COL[STEPC[step-1]];
  const bg=on&&dir!=='A'?`linear-gradient(${hexA(c.l,dir==='B'?.2:.16)},${hexA(c.l,dir==='B'?.2:.16)}),#151517`:'#151517';
  const ring=on?(dir==='B'?`inset 0 0 0 2px ${c.l}`:'inset 0 0 0 2px #fff'):'inset 0 0 0 1px rgba(255,255,255,.06)';
  const acc=dir==='A'?c.l:dir==='B'?'rgba(255,255,255,.45)':c.l;
- return `<div class="ans ${on?'on':''}" style="top:${top}px;height:${h}px;background:${bg};box-shadow:${ring};z-index:2">${k?`<span class="gl" style="width:${gs}px;height:${gs}px;border-radius:${gs>36?13:10}px;background:${tileBg(on,dir,c)}">${icon(k,gs>36?28:22,acc)}</span>`:''}<span style="flex:1;min-width:0"><span class="ti">${t}</span>${d?`<span class="de">${d}</span>`:''}</span>${RADIO(on,dir,c)}</div>`};
+ return `<div class="ans ${on?'on':''}" style="top:${top}px;height:${h}px;background:${bg};box-shadow:${ring};z-index:2">${k?`<span class="gl" style="width:${gs}px;height:${gs}px;border-radius:${gs>36?14:10}px;background:${tileBg(on,dir,c)}">${icon(k,gs>36?32:24,acc)}</span>`:''}<span style="flex:1;min-width:0"><span class="ti">${t}</span>${d?`<span class="de">${d}</span>`:''}</span>${RADIO(on,dir,c)}</div>`};
 const GO=(t,top=652,o={})=>`<div class="go" style="top:${top}px;${o.left?`left:${o.left}px;`:''}">${o.icon||''}${t}</div>`;
-const PLAY=icon('play',15,'','#0a0a0b');
+const PLAY=icon('play',15,'#0a0a0b');
 
 /* the keyboard, from library.html, with name suggestions */
 const KROWS=[['q','w','e','r','t','y','u','i','o','p'],['a','s','d','f','g','h','j','k','l'],['z','x','c','v','b','n','m']];
@@ -362,7 +457,7 @@ const s1=`
 ${WASH(COL.red.w,520)}${FIELD}${SB('6:31')}${head(1,{mark:true})}
 ${Q(118,'What should<br>we call you?')}
 <div style="left:22px;right:24px;top:196px;display:flex;gap:10px;align-items:flex-start;z-index:2">
- <span class="gl" style="width:28px;height:28px;border-radius:9px;background:rgba(0,0,0,.3)">${icon('lock',18,'#ff2a14')}</span>
+ <span class="gl" style="width:28px;height:28px;border-radius:9px;background:rgba(0,0,0,.3)">${icon('lock',18,'white')}</span>
  <span class="sub" style="font-size:14px;line-height:1.38;color:rgba(255,255,255,.82)"><b>No account. No server.</b> What you tell Bruut stays on this phone.</span></div>
 <div style="left:16px;right:16px;top:254px;height:64px;border-radius:20px;background:#151517;box-shadow:inset 0 0 0 2px #fff;display:flex;align-items:center;padding:0 18px;z-index:2">
  <span class="t" style="font-size:26px;letter-spacing:-.04em">Sam</span><i style="display:block;width:2.5px;height:28px;background:#fff;margin-left:3px;border-radius:2px"></i>
@@ -408,7 +503,7 @@ ${dir==='B'?`<div class="tile" style="left:16px;right:16px;top:322px;height:150p
 <div style="left:32px;right:32px;top:364px;display:grid;grid-template-columns:repeat(7,1fr);gap:6px">${wk.map((d,i)=>{const l=pat[i]==='-'?'':pat[i];return `<span style="display:flex;flex-direction:column;align-items:center;gap:6px"><span style="width:100%;height:36px;border-radius:11px;background:${l?c.l:'rgba(255,255,255,.035)'};display:grid;place-items:center;font:700 13px Unbounded;color:#0a0a0b">${l}</span><span style="font:700 10px Inter;letter-spacing:.08em;color:${l?'#b9b9bf':'#55555b'}">${d}</span></span>`}).join('')}</div>
 <div style="left:32px;right:32px;top:432px;font:600 15px Inter">Upper, Lower, Upper, Lower</div>`:
 `<div class="tile" style="left:16px;right:16px;top:474px;height:84px;z-index:2"></div>
-<div style="left:32px;top:490px;display:flex;gap:12px;align-items:center;z-index:3"><span class="gl" style="width:42px;height:42px;border-radius:13px;background:${hexA(c.l,.15)}">${icon('showup',26,c.l)}</span><span><span style="display:block;font:600 15.5px Inter;letter-spacing:-.015em">Upper, Lower, Upper, Lower</span><span style="display:block;font:500 12.5px/1.35 Inter;color:#8d8d94;margin-top:3px;width:220px">Every lift twice a week, where strength moves fastest.</span></span></div>`}
+<div style="left:32px;top:490px;display:flex;gap:12px;align-items:center;z-index:3"><span class="gl" style="width:44px;height:44px;border-radius:14px;background:${hexA(c.l,.10)}">${icon('showup',32,c.l)}</span><span><span style="display:block;font:600 15.5px Inter;letter-spacing:-.015em">Upper, Lower, Upper, Lower</span><span style="display:block;font:500 12.5px/1.35 Inter;color:#8d8d94;margin-top:3px;width:220px">Every lift twice a week, where strength moves fastest.</span></span></div>`}
 ${GO('Continue')}`};
 
 /* 5. KIT, red: the kit in dots, a rack for the gym, the hex dumbbell when dumbbells only */
@@ -424,12 +519,12 @@ ${GO('Continue')}`;
 
 /* 5b. KIT, dumbbells only: the answers fold, which dumbbells and a bench open under them */
 const RACKS=[['adjustable','Adjustable 5–52.5',true],['adjustable','Adjustable 10–90'],['fixed','Fixed 5–50'],['fixed','Fixed 5–100'],['dbrack','Gym rack 5–120'],['other','Other']];
-const chipI=(k,t,on,c)=>`<span class="chip" style="${on?`background:linear-gradient(${hexA(c.l,.2)},${hexA(c.l,.2)}),#151517;box-shadow:inset 0 0 0 2px #fff`:''}">${icon(k,20,c.l)}${t}${on?`<span style="margin-left:2px;width:18px;height:18px;border-radius:9px;background:#fff;display:grid;place-items:center">${icon('check',11,'','#0a0a0b')}</span>`:''}</span>`;
+const chipI=(k,t,on,c)=>`<span class="chip" style="${on?`background:linear-gradient(${hexA(c.l,.2)},${hexA(c.l,.2)}),#151517;box-shadow:inset 0 0 0 2px #fff`:''}">${icon(k,22,c.l)}${t}${on?`<span style="margin-left:2px;width:18px;height:18px;border-radius:9px;background:#fff;display:grid;place-items:center">${icon('check',11,'#0a0a0b')}</span>`:''}</span>`;
 const s5b=(()=>{const c=COL.red;return `
 ${WASH(c.w)}${SB('9:12')}${head(5,{skip:''})}
 ${artCV('glyph',[40,94,260,108],{k:'dumbbells'},4)}
 ${Q(208,'Where do<br>you lift?')}
-${KIT.map(([k,t,d],i)=>ANS({top:i<2?284+i*50:i===2?384:448,h:i===2?58:44,k,t,d:i===2?d:'',on:i===2,step:5,gs:i===2?42:32})).join('')}
+${KIT.map(([k,t,d],i)=>ANS({top:i<2?284+i*50:i===2?384:448,h:i===2?58:44,k,t,d:i===2?d:'',on:i===2,step:5,gs:i===2?44:32})).join('')}
 <div class="k" style="left:22px;top:506px;color:#b9b9bf">Your dumbbells</div><div style="right:22px;top:505px;font:600 11px Inter;color:#6d6d74">Pounds per hand</div>
 <div style="left:16px;right:0;top:524px;display:flex;flex-wrap:nowrap;gap:6px;z-index:2;overflow:hidden;padding:2px 0;margin-top:-2px;-webkit-mask-image:linear-gradient(90deg,#000 80%,transparent);mask-image:linear-gradient(90deg,#000 80%,transparent)">${RACKS.map(([k,t,on])=>chipI(k,t,on,c)).join('')}</div>
 <div class="k" style="left:22px;top:574px;color:#b9b9bf">A bench?</div><div style="right:22px;top:573px;font:600 11px Inter;color:#6d6d74">33 of 51 lifts need none</div>
@@ -445,16 +540,16 @@ ${Q(228,'Readiness<br>from day one')}
 <div class="sub" style="left:22px;right:24px;top:298px;z-index:2">Your iPhone and Watch already keep your sleep and heart rate. Bruut turns them into a score that sets today's weights.</div>
 <div class="tile" style="left:16px;right:16px;top:366px;height:262px;z-index:2"></div>
 <div class="k" style="left:32px;top:382px;z-index:3">From Apple Health</div>
-${HROWS.map(([k,n,d,v],i)=>`<div style="left:16px;right:16px;top:${402+i*44}px;height:44px;padding:0 16px 0 12px;display:flex;align-items:center;gap:12px;z-index:3;${i<HROWS.length-1?'box-shadow:inset 0 -1px 0 rgba(255,255,255,.06)':''}"><span class="gl" style="width:34px;height:34px;border-radius:11px;background:${hexA(c.l,.15)}">${icon(k,22,c.l)}</span><span style="flex:1;min-width:0"><span style="display:block;font:600 13.5px/1.2 Inter;letter-spacing:-.01em;white-space:nowrap">${n}</span><span style="display:block;font:500 11.5px Inter;color:#8d8d94;margin-top:2px;white-space:nowrap">${d}</span></span><span style="font:700 10px Inter;letter-spacing:.08em;color:${v==='Save'?'#0a0a0b':'#8d8d94'};${v==='Save'?`height:20px;padding:0 7px;border-radius:10px;background:${c.l};display:inline-flex;align-items:center`:''}">${v.toUpperCase()}</span></div>`).join('')}
-${GO('Connect Apple Health',652,{icon:icon('heart',20,'#ff2a14','#0a0a0b')})}
+${HROWS.map(([k,n,d,v],i)=>`<div style="left:16px;right:16px;top:${402+i*44}px;height:44px;padding:0 16px 0 12px;display:flex;align-items:center;gap:12px;z-index:3;${i<HROWS.length-1?'box-shadow:inset 0 -1px 0 rgba(255,255,255,.06)':''}"><span class="gl" style="width:36px;height:36px;border-radius:11px;background:${hexA(c.l,.10)}">${icon(k,26,c.l)}</span><span style="flex:1;min-width:0"><span style="display:block;font:600 13.5px/1.2 Inter;letter-spacing:-.01em;white-space:nowrap">${n}</span><span style="display:block;font:500 11.5px Inter;color:#8d8d94;margin-top:2px;white-space:nowrap">${d}</span></span><span style="font:700 10px Inter;letter-spacing:.08em;color:${v==='Save'?'#0a0a0b':'#8d8d94'};${v==='Save'?`height:20px;padding:0 7px;border-radius:10px;background:${c.l};display:inline-flex;align-items:center`:''}">${v.toUpperCase()}</span></div>`).join('')}
+${GO('Connect Apple Health',652,{icon:icon('heart',20,'red')})}
 <div style="left:0;right:0;top:714px;text-align:center;font:500 11px Inter;color:#6d6d74;z-index:5">Apple asks next. It's read here and kept here.</div>`})();
 
 /* the week from today: training days white tiles with the day's lift in the wash colour, today ringed, rest days faint */
 const weekRow=(top,days,ink)=>`<div style="left:22px;top:${top}px;display:flex;gap:8px;z-index:2">${days.map(([d,k],i)=>{const today=i===0,plan=!!k;
  return `<span style="display:flex;flex-direction:column;align-items:center;gap:5px"><span style="width:36px;height:36px;border-radius:12px;background:${plan?'#fff':'rgba(0,0,0,.28)'};${today?'box-shadow:0 0 0 2px rgba(0,0,0,.5),0 0 0 4px #fff;':''}display:grid;place-items:center;font:700 14px Unbounded;letter-spacing:-.02em;color:${ink}">${plan?k:''}</span><span style="font:700 10px Inter;letter-spacing:.08em;color:${plan||today?'#fff':'rgba(255,255,255,.5)'}">${d}</span></span>`}).join('')}</div>`;
-const liftRow=(top,[g,n,s,sub],acc,last)=>`<div style="left:16px;right:16px;top:${top}px;height:42px;padding:0 16px 0 12px;display:flex;align-items:center;gap:12px;z-index:2;${last?'':'box-shadow:inset 0 -1px 0 rgba(255,255,255,.06)'}"><span class="gl" style="width:32px;height:32px;border-radius:10px;background:${hexA(acc,.15)}">${icon(g,22,acc)}</span><span style="flex:1;min-width:0"><span style="display:block;font:600 14px/1.2 Inter;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${n}</span><span style="display:block;font:500 11.5px Inter;color:#8d8d94;margin-top:2px;white-space:nowrap">${sub}</span></span><span class="num" style="font-size:14.5px">${s}</span></div>`;
+const liftRow=(top,[g,n,s,sub],acc,last)=>`<div style="left:16px;right:16px;top:${top}px;height:42px;padding:0 16px 0 12px;display:flex;align-items:center;gap:12px;z-index:2;${last?'':'box-shadow:inset 0 -1px 0 rgba(255,255,255,.06)'}"><span class="gl" style="width:34px;height:34px;border-radius:11px;background:${hexA(acc,.10)}">${icon(g,26,acc)}</span><span style="flex:1;min-width:0"><span style="display:block;font:600 14px/1.2 Inter;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${n}</span><span style="display:block;font:500 11.5px Inter;color:#8d8d94;margin-top:2px;white-space:nowrap">${sub}</span></span><span class="num" style="font-size:14.5px">${s}</span></div>`;
 const STATS=(items,top,left=22,gap=18)=>`<div style="left:${left}px;top:${top}px;display:flex;gap:${gap}px;align-items:baseline;z-index:2">${items.map(([v,w])=>`<span style="display:flex;align-items:baseline;gap:5px"><span class="num" style="font-size:18px">${v}</span><span style="font:500 13px Inter;color:rgba(255,255,255,.66);white-space:nowrap">${w}</span></span>`).join('')}</div>`;
-const pillW=(t,top,right=20)=>`<div style="right:${right}px;top:${top-3}px;height:36px;padding:0 10px 0 14px;border-radius:18px;background:rgba(0,0,0,.3);display:flex;align-items:center;gap:4px;font:600 12.5px Inter;color:#fff;z-index:2">${t}${icon('chev',14)}</div>`;
+const pillW=(t,top,right=20)=>`<div style="right:${right}px;top:${top-3}px;height:36px;padding:0 10px 0 14px;border-radius:18px;background:rgba(0,0,0,.3);display:flex;align-items:center;gap:4px;font:600 12.5px Inter;color:#fff;z-index:2">${t}${icon('chev',14,'#fff')}</div>`;
 
 /* 7. THE PAYOFF, gym: Training Max Waves, first workout today, the red wash */
 const SQUAT=[['barbell','Back Squat','5+','Three sets climbing to it, then 5 × 10'],['barbell','Romanian Deadlift','3 × 8','Barbell'],['dumbbell','Walking Lunge','3 × 10','Dumbbells · a pair']];
@@ -466,7 +561,7 @@ ${WASH(COL.red.w,600)}${SB('6:33')}
 <div style="left:22px;right:22px;top:218px;font:500 14px/1.4 Inter;color:rgba(255,255,255,.84);z-index:2">Heavy top sets that climb every 4 weeks, for getting stronger, 4 days a week.</div>
 ${weekRow(268,[['F','S'],['S',''],['S','B'],['M',''],['T','D'],['W','P'],['T','']],'#e0200c')}
 <div class="say" style="left:22px;top:332px;font-size:15px;z-index:2"><b>4 days</b> this week. The first is today.</div>
-<div style="left:22px;top:362px;height:30px;padding:0 12px 0 5px;border-radius:15px;background:rgba(0,0,0,.34);display:flex;align-items:center;gap:7px;font:700 12.5px Inter;color:#fff;z-index:2">${icon('ready',21,GREEN)}Ready 78<span style="font-weight:500;color:rgba(255,255,255,.72)">· from 14 nights</span></div>
+<div style="left:22px;top:362px;height:30px;padding:0 12px 0 5px;border-radius:15px;background:rgba(0,0,0,.34);display:flex;align-items:center;gap:7px;font:700 12.5px Inter;color:#fff;z-index:2">${icon('ready',21,'emerald')}Ready 78<span style="font-weight:500;color:rgba(255,255,255,.72)">· from 14 nights</span></div>
 <div class="t" style="left:19px;top:410px;font-size:36px;z-index:2">Squat Day</div>
 ${STATS([['60','min'],['5','lifts'],['17','sets']],454)}
 <div class="tile" style="left:16px;right:16px;top:482px;height:156px;z-index:2"></div>
@@ -489,7 +584,7 @@ const halftone=c=>{const dpr=2,W=c.clientWidth*dpr,H=c.clientHeight*dpr;c.width=
   x.globalAlpha=a;x.fillStyle=r>128?'#fff':'rgba(255,255,255,.2)';x.beginPath();x.arc(xx,y,st*(r>128?.43:.33)*lit,0,6.283);x.fill()}};
 const AVA='<div style="width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font:700 14px Unbounded;background:rgba(0,0,0,.3);color:#fff">S</div>';
 const segs=(on,w)=>`<div style="position:absolute;left:16px;right:16px;bottom:16px;display:grid;grid-template-columns:repeat(20,1fr);gap:2px">${Array.from({length:20},(_,i)=>`<i style="height:14px;border-radius:2px;background:${i<on?(w?'#4aa3ff':'#fff'):(w?'#1d2733':'#2c2c31')}"></i>`).join('')}</div>`;
-const tileHome=top=>`<div class="tile" style="left:16px;top:${top}px;width:150px;height:132px"><div class="ab" style="left:16px;top:16px;display:flex;gap:6px;align-items:center;font:600 13px Inter;color:#b9b9bf">${icon('steps',16,'#b9b9bf','#b9b9bf')}Steps</div><div class="ab" style="left:16px;top:44px;font:700 26px/1 Unbounded;letter-spacing:-.04em">3,214</div><div class="ab" style="left:16px;top:76px;font:500 12px Inter;color:#8d8d94">of 10,000 · 32%</div>${segs(6)}</div>
+const tileHome=top=>`<div class="tile" style="left:16px;top:${top}px;width:150px;height:132px"><div class="ab" style="left:16px;top:16px;display:flex;gap:6px;align-items:center;font:600 13px Inter;color:#b9b9bf">${icon('steps',16,{hi:'#b9b9bf',lo:'#6d6d74'})}Steps</div><div class="ab" style="left:16px;top:44px;font:700 26px/1 Unbounded;letter-spacing:-.04em">3,214</div><div class="ab" style="left:16px;top:76px;font:500 12px Inter;color:#8d8d94">of 10,000 · 32%</div>${segs(6)}</div>
 <div class="tile" style="left:174px;top:${top}px;width:150px;height:132px"><div class="ab" style="left:16px;top:16px;display:flex;gap:6px;align-items:center;font:600 13px Inter;color:#9fcfff"><svg width="11" height="14" viewBox="0 0 11 14"><path d="M5.5 1C3.5 4 1 6.6 1 9a4.5 4.5 0 0 0 9 0c0-2.4-2.5-5-4.5-8z" fill="currentColor"/></svg>Water</div><div class="ab" style="right:12px;top:12px;height:28px;padding:0 10px;border-radius:14px;background:#22303f;color:#bfe0ff;font:600 12px Inter;display:flex;align-items:center">+8 oz</div><div class="ab" style="left:16px;top:44px;font:700 26px/1 Unbounded;letter-spacing:-.04em">0 oz</div><div class="ab" style="left:16px;top:76px;font:500 12px Inter;color:#8d8d94">of 100 oz · 0%</div>${segs(0,true)}</div>`;
 const sHome=`
 ${WASH(COL.red.w,580)}${SB('6:33')}
@@ -550,13 +645,46 @@ const put=(el,list,pickNote)=>{document.getElementById(el).innerHTML=list.map(s=
 put('row1',ROW1);put('row2',ROW2);put('row3',ROW3,true);
 
 /* the icon family, on its own */
-const GROUPS=[['Goal','violet',['stronger','muscle','leaner','showup']],['Experience','emerald',['exp0','exp1','exp2']],['Kit','red',['gym','home','dumbbells','bands']],['Dumbbells and bench','red',['adjustable','fixed','dbrack','other','flat','incline','nobench']],['Apple Health','emerald',['sleep','heart','steps','weight','workouts']],['The plan','red',['barbell','dumbbell','ready']],['Interface','red',['back','check','chev','lock','play']]];
+const GROUPS=[['Goal','violet',['stronger','muscle','leaner','showup']],['Experience','emerald',['exp0','exp1','exp2']],['Kit','red',['gym','home','dumbbells','bands']],['Dumbbells and bench','red',['adjustable','fixed','dbrack','other','flat','incline','nobench']],['Apple Health','emerald',['sleep','heart','steps','weight','workouts']],['The plan','red',['barbell','dumbbell','ready','lock']],['Controls: one ink, never coloured','#f4f4f5',['back','check','chev','play']]];
 document.getElementById('fam').innerHTML=`<div class="rules">
-<div class="rule"><b>One grid</b>24 pt, live area 2 to 22, the same grid as the app's equipment glyphs. Equipment icons reuse their stroke data.</div>
-<div class="rule"><b>One stroke</b>1.7 pt, round caps and joins. Chevrons and the check, 2.2 and 2.4, so they hold at 18 pt.</div>
-<div class="rule"><b>Chamfered corners</b>45° cuts of 1 pt (0.6 on small parts, 1.6 on big boxes). Curves only where the thing is round: a plate, a moon, a heart.</div>
-<div class="rule"><b>Duotone</b>A white stroke over one fill in the step's colour, always under a stroked edge, like the plates on the app's barbell. Each icon is centred on its measured ink.</div></div>`+
-GROUPS.map(([g,c,ks])=>`<h4>${g}</h4><div class="grid">${ks.map(k=>`<div class="cell"><div class="sizes">${icon(k,96,k==='ready'?GREEN:COL[c].l)}${icon(k,44,k==='ready'?GREEN:COL[c].l)}${icon(k,28,k==='ready'?GREEN:COL[c].l)}</div><div class="nm">${ICONS[k].n}</div></div>`).join('')}</div>`).join('');
+<div class="rule"><b>Solid, not line</b>Every icon is filled shapes on the 24 pt grid of the app's glyphs, with the same 45° chamfers. Bars and handles are 2.2 to 3 pt. Detail is cut out (1 to 1.3 pt), so the tile shows through.</div>
+<div class="rule"><b>Two tones, one colour</b>Bright for the thing you load, hold or look at: plates, heads, the pad, the moon, the heart, the bicep. Shade for the structure: bar, frame, legs, handles, the second plane. No white.</div>
+<div class="rule"><b>Colour from the step</b>An icon takes the colour of the step or row it lives in, never its own. Only the controls (back, check, open, play) are one ink, white or black.</div>
+<div class="rule"><b>The tile holds it</b>44 pt, r14, the step colour at 10% (16% when picked), the glyph at 32. On a 28 pt Profile tile, 20. Each icon is centred on its measured ink.</div></div>`+
+GROUPS.map(([g,c,ks])=>`<h4>${g}</h4><div class="grid">${ks.map(k=>{const cc=k==='ready'?'emerald':c;return `<div class="cell"><div class="sizes">${icon(k,96,cc)}${icon(k,44,cc)}${icon(k,28,cc)}</div><div class="nm">${ICONS[k].n}</div></div>`}).join('')}</div>`).join('');
+
+
+/* ---------- the icon treatments, compared ---------- */
+const EIGHT=[['dumbbells','red'],['gym','red'],['flat','red'],['muscle','violet'],['stronger','violet'],['showup','violet'],['sleep','emerald'],['heart','emerald']];
+const TREAT=[
+ ['wire','Round 2','A white 1.7 line over a small colour fill. The white line is what you see; the colour is a sliver.',''],
+ ['mono','T1 · Solid colour','Filled shapes in the step colour, details cut out. Colour carries it, but one flat tone loses the plates against the bar.',''],
+ ['line','T2 · Colour line','The same drawings, stroke in the step colour at 2.0 over a darker fill. Still a wireframe, only tinted; thin at 28.',''],
+ ['two','T3 · Two-tone solid','Solid shapes in two tones of the step colour: the part you load or look at bright, the structure in shade. Cut-outs for detail.','PICK'],
+ ['mat','T4 · Iron and colour','Steel structure, one coloured part. Equipment looks real; the moon and heart have no iron, so the family splits in two.',''],
+ ['dot','T5 · Halftone','The dot language. Lovely at 96, mush at 28: the dots are a pixel wide.',''],
+ ['ink','T6 · Ink on colour','Black glyph cut into a solid colour chip. Loud: four bright chips per screen, so the picked answer stops standing out.','']];
+const tileOf=(mode,c,on,o={})=>{const sz=o.sz||42;let bg;
+ if(mode==='ink')bg=c.l;else if(o.bare)bg='transparent';else bg=hexA(c.l,o.tint!=null?o.tint:(on?.22:.14));
+ return `<span class="gl" style="width:${sz}px;height:${sz}px;border-radius:${o.r||13}px;background:${bg}">`};
+const ctxRow=(k,t,d,on,cn,mode,o={})=>{const c=COL[cn];const bgc=on?`linear-gradient(${hexA(c.l,.16)},${hexA(c.l,.16)}),#151517`:'#151517';
+ return `<div class="ans ${on?'on':''}" style="background:${bgc};box-shadow:${on?'inset 0 0 0 2px #fff':'inset 0 0 0 1px rgba(255,255,255,.06)'};${o.pad?`padding-left:${o.pad}px;`:''}">${tileOf(mode,c,on,o)}${icon(k,o.is||28,cn,mode)}</span><span style="flex:1;min-width:0"><span class="ti">${t}</span><span class="de">${d}</span></span>${on?`<span style="flex:none;width:26px;height:26px;border-radius:13px;background:#fff;display:grid;place-items:center">${icon('check',14,'#0a0a0b')}</span>`:`<span style="flex:none;width:26px;height:26px;border-radius:13px;box-shadow:inset 0 0 0 2px rgba(255,255,255,.16)"></span>`}</div>`};
+document.getElementById('optp').textContent='Eight icons in every treatment, at 96, 44 and 28 px on black, and on real answer rows (picked and not) from Goal and Kit. Round 2 is first, for reference. The pick is T3, two-tone solid: colour carries every icon, the two tones keep plates apart from the bar at 28 px, and solid shapes sit with the solid wash and dot art above.';
+document.getElementById('opts').innerHTML=TREAT.map(([m,n,d,pk])=>`<div class="opt ${pk?'on':''}"><div class="lab"><b>${n}</b><span>${d}</span>${pk?`<i>${pk}</i>`:''}</div>
+<div class="ico8">${EIGHT.map(([k,cn])=>{const chip=s=>`<span style="width:${s}px;height:${s}px;border-radius:${Math.round(s*.3)}px;background:${COL[cn].l};display:grid;place-items:center">${icon(k,Math.round(s*.7),cn,m)}</span>`;
+ const big=m==='ink'?chip(96):icon(k,96,cn,m);
+ const sm=s=>m==='ink'?chip(s):icon(k,s,cn,m);
+ return `<div class="c"><div style="height:110px;display:grid;place-items:center">${big}</div><div class="sm">${sm(44)}${sm(28)}</div></div>`}).join('')}</div>
+<div class="ctx">${ctxRow('stronger','Get stronger','Heavier lifts on the big ones',true,'violet',m)}${ctxRow('muscle','Build muscle','More sets where you need them',false,'violet',m)}${ctxRow('gym','Gym','Bars, racks, cables, machines',true,'red',m)}${ctxRow('dumbbells','Dumbbells only','An adjustable pair or a rack',false,'red',m)}</div></div>`).join('')+
+`<div class="opt"><div class="lab"><b>The tile</b><span>T3 in four containers. Picked: a bigger glyph on a lighter tile, so the glyph carries the colour and the tile only holds it.</span><i>PICK: B</i></div><div class="ctn" style="grid-column:2 / 4">${[
+ ['A · Round 2 tile','42 pt, r13, 14% tint, glyph 28.',{}],
+ ['B · Bigger glyph','44 pt, r14, 10% tint (16% picked), glyph 32.',{sz:44,r:14,tint:null,is:32,pick:1}],
+ ['C · No tile','The glyph alone at 32. Clean, but rows lose their rhythm.',{bare:1,is:32,sz:36}],
+ ['D · Deep tile','44 pt, 26% tint, glyph 30. The tile competes with the glyph.',{sz:44,r:14,tint:.26,is:30}]].map(([n,d,o])=>{const oo=o.pick?{...o}:o;
+  const row=(k,t,dd,on,cn)=>ctxRow(k,t,dd,on,cn,'two',o.pick?{...o,tint:on?.16:.1}:o);
+  return `<div class="box"><b>${n}</b><span class="nt">${d}</span>${row('gym','Gym','Bars, racks, cables',true,'red')}${row('home','Home gym','A rack, a bench, your garage',false,'red')}${row('dumbbells','Dumbbells only','An adjustable pair',false,'red')}</div>`}).join('')}</div></div>
+<div class="opt"><div class="lab"><b>Without a wash</b><span>Profile, on health.html's dark tiles. Each row keeps its own colour (left), or all rows go to one neutral, white over grey (right).</span><i>PICK: COLOUR</i></div><div class="prof" style="grid-column:2 / 4">${[['Per-row colour',[['barbell','red','Equipment','45 lb bar · 7 plates'],['showup','violet','Goals','4 a week · 10K'],['heart','emerald','Apple Health','On'],['lock','blue','Your data','On this phone']]],
+ ['One neutral',[['barbell','white','Equipment','45 lb bar · 7 plates'],['showup','white','Goals','4 a week · 10K'],['heart','white','Apple Health','On'],['lock','white','Your data','On this phone']]]].map(([n,rows])=>`<div class="box"><div style="font:700 13px Unbounded;letter-spacing:-.02em;margin:0 0 10px 2px">${n}</div><div class="grp">${rows.map(([k,cn,t,v])=>`<div class="row"><span class="gl" style="width:28px;height:28px;border-radius:9px;background:${cn==='white'?'#232326':hexA(PAL[cn].hi,.12)}">${icon(k,20,cn,'two')}</span><span style="flex:1;font:600 14.5px Inter;letter-spacing:-.01em;white-space:nowrap">${t}</span><span style="font:500 13px Inter;color:#8d8d94;white-space:nowrap">${v}</span>${icon('chev',12,'#55555b')}</div>`).join('')}</div></div>`).join('')}</div></div>`;
 
 const draw=()=>{document.querySelectorAll('canvas.field').forEach(drawField);document.querySelectorAll('canvas.art').forEach(c=>{try{drawArt(c)}catch(e){console.log(e)}});document.querySelectorAll('canvas.hb').forEach(c=>{try{halftone(c)}catch(e){console.log(e)}});centreIcons(document)};
 draw();(document.fonts&&document.fonts.ready||Promise.resolve()).then(draw);

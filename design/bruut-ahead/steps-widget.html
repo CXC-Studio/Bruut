@@ -293,12 +293,12 @@ function loop(W,H,inset,r){
 function walkerPts(ph,pose){
   const D=Math.PI/180,P=(o,len,a)=>[o[0]+len*Math.sin(a),o[1]+len*Math.cos(a)];
   let lift=0;if(pose==='walk')lift=.5-.5*Math.abs(Math.cos(ph));if(pose==='cheer')lift=1.2;
-  const hip=[11.5,13.4-lift],sh=[12.5,7.7-lift],head=[13.1,3.5-lift];
+  const ch=pose==='cheer',hip=[11.8,13.4-lift],sh=ch?[12.2,8.1-lift]:[12.8,7.7-lift],head=ch?[12.2,3.4-lift]:[13.4,3.5-lift];
   const legs=[],arms=[];
   for(const o of [Math.PI,0]){const p=ph+o;let th,fl,ua,fa;
     if(pose==='walk'){th=27*Math.sin(p)*D;fl=(5+48*Math.max(0,Math.cos(p)))*D;ua=-26*Math.sin(p)*D;fa=ua+(24+14*Math.max(0,-Math.sin(p)))*D}
     else if(pose==='stand'){th=(o?-3:4)*D;fl=0;ua=(o?-6:7)*D;fa=ua+10*D}
-    else {th=(o?-7:9)*D;fl=4*D;ua=(o?-148:152)*D;fa=ua+(o?-6:6)*D} // cheer: arms up in a V
+    else {th=(o?-8:10)*D;fl=4*D;ua=(o?-128:128)*D;fa=ua+(o?-14:14)*D} // cheer: arms up in a V
     const k=P(hip,4.9,th);legs.push([hip,k,P(k,4.9,th-fl)]);
     const e=P(sh,3.7,ua);arms.push([sh,e,P(e,3.4,fa)]);}
   return {hip,sh,head,legs,arms}}
@@ -308,17 +308,17 @@ function walkerG(ph,pose,{sw=2.6,col='var(--fg)',halo=null,hr=2.55}={}){
   const draw=(c,w,r)=>parts.map(a=>`<polyline points="${pl(a)}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`).join('')+`<circle cx="${W.head[0].toFixed(2)}" cy="${W.head[1].toFixed(2)}" r="${r}" fill="${c}"/>`;
   return (halo?draw(halo,sw+3.4,hr+1.7):'')+draw(col,sw,hr)}
 /* place the figure: centre (x,y), height in pt, heading in radians */
-function walkerAt(x,y,ht,ang,{ph=0,pose='walk',orient='loop',col='var(--fg)',halo='var(--ring)',sw}={}){
+function walkerAt(x,y,ht,ang,{ph=0,pose='walk',orient='upright',col='var(--fg)',halo='var(--ring)',sw,o_cx}={}){
   const s=ht/22;let rot=0,mir=1;
   if(orient==='loop')rot=ang*180/Math.PI;           // walks on the outside of the loop, head out
-  else{mir=Math.cos(ang)<-.2?-1:1}                   // upright, faces the way it goes
+  else{const c=Math.cos(ang);mir=Math.abs(c)>.2?(c<0?-1:1):(o_cx!==undefined&&x<o_cx?-1:1)} // upright, faces the way it goes
   const w=sw??(ht<14?3.1:2.6);
   return `<g transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${rot.toFixed(1)}) scale(${(s*mir).toFixed(3)} ${s.toFixed(3)}) translate(-12 -12.2)">${walkerG(ph,pose,{sw:w,col,halo})}</g>`}
 
 /* ---- the Track ---- */
 const L2COL={dark:'#0d6b39',red:'var(--red)'};
 function trackSVG(st,o={}){
-  const {W=158,H=158,inset=8,r=14,sw=5,lane=6.5,lsw=3.6,lap2='lane',marker='walker',orient='loop',ph=Math.PI/2,pose='walk',wh=12}=o;
+  const {W=158,H=158,inset=8,r=14,sw=5,lane=6.5,lsw=3.6,lap2='lane',marker='walker',orient='upright',ph=Math.PI/2,pose='walk',wh=14}=o;
   const v=st.steps/GOAL,O=loop(W,H,inset,r),I=loop(W,H,inset+lane,r-lane);
   const arc=(P,f,col,w)=>f<=0?'':f>=1?`<path d="${P.d}" fill="none" stroke="${col}" stroke-width="${w}"/>`:`<path d="${P.d}" pathLength="1000" fill="none" stroke="${col}" stroke-width="${w}" stroke-dasharray="${(f*1000).toFixed(2)} 1000"/>`;
   let g=`<path d="${O.d}" fill="none" stroke="var(--trk)" stroke-width="${sw}"/>`,tip;
@@ -329,7 +329,7 @@ function trackSVG(st,o={}){
       const f=v-1;if(f<1){g+=arc(I,f,'var(--fg)',lsw);tip=I.at(f)}else{g+=arc(I,1,'var(--green)',lsw)+arc(I,f-1,'var(--fg)',lsw);tip=I.at(f-1)}}
     else{const c2=L2COL[lap2],f=v-1;if(f<1){g+=arc(O,f,c2,sw);tip=O.at(f)}else{g+=arc(O,1,c2,sw)+arc(O,f-1,'var(--green)',sw);tip=O.at(f-1)}}}
   const atGoal=v>=1&&st.steps<GOAL+500;
-  if(marker==='walker')g+=walkerAt(tip.x,tip.y,wh,tip.ang,{ph,pose:atGoal&&pose!=='stand'?'cheer':pose,orient});
+  if(marker==='walker')g+=walkerAt(tip.x,tip.y,wh,tip.ang,{ph,pose:atGoal&&pose!=='stand'?'cheer':pose,orient,o_cx:W/2});
   if(marker==='dot'&&!atGoal)g+=`<circle cx="${tip.x.toFixed(2)}" cy="${tip.y.toFixed(2)}" r="${sw*.95}" fill="var(--fg)" stroke="var(--ring)" stroke-width="2"/>`;
   return `<svg width="${W}" height="${H}" style="position:absolute;left:0;top:0;overflow:visible">${g}</svg>`}
 /* centred number block: number, words, miles */
@@ -341,7 +341,7 @@ function tBlock(st,{top,size,fit,sent=12.5,mi=11}){const met=st.steps>=GOAL;
 function trackW(st,mode='full',o={}){const lane=st.steps>=GOAL+500&&(o.lap2||'lane')==='lane';
   return `<div class="w ${mode}">${trackSVG(st,o)}<div class="hdr" style="left:${lane?24:21}px;right:${lane?24:21}px;top:${lane?24:22}px"><span class="wm">BRUUT</span><span class="lab" style="${st.steps>=GOAL?'color:var(--green)':''}">Steps</span></div>${tBlock(st,{top:56,size:34,fit:lane?100:112})}</div>`}
 function trackT(st,o={}){const lane=st.steps>=GOAL+500&&(o.lap2||'lane')==='lane';
-  return `<div class="tile full">${trackSVG(st,{W:150,H:132,inset:7,r:19,sw:4.5,lane:6,lsw:3.2,wh:11,...o})}<div class="tlab" style="left:${lane?24:20}px;top:${lane?23:21}px">${SHOE}Steps</div><div class="chip" style="right:${lane?22:17}px;top:${lane?19:16}px;height:24px;line-height:24px;padding:0 8px;font-size:11.5px;border-radius:12px">${o.trend||'↑ 12%'}</div>${tBlock(st,{top:50,size:25,fit:lane?96:104,sent:11.5,mi:10.5})}</div>`}
+  return `<div class="tile full">${trackSVG(st,{W:150,H:132,inset:7,r:19,sw:4.5,lane:6,lsw:3.2,wh:12.5,...o})}<div class="tlab" style="left:${lane?22:20}px;top:${lane?23:21}px;${lane?'font-size:12px;gap:5px':''}">${SHOE}Steps</div><div class="chip" style="right:${lane?20:17}px;top:${lane?19:16}px;height:${lane?22:24}px;line-height:${lane?22:24}px;padding:0 ${lane?6:8}px;font-size:${lane?10.5:11.5}px;border-radius:12px">${o.trend||'↑ 12%'}</div>${tBlock(st,{top:50,size:25,fit:lane?96:104,sent:11.5,mi:10.5})}</div>`}
 /* Water in the same language: the loop in water blue, green at the goal */
 function waterT(oz=58,goal=100){const v=oz/goal,O=loop(150,132,7,19);const met=v>=1;
   const g=`<path d="${O.d}" fill="none" stroke="#1d2733" stroke-width="4.5"/>${met?`<path d="${O.d}" fill="none" stroke="#2fd67b" stroke-width="4.5"/>`:`<rect x="73.9" y="2.5" width="2.2" height="9" rx="1.1" fill="#4b6178"/><path d="${O.d}" pathLength="1000" fill="none" stroke="#4aa3ff" stroke-width="4.5" stroke-dasharray="${v*1000} 1000"/>`}`;
@@ -385,8 +385,8 @@ for(const s of Object.values(SR))s.mi=MI(s.steps);
 const short2=n=>n<1000?{n:fmt(n),k:''}:{n:(Math.floor(n/100)/10).toFixed(1),k:'K'};
 const FLAG2=(c)=>`<path d="M1.6 18.4V1.4" stroke="${c}" stroke-width="2" stroke-linecap="round"/><path d="M2.4 1.6h9.4l-2.2 3.6 2.2 3.6H2.4z" fill="${c}" stroke="${c}" stroke-width="1" stroke-linejoin="round"/>`;
 function horizon2(s,w,{wh=13,ph=Math.PI/2,pose}={}){
-  const v=s.steps/GOAL,scale=Math.max(1,v),fx=w/scale,met=v>=1,col=met?'var(--green)':'var(--fg)',ly=wh+3;
-  const wx=Math.max(5,Math.min(w-4,v/scale*w));
+  const v=s.steps/GOAL,scale=v>=1?Math.max(1.35,v):1,fx=w/scale,met=v>=1,col=met?'var(--green)':'var(--fg)',ly=wh+3;
+  const wx=Math.max(5,Math.min(w-4,met?Math.max(v/scale*w,fx+17):v/scale*w));
   let o=`<rect x="0" y="${ly-1}" width="${w}" height="2" rx="1" fill="var(--off)"/>`;
   [.25,.5,.75].forEach(f=>o+=`<rect x="${(f*fx-1).toFixed(2)}" y="${ly-4}" width="2" height="8" rx="1" fill="var(--off)"/>`);
   o+=`<rect x="0" y="${ly-1.5}" width="${wx.toFixed(2)}" height="3" rx="1.5" fill="${col}"/>`;
@@ -431,12 +431,12 @@ function r2shot1(){
   return `<section class="shot" data-shot="r2a">
   <h1>Round 2 · Track</h1>
   <p class="lede">The favourite, polished. The number block sits in the optical centre: <b>the count</b>, <b>the words</b> (“2,588 to go.” / “Goal met.” / “1,206 past 10,000.”), and <b>miles</b> as a quiet third line. Before the goal a short grey start line marks the top; at the goal the loop closes into <b>one unbroken green ring</b>, no seam. Past the goal a second lap opens in an inner lane. A small walker leads the line.</p>
-  <div class="note"><h3>Picks</h3><b>Lap 2: the inner lane</b>, in white while you walk it, green once it closes (white means “under way” everywhere in Bruut, green means done). Red reads as a warning; dark green over emerald reads as a gap. <b>Walker: on the loop</b> (it turns with the track, head out, like walking round a small planet) at 12 pt with a black halo; at true size it still reads as a person. Keep the runner dot as the fallback for people who turn off motion or pick the plain style.</div>
+  <div class="note"><h3>Picks</h3><b>Lap 2: the inner lane</b>, in white while you walk it, green once it closes (white means “under way” everywhere in Bruut, green means done). Red reads as a warning; dark green over emerald reads as a gap. <b>Walker: upright, 14 pt, facing the way it walks</b>, sitting on the line with a black halo. Turning it fully with the loop was tried: it lies sideways all afternoon and walks upside down along the bottom, so it turns by facing, not by rotating. Keep the runner dot as the fallback for people who turn off motion or pick the plain style.</div>
   <div class="crow" style="grid-template-columns:262px 316px 1fr;border-top:0;padding-top:4px">
     <div>${PATCH(trackW(TS.mid))}<div class="sub">True size · 158 pt · 6:42 PM</div></div>
     <div>${SCW(2,trackW(TS.mid))}<div class="sub">2×</div></div>
     <div><div class="app" style="display:flex;gap:14px;align-items:flex-start">${SC(150,132,1.4,animTile('anA',7412,'↑ 12%'))}${SC(150,132,1.4,animTile('anB',11206,'↑ 21%'))}</div>
-      <div class="sub" style="display:flex;align-items:center;gap:12px">In the app · this one really animates: the walker walks the line to today’s count, cheers at the goal, walks in place while steps come in, then stands. <button class="replay" onclick="playAll()">↻ Replay</button></div></div>
+      <div class="sub" style="display:flex;align-items:center;gap:12px">In the app, 1.4× · open the HTML: it walks the line, cheers at the goal, walks in place, then stands <button class="replay" onclick="playAll()">↻ Replay</button></div></div>
   </div>
   <div class="k" style="margin-top:22px">Every state · widget at 1.25×</div>
   <div class="grid6">${ks.map(k=>`<div>${SCW(1.25,trackW(TS[k]))}<div class="cellcap"><b>${TS[k].name}</b> · ${fmt(TS[k].steps)}</div></div>`).join('')}</div>
@@ -450,11 +450,11 @@ function r2shot1(){
 
   <div class="k" style="margin-top:30px">The walker · one figure on the 24 pt glyph grid, round caps and joins like the equipment icons</div>
   <div class="poses">
-    ${[['stand',0,'Stand · idle'],...[0,1,2,3,4,5].map(i=>['walk',i*Math.PI/3,`Walk ${i+1}`]),['cheer',0,'Goal · arms up']].map(([p,ph,l])=>`<div class="pose"><svg width="64" height="64" viewBox="0 0 24 24" style="overflow:visible">${walkerG(ph,p,{sw:1.9,col:'#fff',hr:2.4})}</svg><span>${l}</span></div>`).join('')}
+    ${[['stand',0,'Stand · idle'],...[0,1,2,3,4,5].map(i=>['walk',i*Math.PI/3,`Walk ${i+1}`]),['cheer',0,'Goal · arms up']].map(([p,ph,l])=>`<div class="pose"><svg width="64" height="64" viewBox="0 0 24 24" style="overflow:visible">${walkerG(ph,p,{sw:2.2,col:'#fff',hr:2.6})}</svg><span>${l}</span></div>`).join('')}
   </div>
-  <div class="note" style="margin-top:16px"><b>In the app (Home tile):</b> a real six-frame walk cycle (above) while steps come in, standing when idle, arms up at the goal. Drawn in code from the same figure, so it turns smoothly with the track.<br><br><b>On a widget:</b> no continuous animation. iOS redraws a widget a few times an hour; each refresh the walker <b>moves to the new spot</b> (the system slides it with its widget transition) and <b>takes the next of three poses</b> (Walk 2, Walk 4, Stand), so over a day it seems to stride. At the goal it holds the arms-up pose.<br><br><b>At true size</b> the walker needs 12 pt and a heavier stroke (3.1 on the grid instead of 1.7), its own optical size.</div>
+  <div class="note" style="margin-top:16px"><b>In the app (Home tile):</b> a real six-frame walk cycle (above) while steps come in, standing when idle, arms up at the goal. Drawn in code from the same figure, so the stride stays smooth at any size, and it turns to face the way it walks at each corner.<br><br><b>On a widget:</b> no continuous animation. iOS redraws a widget a few times an hour; each refresh the walker <b>moves to the new spot</b> (the system slides it with its widget transition) and <b>takes the next of three poses</b> (Walk 2, Walk 4, Stand), so over a day it seems to stride. At the goal it holds the arms-up pose.<br><br><b>At true size</b> the walker needs 14 pt (12.5 on the tile) and a heavier stroke (3.1 on the grid instead of the icons’ 1.7), its own optical size. At the goal it stands at the start line with its arms up.</div>
   <div class="poses2">
-    ${[['dot','Fallback · runner dot',{marker:'dot'}],['loop','Walker on the loop (pick)',{orient:'loop'}],['up','Walker upright',{orient:'upright'}]].map(([k,l,o])=>`<div><div class="patch" style="padding:16px;gap:16px;align-items:flex-end">${trackW(TS.mid,'full',o)}${SCW(1.3,trackW({steps:4300,mi:'2.0'},'full',o))}</div><div class="sub">${l} · true size and 1.3× (at 4,300)</div></div>`).join('')}
+    ${[['dot','Fallback · runner dot',{marker:'dot'}],['loop','Walker turned with the loop (dropped)',{orient:'loop'}],['up','Walker upright, facing its way (pick)',{orient:'upright'}]].map(([k,l,o])=>`<div><div class="patch" style="padding:16px;gap:16px;align-items:flex-end">${trackW(TS.mid,'full',o)}${SCW(1.3,trackW({steps:4300,mi:'2.0'},'full',o))}</div><div class="sub">${l} · true size and 1.3× (at 4,300)</div></div>`).join('')}
   </div>
   </section>`}
 function r2shot2(){
@@ -489,12 +489,23 @@ function r2shot3(){
   <p class="lede">Don’t pick one: keep all three as <b>styles of the same small widget</b>. A widget can carry one setting, edited from its menu (Edit Widget). Bruut’s Steps widget gets a <b>Style</b> option (Track, Hourly, Stride) with Track as the default, and a Walker switch. The <b>in-app Home tile is Track</b>, with the animated walker, and <b>Water joins it</b>: the same loop in water blue, a drop at the tip, green when the goal is reached, so the pair reads as one row. The <b>medium</b> Steps widget is Hourly, where the hours have room.</p>
   <div class="together">
     <div>${editSheet()}<div class="sub">Edit Widget · iOS draws this sheet; Bruut supplies the options (a StepsStyle choice, each with a picture) and the Walker switch</div></div>
-    <div style="display:flex;flex-direction:column;gap:20px">
-      <div><div class="patch" style="flex-direction:column;gap:22px;padding:24px">
-        <div style="display:flex;gap:22px">${trackW(TS.mid)}${strW(SR.mid)}</div>${skyM(SK.mid)}</div>
-        <div class="sub">Home Screen, true size · small Track (default), small Stride (picked in Edit Widget), medium Hourly</div></div>
-      <div><div class="app" style="display:flex;gap:8px;width:max-content">${SC(308,132,1.45,`<div class="pair">${trackT(TS.mid)}${waterT(58)}</div>`)}</div><div class="sub">In the app, Home · Steps and Water as one pair · 1.45×</div></div>
-      <div><div class="app" style="display:flex;gap:8px;width:max-content">${SC(308,132,1.45,`<div class="pair">${trackT(TS.past,{trend:'↑ 21%'})}${waterT(100)}</div>`)}</div><div class="sub">Both goals met · Steps on its second lap, Water closed green</div></div>
+    <div style="display:flex;flex-direction:column;gap:22px">
+      <div style="display:flex;gap:18px;align-items:flex-start">
+        <div><div class="patch" style="flex-direction:column;gap:22px;padding:24px;width:max-content">
+          <div style="display:flex;gap:22px">${trackW(TS.mid)}${strW(SR.mid)}</div>${skyM(SK.mid)}</div>
+          <div class="sub">Home Screen, true size · small Track (default), small Stride (picked in Edit Widget), medium Hourly</div></div>
+        <div class="note" style="margin:0;flex:1"><h3>Where each one lives</h3>
+          <b>Small Steps widget:</b> Style = <b>Track</b> (default), Hourly or Stride; Walker on or off.<br>
+          <b>Medium Steps widget:</b> Hourly, with your usual day behind it.<br>
+          <b>Large Steps widget:</b> as now (week and insights), the hours drawn as Hourly.<br>
+          <b>In the app, Home:</b> Steps is Track with the live walker; <b>Water joins it</b> as the same loop in water blue with a drop at the tip, green at the goal.<br>
+          <b>Water widget and page</b> keep the bottle; Lock Screen is unchanged.<br><br>
+          <b>Data to add:</b> today’s walking distance (for miles), and your usual day by hour (an average of recent weeks) for the ghost bars. Hours today and the goal are already in the widget data.</div>
+      </div>
+      <div style="display:flex;gap:16px">
+        <div><div class="app" style="width:max-content">${SC(308,132,1.28,`<div class="pair">${trackT(TS.mid)}${waterT(58)}</div>`)}</div><div class="sub">In the app, Home · Steps and Water as one pair · 1.28×</div></div>
+        <div><div class="app" style="width:max-content">${SC(308,132,1.28,`<div class="pair">${trackT(TS.past,{trend:'↑ 21%'})}${waterT(100)}</div>`)}</div><div class="sub">Both goals met · Steps on lap 2, Water closed green</div></div>
+      </div>
     </div>
   </div>
   </section>`}
