@@ -102,7 +102,33 @@ html.sheetmode body{background:#e6e3df;width:1400px}
 html.sheetmode .page{display:none}
 html.sheetmode .sheet{display:block}
 
+.concept.final{grid-template-columns:420px minmax(0,1fr);border-top:0}
+.final .live .fit{width:420px}
+.concept.nc{grid-template-columns:300px minmax(0,1fr)}
+.nc .live .fit{width:300px}
+.nchead{max-width:1240px;margin:10px auto 0;padding-top:34px;border-top:2px solid var(--line)}
+.nchead h2{font:700 clamp(22px,2.4vw,28px)/1.1 Unbounded,sans-serif;letter-spacing:-.03em;margin:0 0 6px}
+.nchead p{color:var(--mute);margin:0;max-width:70ch}
+.strip.six{grid-template-columns:repeat(6,minmax(0,1fr))}
+.fields{margin-top:22px}
+.fields h3{font:600 15px Inter,sans-serif;margin:0 0 4px}
+.fields>p{font-size:14px;color:var(--mute);margin:0 0 12px;max-width:68ch}
+.vrow{display:grid;grid-template-columns:repeat(3,minmax(0,150px));gap:16px}
+.vrow .cap{font-size:12.5px;line-height:1.35;margin-top:8px;color:var(--mute)}
+.vrow .cap b{display:block;color:var(--ink)}
+.vrow .chosen{display:inline-block;font:700 11px Inter;background:#ff2a14;color:#fff;border-radius:999px;padding:1px 8px;margin-left:4px}
+.sheet .row6{display:grid;grid-template-columns:repeat(6,206px);gap:16px}
+.sheet .vrow{grid-template-columns:repeat(3,150px);gap:22px}
+.sheet .vrow .cap{font-size:13.5px;color:#5b5853}.sheet .vrow .cap b{color:#141414}
+.sheet .two{display:grid;grid-template-columns:auto minmax(0,1fr);gap:40px;align-items:start;margin-top:26px}
+.sheet .notes{font-size:15px;line-height:1.45;color:#3c3a37}
+.sheet .notes b{color:#141414}
+.sheet .notes p{margin:0 0 10px}
 @media(max-width:980px){
+ .concept.final,.concept.nc{grid-template-columns:minmax(0,1fr)}
+ .final .live .fit,.nc .live .fit{width:100%}
+ .strip.six{grid-template-columns:repeat(6,138px)}
+ .vrow{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
  .concept{grid-template-columns:minmax(0,1fr);grid-template-areas:'head' 'live' 'info';gap:14px}
  .live{max-width:364px;width:100%;margin:0 auto 10px}
  .live .fit{width:100%}
@@ -115,16 +141,16 @@ html.sheetmode .sheet{display:block}
 <div class="page">
 <section class="band">
  <div class="wrap">
-  <h1>Bruut splash, four ways</h1>
-  <p class="lede">Four launch animations, each done in 1.2 seconds or less, each ending on the new Home without a cut: the splash's BRUUT becomes Home's wordmark, or its colour becomes the day's red. They play on a loop. Tap a phone to skip, as you will in the app, or drag the slider to scrub. Five still frames sit beside each one.</p>
+  <h1>Bruut splash</h1>
+  <p class="lede">The final splash is D, Through the B, now with Bruut's own equipment icons faint in the back. It opens on the app icon's mark, the plates clack on, and the B opens into a window you fly through into Home, in 1.2 seconds. It plays on a loop below. Tap the phone to skip, as you will in the app, drag the slider to scrub, or slow it to a quarter. The three concepts not chosen are further down.</p>
   <div class="ctl">
    <span class="seg">Speed <div><button data-speed="1" aria-pressed="true">Real</button><button data-speed="0.25" aria-pressed="false">Slow, ¼</button></div></span>
    <span class="seg">Reduce Motion <div><button data-rm="0" aria-pressed="true">Off</button><button data-rm="1" aria-pressed="false">On</button></div></span>
   </div>
  </div>
 </section>
-<div class="concepts" id="concepts"></div>
-<div class="concepts"><section class="recband" id="rec"></section></div>
+<div class="concepts" id="final"></div>
+<div class="concepts"><div class="nchead"><h2>Not chosen</h2><p>The other three concepts, kept for reference. They follow the same rules: 1.2 s or less, no cut into Home, tap to skip, a cross-fade under Reduce Motion.</p></div><div id="concepts"></div></div>
 </div>
 <div class="sheet" id="sheet"></div>
 
@@ -276,10 +302,58 @@ const buildB=()=>{
  PB.parts=parts;PB.src=src;
 };
 
-/* ================= D: the app icon mark (plates and the B), traced from AppIcon.png on a 1024 grid ================= */
-const MARK={
- plates:[[[150,360],[230,360],[178,640],[98,640]],[[278,308],[360,308],[288,690],[207,690]],[[408,258],[500,258],[410,742],[318,742]]],
- b:[[540,258],[808,258],[893,355],[880,432],[808,488],[857,545],[838,650],[745,742],[450,742],[472,612],[705,612],[722,545],[488,542],[510,432],[735,430],[750,368],[522,368]]
+/* ================= D: the app icon's mark, from ios/Scripts/app-icon/owner/mark.py (variant S, which is the
+   shipped AppIcon.png: 99.9% overlap), in its 1024 tile units. Plates listed outer, middle, inner ================= */
+const MARKD={"plates": ["M409.16,268.46 Q411.20,258.00 421.86,258.00 L492.63,258.00 Q503.29,258.00 501.26,268.46 L411.11,732.26 Q409.07,742.72 398.41,742.72 L327.64,742.72 Q316.97,742.72 319.01,732.26 Z", "M278.09,319.36 Q280.12,308.89 290.79,308.89 L351.86,308.89 Q362.52,308.89 360.49,319.36 L290.12,681.36 Q288.09,691.83 277.43,691.83 L216.35,691.83 Q205.69,691.83 207.72,681.36 Z", "M149.43,370.26 Q151.47,359.79 162.13,359.79 L220.79,359.79 Q231.45,359.79 229.41,370.26 L178.84,630.46 Q176.80,640.93 166.14,640.93 L107.48,640.93 Q96.82,640.93 98.86,630.46 Z"], "b": "M540.41,266.56 Q542.07,258.00 550.80,258.00 L803.83,258.00 Q809.64,258.00 813.34,262.48 L891.84,357.72 Q895.54,362.21 894.43,367.92 L882.61,428.73 Q881.50,434.44 876.75,437.79 L809.88,484.89 Q805.12,488.24 809.00,492.58 L855.39,544.50 Q859.27,548.83 858.16,554.54 L840.02,647.82 Q838.91,653.53 834.65,657.49 L746.83,738.77 Q742.57,742.72 736.75,742.72 L456.58,742.72 Q447.85,742.72 449.52,734.16 L471.72,619.93 Q473.39,611.36 482.11,611.36 L697.33,611.36 Q711.87,611.36 714.65,597.09 L722.48,556.81 Q725.25,542.53 710.71,542.53 L495.49,542.53 Q486.76,542.53 488.43,533.97 L506.77,439.61 Q508.44,431.04 517.16,431.04 L727.05,431.04 Q741.59,431.04 744.36,416.77 L751.06,382.30 Q753.84,368.03 739.30,368.03 L529.41,368.03 Q520.68,368.03 522.35,359.46 Z"};
+const MP={plates:MARKD.plates.map(d=>new Path2D(d)).reverse(),b:new Path2D(MARKD.b)};
+const MBOX=(()=>{const n=[MARKD.b,...MARKD.plates].join(' ').match(/-?\d+(\.\d+)?/g).map(Number),xs=n.filter((_,i)=>i%2==0),ys=n.filter((_,i)=>i%2);return [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]})(); /* the mark's bounds, tile units */
+const MK={k0:180/798.72,cx:496.18,cy:500.36,ax:610,ay:677}; /* ax, ay: the deepest point of the B's bottom bar, where the zoom aims */
+const markP=(T,offs)=>{const P=new Path2D();
+ MP.plates.forEach((p,i)=>P.addPath(p,new DOMMatrix([T.k,0,0,T.k,T.cx+(offs[i]-T.ax)*T.k,T.cy-T.ay*T.k])));
+ P.addPath(MP.b,new DOMMatrix([T.k,0,0,T.k,T.cx+(offs[3]-T.ax)*T.k,T.cy-T.ay*T.k]));return P};
+const restT=()=>({k:MK.k0,ax:MK.cx,ay:MK.cy,cx:170,cy:360});
+
+/* ================= the icon field: Bruut's own equipment glyphs (EquipmentGlyph strokes from
+   DesignSystem/GlyphData.swift, Apple's 24 pt grid, round caps), the same set the old Scan splash used ================= */
+const GLYPHS={"barbell": "M1.5 12L3.5 12M20.5 12L22.5 12M9.6 12L14.4 12M4.5 4.5L6.3 4.5L6.3 19.5L4.5 19.5L3.5 18.5L3.5 5.5L4.5 4.5ZM17.7 4.5L19.5 4.5L20.5 5.5L20.5 18.5L19.5 19.5L17.7 19.5L17.7 4.5ZM8.3 8L8.3 16M15.7 8L15.7 16", "dumbbell": "M2.595 14.333L4.151 12.778L11.222 19.849L9.667 21.405L7.969 21.405L2.595 16.031L2.595 14.333ZM12.778 4.151L14.333 2.595L16.031 2.595L21.405 7.969L21.405 9.667L19.849 11.222L12.778 4.151ZM6.626 13.131L10.869 17.374M13.131 6.626L17.374 10.869M8.747 15.253L15.253 8.747", "kettlebell": "M8.5 8.7L8.5 7C8.5 5.067 10.067 3.5 12 3.5C13.933 3.5 15.5 5.067 15.5 7L15.5 8.7M8.3 19.4L15.7 19.4C17.91 17.797 18.835 14.953 17.992 12.356C17.149 9.759 14.73 8.001 12 8.001C9.27 8.001 6.851 9.759 6.008 12.356C5.165 14.953 6.09 17.797 8.3 19.4Z", "cable": "M4.5 21L4.5 4.5L14.5 4.5M3 21L6 21M17 7.5C18.105 7.5 19 6.605 19 5.5C19 4.395 18.105 3.5 17 3.5C15.895 3.5 15 4.395 15 5.5C15 6.605 15.895 7.5 17 7.5ZM19 5.5L19 15.2M19 15.2L15.4 18.5L22.6 18.5Z", "machine": "M4.5 3L4.5 21M19.5 3L19.5 21M3 21L21 21M12 3L12 6.5M7.5 6.5L15.3 6.5L16.5 7.7L16.5 17.8L15.3 19L7.5 19L7.5 6.5ZM7.5 10.6L16.5 10.6M7.5 14.8L16.5 14.8M16.5 12.7L19.5 12.7", "bands": "M3.3 7L6 7L6 17L3.3 17L2 15.7L2 8.3L3.3 7ZM18 7L20.7 7L22 8.3L22 15.7L20.7 17L18 17L18 7ZM6 12C8 8.6 10 8.6 12 12C14 15.4 16 15.4 18 12", "bodyweight": "M3 3.5L21 3.5M7 3.5L9.6 10.8M17 3.5L14.4 10.8M9.6 10.8L14.4 10.8M12 9C13.105 9 14 8.105 14 7C14 5.895 13.105 5 12 5C10.895 5 10 5.895 10 7C10 8.105 10.895 9 12 9ZM12 10.8L12 16.4M12 16.4L10 21.4M12 16.4L14 21.4", "trapbar": "M1.5 12L2.5 12M21.5 12L22.5 12M3.5 6L5.1 6L5.1 18L3.5 18L2.5 17L2.5 7L3.5 6ZM18.9 6L20.5 6L21.5 7L21.5 17L20.5 18L18.9 18L18.9 6ZM5.1 12L8.3 7L15.7 7L18.9 12L15.7 17L8.3 17ZM10 10L10 14M14 10L14 14", "ezbar": "M1.5 12L3 12M21 12L22.5 12M4 6L5.6 6L5.6 18L4 18L3 17L3 7L4 6ZM18.4 6L20 6L21 7L21 17L20 18L18.4 18L18.4 6ZM5.6 12L7.6 12L9.1 9.8L11.1 14.2L12.9 9.8L14.9 14.2L16.4 12L18.4 12", "rack": "M5 3L5 21M19 3L19 21M3 21L21 21M5 8.5L7.5 8.5L7.5 10.5M19 8.5L16.5 8.5L16.5 10.5M5 15.5L19 15.5M2.5 8.5L5.5 8.5M18.5 8.5L21.5 8.5", "smith": "M4 3L4 21M20 3L20 21M2.5 21L21.5 21M4 10L20 10M7.3 6.5L8.8 6.5L8.8 13.5L7.3 13.5L6.4 12.6L6.4 7.4L7.3 6.5ZM15.2 6.5L16.7 6.5L17.6 7.4L17.6 12.6L16.7 13.5L15.2 13.5L15.2 6.5Z", "legpress": "M3 20.5L21 20.5M7 18.5L17.5 8M15.2 3.8L20.2 8.8L17.8 11.2L12.8 6.2ZM4 12L4 18.5L9 18.5", "latpull": "M4 3L20 3M12 3L12 9M4.5 11.5L7 9L17 9L19.5 11.5M8 15.5L16 15.5M12 15.5L12 20.5M9 20.5L15 20.5", "pecdeck": "M12 4L12 21M8.5 21L15.5 21M12 6.5L6.5 6.5M12 6.5L17.5 6.5M4.5 6.5L6.5 6.5L6.5 15.5L4.5 15.5L3.5 14.5L3.5 7.5L4.5 6.5ZM17.5 6.5L19.5 6.5L20.5 7.5L20.5 14.5L19.5 15.5L17.5 15.5L17.5 6.5Z", "landmine": "M2.5 20.5L8.5 20.5M5.5 18.5C5.497 17.673 4.825 17.004 3.998 17.005C3.17 17.006 2.5 17.678 2.5 18.505C2.5 19.332 3.17 20.004 3.998 20.005C4.825 20.006 5.497 19.337 5.5 18.51ZM6.6 17.4L15.4 8.6M18 6C16.068 6.003 14.504 7.57 14.505 9.502C14.506 11.435 16.073 13 18.005 13C19.937 13 21.504 11.435 21.505 9.502C21.506 7.57 19.942 6.003 18.01 6Z", "bench": "M3.7 8.5L20.3 8.5L21.5 9.7L21.5 10.8L20.3 12L3.7 12L2.5 10.8L2.5 9.7L3.7 8.5ZM6 12L6 19.5M18 12L18 19.5M4.5 19.5L7.5 19.5M16.5 19.5L19.5 19.5", "incline": "M5.2 16.6L13.6 5.4L16.2 7.3L7.8 18.5ZM9.5 16.5L19.5 16.5M10.5 16.5L10.5 19.5M18.5 16.5L18.5 19.5M3 20.5L21 20.5", "belt": "M2.5 9L8.5 9M15.5 9L21.5 9M2.5 15L8.5 15M15.5 15L21.5 15M9.7 7L14.3 7L15.5 8.2L15.5 15.8L14.3 17L9.7 17L8.5 15.8L8.5 8.2L9.7 7ZM11 12L15.5 12M21.5 9L21.5 15", "plate": "M12 3C7.03 3.003 3.004 7.033 3.005 12.002C3.006 16.972 7.035 21 12.005 21C16.975 21 21.004 16.972 21.005 12.002C21.006 7.033 16.98 3.003 12.01 3ZM12 9.8C10.786 9.803 9.804 10.788 9.805 12.002C9.806 13.217 10.791 14.2 12.005 14.2C13.219 14.2 14.204 13.217 14.205 12.002C14.206 10.788 13.224 9.803 12.01 9.8ZM7.5 7.2L9.1 8.8M16.5 7.2L14.9 8.8"};
+const GP=Object.fromEntries(Object.entries(GLYPHS).map(([k,d])=>[k,new Path2D(d)]));
+const KINDS=['barbell','dumbbell','kettlebell','cable','machine','bands','bodyweight','trapbar','ezbar','rack','smith','legpress','latpull','pecdeck','landmine','bench','incline','belt','plate'];
+const MIXED=KINDS.map((_,i)=>KINDS[(i*8)%KINDS.length]); /* like icons never sit together */
+const FIELDS={
+ v1:{id:'v1',name:'White, slanted grid',col:[255,255,255],a:.07,slant:true,gap:68,size:30,line:'White at 7%, on a grid leaning 11° like the wordmark, 68 pt apart, icons 30 pt.'},
+ v2:{id:'v2',name:'Red, slanted grid',col:[255,42,20],a:.09,slant:true,gap:68,size:30,line:'Brand red at 9%, same grid.'},
+ v3:{id:'v3',name:'White, straight, sparse',col:[255,255,255],a:.06,slant:false,gap:78,size:32,line:'White at 6%, a straight staggered grid, 78 pt apart, icons 32 pt.'}
+};
+const layoutField=f=>{const out=[],tn=Math.tan(11*Math.PI/180),rowH=f.gap*.92,n=MIXED.length;
+ for(let r=0;24+r*rowH<H+f.gap/2;r++){const y=24+r*rowH;
+  for(let c=-4;c<14;c++){const x=14+c*f.gap+(r%2)*f.gap/2-(f.slant?(y-368)*tn:0);
+   if(x<-f.gap*.4||x>W+f.gap*.4)continue;
+   /* a hashed pick, so no column or diagonal repeats */
+   let h=Math.imul(c+40,73856093)^Math.imul(r+7,19349663);h^=h>>>13;h=Math.imul(h,1274126177);const kind=MIXED[((h>>>0)%n)];
+   /* a clear zone round the mark: none inside an ellipse 125 x 85 pt, full strength from 1.55 times that */
+   const e=Math.hypot((x-170)/125,(y-360)/85);
+   /* and none under the status bar */
+   out.push({x,y,kind,clear:clamp((e-1.05)/.5)*clamp((y-46)/24),d:Math.hypot(x-170,y-360)})}}
+ const dm=Math.max(...out.map(o=>o.d));out.forEach(o=>o.dn=o.d/dm);return out};
+const CLACKS=[.12,.23,.34];
+const drawField=(k,f,L,t,o)=>{
+ k.lineCap='round';k.lineJoin='round';k.strokeStyle=rgb(f.col);
+ for(const it of L){
+  let a=f.a*it.clear*o.fade;if(a<=.002)continue;
+  let s=1,x=it.x,y=it.y;
+  if(!o.still){
+   /* settle in from the centre outward: each icon 0.12 s, the farthest starting 0.1 s late */
+   const dl=it.dn*.1,p=E.outC(seg(t,dl,dl+.12));a*=p;s=lerp(.86,1,p);
+   /* one shudder per clack, travelling outward from the mark */
+   for(const c of CLACKS)x+=ring(t-c-it.d/1500,1.6,11,20);
+  }
+  /* the zoom: icons move out from the zoom point and grow, at z^0.6, slower than the mark */
+  if(o.z&&o.z!==1){const fz=Math.pow(o.z,.6);x=o.zc[0]+(x-o.zc[0])*fz;y=o.zc[1]+(y-o.zc[1])*fz;s*=Math.pow(fz,.7)}
+  if(a<=.002)continue;
+  const sc=f.size/24*s;
+  k.save();k.globalAlpha=a;k.translate(x,y);k.scale(sc,sc);k.translate(-12,-12);k.lineWidth=1.7;k.stroke(GP[it.kind]);k.restore();
+ }
+ k.globalAlpha=1;
 };
 
 /* ================= the screen object ================= */
@@ -309,7 +383,7 @@ class Screen{
   const u=this.ctx(this.cu),k=this.ctx(this.ct);
   if(rm)reduced(concept,t,st,u,k);else concept.run(t,st,u,k);
   this.wash.style.opacity=st.wash.o;this.wash.style.clipPath=st.wash.clip||'none';{const m=st.wash.mask==null?'none':`linear-gradient(180deg,#000 ${(st.wash.mask-10).toFixed(1)}px,transparent ${(st.wash.mask+10).toFixed(1)}px)`;this.wash.style.maskImage=m;this.wash.style.webkitMaskImage=m}this.wash.style.transform=`translateY(${st.wash.ty}px) scale(${st.wash.s})`;
-  this.c.style.transform=st.home===1?'':`scale(${st.home})`;this.c.style.transformOrigin='170px 330px';this.wash.style.transformOrigin='170px 330px';
+  this.c.style.transform=st.home===1?'':`scale(${st.home})`;this.c.style.clipPath=st.cclip||'none';this.c.style.transformOrigin='170px 330px';this.wash.style.transformOrigin='170px 330px';
   this.word.style.opacity=st.word;
   for(const key of CONTENT){const e=this.el[key],v=st.els[key]||{o:1,ty:0};e.style.opacity=v.o;e.style.transform=v.ty?`translateY(${v.ty}px)`:''}
  }
@@ -464,43 +538,43 @@ const C={id:'c',tag:'C',name:'Racked',
   rise(st,t,.74);
  }};
 
-/* ================= D · Through the B ================= */
-const markPts=(pts,T)=>pts.map(([x,y])=>[T.cx+(x-T.ax)*T.k+T.dx,T.cy+(y-T.ay)*T.k]);
-const markPath=(k,T,offs)=>{
- MARK.plates.forEach((p,i)=>{const q=markPts(p,{...T,dx:offs[i]*T.k});k.moveTo(...q[0]);for(const v of q.slice(1))k.lineTo(...v);k.closePath()});
- const q=markPts(MARK.b,{...T,dx:offs[3]*T.k});k.moveTo(...q[0]);for(const v of q.slice(1))k.lineTo(...v);k.closePath();
-};
-const D={id:'d',tag:'D',name:'Through the B',
- line:'It opens on the app icon\'s mark. The three plates clack onto the B one by one, then the B grows into a window and you fly through it into Home.',
- still:k=>{const T={k:180/795,ax:495.5,ay:500,cx:170,cy:360,dx:0};k.beginPath();markPath(k,T,[0,0,0,0]);k.fillStyle=rgb(CORAL);k.fill()},
- times:[['0 – 0.34 s','The plates slide right and clack onto the B: 0.12, 0.23, 0.34 s. Each clack nudges the B 2 pt.'],['0.34 – 0.46','A wind-up: the mark tightens to 94%.'],['0.44 – 1.02','The mark grows 34 times, aimed at the B\'s middle bar. Inside it you see Home; the red clears to show it by 0.74.'],['0.44 – 1.20','Home comes forward from 112% to full size behind the window.']],
- frames:[[0,'Launch screen: the icon\'s mark, plates apart'],[.34,'Last plate clacks on: the icon'],[.62,'The B grows; Home shows through it'],[.84,'Flying through the B'],[1.2,'Home']],
- rmText:'Reduce Motion: the icon\'s mark appears still, holds, and cross-fades into Home. No clacks, no zoom.',
- handoff:'The B is the window: Home is inside it from the first frame of the zoom, and the mark\'s red clears into the wash\'s red: the same colour, so the only change is that Home appears.',
+/* ================= D · Through the B, with the icon field (final) ================= */
+const makeD=f=>{const FL=()=>f._L||(f._L=layoutField(f));
+ return {id:f.final?'d':'d'+f.id,tag:'D',name:'Through the B',
+ line:'It opens on the app icon\'s mark over a faint field of Bruut\'s own equipment icons. The three plates clack onto the B one by one, and the field shudders with each clack. Then the B grows into a window and you fly through it into Home, while the icons stream out past you and are gone.',
+ still:k=>{drawField(k,f,FL(),0,{fade:1,still:true});k.fillStyle=rgb(CORAL);k.fill(markP(restT(),[0,0,0,0]))},
+ times:[['0 – 0.22 s','The icon field settles in from the centre outward: each icon fades up and grows from 86% over 0.12 s, the farthest starting 0.1 s late. White at 7%, nothing at all near the mark.'],['0 – 0.34','The plates slide right and clack onto the B at 0.12, 0.23 and 0.34. Each clack nudges the B 2 pt and sends one 1.6 pt shudder out through the field.'],['0.34 – 0.46','A wind-up: the mark tightens to 94%, and the field draws in with it.'],['0.44 – 0.98','The mark grows 60 times (progress to the power 2.4, so it starts slow and rushes at the end), aimed at the thick bottom bar of the B. Black outside, Home inside; the mark\'s red clears by 0.74 into the wash\'s red.'],['0.44 – 1.20','Home settles from 112% to full size behind the window.'],['0.44 – 0.90','The icons fly outward past you, slower than the mark (its zoom to the power 0.6), and fade out between 0.60 and 0.90, before the B\'s edges sweep off the screen at about 0.93.'],['0.92 – 0.97','By now the B\'s edges have swept off the screen; any last sliver of black melts away, so nothing cuts.']],
+ frames:[[0,'Launch screen: the icon\'s mark, plates apart'],[.2,'The field has settled in; two plates are on'],[.45,'Loaded and wound up; the B starts to grow'],[.7,'The B is a window onto Home; the icons stream out'],[.95,'Flying through; the field is gone'],[1.2,'Home']],
+ rmText:'Reduce Motion: the loaded mark on the still icon field appears, holds, and cross-fades into Home. No clacks, no shudder, no zoom, no parallax.',
+ handoff:'The B is the window: Home is inside it from the first frame of the zoom, and the mark\'s red clears into the wash\'s red, the same colour, so the only change is that Home appears. The icons leave before it lands.',
  run(t,st,u,k){
-  const k0=180/795;
-  /* plates in, last first-in-line: biggest (index 2) lands first */
+  const k0=MK.k0;
+  /* plates in; the inner (index 2) lands first */
   const land=[.34,.23,.12],start=[.14,.06,0];
   const offs=[0,1,2].map(i=>{const q=seg(t,start[i],land[i]);const from=-(3-i)*95;return q>=1?0:from*(1-E.inQ(q))});
   let nudge=0;for(const L of land)nudge+=ring(t-L,9,9,22);
   offs[3]=nudge;for(let i=0;i<3;i++)if(t>=land[i])offs[i]+=nudge;
   const wind=1-.06*E.outQ(seg(t,.34,.46));
-  const zp=seg(t,.44,1.02),z=Math.exp(lerp(Math.log(wind),Math.log(34),E.inC(zp)));
-  const ax=650,ay=487,c0x=170+(ax-495.5)*k0,c0y=360+(ay-500)*k0;
-  const mp=E.ioQ(zp);
-  const T={k:k0*z,ax,ay,cx:lerp(c0x,170,mp),cy:lerp(c0y,368,mp),dx:0};
+  const zp=seg(t,.44,.98),z=Math.exp(lerp(Math.log(wind),Math.log(60),Math.pow(zp,2.4)));
+  const c0x=170+(MK.ax-MK.cx)*k0,c0y=360+(MK.ay-MK.cy)*k0,mp=E.ioQ(zp);
+  const T={k:k0*z,ax:MK.ax,ay:MK.ay,cx:lerp(c0x,170,mp),cy:lerp(c0y,368,mp)};
   const reveal=t>=.44;
-  if(t<1.02){
-   /* black everywhere but the mark */
-   k.beginPath();k.rect(0,0,W,H);markPath(k,T,offs);k.fillStyle='#070708';k.fill('evenodd');
+  if(t<.98){
+   const mk=markP(T,offs),hole=new Path2D();hole.rect(0,0,W,H);hole.addPath(mk);
+   const ba=1-E.ioQ(seg(t,.92,.97));k.fillStyle=`rgba(7,7,8,${ba})`;k.fill(hole,'evenodd'); /* the last black (the B's lower slot, at the top) melts away instead of cutting */
+   const fade=1-E.ioQ(seg(t,.6,.9));
+   if(fade>0){k.save();k.clip(hole,'evenodd');drawField(k,f,FL(),t,{z,zc:[T.cx,T.cy],fade});k.restore()}
    const ca=reveal?1-E.ioQ(seg(t,.5,.74)):1;
-   if(ca>0){k.beginPath();markPath(k,T,offs);k.fillStyle=rgb(CORAL,ca);k.fill()}
+   if(ca>0){k.fillStyle=rgb(CORAL,ca);k.fill(mk)}
   }
-  const hs=lerp(1.12,1,E.outC(seg(t,.44,1.2)));
-  const on=reveal?1:0;
-  st.home=hs;st.wash={o:on,ty:0,s:hs};st.word=on;
+  const hs=lerp(1.12,1,E.outC(seg(t,.44,1.2))),on=reveal?1:0;
+  /* Home is only ever seen through the B, so clip it to the mark's bounds; otherwise its red would fringe the black at the screen's rounded edge */
+  let hclip=null;
+  if(t<.92){const mo=Math.min(...offs),x0=T.cx+(MBOX[0]+mo-T.ax)*T.k-3,x1=T.cx+(MBOX[2]+offs[3]-T.ax)*T.k+3,y0=T.cy+(MBOX[1]-T.ay)*T.k-3,y1=T.cy+(MBOX[3]-T.ay)*T.k+3;
+   if(!(x0<-2&&y0<-2&&x1>W+2&&y1>H+2)){const L=(v,o)=>(o+(v-o)/hs).toFixed(1);hclip=`polygon(${L(x0,170)}px ${L(y0,330)}px,${L(x1,170)}px ${L(y0,330)}px,${L(x1,170)}px ${L(y1,330)}px,${L(x0,170)}px ${L(y1,330)}px)`}}
+  st.home=hs;st.wash={o:on,ty:0,s:hs,clip:hclip};st.cclip=hclip;st.word=on;
   for(const key of CONTENT)st.els[key]={o:on,ty:0};
- }};
+ }}};
 
 /* ================= Reduce Motion: one still, a hold, a cross-fade ================= */
 const RM_END=.85;
@@ -512,43 +586,59 @@ const reduced=(c,t,st,u,k)=>{
  for(const key of CONTENT)st.els[key]={o:homeA,ty:0};
 };
 
-const CONCEPTS=[A,B,C,D];
+const FIELD_PICK='v1';
+FIELDS[FIELD_PICK].final=true;
+const D=makeD(FIELDS[FIELD_PICK]);
+const DV=['v1','v2','v3'].map(v=>v===FIELD_PICK?D:makeD(FIELDS[v]));
+const CONCEPTS=[A,B,C];
+const ALL=[A,B,C,D,...DV];
+const byId=id=>ALL.find(c=>c.id===id);
 const END=1.2;
 
 /* ================= page ================= */
-const PICK='c';
 const params=new URLSearchParams(location.search);
-const sheetN=+params.get('sheet')||0;
+const sheetN=params.get('sheet')||'';
 const state={speed:1,rm:false};
 const lives=[];
+const capT=(t,j,n)=>j===n-1?'Landed · 1.20 s':t.toFixed(2)+' s';
+const liveHTML=c=>`<div class="live"><div class="fit" data-live="${c.id}"></div>
+   <div class="bar"><button data-replay="${c.id}">Replay</button><input type="range" min="0" max="1200" value="0" step="10" aria-label="Scrub ${c.name}" data-scrub="${c.id}"><output data-out="${c.id}">0.00 s</output></div>
+   <p class="hint">Tap the phone to skip, as in the app.</p></div>`;
+const stripHTML=(c,six)=>`<div class="strip${six?' six':''}">${c.frames.map(([t,cap],j)=>`<div class="frame"><div class="fit" data-frame="${c.id}:${t}"></div><div class="cap"><b>${capT(t,j,c.frames.length)}</b>${cap}</div></div>`).join('')}</div>`;
+const VT=.4;
+const variantsHTML=w=>`<div class="vrow">${DV.map(c=>{const f=FIELDS[c.id==='d'?FIELD_PICK:c.id.slice(1)];return `<div><div class="fit"${w?` style="width:${w}px"`:''} data-frame="${c.id}:${VT}"></div><div class="cap"><b>${f.name}${f.final?'<span class="chosen">Chosen</span>':''}</b>${f.line}</div></div>`}).join('')}</div>`;
 
 const buildPage=()=>{
- const host=document.getElementById('concepts');
- host.innerHTML=CONCEPTS.map(c=>`<section class="concept" id="c-${c.id}">
-  <div class="live"><div class="fit" data-live="${c.id}"></div>
-   <div class="bar"><button data-replay="${c.id}">Replay</button><input type="range" min="0" max="1200" value="0" step="10" aria-label="Scrub ${c.name}" data-scrub="${c.id}"><output data-out="${c.id}">0.00 s</output></div>
-   <p class="hint">Tap the phone to skip, as in the app.</p></div>
-  <div class="head"><span class="tag">Concept ${c.tag}</span><h2>${c.name}${c.id===PICK?'<span class="pick">Recommended</span>':''}</h2>
-   <p>${c.line}</p></div>
+ document.getElementById('final').innerHTML=`<section class="concept final" id="c-d">
+  ${liveHTML(D)}
+  <div class="head"><span class="tag">Final splash · concept D</span><h2>Through the B, with the icon field</h2><p>${D.line}</p></div>
+  <div class="info">
+   <ul class="times">${D.times.map(([a,b])=>`<li><b>${a}</b><span>${b}</span></li>`).join('')}</ul>
+   <p><b>Hand-off.</b> ${D.handoff}</p>
+   <p class="rm">${D.rmText}</p>
+   ${stripHTML(D,true)}
+   <div class="fields"><h3>The icon field, three ways</h3><p>Shown at 0.40 s, with the field settled in. White on a slanted grid won: it reads as texture, not as a second logo, and the slant matches the mark. Red at 9% pulls the eye off the mark, and the straight, sparse grid looks like wallpaper.</p>${variantsHTML(0)}</div>
+  </div></section>`;
+ document.getElementById('concepts').innerHTML=CONCEPTS.map(c=>`<section class="concept nc" id="c-${c.id}">
+  ${liveHTML(c)}
+  <div class="head"><span class="tag">Not chosen · concept ${c.tag}</span><h2>${c.name}</h2><p>${c.line}</p></div>
   <div class="info">
    <ul class="times">${c.times.map(([a,b])=>`<li><b>${a}</b><span>${b}</span></li>`).join('')}</ul>
    <p><b>Hand-off.</b> ${c.handoff}</p>
    <p class="rm">${c.rmText}</p>
-   <div class="strip">${c.frames.map(([t,cap],j)=>`<div class="frame"><div class="fit" data-frame="${c.id}:${t}"></div><div class="cap"><b>${j===4?'Landed · 1.20 s':t.toFixed(2)+' s'}</b>${cap}</div></div>`).join('')}</div>
+   ${stripHTML(c,false)}
   </div></section>`).join('');
- document.getElementById('rec').innerHTML=REC;
- const frames=[...document.querySelectorAll('[data-frame]')].map(el=>{const [id,t]=el.dataset.frame.split(':');const sc=new Screen(el);const c=CONCEPTS.find(x=>x.id===id);sc.show(c,+t,false);return {sc,c,t:+t}});
+ const frames=[...document.querySelectorAll('[data-frame]')].map(el=>{const [id,t]=el.dataset.frame.split(':');const sc=new Screen(el);const c=byId(id);sc.show(c,+t,false);return {sc,c,t:+t}});
  for(const el of document.querySelectorAll('[data-live]')){
-  const c=CONCEPTS.find(x=>x.id===el.dataset.live);const sc=new Screen(el);
+  const c=byId(el.dataset.live);const sc=new Screen(el);
   const L={c,sc,clock:-0.45,skip:false,scrub:null,visible:true,
    out:document.querySelector(`[data-out="${c.id}"]`),range:document.querySelector(`[data-scrub="${c.id}"]`)};
   lives.push(L);sc.show(c,0,false);
   sc.scr.addEventListener('click',()=>{const end=state.rm?RM_END:END;if(L.scrub==null&&L.clock>=0&&L.clock<end&&!L.skip){L.skip=true;L.rate=(end-L.clock)/.2}});
   L.range.addEventListener('input',()=>{L.scrub=+L.range.value/1000});
-  L.range.addEventListener('change',()=>{});
   document.querySelector(`[data-replay="${c.id}"]`).addEventListener('click',()=>{L.scrub=null;L.skip=false;L.clock=-0.3});
  }
- const ro=new ResizeObserver(()=>{for(const f of frames)if(f.sc.fit()||true)f.sc.show(f.c,f.t,false);for(const L of lives)L.sc.fit()});
+ const ro=new ResizeObserver(()=>{for(const f of frames){f.sc.fit();f.sc.show(f.c,f.t,false)}for(const L of lives)L.sc.fit()});
  document.querySelectorAll('.fit').forEach(f=>ro.observe(f));
  const io=new IntersectionObserver(es=>{for(const e of es){const L=lives.find(l=>l.sc.host===e.target);if(L)L.visible=e.isIntersecting}});
  lives.forEach(L=>io.observe(L.sc.host));
@@ -579,21 +669,23 @@ const buildPage=()=>{
  requestAnimationFrame(tick);
 };
 
-const REC=`<h2>Recommendation: C, Racked</h2>
-<p>Racked is the one to build. It is the calmest of the four and the most Bruut: one heavy drop, one hit, one small red bloom, then the day's wash pours down while the word rises. Where they cross, the letters flip from red to black, so the red-on-black splash wordmark turns into Home's black-on-red wordmark in one sweep and is never red on red. The splash's BRUUT simply is Home's BRUUT when it lands. No new art and no particles: the wordmark you already have, a spring, a gradient and two masks. It keeps today's rules (1.2 s, nothing on a warm return, a cross-fade under Reduce Motion, tap to skip), and the launch screen is just BRUUT on black.</p>
-<p>A, Load and slam, is the loudest and the most "gym". Keep it for a big moment, like the first launch after onboarding. B, the dot swarm, ties the brand to the halftone body beautifully, but it is the hardest to make feel crisp and the costliest to draw. D, Through the B, is the best first launch from the home screen because it starts on the icon itself, but it says less about the word.</p>`;
-
-/* ================= review sheets for the JPEGs ================= */
+/* ================= review sheets for the JPEGs: ?sheet=final (and the older ?sheet=1, ?sheet=2) ================= */
 const buildSheet=n=>{
  document.documentElement.classList.add('sheetmode');
- const pair=n===1?[CONCEPTS[0],CONCEPTS[1]]:[CONCEPTS[2],CONCEPTS[3]];
  const el=document.getElementById('sheet');
- el.innerHTML=`<h1>Bruut splash · ${n===1?'A and B':'C and D'}</h1><p class="sub">${n===1?'Four launch animations, each done in 1.2 s and ending on Home with no cut. These two first; C, on the next sheet, is the one I recommend.':'C is the one I recommend: the calmest, and its BRUUT simply becomes Home\'s. Open splash.html to watch all four play.'}</p>`+
- pair.map(c=>`<div class="blk"><div class="lbl"><b>${c.tag} · ${c.name}${c.id===PICK?' ★':''}</b><span>${c.line}</span></div><div class="row">${c.frames.map(([t,cap],j)=>`<div><div class="fit" style="width:248px" data-frame="${c.id}:${t}"></div><div class="cap"><b>${j===4?'Landed · 1.20 s':t.toFixed(2)+' s'}</b>${cap}</div></div>`).join('')}</div></div>`).join('');
- for(const f of el.querySelectorAll('[data-frame]')){const [id,t]=f.dataset.frame.split(':');const sc=new Screen(f);sc.show(CONCEPTS.find(x=>x.id===id),+t,false)}
+ if(n==='final'){
+  el.innerHTML=`<h1>Bruut splash · final: Through the B</h1><p class="sub">The app icon's mark over a faint field of Bruut's own equipment icons. The plates clack on, the B opens, and you fly through it into Home in 1.2 s.</p>
+  <div class="blk"><div class="row6">${D.frames.map(([t,cap],j)=>`<div><div class="fit" style="width:206px" data-frame="d:${t}"></div><div class="cap"><b>${capT(t,j,D.frames.length)}</b>${cap}</div></div>`).join('')}</div></div>
+  <div class="two"><div>${variantsHTML(150)}</div><div class="notes"><p><b>The icon field, three ways</b> (all at 0.40 s). Chosen: <b>white at 7% on the 11° grid</b>. It reads as texture, not as a second logo. Red at 9% pulls the eye off the mark; the straight, sparse grid looks like wallpaper.</p><p><b>Field motion.</b> It settles in from the centre outward over the first 0.22 s and shudders 1.6 pt with each plate's clack (0.12, 0.23, 0.34 s). As the B opens, the icons stream outward past you, slower than the mark, and are gone by 0.90 s, before Home is fully shown.</p><p><b>Reduce Motion.</b> The loaded mark on the still field, then a cross-fade into Home.</p></div></div>`;
+ }else{
+  const pair=n==='1'?[A,B]:[C,D];
+  el.innerHTML=`<h1>Bruut splash · ${n==='1'?'A and B':'C and D'}</h1>`+
+  pair.map(c=>`<div class="blk"><div class="lbl"><b>${c.tag} · ${c.name}</b><span>${c.line}</span></div><div class="row">${c.frames.slice(0,5).map(([t,cap],j)=>`<div><div class="fit" style="width:248px" data-frame="${c.id}:${t}"></div><div class="cap"><b>${capT(t,j,5)}</b>${cap}</div></div>`).join('')}</div></div>`).join('');
+ }
+ for(const f of el.querySelectorAll('[data-frame]')){const [id,t]=f.dataset.frame.split(':');const sc=new Screen(f);sc.show(byId(id),+t,false)}
 };
 
-const start=()=>{window.__dbg={Screen,CONCEPTS,M};measure();buildBody();buildB();if(sheetN)buildSheet(sheetN);else buildPage();window.__ready=true};
+const start=()=>{window.__dbg={Screen,CONCEPTS:ALL,M};measure();buildBody();buildB();if(sheetN)buildSheet(sheetN);else buildPage();window.__ready=true};
 Promise.all([document.fonts.load(WORDFONT(100)),document.fonts.load('700 20px Unbounded'),document.fonts.load('500 14px Inter')]).catch(()=>{}).then(()=>document.fonts.ready).then(start);
 }
 </script>
