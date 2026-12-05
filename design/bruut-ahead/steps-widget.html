@@ -719,21 +719,22 @@ function r3shot4(){
 
 
 /* ================= ROUND 4: the walker back on the line, facing in ================= */
-let WMODE='B';
+let WMODE='A';
 function walkerOn(tip,ht,half,mode,o={}){
   const n=[-Math.sin(tip.ang),Math.cos(tip.ang)],hx=ht*.25,hy=ht*.5,s=ht/22,c=Math.cos(tip.ang);
   let x,y,rot=0,face=1;
-  if(mode==='A'){const d=hy-half;x=tip.x+n[0]*d;y=tip.y+n[1]*d;rot=tip.ang*180/Math.PI+180;face=-1}
+  let ex=hx,ey=hy;
+  if(mode==='A'){const d=hy-half;x=tip.x+n[0]*d;y=tip.y+n[1]*d;rot=tip.ang*180/Math.PI+180;face=-1;const cs=Math.abs(Math.cos(tip.ang)),sn=Math.abs(Math.sin(tip.ang));ex=cs*hx+sn*hy;ey=sn*hx+cs*hy}
   else{const ext=Math.abs(n[0])*hx+Math.abs(n[1])*hy,d=ext-half;x=tip.x+n[0]*d;y=tip.y+n[1]*d;
     if(mode==='B')face=Math.abs(c)>.35?(c<0?-1:1):(n[0]<0?-1:1);
     else{face=Math.abs(c)>.35?(c<0?-1:1):(n[0]<0?1:-1);rot=14*n[0]}}
-  return {x,y,hx,hy,svg:`<g transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${rot.toFixed(1)}) scale(${(s*face).toFixed(3)} ${s.toFixed(3)}) translate(-12.4 -11.9)">${walkerG(o.ph??Math.PI/2,o.pose||'walk',{sw:ht<14?3.1:2.8,col:'var(--fg)',halo:'var(--ring)'})}</g>`}}
+  return {x,y,hx:ex,hy:ey,svg:`<g transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${rot.toFixed(1)}) scale(${(s*face).toFixed(3)} ${s.toFixed(3)}) translate(-12.4 -11.9)">${walkerG(o.ph??Math.PI/2,o.pose||'walk',{sw:ht<14?3.1:2.8,col:'var(--fg)',halo:'var(--ring)'})}</g>`}}
 function r4shot(){
   const pos=[[.04,'Top'],[.25,'Right side'],[.5,'Bottom'],[.75,'Left side'],[.875,'Top-left corner']];
   const st1=f=>({steps:Math.round(f*GOAL),mi:MI(f*GOAL)}),st2=f=>{f=f<.07?.08:f;return {steps:Math.round((1+f)*GOAL),mi:MI((1+f)*GOAL)}};
   const OPT=[
-   ['A','Turns with the track, head to the centre','On the lane, feet on its outer edge, body pointing at the number. The most literal “facing the inside”: he lies sideways on the sides and walks <b>upside down along the top</b>, which you turned down in round 2. Around corners he rotates smoothly, the only option with no flip.',''],
-   ['B','Upright on the lane, facing the centre','On the lane, never past its outer edge: along the top his head is on the lane and he walks just under it; along the bottom he stands on it; on the sides he stands on it and faces the number. Along the top and bottom he faces the way he walks. Around corners he does not rotate; he turns to face the centre once at each corner (a quick mirror, eased in the app).','<span class="tag">Pick</span>'],
+   ['A','Turns with the track, head to the centre <span class="tag">Owner’s pick</span>','On the lane, feet on its outer edge, body pointing at the number. The most literal “facing the inside”: he lies sideways on the sides and walks <b>upside down along the top</b>, which you turned down in round 2. Around corners he rotates smoothly, the only option with no flip.',''],
+   ['B','Upright on the lane, facing the centre','On the lane, never past its outer edge: along the top his head is on the lane and he walks just under it; along the bottom he stands on it; on the sides he stands on it and faces the number. Along the top and bottom he faces the way he walks. Around corners he does not rotate; he turns to face the centre once at each corner (a quick mirror, eased in the app).',''],
    ['C','Upright, walking his way, leaning in','Same spot as B, but always in profile facing the direction of travel, leaning 14° toward the centre on the sides. At true size the lean barely reads, and on the left side he faces outward, which is what you didn’t want. Around corners the lean eases in; he flips twice a lap.','']];
   return `<section class="shot" data-shot="r4a" style="width:1560px">
   <h1>Round 4 · The walker on the track, facing in</h1>
@@ -743,12 +744,40 @@ function r4shot(){
     <div class="r4row">${pos.map(([f,l])=>`<div>${SCW(1.8,trackW3(st2(f),'full',{wmode:k}))}<div class="cellcap"><b>${l}</b> · lap 2 · ${fmt(st2(f).steps)}</div></div>`).join('')}</div>
     <div class="patch r4true">${pos.map(([f])=>trackW3(st1(f),'full',{wmode:k})).join('')}${pos.map(([f])=>trackW3(st2(f),'full',{wmode:k})).join('')}</div><div class="sub">True size · the same ten</div>
   </div>`).join('')}
-  <div class="r4opt"><div class="r4h"><span class="r4k" style="background:#2fd67b;color:#0a0a0b">B</span><div><h3>Applied: widget and in-app tile</h3><p>The pick on the widget and the Home tile at 7,412 and 21,000. The tile animates in the HTML: he walks the lane, cheers at the goal, turns in at each corner, then stands.</p></div></div>
+  <div class="r4opt"><div class="r4h"><span class="r4k" style="background:#2fd67b;color:#0a0a0b">A</span><div><h3>Confirmed: A, on the widget and in-app tile</h3><p>The owner’s pick at 7,412 and 21,000. The tile animates in the HTML: he walks the lane with his head to the centre, turning smoothly through every corner, cheers at the goal, then stands.</p></div></div>
     <div class="r4row" style="align-items:flex-start">
       <div class="patch" style="padding:16px;gap:16px">${trackW3(T3.mid)}${trackW3(T3.two)}</div>
       ${SCW(1.8,trackW3(T3.mid))}
-      <div><div class="app" style="display:flex;gap:14px;width:max-content">${SC(150,132,1.8,animTile3('an4a',7412,'B'))}${SC(150,132,1.8,animTile3('an4b',21000,'B'))}</div><div class="sub">In the app · 1.8× <button class="replay" onclick="playAll()">↻ Replay</button></div></div>
+      <div><div class="app" style="display:flex;gap:14px;width:max-content">${SC(150,132,1.8,animTile3('an4a',7412,'A'))}${SC(150,132,1.8,animTile3('an4b',21000,'A'))}</div><div class="sub">In the app · 1.8× <button class="replay" onclick="playAll()">↻ Replay</button></div></div>
     </div></div>
+  </section>`}
+
+
+
+function rfinal(){
+  const ks=[['early','312'],['mid','7,412'],['goal','Goal met'],['past','Past goal'],['two','2 laps'],['t100','100,000']];
+  const m=T3.mid,sm=skyData(7412);
+  const styles=[['Track · default',trackW3(m),trackT3(m)],['Hourly',skyW3(sm),skyT3(sm)],['Stride',strW3(m),strT3(m)]];
+  return `<section class="shot" data-shot="final">
+  <h1>Steps · final</h1>
+  <p class="lede">Track with walker A: he rides the lane, feet on its outer edge, head always to the centre, turning with the track (upside down along the top). Black keyline, never past the widget edge, never on the name row, number or words. Track is the default style; Hourly and Stride stay in Edit Widget.</p>
+  <div class="k">Track · widget · 1.25×</div>
+  <div class="grid6">${ks.map(([k,l])=>`<div>${SCW(1.25,trackW3(T3[k]))}<div class="cellcap"><b>${l}</b> · “${tSent3(T3[k]).replace(/<[^>]+>/g,'')}”</div></div>`).join('')}</div>
+  <div class="k" style="margin-top:16px">Track · in-app Home tile · 1.32×</div>
+  <div class="grid6">${ks.map(([k])=>`<div>${SC(150,132,1.32,trackT3(T3[k]))}</div>`).join('')}</div>
+  <div class="k" style="margin-top:16px">True size</div>
+  <div class="patch" style="width:max-content;gap:14px;padding:18px">${ks.map(([k])=>trackW3(T3[k])).join('')}</div>
+  <div class="together" style="grid-template-columns:430px 1fr;margin-top:26px">
+    <div>${editSheet3()}<div class="sub">Edit Widget · Style: Track (default), Hourly, Stride · Walker on or off</div></div>
+    <div>
+      <div class="k">The three styles · widget · 1.45×</div>
+      <div style="display:flex;gap:18px">${styles.map(([t,w])=>`<div>${SCW(1.45,w)}<div class="cellcap"><b>${t}</b></div></div>`).join('')}</div>
+      <div class="k" style="margin-top:18px">In-app Home tile · 1.5×</div>
+      <div class="app" style="display:flex;gap:16px;width:max-content">${styles.map(([t,w,ti])=>SC(150,132,1.5,ti)).join('')}</div>
+      <div class="k" style="margin-top:18px">True size</div>
+      <div class="patch" style="width:max-content;gap:18px">${styles.map(([t,w])=>w).join('')}</div>
+    </div>
+  </div>
   </section>`}
 
 </script>
@@ -790,8 +819,8 @@ function shot2(){
     ${ks.map(k=>`<div>${SC(150,132,2.2,v.t(ST[k]))}</div>`).join('')}
   </div>`).join('')}
   </section>`}
-WMODE='in';const R3AB=r3shot1()+r3shot2();WMODE='B';
-document.getElementById('root').innerHTML=r4shot()+`<div class="r1"><div class="k">Below: round 3</div></div>`+R3AB+r3shot3()+r3shot4()+`<div class="r1"><div class="k">Below: round 2, kept for reference</div></div>`+r2shot1()+r2shot2()+r2shot3()+`<div class="r1"><div class="k">Below: the first round, kept for reference</div></div>`+shot1()+shot2();
+const R3AB=r3shot1()+r3shot2();
+document.getElementById('root').innerHTML=rfinal()+`<div class="r1"><div class="k">Below: round 4, the walker options</div></div>`+r4shot()+`<div class="r1"><div class="k">Below: round 3</div></div>`+R3AB+r3shot3()+r3shot4()+`<div class="r1"><div class="k">Below: round 2, kept for reference</div></div>`+r2shot1()+r2shot2()+r2shot3()+`<div class="r1"><div class="k">Below: the first round, kept for reference</div></div>`+shot1()+shot2();
 ANIM.forEach(a=>a.still());
 document.fonts.ready.then(()=>{fitAll();ANIM.forEach(a=>a.still());document.querySelectorAll('.fs').forEach(b=>{const u=b.closest('.fcell').querySelector('.U[data-fit]');b.textContent=parseFloat(getComputedStyle(u).fontSize)});if(!navigator.webdriver)setTimeout(playAll,500);requestAnimationFrame(()=>{window.__ready=true})});
 </script>
