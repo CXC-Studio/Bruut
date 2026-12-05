@@ -248,7 +248,7 @@ enum MuscleActivity {
         while i < sorted.count {
             let end = sorted[i].date
             var last = i
-            while last + 1 < sorted.count, (sorted[last + 1].date == end) { last += 1 }
+            while (last + 1 < sorted.count), (sorted[last + 1].date == end) { last += 1 }
             // Only the sets inside the window ending at this workout.
             while (sorted[lower].date <= end.addingTimeInterval(-span)) { lower += 1 }
             let n = trained(Array(sorted[lower...last]), now: end).count

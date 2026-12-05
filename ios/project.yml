@@ -44,10 +44,10 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.skyhuddle.bruut
         # The icon and the alternates you earn (Settings > App icon) live in
-        # Resources/AppIcons.xcassets, made by Scripts/app-icon/build.py. The
-        # names must match AppIconChoice.iconName in Model/AppIconStore.swift.
+        # Resources/AppIcons.xcassets, copied from design/bruut-ahead/icon-export.
+        # The names must match AppIconChoice.iconName in Model/AppIconStore.swift.
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIconBlackout AppIconGold AppIconIron AppIconChalk"
+        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIconBlackout AppIconInverse AppIconGold AppIconIron AppIconEmerald AppIconChalk AppIconHalftone AppIconPlatinum"
         ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: "NO"
         SWIFT_VERSION: "6.0"
         SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
