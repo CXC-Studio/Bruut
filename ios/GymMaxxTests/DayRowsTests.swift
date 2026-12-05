@@ -94,13 +94,13 @@ struct DayRowsTests {
         let cal = calendar()
         let d = day(cal, 2026, 12, 1)
         let met = StepDayWords.row(StepDayValue(date: d, steps: 12_400, goal: 10_000), miles: 5.12, isToday: false, locale: english)
-        #expect(met == StepDayWords.Row(state: "Goal met", tone: .met, detail: "12,400 steps · goal 10,000 · 5.1 mi"))
+        #expect(met == StepDayWords.Row(state: "Goal met", tone: .met, detail: "12,400 · 5.1 mi"))
 
         let short = StepDayWords.row(StepDayValue(date: d, steps: 7_900, goal: 10_000), isToday: false, locale: english)
-        #expect(short == StepDayWords.Row(state: "2,100 short", tone: .open, detail: "7,900 steps · goal 10,000"))
+        #expect(short == StepDayWords.Row(state: "2,100 short", tone: .open, detail: "7,900 steps"))
 
         let today = StepDayWords.row(StepDayValue(date: d, steps: 7_900, goal: 10_000), isToday: true, locale: english)
-        #expect(today == StepDayWords.Row(state: "2,100 to go", tone: .open, detail: "7,900 so far · goal 10,000"))
+        #expect(today == StepDayWords.Row(state: "2,100 to go", tone: .open, detail: "7,900 so far"))
     }
 
     @Test func stepDaysExcusedPausedAndEmpty() {

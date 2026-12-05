@@ -399,7 +399,7 @@ struct HealthRowsTile: View {
         let next = items.first { !stack.isTaken($0) }
         let note = items.isEmpty ? "Add what you take" : next.map { "\($0.name) next" } ?? "All taken"
         return NavigationLink(value: Route.supplements) {
-            row(icon: "pills.fill", title: "Supplements", note: note, chevron: true) {
+            row(icon: "pill.fill", title: "Supplements", note: note, chevron: true) {
                 if !items.isEmpty {
                     VStack(alignment: .trailing, spacing: 4) {
                         valueText("\(taken) of \(items.count)", unit: nil)

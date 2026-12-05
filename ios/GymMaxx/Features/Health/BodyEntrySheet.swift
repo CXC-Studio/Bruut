@@ -76,7 +76,7 @@ struct WeightEntrySheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.g3) {
+        VStack(alignment: .leading, spacing: Space.g4) {
             SheetTopRow(title: mode == .new ? "Log" : title, close: { dismiss() }) {
                 if mode == .new, let measure {
                     MiniTrack(options: ["Weight", "Measurements"], selected: "Weight", title: { $0 },
@@ -86,7 +86,7 @@ struct WeightEntrySheet: View {
                 }
             }
             numberBlock
-                .padding(.top, Space.g2)
+                .padding(.top, Space.g4)
             nudges
             if mode != .goal { whenRow }
             Spacer(minLength: 0)
@@ -140,7 +140,7 @@ struct WeightEntrySheet: View {
     /// then the maths: what changed since the last weigh-in, and what it
     /// opened on.
     private var numberBlock: some View {
-        VStack(alignment: .leading, spacing: Space.g2) {
+        VStack(alignment: .leading, spacing: Space.g4) {
             HStack(alignment: .lastTextBaseline, spacing: 6) {
                 Text(draft.display)
                     .wide(.entry)

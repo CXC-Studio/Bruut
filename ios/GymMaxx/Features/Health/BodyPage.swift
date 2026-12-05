@@ -498,7 +498,7 @@ struct BodyWeightChart: View {
                     .foregroundStyle(goalInk)
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
                     .annotation(position: .top, alignment: .leading, spacing: 2) {
-                        Text("Goal \(BodyFormat.one(goal))").font(.caption2.weight(.bold)).foregroundStyle(Color.white.opacity(0.7))
+                        Text("Goal \(BodyFormat.trimmed(goal))").font(.caption2.weight(.bold)).foregroundStyle(Color.white.opacity(0.7))
                     }
             }
             if let held {

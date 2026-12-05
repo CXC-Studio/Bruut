@@ -178,7 +178,7 @@ struct LabsPage: View {
                         .foregroundStyle(Sprint.amber)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 2)
-                        .background(Sprint.amber.opacity(0.16), in: .rect(cornerRadius: 5, style: .continuous))
+                        .background(Sprint.amber.opacity(0.16), in: .capsule)
                 }
             }
             .layoutPriority(1)

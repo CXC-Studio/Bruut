@@ -715,7 +715,8 @@ struct WaterStoreTests {
 
         #expect(store.isDemo)
         #expect(store.unit == .ounces)
-        #expect(store.todayEntries.count == 4)
+        // The mockup's day: 12 + 8 + 12 + 8 + 12 + 6.
+        #expect(store.todayEntries.count == 6)
         #expect(store.todayText == "58")
         #expect(store.healthStatus == .unavailable)
 

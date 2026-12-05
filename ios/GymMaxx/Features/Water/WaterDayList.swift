@@ -65,7 +65,8 @@ struct WaterHourStrip: View {
         .chartYAxis(.hidden)
         .chartXAxis {
             AxisMarks(values: [0, 6, 12, 18, 23]) { value in
-                AxisValueLabel(centered: true) {
+                // Under its own hour, not halfway to the next tick.
+                AxisValueLabel(centered: false, anchor: .top) {
                     if let h = value.as(Int.self) { Text(Self.label(h)) }
                 }
                 .font(.caption2.weight(.semibold))

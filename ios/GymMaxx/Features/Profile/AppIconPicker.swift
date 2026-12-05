@@ -309,7 +309,7 @@ private struct IconPhone: View {
                     .frame(width: Self.icon, height: Self.icon)
                     .clipShape(shape)
                     .overlay { shape.strokeBorder(Color.white.opacity(0.08), lineWidth: 1) }
-                    .opacity(locked ? 0.45 : 1)
+                    .opacity(locked ? 0.8 : 1)
                     .overlay(alignment: .topTrailing) { if locked { LockBadge().offset(x: 7, y: -7) } }
                 Text("Bruut")
                     .font(.caption2.weight(.medium))
