@@ -258,7 +258,25 @@ struct RootView: View {
         guard Motion.uiTesting, let screen = UserDefaults.standard.string(forKey: "screen") else { return }
         switch screen {
         case "train": tab = .train
-        case "progress": tab = .progress
+        case "progress", "progressDoors": tab = .progress
+        case "calendar":
+            tab = .progress
+            progressPath.append(CalendarLink())
+        case "lift":
+            tab = .progress
+            progressPath.append(Route.lift("Bench Press"))
+        case "records":
+            tab = .progress
+            progressPath.append(Route.records)
+        case "badges", "badgeDetail":
+            tab = .progress
+            progressPath.append(Route.badges)
+        case "muscles":
+            tab = .progress
+            progressPath.append(Route.muscles)
+        case "recap":
+            tab = .progress
+            progressPath.append(Route.monthlyRecap)
         case "health": tab = .health
         case "preview":
             tab = .train
@@ -356,6 +374,9 @@ private struct RouteScreen: View {
             if let p = TrainingProgram.named(name) {
                 ProgramDetailView(program: p) { reset() }
             }
+        case .lift(let name): LiftPage(name: name)
+        case .records: PlateWallView()
+        case .badges: BadgesView()
         }
     }
 }

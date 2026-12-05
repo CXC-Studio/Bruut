@@ -51,6 +51,16 @@ WAIT=12 shot s15-editor       $NEW $PPL -screen editor
 shot s16-library      $NEW $PPL -screen library
 shot s17-howto        $NEW $PPL -screen howto
 shot s18-program      $NEW $PPL -screen program
+# Progress and the pages behind it. Pushed pages open after launch, so
+# they get a longer wait.
+WAIT=12 shot s19-progress-doors $TRAINED -screen progressDoors
+WAIT=12 shot s20-calendar     $TRAINED -screen calendar
+WAIT=12 shot s21-lift         $TRAINED -screen lift
+WAIT=12 shot s22-records      $TRAINED -screen records
+WAIT=12 shot s23-badges       $TRAINED -screen badges
+WAIT=14 shot s24-badge-detail $TRAINED -badgeDetail YES -screen badgeDetail
+WAIT=12 shot s25-muscles      $TRAINED -screen muscles
+WAIT=12 shot s26-recap        $TRAINED -screen recap
 # Last: finishing a workout moves the program on a day for later launches.
 WAIT=12 shot s13-record       $TRAINED -screen record
 WAIT=12 shot s14-done         $TRAINED -screen done

@@ -234,7 +234,128 @@ enum HalftoneDots {
         }
         return paint
     }
+
+    // MARK: Heat
+
+    /// Every muscle's dots on their own, at their level's size (0 to 3:
+    /// none, 1–4 sets, 5–9, 10+), and the body between them.
+    struct Heat {
+        var dim = Path()
+        var muscles: [Muscle: Path] = [:]
+    }
+
+    private nonisolated struct HeatKey: Hashable, Sendable {
+        let side: MuscleSide
+        let width: Int
+        let height: Int
+        let spacing: Int
+        let levels: [Muscle: Int]
+    }
+
+    private static var heatCache: [HeatKey: Heat] = [:]
+
+    /// The dot radius at each level, as a fraction of the spacing.
+    static let heatRadius: [CGFloat] = [0.27, 0.33, 0.38, 0.46]
+
+    static func heat(side: MuscleSide, levels: [Muscle: Int], size: CGSize, spacing: CGFloat) -> Heat {
+        guard size.width > 1, size.height > 1, spacing > 0.5 else { return Heat() }
+        let key = HeatKey(side: side, width: Int(size.width), height: Int(size.height), spacing: Int(spacing * 10), levels: levels)
+        if let hit = heatCache[key] { return hit }
+        let aspect = CGFloat(MuscleArt.aspect)
+        let scale = min(size.height, size.width / aspect)
+        let dx = (size.width - aspect * scale) / 2
+        let shapes = MuscleShapes.shapes(side)
+        let rects = shapes.map { $0.path.boundingRect }
+        let silhouette = MuscleShapes.body(side)
+        let silhouetteRects = silhouette.map { $0.boundingRect }
+        var out = Heat()
+        let row = spacing * 0.866
+        var y = spacing / 2
+        var odd = false
+        while y < size.height {
+            var x = odd ? spacing : spacing / 2
+            while x < size.width {
+                let u = CGPoint(x: (x - dx) / scale, y: y / scale)
+                var muscle: Muscle?
+                for i in shapes.indices where rects[i].contains(u) && shapes[i].path.contains(u) {
+                    muscle = shapes[i].muscle
+                    break
+                }
+                if let m = muscle {
+                    let level = min(3, max(0, levels[m] ?? 0))
+                    let r = spacing * heatRadius[level]
+                    out.muscles[m, default: Path()].addEllipse(in: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2))
+                } else {
+                    var inBody = false
+                    for i in silhouette.indices where silhouetteRects[i].contains(u) && silhouette[i].contains(u) {
+                        inBody = true
+                        break
+                    }
+                    if inBody {
+                        let r = spacing * 0.2
+                        out.dim.addEllipse(in: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2))
+                    }
+                }
+                x += spacing
+            }
+            y += row
+            odd.toggle()
+        }
+        if heatCache.count > 16 { heatCache.removeAll() }
+        heatCache[key] = out
+        return out
+    }
+
+    /// The muscle under a point of a figure drawn at `size`, if any.
+    static func muscle(at p: CGPoint, side: MuscleSide, size: CGSize) -> Muscle? {
+        let aspect = CGFloat(MuscleArt.aspect)
+        let scale = min(size.height, size.width / aspect)
+        guard scale > 0 else { return nil }
+        let dx = (size.width - aspect * scale) / 2
+        let u = CGPoint(x: (p.x - dx) / scale, y: p.y / scale)
+        return MuscleShapes.shapes(side).first { $0.path.boundingRect.insetBy(dx: -0.01, dy: -0.01).contains(u) && $0.path.contains(u) }?.muscle
+            ?? MuscleShapes.shapes(side).first { $0.path.boundingRect.contains(u) }?.muscle
+    }
 }
+
+/// The halftone body as a heat map (Progress › Muscles): each muscle's
+/// dots brighter and bigger with its level (17%, 42%, 70%, 100%). With a
+/// muscle picked, the rest dim to 45%. Tap or drag to pick.
+struct HalftoneHeat: View {
+    let side: MuscleSide
+    let levels: [Muscle: Int]
+    var highlight: Muscle? = nil
+    var spacing: CGFloat = 4.2
+    var pick: ((Muscle) -> Void)? = nil
+
+    private static let alpha: [Double] = [0.17, 0.42, 0.70, 1.0]
+
+    var body: some View {
+        GeometryReader { geo in
+            let heat = HalftoneDots.heat(side: side, levels: levels, size: geo.size, spacing: spacing)
+            let lit = highlight
+            let shades = Self.alpha
+            let lv = levels
+            Canvas { ctx, _ in
+                ctx.fill(heat.dim, with: .color(Color.white.opacity(0.10)))
+                for (m, path) in heat.muscles {
+                    let level = min(3, max(0, lv[m] ?? 0))
+                    var a = shades[level]
+                    if let lit, lit != m { a *= 0.45 }
+                    if lit == m { a = max(a, 0.9) }
+                    ctx.fill(path, with: .color(Color.white.opacity(a)))
+                }
+            }
+            .contentShape(.rect)
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { v in
+                        if let m = HalftoneDots.muscle(at: v.location, side: side, size: geo.size) { pick?(m) }
+                    }
+            )
+        }
+        .accessibilityHidden(true)
+    }
 
 // MARK: - Start
 

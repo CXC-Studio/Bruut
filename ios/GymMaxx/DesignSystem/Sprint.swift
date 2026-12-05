@@ -570,4 +570,10 @@ enum Route: Hashable {
     case howTo(String)
     /// A program's page, by the program's name.
     case program(String)
+    /// A lift's strength history page, by the lift's name.
+    case lift(String)
+    /// Records, the Plate Wall.
+    case records
+    /// Every badge, a board per family.
+    case badges
 }

@@ -36,7 +36,7 @@ struct WorkoutCalendarView: View {
     /// A workout's detail grows out of its board.
     @Namespace private var zoom
 
-    private static let gap: CGFloat = 4
+    private static let gap: CGFloat = 6
     /// The month board's scroll id, where a day row takes you back to.
     private static let top = "calendarTop"
 
@@ -50,25 +50,33 @@ struct WorkoutCalendarView: View {
     var body: some View {
         ScrollViewReader { scroller in
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 0) {
+                    BackHeader(title: "Calendar")
+                        .padding(.bottom, Space.g4)
                     if let month {
-                        monthCard(month)
+                        monthHead(month)
                             .id(Self.top)
-                        daySection
-                        dayList(month, scroller: scroller)
+                            .padding(.bottom, Space.g2)
+                        StatsRow(stats: monthStats(month))
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(spokenStats(month))
+                            .padding(.bottom, Space.g4)
+                        grid(month)
+                            .padding(.bottom, Space.g4)
+                        VStack(alignment: .leading, spacing: 14) {
+                            daySection
+                            dayList(month, scroller: scroller)
+                        }
                     }
                 }
                 .sprintScreen()
-                .padding(.top, Space.g2)
-                .padding(.bottom, Space.g8)
+                .padding(.top, Space.g1)
+                .padding(.bottom, Space.g8 * 2)
             }
         }
         .scrollIndicators(.hidden)
-        .bruutBackground()
-        .navigationTitle("Calendar")
-        .toolbarVisibility(.visible, for: .navigationBar)
-        .navigationBarTitleDisplayMode(.inline)
-        .minimizingTopBar()
+        .aheadPage()
+        .accessibilityIdentifier("calendarView")
         .onAppear(perform: load)
     }
 
@@ -84,80 +92,56 @@ struct WorkoutCalendarView: View {
         lastTimes = CalendarWorkout.lastTimes(days.flatMap { $0.workouts })
         index = list.firstIndex { m in m.days.contains { $0.date == day } } ?? max(0, list.count - 1)
         selected = day
+        // The screenshot walk opens on the month before, a record day picked.
+        if Motion.uiTesting, index > 0 {
+            let before = list[index - 1]
+            index -= 1
+            selected = before.days.last(where: \.hasRecord)?.date ?? before.defaultDay(today: cal.startOfDay(for: now))
+        }
     }
 
-    // MARK: The month board
+    // MARK: The month
 
-    private func monthCard(_ month: CalendarMonth) -> some View {
-        VStack(spacing: 0) {
-            BoardHeader {
-                ZStack(alignment: .leading) {
-                    HStack(spacing: 5) {
-                        Text(month.start.formatted(.dateTime.month(.wide))).boardTag()
-                        Text(month.start.formatted(.dateTime.year())).boardTag().foregroundStyle(Sprint.muted)
-                    }
+    /// "November" wide, with ‹ › as round buttons on the right.
+    private func monthHead(_ month: CalendarMonth) -> some View {
+        HStack(spacing: 8) {
+            ZStack(alignment: .leading) {
+                Text(month.start.formatted(.dateTime.month(.wide)))
+                    .wide(.sheet)
+                    .foregroundStyle(Color.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                     .id(month.start)
                     .transition(slide)
-                }
-                .clipped()
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(month.start.formatted(.dateTime.month(.wide).year()))
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("calendarMonth")
-            } trailing: {
-                HStack(spacing: Space.g1) {
-                    monthArrow(-1)
-                    monthArrow(1)
-                }
             }
-            StatStrip(stats: monthStats(month))
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(spokenStats(month))
-            BoardRule()
-            grid(month)
-                .padding(.horizontal, 14)
-                .padding(.top, 12)
-                .padding(.bottom, 14)
+            .clipped()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(month.start.formatted(.dateTime.month(.wide).year()))
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("calendarMonth")
+            Spacer(minLength: Space.g2)
+            RoundArrow(forward: false, enabled: months.indices.contains(index - 1), label: "Previous month") { move(-1) }
+                .accessibilityIdentifier("calendarPrev")
+            RoundArrow(forward: true, enabled: months.indices.contains(index + 1), label: "Next month") { move(1) }
+                .accessibilityIdentifier("calendarNext")
         }
-        .boardCard()
     }
 
-    private func monthArrow(_ step: Int) -> some View {
-        let enabled = months.indices.contains(index + step)
-        return Button { move(step) } label: {
-            Image(systemName: step < 0 ? "chevron.left" : "chevron.right")
-                .font(.system(size: 13, weight: .heavy))
-                .foregroundStyle(Color.white)
-                .frame(width: 30, height: 30)
-                .background(Color.white.opacity(0.09), in: .circle)
-                .hitArea44()
-        }
-        .pressFeel()
-        .opacity(enabled ? 1 : 0.3)
-        .disabled(!enabled)
-        .accessibilityLabel(step < 0 ? "Previous month" : "Next month")
-        .accessibilityIdentifier(step < 0 ? "calendarPrev" : "calendarNext")
-    }
-
-    /// The month slides in from the side you're heading to. Reduce Motion fades.
+    /// The month sliding in from the side you're heading to. Reduce Motion fades.
     private var slide: AnyTransition {
         if reduceMotion { return AnyTransition.opacity }
         return AnyTransition.push(from: forward ? .trailing : .leading)
     }
 
-    /// The month's counts: workouts, sets (a dash when a month's workouts
-    /// kept none), pounds lifted and records, gold when there are any.
-    private func monthStats(_ month: CalendarMonth) -> [StripStat] {
+    /// "17 workouts · 331k lb · 4 records", records gold.
+    private func monthStats(_ month: CalendarMonth) -> [AheadStat] {
         let n = month.workoutCount
-        let records = month.records
-        return [
-            StripStat(id: "workouts", value: "\(n)", label: n == 1 ? "Workout" : "Workouts"),
-            StripStat(id: "sets", value: (month.sets > 0 || n == 0) ? "\(month.sets)" : "–",
-                      label: month.sets == 1 ? "Set" : "Sets"),
-            StripStat(id: "volume", value: WorkoutText.compact(month.volume), label: "Lb lifted"),
-            StripStat(id: "records", value: "\(records)", label: records == 1 ? "Record" : "Records",
-                      tint: records > 0 ? Sprint.gold : Color.white, mark: records > 0 ? .plate : .nothing)
-        ]
+        var out = [AheadStat(value: "\(n)", word: n == 1 ? "workout" : "workouts")]
+        if month.volume > 0 {
+            out.append(AheadStat(value: "\(Int((Double(month.volume) / 1000).rounded()))k", word: "lb"))
+        }
+        out.append(AheadStat(value: "\(month.records)", word: month.records == 1 ? "record" : "records", gold: month.records > 0))
+        return out
     }
 
     private func grid(_ month: CalendarMonth) -> some View {
@@ -166,9 +150,8 @@ struct WorkoutCalendarView: View {
             HStack(spacing: Self.gap) {
                 ForEach(0..<7, id: \.self) { c in
                     Text(c < initials.count ? initials[c] : "")
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .tracking(0.6)
-                        .foregroundStyle(Sprint.muted)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(Sprint.faint)
                         .dynamicTypeSize(...DynamicTypeSize.xLarge)
                         .frame(maxWidth: .infinity)
                 }
@@ -192,7 +175,7 @@ struct WorkoutCalendarView: View {
         .onGeometryChange(for: CGFloat.self) { proxy in
             proxy.size.width
         } action: { width in
-            side = max(30, min(46, ((width - Self.gap * 6) / 7).rounded(.down)))
+            side = max(30, min(40, ((width - Self.gap * 6) / 7).rounded(.down)))
         }
         // Sideways swipes change the month; the page still scrolls up and down.
         .simultaneousGesture(
@@ -215,9 +198,8 @@ struct WorkoutCalendarView: View {
         if let day {
             let isSelected = selected == day.date
             Button { select(day.date) } label: {
-                HeatmapCell(level: day.level, tier: day.tier(peak: peak), isToday: day.isToday,
-                            isSelected: isSelected, size: side,
-                            label: "\(TrainingLog.calendar.component(.day, from: day.date))")
+                CalendarSquare(day: day, picked: isSelected, side: side,
+                               number: TrainingLog.calendar.component(.day, from: day.date))
                     .frame(maxWidth: .infinity, minHeight: Space.minHit)
                     .contentShape(.rect)
             }
@@ -244,7 +226,7 @@ struct WorkoutCalendarView: View {
     @ViewBuilder
     private var daySection: some View {
         if let day = selectedDay {
-            DayBand(day: day, line: bandLine(day), tag: bandTag(day))
+            DayStateLine(day: day)
                 .id(day.date)
             ForEach(day.workouts) { workout in
                 NavigationLink {
@@ -266,31 +248,6 @@ struct WorkoutCalendarView: View {
                 .padding(.horizontal, Space.g4)
                 .boardCard()
         }
-    }
-
-    /// The line under the band's title.
-    private func bandLine(_ day: HeatmapDay) -> String {
-        switch day.band {
-        case .trained:
-            return day.trainedLine()
-        case .record:
-            return day.recordLine(styles: day.styles)
-        case .rest:
-            let cal = TrainingLog.calendar
-            let days = CalendarMonth.daysTrained(inWeekOf: day.date, months: months, calendar: cal)
-            let thisWeek = cal.isDate(day.date, equalTo: .now, toGranularity: .weekOfYear)
-            return HeatmapDay.restLine(weekDays: days, target: TrainingLog.target, thisWeek: thisWeek)
-        case .today:
-            return "Finish a workout and it lands here"
-        case .future:
-            return "Workouts you finish that day land here"
-        }
-    }
-
-    /// The band header's right tag: the day's workouts, else its week.
-    private func bandTag(_ day: HeatmapDay) -> String {
-        if day.trained { return countLabel(day.workouts.count, "workout") }
-        return "Week \(TrainingLog.calendar.component(.weekOfYear, from: day.date))"
     }
 
     // MARK: The month's days
@@ -384,5 +341,73 @@ nonisolated enum CalendarDayWords {
             return Row(state: "Trained", tone: .met, detail: detail)
         }
         return Row(state: day.title, tone: .rest, detail: "")
+    }
+}
+
+/// One day of the month (design/bruut-ahead/DESIGN.md, "Calendar"): the
+/// number inside a square, r about a third of its side. Trained: green
+/// with a dark number; a record day gold; rest white 4.5% with a grey
+/// number; today a 2 pt white ring inside; picked a white ring outside,
+/// after a 2 pt black gap.
+struct CalendarSquare: View {
+    let day: HeatmapDay
+    let picked: Bool
+    let side: CGFloat
+    let number: Int
+
+    var body: some View {
+        let r = side * 0.34
+        let shape = RoundedRectangle(cornerRadius: r, style: .continuous)
+        ZStack {
+            if day.hasRecord {
+                shape.fill(Sprint.gold.opacity(0.98))
+            } else if day.trained {
+                shape.fill(Sprint.green.opacity(0.98))
+            } else {
+                shape.fill(Color.white.opacity(day.isFuture ? 0.02 : 0.045))
+            }
+            Text("\(number)")
+                .font(.footnote.weight(day.trained ? .bold : .medium))
+                .foregroundStyle(day.trained ? BoardPalette.greenInk : (day.isFuture ? Sprint.faint.opacity(0.6) : Sprint.faint))
+                .monospacedDigit()
+                .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            if day.isToday {
+                shape.strokeBorder(Color.white, lineWidth: 2)
+            }
+        }
+        .frame(width: side, height: side)
+        .padding(4)
+        .overlay {
+            if picked {
+                RoundedRectangle(cornerRadius: r + 4, style: .continuous)
+                    .strokeBorder(Color.white, lineWidth: 2)
+            }
+        }
+    }
+}
+
+/// The picked day's state as a word: the gold plate and "New record"
+/// gold, "Trained" green or "Rest day" grey, then "· Fri, Nov 13".
+struct DayStateLine: View {
+    let day: HeatmapDay
+
+    var body: some View {
+        let date = day.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+        HStack(spacing: 8) {
+            switch day.band {
+            case .record:
+                PlateMark(size: 20)
+                Text(day.bandTitle).foregroundStyle(Sprint.gold)
+            case .trained:
+                Circle().fill(Sprint.green).frame(width: 8, height: 8).accessibilityHidden(true)
+                Text(day.bandTitle).foregroundStyle(Sprint.green)
+            default:
+                Text(day.bandTitle).foregroundStyle(Sprint.muted)
+            }
+            Text("· \(date)").foregroundStyle(Color.white.opacity(0.86))
+        }
+        .font(.subheadline.weight(.bold))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("dayBand")
     }
 }

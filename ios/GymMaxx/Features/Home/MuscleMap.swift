@@ -873,34 +873,36 @@ struct MusclesView: View {
     var body: some View {
         let logged = MuscleActivity.loggedSets(session: session)
         let summary = MuscleActivity.summary(of: logged, window: window)
+        let pick = selected ?? sorted(summary).first
         ScrollView {
-            VStack(alignment: .leading, spacing: Space.g4) {
-                header
+            VStack(alignment: .leading, spacing: 0) {
+                BackHeader(title: "Muscles")
+                    .padding(.bottom, Space.g4)
+                hero(summary)
+                    .padding(.bottom, Space.g4)
                 controls
-
-                headline(summary)
-
-                figure(summary)
-
-                MuscleLegend(mode: mode).frame(maxWidth: .infinity)
-
+                    .padding(.bottom, Space.g4)
+                figures(summary, pick: pick)
+                    .padding(.bottom, Space.g3)
+                if let m = pick, summary.hasHistory {
+                    pickedRow(m, summary, logged: logged)
+                        .padding(.bottom, Space.g5)
+                }
                 if mode == .recovery {
                     Label("Estimated from your logged sets and time since. Not a measurement.", systemImage: "info.circle")
                         .font(.footnote.weight(.medium))
                         .foregroundStyle(Sprint.muted)
                         .fixedSize(horizontal: false, vertical: true)
+                        .padding(.bottom, Space.g4)
                         .accessibilityIdentifier("recoveryNote")
                 }
-
                 if summary.hasHistory {
-                    Text(line(summary)).tSub()
-                        .fixedSize(horizontal: false, vertical: true)
                     list(summary)
+                        .padding(.bottom, Space.g4)
                 } else {
                     EmptyState(systemImage: "figure.strengthtraining.traditional", title: "No sets logged yet",
                                message: "Finish a workout and the muscles it worked fill in here.")
                 }
-
                 Text(mode == .sets
                      ? "A set counts once for the muscle it mainly works and half for each one that helps. Most lifters grow on 10 to 20 a week; past 20 gets a small marker, as more isn't always better."
                      : "A muscle reads as recently worked for the first half of its recovery time and recovering for the rest: about 24 hours after under 3 hard sets, 48 after 3 to 5, 72 after 6 or more. Apple Health doesn't measure muscle recovery.")
@@ -908,239 +910,166 @@ struct MusclesView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .sprintScreen()
-            .padding(.bottom, Space.g8)
+            .padding(.top, Space.g1)
+            .padding(.bottom, Space.g8 * 2)
         }
         .scrollIndicators(.hidden)
-        .background(Sprint.bg)
-        .toolbarVisibility(.visible, for: .navigationBar)
-        .navigationBarTitleDisplayMode(.inline)
+        .aheadPage()
+        .accessibilityIdentifier("musclesView")
         .sheet(item: $detail) { m in
             MuscleDetailSheet(muscle: m, summary: summary,
                               lines: MuscleActivity.lifts(for: m, in: logged, now: summary.now, days: window.days))
         }
     }
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: Space.g1) {
-            HStack(spacing: Space.g2) {
-                Text(mode == .sets ? "Last \(window.title) · hard sets" : "Right now · recovery").tCap()
-                if mode == .recovery { StateTag(text: "Estimate") }
-            }
-            Text("Muscles").font(.display(40, .black)).textCase(.uppercase)
-                .accessibilityAddTraits(.isHeader)
-        }
-    }
+    // MARK: Hero
 
-    /// Every control in sight: what the colours mean (Trained or Recovery)
-    /// as the kit's segmented track, and, for Trained, the window as two
-    /// chips, never a hidden menu. Each segment is `pane-Trained` /
-    /// `pane-Recovery`, the names the screenshot walk taps.
-    private var controls: some View {
-        VStack(alignment: .leading, spacing: Space.g2) {
-            SegmentedTrack(options: MuscleMode.allCases, selected: mode,
-                           title: { $0.rawValue }, identifier: { "pane-\($0.rawValue)" },
-                           label: "View") { m in
-                mode = m
-            }
-            .accessibilityIdentifier("muscleMode")
-
+    /// "82 sets / this week", then "13 of 15 muscle groups trained." In
+    /// Recovery: the fresh groups and the days since the last workout.
+    private func hero(_ s: MuscleSummary) -> some View {
+        let groups = Muscle.allCases.count
+        return VStack(alignment: .leading, spacing: Space.g3) {
             if mode == .sets {
-                HStack(spacing: Space.g2) {
-                    Caps(text: "Window")
-                    ForEach(MuscleWindow.allCases) { w in
-                        windowChip(w)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("muscleWindow")
+                let trained = Muscle.allCases.filter { s.sets($0) >= 0.25 }.count
+                BigCount(number: "\(s.hardSets)", noun: s.hardSets == 1 ? "set" : "sets",
+                         state: window == .week ? "this week" : "in 4 weeks", stateColor: Sprint.muted)
+                MathLine(text: Text("\(Text("\(trained) of \(groups)").foregroundStyle(Color.white).bold()) muscle groups trained."),
+                         size: .body.weight(.semibold))
+            } else {
+                let fresh = Muscle.allCases.filter { s.state($0) == .fresh }.count
+                let days = s.lastWorkout.map { MuscleActivity.daysSince($0, now: s.now) }
+                BigCount(number: "\(fresh)", noun: "fresh", state: "of \(groups) groups", stateColor: Sprint.muted)
+                MathLine(text: Text(days.map { $0 == 0 ? "You trained today." : "\($0) \($0 == 1 ? "day" : "days") since your last workout." }
+                                    ?? "No workouts logged yet."),
+                         size: .body.weight(.semibold))
             }
         }
-    }
-
-    /// Two big numbers over the figure, from the log.
-    private func headline(_ s: MuscleSummary) -> some View {
-        let stats: [(String, String)]
-        if mode == .sets {
-            let trained = Muscle.allCases.filter { s.sets($0) >= 0.25 }.count
-            let span = window == .week ? "this week" : "in 4 weeks"
-            stats = [("\(trained)", "Muscle groups\ntrained \(span)"), ("\(s.hardSets)", "Hard sets\n\(span)")]
-        } else {
-            let fresh = Muscle.allCases.filter { s.state($0) == .fresh }.count
-            let days = s.lastWorkout.map { "\(MuscleActivity.daysSince($0, now: s.now))" } ?? "–"
-            stats = [("\(fresh)", "Fresh muscle\ngroups"), (days, "Days since your\nlast workout")]
-        }
-        return HStack(alignment: .top, spacing: Space.g4) {
-            ForEach(stats.indices, id: \.self) { i in
-                VStack(spacing: 2) {
-                    Text(stats[i].0)
-                        .bigNumber(44, .black)
-                        .foregroundStyle(.white)
-                    Text(stats[i].1)
-                        .font(.caption.weight(.bold))
-                        .textCase(.uppercase)
-                        .tracking(0.6)
-                        .multilineTextAlignment(.center)
-                        .foregroundStyle(Sprint.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity)
-                .accessibilityElement(children: .combine)
-            }
-        }
-        // The numbers roll when the view or the window changes.
         .animation(still ? nil : Motion.settle, value: mode)
         .animation(still ? nil : Motion.settle, value: window)
+        .accessibilityElement(children: .combine)
         .accessibilityIdentifier("muscleHeadline")
     }
 
+    /// Trained / Recovery, and 7 days / 4 wks, in one row.
+    private var controls: some View {
+        HStack(spacing: Space.g2) {
+            MiniTrack(options: MuscleMode.allCases, selected: mode, title: { $0.rawValue },
+                      identifier: { "pane-\($0.rawValue)" }, label: "View") { m in
+                Motion.perform(Motion.settle, reduceMotion: reduceMotion) { mode = m }
+            }
+            .accessibilityIdentifier("muscleMode")
+            if mode == .sets {
+                MiniTrack(options: MuscleWindow.allCases, selected: window, title: { $0 == .week ? "7 days" : "4 wks" },
+                          identifier: { "muscleWindow-\($0.days)" }, label: "Window") { w in
+                    Motion.perform(Motion.settle, reduceMotion: reduceMotion) { window = w }
+                }
+                .accessibilityIdentifier("muscleWindow")
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    // MARK: The body
+
+    /// The dot level of a muscle: by sets (none, 1–4, 5–9, 10+), or in
+    /// Recovery by how recently it worked.
+    private func level(_ m: Muscle, _ s: MuscleSummary) -> Int {
+        if mode == .recovery {
+            switch s.state(m) {
+            case .recent: return 3
+            case .recovering: return 2
+            case .fresh: return 0
+            }
+        }
+        let v = s.sets(m)
+        if v >= 10 { return 3 }
+        if v >= 5 { return 2 }
+        if v >= 1 { return 1 }
+        return 0
+    }
+
+    /// Front and back side by side, "FRONT" and "BACK" under them, and the
+    /// picked muscle's callout above. Tap or drag across a figure to pick.
+    private func figures(_ s: MuscleSummary, pick: Muscle?) -> some View {
+        var levels: [Muscle: Int] = [:]
+        for m in Muscle.allCases { levels[m] = level(m, s) }
+        let callout = pick.map { m in (m.name, mode == .sets ? "\(MuscleShade.setsText(s.sets(m))) sets" : s.state(m).title) }
+        return VStack(spacing: Space.g2) {
+            ZStack {
+                if let callout, selected != nil {
+                    VStack(spacing: 0) {
+                        Text(callout.0).font(.caption2.weight(.semibold)).foregroundStyle(Color.black.opacity(0.6))
+                        Text(callout.1).wide(.small).foregroundStyle(Color.black)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 5)
+                    .background(Color.white, in: .rect(cornerRadius: 10, style: .continuous))
+                    .transition(.opacity)
+                }
+            }
+            .frame(height: 40)
+            HStack(spacing: Space.g3) {
+                ForEach([MuscleSide.front, .back], id: \.self) { side in
+                    VStack(spacing: Space.g2) {
+                        HalftoneHeat(side: side, levels: levels, highlight: selected) { m in
+                            guard selected != m else { return }
+                            Feel.selection()
+                            selected = m
+                        }
+                        .frame(height: 260)
+                        Caps(text: side == .front ? "Front" : "Back")
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Body map. Pick a muscle from the list below.")
+        .accessibilityIdentifier("muscleFigure")
+    }
+
+    /// "Chest  On target", the lifts that made the sets, the number right.
+    private func pickedRow(_ m: Muscle, _ s: MuscleSummary, logged: [LoggedSet]) -> some View {
+        let v = s.sets(m)
+        let word: (String, Color)
+        if mode == .recovery {
+            word = (s.state(m).title, s.state(m) == .fresh ? Sprint.green : Color.white)
+        } else if v > MuscleShade.highVolume {
+            word = ("Very high", Color.white)
+        } else if v >= 10 {
+            word = ("On target", Sprint.green)
+        } else if v >= 5 {
+            word = ("Building", Color.white)
+        } else {
+            word = ("Low", Sprint.muted)
+        }
+        let lines = MuscleActivity.lifts(for: m, in: logged, now: s.now, days: window.days)
+        let made = lines.prefix(4).map { "\($0.lift) \($0.sets.count)" }.joined(separator: " · ")
+        return Button { detail = m } label: {
+            HStack(alignment: .center, spacing: Space.g3) {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 8) {
+                        Text(m.name).font(.headline).foregroundStyle(Color.white)
+                        Text(word.0).font(.subheadline.weight(.bold)).foregroundStyle(word.1)
+                    }
+                    if !made.isEmpty {
+                        Text(made).font(.caption.weight(.medium)).foregroundStyle(Sprint.muted).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: Space.g2)
+                Text(mode == .sets ? MuscleShade.setsText(v) : "")
+                    .wide(.stat)
+                    .foregroundStyle(Color.white)
+            }
+            .padding(.vertical, Space.g2)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Shows its sets and exercises")
+        .accessibilityIdentifier("musclePicked")
+    }
+
     private var still: Bool { reduceMotion || Motion.uiTesting }
-
-    /// A window chip: the kit's chip, grey at rest, white when picked (a
-    /// state, not an action, so never the primary). 44 pt to tap.
-    private func windowChip(_ w: MuscleWindow) -> some View {
-        Chip(title: w.title, selected: window == w, small: true) {
-            guard window != w else { return }
-            Feel.selection()
-            Motion.perform(Motion.settle, reduceMotion: reduceMotion) { window = w }
-        }
-        .accessibilityIdentifier("muscleWindow-\(w.days)")
-    }
-
-    private var showsHint: Bool { Motion.uiTesting || !hintSeen }
-
-    /// The figure, as big as fits (about 60% of the screen's height), with
-    /// every way to use it in sight: "Tap any muscle" until you have, which
-    /// side this is, a labelled flip button, and the other side as a small
-    /// figure in the corner that flips to it. A horizontal swipe flips too.
-    private func figure(_ s: MuscleSummary) -> some View {
-        let other: MuscleSide = side == .front ? .back : .front
-        return ZStack {
-            MuscleMapView(mode: mode, week: s.week, selected: $selected, sides: [side],
-                          averaged: window == .month, onPick: { m in open(m) }, fresh: s.trainedToday)
-                .scaleEffect(x: mirrored ? -1 : 1, y: 1)
-                .rotation3DEffect(.degrees(turn), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, Space.g6)
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 30)
-                        .onEnded { v in
-                            let w = v.translation.width
-                            if (abs(w) > 60), (abs(w) > abs(v.translation.height) * 1.5) { flip(w > 0 ? 1 : -1) }
-                        }
-                )
-
-            VStack {
-                HStack(alignment: .top) {
-                    if showsHint {
-                        Label("Tap any muscle", systemImage: "hand.tap.fill")
-                            .font(.footnote.weight(.bold))
-                            .foregroundStyle(Color.black)
-                            .padding(.horizontal, Space.g3)
-                            .frame(minHeight: 32)
-                            .background(Color.white, in: .capsule)
-                            .allowsHitTesting(false)
-                            .transition(.opacity)
-                            .accessibilityIdentifier("muscleHint")
-                    }
-                    Spacer(minLength: Space.g2)
-                    Caps(text: side == .front ? "Front" : "Back")
-                        .padding(.top, Space.g2)
-                        .accessibilityHidden(true)
-                }
-                Spacer(minLength: 0)
-                HStack(alignment: .bottom) {
-                    Button { flip(1) } label: {
-                        Label(other == .back ? "Show back" : "Show front", systemImage: "arrow.triangle.2.circlepath")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, Space.g4)
-                            .frame(minHeight: 44)
-                            .background(Sprint.s2, in: .capsule)
-                            .contentShape(.capsule)
-                    }
-                    .pressFeel()
-                    .accessibilityLabel(side == .front ? "Show the back" : "Show the front")
-                    .accessibilityIdentifier("muscleFlip")
-                    Spacer(minLength: Space.g2)
-                    // The other side, small: a second way to flip, and a
-                    // reminder that there is one.
-                    Button { flip(1) } label: {
-                        VStack(spacing: 2) {
-                            MuscleMapView(mode: mode, week: s.week, selected: .constant(selected), interactive: false,
-                                          sides: [other], averaged: window == .month, identifier: "muscleThumb")
-                                .frame(width: 40, height: 76)
-                            Caps(text: other == .front ? "Front" : "Back")
-                        }
-                        .padding(6)
-                        .background(Sprint.s1, in: .rect(cornerRadius: 12, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Sprint.stroke, lineWidth: 1))
-                        .contentShape(.rect)
-                    }
-                    .pressFeel()
-                    .accessibilityHidden(true)
-                }
-            }
-        }
-        .containerRelativeFrame(.vertical) { length, _ in min(600, max(420, length * 0.62)) }
-    }
-
-    /// Turns the figure around: a half turn about its upright axis, toward
-    /// `direction` (1 rightward, -1 leftward). The side changes edge-on, at
-    /// 90 degrees, and the second half is drawn mirrored so it reads the
-    /// right way round at 180. Reduce Motion gets a short plain fade.
-    private func flip(_ direction: Double) {
-        guard !turning else { return }
-        Feel.selection()
-        let next: MuscleSide = side == .front ? .back : .front
-        if Motion.uiTesting {
-            side = next
-            return
-        }
-        if reduceMotion {
-            withAnimation(Motion.fade) { side = next }
-            return
-        }
-        turning = true
-        // The two-part flip keeps its own eases: in to edge-on, out to the
-        // far side. A spring would overshoot past 90 and show the wrong side.
-        withAnimation(.easeIn(duration: 0.15), completionCriteria: .logicallyComplete) {
-            turn = 90 * direction
-        } completion: {
-            var jump = Transaction()
-            jump.disablesAnimations = true
-            withTransaction(jump) {
-                side = next
-                mirrored = true
-            }
-            withAnimation(.easeOut(duration: 0.2), completionCriteria: .logicallyComplete) {
-                turn = 180 * direction
-            } completion: {
-                var reset = Transaction()
-                reset.disablesAnimations = true
-                withTransaction(reset) {
-                    turn = 0
-                    mirrored = false
-                }
-                turning = false
-            }
-        }
-    }
-
-    /// Opens a muscle's detail just after the press on its plates lands.
-    private func open(_ m: Muscle) {
-        if !hintSeen, !Motion.uiTesting {
-            Motion.perform(Motion.fade, reduceMotion: reduceMotion) { hintSeen = true }
-        }
-        if still {
-            detail = m
-            return
-        }
-        Task {
-            try? await Task.sleep(for: .milliseconds(120))
-            detail = m
-        }
-    }
 
     /// The plain line under the map: the top three, or what's still
     /// recovering.

@@ -1,0 +1,320 @@
+import SwiftUI
+
+// The Progress pages' shared pieces (design/bruut-ahead/DESIGN.md,
+// "Progress" to "Monthly recap"): the hero pattern (a huge numeral, the
+// noun beside it and its state under the noun as a coloured word), the
+// twelve weeks of bars, the 90-day line, the round arrows, the small
+// switch, and the gold plate as a mark. Feature code names these instead of
+// writing sizes of its own.
+
+// MARK: - The hero
+
+/// "11 weeks / on target": Unbounded Bold 112 at −6%, the noun Unbounded 24
+/// beside it (12% of the numeral's size away, its top at 29% of it), and
+/// the state under the noun in Inter Bold 15, in its colour. On a wash the
+/// state stays white with a small green tick before it.
+struct BigCount: View {
+    let number: String
+    let noun: String
+    var state: String? = nil
+    var stateColor: Color = Sprint.muted
+    var numberColor: Color = .white
+    /// The green tick before the state (on a wash).
+    var tick = false
+    /// An up arrow before the state ("▲ 1 on October").
+    var up = false
+
+    private let size: CGFloat = Wide.mega.rawValue
+
+    var body: some View {
+        let lift: CGFloat = size * 0.30
+        HStack(alignment: .firstTextBaseline, spacing: size * 0.12) {
+            Text(number)
+                .font(.wide(.mega))
+                .tracking(-0.06 * size)
+                .foregroundStyle(numberColor)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .fixedSize(horizontal: false, vertical: true)
+                .contentTransition(.numericText())
+            VStack(alignment: .leading, spacing: 6) {
+                Text(noun)
+                    .wide(.tile)
+                    .foregroundStyle(Color.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                if let state {
+                    HStack(spacing: 6) {
+                        if tick { GreenTick() }
+                        if up {
+                            Image(systemName: "arrowtriangle.up.fill")
+                                .font(.caption2.weight(.black))
+                                .foregroundStyle(stateColor)
+                                .accessibilityHidden(true)
+                        }
+                        Text(state)
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(stateColor)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                }
+            }
+            .alignmentGuide(.firstTextBaseline) { d in d[.firstTextBaseline] + lift }
+            .layoutPriority(-1)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([number, noun, state].compactMap { $0 }.joined(separator: " "))
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+// MARK: - A sentence of maths
+
+/// "**3 of 4** this week. One more by Sunday makes it 12.": Inter
+/// Semibold, the leading figures white and bold, the rest white 86%.
+struct MathLine: View {
+    let text: Text
+    var size: Font = .title3.weight(.semibold)
+
+    var body: some View {
+        text
+            .font(size)
+            .foregroundStyle(Color.white.opacity(0.86))
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+// MARK: - Twelve weeks
+
+/// One week of the strip: its workouts done and its target.
+struct WeekColumn: Identifiable, Hashable {
+    let id: Date
+    let done: Int
+    let target: Int
+    let current: Bool
+}
+
+/// Twelve weeks, oldest left: a column per week of bars 7 tall, one per
+/// workout of the target, green when done; this week's still-to-come
+/// bars dashed white. Labels under it: the first week and "This week".
+struct TwelveWeeks: View {
+    let weeks: [WeekColumn]
+    var firstLabel: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .bottom, spacing: 0) {
+                ForEach(Array(weeks.enumerated()), id: \.element.id) { i, w in
+                    column(w)
+                    if i < weeks.count - 1 { Spacer(minLength: 3) }
+                }
+            }
+            HStack {
+                Text(firstLabel)
+                Spacer()
+                Text("This week")
+            }
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(Color.white.opacity(0.7))
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken)
+    }
+
+    private func column(_ w: WeekColumn) -> some View {
+        let rows = max(1, w.target)
+        return VStack(spacing: 3) {
+            ForEach(0..<rows, id: \.self) { k in
+                // The top bar is the last workout of the target.
+                let slot = rows - 1 - k
+                let done = slot < w.done
+                let shape = RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                Group {
+                    if done {
+                        shape.fill(Sprint.green)
+                    } else if w.current {
+                        shape.strokeBorder(Color.white.opacity(0.85), style: StrokeStyle(lineWidth: 1, dash: [2, 1.5]))
+                    } else {
+                        shape.fill(Color.black.opacity(0.28))
+                    }
+                }
+                .frame(height: 7)
+            }
+        }
+        .frame(maxWidth: 22)
+    }
+
+    private var spoken: String {
+        let hit = weeks.filter { !$0.current && $0.done >= $0.target }.count
+        return "Last \(weeks.count) weeks: \(hit) on target"
+    }
+}
+
+// MARK: - The 90-day line
+
+/// A small white line of values ending in a white dot (the max cells, 50 × 22).
+nonisolated struct SparkPath: Shape {
+    let values: [Double]
+
+    static func point(_ i: Int, _ values: [Double], in rect: CGRect) -> CGPoint {
+        let lo = values.min() ?? 0, hi = values.max() ?? 1
+        let span = max(hi - lo, 0.0001)
+        let x = rect.minX + rect.width * CGFloat(i) / CGFloat(max(1, values.count - 1))
+        let y = rect.minY + 3 + (rect.height - 6) * CGFloat(1 - (values[i] - lo) / span)
+        return CGPoint(x: x, y: y)
+    }
+
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        guard values.count > 1 else { return p }
+        for i in values.indices {
+            let pt = Self.point(i, values, in: rect)
+            if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
+        }
+        return p
+    }
+}
+
+struct Sparkline: View {
+    let values: [Double]
+
+    var body: some View {
+        GeometryReader { g in
+            let rect = CGRect(origin: .zero, size: g.size)
+            ZStack {
+                SparkPath(values: values)
+                    .stroke(Color.white.opacity(0.9), style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
+                if values.count > 1 {
+                    let end = SparkPath.point(values.count - 1, values, in: rect)
+                    Circle().fill(Color.white).frame(width: 5, height: 5).position(end)
+                }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Round arrows
+
+/// ‹ or › as a round button: 36 (or 32) drawn, 44 to tap, #1D1D20.
+struct RoundArrow: View {
+    let forward: Bool
+    var side: CGFloat = 36
+    var enabled = true
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: forward ? "chevron.right" : "chevron.left")
+                .font(.footnote.weight(.heavy))
+                .foregroundStyle(Color.white)
+                .frame(width: side, height: side)
+                .background(Sprint.s2, in: .circle)
+                .contentShape(MinHitShape())
+        }
+        .buttonStyle(.plain)
+        .opacity(enabled ? 1 : 0.35)
+        .disabled(!enabled)
+        .accessibilityLabel(label)
+    }
+}
+
+// MARK: - The small switch
+
+/// A small switch, "1M 3M 1Y All" or "7 days 4 wks": caption type, the
+/// picked one white with black words on a #1D1D20 track, 30 tall, 44 to tap.
+struct MiniTrack<Option: Hashable>: View {
+    let options: [Option]
+    let selected: Option
+    let title: (Option) -> String
+    var identifier: (Option) -> String = { _ in "" }
+    var label = ""
+    let select: (Option) -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(options, id: \.self) { o in
+                let on = o == selected
+                Button {
+                    guard !on else { return }
+                    Feel.selection()
+                    select(o)
+                } label: {
+                    Text(title(o))
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(on ? Color.black : Sprint.muted)
+                        .lineLimit(1)
+                        .padding(.horizontal, 10)
+                        .frame(minHeight: 26)
+                        .background(on ? Color.white : Color.clear, in: .capsule)
+                        .frame(minHeight: Space.minHit)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+                .accessibilityIdentifier(identifier(o))
+            }
+        }
+        .padding(.horizontal, 2)
+        .background(Sprint.s2, in: .capsule)
+        .frame(height: 30)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(label)
+    }
+}
+
+// MARK: - The gold plate as a mark
+
+/// The record plate, small: before "New record", in record rows, on the
+/// Records door. Gold, because it is a record.
+struct PlateMark: View {
+    var size: CGFloat = 20
+
+    var body: some View {
+        GoldPlateView(compact: true)
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
+    }
+}
+
+/// A tile head inside a Progress door: the title and a chevron.
+struct DoorTitle: View {
+    let title: String
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(title)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Color.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Spacer(minLength: 2)
+            Image(systemName: "chevron.right")
+                .font(.caption2.weight(.heavy))
+                .foregroundStyle(Sprint.faint)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+/// The small caps over a block on black: "ESTIMATED MAXES · 90 DAYS".
+struct ProgressCaps: View {
+    let text: String
+    var trailing: String? = nil
+    var trailingColor: Color = Sprint.muted
+
+    var body: some View {
+        HStack {
+            Caps(text: text)
+            Spacer(minLength: Space.g2)
+            if let trailing {
+                Text(trailing)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(trailingColor)
+                    .lineLimit(1)
+            }
+        }
+    }
+}

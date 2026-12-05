@@ -28,39 +28,28 @@ struct PlateWallView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Space.g3) {
+            VStack(alignment: .leading, spacing: 0) {
+                BackHeader(title: "Records")
+                    .padding(.bottom, Space.g4)
                 if racks.isEmpty {
                     BarePegBoard()
                 } else {
                     PlateWallHero(plates: plates, racks: racks)
-                    ForEach(racks) { rack in
-                        PlateRackBoard(rack: rack, zoom: zoom) { selected = $0 }
+                        .padding(.bottom, Space.g5)
+                    VStack(spacing: 10) {
+                        ForEach(racks) { rack in
+                            PlateRackBoard(rack: rack, zoom: zoom) { selected = $0 }
+                        }
                     }
                 }
             }
             .sprintScreen()
-            .padding(.top, Space.g2)
-            .padding(.bottom, Space.g8)
+            .padding(.top, Space.g1)
+            .padding(.bottom, Space.g8 * 2)
         }
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
-        .bruutBackground()
-        .navigationTitle("Plate Wall")
-        .toolbarVisibility(.visible, for: .navigationBar)
-        .navigationBarTitleDisplayMode(.inline)
-        // Its own back: pushed it pops, at the root of a sheet it closes it.
-        .navigationBarBackButtonHidden(true)
-        // Its own back button, so keep the edge swipe back too.
-        .keepsSwipeBack()
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button { dismiss() } label: {
-                    Image(systemName: "chevron.left")
-                }
-                .accessibilityLabel("Back")
-                .accessibilityIdentifier("plateWallBack")
-            }
-        }
+        .aheadPage()
         .sheet(item: $selected) { plate in
             PlateDetailSheet(plate: plate)
                 .zoomDestination(plate.id, in: zoom)
@@ -72,49 +61,29 @@ struct PlateWallView: View {
 
 // MARK: - Hero
 
-/// The count in gold, how many lifts it spans, the newest plate.
+/// "9 records / on 5 lifts", the 9 in gold, then the newest in a sentence.
 private struct PlateWallHero: View {
     let plates: [RecordPlate]
     let racks: [PlateRack]
 
     var body: some View {
-        Board("Plate Wall") {
-            Text(countLabel(plates.count, "record")).boardTag(14).foregroundStyle(Sprint.muted)
-        } content: {
-            HStack(alignment: .center, spacing: Space.g3) {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        Text("\(plates.count)")
-                            .bigNumber(TypeScale.xxl)
-                            .foregroundStyle(Sprint.gold)
-                            .lineLimit(1)
-                        Text(plates.count == 1 ? "plate hung" : "plates hung")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(Sprint.muted)
-                    }
-                    Text(line)
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(Sprint.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-                GoldPlateView(compact: true)
-                    .frame(width: 64, height: 64)
-                    .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: Space.g4) {
+            BigCount(number: "\(plates.count)", noun: plates.count == 1 ? "record" : "records",
+                     state: "on \(countLabel(racks.count, "lift"))", stateColor: Sprint.muted, numberColor: Sprint.gold)
+            if let newest = plates.first {
+                MathLine(text: line(newest), size: .body.weight(.semibold))
             }
-            .padding(.horizontal, 14)
-            .padding(.top, Space.g3)
-            .padding(.bottom, 14)
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("plateWallHero")
     }
 
-    /// "Newest: Bench Press 235 × 5 · Dec 16, 2026. On 3 lifts."
-    private var line: String {
-        var s = ""
-        if let newest = plates.first { s = "Newest: \(newest.lift) \(newest.setText) · \(newest.dateText). " }
-        return s + "On \(countLabel(racks.count, "lift"))."
+    /// "Newest today: **140 × 8** on the seated overhead press."
+    private func line(_ p: RecordPlate) -> Text {
+        let cal = TrainingLog.calendar
+        let when = cal.isDateInToday(p.date) ? "today" : (cal.isDateInYesterday(p.date) ? "yesterday" : PlateWall.dayText(p.date))
+        let set = Text(p.setText).foregroundStyle(Color.white).bold()
+        return Text("Newest \(when): \(set) on the \(p.lift.lowercased()).")
     }
 }
 
@@ -138,15 +107,26 @@ private struct PlateRackBoard: View {
 
     var body: some View {
         let still = reduceMotion || Motion.uiTesting
-        Board(rack.lift) {
-            Text(countLabel(rack.plates.count, "plate")).boardTag(14).foregroundStyle(Sprint.muted)
-        } content: {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text(rack.lift)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.white)
+                    .lineLimit(1)
+                Spacer(minLength: Space.g2)
+                Text(countLabel(rack.plates.count, "plate"))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Sprint.muted)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
+            .accessibilityAddTraits(.isHeader)
             ZStack(alignment: .top) {
                 PlateRod()
                     .padding(.horizontal, 10)
                     .padding(.top, PlateRackMetrics.rodTop)
                 ScrollView(.horizontal) {
-                    LazyHStack(alignment: .top, spacing: Space.g5) {
+                    LazyHStack(alignment: .top, spacing: PlateRackMetrics.gap) {
                         ForEach(rack.plates) { plate in
                             Button { open(plate) } label: {
                                 HungPlate(plate: plate, zoom: zoom, tilt: still ? 0 : tilt)
@@ -160,6 +140,7 @@ private struct PlateRackBoard: View {
                             .accessibilityAction(named: "Previous plate") { step(from: plate, by: -1) }
                             .accessibilityIdentifier("plate-\(plate.id)")
                         }
+                        NextSlot()
                     }
                     .scrollTargetLayout()
                 }
@@ -188,6 +169,7 @@ private struct PlateRackBoard: View {
             .padding(.top, Space.g3)
             .padding(.bottom, Space.g4)
         }
+        .aheadTile()
         .onAppear {
             // Start on the newest plate, so the first flick ticks too.
             if focus == nil { focus = rack.plates.first?.id }
@@ -212,13 +194,15 @@ private struct PlateRackBoard: View {
 
 /// The rack's sizes, shared by the bar, the pegs and the plates.
 private enum PlateRackMetrics {
-    /// The plate's side: big enough to read the engraving.
-    static let side: CGFloat = 136
+    /// The plate's side: three on a bar, the set still readable.
+    static let side: CGFloat = 90
+    /// Between plates, so the pegs stand about 100 apart.
+    static let gap: CGFloat = 12
     /// From the top of the rack to the top of the bar.
     static let rodTop: CGFloat = 6
-    static let rodHeight: CGFloat = 8
+    static let rodHeight: CGFloat = 9
     /// The peg, from its cap on the bar to where the rim sits on it.
-    static let peg: CGFloat = 24
+    static let peg: CGFloat = 22
 }
 
 /// A plate on its peg: the real engraved award hanging from the peg's top,
@@ -237,20 +221,90 @@ private struct HungPlate: View {
             PlatePeg()
                 .frame(width: 12, height: PlateRackMetrics.peg)
             VStack(spacing: 0) {
-                GoldPlateView(title: plate.lift, detail: plate.setText)
-                    .frame(width: side, height: side)
+                // A steel pin through the plate near its rim.
+                Circle()
+                    .fill(Sprint.steelInk.opacity(0.8))
+                    .frame(width: 5, height: 5)
+                    .padding(.bottom, -9)
+                    .zIndex(1)
+                EngravedPlate(set: plate.setText, side: side)
                     .shadow(color: Color.black.opacity(0.55), radius: 5, x: 0, y: 4)
                     .zoomSource(plate.id, in: zoom, cornerRadius: side / 2)
                     // The peg runs behind the rim, so the plate hangs on it.
                     .padding(.top, -10)
                 DateTag(text: PlateWall.dayText(plate.date))
             }
-            // Swings from the peg, so the pivot is the top of this stack.
-            .rotationEffect(.degrees(tilt), anchor: .top)
+            // Swings from the peg, so the pivot is the top of this stack;
+            // hung a degree or two off true, like a real plate.
+            .rotationEffect(.degrees(tilt + Self.lean(plate.id)), anchor: .top)
         }
         .frame(width: side)
         .frame(minHeight: Space.minHit)
         .contentShape(.rect)
+    }
+}
+
+extension HungPlate {
+    /// A degree or two either way, the same for a plate every time.
+    static func lean(_ id: String) -> Double {
+        let h = id.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF }
+        return Double(h % 5) * 0.8 - 1.6
+    }
+}
+
+/// The record plate with its set engraved: "140" wide and gold, "LB × 8"
+/// in caps under it.
+struct EngravedPlate: View {
+    let set: String
+    let side: CGFloat
+
+    var body: some View {
+        let parts = set.components(separatedBy: " × ")
+        let number = parts.first ?? set
+        let rest = parts.count > 1 ? "LB × \(parts[1])" : ""
+        ZStack {
+            GoldPlateView()
+                .frame(width: side, height: side)
+            VStack(spacing: 0) {
+                Text(number)
+                    .wide(.stat)
+                    .foregroundStyle(Sprint.gold)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                if !rest.isEmpty {
+                    Text(rest)
+                        .font(.caption2.weight(.heavy))
+                        .foregroundStyle(Sprint.gold.opacity(0.85))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        .dynamicTypeSize(...DynamicTypeSize.large)
+                }
+            }
+            .frame(width: side * 0.52)
+        }
+        .frame(width: side, height: side)
+    }
+}
+
+/// A free peg at the end of the bar: where the next record will hang.
+private struct NextSlot: View {
+    var body: some View {
+        VStack(spacing: 0) {
+            PlatePeg()
+                .frame(width: 12, height: PlateRackMetrics.peg)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Sprint.steelInk.opacity(0.3), style: StrokeStyle(lineWidth: 1.2, dash: [4, 4]))
+                .frame(width: PlateRackMetrics.side * 0.7, height: PlateRackMetrics.side * 0.8)
+                .overlay {
+                    Text("Next\none")
+                        .font(.caption2.weight(.semibold))
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(Sprint.faint)
+                }
+                .padding(.top, -4)
+        }
+        .frame(width: PlateRackMetrics.side)
+        .accessibilityLabel("Your next record hangs here")
     }
 }
 

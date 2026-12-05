@@ -12,6 +12,8 @@ import UIKit
 
 /// The wide steps: Unbounded Bold at these sizes. Words stay normal case.
 enum Wide: CGFloat {
+    /// 112: a Progress page's hero numeral ("11" weeks, "9" records).
+    case mega = 112
     /// 92: the library's count.
     case giant = 92
     /// 72: the week done hero, "4 of 4".
@@ -22,6 +24,8 @@ enum Wide: CGFloat {
     case day = 54
     /// 48: Train's and the preview's day, "My plan".
     case title = 48
+    /// 44: the Calendar door's count.
+    case door = 44
     /// 40: a program's name, the how-to's lift, the record's number.
     case screen = 40
     /// 34: the plan editor's name.

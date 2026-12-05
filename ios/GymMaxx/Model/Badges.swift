@@ -66,9 +66,9 @@ nonisolated struct BadgeInfo: Identifiable, Hashable, Sendable {
     /// The UI test id of its cell: Profile's `badge-…`, Steps' `stepAward-…`.
     var cellID: String { section.isSteps ? "stepAward-\(id)" : "badge-\(id)" }
 
-    /// "Rung 2 of 4 · Bronze", or "Record · Gold".
+    /// "Rung 2 of 4 · Bronze", or "Record · Gold". Gold is only ever a record.
     var tierLine: String {
-        if spec.family == .record || (spec.rungs == 1 && spec.metal == .gold) { return "Record · Gold" }
+        if spec.family == .record || spec.metal == .gold { return "Record · Gold" }
         return "Rung \(spec.rung) of \(spec.rungs) · \(spec.metal.name)"
     }
 
@@ -112,7 +112,7 @@ nonisolated struct LiftBadge: Identifiable, Hashable, Sendable {
 
     var locked: Bool { earned == nil }
 
-    /// Records are always gold; ladders climb to gold at the top.
+    /// Records are always gold; ladders climb to platinum at the top.
     var metal: MedalMetal { family == .record ? .gold : .ladder(rung, of: rungs) }
     var tone: Tone { metal == .gold ? .gold : (family == .flame ? .red : .white) }
     var mark: Mark { family == .flame ? .flame : .text(numeral) }
