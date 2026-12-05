@@ -208,7 +208,8 @@ struct WaterTrackerView: View {
         if water.reachedGoal { return flooded ? "The extra fills the tile." : "Every drink from here is extra." }
         let drink = max(water.quickAddMilliliters, 1)
         let halves = Int((water.remainingMilliliters / drink * 2).rounded(.up))
-        let label = water.drinkText
+        // "12 oz" never breaks across two lines.
+        let label = water.drinkText.replacingOccurrences(of: " ", with: "\u{00A0}")
         if halves <= 2 { return "About one more of your \(label) drinks." }
         let whole = halves / 2
         let count = halves % 2 == 1 ? "\(whole)½" : "\(whole)"

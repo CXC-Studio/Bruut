@@ -251,9 +251,8 @@ struct HomeStepsTile: View {
                                             color: met ? Sprint.done : Color.white),
                        size: 31 * k, width: width, minimum: 16 * k)
                 .offset(x: 15 * k, y: 41 * k)
-            StrideArt(horizon: horizon, walkerHeight: 11 * k, k: k, walker: styles.walker,
+            StrideArt(horizon: horizon, width: width, walkerHeight: 11 * k, k: k, walker: styles.walker,
                       phase: frame.phase, pose: frame.pose)
-                .frame(width: width)
                 .offset(x: 16 * k, y: 76 * k)
             TileType.text(StepsTileWords.stride(steps: count, goal: goal, miles: milesText), size: 11 * k)
                 .lineLimit(1)

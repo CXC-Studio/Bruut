@@ -293,6 +293,8 @@ struct HourlyBarsArt: View {
 /// part, the flag at the goal and the walker on the line.
 struct StrideArt: View {
     let horizon: StrideHorizon
+    /// The line's length.
+    let width: CGFloat
     let walkerHeight: CGFloat
     let k: CGFloat
     var walker = true
@@ -302,8 +304,13 @@ struct StrideArt: View {
 
     var body: some View {
         let ly = walkerHeight + 3 * k
+        // The flag stands above the line and its cloth flies past the
+        // line's end: the canvas has room for both, outside the layout.
+        let top = 8 * k
+        let right = 16 * k
         Canvas { ctx, size in
-            let w = size.width
+            ctx.translateBy(x: 0, y: top)
+            let w = size.width - right
             let ink: Color = horizon.met ? Sprint.done : .white
             ctx.fill(Path(roundedRect: CGRect(x: 0, y: ly - k, width: w, height: 2 * k), cornerRadius: k), with: .color(TileInk.off))
             if !horizon.met {
@@ -335,7 +342,9 @@ struct StrideArt: View {
                 ctx.fill(dot, with: .color(ink))
             }
         }
-        .frame(height: ly + 4 * k)
+        .frame(width: width + right, height: ly + 4 * k + top)
+        .padding(.top, -top)
+        .padding(.trailing, -right)
         .accessibilityHidden(true)
     }
 }
