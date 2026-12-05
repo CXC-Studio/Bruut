@@ -343,7 +343,7 @@ const drawBarbell=(k,cy,offs,flex)=>{
 const A={id:'a',tag:'A',name:'Load and slam',
  line:'Plates slide onto a bar, the bar drops and slams, BRUUT lands with the hit and the red wash spreads up from the floor.',
  still:k=>{drawBarbell(k,400,[0,0,0],0);drawWord(k,centred(170,400-12-70*M.cap/2,70),rgb(CORAL))},
- times:[['0 – 0.26 s','Plates slide on from both ends, biggest first, 50 ms apart, and stop hard against the collars.'],['0.26 – 0.46','The bar lifts 18 pt, then drops 46 pt.'],['0.46','The slam: the screen jolts 5 pt, the bar flexes, BRUUT punches in, a red ring goes out.'],['0.46 – 0.90','A red shock front runs out from the hit and leaves the day\'s wash behind it.'],['0.56 – 0.78','The bar falls out of the bottom of the screen.'],['0.60 – 1.02','BRUUT rises to its Home spot. Where the wash turns bright (262 pt down) the letters flip from red to black as they pass, so red-on-black becomes Home\'s black-on-red in one clean sweep.'],['0.68 – 1.20','Home builds from the floor up, 30 ms apart: nav first, greeting last.']],
+ times:[['0 – 0.26 s','Plates slide on from both ends, biggest first, 50 ms apart, and stop hard against the collars.'],['0.26 – 0.46','The bar lifts 18 pt, then drops 46 pt.'],['0.46','The slam: the screen jolts 5 pt, the bar flexes, BRUUT punches in, a red ring goes out.'],['0.46 – 0.90','A red front runs out along the floor from the hit and up the screen, leaving the day\'s wash behind it.'],['0.55 – 0.72','The bar falls out of the bottom of the screen.'],['0.60 – 1.02','BRUUT rises to its Home spot. Where the wash turns bright (262 pt down) the letters flip from red to black as they pass, so red-on-black becomes Home\'s black-on-red in one clean sweep.'],['0.68 – 1.20','Home builds from the floor up, 30 ms apart: nav first, greeting last.']],
  frames:[[0,'Launch screen: one steel bar'],[.22,'Plates load from both ends'],[.52,'Slam: BRUUT lands, the red runs out'],[.8,'BRUUT rises through the line and flips black'],[1.2,'Home']],
  rmText:'Reduce Motion: the loaded bar and BRUUT appear as a still, hold, and cross-fade into Home. No slide, slam, jolt or ring.',
  handoff:'The red that spreads from the slam becomes the day\'s wash, and BRUUT shrinks into Home\'s wordmark.',
@@ -356,18 +356,20 @@ const A={id:'a',tag:'A',name:'Load and slam',
   /* lift and drop */
   let cy=372;if(t<hit){cy-=18*E.outQ(seg(t,.26,.36));cy+=46*E.inQ(seg(t,.36,hit))}else cy=400;
   const flex=t<hit?0:ring(tau,7,6,8);
-  const fall=E.inC(seg(t,.56,.78));
+  const fall=E.inC(seg(t,.55,.72));
   /* the hit: a red shock front runs out from the floor and leaves the day's wash behind it */
   if(t>=hit){
    const p=E.outC(seg(t,hit,.9)),R=lerp(8,620,p),cyr=400+jolt;
-   st.wash={o:1,ty:0,s:1,clip:p<1?`circle(${R.toFixed(1)}px at 170px ${cyr.toFixed(1)}px)`:'none'};
-   const fa=(1-p)*.8;
-   if(fa>0){const g=u.createRadialGradient(170,cyr,0,170,cyr,R+3);
-    g.addColorStop(0,'rgba(255,42,20,0)');g.addColorStop(Math.max(0,1-34/R),`rgba(232,34,16,${fa*.12})`);g.addColorStop(Math.max(0,1-8/R),`rgba(255,52,26,${fa})`);g.addColorStop(1,'rgba(255,42,20,0)');
-    u.fillStyle=g;u.beginPath();u.arc(170,cyr,R+3,0,6.2832);u.fill()}
+   /* a wide front along the floor, not a ball: 1.6 times wider than tall, and lit only on its rising side */
+   st.wash={o:1,ty:0,s:1,clip:p<1?`ellipse(${(R*1.6).toFixed(1)}px ${R.toFixed(1)}px at 170px ${cyr.toFixed(1)}px)`:'none'};
+   const fa=(1-p)*.85;
+   if(fa>0){u.save();u.beginPath();u.rect(0,0,W,cyr+6);u.clip();u.translate(170,cyr);u.scale(1.6,1);
+    const g=u.createRadialGradient(0,0,0,0,0,R+3);
+    g.addColorStop(0,'rgba(255,42,20,0)');g.addColorStop(Math.max(0,1-30/R),`rgba(232,34,16,${fa*.1})`);g.addColorStop(Math.max(0,1-6/R),`rgba(255,60,30,${fa})`);g.addColorStop(1,'rgba(255,42,20,0)');
+    u.fillStyle=g;u.beginPath();u.arc(0,0,R+3,0,6.2832);u.fill();u.restore()}
   }else st.wash={o:0,ty:0,s:1};
   /* bar */
-  k.save();k.translate(0,jolt+fall*440);k.globalAlpha=1-seg(t,.66,.78);
+  k.save();k.translate(0,jolt+fall*440);k.globalAlpha=1-seg(t,.62,.72);
   drawBarbell(k,cy,offs,flex);k.restore();
   /* ring */
   if(t>=hit&&tau<.4){const p=E.outC(tau/.4);k.beginPath();k.ellipse(170,400+jolt,lerp(20,260,p),lerp(8,120,p),0,0,6.2832);k.strokeStyle=rgb(CORAL,.8*(1-p));k.lineWidth=lerp(2.5,.5,p);k.stroke()}
