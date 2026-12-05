@@ -50,7 +50,9 @@ struct YourDrinkSheet: View {
         .padding(.horizontal, Space.gutter)
         .padding(.top, Space.g3)
         .padding(.bottom, Space.g2)
-        .presentationDetents([.medium, .large])
+        .frame(maxHeight: .infinity, alignment: .top)
+        // Tall enough for the whole sheet under the grabber, as drawn.
+        .presentationDetents([.height(600), .large])
         .presentationDragIndicator(.visible)
         .presentationBackground(HealthLook.drinkSheet)
         .presentationCornerRadius(38)
@@ -67,7 +69,7 @@ struct YourDrinkSheet: View {
         } label: {
             VStack(spacing: 4) {
                 DrinkPicture(index: i)
-                    .frame(height: 34)
+                    .frame(height: 40)
                 HStack(alignment: .firstTextBaseline, spacing: 1) {
                     let text = label(p)
                     let parts = text.split(separator: " ", maxSplits: 1).map(String.init)

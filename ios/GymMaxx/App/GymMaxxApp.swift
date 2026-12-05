@@ -351,11 +351,17 @@ struct RootView: View {
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(1500))
                 switch screen {
-                case "profile": profile.show()
-                case "iconPicker":
+                case "profile", "iconPicker":
                     var path = NavigationPath()
-                    path.append(Route.appIcon)
-                    profile.show(path)
+                    if screen == "iconPicker" { path.append(Route.appIcon) }
+                    // A busy launch can drop the cover: ask again until
+                    // Profile is on screen.
+                    for _ in 0..<4 where !profile.appeared {
+                        profile.close()
+                        try? await Task.sleep(for: .milliseconds(300))
+                        profile.show(path)
+                        try? await Task.sleep(for: .milliseconds(1500))
+                    }
                 default: session.start()
                 }
             }
@@ -423,6 +429,8 @@ private struct RouteScreen: View {
 final class ProfilePresenter {
     static let shared = ProfilePresenter()
     var isShown = false
+    /// Profile is on screen (the cover has appeared).
+    var appeared = false
     /// Profile's own stack: Equipment, Settings and the rest.
     var path = NavigationPath()
 
@@ -453,6 +461,8 @@ private struct ProfileRoot: View {
         }
         .environment(\.zoomNamespace, zoom)
         .overlay { EdgeFades() }
+        .onAppear { presenter.appeared = true }
+        .onDisappear { presenter.appeared = false }
     }
 }
 

@@ -31,7 +31,7 @@ struct WaterTrackerView: View {
     @State private var showsEarlier = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private static let bottleHeight: CGFloat = 252
+    private static let bottleHeight: CGFloat = 262
     /// Hours of today's drinks before "Show earlier hours".
     private static let hoursShown = 4
 
@@ -125,7 +125,7 @@ struct WaterTrackerView: View {
                 } action: { rect in
                     bottleFrame = rect
                 }
-                .padding(.top, Space.g4)
+                .padding(.top, Space.g2)
                 .accessibilityElement()
                 .accessibilityLabel(water.accessibilitySummary)
             numbers

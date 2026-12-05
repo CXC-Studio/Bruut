@@ -6,7 +6,6 @@
 set -u
 UDID="$1"; APP="$2"; OUT="$3"
 BUNDLE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist")
-EXEC=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$APP/Info.plist")
 mkdir -p "$OUT"
 xcrun simctl bootstatus "$UDID" -b
 xcrun simctl status_bar "$UDID" override --time 9:41 --dataNetwork wifi --wifiBars 3 --cellularBars 4 --batteryState charged --batteryLevel 100 || true
@@ -35,19 +34,6 @@ shot() {
   xcrun simctl io "$UDID" screenshot --type=png "$OUT/$name.png" >/dev/null 2>&1 && echo "saved $name"
 }
 
-# What the app is doing when a screen didn't come up: its CPU and a
-# sample of its threads (the Simulator's apps are host processes), and
-# its recent log lines about presenting. Printed into the job's log.
-diag() {
-  local pid
-  pid=$(pgrep -f "/$EXEC.app/$EXEC" | head -n 1)
-  echo "--- diag $1: pid ${pid:-none}"
-  [ -n "$pid" ] || return 0
-  ps -o pid,pcpu,stat,etime -p "$pid" || true
-  sample "$pid" 2 2>/dev/null | grep -E "Thread_|^ +[0-9]+ " | head -n 70 || true
-  xcrun simctl spawn "$UDID" log show --last 40s --style compact --predicate "process == \"$EXEC\"" 2>/dev/null     | grep -iE "present|attempt|hang|fault|error" | tail -n 30 || true
-}
-
 # Warm up once: the first launch after install is slow.
 xcrun simctl launch "$UDID" "$BUNDLE" $TRAINED >/dev/null; sleep 15
 
@@ -62,7 +48,6 @@ WAIT=12 shot s06-logger       $NEW $PPL -screen logger
 shot s07-progress     $TRAINED $WAVES -screen progress
 shot s08-health       $HEALTH -screen health
 WAIT=12 shot s09-profile      $HEALTH -screen profile
-diag s09-profile
 shot s10-programs     $NEW $PPL -screen programs
 # The workout itself and what follows it, then the plan, the library and
 # a how-to.

@@ -104,7 +104,7 @@ struct ProfileView: View {
         VStack(spacing: 0) {
             link("Coach voice", icon: "waveform", value: voice, id: "coachVoice") { CoachVoiceView() }
             NavigationLink(value: Route.appIcon) {
-                AheadSettingsRow(icon: "app.fill", title: "App icon", value: icons.current.title) {
+                AheadSettingsRow(icon: "square.grid.2x2.fill", title: "App icon", value: icons.current.title) {
                     Image(icons.current.preview)
                         .resizable()
                         .interpolation(.high)

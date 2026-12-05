@@ -34,6 +34,8 @@ enum HealthLook {
     static let waterChipInk = Color(red: 0.749, green: 0.878, blue: 1.0)
     /// #1F6BFF: the top of Water's wash.
     static let waterWash = Color(red: 0.122, green: 0.420, blue: 1.0)
+    /// #D6D6DB: a glyph on its tile.
+    static let glyph = Color(red: 0.839, green: 0.839, blue: 0.859)
     /// #B9B9BF: a Health tile's label ("Steps").
     static let tileLabel = Color(red: 0.725, green: 0.725, blue: 0.749)
     /// #9FCFFF: Water's label and drop on its tile.
@@ -216,15 +218,16 @@ struct RangeDotBar: View {
 
 // MARK: - Glyph tile
 
-/// A row's glyph on a #1D1D20 rounded tile.
+/// A row's glyph on a #1D1D20 rounded tile, the glyph about half the
+/// tile (16 on 34, 14 on 28), #D6D6DB as the mockups draw it.
 struct GlyphTile: View {
     let systemName: String
     var size: CGFloat = 34
-    var tint: Color = Color.white
+    var tint: Color = HealthLook.glyph
 
     var body: some View {
         Image(systemName: systemName)
-            .font(.system(size: size * 0.42, weight: .bold))
+            .font(.system(size: size * 0.48, weight: .semibold))
             .foregroundStyle(tint)
             .frame(width: size, height: size)
             .background(Sprint.s2, in: .rect(cornerRadius: size * 0.3, style: .continuous))
@@ -276,7 +279,7 @@ struct AheadSettingsRow<Accessory: View>: View {
                 .accessibilityHidden(true)
         }
         .padding(.horizontal, 14)
-        .frame(minHeight: 46)
+        .frame(minHeight: 44)
         .overlay(alignment: .bottom) {
             if divider { TileRule().padding(.leading, 54) }
         }
