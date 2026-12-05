@@ -147,51 +147,32 @@ struct HomeView: View {
 
     // MARK: Top row
 
-    /// The date, the calendar and the avatar that opens Profile, then a
-    /// greeting by name for the time of day.
+    /// BRUUT in black on the wash and the avatar that opens Profile, then
+    /// one line: "Fri, Dec 4 · Good evening, Sam". The calendar lives
+    /// on Progress.
     private var topRow: some View {
         let now = Date.now
-        return VStack(alignment: .leading, spacing: Space.g3) {
+        return VStack(alignment: .leading, spacing: Space.g2) {
             HStack(alignment: .center, spacing: Space.g2) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(now.formatted(.dateTime.day())).font(HomeLook.dayNumber)
-                    Text(now.formatted(.dateTime.month(.abbreviated))).font(HomeLook.month)
-                    Text(now.formatted(.dateTime.weekday(.wide)))
-                        .font(HomeLook.weekday)
-                        .foregroundStyle(Color.white.opacity(0.86))
-                        .padding(.leading, Space.g1)
-                }
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isHeader)
+                BrandWordmark(height: 24, ink: Sprint.onRed)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: Space.g2)
-                Button { path.append(CalendarLink()) } label: {
-                    Image(systemName: "calendar")
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(Color.white)
-                        .frame(width: Space.minHit, height: Space.minHit)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Calendar")
-                .accessibilityIdentifier("homeCalendar")
-                ProfileButton()
+                ProfileButton(size: 36)
             }
-            HStack(spacing: 0) {
-                Text(Self.greeting(now))
-                    .foregroundStyle(Color.white.opacity(0.86))
-                if !name.isEmpty {
-                    Text(", ").foregroundStyle(Color.white.opacity(0.86))
-                    Text(name).foregroundStyle(Color.white)
-                }
-            }
-            .font(HomeLook.greeting)
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("homeGreeting")
+            .frame(minHeight: Space.minHit)
+            Text(greetingLine(now))
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Color.white.opacity(0.86))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .accessibilityIdentifier("homeGreeting")
         }
+    }
+
+    /// "Fri, Dec 4 · Good evening, Sam"
+    private func greetingLine(_ now: Date) -> String {
+        let hello = name.isEmpty ? Self.greeting(now) : "\(Self.greeting(now)), \(name)"
+        return "\(Day.header(now)) · \(hello)"
     }
 
     /// Good morning until noon, good afternoon until five, then good evening.
@@ -220,6 +201,12 @@ struct HomeView: View {
         var opens = true
         var dayOne = false
         var notesRest = false
+        /// "52 min · 6 exercises · 3 muscles" under the title, in place of the line.
+        var stats: [AheadStat]? = nil
+        /// The state word is a done state: white with the small green mark.
+        var tick = false
+        /// No state word over the title (today's plan says it with the title).
+        var plainTitle = false
         var action: () -> Void
     }
 
@@ -249,10 +236,10 @@ struct HomeView: View {
             let t = trained
             let saved = t.map { Voice.trained(name: $0.name, minutes: $0.minutes, sets: $0.sets, volume: $0.volume) } ?? ""
             let line = record ? "\(Voice.records(t?.records ?? [])) \(saved)" : saved
-            return Hero(kicker: record ? "New record" : "Done today",
+            return Hero(kicker: record ? "Trained · new record" : "Trained",
                         title: (t?.name).flatMap { $0.isEmpty ? nil : $0 } ?? "Workout",
                         line: line, button: "Start another", primary: false,
-                        buttonID: "startWorkout", heroID: "trainedBand", lifts: lifts) { session.start(workout) }
+                        buttonID: "startWorkout", heroID: "trainedBand", lifts: lifts, tick: true) { session.start(workout) }
         case .rest:
             let rest = restRecommended
             return Hero(kicker: "Today", title: "Rest day",
@@ -274,78 +261,104 @@ struct HomeView: View {
             }
         case .plan(let deload):
             let muscles = musclesLine(lifts) ?? planLine(workout)
-            return Hero(kicker: ["Today", about].compactMap { $0 }.joined(separator: " · "),
-                        title: planWord(workout),
+            let word = planWord(workout)
+            return Hero(kicker: deload ? "Deload week · same lifts, lighter" : "Today",
+                        title: word,
                         line: deload ? "Deload week. Same lifts, lighter. \(muscles)" : muscles,
-                        button: "Start", primary: true, buttonID: "startWorkout",
-                        heroID: deload ? "homeDeload" : "todayHero", lifts: lifts) { session.start(workout) }
+                        button: "Start \(word.lowercased())", primary: true, buttonID: "startWorkout",
+                        heroID: deload ? "homeDeload" : "todayHero", lifts: lifts,
+                        stats: planStats(workout, lifts: lifts), plainTitle: !deload) { session.start(workout) }
         }
     }
 
-    /// The kicker, the title, the line and the pill on the left; the half of
-    /// the body today trains on the right, behind them.
+    /// "52 min · 6 exercises · 3 muscles": the plan's time, lifts and the
+    /// muscles they work first.
+    private func planStats(_ workout: TodayWorkout, lifts: [Lift]) -> [AheadStat] {
+        var out: [AheadStat] = []
+        if let minutes = TrainPace.estimate(workout) { out.append(AheadStat(value: "\(minutes)", word: "min")) }
+        let n = workout.items.count
+        out.append(AheadStat(value: "\(n)", word: n == 1 ? "exercise" : "exercises"))
+        let m = Self.muscles(lifts).count
+        if m > 0 { out.append(AheadStat(value: "\(m)", word: m == 1 ? "muscle" : "muscles")) }
+        return out
+    }
+
+    /// The day, top to bottom: the state word (not on a plain plan day),
+    /// the title in the wide face, the stats or one line, then the half of
+    /// the body today trains (tap for the muscle map) and the button.
     private func heroBlock(_ hero: Hero) -> some View {
         let muscles = Self.muscles(hero.lifts)
         let side = HalftonePick.side(for: muscles)
         let region = HalftonePick.region(for: muscles, side: side)
-        return ZStack(alignment: .topTrailing) {
+        return VStack(alignment: .leading, spacing: 0) {
+            titleAndLine(hero)
+
             Button { path.append(Route.muscles) } label: {
                 HalftoneBody(side: side, lit: muscles, region: region)
                     .frame(width: HomeLook.bodySize.width, height: HomeLook.bodySize.height)
+                    .frame(maxWidth: .infinity)
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            .padding(.top, Space.g2)
             .accessibilityLabel("Muscles")
             .accessibilityValue(muscles.isEmpty ? "" : "Today: \(Self.names(muscles, limit: 4))")
             .accessibilityHint("Opens the muscle map")
             .accessibilityIdentifier("homeBody")
 
-            VStack(alignment: .leading, spacing: 0) {
-                HomeKicker(text: hero.kicker)
-                titleAndLine(hero)
-                    .padding(.top, Space.g2)
-                Button(action: hero.action) {
-                    HStack(spacing: Space.g2) {
-                        Text(hero.button)
-                        if hero.primary { Image(systemName: "play.fill").imageScale(.small) }
-                    }
-                }
-                .buttonStyle(HomePillStyle(primary: hero.primary))
-                // The workout grows out of the pill. On the whole block, the
-                // zoom's rounded clip cut into the kicker's first letter.
-                .workoutZoomSource(workoutZoom)
-                .padding(.top, Space.g4)
-                .accessibilityIdentifier(hero.buttonID)
-                if hero.dayOne {
-                    Button("Or pick a program") { path.append(Route.programs) }
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Sprint.muted)
-                        .frame(minHeight: Space.minHit)
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("dayOnePrograms")
+            Button(action: hero.action) {
+                HStack(spacing: Space.g2) {
+                    if hero.primary { Image(systemName: "play.fill").imageScale(.small) }
+                    Text(hero.button)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .buttonStyle(HomePillStyle(primary: hero.primary))
+            // The workout grows out of the button.
+            .workoutZoomSource(workoutZoom)
+            .padding(.top, Space.g3)
+            .accessibilityIdentifier(hero.buttonID)
+            if hero.dayOne {
+                Button("Or pick a program") { path.append(Route.programs) }
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Sprint.muted)
+                    .frame(maxWidth: .infinity, minHeight: Space.minHit)
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("dayOnePrograms")
+            }
         }
-        .frame(minHeight: HomeLook.bodySize.height, alignment: .top)
         .onAppear { if hero.notesRest { TrainingLog.noteRecommendedRest() } }
     }
 
     @ViewBuilder
     private func titleAndLine(_ hero: Hero) -> some View {
         let text = VStack(alignment: .leading, spacing: Space.g2) {
-            Text(Self.stacked(hero.title))
-                .font(HomeLook.title)
+            if !hero.plainTitle {
+                HStack(spacing: 6) {
+                    if hero.tick { GreenTick(size: 16) }
+                    Text(hero.kicker)
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(Color.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+            }
+            Text(hero.title)
+                .wide(.day)
                 .foregroundStyle(Color.white)
-                .lineLimit(3)
-                .minimumScaleFactor(0.6)
-            Text(hero.line)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(Sprint.muted)
-                .lineLimit(3)
+                .lineLimit(2)
+                .minimumScaleFactor(0.5)
                 .fixedSize(horizontal: false, vertical: true)
+            if let stats = hero.stats {
+                StatsRow(stats: stats)
+            } else {
+                Text(hero.line)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Color.white.opacity(0.78))
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
-        .frame(maxWidth: 200, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .multilineTextAlignment(.leading)
         if hero.opens {
             Button { path.append(Route.workout) } label: { text.contentShape(.rect) }

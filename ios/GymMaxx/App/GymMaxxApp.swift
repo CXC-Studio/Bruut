@@ -266,6 +266,36 @@ struct RootView: View {
         case "programs":
             tab = .train
             trainPath.append(Route.programs)
+        case "program":
+            tab = .train
+            trainPath.append(Route.programs)
+            trainPath.append(Route.program("Power Upper Lower"))
+        case "editor":
+            // TrainView opens its Edit sheet when it sees this screen.
+            tab = .train
+        case "library":
+            tab = .train
+            trainPath.append(Route.library(dumbbells: false))
+        case "howto":
+            tab = .train
+            trainPath.append(Route.howTo("Bench Press"))
+        case "loggerPad":
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(600))
+                session.start()
+            }
+        case "loggerMid", "record", "done":
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(600))
+                session.start()
+                try? await Task.sleep(for: .milliseconds(500))
+                // The first set (the demo bench's record), then the second.
+                _ = session.log(0)
+                if screen == "done" {
+                    try? await Task.sleep(for: .milliseconds(400))
+                    session.finish()
+                }
+            }
         case "profile", "logger":
             // A cover needs the root on screen first.
             Task { @MainActor in
@@ -309,6 +339,12 @@ private struct RouteScreen: View {
         case .steps: StepsView().zoomDestination(ZoomID.steps, in: zoom)
         case .monthlyRecap: MonthlyRecapView().zoomDestination(ZoomID.monthlyRecap, in: zoom)
         case .water: WaterTrackerView().zoomDestination(ZoomID.water, in: zoom)
+        case .library(let dumbbells): ExerciseLibraryView(startKit: dumbbells ? .dumbbell : nil, pushed: true)
+        case .howTo(let name): LiftHowToPage(name: name)
+        case .program(let name):
+            if let p = TrainingProgram.named(name) {
+                ProgramDetailView(program: p) { reset() }
+            }
         }
     }
 }

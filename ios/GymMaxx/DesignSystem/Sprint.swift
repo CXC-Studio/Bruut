@@ -563,4 +563,11 @@ enum Route: Hashable {
     case monthlyRecap
     /// The water tracker, pushed from Home's water card and Health's water tile.
     case water
+    /// The exercise library, pushed from Train's Exercises tile; on the
+    /// dumbbell filter from a dumbbell link.
+    case library(dumbbells: Bool)
+    /// A lift's how-to, by the lift's name.
+    case howTo(String)
+    /// A program's page, by the program's name.
+    case program(String)
 }

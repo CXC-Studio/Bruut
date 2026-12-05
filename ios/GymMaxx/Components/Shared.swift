@@ -85,12 +85,11 @@ struct NumberPad: View {
                     face(key)
                         .font(keyFont(key))
                         .monospacedDigit()
-                        .textCase(key.role == .go ? .uppercase : nil)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                         .frame(maxWidth: .infinity, minHeight: height)
                         .foregroundStyle(ink(key))
-                        .background(background(key), in: .rect(cornerRadius: Radius.small, style: .continuous))
+                        .background(background(key), in: .rect(cornerRadius: 12, style: .continuous))
                 }
                 .buttonStyle(PadPress())
                 .accessibilityLabel(accessibility(key))
@@ -124,9 +123,9 @@ struct NumberPad: View {
 
     private func keyFont(_ k: Key) -> Font {
         switch k.role {
-        case .digit: .numeral(26)
+        case .digit: .wide(.stat)
         case .fn: .subheadline.weight(.semibold)
-        case .go: .displaySection
+        case .go: .body.weight(.semibold)
         }
     }
 
@@ -141,8 +140,8 @@ struct NumberPad: View {
     private func background(_ k: Key) -> Color {
         switch k.role {
         case .go: Sprint.primary
-        case .fn: pressed.contains(k.id) ? Color.white : Color.white.opacity(0.06)
-        case .digit: Sprint.s2
+        case .fn: pressed.contains(k.id) ? Color.white : Ahead.fnKey
+        case .digit: Ahead.key
         }
     }
 

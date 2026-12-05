@@ -511,105 +511,89 @@ struct ActionButton: View {
     }
 }
 
-/// The primary action's face (white #F4F4F5, black ink): the verb in the display face, one optional
-/// line under it, an optional note on the right ("Bench Press first"), an
-/// optional ring for the lift under way, and a play mark, the workout
-/// clock and a bolt, a check, or a plus. In the logger's dock the verb is
-/// 30 pt (`.displayScreen`) and the note is the set in `.numeralRow`.
+/// The primary action's face: white #F4F4F5, black ink, 56 tall, fully
+/// rounded (design/bruut-ahead/primary-button.jpg). Off the dock the verb
+/// sits in the middle with its mark before it ("▶ Start push day",
+/// "✓ Done") and one optional line under it. In the logger's dock it reads
+/// left aligned with the set it logs ("Log set 2 · 185 lb × 8") and the
+/// lift's sets as a ring round a check on the right.
 struct ActionButtonLabel: View {
     enum Trailing { case play, resume, check, plus }
 
     let title: String
     var detail: String? = nil
+    /// The dock's set ("185 lb × 8"). Off the dock it isn't drawn: the
+    /// line of maths above the button says it.
     var note: String? = nil
     var trailing: Trailing = .play
-    /// The lift under way's progress, drawn as a small ring on the left in
-    /// the button's ink (the logger's LOG SET).
+    /// The lift under way's progress, drawn round the check (the dock's Log).
     var ring: Double? = nil
-    /// The logger's dock: 50 tall and 6 in, so the dock keeps its height.
+    /// The logger's dock: 6 in, so the dock keeps its edges.
     var dock = false
     var look: ActionLook = ActionLook.current
 
     var body: some View {
-        switch look {
-        case .band:
-            face(titleSize: 30)
-                .frame(maxWidth: .infinity, minHeight: dock ? 62 : 60)
-                .background(Sprint.primary)
-                .contentShape(.rect)
-        case .inset:
-            face(titleSize: dock ? 30 : 28)
-                .frame(maxWidth: .infinity, minHeight: dock ? 50 : 56)
-                .background(Sprint.primary, in: .rect(cornerRadius: Radius.control, style: .continuous))
-                .contentShape(.rect(cornerRadius: Radius.control, style: .continuous))
-                .padding(dock ? EdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6)
-                              : EdgeInsets(top: 4, leading: 12, bottom: 12, trailing: 12))
-        case .compact:
-            face(titleSize: 22)
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .background(Sprint.primary, in: .rect(cornerRadius: Radius.control, style: .continuous))
-                .contentShape(.rect(cornerRadius: Radius.control, style: .continuous))
-                .padding(dock ? EdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6)
-                              : EdgeInsets(top: 4, leading: 12, bottom: 12, trailing: 12))
-        }
-    }
-
-    private func face(titleSize: CGFloat) -> some View {
-        HStack(spacing: Space.g3) {
-            if let ring {
-                ZStack {
-                    Circle().stroke(Sprint.onPrimary.opacity(0.22), lineWidth: 3)
-                    Circle()
-                        .trim(from: 0, to: min(1, max(0, ring)))
-                        .stroke(Sprint.onPrimary, style: StrokeStyle(lineWidth: 3, lineCap: .butt))
-                        .rotationEffect(.degrees(-90))
-                }
-                .frame(width: 22, height: 22)
-                .accessibilityHidden(true)
-            }
-            VStack(alignment: .leading, spacing: 0) {
-                Text(title)
-                    .font(.display(titleSize, .black))
-                    .textCase(.uppercase)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                if let detail {
-                    Text(detail).font(.footnote.weight(.semibold)).opacity(0.8).lineLimit(1)
-                }
-            }
-            Spacer(minLength: Space.g2)
-            if let note {
-                if dock {
-                    // The set it logs: "230 × 6", upright figures.
-                    Text(note)
-                        .font(.numeralRow)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .fixedSize()
-                } else {
-                    Text(note)
-                        .font(.footnote.weight(.semibold))
-                        .opacity(0.8)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                }
-            }
-            switch trailing {
-            case .play:
-                Image(systemName: "play.fill").font(.system(size: 20, weight: .black))
-            case .resume:
-                HStack(spacing: Space.g2) {
-                    WorkoutClock().font(.numeralRow)
-                    Image(systemName: "bolt.fill").font(.system(size: 20, weight: .black))
-                }
-            case .check:
-                Image(systemName: "checkmark").font(.system(size: 20, weight: .black))
-            case .plus:
-                Image(systemName: "plus").font(.system(size: 22, weight: .black))
-            }
+        Group {
+            if dock { dockFace } else { face }
         }
         .foregroundStyle(Sprint.onPrimary)
-        .padding(.horizontal, Space.g4)
+        .frame(maxWidth: .infinity, minHeight: 56)
+        .background(Sprint.primary, in: .capsule)
+        .contentShape(.capsule)
+        .padding(dock ? EdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6)
+                      : EdgeInsets(top: 4, leading: 12, bottom: 12, trailing: 12))
+    }
+
+    private var face: some View {
+        VStack(spacing: 1) {
+            HStack(spacing: Space.g2) {
+                mark.font(.subheadline.weight(.black))
+                Text(title)
+                    .font(.body.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            if let detail {
+                Text(detail).font(.caption.weight(.semibold)).opacity(0.7).lineLimit(1)
+            }
+        }
+        .padding(.horizontal, Space.g5)
+    }
+
+    private var dockFace: some View {
+        HStack(spacing: Space.g3) {
+            Text(note.map { "\(title) · \($0)" } ?? title)
+                .font(.body.weight(.semibold))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Spacer(minLength: Space.g2)
+            if let ring {
+                ZStack {
+                    Circle().stroke(Sprint.onPrimary.opacity(0.18), lineWidth: 2)
+                    Circle()
+                        .trim(from: 0, to: min(1, max(0, ring)))
+                        .stroke(Sprint.onPrimary, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                    Image(systemName: "checkmark").font(.caption2.weight(.black))
+                }
+                .frame(width: 26, height: 26)
+                .accessibilityHidden(true)
+            } else {
+                mark.font(.subheadline.weight(.black))
+            }
+        }
+        .padding(.leading, Space.g5)
+        .padding(.trailing, Space.g4)
+    }
+
+    @ViewBuilder private var mark: some View {
+        switch trailing {
+        case .play: Image(systemName: "play.fill").accessibilityHidden(true)
+        case .resume: Image(systemName: "bolt.fill").accessibilityHidden(true)
+        case .check: Image(systemName: "checkmark").accessibilityHidden(true)
+        case .plus: Image(systemName: "plus").accessibilityHidden(true)
+        }
     }
 }
 
@@ -674,26 +658,17 @@ struct RestBand<Lead: View>: View {
     private func face(left: Int) -> some View {
         let fraction: Double = total > 0 ? min(1, max(0, Double(left) / Double(total))) : 0
         return VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: Space.g2) {
-                    HStack(spacing: 5) {
-                        Image(systemName: "timer").font(.system(size: 11, weight: .bold))
+            HStack(alignment: .center, spacing: Space.g2) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
                         Text("Rest")
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.caption2.weight(.bold))
                             .tracking(0.8)
                             .textCase(.uppercase)
-                    }
-                    .foregroundStyle(Sprint.steelInk)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Rest")
-                    lead
-                    Spacer(minLength: 0)
-                }
-                .frame(minHeight: 22)
-                HStack(alignment: .center, spacing: Space.g2) {
-                    HStack(alignment: .lastTextBaseline, spacing: Space.g2) {
+                            .foregroundStyle(Sprint.muted)
+                            .accessibilityLabel("Rest")
                         Text(TimeInterval(left).clock)
-                            .font(.numeralBig)
+                            .wide(.rest)
                             .foregroundStyle(Color.white)
                             .contentTransition(.numericText(value: Double(left)))
                             // ±15 springs the digits; the inner one wins when both
@@ -703,32 +678,34 @@ struct RestBand<Lead: View>: View {
                             .animation(still ? nil : .snappy(duration: 0.28), value: left)
                             .lineLimit(1)
                             .fixedSize()
-                        if let next {
-                            Text(next)
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(Color.white.opacity(0.7))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.7)
-                        }
+                        lead
                     }
-                    Spacer(minLength: Space.g1)
-                    keys
+                    if let next {
+                        Text(next)
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(Sprint.muted)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
                 }
+                Spacer(minLength: Space.g1)
+                keys
             }
             .padding(.horizontal, 14)
-            .padding(.top, 3)
-            .padding(.bottom, 3)
-            .frame(maxWidth: .infinity, minHeight: 70.5, alignment: .leading)
-            // The drain: what's left of the rest, in steel ink.
+            .padding(.vertical, Space.g2)
+            .frame(maxWidth: .infinity, minHeight: 65, alignment: .leading)
+            // The drain: what's left of the rest.
             ZStack(alignment: .leading) {
-                Rectangle().fill(Color.white.opacity(0.10))
-                Rectangle()
-                    .fill(Sprint.steelInk)
+                Capsule().fill(Color.white.opacity(0.10))
+                Capsule()
+                    .fill(Color.white.opacity(0.85))
                     .scaleEffect(x: fraction, anchor: .leading)
             }
             .frame(height: 3)
+            .padding(.horizontal, 14)
+            .padding(.bottom, Space.g2)
             .accessibilityHidden(true)
-            BoardRule()
+            TileRule()
         }
     }
 
@@ -752,7 +729,7 @@ struct RestBand<Lead: View>: View {
                 .lineLimit(1)
                 .padding(.horizontal, 10)
                 .frame(minWidth: 44, minHeight: 34)
-                .background(Color.white.opacity(0.10), in: .capsule)
+                .background(Color.white.opacity(0.08), in: .rect(cornerRadius: 10, style: .continuous))
                 .contentShape(MinHitShape())
         }
         .pressFeel()

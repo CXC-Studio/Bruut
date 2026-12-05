@@ -10,9 +10,6 @@ struct TrainView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(TodayWorkout.programKey) private var program = ""
     @AppStorage(SavedRoutines.key) private var routinesData = Data()
-    @State private var browsing = false
-    /// The kit the library opens filtered to, from a dumbbell link.
-    @State private var libraryKit: Equipment?
     @State private var editing = false
     @State private var waveDone = ProcessInfo.processInfo.arguments.contains("-waveDone") || UserDefaults.standard.bool(forKey: "waveDonePending")
     @State private var deload = ProcessInfo.processInfo.arguments.contains("-deloadSuggested") || UserDefaults.standard.bool(forKey: "deloadSuggested")
@@ -24,8 +21,6 @@ struct TrainView: View {
     @State private var bannerOpen = false
     /// Bumped by pull to refresh, so the log, records and program are read again.
     @State private var reloads = 0
-    /// The library sheet zooms out of its tile.
-    @Namespace private var zoom
     /// The tab stack's namespace: the program card zooms into Programs, the
     /// muscles tile into the map.
     @Environment(\.zoomNamespace) private var stackZoom
@@ -87,33 +82,330 @@ struct TrainView: View {
         let _ = reloads
         let rest = DayKind.isRest
         ScrollView {
-            VStack(alignment: .leading, spacing: Space.g5) {
+            VStack(alignment: .leading, spacing: 0) {
                 DayHeader(title: "Train")
 
-                if let interstitial { banner(interstitial) }
+                if let interstitial {
+                    banner(interstitial).padding(.top, Space.g2)
+                }
 
-                todayBoard
-                weekBoard
-                exercisesRow
-                startFrom
-                programSection
+                hero
+                    .padding(.top, Space.g2)
 
-                if TrainingLog.logs.contains(where: { $0.volume > 0 }) { volumeChart }
+                VStack(alignment: .leading, spacing: Space.g3) {
+                    startFrom
+                    exercisesRow
+                    programSection
+                    if TrainingLog.logs.contains(where: { $0.volume > 0 }) { volumeChart }
+                }
+                .padding(.top, Space.g6)
             }
             .sprintScreen()
             .padding(.top, Space.g2)
-            .padding(.bottom, Space.g8)
+            .padding(.bottom, 96)
         }
         .scrollIndicators(.hidden)
         .bruutRefresh { await reload() }
         .dayWash(rest: rest)
         .bruutBackground()
         .statusFade(DayKind.top(rest: rest))
-        .sheet(isPresented: $browsing) {
-            ExerciseLibraryView(startKit: libraryKit)
-                .navigationTransition(.zoom(sourceID: "library", in: zoom))
-        }
         .sheet(isPresented: $editing) { PlanEditorSheet() }
+        .onAppear {
+            // Design-review renders (Scripts/screens.sh): the plan editor over Train.
+            if Motion.uiTesting, UserDefaults.standard.string(forKey: "screen") == "editor", !editing {
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(500))
+                    editing = true
+                }
+            }
+        }
+    }
+
+    // MARK: The week
+
+    /// This week's days as squares, Monday first, from the log and the plan.
+    private var weekDays: (trained: Set<Int>, today: Int) {
+        let cal = TrainingLog.calendar
+        let start = cal.dateInterval(of: .weekOfYear, for: .now)?.start ?? cal.startOfDay(for: .now)
+        let todayIndex = min(6, max(0, cal.dateComponents([.day], from: start, to: cal.startOfDay(for: .now)).day ?? 0))
+        var trained = Set(TrainingLog.logs.filter { $0.date >= start }
+            .compactMap { cal.dateComponents([.day], from: start, to: cal.startOfDay(for: $0.date)).day })
+        if session.isActive, session.setsDone > 0 { trained.insert(todayIndex) }
+        return (trained, todayIndex)
+    }
+
+    private var weekSquares: AheadWeek {
+        let w = weekDays
+        return AheadWeek(trained: w.trained, today: w.today, plan: Array(current?.week ?? "-------"))
+    }
+
+    /// Sessions this week and the target.
+    private var weekCount: (done: Int, target: Int) {
+        let week = TrainingLog.summary().current
+        return (week?.sessions ?? 0, week?.target ?? TrainingLog.target)
+    }
+
+    /// "2 of 4 this week. 2 to go.", the count in bold.
+    private var weekLine: some View {
+        let c = weekCount
+        let left = max(0, c.target - c.done)
+        let count = Text("\(c.done) of \(c.target)").fontWeight(.bold)
+        let tail = left == 0 ? "Week done." : "\(left) to go."
+        return Text("\(count) this week. \(tail)")
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(Color.white.opacity(0.9))
+            .accessibilityIdentifier("trainWeekHero")
+    }
+
+    /// The week's target is met and nothing is under way: the week is the hero.
+    private var weekDone: Bool {
+        let c = weekCount
+        guard !session.isActive, c.target > 0, c.done >= c.target else { return false }
+        if case .trained = todayState { return false }
+        return true
+    }
+
+    // MARK: Hero
+
+    @ViewBuilder private var hero: some View {
+        if weekDone {
+            weekDoneHero
+            todayTile
+                .padding(.top, Space.g5)
+        } else {
+            todayHero
+        }
+    }
+
+    /// Today's workout: the week, the maths, the day in the wide face, the
+    /// stats, the lifts on one tile, the grey pills and Start.
+    private var todayHero: some View {
+        let state = todayState
+        let t = today
+        let rows = lines(t)
+        let shown = Array(rows.prefix(6))
+        return VStack(alignment: .leading, spacing: 0) {
+            weekSquares
+            weekLine.padding(.top, Space.g3)
+
+            titleBlock(state, t)
+                .padding(.top, Space.g4)
+
+            if !rows.isEmpty, !isRest(state) {
+                VStack(spacing: 0) {
+                    ForEach(Array(shown.enumerated()), id: \.element.id) { i, l in
+                        AheadLiftRow(name: l.name, glyph: l.glyph, scheme: l.scheme, weight: l.weight, unit: l.unit,
+                                     done: l.done)
+                        if i < shown.count - 1 { TileRule().padding(.leading, 56) }
+                    }
+                    if rows.count > shown.count {
+                        Text("+ \(rows.count - shown.count) more")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Sprint.muted)
+                            .padding(.horizontal, 14)
+                            .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
+                    }
+                }
+                .padding(.vertical, 6)
+                .aheadTile()
+                .padding(.top, Space.g4)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("todayBoard")
+            }
+
+            actions(state)
+                .padding(.top, Space.g3)
+
+            startButton(state)
+                .padding(.top, Space.g3)
+        }
+    }
+
+    private func isRest(_ state: TodayState) -> Bool {
+        if case .rest = state { return true }
+        return false
+    }
+
+    /// The state word when there is one, the day in the wide face and its stats.
+    @ViewBuilder private func titleBlock(_ state: TodayState, _ t: TodayWorkout) -> some View {
+        VStack(alignment: .leading, spacing: Space.g2) {
+            switch state {
+            case .trained:
+                HStack(spacing: 6) {
+                    GreenTick(size: 16)
+                    Text("Trained today").font(.subheadline.weight(.bold)).foregroundStyle(Color.white)
+                }
+            case .active:
+                Text("Under way").font(.subheadline.weight(.bold)).foregroundStyle(Color.white)
+            case .rest(let readiness):
+                Text(readiness.map { "Readiness \($0.score). Rest keeps the week on track, or train lighter." }
+                     ?? "Readiness says rest. Rest keeps the week on track, or train lighter.")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Color.white.opacity(0.86))
+                    .fixedSize(horizontal: false, vertical: true)
+            case .planned:
+                if t.isProgramDay, t.deload {
+                    Text("Lighter week").font(.subheadline.weight(.bold)).foregroundStyle(Color.white)
+                }
+            }
+            Text(title(state, t))
+                .wide(.title)
+                .foregroundStyle(Color.white)
+                .lineLimit(2)
+                .minimumScaleFactor(0.55)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            StatsRow(stats: stats(state, t))
+            if case .planned = state, let note = planNote(t) {
+                Text(note)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Color.white.opacity(0.72))
+                    .lineLimit(2)
+            }
+        }
+    }
+
+    private func title(_ state: TodayState, _ t: TodayWorkout) -> String {
+        switch state {
+        case .trained(let log): return (log.name?.isEmpty == false ? log.name : nil) ?? "Workout"
+        case .rest: return "Rest day"
+        default: return boardTitle(t)
+        }
+    }
+
+    /// "48 min · 6 lifts · 20 sets", or what a trained day moved.
+    private func stats(_ state: TodayState, _ t: TodayWorkout) -> [AheadStat] {
+        switch state {
+        case .trained(let log):
+            var out: [AheadStat] = []
+            if let end = log.finished {
+                let minutes = Int((end.timeIntervalSince(log.date) / 60).rounded())
+                if (1...300).contains(minutes) { out.append(AheadStat(value: "\(minutes)", word: "min")) }
+            }
+            let sets = LiftHistory.all.filter { $0.date == log.date }.count
+            if sets > 0 { out.append(AheadStat(value: "\(sets)", word: sets == 1 ? "set" : "sets")) }
+            if log.volume > 0 { out.append(AheadStat(value: log.volume.grouped, word: "lb")) }
+            if !log.records.isEmpty {
+                out.append(AheadStat(value: "\(log.records.count)", word: log.records.count == 1 ? "record" : "records", gold: true))
+            }
+            return out
+        case .active:
+            return [AheadStat(value: "\(session.setsDone)", word: "of \(session.setsTotal) sets"),
+                    AheadStat(value: "\(session.lifts.count)", word: session.lifts.count == 1 ? "lift" : "lifts")]
+        default:
+            var out: [AheadStat] = []
+            if let minutes = TrainPace.estimate(t) { out.append(AheadStat(value: "\(minutes)", word: "min")) }
+            out.append(AheadStat(value: "\(t.items.count)", word: t.items.count == 1 ? "lift" : "lifts"))
+            out.append(AheadStat(value: "\(t.setCount)", word: t.setCount == 1 ? "set" : "sets"))
+            return out
+        }
+    }
+
+    /// What changes the day, when something does: the waves' top set, a
+    /// comeback, readiness, the program's note.
+    private func planNote(_ t: TodayWorkout) -> String? {
+        guard t.isProgramDay else { return nil }
+        var bits: [String] = []
+        if let top = t.topSet { bits.append("Top set \(top.weight) × \(top.reps)\(top.allOut ? "+" : "")") }
+        if (1...99).contains(t.comeback) { bits.append("back at \(t.comeback)%") }
+        else if t.readiness != .green { bits.append("readiness \(t.readiness.tag.lowercased())") }
+        if let note = t.note { bits.append(note) }
+        if let week = t.weekText, let name = t.program { bits.append("\(name), \(week.lowercased())") }
+        return bits.isEmpty ? nil : bits.joined(separator: " · ")
+    }
+
+    /// Week done: "4 of 4" big, the green mark and the verdict, the week's
+    /// time, sets and volume, and the squares.
+    private var weekDoneHero: some View {
+        let c = weekCount
+        let records = Self.recordsThisWeek()
+        let verdict = Text("Week done.").fontWeight(.bold)
+        let tail = "\(c.done) \(c.done == 1 ? "workout" : "workouts")\(records > 0 ? ", \(records) \(records == 1 ? "record" : "records")" : "")."
+        return VStack(alignment: .leading, spacing: Space.g3) {
+            Text("\(c.done) of \(c.target)")
+                .wide(.hero)
+                .foregroundStyle(Color.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
+                GreenTick(size: 18).alignmentGuide(.firstTextBaseline) { d in d[.bottom] - 3 }
+                Text("\(verdict) \(tail)")
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(Color.white)
+            }
+            StatsRow(stats: weekStats)
+            weekSquares
+                .padding(.top, Space.g1)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("trainWeekHero")
+    }
+
+    /// "3h 14m · 82 sets · ▲ 9% volume", from this week's log.
+    private var weekStats: [AheadStat] {
+        let cal = TrainingLog.calendar
+        let start = cal.dateInterval(of: .weekOfYear, for: .now)?.start ?? cal.startOfDay(for: .now)
+        let lastStart = cal.date(byAdding: .weekOfYear, value: -1, to: start) ?? start
+        let logs = TrainingLog.logs
+        let week = logs.filter { $0.date >= start }
+        let seconds = week.reduce(0.0) { sum, log in
+            guard let end = log.finished else { return sum }
+            let s = end.timeIntervalSince(log.date)
+            return (s > 0 && s < 5 * 3600) ? sum + s : sum
+        }
+        var out: [AheadStat] = []
+        if seconds >= 60 {
+            let m = Int((seconds / 60).rounded())
+            out.append(AheadStat(value: m >= 60 ? "\(m / 60)h \(m % 60)m" : "\(m)", word: m >= 60 ? "" : "min"))
+        }
+        let sets = LiftHistory.all.filter { $0.date >= start }.count
+        if sets > 0 { out.append(AheadStat(value: "\(sets)", word: "sets")) }
+        let volume = week.reduce(0) { $0 + $1.volume }
+        let before = logs.filter { $0.date >= lastStart && $0.date < start }.reduce(0) { $0 + $1.volume }
+        if before > 0, volume > 0 {
+            let change = Int((Double(volume - before) / Double(before) * 100).rounded())
+            out.append(AheadStat(value: "\(change >= 0 ? "▲" : "▼") \(abs(change))%", word: "volume"))
+        }
+        return out
+    }
+
+    /// Records set this calendar week, from the log.
+    private static func recordsThisWeek() -> Int {
+        let cal = TrainingLog.calendar
+        guard let week = cal.dateInterval(of: .weekOfYear, for: .now) else { return 0 }
+        return TrainingLog.logs.filter { week.contains($0.date) }.reduce(0) { $0 + $1.records.count }
+    }
+
+    /// Under the week done hero: today as a tile with grey pills. No white
+    /// button: the week is done.
+    private var todayTile: some View {
+        let state = todayState
+        let t = today
+        let resting = isRest(state)
+        return VStack(alignment: .leading, spacing: Space.g2) {
+            HStack {
+                Caps(text: "Today")
+                Spacer()
+                if let p = current, let status = ProgramRun.status(p) {
+                    Text(status).font(.caption.weight(.medium)).foregroundStyle(Sprint.muted).lineLimit(1)
+                }
+            }
+            Text(resting ? "Rest day" : title(state, t))
+                .wide(.tile)
+                .foregroundStyle(Color.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            HStack(spacing: Space.g2) {
+                Button { start() } label: { GreyPill(title: resting ? "Train anyway" : "Start anyway", icon: "play.fill") }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier(onWaves ? "waveStart" : "trainStart")
+                emptyButton
+            }
+        }
+        .padding(14)
+        .aheadTile()
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("todayBoard")
     }
 
     // MARK: Banner
@@ -169,7 +461,7 @@ struct TrainView: View {
 
     // MARK: Today
 
-    /// One lift as the board shows it.
+    /// One lift as the tile shows it.
     private struct Line: Identifiable {
         let id: String
         let name: String
@@ -188,7 +480,7 @@ struct TrainView: View {
                 let w = lift.boardWeight(session.plannedTop(lift))
                 let list = session.sets[lift.id] ?? []
                 let done = list.filter(\.done).count
-                return Line(id: lift.id, name: lift.name, glyph: lift.glyph, scheme: "\(done) of \(list.count)",
+                return Line(id: lift.id, name: lift.name, glyph: lift.glyph, scheme: "\(done) of \(list.count) sets",
                             weight: w.value, unit: w.unit, done: !list.isEmpty && done == list.count)
             }
         }
@@ -199,131 +491,12 @@ struct TrainView: View {
         }
     }
 
-    private func setCount(_ t: TodayWorkout) -> Int {
-        session.isActive ? session.setsTotal : t.setCount
-    }
-
     private func boardTitle(_ t: TodayWorkout) -> String {
         if session.isActive { return session.title == TodayPlan.defaultName ? "Today's workout" : session.title }
         return t.title
     }
 
-    /// The hero's ring: empty on the plan, the sets so far under way. A
-    /// trained or rest day says its state at the board's foot instead.
-    private func heroMark(_ state: TodayState, _ t: TodayWorkout) -> StateMark? {
-        switch state {
-        case .planned:
-            let count = setCount(t)
-            return count > 0 ? .ring(progress: 0, value: "\(count)", unit: "sets") : nil
-        case .active:
-            guard !session.isEmptyWorkout else { return nil }
-            let total = max(1, session.setsTotal)
-            return .ring(progress: Double(session.setsDone) / Double(total), value: "\(session.setsDone)",
-                         unit: "of \(session.setsTotal)")
-        case .trained, .rest:
-            return nil
-        }
-    }
-
-    /// One quiet line under the name: what changes the day, then its size.
-    private func boardLine(_ t: TodayWorkout) -> String {
-        let count = setCount(t)
-        if session.isActive { return "\(session.setsDone) of \(count) sets done" }
-        if t.ownDays {
-            var bits: [String] = []
-            if let note = t.note { bits.append(note) }
-            if t.readiness != .green { bits.append("readiness \(t.readiness.tag.lowercased())") }
-            bits.append("\(Voice.count(t.items.count, "lift", "lifts")) · \(Voice.count(count, "set", "sets"))")
-            return bits.joined(separator: " · ")
-        }
-        if t.isProgramDay {
-            var bits: [String] = []
-            if let top = t.topSet {
-                bits.append("Top set \(top.weight) × \(top.reps)\(top.allOut ? "+" : "")")
-            }
-            if (1...99).contains(t.comeback) { bits.append("back at \(t.comeback)%") }
-            else if t.readiness != .green { bits.append("readiness \(t.readiness.tag.lowercased())") }
-            bits.append("\(count) sets")
-            return bits.joined(separator: " · ")
-        }
-        let n = t.items.count
-        return "\(Voice.count(n, "lift", "lifts")) · \(Voice.count(count, "set", "sets"))"
-    }
-
-    /// Today's workout: the tag header, the name, a row per lift, quiet
-    /// actions, and the band that says what today is. START is the band.
-    private var todayBoard: some View {
-        let state = todayState
-        let t = today
-        let program = !session.isActive && t.isProgramDay
-        let rows = lines(t)
-        let shown = Array(rows.prefix(6))
-        return VStack(alignment: .leading, spacing: 0) {
-            BoardHeader {
-                Text(program ? "Day \((t.day ?? 0) + 1) · \(t.program ?? "")" : (session.isActive ? "Under way" : "Today · \(Day.today)"))
-                    .boardTag()
-                    .minimumScaleFactor(0.7)
-            } trailing: {
-                if program && t.deload {
-                    StateTag(text: "Lighter week")
-                } else if program {
-                    Text(t.weekText ?? "").boardTag(14).foregroundStyle(Sprint.muted)
-                } else {
-                    Text("\(setCount(t)) sets").boardTag(14).foregroundStyle(Sprint.muted)
-                }
-            }
-
-            HStack(alignment: .center, spacing: Space.g3) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(boardTitle(t))
-                        .font(.display(40, .black))
-                        .textCase(.uppercase)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.55)
-                        .accessibilityAddTraits(.isHeader)
-                    Text(boardLine(t)).tSub().lineLimit(2)
-                }
-                Spacer(minLength: 0)
-                // The ring of sets: empty on the plan, filling under way.
-                if let mark = heroMark(state, t) { MarkView(mark: mark, size: .hero) }
-            }
-            .padding(.horizontal, 14)
-            .padding(.top, Space.g3)
-            .padding(.bottom, Space.g2)
-
-            if case .active = state, !session.isEmptyWorkout {
-                SetTrackLine(track: .workout(session), leading: "\(session.setsDone) of \(session.setsTotal) sets",
-                             trailing: "\(session.lifts.count) \(session.lifts.count == 1 ? "lift" : "lifts")")
-            }
-
-            VStack(spacing: 0) {
-                ForEach(Array(shown.enumerated()), id: \.element.id) { i, l in
-                    LiftRow(name: l.name, glyph: l.glyph, scheme: l.scheme, weight: l.weight, unit: l.unit,
-                            done: l.done, divider: (i < shown.count - 1) || (rows.count > shown.count))
-                }
-                if rows.count > shown.count {
-                    Text("+ \(rows.count - shown.count) more")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Sprint.muted)
-                        .padding(.horizontal, 14)
-                        .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
-                }
-            }
-            .overlay(alignment: .top) { BoardRule() }
-
-            actions(state)
-                .padding(.horizontal, Space.g3)
-                .padding(.vertical, Space.g1)
-                .overlay(alignment: .top) { BoardRule() }
-
-            band(state)
-        }
-        .boardCard()
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("todayBoard")
-    }
-
-    /// The quiet actions: what you can do besides START. Never the primary.
+    /// The grey pills: what you can do besides Start. Never the primary.
     @ViewBuilder private func actions(_ state: TodayState) -> some View {
         ScrollView(.horizontal) {
             HStack(spacing: Space.g2) {
@@ -346,28 +519,28 @@ struct TrainView: View {
     }
 
     private var editButton: some View {
-        Button { editing = true } label: { QuietButton(title: "Edit", icon: "slider.horizontal.3") }
+        Button { editing = true } label: { GreyPill(title: "Edit", icon: "slider.horizontal.3", onWash: true) }
             .buttonStyle(.plain)
             .accessibilityHint("Add, remove, swap or reorder today's lifts")
             .accessibilityIdentifier("trainEdit")
     }
 
     private var emptyButton: some View {
-        Button { session.startEmpty() } label: { QuietButton(title: "Empty workout", icon: "plus") }
+        Button { session.startEmpty() } label: { GreyPill(title: "Empty workout", icon: "plus", onWash: true) }
             .buttonStyle(.plain)
             .accessibilityHint("Opens the logger with no lifts; add them as you go. \(Voice.justToday(plan: today.title))")
             .accessibilityIdentifier("trainEmpty")
     }
 
     private var detailsLink: some View {
-        NavigationLink(value: Route.workout) { QuietButton(title: "Details", icon: "list.bullet") }
+        NavigationLink(value: Route.workout) { GreyPill(title: "Details", icon: "list.bullet", onWash: true) }
             .buttonStyle(.plain)
             .accessibilityLabel("Today's plan")
             .accessibilityIdentifier("trainPlan")
     }
 
     private var programDayLink: some View {
-        NavigationLink(value: Route.programDay) { QuietButton(title: "Plan", icon: "list.bullet") }
+        NavigationLink(value: Route.programDay) { GreyPill(title: "Plan", icon: "list.bullet", onWash: true) }
             .buttonStyle(.plain)
             .accessibilityLabel("Today's plan")
             .accessibilityIdentifier("programToday")
@@ -377,169 +550,77 @@ struct TrainView: View {
     private func quietStart(_ state: TodayState) -> some View {
         let title: String
         if case .trained = state { title = "Start another" } else { title = "Train anyway" }
-        return Button { start() } label: { QuietButton(title: title, icon: "play.fill") }
+        return Button { start() } label: { GreyPill(title: title, icon: "play.fill", onWash: true) }
             .buttonStyle(.plain)
             .accessibilityIdentifier(onWaves ? "waveStart" : "trainStart")
     }
 
-    /// Start opens exactly the workout on the board.
+    /// Start opens exactly the workout on the tile.
     private func start() {
         session.start(today)
     }
 
-    @ViewBuilder private func band(_ state: TodayState) -> some View {
+    /// The one white button: Start, or Resume naming the lift and sets.
+    /// A trained or rest day has none: its grey pill starts.
+    @ViewBuilder private func startButton(_ state: TodayState) -> some View {
         switch state {
         case .planned:
-            // What START starts: the empty set track, then the button.
-            let lifts = today.items.map(\.shown)
-            if !lifts.isEmpty {
-                SetTrackLine(track: .empty(lifts.map(\.sets)),
-                             leading: "\(setCount(today)) sets in \(lifts.count) \(lifts.count == 1 ? "lift" : "lifts")",
-                             trailing: Voice.about(TrainPace.estimate(today)))
-            }
+            let word = boardTitle(today)
             Button { start() } label: {
-                ActionButtonLabel(title: (onWaves || today.ownDays) && !session.isActive ? "Start \(today.name.lowercased())" : "Start",
-                                  note: lifts.first.map { "\($0.name) first" })
+                HStack(spacing: Space.g2) {
+                    Image(systemName: "play.fill").imageScale(.small)
+                    Text(word == "Today's workout" ? "Start workout" : "Start \(word.lowercased())")
+                }
             }
-            .pressFeel()
+            .buttonStyle(.sprint())
             .accessibilityLabel(onWaves ? "Start \(today.name.lowercased())" : "Start workout")
             .accessibilityIdentifier(onWaves ? "waveStart" : "trainStart")
         case .active:
             Button { session.showsLogger = true } label: {
-                ActionButtonLabel(title: "Resume", detail: "\(session.lift.name) · \(session.setsDone) of \(session.setsTotal) sets", trailing: .resume)
+                VStack(spacing: 1) {
+                    Text("Resume")
+                    Text("\(session.lift.name) · \(session.setsDone) of \(session.setsTotal) sets")
+                        .font(.caption.weight(.semibold))
+                        .opacity(0.7)
+                }
             }
-            .pressFeel()
+            .buttonStyle(.sprint())
             .accessibilityLabel("Back to workout")
             .accessibilityIdentifier("trainResume")
-        case .trained(let log):
-            StateHeadline(kind: .trained, title: "Trained today", line: trainedLine(log), size: .foot,
-                          mark: .ring(progress: 1))
-                .accessibilityElement(children: .combine)
-        case .rest(let readiness):
-            StateHeadline(kind: .rest, title: "Rest day",
-                      line: readiness.map { "Readiness \($0.score). Rest keeps the week on track, or train lighter." }
-                        ?? "Readiness says rest. Rest keeps the week on track, or train lighter.",
-                      size: .foot)
-                .accessibilityElement(children: .combine)
+        case .trained, .rest:
+            EmptyView()
         }
-    }
-
-    /// "Push Day · 19 sets · 21,300 lb · 48 min", from the log.
-    private func trainedLine(_ log: WorkoutLog) -> String {
-        var bits: [String] = []
-        if let name = log.name { bits.append(name) }
-        let sets = LiftHistory.all.filter { $0.date == log.date }.count
-        if sets > 0 { bits.append("\(sets) sets") }
-        if log.volume > 0 { bits.append("\(log.volume.formatted()) lb") }
-        if let end = log.finished {
-            let minutes = Int((end.timeIntervalSince(log.date) / 60).rounded())
-            if (1...300).contains(minutes) { bits.append("\(minutes) min") }
-        }
-        return bits.isEmpty ? "Saved to your log" : bits.joined(separator: " · ")
     }
 
     // MARK: Exercises
 
-    /// The library as one row: the search glyph, "Exercises", the count and
-    /// a chevron. On a dumbbell-only kit it opens on the dumbbell lifts.
+    /// The library as one row tile, 52 tall: the search glyph, "Exercises",
+    /// the count and a chevron. On a dumbbell-only kit it opens on the
+    /// dumbbell lifts. A pushed page, with the nav.
     private var exercisesRow: some View {
         let dumbbells = KitFit.dumbbellFirst
         let count = dumbbells ? ExerciseLibrary.dumbbell.count : ExerciseLibrary.all.count
-        return Button {
-            libraryKit = dumbbells ? .dumbbell : nil
-            browsing = true
-        } label: {
+        return NavigationLink(value: Route.library(dumbbells: dumbbells)) {
             HStack(spacing: Space.g3) {
                 Image(systemName: "magnifyingglass")
                     .font(.footnote.weight(.bold))
                     .foregroundStyle(Color.white)
-                    .frame(width: 30, height: 30)
-                    .background(Sprint.s2, in: .rect(cornerRadius: 9, style: .continuous))
                     .accessibilityHidden(true)
                 Text("Exercises").font(.subheadline.weight(.semibold)).foregroundStyle(Color.white)
                 Spacer(minLength: Space.g2)
-                Text("\(count) \(dumbbells ? "dumbbell lifts" : "lifts")")
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(Sprint.muted)
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text("\(count)").wide(.row).foregroundStyle(Color.white)
+                    Text(dumbbells ? "dumbbell lifts" : "lifts").font(.caption.weight(.medium)).foregroundStyle(Sprint.muted)
+                }
                 Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(Sprint.faint)
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, Space.g4)
             .frame(minHeight: 52)
-            .boardCard()
+            .aheadTile()
             .contentShape(.rect)
         }
         .pressFeel()
-        .matchedTransitionSource(id: "library", in: zoom)
         .accessibilityIdentifier("exerciseLibrary")
-    }
-
-    // MARK: This week
-
-    /// The week's count as the board's hero ("2 of 4", the ring, "2 done
-    /// this week. 2 to go."), the days as squares, then sets per muscle
-    /// from the logged sets (and any ticked today), one dot a set.
-    private var weekBoard: some View {
-        let cal = TrainingLog.calendar
-        let start = cal.dateInterval(of: .weekOfYear, for: .now)?.start ?? cal.startOfDay(for: .now)
-        let todayIndex = min(6, max(0, cal.dateComponents([.day], from: start, to: cal.startOfDay(for: .now)).day ?? 0))
-        var trained = Set(TrainingLog.logs.filter { $0.date >= start }
-            .compactMap { cal.dateComponents([.day], from: start, to: cal.startOfDay(for: $0.date)).day })
-        if session.isActive, session.setsDone > 0 { trained.insert(todayIndex) }
-        let week = TrainingLog.summary().current
-        let days = week?.sessions ?? 0
-        let target = week?.target ?? TrainingLog.target
-        let summary = MuscleActivity.summary(of: MuscleActivity.loggedSets(session: session))
-        return VStack(spacing: 0) {
-            BoardHeader {
-                Text("This week").boardTag()
-            } trailing: {
-                Text(Self.range(from: start, calendar: cal)).boardTag(14).foregroundStyle(Sprint.muted)
-            }
-            WeekHero(done: days, target: target)
-            WeekSquares(trained: trained, today: todayIndex, plan: Array(current?.week ?? "-------"))
-                .padding(.horizontal, 14)
-                .padding(.vertical, Space.g3)
-            BoardRule()
-            NavigationLink(value: Route.muscles) {
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack {
-                        Text("Sets per muscle").boardTag(14)
-                        Spacer()
-                        HStack(spacing: 4) {
-                            Text("Map").font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted)
-                            Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(Sprint.faint)
-                        }
-                    }
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 40)
-                    if summary.hasHistory {
-                        let muscles = Muscle.major
-                        ForEach(Array(muscles.enumerated()), id: \.element.id) { i, m in
-                            MuscleDotsRow(name: m.name, sets: summary.sets(m), divider: i < muscles.count - 1)
-                        }
-                        .padding(.bottom, Space.g2)
-                    } else {
-                        Text("Log a workout and its sets land here, per muscle, one dot a set.")
-                            .tSub()
-                            .padding(.horizontal, 14)
-                            .padding(.bottom, Space.g3)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint("Opens the muscle map")
-            .accessibilityIdentifier("trainMuscleSets")
-        }
-        .boardCard()
-    }
-
-    /// "Nov 30 – Dec 6": the week the board counts, Monday to Sunday.
-    private static func range(from start: Date, calendar cal: Calendar) -> String {
-        let end = cal.date(byAdding: .day, value: 6, to: start) ?? start
-        let style = Date.FormatStyle.dateTime.month(.abbreviated).day()
-        return "\(start.formatted(style)) – \(end.formatted(style))"
     }
 
     // MARK: Start from
@@ -549,12 +630,14 @@ struct TrainView: View {
         let routines = SavedRoutines.decode(routinesData)
         let recent = session.isActive ? [] : PastWorkout.recent(limit: 3)
         if !session.isActive, !(routines.isEmpty && recent.isEmpty) {
-            VStack(spacing: 0) {
-                BoardHeader {
-                    Text("Start from").boardTag()
-                } trailing: {
-                    Text(routines.isEmpty ? "Recent" : "Routines · recent").boardTag(14).foregroundStyle(Sprint.muted)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    Caps(text: "Start from")
+                    Spacer()
+                    Text(routines.isEmpty ? "Recent" : "Routines · recent").font(.caption.weight(.medium)).foregroundStyle(Sprint.muted)
                 }
+                .padding(.horizontal, 14)
+                .frame(minHeight: 38)
                 ForEach(Array(routines.prefix(4).enumerated()), id: \.element.name) { i, r in
                     startRow(title: r.name, sub: "Routine · \(r.lifts.count) \(r.lifts.count == 1 ? "lift" : "lifts") · \(r.setCount) sets",
                              icon: "bookmark.fill", divider: true, id: "routine-\(i)") {
@@ -578,11 +661,10 @@ struct TrainView: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, Space.g3)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    // The last routine row already draws its hairline.
-                    .overlay(alignment: .top) { if !recent.isEmpty { BoardRule() } }
+                    .overlay(alignment: .top) { TileRule() }
                     .accessibilityIdentifier("startFromScope")
             }
-            .boardCard()
+            .aheadTile()
         }
     }
 
@@ -590,38 +672,38 @@ struct TrainView: View {
                           action: @escaping () -> Void) -> some View {
         HStack(spacing: Space.g3) {
             Image(systemName: icon)
-                .font(.system(size: 13, weight: .bold))
+                .font(.caption.weight(.bold))
                 .foregroundStyle(Sprint.muted)
-                .frame(width: 34, height: 34)
-                .background(Sprint.s2, in: .rect(cornerRadius: 10, style: .continuous))
+                .frame(width: 30, height: 30)
+                .background(Sprint.s2, in: .rect(cornerRadius: 9, style: .continuous))
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
                 Text(sub).font(.caption.weight(.medium)).foregroundStyle(Sprint.muted).lineLimit(1)
             }
             Spacer(minLength: Space.g2)
-            Button(action: action) { QuietButton(title: "Start", icon: "play.fill") }
+            Button(action: action) { GreyPill(title: "Start", icon: "play.fill") }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Start \(title)")
                 .accessibilityIdentifier(id)
         }
         .padding(.horizontal, 14)
-        .frame(minHeight: 56)
-        .overlay(alignment: .bottom) { if divider { BoardRule().padding(.leading, 14) } }
+        .frame(minHeight: 52)
+        .overlay(alignment: .bottom) { if divider { TileRule().padding(.leading, 56) } }
         .accessibilityElement(children: .contain)
     }
 
     // MARK: Program
 
-    /// Your program and its progress, then the others as cards, the ones
-    /// your kit fits first.
+    /// Your program as a tile (its wave as bars on Training Max Waves), then
+    /// the others, the ones your kit fits first.
     private var programSection: some View {
         let others = KitFit.ordered(TrainingProgram.all.filter { $0.name != program })
         let barbell = KitFit.barbellStation
         return VStack(alignment: .leading, spacing: Space.g3) {
             NavigationLink(value: Route.programs) {
                 programCard
-                    .zoomSource(ZoomID.programs, in: stackZoom, cornerRadius: Radius.card)
+                    .zoomSource(ZoomID.programs, in: stackZoom, cornerRadius: Ahead.tileRadius)
             }
             .pressFeel()
             .accessibilityIdentifier("changeProgram")
@@ -631,12 +713,11 @@ struct TrainView: View {
                     Text("The dumbbell programs fit your kit. The barbell ones need a bar, a rack and a bench.")
                         .tSub()
                         .fixedSize(horizontal: false, vertical: true)
-                    Button {
-                        libraryKit = .dumbbell
-                        browsing = true
-                    } label: { QuietButton(title: "Dumbbell lifts", icon: "dumbbell.fill") }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("trainDumbbellLifts")
+                    NavigationLink(value: Route.library(dumbbells: true)) {
+                        GreyPill(title: "Dumbbell lifts", icon: "dumbbell.fill")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("trainDumbbellLifts")
                 }
             }
 
@@ -658,53 +739,45 @@ struct TrainView: View {
         }
     }
 
+    /// "YOUR PROGRAM · WAVE 3", Change, the name and its four weeks.
     private var programCard: some View {
         let p = current
         let week = ProgramState.week
-        return VStack(alignment: .leading, spacing: 0) {
-            BoardHeader {
-                Text("Your program").boardTag()
-            } trailing: {
+        return VStack(alignment: .leading, spacing: Space.g2) {
+            HStack {
+                Caps(text: p?.kind == .waves ? "Your program · wave \(ProgramState.wave)" : "Your program")
+                Spacer()
                 HStack(spacing: 4) {
-                    Text("Change").boardTag(14).foregroundStyle(Sprint.muted)
+                    Text("Change").font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
                     Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(Sprint.faint)
                 }
             }
-            VStack(alignment: .leading, spacing: Space.g2) {
-                Text(program.isEmpty ? "My plan" : program)
-                    .font(.display(28, .heavy))
-                    .textCase(.uppercase)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.7)
+            Text(program.isEmpty ? "My plan" : program)
+                .wide(.name)
+                .foregroundStyle(Color.white)
+                .lineLimit(2)
+                .minimumScaleFactor(0.7)
+                .fixedSize(horizontal: false, vertical: true)
+            if p?.kind == .waves {
+                WaveBars(week: week)
+                    .padding(.top, Space.g1)
+            } else if let p {
+                Text(ProgramRun.status(p) ?? "\(p.daysText) a week · \(p.cycle) · \(p.level)")
+                    .font(.caption.weight(.medium)).foregroundStyle(Sprint.muted)
                     .fixedSize(horizontal: false, vertical: true)
-                if p?.kind == .waves {
-                    HStack(spacing: 4) {
-                        ForEach(0..<4, id: \.self) { i in
-                            Capsule()
-                                .fill((i < week) ? Sprint.done : (i == week) ? Color.white : ((i == 3) ? BoardPalette.steel : Sprint.s3))
-                                .frame(height: 5)
-                        }
-                    }
-                    .frame(maxWidth: 180)
-                    .accessibilityHidden(true)
-                    Text("Wave \(ProgramState.wave) · week \(week + 1) of 4\(week == 3 ? " · lighter week" : "")")
-                        .font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted)
-                } else if let p {
-                    Text(ProgramRun.status(p) ?? "\(p.daysText) a week · \(p.cycle) · \(p.level)")
-                        .font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else {
-                    Text("Your saved lifts, on weights from your log · pick a program")
-                        .font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted)
-                }
-                if let p, !KitFit.fits(p) {
-                    StateTag(text: "Needs a \(KitFit.needs(p).lowercased())", tint: Sprint.amber, ink: TrainInk.amber)
-                }
+            } else {
+                Text("Your saved lifts, on weights from your log · pick a program")
+                    .font(.caption.weight(.medium)).foregroundStyle(Sprint.muted)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, Space.g3)
+            if let p, !KitFit.fits(p) {
+                Text("Needs a \(KitFit.needs(p).lowercased())")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Sprint.amber)
+            }
         }
-        .boardCard()
+        .padding(14)
+        .frame(minHeight: 106, alignment: .topLeading)
+        .aheadTile()
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(programLabel(p, week: week))
@@ -720,13 +793,13 @@ struct TrainView: View {
         let fits = KitFit.fits(p)
         return VStack(alignment: .leading, spacing: 6) {
             Text(p.name)
-                .font(.display(20, .heavy))
-                .textCase(.uppercase)
+                .wide(.row)
+                .foregroundStyle(Color.white)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
                 .fixedSize(horizontal: false, vertical: true)
             Text("\(p.daysText) · \(p.minutes) min · \(p.level)")
-                .font(.caption.weight(.semibold))
+                .font(.caption.weight(.medium))
                 .foregroundStyle(Sprint.muted)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -736,8 +809,8 @@ struct TrainView: View {
                 .foregroundStyle(fits ? Sprint.done : Sprint.amber)
         }
         .padding(14)
-        .frame(width: 196, height: 128, alignment: .topLeading)
-        .boardCard()
+        .frame(width: 196, height: 120, alignment: .topLeading)
+        .aheadTile()
         .accessibilityElement(children: .combine)
     }
 
@@ -760,8 +833,7 @@ struct TrainView: View {
                           context: "Last full week · \(last.formatted(.dateTime.month(.abbreviated).day()))",
                           contextTint: Sprint.muted, height: 140, identifier: "volumeChart")
             .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .boardCard()
+            .aheadTile()
     }
 }
 

@@ -41,4 +41,14 @@ shot s07-progress     $TRAINED -screen progress
 shot s08-health       $TRAINED -screen health
 shot s09-profile      $TRAINED -screen profile
 shot s10-programs     $NEW $PPL -screen programs
+# The workout itself and what follows it, then the plan, the library and
+# a how-to.
+shot s11-logger-pad   $NEW $PPL -screen loggerPad
+shot s12-logger-mid   $NEW $PPL -screen loggerMid
+shot s13-record       $NEW $PPL -screen record
+shot s14-done         $NEW $PPL -screen done
+shot s15-editor       $NEW $PPL -screen editor
+shot s16-library      $NEW $PPL -screen library
+shot s17-howto        $NEW $PPL -screen howto
+shot s18-program      $NEW $PPL -screen program
 xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true

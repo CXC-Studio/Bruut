@@ -238,19 +238,20 @@ enum HalftoneDots {
 
 // MARK: - Start
 
-/// Home's pill under today's workout: the one white button when training
-/// is the next step ("Start", "Resume"), black 30% on the wash otherwise
-/// ("Start another", "Train anyway").
+/// Home's button under today's workout, full width and 56 tall: the one
+/// white button when training is the next step ("Start push day",
+/// "Resume"), black 30% on the wash otherwise ("Start another", "Train
+/// anyway").
 struct HomePillStyle: ButtonStyle {
     var primary = true
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(.body, weight: .bold))
+            .font(.system(.body, weight: .semibold))
             .lineLimit(1)
             .minimumScaleFactor(0.8)
             .padding(.horizontal, Space.g5)
-            .frame(minWidth: 116, minHeight: Space.minHit)
+            .frame(maxWidth: .infinity, minHeight: 56)
             .foregroundStyle(primary ? Sprint.onPrimary : Color.white)
             .background(primary ? Sprint.primary : Color.black.opacity(0.3), in: .capsule)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
