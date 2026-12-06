@@ -257,10 +257,12 @@ struct StepsTrackArt: View {
                         let end = TrackTrail.end(solid: walked - fade, figure: m.figure)
                         let w0 = m.stroke * TrackTrail.startWidth / 2
                         let w1 = m.stroke * end.width / 2
+                        // Half a point under the solid lane, so no seam shows where they meet.
+                        let x1 = start.x + fade + (walked - fade > 0.5 ? 0.5 * k : 0)
                         var wedge = Path()
                         wedge.move(to: CGPoint(x: start.x, y: start.y - w0))
-                        wedge.addLine(to: CGPoint(x: start.x + fade, y: start.y - w1))
-                        wedge.addLine(to: CGPoint(x: start.x + fade, y: start.y + w1))
+                        wedge.addLine(to: CGPoint(x: x1, y: start.y - w1))
+                        wedge.addLine(to: CGPoint(x: x1, y: start.y + w1))
                         wedge.addLine(to: CGPoint(x: start.x, y: start.y + w0))
                         wedge.closeSubpath()
                         let trail = Gradient(stops: [
