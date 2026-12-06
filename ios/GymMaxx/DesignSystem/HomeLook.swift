@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // Home's own look (the Dec 2026 restyle): plain heavy type instead of the
 // condensed italic, a halftone body beside today's workout, and two
@@ -68,7 +69,7 @@ enum HomeLook {
 
     /// The body preview takes the height the first screen has left, between
     /// these. It is the first thing to give on a small phone.
-    static let bodyMin: CGFloat = 64
+    static let bodyMin: CGFloat = 48
     /// The whole figure, on a day that trains legs: about 1.5 times the
     /// 196 pt the preview was.
     static let bodyFullMax: CGFloat = 290
@@ -478,47 +479,73 @@ struct HomeStatsRow: View {
 
 // MARK: - The first screen
 
-/// Home's scroll view as onScrollGeometryChange reads it: its container's
-/// height and its content insets (the status bar on top; the nav and the
-/// home indicator under).
-nonisolated struct HomeScrollRoom: Equatable, Sendable {
-    var container: CGFloat
-    var top: CGFloat
-    var bottom: CGFloat
-}
-
-/// The room Home's first screen has.
+/// The room Home's first screen has, from the window: its height, the
+/// status bar the content rests under, and what floats over the bottom
+/// (the home indicator, the nav and, during a workout, its bar).
 struct HomeFold: Equatable {
     /// The top row and today's block fit in this, ending `HomeLook.navGap`
     /// above the nav.
     var fit: CGFloat
-    /// From the block's top to the bottom edge of the screen, under the nav.
+    /// From the block's top to the bottom edge of the screen, under the
+    /// nav, when something follows the block; 0 when nothing does, so the
+    /// page doesn't scroll to empty space.
     var full: CGFloat
 
-    /// `lead` is the space above the block inside the scroll content.
-    init(_ room: HomeScrollRoom, lead: CGFloat) {
-        fit = max(0, room.container - room.top - room.bottom - lead - HomeLook.navGap)
-        full = max(0, room.container - room.top - lead)
+    /// `lead` is the space above the block in the scroll content; `more`
+    /// says whether anything comes after it.
+    init(height: CGFloat, top: CGFloat, bottom: CGFloat, lead: CGFloat, more: Bool) {
+        fit = max(0, height - top - bottom - lead - HomeLook.navGap)
+        full = more ? max(0, height - top - lead) : 0
+    }
+
+    /// The key window's, with `floating` over its bottom safe area; nil
+    /// before there is a window.
+    static func window(floating: CGFloat, lead: CGFloat, more: Bool) -> HomeFold? {
+        let scenes: [UIWindowScene] = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let window = scenes.compactMap(\.keyWindow).first ?? scenes.first?.windows.first,
+              window.bounds.height > 0 else { return nil }
+        let insets = window.safeAreaInsets
+        return HomeFold(height: window.bounds.height, top: insets.top, bottom: insets.bottom + floating,
+                        lead: lead, more: more)
     }
 }
 
-/// Home's first screen: the top row and today's block laid out in the room
-/// above the nav (the body preview is the part that gives), and the space
-/// down to the screen's bottom edge held, so whatever comes next starts
-/// below the screen and is reached by scrolling: the first screen ends on
-/// the Start button with nothing half under the nav. Before the screen is
-/// measured it is a plain stack.
+/// Home's first screen, top to bottom: the top row, the day, the body
+/// preview, the tiles, the button (and day one's link). Every child keeps
+/// its own height (its spacing is its padding) except the body at
+/// `flexible`, which takes what's left of `fold.fit`, inside `bodyRange`:
+/// it is the part that gives on a small phone. The layout then
+/// holds `fold.full`, so whatever follows starts below the screen's bottom
+/// edge and the first screen ends on the button, clear of the nav. Without
+/// a fold the body is as tall as it may be.
 struct HomeFirstScreen: Layout {
     var fold: HomeFold?
+    var flexible: Int
+    var bodyRange: ClosedRange<CGFloat>
+
+    private func heights(width: CGFloat?, subviews: Subviews) -> [CGFloat] {
+        var out: [CGFloat] = subviews.indices.map { i in
+            i == flexible ? 0 : subviews[i].sizeThatFits(ProposedViewSize(width: width, height: nil)).height
+        }
+        if subviews.indices.contains(flexible) {
+            let others = out.reduce(0, +)
+            let room = fold.map { $0.fit - others } ?? bodyRange.upperBound
+            out[flexible] = min(bodyRange.upperBound, max(bodyRange.lowerBound, room))
+        }
+        return out
+    }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        guard let child = subviews.first else { return .zero }
-        let size = child.sizeThatFits(ProposedViewSize(width: proposal.width, height: fold?.fit))
-        return CGSize(width: proposal.width ?? size.width, height: max(size.height, fold?.full ?? 0))
+        let total = heights(width: proposal.width, subviews: subviews).reduce(0, +)
+        return CGSize(width: proposal.width ?? 0, height: max(total, fold?.full ?? 0))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        subviews.first?.place(at: bounds.origin, anchor: .topLeading,
-                              proposal: ProposedViewSize(width: bounds.width, height: fold?.fit))
+        var y = bounds.minY
+        for (i, h) in heights(width: bounds.width, subviews: subviews).enumerated() {
+            subviews[i].place(at: CGPoint(x: bounds.minX, y: y), anchor: .topLeading,
+                              proposal: ProposedViewSize(width: bounds.width, height: h))
+            y += h
+        }
     }
 }

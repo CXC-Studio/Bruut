@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 /// Home (the Dec 2026 restyle): the date and a greeting by name, today's
 /// workout beside the half of the body it trains (a halftone you can tap
@@ -15,8 +14,9 @@ struct HomeView: View {
     @AppStorage(TodayWorkout.programKey) private var program = ""
     @State private var recovery = Recovery.shared
     @AppStorage("recapSeenWeek") private var recapSeen = 0
-    /// The scroll view's room, for the first screen; nil until measured.
-    @State private var room: HomeScrollRoom?
+    /// Bumped once Home is on screen, so the first screen is fitted again
+    /// with the window's safe area as laid out.
+    @State private var placed = 0
     @Environment(\.workoutZoom) private var workoutZoom
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -79,29 +79,22 @@ struct HomeView: View {
     var body: some View {
         let _ = reloads
         let _ = program
+        let _ = placed
         let done = trained
         // Today's workout, the one Start opens: Train shows the same.
         let workout = session.today
         let today = day(done, workout)
         let block = hero(today, trained: done, workout: workout)
         let rest = restRecommended != nil
+        let more = (firstDone && showsRecapCard) || !Insight.all.isEmpty
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g4) {
                 // The first screen ends on the Start button, a clear gap
                 // above the nav; what follows starts below the screen.
-                HomeFirstScreen(fold: room.map { HomeFold($0, lead: Space.g1) }) {
-                    VStack(alignment: .leading, spacing: Space.g4) {
-                        topRow
-                            .fixedSize(horizontal: false, vertical: true)
-                            .rise(0, $shown)
-
-                        heroBlock(block)
-                            .onChange(of: session.isActive) { _, active in
-                                if active { Feel.entered() }
-                            }
-                            .rise(1, $shown)
+                firstScreen(block, more: more)
+                    .onChange(of: session.isActive) { _, active in
+                        if active { Feel.entered() }
                     }
-                }
 
                 if firstDone, showsRecapCard {
                     RecapCard(recap: TrainingLog.recap()) { session.showsRecap = true }.rise(3, $shown)
@@ -137,13 +130,6 @@ struct HomeView: View {
             .padding(.bottom, Space.g8)
         }
         .scrollIndicators(.hidden)
-        .onScrollGeometryChange(for: HomeScrollRoom.self) { (geo: ScrollGeometry) -> HomeScrollRoom in
-            HomeScrollRoom(container: geo.containerSize.height, top: geo.contentInsets.top, bottom: geo.contentInsets.bottom)
-        } action: { (_: HomeScrollRoom, value: HomeScrollRoom) in
-            // While pull to refresh holds space at the top the body gives
-            // it back, so Start stays clear of the nav.
-            room = value
-        }
         .bruutRefresh { await reload() }
         // The day's wash: red on a training day, violet when readiness says rest.
         .dayWash(rest: rest)
@@ -175,18 +161,8 @@ struct HomeView: View {
         // in on first appear, with no placeholder pause.
         .onAppear {
             shown = true
-            if room == nil { room = Self.windowRoom() }
+            placed += 1
         }
-    }
-
-    /// The room from the window, until the scroll view reports its own:
-    /// the window's height, the status bar, and the nav (58 tall, 4 above
-    /// the home indicator) over the home indicator.
-    private static func windowRoom() -> HomeScrollRoom? {
-        let scenes: [UIWindowScene] = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        guard let window = scenes.compactMap(\.keyWindow).first ?? scenes.first?.windows.first else { return nil }
-        let insets = window.safeAreaInsets
-        return HomeScrollRoom(container: window.bounds.height, top: insets.top, bottom: insets.bottom + 62)
     }
 
     @State private var toast: String?
@@ -338,39 +314,43 @@ struct HomeView: View {
         return out
     }
 
-    /// The day, top to bottom: the state word (not on a plain plan day),
-    /// the title in the wide face, the stats or one line, then the body
-    /// today trains (tap for the muscle map), the steps and water tiles,
-    /// and the button. The body takes the height the first screen has
-    /// left; everything else keeps its own.
-    private func heroBlock(_ hero: Hero) -> some View {
+    /// The first screen, top to bottom: the top row, the state word (not
+    /// on a plain plan day), the title in the wide face, the stats or one
+    /// line, then the body today trains (tap for the muscle map), the steps
+    /// and water tiles, and the button. It fits the room above the nav
+    /// (`HomeFold`): the body takes what the rest leaves, so it is the part
+    /// that gives on a small phone, and the button ends 20 pt over the nav.
+    /// What follows it on the page starts below the screen.
+    private func firstScreen(_ hero: Hero, more: Bool) -> some View {
         let muscles = Self.muscles(hero.lifts)
         let side = HalftonePick.side(for: muscles)
         let region = HalftonePick.region(for: muscles)
-        let tallest = HomeLook.bodyMax(region)
-        return VStack(alignment: .leading, spacing: 0) {
+        let fold = HomeFold.window(floating: BottomNav.floating(workout: session.isActive), lead: Space.g1, more: more)
+        return HomeFirstScreen(fold: fold, flexible: 2, bodyRange: HomeLook.bodyMin...HomeLook.bodyMax(region)) {
+            topRow
+                .padding(.bottom, Space.g4)
+                .rise(0, $shown)
+
             titleAndLine(hero)
-                .fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, Space.g2)
+                .rise(1, $shown)
 
             Button { path.append(Route.muscles) } label: {
                 HalftoneBody(side: side, lit: muscles, region: region, density: HomeLook.bodyDensity)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: HomeLook.bodyMin, idealHeight: tallest, maxHeight: tallest)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .padding(.top, Space.g2)
             .accessibilityLabel("Muscles")
             .accessibilityValue(muscles.isEmpty ? "" : "Today: \(Self.names(muscles, limit: 4))")
             .accessibilityHint("Opens the muscle map")
             .accessibilityIdentifier("homeBody")
+            .rise(1, $shown)
 
             // Steps and water, side by side, between the body and the button.
             HomeTilePair(openSteps: { path.append(Route.steps) },
                          openWater: { path.append(Route.water) },
                          added: note)
-                // Their own height from their width, never squeezed.
-                .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, Space.g2)
                 .task {
                     // Reads only: Home never asks for Health access. Each
@@ -386,19 +366,20 @@ struct HomeView: View {
                 }
             }
             .buttonStyle(HomePillStyle(primary: hero.primary))
-            .fixedSize(horizontal: false, vertical: true)
             // The workout grows out of the button.
             .workoutZoomSource(workoutZoom)
             .padding(.top, Space.g3)
             .accessibilityIdentifier(hero.buttonID)
+            .rise(1, $shown)
+
             if hero.dayOne {
                 Button("Or pick a program") { path.append(Route.programs) }
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Sprint.muted)
                     .frame(maxWidth: .infinity, minHeight: Space.minHit)
-                    .fixedSize(horizontal: false, vertical: true)
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("dayOnePrograms")
+                    .rise(1, $shown)
             }
         }
         .onAppear { if hero.notesRest { TrainingLog.noteRecommendedRest() } }

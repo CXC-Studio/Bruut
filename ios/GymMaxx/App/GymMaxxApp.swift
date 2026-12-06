@@ -191,10 +191,10 @@ struct RootView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !keyboardUp {
-                VStack(spacing: Space.g2) {
+                VStack(spacing: BottomNav.accessoryGap) {
                     if session.isActive {
                         WorkoutAccessory()
-                            .frame(height: 50)
+                            .frame(height: BottomNav.accessory)
                             .background {
                                 ZStack {
                                     Capsule().fill(.ultraThinMaterial)
@@ -217,7 +217,7 @@ struct RootView: View {
                         }
                     }
                 }
-                .padding(.bottom, Space.g1)
+                .padding(.bottom, BottomNav.lift)
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
