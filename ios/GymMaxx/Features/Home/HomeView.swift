@@ -294,14 +294,13 @@ struct HomeView: View {
             return Hero(card: card, slot: slot, record: t?.best ?? t?.records.first.map { HomeRecordSet(lift: $0, weight: 0, reps: 0) })
         case .rest:
             let rest = restRecommended
-            // "Next · tomorrow" over the next workout's name, after the
+            // "Next · tomorrow" over the next workout's name, then the
             // readiness and sleep when readiness asked for the rest.
-            var rows: [HomeCardRow] = []
+            var rows: [HomeCardRow] = [HomeCardRow(value: planWord(workout), lift: true)]
             if let rest {
                 rows.append(HomeCardRow(value: "\(rest.readiness)", word: "readiness"))
                 rows.append(HomeCardRow(value: Self.hours(rest.sleep), word: "h sleep"))
             }
-            rows.append(HomeCardRow(value: planWord(workout), lift: true))
             let card = HomeCardContent(eyebrow: eyebrow, title: "Rest", note: HomeCardWords.next(week.nextDay), rows: rows,
                                        lit: [], week: week, heroID: "restDayCard")
             return Hero(card: card, slot: slot, button: "Train anyway", notesRest: rest != nil) { session.start(workout) }
