@@ -220,3 +220,32 @@ nonisolated struct WaterFace: Equatable, Sendable {
         return TileWords([.bold("\((v - g).formatted()) \(unit)"), .plain(" over.")])
     }
 }
+
+// MARK: - Lock Screen, rectangular
+
+/// The rectangular Steps and Water faces, top to bottom: the caps row at
+/// the top, the bar at the bottom, and the number between them with as
+/// much space over its digits as under them, at whatever height the system
+/// gives the widget (about 60 pt on a phone, 72 in the gallery).
+nonisolated enum LockRows {
+    /// The caps row's top, and where its 11 pt caps end: 2 down, plus the
+    /// line's ascent (10.5).
+    static let capsTop: CGFloat = 2
+    static let capsBottom: CGFloat = 12.5
+    /// The number's 24 pt line, and its digits inside it (Unbounded's
+    /// figures sit from 0.11 to 0.875 of the size in a line that tall).
+    static let number: CGFloat = 24
+    static let digitsTop: CGFloat = 2.6
+    static let digitsBottom: CGFloat = 21
+    /// The segment bar: 9 tall, 4 up from the bottom.
+    static let bar: CGFloat = 9
+    static let barBottom: CGFloat = 4
+
+    static func barTop(height: CGFloat) -> CGFloat { height - barBottom - bar }
+
+    /// The number line's top: the gap from the caps down to the digits is
+    /// the gap from the digits down to the bar.
+    static func numberTop(height: CGFloat) -> CGFloat {
+        (capsBottom + barTop(height: height) - digitsTop - digitsBottom) / 2
+    }
+}

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Home (the Dec 2026 restyle): the date and a greeting by name, today's
 /// workout beside the half of the body it trains (a halftone you can tap
@@ -10,12 +11,12 @@ struct HomeView: View {
     @State private var shown = Motion.uiTesting
     @Binding var path: NavigationPath
     @AppStorage("firstWorkoutDone") private var firstDone = true
-    @AppStorage(Recovery.offKey) private var healthOff = false
     @AppStorage("userName") private var name = ""
     @AppStorage(TodayWorkout.programKey) private var program = ""
     @State private var recovery = Recovery.shared
-    @Environment(\.openURL) private var openURL
     @AppStorage("recapSeenWeek") private var recapSeen = 0
+    /// The scroll view's room, for the first screen; nil until measured.
+    @State private var room: HomeScrollRoom?
     @Environment(\.workoutZoom) private var workoutZoom
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -52,7 +53,17 @@ struct HomeView: View {
 
     /// Everything saved today, for the TRAINED band.
     private var trained: HomeTrained? {
-        HomeTrained.today(logs: TrainingLog.logs, sets: LiftHistory.all, now: .now, calendar: TrainingLog.calendar)
+        if Motion.uiTesting {
+            // The screenshot walk picks today's state whatever hour it runs
+            // at (the demo log's workouts start at 6 PM): not trained yet,
+            // or today's workout saved. UI tests only.
+            let args = ProcessInfo.processInfo.arguments
+            if args.contains("-untrainedToday") { return nil }
+            if args.contains("-trainedToday") {
+                return HomeTrained(name: session.today.name, workouts: 1, minutes: 52, sets: 18, volume: 21_340, records: [])
+            }
+        }
+        return HomeTrained.today(logs: TrainingLog.logs, sets: LiftHistory.all, now: .now, calendar: TrainingLog.calendar)
     }
 
     /// The deload band follows today's workout: a lighter week of the
@@ -76,14 +87,21 @@ struct HomeView: View {
         let rest = restRecommended != nil
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g4) {
-                topRow
-                    .rise(0, $shown)
+                // The first screen ends on the Start button, a clear gap
+                // above the nav; what follows starts below the screen.
+                HomeFirstScreen(fold: room.map { HomeFold($0, lead: Space.g1) }) {
+                    VStack(alignment: .leading, spacing: Space.g4) {
+                        topRow
+                            .fixedSize(horizontal: false, vertical: true)
+                            .rise(0, $shown)
 
-                heroBlock(block)
-                    .onChange(of: session.isActive) { _, active in
-                        if active { Feel.entered() }
+                        heroBlock(block)
+                            .onChange(of: session.isActive) { _, active in
+                                if active { Feel.entered() }
+                            }
+                            .rise(1, $shown)
                     }
-                    .rise(1, $shown)
+                }
 
                 if firstDone, showsRecapCard {
                     RecapCard(recap: TrainingLog.recap()) { session.showsRecap = true }.rise(3, $shown)
@@ -111,14 +129,21 @@ struct HomeView: View {
                     }
                     .rise(4, $shown)
                 }
-
-                if healthOff { healthOffCard.rise(4, $shown) }
+                // No readiness card on Home: without sleep in Apple Health
+                // there's nothing to show yet, and Health says what it needs.
             }
             .sprintScreen()
             .padding(.top, Space.g1)
             .padding(.bottom, Space.g8)
         }
         .scrollIndicators(.hidden)
+        .onScrollGeometryChange(for: HomeScrollRoom.self) { (geo: ScrollGeometry) -> HomeScrollRoom in
+            HomeScrollRoom(container: geo.containerSize.height, top: geo.contentInsets.top, bottom: geo.contentInsets.bottom)
+        } action: { (_: HomeScrollRoom, value: HomeScrollRoom) in
+            // While pull to refresh holds space at the top the body gives
+            // it back, so Start stays clear of the nav.
+            room = value
+        }
         .bruutRefresh { await reload() }
         // The day's wash: red on a training day, violet when readiness says rest.
         .dayWash(rest: rest)
@@ -148,7 +173,20 @@ struct HomeView: View {
         }
         // Content is local, so there's nothing to wait for: the blocks rise
         // in on first appear, with no placeholder pause.
-        .onAppear { shown = true }
+        .onAppear {
+            shown = true
+            if room == nil { room = Self.windowRoom() }
+        }
+    }
+
+    /// The room from the window, until the scroll view reports its own:
+    /// the window's height, the status bar, and the nav (58 tall, 4 above
+    /// the home indicator) over the home indicator.
+    private static func windowRoom() -> HomeScrollRoom? {
+        let scenes: [UIWindowScene] = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let window = scenes.compactMap(\.keyWindow).first ?? scenes.first?.windows.first else { return nil }
+        let insets = window.safeAreaInsets
+        return HomeScrollRoom(container: window.bounds.height, top: insets.top, bottom: insets.bottom + 62)
     }
 
     @State private var toast: String?
@@ -216,8 +254,10 @@ struct HomeView: View {
         var opens = true
         var dayOne = false
         var notesRest = false
-        /// "52 min · 6 exercises · 3 muscles" under the title, in place of the line.
+        /// "49 min · 5 exercises" under the title, in place of the line,
+        /// then `mainLift`, "Deadlift".
         var stats: [AheadStat]? = nil
+        var mainLift: String? = nil
         /// The state word is a done state: white with the small green mark.
         var tick = false
         /// No state word over the title (today's plan says it with the title).
@@ -241,7 +281,7 @@ struct HomeView: View {
             }
         case .underWay:
             let empty = session.isEmptyWorkout
-            let word = session.title == TodayPlan.defaultName ? "Workout" : session.title
+            let word = session.title == TodayPlan.defaultName ? "Workout" : HomeName.short(session.title)
             return Hero(kicker: "Under way", title: word,
                         line: Voice.underWay(done: session.setsDone, total: empty ? 0 : session.setsTotal,
                                              now: empty ? nil : session.lift.name),
@@ -249,10 +289,11 @@ struct HomeView: View {
                         lifts: session.lifts) { session.start() }
         case .trained(let record):
             let t = trained
-            let saved = t.map { Voice.trained(name: $0.name, minutes: $0.minutes, sets: $0.sets, volume: $0.volume) } ?? ""
+            let name = (t?.name).flatMap { $0.isEmpty ? nil : HomeName.short($0) } ?? "Workout"
+            let saved = t.map { Voice.trained(name: name, minutes: $0.minutes, sets: $0.sets, volume: $0.volume) } ?? ""
             let line = record ? "\(Voice.records(t?.records ?? [])) \(saved)" : saved
             return Hero(kicker: record ? "Trained · new record" : "Trained",
-                        title: (t?.name).flatMap { $0.isEmpty ? nil : $0 } ?? "Workout",
+                        title: name,
                         line: line, button: "Start another", primary: false,
                         buttonID: "startWorkout", heroID: "trainedBand", lifts: lifts, tick: true) { session.start(workout) }
         case .rest:
@@ -264,8 +305,8 @@ struct HomeView: View {
         case .comeback:
             let back = Lift.comeback
             return Hero(kicker: "Welcome back", title: "Comeback",
-                        line: Voice.comeback(lifts: back.count, plan: workout.title),
-                        button: "Start comeback", primary: true, buttonID: "startComeback", heroID: "comebackCard",
+                        line: Voice.comeback(lifts: back.count, plan: HomeName.short(workout.title)),
+                        button: "Start Comeback", primary: true, buttonID: "startComeback", heroID: "comebackCard",
                         lifts: back, opens: false) {
                 // The comeback's own lifts, without changing today's plan.
                 if !session.isActive, !back.isEmpty {
@@ -280,39 +321,41 @@ struct HomeView: View {
             return Hero(kicker: deload ? "Deload week · same lifts, lighter" : "Today",
                         title: word,
                         line: deload ? "Deload week. Same lifts, lighter. \(muscles)" : muscles,
-                        button: "Start \(word.lowercased())", primary: true, buttonID: "startWorkout",
+                        button: "Start \(word)", primary: true, buttonID: "startWorkout",
                         heroID: deload ? "homeDeload" : "todayHero", lifts: lifts,
-                        stats: planStats(workout, lifts: lifts), plainTitle: !deload) { session.start(workout) }
+                        stats: planStats(workout), mainLift: workout.items.first?.lift.name,
+                        plainTitle: !deload) { session.start(workout) }
         }
     }
 
-    /// "52 min · 6 exercises · 3 muscles": the plan's time, lifts and the
-    /// muscles they work first.
-    private func planStats(_ workout: TodayWorkout, lifts: [Lift]) -> [AheadStat] {
+    /// "49 min · 5 exercises": the plan's time and its lifts. The day's
+    /// main lift, its first, follows them (`HomeStatsRow`).
+    private func planStats(_ workout: TodayWorkout) -> [AheadStat] {
         var out: [AheadStat] = []
         if let minutes = TrainPace.estimate(workout) { out.append(AheadStat(value: "\(minutes)", word: "min")) }
         let n = workout.items.count
         out.append(AheadStat(value: "\(n)", word: n == 1 ? "exercise" : "exercises"))
-        let m = Self.muscles(lifts).count
-        if m > 0 { out.append(AheadStat(value: "\(m)", word: m == 1 ? "muscle" : "muscles")) }
         return out
     }
 
     /// The day, top to bottom: the state word (not on a plain plan day),
-    /// the title in the wide face, the stats or one line, then the half of
-    /// the body today trains (tap for the muscle map), the steps and water
-    /// tiles, and the button.
+    /// the title in the wide face, the stats or one line, then the body
+    /// today trains (tap for the muscle map), the steps and water tiles,
+    /// and the button. The body takes the height the first screen has
+    /// left; everything else keeps its own.
     private func heroBlock(_ hero: Hero) -> some View {
         let muscles = Self.muscles(hero.lifts)
         let side = HalftonePick.side(for: muscles)
-        let region = HalftonePick.region(for: muscles, side: side)
+        let region = HalftonePick.region(for: muscles)
+        let tallest = HomeLook.bodyMax(region)
         return VStack(alignment: .leading, spacing: 0) {
             titleAndLine(hero)
+                .fixedSize(horizontal: false, vertical: true)
 
             Button { path.append(Route.muscles) } label: {
-                HalftoneBody(side: side, lit: muscles, region: region)
-                    .frame(width: HomeLook.bodySize.width, height: HomeLook.bodySize.height)
+                HalftoneBody(side: side, lit: muscles, region: region, density: HomeLook.bodyDensity)
                     .frame(maxWidth: .infinity)
+                    .frame(minHeight: HomeLook.bodyMin, idealHeight: tallest, maxHeight: tallest)
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
@@ -326,6 +369,8 @@ struct HomeView: View {
             HomeTilePair(openSteps: { path.append(Route.steps) },
                          openWater: { path.append(Route.water) },
                          added: note)
+                // Their own height from their width, never squeezed.
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, Space.g2)
                 .task {
                     // Reads only: Home never asks for Health access. Each
@@ -341,6 +386,7 @@ struct HomeView: View {
                 }
             }
             .buttonStyle(HomePillStyle(primary: hero.primary))
+            .fixedSize(horizontal: false, vertical: true)
             // The workout grows out of the button.
             .workoutZoomSource(workoutZoom)
             .padding(.top, Space.g3)
@@ -350,6 +396,7 @@ struct HomeView: View {
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Sprint.muted)
                     .frame(maxWidth: .infinity, minHeight: Space.minHit)
+                    .fixedSize(horizontal: false, vertical: true)
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("dayOnePrograms")
             }
@@ -370,14 +417,15 @@ struct HomeView: View {
                         .minimumScaleFactor(0.8)
                 }
             }
+            // One line: a long title shrinks to fit rather than wrap.
             Text(hero.title)
                 .wide(.day)
                 .foregroundStyle(Color.white)
-                .lineLimit(2)
+                .lineLimit(1)
                 .minimumScaleFactor(0.5)
                 .fixedSize(horizontal: false, vertical: true)
             if let stats = hero.stats {
-                StatsRow(stats: stats)
+                HomeStatsRow(stats: stats, lift: hero.mainLift)
             } else {
                 Text(hero.line)
                     .font(.subheadline.weight(.medium))
@@ -451,46 +499,12 @@ struct HomeView: View {
         return "\(size) \(time)."
     }
 
-    /// The plan's word: its name, or WORKOUT for the unnamed plan.
+    /// The plan's word: its short name ("Pull" for "Pull · deadlift"), or
+    /// Workout for the unnamed plan.
     private func planWord(_ workout: TodayWorkout) -> String {
-        workout.name == TodayPlan.defaultName ? "Workout" : workout.name
+        workout.name == TodayPlan.defaultName ? "Workout" : HomeName.short(workout.name)
     }
 
-
-    // MARK: Health off
-
-    /// Health off is a nudge, not today's plan, so it's one slim row at
-    /// the bottom instead of a full card under the hero.
-    private var healthOffCard: some View {
-        HStack(spacing: Space.g3) {
-            Image(systemName: "heart.slash.fill")
-                .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(Sprint.amber)
-                .frame(width: 38, height: 38)
-                .background(Sprint.amber.opacity(0.14), in: .circle)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("No readiness yet").tTitle()
-                Text("It appears after a few nights of sleep in Apple Health. Until then, workouts run as written.").tSub()
-            }
-            Spacer(minLength: Space.g2)
-            Button(recovery.needsAccess ? "Connect" : "Open Health") {
-                if recovery.needsAccess {
-                    Task { await recovery.connect() }
-                } else if let url = URL(string: "x-apple-health://") {
-                    openURL(url)
-                }
-            }
-            .buttonStyle(.sprint(.secondary, .small))
-            .fixedSize()
-            .accessibilityIdentifier("openHealthSettings")
-        }
-        .padding(Space.g4)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Sprint.s1, in: .rect(cornerRadius: Radius.panel, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).strokeBorder(Sprint.amber.opacity(0.3), lineWidth: 1))
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("healthOffCard")
-    }
 }
 
 // MARK: - Home pieces

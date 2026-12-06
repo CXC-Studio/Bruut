@@ -63,8 +63,27 @@ enum HomeLook {
 
     /// Both tiles are this tall, so steps and water read as a pair.
     static let tileHeight: CGFloat = 136
-    /// The body preview beside today's workout.
-    static let bodySize = CGSize(width: 150, height: 196)
+
+    // MARK: The first screen
+
+    /// The body preview takes the height the first screen has left, between
+    /// these. It is the first thing to give on a small phone.
+    static let bodyMin: CGFloat = 64
+    /// The whole figure, on a day that trains legs: about 1.5 times the
+    /// 196 pt the preview was.
+    static let bodyFullMax: CGFloat = 290
+    /// The upper body, on a day that doesn't: its figure about 1.5 times
+    /// the old one's.
+    static let bodyUpperMax: CGFloat = 250
+    /// The preview's tallest for a region.
+    static func bodyMax(_ region: HalftoneRegion) -> CGFloat {
+        region == .full ? bodyFullMax : bodyUpperMax
+    }
+    /// Dots per unit of the figure's height (the mockup's grain), so a
+    /// bigger body has bigger dots, not more of them.
+    static let bodyDensity: CGFloat = 84
+    /// Clear space between the Start button and the floating nav.
+    static let navGap: CGFloat = 20
 }
 
 // MARK: - The halftone body
@@ -85,10 +104,16 @@ struct HalftoneBody: View {
     /// Onboarding's dot body: every dot in the step's colour, lit muscles
     /// full, the rest at 20%. Nil is Home's white on the wash.
     var tint: Color? = nil
+    /// Dots per unit of the figure's height. Set, the spacing follows the
+    /// figure's size (2.4 to 5.2 pt) in place of `spacing`.
+    var density: CGFloat? = nil
 
     var body: some View {
         GeometryReader { geo in
-            let paint = HalftoneDots.paint(side: side, lit: lit, region: region, size: geo.size, spacing: spacing)
+            let gap: CGFloat = density.map { d in
+                min(5.2, max(2.4, HalftoneDots.scale(region: region, size: geo.size) / max(1, d)))
+            } ?? spacing
+            let paint = HalftoneDots.paint(side: side, lit: lit, region: region, size: geo.size, spacing: gap)
             let litInk = tint ?? HomeLook.lit
             let restInk = tint.map { $0.opacity(0.2) } ?? HomeLook.bodyDot
             let dimInk = tint.map { $0.opacity(0.14) } ?? HomeLook.bodyDim
@@ -123,8 +148,9 @@ nonisolated enum HalftoneRegion: Hashable, Sendable {
     case upper, lower, full
 }
 
-/// Which side and half of the body to show for a set of muscles: the side
-/// where more of them are, and the half where they sit.
+/// Which side and how much of the body to show for a set of muscles: the
+/// side where more of them are; the whole figure on a day that trains
+/// legs, the upper body (as the mockup draws it) on a day that doesn't.
 enum HalftonePick {
     static func side(for muscles: Set<Muscle>) -> MuscleSide {
         let front = MuscleShapes.boxes(.front).filter { muscles.contains($0.muscle) }.count
@@ -132,11 +158,11 @@ enum HalftonePick {
         return back > front ? .back : .front
     }
 
-    static func region(for muscles: Set<Muscle>, side: MuscleSide) -> HalftoneRegion {
-        let boxes = MuscleShapes.boxes(side).filter { muscles.contains($0.muscle) }
-        guard !boxes.isEmpty else { return .upper }
-        let middle = boxes.map(\.rect.midY).reduce(0, +) / CGFloat(boxes.count)
-        return middle < 0.5 ? .upper : .lower
+    /// The leg muscles: any of them lit keeps the whole figure.
+    nonisolated static let legs: Set<Muscle> = [.glutes, .adductors, .quads, .hamstrings, .calves]
+
+    nonisolated static func region(for muscles: Set<Muscle>) -> HalftoneRegion {
+        muscles.isDisjoint(with: legs) ? .upper : .full
     }
 }
 
@@ -180,10 +206,16 @@ enum HalftoneDots {
         return made
     }
 
+    /// Points per unit of the figure when `region` is drawn in `size`.
+    static func scale(region: HalftoneRegion, size: CGSize) -> CGFloat {
+        let range = span(region)
+        return min(size.height / (range.upperBound - range.lowerBound), size.width / CGFloat(MuscleArt.aspect))
+    }
+
     private static func make(side: MuscleSide, lit: Set<Muscle>, region: HalftoneRegion, size: CGSize, spacing: CGFloat) -> Paint {
         let range = span(region)
         let aspect = CGFloat(MuscleArt.aspect)
-        let scale = min(size.height / (range.upperBound - range.lowerBound), size.width / aspect)
+        let scale = Self.scale(region: region, size: size)
         let dx = (size.width - aspect * scale) / 2
         let dy = -range.lowerBound * scale
 
@@ -367,9 +399,8 @@ struct HalftoneHeat: View {
 // MARK: - Start
 
 /// Home's button under today's workout, full width and 56 tall: the one
-/// white button when training is the next step ("Start push day",
-/// "Resume"), black 30% on the wash otherwise ("Start another", "Train
-/// anyway").
+/// white button when training is the next step ("Start Pull", "Resume"),
+/// black 30% on the wash otherwise ("Start another", "Train anyway").
 struct HomePillStyle: ButtonStyle {
     var primary = true
 
@@ -385,5 +416,109 @@ struct HomePillStyle: ButtonStyle {
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(Motion.snap, value: configuration.isPressed)
             .contentShape(.capsule)
+    }
+}
+
+// MARK: - Stats
+
+/// Home's stats under the day: "49 min · 5 exercises · Deadlift". The
+/// counts are the kit's stats row (a wide number with its word in grey);
+/// the day's main lift follows in the same wide face with no word, a name
+/// beside two counts. A long name takes the first of its shorter forms
+/// that fits (`HomeLiftName`), and only then shrinks, so the row stays on
+/// one line.
+struct HomeStatsRow: View {
+    let stats: [AheadStat]
+    let lift: String?
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 20) {
+            ForEach(stats) { s in
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(s.value)
+                        .wide(.stat)
+                        .foregroundStyle(Color.white)
+                        .lineLimit(1)
+                        .fixedSize()
+                    Text(s.word)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(Sprint.muted)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+            }
+            if let lift {
+                let forms = HomeLiftName.forms(lift)
+                ViewThatFits(in: .horizontal) {
+                    liftName(forms[0]).fixedSize()
+                    liftName(forms[min(1, forms.count - 1)]).fixedSize()
+                    liftName(forms[min(2, forms.count - 1)]).fixedSize()
+                    liftName(forms[forms.count - 1]).minimumScaleFactor(0.7)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken)
+    }
+
+    private func liftName(_ text: String) -> some View {
+        Text(text)
+            .wide(.stat)
+            .foregroundStyle(Color.white)
+            .lineLimit(1)
+    }
+
+    private var spoken: String {
+        var parts = stats.map { "\($0.value) \($0.word)" }
+        if let lift { parts.append("main lift \(lift)") }
+        return parts.joined(separator: ", ")
+    }
+}
+
+// MARK: - The first screen
+
+/// Home's scroll view as onScrollGeometryChange reads it: its container's
+/// height and its content insets (the status bar on top; the nav and the
+/// home indicator under).
+nonisolated struct HomeScrollRoom: Equatable, Sendable {
+    var container: CGFloat
+    var top: CGFloat
+    var bottom: CGFloat
+}
+
+/// The room Home's first screen has.
+struct HomeFold: Equatable {
+    /// The top row and today's block fit in this, ending `HomeLook.navGap`
+    /// above the nav.
+    var fit: CGFloat
+    /// From the block's top to the bottom edge of the screen, under the nav.
+    var full: CGFloat
+
+    /// `lead` is the space above the block inside the scroll content.
+    init(_ room: HomeScrollRoom, lead: CGFloat) {
+        fit = max(0, room.container - room.top - room.bottom - lead - HomeLook.navGap)
+        full = max(0, room.container - room.top - lead)
+    }
+}
+
+/// Home's first screen: the top row and today's block laid out in the room
+/// above the nav (the body preview is the part that gives), and the space
+/// down to the screen's bottom edge held, so whatever comes next starts
+/// below the screen and is reached by scrolling: the first screen ends on
+/// the Start button with nothing half under the nav. Before the screen is
+/// measured it is a plain stack.
+struct HomeFirstScreen: Layout {
+    var fold: HomeFold?
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let child = subviews.first else { return .zero }
+        let size = child.sizeThatFits(ProposedViewSize(width: proposal.width, height: fold?.fit))
+        return CGSize(width: proposal.width ?? size.width, height: max(size.height, fold?.full ?? 0))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading,
+                              proposal: ProposedViewSize(width: bounds.width, height: fold?.fit))
     }
 }

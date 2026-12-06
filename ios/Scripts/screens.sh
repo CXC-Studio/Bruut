@@ -20,6 +20,11 @@ WAVES="-program Training_Max_Waves"
 # Health and Profile as the mockups draw them: the lifter has a name, so
 # the avatar is a monogram and Profile says it.
 HEALTH="$TRAINED -userName Sam"
+# Home as the owner's phone showed it: a day not yet trained (whatever
+# hour the walk runs at), 312 steps, no water, and no sleep in Health, so
+# no readiness. -programDone picks the program's day: 1 is PPL's
+# "Pull · deadlift", 0 its "Push · bench".
+OWNER="-uiTesting -onboarded YES -firstWorkoutDone YES -healthOff YES -waterOz 0 -stepsToday 312 -untrainedToday -userName Sam"
 
 shot() {
   local name="$1"; shift
@@ -36,6 +41,21 @@ shot() {
 
 # Warm up once: the first launch after install is slow.
 xcrun simctl launch "$UDID" "$BUNDLE" $TRAINED >/dev/null; sleep 15
+
+# The smallest iPhone (screens.yml boots one and passes SET=small and the
+# device as TAG): Home's first screen in each state, to show it fits above
+# the nav there too. Then stop.
+if [ "${SET:-all}" = "small" ]; then
+  T="${TAG:-small}"
+  shot "s80-$T-home-pull-deadlift"  $OWNER $PPL -programDone 1 -screen home
+  shot "s81-$T-home-push-upper"     $OWNER $PPL -programDone 0 -screen home
+  shot "s82-$T-home-trained"        $TRAINED $PPL -programDone 1 -trainedToday -screen home
+  shot "s83-$T-home-day-one"        $NEW -screen home
+  shot "s84-$T-home-rest"           $TRAINED -restDay YES -screen home
+  shot "s85-$T-home-long-lift"      $OWNER -program Dumbbell_Full_Body -programDone 1 -screen home
+  xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
+  exit 0
+fi
 
 # The four tabs (Home, Train, Progress, Health), Profile from the avatar,
 # and a few states worth seeing.
@@ -90,6 +110,15 @@ shot s39-home-stride-glasses  $TRAINED -stepsTileStyle stride -waterTileStyle gl
 shot s40-home-track-loop-past $PAST -stepsTileStyle track -waterTileStyle loop -screen home
 shot s41-home-hourly-glasses-past $PAST -stepsTileStyle hourly -waterTileStyle glasses -screen home
 shot s42-home-stride-bottle-past  $PAST -stepsTileStyle stride -waterTileStyle bottle -screen home
+# Home in the owner's state (OWNER): the short day name on one line, Start
+# Pull, the main lift in the stats, the whole figure on a leg day and the
+# upper body on a day without legs, a long first lift, no readiness card,
+# and the first screen ending on Start. Then the same day trained.
+shot s73-home-pull-deadlift      $OWNER $PPL -programDone 1 -screen home
+shot s74-home-push-upper         $OWNER $PPL -programDone 0 -screen home
+shot s75-home-full-body-long-lift $OWNER -program Dumbbell_Full_Body -programDone 1 -screen home
+shot s76-home-pull-volume-long-lift $OWNER -program Dumbbell_Push_Pull_Legs -programDone 4 -screen home
+shot s77-home-trained-pull       $TRAINED $PPL -programDone 1 -trainedToday -userName Sam -screen home
 # The widgets (phase 6): a Home Screen widget can't be opened by a launch
 # argument, so the app's gallery (WidgetGalleryView, -uiTesting only) draws
 # the extension's own faces at the widgets' sizes with the mockups' demo
@@ -109,6 +138,10 @@ shot s53-island-expanded          $GALLERY -screen widgets11
 shot s54-island-expanded-compact  $GALLERY -screen widgets12
 shot s55-island-compact           $GALLERY -screen widgets13
 shot s56-island-minimal           $GALLERY -screen widgets14
+# The rectangular Lock Screen Steps face before and after its even
+# spacing, and the small Track widget's walker from 0 steps round the lane.
+shot s78-widgets-lock-steps-spacing $GALLERY -screen widgets15
+shot s79-widgets-steps-walker     $GALLERY -screen widgets16
 # Onboarding (phase 7): each of the seven steps opened with -obStep and its
 # answer picked (launch arguments, -uiTesting only), the dumbbells-only kit
 # and its violet payoff for tomorrow, Bruut Pro as the sheet over the first

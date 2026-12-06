@@ -18,7 +18,7 @@ enum WidgetGallery {
         return min(pages, max(1, Int(screen.dropFirst("widgets".count)) ?? 1))
     }
 
-    static let pages = 14
+    static let pages = 16
 }
 
 struct WidgetGalleryView: View {
@@ -33,7 +33,7 @@ struct WidgetGalleryView: View {
         }
         .padding(.top, 60)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background { GalleryBackdrop(lock: page == 7) }
+        .background { GalleryBackdrop(lock: page == 7 || page == 15) }
         .ignoresSafeArea()
         .preferredColorScheme(.dark)
     }
@@ -110,8 +110,44 @@ struct WidgetGalleryView: View {
             }
         case 13:
             compacts([.resting, .nextLift, .go, .record, .allIn, .complete, .stillTraining, .empty])
-        default:
+        case 14:
             minimals([.setReady, .lastSet, .resting, .go, .record, .complete, .stillTraining, .empty])
+        case 15: lockSpacing
+        default:
+            // Walker A round the lane: from 0 steps, the top, each side.
+            stepsGrid([
+                (d.steps(0), "0 · Track"), (d.steps(312), "312"),
+                (d.steps(2_500), "2,500 · right side"), (d.steps(5_000), "5,000 · bottom"),
+                (d.steps(7_500), "7,500 · left side"), (d.steps(9_700), "9,700 · nearly round"),
+            ]) { face in StepsSmallFace(face: face, style: .track) }
+        }
+    }
+
+    /// The rectangular Steps face before and after the even spacing, at
+    /// about the height a phone gives it (60, measured from a Lock Screen
+    /// photo) and at the gallery's 72, each in a faint outline of its
+    /// bounds; then Water's at 60, spaced the same.
+    private var lockSpacing: some View {
+        let d = GalleryDemo.self
+        return VStack(spacing: 16) {
+            ForEach([CGFloat(60), 72], id: \.self) { (h: CGFloat) in
+                HStack(spacing: 14) {
+                    labelled("Before · \(Int(h)) pt") {
+                        StepsRectangularFace(face: d.steps(312), numberTop: 20).frame(width: 160, height: h).faceBounds()
+                    }
+                    labelled("After · \(Int(h)) pt") {
+                        StepsRectangularFace(face: d.steps(312)).frame(width: 160, height: h).faceBounds()
+                    }
+                }
+            }
+            HStack(spacing: 14) {
+                labelled("After · 7,412") {
+                    StepsRectangularFace(face: d.steps(7_412)).frame(width: 160, height: 60).faceBounds()
+                }
+                labelled("Water · after") {
+                    WaterRectangularFace(face: d.water(58)).frame(width: 160, height: 60).faceBounds()
+                }
+            }
         }
     }
 
@@ -215,6 +251,12 @@ private extension View {
     /// A widget at its size on the widget's own surface.
     func widget(_ width: CGFloat, _ height: CGFloat) -> some View {
         frame(width: width, height: height).modifier(FaceSurface())
+    }
+
+    /// A Lock Screen face's bounds as a faint outline, so its spacing reads
+    /// against the height it has.
+    func faceBounds() -> some View {
+        overlay { Rectangle().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5) }
     }
 }
 
@@ -323,7 +365,9 @@ enum GalleryDemo {
         case 11: "Dynamic Island · expanded"
         case 12: "Dynamic Island · expanded and compact"
         case 13: "Dynamic Island · compact"
-        default: "Dynamic Island · minimal"
+        case 14: "Dynamic Island · minimal"
+        case 15: "Lock Screen · Steps rectangular, before and after"
+        default: "Steps · small · Track, the walker round the lane"
         }
     }
 

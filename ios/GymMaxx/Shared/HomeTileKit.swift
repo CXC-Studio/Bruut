@@ -260,8 +260,9 @@ struct StepsTrackArt: View {
                 half = m.laneStroke / 2
             }
             if walker {
+                // Drawn last, over the start tick and the walked lane.
                 let shown: WalkerPose = progress.atGoal && pose != .stand ? .cheer : pose
-                let t = WalkerFigure.onLane(point: tip.point, angle: tip.angle, height: m.walker, laneStroke: half * 2)
+                let t = WalkerFigure.onTrack(point: tip.point, angle: tip.angle, height: m.figure)
                 WalkerDraw.draw(in: ctx, transform: t, phase: phase, pose: shown, color: .white, surface: surface)
             } else if !progress.atGoal {
                 let r = half * 2 * 0.95

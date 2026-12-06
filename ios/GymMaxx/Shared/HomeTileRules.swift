@@ -159,7 +159,11 @@ nonisolated struct TrackMetrics: Sendable {
     let stroke: CGFloat
     let lane: CGFloat
     let laneStroke: CGFloat
+    /// The band inside the lanes the words keep clear of (`safeInsets`).
     let walker: CGFloat
+    /// Walker A's height as drawn: upright on the lane's line, so half of
+    /// him fits in the `inset` between the lane and the edge.
+    let figure: CGFloat
     let number: CGFloat
     let numberMin: CGFloat
     let sentence: CGFloat
@@ -167,15 +171,15 @@ nonisolated struct TrackMetrics: Sendable {
     /// The Loop's drop, round end across.
     let drop: CGFloat
 
-    static let widget = TrackMetrics(inset: 8, radius: 14, stroke: 5, lane: 6.5, laneStroke: 3.6, walker: 13,
+    static let widget = TrackMetrics(inset: 8, radius: 14, stroke: 5, lane: 6.5, laneStroke: 3.6, walker: 13, figure: 14,
                                      number: 32, numberMin: 18, sentence: 12, miles: 11, drop: 9.6)
-    static let tile = TrackMetrics(inset: 7, radius: 19, stroke: 4.5, lane: 6, laneStroke: 3.2, walker: 11,
+    static let tile = TrackMetrics(inset: 7, radius: 19, stroke: 4.5, lane: 6, laneStroke: 3.2, walker: 11, figure: 12,
                                    number: 24, numberMin: 15, sentence: 11, miles: 10, drop: 8.6)
 
     /// Every length times `k`, for a tile drawn bigger than the mockup's.
     func scaled(_ k: CGFloat) -> TrackMetrics {
         TrackMetrics(inset: inset * k, radius: radius * k, stroke: stroke * k, lane: lane * k,
-                     laneStroke: laneStroke * k, walker: walker * k, number: number * k,
+                     laneStroke: laneStroke * k, walker: walker * k, figure: figure * k, number: number * k,
                      numberMin: numberMin * k, sentence: sentence * k, miles: miles * k, drop: drop * k)
     }
 
@@ -294,18 +298,30 @@ nonisolated enum WalkerFigure {
         return (path, pts.head)
     }
 
-    /// Walker A on a lane (the owner's pick): feet on the lane's outer
-    /// edge, head to the centre, turned with the heading and mirrored so he
-    /// faces the way he walks. The transform from grid units to the tile.
-    static func onLane(point: CGPoint, angle: CGFloat, height ht: CGFloat, laneStroke: CGFloat) -> CGAffineTransform {
-        let n = CGPoint(x: -sin(angle), y: cos(angle))
-        let d = ht / 2 - laneStroke / 2
-        let c = CGPoint(x: point.x + n.x * d, y: point.y + n.y * d)
+    /// The figure's middle on the grid: halfway from the top of his head
+    /// to his feet, and from his back to his front.
+    static let centre = CGPoint(x: 12.2, y: 12.4)
+
+    /// Walker A on a lane: upright wherever he is on it, centred on the
+    /// lane's line (his keyline cuts the lane round him), facing the way he
+    /// walks. Turned with the lane he hung upside down along the top, where
+    /// a low count puts him, and read as a bar and a mark. The transform
+    /// from grid units to the tile.
+    static func onTrack(point: CGPoint, angle: CGFloat, height ht: CGFloat) -> CGAffineTransform {
         let s = ht / height
-        return CGAffineTransform(translationX: c.x, y: c.y)
-            .rotated(by: angle + .pi)
-            .scaledBy(x: -s, y: s)
-            .translatedBy(x: -12.4, y: -11.9)
+        let flip: CGFloat = facesRight(heading: angle) ? 1 : -1
+        return CGAffineTransform(translationX: point.x, y: point.y)
+            .scaledBy(x: flip * s, y: s)
+            .translatedBy(x: -centre.x, y: -centre.y)
+    }
+
+    /// Right along the top and down the right side, left along the bottom
+    /// and up the left: by the heading's sideways part, and on a straight
+    /// up or down by which side he's on.
+    static func facesRight(heading angle: CGFloat) -> Bool {
+        let c = cos(angle)
+        if abs(c) > 0.001 { return c > 0 }
+        return sin(angle) > 0
     }
 
     /// Upright, facing right, centred on `center` (Stride's horizon).

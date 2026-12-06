@@ -131,15 +131,76 @@ struct HomeTileRulesTests {
         #expect(near(two.tip, 0.1))
     }
 
-    @Test func walkerAHasHisFeetOnTheOuterEdgeAndHisHeadToTheCentre() {
-        // At the top, heading right: the figure is upside down, so grid y
-        // grows upward on screen, and his centre sits half his height in.
-        let t = WalkerFigure.onLane(point: CGPoint(x: 75, y: 7), angle: 0, height: 11, laneStroke: 4.5)
-        let centre = CGPoint(x: 12.4, y: 11.9).applying(t)
-        #expect(nearPoint(centre.x, 75))
-        #expect(nearPoint(centre.y, 10.25))
-        let head = CGPoint(x: 12.4, y: 0).applying(t)
-        #expect(head.y > centre.y)
+    /// Walker A as the tile and the small widget draw him for `steps` of
+    /// 10,000: where he stands, and his bones and head on the screen.
+    private func walker(steps: Int, metrics m: TrackMetrics, size: CGSize)
+        -> (tip: CGPoint, centre: CGPoint, head: CGPoint, bones: [CGPoint], scale: CGFloat) {
+        let loop = TrackLoop(size: size, inset: m.inset, radius: m.radius)
+        let progress = TrackProgress(value: Double(steps) / 10_000)
+        let tip = loop.point(at: progress.tip)
+        let t = WalkerFigure.onTrack(point: tip.point, angle: tip.angle, height: m.figure)
+        // The screenshot walk's still: mid-stride.
+        let figure = WalkerFigure.points(phase: .pi / 2, pose: .walk)
+        let bones = figure.limbs.flatMap { $0 }.map { $0.applying(t) }
+        return (tip.point, WalkerFigure.centre.applying(t), figure.head.applying(t), bones, m.figure / WalkerFigure.height)
+    }
+
+    private let sizes: [(TrackMetrics, CGSize)] = [
+        (TrackMetrics.tile, CGSize(width: 150, height: 132)), (TrackMetrics.widget, CGSize(width: 158, height: 158)),
+    ]
+
+    @Test func atNoStepsTheWalkerStandsUprightOnTheStart() {
+        for (m, size) in sizes {
+            let w = walker(steps: 0, metrics: m, size: size)
+            // Centred on the lane at top centre, over the start tick.
+            #expect(nearPoint(w.centre.x, size.width / 2))
+            #expect(nearPoint(w.centre.y, m.inset))
+            // Head up, facing the way he walks (right), all of him inside.
+            #expect(w.head.y < w.centre.y)
+            #expect(w.head.x > w.centre.x)
+            let headTop = w.head.y - WalkerFigure.headRadius * w.scale
+            #expect(headTop > 0)
+            let lowest = w.bones.map(\.y).max() ?? 0
+            #expect(lowest < size.height)
+        }
+    }
+
+    @Test func at312StepsTheWalkerIsUprightAndClearOfTheStartTick() {
+        for (m, size) in sizes {
+            let w = walker(steps: 312, metrics: m, size: size)
+            // On the top lane, right of top centre.
+            #expect(nearPoint(w.tip.y, m.inset))
+            #expect(w.tip.x > size.width / 2)
+            // Upright and facing right, not hung upside down under the lane.
+            #expect(w.head.y < w.tip.y)
+            #expect(w.head.x > w.tip.x)
+            let headTop = w.head.y - WalkerFigure.headRadius * w.scale
+            #expect(headTop > 0)
+            // Every bone, stroke and all, right of the start tick (2.2 wide,
+            // centred on top centre).
+            let stroke = WalkerFigure.smallStroke * w.scale
+            let left = (w.bones.map(\.x).min() ?? 0) - stroke / 2
+            let tickRight = size.width / 2 + 1.1
+            #expect(left > tickRight)
+        }
+    }
+
+    @Test func theWalkerStaysUprightAllTheWayRound() {
+        // Right side, bottom, left side: head always up; facing right on
+        // the way down, left along the bottom and up the left.
+        let m = TrackMetrics.tile
+        let size = CGSize(width: 150, height: 132)
+        let down = walker(steps: 2_500, metrics: m, size: size)
+        #expect(down.head.y < down.centre.y)
+        #expect(down.head.x > down.centre.x)
+        let bottom = walker(steps: 5_000, metrics: m, size: size)
+        #expect(bottom.head.y < bottom.centre.y)
+        #expect(bottom.head.x < bottom.centre.x)
+        let up = walker(steps: 7_500, metrics: m, size: size)
+        #expect(up.head.y < up.centre.y)
+        #expect(up.head.x < up.centre.x)
+        #expect(WalkerFigure.facesRight(heading: 0))
+        #expect(!WalkerFigure.facesRight(heading: .pi))
     }
 
     @Test func theWalkerWalksCheersAndStands() {

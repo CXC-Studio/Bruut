@@ -33,6 +33,14 @@ Open `mockup.html` in a browser to see every screen in a phone frame. This file 
 8. Bottom nav (below).
 Nothing scrolls below; the Home fits one screen. No calories or protein anywhere.
 
+Owner's changes from the TestFlight build (Dec 2026); where they differ from the mockup, these win:
+- Title (3): the day's name up to " · ", no dot, on one line, shrinking rather than wrapping ("Pull · deadlift" → "Pull"); the trained, under-way and comeback words use the same short name.
+- Stats (4): "49 min · 5 exercises · Deadlift": the day's main lift (its first) replaces the muscle count, wide white with no word; a long name drops to its short words, then its leading words ("Bulgarian Split Squat" → "Split Squat"), never below two.
+- Body (5): about 1.5 times bigger, taking the room the one-line title frees; the whole figure on a day that trains legs, the upper half (as drawn) on a day that doesn't; it is what shrinks on a small phone.
+- Tiles (6): the Water tile (Bottle) has no "of 100 oz" line ("100 oz to go." says it); the number and words sit centred under the name row. The Steps walker is upright on the lane (see Widgets).
+- Start (7): "Start Pull", the short name with the title's capitals ("Start Comeback" likewise); the first screen ends 20 pt above the floating nav, never under it.
+- Below the button: no readiness card on Home (none until there is sleep in Apple Health; Health explains); the weekly recap and "Bruut noticed" start below the screen's bottom edge and are reached by scrolling.
+
 ## Bottom nav: expanding tab
 - Floating frosted pill, centred, 20 pt above the bottom, 58 tall, fully rounded. Fill dark grey at 82% with blur, 1 pt white 9% stroke.
 - Tabs: Home, Train, Progress, Health (heart icon). Profile opens from the avatar. No Eat tab.
@@ -487,6 +495,7 @@ Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, l
         - Clearance: feet never past the lane's outer edge (5.5 pt from the widget edge on the outer lane); his body reaches at most 18.5 pt in on lap 1 and 25.7 pt on lap 2, inside the round-3 safe area (27 pt from the sides, 33 from top and bottom), so he never touches the name row, number or words.
         - Poses: walk (six-frame cycle in the app; three poses stepped per refresh on the widget), arms up at the goal (top centre, upside down), stand when idle. In the app he animates along the path with the progress; on the widget he moves with the system's transition at each refresh.
         - Options B and C (upright) were drawn and not chosen.
+        - **Superseded (owner, TestFlight, Dec 2026):** at a low count A hung upside down under the top lane and read as a bar and a mark. He is now upright everywhere, centred on the lane's line over the start tick and the walked lane (keyline as above), facing right along the top and down the right side, left along the bottom and up the left; 14 pt on the widget, 12 on the tile, so his head and feet stay inside the edge. Tile and small widget alike.
       - **Track layout**: one centred column inside a safe area (inner lane minus the walker's band, plus 3 pt): name row (red BRUUT + white shoe), the count, the words ("2,588 to go." / "Goal met." / "1,206 past goal." / "2 laps + 1,000" / "10 laps"), miles. The count is Unbounded 32 on the widget (24 on the tile), scaled to fit with 12 pt to spare (10 on the tile), 18 pt minimum (15 on the tile): 9,999 sets at 26, 21,000 at 22, 28,888 at 20.5 and 100,000 at 18. Lap 2 and later laps stay in the inner lane: completed laps emerald, the current lap white.
       - **Step icon**: a solid white sneaker on the 24 pt grid with the sole and two laces cut out (picked over an outline and footprints), 17 pt on the widget and 15 on the tile; used wherever Steps shows an icon.
       - **Name and chip: CONFIRMED** (owner's decision; `steps-final.jpg`). Red BRUUT appears on the Home Screen widget only: BRUUT + the white shoe on the top row (centred on Track, left on Hourly and Stride with the shoe right). The in-app Home Steps tile, in all three styles, shows the white shoe + "Steps" (Inter Semibold 13, white) instead of BRUUT. The "↑ 21%" chip is removed entirely: no chip, and nothing after the miles ("3.4 mi" only). Lap 2 in the inner lane and walker A stay as specified.
@@ -522,7 +531,7 @@ Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, l
 ## Lock Screen (`widgets.html`, `widgets-2.jpg`)
 - Accessories are vibrant: white and white at 26% only, on the system's `AccessoryWidgetBackground` (circular). No brand on accessories.
 - Circular 72: Steps (the 20 segments bent into a ring, 5 pt, 4.5° gaps; "7.4K" Unbounded 16, "74%"; at goal all lit with a tick over "12.4K"), Water (the bottle's silhouette filled to its level, "58 OZ"), Readiness ("78" Unbounded 24 over a 9-segment straight gauge with the needle; never a ring), This week (the target as 4 ring segments, "2 / OF 4"), Streak ("11 / WEEKS"), Month (12 dots, "7 / OF 12"), Record (plate shape + "235"), Rest (new: "1:24" + "REST", the 20 segments draining).
-- Rectangular 160 × 72: a caps row (11 pt, white 72%, subject left, detail right), the number Unbounded 22–26, then 20 segments 9 tall or a 13 pt line. Today ("Push Day", "6 lifts · about 48 min"), Steps, Water, Readiness ("78 Ready" + a 24-segment gauge with the band lit), This week (seven 18 pt squares, ticks on trained days), Vs last time, Newest record.
+- Rectangular 160 × 72: a caps row (11 pt, white 72%, subject left, detail right), the number Unbounded 22–26, then 20 segments 9 tall or a 13 pt line. Steps and Water (owner, Dec 2026): the caps at the top, the bar at the bottom and the number between with equal space over and under its digits, at whatever height the system gives (about 60 pt on a phone). Today ("Push Day", "6 lifts · about 48 min"), Steps, Water, Readiness ("78 Ready" + a 24-segment gauge with the band lit), This week (seven 18 pt squares, ticks on trained days), Vs last time, Newest record.
 - Inline: one glyph and a line ("Push Day · 6 lifts", "7,412 steps", "58 of 100 oz", "Ready · 78", "2 of 4 this week").
 - Controls (Control Centre and the Lock Screen's bottom corners): Start workout (dumbbell) and Add a glass (drop), as coded; Remove a glass stays in Control Centre.
 

@@ -71,6 +71,37 @@ jobs:
           echo "App: $APP"
           Scripts/screens.sh "${{ steps.sim.outputs.udid }}" "$APP" "${{ github.workspace }}/ios/screenshots"
 
+      # Home's first screen on the smallest iPhone the app runs on (iOS 26:
+      # iPhone SE, 375 x 667 pt), from any installed runtime from iOS 26
+      # that still has one; failing that the smallest it has. The device
+      # is in the file names.
+      - name: Capture Home on the smallest iPhone
+        continue-on-error: true
+        working-directory: ios
+        run: |
+          PICK=$(xcrun simctl list runtimes -j | python3 -c '
+          import json, sys
+          def version(r):
+              return tuple(int(p) for p in r.get("version", "0").split(".") if p.isdigit())
+          runtimes = [r for r in json.load(sys.stdin)["runtimes"]
+                      if r.get("isAvailable") and "iOS" in r.get("identifier", "") and version(r) >= (26,)]
+          runtimes.sort(key=version, reverse=True)
+          wanted = ["iPhone SE (3rd generation)", "iPhone SE (2nd generation)", "iPhone 13 mini", "iPhone 12 mini", "iPhone 16e"]
+          for name in wanted:
+              for r in runtimes:
+                  for d in r.get("supportedDeviceTypes", []):
+                      if d.get("name") == name:
+                          print(d["identifier"], r["identifier"], name.replace(" ", "-").replace("(", "").replace(")", ""))
+                          sys.exit(0)
+          ')
+          if [ -z "$PICK" ]; then echo "No small iPhone simulator on this runner"; exit 0; fi
+          set -- $PICK
+          echo "Smallest iPhone: $3 on $2"
+          UDID=$(xcrun simctl create "Bruut small" "$1" "$2")
+          xcrun simctl boot "$UDID" || true
+          APP=$(find build/DerivedData/Build/Products/Debug-iphonesimulator -maxdepth 1 -name "*.app" | head -n 1)
+          SET=small TAG="$3" Scripts/screens.sh "$UDID" "$APP" "${{ github.workspace }}/ios/screenshots"
+
       - name: Show what went wrong
         if: failure()
         working-directory: ios

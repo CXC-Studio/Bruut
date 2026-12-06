@@ -223,5 +223,44 @@ struct MuscleHitTests {
             }
         }
     }
+
+    // MARK: The day's name, the main lift, the body
+
+    @Test func homeShowsTheDaysNameUpToTheSeparator() {
+        #expect(HomeName.short("Pull · deadlift") == "Pull")
+        #expect(HomeName.short("Legs · squat and RDL") == "Legs")
+        #expect(HomeName.short("Full body · A") == "Full body")
+        #expect(HomeName.short("Workout A · bench") == "Workout A")
+        // No separator, or nothing before it: as it is.
+        #expect(HomeName.short("Push Day") == "Push Day")
+        #expect(HomeName.short("Bench and squat") == "Bench and squat")
+        #expect(HomeName.short(" · deadlift") == " · deadlift")
+        #expect(HomeName.short("") == "")
+        // A dot without the spaces round it isn't the separator.
+        #expect(HomeName.short("Pull·deadlift") == "Pull·deadlift")
+    }
+
+    @Test func aLongMainLiftHasShorterFormsDownToTwoWords() {
+        #expect(HomeLiftName.forms("Deadlift") == ["Deadlift"])
+        #expect(HomeLiftName.forms("Seated Overhead Press") == ["Seated Overhead Press", "Seated OHP"])
+        #expect(HomeLiftName.forms("Bulgarian Split Squat") == ["Bulgarian Split Squat", "Split Squat"])
+        #expect(HomeLiftName.forms("Romanian Deadlift") == ["Romanian Deadlift", "RDL"])
+        let calf = HomeLiftName.forms("Single-Leg DB Calf Raise")
+        #expect(calf == ["Single-Leg DB Calf Raise", "DB Calf Raise", "Calf Raise"])
+        let row = HomeLiftName.forms("Chest-Supported DB Row")
+        #expect(row == ["Chest-Supported DB Row", "DB Row"])
+    }
+
+    @Test func aLegDayShowsTheWholeFigureAndAnUpperDayTheUpperBody() {
+        // Pull · deadlift: the deadlift's hamstrings and glutes are legs.
+        let pull: Set<Muscle> = [.hamstrings, .glutes, .lats, .upperback, .reardelts, .biceps]
+        #expect(HalftonePick.region(for: pull) == .full)
+        let legs: Set<Muscle> = [.quads, .calves]
+        #expect(HalftonePick.region(for: legs) == .full)
+        // Push · bench: chest, shoulders, triceps only.
+        let push: Set<Muscle> = [.chest, .frontdelts, .sidedelts, .triceps]
+        #expect(HalftonePick.region(for: push) == .upper)
+        #expect(HalftonePick.region(for: []) == .upper)
+    }
 }
 #endif

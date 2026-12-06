@@ -37,6 +37,49 @@ nonisolated enum HomeDay: Equatable, Sendable {
     }
 }
 
+/// The day's name as Home sets it: the part before " · ", so "Pull ·
+/// deadlift" is "Pull" and the title fits one line. A name without the
+/// separator, or with nothing before it, stays as it is. The title, the
+/// Start button and the sentences under the title all use it.
+nonisolated enum HomeName {
+    static let separator = " · "
+
+    static func short(_ name: String) -> String {
+        guard let cut = name.range(of: separator) else { return name }
+        let head = name[..<cut.lowerBound].trimmingCharacters(in: .whitespaces)
+        return head.isEmpty ? name : head
+    }
+}
+
+/// Today's main lift in Home's stats row, and the shorter forms it can
+/// take when the row is tight: the name, then its usual short words
+/// ("Seated Overhead Press" is "Seated OHP"), then its leading words
+/// dropped one at a time, never below two ("Bulgarian Split Squat" is
+/// "Split Squat"). The row shows the first form that fits.
+nonisolated enum HomeLiftName {
+    /// The library's own short forms, longest first.
+    static let shortWords: [(long: String, short: String)] = [
+        ("Romanian Deadlift", "RDL"), ("Overhead Press", "OHP"), ("Dumbbell", "DB"), ("Kettlebell", "KB"),
+    ]
+
+    static func forms(_ name: String) -> [String] {
+        let full = name.trimmingCharacters(in: .whitespaces)
+        guard !full.isEmpty else { return [name] }
+        var out = [full]
+        var shorter = full
+        for pair in shortWords {
+            shorter = shorter.replacingOccurrences(of: pair.long, with: pair.short, options: .caseInsensitive)
+        }
+        if shorter != full { out.append(shorter) }
+        var words = shorter.split(separator: " ").map(String.init)
+        while words.count > 2 {
+            words.removeFirst()
+            out.append(words.joined(separator: " "))
+        }
+        return out
+    }
+}
+
 /// Today's saved training, for the green TRAINED band: every workout logged
 /// today added up, named after the newest one (or "2 workouts").
 nonisolated struct HomeTrained: Equatable, Sendable {

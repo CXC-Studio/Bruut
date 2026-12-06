@@ -111,9 +111,13 @@ struct StepsCircularFace: View {
     }
 }
 
-/// Rectangular: STEPS and the percent, the number, 20 segments 9 tall.
+/// Rectangular: STEPS and the percent, the number, 20 segments 9 tall,
+/// evenly spaced down the widget's height (`LockRows`).
 struct StepsRectangularFace: View {
     let face: StepsFace
+    /// The gallery's "before": the number's old fixed top (20). Nil is the
+    /// even spacing every widget draws.
+    var numberTop: CGFloat? = nil
 
     var body: some View {
         GeometryReader { geo in
@@ -125,13 +129,13 @@ struct StepsRectangularFace: View {
                                   : "\(StepsWidgetWords.percent(steps: face.steps, goal: face.goal))%", 11)
                 }
                 .frame(width: geo.size.width)
-                .offset(y: 2)
-                LockType.number(face.loaded ? face.steps.formatted() : "–", 24)
-                    .offset(y: 20)
-                FaceSegments(lit: face.loaded ? WidgetSegments.lit(face.progress) : 0, height: 9,
+                .offset(y: LockRows.capsTop)
+                LockType.number(face.loaded ? face.steps.formatted() : "–", LockRows.number)
+                    .offset(y: numberTop ?? LockRows.numberTop(height: geo.size.height))
+                FaceSegments(lit: face.loaded ? WidgetSegments.lit(face.progress) : 0, height: LockRows.bar,
                              on: .white, off: Color.white.opacity(0.26))
                     .frame(width: geo.size.width)
-                    .offset(y: geo.size.height - 4 - 9)
+                    .offset(y: LockRows.barTop(height: geo.size.height))
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
         }
@@ -176,7 +180,8 @@ struct WaterCircularFace: View {
     }
 }
 
-/// Rectangular: WATER and the goal, "58 oz", 20 segments by the level.
+/// Rectangular: WATER and the goal, "58 oz", 20 segments by the level,
+/// spaced as Steps' is, so the pair match.
 struct WaterRectangularFace: View {
     let face: WaterFace
 
@@ -189,13 +194,13 @@ struct WaterRectangularFace: View {
                     LockType.caps(face.met ? "Goal met" : "of \(face.goal.formatted()) \(face.unit)", 11)
                 }
                 .frame(width: geo.size.width)
-                .offset(y: 2)
-                LockType.number(face.loaded ? "\(face.amount.formatted()) \(face.unit)" : "–", 24)
-                    .offset(y: 20)
-                FaceSegments(lit: face.loaded ? WidgetSegments.lit(face.progress) : 0, height: 9,
+                .offset(y: LockRows.capsTop)
+                LockType.number(face.loaded ? "\(face.amount.formatted()) \(face.unit)" : "–", LockRows.number)
+                    .offset(y: LockRows.numberTop(height: geo.size.height))
+                FaceSegments(lit: face.loaded ? WidgetSegments.lit(face.progress) : 0, height: LockRows.bar,
                              on: .white, off: Color.white.opacity(0.26))
                     .frame(width: geo.size.width)
-                    .offset(y: geo.size.height - 4 - 9)
+                    .offset(y: LockRows.barTop(height: geo.size.height))
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
         }

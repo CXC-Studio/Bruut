@@ -262,5 +262,24 @@ struct WidgetFaceRulesTests {
         #expect(ml.display(1_234.4) == 1_234)
         #expect(ml.display(345, preset: true) == 350)
     }
+
+    // MARK: Lock Screen, rectangular
+
+    @Test func theRectangularFaceSpacesItsRowsEvenly() {
+        // About 60 on a phone (measured from a Lock Screen photo), 72 in
+        // the gallery: the space over the digits is the space under them.
+        for height: CGFloat in [60, 66, 72] {
+            let top = LockRows.numberTop(height: height)
+            let over = top + LockRows.digitsTop - LockRows.capsBottom
+            let under = LockRows.barTop(height: height) - (top + LockRows.digitsBottom)
+            #expect(abs(over - under) < 0.001)
+            #expect(under > 0)
+        }
+        // On a phone the number gets more room over the bar than the old
+        // fixed top (20) gave it.
+        let old = LockRows.barTop(height: 60) - (20 + LockRows.digitsBottom)
+        let now = LockRows.barTop(height: 60) - (LockRows.numberTop(height: 60) + LockRows.digitsBottom)
+        #expect(now > old + 1.5)
+    }
 }
 #endif

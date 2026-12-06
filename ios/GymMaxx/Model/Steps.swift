@@ -213,7 +213,14 @@ struct MockSteps: StepsReader {
             return (h <= now && mockup.indices.contains(i)) ? mockup[i] : 0
         }
         // A big day for screenshots: past 2x the goal and a new best.
-        if ProcessInfo.processInfo.arguments.contains("-stepsBest") { hours = hours.map { $0 * 27 / 10 } }
+        let args = ProcessInfo.processInfo.arguments
+        if args.contains("-stepsBest") { hours = hours.map { $0 * 27 / 10 } }
+        // Or a set count (-stepsToday 312), all in the hour now: an early
+        // day for the screenshot walk.
+        if let i = args.firstIndex(of: "-stepsToday"), i + 1 < args.count, let n = Int(args[i + 1]), n >= 0 {
+            hours = Array(repeating: 0, count: 24)
+            hours[min(23, max(0, now))] = n
+        }
         let total = hours.reduce(0, +)
         let miles = (Double(total) / 2_180 * 10).rounded() / 10
         return StepToday(hours: hours, watch: max(0, total - 1_211), phone: min(total, 1_211), miles: miles, floors: 6, activeKcal: 312)
