@@ -7,6 +7,8 @@ import SwiftUI
 /// the change keeps for each time the day comes round, and a swapped lift
 /// keeps its place's sets, reps and rest.
 struct PlanEditorSheet: View {
+    /// Plans' "New plan": an empty draft, saved to your plans, not today's.
+    var newPlan = false
     @Environment(WorkoutSession.self) private var session
     @Environment(\.dismiss) private var dismiss
     @State private var draft: [Lift] = []
@@ -105,7 +107,10 @@ struct PlanEditorSheet: View {
             guard !loaded else { return }
             loaded = true
             let today = session.today
-            if !session.isActive, today.ownDays {
+            if newPlan {
+                draft = []
+                name = ""
+            } else if !session.isActive, today.ownDays {
                 programDay = today
                 draft = today.items.map(\.shown)
                 name = today.name
@@ -122,7 +127,7 @@ struct PlanEditorSheet: View {
     private var top: some View {
         VStack(alignment: .leading, spacing: Space.g2) {
             HStack {
-                Text("Edit today")
+                Text(newPlan ? "New plan" : "Edit today")
                     .font(.headline)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
@@ -194,7 +199,9 @@ struct PlanEditorSheet: View {
                 .accessibilityHint("Routines sit on Train under Start from, ready for another day.")
                 .accessibilityIdentifier("planSaveRoutine")
                 Button {
-                    if programDay != nil {
+                    if newPlan {
+                        SavedRoutines.save(name: name, lifts: draft)
+                    } else if programDay != nil {
                         session.applyProgramEdits(draft, name: name)
                     } else {
                         session.applyEdits(draft, name: name)

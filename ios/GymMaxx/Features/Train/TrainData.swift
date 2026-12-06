@@ -139,8 +139,7 @@ struct PastWorkout: Identifiable {
 
     /// The newest workouts on this phone, one per start time, newest first.
     /// Lifts Bruut can't place (a program's volume sets) are left out.
-    static func recent(limit: Int = 3) -> [PastWorkout] {
-        let all = LiftHistory.all
+    static func recent(limit: Int = 3, sets all: [LoggedSet] = LiftHistory.all) -> [PastWorkout] {
         guard !all.isEmpty else { return [] }
         let byDate = Dictionary(grouping: all, by: \.date)
         let names = Dictionary(TrainingLog.logs.compactMap { log in log.name.map { (log.date, $0) } }, uniquingKeysWith: { a, _ in a })
@@ -176,6 +175,20 @@ enum SavedRoutines {
     }
 
     static var all: [SavedPlan] { decode(UserDefaults.standard.data(forKey: key) ?? Data()) }
+
+    /// The plans the Plans page lists: yours, or under -uiTesting (which
+    /// never saves any) two of the demo lifter's days, so the walk shows
+    /// the page filled. Real accounts only ever see what they saved.
+    static var shown: [SavedPlan] {
+        guard Motion.uiTesting else { return all }
+        return DemoLog.days.filter { $0.name == "Upper Day" || $0.name == "Leg Day" }.map { day in
+            let lifts: [Lift] = day.lifts.compactMap { l in
+                guard let e = ExerciseLibrary.named(l.name), let top = l.table.last else { return nil }
+                return Lift.planned(e, scheme: "\(l.sets) × \(top.reps)", weight: top.weight)
+            }
+            return SavedPlan(name: day.name, lifts: lifts.map { $0.withoutHistory.saved })
+        }
+    }
 
     /// Saves the lifts under a name, replacing a routine of the same name.
     static func save(name: String, lifts: [Lift]) {

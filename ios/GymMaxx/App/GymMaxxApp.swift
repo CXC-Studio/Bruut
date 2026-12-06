@@ -346,6 +346,9 @@ struct RootView: View {
         case "library":
             tab = .train
             trainPath.append(Route.library(dumbbells: false))
+        case "plans":
+            tab = .train
+            trainPath.append(Route.plans)
         case "howto":
             tab = .train
             trainPath.append(Route.howTo("Bench Press"))
@@ -385,10 +388,10 @@ struct RootView: View {
             if screen == "iconPicker" { path.append(Route.appIcon) }
             profile.path = path
             profile.staged = true
-        case "homeActive":
-            // Home with a workout under way: two sets logged, the logger
-            // put away, the workout bar over the nav.
-            tab = .home
+        case "homeActive", "trainActive":
+            // Home (or Train) with a workout under way: two sets logged,
+            // the logger put away, the workout bar over the nav.
+            tab = screen == "trainActive" ? .train : .home
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(600))
                 session.start()
@@ -444,6 +447,7 @@ private struct RouteScreen: View {
         case .monthlyRecap: MonthlyRecapView().zoomDestination(ZoomID.monthlyRecap, in: zoom)
         case .water: WaterTrackerView().zoomDestination(ZoomID.water, in: zoom)
         case .library(let dumbbells): ExerciseLibraryView(startKit: dumbbells ? .dumbbell : nil, pushed: true)
+        case .plans: PlansView()
         case .howTo(let name): LiftHowToPage(name: name)
         case .program(let name):
             if let p = TrainingProgram.named(name) {

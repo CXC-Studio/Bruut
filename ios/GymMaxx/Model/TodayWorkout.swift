@@ -156,6 +156,37 @@ struct TodayWorkout {
                             readiness: wave.readiness, comeback: wave.comeback, weeks: 4, dayCount: 4)
     }
 
+    /// The waves' place `k` workouts on from (week, day): four days a week,
+    /// the week wrapping after the lighter one.
+    static func wavesAhead(week: Int, day: Int, by k: Int) -> (week: Int, day: Int) {
+        let total = max(0, day) + max(0, k)
+        return ((max(0, week) + total / 4) % 4, total % 4)
+    }
+
+    /// A program day built from the program's days, as `resolve` makes it.
+    static func programDay(_ d: ProgramDayPlan, program: TrainingProgram) -> TodayWorkout {
+        TodayWorkout(source: .programDay, name: d.name, program: program.name, week: d.cursor.week,
+                     day: d.cursor.day, deload: d.deload, items: d.items, readiness: d.readiness, comeback: 0,
+                     weeks: d.cursor.weeks, cycle: d.cursor.weeks == nil ? nil : d.cursor.cycle,
+                     dayCount: d.cursor.dayCount, note: d.note, pairs: d.pairs, pairRest: d.pairRest, open: d.open)
+    }
+
+    /// The program's workout `k` after the one Start opens next (`k` from
+    /// 1): the waves' day `k` on, at today's training maxes, or the day a
+    /// program built from its days reaches `k` workouts on. Nil with no
+    /// program, a kit that doesn't fit it, or a day it can't build.
+    static func ahead(_ k: Int) -> TodayWorkout? {
+        guard k > 0, let program = chosenProgram, KitFit.fits(program) else { return nil }
+        guard program.kind == .waves else {
+            guard let d = ProgramEngine.ahead(program, by: k), !d.items.isEmpty else { return nil }
+            return programDay(d, program: program)
+        }
+        let place = wavesAhead(week: ProgramState.week, day: ProgramState.day, by: k)
+        let lift = MainLift.allCases[min(3, max(0, place.day))]
+        let wave = Wave(week: place.week, day: place.day, trainingMax: lift.trainingMax, readiness: .green, comeback: 0)
+        return resolve(program: program, kitFits: true, wave: wave, base: { baseLift($0) }, planName: "", plan: [])
+    }
+
     // MARK: From the app
 
     /// The program you chose in the picker. Missing means My plan.

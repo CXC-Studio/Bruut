@@ -47,6 +47,23 @@ shot() {
   xcrun simctl io "$UDID" screenshot --type=png "$OUT/$name.png" >/dev/null 2>&1 && echo "saved $name"
 }
 
+# Train (AD1, design/bruut-ahead/train-tab.html): the owner's Sunday as
+# Home draws it, the demo log pinned to that moment (-demoAtHomeNow: Mon,
+# Wed and Fri trained), on the program the mockups draw (PPL's Pull day,
+# its Mon, Wed, Fri and Sun as -homeWeek plans them). -trainCard picks the
+# card in view (a day from Monday): Friday trained, next Monday to come.
+TRAIN_AM="$OWNER $PPL -programDone 1 $AM -demoAtHomeNow"
+TRAIN_PM="$TRAINED $PPL -programDone 2 -userName Sam -homeNow 2026-12-06T19:40 -homeWeek x-x-x-x -demoAtHomeNow"
+TRAIN_REST="$OWNERX -stepsToday 150 $WAVES -homeNow 2026-12-05T09:10 -homeWeek x-x-x-p -demoAtHomeNow -restDay YES"
+train_shots() {
+  local T="$1"
+  shot "${T}train"                 $TRAIN_AM -screen train
+  shot "${T}train-past"            $TRAIN_AM -trainCard 4 -screen train
+  shot "${T}train-next"            $TRAIN_AM -trainCard 7 -screen train
+  shot "${T}train-trained"         $TRAIN_PM -screen train
+  shot "${T}train-rest"            $TRAIN_REST -screen train
+}
+
 # Warm up once: the first launch after install is slow.
 xcrun simctl launch "$UDID" "$BUNDLE" $TRAINED >/dev/null; sleep 15
 
@@ -55,6 +72,11 @@ xcrun simctl launch "$UDID" "$BUNDLE" $TRAINED >/dev/null; sleep 15
 # the nav there too. Then stop.
 if [ "${SET:-all}" = "small" ]; then
   T="${TAG:-small}"
+  train_shots "s110-$T-"
+  if [ "${ONLY:-all}" = "train" ]; then
+    xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
+    exit 0
+  fi
   shot "s80-$T-home-pull-deadlift"  $OWNER $PPL -programDone 1 $AM -screen home
   shot "s81-$T-home-push-upper"     $OWNER $PPL -programDone 0 $AM -screen home
   shot "s82-$T-home-trained"        $TRAINED $PPL -programDone 1 -trainedToday -userName Sam $PM -screen home
@@ -68,12 +90,22 @@ if [ "${SET:-all}" = "small" ]; then
   exit 0
 fi
 
+# Train and the pages under it first (ONLY=train stops after them).
+train_shots "s04-"
+WAIT=10 shot s99-train-waves      $OWNER $WAVES $AM -homeWeek x-x-x-p -demoAtHomeNow -screen train
+shot s100-train-no-program        $OWNER $AM -demoAtHomeNow -screen train
+WAIT=12 shot s101-train-under-way $TRAINED $PPL -userName Sam -screen trainActive
+shot s102-plans                   $TRAINED $PPL -userName Sam -screen plans
+if [ "${ONLY:-all}" = "train" ]; then
+  xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
+  exit 0
+fi
+
 # The four tabs (Home, Train, Progress, Health), Profile from the avatar,
 # and a few states worth seeing.
 shot s01-home         $TRAINED -screen home
 shot s02-home-day-one $NEW -stepsToday 0 -screen home
 shot s03-home-rest    $TRAINED -restDay YES -screen home
-shot s04-train        $NEW $PPL -screen train
 shot s05-preview      $NEW $PPL -screen preview
 WAIT=12 shot s06-logger       $NEW $PPL -screen logger
 shot s07-progress     $TRAINED $WAVES -screen progress

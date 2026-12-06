@@ -10,6 +10,11 @@ on:
     branches: ["claude/project-thread-j7ez2v", "claude/project-thread-uuhf2n"]
     paths: ["ios/**", ".github/workflows/screens.yml"]
   workflow_dispatch:
+    inputs:
+      only:
+        description: "all, or train for Train and its pages only (both phones)"
+        required: false
+        default: "all"
 
 concurrency:
   group: screens-${{ github.ref }}
@@ -69,7 +74,7 @@ jobs:
         run: |
           APP=$(find build/DerivedData/Build/Products/Debug-iphonesimulator -maxdepth 1 -name "*.app" | head -n 1)
           echo "App: $APP"
-          Scripts/screens.sh "${{ steps.sim.outputs.udid }}" "$APP" "${{ github.workspace }}/ios/screenshots"
+          ONLY="${{ github.event.inputs.only || 'all' }}" Scripts/screens.sh "${{ steps.sim.outputs.udid }}" "$APP" "${{ github.workspace }}/ios/screenshots"
 
       # Home's first screen on the smallest iPhone the app runs on (iOS 26:
       # iPhone SE, 375 x 667 pt), from any installed runtime from iOS 26
@@ -100,7 +105,7 @@ jobs:
           UDID=$(xcrun simctl create "Bruut small" "$1" "$2")
           xcrun simctl boot "$UDID" || true
           APP=$(find build/DerivedData/Build/Products/Debug-iphonesimulator -maxdepth 1 -name "*.app" | head -n 1)
-          SET=small TAG="$3" Scripts/screens.sh "$UDID" "$APP" "${{ github.workspace }}/ios/screenshots"
+          ONLY="${{ github.event.inputs.only || 'all' }}" SET=small TAG="$3" Scripts/screens.sh "$UDID" "$APP" "${{ github.workspace }}/ios/screenshots"
 
       - name: Show what went wrong
         if: failure()

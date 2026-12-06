@@ -566,6 +566,8 @@ enum Route: Hashable {
     /// The exercise library, pushed from Train's Exercises tile; on the
     /// dumbbell filter from a dumbbell link.
     case library(dumbbells: Bool)
+    /// Your saved plans and the workouts you could repeat, from Train's Plans pill.
+    case plans
     /// A lift's how-to, by the lift's name.
     case howTo(String)
     /// A program's page, by the program's name.
