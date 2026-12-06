@@ -457,15 +457,15 @@ struct HomeCardTests {
     // MARK: The title
 
     /// A stand-in face: every character 0.7 em wide.
-    private func measure(_ text: String, _ size: CGFloat) -> CGFloat { CGFloat(text.count) * 0.7 * size }
+    private nonisolated static func measure(_ text: String, _ size: CGFloat) -> CGFloat { CGFloat(text.count) * 0.7 * size }
 
     @Test func aShortTitleKeepsTheFullSize() {
         // "Pull" at 86 is 241 wide in the stand-in face.
-        let fit = HomeTitleFit.fit("Pull", width: 250, maximum: 86, minimum: 26, measure: measure)
+        let fit = HomeTitleFit.fit("Pull", width: 250, maximum: 86, minimum: 26, measure: Self.measure)
         #expect(fit.lines == ["Pull"])
         #expect(fit.size == 86)
         // A touch too wide: one line, a touch smaller.
-        let tight = HomeTitleFit.fit("Pull", width: 200, maximum: 86, minimum: 26, measure: measure)
+        let tight = HomeTitleFit.fit("Pull", width: 200, maximum: 86, minimum: 26, measure: Self.measure)
         #expect(tight.lines == ["Pull"])
         #expect(tight.size < 86)
         #expect(tight.size > 86 * HomeTitleFit.oneLineShare)
@@ -474,22 +474,22 @@ struct HomeCardTests {
     @Test func aLittleTooLongShrinksOnOneLine() {
         // "Upper" at 86 is 301 wide; 188 / 301 of 86 is about 54, under 72%
         // of 86, so one word that long still stays on one line, smaller.
-        let fit = HomeTitleFit.fit("Upper", width: 188, maximum: 86, minimum: 26, measure: measure)
+        let fit = HomeTitleFit.fit("Upper", width: 188, maximum: 86, minimum: 26, measure: Self.measure)
         #expect(fit.lines == ["Upper"])
         #expect(fit.size < 86)
-        #expect(measure("Upper", fit.size) <= 188.5)
+        #expect(Self.measure("Upper", fit.size) <= 188.5)
     }
 
     @Test func aLongNameWrapsToTwoBalancedLines() {
-        let fit = HomeTitleFit.fit("Press and deadlift", width: 188, maximum: 86, minimum: 26, measure: measure)
+        let fit = HomeTitleFit.fit("Press and deadlift", width: 188, maximum: 86, minimum: 26, measure: Self.measure)
         #expect(fit.lines == ["Press and", "deadlift"])
-        #expect(fit.lines.allSatisfy { measure($0, fit.size) <= 188.5 })
-        let one = HomeTitleFit.fit("First workout", width: 188, maximum: 86, minimum: 26, measure: measure)
+        #expect(fit.lines.allSatisfy { Self.measure($0, fit.size) <= 188.5 })
+        let one = HomeTitleFit.fit("First workout", width: 188, maximum: 86, minimum: 26, measure: Self.measure)
         #expect(one.lines == ["First", "workout"])
     }
 
     @Test func neverUnderTheFloor() {
-        let fit = HomeTitleFit.fit("Supercalifragilistic", width: 120, maximum: 86, minimum: 26, measure: measure)
+        let fit = HomeTitleFit.fit("Supercalifragilistic", width: 120, maximum: 86, minimum: 26, measure: Self.measure)
         #expect(fit.size == 26)
     }
 
