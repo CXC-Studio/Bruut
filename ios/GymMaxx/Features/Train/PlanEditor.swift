@@ -24,6 +24,9 @@ struct PlanEditorSheet: View {
     @State private var pairs: [String: String] = [:]
     @State private var pairRest: [String: Int] = [:]
     @FocusState private var naming: Bool
+    /// The card's width, so the name and its numbers share a line only
+    /// when they fit.
+    @State private var cardWidth: CGFloat = 340
 
     /// What the library is open for: a new lift, or a swap for one.
     private enum Pick: Identifiable {
@@ -136,6 +139,13 @@ struct PlanEditorSheet: View {
         let cal = TrainingLog.calendar
         let weekday = (cal.component(.weekday, from: now) + 5) % 7
         let eyebrow = newPlan ? "New plan" : TrainCardWords.eyebrow(weekday: weekday, day: cal.component(.day, from: now), tail: "Today")
+        // The name at its width, the pencil after it, the numbers on the
+        // same line when they fit, else under it.
+        let inner = cardWidth - 32
+        let titleWidth = min(max(80, inner - 34), HomeLook.titleWidth(name.isEmpty ? "Name it" : name, size: TrainLook.titleSize) + 12)
+        let inline = titleWidth + 34 + 150 <= inner
+        let stats = TrainStats(stats: [TrainStat(value: "\(draft.count)", word: draft.count == 1 ? "lift" : "lifts"),
+                                       TrainStat(value: "\(sets)", word: sets == 1 ? "set" : "sets")])
         return VStack(alignment: .leading, spacing: 0) {
             HStack {
                 TrainCaps(text: eyebrow)
@@ -153,8 +163,7 @@ struct PlanEditorSheet: View {
                     .textInputAutocapitalization(.words)
                     .submitLabel(.done)
                     .focused($naming)
-                    .fixedSize(horizontal: name.count < 9, vertical: false)
-                    .frame(height: 40)
+                    .frame(width: titleWidth, height: 40)
                     .accessibilityIdentifier("planName")
                 Button { naming = true } label: {
                     Image(systemName: "pencil")
@@ -165,12 +174,16 @@ struct PlanEditorSheet: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Rename")
-                Spacer(minLength: Space.g2)
-                TrainStats(stats: [TrainStat(value: "\(draft.count)", word: draft.count == 1 ? "lift" : "lifts"),
-                                   TrainStat(value: "\(sets)", word: sets == 1 ? "set" : "sets")])
+                Spacer(minLength: 0)
+                if inline { stats }
             }
             .padding(.horizontal, 16)
             .padding(.top, 6)
+            if !inline {
+                stats
+                    .padding(.horizontal, 18)
+                    .padding(.top, 2)
+            }
             List {
                 ForEach(draft) { lift in
                     row(lift)
@@ -214,6 +227,7 @@ struct PlanEditorSheet: View {
         }
         .background(TrainCardBackground())
         .clipShape(.rect(cornerRadius: HomeLook.cardRadius, style: .continuous))
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { cardWidth = $0 }
     }
 
     /// A superset's rows sit on white 3.5%.

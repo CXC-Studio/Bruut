@@ -232,7 +232,9 @@ struct LoggerView: View {
                 session.pickWeight(picked)
             }
         }
+        .onDisappear { ScreenStage.coverUp = false }
         .onAppear {
+            ScreenStage.coverUp = true
             Feel.prepareLogger()
             // A record logged from the Lock Screen waited for this.
             session.resumeRecords()
@@ -678,7 +680,7 @@ struct LoggerView: View {
     /// with Use. Before the first set the empty workout gives way to it.
     @ViewBuilder
     private var startFrom: some View {
-        let today = session.today
+        let today = session.todayBetweenWorkouts
         let plans = Array(SavedRoutines.shown.prefix(2))
         let recent = PastWorkout.recent(limit: 1, sets: PlateWall.currentSets())
         VStack(alignment: .leading, spacing: 0) {
@@ -1364,13 +1366,9 @@ private struct LiftSection: View {
     /// The kit, then the best, on one line: "Barbell · Best 245".
     private var subline: some View {
         let kit = lift.unilateral ? "\(lift.kitLabel) · left and right" : lift.isPair ? "Dumbbells · per hand" : lift.kitLabel
-        let hasBest = lift.best != 0 || lift.bestReps != 0
+        // The best sits in the caps over the name.
         return HStack(spacing: 4) {
             Text(kit)
-            if hasBest {
-                Text("·")
-                Text(lift.bestText).monospacedDigit()
-            }
         }
         .font(.system(.footnote, weight: .medium))
         .foregroundStyle(TrainLook.quietInk)

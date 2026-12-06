@@ -363,11 +363,13 @@ struct RootView: View {
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(1500))
                 session.startEmpty()
+                await reaskCover()
             }
         case "loggerPad":
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(600))
                 session.start()
+                await reaskCover()
             }
         case "loggerMid", "record", "done":
             Task { @MainActor in
@@ -391,6 +393,7 @@ struct RootView: View {
                     try? await Task.sleep(for: .milliseconds(400))
                     session.finish()
                 }
+                await reaskCover()
             }
         case "profile", "iconPicker":
             // Profile drawn over the tabs from the first frame, as its cover
@@ -419,8 +422,28 @@ struct RootView: View {
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(1500))
                 session.start()
+                await reaskCover()
             }
         default: tab = .home
+        }
+    }
+
+    /// A cover asked for during a busy launch can be dropped (as Profile's
+    /// staging found): the walk asks again, a few times, until the logger
+    /// or Done is up (`ScreenStage.coverUp`). UI tests only.
+    private func reaskCover() async {
+        for _ in 0..<4 {
+            try? await Task.sleep(for: .milliseconds(1200))
+            if ScreenStage.coverUp { return }
+            if session.showsDone {
+                session.showsDone = false
+                try? await Task.sleep(for: .milliseconds(250))
+                session.showsDone = true
+            } else if session.showsLogger {
+                session.showsLogger = false
+                try? await Task.sleep(for: .milliseconds(250))
+                session.showsLogger = true
+            }
         }
     }
 
@@ -438,6 +461,12 @@ struct RootView: View {
         .environment(\.zoomNamespace, zoom)
         .overlay { EdgeFades() }
     }
+}
+
+/// The screenshot walk's covers: the logger or Done is on screen. UI tests
+/// read it to ask again for a cover a busy launch dropped.
+enum ScreenStage {
+    static var coverUp = false
 }
 
 /// The screen a `Route` pushes, the same in every tab's stack and in

@@ -506,7 +506,6 @@ struct ProgramDetailView: View {
 
                 if program.name == current {
                     VStack(spacing: Space.g2) {
-                        onItStrip
                         Text(onLine)
                             .tSub()
                             .multilineTextAlignment(.center)
@@ -552,6 +551,14 @@ struct ProgramDetailView: View {
             .padding(.bottom, 120)
         }
         .scrollIndicators(.hidden)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            // On the program you're on, the slot says so and holds Restart.
+            if program.name == current {
+                onItStrip
+                    .padding(.horizontal, Space.gutter)
+                    .padding(.bottom, BottomNav.floating(workout: false) + HomeLook.navGap)
+            }
+        }
         .dayWash(rest: false)
         .bruutBackground()
         .statusFade(DayKind.top(rest: false))

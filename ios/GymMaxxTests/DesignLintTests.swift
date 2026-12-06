@@ -161,7 +161,7 @@ struct DesignLintTests {
     private static let literalLimits: [(name: String, pattern: String, limit: Int)] = [
         (".display(<n>)", #"\.display\(\d"#, 12),
         (".numeral(<n>)", #"\.numeral\(\d"#, 33),
-        (".system(size:)", #"\.system\(size:"#, 57),
+        (".system(size:)", #"\.system\(size:"#, 54),
     ]
 
     @Test func literalTypeSizesOnlyGoDown() {

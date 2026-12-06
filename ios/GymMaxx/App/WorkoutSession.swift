@@ -678,6 +678,19 @@ final class WorkoutSession {
     /// widget show this, and Start opens it.
     var today: TodayWorkout { TodayWorkout.current(plan: planItems(), planName: title) }
 
+    /// Today's workout as Start opens it between workouts, whatever is under
+    /// way now: the empty workout's "Or start from" offers it.
+    var todayBetweenWorkouts: TodayWorkout {
+        let plan = Self.todaysPlan()
+        let band = readiness?.band
+        let items = plan.lifts.map { lift in
+            let ready = Self.preparedForPlan(lift)
+            let list = Self.planned(ready, readiness: band).sets
+            return TodayWorkout.Item(lift: ready, sets: list.map { TodayWorkout.PlannedSet(weight: $0.weight, reps: $0.reps) })
+        }
+        return TodayWorkout.current(plan: items, planName: plan.name)
+    }
+
     /// Starts a workout `TodayWorkout` worked out: a program day with its
     /// own sets, or today's plan. A workout already under way just opens.
     func start(_ workout: TodayWorkout) {

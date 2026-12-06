@@ -54,8 +54,9 @@ struct DoneView: View {
         let badges: [LiftBadge]
         /// What each lift did, as the day card shows it (`TrainDoneLift`).
         let done: [TrainDoneLift]
-        /// Each lift's kit, for the switcher's keys.
+        /// Each lift's kit, for the switcher's keys, and its share of sets done.
         let glyphs: [EquipmentGlyph.Kind]
+        let shares: [Double]
     }
 
     private var current: Kept {
@@ -88,7 +89,8 @@ struct DoneView: View {
                     lastVolume: Self.lastVolume(name: summary.name, before: began),
                     badges: Self.earned(since: began),
                     done: TrainDoneLift.lifts(logged),
-                    glyphs: session.lifts.map(\.glyph))
+                    glyphs: session.lifts.map(\.glyph),
+                    shares: lists.map { list in list.isEmpty ? 0 : Double(list.filter(\.done).count) / Double(list.count) })
     }
 
     /// Numbers roll up once, together, in about half a second.
@@ -147,6 +149,7 @@ struct DoneView: View {
             .bruutSheet()
         }
         .onAppear {
+            ScreenStage.coverUp = true
             if kept == nil { kept = k }
         }
         .task {
@@ -873,13 +876,19 @@ struct DoneView: View {
                 .pressFeel()
                 .accessibilityIdentifier("saveWorkout")
             HStack(spacing: 6) {
-                ForEach(Array(current.glyphs.enumerated()), id: \.offset) { _, g in
+                // Each lift with its sets: green once every set is in.
+                ForEach(Array(current.glyphs.enumerated()), id: \.offset) { i, g in
+                    let share = current.shares[safe: i] ?? 0
                     ZStack(alignment: .bottom) {
                         EquipmentIcon(kind: g, filled: true, size: 20)
-                            .foregroundStyle(Sprint.done)
+                            .foregroundStyle(share >= 1 ? Sprint.done : TrainLook.switcherIdle)
                             .frame(maxHeight: .infinity)
                             .padding(.bottom, 4)
-                        Capsule().fill(Sprint.done).frame(width: 28, height: 3).padding(.bottom, 5)
+                        Capsule().fill(TrainLook.switcherTrack).frame(width: 28, height: 3)
+                            .overlay(alignment: .leading) {
+                                Capsule().fill(Sprint.done).frame(width: 28 * share, height: 3)
+                            }
+                            .padding(.bottom, 5)
                     }
                     .frame(width: 46, height: 44)
                 }
