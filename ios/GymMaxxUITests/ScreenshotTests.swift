@@ -66,7 +66,7 @@ final class ScreenshotTests: XCTestCase {
         app.launchArguments = ["-uiTesting", "-onboarded", "NO", "-waterOz", "58"]
         app.launch()
         waitFor("obName", 10)
-        enter("Skyler", into: "obName")
+        enter("Sam", into: "obName")
         snap("01-ob-name", expect: "obName")
         tap("obContinue")
         tap("goal-0")

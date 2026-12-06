@@ -294,7 +294,7 @@ Fixing hierarchy and colour will matter more than adding effects.
 
 ### Cited Findings (observations of GymMaxx's own screenshots)
 - **Home top** (`/home/user/body-intelligence/ios/Previews/01-home-top.jpg`):
-  - The first screen-height has the status bar, then a row with only a bell and avatar, then "MONDAY, NOVEMBER 30" in small caps, then "Good evening, / Skyler" in about 34pt bold over two lines. The score card starts about 27% down the screen.
+  - The first screen-height has the status bar, then a row with only a bell and avatar, then "MONDAY, NOVEMBER 30" in small caps, then "Good evening, / Sam" in about 34pt bold over two lines. The score card starts about 27% down the screen.
   - The ring is 5 thick, rounded, **glowing** arcs with dim track gaps: green, cyan (long), orange, cyan, lavender. The legend under it uses Training = cyan, Nutrition = orange, Hydration = cyan, Supplements = lavender, Sleep = green. Training and Hydration share the same cyan, and the order of arcs around the ring does not obviously follow the legend's left-to-right order.
   - "84 / DAILY SCORE" has no state word. There is a green "+6 vs avg" chip.
   - The insight "320 cal under goal. A 6 oz chicken bowl closes the gap." is nutrition-focused, while Hydration (60) is the lowest pillar.
@@ -315,7 +315,7 @@ Fixing hierarchy and colour will matter more than adding effects.
 - **Health:** `04-health.jpg` shows the Eat screen (the same Nutrition layout with the Health tab highlighted), so the Health tab design could not be assessed, or the tab is mis-routed in the preview build.
 - **Profile** (`05-profile.jpg`):
   - About 110pt of empty space above the large title "Profile", with a gear at top right.
-  - Identity card: gradient "S" avatar, "Skyler Maxwell", "Recomp · Lean Bulk", "Pro" and "23d streak" chips, and stats 184.2 lb / 142 sessions / 12 PRs this month.
+  - Identity card: gradient "S" avatar, "Sam Carter", "Recomp · Lean Bulk", "Pro" and "23d streak" chips, and stats 184.2 lb / 142 sessions / 12 PRs this month.
   - Three streak tiles repeat the Home streak strip (Training orange flame, Nutrition green leaf, Supps lavender).
   - Badges are a horizontal chip row. The Goals and Calendar list rows are partly covered by the mini-player.
 - **Global:**

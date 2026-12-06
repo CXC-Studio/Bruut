@@ -38,7 +38,7 @@ Researched Dec 1, 2026. Prices come from vendor pages read on that day. Hours an
   - USDZ in RealityKit is interactive but heavier and needs more engineering.
   - Lottie is vector only, so it doesn't suit a 3D look.
 
-## What Skyler would set up
+## What the owner would set up
 
 - A Move One account (Standard plan).
 - An Upwork contract as work-for-hire, assigning all rights and the source .blend files.

@@ -54,7 +54,7 @@ nonisolated struct SharedRoutine: Codable, Identifiable, Equatable {
 
     /// Signed with the name given in onboarding. UI tests keep the demo's.
     @MainActor static var sender: String {
-        if Motion.uiTesting { return "Skyler" }
+        if Motion.uiTesting { return "Sam" }
         let name = (UserDefaults.standard.string(forKey: "userName") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return name.isEmpty ? "A friend" : name
     }

@@ -2,8 +2,8 @@
 // All weights/volumes use lbs; small portions in oz.
 
 export const user = {
-  name: "Skyler",
-  fullName: "Skyler Maxwell",
+  name: "Sam",
+  fullName: "Sam Carter",
   avatar: "S",
   goal: "Recomp · Lean Bulk",
   streak: 23,
