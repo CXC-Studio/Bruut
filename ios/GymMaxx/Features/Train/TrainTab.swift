@@ -189,7 +189,7 @@ struct TrainView: View {
                 ScrollView(.horizontal) {
                     HStack(spacing: TrainLook.cardGap) {
                         ForEach(board.days) { day in
-                            let model = board.card(day, now: now, session: session, restRecommended: restRecommended)
+                            let model = board.cardModel(day, now: now, session: session, restRecommended: restRecommended)
                             TrainDayCard(model: model, height: height) { open(model) }
                                 .frame(width: cardWidth, height: height)
                                 .id(day.index)
@@ -571,7 +571,7 @@ struct TrainBoardState {
 
     // MARK: A card
 
-    func card(_ day: TrainDay, now: Date, session: WorkoutSession, restRecommended: Bool) -> TrainCardModel {
+    func cardModel(_ day: TrainDay, now: Date, session: WorkoutSession, restRecommended: Bool) -> TrainCardModel {
         let weekday = day.weekday
         let number = dayNumber(day.index)
         switch day.kind {
@@ -865,9 +865,12 @@ struct TrainDayCard: View {
         ZStack(alignment: .topLeading) {
             TrainCardBackground()
                 .scrollTransition(.interactive, axis: .horizontal) { content, phase in
-                    content
-                        .scaleEffect(x: 1, y: phase.isIdentity ? 1 : max(0.5, (height - 32) / max(1, height)))
-                        .opacity(phase.isIdentity ? 1 : 0.5)
+                    // A card a hair off centre after a programmatic scroll
+                    // still reads as the one in view.
+                    let off = CGFloat(min(1, max(0, (abs(phase.value) - 0.15) / 0.5)))
+                    return content
+                        .scaleEffect(x: 1, y: 1 - off * (1 - max(0.5, (height - 32) / max(1, height))))
+                        .opacity(1 - 0.5 * off)
                 }
             Button(action: action) {
                 face(fit)
@@ -881,7 +884,7 @@ struct TrainDayCard: View {
             .accessibilityHint(model.opens == .preview ? "Opens the lifts" : model.opens == .calendar ? "Opens the calendar" : "")
             .accessibilityIdentifier(model.identifier ?? "trainCard-\(model.id)")
             .scrollTransition(.interactive, axis: .horizontal) { content, phase in
-                content.opacity(phase.isIdentity ? 1 : 0)
+                content.opacity(1 - min(1, max(0, (abs(phase.value) - 0.15) / 0.35)))
             }
         }
     }

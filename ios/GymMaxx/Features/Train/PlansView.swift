@@ -70,7 +70,8 @@ struct PlansView: View {
                 .buttonStyle(.plain)
                 .pressFeel()
                 .padding(.horizontal, Space.gutter)
-                .padding(.bottom, 20)
+                // The nav floats over the page: the slot ends 20 above it.
+                .padding(.bottom, BottomNav.floating(workout: session.isActive) + HomeLook.navGap)
                 .accessibilityIdentifier("newPlan")
         }
         .dayWash(rest: false)
