@@ -76,62 +76,113 @@ Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, l
 8. Step goal row, then the bottom nav (Home tab on).
 - Week (and Month, Year): the chart row adds the period in one number, "THIS WEEK · A DAY / 8,912" (Unbounded 36) and "**2 of 5** days at 10,000 · ▲ 6% on last week". Today's steps stay on the scrolled header.
 
-## Train (top to bottom; `train.html`)
-- Training day: the red wash, as on Home. Rest day: violet. Header as Home's line, no back: "Fri, Dec 4 · Train" Inter Medium 14 at 22, 67; avatar right.
-1. The week, 7 squares 36 pt, r12, 8 pt gap, Monday first, the letter inside: green with a dark tick on a day trained, today a 2 pt white ring, a planned day black 30% with a 4 pt white dot, others faint.
-2. The maths, Inter Semibold 15: "**2 of 4** this week. 2 to go." (`Voice.week`).
-3. Today's workout, Unbounded Bold 48 ("Push Day"), then the stats row like Home: "48 min · 6 lifts · 20 sets".
-4. The lifts on one tile, a row each, 40 tall: equipment tile 30 (barbell, dumbbell, cable glyphs), name Inter Semibold 14.5 over its scheme ("4 × 8", 12 grey), the weight Unbounded 16 right with "LB" / "EACH" in 10 pt caps.
-5. Grey pills, 34 tall `#1D1D20`: Edit, Empty workout, Details. Under way: Details only.
-6. "Start push day", the one white button. Under way it reads "Resume" and names the lift and sets.
-7. Below, scrolling: Start from (routines and recent), Exercises (107 lifts), your program, other programs, weekly volume.
-- Week done (target met): the week becomes the hero. "4 of 4" Unbounded 72 white; an 18 pt green tick disc, then "**Week done.** 4 workouts, 2 records." (Inter 16, white); stats "3h 14m · 82 sets · ▲ 9% volume"; the squares. A rest day has no white button: a Today tile ("Rest day" Unbounded 24, "Next: Pull Day · Mon") with grey pills Train anyway and Empty workout. Then Exercises as one row tile, 52 tall: search glyph, "Exercises", "107 lifts", chevron. Then Your program, 106 tall: "YOUR PROGRAM · WAVE 3" caps, Change, "Training Max Waves" Unbounded 19, and its four weeks as bars (green done, white this one, dark to come) labelled WEEK 1, WEEK 2, WEEK 3, LIGHTER, as on Programs. History, Records and Muscles are not on Train: Progress owns them.
+## Train: AD1, the card swipes (`train-tab.html` `?shot=AD1`; `train-tab-today.png`, `-past`, `-next`, `-trained`, `-rest`, `-states`)
+The owner chose AD1 from round 2 of the Train mockups (Dec 2026); it replaces the week squares, the big title and the scrolling Train. Points are the mockup's 393 x 852 screen, 20 pt gutter (the app keeps its 16). One screen, no scrolling list under it. Top to bottom:
+- The day's wash (red; violet when today is a rest day). Header as Home's line: "Sun, Dec 6 · Train", Inter Medium 15, white 88%, at 66; the avatar right (38 pt, black 26%, 1 pt white 12% ring). The avatar is top right on the tab only.
+1. **Tool pills** at 102, 8 apart: Programs, Plans, Exercises, "+ Empty". 34 tall, black 26% on the wash, 1 pt white 8% ring, Inter Semibold 13.5. They open Programs, Plans, the library, and an empty workout. On the pages they open, the same row stays at the top with that page's pill lit white (`#F4F4F5`, dark words).
+2. **Day initials** at 150, one row 30 tall spread across the gutter: one initial per day that has a card (Inter Bold 11.5, white 66%; today white) over a 6 pt dot: green on a day trained, white on today, a white ring on today's rest day, white 32% on a day to come. The day in view is a white pill (30 tall, Inter ExtraBold 11.5, 6% tracking, "TODAY" or "FRI 4", a small green dot inside when it was trained). A 1 x 18 white 22% divider sits between this week and next. Tap an initial to swipe to it.
+3. **The day card**, one `#151517` tile (radius 26) 30 in from each screen edge, 338 tall in the mockup, paged horizontally: the cards either side peek 20 pt at the edges, 16 shorter and at 50%. Swipe it, or tap an initial. Which days have a card (`TrainDays`):
+   - this week's days already trained (from the log), today always, then the days the program you picked trains (its `week`) for the rest of this week and all of next. No program: the trained days and today.
+   - the program's days are counted, not dated: the next day to come takes the workout Start would open next (`TodayWorkout`), the one after the one after that (`ProgramEngine` one day on, or the waves' week and day one on), with today's maxes and memory.
+   - Card faces, all with the caps eyebrow at 18 (Inter Bold 10.5, 9% tracking, `#8D8D94`), a right caps or chip, the title Unbounded Bold 40 (-4.5%) at 40, rows from 96 (44 tall, hairline white 6% between):
+     - **Today, to do**: "SUN 6 · TODAY", right "WEEK 3 · 95%" (`#B9B9BF`; a program's week, the waves' percent of the top set) or "LIGHTER WEEK"; title the day's short name (`HomeName.short`); "49 min  16 sets" right of it (Unbounded 16 + Inter 12.5 grey); a row per lift: kit tile 30 (r9, `#1D1D20`), name Inter Semibold 14.5 over its scheme (12 grey: "3 sets · top set 3+", "4 × 8"), the weight Unbounded 16 with "LB"/"EACH" caps 9.5. Tap the card: the preview.
+     - **A day trained** (past, or today once saved): "FRI 4 · 6:12 PM" (the finish time), a green "Trained" chip (24 tall, green 13%, disc 16, Inter Bold 12 green); the workout's name; stats under the title at 86 ("54 min  12,480 lb  1 record", the record count gold); rows from 114, 42 tall: a green disc, the lift over its scheme ("3 sets · top set", or "New record" in gold), and what was lifted, the top set "385 × 5" (gold with the gold plate on a record, "ea" for a pair). From the log (`WorkoutLog`, `LiftHistory`), never planned numbers.
+     - **A day to come**: "MON 7 · LIGHTER WEEK" or "WED 9", right the week's percent or nothing; the day's name; its minutes and sets; its lifts with their targets as today's card.
+     - **Rest day (today)**: "SAT 5 · TODAY", right a moon and "Recovery" when readiness asked for it; "Rest day"; one sentence at 94 (Inter Medium 13.5 `#B9B9BF`, the count white bold): "**3 of 4** this week. Pull tomorrow closes it."; then the week's days as rows: a green disc and "MON 30" grey caps, name, top set right (gold with a plate on a record) for days trained, a kit tile and white caps for the day to come.
+   - Too many lifts for the card: rows tighten from 44 to 34, then the last row says "+ 2 more".
+4. **The program tile**, 16 under the card, 118 tall in the mockup: caps "TRAINING MAX WAVES · WAVE 3" and "Change ›" (Inter Semibold 12.5 `#B9B9BF`) at the top; the four weeks as bars 8 tall, 6 apart (green done, `#F4F4F5` this week, `#2C2C31` to come; WEEK 1, WEEK 2, WEEK 3, LIGHTER under them, Inter Bold 9.5, the current white); one line at the foot, Inter Medium 13 grey with white bold numbers (`TrainProgramTile`):
+   - The waves' heavy week: "Hit **385 × 3+** today: deadlift max goes **405 → 415**." (the top set is 95% of the training max; 3 reps or more on it raises the max at the end of the wave, +10 lower body, +5 upper: `ProgramMath.endWave`).
+   - Other waves weeks: "Top set today: **345 × 5+** on a **405** deadlift max."; the lighter week: "**Lighter week.** Maxes go up when it's done."; after training on a heavy day, the result: "**Week 3 done.** Deadlift max: **405 → 415** next wave."
+   - A program without waves: its name, then a bar per week of its block ("Week 2 of 5", the last labelled LIGHTER on a block) or, for a program that runs on, "Week 3 · 4 days a week"; the line: "Next: **Pull** on Wed." (the next day it trains).
+   - Your own plan (no program): "MY PLAN", "Pick a program ›" in place of Change, the plan's name and "5 lifts · 16 sets"; the line "The same lifts each time, weights from your log."
+   - Tap: Programs.
+5. **The slot**, 56 tall, 20 over the nav. It always matches the card in view (`TrainSlot`; owner-approved as drawn):
+   - White "▶ Start Pull" only when the card in view is today and today is not done (and not a rest day). Under way it reads "▶ Resume".
+   - A past day never offers a start. A day to come gets no "Start early" while today is still to do.
+   - Any card that is not actionable shows a **dark strip** (`#151517`, 1 pt white 8% ring, caps label, Inter 15 semibold words with grey detail): while today is still to do, "TODAY  Pull · not started" with a small white chip, "Today ›" on a past card or "‹ Today" on a day to come (tap: back to today); once today is done (or it's a rest day), "NEXT  Push · Mon · lighter week ›" (tap: swipes to that card; on that card itself the chevron goes).
+   - After training today there is no Start (the same ruling as Home), on today's card or any other.
+   - Today's rest day: a grey "▶ Train anyway · Pull" (`#1D1D20`, 1 pt white 10% ring, Inter 16 `#E8E8EC`), never the white button. It starts the next workout.
+6. The nav (Train lit). With a workout under way its bar sits over the nav as everywhere.
 
-## Workout preview (`train.html`)
-- Red wash. Header: back, "Fri, Dec 4 · Today"; Edit and Share as 40 pt circles (black 30%) at the right.
-1. "Push Day" Unbounded Bold 48, the stats row under it.
-2. One tile, a row per lift, 44 tall: tile, name, then "4 × 8 · **185** lb" (weight Unbounded 12.5 white) on one line, so long names never cut. A 28 pt link circle right pairs it into a superset. Tap a row: history, records, how to.
-3. A superset is one block on white 3%: "SUPERSET · REST 1:30 AFTER BOTH" caps and Break right, A1/A2 tags and a 2 pt white 28% bracket.
-4. "+ Add a lift" ends the tile.
-5. One grey line of maths over the button: "About **48 min**. Done by 7:30 PM. Bench Press first."
-6. "Start push day", white. Then the nav (Train on).
+The first screen fits above the nav on every phone: the card takes what the header, pills, initials, tile and slot leave; on a short phone the tile's foot line goes first, then the rows tighten.
 
-## Logger (`train.html`)
-- Flat black, no wash, no nav: numbers read fastest on black. The only colours: white (the dock's Log button, or the pad's go key while the pad is up: the one fill), green (done), gold (records). Red only for the trash.
-- Done sets in the logger: green `#2FD67B`, never a solid slab: row green 7%, check tile green 18% with a green tick, no hairline; drop sets the same at 5%. "Under last time" stays white. Remove: white word, red trash.
-- Header on the back-button line: ⌄ minimise 40 pt `#1D1D20` at 20, 56; "Push Day · 24:18 ›" (taps open the whole workout); Finish, a grey pill, right.
-- Lift strip at y 108: a 30 pt tile per lift, 10 apart, a 3 pt line under each filling green with its sets (a finished lift's glyph green too); the current lift ringed white; + tile adds a lift. Tap to jump, hold and drag to reorder. Hairline under it.
-- The current lift, the hero, at 160:
-  - Meta row: the lift drawing on a 44 pt tile (plays its rep; tap for how to), "SET 2 OF 4" Inter Bold 11 caps white (Done green, Skipped grey), kit and best under it ("Barbell · Best 190 × 6", 12.5 grey), ••• right (Targets, warm-ups, Swap, Skip for today, Move).
-  - The name, Unbounded Bold 32, wraps to two lines rather than shrinking (28 for three-word names). Tap for history.
-  - Before the first set, one sentence on the target: "**Up 5 lb.** Last time was 180 × 8 on all 4 sets."
-- Set table: SET · PREVIOUS · LB · REPS · ✓ caps 10 `#6D6D74` (LB EACH for pairs). Columns 36 / flex / 66 / 52 / 40, 7 apart; rows 48 tall, 52 apart; boxes 40 tall `#1D1D20` r12, numbers Unbounded 17.
-  - The set the dock logs: number on a white square, row white 5% with a white 13% ring.
-  - The box being typed: 2 pt white ring, white caret.
-  - Done: row green 7%, boxes lose their fill, numbers white 62%, check tile green 18% with a green tick.
-  - Record: row gold 15%, numbers gold, the gold plate on a gold check tile.
-  - Previous copies into the set on tap.
-  - Footer: "+ Add set" (wide) and "+ Warm-up", white 8% r12, 40 tall. Warm-ups off by default.
-- Other lifts fold to one tile, rows 50 tall: tile, name, then "DONE" green caps over "4 sets · 185 × 8", or "3 × 10" grey. Tap opens it. A superset keeps both lifts open, with an A1 / A2 switch in the meta row.
-- Swipe a set left: the row slides 84 pt to show Remove (white word, red trash; on white 8%). A long swipe removes it. Undo toast follows. The last set only gives.
-- Drop set: hold a set and drag it onto the set above. The target gets a 2 pt white ring and a callout "Let go: drop set of set 2"; the lifted row is `#2A2A2F`, 3.5% bigger, tilted 1.2°, deep shadow. Let go: an indented "↳ D1" row, 40 tall, "10 lb lighter" where Previous goes. No dialog. Toast "Drop set, just for today · Undo" for 5 s, centred just above the dock.
-- Dock: one tile r26 `#151517`, 12 from the edges and the bottom, sections over hairlines:
-  1. The line, 38 tall: green ▲ and "5 lb **over** last time" ("over" green, "under" white, "Same as last time" grey), detail grey right. Live while typing; after a beat it says "Set 1: 5 lb over last time". A record replaces it with the gold plate, "New record" gold and "140 × 8 · was 135 × 8" (tap: the record sheet).
-  2. Rest, idle, 46: timer, "REST 2:00", "Starts when you log a set". Running, 68: "REST" + time Unbounded 26, "next · set 3 · 35 × 12", −15 / +15 / Skip keys (white 8%, r10), a 3 pt drain line.
-  3. While the weight is typed: barbells show the plates, 60 tall (one side of the bar drawn, "45 + 25 A SIDE", "Was 45 + 10 + 10 + 2.5", a "Bar 45" tag; tap for the plate loader sheet). Dumbbells open the rack here, 92 tall: the app's dumbbell renders, the size in the middle lifted on a white 7% slot with its number Unbounded 14, the others 70%; flick, a tick per size; ⌄ closes it. Rest keeps running as a slim 42 pt line above the rack.
-  4. The action: "Log set 2 · 185 lb × 8", white, 56 tall, left aligned, this lift's sets as a ring round a check at the right. Or the pad: 4 × 4 keys 44 tall, 6 apart — digits Unbounded 20 on `#26262A`; −5 / +5 (Lighter / Heavier on dumbbells), Previous, hide, ⌫ on `#1B1B1E`; the go key white, "Next", then "Log ✓" on the set's last box.
-- Taps to log a set as planned: one, as today.
+## Workout preview (`train-pages.html` `?shot=preview`, `train-page-preview.png`; option A)
+- The day card opened, on the red wash. Header: back top LEFT (40 circle, black 26%), "Sun, Dec 6 · Today"; Edit (opens the editor sheet) and Share (the routine share) as circles at the right, where the mockup's back was.
+1. One card: the eyebrow and "WEEK 3 · 95%", the title, "49 min  16 sets"; then every lift as AD1's row, 52 tall, with a 28 pt link circle at the right that pairs it with its neighbour; a superset is a block on white 3.5% with "SUPERSET · REST 1:30 AFTER BOTH" caps and Break, A1/A2 tags and the 2 pt white 28% bracket; "+ Add a lift" ends the card ("from 107" grey right). Tap a row: the lift's history, records and how to.
+2. Under the card, centred, Inter Medium 13.5 white 66% with white bold: "About **49 min**. Done by **5:35 PM**. Deadlift first." The minutes are `TrainPace.estimate`; "done by" is now plus those minutes (`TrainFinish`).
+3. Start in the slot (white "▶ Start Pull"), then the nav. A program day that isn't edited here says so under the card.
 
-## Record and Done (`train.html`)
-- Record: the page dims to black 90%. The app's gold plate (170 pt) drops from above the screen, lands a third down with one hit, and a gold flash (radial, gold 34% to nothing) blooms behind it: the only glow in the app. In the plate: "140" Unbounded 40 gold, "LB × 8" caps. Under it, on black 90% r20 with a gold 20% stroke: "HEAVIEST YET" gold caps, the lift Unbounded 16, "**5 lb** over your best of 135 × 8." The record set's row stays lit in gold. The dock stays usable (record banner, rest, Log set 2). Gold is the one colour outside the palette, and only for records.
-- Done: the red wash again, 520 tall: red opens and closes the workout. Header line "Fri, Dec 4 · Push Day", no back.
-  1. State chip (black 32%): green check disc, "Trained" green, "· 20 of 20 sets". A short session says "Saved" in grey with no chip colour.
-  2. The weight moved, Unbounded 64: "21,340", then "lb moved. **1,120 lb** more than last Push Day."
-  3. Stats row: "48 min · 20 sets · 6 lifts · 1 record" (the record count gold).
-  4. Record tile: gold plate 56, "NEW RECORD" gold caps, the lift, "**140 × 8** · 5 lb over 135 × 8"; tap opens it.
-  5. "EACH LIFT AGAINST LAST TIME": a row per lift, 42 tall, "4 × 8 · 185 lb" grey, and the change as a word right: "▲ +5 lb" green, "Same" grey, the gold plate and "+5 lb" gold on a record, a "First" tag.
-  6. Scrolling: muscles worked, badges, the week, next time's weights, where it saved.
-  7. Bottom: Share, a 112 pt grey pill (opens the share card), and Done, the white button.
+## Plan editor (`?shot=editor`, `train-page-editor.png`)
+- A sheet over Train (`#111113`, grabber), "Edit today" Inter Bold 17 and × (36 circle) top right of the sheet.
+1. The same card: "SUN 6 · TODAY" and "HOLD TO DRAG", the name with a pencil (tap to rename), "5 lifts  16 sets" right. A row per lift, 58 tall: grip (≡), name over "sets of 8 · 155 lb" (or "top 385 × 3+"), a set stepper "− 3 +" (32 tall, `#232327`, Unbounded 15, 1 to 12) and the link circle. A superset is the preview's block with Break.
+2. Swipe a row left for Swap and Remove (a workout keeps one lift). Hold to drag.
+3. "+ Add a lift" ("from 107") ends the card. Grey under it: "Swipe a lift left to swap or remove it."
+4. The slot: "Routine" (a grey pill, 132 wide, saves it as a plan) and "Save 5 lifts", the white button; under them "Start opens this plan, today and next time."
+
+## Logger (`?shot=logger`, `logger-pad`, `logger-rest`; option A)
+- Flat black. Header: minimise (⌄, 40 circle `#1D1D20`) top LEFT, then "Sun, Dec 6 · Pull · 12:48" (the clock live; tap opens the whole workout), Finish a grey pill (34 tall) at the right. No tab bar: **during a workout the nav pill becomes the lift switcher.**
+1. **The lift card**, AD1's card holding the lift you're on: caps "LIFT 1 OF 5 · SET 2 OF 3", right "BEST 405 × 2" (`#B9B9BF`) and a 32 pt ••• circle (Targets, warm-ups, Swap, Skip for today, Move up/down); the name Unbounded 40, two lines rather than shrinking; one line at 88, Inter 13.5 grey with a white bold head: the target ("**90% today.** Last time 360 × 3, then 375 × 4."), while typing "**Typing the weight.** Was 365.", on the top set "**Top set.** 385 for as many as you can, 3 or more." Tap the name: history; tap the art (on its kit tile in the eyebrow row) for how to.
+   - The table: SET · PREVIOUS · LB · REPS · ✓ caps (Inter Bold 10, 8% tracking, `#6D6D74`), columns 40 / flex / 78 / 58 / 44, 7 apart. Rows 56 tall, 6 apart, r16. Boxes 44 tall r12 `#232327`, Unbounded 19. The set number Unbounded 16 on a 44 square: white with dark ink on the set the slot logs.
+   - The set you're on: the row white 5% with a 1 pt white 13% ring. The box being typed: 2 pt white ring and caret. Done: the row green 7%, boxes lose their fill, numbers white 62%, the check tile green 18% with a green tick. Record: row gold 13%, numbers gold, the gold plate on a gold 22% tile, and the row stays gold.
+   - Warm-ups fold above set 1, drop sets indent under their set, swipe a set left to remove, hold and drag onto the set above for a drop set (as before).
+   - The footer: "+ Add set", "+ Warm-up", and "Swap" at the right, 34 tall grey pills.
+   - A superset keeps its partner's card open under it, with the A1 / A2 switch.
+2. **The tile** under the card, filling to 14 over the slot:
+   - Idle: "PLATES · A SIDE" and a "BAR 45" tag; one side of the bar drawn and "45 + 45 + 45 + 25" Unbounded 18 (tap: the plate loader; dumbbells open the rack here); a hairline; "UP NEXT" and the next lift as AD1's row.
+   - Resting: the verdict on the last set ("▲ 5 lb **over** last time · set 2, 365 × 3"); "REST" and the time Unbounded 34, "next · set 3 · 385 × 3+" under it, −15 / +15 / Skip keys (40 tall, white 8%, r12) right, a 4 pt drain line; "Up next · **Barbell Row** 4 × 8 · 155 lb" at the foot. Rest starts itself when a set is logged.
+   - Record: the verdict line becomes the gold plate, "New record" gold and "160 × 8 · was 155 × 8", tap for the record.
+   - Effort (RPE), with Log effort on in Settings, sits in the tile under the verdict.
+3. **The slot**: white "Log set 2 · 365 lb × 3", 56 tall, left aligned, this lift's sets as a ring round a check at the right. Then "Next: Barbell Row" once a lift is done, and "Finish workout" once every set is in.
+4. **The lift switcher** in the nav's place (58 tall frosted pill): a 46 x 44 key per lift (r14) with its kit glyph and a 3 pt progress line along its foot (green with the sets done); the lift you're on `#2A2A2F` with a 2 pt white ring; a finished lift's glyph green; "+" adds a lift. Tap to jump, hold and drag to reorder. On a phone with many lifts it scrolls sideways.
+- **Number pad**: tap a box and the pad rises over the slot and the switcher, on a tile from 12 in: the plates on top ("45 + 45 + 45 + 25 A SIDE", "At 370: + 2.5 a side"), then 4 x 4 keys 50 tall, 6 apart: digits Unbounded 22 on `#26262A`; −5 / +5 (Lighter / Heavier on dumbbells), Previous, hide ⌄, ⌫ on `#1B1B1E`; the go key white, "Next", then "Log ✓" on the set's last box.
+- Minimise puts the logger away to the workout bar over the nav; Finish asks (Finish and save, Discard, Keep going) unless every set is in.
+
+## Record (`?shot=record`, `train-page-record.png`)
+- The page dims to black 90%; the gold plate (the app's spun gold coin) drops in with "160 / LB × 8"; under it on black 90% r20 with a gold 20% ring: "HEAVIEST YET" gold caps, the lift Unbounded 24, "**5 lb** over your best of 155 × 8." The row stays gold; the tile shows the record line and the rest; Log set 3 stays in the slot.
+
+## Workout done (`?shot=done`, `train-page-done.png`)
+- The red wash again. Header: "Sun, Dec 6 · Pull", Share as a circle at the right (no back: Done closes it).
+1. The day card turned to Trained, exactly as Train will show it: "SUN 6 · 8:31 AM" and the Trained chip, the name, "52 min  17,790 lb  1 record", a row per lift with what was lifted (gold on a record). A short session says "Saved" in place of the chip.
+2. The record tile: the gold plate 56, "NEW RECORD" gold caps, "Barbell Row **160 × 8** · was 155 × 8", chevron; tap opens it.
+3. The program tile, the week just done marked green: "**Week 3 done.** 1,240 lb more than last Pull." (against the last workout with the same name, from the log), or for a plan "**Saved.** 1,240 lb more than last time."
+4. Scrolling below: muscles worked, badges, the week, next time's weights, where it saved, as before.
+5. The slot: "✓ Done", white. The nav place shows the workout's lifts, all green.
+
+## Empty workout (`?shot=empty`, `train-page-empty.png`)
+- The logger before its first lift: header "Sun, Dec 6 · Workout · 0:42", the card "FIRST LIFT" / "NOTHING LOGGED YET", "Just the bar" Unbounded 40, the bare bar drawn, "Add your first lift, then the rest as you go. The workout is named after what you train." and three pills: Search lifts, Barbell, Dumbbell.
+- "OR START FROM": today's plan, your saved plans and the last workouts, each with "Use" (a 34 grey pill).
+- The slot: "+ Add first lift", white. The switcher holds only "+".
+
+## Plans (`?shot=plans`, `train-page-plans.png`): new
+- Red wash, back top left, "Sun, Dec 6 · Plans", the tool pills with Plans lit.
+1. "YOUR PLANS · 3" and "HOLD TO EDIT": a row per saved plan (`SavedRoutines`): kit tile, name over "6 lifts · 45 min · last Nov 12" (the last time a workout of that name is in the log), "▶ Start" pill. Hold: Edit, Delete.
+2. "REPEAT A RECENT WORKOUT": the last workouts (`PastWorkout.recent`): a green disc, "FRI 4" caps, the name (a gold plate when it set a record) over "54 min · 12,480 lb", "Repeat" pill.
+3. The slot: a grey "+ New plan" (no white button on this page): it opens the editor on an empty plan, saved as a plan.
+
+## Exercise library (`?shot=library`, `train-page-library.png`)
+- Red wash, back top left, "Sun, Dec 6 · Exercises", the tool pills with Exercises lit. Search, 44 tall black 26% capsule, "Search 107 lifts or a muscle"; muscle chips (All, Chest, Back, Shoulders, Arms, Legs, Core; on is white), then the kit and station chips as before.
+- One card per muscle: "BACK · 16 LIFTS" and "YOUR BEST"; rows 50 tall: kit tile, name over its kit ("Dumbbells · a pair"), and your best set from this phone ("385 × 5" Unbounded 14, gold with a plate when it was set in the last week, over the day it was done) or a chevron. Searching and Swap work as before.
+
+## How-to (`?shot=howto`, `train-page-howto.png`)
+- Black, back top left, "Sun, Dec 6 · How to", a "History" pill (chart glyph) at the right; the nav (Train lit).
+1. The lift card: kit and setup caps ("BARBELL · FROM THE FLOOR"), the name Unbounded 40, "**Hamstrings, glutes and lower back**, with quads, upper back…", "YOUR BEST / TODAY" caps over "405 × 2  385 × 5" (Unbounded 17), the halftone figure on the right with its muscles lit.
+2. Section cards in the same row style: "SETUP" with its kit note right, numbered rows (number Unbounded 13 grey, text Inter 15 white 88%), "HOW TO DO IT · 4 STEPS", then cues, mistakes, safety, swaps and the source below. All text `LiftHowToData`, word for word.
+
+## Programs (`?shot=programs`, `train-page-programs.png`)
+- Red wash, back top left, "Sun, Dec 6 · Programs", the tool pills with Programs lit.
+1. Your program tile on top, the one from Train ("Yours ›" in place of Change; tap: its page).
+2. Grey pills on the wash: "Check your maxes" (waves only), "Use my own plan".
+3. "MORE PROGRAMS · 7" and the days filter ("ALL DAYS ▾"), one card: rows 58: name Inter Semibold 16 over who it's for (12.5 grey), days right ("4" Unbounded 20 + "DAYS" caps) over minutes, chevron. Kit fit first; a program your kit can't run says so in amber.
+
+## Program (`?shot=program`, `train-page-program.png`)
+- Red wash, back top left, "Sun, Dec 6 · Program".
+1. The program card: "INTERMEDIATE · 4-WEEK WAVES" and "WAVE 3", the name Unbounded 40 on two lines, the blurb (Inter 15 white 88%), the wave bars (waves) and "**4 days** a week · 60 min  ✓ Fits your kit".
+2. "THE WEEK" card ("WEEK 3 · 95%"): a row a day, Monday first: day caps, the day's name, its top set ("Bench Press · top 220 × 3+"), a green disc on a day trained this week, "TODAY" on today; rest days grey.
+3. Grey pills: "Your maxes", "How it moves", "Own plan".
+4. The slot on the program you're on: a dark strip, green disc "**On it** · week 3 of 4" and a grey "Restart from day 1" pill inside it; Restart asks first ("Restart Training Max Waves from day 1? Your maxes and log stay."). On any other program: "Start program", the white button, with "Replaces **Training Max Waves** from your next workout. Your log stays as it is." over it.
+
+## Back, close and minimise
+The page mockups draw the back control top right in the avatar's circle; the owner rejected that. Back, close and minimise go top LEFT, the standard iOS place, on every page; the avatar stays top right on the Train tab only. The edge swipe back works on every pushed page.
 
 ## Health (top to bottom; `health.html`)
 - No wash: flat black, on the tab and on every page behind it except Water. Readiness carries the colour (green Ready, amber Hold or Back off). A wash would either fight that word or repeat it, and it must not echo Water's blue or the red and violet days.
@@ -272,40 +323,6 @@ Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, l
 4. Volume by week: "▲ 6% on October" green right; a bar a week, 44 wide, r10, white 42%, the latest white, the value over each (Unbounded 12), the week under.
 5. Records: a row per record, 46 tall: gold plate 28, the lift over its day, the set gold right.
 6. Overview, Body and Strength as tabs further down (Body and Strength as in the app, with their "on the way" notes).
-
-## Exercise library (`library.html`)
-- Black, no wash: it sits behind Train, like the pages behind Progress. No primary button: picking a row is the action.
-- Browse is a pushed page from Train's Exercises tile, with the nav (Train on). Header: back `#1D1D20`, "Fri, Dec 4 · Exercises".
-1. Hero as on Progress, numeral 92: "107" + "lifts" + "each with / a how-to" grey. The count is `ExerciseLibrary.all.count` (107); the dumbbell filter makes it "51 lifts / with dumbbells". The numeral never shrinks (`flex: none`); a long state wraps to two lines instead.
-2. Search, 44 tall, `#1D1D20`, fully rounded: "Search 107 lifts or a muscle" (matches names and muscles, as now).
-3. Two chip rows, 34 tall, scroll sideways: muscles (All, Chest, Back, Shoulders, Biceps, Triceps, Quads, Hamstrings, Glutes, Core), then kit with glyphs (Barbell, Dumbbells, Kettlebell, Cable, Machine, Bodyweight), a hairline, stations (Squat rack, Flat bench, Incline bench, Smith machine, Leg press). On is white with dark text and a × on a kit chip; never a colour.
-4. A tile per muscle in the library's order, "CHEST" caps and the count (Unbounded 12 grey) right. Rows 48 tall: kit tile 30, name Inter Semibold 14.5 over the kit line ("Dumbbells · a pair", 12 grey), and on the right your last top set from this phone ("185 × 8" Unbounded 14 over "Dec 4" 11 grey), else a chevron. A home gym missing a station: the kit line becomes "No incline bench at home" in amber and the row dims to 62% (`HomeKit.missing`); the lift stays listed.
-- Searching: the hero collapses; the field gets a 2 pt white ring, a white caret and a × circle. One sentence counts: "**17 lifts** have "press" in the name." The muscle chips become the result counts ("All 17", "Chest 7", "Shoulders 7"...). In each name the match stays white and the rest drops to 62%. No match: "No lift by that name yet. Try the muscle instead..." as now.
-- Swap (from the logger's •••): a sheet from y 54 (`#111113`, top corners 34, grabber, × 36 right; the logger behind at black 62%). "SWAP OUT" caps, the lift Unbounded 30, then the maths: "**10 dumbbell lifts** for shoulders. Its superset with Tricep Pushdown breaks." Opens on the lift's kit and muscle (both chips on). Every row ends in a 32 pt swap circle (white 9%, ⇄), so a tap reads as "swap", not "add". The lift being swapped and any lift already in the workout dim with an "In this workout" tag. Swaps work until the lift has a set logged (`swapLift`).
-
-## How-to (`library.html`)
-- Black, no nav: a reading page pushed from the lift page's art tile. Header: back, "Fri, Dec 4 · How to"; a "History ›" pill (32 tall, `#1D1D20`, dot-chart glyph) at the right opens the lift page, mirroring the art tile there that opens this page.
-1. The lift, Unbounded 40. Under it, Inter 14: "**Chest**, with front delts and triceps." (from `LiftGuide.main` / `helpers`).
-2. The art slot: a tile 308 x 150 with the halftone dot body, front and back upper halves side by side, no words in it. Main muscles full white, helpers mid (66%), the rest 15%. It stands in for a demonstration until Bruut makes its own (`DemonstrationProvider` is empty): no borrowed drawings, no "coming soon". When a demonstration ships it takes this tile and the figure moves under it.
-3. Sections, each a caps label with a grey note right ("Barbell · rack · bench", "4 steps"): Setup, How to do it, Key cues, then Common mistakes, the safety line, Swap for (same movement) and the source line below the fold. Every item is a numbered line: the number Unbounded 12.5, the text Inter 13 / 1.36, white 88%. All text is `LiftHowToData` word for word; a lift without coaching says so, as now.
-
-## Programs (`library.html`)
-- Black, pushed from Train's "Your program", nav (Train on). Header "Fri, Dec 4 · Programs". No primary button on the list.
-1. Your program as the hero: "YOUR PROGRAM · WAVE 3" caps, the name Unbounded 40 over two lines, the wave as four bars (8 tall, green done, white this week, `#2C2C31` to come, the fourth labelled "LIGHTER"), then the maths, 16: "**Week 3 of 4.** Next is bench day: a top set of **205 × 1+**, then 5 × 10." Only Training Max Waves has this state (`ProgramState` wave, week, day; weights from the training max, here 90% of a 241 estimate = 215). Any other chosen program shows "4 days a week · Ongoing · Intermediate" in place of the bars and the sentence.
-2. Grey pills: "Check your maxes" (waves only), "Use my own plan".
-3. Days filter chips: All, 3 days, 4 days, 5+ days.
-4. "MORE PROGRAMS 7" tile, rows 56: name Inter Semibold 14.5 over `who` (12 grey, one line), days right ("3–4" Unbounded 16 + "DAYS" caps) over minutes. Fitting programs first (`KitFit.ordered`).
-- No program chosen: the "Picked for you" program takes the hero's place, with no bars.
-- Dumbbells only (`KitFit.dumbbellFirst`): the hero is "My plan" (Unbounded 48) and the sentence is plain: "**No program fits dumbbells only yet.** All 8 are built on the barbell lifts." Grey under it: "So Train builds your days from the lifts you log, on the dumbbells you own." Pills: "51 dumbbell lifts ›" (the library on the dumbbell filter) and "Your dumbbells" (Equipment). Each program row carries "Needs a barbell, rack and bench" in amber, name 75%. No invented dumbbell program.
-- A program (detail): header "Fri, Dec 4 · Program". Level and cycle caps, the name Unbounded 40, the blurb 14 white 72%, then "4 days a week · 65 min" and "✓ Fits your kit" in green (or "Needs a barbell, rack and bench" in amber). THE WEEK tile: a row per day, Monday first, 30 tall: weekday caps, the day's letter on a 26 x 24 tile (`TrainingProgram.week`), what the day is and its reps right; rest days grey. How it moves (the three rules, numbered) and the miss line follow below. Over the button, grey 12.5 centred: "Replaces **Training Max Waves** from your next workout. Your log stays as it is." (`Voice.programStart`). "Start program", the one white button. On the program you're on there's no button: "You're on this program", Check your maxes, Use my own plan.
-
-## Plan editor (`library.html`)
-- Train's Edit opens a sheet from y 54 over Train (the red wash shows dimmed above it). No nav.
-1. "Edit today" Inter Bold 17, × 36 right. The name Unbounded 34 with a pencil (tap to rename). Stats: "6 lifts · 20 sets · 48 min".
-2. "LIFTS, IN ORDER" caps, "Hold to drag" right. One tile, rows 46: grip (≡) left, name Inter Semibold 14 over "sets of 8 · 185 lb" (12 grey), a sets stepper (− 4 +, 32 tall, white 8%, number Unbounded 15, 1 to 12 sets), and the 28 pt link circle that pairs the lift with the next one. A superset is the preview's block: white 3%, "SUPERSET · REST 1:30 AFTER BOTH" and Break, A1 / A2 tags and the bracket.
-3. Drag: the lifted row is `#2A2A2F`, 3.5% bigger, tilted 1.2°, deep shadow, as in the logger. Swipe a row left for Swap and Remove; a workout keeps at least one lift.
-4. "+ Add a lift" pill ("from 107" right) opens the library.
-5. Grey over the buttons: "Start opens this plan, today and next time." Then "Routine" (a 112 pt grey pill, save as a routine) and "Save 6 lifts", the one white button.
 
 ## Splash (`splash.html`, `splash-final.jpg`; earlier `splash-1.jpg`, `splash-2.jpg`)
 - **Chosen: D, Through the B, with the icon field** (owner's call). It takes 1.2 s and lands on the push day Home with no cut. Same rules as `SplashPlan`: cold launch only, nothing on a warm return, a tap plays out the rest in 0.2 s, and the 0 s frame is also the static launch screen. Brand red `#FF2A14` only; no lime, no other colour.
