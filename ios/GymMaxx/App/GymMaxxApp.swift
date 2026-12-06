@@ -352,6 +352,18 @@ struct RootView: View {
         case "howto":
             tab = .train
             trainPath.append(Route.howTo("Bench Press"))
+        case "howtoDeadlift":
+            tab = .train
+            trainPath.append(Route.howTo("Deadlift"))
+        case "programWaves":
+            tab = .train
+            trainPath.append(Route.programs)
+            trainPath.append(Route.program("Training Max Waves"))
+        case "loggerEmpty":
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(1500))
+                session.startEmpty()
+            }
         case "loggerPad":
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(600))

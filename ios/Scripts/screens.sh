@@ -55,6 +55,11 @@ shot() {
 TRAIN_AM="$OWNER $PPL -programDone 1 $AM -demoAtHomeNow"
 TRAIN_PM="$TRAINED $PPL -programDone 2 -userName Sam -homeNow 2026-12-06T19:40 -homeWeek x-x-x-x -demoAtHomeNow"
 TRAIN_REST="$OWNERX -stepsToday 150 $WAVES -homeNow 2026-12-05T09:10 -homeWeek x-x-x-p -demoAtHomeNow -restDay YES"
+# The pages: the preview and the editor on your own plan (its superset
+# and link circles), the logger on the demo's Push Day (last time from the
+# demo lifter), the pad, two sets in with rest running, a record, Done.
+TRAIN_PLAN="$OWNER $AM -demoAtHomeNow"
+LOGGER="$TRAINED -userName Sam $AM -demoAtHomeNow"
 train_shots() {
   local T="$1"
   shot "${T}train"                 $TRAIN_AM -screen train
@@ -62,6 +67,11 @@ train_shots() {
   shot "${T}train-next"            $TRAIN_AM -trainCard 7 -screen train
   shot "${T}train-trained"         $TRAIN_PM -screen train
   shot "${T}train-rest"            $TRAIN_REST -screen train
+  shot "${T}preview"               $TRAIN_PLAN -screen preview
+  WAIT=12 shot "${T}logger"        $LOGGER -screen logger
+  WAIT=12 shot "${T}logger-pad"    $LOGGER -screen loggerPad
+  WAIT=12 shot "${T}logger-rest"   $LOGGER -screen loggerMid
+  WAIT=12 shot "${T}done"          $LOGGER -screen done
 }
 
 # Warm up once: the first launch after install is slow.
@@ -95,7 +105,15 @@ train_shots "s04-"
 WAIT=10 shot s99-train-waves      $OWNER $WAVES $AM -homeWeek x-x-x-p -demoAtHomeNow -screen train
 shot s100-train-no-program        $OWNER $AM -demoAtHomeNow -screen train
 WAIT=12 shot s101-train-under-way $TRAINED $PPL -userName Sam -screen trainActive
-shot s102-plans                   $TRAINED $PPL -userName Sam -screen plans
+shot s102-plans                   $TRAINED $PPL -userName Sam $AM -demoAtHomeNow -screen plans
+shot s103-preview-program-day     $TRAIN_AM -screen preview
+WAIT=12 shot s104-editor          $TRAIN_PLAN -screen editor
+WAIT=12 shot s105-record          $LOGGER -screen record
+WAIT=12 shot s106-logger-empty    $LOGGER -screen loggerEmpty
+shot s107-library                 $LOGGER -screen library
+shot s108-howto                   $LOGGER -screen howtoDeadlift
+shot s109-programs                $TRAINED $WAVES -userName Sam $AM -homeWeek x-x-x-p -demoAtHomeNow -screen programs
+shot s111-program                 $TRAINED $WAVES -userName Sam $AM -homeWeek x-x-x-p -demoAtHomeNow -screen programWaves
 if [ "${ONLY:-all}" = "train" ]; then
   xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
   exit 0
@@ -106,20 +124,11 @@ fi
 shot s01-home         $TRAINED -screen home
 shot s02-home-day-one $NEW -stepsToday 0 -screen home
 shot s03-home-rest    $TRAINED -restDay YES -screen home
-shot s05-preview      $NEW $PPL -screen preview
-WAIT=12 shot s06-logger       $NEW $PPL -screen logger
 shot s07-progress     $TRAINED $WAVES -screen progress
 shot s08-health       $HEALTH -screen health
 WAIT=12 shot s09-profile      $HEALTH -screen profile
-shot s10-programs     $NEW $PPL -screen programs
 # The workout itself and what follows it, then the plan, the library and
 # a how-to.
-WAIT=12 shot s11-logger-pad   $NEW $PPL -screen loggerPad
-WAIT=12 shot s12-logger-mid   $NEW $PPL -screen loggerMid
-WAIT=12 shot s15-editor       $NEW $PPL -screen editor
-shot s16-library      $NEW $PPL -screen library
-shot s17-howto        $NEW $PPL -screen howto
-shot s18-program      $NEW $PPL -screen program
 # Progress and the pages behind it. Pushed pages open after launch, so
 # they get a longer wait.
 WAIT=12 shot s19-progress-doors $TRAINED $WAVES -screen progressDoors
@@ -222,6 +231,4 @@ shot s69-splash-045       $TRAINED -splashAt 0.45
 shot s70-splash-070       $TRAINED -splashAt 0.7
 shot s71-splash-095       $TRAINED -splashAt 0.95
 # Last: finishing a workout moves the program on a day for later launches.
-WAIT=12 shot s13-record       $TRAINED -screen record
-WAIT=12 shot s14-done         $TRAINED -screen done
 xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true

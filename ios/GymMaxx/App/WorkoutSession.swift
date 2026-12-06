@@ -1583,6 +1583,18 @@ final class WorkoutSession {
         saveSoon()
     }
 
+    /// Empty workout's "Or start from": before its first set, the empty
+    /// workout gives way to the one `open` starts, as if that had been
+    /// started instead. Nothing was logged, so nothing is saved for it.
+    func replaceEmpty(with open: () -> Void) {
+        guard isActive, isEmptyWorkout, setsDone == 0, finishedAt == nil else { return }
+        isActive = false
+        restEndsAt = nil
+        discardSaved()
+        usePlan(Self.todaysPlan())
+        open()
+    }
+
     /// Start from a routine or a recent workout (Train's Start from): those
     /// lifts, from last time's weights, without becoming today's plan before
     /// or after. Use as today's plan, on a routine, is what changes the plan.
