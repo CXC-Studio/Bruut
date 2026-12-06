@@ -31,6 +31,8 @@ struct HomeCardContent {
     var title: String
     /// The green "Trained" line over the rows.
     var trained = false
+    /// Or a grey line in its place ("Next · tomorrow" on a rest day).
+    var note: String? = nil
     var rows: [HomeCardRow]
     var lit: Set<Muscle>
     var week: HomeWeek
@@ -38,6 +40,17 @@ struct HomeCardContent {
     var heroID: String
     /// A tap on the words opens today's lifts.
     var opens = true
+
+    /// A line over the rows ("Trained", or the note): the rows sit closer.
+    var hasStatus: Bool { trained || note != nil }
+
+    /// The card's words as VoiceOver reads them, one sentence each.
+    var spoken: String {
+        var parts: [String] = [eyebrow, title]
+        if trained { parts.append("Trained") }
+        if let note { parts.append(note) }
+        return (parts + rows.map(\.spoken)).joined(separator: ". ")
+    }
 }
 
 struct HomeWorkoutCard: View {
@@ -51,7 +64,7 @@ struct HomeWorkoutCard: View {
             let size = geo.size
             let room = Self.titleWidth(cardWidth: size.width, figureLeft: figureFrame(size, metrics: HomeCardMetrics()).minX,
                                        pad: HomeCardMetrics().pad)
-            let m = HomeCardMetrics.fit(height: size.height, rows: content.rows.count, status: content.trained) { s in
+            let m = HomeCardMetrics.fit(height: size.height, rows: content.rows.count, status: content.hasStatus) { s in
                 let f = fit(width: room, maximum: s)
                 return HomeCardMetrics.titleBlock(size: f.size, lines: f.lines.count)
             }
@@ -178,8 +191,7 @@ struct HomeWorkoutCard: View {
                 .alignmentGuide(.top) { _ in -rowsTop }
                 .alignmentGuide(.leading) { _ in -m.pad }
         }
-        let spoken = ([content.eyebrow, content.title] + (content.trained ? ["Trained"] : []) + content.rows.map(\.spoken))
-            .joined(separator: ". ")
+        let spoken = content.spoken
         if content.opens {
             Button(action: openWorkout) { block.contentShape(.rect) }
                 .buttonStyle(.plain)
@@ -203,11 +215,11 @@ struct HomeWorkoutCard: View {
     /// The rows, hairline to hairline: the "Trained" line first when the
     /// day is done.
     private func rows(metrics m: HomeCardMetrics, column: CGFloat) -> some View {
-        let status = content.trained
+        let status = content.hasStatus
         let number = m.number(status: status)
         let word = m.word(status: status)
         return VStack(alignment: .leading, spacing: 0) {
-            if status {
+            if content.trained {
                 HStack(spacing: 7) {
                     GreenTick(size: 17)
                     Text("Trained")
@@ -216,6 +228,13 @@ struct HomeWorkoutCard: View {
                         .lineLimit(1)
                 }
                 .frame(width: column, height: m.status, alignment: .leading)
+            } else if let note = content.note {
+                Text(note)
+                    .font(HomeLook.status(14))
+                    .foregroundStyle(TileInk.quiet)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(width: column, height: m.status, alignment: .leading)
             }
             ForEach(Array(content.rows.enumerated()), id: \.element.id) { i, row in
                 rowView(row, number: number, word: word, width: column)

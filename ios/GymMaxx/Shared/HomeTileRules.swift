@@ -246,6 +246,16 @@ nonisolated enum TrackTrail {
     static let startWidth: CGFloat = 0.35
     static let startOpacity: Double = 0.12
 
+    /// The wedge's end, where it meets him or the solid lane: while the
+    /// solid end is hidden in his keyline (none of it longer than his
+    /// height) the wedge stays a slim 60% of the lane at 75% white, so it
+    /// reads as a trail, not a beam into him; it widens to the lane as the
+    /// solid end comes out from behind him.
+    static func end(solid: CGFloat, figure: CGFloat) -> (width: CGFloat, opacity: Double) {
+        let s = figure > 0 ? min(1, max(0, solid / figure)) : 1
+        return (0.6 + 0.4 * s, 0.75 + 0.25 * Double(s))
+    }
+
     /// How much of `walked` (points from the start) fades in, for a walker
     /// `figure` tall, on a lane whose first straight is `lead` long.
     static func fade(walked: CGFloat, figure: CGFloat, lead: CGFloat) -> CGFloat {

@@ -254,8 +254,9 @@ struct StepsTrackArt: View {
                             ctx.stroke(path.trimmedPath(from: fade / walked, to: 1), with: .color(.white), lineWidth: m.stroke)
                         }
                         let start = outer.point(at: 0).point
+                        let end = TrackTrail.end(solid: walked - fade, figure: m.figure)
                         let w0 = m.stroke * TrackTrail.startWidth / 2
-                        let w1 = m.stroke / 2
+                        let w1 = m.stroke * end.width / 2
                         var wedge = Path()
                         wedge.move(to: CGPoint(x: start.x, y: start.y - w0))
                         wedge.addLine(to: CGPoint(x: start.x + fade, y: start.y - w1))
@@ -264,8 +265,8 @@ struct StepsTrackArt: View {
                         wedge.closeSubpath()
                         let trail = Gradient(stops: [
                             .init(color: Color.white.opacity(TrackTrail.startOpacity), location: 0),
-                            .init(color: Color.white.opacity(0.5), location: 0.6),
-                            .init(color: Color.white, location: 1),
+                            .init(color: Color.white.opacity(0.5 * end.opacity), location: 0.6),
+                            .init(color: Color.white.opacity(end.opacity), location: 1),
                         ])
                         ctx.fill(wedge, with: .linearGradient(trail, startPoint: start,
                                                               endPoint: CGPoint(x: start.x + fade, y: start.y)))

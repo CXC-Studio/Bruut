@@ -214,6 +214,18 @@ struct HomeTileRulesTests {
         }
     }
 
+    @Test func theTrailStaysSlimUntilTheSolidLaneComesOutFromBehindHim() {
+        let hidden = TrackTrail.end(solid: 0, figure: 12)
+        #expect(nearPoint(hidden.width, 0.6))
+        #expect(abs(hidden.opacity - 0.75) < 0.001)
+        let out = TrackTrail.end(solid: 12, figure: 12)
+        #expect(nearPoint(out.width, 1))
+        #expect(abs(out.opacity - 1) < 0.001)
+        // At 312 steps on the tile the solid end is a sliver: still slim.
+        let t = trail(steps: 312, metrics: TrackMetrics.tile, size: CGSize(width: 150, height: 132))
+        #expect(TrackTrail.end(solid: t.walked - t.fade, figure: TrackMetrics.tile.figure).width < 0.75)
+    }
+
     @Test func theTrailOnlyFadesOnTheFirstStraight() {
         let loop = TrackLoop(size: CGSize(width: 150, height: 132), inset: 7, radius: 19)
         // From top centre to the first corner: 75 - 7 - 19.

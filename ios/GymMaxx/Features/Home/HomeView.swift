@@ -272,12 +272,10 @@ struct HomeView: View {
         case .underWay:
             let empty = session.isEmptyWorkout
             let word = session.title == TodayPlan.defaultName ? "Workout" : HomeName.short(session.title)
+            // The sets done and the lift on now. No clock: the workout bar
+            // over the nav keeps the time, live.
             var rows: [HomeCardRow] = [HomeCardRow(value: "\(session.setsDone)",
                                                    word: empty ? (session.setsDone == 1 ? "set" : "sets") : "of \(session.setsTotal) sets")]
-            if let started = session.startedAt {
-                let minutes = max(0, Int(now.timeIntervalSince(started) / 60))
-                rows.append(HomeCardRow(value: "\(minutes)", word: "min"))
-            }
             if !empty { rows.append(HomeCardRow(value: session.lift.name, lift: true)) }
             let card = HomeCardContent(eyebrow: eyebrow, title: word, rows: rows,
                                        lit: Self.muscles(session.lifts), week: week, heroID: "todayHero")
@@ -296,15 +294,16 @@ struct HomeView: View {
             return Hero(card: card, slot: slot, record: t?.best ?? t?.records.first.map { HomeRecordSet(lift: $0, weight: 0, reps: 0) })
         case .rest:
             let rest = restRecommended
+            // "Next · tomorrow" over the next workout's name, after the
+            // readiness and sleep when readiness asked for the rest.
             var rows: [HomeCardRow] = []
             if let rest {
                 rows.append(HomeCardRow(value: "\(rest.readiness)", word: "readiness"))
                 rows.append(HomeCardRow(value: Self.hours(rest.sleep), word: "h sleep"))
             }
-            let next = planWord(workout)
-            rows.append(HomeCardRow(value: next, word: week.nextDay.map { "next · \($0)" } ?? "next"))
-            let card = HomeCardContent(eyebrow: eyebrow, title: "Rest", rows: rows, lit: [], week: week,
-                                       heroID: "restDayCard")
+            rows.append(HomeCardRow(value: planWord(workout), lift: true))
+            let card = HomeCardContent(eyebrow: eyebrow, title: "Rest", note: HomeCardWords.next(week.nextDay), rows: rows,
+                                       lit: [], week: week, heroID: "restDayCard")
             return Hero(card: card, slot: slot, button: "Train anyway", notesRest: rest != nil) { session.start(workout) }
         case .comeback:
             let back = Lift.comeback
@@ -365,10 +364,10 @@ struct HomeView: View {
         let fold = HomeFold.window(floating: BottomNav.floating(workout: session.isActive), lead: Space.g1, more: more)
         let room = fold?.fit
         let gap = HomeLook.cardGap(room: room)
-        let low = HomeCardMetrics.tightest(status: hero.card.trained)
-            .height(rows: hero.card.rows.count, status: hero.card.trained) { HomeCardMetrics.titleBlock(size: $0, lines: 1) }
-        let high = HomeCardMetrics.natural(status: hero.card.trained)
-            .height(rows: hero.card.rows.count, status: hero.card.trained) { HomeCardMetrics.titleBlock(size: $0, lines: 1) }
+        let low = HomeCardMetrics.tightest(status: hero.card.hasStatus)
+            .height(rows: hero.card.rows.count, status: hero.card.hasStatus) { HomeCardMetrics.titleBlock(size: $0, lines: 1) }
+        let high = HomeCardMetrics.natural(status: hero.card.hasStatus)
+            .height(rows: hero.card.rows.count, status: hero.card.hasStatus) { HomeCardMetrics.titleBlock(size: $0, lines: 1) }
             + HomeCardMetrics.extraRoom
         return HomeFirstScreen(fold: fold, flexible: 1, bodyRange: low...max(low, high)) {
             topRow(now)

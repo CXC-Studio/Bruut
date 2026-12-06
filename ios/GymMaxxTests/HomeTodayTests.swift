@@ -382,6 +382,12 @@ struct HomeCardTests {
         #expect(eyebrow(.comeback) == "Welcome back")
     }
 
+    @Test func aRestDaySaysWhenTheNextWorkoutIs() {
+        #expect(HomeCardWords.next(week("x-p-pp-", today: 1).nextDay) == "Next · tomorrow")
+        #expect(HomeCardWords.next(week("x---pp-", today: 1).nextDay) == "Next · Fri")
+        #expect(HomeCardWords.next(week("x-x-x-p", today: 6, plan: false).nextDay) == "Next")
+    }
+
     // MARK: The slot under the tiles
 
     @Test func theSlotInEachState() {

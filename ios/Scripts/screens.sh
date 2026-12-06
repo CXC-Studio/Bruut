@@ -125,7 +125,7 @@ shot s42-home-stride-bottle-past  $PAST -stepsTileStyle stride -waterTileStyle b
 # morning (Pull, the whole figure on a leg day), the upper body on a day
 # without legs, long first lifts, then the same day trained: no button,
 # and the record strip when there's a record (home-2.png).
-shot s73-home-pull-deadlift      $OWNER $PPL -programDone 1 $AM -screen home
+WAIT=10 shot s73-home-pull-deadlift $OWNER $PPL -programDone 1 $AM -screen home
 shot s74-home-push-upper         $OWNER $PPL -programDone 0 $AM -screen home
 shot s75-home-full-body-long-lift $OWNER -program Dumbbell_Full_Body -programDone 1 $AM -screen home
 shot s76-home-pull-volume-long-lift $OWNER -program Dumbbell_Push_Pull_Legs -programDone 4 $AM -screen home

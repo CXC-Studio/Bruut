@@ -334,6 +334,12 @@ nonisolated enum HomeCardWords {
         return nth <= target ? "\(ordinal(nth)) of \(target)" : "\(ordinal(nth)) this week"
     }
 
+    /// A rest day's line over the next workout: "Next · tomorrow",
+    /// "Next · Wed", or "Next" without a plan.
+    static func next(_ day: String?) -> String {
+        day.map { "Next · \($0)" } ?? "Next"
+    }
+
     /// The eyebrow in each state. `doneAt` is the last finish time today
     /// ("8:31 AM"), `daysOff` the days since the last workout.
     static func eyebrow(_ day: HomeDay, week: HomeWeek, trainedToday: Bool, doneAt: String?, daysOff: Int?) -> String {
