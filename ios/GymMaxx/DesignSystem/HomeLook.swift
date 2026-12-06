@@ -173,21 +173,25 @@ nonisolated struct HomeCardMetrics: Equatable, Sendable {
     /// The sizes for a card `height` tall.
     static func fit(height: CGFloat, rows: Int, status: Bool, titleBlock: (CGFloat) -> CGFloat) -> HomeCardMetrics {
         let start = natural(status: status)
-        func h(_ m: HomeCardMetrics) -> CGFloat { m.height(rows: rows, status: status, titleBlock: titleBlock) }
-        if h(start) <= height {
+        let startHeight = start.height(rows: rows, status: status, titleBlock: titleBlock)
+        if startHeight <= height {
             var m = start
-            m.slack += min(extraRoom, height - h(start))
+            m.slack += min(extraRoom, height - startHeight)
             return m
         }
         var m = start
         for stage in stages(status: status) {
             let from = m
             let full = stage(from, 1)
-            if h(full) <= height {
+            if full.height(rows: rows, status: status, titleBlock: titleBlock) <= height {
                 var lo: CGFloat = 0, hi: CGFloat = 1
                 for _ in 0..<24 {
                     let mid = (lo + hi) / 2
-                    if h(stage(from, mid)) <= height { hi = mid } else { lo = mid }
+                    if stage(from, mid).height(rows: rows, status: status, titleBlock: titleBlock) <= height {
+                        hi = mid
+                    } else {
+                        lo = mid
+                    }
                 }
                 return stage(from, hi)
             }

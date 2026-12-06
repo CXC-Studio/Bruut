@@ -435,20 +435,28 @@ nonisolated enum HomeTitleFit {
                     measure: (String, CGFloat) -> CGFloat) -> Fit {
         let text = title.trimmingCharacters(in: .whitespaces)
         guard width > 0, maximum > 0, !text.isEmpty else { return Fit(lines: [text], size: max(minimum, maximum)) }
-        func size(for lines: [String]) -> CGFloat {
-            let widest = lines.map { measure($0, maximum) }.max() ?? 0
-            return widest > 0 ? min(maximum, maximum * width / widest) : maximum
-        }
-        let one = size(for: [text])
+        let one = size(for: [text], width: width, maximum: maximum, measure: measure)
         if one >= maximum * oneLineShare { return Fit(lines: [text], size: max(minimum, one)) }
         let words = text.split(separator: " ").map(String.init)
         guard words.count > 1 else { return Fit(lines: [text], size: max(minimum, one)) }
-        var best: (lines: [String], size: CGFloat) = ([text], one)
+        var bestLines: [String] = [text]
+        var bestSize = one
         for cut in 1..<words.count {
             let lines = [words[..<cut].joined(separator: " "), words[cut...].joined(separator: " ")]
-            let s = size(for: lines)
-            if s > best.size { best = (lines, s) }
+            let s = size(for: lines, width: width, maximum: maximum, measure: measure)
+            if s > bestSize {
+                bestLines = lines
+                bestSize = s
+            }
         }
-        return Fit(lines: best.lines, size: max(minimum, best.size))
+        return Fit(lines: bestLines, size: max(minimum, bestSize))
+    }
+
+    /// The largest size up to `maximum` at which every line fits `width`.
+    private static func size(for lines: [String], width: CGFloat, maximum: CGFloat,
+                             measure: (String, CGFloat) -> CGFloat) -> CGFloat {
+        var widest: CGFloat = 0
+        for line in lines { widest = max(widest, measure(line, maximum)) }
+        return widest > 0 ? min(maximum, maximum * width / widest) : maximum
     }
 }

@@ -49,13 +49,13 @@ struct HomeWorkoutCard: View {
     var body: some View {
         GeometryReader { geo in
             let size = geo.size
-            let titleWidth = Self.titleWidth(cardWidth: size.width, figureLeft: figureFrame(size, metrics: HomeCardMetrics()).minX,
-                                             pad: HomeCardMetrics().pad)
+            let room = Self.titleWidth(cardWidth: size.width, figureLeft: figureFrame(size, metrics: HomeCardMetrics()).minX,
+                                       pad: HomeCardMetrics().pad)
             let m = HomeCardMetrics.fit(height: size.height, rows: content.rows.count, status: content.trained) { s in
-                let f = fit(width: titleWidth, maximum: s)
+                let f = fit(width: room, maximum: s)
                 return HomeCardMetrics.titleBlock(size: f.size, lines: f.lines.count)
             }
-            let fitted = fit(width: titleWidth, maximum: m.title)
+            let fitted = fit(width: room, maximum: m.title)
             card(size: size, metrics: m, title: fitted)
         }
         .background(Sprint.s1, in: .rect(cornerRadius: HomeLook.cardRadius, style: .continuous))
