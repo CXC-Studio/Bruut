@@ -63,7 +63,11 @@ struct ExerciseLibraryView: View {
 
     var body: some View {
         if pushed {
-            page.aheadPage()
+            page
+                .dayWash(rest: false)
+                .bruutBackground()
+                .statusFade(DayKind.top(rest: false))
+                .aheadPage()
         } else {
             NavigationStack {
                 page
@@ -84,8 +88,10 @@ struct ExerciseLibraryView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g3) {
                 if pushed {
-                    BackHeader(title: "Exercises")
-                    if trimmed.isEmpty { hero }
+                    // train-pages.html, `?shot=library`: on the wash, the tool
+                    // pills with Exercises lit, back top left.
+                    BackHeader(title: "Exercises", onWash: true, date: Day.header(HomeDemo.now))
+                    TrainTools(lit: .exercises)
                 }
                 searchField
                 if !trimmed.isEmpty { searchLine }
@@ -94,15 +100,24 @@ struct ExerciseLibraryView: View {
 
                 // Lazy, so only the tiles on screen are built: 100+ lifts
                 // otherwise open slowly and swamp VoiceOver's tree.
+                let bests = onPick == nil ? Self.bests() : [:]
                 LazyVStack(alignment: .leading, spacing: Space.g3) {
                     ForEach(groups, id: \.muscle) { g in
                         VStack(spacing: 0) {
-                            TileHead(title: g.muscle, trailing: "\(g.lifts.count)")
+                            HStack {
+                                TrainCaps(text: "\(g.muscle) · \(g.lifts.count) \(g.lifts.count == 1 ? "lift" : "lifts")")
+                                Spacer()
+                                if onPick == nil { TrainCaps(text: "Your best", color: TrainLook.second) }
+                            }
+                            .padding(.horizontal, 18)
+                            .padding(.top, 16)
+                            .padding(.bottom, 6)
                             ForEach(Array(g.lifts.enumerated()), id: \.element.id) { i, e in
-                                row(e, divider: i < g.lifts.count - 1)
+                                row(e, best: bests[e.name.lowercased()], divider: i < g.lifts.count - 1)
                             }
                         }
-                        .aheadTile()
+                        .padding(.bottom, 6)
+                        .background(TrainCardBackground())
                     }
                 }
                 .padding(.top, Space.g1)
@@ -184,8 +199,8 @@ struct ExerciseLibraryView: View {
         }
         .padding(.leading, Space.g4)
         .frame(height: 46)
-        .background(Sprint.s1, in: .capsule)
-        .overlay(Capsule().strokeBorder(trimmed.isEmpty ? Color.white.opacity(0.06) : Color.white.opacity(0.9),
+        .background(pushed ? TrainLook.onWash : Sprint.s1, in: .capsule)
+        .overlay(Capsule().strokeBorder(trimmed.isEmpty ? Color.white.opacity(0.08) : Color.white.opacity(0.9),
                                         lineWidth: trimmed.isEmpty ? 1 : 1.5))
     }
 
@@ -238,11 +253,12 @@ struct ExerciseLibraryView: View {
                     Image(systemName: "xmark").font(.caption2.weight(.heavy)).accessibilityHidden(true)
                 }
             }
-            .font(.footnote.weight(.semibold))
+            .font(TrainLook.pill)
             .foregroundStyle(on ? Color.black : .white)
             .padding(.horizontal, Space.g3)
             .frame(height: 34)
-            .background(on ? Color.white : Sprint.s2, in: .capsule)
+            .background(on ? Color.white : (pushed ? TrainLook.onWash : Sprint.s2), in: .capsule)
+            .overlay { if !on { Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1) } }
             .frame(minHeight: 44)
             .contentShape(.rect)
         }
@@ -251,8 +267,12 @@ struct ExerciseLibraryView: View {
     }
 
     /// Picking, a row adds its lift; browsing, it opens the lift's detail.
-    private func row(_ e: Exercise, divider: Bool) -> some View {
+    /// AD1's row: the kit tile, the name over its kit, and your best set
+    /// from this phone (gold with the plate when it's from the last week,
+    /// over the day), else a chevron.
+    private func row(_ e: Exercise, best: LoggedSet?, divider: Bool) -> some View {
         let gap = HomeKit.missing(e)
+        let recent = best.map { HomeDemo.now.timeIntervalSince($0.date) < 7 * 86_400 } ?? false
         return Button {
             if let onPick {
                 onPick(e)
@@ -262,27 +282,36 @@ struct ExerciseLibraryView: View {
                 detail = LiftHistory.apply(Lift.fresh(e))
             }
         } label: {
-            HStack(spacing: Space.g3) {
+            HStack(spacing: 11) {
                 LiftThumb(name: e.name, glyph: e.glyph, size: 30)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(e.name).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.85)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(e.name).font(TrainLook.rowName).foregroundStyle(Color.white).lineLimit(1).minimumScaleFactor(0.85)
                     Text(gap.map { "No \($0.title.lowercased()) at home" } ?? e.detail)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(gap == nil ? Sprint.muted : Sprint.amber)
+                        .font(TrainLook.rowScheme)
+                        .foregroundStyle(gap == nil ? TrainLook.quietInk : Sprint.amber)
                         .lineLimit(1)
                 }
                 .opacity(gap == nil ? 1 : 0.75)
                 Spacer(minLength: Space.g2)
-                if onPick == nil, let top = Self.lastTop(e.name) {
-                    // Lifts you've done show your last top set: the list doubles as a memory.
-                    VStack(alignment: .trailing, spacing: 1) {
-                        Text(top.set).wide(.small).lineLimit(1).fixedSize()
-                        Text(top.day).font(.caption2.weight(.medium)).foregroundStyle(Sprint.muted)
+                if onPick == nil, let best {
+                    VStack(alignment: .trailing, spacing: 3) {
+                        HStack(spacing: 5) {
+                            if recent { HomeGoldPlate(size: 14) }
+                            Text(best.weight > 0 ? "\(best.weight) × \(best.reps)" : "\(best.reps) reps")
+                                .font(TrainLook.libraryBest)
+                                .tracking(-0.03 * 14)
+                                .foregroundStyle(recent ? Sprint.gold : Color.white)
+                                .lineLimit(1)
+                                .fixedSize()
+                        }
+                        Text(Self.day(best.date))
+                            .font(TrainLook.rowScheme)
+                            .foregroundStyle(TrainLook.quietInk)
                     }
                 } else {
                     Image(systemName: onPick == nil ? "chevron.right" : swapping ? "arrow.left.arrow.right" : "plus")
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(onPick == nil ? Sprint.faint : .white)
+                        .foregroundStyle(onPick == nil ? TrainLook.chevron : .white)
                         .frame(width: onPick == nil ? nil : 30, height: onPick == nil ? nil : 30)
                         .background(onPick == nil ? Color.clear : Sprint.s2, in: .circle)
                         .accessibilityHidden(true)
@@ -290,12 +319,30 @@ struct ExerciseLibraryView: View {
             }
             .padding(.horizontal, 16)
             .frame(minHeight: 50)
-            .overlay(alignment: .bottom) { if divider { TileRule().padding(.leading, 58) } }
             .contentShape(.rect)
         }
         .pressFeel()
+        .overlay(alignment: .bottom) { if divider { TrainRule().padding(.horizontal, 16) } }
         .accessibilityHint(onPick == nil ? "History, records and how to" : swapping ? "Swaps it in" : "Adds it to the workout")
         .accessibilityIdentifier("exercise-\(e.id)")
+    }
+
+    /// Your best set of each lift from this phone (the demo's under UI
+    /// tests), heaviest then most reps, by lowercased name.
+    private static func bests() -> [String: LoggedSet] {
+        var out: [String: LoggedSet] = [:]
+        for s in PlateWall.currentSets() where s.dropOf == nil {
+            let key = s.lift.lowercased()
+            if let b = out[key], (b.weight, b.reps) >= (s.weight, s.reps) { continue }
+            out[key] = s
+        }
+        return out
+    }
+
+    /// "Today", or "Dec 4".
+    private static func day(_ date: Date) -> String {
+        if TrainingLog.calendar.isDate(date, inSameDayAs: HomeDemo.now) { return "Today" }
+        return date.formatted(.dateTime.month(.abbreviated).day())
     }
 
     /// The last top set of a lift from this phone ("185 × 8", "Dec 4").

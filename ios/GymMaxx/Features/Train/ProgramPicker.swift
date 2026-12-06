@@ -136,6 +136,8 @@ enum ProgramState {
 /// kit fits come first.
 struct ProgramsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(WorkoutSession.self) private var session
+    @AppStorage("firstWorkoutDone") private var firstDone = true
     var onFinish: () -> Void = {}
     @AppStorage(TodayWorkout.programKey) private var current = ""
     @AppStorage("daysPerWeek") private var daysPerWeek = 4
@@ -178,13 +180,18 @@ struct ProgramsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g4) {
-                BackHeader(title: "Programs")
+                // train-pages.html, `?shot=programs`: on the wash, back top
+                // left, the tool pills with Programs lit.
+                VStack(alignment: .leading, spacing: 2) {
+                    BackHeader(title: "Programs", onWash: true, date: Day.header(HomeDemo.now))
+                    TrainTools(lit: .programs)
+                }
 
                 NavigationLink {
                     ProgramDetailView(program: hero, onFinish: onFinish)
                         .navigationTransition(.zoom(sourceID: hero.id, in: zoom))
                 } label: {
-                    heroBlock
+                    if onHero { yourTile } else { heroBlock }
                 }
                 .buttonStyle(.plain)
                 .matchedTransitionSource(id: hero.id, in: zoom)
@@ -194,7 +201,7 @@ struct ProgramsView: View {
                     HStack(spacing: Space.g2) {
                         if hero.kind == .waves {
                             NavigationLink { TrainingMaxView(program: hero, onFinish: onFinish) } label: {
-                                GreyPill(title: "Check your maxes")
+                                TrainToolPill(title: "Check your maxes")
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("programsCheckMaxes")
@@ -204,7 +211,7 @@ struct ProgramsView: View {
                             Feel.selection()
                             onFinish()
                         } label: {
-                            GreyPill(title: "Use my own plan")
+                            TrainToolPill(title: "Use my own plan")
                         }
                         .buttonStyle(.plain)
                         .accessibilityHint(Voice.programLeave(current: current))
@@ -226,10 +233,10 @@ struct ProgramsView: View {
                                 Feel.selection()
                                 Motion.perform(Motion.settle, reduceMotion: reduceMotion) { filter = i }
                             } label: {
-                                Text(f).font(.footnote.weight(.semibold))
+                                Text(f).font(TrainLook.pill)
                                     .foregroundStyle(filter == i ? Color.black : Color.white)
                                     .padding(.horizontal, Space.g4).frame(height: 34)
-                                    .background(filter == i ? Color.white : Sprint.s2, in: .capsule)
+                                    .background(filter == i ? Color.white : TrainLook.onWash, in: .capsule)
                                     .frame(minHeight: 44)
                                     .contentShape(.rect)
                             }
@@ -243,7 +250,14 @@ struct ProgramsView: View {
                 .scrollClipDisabled()
 
                 VStack(spacing: 0) {
-                    TileHead(title: onHero ? "More programs" : "Programs", trailing: "\(rest.count)")
+                    HStack {
+                        TrainCaps(text: "\(onHero ? "More programs" : "Programs") · \(rest.count)")
+                        Spacer()
+                        TrainCaps(text: filters[filter], color: TrainLook.second)
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.top, 16)
+                    .padding(.bottom, 4)
                     ForEach(Array(rest.enumerated()), id: \.element.id) { i, p in
                         NavigationLink {
                             ProgramDetailView(program: p, onFinish: onFinish)
@@ -256,7 +270,8 @@ struct ProgramsView: View {
                         .accessibilityIdentifier("program-\(i + 1)")
                     }
                 }
-                .aheadTile()
+                .padding(.bottom, 4)
+                .background(TrainCardBackground())
                 .animation(Motion.glide, value: filter)
             }
             .sprintScreen()
@@ -264,16 +279,57 @@ struct ProgramsView: View {
             .padding(.bottom, 120)
         }
         .scrollIndicators(.hidden)
+        .dayWash(rest: false)
+        .bruutBackground()
+        .statusFade(DayKind.top(rest: false))
         .aheadPage()
+    }
+
+    /// Your program as Train's tile (`TrainBoardState.tile`), "Yours ›" in
+    /// place of Change: tap for its page.
+    private var yourTile: some View {
+        let now = HomeDemo.now
+        let board = TrainBoardState.make(now: now, session: session, program: current, firstDone: firstDone,
+                                         restRecommended: false)
+        let tile = board.tile(now: now, session: session)
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                TrainCaps(text: tile.caps)
+                Spacer(minLength: Space.g2)
+                HStack(spacing: 5) {
+                    Text("Yours")
+                    Image(systemName: "chevron.right").font(.caption2.weight(.bold))
+                }
+                .font(TrainLook.change)
+                .foregroundStyle(TrainLook.second)
+            }
+            .frame(height: 16)
+            TrainBars(bars: tile.bars.enumerated().map { pair in
+                TrainBar(id: pair.offset, label: pair.element.label,
+                         state: pair.element.state == .done ? .done : pair.element.state == .now ? .now : .toCome)
+            })
+            .padding(.top, 10)
+            TileType.text(tile.line, size: TrainLook.tileLineSize, plain: TrainLook.quietInk)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .padding(.top, 16)
+                .accessibilityIdentifier("programsStatus")
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 15)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(TrainCardBackground())
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
     }
 
     private func programRow(_ p: TrainingProgram, divider: Bool) -> some View {
         let fits = KitFit.fits(p)
         return HStack(spacing: Space.g3) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(p.name).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.85)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(p.name).font(TrainLook.programName).foregroundStyle(Color.white).lineLimit(1).minimumScaleFactor(0.85)
                 Text(p.name == current ? (ProgramRun.status(p) ?? p.who) : p.who)
-                    .font(.caption.weight(.medium)).foregroundStyle(Sprint.muted).lineLimit(1)
+                    .font(TrainLook.statWord).foregroundStyle(TrainLook.quietInk).lineLimit(1)
                 if !fits {
                     Text("Needs a \(KitFit.needs(p).lowercased())")
                         .font(.caption.weight(.semibold)).foregroundStyle(Sprint.amber)
@@ -282,19 +338,19 @@ struct ProgramsView: View {
             }
             Spacer(minLength: Space.g2)
             VStack(alignment: .trailing, spacing: 1) {
-                HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text(Self.daysNumber(p)).wide(.row).lineLimit(1)
-                    Text("days").font(.caption2.weight(.bold)).textCase(.uppercase).foregroundStyle(Sprint.muted)
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(Self.daysNumber(p)).font(TrainLook.programDays).foregroundStyle(Color.white).lineLimit(1)
+                    Text("days").font(TrainLook.rowUnit).tracking(0.7).textCase(.uppercase).foregroundStyle(TrainLook.quietInk)
                 }
                 .fixedSize()
-                Text("\(p.minutes) min").font(.caption2.weight(.semibold)).foregroundStyle(Sprint.muted)
+                Text("\(p.minutes) min").font(TrainLook.statWord).foregroundStyle(TrainLook.quietInk)
             }
-            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Sprint.faint)
+            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(TrainLook.chevron)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 18)
         .padding(.vertical, Space.g2)
         .frame(minHeight: 58)
-        .overlay(alignment: .bottom) { if divider { TileRule().padding(.leading, 16) } }
+        .overlay(alignment: .bottom) { if divider { TrainRule().padding(.horizontal, 18) } }
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
     }
@@ -376,18 +432,33 @@ struct ProgramDetailView: View {
         let fits = KitFit.fits(program)
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g4) {
-                BackHeader(title: "Program")
+                // train-pages.html, `?shot=program`: on the wash, back top left.
+                BackHeader(title: "Program", onWash: true, date: Day.header(HomeDemo.now))
                 VStack(alignment: .leading, spacing: Space.g3) {
-                    VStack(alignment: .leading, spacing: Space.g1) {
-                        Caps(text: program.name == current ? "\(program.level) · yours" : "\(program.level) · \(program.cycle)")
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            TrainCaps(text: "\(program.level) · \(program.cycle)")
+                            Spacer(minLength: Space.g2)
+                            if program.name == current, program.kind == .waves {
+                                TrainCaps(text: "Wave \(ProgramState.wave)", color: TrainLook.second)
+                            }
+                        }
                         Text(program.name)
-                            .wide(.title)
+                            .font(TrainLook.title)
+                            .tracking(-0.045 * TrainLook.titleSize)
                             .lineLimit(2).minimumScaleFactor(0.6)
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityAddTraits(.isHeader)
                     }
-                    Text(program.blurb).font(.subheadline).foregroundStyle(Color.white.opacity(0.8))
+                    Text(program.blurb).font(TrainLook.howToLine).foregroundStyle(Color.white.opacity(0.88))
                         .fixedSize(horizontal: false, vertical: true)
+                    if program.name == current, program.kind == .waves {
+                        TrainBars(bars: TrainTileRules.wavesBars(week: ProgramState.week, weekDone: false).enumerated().map { pair in
+                            TrainBar(id: pair.offset, label: pair.element.label,
+                                     state: pair.element.state == .done ? .done : pair.element.state == .now ? .now : .toCome)
+                        })
+                        .padding(.vertical, 4)
+                    }
                     HStack(alignment: .firstTextBaseline, spacing: Space.g4) {
                         StatsRow(stats: [AheadStat(value: ProgramsView.daysNumber(program), word: "days a week"),
                                          AheadStat(value: "\(program.minutes)", word: "min")])
@@ -403,6 +474,9 @@ struct ProgramDetailView: View {
                             .font(.footnote.weight(.medium)).foregroundStyle(Sprint.amber)
                     }
                 }
+                .padding(18)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(TrainCardBackground())
 
                 if program.kind == .waves { waveTable } else { weekRow }
 
@@ -432,6 +506,7 @@ struct ProgramDetailView: View {
 
                 if program.name == current {
                     VStack(spacing: Space.g2) {
+                        onItStrip
                         Text(onLine)
                             .tSub()
                             .multilineTextAlignment(.center)
@@ -454,7 +529,6 @@ struct ProgramDetailView: View {
                         .hitArea44()
                         .accessibilityHint(Voice.programLeave(current: current))
                         .accessibilityIdentifier("leaveProgram")
-                        if resumable { restartButton }
                     }
                     .frame(maxWidth: .infinity)
                 } else {
@@ -478,6 +552,9 @@ struct ProgramDetailView: View {
             .padding(.bottom, 120)
         }
         .scrollIndicators(.hidden)
+        .dayWash(rest: false)
+        .bruutBackground()
+        .statusFade(DayKind.top(rest: false))
         .aheadPage()
         .confirmationDialog("Restart \(program.name) from day 1?", isPresented: $confirmRestart, titleVisibility: .visible) {
             Button("Restart from day 1", role: .destructive) { restart() }
@@ -486,6 +563,44 @@ struct ProgramDetailView: View {
         } message: {
             Text(Voice.programRestart)
         }
+    }
+
+    /// On the program you're on (train-pages.html): a dark strip, the green
+    /// disc, "On it · week 3 of 4", and Restart from day 1 as a grey pill in
+    /// it, which asks first.
+    private var onItStrip: some View {
+        let weekWords: String = program.kind == .waves ? "week \(ProgramState.week + 1) of 4"
+            : (ProgramRun.status(program).map { $0.components(separatedBy: " · ").first ?? $0 } ?? program.cycle).lowercased()
+        return HStack(spacing: 10) {
+            GreenTick(size: 22)
+            TileType.text(TileWords([.bold("On it"), .plain(" · \(weekWords)")]), size: 16, plain: TrainLook.quietInk)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Spacer(minLength: 6)
+            if resumable {
+                Button { confirmRestart = true } label: {
+                    Text("Restart from day 1")
+                        .font(TrainLook.stripChip)
+                        .foregroundStyle(Color.white)
+                        .padding(.horizontal, 14)
+                        .frame(height: 40)
+                        .background(Sprint.s2, in: .capsule)
+                        .overlay { Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1) }
+                        .contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
+                .fixedSize()
+                .accessibilityHint(Voice.programRestart)
+                .accessibilityIdentifier("restartProgram")
+            }
+        }
+        .padding(.leading, 18)
+        .padding(.trailing, 8)
+        .frame(maxWidth: .infinity, minHeight: 56)
+        .background(Sprint.s1, in: .capsule)
+        .overlay { Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1) }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("programOnIt")
     }
 
     /// Restart from day 1, quiet under the main button: it asks first.
