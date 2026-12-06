@@ -58,6 +58,26 @@ enum TrainLook {
     static var rowTop: Font { .system(size: 13.5, weight: .semibold) }
     /// "+ 2 more", Inter Semibold 13.
     static var more: Font { .system(size: 13, weight: .semibold) }
+    /// The record tile's line: the lift and set Inter Semibold 15, what it
+    /// beat Inter Medium 15.
+    static var recordLift: Font { .system(size: 15, weight: .semibold) }
+    static var recordWas: Font { .system(size: 15, weight: .medium) }
+    /// The how-to's best set (Unbounded 17), a step's number (Unbounded 13)
+    /// and its line (Inter 15).
+    static var howToStat: Font { TileType.number(17) }
+    static var howToNumber: Font { TileType.number(13) }
+    static var howToLine: Font { .system(size: 15, weight: .regular) }
+    /// A program row's name, Inter Semibold 16, and its days, Unbounded 20.
+    static var programName: Font { .system(size: 16, weight: .semibold) }
+    static var programDays: Font { TileType.number(20) }
+    /// A library row's best set, Unbounded 14.
+    static var libraryBest: Font { TileType.number(14) }
+    /// The set table's column caps, Inter Bold 10.
+    static var columnCaps: Font { .system(size: 10, weight: .bold) }
+    /// A sheet's title, "Edit today": Inter Bold 17.
+    static var sheetTitle: Font { .system(size: 17, weight: .bold) }
+    /// A sets stepper's number, Unbounded 15.
+    static var stepper: Font { TileType.number(15) }
 
     // MARK: Colour
 
@@ -75,6 +95,10 @@ enum TrainLook {
     static let chevron = Color(red: 0.333, green: 0.333, blue: 0.357)
     /// White 6%: a hairline between rows.
     static let hairline = Color.white.opacity(0.06)
+    /// #9A9AA1: a lift in the switcher that isn't the one you're on.
+    static let switcherIdle = Color(red: 0.604, green: 0.604, blue: 0.631)
+    /// #3A3A40: a switcher key's progress line before its sets.
+    static let switcherTrack = Color(red: 0.227, green: 0.227, blue: 0.251)
 
     // MARK: Sizes
 

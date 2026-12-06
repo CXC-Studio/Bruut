@@ -1,11 +1,13 @@
 import SwiftUI
 
-/// Today's plan before you start: drag to reorder, swipe or tap minus to
-/// remove, change the sets, swap a lift for another from the library, add
-/// lifts, rename it, and save it as a routine. Save makes it the plan Start
-/// opens, now and next time. On a program's day it edits that day instead:
-/// the change keeps for each time the day comes round, and a swapped lift
-/// keeps its place's sets, reps and rest.
+/// The plan editor (train-pages.html, `?shot=editor`): a sheet over Train
+/// holding the same card as the preview. Rename it (the pencil), hold a lift
+/// to drag it, step its sets, link it with the next lift into a superset
+/// (Break undoes it), swipe it left to swap or remove it, add lifts, and
+/// save it as a plan. Save makes it the plan Start opens, now and next
+/// time. On a program's day it edits that day instead: the change keeps
+/// for each time the day comes round, and a swapped lift keeps its place's
+/// sets, reps and rest. Plans' "New plan" opens it empty and saves to Plans.
 struct PlanEditorSheet: View {
     /// Plans' "New plan": an empty draft, saved to your plans, not today's.
     var newPlan = false
@@ -18,6 +20,10 @@ struct PlanEditorSheet: View {
     @State private var loaded = false
     /// Today is a program's day built from its days: edits go to that day.
     @State private var programDay: TodayWorkout?
+    /// The draft's supersets (first lift to second) and the rest after both.
+    @State private var pairs: [String: String] = [:]
+    @State private var pairRest: [String: Int] = [:]
+    @FocusState private var naming: Bool
 
     /// What the library is open for: a new lift, or a swap for one.
     private enum Pick: Identifiable {
@@ -37,58 +43,23 @@ struct PlanEditorSheet: View {
 
     private var sets: Int { draft.reduce(0) { $0 + $1.sets } }
 
-    /// What saving touches: the plan, or the program's day each time it comes round.
-    private var liftsFooter: String {
-        let how = "Drag to reorder. Swipe left to remove."
-        guard let day = programDay else { return "\(how) A workout keeps at least one lift." }
-        return "\(how) Saved to \(day.name) in \(day.program ?? "your program"), each time it comes round."
-    }
-
-    /// About how long the draft takes, from your pace.
-    private var minutes: Int? { TrainPace.estimate(draft) }
+    /// Supersets are yours to change on your plan; a program's day keeps
+    /// the program's.
+    private var pairsEditable: Bool { programDay == nil }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             top
-            List {
-                Section {
-                    ForEach(draft) { lift in row(lift) }
-                        .onMove { from, to in draft.move(fromOffsets: from, toOffset: to) }
-                        .onDelete { offsets in
-                            guard draft.count - offsets.count >= 1 else { return }
-                            draft.remove(atOffsets: offsets)
-                        }
-                    Button { picking = .add } label: {
-                        HStack {
-                            Label("Add a lift", systemImage: "plus")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.white)
-                            Spacer()
-                            Text("from \(ExerciseLibrary.all.count)")
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(Sprint.muted)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    }
-                    .accessibilityIdentifier("planAddLift")
-                } header: {
-                    HStack {
-                        Caps(text: "Lifts, in order")
-                        Spacer()
-                        Text("Hold to drag").font(.caption.weight(.medium)).foregroundStyle(Sprint.muted)
-                            .textCase(nil)
-                    }
-                } footer: {
-                    Text(liftsFooter)
-                }
-                .listRowBackground(Sprint.s1)
-            }
-            .environment(\.editMode, .constant(.active))
-            .scrollContentBackground(.hidden)
-            .listSectionSpacing(Space.g2)
-            .contentMargins(.top, 4, for: .scrollContent)
+            card
+                .padding(.horizontal, Space.gutter)
+            Text("Swipe a lift left to swap or remove it.")
+                .font(TrainLook.statWord)
+                .foregroundStyle(TrainLook.quietInk)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 14)
+                .padding(.bottom, 6)
         }
-        .background(Sprint.bg)
+        .background(Ahead.sheet)
         .safeAreaInset(edge: .bottom, spacing: 0) { saveFoot }
         .sheet(item: $picking) { pick in
             ExerciseLibraryView(onPick: { e in
@@ -97,7 +68,10 @@ struct PlanEditorSheet: View {
                     draft.append(Lift.fresh(e))
                 case .replace(let id):
                     guard let i = draft.firstIndex(where: { $0.id == id }) else { return }
-                    draft[i] = replacement(e, for: draft[i])
+                    let old = draft[i]
+                    let fresh = replacement(e, for: old)
+                    draft[i] = fresh
+                    renamePair(old.id, to: fresh.id)
                 }
                 savedRoutine = false
             }, swapping: pick.isSwap)
@@ -114,104 +88,276 @@ struct PlanEditorSheet: View {
                 programDay = today
                 draft = today.items.map(\.shown)
                 name = today.name
+                pairs = today.pairs
+                pairRest = today.pairRest
             } else {
                 draft = session.lifts
                 name = session.title == TodayPlan.defaultName ? "" : session.title
+                pairs = session.pairs
+                pairRest = session.pairRest
             }
+            prunePairs()
         }
         .bruutSheet([.large])
     }
 
-    /// "Edit today" and ×, then the name in the wide face (type to rename)
-    /// and the draft's numbers.
+    /// "Edit today" and the × top right of the sheet.
     private var top: some View {
-        VStack(alignment: .leading, spacing: Space.g2) {
+        HStack {
+            Text(newPlan ? "New plan" : "Edit today")
+                .font(TrainLook.sheetTitle)
+                .foregroundStyle(Color.white)
+                .accessibilityAddTraits(.isHeader)
+            Spacer()
+            Button { dismiss() } label: {
+                Image(systemName: "xmark")
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(Color.white)
+                    .frame(width: 36, height: 36)
+                    .background(Sprint.s2, in: .circle)
+                    .frame(width: 44, height: 44)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Cancel")
+            .accessibilityIdentifier("planCancel")
+        }
+        .padding(.horizontal, Space.gutter + 4)
+        .padding(.top, Space.g4)
+        .padding(.bottom, Space.g3)
+    }
+
+    // MARK: The card
+
+    /// The day card: its eyebrow and "Hold to drag", the name with a pencil,
+    /// the lifts and sets, then every lift and Add a lift.
+    private var card: some View {
+        let now = HomeDemo.now
+        let cal = TrainingLog.calendar
+        let weekday = (cal.component(.weekday, from: now) + 5) % 7
+        let eyebrow = newPlan ? "New plan" : TrainCardWords.eyebrow(weekday: weekday, day: cal.component(.day, from: now), tail: "Today")
+        return VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(newPlan ? "New plan" : "Edit today")
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
+                TrainCaps(text: eyebrow)
                 Spacer()
-                Button { dismiss() } label: {
-                    Image(systemName: "xmark")
-                        .font(.footnote.weight(.bold))
-                        .foregroundStyle(Color.white)
-                        .frame(width: 32, height: 32)
-                        .background(Sprint.s2, in: .circle)
-                        .frame(width: 44, height: 44)
+                TrainCaps(text: "Hold to drag", color: TrainLook.second)
+            }
+            .frame(height: 14)
+            .padding(.horizontal, 18)
+            .padding(.top, 18)
+            HStack(alignment: .lastTextBaseline, spacing: Space.g2) {
+                TextField("Name it", text: $name)
+                    .font(TrainLook.title)
+                    .tracking(-0.045 * TrainLook.titleSize)
+                    .foregroundStyle(Color.white)
+                    .textInputAutocapitalization(.words)
+                    .submitLabel(.done)
+                    .focused($naming)
+                    .fixedSize(horizontal: name.count < 9, vertical: false)
+                    .frame(height: 40)
+                    .accessibilityIdentifier("planName")
+                Button { naming = true } label: {
+                    Image(systemName: "pencil")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(TrainLook.quietInk)
+                        .frame(width: 30, height: 40)
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Cancel")
-                .accessibilityIdentifier("planCancel")
+                .accessibilityLabel("Rename")
+                Spacer(minLength: Space.g2)
+                TrainStats(stats: [TrainStat(value: "\(draft.count)", word: draft.count == 1 ? "lift" : "lifts"),
+                                   TrainStat(value: "\(sets)", word: sets == 1 ? "set" : "sets")])
             }
-            HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
-                TextField("Workout name", text: $name)
-                    .font(.wide(.sheet))
-                    .tracking(Wide.sheet.tracking)
-                    .textInputAutocapitalization(.words)
-                    .submitLabel(.done)
-                    .accessibilityIdentifier("planName")
-                    .fixedSize(horizontal: name.count < 18, vertical: false)
-                Image(systemName: "pencil")
-                    .font(.footnote.weight(.bold))
-                    .foregroundStyle(Sprint.muted)
-                    .accessibilityHidden(true)
-                Spacer(minLength: 0)
-            }
-            StatsRow(stats: stats)
-        }
-        .padding(.horizontal, Space.gutter + 4)
-        .padding(.top, Space.g3)
-        .padding(.bottom, Space.g2)
-    }
-
-    private var stats: [AheadStat] {
-        var out = [AheadStat(value: "\(draft.count)", word: draft.count == 1 ? "lift" : "lifts"),
-                   AheadStat(value: "\(sets)", word: sets == 1 ? "set" : "sets")]
-        if let minutes, (minutes > 0) { out.append(AheadStat(value: "\(minutes)", word: "min")) }
-        return out
-    }
-
-    /// The sentence, then Routine (grey) and Save (the one white button).
-    private var saveFoot: some View {
-        VStack(spacing: Space.g2) {
-            Text(programDay == nil ? "Start opens this plan, today and next time." : "Start opens this day, each time it comes round.")
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(Sprint.muted)
-            HStack(spacing: Space.g2) {
-                Button {
-                    SavedRoutines.save(name: name, lifts: draft)
-                    Feel.selection()
-                    savedRoutine = true
-                } label: {
-                    Label(savedRoutine ? "Saved" : "Routine", systemImage: savedRoutine ? "checkmark" : "square.and.arrow.down")
-                        .labelStyle(.titleAndIcon)
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(Color.white)
-                        .padding(.horizontal, Space.g4)
-                        .frame(height: 56)
-                        .background(Sprint.s2, in: .capsule)
-                        .contentShape(.capsule)
+            .padding(.horizontal, 16)
+            .padding(.top, 6)
+            List {
+                ForEach(draft) { lift in
+                    row(lift)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                        .listRowBackground(pairBackground(lift))
+                        .listRowSeparatorTint(TrainLook.hairline)
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            if draft.count > 1 {
+                                Button(role: .destructive) { remove(lift) } label: { Label("Remove", systemImage: "trash") }
+                            }
+                            Button { picking = .replace(lift.id) } label: { Label("Swap", systemImage: "arrow.left.arrow.right") }
+                                .tint(Sprint.s3)
+                        }
+                }
+                .onMove { from, to in
+                    draft.move(fromOffsets: from, toOffset: to)
+                    prunePairs()
+                }
+                Button { picking = .add } label: {
+                    HStack(spacing: 11) {
+                        Image(systemName: "plus").font(.subheadline.weight(.bold)).frame(width: 22)
+                        Text("Add a lift").font(TrainLook.rowName)
+                        Spacer()
+                        Text("from \(ExerciseLibrary.all.count)").font(TrainLook.statWord).foregroundStyle(Ahead.columnInk)
+                    }
+                    .foregroundStyle(TrainLook.second)
+                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .disabled(draft.isEmpty || savedRoutine)
-                .accessibilityLabel(savedRoutine ? "Saved to your routines" : "Save as a routine")
-                .accessibilityHint("Routines sit on Train under Start from, ready for another day.")
-                .accessibilityIdentifier("planSaveRoutine")
-                Button {
-                    if newPlan {
-                        SavedRoutines.save(name: name, lifts: draft)
-                    } else if programDay != nil {
-                        session.applyProgramEdits(draft, name: name)
-                    } else {
-                        session.applyEdits(draft, name: name)
+                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden, edges: .bottom)
+                .moveDisabled(true)
+                .accessibilityIdentifier("planAddLift")
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .environment(\.defaultMinListRowHeight, 44)
+            .padding(.top, 10)
+        }
+        .background(TrainCardBackground())
+        .clipShape(.rect(cornerRadius: HomeLook.cardRadius, style: .continuous))
+    }
+
+    /// A superset's rows sit on white 3.5%.
+    private func pairBackground(_ lift: Lift) -> Color {
+        partner(of: lift.id) == nil ? Color.clear : Color.white.opacity(0.035)
+    }
+
+    private func partner(of id: String) -> (other: String, isFirst: Bool)? {
+        if let second = pairs[id] { return (second, true) }
+        if let first = pairs.first(where: { $0.value == id })?.key { return (first, false) }
+        return nil
+    }
+
+    /// Grip, the lift (A1 or A2 in a superset) over "sets of 8 · 155 lb",
+    /// the sets stepper and the link circle; a superset's first row carries
+    /// its caps and Break.
+    private func row(_ lift: Lift) -> some View {
+        let p = partner(of: lift.id)
+        let index = draft.firstIndex(where: { $0.id == lift.id }) ?? 0
+        let canLink = pairsEditable && p == nil && index + 1 < draft.count && partner(of: draft[index + 1].id) == nil
+        return VStack(alignment: .leading, spacing: 0) {
+            if let p, p.isFirst {
+                HStack {
+                    TrainCaps(text: "Superset · rest \(TimeInterval(pairRest[lift.id] ?? 90).clock) after both")
+                    Spacer()
+                    if pairsEditable {
+                        Button("Break") {
+                            pairs[lift.id] = nil
+                            pairRest[lift.id] = nil
+                        }
+                        .font(TrainLook.chip)
+                        .foregroundStyle(TrainLook.second)
+                        .buttonStyle(.borderless)
+                        .accessibilityIdentifier("planBreak-\(lift.id)")
                     }
-                    Feel.entered()
-                    dismiss()
-                } label: {
+                }
+                .padding(.leading, 30)
+                .frame(minHeight: 34)
+            }
+            HStack(spacing: 10) {
+                Image(systemName: "line.3.horizontal")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(TrainLook.quietInk)
+                    .frame(width: 20)
+                    .accessibilityHidden(true)
+                if let p {
+                    Text(p.isFirst ? "A1" : "A2")
+                        .font(TrainLook.rowCaps)
+                        .foregroundStyle(TrainLook.quietInk)
+                        .frame(width: 22, alignment: .leading)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(lift.name).font(TrainLook.rowName).foregroundStyle(Color.white).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(detail(lift)).font(TrainLook.rowScheme).foregroundStyle(TrainLook.quietInk).monospacedDigit()
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                }
+                Spacer(minLength: Space.g1)
+                stepper(lift)
+                if pairsEditable {
+                    Button { link(lift, at: index) } label: {
+                        Image(systemName: "link")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(TrainLook.second)
+                            .frame(width: 30, height: 30)
+                            .background(Sprint.s2, in: .circle)
+                            .frame(width: 34, height: 44)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.borderless)
+                    .opacity(canLink ? 1 : 0)
+                    .disabled(!canLink)
+                    .accessibilityHidden(!canLink)
+                    .accessibilityLabel("Superset \(lift.name) with the next lift")
+                    .accessibilityIdentifier("planLink-\(lift.id)")
+                }
+            }
+            .frame(minHeight: 56)
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    /// "sets of 8 · 185 lb", "sets of 10 · 70 lb each", "sets of 12".
+    private func detail(_ lift: Lift) -> String {
+        let reps = "sets of \(lift.reps)"
+        guard lift.equipment.hasWeight, lift.today > 0 else { return reps }
+        return "\(reps) · \(lift.weightText(lift.today))"
+    }
+
+    /// − 3 +: the sets, 1 to 12, on #232327.
+    private func stepper(_ lift: Lift) -> some View {
+        HStack(spacing: 0) {
+            Button { change(lift, by: -1) } label: {
+                Image(systemName: "minus").font(.caption.weight(.bold)).frame(width: 30, height: 44)
+            }
+            .buttonStyle(.borderless)
+            .disabled(lift.sets <= 1)
+            .accessibilityLabel("One set fewer of \(lift.name)")
+            Text("\(lift.sets)")
+                .font(TrainLook.stepper)
+                .frame(minWidth: 18)
+                .contentTransition(.numericText(value: Double(lift.sets)))
+                .accessibilityLabel("\(lift.sets) sets")
+            Button { change(lift, by: 1) } label: {
+                Image(systemName: "plus").font(.caption.weight(.bold)).frame(width: 30, height: 44)
+            }
+            .buttonStyle(.borderless)
+            .disabled(lift.sets >= 12)
+            .accessibilityLabel("One more set of \(lift.name)")
+        }
+        .foregroundStyle(.white)
+        .frame(height: 34)
+        .background(HomeLook.planned, in: .capsule)
+    }
+
+    // MARK: Save
+
+    /// Routine (grey) and Save (the one white button), and what Save does.
+    private var saveFoot: some View {
+        VStack(spacing: Space.g2) {
+            HStack(spacing: 10) {
+                if !newPlan {
+                    Button {
+                        SavedRoutines.save(name: name, lifts: draft)
+                        Feel.selection()
+                        savedRoutine = true
+                    } label: {
+                        Text(savedRoutine ? "Saved" : "Routine")
+                            .font(TrainLook.quiet)
+                            .foregroundStyle(HomeLook.quietInk)
+                            .frame(width: 132, height: 56)
+                            .background(Sprint.s2, in: .capsule)
+                            .overlay { Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1) }
+                            .contentShape(.capsule)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(draft.isEmpty || savedRoutine)
+                    .accessibilityLabel(savedRoutine ? "Saved to your plans" : "Save as a plan")
+                    .accessibilityHint("Your plans sit on Train under Plans, ready for another day.")
+                    .accessibilityIdentifier("planSaveRoutine")
+                }
+                Button { save() } label: {
                     Text("Save \(draft.count) \(draft.count == 1 ? "lift" : "lifts")")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(Color.black)
+                        .font(TrainLook.go)
+                        .foregroundStyle(Sprint.onPrimary)
                         .frame(maxWidth: .infinity, minHeight: 56)
                         .background(Sprint.primary, in: .capsule)
                         .contentShape(.capsule)
@@ -221,11 +367,75 @@ struct PlanEditorSheet: View {
                 .opacity(draft.isEmpty ? 0.4 : 1)
                 .accessibilityIdentifier("planSave")
             }
+            Text(newPlan ? "Saved to Plans, to start any day." : programDay == nil ? "Start opens this plan, today and next time." : "Start opens this day, each time it comes round.")
+                .font(TrainLook.statWord)
+                .foregroundStyle(TrainLook.quietInk)
         }
         .padding(.horizontal, Space.gutter)
         .padding(.top, Space.g2)
         .padding(.bottom, Space.g2)
-        .background(Sprint.bg)
+        .background(Ahead.sheet)
+    }
+
+    private func save() {
+        if newPlan {
+            SavedRoutines.save(name: name, lifts: draft)
+        } else if programDay != nil {
+            session.applyProgramEdits(draft, name: name)
+        } else {
+            let ids = Set(draft.map(\.id))
+            let kept = pairs.filter { ids.contains($0.key) && ids.contains($0.value) }
+            session.pairs = kept
+            session.pairRest = pairRest.filter { kept[$0.key] != nil }
+            session.applyEdits(draft, name: name)
+        }
+        Feel.entered()
+        dismiss()
+    }
+
+    // MARK: Edits
+
+    private func change(_ lift: Lift, by n: Int) {
+        guard let i = draft.firstIndex(where: { $0.id == lift.id }) else { return }
+        Feel.selection()
+        draft[i] = draft[i].withSets(draft[i].sets + n)
+    }
+
+    private func remove(_ lift: Lift) {
+        guard draft.count > 1 else { return }
+        draft.removeAll { $0.id == lift.id }
+        prunePairs()
+    }
+
+    /// The lift and the one after it become a superset, 1:30 after both.
+    private func link(_ lift: Lift, at index: Int) {
+        guard index + 1 < draft.count else { return }
+        Feel.selection()
+        pairs[lift.id] = draft[index + 1].id
+        pairRest[lift.id] = 90
+    }
+
+    /// A swapped lift keeps its place in a superset.
+    private func renamePair(_ old: String, to new: String) {
+        guard old != new else { return }
+        if let second = pairs[old] {
+            pairs[old] = nil
+            pairs[new] = second
+            pairRest[new] = pairRest[old]
+            pairRest[old] = nil
+        }
+        if let first = pairs.first(where: { $0.value == old })?.key { pairs[first] = new }
+    }
+
+    /// Only neighbours stay paired: a move or a removal that splits a
+    /// superset breaks it.
+    private func prunePairs() {
+        let ids = draft.map(\.id)
+        for (first, second) in pairs {
+            if let i = ids.firstIndex(of: first), i + 1 < ids.count, ids[i + 1] == second { continue }
+            pairs[first] = nil
+            pairRest[first] = nil
+        }
     }
 
     /// A swap: the library lift with the sets of the one it replaces. On a
@@ -236,69 +446,5 @@ struct PlanEditorSheet: View {
         guard programDay != nil else { return fresh.withSets(old.sets) }
         return fresh.programmed(id: old.id, name: e.name, sets: old.sets, reps: old.reps, today: fresh.today,
                                 rest: old.restSeconds)
-    }
-
-    /// The lift, "sets of 8 · 185 lb", the sets stepper and swap.
-    private func row(_ lift: Lift) -> some View {
-        HStack(spacing: Space.g3) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(lift.name).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
-                Text(detail(lift)).font(.caption.weight(.medium)).foregroundStyle(Sprint.muted).monospacedDigit()
-                    .lineLimit(1).minimumScaleFactor(0.8)
-            }
-            Spacer(minLength: Space.g1)
-            stepper(lift)
-            Button { picking = .replace(lift.id) } label: {
-                Image(systemName: "arrow.left.arrow.right")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(Sprint.muted)
-                    .frame(width: 30, height: 30)
-                    .background(Sprint.s2, in: .circle)
-                    .frame(width: 40, height: 44)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.borderless)
-            .accessibilityLabel("Swap \(lift.name) for another lift")
-            .accessibilityIdentifier("planSwap-\(lift.id)")
-        }
-    }
-
-    /// "sets of 8 · 185 lb", "sets of 10 · 70 lb each", "sets of 12".
-    private func detail(_ lift: Lift) -> String {
-        let reps = "sets of \(lift.reps)"
-        guard lift.equipment.hasWeight, lift.today > 0 else { return reps }
-        return "\(reps) · \(lift.weightText(lift.today))"
-    }
-
-    /// − 4 +: the sets, the number wide between the keys.
-    private func stepper(_ lift: Lift) -> some View {
-        HStack(spacing: 0) {
-            Button { change(lift, by: -1) } label: {
-                Image(systemName: "minus").font(.caption.weight(.bold)).frame(width: 32, height: 44)
-            }
-            .buttonStyle(.borderless)
-            .disabled(lift.sets <= 1)
-            .accessibilityLabel("One set fewer of \(lift.name)")
-            Text("\(lift.sets)")
-                .wide(.cell)
-                .frame(minWidth: 20)
-                .contentTransition(.numericText(value: Double(lift.sets)))
-                .accessibilityLabel("\(lift.sets) sets")
-            Button { change(lift, by: 1) } label: {
-                Image(systemName: "plus").font(.caption.weight(.bold)).frame(width: 32, height: 44)
-            }
-            .buttonStyle(.borderless)
-            .disabled(lift.sets >= 12)
-            .accessibilityLabel("One more set of \(lift.name)")
-        }
-        .foregroundStyle(.white)
-        .frame(height: 36)
-        .background(Color.white.opacity(0.08), in: .capsule)
-    }
-
-    private func change(_ lift: Lift, by n: Int) {
-        guard let i = draft.firstIndex(where: { $0.id == lift.id }) else { return }
-        Feel.selection()
-        draft[i] = draft[i].withSets(draft[i].sets + n)
     }
 }
