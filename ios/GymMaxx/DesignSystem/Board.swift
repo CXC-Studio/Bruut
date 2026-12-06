@@ -5,7 +5,7 @@ import SwiftUI
 // board, heavy condensed caps titles with tiny labels, the number as the
 // hero, and a full-bleed state band only when there is a state to report
 // (green trained, gold record, steel rest). Colour is state only: no glow,
-// no coloured shadows, coral only for the screen's one action.
+// no coloured shadows, primary only for the screen's one action.
 //
 // Bands live in Bands.swift, rows and stats in BoardRows.swift, chips,
 // tags, switches and headers in Controls.swift.

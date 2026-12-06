@@ -5,7 +5,7 @@ import SwiftUI
 // for a value inside a board, the page tabs for whole panes, the tab
 // roots' slim header, the info sheet's header, the form sheet's top row
 // and the sheet chrome.
-// Selection is white, never coral: picking is a state, not the action.
+// Selection is white, never the primary: picking is a state, not the action.
 
 // MARK: - Chip
 
@@ -58,7 +58,7 @@ struct StateTag: View {
 // MARK: - Quiet button
 
 /// A quiet action on a board: white on 8%, 36 drawn, 44 to tap. Never
-/// coral: the band below is the screen's one action. The label for a
+/// primary: the band below is the screen's one action. The label for a
 /// `Button` or `NavigationLink` with `.buttonStyle(.plain)`.
 struct QuietButton: View {
     let title: String
@@ -204,8 +204,10 @@ struct RootHeader: View {
 /// header. It opens the one Profile over the tabs (`ProfilePresenter`),
 /// never a copy pushed onto the tab.
 struct ProfileButton: View {
+    var size: CGFloat = 40
+
     var body: some View {
-        Button { ProfilePresenter.shared.show() } label: { Avatar() }
+        Button { ProfilePresenter.shared.show() } label: { Avatar(size: size).frame(minWidth: 44, minHeight: 44).contentShape(.rect) }
             .buttonStyle(.plain)
             .accessibilityLabel("Your profile")
             .accessibilityIdentifier("profileButton")
@@ -236,7 +238,7 @@ struct SheetHeader: View {
 
 /// A form sheet's top row when it has no navigation bar: Cancel on the
 /// leading edge, the title centred in the system's 17 pt semibold, and no
-/// trailing Done, because the save is the coral button at the sheet's
+/// trailing Done, because the save is the primary button at the sheet's
 /// foot. Goes at the top of the sheet's content, inside the screen margin.
 struct FormSheetBar: View {
     let title: String

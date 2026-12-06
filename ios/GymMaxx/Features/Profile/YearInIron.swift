@@ -1,86 +1,117 @@
 import SwiftUI
 
-// Year in Iron: the year's training as pages of boards on black. Tap the
-// right of the screen (or Next, or swipe left) to go on, the left to go
-// back. Every number comes from YearInIronModel, which reads only what
-// was saved; a page with nothing to show is left out. Records are said in
-// gold; the year's days are the calendar's green squares. The share page
-// carries the one coral action.
+// Year in Iron: the year's training as pages, in the Progress pattern
+// (design/bruut-ahead/DESIGN.md, "Progress"): a pushed black page with the
+// back header, then one page at a time, each a huge number, the word
+// beside it and its state in colour, a sentence of maths, and the one
+// thing that page is about. The pages are segments along the top with
+// "PAGE 2 OF 7" and ‹ › circles, as the monthly recap pages its months;
+// tap the right half (or swipe left) for the next, the left for the one
+// before. Share is the header's circle, so there's no white button. Every
+// number comes from YearInIronModel, which reads only what was saved; a
+// page with nothing to show is left out. Records are gold; the year's days
+// are the calendar's one green.
 
-struct YearInIronView: View {
-    @Environment(\.dismiss) private var dismiss
+/// Pushes the Year in Iron for a year (the Progress tab's last door).
+struct YearInIronLink: Hashable {
+    let year: Int
+}
+
+struct YearInIronPage: View {
+    let year: Int
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    let recap: YearInIron
-
+    @State private var recap: YearInIron?
     @State private var page = 0
     /// +1 going on, −1 going back, so the page slides the way you went.
     @State private var direction = 1
     @State private var card: Image?
 
-    private var pages: [YearPage] { recap.pages }
+    init(year: Int) {
+        self.year = year
+        _recap = State(initialValue: YearInIron.current(year: year))
+    }
+
+    /// The pages this year has data for. The share card rides in the
+    /// header, so it isn't a page of its own.
+    private var pages: [YearPage] { (recap?.pages ?? []).filter { $0 != .share } }
     private var still: Bool { reduceMotion || Motion.uiTesting }
 
     var body: some View {
-        let list = pages
-        let current = list[min(page, list.count - 1)]
-        VStack(alignment: .leading, spacing: Space.g3) {
-            YearProgress(count: list.count, page: page)
-                .padding(.top, Space.g2)
-
-            HStack(spacing: Space.g3) {
-                Text("Your \(String(recap.year))")
-                    .boardTag()
-                    .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 0)
-                IconButton(systemName: "xmark", label: "Close Year in Iron") { dismiss() }
-                    .accessibilityIdentifier("yearClose")
-            }
-
-            ScrollView {
-                pageView(current, number: page + 1, of: list.count)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, Space.g1)
-                    .padding(.bottom, Space.g4)
-            }
-            .scrollIndicators(.hidden)
-            .scrollBounceBehavior(.basedOnSize)
-            .id(page)
-            .transition(pageTransition)
-            .contentShape(.rect)
-            .gesture(SpatialTapGesture().onEnded { e in
-                go(e.location.x < 110 ? -1 : 1)
-            })
-            .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { v in
-                let w = v.translation.width, h = v.translation.height
-                guard (abs(w) > abs(h)), (abs(w) > 50) else { return }
-                go(w < 0 ? 1 : -1)
-            })
-            .accessibilityElement(children: .contain)
-            .accessibilityAction(named: "Next page") { go(1) }
-            .accessibilityAction(named: "Previous page") { go(-1) }
-            .accessibilityIdentifier("yearPage-\(page)")
-
-            HStack(spacing: Space.g3) {
-                if current == .share {
-                    shareButton
-                } else if page > 0 {
-                    Button("Back") { go(-1) }
-                        .buttonStyle(.sprint(.secondary, .large))
-                        .accessibilityIdentifier("yearBack")
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                BackHeader(title: "Year in Iron") {
+                    if let recap { shareCircle(recap) }
                 }
-                Button(page == list.count - 1 ? "Done" : "Next") {
-                    if page == list.count - 1 { dismiss() } else { go(1) }
+                .padding(.bottom, Space.g4)
+                if let recap, !pages.isEmpty {
+                    let list = pages
+                    let current = list[min(page, list.count - 1)]
+                    pageRow(count: list.count)
+                        .padding(.bottom, Space.g3)
+                    segments(count: list.count)
+                        .padding(.bottom, Space.g6)
+                    ZStack(alignment: .topLeading) {
+                        pageView(current, recap)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .id(page)
+                            .transition(pageTransition)
+                    }
+                    .clipped()
+                    .contentShape(.rect)
+                    .gesture(SpatialTapGesture().onEnded { e in go(e.location.x < 120 ? -1 : 1) })
+                    .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { v in
+                        let w = v.translation.width, h = v.translation.height
+                        guard (abs(w) > abs(h)), (abs(w) > 50) else { return }
+                        go(w < 0 ? 1 : -1)
+                    })
+                    .accessibilityElement(children: .contain)
+                    .accessibilityAction(named: "Next page") { go(1) }
+                    .accessibilityAction(named: "Previous page") { go(-1) }
+                    .accessibilityIdentifier("yearPage-\(page)")
+                } else {
+                    EmptyState(systemImage: "calendar", title: "No workouts in \(String(year))",
+                               message: "Your year fills in as you log workouts.")
+                        .padding(.top, Space.g6)
                 }
-                .buttonStyle(.sprint(.secondary, .large))
-                .accessibilityIdentifier("yearNext")
             }
-            .padding(.bottom, Space.g3)
+            .sprintScreen()
+            .padding(.top, Space.g1)
+            .padding(.bottom, Space.g8 * 2)
         }
-        .padding(.horizontal, Space.gutter)
-        .bruutBackground()
-        .accessibilityElement(children: .contain)
+        .scrollIndicators(.hidden)
+        .aheadPage()
         .accessibilityIdentifier("yearInIronView")
         .task { renderCard() }
+    }
+
+    // MARK: Paging
+
+    /// "2026 · PAGE 1 OF 7" caps, ‹ › as 32 pt circles on the right.
+    private func pageRow(count: Int) -> some View {
+        HStack {
+            Caps(text: "\(String(year)) · Page \(min(page, count - 1) + 1) of \(count)")
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("yearPageCount")
+            Spacer()
+            HStack(spacing: 8) {
+                RoundArrow(forward: false, side: 32, enabled: page > 0, label: "Previous page") { go(-1) }
+                    .accessibilityIdentifier("yearBack")
+                RoundArrow(forward: true, side: 32, enabled: page < count - 1, label: "Next page") { go(1) }
+                    .accessibilityIdentifier("yearNext")
+            }
+        }
+    }
+
+    /// The pages as segments, white up to this one.
+    private func segments(count: Int) -> some View {
+        HStack(spacing: 3) {
+            ForEach(0..<count, id: \.self) { i in
+                RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                    .fill(i <= page ? Color.white : Color.white.opacity(0.1))
+                    .frame(height: 6)
+            }
+        }
+        .accessibilityHidden(true)
     }
 
     private var pageTransition: AnyTransition {
@@ -91,8 +122,7 @@ struct YearInIronView: View {
 
     private func go(_ delta: Int) {
         let next = page + delta
-        guard next >= 0 else { return }
-        guard next < pages.count else { dismiss(); return }
+        guard pages.indices.contains(next) else { return }
         direction = delta
         Feel.selection()
         withAnimation(still ? nil : Motion.glide) { page = next }
@@ -100,348 +130,232 @@ struct YearInIronView: View {
 
     // MARK: Pages
 
-    @ViewBuilder private func pageView(_ p: YearPage, number: Int, of total: Int) -> some View {
-        let count = "\(number) of \(total)"
+    @ViewBuilder private func pageView(_ p: YearPage, _ recap: YearInIron) -> some View {
         switch p {
-        case .cover: CoverPage(recap: recap, count: count)
-        case .volume: VolumePage(recap: recap, count: count)
-        case .topLift: TopLiftPage(recap: recap, count: count)
-        case .records: RecordsPage(recap: recap, count: count)
-        case .streak: StreakPage(recap: recap, count: count)
-        case .habits: HabitsPage(recap: recap, count: count)
-        case .heatmap: HeatmapPage(recap: recap, count: count)
-        case .share: SharePage(recap: recap, count: count, shareText: shareText)
+        case .cover: YearCover(recap: recap)
+        case .volume: YearVolume(recap: recap)
+        case .topLift: YearTopLift(recap: recap)
+        case .records: YearRecords(recap: recap)
+        case .streak: YearStreak(recap: recap)
+        case .habits: YearHabits(recap: recap)
+        case .heatmap: YearDays(recap: recap)
+        case .share: EmptyView()
         }
     }
 
     // MARK: Share
 
-    private var shareText: String {
+    private func shareText(_ recap: YearInIron) -> String {
         "My \(String(recap.year)) on Bruut: \(countLabel(recap.workouts, "workout")), \(WorkoutText.number(recap.volume)) lb lifted, \(countLabel(recap.records, "record"))."
     }
 
-    /// The share page's one action.
-    @ViewBuilder private var shareButton: some View {
+    /// The header's Share circle: the year as a story card.
+    @ViewBuilder private func shareCircle(_ recap: YearInIron) -> some View {
+        let label = Image(systemName: "square.and.arrow.up")
+            .font(.subheadline.weight(.bold))
+            .foregroundStyle(Color.white)
+            .frame(width: 40, height: 40)
+            .background(Sprint.s2, in: .circle)
+            .contentShape(MinHitShape())
         Group {
             if let card {
-                ShareLink(item: card, subject: Text("My \(String(recap.year)) in iron"), message: Text(shareText),
-                          preview: SharePreview("Year in Iron \(String(recap.year))", image: card)) {
-                    Label("Share", systemImage: "square.and.arrow.up")
-                }
+                ShareLink(item: card, subject: Text("My \(String(recap.year)) in iron"), message: Text(shareText(recap)),
+                          preview: SharePreview("Year in Iron \(String(recap.year))", image: card)) { label }
             } else {
-                ShareLink(item: shareText) { Label("Share", systemImage: "square.and.arrow.up") }
+                ShareLink(item: shareText(recap)) { label }
             }
         }
-        .buttonStyle(.sprint(.primary, .large))
+        .accessibilityLabel("Share your \(String(recap.year))")
         .accessibilityIdentifier("yearShare")
     }
 
-    /// The closing card as a story-size picture (1080 by 1920).
+    /// The year as a story-size picture (1080 by 1920).
     private func renderCard() {
+        guard let recap, card == nil else { return }
         let renderer = ImageRenderer(content: YearShareCard(recap: recap).frame(width: 360, height: 640))
         renderer.scale = 3
         if let ui = renderer.uiImage { card = Image(uiImage: ui) }
     }
 }
 
-// MARK: - Page frame
+// MARK: - The pages
 
-/// The pages as segments across the top: white up to this one.
-private struct YearProgress: View {
-    let count: Int
-    let page: Int
-
-    var body: some View {
-        HStack(spacing: 4) {
-            ForEach(0..<count, id: \.self) { i in
-                Rectangle()
-                    .fill(i <= page ? Color.white : Color.white.opacity(0.12))
-                    .frame(height: 3)
-            }
-        }
-        .accessibilityHidden(true)
-    }
-}
-
-/// One page's board: its tag, "2 of 8" on the right, then the content on
-/// the 14 pt inset.
-private struct YearBoard<Content: View>: View {
-    let tag: String
-    let count: String
-    @ViewBuilder var content: Content
+/// "212 workouts / in 2026", the year in one sentence, and its months.
+private struct YearCover: View {
+    let recap: YearInIron
 
     var body: some View {
-        Board(tag) {
-            Text(count).boardTag(14).foregroundStyle(Sprint.muted)
-        } content: {
-            VStack(alignment: .leading, spacing: Space.g3) { content }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 14)
+        VStack(alignment: .leading, spacing: Space.g4) {
+            BigCount(number: "\(recap.workouts)", noun: recap.workouts == 1 ? "workout" : "workouts",
+                     state: "in \(String(recap.year))", stateColor: Sprint.muted)
+            MathLine(text: sentence, size: .body.weight(.semibold))
+            YearMonthBars(counts: recap.months, highlight: recap.busiestMonth.map { $0 - 1 })
                 .padding(.top, Space.g3)
-                .padding(.bottom, 14)
+            Text("Tap the right side for the next page.")
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(Sprint.faint)
         }
+    }
+
+    /// "**94 days** trained, **812k lb** moved and **13 records**." (records gold).
+    private var sentence: Text {
+        let days = Text(countLabel(recap.daysTrained, "day")).foregroundStyle(Color.white).bold()
+        let lb = Text("\(WorkoutText.compact(recap.volume)) lb").foregroundStyle(Color.white).bold()
+        guard recap.records > 0 else { return Text("\(days) trained and \(lb) moved.") }
+        let records = Text(countLabel(recap.records, "record")).foregroundStyle(Sprint.gold).bold()
+        return Text("\(days) trained, \(lb) moved and \(records).")
     }
 }
 
-/// A plain board with a tag and no count, for a page's second board.
-private struct YearSubBoard<Content: View>: View {
-    let tag: String
-    var trailing: String = ""
-    @ViewBuilder var content: Content
+/// "812k lb / moved", what that weighs like, and a workout's share.
+private struct YearVolume: View {
+    let recap: YearInIron
 
     var body: some View {
-        Board(tag) {
-            if !trailing.isEmpty {
-                Text(trailing).boardTag(14).foregroundStyle(Sprint.muted)
+        VStack(alignment: .leading, spacing: Space.g4) {
+            BigCount(number: WorkoutText.compact(recap.volume), noun: "lb", state: "moved", stateColor: Sprint.muted)
+                .accessibilityLabel("\(WorkoutText.number(recap.volume)) pounds moved")
+            if let c = recap.comparison {
+                MathLine(text: Text("That's about \(Text(c.phrase).foregroundStyle(Color.white).bold())."),
+                         size: .body.weight(.semibold))
             }
-        } content: {
-            VStack(alignment: .leading, spacing: 0) { content }
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-}
-
-/// A line under a hero number.
-private struct YearLine: View {
-    let text: String
-    init(_ text: String) { self.text = text }
-
-    var body: some View {
-        Text(text)
+            StatsRow(stats: [AheadStat(value: WorkoutText.number(recap.volume / max(1, recap.workouts)), word: "lb a workout"),
+                             AheadStat(value: "\(recap.workouts)", word: recap.workouts == 1 ? "workout" : "workouts")])
+            TileRule()
+            VStack(alignment: .leading, spacing: Space.g2) {
+                if let c = recap.comparison {
+                    Text(c.reference.fact)
+                }
+                Text("A dumbbell pair counts both bells, and a bodyweight set your body weight.")
+            }
             .font(.footnote.weight(.medium))
             .foregroundStyle(Sprint.muted)
             .fixedSize(horizontal: false, vertical: true)
-    }
-}
-
-// MARK: - Pages
-
-private struct CoverPage: View {
-    let recap: YearInIron
-    let count: String
-
-    var body: some View {
-        YearBoard(tag: "Year in Iron", count: count) {
-            Text("Your year in iron")
-                .font(.displayScreen)
-                .textCase(.uppercase)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
-            HeroNumber(value: "\(recap.workouts)", unit: recap.workouts == 1 ? "workout" : "workouts")
-            YearLine("On \(countLabel(recap.daysTrained, "day")) of the year. Here's what they added up to.")
         }
     }
 }
 
-private struct VolumePage: View {
+/// "186 sets / of Bench Press", the lift on a tile.
+private struct YearTopLift: View {
     let recap: YearInIron
-    let count: String
-
-    var body: some View {
-        VStack(spacing: Space.g3) {
-            YearBoard(tag: "Lifted", count: count) {
-                HeroNumber(value: WorkoutText.compact(recap.volume), unit: "lb")
-                    .accessibilityLabel("\(WorkoutText.number(recap.volume)) pounds lifted")
-                if let c = recap.comparison {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("That's about \(c.phrase).")
-                            .font(.subheadline.weight(.semibold))
-                            .fixedSize(horizontal: false, vertical: true)
-                        YearLine(c.reference.fact)
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-            }
-            YearSubBoard(tag: "A workout") {
-                VStack(alignment: .leading, spacing: Space.g1) {
-                    HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        Text(WorkoutText.number(recap.volume / max(1, recap.workouts)))
-                            .font(.numeralRow)
-                        Text("lb").font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted)
-                    }
-                    YearLine("A dumbbell pair counts both bells, and a bodyweight set your body weight.")
-                }
-                .padding(14)
-                .accessibilityElement(children: .combine)
-            }
-        }
-    }
-}
-
-private struct TopLiftPage: View {
-    let recap: YearInIron
-    let count: String
 
     var body: some View {
         if let top = recap.topLift {
-            YearBoard(tag: "Most trained", count: count) {
+            VStack(alignment: .leading, spacing: Space.g4) {
+                BigCount(number: "\(top.sets)", noun: top.sets == 1 ? "set" : "sets",
+                         state: "your most trained", stateColor: Sprint.green)
+                MathLine(text: Text("\(Text(top.name).foregroundStyle(Color.white).bold()), across \(countLabel(top.workouts, "workout")). More sets than any other lift."),
+                         size: .body.weight(.semibold))
                 HStack(spacing: Space.g3) {
                     LiftThumb(name: top.name, glyph: LiftKit.lift(named: top.name)?.glyph ?? .barbell, size: 44)
-                    Text(top.name)
-                        .font(.displaySection)
-                        .textCase(.uppercase)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.7)
-                        .accessibilityAddTraits(.isHeader)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(top.name).wide(.name).foregroundStyle(Color.white).lineLimit(1).minimumScaleFactor(0.7)
+                        Text("\(countLabel(top.sets, "set")) · \(countLabel(top.workouts, "workout"))")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(Sprint.muted)
+                    }
+                    Spacer(minLength: 0)
                 }
-                HeroNumber(value: "\(top.sets)", unit: top.sets == 1 ? "set" : "sets")
-                YearLine("Across \(countLabel(top.workouts, "workout")). More sets than any other lift this year.")
+                .padding(14)
+                .aheadTile()
             }
         }
     }
 }
 
-private struct RecordsPage: View {
+/// "13 records / on 6 lifts" in gold, the best month, the biggest jumps.
+private struct YearRecords: View {
     let recap: YearInIron
-    let count: String
 
     var body: some View {
-        VStack(spacing: Space.g3) {
-            // The state said in gold, with the year's plates under it.
-            if recap.records > 0 {
-                Board("Records") {
-                    Text(count).boardTag(14).foregroundStyle(Sprint.muted)
-                } content: {
-                    StateHeadline(kind: .record, title: countLabel(recap.records, "record"), line: bestMonthLine)
-                    if !recap.plates.isEmpty {
-                        HStack(spacing: -10) {
-                            ForEach(recap.plates.prefix(6)) { _ in
-                                GoldPlateView(compact: true).frame(width: 44, height: 44)
-                            }
-                        }
-                        .padding(.horizontal, Space.g4)
-                        .padding(.bottom, 14)
-                        .accessibilityHidden(true)
-                    }
-                }
+        let lifts = Set(recap.plates.map { $0.lift.lowercased() }).count
+        VStack(alignment: .leading, spacing: Space.g4) {
+            BigCount(number: "\(recap.records)", noun: recap.records == 1 ? "record" : "records",
+                     state: "on \(countLabel(lifts, "lift"))", stateColor: Sprint.muted, numberColor: Sprint.gold)
+            if let line = bestMonth {
+                MathLine(text: line, size: .body.weight(.semibold))
             }
             if !recap.improvements.isEmpty {
-                YearSubBoard(tag: "Biggest jumps", trailing: recap.records > 0 ? "" : count) {
+                VStack(alignment: .leading, spacing: 0) {
+                    ProgressCaps(text: "Biggest jumps")
+                        .padding(.bottom, Space.g2)
                     ForEach(Array(recap.improvements.enumerated()), id: \.offset) { i, item in
-                        JumpRow(item: item, divider: i < recap.improvements.count - 1)
+                        HStack(spacing: Space.g3) {
+                            PlateMark(size: 28)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.lift).font(.subheadline.weight(.semibold)).foregroundStyle(Color.white).lineLimit(1)
+                                Text("\(item.from) → \(item.to)")
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(Sprint.muted)
+                                    .monospacedDigit()
+                            }
+                            Spacer(minLength: Space.g2)
+                            Text(item.gain).wide(.row).foregroundStyle(Sprint.gold).lineLimit(1).fixedSize()
+                        }
+                        .frame(minHeight: 46)
+                        .overlay(alignment: .bottom) { if i < recap.improvements.count - 1 { TileRule() } }
+                        .accessibilityElement(children: .combine)
                     }
                 }
             }
         }
     }
 
-    /// "Best month: October, 9 records", from the year's plates.
-    private var bestMonthLine: String? {
+    /// "**November** was your best month for them: 5." (the count gold).
+    private var bestMonth: Text? {
         let cal = TrainingLog.calendar
         let byMonth = Dictionary(grouping: recap.plates, by: { cal.component(.month, from: $0.date) })
         guard let best = byMonth.max(by: { a, b in a.value.count == b.value.count ? a.key > b.key : a.value.count < b.value.count }),
               let date = best.value.first?.date else { return nil }
-        return "Best month: \(date.formatted(.dateTime.month(.wide))), \(countLabel(best.value.count, "record"))"
+        let month = Text(date.formatted(.dateTime.month(.wide))).foregroundStyle(Color.white).bold()
+        let count = Text(countLabel(best.value.count, "record")).foregroundStyle(Sprint.gold).bold()
+        return Text("\(month) was your best month, with \(count).")
     }
 }
 
-/// One lift's jump this year: from, to, and the gain in gold.
-private struct JumpRow: View {
-    let item: YearInIron.Improvement
-    let divider: Bool
-
-    var body: some View {
-        HStack(alignment: .center, spacing: Space.g3) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.lift).font(.subheadline.weight(.semibold))
-                Text("\(item.from) → \(item.to)")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(Sprint.muted)
-                    .monospacedDigit()
-            }
-            Spacer(minLength: Space.g2)
-            Text(item.gain)
-                .font(.numeralStat)
-                .foregroundStyle(Sprint.gold)
-                .lineLimit(1)
-        }
-        .padding(.horizontal, 14)
-        .frame(minHeight: 56)
-        .overlay(alignment: .bottom) {
-            if divider { BoardRule().padding(.leading, 14) }
-        }
-        .accessibilityElement(children: .combine)
-    }
-}
-
-private struct StreakPage: View {
+/// "11 weeks / on target", your longest run, and the busiest month.
+private struct YearStreak: View {
     let recap: YearInIron
-    let count: String
 
     var body: some View {
-        VStack(spacing: Space.g3) {
+        VStack(alignment: .leading, spacing: Space.g4) {
             if recap.longestStreak > 0 {
-                YearBoard(tag: "Consistency", count: count) {
-                    HeroNumber(value: "\(recap.longestStreak)", unit: recap.longestStreak == 1 ? "week" : "weeks")
-                    YearLine(recap.longestStreak == 1 ? "On target, your longest run." : "On target in a row, your longest run.")
-                }
+                BigCount(number: "\(recap.longestStreak)", noun: recap.longestStreak == 1 ? "week" : "weeks",
+                         state: "on target", stateColor: Sprint.green)
+            } else if let m = recap.busiestMonth {
+                BigCount(number: "\(recap.months[m - 1])", noun: recap.months[m - 1] == 1 ? "workout" : "workouts",
+                         state: recap.busiestMonthName ?? "", stateColor: Sprint.muted)
             }
             if let m = recap.busiestMonth, let name = recap.busiestMonthName {
-                let line = "\(name) was your busiest month: \(countLabel(recap.months[m - 1], "workout"))."
-                if recap.longestStreak > 0 {
-                    YearSubBoard(tag: "By month") { months(m, line) }
-                } else {
-                    YearBoard(tag: "Your busiest month", count: count) {
-                        MonthBars(counts: recap.months, highlight: m - 1).frame(height: 96)
-                        YearLine(line)
-                    }
-                    .accessibilityElement(children: .combine)
-                }
+                let lead = recap.longestStreak > 0 ? "Your longest run in a row. " : ""
+                MathLine(text: Text("\(lead)\(Text(name).foregroundStyle(Color.white).bold()) was your busiest month, with \(countLabel(recap.months[m - 1], "workout"))."),
+                         size: .body.weight(.semibold))
+                YearMonthBars(counts: recap.months, highlight: m - 1)
+                    .padding(.top, Space.g3)
             }
         }
-    }
-
-    private func months(_ m: Int, _ line: String) -> some View {
-        VStack(alignment: .leading, spacing: Space.g3) {
-            MonthBars(counts: recap.months, highlight: m - 1).frame(height: 96)
-            YearLine(line)
-        }
-        .padding(14)
-        .accessibilityElement(children: .combine)
     }
 }
 
-private struct HabitsPage: View {
+/// "16 Mondays / your day", the time of day, the week as bars.
+private struct YearHabits: View {
     let recap: YearInIron
-    let count: String
 
     var body: some View {
-        VStack(spacing: Space.g3) {
-            YearBoard(tag: "Your rhythm", count: count) {
-                Text(recap.favouriteWeekdayName.map { "\($0)s" } ?? "When you train")
-                    .font(.displayScreen)
-                    .textCase(.uppercase)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .accessibilityAddTraits(.isHeader)
-                if recap.favouriteWeekday != nil {
-                    DayBars(days: recap.weekdays, highlight: recap.favouriteWeekday)
-                        .frame(height: 110)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(dayLine)
-                }
+        VStack(alignment: .leading, spacing: Space.g4) {
+            if let day = recap.favouriteWeekday, let name = recap.favouriteWeekdayName {
+                let n = recap.weekdays.first { $0.weekday == day }?.workouts ?? 0
+                BigCount(number: "\(n)", noun: "\(name)s", state: "your day", stateColor: Sprint.green)
             }
             if let slot = recap.favouriteSlot {
-                YearSubBoard(tag: "Time of day") {
-                    VStack(alignment: .leading, spacing: Space.g2) {
-                        Text("Mostly \(slot.plural)\(recap.favouriteHourText.map { ", \($0)" } ?? "").")
-                            .font(.subheadline.weight(.semibold))
-                            .fixedSize(horizontal: false, vertical: true)
-                        ForEach(recap.slots.filter { $0.workouts > 0 }, id: \.slot) { s in
-                            HStack(spacing: Space.g3) {
-                                Text(s.slot.name).tSub().frame(width: 84, alignment: .leading)
-                                Bar(value: Double(s.workouts) / Double(max(1, recap.workouts)),
-                                    tint: s.slot == slot ? Color.white : Color.white.opacity(0.35), height: 6)
-                                Text("\(s.workouts)")
-                                    .font(.numeralMicro)
-                                    .foregroundStyle(Sprint.muted)
-                                    .frame(minWidth: 28, alignment: .trailing)
-                            }
-                            .accessibilityElement(children: .combine)
-                        }
-                    }
-                    .padding(14)
-                }
+                MathLine(text: Text("Mostly \(Text(slot.plural).foregroundStyle(Color.white).bold())\(recap.favouriteHourText.map { ", \($0)" } ?? "")."),
+                         size: .body.weight(.semibold))
+            }
+            if recap.favouriteWeekday != nil {
+                YearDayBars(days: recap.weekdays, highlight: recap.favouriteWeekday)
+                    .padding(.top, Space.g3)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(dayLine)
             }
         }
     }
@@ -455,60 +369,30 @@ private struct HabitsPage: View {
     }
 }
 
-private struct HeatmapPage: View {
+/// "94 days / trained", every day of the year as a square.
+private struct YearDays: View {
     let recap: YearInIron
-    let count: String
 
     var body: some View {
-        YearBoard(tag: "The year in squares", count: count) {
-            HeroNumber(value: "\(recap.daysTrained)", unit: recap.daysTrained == 1 ? "day trained" : "days trained")
+        let recordDays = recap.heatmap.flatMap { $0 }.filter { $0.level == .record }.count
+        VStack(alignment: .leading, spacing: Space.g4) {
+            BigCount(number: "\(recap.daysTrained)", noun: recap.daysTrained == 1 ? "day" : "days",
+                     state: "trained", stateColor: Sprint.green)
+            MathLine(text: Text("Every day of \(String(recap.year)), a row a month. \(Text(countLabel(recordDays, "record day")).foregroundStyle(Sprint.gold).bold()) in gold."),
+                     size: .body.weight(.semibold))
             YearHeatmapGrid(months: recap.heatmap)
+                .padding(.top, Space.g2)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Every day of \(String(recap.year)): \(countLabel(recap.daysTrained, "day")) trained, \(countLabel(recap.records, "record")).")
-            HStack(spacing: Space.g4) {
-                legend(BoardPalette.restCell, "Rest")
-                legend(BoardPalette.trained(2), "Trained")
-                legend(Sprint.gold, "Record")
-            }
-            .accessibilityHidden(true)
-            YearLine("Deeper green is a day that moved more weight.")
-        }
-    }
-
-    private func legend(_ color: Color, _ label: String) -> some View {
-        HStack(spacing: Space.g1) {
-            RoundedRectangle(cornerRadius: 2, style: .continuous).fill(color).frame(width: 10, height: 10)
-            Text(label).tCap()
-        }
-    }
-}
-
-private struct SharePage: View {
-    let recap: YearInIron
-    let count: String
-    let shareText: String
-
-    var body: some View {
-        YearBoard(tag: "Share your year", count: count) {
-            YearLine("That was \(String(recap.year)). Here it is as a story card.")
-            // The card at its export size, shown at 60%.
-            YearShareCard(recap: recap)
-                .frame(width: 360, height: 640)
-                .scaleEffect(0.6)
-                .frame(width: 216, height: 384)
-                .clipShape(.rect(cornerRadius: Radius.card, style: .continuous))
-                .sprintStroke(radius: Radius.card)
-                .frame(maxWidth: .infinity)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Share card: \(shareText)")
+                .accessibilityLabel("Every day of \(String(recap.year)): \(countLabel(recap.daysTrained, "day")) trained, \(countLabel(recordDays, "record day")).")
         }
     }
 }
 
 // MARK: - Pieces
 
-/// Workouts in each month as bars, the busiest in white.
-private struct MonthBars: View {
+/// Workouts in each month as bars, white 42% with the busiest white, the
+/// count over each and its letter under it.
+private struct YearMonthBars: View {
     let counts: [Int]
     let highlight: Int?
 
@@ -517,24 +401,34 @@ private struct MonthBars: View {
         let letters = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"]
         HStack(alignment: .bottom, spacing: 5) {
             ForEach(counts.indices, id: \.self) { i in
-                VStack(spacing: Space.g1) {
-                    RoundedRectangle(cornerRadius: 3, style: .continuous)
-                        .fill(i == highlight ? Color.white : Color.white.opacity(0.35))
-                        .frame(height: max(3, 70 * CGFloat(counts[i]) / CGFloat(peak)))
+                let on = i == highlight
+                VStack(spacing: 5) {
+                    if counts[i] > 0 {
+                        Text("\(counts[i])")
+                            .font(.caption2.weight(.bold))
+                            .monospacedDigit()
+                            .foregroundStyle(on ? Color.white : Sprint.muted)
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(on ? Color.white : Color.white.opacity(counts[i] > 0 ? 0.42 : 0.06))
+                        .frame(height: max(6, 80 * CGFloat(counts[i]) / CGFloat(peak)))
                     Text(letters.indices.contains(i) ? letters[i] : "")
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(i == highlight ? Color.white : Sprint.muted)
+                        .foregroundStyle(on ? Color.white : Sprint.muted)
                         .dynamicTypeSize(...DynamicTypeSize.xLarge)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .frame(maxWidth: .infinity, alignment: .bottom)
             }
         }
+        .frame(height: 120, alignment: .bottom)
         .accessibilityHidden(true)
     }
 }
 
 /// Workouts on each weekday, in the calendar's week order.
-private struct DayBars: View {
+private struct YearDayBars: View {
     let days: [YearInIron.DayCount]
     let highlight: Int?
 
@@ -543,27 +437,29 @@ private struct DayBars: View {
         let symbols = TrainingLog.calendar.veryShortStandaloneWeekdaySymbols
         HStack(alignment: .bottom, spacing: Space.g2) {
             ForEach(days, id: \.weekday) { d in
-                VStack(spacing: Space.g1) {
+                let on = d.weekday == highlight
+                VStack(spacing: 5) {
                     Text("\(d.workouts)")
-                        .font(.caption.weight(.bold)).monospacedDigit()
-                        .foregroundStyle(d.weekday == highlight ? Color.white : Sprint.muted)
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .fill(d.weekday == highlight ? Color.white : Color.white.opacity(0.35))
-                        .frame(height: max(4, 64 * CGFloat(d.workouts) / CGFloat(peak)))
+                        .font(.wide(.micro))
+                        .foregroundStyle(on ? Color.white : Sprint.muted)
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(on ? Color.white : Color.white.opacity(d.workouts > 0 ? 0.42 : 0.06))
+                        .frame(height: max(6, 90 * CGFloat(d.workouts) / CGFloat(peak)))
                     Text(symbols.indices.contains(d.weekday - 1) ? symbols[d.weekday - 1] : "")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(d.weekday == highlight ? Color.white : Sprint.muted)
+                        .foregroundStyle(on ? Color.white : Sprint.muted)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .frame(maxWidth: .infinity, alignment: .bottom)
                 .dynamicTypeSize(...DynamicTypeSize.xLarge)
             }
         }
+        .frame(height: 140, alignment: .bottom)
     }
 }
 
-/// The year as twelve rows of days, a month a row: the calendar's green
-/// in three strengths for a day trained (deeper for more weight), solid
-/// gold for a record day, a faint square for a rest day.
+/// The year as twelve rows of days, a month a row: the calendar's one
+/// green for a day trained, gold for a record day, white 4.5% for a rest
+/// day, fainter for days to come.
 struct YearHeatmapGrid: View {
     let months: [[YearCell]]
     var gap: CGFloat = 2
@@ -574,8 +470,9 @@ struct YearHeatmapGrid: View {
             ForEach(months.indices, id: \.self) { m in
                 HStack(spacing: gap) {
                     Text(letters.indices.contains(m) ? letters[m] : "")
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.caption2.weight(.bold))
                         .foregroundStyle(Sprint.muted)
+                        .dynamicTypeSize(...DynamicTypeSize.large)
                         .frame(width: 12, alignment: .leading)
                     ForEach(0..<31, id: \.self) { d in
                         if months[m].indices.contains(d) {
@@ -603,9 +500,9 @@ private struct YearDayCell: View {
 
     private var fill: Color {
         switch cell.level {
-        case .future: Color.white.opacity(0.035)
-        case .rest: BoardPalette.restCell
-        case .trained: BoardPalette.trained(cell.tier)
+        case .future: Color.white.opacity(0.02)
+        case .rest: Color.white.opacity(0.045)
+        case .trained: Sprint.green
         case .record: Sprint.gold
         }
     }
@@ -619,7 +516,7 @@ struct YearShareCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                // The brand mark, coral on the black card (fixed size).
+                // The brand mark, red on the black card (fixed size).
                 BrandWordmark(height: 14)
                 Spacer()
                 Text("Year in Iron").font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
@@ -677,69 +574,5 @@ struct YearShareCard: View {
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(Sprint.muted)
         }
-    }
-}
-
-// MARK: - Profile's entry
-
-/// Profile's board for the year: open it when it's ready, or a quiet line
-/// saying when it will be.
-struct YearInIronCard: View {
-    let status: YearInIronStatus
-    /// Where the Year in Iron cover zooms out of the card, when Profile sets one up.
-    var zoom: Namespace.ID? = nil
-    let open: () -> Void
-
-    var body: some View {
-        switch status {
-        case .hidden:
-            EmptyView()
-        case .ready(let year):
-            Button(action: open) {
-                VStack(alignment: .leading, spacing: 0) {
-                    BoardHeader {
-                        Text("Your \(String(year))").boardTag()
-                    } trailing: {
-                        Image(systemName: "chevron.right")
-                            .font(.footnote.weight(.bold))
-                            .foregroundStyle(Sprint.faint)
-                            .accessibilityHidden(true)
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Year in Iron")
-                            .font(.displayScreen)
-                            .textCase(.uppercase)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                        Text("Your training year, page by page.").tSub()
-                    }
-                    .padding(14)
-                }
-                .boardCard()
-                .contentShape(.rect)
-                .zoomSource(ProfileZoom.yearInIron, in: zoom)
-            }
-            .pressFeel()
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("Year in Iron, your \(String(year)) in training")
-            .accessibilityHint("Opens your year as pages")
-            .accessibilityIdentifier("yearInIron")
-        case .waiting(let year, let workouts, let needed):
-            quiet("Year in Iron needs \(YearInIron.minimumWorkouts) workouts in \(String(year)). You've logged \(workouts), so \(needed) to go.")
-        case .nextYear:
-            quiet("Keep logging. Your first Year in Iron arrives in December.")
-        }
-    }
-
-    private func quiet(_ text: String) -> some View {
-        HStack(spacing: Space.g3) {
-            DiscGlyph(kind: .neutral, size: .row)
-            Text(text).tSub().fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-        }
-        .padding(14)
-        .boardCard()
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("yearInIronWaiting")
     }
 }

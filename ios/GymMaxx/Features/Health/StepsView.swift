@@ -3,16 +3,17 @@ import SwiftUI
 
 // MARK: - Steps
 
-/// Steps, compact: today as the hero board, the Day / Week / Month / Year
-/// chart with its scrub and insights, the cut check when it applies, the
-/// awards in one row and the goal as one row that opens its settings.
-/// About a screen and a half, in the order the leading step apps use
-/// (Pedometer++, Duffy, Stepz, StepsApp): the number, then the chart.
+/// Steps (DESIGN.md, "Steps"): flat black, no white button, because
+/// there is nothing to add. Today's count, how far is left in one
+/// sentence, distance, floors and today against your usual; the chart by
+/// hour, week, month or year with its insights and awards; the last seven
+/// days as rows; the goal.
 struct StepsView: View {
     @State private var store = StepsStore.shared
     @State private var history = StepHistory.shared
     @State private var chart = StepChartModel()
     @State private var showsGoal = false
+    @State private var scrolled = false
     @AppStorage("stepGoalHitDay") private var celebrated = ""
     @AppStorage("stepCutDismissed") private var cutDismissed = 0.0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -24,30 +25,42 @@ struct StepsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 0) {
                 StepsHero(store: store, usual: chart.usualByNow)
+                    .padding(.bottom, Space.g5)
                 StepChartCard(model: chart, store: store, history: history)
+                    .padding(.bottom, Space.g5)
                 StepDaysBoard(model: chart, history: history)
+                    .padding(.bottom, Space.g5)
                 if let cut = store.cutCheck, (Date.now.timeIntervalSince1970 - cutDismissed > 7 * 86_400) {
                     cutCard(cut)
+                        .padding(.bottom, Space.g4)
                 }
-                StepAwardsSection()
                 StepGoalRow(store: store) { showsGoal = true }
+                    .padding(.bottom, Space.g3)
+                StepSourceNote(store: store)
             }
             .sprintScreen()
-            .padding(.top, Space.g2)
-            .padding(.bottom, Space.g8)
+            .padding(.top, 60)
+            .padding(.bottom, Space.g8 * 2)
         }
         .scrollIndicators(.hidden)
+        .trackScrolled($scrolled, threshold: 110)
         .bruutRefresh {
             await StepsStore.shared.refresh()
             await StepHistory.shared.load(force: true)
         }
-        .bruutBackground()
-        .navigationTitle("Steps")
-        .toolbarVisibility(.visible, for: .navigationBar)
-        .navigationBarTitleDisplayMode(.inline)
-        .minimizingTopBar()
+        .overlay(alignment: .top) {
+            PinnedBackHeader(title: "Steps", scrolled: scrolled) {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(store.loaded ? store.count.formatted() : "–").wide(.row).foregroundStyle(Color.white)
+                    Text("today").font(.caption.weight(.medium)).foregroundStyle(Sprint.muted)
+                }
+                .lineLimit(1)
+                .fixedSize()
+            }
+        }
+        .aheadPage()
         .sheet(isPresented: $showsGoal) { StepGoalSheet() }
         .task {
             if !store.loaded { await store.connect() }
@@ -66,14 +79,10 @@ struct StepsView: View {
     private func cutCard(_ cut: StepsStore.CutCheck) -> some View {
         let kcal = cut.kcal(weight: Double(Loading.bodyweight))
         return VStack(spacing: 0) {
-            BoardHeader {
-                Text("Steps on a cut").boardTag()
-            } trailing: {
-                Text("Bruut noticed").boardTag(14).foregroundStyle(Sprint.muted)
-            }
+            TileHead(title: "Steps on a cut", trailing: "Bruut noticed")
             VStack(alignment: .leading, spacing: Space.g3) {
                 HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
-                    Text("\(cut.percent)%").bigNumber(40).foregroundStyle(Sprint.amber)
+                    Text("\(cut.percent)%").wide(.screen).foregroundStyle(Sprint.amber)
                     Text("fewer steps since your cut started \(cut.since.formatted(.dateTime.month(.abbreviated).day()))")
                         .font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted)
                         .fixedSize(horizontal: false, vertical: true)
@@ -96,7 +105,7 @@ struct StepsView: View {
             }
             .padding(14)
         }
-        .boardCard()
+        .aheadTile(radius: 22)
         .accessibilityIdentifier("stepCut")
     }
 
@@ -114,135 +123,73 @@ struct StepsView: View {
 
 // MARK: - The hero
 
-/// Today as the lead board: the steps as the hero number with the goal said
-/// in words, distance, floors and active energy as icon stats (each only
-/// when Health has it), a band to the goal, and today against your usual
-/// by this time of day when there's enough history to know it. Green once
-/// the goal is met; gold only for a new best day, which is a record.
+/// Today: the count in Unbounded 72 (green once the goal is met, gold only
+/// for a new best day, which is a record), one sentence on the goal, and
+/// distance, floors and today against your usual by this time of day.
 struct StepsHero: View {
     let store: StepsStore
     let usual: Int?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var goal: Int { store.goal.goal }
     private var count: Int { store.count }
     private var met: Bool { (goal > 0) && (count >= goal) }
     private var best: Bool { store.isNewBest }
-    private var tint: Color { best ? Sprint.gold : (met ? Sprint.done : Color.white) }
 
     var body: some View {
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.g3))
-            : AnyLayout(HStackLayout(alignment: .bottom, spacing: Space.g3))
-        VStack(spacing: 0) {
-            BoardHeader {
-                Text("Today · \(Date.now.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))").boardTag()
-            } trailing: {
-                Text(store.sick ? "Sick mode" : "\(store.phase.rawValue) · \(store.floor / 1000)K floor")
-                    .boardTag(14)
-                    .foregroundStyle(store.sick ? Sprint.amber : Sprint.muted)
+        VStack(alignment: .leading, spacing: Space.g1) {
+            Text(store.loaded ? count.formatted() : "–")
+                .wide(.hero)
+                .foregroundStyle(best ? Sprint.gold : met ? Sprint.done : Color.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .contentTransition(.numericText())
+            MathLine(text: sentence, size: HealthLook.sentence)
+            let stats = self.stats
+            if !stats.isEmpty {
+                StatsRow(stats: stats, step: .figure)
+                    .padding(.top, Space.g2)
             }
-            layout {
-                VStack(alignment: .leading, spacing: 4) {
-                    // The goal met says so in green above the number.
-                    if met {
-                        Text("Goal met")
-                            .font(.displaySection)
-                            .textCase(.uppercase)
-                            .foregroundStyle(Sprint.done)
-                    }
-                    Text(count.formatted())
-                        .bigNumber(TypeScale.xxl)
-                        .foregroundStyle(best ? Sprint.gold : Color.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                    Text(caption)
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle((met || best) ? tint : Sprint.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-                // The ring to the goal, in place of a bar: it closes on a
-                // check at the goal. None while the goal is paused.
-                if goal > 0 {
-                    ProgressRing(progress: Double(count) / Double(goal),
-                                 value: "\(min(999, Int((Double(count) / Double(goal) * 100).rounded())))", unit: "%")
-                }
-            }
-            .padding(.horizontal, 14)
-            .padding(.top, 14)
-            stats
-                .padding(.horizontal, 14)
-                .padding(.top, Space.g3)
-            pace
-                .padding(.horizontal, 14)
-                .padding(.top, Space.g2)
-                .padding(.bottom, 14)
         }
-        .boardCard()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
         .accessibilityIdentifier("stepDial")
     }
 
-    private var caption: String {
-        guard goal > 0 else { return "Goal paused · sick mode" }
-        if best { return "New best day · was \(store.best?.steps.formatted() ?? "")" }
-        if met { return count == goal ? "Goal reached" : "Goal reached · +\((count - goal).formatted())" }
-        return "of \(goal.formatted()) · \((goal - count).formatted()) to go"
-    }
-
-    @ViewBuilder
-    private var stats: some View {
-        let t = store.today
-        HStack(spacing: Space.g4) {
-            if t.miles > 0 {
-                IconStat(mark: .symbol("figure.walk"), value: t.miles.formatted(.number.precision(.fractionLength(1))), label: "mi")
-            }
-            if t.floors > 0 {
-                IconStat(mark: .symbol("stairs"), value: "\(t.floors)", label: t.floors == 1 ? "floor" : "floors")
-            }
-            if t.activeKcal > 0 {
-                IconStat(mark: .symbol("flame.fill"), value: t.activeKcal.formatted(), label: "kcal")
-            }
-            Spacer(minLength: 0)
+    private var sentence: Text {
+        guard store.loaded else { return Text("Steps come from Apple Health.") }
+        guard goal > 0 else { return Text("Goal paused. Sick mode is on.") }
+        if best {
+            let was = store.best?.steps.formatted() ?? ""
+            return Text("\(Text("New best day.").foregroundStyle(Sprint.gold).fontWeight(.heavy)) It was \(was).")
         }
+        if met {
+            let past = Text((count - goal).formatted()).foregroundStyle(Color.white).fontWeight(.heavy)
+            let lead = Text("Goal met.").foregroundStyle(Sprint.done).fontWeight(.heavy)
+            return count == goal ? lead : Text("\(lead) \(past) past \(goal.formatted()).")
+        }
+        let left = Text((goal - count).formatted()).foregroundStyle(Color.white).fontWeight(.heavy)
+        return Text("\(left) short of \(goal.formatted()).")
     }
 
-    @ViewBuilder
-    private var pace: some View {
+    /// "3.4 mi · 6 floors · ▲ 640 vs usual".
+    private var stats: [AheadStat] {
+        let t = store.today
+        var out: [AheadStat] = []
+        if t.miles > 0 { out.append(AheadStat(value: t.miles.formatted(.number.precision(.fractionLength(1))), word: "mi")) }
+        if t.floors > 0 { out.append(AheadStat(value: "\(t.floors)", word: t.floors == 1 ? "floor" : "floors")) }
         if let usual, (usual > 0), !store.sick {
             let diff = count - usual
-            let ahead = diff >= 0
-            let by = Date.now.formatted(.dateTime.hour().minute())
-            HStack(spacing: 5) {
-                Image(systemName: ahead ? "arrowtriangle.up.fill" : "arrowtriangle.down.fill")
-                    .font(.system(size: 9, weight: .bold))
-                Text("\(abs(diff).formatted()) \(ahead ? "ahead of" : "behind") your usual by \(by)")
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Spacer(minLength: 0)
-            }
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(ahead ? Sprint.done : Sprint.muted)
-            .monospacedDigit()
-        } else {
-            HStack {
-                Text("From Apple Health")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Sprint.faint)
-                Spacer(minLength: 0)
-            }
+            out.append(AheadStat(value: "\(diff >= 0 ? "▲" : "▼") \(abs(diff).formatted())", word: "vs usual"))
         }
+        return out
     }
 
     private var spoken: String {
-        var parts = ["Today, \(count.formatted()) steps", caption]
+        var parts = ["Today, \(count.formatted()) steps"]
+        if goal > 0 { parts.append(met ? "goal met" : "\((goal - count).formatted()) short of \(goal.formatted())") }
         let t = store.today
         if t.miles > 0 { parts.append("\(t.miles.formatted(.number.precision(.fractionLength(1)))) miles") }
         if t.floors > 0 { parts.append("\(t.floors) floors") }
-        if t.activeKcal > 0 { parts.append("\(t.activeKcal) active calories") }
         if let usual, (usual > 0), !store.sick {
             let diff = count - usual
             parts.append("\(abs(diff).formatted()) \(diff >= 0 ? "ahead of" : "behind") your usual by now")
@@ -265,20 +212,13 @@ struct StepDaysBoard: View {
     var body: some View {
         let rows = days
         if !rows.isEmpty {
-            let met = rows.filter { $0.value.met }.count
             VStack(spacing: 0) {
-                BoardHeader {
-                    Text("Last 7 days").boardTag()
-                } trailing: {
-                    Text("\(met) of \(rows.count) on goal")
-                        .boardTag(14)
-                        .foregroundStyle(Sprint.muted)
-                }
+                HealthCaps(title: "Last 7 days")
+                    .padding(.bottom, Space.g1)
                 ForEach(Array(rows.enumerated()), id: \.element.id) { i, row in
                     dayRow(row.value, miles: row.miles, isToday: i == 0, last: i == rows.count - 1)
                 }
             }
-            .boardCard()
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("stepDays")
         }
@@ -316,6 +256,32 @@ private struct StepDayRow: Identifiable {
     var id: Date { value.date }
 }
 
+// MARK: - Where the steps come from
+
+/// "From Apple Health · Watch and iPhone, counted once" at the foot; a tap
+/// says how today splits and why other apps can disagree.
+struct StepSourceNote: View {
+    let store: StepsStore
+    @State private var open = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button { Motion.perform(Motion.settle, reduceMotion: reduceMotion) { open.toggle() } } label: {
+            Text(open
+                 ? "Watch \(store.today.watch.formatted()) + iPhone \(store.today.phone.formatted()) today. Apple Health counts each step once, which is why other apps can disagree. Days before Bruut kept your goal are judged against today's floor."
+                 : "From Apple Health · Watch and iPhone, counted once")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(Sprint.faint)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: Space.minHit, alignment: .leading)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("stepSource")
+    }
+}
+
 // MARK: - The goal
 
 /// The goal as one row: today's goal, why it's what it is, and the week
@@ -328,33 +294,30 @@ struct StepGoalRow: View {
         let goal = store.goal.goal
         Button(action: open) {
             HStack(spacing: Space.g3) {
-                Image(systemName: "target")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(Sprint.muted)
-                    .frame(width: 32, height: 32)
-                    .background(Color.white.opacity(0.08), in: .rect(cornerRadius: 9, style: .continuous))
+                GlyphTile(systemName: "target", size: 34)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Daily goal").tTitle()
+                    Text("Step goal").font(HealthLook.rowName).foregroundStyle(Color.white)
                     Text(detail)
-                        .font(.caption.weight(.medium))
+                        .font(HealthLook.rowNote)
                         .foregroundStyle(Sprint.muted)
                         .lineLimit(2)
                 }
                 Spacer(minLength: Space.g2)
                 Text(goal > 0 ? goal.formatted() : "Paused")
-                    .font(.numeralRow)
+                    .wide(.row)
                     .foregroundStyle(Color.white)
                     .lineLimit(1)
                 Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.bold))
+                    .font(.caption.weight(.bold))
                     .foregroundStyle(Sprint.faint)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, Space.g3)
             .frame(minHeight: 60)
-            .boardCard()
+            .aheadTile(radius: 22)
             .contentShape(.rect)
         }
+        .buttonStyle(.plain)
         .pressFeel()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Daily goal, \(goal > 0 ? "\(goal.formatted()) steps" : "paused"). \(detail)")
@@ -423,6 +386,8 @@ struct StepGoalSheet: View {
                 }
                 .padding(.horizontal, 14)
                 .boardCard()
+                StepTileStyleBoard()
+
                 VStack(alignment: .leading, spacing: Space.g2) {
                     Caps(text: "How your goal bends")
                     ForEach([StepDayKind.normal, .legDay, .lowSleep, .sick], id: \.self) { k in
@@ -470,3 +435,31 @@ struct StepGoalSheet: View {
     }
 }
 
+/// How Steps looks on Home and Health: the small widget's three styles,
+/// and the walker on Track and Stride.
+struct StepTileStyleBoard: View {
+    @State private var tileStyles = HomeTileStyles.shared
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Row {
+                Text("Home tile").tTitle()
+            } trailing: {
+                SegmentedTrack(options: StepsTileStyle.allCases, selected: tileStyles.steps, title: { $0.title },
+                               identifier: { "stepsTile-\($0.rawValue)" }, label: "Home tile") { style in
+                    tileStyles.setSteps(style)
+                }
+                .frame(width: 228)
+                .accessibilityIdentifier("stepsTileStyle")
+            }
+            Toggle(isOn: Binding(get: { tileStyles.walker }, set: { tileStyles.setWalker($0) })) {
+                TitleSub(title: "Walker", sub: "Walks the lane on Track and the line on Stride")
+            }
+            .tint(Sprint.done)
+            .padding(.vertical, Space.g3)
+            .accessibilityIdentifier("stepsTileWalker")
+        }
+        .padding(.horizontal, 14)
+        .boardCard()
+    }
+}

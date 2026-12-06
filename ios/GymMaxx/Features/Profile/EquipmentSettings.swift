@@ -3,7 +3,7 @@ import SwiftUI
 /// The bar, the plates on the floor, the dumbbell rack, stacks and body
 /// weight, as boards under the inline title. The plate loader, the dumbbell
 /// strip and the +/− keys all read these. What you have is white; picking
-/// is never coral.
+/// is never the primary.
 struct EquipmentSettingsView: View {
     @AppStorage(Loading.barKey) private var bar = 45.0
     @AppStorage(Loading.platesKey) private var platesText = ""

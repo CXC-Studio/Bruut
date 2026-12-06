@@ -94,13 +94,13 @@ struct DayRowsTests {
         let cal = calendar()
         let d = day(cal, 2026, 12, 1)
         let met = StepDayWords.row(StepDayValue(date: d, steps: 12_400, goal: 10_000), miles: 5.12, isToday: false, locale: english)
-        #expect(met == StepDayWords.Row(state: "Goal met", tone: .met, detail: "12,400 steps · goal 10,000 · 5.1 mi"))
+        #expect(met == StepDayWords.Row(state: "Goal met", tone: .met, detail: "12,400 · 5.1 mi"))
 
         let short = StepDayWords.row(StepDayValue(date: d, steps: 7_900, goal: 10_000), isToday: false, locale: english)
-        #expect(short == StepDayWords.Row(state: "2,100 short", tone: .open, detail: "7,900 steps · goal 10,000"))
+        #expect(short == StepDayWords.Row(state: "2,100 short", tone: .open, detail: "7,900 steps"))
 
         let today = StepDayWords.row(StepDayValue(date: d, steps: 7_900, goal: 10_000), isToday: true, locale: english)
-        #expect(today == StepDayWords.Row(state: "2,100 to go", tone: .open, detail: "7,900 so far · goal 10,000"))
+        #expect(today == StepDayWords.Row(state: "2,100 to go", tone: .open, detail: "7,900 so far"))
     }
 
     @Test func stepDaysExcusedPausedAndEmpty() {
@@ -146,65 +146,6 @@ struct DayRowsTests {
         #expect(none.detail == "Goal 100 oz")
         #expect(WaterDayWords.met(oz.inMilliliters(100) - 0.4, goal: oz.inMilliliters(100)))
         #expect(!WaterDayWords.met(oz.inMilliliters(99), goal: oz.inMilliliters(100)))
-    }
-
-    // MARK: Eat
-
-    @Test func eatDaysAreOnTargetWithinTenPercent() {
-        let cal = calendar()
-        let d = day(cal, 2026, 12, 1)
-        let on = EatDay(date: d, eaten: 2_610, active: 520)
-        #expect(EatDayWords.onTarget(on, target: 2_680))
-        #expect(EatDayWords.row(on, target: 2_680, locale: english)
-                == EatDayWords.Row(state: "On target", tone: .met, detail: "2,610 eaten · 520 active"))
-        #expect(EatDayWords.bar(on, target: 2_680) == .met)
-
-        let over = EatDay(date: d, eaten: 3_120)
-        #expect(EatDayWords.delta(over, target: 2_680) == 440)
-        #expect(EatDayWords.row(over, target: 2_680, locale: english)
-                == EatDayWords.Row(state: "440 over", tone: .open, detail: "3,120 eaten"))
-        #expect(EatDayWords.bar(over, target: 2_680) == .missed)
-
-        let under = EatDay(date: d, eaten: 1_900, active: 300)
-        #expect(EatDayWords.row(under, target: 2_680, locale: english).state == "780 under")
-    }
-
-    @Test func eatTodayIsDashedAndCountsDown() {
-        let cal = calendar()
-        let d = day(cal, 2026, 12, 3)
-        let today = EatDay(date: d, eaten: 1_842, active: 482, isToday: true)
-        #expect(EatDayWords.bar(today, target: 2_680) == .today)
-        #expect(EatDayWords.row(today, target: 2_680, locale: english)
-                == EatDayWords.Row(state: "838 left", tone: .open, detail: "1,842 eaten so far · 482 active"))
-
-        let nothing = EatDay(date: d, eaten: 0, isToday: true)
-        #expect(EatDayWords.row(nothing, target: 2_680, locale: english)
-                == EatDayWords.Row(state: "2,680 left", tone: .open, detail: "Nothing counted yet"))
-    }
-
-    @Test func eatDaysUnderTheFloorAreNotLogged() {
-        let cal = calendar()
-        let d = day(cal, 2026, 11, 30)
-        let barely = EatDay(date: d, eaten: 250)
-        #expect(!EatDayWords.logged(barely))
-        #expect(EatDayWords.bar(barely, target: 2_680) == .future)
-        #expect(EatDayWords.row(barely, target: 2_680, locale: english)
-                == EatDayWords.Row(state: "Not logged", tone: .rest, detail: "Target 2,680"))
-    }
-
-    @Test func eatAxisReachesPastTheBiggestGap() {
-        let cal = calendar()
-        let d = day(cal, 2026, 12, 1)
-        let days = [EatDay(date: d, eaten: 3_120), EatDay(date: d, eaten: 2_000), EatDay(date: d, eaten: 100)]
-        // The biggest logged gap is 680 under; 100 kcal isn't logged.
-        let reach: Int = EatDayWords.reach(days, target: 2_680)
-        let expected = Int(Double(680) * 1.15)
-        #expect(reach == expected)
-        let quiet: Int = EatDayWords.reach([EatDay(date: d, eaten: 2_680)], target: 2_680)
-        #expect(quiet == 536)
-        #expect(EatDayWords.axis(400) == "+400")
-        #expect(EatDayWords.axis(-400) == "−400")
-        #expect(EatDayWords.axis(0) == "Goal")
     }
 
     // MARK: Calendar

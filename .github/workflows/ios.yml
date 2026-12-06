@@ -219,3 +219,52 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             2>&1 | tee build/watch.log | xcbeautify --renderer github-actions \
             || { grep -E ":[0-9]+:[0-9]+: error:" build/watch.log | sed "s|.*/ios/||" | sort -u | head -40; exit 1; }
+
+      # TestFlight archives Release for a device, which the steps above never
+      # compile (they build Debug for the Simulator). The same archive,
+      # unsigned, catches Release-only breakage (code behind #if DEBUG, App
+      # Intents metadata, asset catalogs) on a push instead of at upload, and
+      # the built Info.plist and bundle are checked for what App Store
+      # Connect needs. Prints key names and file names only.
+      - name: Archive Release for a device (unsigned)
+        if: always() && env.SPEED_ONLY != 'true'
+        working-directory: ios
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild archive \
+            -project GymMaxx.xcodeproj \
+            -scheme GymMaxx \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath build/Release.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee build/release.log | xcbeautify --renderer github-actions \
+            || { grep -E ":[0-9]+:[0-9]+: error:|error:" build/release.log | sed "s|.*/ios/||" | sort -u | head -60; exit 1; }
+          APP=$(find build/Release.xcarchive/Products/Applications -maxdepth 1 -name "*.app" | head -n 1)
+          [ -n "$APP" ] || { echo "::error::The archive has no app."; exit 1; }
+          INFO="$APP/Info.plist"
+          bad=""
+          for key in CFBundleIcons:CFBundlePrimaryIcon CFBundleIcons:CFBundleAlternateIcons \
+                     UILaunchScreen:UIColorName UILaunchScreen:UIImageName UIAppFonts \
+                     NSHealthShareUsageDescription NSHealthUpdateUsageDescription \
+                     NSPhotoLibraryUsageDescription NSPhotoLibraryAddUsageDescription \
+                     NSAlarmKitUsageDescription NSSupportsLiveActivities; do
+            /usr/libexec/PlistBuddy -c "Print :$key" "$INFO" >/dev/null 2>&1 || bad="$bad Info.plist:$key"
+          done
+          want=$(grep -E "ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES" project.yml | sed -E 's/.*: *"?([^"]*)"?/\1/' | wc -w | tr -d ' ')
+          have=$(plutil -extract CFBundleIcons.CFBundleAlternateIcons json -o - "$INFO" 2>/dev/null \
+            | python3 -I -c 'import json, sys; print(len(json.load(sys.stdin)))' 2>/dev/null || echo 0)
+          echo "Alternate icons: $have built, $want in project.yml"
+          [ "$have" = "$want" ] || bad="$bad alternate-icons($have/$want)"
+          APPEX=$(find "$APP/PlugIns" -maxdepth 1 -name "*.appex" 2>/dev/null | head -n 1)
+          [ -n "$APPEX" ] || bad="$bad widget-extension"
+          for f in "$APP/PrivacyInfo.xcprivacy" "$APP/Assets.car" "$APP/Unbounded-Bold.ttf" \
+                   "$APPEX/PrivacyInfo.xcprivacy" "$APPEX/Unbounded-Bold.ttf"; do
+            [ -f "$f" ] || bad="$bad ${f#build/Release.xcarchive/Products/Applications/}"
+          done
+          if [ -n "$bad" ]; then
+            echo "::error::The Release archive is missing:$bad"
+            exit 1
+          fi
+          echo "Release archive: app, widget extension, icons, launch screen, fonts, usage strings and privacy manifests all present."

@@ -30,7 +30,7 @@ struct Tag: View {
 
 /// Flat progress bar: a 6 pt capsule track and a fill. Replaces `Bar`,
 /// the old glow bar, the lift-strip underline, the WeekTile segments,
-/// `LiftSegments` and the badge progress. Pass coral only when the bar is
+/// `LiftSegments` and the badge progress. Pass primary only when the bar is
 /// the screen's primary action; otherwise a role colour like `Sprint.positive`.
 struct ProgressBar: View {
     var value: Double
@@ -57,7 +57,7 @@ struct ProgressBar: View {
 /// Shared number pad: the logger's dock, the serving sheet and the weight
 /// entry. Digits are upright numerals (26) on the control grey; function
 /// keys sit on white 6% (a picked one, like the serving's unit, is white);
-/// the go key is the one coral key, its word in `.displaySection` caps
+/// the go key is the one primary key, its word in `.displaySection` caps
 /// ("NEXT", "LOG ✓"). 4 × 4 in the logger, 6 apart.
 struct NumberPad: View {
     struct Key: Identifiable {
@@ -85,12 +85,11 @@ struct NumberPad: View {
                     face(key)
                         .font(keyFont(key))
                         .monospacedDigit()
-                        .textCase(key.role == .go ? .uppercase : nil)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                         .frame(maxWidth: .infinity, minHeight: height)
                         .foregroundStyle(ink(key))
-                        .background(background(key), in: .rect(cornerRadius: Radius.small, style: .continuous))
+                        .background(background(key), in: .rect(cornerRadius: 12, style: .continuous))
                 }
                 .buttonStyle(PadPress())
                 .accessibilityLabel(accessibility(key))
@@ -124,15 +123,15 @@ struct NumberPad: View {
 
     private func keyFont(_ k: Key) -> Font {
         switch k.role {
-        case .digit: .numeral(26)
+        case .digit: .wide(.stat)
         case .fn: .subheadline.weight(.semibold)
-        case .go: .displaySection
+        case .go: .body.weight(.semibold)
         }
     }
 
     private func ink(_ k: Key) -> Color {
         switch k.role {
-        case .go: Sprint.coralInk
+        case .go: Sprint.onPrimary
         case .fn: pressed.contains(k.id) ? Color.black : Color.white
         case .digit: Color.white
         }
@@ -140,9 +139,9 @@ struct NumberPad: View {
 
     private func background(_ k: Key) -> Color {
         switch k.role {
-        case .go: Sprint.coral
-        case .fn: pressed.contains(k.id) ? Color.white : Color.white.opacity(0.06)
-        case .digit: Sprint.s2
+        case .go: Sprint.primary
+        case .fn: pressed.contains(k.id) ? Color.white : Ahead.fnKey
+        case .digit: Ahead.key
         }
     }
 

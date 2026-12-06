@@ -1,0 +1,136 @@
+#!/bin/bash
+# Renders the main screens on a booted Simulator for design review, with no
+# UI-test taps: each launch passes -screen to open one screen (RootView's
+# stageForScreens), waits, and saves a screenshot.
+# Usage: Scripts/screens.sh <simulator udid> <path to the built .app> <out dir>
+set -u
+UDID="$1"; APP="$2"; OUT="$3"
+BUNDLE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist")
+mkdir -p "$OUT"
+xcrun simctl bootstatus "$UDID" -b
+xcrun simctl status_bar "$UDID" override --time 9:41 --dataNetwork wifi --wifiBars 3 --cellularBars 4 --batteryState charged --batteryLevel 100 || true
+xcrun simctl install "$UDID" "$APP"
+
+TRAINED="-uiTesting -onboarded YES -firstWorkoutDone YES -healthOff NO -waterOz 58"
+NEW="-uiTesting -onboarded YES -firstWorkoutDone NO -waterOz 58"
+PPL="-program 6-Day_Push_Pull_Legs"
+# Progress reads the trained account on Training Max Waves, whose week
+# (Mon, Wed, Fri, Sat) is the demo log's, so planned days show their dot.
+WAVES="-program Training_Max_Waves"
+# Health and Profile as the mockups draw them: the lifter has a name, so
+# the avatar is a monogram and Profile says it.
+HEALTH="$TRAINED -userName Sam"
+
+shot() {
+  local name="$1"; shift
+  # Word-split the arguments, then put the program name's spaces back.
+  local args=()
+  for a in $*; do args+=("${a//_/ }"); done
+  xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
+  xcrun simctl launch "$UDID" "$BUNDLE" "${args[@]}" >/dev/null
+  # Stops staged after launch (a cover, a set logged) get longer: on a
+  # busy runner the first frame alone can take several seconds.
+  sleep "${WAIT:-7}"
+  xcrun simctl io "$UDID" screenshot --type=png "$OUT/$name.png" >/dev/null 2>&1 && echo "saved $name"
+}
+
+# Warm up once: the first launch after install is slow.
+xcrun simctl launch "$UDID" "$BUNDLE" $TRAINED >/dev/null; sleep 15
+
+# The four tabs (Home, Train, Progress, Health), Profile from the avatar,
+# and a few states worth seeing.
+shot s01-home         $TRAINED -screen home
+shot s02-home-day-one $NEW -screen home
+shot s03-home-rest    $TRAINED -restDay YES -screen home
+shot s04-train        $NEW $PPL -screen train
+shot s05-preview      $NEW $PPL -screen preview
+WAIT=12 shot s06-logger       $NEW $PPL -screen logger
+shot s07-progress     $TRAINED $WAVES -screen progress
+shot s08-health       $HEALTH -screen health
+WAIT=12 shot s09-profile      $HEALTH -screen profile
+shot s10-programs     $NEW $PPL -screen programs
+# The workout itself and what follows it, then the plan, the library and
+# a how-to.
+WAIT=12 shot s11-logger-pad   $NEW $PPL -screen loggerPad
+WAIT=12 shot s12-logger-mid   $NEW $PPL -screen loggerMid
+WAIT=12 shot s15-editor       $NEW $PPL -screen editor
+shot s16-library      $NEW $PPL -screen library
+shot s17-howto        $NEW $PPL -screen howto
+shot s18-program      $NEW $PPL -screen program
+# Progress and the pages behind it. Pushed pages open after launch, so
+# they get a longer wait.
+WAIT=12 shot s19-progress-doors $TRAINED $WAVES -screen progressDoors
+WAIT=12 shot s20-calendar     $TRAINED $WAVES -screen calendar
+WAIT=12 shot s21-lift         $TRAINED $WAVES -screen lift
+WAIT=12 shot s22-records      $TRAINED $WAVES -screen records
+WAIT=12 shot s23-badges       $TRAINED $WAVES -screen badges
+WAIT=14 shot s24-badge-detail $TRAINED $WAVES -badgeDetail YES -screen badgeDetail
+WAIT=12 shot s25-muscles      $TRAINED $WAVES -screen muscles
+WAIT=12 shot s26-recap        $TRAINED $WAVES -screen recap
+# The muscle map with the chest picked (its callout), and Year in Iron.
+WAIT=12 shot s27-muscle-callout $TRAINED $WAVES -screen muscleCallout
+WAIT=12 shot s28-year-in-iron $TRAINED $WAVES -screen yearInIron
+# Health and the pages behind it, Water with the drink picker, Steps, and
+# Profile's app icon picker.
+WAIT=12 shot s29-readiness    $HEALTH -screen readiness
+WAIT=12 shot s30-body         $HEALTH -chartScrub YES -screen body
+WAIT=14 shot s31-log-sheet    $HEALTH -screen logSheet
+WAIT=12 shot s32-supplements  $HEALTH -screen supplements
+WAIT=12 shot s33-labs         $HEALTH -screen labs
+WAIT=12 shot s34-water        $HEALTH -screen water
+WAIT=14 shot s35-drink        $HEALTH -screen drink
+WAIT=12 shot s36-steps        $HEALTH -screen steps
+WAIT=14 shot s37-icon-picker  $HEALTH -screen iconPicker
+# Home's Steps and Water tiles in every style (Track and Bottle are s01):
+# mid-day at 7,412 steps and 58 oz, then each style past its goal (2.7x the
+# steps, two laps; 156 oz). The styles are launch arguments; demo only.
+PAST="-uiTesting -onboarded YES -firstWorkoutDone YES -healthOff NO -waterOz 156 -stepsBest YES"
+shot s38-home-hourly-loop     $TRAINED -stepsTileStyle hourly -waterTileStyle loop -screen home
+shot s39-home-stride-glasses  $TRAINED -stepsTileStyle stride -waterTileStyle glasses -screen home
+shot s40-home-track-loop-past $PAST -stepsTileStyle track -waterTileStyle loop -screen home
+shot s41-home-hourly-glasses-past $PAST -stepsTileStyle hourly -waterTileStyle glasses -screen home
+shot s42-home-stride-bottle-past  $PAST -stepsTileStyle stride -waterTileStyle bottle -screen home
+# The widgets (phase 6): a Home Screen widget can't be opened by a launch
+# argument, so the app's gallery (WidgetGalleryView, -uiTesting only) draws
+# the extension's own faces at the widgets' sizes with the mockups' demo
+# numbers. A picture of the faces, not the system's widgets.
+GALLERY="-uiTesting -onboarded YES"
+shot s43-widgets-steps-track      $GALLERY -screen widgets1
+shot s44-widgets-steps-hourly-stride $GALLERY -screen widgets2
+shot s45-widgets-steps-medium-large $GALLERY -screen widgets3
+shot s46-widgets-water-bottle-loop $GALLERY -screen widgets4
+shot s47-widgets-water-loop-glasses $GALLERY -screen widgets5
+shot s48-widgets-water-medium     $GALLERY -screen widgets6
+shot s49-widgets-lock-screen      $GALLERY -screen widgets7
+shot s50-live-banner-1            $GALLERY -screen widgets8
+shot s51-live-banner-2            $GALLERY -screen widgets9
+shot s52-live-banner-island       $GALLERY -screen widgets10
+shot s53-island-expanded          $GALLERY -screen widgets11
+shot s54-island-expanded-compact  $GALLERY -screen widgets12
+shot s55-island-compact           $GALLERY -screen widgets13
+shot s56-island-minimal           $GALLERY -screen widgets14
+# Onboarding (phase 7): each of the seven steps opened with -obStep and its
+# answer picked (launch arguments, -uiTesting only), the dumbbells-only kit
+# and its violet payoff for tomorrow, Bruut Pro as the sheet over the first
+# Home, and the splash held at the moments splash-final.jpg shows.
+OB="-uiTesting -onboarded NO -waterOz 58"
+shot s57-ob-name          $OB -obStep 1 -userName Sam
+shot s58-ob-goal          $OB -obStep 2 -goal 0
+shot s59-ob-experience    $OB -obStep 3 -experience 1
+shot s60-ob-days          $OB -obStep 4 -daysPerWeek 4
+shot s61-ob-kit           $OB -obStep 5 -kitPlace 0 -gymKind 0
+shot s62-ob-kit-dumbbells $OB -obStep 5 -kitPlace 2 -gymKind 1 -homeKit bench -obRack dial-52
+shot s63-ob-health        $OB -obStep 6
+shot s72-ob-kit-home-gym  $OB -obStep 5 -kitPlace 1 -gymKind 1 -homeKit rack,bench,incline,belt
+shot s64-ob-payoff        $OB -obStep 7 -goal 0 -experience 1 -daysPerWeek 4 -kitPlace 0 -gymKind 0 -obTomorrow NO
+shot s65-ob-payoff-dumbbells $OB -obStep 7 -goal 0 -experience 1 -daysPerWeek 4 -kitPlace 2 -gymKind 1 -homeKit bench -obRack dial-52 -obTomorrow YES
+WAIT=10 shot s66-pro-sheet $NEW -userName Sam -proSheet YES -screen home
+shot s67-splash-000       $TRAINED -splashAt 0
+shot s68-splash-020       $TRAINED -splashAt 0.2
+shot s69-splash-045       $TRAINED -splashAt 0.45
+shot s70-splash-070       $TRAINED -splashAt 0.7
+shot s71-splash-095       $TRAINED -splashAt 0.95
+# Last: finishing a workout moves the program on a day for later launches.
+WAIT=12 shot s13-record       $TRAINED -screen record
+WAIT=12 shot s14-done         $TRAINED -screen done
+xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true

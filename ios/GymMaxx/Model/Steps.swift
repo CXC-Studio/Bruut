@@ -109,6 +109,12 @@ protocol StepsReader {
     func today() async throws -> StepToday?
     /// Daily totals, oldest first, for the last `count` days including today.
     func days(_ count: Int) async throws -> [(Date, Int)]
+    /// Yesterday's steps up to this time of day, for "better than yesterday".
+    func yesterdaySoFar() async throws -> Int?
+}
+
+extension StepsReader {
+    func yesterdaySoFar() async throws -> Int? { nil }
 }
 
 /// Apple Health. Statistics queries merge the Watch and the iPhone, so a
@@ -174,6 +180,17 @@ struct HealthKitSteps: StepsReader {
         return out
     }
 
+    func yesterdaySoFar() async throws -> Int? {
+        guard HKHealthStore.isHealthDataAvailable() else { return nil }
+        let cal = Calendar.current
+        let now = Date.now
+        guard let start = cal.date(byAdding: .day, value: -1, to: cal.startOfDay(for: now)),
+              let end = cal.date(byAdding: .day, value: -1, to: now) else { return nil }
+        let range = HKQuery.predicateForSamples(withStart: start, end: end)
+        let total = try await sum(steps, range, .count())
+        return Int(total)
+    }
+
     private func sum(_ type: HKQuantityType, _ range: NSPredicate, _ unit: HKUnit) async throws -> Double {
         let q = HKStatisticsQueryDescriptor(predicate: .quantitySample(type: type, predicate: range), options: .cumulativeSum)
         return try await q.result(for: store)?.sumQuantity()?.doubleValue(for: unit) ?? 0
@@ -184,13 +201,26 @@ struct HealthKitSteps: StepsReader {
 struct MockSteps: StepsReader {
     func requestAccess() async throws {}
 
+    /// The mockup's day (water-steps.html, Steps): 7,412 by 6:42 PM, the
+    /// hour now still going. The hours slide so the day ends on the hour
+    /// it is, whatever the clock says.
     func today() async throws -> StepToday? {
-        var hours = [0, 0, 0, 0, 0, 0, 120, 640, 910, 380, 260, 540, 1_180, 420, 310, 280, 650, 1_290, 441, 0, 0, 0, 0, 0]
+        let mockup = [0, 0, 0, 0, 0, 0, 60, 720, 880, 310, 260, 640, 1_280, 420, 350, 290, 910, 1_204, 88, 0, 0, 0, 0, 0]
+        let now = Calendar.current.component(.hour, from: .now)
+        let shift = 18 - now
+        var hours = (0..<24).map { (h: Int) -> Int in
+            let i = h + shift
+            return (h <= now && mockup.indices.contains(i)) ? mockup[i] : 0
+        }
         // A big day for screenshots: past 2x the goal and a new best.
         if ProcessInfo.processInfo.arguments.contains("-stepsBest") { hours = hours.map { $0 * 27 / 10 } }
         let total = hours.reduce(0, +)
-        return StepToday(hours: hours, watch: total - 1_211, phone: 1_211, miles: 4.1, floors: 6, activeKcal: 312)
+        let miles = (Double(total) / 2_180 * 10).rounded() / 10
+        return StepToday(hours: hours, watch: max(0, total - 1_211), phone: min(total, 1_211), miles: miles, floors: 6, activeKcal: 312)
     }
+
+    /// The demo yesterday was a little slower by this time.
+    func yesterdaySoFar() async throws -> Int? { 6_800 }
 
     func days(_ count: Int) async throws -> [(Date, Int)] {
         // Ten weeks with a cut starting about eight weeks back: walking
@@ -204,7 +234,7 @@ struct MockSteps: StepsReader {
             let date = cal.date(byAdding: .day, value: -back, to: today) ?? today
             let drift = 1 - min(0.24, Double(max(0, 56 - back)) / 56 * 0.24)
             var v = Int(Double(pattern[i % pattern.count]) * (back < 56 ? drift : 1))
-            if back == 0 { v = 8_421 }
+            if back == 0 { v = 7_412 }
             return (date, v)
         }
     }
@@ -224,6 +254,8 @@ final class StepsStore {
     private(set) var today = StepToday(hours: Array(repeating: 0, count: 24), watch: 0, phone: 0, miles: 0, floors: 0, activeKcal: 0)
     private(set) var history: [StepDay] = []
     private(set) var loaded = false
+    /// Yesterday's steps up to this time of day, when Health has them.
+    private(set) var yesterdaySoFar: Int?
 
     private var defaults: UserDefaults { .standard }
 
@@ -289,6 +321,7 @@ final class StepsStore {
 
     func refresh() async {
         if let t = try? await reader.today() { today = t }
+        if let y = try? await reader.yesterdaySoFar() { yesterdaySoFar = y }
         let days = (try? await reader.days(70)) ?? []
         let cal = Calendar.current
         history = days.enumerated().map { i, d in

@@ -16,6 +16,8 @@ struct WaterHourStrip: View {
     /// The hour now, for the dashed bar; nil on another day.
     let current: Int?
     @Binding var selected: Int?
+    /// The bars' colour: white in the goal charts, blue on Water's page.
+    var tint: Color? = nil
 
     @State private var picked: Int?
     @State private var plotWidth: CGFloat = 300
@@ -25,11 +27,22 @@ struct WaterHourStrip: View {
     var body: some View {
         // Swift Charts' closures get locals, never main-actor statics.
         let radius = GoalBars.radius
-        let bar = GoalBars.missed
+        let bar = tint ?? GoalBars.missed
+        // The empty hour slots: faint white, or the tint's own faint wash
+        // on Water's page, fainter still for hours to come.
+        let slot: Color = tint ?? Color.white
+        let slotOn: Double = tint == nil ? 0.04 : 0.09
+        let slotLater: Double = tint == nil ? 0.04 : 0.035
+        let slotChosen: Double = tint == nil ? 0.12 : 0.2
         let dimmed = GoalBars.dimmed
         let faint = Sprint.faint
         let chosen = selected
         let now = current
+        let slotOpacity: (Int) -> Double = { h in
+            if h == chosen { return slotChosen }
+            if let n = now, h > n { return slotLater }
+            return slotOn
+        }
         let top = peak
         let width = max(2, plotWidth / 24 * 0.6)
         let nowValue = now.map { hours.indices.contains($0) ? hours[$0] : 0 } ?? 0
@@ -37,7 +50,7 @@ struct WaterHourStrip: View {
             ForEach(0..<24, id: \.self) { h in
                 // The slot, so an empty hour still reads as a place.
                 BarMark(x: .value("Hour", h), yStart: .value("Floor", 0), yEnd: .value("Top", top), width: .fixed(width))
-                    .foregroundStyle(Color.white.opacity(h == chosen ? 0.12 : 0.04))
+                    .foregroundStyle(slot.opacity(slotOpacity(h)))
                     .cornerRadius(radius)
                 if hours[h] > 0 {
                     BarMark(x: .value("Hour", h), yStart: .value("Floor", 0), yEnd: .value("Water", hours[h]), width: .fixed(width))
@@ -52,7 +65,8 @@ struct WaterHourStrip: View {
         .chartYAxis(.hidden)
         .chartXAxis {
             AxisMarks(values: [0, 6, 12, 18, 23]) { value in
-                AxisValueLabel(centered: true) {
+                // Under its own hour, not halfway to the next tick.
+                AxisValueLabel(centered: false, anchor: .top) {
                     if let h = value.as(Int.self) { Text(Self.label(h)) }
                 }
                 .font(.caption2.weight(.semibold))

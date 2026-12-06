@@ -2,28 +2,43 @@ import SwiftUI
 import UIKit
 
 /// Sprint design tokens. Content sits on solid black; Liquid Glass is only used
-/// on the navigation layer (tab bar, workout accessory, food tray, sheets).
+/// on the navigation layer (the bottom nav, workout accessory, sheets).
 enum Sprint {
-    static let bg = Color.black
-    static let s1 = Color(red: 0.078, green: 0.078, blue: 0.078)   // #141414 panel
-    static let s2 = Color(red: 0.118, green: 0.118, blue: 0.118)   // #1e1e1e control
-    static let s3 = Color(red: 0.165, green: 0.165, blue: 0.165)   // #2a2a2a
-    static let line = Color(red: 0.149, green: 0.149, blue: 0.149) // #262626 hairline
-    static let muted = Color(red: 0.604, green: 0.604, blue: 0.604)
-    /// Lowest-emphasis text. #8F8F8F measures 6.49:1 on black, 5.70 on s1 and
-    /// 5.15 on s2, so it passes 4.5:1 on cards. On s3 it is 4.44, just under,
-    /// so keep faint text off s3. The old #7A7A7A failed on cards (4.29 on s1,
-    /// 3.88 on s2); it lives on as `dim`, for non-text only.
-    static let faint = Color(red: 0.561, green: 0.561, blue: 0.561)
+    /// #070708: the flat black every screen sits on.
+    static let bg = Color(red: 0.027, green: 0.027, blue: 0.031)
+    static let s1 = Color(red: 0.082, green: 0.082, blue: 0.090)   // #151517 card / tile
+    static let s2 = Color(red: 0.114, green: 0.114, blue: 0.125)   // #1D1D20 control, grey pill
+    static let s3 = Color(red: 0.165, green: 0.165, blue: 0.184)   // #2A2A2F
+    static let line = Color(red: 0.149, green: 0.149, blue: 0.157) // #262628 hairline
+    /// #B9B9BF: grey labels.
+    static let muted = Color(red: 0.725, green: 0.725, blue: 0.749)
+    /// #8D8D94: grey captions, the lowest-emphasis text. 6.0:1 on black,
+    /// 5.3 on s1 and 4.8 on s2, so it passes 4.5:1 on cards; keep it off s3.
+    static let faint = Color(red: 0.553, green: 0.553, blue: 0.580)
 
-    /// The one action colour: tap here, or done.
-    static let coral = Color(red: 1.0, green: 0.42, blue: 0.29)
-    static let coralInk = Color(red: 0.12, green: 0.027, blue: 0.0)
-    /// Records only.
+    // MARK: The palette (Bruut AHEAD, design/bruut-ahead/DESIGN.md "Look")
+
+    /// #FF2A14, the brand: the logo, the wordmark, the training day's wash
+    /// and the current tab's pill. Never a button.
+    static let red = Color(red: 1.0, green: 0.165, blue: 0.078)
+    /// #0A0A0B: ink on the brand red (5.2:1), like the wordmark on the wash.
+    static let onRed = Color(red: 0.039, green: 0.039, blue: 0.043)
+    /// #F4F4F5: the one primary button on a screen, and the pad's go key.
+    static let primary = Color(red: 0.957, green: 0.957, blue: 0.961)
+    /// #0A0A0B: the label on the primary button.
+    static let onPrimary = Color(red: 0.039, green: 0.039, blue: 0.043)
+    /// #4A33FF: the rest day's wash. Nothing else.
+    static let violet = Color(red: 0.290, green: 0.200, blue: 1.0)
+    /// #4AA3FF: water, and only water.
+    static let water = Color(red: 0.290, green: 0.639, blue: 1.0)
+    /// #1D2733: the track under water's blue.
+    static let waterTrack = Color(red: 0.114, green: 0.153, blue: 0.200)
+    /// #FFC94D: records only.
     static let gold = Color(red: 1.0, green: 0.79, blue: 0.30)
     static let goldSoft: Color = gold.opacity(0.16)
-    /// Health judgements only.
-    static let green = Color(red: 0.37, green: 0.83, blue: 0.54)
+    /// #2FD67B emerald: done, goal met, Ready. No yellow-green.
+    static let green = Color(red: 0.184, green: 0.839, blue: 0.482)
+    /// #FFB340: Hold and Back off, a high lab marker.
     static let amber = Color(red: 1.0, green: 0.70, blue: 0.25)
     /// #B9C2CD: the word and glyph for rest, deload, saved and nothing
     /// yet (`StateHeadline`), 10.7:1 on the board. Steel itself is a dark
@@ -32,16 +47,15 @@ enum Sprint {
 
     // MARK: Colour roles
     // Named by what they mean, so screens stop picking raw palette colours.
-    // These sit beside the palette above; nothing uses them yet.
 
     /// #7A7A7A, the old faint. Rules, glyph strokes and unchecked ticks only,
     /// never text (it fails 4.5:1 on cards).
     static let dim = Color(red: 0.478, green: 0.478, blue: 0.478)
 
-    /// Text and icons on a coral fill (the primary button, the go key).
-    static let onAccent: Color = coralInk
+    /// Text and icons on the primary button and the go key.
+    static let onAccent: Color = onPrimary
 
-    /// Good, on, goal met. Green, never coral: coral is only the primary action.
+    /// Good, on, goal met. Emerald, never red: red is only the brand.
     static let positive: Color = green
     /// A finished thing (a day trained, a goal reached). Same green as
     /// `positive`, so "done" never reads as "tap here".
@@ -49,14 +63,14 @@ enum Sprint {
     /// Caution, like readiness Hold or a failed Health save. Pair it with an icon.
     static let warning: Color = amber
     /// Health's strongest caution, like readiness Back off. Amber, as the
-    /// readiness band already draws it, and never coral, so a health warning
+    /// readiness band already draws it, and never red, so a health warning
     /// never reads as a call to action. Pair it with an icon and words.
     static let serious: Color = amber
     /// Delete, erase, sign out. System red (#FF453A), for text and confirm
-    /// dialogs only; never a filled button that could pass for coral.
+    /// dialogs only; never a filled button.
     static let destructive = Color(red: 1.0, green: 0.271, blue: 0.227)
     /// Neutral information, like a tip or a "how this works" note. The water blue.
-    static let info = Color(red: 0.4, green: 0.72, blue: 1.0)
+    static let info: Color = water
 
     /// The one opacity for an unfilled track under a bar or ring.
     static let trackOpacity: Double = 0.12
@@ -373,7 +387,9 @@ extension View {
 
 // MARK: - Buttons
 
-/// Three heights (52, 44, 32), one shape family, one coral fill per screen.
+/// Three heights (56, 44, 32), one shape family. The primary is the one
+/// white button on a screen (#F4F4F5, black label, 56 tall, fully
+/// rounded); red stays the brand and the tab selector, never a button.
 struct SprintButtonStyle: ButtonStyle {
     enum Kind { case primary, secondary, quiet }
     enum Size { case large, medium, small }
@@ -382,10 +398,9 @@ struct SprintButtonStyle: ButtonStyle {
     var size: Size = .large
 
     func makeBody(configuration: Configuration) -> some View {
-        let height: CGFloat = size == .large ? 52 : size == .medium ? 44 : 32
+        let height: CGFloat = size == .large ? 56 : size == .medium ? 44 : 32
         configuration.label
-            .font(size == .large ? .display(22) : .subheadline.weight(.semibold))
-            .textCase(size == .large ? .uppercase : nil)
+            .font(size == .large ? .system(.body, weight: .bold) : .subheadline.weight(.semibold))
             .lineLimit(1)
             .padding(.horizontal, size == .small ? Space.g3 : Space.g4)
             .frame(minHeight: height)
@@ -399,16 +414,16 @@ struct SprintButtonStyle: ButtonStyle {
             .contentShape(MinHitShape())
     }
 
-    /// A capsule for the quiet kind (a board's quiet action), the rounded
+    /// Fully rounded for the primary and the quiet kind, the rounded
     /// rectangle for the rest.
     private var shape: AnyShape {
-        if kind == .quiet { return AnyShape(Capsule()) }
+        if kind == .quiet || kind == .primary { return AnyShape(Capsule()) }
         return AnyShape(RoundedRectangle(cornerRadius: size == .small ? Radius.small : Radius.control, style: .continuous))
     }
 
     private var foreground: Color {
         switch kind {
-        case .primary: Sprint.coralInk
+        case .primary: Sprint.onPrimary
         case .secondary: .white
         case .quiet: .white
         }
@@ -416,7 +431,7 @@ struct SprintButtonStyle: ButtonStyle {
 
     private var background: Color {
         switch kind {
-        case .primary: Sprint.coral
+        case .primary: Sprint.primary
         case .secondary: Sprint.s2
         case .quiet: Color.white.opacity(0.08)
         }
@@ -546,8 +561,26 @@ enum Route: Hashable {
     case together
     case steps
     case monthlyRecap
-    /// Eat, pushed from Home's calories and protein tiles.
-    case eat
     /// The water tracker, pushed from Home's water card and Health's water tile.
     case water
+    /// The exercise library, pushed from Train's Exercises tile; on the
+    /// dumbbell filter from a dumbbell link.
+    case library(dumbbells: Bool)
+    /// A lift's how-to, by the lift's name.
+    case howTo(String)
+    /// A program's page, by the program's name.
+    case program(String)
+    /// A lift's strength history page, by the lift's name.
+    case lift(String)
+    /// Records, the Plate Wall.
+    case records
+    /// Every badge, a board per family.
+    case badges
+    /// Health's pages: readiness, body, supplements and labs.
+    case readiness
+    case body
+    case supplements
+    case labs
+    /// Profile › App icon.
+    case appIcon
 }

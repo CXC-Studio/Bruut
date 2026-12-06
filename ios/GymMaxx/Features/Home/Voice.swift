@@ -155,6 +155,23 @@ nonisolated enum Voice {
         return "\(lead) Your log stays as it is."
     }
 
+    /// Going back to a program you've been on: "Picks up where you left
+    /// off: week 2 of 5 · next: Upper · B. Replaces PPL from your next
+    /// workout. Your log stays as it is."
+    static func programResume(status: String?, current: String) -> String {
+        let name = current.trimmingCharacters(in: .whitespaces)
+        var place = "Picks up where you left off"
+        if let status, let first = status.first {
+            let rest = String(status.dropFirst())
+            place += ": \(first.lowercased())\(rest)"
+        }
+        let lead = name.isEmpty ? " from your next workout." : ". Replaces \(name) from your next workout."
+        return "\(place)\(lead) Your log stays as it is."
+    }
+
+    /// What Restart from day 1 touches, said before it happens.
+    static let programRestart = "Back to day 1 from your next workout, with the program's weights worked out fresh. Your log and records stay as they are."
+
     /// Leaving a program: "Your own plan from the next workout. 5/3/1 keeps
     /// its maxes."
     static func programLeave(current: String) -> String {

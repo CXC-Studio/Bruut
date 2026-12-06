@@ -136,7 +136,7 @@ nonisolated struct EquipmentGlyph: Shape {
 
 /// One equipment icon. Outline by default; filled when selected, like SF
 /// Symbols' `.fill` pairs. Takes the foreground style, so it tints like any
-/// symbol: white at rest, coral when picked. Never gold.
+/// symbol: white at rest, primary when picked. Never gold.
 struct EquipmentIcon: View {
     let kind: EquipmentGlyph.Kind
     var filled = false
@@ -247,7 +247,7 @@ struct StreakFlame: View {
     enum Phase: Equatable { case lit, building(Double), frozen }
     let state: Phase
     var size: CGFloat = 24
-    var tint: Color = Sprint.coral
+    var tint: Color = Sprint.done
 
     var body: some View {
         let line = StrokeStyle(lineWidth: size / 24 * 1.6, lineCap: .round, lineJoin: .round)

@@ -191,8 +191,7 @@ struct EarnMomentView: View {
                 VStack(spacing: Space.g2) {
                     Caps(text: "Badge earned", color: Sprint.done)
                     Text(info.name)
-                        .font(.display(36, .heavy))
-                        .textCase(.uppercase)
+                        .wide(.screen)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                     if let earned = info.earned {

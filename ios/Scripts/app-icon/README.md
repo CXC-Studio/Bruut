@@ -2,13 +2,33 @@
 
 Bruut's icon is the owner's own mark, version **S**: three slanted plate bars
 stepping down to the left into a heavy slanted B (a barbell end seen side-on,
-the B's stem the innermost plate), coral `#ff6b4a` on black, leaning 11° like
-the wordmark. Flat fills, no glow; iOS adds the glass and depth.
+the B's stem the innermost plate), brand red `#FF2A14` on black (`#101012` at
+the top to `#050506` at the bottom), leaning 11° like the wordmark. The mark's
+ink spans **75% of the tile width** (768 × 466 px of 1024; it was 78%, where the
+plates touched the squircle's shoulders), sitting 15 px left of centre and
+12 px high. Every alternate uses the same scale. Flat fills, no glow; iOS adds
+the glass and depth. Coral (`#ff6b4a`) is retired.
 
-Earned alternates (Settings > App icon, `AppIconPicker.swift`, rules in
-`Model/AppIconStore.swift`): **Blackout** (always), **Gold** (10 records),
-**Iron** (50 workouts), **Chalk** (100 workouts). Never sold. Each is the same
-S mark in that style's colours, with dark and tinted appearances.
+The shipped set is the owner-confirmed one in
+`design/bruut-ahead/icon-export/` (how each was made, the colours and the
+material construction are in `design/bruut-ahead/DESIGN.md`, "App icon").
+Earned alternates, in picker order (Settings > App icon, `AppIconPicker.swift`,
+rules in `Model/AppIconStore.swift`): **Blackout** (always), **Inverse**
+(10 workouts), **Gold** (10 records), **Iron** (50 workouts), **Emerald**
+(12 weeks running on the weekly target), **Chalk** (100 workouts),
+**Halftone** (all 18 muscle groups trained in the map's 7-day window),
+**Platinum** (the top rung of any lift badge). Never sold. Each is the same S
+mark in that style's colours, with dark and tinted appearances. Gold, Iron,
+Emerald and Platinum are material marks (a body ramp per piece, a hotspot,
+grain on the metals, a gloss on Emerald, one diagonal glint and chamfered
+edges, all from one top-left light); they keep the material in dark mode and
+go flat white when tinted.
+
+Installing a new export: copy each `*.appiconset` and `IconPreview*.imageset`
+from `design/bruut-ahead/icon-export/` into `GymMaxx/Resources/AppIcons.xcassets/`
+and `BruutWatch-AppIcon.appiconset/`'s files into
+`BruutWatch/Assets.xcassets/AppIcon.appiconset/`. The scripts below made the
+earlier coral sets and are kept for the geometry and the catalog writers.
 
 | File | What it does |
 | --- | --- |

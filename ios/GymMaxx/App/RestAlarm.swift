@@ -54,7 +54,7 @@ final class RestAlarm {
         let attributes = AlarmAttributes<RestAlarmMetadata>(
             presentation: AlarmPresentation(alert: alert(next)),
             metadata: RestAlarmMetadata(next: next),
-            tintColor: Sprint.coral)
+            tintColor: Sprint.red)
         let configuration = AlarmManager.AlarmConfiguration<RestAlarmMetadata>(
             schedule: .fixed(date),
             attributes: attributes)

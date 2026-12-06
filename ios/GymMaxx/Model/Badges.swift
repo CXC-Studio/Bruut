@@ -66,9 +66,9 @@ nonisolated struct BadgeInfo: Identifiable, Hashable, Sendable {
     /// The UI test id of its cell: Profile's `badge-…`, Steps' `stepAward-…`.
     var cellID: String { section.isSteps ? "stepAward-\(id)" : "badge-\(id)" }
 
-    /// "Rung 2 of 4 · Bronze", or "Record · Gold".
+    /// "Rung 2 of 4 · Bronze", or "Record · Gold". Gold is only ever a record.
     var tierLine: String {
-        if spec.family == .record || (spec.rungs == 1 && spec.metal == .gold) { return "Record · Gold" }
+        if spec.family == .record || spec.metal == .gold { return "Record · Gold" }
         return "Rung \(spec.rung) of \(spec.rungs) · \(spec.metal.name)"
     }
 
@@ -84,8 +84,8 @@ nonisolated struct BadgeInfo: Identifiable, Hashable, Sendable {
 /// One lift badge, earned or not, worked out from your log. Home's weekly
 /// recap reads `all`, `id`, `name`, `earned` and `earnedOn`.
 nonisolated struct LiftBadge: Identifiable, Hashable, Sendable {
-    /// Kept for older callers: gold for gold medals, coral for streaks.
-    nonisolated enum Tone: Sendable { case gold, coral, white }
+    /// Kept for older callers: gold for gold medals, red for streaks.
+    nonisolated enum Tone: Sendable { case gold, red, white }
     nonisolated enum Mark: Hashable, Sendable { case text(String), flame }
 
     let id: String
@@ -112,9 +112,9 @@ nonisolated struct LiftBadge: Identifiable, Hashable, Sendable {
 
     var locked: Bool { earned == nil }
 
-    /// Records are always gold; ladders climb to gold at the top.
+    /// Records are always gold; ladders climb to platinum at the top.
     var metal: MedalMetal { family == .record ? .gold : .ladder(rung, of: rungs) }
-    var tone: Tone { metal == .gold ? .gold : (family == .flame ? .coral : .white) }
+    var tone: Tone { metal == .gold ? .gold : (family == .flame ? .red : .white) }
     var mark: Mark { family == .flame ? .flame : .text(numeral) }
 
     var spec: MedalSpec {
@@ -129,8 +129,9 @@ nonisolated struct LiftBadge: Identifiable, Hashable, Sendable {
     }
 
     /// Every lift badge, earned or not, from this phone's log. The
-    /// screenshot walk shows the demo state.
-    @MainActor static var all: [LiftBadge] { Motion.uiTesting ? demo : LiftBadgeRules.fromPhone() }
+    /// screenshot walk reads the demo log (`DemoLog`), so its badges agree
+    /// with its records, maxes and calendar.
+    @MainActor static var all: [LiftBadge] { LiftBadgeRules.fromPhone() }
 
     @MainActor static var earnedCount: Int { all.filter { !$0.locked }.count }
 
@@ -188,7 +189,7 @@ enum LiftBadgeRules {
         let now = BodyNumbers.shared.lb
         let input = Input(
             logs: TrainingLog.logs,
-            sets: LiftHistory.all,
+            sets: PlateWall.currentSets(),
             kind: { name in
                 ExerciseLibrary.named(name).map { Kind(equipment: $0.equipment, pattern: $0.pattern, unilateral: $0.unilateral) }
             },
@@ -389,9 +390,11 @@ enum LiftBadgeRules {
 
     static let weekLadder = [4, 12, 26, 52]
 
-    static func weeks(_ weeks: [TrainingWeek], streak: Int) -> [LiftBadge] {
-        // The first week each run length was reached. A run grows a week at
-        // a time, so a run of 12 passed 4 on the way.
+    /// The first week each run length on target was reached, from every
+    /// week oldest first. A run grows a week at a time, so a run of 12
+    /// passed 4 on the way. A snowflake week keeps the run going; this week
+    /// counts once its target is hit.
+    static func runsReached(_ weeks: [TrainingWeek]) -> [Int: Date] {
         var run = 0
         var reached: [Int: Date] = [:]
         for week in weeks {
@@ -402,6 +405,17 @@ enum LiftBadgeRules {
             }
             if run > 0, reached[run] == nil { reached[run] = week.start }
         }
+        return reached
+    }
+
+    /// The longest run of weeks on target ever reached, the way the week
+    /// badges count it. The Emerald icon reads it.
+    static func longestRun(_ weeks: [TrainingWeek]) -> Int {
+        runsReached(weeks).keys.max() ?? 0
+    }
+
+    static func weeks(_ weeks: [TrainingWeek], streak: Int) -> [LiftBadge] {
+        let reached = runsReached(weeks)
         return weekLadder.enumerated().map { i, n in
             var b = LiftBadge(id: "weeks-\(n)", name: n == 52 ? "A year on target" : "\(n) weeks", family: .flame,
                               section: .weeks, ladder: "weeks", numeral: "\(n)", caption: "WEEKS",

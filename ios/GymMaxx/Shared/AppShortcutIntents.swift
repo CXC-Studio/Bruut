@@ -14,6 +14,9 @@ nonisolated enum BruutScreen: String, AppEnum, CaseIterable {
     case calendar
     case water
     case muscles
+    case home
+    case progress
+    case health
 
     static var typeDisplayRepresentation: TypeDisplayRepresentation { "Bruut Screen" }
 
@@ -24,6 +27,9 @@ nonisolated enum BruutScreen: String, AppEnum, CaseIterable {
             .calendar: DisplayRepresentation(title: "Workout Calendar"),
             .water: DisplayRepresentation(title: "Water"),
             .muscles: DisplayRepresentation(title: "Muscle Map"),
+            .home: DisplayRepresentation(title: "Home"),
+            .progress: DisplayRepresentation(title: "Progress"),
+            .health: DisplayRepresentation(title: "Health"),
         ]
     }
 
@@ -34,6 +40,9 @@ nonisolated enum BruutScreen: String, AppEnum, CaseIterable {
         case .calendar: "calendar"
         case .water: "water"
         case .muscles: "muscles"
+        case .home: "home"
+        case .progress: "progress"
+        case .health: "health"
         }
     }
 
@@ -142,7 +151,7 @@ enum WaterIntake {
         let ml = min(snapshot.glass, snapshot.total(on: now, calendar: .autoupdatingCurrent))
         WaterInbox.append(PendingWater(id: UUID(), date: now, milliliters: ml, remove: true))
         snapshot.adding(-ml, at: now, calendar: .autoupdatingCurrent).save()
-        WidgetCenter.shared.reloadTimelines(ofKind: WaterSnapshot.widgetKind)
+        for kind in WaterSnapshot.widgetKinds { WidgetCenter.shared.reloadTimelines(ofKind: kind) }
     }
 
     static func addGlass(now: Date = .now) {
@@ -155,6 +164,6 @@ enum WaterIntake {
         if let snapshot {
             snapshot.adding(snapshot.glass, at: now, calendar: .autoupdatingCurrent).save()
         }
-        WidgetCenter.shared.reloadTimelines(ofKind: WaterSnapshot.widgetKind)
+        for kind in WaterSnapshot.widgetKinds { WidgetCenter.shared.reloadTimelines(ofKind: kind) }
     }
 }

@@ -4,7 +4,7 @@ import SwiftUI
 // optional tag header and a muted line under it, a switch row and a row
 // with a control on the right. Same measures as `BoardRow`: 14 pt inset,
 // 48 tall at least, a hairline under each row from the inset. Switches are
-// green when on (never coral); selection is white. Used by Settings,
+// green when on (never the primary); selection is white. Used by Settings,
 // Notifications, Sounds and haptics, Equipment and Coach voice.
 
 /// A board of settings rows: an optional tag (with an optional state tag on

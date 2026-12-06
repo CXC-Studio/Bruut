@@ -103,8 +103,8 @@ private struct InputRow: View {
     }
 }
 
-/// The one coral action on a calculator. Once used it goes grey with a
-/// green check, so the screen has no coral left to press.
+/// The one primary action on a calculator. Once used it goes grey with a
+/// green check, so the screen has no primary fill left to press.
 private struct UseButton: View {
     let title: String
     let doneTitle: String
@@ -566,7 +566,7 @@ struct TargetsCalc: View {
     }
 
     /// Protein, carbs and fat by calories, in the grid's order: white, then
-    /// two greys. Nothing here is the action, so nothing is coral.
+    /// two greys. Nothing here is the action, so nothing is primary.
     private func macroBar(_ t: Targets) -> some View {
         let parts: [(Double, Color)] = [(Double(t.protein * 4), Color.white), (Double(t.carbs * 4), Color.white.opacity(0.55)), (Double(t.fat * 9), Color.white.opacity(0.25))]
         let total = max(1, parts.map(\.0).reduce(0, +))
@@ -1060,60 +1060,7 @@ nonisolated private struct Spark: Shape {
     }
 }
 
-// MARK: - In Eat and Train
-
-/// Eat's weekly question when adaptive maintenance moves: a board with one
-/// row and two quiet answers. Eat's own coral stays its only action.
-struct MaintenanceNudge: View {
-    /// The target Eat shows now.
-    let target: Int
-    @State private var numbers = BodyNumbers.shared
-    @State private var answer: String?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        if let answer {
-            Label(answer, systemImage: "checkmark.circle.fill")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(Sprint.muted)
-                .padding(.horizontal, 14)
-                .transition(.opacity)
-        } else if let move = numbers.maintenanceMove {
-            let shift = move.to - move.from
-            VStack(alignment: .leading, spacing: 0) {
-                BoardRow(icon: shift < 0 ? "chart.line.downtrend.xyaxis" : "chart.line.uptrend.xyaxis",
-                         title: "Your maintenance moved",
-                         detail: "\(move.from.grouped) to \(move.to.grouped) from last week's food and weigh-ins. Your target \(shift < 0 ? "drops" : "rises") \(abs(shift)) to stay on pace.",
-                         divider: false)
-                    .padding(.vertical, Space.g2)
-                HStack(spacing: Space.g2) {
-                    Button("Update") {
-                        numbers.answerNudge(update: true, target: target)
-                        Feel.finished()
-                        Motion.perform(Motion.glide, reduceMotion: reduceMotion) {
-                            answer = "Target updated to \((target + shift).grouped). Next check is in a week."
-                        }
-                    }
-                    .buttonStyle(.sprint(.secondary, .small))
-                    .accessibilityIdentifier("nudgeUpdate")
-                    Button("Keep \(target.grouped)") {
-                        numbers.answerNudge(update: false, target: target)
-                        Feel.selection()
-                        Motion.perform(Motion.glide, reduceMotion: reduceMotion) {
-                            answer = "Kept \(target.grouped). Bruut asks again next week."
-                        }
-                    }
-                    .buttonStyle(.sprint(.quiet, .small))
-                }
-                .padding(.horizontal, 14)
-                .padding(.bottom, 14)
-            }
-            .boardCard()
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("maintenanceNudge")
-        }
-    }
-}
+// MARK: - In Train
 
 /// The logger's press-and-hold: a weight as a percent of your max.
 struct PercentOfMax: View {

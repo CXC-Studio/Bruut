@@ -264,31 +264,35 @@ enum TrainingLog {
         if args.contains("-firstWorkoutDone"), !defaults.bool(forKey: "firstWorkoutDone") { return [] }
         if args.contains("-firstSessions") { return demo(weeks: [3, 2], lapsed: false) }
         guard defaults.object(forKey: "firstWorkoutDone") as? Bool ?? true else { return nil }
-        return demo(weeks: [4, 4, 4, 4, 5, 3, 4, 4, 4, 5, 4, 2], lapsed: args.contains("-lapsed"))
+        // Four short weeks that miss the target, then eleven on it and this
+        // one: an 11-week streak, and over 90 days of history so every
+        // 90-day line has somewhere to start.
+        return demo(weeks: [3, 2, 3, 2] + Array(repeating: 4, count: 11) + [4], lapsed: args.contains("-lapsed"))
     }
 
+    /// The demo's workouts (`DemoLog`): Monday, Wednesday, Friday and
+    /// Saturday, the Training Max Waves week, `weeks[i]` of them in each
+    /// week, the last week the current one. Only days already started count.
     private static func demo(weeks: [Int], lapsed: Bool) -> [WorkoutLog] {
         let cal = calendar
         let now = Date.now
         var thisWeek = cal.dateInterval(of: .weekOfYear, for: now)?.start ?? now
         if lapsed { thisWeek = cal.date(byAdding: .day, value: -14, to: thisWeek) ?? thisWeek }
-        let lifts = ["Bench Press", "Deadlift", "Back Squat", "Seated OHP", "Incline DB Press"]
-        let sleeps: [Double] = [7.8, 7.1, 5.9, 8.2, 7.4, 6.6]
-        let dayOffsets = [0, 1, 3, 5, 6]
-        var out: [WorkoutLog] = []
+        let dayOffsets = [0, 2, 4, 5]
+        var days: [Date] = []
         for (w, count) in weeks.enumerated() {
             guard let start = cal.date(byAdding: .day, value: (w - weeks.count + 1) * 7, to: thisWeek) else { continue }
-            let isCurrent = w == weeks.count - 1 && !lapsed
-            for i in 0..<count {
-                guard var day = cal.date(byAdding: .day, value: dayOffsets[i % dayOffsets.count], to: start) else { continue }
-                day = cal.date(bySettingHour: 18, minute: 0, second: 0, of: day) ?? day
-                if isCurrent && day > now { continue }
-                let sleep = sleeps[(w + i) % sleeps.count]
-                let record = w == weeks.count - 2 && (i == 0 || i == 2) ? [lifts[i]] : []
-                out.append(WorkoutLog(date: day, volume: 12_400 + (w * 260) + i * 900, records: record, sleep: sleep,
-                                      topSet: record.isEmpty ? nil : i == 0 ? "Bench 215 × 5" : "Squat 285 × 3"))
+            for i in 0..<min(count, dayOffsets.count) {
+                if let day = cal.date(byAdding: .day, value: dayOffsets[i], to: start) { days.append(day) }
             }
         }
-        return out
+        // Newest first: each workout starts at its own day's time, and one
+        // that hasn't started yet is left out.
+        var starts: [Date] = []
+        for day in days.sorted(by: >) {
+            let start = DemoLog.start(of: day, sessionsBack: starts.count, calendar: cal)
+            if start <= now { starts.append(start) }
+        }
+        return DemoLog.build(dates: starts).logs
     }
 }

@@ -1,5 +1,6 @@
 import SwiftUI
 import UserNotifications
+import Combine
 
 @main
 struct GymMaxxApp: App {
@@ -16,6 +17,8 @@ struct GymMaxxApp: App {
     @State private var splash = SplashClock.showsOnLaunch()
     /// Home's scale while the splash hands off into it (SplashView).
     @State private var homeScale: CGFloat = 1
+    /// The splash after onboarding's payoff: the zoom only, no clacks.
+    @State private var handoff = false
     /// The unit tests run inside the app. Then it shows nothing and starts
     /// nothing: no onboarding, Health, notifications or widgets.
     static let hostsUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
@@ -25,32 +28,40 @@ struct GymMaxxApp: App {
             Group {
                 if Self.hostsUnitTests {
                     Color.clear
+                } else if let page = WidgetGallery.page {
+                    // The screenshot walk's widget gallery (-uiTesting only).
+                    WidgetGalleryView(page: page)
                 } else if onboarded || finishedFirstRun {
                     RootView()
                         .transition(.opacity)
                 } else {
-                    FirstRunView {
-                        withAnimation(Motion.calm) {
-                            onboarded = true
-                            finishedFirstRun = true
-                        }
+                    FirstRunView { _ in
+                        // The payoff plays the splash's zoom into the first
+                        // Home; Bruut Pro rises over it (ProOffer).
+                        handoff = true
+                        splash = true
+                        onboarded = true
+                        finishedFirstRun = true
                     }
                         .transition(.opacity)
                 }
             }
             // Home is laid out under the splash from the first frame and
-            // grows the last few percent into place as it hands off.
-            .scaleEffect(homeScale)
+            // settles from 112% to full size through the B.
+            .scaleEffect(homeScale, anchor: UnitPoint(x: 0.5, y: 0.45))
             .overlay {
                 if splash {
-                    // Fully faded by the time it calls back, so it just goes.
-                    SplashView(homeScale: $homeScale) { splash = false }
+                    // Fully clear by the time it calls back, so it just goes.
+                    SplashView(homeScale: $homeScale, handoff: handoff) {
+                        splash = false
+                        handoff = false
+                    }
                 }
             }
             .environment(session)
             .preferredColorScheme(.dark)
-            // Selection is white, never coral (design-system.md §4): the
-            // selected tab, back chevrons, ProgressView and alert buttons.
+            // Selection is white, never red (red is the brand and the nav's
+            // pill): back chevrons, ProgressView and alert buttons.
             // Toggles are the one exception: on reads green (BruutToggleStyle).
             .tint(.white)
             .toggleStyle(.bruut)
@@ -111,7 +122,10 @@ struct GymMaxxApp: App {
         case "calendar": if onboarded || finishedFirstRun { AppNavigator.shared.request = .calendar }
         case "water": if onboarded || finishedFirstRun { AppNavigator.shared.request = .water }
         case "muscles": if onboarded || finishedFirstRun { AppNavigator.shared.request = .muscles }
-        case "home", "health", "comeback": break
+        case "health": if onboarded || finishedFirstRun { AppNavigator.shared.request = .health }
+        case "progress": if onboarded || finishedFirstRun { AppNavigator.shared.request = .progress }
+        case "home": if onboarded || finishedFirstRun { AppNavigator.shared.request = .home }
+        case "comeback": break
         default: received = SharedRoutine(url: url)
         }
     }
@@ -133,57 +147,82 @@ final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate {
     }
 }
 
-enum AppTab: Hashable { case home, train, eat, health, start }
-
+/// The four tabs (Home, Train, Progress, Health) under the floating nav
+/// (Shell.swift). Each tab keeps its own navigation stack, made the first
+/// time the tab is opened and kept while you switch, so a tab comes back
+/// where you left it. Pages pushed from a tab keep the nav with that tab lit;
+/// the logger, Done and Profile cover it.
 struct RootView: View {
     @Environment(WorkoutSession.self) private var session
     @State private var tab: AppTab = .home
+    /// Tabs opened so far: their stacks stay alive.
+    @State private var opened: Set<AppTab> = [.home]
     /// The one Profile, over whichever tab is showing.
     @State private var profile = ProfilePresenter.shared
     @State private var homePath = NavigationPath()
     @State private var trainPath = NavigationPath()
-    @State private var eatPath = NavigationPath()
+    @State private var progressPath = NavigationPath()
     @State private var healthPath = NavigationPath()
-    @State private var startPath = NavigationPath()
+    /// The nav steps aside while the keyboard is up.
+    @State private var keyboardUp = false
+    /// Bruut Pro, once, over the first Home (ProOffer).
+    @State private var proShown = false
     /// Home's workout card zooms open into the live workout.
     @Namespace private var workoutZoom
     /// One zoom namespace per tab's stack (`zoomNamespace`), so a screen
     /// open in two tabs at once never finds the other tab's source.
     @Namespace private var homeZoom
     @Namespace private var trainZoom
-    @Namespace private var eatZoom
+    @Namespace private var progressZoom
     @Namespace private var healthZoom
-    @Namespace private var startZoom
 
     var body: some View {
         @Bindable var session = session
-        TabView(selection: $tab) {
-            // One symbol family, all filled, all the same optical weight, and
-            // each one says what a lifter does there.
-            Tab("Home", systemImage: "house.fill", value: AppTab.home) {
-                stack($homePath, homeZoom) { HomeView(path: $homePath) }
-            }
-            Tab("Train", systemImage: "figure.strengthtraining.traditional", value: AppTab.train) {
-                stack($trainPath, trainZoom) { TrainView(path: $trainPath) }
-            }
-            Tab("Eat", systemImage: "fork.knife", value: AppTab.eat) {
-                stack($eatPath, eatZoom) { EatView() }
-            }
-            Tab("Health", systemImage: "heart.fill", value: AppTab.health) {
-                stack($healthPath, healthZoom) { HealthView() }
-            }
-            // Its own glass circle at the trailing edge, the way Music and
-            // Photos split search off: today's workout is one tap from anywhere.
-            Tab(value: AppTab.start, role: Self.startRole) {
-                stack($startPath, startZoom) { WorkoutPreview() }
-            } label: {
-                Label(session.isActive ? "Workout" : "Start", systemImage: session.isActive ? "bolt.fill" : "play.fill")
+        ZStack {
+            ForEach(AppTab.allCases) { t in
+                if opened.contains(t) {
+                    page(t)
+                        .opacity(tab == t ? 1 : 0)
+                        .allowsHitTesting(tab == t)
+                        .accessibilityHidden(tab != t)
+                        .zIndex(tab == t ? 1 : 0)
+                }
             }
         }
-        .tabBarMinimizeBehavior(.onScrollDown)
-        .workoutAccessory(session.isActive)
-        // The tab change's tick goes through Feel, so the Haptics setting holds.
-        .onChange(of: tab) { Feel.selection() }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !keyboardUp {
+                VStack(spacing: Space.g2) {
+                    if session.isActive {
+                        WorkoutAccessory()
+                            .frame(height: 50)
+                            .background {
+                                ZStack {
+                                    Capsule().fill(.ultraThinMaterial)
+                                    Capsule().fill(BottomNav.fill)
+                                }
+                            }
+                            .overlay { Capsule().strokeBorder(Color.white.opacity(0.09), lineWidth: 1) }
+                            .padding(.horizontal, Space.gutter)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                    BottomNav(selection: $tab) { again in
+                        // The current tab tapped again goes back to its root.
+                        withAnimation(Motion.snap) {
+                            switch again {
+                            case .home: homePath = NavigationPath()
+                            case .train: trainPath = NavigationPath()
+                            case .progress: progressPath = NavigationPath()
+                            case .health: healthPath = NavigationPath()
+                            }
+                        }
+                    }
+                }
+                .padding(.bottom, Space.g1)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
+        .onChange(of: tab, initial: true) { _, now in _ = opened.insert(now) }
         .fullScreenCover(isPresented: $session.showsLogger) {
             // The zoom lets a swipe down or a pinch close the cover, and a
             // press on the top bar with a little travel could start one and
@@ -191,6 +230,9 @@ struct RootView: View {
             LoggerView()
                 .navigationTransition(.zoom(sourceID: WorkoutZoom.id, in: workoutZoom))
                 .interactiveDismissDisabled()
+        }
+        .overlay {
+            if profile.staged { ProfileRoot() }
         }
         .fullScreenCover(isPresented: $session.showsDone) { DoneView() }
         .fullScreenCover(isPresented: $profile.isShown, onDismiss: { profile.path = NavigationPath() }) {
@@ -200,21 +242,156 @@ struct RootView: View {
         .onChange(of: session.showsLogger) { _, shown in if shown { profile.close() } }
         .onChange(of: session.showsDone) { _, shown in if shown { profile.close() } }
         .environment(\.workoutZoom, workoutZoom)
-        // A screen an App Intent or a widget asked for (AppNavigator).
+        // A screen an App Intent, a widget or a link asked for (AppNavigator).
         .onChange(of: AppNavigator.shared.request, initial: true) {
-            AppNavigator.shared.apply(tab: &tab, homePath: &homePath)
+            var paths = AppNavigator.Paths(home: homePath, train: trainPath, progress: progressPath, health: healthPath)
+            AppNavigator.shared.apply(tab: &tab, paths: &paths)
+            homePath = paths.home
+            trainPath = paths.train
+            progressPath = paths.progress
+            healthPath = paths.health
         }
-        .onAppear { Perf.rootAppeared() }
+        .onAppear {
+            Perf.rootAppeared()
+            stageForScreens()
+        }
+        .sheet(isPresented: $proShown, onDismiss: proClosed) {
+            ProOfferSheet { proShown = false }
+        }
+        .task {
+            // After the zoom into Home has landed.
+            guard ProOffer.pending else { return }
+            try? await Task.sleep(for: .milliseconds(ProOffer.staged ? 600 : 1300))
+            proShown = true
+        }
     }
 
-    /// iOS 27's prominent role puts Start in the tab bar's separate
-    /// trailing slot by name. On iOS 26 the search role is what gives a tab
-    /// that slot, so it stays.
-    private static var startRole: TabRole {
-        if #available(iOS 27, *) {
-            return .prominent
-        } else {
-            return .search
+    /// The Pro sheet closed: it never comes back, and Start on the payoff
+    /// goes on to the logger.
+    private func proClosed() {
+        let start = ProOffer.startAfter
+        ProOffer.clear()
+        if start, !session.isActive { session.start() }
+    }
+
+    @ViewBuilder private func page(_ t: AppTab) -> some View {
+        switch t {
+        case .home: stack($homePath, homeZoom) { HomeView(path: $homePath) }
+        case .train: stack($trainPath, trainZoom) { TrainView(path: $trainPath) }
+        case .progress: stack($progressPath, progressZoom) { ProgressTab(path: $progressPath) }
+        case .health: stack($healthPath, healthZoom) { HealthView(path: $healthPath) }
+        }
+    }
+
+    /// Design-review renders (Scripts/screens.sh): `-screen train` and the
+    /// like open that screen at launch, so a Simulator screenshot needs no
+    /// UI-test taps. UI tests only.
+    private func stageForScreens() {
+        guard Motion.uiTesting, let screen = UserDefaults.standard.string(forKey: "screen") else { return }
+        switch screen {
+        case "train": tab = .train
+        case "progress", "progressDoors": tab = .progress
+        case "calendar":
+            tab = .progress
+            progressPath.append(CalendarLink())
+        case "lift":
+            tab = .progress
+            progressPath.append(Route.lift("Bench Press"))
+        case "records":
+            tab = .progress
+            progressPath.append(Route.records)
+        case "badges", "badgeDetail":
+            tab = .progress
+            progressPath.append(Route.badges)
+        case "muscles", "muscleCallout":
+            tab = .progress
+            progressPath.append(Route.muscles)
+        case "yearInIron":
+            tab = .progress
+            if case .ready(let year) = YearInIron.currentStatus() {
+                progressPath.append(YearInIronLink(year: year))
+            }
+        case "recap":
+            tab = .progress
+            progressPath.append(Route.monthlyRecap)
+        case "health": tab = .health
+        case "readiness", "body", "logSheet", "supplements", "labs":
+            tab = .health
+            let route: Route = switch screen {
+            case "readiness": .readiness
+            case "supplements": .supplements
+            case "labs": .labs
+            default: .body
+            }
+            healthPath.append(route)
+        case "water", "drink":
+            tab = .health
+            healthPath.append(Route.water)
+        case "steps":
+            tab = .health
+            healthPath.append(Route.steps)
+        case "preview":
+            tab = .train
+            trainPath.append(Route.workout)
+        case "programs":
+            tab = .train
+            trainPath.append(Route.programs)
+        case "program":
+            tab = .train
+            trainPath.append(Route.programs)
+            trainPath.append(Route.program("Power Upper Lower"))
+        case "editor":
+            // TrainView opens its Edit sheet when it sees this screen.
+            tab = .train
+        case "library":
+            tab = .train
+            trainPath.append(Route.library(dumbbells: false))
+        case "howto":
+            tab = .train
+            trainPath.append(Route.howTo("Bench Press"))
+        case "loggerPad":
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(600))
+                session.start()
+            }
+        case "loggerMid", "record", "done":
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(600))
+                session.start()
+                try? await Task.sleep(for: .milliseconds(500))
+                // A record needs a best to beat: 5 lb over it on set 1
+                // (the trained account's lifts have one).
+                if screen != "loggerMid", session.lift.best > 0 {
+                    session.pickWeight(session.lift.best + 5)
+                }
+                _ = session.log(0)
+                if screen != "record" {
+                    try? await Task.sleep(for: .milliseconds(400))
+                    _ = session.log(1)
+                }
+                if screen == "done" {
+                    // Three sets in, so it reads Trained, not a short session.
+                    try? await Task.sleep(for: .milliseconds(400))
+                    _ = session.log(2)
+                    try? await Task.sleep(for: .milliseconds(400))
+                    session.finish()
+                }
+            }
+        case "profile", "iconPicker":
+            // Profile drawn over the tabs from the first frame, as its cover
+            // shows it: a cover asked for during a busy launch was dropped
+            // about one run in two.
+            var path = NavigationPath()
+            if screen == "iconPicker" { path.append(Route.appIcon) }
+            profile.path = path
+            profile.staged = true
+        case "logger":
+            // A cover needs the root on screen and settled first.
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(1500))
+                session.start()
+            }
+        default: tab = .home
         }
     }
 
@@ -227,6 +404,7 @@ struct RootView: View {
                     RouteScreen(route: route, zoom: zoom) { path.wrappedValue = NavigationPath() }
                 }
                 .navigationDestination(for: CalendarLink.self) { _ in WorkoutCalendarView() }
+                .navigationDestination(for: YearInIronLink.self) { link in YearInIronPage(year: link.year) }
         }
         .environment(\.zoomNamespace, zoom)
         .overlay { EdgeFades() }
@@ -250,8 +428,21 @@ private struct RouteScreen: View {
         case .together: TrainTogetherView()
         case .steps: StepsView().zoomDestination(ZoomID.steps, in: zoom)
         case .monthlyRecap: MonthlyRecapView().zoomDestination(ZoomID.monthlyRecap, in: zoom)
-        case .eat: EatView()
         case .water: WaterTrackerView().zoomDestination(ZoomID.water, in: zoom)
+        case .library(let dumbbells): ExerciseLibraryView(startKit: dumbbells ? .dumbbell : nil, pushed: true)
+        case .howTo(let name): LiftHowToPage(name: name)
+        case .program(let name):
+            if let p = TrainingProgram.named(name) {
+                ProgramDetailView(program: p) { reset() }
+            }
+        case .lift(let name): LiftPage(name: name)
+        case .records: PlateWallView()
+        case .badges: BadgesView()
+        case .readiness: ReadinessPage()
+        case .body: BodyPage()
+        case .supplements: SupplementsPage()
+        case .labs: LabsPage()
+        case .appIcon: AppIconPicker()
         }
     }
 }
@@ -259,14 +450,15 @@ private struct RouteScreen: View {
 // MARK: - Profile, one screen over every tab
 
 /// Profile is one screen over the tabs, not a page each tab pushes: the
-/// avatar on any tab opens it, Close puts it away, and switching tabs never
-/// lands on a stale copy. Deep links into it (the heatmap widget's
-/// calendar) open it with `path` already set.
+/// avatar on any tab opens it and its × puts it away.
 @Observable
 final class ProfilePresenter {
     static let shared = ProfilePresenter()
     var isShown = false
-    /// Profile's own stack: Calendar, Plate Wall, Settings and the rest.
+    /// The screenshot walk's Profile, drawn over the tabs without the cover
+    /// (RootView.stageForScreens).
+    var staged = false
+    /// Profile's own stack: Equipment, Settings and the rest.
     var path = NavigationPath()
 
     /// Opens Profile at its top, or at `path` (a deep link).
@@ -277,6 +469,7 @@ final class ProfilePresenter {
 
     func close() {
         isShown = false
+        staged = false
     }
 }
 
@@ -288,16 +481,7 @@ private struct ProfileRoot: View {
 
     var body: some View {
         NavigationStack(path: $presenter.path) {
-            ProfileView()
-                .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button { presenter.close() } label: {
-                            Image(systemName: "xmark").font(.system(size: 15, weight: .bold))
-                        }
-                        .accessibilityLabel("Close Profile")
-                        .accessibilityIdentifier("profileClose")
-                    }
-                }
+            ProfileView { presenter.close() }
                 .navigationDestination(for: Route.self) { route in
                     RouteScreen(route: route, zoom: zoom) { presenter.path = NavigationPath() }
                 }
@@ -308,24 +492,21 @@ private struct ProfileRoot: View {
     }
 }
 
-/// Scrolling content fades out under the status bar, and dims a little under
-/// the glass tab bar and workout accessory. Sits in
-/// the stack's safe areas only, so it never dims content a screen shows.
+/// Scrolling content dims a little under the floating nav and the workout
+/// bar. The fade under the status bar is each root's own (`statusFade`), so
+/// a washed root can fade into its wash. Sits in the stack's bottom safe
+/// area only, so it never dims content a screen shows.
 private struct EdgeFades: View {
     var body: some View {
         GeometryReader { g in
             VStack(spacing: 0) {
-                LinearGradient(stops: [.init(color: Sprint.bg, location: 0), .init(color: Sprint.bg.opacity(0.85), location: 0.55),
-                                       .init(color: Sprint.bg.opacity(0), location: 1)],
-                               startPoint: .top, endPoint: .bottom)
-                    .frame(height: g.safeAreaInsets.top + 10)
                 Spacer(minLength: 0)
-                // Light on purpose: the glass bar should bend the content under
-                // it, not sit on a black band.
+                // Light on purpose: the frosted nav should sit over the
+                // content, not on a black band.
                 LinearGradient(stops: [.init(color: Sprint.bg.opacity(0), location: 0), .init(color: Sprint.bg.opacity(0.35), location: 0.5),
                                        .init(color: Sprint.bg.opacity(0.55), location: 1)],
                                startPoint: .top, endPoint: .bottom)
-                    .frame(height: g.safeAreaInsets.bottom + 20)
+                    .frame(height: min(g.safeAreaInsets.bottom, 90) + 20)
             }
             .ignoresSafeArea()
         }
@@ -334,20 +515,8 @@ private struct EdgeFades: View {
     }
 }
 
-private extension View {
-    /// The workout bar shows only while a workout is under way. Before the
-    /// user starts one, the tab bar stands alone.
-    @ViewBuilder func workoutAccessory(_ active: Bool) -> some View {
-        if #available(iOS 26.1, *) {
-            tabViewBottomAccessory(isEnabled: active) { WorkoutAccessory() }
-        } else {
-            tabViewBottomAccessory { if active { WorkoutAccessory() } }
-        }
-    }
-}
-
-/// Rides above the glass tab bar while a workout is in progress: one tap away
-/// from every tab, with the rest countdown showing. No coral and nothing
+/// Rides above the nav while a workout is in progress: one tap away
+/// from every tab, with the rest countdown showing. No primary fill and nothing
 /// pulses (design-system.md §6.10): a white lift glyph in a small tile, and
 /// while resting the rest in steel words with white digits, never a fill.
 private struct WorkoutAccessory: View {

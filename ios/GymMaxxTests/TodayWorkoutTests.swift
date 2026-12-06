@@ -45,8 +45,24 @@ struct TodayWorkoutTests {
         #expect(!t.deload)
     }
 
-    @Test func aPlanStyleProgramIsTheSavedPlan() {
+    /// Changed on purpose: every program now runs from its own days, so
+    /// 6-Day Push Pull Legs is its first day, not the saved plan.
+    @Test func aProgramWithDaysIsItsFirstDay() throws {
         let t = resolve(ppl)
+        #expect(t.source == .programDay)
+        #expect(t.ownDays)
+        #expect(!t.isWaves)
+        #expect(t.editable)
+        #expect(t.name == "Push · bench")
+        #expect(t.program == "6-Day Push Pull Legs")
+        #expect(t.lifts.first?.name == "Bench Press")
+        #expect(t.weeks == nil)
+        #expect(t.weekText == "Week 1")
+        #expect(t.topSet == nil)
+    }
+
+    @Test func aProgramWithoutTheKitIsThePlan() {
+        let t = resolve(ppl, kit: false)
         #expect(t.source == .plan)
         #expect(t.lifts.map(\.id) == plan.map(\.lift.id))
     }
@@ -162,6 +178,26 @@ struct TodayWorkoutTests {
         try withLiftHistory { _ in
             try withDefaults([TodayWorkout.programKey: nil]) {
                 try startsWhatItShows()
+            }
+        }
+    }
+
+    @Test func aDumbbellDayStartsWhatEveryScreenShows() throws {
+        try withLiftHistory { _ in
+            try withProgramRun { _ in
+                try withDefaults([TodayWorkout.programKey: "Dumbbell Full Body", HomeKit.gymKey: 2]) {
+                    let program = try #require(TrainingProgram.named("Dumbbell Full Body"))
+                    ProgramRun.start(program)
+                    WorkoutSession.persists = false
+                    let s = WorkoutSession()
+                    if s.isActive { s.discard() }
+                    #expect(s.today.ownDays)
+                    #expect(s.today.name == "Full body · A")
+                    #expect(s.today.lifts.allSatisfy { ExerciseLibrary.named($0.name)?.stations.isEmpty == true })
+                    try startsWhatItShows()
+                    // Starting it kept what the day asked, for Finish.
+                    #expect(ProgramRun.saved?.open != nil)
+                }
             }
         }
     }

@@ -84,29 +84,33 @@ enum StepScrubFeel {
     }
 }
 
-// MARK: - The chart board
+// MARK: - The chart
 
-/// The range control, the period's header with its arrows, the readout,
-/// the bars and the period's three insights, as one board.
+/// The range switch (D, W, M, Y as a white pill), the period's caps and,
+/// for a week or longer, its average a day with one sentence; then the
+/// bars to drag along with a callout over the one under the finger, and
+/// three insights over a hairline: the best, the streak, and the newest
+/// awards.
 struct StepChartCard: View {
     let model: StepChartModel
     let store: StepsStore
     let history: StepHistory
 
-    @AppStorage("stepChartRange") private var rangeRaw = StepRange.week.rawValue
+    @AppStorage("stepChartRange") private var rangeRaw = StepRange.day.rawValue
     /// Pages back from now: 0 is this day, week, month or year.
     @State private var offset = 0
     /// The category under the finger, from Swift Charts.
     @State private var raw: String?
-    /// The bar the readout shows, from the scrub or VoiceOver.
+    /// The bar the callout shows, from the scrub or VoiceOver.
     @State private var selected: Int?
     /// An earlier day's hours, for Day paged back.
     @State private var pastHours: [Int] = []
-    @State private var showSource = false
     @State private var plotWidth: CGFloat = 300
+    @State private var inbox = BadgeInbox.shared
+    @State private var open: BadgeInfo?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var range: StepRange { StepRange(rawValue: rangeRaw) ?? .week }
+    private var range: StepRange { StepRange(rawValue: rangeRaw) ?? .day }
     private var cal: Calendar { model.calendar }
     private var anchor: Date { StepBuckets.shift(.now, range, by: offset, calendar: cal) }
 
@@ -120,44 +124,45 @@ struct StepChartCard: View {
     var body: some View {
         let p = period(range, at: anchor)
         let previous = range == .day ? nil : period(range, at: StepBuckets.shift(anchor, range, by: -1, calendar: cal))
-        let bar = selected.flatMap { i in p.bars.indices.contains(i) ? p.bars[i] : nil }
-        VStack(spacing: 0) {
-            BoardHeader {
-                Text(title(p)).boardTag()
-                    .contentTransition(.opacity)
-                    .accessibilityAddTraits(.isHeader)
-            } trailing: {
-                HStack(spacing: Space.g1) {
-                    arrow(-1, enabled: canGoBack(p))
-                    arrow(1, enabled: offset < 0)
+        VStack(alignment: .leading, spacing: Space.g3) {
+            HStack(alignment: .top, spacing: Space.g2) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: Space.g1) {
+                        Caps(text: title(p))
+                            .contentTransition(.opacity)
+                            .accessibilityAddTraits(.isHeader)
+                        if canGoBack(p) || offset < 0 {
+                            arrow(-1, enabled: canGoBack(p))
+                            arrow(1, enabled: offset < 0)
+                        }
+                    }
+                    if range != .day {
+                        Text(p.average.formatted())
+                            .wide(.profile)
+                            .foregroundStyle(Color.white)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                            .contentTransition(.numericText())
+                    }
+                }
+                Spacer(minLength: Space.g2)
+                MiniTrack(options: StepRange.allCases, selected: range, title: { String($0.rawValue.prefix(1)) },
+                          identifier: { "stepRange-\($0.rawValue)" }, label: "Range") { r in
+                    Motion.perform(Motion.snap, reduceMotion: reduceMotion) {
+                        rangeRaw = r.rawValue
+                        offset = 0
+                    }
                 }
             }
-            VStack(alignment: .leading, spacing: Space.g3) {
-                rangePicker
-                readout(p, previous: previous, bar: bar)
-                chart(p)
-                GoalBarLegend(met: legendMet, today: p.bars.contains(where: { $0.isCurrent && !$0.isFuture }) ? legendToday : nil)
-                insights(p)
-                    .padding(.top, Space.g1)
-                Button { Motion.perform(Motion.settle, reduceMotion: reduceMotion) { showSource.toggle() } } label: {
-                    Text(showSource
-                         ? "Watch \(store.today.watch.formatted()) + iPhone \(store.today.phone.formatted()) today. Apple Health counts each step once, which is why other apps can disagree. Days before Bruut kept your goal are judged against today's floor."
-                         : "From Apple Health · Watch and iPhone, counted once")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Sprint.faint)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, minHeight: Space.minHit, alignment: .leading)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("stepSource")
+            if range != .day {
+                weekLine(p, previous: previous)
             }
-            .padding(.horizontal, 14)
-            .padding(.top, Space.g3)
+            chart(p)
+            insights(p)
+                .padding(.top, Space.g2)
         }
-        .boardCard()
         .accessibilityIdentifier("stepHours")
+        .sheet(item: $open) { BadgeDetailSheet(info: $0) }
         .task(id: dayKey) { await loadPastHours() }
         .onChange(of: rangeRaw) { _, _ in resetScrub() }
         .onChange(of: offset) { _, _ in resetScrub() }
@@ -170,21 +175,39 @@ struct StepChartCard: View {
         let start = p.interval.start
         switch range {
         case .day:
-            if offset == 0 { return "Today" }
-            if offset == -1 { return "Yesterday" }
+            if offset == 0 { return "Today by hour" }
+            if offset == -1 { return "Yesterday by hour" }
             return start.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
         case .week:
-            if offset == 0 { return "This week" }
-            if offset == -1 { return "Last week" }
+            if offset == 0 { return "This week · a day" }
+            if offset == -1 { return "Last week · a day" }
             let end = cal.date(byAdding: .day, value: -1, to: p.interval.end) ?? start
-            return "\(start.formatted(.dateTime.month(.abbreviated).day())) – \(end.formatted(.dateTime.month(.abbreviated).day()))"
+            return "\(start.formatted(.dateTime.month(.abbreviated).day())) – \(end.formatted(.dateTime.month(.abbreviated).day())) · a day"
         case .month:
-            return cal.isDate(start, equalTo: .now, toGranularity: .year)
+            let name = cal.isDate(start, equalTo: .now, toGranularity: .year)
                 ? start.formatted(.dateTime.month(.wide))
                 : start.formatted(.dateTime.month(.abbreviated).year())
+            return name + " · a day"
         case .year:
-            return start.formatted(.dateTime.year())
+            return start.formatted(.dateTime.year()) + " · a day"
         }
+    }
+
+    /// "2 of 5 days at 10,000 · ▲ 6% on last week".
+    private func weekLine(_ p: StepPeriod, previous: StepPeriod?) -> some View {
+        let goal = p.goalLine.map { $0.formatted() } ?? "your goal"
+        let unit = range == .year ? "months" : "days"
+        let lead = Text("\(p.met) of \(p.counted)").foregroundStyle(Color.white).fontWeight(.heavy)
+        var line = Text("\(lead) \(unit) at \(goal)")
+        if let previous, let change = StepBuckets.change(p, from: previous) {
+            let arrow = Text("\(change >= 0 ? "▲" : "▼") \(abs(change))%").foregroundStyle(change >= 0 ? Sprint.done : Sprint.muted)
+            line = Text("\(line) · \(arrow) on last \(range.rawValue.lowercased())")
+        }
+        return line
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Color.white.opacity(0.86))
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func canGoBack(_ p: StepPeriod) -> Bool {
@@ -197,116 +220,27 @@ struct StepChartCard: View {
             Motion.perform(Motion.snap, reduceMotion: reduceMotion) { offset += step }
         } label: {
             Image(systemName: step < 0 ? "chevron.left" : "chevron.right")
-                .font(.system(size: 13, weight: .heavy))
+                .font(.caption2.weight(.heavy))
                 .foregroundStyle(Color.white)
-                .frame(width: 30, height: 30)
-                .background(Color.white.opacity(0.09), in: .circle)
+                .frame(width: 22, height: 22)
+                .background(Sprint.s2, in: .circle)
                 .hitArea44()
         }
-        .pressFeel()
+        .buttonStyle(.plain)
         .opacity(enabled ? 1 : 0.3)
         .disabled(!enabled)
         .accessibilityLabel(step < 0 ? "Previous \(range.rawValue.lowercased())" : "Next \(range.rawValue.lowercased())")
         .accessibilityIdentifier(step < 0 ? "stepPrev" : "stepNext")
     }
 
-    // MARK: Range control
+    // MARK: Callout words
 
-    /// Four equal segments on one dark track. The picked one is a light
-    /// pill, not coral: picking a range isn't the screen's action.
-    private var rangePicker: some View {
-        SegmentedTrack(options: StepRange.allCases, selected: range, title: { $0.rawValue },
-                       identifier: { "stepRange-\($0.rawValue)" }, label: "Range") { r in
-            Motion.perform(Motion.snap, reduceMotion: reduceMotion) {
-                rangeRaw = r.rawValue
-                offset = 0
-            }
-        }
-    }
-
-    // MARK: Readout
-
-    /// The period's summary, or the bar under the finger, in one fixed
-    /// layout so nothing moves while scrubbing.
-    private func readout(_ p: StepPeriod, previous: StepPeriod?, bar: StepBar?) -> some View {
-        let value = bar?.steps ?? (range == .day ? p.total : p.average)
-        return HStack(alignment: .lastTextBaseline, spacing: Space.g2) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(bar.map { label($0) } ?? summaryLabel)
-                    .font(.system(size: 10.5, weight: .bold))
-                    .tracking(0.7)
-                    .textCase(.uppercase)
-                    .foregroundStyle(Sprint.muted)
-                    .lineLimit(1)
-                HStack(alignment: .firstTextBaseline, spacing: 5) {
-                    Text(value.formatted())
-                        .bigNumber(40, .heavy)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                    Text(range == .year && bar != nil ? "a day" : "steps")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Sprint.muted)
-                }
-            }
-            Spacer(minLength: Space.g2)
-            readoutTrailing(p, previous: previous, bar: bar)
-                .padding(.bottom, 6)
-        }
-        .frame(minHeight: 62, alignment: .bottomLeading)
-        .animation(nil, value: selected)
-        .accessibilityHidden(true)
-    }
-
-    private var summaryLabel: String {
-        switch range {
-        case .day: offset == 0 ? "So far today" : "Total"
-        case .week, .month, .year: "Average a day"
-        }
-    }
-
-    @ViewBuilder
-    private func readoutTrailing(_ p: StepPeriod, previous: StepPeriod?, bar: StepBar?) -> some View {
-        if let bar {
-            if bar.met {
-                let metText: String = range == .day ? "\(StepRules.hourTarget)+" : "Goal met"
-                Label(metText, systemImage: "checkmark")
-                    .font(.footnote.weight(.bold))
-                    .foregroundStyle(Sprint.done)
-                    .labelStyle(.titleAndIcon)
-            } else if bar.isBest {
-                Text("Best of the \(range.rawValue.lowercased())").font(.footnote.weight(.semibold)).foregroundStyle(Color.white)
-            } else if let goal = bar.goal, (goal > 0), !bar.isFuture {
-                Text("\(max(0, goal - bar.steps).formatted()) short")
-                    .font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted)
-            }
-        } else if range == .day {
-            Text("\(p.met) of \(p.counted) hours at \(StepRules.hourTarget)+")
-                .font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted)
-                .monospacedDigit()
-        } else {
-            VStack(alignment: .trailing, spacing: 2) {
-                if let previous, let change = StepBuckets.change(p, from: previous) {
-                    HStack(spacing: 3) {
-                        Image(systemName: change >= 0 ? "arrowtriangle.up.fill" : "arrowtriangle.down.fill")
-                            .font(.system(size: 9, weight: .bold))
-                        Text("\(abs(change))% on last \(range.rawValue.lowercased())")
-                    }
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(change >= 0 ? Sprint.done : Sprint.muted)
-                }
-                Text("Total \(p.total.formatted())")
-                    .font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
-                    .monospacedDigit()
-            }
-        }
-    }
-
-    /// "2 – 3 PM", "Tue, Dec 1", "October".
+    /// "4 – 5 PM", "Tue, Dec 1", "October".
     private func label(_ b: StepBar) -> String {
         switch range {
         case .day: hourSpan(b)
         case .week, .month: b.start.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
-        case .year: b.start.formatted(.dateTime.month(.wide)) + " · average"
+        case .year: b.start.formatted(.dateTime.month(.wide)) + " · a day"
         }
     }
 
@@ -344,16 +278,18 @@ struct StepChartCard: View {
 
     private func chart(_ p: StepPeriod) -> some View {
         // Swift Charts' closures can't read main-actor statics, so every
-        // colour and label they need is captured here first. The bar
-        // language is the goal charts' (`GoalBars`): green met, white not,
-        // the bar still filling in dashed (drawn by the overlay).
-        let fills = Dictionary(uniqueKeysWithValues: p.bars.map { ($0.index, GoalBars.fill(Self.state($0))) })
-        let radius = GoalBars.radius
-        let dimmed = GoalBars.dimmed
-        let rule = GoalBars.goal
-        let ruleStroke = GoalBars.goalStroke
-        let grid = GoalBars.grid
-        let gridStroke = GoalBars.gridStroke
+        // colour and label they need is captured here first. By hour: white
+        // at 250 or more, grey under it. By day: green met, white short.
+        // The bar still filling in is dashed (drawn by the overlay).
+        let day = range == .day
+        let quiet = HealthLook.quietBar
+        let fills = Dictionary(uniqueKeysWithValues: p.bars.map { b in
+            (b.index, day ? (b.met ? Color.white : quiet) : GoalBars.fill(Self.state(b)))
+        })
+        let radius: CGFloat = day ? 3 : 8
+        let dimmed = 0.3
+        let rule: Color = Color.white.opacity(0.4)
+        let ruleStroke = StrokeStyle(lineWidth: 1, dash: [3, 4])
         let faint = Sprint.faint
         let picked = selected
         let keys = p.bars.map { "\($0.index)" }
@@ -361,18 +297,25 @@ struct StepChartCard: View {
         let labelKeys = Array(labels.keys).sorted { (Int($0) ?? 0) < (Int($1) ?? 0) }
         let width = barWidth(count: p.bars.count)
         let goal = p.goalLine
-        // The goal is labelled on the axis, in white, where the dashed line
-        // meets it; the automatic labels near it step aside.
-        let goalValue = goal ?? -1
-        let goalLabel = goal.map { StepAwards.compact($0) } ?? ""
-        let goalMarks = goal.map { [$0] } ?? []
+        let goalLabel = day ? "\(StepRules.hourTarget) an hour" : goal.map { StepAwards.compact($0) } ?? ""
         let current = p.bars.first { $0.isCurrent && !$0.isFuture }
         let currentKey = current.map { "\($0.index)" }
-        let currentInk = current.map { GoalBars.outline(Self.state($0)) } ?? Color.white
+        let currentInk: Color = day ? Color.white : current.map { GoalBars.outline(Self.state($0)) } ?? Color.white
         let currentOpacity = (picked == nil) || (picked == current?.index) ? 1 : dimmed
+        let held = picked.flatMap { i in p.bars.indices.contains(i) ? p.bars[i] : nil }
+        let heldTitle = held.map { label($0) } ?? ""
+        let heldUnit = range == .year ? "a day" : "steps"
+        let calloutFont: Font = .wide(.row)
+        // Every bar sits in a faint slot as tall as the chart, fainter for
+        // what's still to come, so an empty hour or day still reads as a place.
+        let tallest = max(p.bars.map(\.steps).max() ?? 0, goal ?? 0)
+        let top = max(1, Int((Double(tallest) * 1.08).rounded(.up)))
         return Chart {
             ForEach(p.bars) { b in
-                BarMark(x: .value("Bar", "\(b.index)"), y: .value("Steps", b.steps), width: .fixed(width))
+                BarMark(x: .value("Bar", "\(b.index)"), yStart: .value("Floor", 0), yEnd: .value("Slot", top), width: .fixed(width))
+                    .cornerRadius(min(radius, width / 2))
+                    .foregroundStyle(Color.white.opacity(b.isFuture ? 0.02 : 0.045))
+                BarMark(x: .value("Bar", "\(b.index)"), yStart: .value("Floor", 0), yEnd: .value("Steps", b.steps), width: .fixed(width))
                     .cornerRadius(min(radius, width / 2))
                     .foregroundStyle(fills[b.index] ?? Color.clear)
                     .opacity((picked == nil) || (picked == b.index) ? 1 : dimmed)
@@ -381,9 +324,34 @@ struct StepChartCard: View {
                 RuleMark(y: .value("Goal", goal))
                     .foregroundStyle(rule)
                     .lineStyle(ruleStroke)
+                    .annotation(position: .top, alignment: day ? .leading : .trailing, spacing: 2) {
+                        Text(goalLabel)
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(Color.white.opacity(0.7))
+                    }
+            }
+            if let held {
+                RuleMark(x: .value("Bar", "\(held.index)"))
+                    .foregroundStyle(Color.clear)
+                    .annotation(position: .top, spacing: 0, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
+                        VStack(spacing: 0) {
+                            Text(heldTitle)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(Color.black.opacity(0.6))
+                            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                                Text(held.steps.formatted()).font(calloutFont)
+                                Text(heldUnit).font(.caption2.weight(.semibold))
+                            }
+                            .foregroundStyle(Color.black)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Color.white, in: .rect(cornerRadius: 10, style: .continuous))
+                    }
             }
         }
         .chartXScale(domain: keys)
+        .chartYScale(domain: 0...top)
         .chartXSelection(value: $raw)
         .chartOverlay { proxy in
             if let current {
@@ -391,24 +359,7 @@ struct StepChartCard: View {
                           color: currentInk, opacity: currentOpacity)
             }
         }
-        .chartYAxis {
-            AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { v in
-                AxisGridLine(stroke: gridStroke).foregroundStyle(grid)
-                AxisValueLabel {
-                    if let n = v.as(Int.self), !((goalValue > 0) && (abs(n - goalValue) * 5 < goalValue)) {
-                        Text(n >= 1000 ? "\(n / 1000)K" : "\(n)")
-                    }
-                }
-                .font(.caption2).foregroundStyle(faint)
-            }
-            AxisMarks(position: .trailing, values: goalMarks) { _ in
-                AxisValueLabel {
-                    Text(goalLabel)
-                        .font(.caption2.weight(.heavy))
-                        .foregroundStyle(Color.white)
-                }
-            }
-        }
+        .chartYAxis(.hidden)
         .chartXAxis {
             AxisMarks(values: labelKeys) { v in
                 AxisValueLabel {
@@ -420,11 +371,11 @@ struct StepChartCard: View {
                 .font(.caption2.weight(.semibold))
             }
         }
-        .frame(height: 150)
+        .frame(height: day ? 140 : 150)
         .onGeometryChange(for: CGFloat.self) { proxy in
             proxy.size.width
         } action: { w in
-            plotWidth = max(120, w - 30)
+            plotWidth = max(120, w)
         }
         .onChange(of: raw) { _, key in scrub(to: key, in: p) }
         .accessibilityElement(children: .ignore)
@@ -448,23 +399,6 @@ struct StepChartCard: View {
         GoalBarState.of(met: b.met, isCurrent: b.isCurrent, isFuture: b.isFuture)
     }
 
-    /// The legend's words for this range.
-    private var legendMet: String {
-        switch range {
-        case .day: "hit \(StepRules.hourTarget)+ steps"
-        case .week, .month: "met the goal"
-        case .year: "averaged the goal"
-        }
-    }
-
-    private var legendToday: String {
-        switch range {
-        case .day: "this hour so far"
-        case .week, .month: "today so far"
-        case .year: "this month so far"
-        }
-    }
-
     /// Bars a little narrower than their slot: 62% of it, at most 26 pt.
     private func barWidth(count: Int) -> CGFloat {
         guard count > 0 else { return 8 }
@@ -479,7 +413,10 @@ struct StepChartCard: View {
             case .day:
                 if b.index % 6 == 0 {
                     let h = b.index
-                    out["\(h)"] = h == 0 ? "12a" : h == 12 ? "12p" : h < 12 ? "\(h)a" : "\(h - 12)p"
+                    out["\(h)"] = h == 0 ? "12 AM" : h == 12 ? "12 PM" : h < 12 ? "\(h) AM" : "\(h - 12) PM"
+                } else if b.index == 23 {
+                    // The day's end, under the last slot.
+                    out["23"] = "12 AM"
                 }
             case .week:
                 out["\(b.index)"] = b.start.formatted(.dateTime.weekday(.narrow))
@@ -495,7 +432,7 @@ struct StepChartCard: View {
     // MARK: Scrubbing
 
     /// The finger moved to `key`: show that bar, and tick once per new bar.
-    /// Bars still to come are skipped; letting go brings the summary back.
+    /// Bars still to come are skipped; letting go brings the chart back.
     private func scrub(to key: String?, in p: StepPeriod) {
         guard let key, let i = Int(key), let last = p.lastIndex else {
             if raw == nil { selected = nil }
@@ -542,11 +479,12 @@ struct StepChartCard: View {
 
     // MARK: Insights
 
-    /// Best this period, the average a day, and the goal streak, as three
-    /// small numbers over a hairline.
+    /// The best hour (or day, or month), the day streak in green, and the
+    /// three newest awards as medals, over a hairline. Awards › opens All
+    /// badges.
     private func insights(_ p: StepPeriod) -> some View {
         let best = p.best
-        let bestValue = best.map { StepAwards.compact($0.steps) } ?? "–"
+        let bestValue = best.map { $0.steps.formatted() } ?? "–"
         let bestLabel: String
         let bestWhen: String
         switch range {
@@ -555,37 +493,75 @@ struct StepChartCard: View {
             bestWhen = best.map { $0.start.formatted(.dateTime.hour()) } ?? "No steps yet"
         case .week, .month:
             bestLabel = "Best day"
-            bestWhen = best.map { $0.start.formatted(.dateTime.weekday(.abbreviated).day()) } ?? "No steps yet"
+            bestWhen = best.map { $0.start.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) } ?? "No steps yet"
         case .year:
             bestLabel = "Best month"
             bestWhen = best.map { $0.start.formatted(.dateTime.month(.abbreviated)) + " · a day" } ?? "No steps yet"
         }
-        let middle: (String, String, String) = range == .day
-            ? ("\(p.met)", "Hours \(StepRules.hourTarget)+", "of \(p.counted) so far")
-            : (p.counted > 0 ? "\(p.met)/\(p.counted)" : "–", "Goal days", p.counted > 0 ? "met this \(range.rawValue.lowercased())" : "no history")
-        return VStack(spacing: Space.g3) {
-            BoardRule()
-            HStack(alignment: .center, spacing: 0) {
-                insight(bestValue, bestLabel, bestWhen)
-                divider
-                insight(middle.0, middle.1, middle.2)
-                divider
-                insight("\(model.streak)", "Streak", model.streak == 1 ? "day on goal" : "days on goal",
-                        tint: model.streak > 0 ? Sprint.done : Color.white)
+        let awards = StepAwards.all(store: store, history: history, remembered: inbox.remembered)
+        let infos = awards.map(\.info)
+        let newest = Array(awards.filter { !$0.locked }
+            .sorted { ($0.earnedOn ?? .distantPast) > ($1.earnedOn ?? .distantPast) }
+            .prefix(3))
+        let fresh = Date.now.addingTimeInterval(-2 * 86_400)
+        return VStack(alignment: .leading, spacing: Space.g3) {
+            TileRule()
+            GeometryReader { geo in
+                let unit = geo.size.width / (0.9 + 0.8 + 1.45)
+                HStack(alignment: .top, spacing: 0) {
+                    insight(bestValue, "\(bestLabel)\n\(bestWhen)")
+                        .frame(width: unit * 0.9, alignment: .leading)
+                    insight("\(model.streak)", "Day streak\non goal", tint: model.streak > 0 ? Sprint.done : Color.white)
+                        .frame(width: unit * 0.8, alignment: .leading)
+                    NavigationLink(value: Route.badges) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ZStack(alignment: .leading) {
+                                ForEach(Array(newest.enumerated()), id: \.element.id) { i, a in
+                                    let isNew = (a.earnedOn ?? .distantPast) > fresh
+                                    StepMedal(award: a, size: 40)
+                                        .padding(3)
+                                        .overlay { if isNew { Circle().strokeBorder(Sprint.done, lineWidth: 2) } }
+                                        .offset(x: CGFloat(i) * 43)
+                                }
+                            }
+                            .frame(height: 46, alignment: .leading)
+                            HStack(spacing: 3) {
+                                Text("Awards")
+                                Image(systemName: "chevron.right").imageScale(.small)
+                            }
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(Sprint.muted)
+                        }
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .frame(width: unit * 1.45, alignment: .leading)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Awards, \(infos.filter { !$0.locked }.count) of \(infos.count) earned")
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityIdentifier("allStepAwards")
+                }
             }
-            .fixedSize(horizontal: false, vertical: true)
+            .frame(height: 76)
+        }
+        .badgeMoments(infos, ready: store.loaded && history.loaded)
+        .accessibilityElement(children: .contain)
+    }
+
+    /// A number in Unbounded 18 over two grey lines.
+    private func insight(_ value: String, _ words: String, tint: Color = .white) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value)
+                .wide(.figure)
+                .foregroundStyle(tint)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text(words)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(Sprint.muted)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
-    }
-
-    private var divider: some View {
-        Rectangle().fill(BoardPalette.rule).frame(width: 0.5, height: 34)
-            .padding(.top, 2)
-    }
-
-    /// One insight, centred in its column like every stat grid (`StatCell`).
-    private func insight(_ value: String, _ label: String, _ sub: String, tint: Color = .white) -> some View {
-        StatCell(label: label, value: value, sub: sub, valueSize: 22, tint: tint, subTint: Sprint.faint,
-                 labelSize: 9.5, inset: Space.g2)
     }
 }

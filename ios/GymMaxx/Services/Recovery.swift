@@ -28,14 +28,18 @@ struct HealthKitRecovery: RecoveryReader {
     private let resting = HKQuantityType(.restingHeartRate)
 
     /// One request covers everything Health and readiness read: sleep, HRV,
-    /// resting heart rate, workouts, and weigh-ins, body fat and waist for
-    /// the Body pane. Saving weight is asked for only when you turn on
-    /// "Save to Apple Health" there (HealthKitBodySync).
+    /// resting heart rate, workouts, weigh-ins, body fat and waist for the
+    /// Body pane, and steps (with distance, flights and active energy, as
+    /// Steps.swift reads them), so onboarding's one Connect also fills
+    /// Home's Steps tile on day one. Saving weight is asked for only when
+    /// you turn on "Save to Apple Health" there (HealthKitBodySync).
     func requestAccess() async throws {
         guard HKHealthStore.isHealthDataAvailable() else { return }
         let read: Set<HKObjectType> = [sleep, hrv, resting, HKObjectType.workoutType(),
                                        HKQuantityType(.bodyMass), HKQuantityType(.bodyFatPercentage),
-                                       HKQuantityType(.waistCircumference)]
+                                       HKQuantityType(.waistCircumference),
+                                       HKQuantityType(.stepCount), HKQuantityType(.distanceWalkingRunning),
+                                       HKQuantityType(.flightsClimbed), HKQuantityType(.activeEnergyBurned)]
         let share: Set<HKSampleType> = [HKObjectType.workoutType()]
         try await store.requestAuthorization(toShare: share, read: read)
     }
@@ -128,7 +132,7 @@ struct TodayReadiness: Hashable {
 
 extension ReadinessBand {
     /// Green for Ready; amber, the warning colour, for Hold and Back off.
-    /// Never the brand coral, so a caution never reads as a call to action.
+    /// Never the brand red, so a caution never reads as a call to action.
     @MainActor var tint: Color { self == .ready ? Sprint.green : Sprint.amber }
 }
 
@@ -209,16 +213,35 @@ final class Recovery {
     /// no sleep last night, or fewer than `baselineNeeded` nights before it.
     var today: TodayReadiness? {
         guard let last = lastNight, baseline.count >= Self.baselineNeeded else { return nil }
+        let value = Self.score(last, baseline: baseline)
+        return TodayReadiness(score: value, band: ReadinessBand(score: value), why: why(last))
+    }
+
+    /// One night's score against the nights before it: HRV up is good,
+    /// resting heart rate up is not, and sleep counts either way. 20 to 99.
+    static func score(_ night: Night, baseline: [Night]) -> Int {
         var score = 73.0
-        if let h = last.hrv, let normal = Self.mean(baseline.compactMap(\.hrv)), normal > 0 {
+        if let h = night.hrv, let normal = mean(baseline.compactMap(\.hrv)), normal > 0 {
             score += (h - normal) / normal * 50
         }
-        if let r = last.restingHR, let normal = Self.mean(baseline.compactMap(\.restingHR)), normal > 0 {
+        if let r = night.restingHR, let normal = mean(baseline.compactMap(\.restingHR)), normal > 0 {
             score -= (r - normal) / normal * 50
         }
-        score += (last.sleep - 7) * 8
-        let value = Int(min(99, max(20, score)).rounded())
-        return TodayReadiness(score: value, band: ReadinessBand(score: value), why: why(last))
+        score += (night.sleep - 7) * 8
+        return Int(min(99, max(20, score)).rounded())
+    }
+
+    /// Each night's score, oldest first, judged against the nights before it
+    /// in the window, the way today's is: for "▲ 6 on yesterday", the
+    /// 7-day average and the week's squares. Nights without enough before
+    /// them are left out.
+    var history: [(date: Date, score: Int)] {
+        var out: [(date: Date, score: Int)] = []
+        for i in nights.indices where i >= Self.baselineNeeded {
+            let n = nights[i]
+            out.append((date: Calendar.current.startOfDay(for: n.date), score: Self.score(n, baseline: Array(nights[..<i]))))
+        }
+        return out
     }
 
     /// Why there's no readiness today, and the next step. Plain words, no number.

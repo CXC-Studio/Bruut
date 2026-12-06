@@ -1,13 +1,14 @@
 import SwiftUI
 
-/// Settings > App icon: Bruut's icons as a carousel, each on a simply
-/// drawn phone at its real home-screen size (60 pt). Swipe between them:
-/// they snap into place with a selection tick, and the dots under them say
-/// where you are. Under the phone, one board: the icon's name, one line of
-/// character, then its state. The one in use says so in green. A locked one
-/// shows the closing ring at your real progress and what earns it. An
-/// earned one that isn't in use gets the screen's one coral action, "USE
-/// IRON". Icons are only ever earned by training, never sold.
+/// App icon, from Profile (DESIGN.md, "App icon"): Bruut's icons as a
+/// carousel, each on a drawn phone at its real home-screen size, the
+/// neighbours smaller and fainter, all fading into a hairline. The dots say
+/// where you are. Under it the name in Unbounded 48, one line of
+/// character, then the state: a locked icon says what's left in one
+/// sentence over a ten-segment bar (gold only for Gold, which is for
+/// records); an earned one not in use gets the one white "Use Blackout";
+/// the one in use says "In use" in green. Icons are only ever earned by
+/// training, never sold.
 struct AppIconPicker: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var store = AppIconStore.shared
@@ -15,6 +16,10 @@ struct AppIconPicker: View {
     @State private var focus: AppIconChoice?
     @State private var switching = false
     @State private var failed = false
+    /// Read when the screen appears, not in `init` (Settings builds this
+    /// view on every redraw) or `body` (it walks the log, the sets and the
+    /// badges, too much to redo on every swipe).
+    @State private var counted: IconProgress?
 
     private let all = AppIconChoice.allCases
 
@@ -22,31 +27,49 @@ struct AppIconPicker: View {
         _focus = State(initialValue: AppIconStore.shared.current)
     }
 
+    /// The screenshot walk opens on the first icon still to earn, as the
+    /// mockup shows Gold, else the first earned one not in use.
+    private static func staged(_ store: AppIconStore, progress: IconProgress) -> AppIconChoice? {
+        guard Motion.uiTesting, UserDefaults.standard.string(forKey: "screen") == "iconPicker" else { return nil }
+        let all = AppIconChoice.allCases
+        return all.first { !$0.unlock.isMet(by: progress) } ?? all.first { $0 != store.current }
+    }
+
     var body: some View {
-        let progress = store.progress
+        let progress = counted ?? IconProgress(workouts: 0, records: 0)
         let shown = focus ?? store.current
         ScrollView {
-            VStack(spacing: Space.g3) {
+            VStack(alignment: .leading, spacing: 0) {
+                BackHeader(title: "App icon")
+                    .padding(.horizontal, Space.gutter)
+                    .padding(.bottom, Space.g3)
                 carousel(progress: progress, shown: shown)
                 PageDots(count: all.count, index: all.firstIndex(of: shown) ?? 0) { move(to: all[$0]) }
+                    .frame(maxWidth: .infinity)
                 IconBoard(choice: shown, progress: progress, current: store.current == shown,
                           supported: store.supported, switching: switching) { use(shown) }
                     .sprintAnimation(Motion.fade, value: shown)
                     .padding(.horizontal, Space.gutter)
+                    .padding(.top, Space.g3)
                 Text("Earn new icons by training. They're never for sale.")
-                    .tSub()
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Sprint.faint)
+                    .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, Space.gutter + Space.g1)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, Space.gutter)
+                    .padding(.top, Space.g6)
             }
-            .padding(.top, Space.g2)
+            .padding(.top, Space.g1)
             .padding(.bottom, Space.g8)
         }
         .scrollIndicators(.hidden)
-        .bruutBackground()
-        .navigationTitle("App icon")
-        .toolbarVisibility(.visible, for: .navigationBar)
-        .navigationBarTitleDisplayMode(.inline)
+        .aheadPage()
+        .onAppear {
+            let progress = store.progress
+            counted = progress
+            if let choice = Self.staged(store, progress: progress) { focus = choice }
+        }
         .onChange(of: focus) { old, new in
             // A tick as each icon settles, not on the first layout.
             if old != nil, new != nil, old != new { Feel.selection() }
@@ -70,7 +93,7 @@ struct AppIconPicker: View {
                         .scrollTransition(axis: .horizontal) { content, phase in
                             content
                                 .scaleEffect(phase.isIdentity ? 1 : 0.9, anchor: .top)
-                                .opacity(phase.isIdentity ? 1 : 0.4)
+                                .opacity(phase.isIdentity ? 1 : 0.45)
                         }
                         .id(choice)
                 }
@@ -81,9 +104,15 @@ struct AppIconPicker: View {
         .scrollTargetBehavior(.viewAligned)
         .scrollPosition(id: $focus)
         // Each phone is the width less these, so the next ones peek in.
-        .safeAreaPadding(.horizontal, 52)
+        .safeAreaPadding(.horizontal, 70)
         .frame(height: IconPhone.visible)
-        .overlay(alignment: .bottom) { BoardRule().padding(.horizontal, Space.gutter) }
+        // The phones fade into the hairline.
+        .mask {
+            LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.72),
+                                   .init(color: .black.opacity(0), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+        }
+        .overlay(alignment: .bottom) { TileRule() }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("App icon")
         .accessibilityValue("\(shown.title), \((all.firstIndex(of: shown) ?? 0) + 1) of \(all.count)")
@@ -117,12 +146,12 @@ struct AppIconPicker: View {
     }
 }
 
-// MARK: - The board under the phone
+// MARK: - Under the phone
 
-/// The icon's name as the board's tag, its line of character, then one
-/// state: IN USE in green; a locked icon's goal in white with the closing
-/// ring at your real count; an earned one in white with the closed ring,
-/// and the coral USE action at the board's foot.
+/// The icon's name in Unbounded 48, its line of character, then over a
+/// hairline one state: "In use" in green; earned, the one white "Use
+/// Blackout"; locked, what's left in one sentence, a ten-segment bar and
+/// where you are.
 private struct IconBoard: View {
     let choice: AppIconChoice
     let progress: IconProgress
@@ -133,19 +162,21 @@ private struct IconBoard: View {
 
     var body: some View {
         let unlocked = choice.unlock.isMet(by: progress)
-        Board(choice.title) {
-            Text(unlocked ? "Earned" : "Locked").boardTag(14).foregroundStyle(Sprint.muted)
-        } content: {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(choice.line)
-                    .font(.body)
-                    .foregroundStyle(StateTone.line)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(14)
-                BoardRule()
-                state(unlocked: unlocked)
-                foot(unlocked: unlocked)
-            }
+        VStack(alignment: .leading, spacing: 0) {
+            Text(choice.title)
+                .wide(.title)
+                .foregroundStyle(Color.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .accessibilityAddTraits(.isHeader)
+            Text(choice.line)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Sprint.muted)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, Space.g1)
+            TileRule()
+                .padding(.vertical, Space.g4)
+            state(unlocked: unlocked)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("appIcon-\(choice.rawValue)")
@@ -153,29 +184,65 @@ private struct IconBoard: View {
 
     @ViewBuilder private func state(unlocked: Bool) -> some View {
         if current {
-            StateHeadline(kind: .trained, title: "In use", line: "On your Home Screen now", size: .compact)
+            Label("In use", systemImage: "checkmark")
+                .font(HealthLook.sentence)
+                .foregroundStyle(Sprint.done)
+                .accessibilityIdentifier("appIconInUse")
         } else if unlocked {
-            StateHeadline(kind: .open, title: "Earned", line: choice.unlock.earned, size: .compact,
-                          mark: .ring(progress: 1))
+            if supported {
+                Button { use() } label: {
+                    Text("Use \(choice.title)").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.sprint(.primary, .large))
+                .disabled(switching)
+                .accessibilityIdentifier("appIconUse")
+                Text(choice.unlock.earned)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Sprint.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, Space.g2)
+            } else {
+                Text("This iPhone can't change app icons.")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Sprint.muted)
+            }
         } else {
-            let have = min(choice.unlock.have(progress), choice.unlock.goal ?? 0)
-            StateHeadline(kind: .open, title: choice.unlock.howTo, line: choice.unlock.status(progress), size: .compact,
-                          mark: .ring(progress: choice.unlock.fraction(progress), value: "\(have)"))
+            let gold = choice == .gold
+            let tint: Color = gold ? Sprint.gold : Color.white
+            VStack(alignment: .leading, spacing: Space.g3) {
+                if let left = Self.left(choice.unlock, progress) {
+                    Text("\(Text(left).foregroundStyle(tint).fontWeight(.heavy)) and it's yours.")
+                        .font(HealthLook.sentence)
+                        .foregroundStyle(Color.white.opacity(0.86))
+                } else {
+                    Text(choice.unlock.howTo)
+                        .font(HealthLook.sentence)
+                        .foregroundStyle(tint)
+                }
+                SegmentBar(fraction: choice.unlock.fraction(progress), count: 10, fill: tint,
+                           empty: Color.white.opacity(0.13), height: 12)
+                if let status = choice.unlock.status(progress) {
+                    Text(status)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(Sprint.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .accessibilityElement(children: .combine)
         }
     }
 
-    @ViewBuilder private func foot(unlocked: Bool) -> some View {
-        if unlocked, !current {
-            if supported {
-                ActionButton(title: "Use \(choice.title)", trailing: .check, action: use)
-                    .disabled(switching)
-                    .accessibilityIdentifier("appIconUse")
-            } else {
-                Text("This iPhone can't change app icons.")
-                    .tSub()
-                    .padding(.horizontal, 14)
-                    .padding(.bottom, 14)
-            }
+    /// "1 more record", "12 more workouts"; nil when it isn't a count.
+    static func left(_ unlock: IconUnlock, _ p: IconProgress) -> String? {
+        guard let goal = unlock.goal else { return nil }
+        let n = max(0, goal - unlock.have(p))
+        guard n > 0 else { return nil }
+        switch unlock {
+        case .records: return "\(n) more record\(n == 1 ? "" : "s")"
+        case .workouts: return "\(n) more workout\(n == 1 ? "" : "s")"
+        case .weekRun: return "\(n) more week\(n == 1 ? "" : "s") on target"
+        case .everyMuscle: return "\(n) more muscle\(n == 1 ? "" : "s") this week"
+        default: return nil
         }
     }
 }
@@ -242,7 +309,7 @@ private struct IconPhone: View {
                     .frame(width: Self.icon, height: Self.icon)
                     .clipShape(shape)
                     .overlay { shape.strokeBorder(Color.white.opacity(0.08), lineWidth: 1) }
-                    .opacity(locked ? 0.45 : 1)
+                    .opacity(locked ? 0.8 : 1)
                     .overlay(alignment: .topTrailing) { if locked { LockBadge().offset(x: 7, y: -7) } }
                 Text("Bruut")
                     .font(.caption2.weight(.medium))

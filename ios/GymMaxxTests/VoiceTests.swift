@@ -198,6 +198,9 @@ struct VoiceTests {
         lines.append(Voice.records(["A", "B"]))
         lines.append(Voice.rest(readiness: 30, sleep: 4))
         lines.append(Voice.programStart(current: "X"))
+        lines.append(Voice.programResume(status: nil, current: ""))
+        lines.append(Voice.programResume(status: "Wave 2 · week 3 of 4", current: "X"))
+        lines.append(Voice.programRestart)
         let shouting: [String] = lines.filter { $0.contains("!") }
         #expect(shouting.isEmpty)
         let unfinished: [String] = lines.filter { !$0.hasSuffix(".") }

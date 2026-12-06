@@ -48,6 +48,12 @@ nonisolated enum BodyFormat {
         return String(format: "%.1f", r == 0 ? 0 : r)
     }
 
+    /// "178" for a whole number, else "177.5": a goal inside a sentence.
+    static func trimmed(_ v: Double) -> String {
+        let s = one(v)
+        return s.hasSuffix(".0") ? String(s.dropLast(2)) : s
+    }
+
     /// "+1.2", "−0.4", or "0.0" when it rounds to nothing.
     static func signed(_ v: Double) -> String {
         let r = (v * 10).rounded() / 10

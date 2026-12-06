@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// Every lift Bruut knows: search, a muscle chip row, a kit and station chip
-/// row, then a board per muscle. Picking (from the workout or Edit), a row
-/// adds its lift; browsing (from Train), a row opens the lift's history,
-/// records and how to.
+/// Every lift Bruut knows: the count as the hero, search, a muscle chip
+/// row, a kit and station chip row, then a tile per muscle. Picking (from
+/// the workout or Edit), a row adds its lift; browsing (Train's Exercises,
+/// pushed as a page), a row opens the lift's history, records and how to.
 struct ExerciseLibraryView: View {
     @Environment(\.dismiss) private var dismiss
     /// Set when picking a lift for the workout. Browsing leaves it nil.
@@ -12,6 +12,8 @@ struct ExerciseLibraryView: View {
     var title: String?
     /// Picking a lift to swap in for one in the workout, not to add.
     var swapping = false
+    /// A page in a tab's stack (Train's Exercises), not a sheet.
+    var pushed = false
     @State private var query = ""
     @State private var kit: Equipment?
     @State private var station: Station?
@@ -19,10 +21,12 @@ struct ExerciseLibraryView: View {
     /// The lift a browse row opened.
     @State private var detail: Lift?
 
-    init(onPick: ((Exercise) -> Void)? = nil, title: String? = nil, swapping: Bool = false, startKit: Equipment? = nil) {
+    init(onPick: ((Exercise) -> Void)? = nil, title: String? = nil, swapping: Bool = false, startKit: Equipment? = nil,
+         pushed: Bool = false) {
         self.onPick = onPick
         self.title = title
         self.swapping = swapping
+        self.pushed = pushed
         _kit = State(initialValue: startKit)
     }
 
@@ -31,14 +35,20 @@ struct ExerciseLibraryView: View {
     /// The chips: the big groups first; the rest are reached by search.
     private static let muscleChips = ["Chest", "Back", "Shoulders", "Biceps", "Triceps", "Quads", "Hamstrings", "Glutes", "Core"]
 
-    private var found: [Exercise] {
-        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+    private var trimmed: String { query.trimmingCharacters(in: .whitespaces) }
+
+    /// Every lift the search, kit and station allow, before the muscle chip.
+    private var matching: [Exercise] {
+        let q = trimmed.lowercased()
         return ExerciseLibrary.all.filter { e in
             (kit == nil || e.equipment.filterGroup == kit)
                 && (station.map { e.stations.contains($0) } ?? true)
-                && (muscle == nil || e.muscle == muscle)
                 && (q.isEmpty || e.name.lowercased().contains(q) || e.muscle.lowercased().contains(q))
         }
+    }
+
+    private var found: [Exercise] {
+        matching.filter { muscle == nil || $0.muscle == muscle }
     }
 
     private var groups: [(muscle: String, lifts: [Exercise])] {
@@ -46,123 +56,187 @@ struct ExerciseLibraryView: View {
         return Self.muscleOrder.compactMap { m in byMuscle[m].map { (muscle: m, lifts: $0) } }
     }
 
+    /// The muscle chips with a count while searching ("Chest 7").
+    private var chipCounts: [String: Int] {
+        Dictionary(grouping: matching, by: \.muscle).mapValues(\.count)
+    }
+
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Space.g3) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "magnifyingglass").font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted)
-                        TextField("Search \(ExerciseLibrary.all.count) lifts or a muscle", text: $query)
-                            .font(.subheadline.weight(.medium))
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .submitLabel(.search)
-                            .accessibilityIdentifier("librarySearch")
-                        if !query.isEmpty {
-                            Button { query = "" } label: {
-                                Image(systemName: "xmark.circle.fill").foregroundStyle(Sprint.muted)
-                                    .frame(width: 44, height: 44)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Clear search")
+        if pushed {
+            page.aheadPage()
+        } else {
+            NavigationStack {
+                page
+                    .background(Sprint.bg)
+                    .navigationTitle(title ?? (onPick == nil ? "Exercises" : "Add a lift"))
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("Done") { dismiss() }.accessibilityIdentifier("libraryDone")
                         }
                     }
-                    .padding(.leading, Space.g3)
-                    .frame(height: 46)
-                    .background(Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
+            }
+            .bruutSheet([.large])
+        }
+    }
 
-                    // Muscles.
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 6) {
-                            chip("All muscles", on: muscle == nil) { muscle = nil }
-                            ForEach(Self.muscleChips, id: \.self) { m in
-                                chip(m, on: muscle == m) { muscle = muscle == m ? nil : m }
-                                    .accessibilityIdentifier("muscle-\(m)")
+    private var page: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.g3) {
+                if pushed {
+                    BackHeader(title: "Exercises")
+                    if trimmed.isEmpty { hero }
+                }
+                searchField
+                if !trimmed.isEmpty { searchLine }
+                muscleChipRow
+                kitChipRow
+
+                // Lazy, so only the tiles on screen are built: 100+ lifts
+                // otherwise open slowly and swamp VoiceOver's tree.
+                LazyVStack(alignment: .leading, spacing: Space.g3) {
+                    ForEach(groups, id: \.muscle) { g in
+                        VStack(spacing: 0) {
+                            TileHead(title: g.muscle, trailing: "\(g.lifts.count)")
+                            ForEach(Array(g.lifts.enumerated()), id: \.element.id) { i, e in
+                                row(e, divider: i < g.lifts.count - 1)
                             }
                         }
-                    }
-                    .scrollIndicators(.hidden)
-
-                    // Kit, then the rack, benches and machines a lift lives on.
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 6) {
-                            ForEach(Equipment.filters) { e in
-                                chip(e.rawValue, glyph: e.glyph, on: kit == e) { kit = kit == e ? nil : e }
-                                    .accessibilityIdentifier("kit-\(e.rawValue)")
-                            }
-                            Rectangle().fill(BoardPalette.rule).frame(width: 1, height: 22).accessibilityHidden(true)
-                            ForEach(Station.chips) { st in
-                                chip(st.title, glyph: st.glyph, on: station == st) { station = station == st ? nil : st }
-                                    .accessibilityIdentifier("station-\(st.rawValue)")
-                            }
-                        }
-                    }
-                    .scrollIndicators(.hidden)
-
-                    // Lazy, so only the boards on screen are built: 100+ lifts
-                    // otherwise open slowly and swamp VoiceOver's tree.
-                    LazyVStack(alignment: .leading, spacing: Space.g3) {
-                        ForEach(groups, id: \.muscle) { g in
-                            VStack(spacing: 0) {
-                                BoardHeader {
-                                    Text(g.muscle).boardTag()
-                                } trailing: {
-                                    Text("\(g.lifts.count)").boardTag(14).foregroundStyle(Sprint.muted)
-                                }
-                                .accessibilityElement(children: .combine)
-                                .accessibilityAddTraits(.isHeader)
-                                ForEach(Array(g.lifts.enumerated()), id: \.element.id) { i, e in
-                                    row(e, divider: i < g.lifts.count - 1)
-                                }
-                            }
-                            .boardCard()
-                        }
-                    }
-                    .padding(.top, Space.g1)
-
-                    if found.isEmpty {
-                        VStack(alignment: .leading, spacing: Space.g1) {
-                            Text("No lift by that name yet").tTitle()
-                            Text("Try the muscle instead, like \"chest\" or \"glutes\", or clear a filter.").tSub()
-                        }
-                        .padding(.vertical, Space.g4)
+                        .aheadTile()
                     }
                 }
-                .sprintScreen()
                 .padding(.top, Space.g1)
-                .padding(.bottom, Space.g8)
-            }
-            .scrollIndicators(.hidden)
-            .scrollDismissesKeyboard(.immediately)
-            .background(Sprint.bg)
-            .navigationTitle(title ?? (onPick == nil ? "Exercises" : "Add a lift"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }.accessibilityIdentifier("libraryDone")
+
+                if found.isEmpty {
+                    VStack(alignment: .leading, spacing: Space.g1) {
+                        Text("No lift by that name yet").font(.headline)
+                        Text("Try the muscle instead, like \"chest\" or \"glutes\", or clear a filter.").tSub()
+                    }
+                    .padding(.vertical, Space.g4)
                 }
             }
-            .animation(Motion.glide, value: kit)
-            .animation(Motion.glide, value: station)
-            .animation(Motion.glide, value: muscle)
-            // Each filter change ticks through Feel, so the Haptics setting holds.
-            .onChange(of: kit) { Feel.selection() }
-            .onChange(of: station) { Feel.selection() }
-            .onChange(of: muscle) { Feel.selection() }
-            .sheet(item: $detail) { lift in
-                LiftDetailSheet(lift: lift, footer: "Close")
+            .sprintScreen()
+            .padding(.top, Space.g1)
+            .padding(.bottom, pushed ? 120 : Space.g8)
+        }
+        .scrollIndicators(.hidden)
+        .scrollDismissesKeyboard(.immediately)
+        .animation(Motion.glide, value: kit)
+        .animation(Motion.glide, value: station)
+        .animation(Motion.glide, value: muscle)
+        // Each filter change ticks through Feel, so the Haptics setting holds.
+        .onChange(of: kit) { Feel.selection() }
+        .onChange(of: station) { Feel.selection() }
+        .onChange(of: muscle) { Feel.selection() }
+        .sheet(item: $detail) { lift in
+            LiftDetailSheet(lift: lift, footer: "Close")
+        }
+    }
+
+    /// "107 lifts, each with a how-to": the library's size is the hero.
+    /// On the dumbbell filter it counts those ("51 lifts with dumbbells").
+    private var hero: some View {
+        let count = found.count
+        let sub = kit == .dumbbell && muscle == nil && station == nil ? "with dumbbells" : kit == nil && muscle == nil && station == nil ? "each with a how-to" : "fit your filters"
+        return HStack(alignment: .center, spacing: Space.g3) {
+            Text("\(count)")
+                .wide(.giant)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .contentTransition(.numericText())
+            VStack(alignment: .leading, spacing: 2) {
+                Text(count == 1 ? "lift" : "lifts").wide(.tile)
+                Text(sub).font(.subheadline.weight(.medium)).foregroundStyle(Color.white.opacity(0.86))
+            }
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(count) lifts, \(sub)")
+        .accessibilityIdentifier("libraryCount")
+    }
+
+    private var searchLine: some View {
+        let n = found.count
+        return Text("\(Text("\(n) \(n == 1 ? "lift has" : "lifts have")").fontWeight(.bold)) \u{201C}\(trimmed)\u{201D} in the name.")
+            .font(.subheadline)
+            .foregroundStyle(Color.white.opacity(0.86))
+            .accessibilityIdentifier("librarySearchLine")
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted)
+            TextField(kit == .dumbbell ? "Search \(matching.count) dumbbell lifts" : "Search \(ExerciseLibrary.all.count) lifts or a muscle",
+                      text: $query)
+                .font(.subheadline.weight(.medium))
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .accessibilityIdentifier("librarySearch")
+            if !query.isEmpty {
+                Button { query = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Sprint.muted)
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
             }
         }
-        .bruutSheet([.large])
+        .padding(.leading, Space.g4)
+        .frame(height: 46)
+        .background(Sprint.s1, in: .capsule)
+        .overlay(Capsule().strokeBorder(trimmed.isEmpty ? Color.white.opacity(0.06) : Color.white.opacity(0.9),
+                                        lineWidth: trimmed.isEmpty ? 1 : 1.5))
+    }
+
+    private var muscleChipRow: some View {
+        let counts = trimmed.isEmpty ? nil : chipCounts
+        return ScrollView(.horizontal) {
+            HStack(spacing: 6) {
+                chip("All", count: counts.map { _ in matching.count }, on: muscle == nil) { muscle = nil }
+                ForEach(Self.muscleChips.filter { counts == nil || (counts?[$0] ?? 0) > 0 }, id: \.self) { m in
+                    chip(m, count: counts?[m], on: muscle == m) { muscle = muscle == m ? nil : m }
+                        .accessibilityIdentifier("muscle-\(m)")
+                }
+            }
+        }
+        .scrollIndicators(.hidden)
+        .scrollClipDisabled()
+    }
+
+    /// Kit, then the rack, benches and machines a lift lives on.
+    private var kitChipRow: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 6) {
+                ForEach(Equipment.filters) { e in
+                    chip(e.rawValue, glyph: e.glyph, on: kit == e) { kit = kit == e ? nil : e }
+                        .accessibilityIdentifier("kit-\(e.rawValue)")
+                }
+                Rectangle().fill(Color.white.opacity(0.08)).frame(width: 1, height: 22).accessibilityHidden(true)
+                ForEach(Station.chips) { st in
+                    chip(st.title, glyph: st.glyph, on: station == st) { station = station == st ? nil : st }
+                        .accessibilityIdentifier("station-\(st.rawValue)")
+                }
+            }
+        }
+        .scrollIndicators(.hidden)
+        .scrollClipDisabled()
     }
 
     /// A filter chip. Selected is white with dark text: a choice, not the
-    /// screen's action, so never coral.
-    private func chip(_ title: String, glyph: EquipmentGlyph.Kind? = nil, on: Bool, action: @escaping () -> Void) -> some View {
+    /// screen's action, so never the primary.
+    private func chip(_ title: String, glyph: EquipmentGlyph.Kind? = nil, count: Int? = nil, on: Bool,
+                      action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 5) {
                 if let glyph { EquipmentIcon(kind: glyph, filled: on, size: 15) }
                 Text(title)
+                if let count {
+                    Text("\(count)").foregroundStyle(on ? Color.black.opacity(0.55) : Sprint.muted)
+                }
+                if on, glyph != nil {
+                    Image(systemName: "xmark").font(.caption2.weight(.heavy)).accessibilityHidden(true)
+                }
             }
             .font(.footnote.weight(.semibold))
             .foregroundStyle(on ? Color.black : .white)
@@ -189,27 +263,46 @@ struct ExerciseLibraryView: View {
             }
         } label: {
             HStack(spacing: Space.g3) {
-                LiftThumb(name: e.name, glyph: e.glyph, size: 36)
-                VStack(alignment: .leading, spacing: 2) {
+                LiftThumb(name: e.name, glyph: e.glyph, size: 30)
+                VStack(alignment: .leading, spacing: 1) {
                     Text(e.name).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.85)
                     Text(gap.map { "No \($0.title.lowercased()) at home" } ?? e.detail)
                         .font(.caption.weight(.medium))
                         .foregroundStyle(gap == nil ? Sprint.muted : Sprint.amber)
+                        .lineLimit(1)
                 }
                 .opacity(gap == nil ? 1 : 0.75)
                 Spacer(minLength: Space.g2)
-                Image(systemName: onPick == nil ? "chevron.right" : "plus")
-                    .font(.footnote.weight(.bold))
-                    .foregroundStyle(onPick == nil ? Sprint.faint : .white)
-                    .accessibilityHidden(true)
+                if onPick == nil, let top = Self.lastTop(e.name) {
+                    // Lifts you've done show your last top set: the list doubles as a memory.
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text(top.set).wide(.small).lineLimit(1).fixedSize()
+                        Text(top.day).font(.caption2.weight(.medium)).foregroundStyle(Sprint.muted)
+                    }
+                } else {
+                    Image(systemName: onPick == nil ? "chevron.right" : swapping ? "arrow.left.arrow.right" : "plus")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(onPick == nil ? Sprint.faint : .white)
+                        .frame(width: onPick == nil ? nil : 30, height: onPick == nil ? nil : 30)
+                        .background(onPick == nil ? Color.clear : Sprint.s2, in: .circle)
+                        .accessibilityHidden(true)
+                }
             }
-            .padding(.horizontal, 14)
-            .frame(minHeight: 52)
-            .overlay(alignment: .bottom) { if divider { BoardRule().padding(.leading, 14) } }
+            .padding(.horizontal, 16)
+            .frame(minHeight: 50)
+            .overlay(alignment: .bottom) { if divider { TileRule().padding(.leading, 58) } }
             .contentShape(.rect)
         }
         .pressFeel()
         .accessibilityHint(onPick == nil ? "History, records and how to" : swapping ? "Swaps it in" : "Adds it to the workout")
         .accessibilityIdentifier("exercise-\(e.id)")
+    }
+
+    /// The last top set of a lift from this phone ("185 × 8", "Dec 4").
+    private static func lastTop(_ name: String) -> (set: String, day: String)? {
+        let sets = LiftHistory.lastWorkout(for: name)
+        guard let top = sets.max(by: { ($0.weight, $0.reps) < ($1.weight, $1.reps) }) else { return nil }
+        let set = top.weight > 0 ? "\(top.weight) × \(top.reps)" : "\(top.reps) reps"
+        return (set, top.date.formatted(.dateTime.month(.abbreviated).day()))
     }
 }

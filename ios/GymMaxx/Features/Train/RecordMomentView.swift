@@ -254,23 +254,60 @@ struct RecordDropLayer: View {
     /// choreography, tuned with the hit, so they keep their timings.
     private var fall: Animation { Animation.timingCurve(0.11, 0, 0.5, 0, duration: 0.6) }
 
+    /// The screenshot walk's record stop holds the moment instead of leaving.
+    private var holds: Bool { Motion.uiTesting && UserDefaults.standard.string(forKey: "screen") == "record" }
+
+    /// "140" and "LB × 8" from "140 lb × 8": the number on the plate, the rest under it.
+    private var plateWords: (number: String, rest: String) {
+        let parts = moment.setText.split(separator: " ", maxSplits: 1).map(String.init)
+        return (parts.first ?? "", parts.count > 1 ? parts[1].uppercased() : "")
+    }
+
     var body: some View {
         GeometryReader { geo in
-            let side: CGFloat = min(geo.size.width * 0.56, 220)
+            let side: CGFloat = min(geo.size.width * 0.44, 170)
             // Where the award's centre comes to rest.
-            let restY: CGFloat = geo.size.height * 0.34
+            let restY: CGFloat = geo.size.height * 0.30
             // Far enough up that its bottom edge starts just above the screen.
             let rise: CGFloat = restY + side / 2 + 8
+            let words = plateWords
             ZStack(alignment: .top) {
-                Color.black
-                    .opacity((shown && !leaving) ? 0.42 : 0)
-                VStack(spacing: Space.g3) {
-                    GoldPlateView(title: moment.liftName, detail: moment.setText)
-                        .frame(width: side, height: side)
-                        .scaleEffect(x: squashed ? 1.05 : 1, y: squashed ? 0.93 : 1, anchor: .bottom)
-                        .offset(y: (falls && !down) ? -rise : -hop)
+                // Black 90% over the page, easing off over the dock so the
+                // next set still reads (and logs) through it.
+                LinearGradient(stops: [.init(color: Color.black.opacity(0.9), location: 0),
+                                       .init(color: Color.black.opacity(0.9), location: 0.58),
+                                       .init(color: Color.black.opacity(0.35), location: 0.74),
+                                       .init(color: Color.black.opacity(0), location: 0.86)],
+                               startPoint: .top, endPoint: .bottom)
+                    .opacity((shown && !leaving) ? 1 : 0)
+                VStack(spacing: Space.g4) {
+                    ZStack {
+                        // The short gold flash behind the plate: the only glow in the app.
+                        RadialGradient(colors: [Sprint.gold.opacity(landed ? 0.42 : 0), Sprint.gold.opacity(0)],
+                                       center: .center, startRadius: side * 0.3, endRadius: side * 1.05)
+                            .frame(width: side * 2.1, height: side * 2.1)
+                        GoldPlateView()
+                            .frame(width: side, height: side)
+                        VStack(spacing: 0) {
+                            Text(words.number)
+                                .wide(.screen)
+                                .foregroundStyle(Sprint.gold)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.5)
+                            Text(words.rest)
+                                .font(.caption2.weight(.heavy))
+                                .tracking(0.6)
+                                .foregroundStyle(Sprint.gold.opacity(0.85))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.6)
+                        }
+                        .frame(width: side * 0.58)
+                    }
+                    .frame(width: side, height: side)
+                    .scaleEffect(x: squashed ? 1.05 : 1, y: squashed ? 0.93 : 1, anchor: .bottom)
+                    .offset(y: (falls && !down) ? -rise : -hop)
                     DropWords(moment: moment)
-                        .padding(.horizontal, Space.g5)
+                        .padding(.horizontal, Space.g6)
                         .opacity(landed ? 1 : 0)
                 }
                 .frame(maxWidth: .infinity)
@@ -298,7 +335,7 @@ struct RecordDropLayer: View {
             Feel.plateOn(45)
             announce()
             try? await Task.sleep(for: .milliseconds(Motion.uiTesting ? 2500 : 1800))
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, !holds else { return }
             withAnimation(EquipmentMotion.animation(EquipmentMotion.fade, reduceMotion: true)) { leaving = true }
             return
         }
@@ -338,34 +375,36 @@ struct RecordDropLayer: View {
 
 // MARK: - The words under the drop
 
-/// What the record beat, under the falling award: the rule in gold caps,
-/// the set in white figures and the best it passed, on a black-78% plate
-/// so it reads over the set table.
+/// What the record beat, under the falling award: the rule in gold caps
+/// ("HEAVIEST WEIGHT"), the lift in the wide face and the sentence, on a
+/// black-90% card with a gold 20% hairline so it reads over the set table.
 private struct DropWords: View {
     let moment: RecordMoment
 
     var body: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 6) {
             Text(moment.kind.title)
-                .font(.subheadline.weight(.heavy)).textCase(.uppercase).tracking(1)
+                .font(.caption.weight(.heavy)).textCase(.uppercase).tracking(1.2)
                 .foregroundStyle(Sprint.gold)
-            Text(moment.setText)
-                .font(.numeralTile)
+            Text(moment.liftName)
+                .wide(.row)
                 .foregroundStyle(Color.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-            if let previous = moment.previousLine {
-                Text(previous)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(StateTone.line)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
+            Text(moment.previousLine.map { "\(moment.setText) · \($0.replacingOccurrences(of: "Previous best: ", with: "was "))" } ?? moment.over)
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(Color.white.opacity(0.8))
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
         }
         .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
         .padding(.horizontal, Space.g4)
-        .padding(.vertical, Space.g3)
-        .background(Color.black.opacity(0.78), in: .rect(cornerRadius: Radius.control, style: .continuous))
+        .padding(.vertical, Space.g4)
+        .background(Color.black.opacity(0.9), in: .rect(cornerRadius: 20, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Sprint.gold.opacity(0.2), lineWidth: 1)
+        }
     }
 }
 
@@ -384,16 +423,27 @@ struct RecordBanner: View {
 
     var body: some View {
         Button(action: onOpen) {
-            StateHeadline(kind: .record, title: "New record",
-                          line: "\(moment.liftName) · \(moment.bannerLine)", size: .compact) {
-                HStack(spacing: Space.g2) {
-                    MarkView(mark: .plate, size: .row)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(Sprint.muted)
+            HStack(spacing: Space.g3) {
+                GoldPlateView(compact: true)
+                    .frame(width: 34, height: 34)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("New record")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Sprint.gold)
+                    Text(moment.bannerLine)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(Color.white.opacity(0.8))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
+                Spacer(minLength: Space.g2)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Sprint.muted)
             }
-            .overlay(alignment: .bottom) { BoardRule() }
+            .padding(.horizontal, 14)
+            .frame(minHeight: 56)
+            .overlay(alignment: .bottom) { TileRule() }
             .contentShape(.rect)
         }
         .pressFeel()

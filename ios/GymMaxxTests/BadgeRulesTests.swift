@@ -33,20 +33,21 @@ private func find(_ list: [LiftBadge], _ id: String) -> LiftBadge? { list.first 
 struct BadgeRulesTests {
     // MARK: Metals
 
-    @Test func goldIsOnlyEverTheTopRung() {
+    @Test func platinumTopsEveryLadderAndGoldIsRecords() {
         #expect(MedalMetal.ladder(1, of: 4) == .steel)
         #expect(MedalMetal.ladder(2, of: 4) == .bronze)
         #expect(MedalMetal.ladder(3, of: 4) == .silver)
-        #expect(MedalMetal.ladder(4, of: 4) == .gold)
+        #expect(MedalMetal.ladder(4, of: 4) == .platinum)
         #expect(MedalMetal.ladder(1, of: 2) == .silver)
         #expect(MedalMetal.ladder(1, of: 3) == .bronze)
         #expect(MedalMetal.ladder(2, of: 3) == .silver)
         #expect(MedalMetal.ladder(1, of: 7) == .steel)
         #expect(MedalMetal.ladder(6, of: 7) == .silver)
-        #expect(MedalMetal.ladder(7, of: 7) == .gold)
+        #expect(MedalMetal.ladder(7, of: 7) == .platinum)
         let all = LiftBadgeRules.evaluate(input())
         for b in all where b.family != .record {
-            #expect((b.metal == .gold) == (b.rung == b.rungs), "\(b.id)")
+            #expect((b.metal == .platinum) == (b.rung == b.rungs), "\(b.id)")
+            #expect(b.metal != .gold, "\(b.id)")
         }
         #expect(all.filter { $0.family == .record }.allSatisfy { $0.metal == .gold })
     }

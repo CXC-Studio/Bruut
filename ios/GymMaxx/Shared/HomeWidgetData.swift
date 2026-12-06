@@ -288,6 +288,9 @@ nonisolated struct WaterSnapshot: Codable, Hashable, Sendable {
     static let key = "waterSnapshot"
     /// The widget's kind, for reloads.
     static let widgetKind = "water"
+    /// Every kind that draws this snapshot: the small Water widget (Style
+    /// in Edit Widget) and the medium and Lock Screen ones.
+    static let widgetKinds = ["water", "water-more"]
     /// One US fluid ounce, as WaterUnit has it.
     static let millilitersPerOunce = 29.5735
 
@@ -369,8 +372,33 @@ nonisolated struct WaterSnapshot: Codable, Hashable, Sendable {
     /// "58 oz".
     func format(_ ml: Double, preset: Bool = false) -> String { number(ml, preset: preset) + " " + unitLabel }
 
-    /// "+12 oz".
-    var glassText: String { "+" + format(glass, preset: true) }
+    /// An amount in the display unit as the widgets count it: whole ounces
+    /// or millilitres, a preset's millilitres to the nearest 10 (`number`).
+    func display(_ ml: Double, preset: Bool = false) -> Int {
+        let value = ounces ? ml / Self.millilitersPerOunce : ml
+        let rounded = (ounces || !preset) ? value.rounded() : (value / 10).rounded() * 10
+        guard rounded.isFinite, abs(rounded) < 1_000_000_000 else { return 0 }
+        return Int(rounded)
+    }
+
+    /// "+12 oz", "+350 ml", and a litre or more in litres: "+1 L", "+1.5 L".
+    var glassText: String { "+" + drinkText }
+
+    /// Your drink without the plus: "12 oz", "1 L".
+    var drinkText: String {
+        if !ounces {
+            let ml = (glass / 10).rounded() * 10
+            if ml.isFinite, ml >= 1_000 {
+                let l = (ml / 10).rounded() / 100
+                return l.formatted(.number.precision(.fractionLength(0...2)).grouping(.never)) + " L"
+            }
+        }
+        return format(glass, preset: true)
+    }
+
+    /// The controls that add or take off your drink, reloaded when it changes.
+    static let addControlKind = "com.skyhuddle.bruut.control.log-water"
+    static let removeControlKind = "com.skyhuddle.bruut.control.remove-water"
 
     static func load() -> WaterSnapshot? { AppGroupStore.load(WaterSnapshot.self, key: key) }
     func save() { AppGroupStore.save(self, key: Self.key) }

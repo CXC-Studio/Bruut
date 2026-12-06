@@ -315,7 +315,7 @@ struct WaterCard: View {
         }
     }
 
-    /// The quick add (coral, the one primary action), − for the same glass
+    /// The quick add (white, the one primary action), − for the same glass
     /// off, and ••• for the tracker: three 44 pt targets that fit the half
     /// tile, the add taking what the other two leave.
     private var actions: some View {
@@ -326,10 +326,10 @@ struct WaterCard: View {
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
-                    .foregroundStyle(Sprint.onAccent)
+                    .foregroundStyle(Sprint.onPrimary)
                     .padding(.horizontal, 6)
                     .frame(maxWidth: .infinity, minHeight: Space.minHit)
-                    .background(Sprint.coral, in: .rect(cornerRadius: Radius.control, style: .continuous))
+                    .background(Sprint.primary, in: .capsule)
                     .contentShape(.rect)
             }
             .pressFeel()

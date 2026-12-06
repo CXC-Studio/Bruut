@@ -30,6 +30,7 @@ enum HomeWidgets {
         watchWorkouts(session)
         watchWater()
         watchSteps()
+        loadUsualDayForWidgets()
     }
 
     /// Takes in waiting glasses and rewrites both snapshots where they
@@ -210,15 +211,33 @@ enum HomeWidgets {
         }
         let hours = steps.today.hours.count == 24 ? steps.today.hours : Array(repeating: 0, count: 24)
         let old = StepsSnapshot.load()
-        var snapshot = StepsSnapshot(asOf: now, day: today, steps: steps.count, goal: steps.goal.goal, hours: hours, week: week)
+        // Hourly's ghost bars: your usual day from the four weeks of hours
+        // StepHistory read (nil until it has, or without a week of history).
+        let history = StepHistory.shared
+        let usual = history.loaded ? HomeStepsTile.usualDay(history.recentHours, now: now, calendar: cal) : old?.usual
+        var snapshot = StepsSnapshot(asOf: now, day: today, steps: steps.count, goal: steps.goal.goal, hours: hours, week: week,
+                                     miles: steps.today.miles, usual: usual)
         // Same numbers: keep the old time, so a redraw isn't asked for each launch.
         if let old, old.day == snapshot.day, old.steps == snapshot.steps, old.hours == snapshot.hours, old.week == snapshot.week,
-           old.goal == snapshot.goal, now.timeIntervalSince(old.asOf) < StepsSnapshot.freshFor / 2 {
+           old.goal == snapshot.goal, old.miles == snapshot.miles, old.usual == snapshot.usual,
+           now.timeIntervalSince(old.asOf) < StepsSnapshot.freshFor / 2 {
             snapshot.asOf = old.asOf
         }
         guard snapshot != old else { return }
         snapshot.save()
-        WidgetCenter.shared.reloadTimelines(ofKind: StepsSnapshot.widgetKind)
+        for kind in StepsSnapshot.widgetKinds { WidgetCenter.shared.reloadTimelines(ofKind: kind) }
+    }
+
+    /// Hourly's ghost bars need four weeks of hours from Health. StepHistory
+    /// reads them for the Steps page and the Hourly tile; with a Steps
+    /// widget on a Home Screen it reads them once a launch here too.
+    private static func loadUsualDayForWidgets() {
+        Task { @MainActor in
+            guard !Motion.uiTesting, let configs = try? await WidgetCenter.shared.currentConfigurations(),
+                  configs.contains(where: { StepsSnapshot.widgetKinds.contains($0.kind) }) else { return }
+            await StepHistory.shared.load()
+            publishSteps()
+        }
     }
 
     private static func watchSteps() {
@@ -227,6 +246,7 @@ enum HomeWidgets {
             _ = store.today
             _ = store.history
             _ = store.loaded
+            _ = StepHistory.shared.version
         } onChange: {
             Task { @MainActor in
                 publishSteps()
@@ -254,9 +274,15 @@ enum HomeWidgets {
         let snapshot = WaterSnapshot(day: store.today, milliliters: max(0, store.todayMilliliters + waiting),
                                      goal: store.goalMilliliters, glass: store.quickAddMilliliters,
                                      ounces: store.unit == .ounces, hours: hours, week: week)
-        guard snapshot != WaterSnapshot.load() else { return }
+        let old = WaterSnapshot.load()
+        guard snapshot != old else { return }
         snapshot.save()
-        WidgetCenter.shared.reloadTimelines(ofKind: WaterSnapshot.widgetKind)
+        for kind in WaterSnapshot.widgetKinds { WidgetCenter.shared.reloadTimelines(ofKind: kind) }
+        // Your drink changed: the controls say "Add 20 oz" now.
+        if old?.glass != snapshot.glass || old?.ounces != snapshot.ounces {
+            ControlCenter.shared.reloadControls(ofKind: WaterSnapshot.addControlKind)
+            ControlCenter.shared.reloadControls(ofKind: WaterSnapshot.removeControlKind)
+        }
     }
 
     /// Logs the glasses tapped in a widget or control while the app wasn't
@@ -326,31 +352,52 @@ final class AppNavigator {
     static let shared = AppNavigator()
     var request: BruutScreen?
 
-    /// Shows the waiting request on RootView's tab and Home stack.
-    func apply(tab: inout AppTab, homePath: inout NavigationPath) {
+    /// Each tab's navigation stack, as RootView holds them.
+    struct Paths {
+        var home: NavigationPath
+        var train: NavigationPath
+        var progress: NavigationPath
+        var health: NavigationPath
+    }
+
+    /// Shows the waiting request on RootView's tabs. Everything is on a
+    /// tab now (Profile holds only settings), so Profile steps aside.
+    func apply(tab: inout AppTab, paths: inout Paths) {
         guard let screen = request else { return }
         request = nil
-        // The calendar opens inside Profile, the one Profile over the tabs;
-        // anything else is on a tab, so Profile steps aside.
-        if screen != .calendar { ProfilePresenter.shared.close() }
+        ProfilePresenter.shared.close()
         switch screen {
         case .plan:
-            tab = .start
+            // Today's plan: the workout preview, on Train.
+            var path = NavigationPath()
+            path.append(Route.workout)
+            paths.train = path
+            tab = .train
         case .calendar:
+            // History lives on Progress.
             var path = NavigationPath()
             path.append(CalendarLink())
-            tab = .home
-            ProfilePresenter.shared.show(path)
+            paths.progress = path
+            tab = .progress
         case .water:
             var path = NavigationPath()
             path.append(Route.water)
+            paths.home = path
             tab = .home
-            homePath = path
         case .muscles:
             var path = NavigationPath()
             path.append(Route.muscles)
+            paths.progress = path
+            tab = .progress
+        case .home:
+            paths.home = NavigationPath()
             tab = .home
-            homePath = path
+        case .progress:
+            paths.progress = NavigationPath()
+            tab = .progress
+        case .health:
+            paths.health = NavigationPath()
+            tab = .health
         case .workout:
             // The session opens the logger itself (GymMaxxApp.route).
             break

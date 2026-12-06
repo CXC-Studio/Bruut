@@ -2,7 +2,7 @@ import SwiftUI
 
 // Home's boards, built from the shared kit (DesignSystem/Board.swift,
 // Bands.swift, BoardRows.swift): the day's plan as lift rows, and this
-// week on one board. Coral is only ever the START band; green is trained,
+// week on one board. The primary is only ever the START band; green is trained,
 // gold a record, steel rest and deload.
 
 // MARK: - Today hero

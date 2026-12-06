@@ -1,0 +1,207 @@
+#if DEBUG
+import CoreGraphics
+import Foundation
+import Testing
+@testable import GymMaxx
+
+private func nearPoint(_ a: CGFloat, _ b: CGFloat) -> Bool { abs(a - b) <= 0.01 }
+private func near(_ a: Double, _ b: Double, _ tolerance: Double = 0.000_1) -> Bool { abs(a - b) <= tolerance }
+
+/// The Steps and Water tile styles' rules (steps-final.jpg,
+/// water-styles-2.jpg): the words in every state the mockups draw, Stride's
+/// short number, the lanes and laps, Hourly's bars, the horizon and the
+/// glasses your drink makes.
+@Suite("Home tile rules")
+struct HomeTileRulesTests {
+    // MARK: Steps words
+
+    @Test func trackSaysWhatTheMockupSays() {
+        let words: [(Int, String)] = [
+            (312, "9,688 to go."), (7_412, "2,588 to go."), (10_140, "Goal met."),
+            (11_206, "1,206 past goal."), (21_000, "2 laps + 1,000"), (100_000, "10 laps"),
+        ]
+        for (steps, said) in words {
+            #expect(StepsTileWords.track(steps: steps, goal: 10_000).string == said)
+        }
+        // "Goal met." is emerald; the count to go is bold white.
+        #expect(StepsTileWords.track(steps: 10_140, goal: 10_000).runs.first?.weight == .met)
+        #expect(StepsTileWords.track(steps: 7_412, goal: 10_000).runs.first?.weight == .bold)
+    }
+
+    @Test func hourlyAndStrideCarryTheMiles() {
+        #expect(StepsTileWords.hourly(steps: 7_412, goal: 10_000, miles: "3.4 mi", metAt: nil).string == "2,588 to go · 3.4 mi")
+        #expect(StepsTileWords.hourly(steps: 11_206, goal: 10_000, miles: "5.1 mi", metAt: "7:44 PM").string
+            == "Goal met at 7:44 PM · 5.1 mi")
+        #expect(StepsTileWords.stride(steps: 7_412, goal: 10_000, miles: "3.4 mi").string == "7,412 · 3.4 mi")
+        #expect(StepsTileWords.stride(steps: 11_206, goal: 10_000, miles: "5.1 mi").runs.first?.weight == .met)
+        #expect(StepsTileWords.miles(3.4) == "3.4 mi")
+    }
+
+    @Test func strideRoundsDownAndNeverShowsTheGoalEarly() {
+        func short(_ steps: Int) -> String {
+            let s = StepsTileWords.short(steps)
+            return s.number + s.suffix
+        }
+        #expect(short(7_412) == "7.4K")
+        #expect(short(9_960) == "9.9K")
+        #expect(short(999) == "999")
+        #expect(short(28_888) == "28.8K")
+        #expect(short(100_000) == "100K")
+    }
+
+    // MARK: Water words
+
+    @Test func waterSaysToGoGoalMetOverAndLaps() {
+        #expect(WaterTileWords.sentence(amount: 58, goal: 100, unit: "oz").string == "42 oz to go.")
+        #expect(WaterTileWords.sentence(amount: 0, goal: 100, unit: "oz").string == "100 oz to go.")
+        #expect(WaterTileWords.sentence(amount: 100, goal: 100, unit: "oz").string == "Goal met.")
+        #expect(WaterTileWords.sentence(amount: 104, goal: 100, unit: "oz").string == "Goal met.")
+        #expect(WaterTileWords.sentence(amount: 128, goal: 100, unit: "oz").string == "28 oz over.")
+        #expect(WaterTileWords.sentence(amount: 256, goal: 100, unit: "oz").string == "156 oz over.")
+        #expect(WaterTileWords.sentence(amount: 256, goal: 100, unit: "oz", laps: true).string == "2 laps + 56 oz")
+        #expect(WaterTileWords.sentence(amount: 7_570, goal: 3_000, unit: "ml", laps: true).string == "2 laps + 1,570 ml")
+        #expect(WaterTileWords.sentence(amount: 200, goal: 100, unit: "oz", laps: true).string == "2 laps")
+    }
+
+    // MARK: Glasses
+
+    @Test func oneGlassIsOneDrinkAndTheLastHoldsWhatIsLeft() {
+        // 100 oz at 12 oz: eight glasses and a 4 oz one.
+        let p = GlassPlan(goal: 100, drink: 12)
+        #expect(p.count == 9)
+        #expect(near(p.last, 4))
+        #expect(p.rows == 1)
+        #expect(near(p.lastScale, 0.577_35, 0.001))
+        // 58 oz: four full, the fifth is next.
+        #expect(p.next(amount: 58, goal: 100) == 4)
+        #expect(near(p.fill(4, amount: 58), 10.0 / 12))
+        #expect(p.next(amount: 100, goal: 100) == nil)
+        // The count follows the size: 100 at 20 is 5; 64 at 8 is 8.
+        #expect(GlassPlan(goal: 100, drink: 20).count == 5)
+        #expect(GlassPlan(goal: 64, drink: 8).count == 8)
+        // Ten to sixteen wrap to two rows; over sixteen a glass holds two.
+        let ten = GlassPlan(goal: 100, drink: 10)
+        #expect(ten.count == 10)
+        #expect(ten.rows == 2)
+        #expect(ten.columns == 5)
+        let small = GlassPlan(goal: 100, drink: 4)
+        #expect(small.count == 13)
+        #expect(near(small.each, 8))
+        #expect(near(small.last, 4))
+        #expect(small.rows == 2)
+    }
+
+    // MARK: Track
+
+    @Test func theLapStartsAtTopCentreAndRunsClockwise() {
+        let loop = TrackLoop(size: CGSize(width: 150, height: 132), inset: 7, radius: 19)
+        let start = loop.point(at: 0)
+        #expect(nearPoint(start.point.x, 75))
+        #expect(nearPoint(start.point.y, 7))
+        #expect(nearPoint(start.angle, 0))
+        // Halfway round is bottom centre, heading left.
+        let half = loop.point(at: 0.5)
+        #expect(nearPoint(half.point.x, 75))
+        #expect(nearPoint(half.point.y, 125))
+        let pi: CGFloat = .pi
+        #expect(nearPoint(abs(half.angle), pi))
+        // A quarter is on the right side, heading down.
+        let quarter = loop.point(at: 0.25)
+        #expect(nearPoint(quarter.point.x, 143))
+        #expect(nearPoint(quarter.angle, pi / 2))
+        let lap: CGFloat = 196 + 160 + 38 * pi
+        #expect(nearPoint(loop.length, lap))
+    }
+
+    @Test func lapTwoRunsInTheInnerLane() {
+        let mid = TrackProgress(value: 0.7412)
+        #expect(mid.lane == .outer)
+        #expect(!mid.atGoal)
+        #expect(near(mid.tip, 0.7412))
+        let goal = TrackProgress(value: 1.014)
+        #expect(goal.atGoal)
+        #expect(goal.lane == .outer)
+        let past = TrackProgress(value: 1.1206)
+        #expect(past.lane == .inner)
+        #expect(!past.innerDone)
+        #expect(near(past.tip, 0.1206))
+        let two = TrackProgress(value: 2.1)
+        #expect(two.lane == .inner)
+        #expect(two.innerDone)
+        #expect(near(two.tip, 0.1))
+    }
+
+    @Test func walkerAHasHisFeetOnTheOuterEdgeAndHisHeadToTheCentre() {
+        // At the top, heading right: the figure is upside down, so grid y
+        // grows upward on screen, and his centre sits half his height in.
+        let t = WalkerFigure.onLane(point: CGPoint(x: 75, y: 7), angle: 0, height: 11, laneStroke: 4.5)
+        let centre = CGPoint(x: 12.4, y: 11.9).applying(t)
+        #expect(nearPoint(centre.x, 75))
+        #expect(nearPoint(centre.y, 10.25))
+        let head = CGPoint(x: 12.4, y: 0).applying(t)
+        #expect(head.y > centre.y)
+    }
+
+    @Test func theWalkerWalksCheersAndStands() {
+        let start = WalkerAnimation.frame(target: 1.2, elapsed: 0)
+        #expect(start.pose == .walk)
+        #expect(near(start.value, 0))
+        let cheering = WalkerAnimation.frame(target: 1.2, elapsed: 2.7)
+        #expect(cheering.pose == .cheer)
+        #expect(near(cheering.value, 1))
+        let end = WalkerAnimation.duration(target: 1.2) + 0.1
+        let done = WalkerAnimation.frame(target: 1.2, elapsed: end)
+        #expect(done.pose == .stand)
+        #expect(done.finished)
+        #expect(near(done.value, 1.2))
+    }
+
+    // MARK: Hourly
+
+    @Test func hourlyFoldsTheNightIntoTheFirstBar() {
+        var hours = Array(repeating: 0, count: 24)
+        for h in 0..<5 { hours[h] = 10 }
+        hours[5] = 5
+        hours[8] = 6_000
+        hours[12] = 5_000
+        let bars = HourlyBars(hours: hours, usual: nil, hourNow: 14, goal: 10_000)
+        #expect(bars.values.count == 19)
+        #expect(bars.values[0] == 55)
+        #expect(bars.now == 9)
+        // The goal is crossed in the noon bar.
+        #expect(bars.hit == 7)
+        #expect(bars.scale == 6_000)
+    }
+
+    @Test func goalMetIsWorkedOutInsideTheHour() throws {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = try #require(TimeZone(identifier: "America/New_York"))
+        let day = try #require(cal.date(from: DateComponents(year: 2026, month: 12, day: 4, hour: 21)))
+        var hours = Array(repeating: 0, count: 24)
+        hours[18] = 9_000
+        hours[19] = 1_500
+        let at = try #require(HourlyBars.metAt(hours: hours, goal: 10_000, calendar: cal, day: day))
+        let parts = cal.dateComponents([.hour, .minute], from: at)
+        #expect(parts.hour == 19)
+        #expect(parts.minute == 40)
+    }
+
+    // MARK: Stride
+
+    @Test func pastTheGoalTheLineRescalesAndTheFlagMovesLeft() {
+        let mid = StrideHorizon(value: 0.7412, width: 118)
+        #expect(!mid.met)
+        #expect(nearPoint(mid.flagX, 118))
+        let walked: CGFloat = 0.7412 * 118
+        #expect(nearPoint(mid.walkedX, walked))
+        let past = StrideHorizon(value: 1.1206, width: 118)
+        #expect(past.met)
+        #expect(!past.cheers)
+        let flag: CGFloat = 118 / 1.35
+        #expect(nearPoint(past.flagX, flag))
+        #expect(past.walkedX > past.flagX)
+        let goal = StrideHorizon(value: 1.01, width: 118)
+        #expect(goal.cheers)
+    }
+}
+#endif

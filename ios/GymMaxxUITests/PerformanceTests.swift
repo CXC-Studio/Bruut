@@ -52,7 +52,8 @@ final class PerformanceTests: XCTestCase {
         tap("exerciseLibrary")
         _ = element("librarySearch").waitForExistence(timeout: 5)
         watch("library") { fling(5) }
-        tap("libraryDone")
+        // The library is a page in Train's stack now, with its own back.
+        tap("back")
 
         tab("Health")
         watch("health") { fling() }
@@ -143,10 +144,9 @@ final class PerformanceTests: XCTestCase {
 
     @MainActor
     private func tab(_ label: String) {
-        var b = app.tabBars.buttons[label].firstMatch
+        let b = app.buttons["tab.\(label)"].firstMatch
         if !b.waitForExistence(timeout: 3) || !b.isHittable {
             app.swipeDown(velocity: .fast)
-            b = app.tabBars.buttons[label].firstMatch
         }
         guard b.waitForExistence(timeout: 3) else { print("PERF missed tab \(label)"); return }
         b.tap()

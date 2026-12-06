@@ -121,7 +121,7 @@ nonisolated enum LiveLook: Hashable, Sendable {
     case resting
     /// Rest between lifts: the countdown and the next lift's first set.
     case nextLift
-    /// Rest ran out: the coral band that is LOG SET.
+    /// Rest ran out: the primary band that is LOG SET.
     case go
     /// The last set logged was a record: the gold band, the next set under it.
     case record

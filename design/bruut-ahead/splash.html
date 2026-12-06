@@ -1,0 +1,693 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bruut Splash</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=Barlow+Condensed:ital,wght@1,800;1,900&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a design review for one person
+   IDEA four launch animations for Bruut, each under 1.2 s, each landing on the new Home with no cut
+   PICTURE a live phone per concept that loops, with a five-frame storyboard beside it
+   COLOUR graphite wall like mockup.html; the phones are black with coral, steel and the red wash
+   TYPE Unbounded (titles) + Inter (everything else); the wordmark in the condensed black italic
+   LAYOUT title and controls, then one band per concept: live phone, notes, five frames */
+:root{color-scheme:light dark;--bg:light-dark(#e6e3df,#111112);--ink:light-dark(#141414,#ededed);--mute:light-dark(#5b5853,#a19f9b);--line:light-dark(#cfcac3,#2a2a2c);--card:light-dark(#f3f1ee,#1a1a1c);--acc:light-dark(#141414,#ededed)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,-apple-system,system-ui,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(28px,4vw,52px) 12px;padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font:700 clamp(30px,4.4vw,48px)/1.05 Unbounded,sans-serif;letter-spacing:-.03em;margin:0 0 12px}
+.lede{max-width:70ch;color:var(--mute);margin:0;font-size:17px}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 22px;margin-top:22px;align-items:center}
+.seg{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--mute)}
+.seg div{display:inline-flex;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:3px}
+.seg button{font:600 14px Inter,sans-serif;border:0;background:none;color:var(--ink);border-radius:999px;padding:0 16px;min-height:38px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--acc);color:var(--bg)}
+
+/* one band per concept */
+.concepts{padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px));padding-bottom:20px}
+.concept{max-width:1240px;margin:0 auto;padding:34px 0;border-top:1px solid var(--line);display:grid;grid-template-columns:364px minmax(0,1fr);grid-template-rows:auto 1fr;grid-template-areas:'live head' 'live info';gap:0 44px}
+.head{grid-area:head}.live{grid-area:live}.info{grid-area:info}
+.concept:first-child{border-top:0}
+.live .fit{width:364px}
+.bar{display:flex;align-items:center;gap:10px;margin-top:14px}
+.bar button{font:600 14px Inter,sans-serif;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:0 18px;min-height:44px;cursor:pointer;flex:none}
+.bar button:hover{border-color:var(--ink)}
+.bar input{flex:1;accent-color:#ff2a14;height:28px}
+.bar output{font:600 13px Inter;font-variant-numeric:tabular-nums;color:var(--mute);width:46px;text-align:right;flex:none}
+.hint{font-size:13px;color:var(--mute);margin:8px 2px 0}
+.tag{display:inline-block;font:700 12px Inter;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin-bottom:6px}
+.head h2{font:700 clamp(24px,2.6vw,32px)/1.08 Unbounded,sans-serif;letter-spacing:-.03em;margin:0 0 10px}
+.info p,.head p{margin:0 0 12px;max-width:68ch}
+.info .rm{color:var(--mute);font-size:15px}
+.times{list-style:none;padding:0;margin:4px 0 16px;display:grid;gap:4px;font-size:15px}
+.times li{display:grid;grid-template-columns:92px minmax(0,1fr);gap:10px}
+.times b{font-variant-numeric:tabular-nums;font-weight:600}
+.pick{display:inline-block;font:700 12px Inter;background:#ff2a14;color:#fff;border-radius:999px;padding:3px 10px;margin-left:8px;vertical-align:4px;letter-spacing:.02em}
+.strip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-top:6px}
+.frame .fit{width:100%}
+.frame .cap{font-size:12.5px;line-height:1.35;margin-top:8px;color:var(--mute)}
+.frame .cap b{display:block;color:var(--ink);font-weight:700;font-variant-numeric:tabular-nums}
+
+/* device, exactly as mockup.html */
+.fit{position:relative;aspect-ratio:364/760}
+.fit>.phone{position:absolute;left:0;top:0;transform-origin:0 0}
+.phone{position:relative;width:364px;height:760px;padding:12px;border-radius:62px;background:linear-gradient(150deg,#55555b 0%,#232326 22%,#2e2e32 60%,#4a4a50 100%);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.22),inset 0 0 0 4px #141416,0 28px 50px -26px rgba(0,0,0,.5)}
+.phone::before{content:'';position:absolute;left:-3px;top:132px;width:3px;height:30px;border-radius:2px 0 0 2px;background:#3d3d42;box-shadow:0 56px 0 0 #3d3d42,0 0 0 0 #3d3d42}
+.phone::after{content:'';position:absolute;right:-3px;top:206px;width:3px;height:92px;border-radius:0 2px 2px 0;background:#3d3d42}
+.phone .vol{position:absolute;left:-3px;top:246px;width:3px;height:56px;border-radius:2px 0 0 2px;background:#3d3d42}
+.scr{position:relative;width:340px;height:736px;border-radius:50px;box-shadow:0 0 0 3px #000;overflow:hidden;background:#070708;color:#fff;font-family:Inter,sans-serif;isolation:isolate}
+.scr>*,.grp>*{position:absolute}
+.grp{left:0;top:0;width:340px;height:736px}
+.wash{left:0;right:0;top:0;height:580px}
+.cv{left:0;top:0;width:340px;height:736px;pointer-events:none}
+.sb{top:15px;left:34px;right:28px;display:flex;justify-content:space-between;font:600 15px Inter;letter-spacing:-.01em}
+.sb .r{display:flex;gap:6px;align-items:center}
+.isl{top:11px;left:50%;width:120px;height:34px;margin-left:-60px;background:#000;border-radius:20px}
+.t{font-family:Unbounded,sans-serif;font-weight:700;letter-spacing:-.035em;line-height:1}
+.tile{background:#151517;border-radius:26px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
+.tile .lab{position:absolute;left:16px;top:16px;display:flex;gap:6px;align-items:center;font:600 13px Inter;color:#b9b9bf}
+.tile .num{position:absolute;left:16px;top:44px;font:700 26px/1 Unbounded,sans-serif;letter-spacing:-.04em;white-space:nowrap}
+.tile .of{position:absolute;left:16px;top:76px;font:500 12px Inter;color:#8d8d94;white-space:nowrap}
+.segs{position:absolute;left:16px;right:16px;bottom:16px;display:grid;grid-template-columns:repeat(20,1fr);gap:2px}
+.segs i{height:14px;border-radius:2px;background:#2c2c31}
+.segs i.on{background:#fff}
+.segs.w i{background:#1d2733}.segs.w i.on{background:#4aa3ff}
+.trend{position:absolute;right:12px;top:12px;height:28px;padding:0 10px;border-radius:14px;background:#2a2a2e;color:#e8e8ec;font:600 12px Inter;display:flex;align-items:center;gap:4px}
+.plus{position:absolute;right:12px;top:12px;height:28px;padding:0 10px;border-radius:14px;background:#22303f;color:#bfe0ff;font:600 12px Inter;display:flex;align-items:center}
+.go{left:16px;right:16px;height:56px;border-radius:28px;background:#f4f4f5;color:#0a0a0b;display:flex;align-items:center;justify-content:center;gap:8px;font:700 16px Inter;letter-spacing:-.01em}
+.live .scr{cursor:pointer}
+
+.recband{max-width:1240px;margin:0 auto;border-top:1px solid var(--line);padding:30px 0 56px}
+.recband h2{font:700 clamp(22px,2.4vw,28px)/1.1 Unbounded,sans-serif;letter-spacing:-.03em;margin:0 0 10px}
+.recband p{max-width:72ch;margin:0 0 10px}
+
+/* the review sheets (splash.html?sheet=1 or 2), captured to JPEG */
+.sheet{width:1400px;padding:34px 40px 30px;background:#e6e3df;color:#141414;display:none}
+.sheet h1{font-size:30px;margin:0 0 6px}
+.sheet .sub{font-size:16px;color:#5b5853;margin:0 0 6px}
+.sheet .blk{margin-top:26px}
+.sheet .lbl{display:flex;align-items:baseline;gap:14px;margin-bottom:12px}
+.sheet .lbl b{font:700 24px/1 Unbounded,sans-serif;letter-spacing:-.03em;white-space:nowrap;flex:none}
+.sheet .lbl span{font-size:15.5px;color:#5b5853;line-height:1.35}
+.sheet .row{display:grid;grid-template-columns:repeat(5,248px);gap:20px}
+.sheet .cap{font-size:14px;line-height:1.35;margin-top:10px;color:#5b5853}
+.sheet .cap b{display:block;color:#141414;font-weight:700}
+html.sheetmode body{background:#e6e3df;width:1400px}
+html.sheetmode .page{display:none}
+html.sheetmode .sheet{display:block}
+
+.concept.final{grid-template-columns:420px minmax(0,1fr);border-top:0}
+.final .live .fit{width:420px}
+.concept.nc{grid-template-columns:300px minmax(0,1fr)}
+.nc .live .fit{width:300px}
+.nchead{max-width:1240px;margin:10px auto 0;padding-top:34px;border-top:2px solid var(--line)}
+.nchead h2{font:700 clamp(22px,2.4vw,28px)/1.1 Unbounded,sans-serif;letter-spacing:-.03em;margin:0 0 6px}
+.nchead p{color:var(--mute);margin:0;max-width:70ch}
+.strip.six{grid-template-columns:repeat(6,minmax(0,1fr))}
+.fields{margin-top:22px}
+.fields h3{font:600 15px Inter,sans-serif;margin:0 0 4px}
+.fields>p{font-size:14px;color:var(--mute);margin:0 0 12px;max-width:68ch}
+.vrow{display:grid;grid-template-columns:repeat(3,minmax(0,150px));gap:16px}
+.vrow .cap{font-size:12.5px;line-height:1.35;margin-top:8px;color:var(--mute)}
+.vrow .cap b{display:block;color:var(--ink)}
+.vrow .chosen{display:inline-block;font:700 11px Inter;background:#ff2a14;color:#fff;border-radius:999px;padding:1px 8px;margin-left:4px}
+.sheet .row6{display:grid;grid-template-columns:repeat(6,206px);gap:16px}
+.sheet .vrow{grid-template-columns:repeat(3,150px);gap:22px}
+.sheet .vrow .cap{font-size:13.5px;color:#5b5853}.sheet .vrow .cap b{color:#141414}
+.sheet .two{display:grid;grid-template-columns:auto minmax(0,1fr);gap:40px;align-items:start;margin-top:26px}
+.sheet .notes{font-size:15px;line-height:1.45;color:#3c3a37}
+.sheet .notes b{color:#141414}
+.sheet .notes p{margin:0 0 10px}
+@media(max-width:980px){
+ .concept.final,.concept.nc{grid-template-columns:minmax(0,1fr)}
+ .final .live .fit,.nc .live .fit{width:100%}
+ .strip.six{grid-template-columns:repeat(6,138px)}
+ .vrow{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+ .concept{grid-template-columns:minmax(0,1fr);grid-template-areas:'head' 'live' 'info';gap:14px}
+ .live{max-width:364px;width:100%;margin:0 auto 10px}
+ .live .fit{width:100%}
+ .strip{grid-template-columns:repeat(5,138px);overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:10px}
+ .frame{scroll-snap-align:start}
+}
+</style>
+</head>
+<body>
+<div class="page">
+<section class="band">
+ <div class="wrap">
+  <h1>Bruut splash</h1>
+  <p class="lede">The final splash is D, Through the B, now with Bruut's own equipment icons faint in the back. It opens on the app icon's mark, the plates clack on, and the B opens into a window you fly through into Home, in 1.2 seconds. It plays on a loop below. Tap the phone to skip, as you will in the app, drag the slider to scrub, or slow it to a quarter. The three concepts not chosen are further down.</p>
+  <div class="ctl">
+   <span class="seg">Speed <div><button data-speed="1" aria-pressed="true">Real</button><button data-speed="0.25" aria-pressed="false">Slow, ¼</button></div></span>
+   <span class="seg">Reduce Motion <div><button data-rm="0" aria-pressed="true">Off</button><button data-rm="1" aria-pressed="false">On</button></div></span>
+  </div>
+ </div>
+</section>
+<div class="concepts" id="final"></div>
+<div class="concepts"><div class="nchead"><h2>Not chosen</h2><p>The other three concepts, kept for reference. They follow the same rules: 1.2 s or less, no cut into Home, tap to skip, a cross-fade under Reduce Motion.</p></div><div id="concepts"></div></div>
+</div>
+<div class="sheet" id="sheet"></div>
+
+<script>
+{
+/* ================= shared pieces, from mockup.html ================= */
+const W=340,H=736;
+const SB=`<div class="isl"></div><div class="sb"><span>6:42</span><span class="r"><svg width="18" height="11" viewBox="0 0 18 11"><rect x="0" y="7" width="3" height="4" rx="1" fill="#fff"/><rect x="5" y="5" width="3" height="6" rx="1" fill="#fff"/><rect x="10" y="2.5" width="3" height="8.5" rx="1" fill="#fff"/><rect x="15" y="0" width="3" height="11" rx="1" fill="#fff"/></svg><svg width="26" height="12" viewBox="0 0 26 12"><rect x=".5" y=".5" width="22" height="11" rx="3.5" fill="none" stroke="#fff" opacity=".5"/><rect x="2" y="2" width="15" height="8" rx="2" fill="#fff"/><rect x="24" y="4" width="1.6" height="4" rx=".8" fill="#fff" opacity=".5"/></svg></span></div>`;
+const SHOE='<svg width="15" height="12" viewBox="0 0 15 12"><path d="M1 9.5c0-2 .3-4.5 1-7.5l3 .6c.4 1.6 1.6 2.6 3.2 2.9l3.6.7c1.6.3 2.6 1.4 2.6 2.8v.5z" fill="currentColor"/></svg>';
+const DROP='<svg width="11" height="14" viewBox="0 0 11 14"><path d="M5.5 1C3.5 4 1 6.6 1 9a4.5 4.5 0 0 0 9 0c0-2.4-2.5-5-4.5-8z" fill="currentColor"/></svg>';
+const PLAY='<svg width="12" height="14" viewBox="0 0 14 16"><path d="M1 1.5v13l12-6.5z" fill="currentColor"/></svg>';
+const AVA='<div style="width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font:700 14px Unbounded;background:rgba(0,0,0,.3);color:#fff">S</div>';
+const RED='background:linear-gradient(180deg,rgb(255,42,20) 0%,rgb(238,35,16) 12%,rgba(214,27,12,.93) 24%,rgba(184,19,9,.76) 36%,rgba(146,13,8,.55) 48%,rgba(104,9,7,.35) 60%,rgba(64,7,7,.18) 72%,rgba(24,7,7,.06) 86%,rgba(7,7,8,0) 100%)';
+const segs=on=>`<div class="segs">${Array.from({length:20},(_,i)=>`<i class="${i<on?'on':''}"></i>`).join('')}</div>`;
+const tiles=top=>`<div class="tile" style="left:16px;top:${top}px;width:150px;height:132px"><div class="lab">${SHOE}Steps</div><div class="trend">↑ 12%</div><div class="num">7,412</div><div class="of">of 10,000 · 74%</div>${segs(15)}</div>
+<div class="tile" style="left:174px;top:${top}px;width:150px;height:132px"><div class="lab" style="color:#9fcfff">${DROP}Water</div><div class="plus">+8 oz</div><div class="num">58 oz</div><div class="of">of 100 oz · 58%</div>${segs(12).replace('class="segs"','class="segs w"')}</div>`;
+const GREET='font:500 15px Inter;color:rgba(255,255,255,.86)';
+const SUB='font:500 14px Inter;color:rgba(255,255,255,.72)';
+const STATROW=top=>`<div class="h-stats" style="left:22px;top:${top}px;display:flex;gap:22px;align-items:baseline">${[['52','min'],['6','exercises'],['3','muscles']].map(([v,w])=>`<span style="display:flex;align-items:baseline;gap:5px"><span style="margin-left:-1px;font:700 20px/1 Unbounded;letter-spacing:-.03em">${v}</span><span style="${SUB};font-size:13px">${w}</span></span>`).join('')}</div>`;
+const IC={
+home:'<svg width="18" height="18" viewBox="0 0 18 18"><path d="M2 8l7-6 7 6v8H11v-5H7v5H2z" fill="currentColor"/></svg>',
+train:'<svg width="22" height="14" viewBox="0 0 22 14"><rect x="0" y="3" width="4" height="8" rx="1.5" fill="currentColor"/><rect x="18" y="3" width="4" height="8" rx="1.5" fill="currentColor"/><rect x="4" y="5.5" width="14" height="3" fill="currentColor"/></svg>',
+prog:'<svg width="18" height="16" viewBox="0 0 18 16"><rect x="1" y="8" width="4" height="7" rx="1.5" fill="currentColor"/><rect x="7" y="4" width="4" height="11" rx="1.5" fill="currentColor"/><rect x="13" y="1" width="4" height="14" rx="1.5" fill="currentColor"/></svg>',
+health:'<svg width="19" height="17" viewBox="0 0 19 17"><path d="M9.5 16.2S1 11.1 1 5.3A4.3 4.3 0 0 1 9.5 3.6 4.3 4.3 0 0 1 18 5.3c0 5.8-8.5 10.9-8.5 10.9z" fill="currentColor"/><path d="M3.2 8.6h3.6l1.4-2.4 2.2 4.6 1.6-2.2h3.8" fill="none" stroke="#1e1e22" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>'};
+const T4=[['home','Home'],['train','Train'],['prog','Progress'],['health','Health']];
+const GLASS='background:rgba(30,30,34,.82);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),0 10px 30px rgba(0,0,0,.45)';
+const NAV=`<div style="left:50%;transform:translateX(-50%);bottom:20px;height:58px;border-radius:29px;${GLASS};display:flex;align-items:center;gap:4px;padding:0 7px">${T4.map(([k,t],i)=>i===0?`<span style="height:44px;padding:0 18px 0 16px;border-radius:22px;background:#ff2a14;color:#0a0a0b;display:flex;align-items:center;gap:8px;font:700 14px Inter">${IC[k].replace('stroke="#1e1e22"','stroke="#ff2a14"')}${t}</span>`:`<span style="width:50px;height:44px;display:grid;place-items:center;color:#7d7d84">${IC[k]}</span>`).join('')}</div>`;
+const WORDFONT=s=>`italic 900 ${s}px "Barlow Condensed"`;
+const homeHTML=()=>`<div class="wash h-wash" style="${RED}"></div>
+<canvas class="cv cu"></canvas>
+<div class="grp h-c">
+ <div class="h-word" style="left:20px;top:54px;font:italic 900 32px/1 'Barlow Condensed',system-ui,sans-serif;letter-spacing:.01em;color:#0a0a0b">BRUUT</div>
+ <div class="h-ava" style="right:22px;top:52px">${AVA}</div>
+ <div class="h-greet" style="left:22px;top:98px;${GREET};font-size:14px">Fri, Dec 4 · Good evening, Sam</div>
+ <div class="t h-title" style="left:18px;top:120px;font-size:54px">Push Day</div>
+ ${STATROW(190)}
+ <canvas class="h-body" style="left:40px;top:230px;width:260px;height:194px"></canvas>
+ <div class="grp h-tiles">${tiles(440)}</div>
+ <div class="go h-go" style="top:588px">${PLAY}Start push day</div>
+ <div class="grp h-nav">${NAV}</div>
+</div>
+<canvas class="cv ct"></canvas>
+${SB}`;
+
+/* ================= maths ================= */
+const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
+const lerp=(a,b,p)=>a+(b-a)*p;
+const seg=(t,a,b)=>clamp((t-a)/(b-a));
+const E={inQ:p=>p*p,outQ:p=>1-(1-p)*(1-p),inC:p=>p*p*p,outC:p=>1-Math.pow(1-p,3),outQu:p=>1-Math.pow(1-p,4),
+ io:p=>p<.5?4*p*p*p:1-Math.pow(-2*p+2,3)/2,ioQ:p=>p<.5?2*p*p:1-Math.pow(-2*p+2,2)/2,
+ outBack:p=>{const c1=1.4,c3=c1+1;return 1+c3*Math.pow(p-1,3)+c1*Math.pow(p-1,2)}};
+/* a damped wobble that starts at 0 the moment something lands */
+const ring=(tau,amp,hz,damp)=>tau<0?0:amp*Math.exp(-damp*tau)*Math.sin(6.2832*hz*tau);
+const ringC=(tau,amp,hz,damp)=>tau<0?0:amp*Math.exp(-damp*tau)*Math.cos(6.2832*hz*tau);
+const mix=(a,b,p)=>a.map((v,i)=>Math.round(lerp(v,b[i],p)));
+const rgb=(c,a=1)=>`rgba(${c[0]},${c[1]},${c[2]},${a})`;
+/* the brand red: the same #FF2A14 as the top of the day's wash */
+const CORAL=[255,42,20],INK=[10,10,11],WHITE=[255,255,255];
+const rng=seed=>()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+
+/* ================= wordmark metrics (measured from the DOM so canvas and Home match) ================= */
+const M={};
+const measure=()=>{
+ const d=document.createElement('div');
+ d.style.cssText="position:absolute;left:-9999px;top:0;font:italic 900 100px/1 'Barlow Condensed';letter-spacing:.01em;white-space:nowrap";
+ d.innerHTML='BRUUT<i style="display:inline-block;width:1px;height:0;vertical-align:baseline"></i>';
+ document.body.appendChild(d);
+ M.base=(d.querySelector('i').getBoundingClientRect().top-d.getBoundingClientRect().top)/100;
+ M.wid=d.getBoundingClientRect().width/100;
+ d.remove();
+ const c=document.createElement('canvas').getContext('2d');c.font=WORDFONT(100);
+ M.cap=c.measureText('B').actualBoundingBoxAscent/100;
+};
+/* the word's box: left, top as Home's div would have them, size */
+const centred=(cx,cy,S)=>({x:cx-M.wid*S/2,y:cy-M.base*S+M.cap*S/2,s:S});
+const HOMEWORD={x:20,y:54,s:32};
+const drawWord=(ctx,b,fill,o={})=>{
+ const {sx=1,sy=1,alpha=1}=o;if(alpha<=0)return;
+ ctx.save();ctx.globalAlpha*=alpha;
+ const ax=b.x+M.wid*b.s/2,ay=b.y+M.base*b.s;
+ ctx.translate(ax,ay);ctx.scale(sx,sy);ctx.translate(-ax,-ay);
+ ctx.font=WORDFONT(b.s);ctx.letterSpacing=(b.s*.01)+'px';ctx.textBaseline='alphabetic';
+ if(o.inkY!=null){
+  const iy=clamp(o.inkY,-100,H+100);
+  ctx.save();ctx.beginPath();ctx.rect(-50,-200,W+100,iy+200);ctx.clip();ctx.fillStyle=o.above;ctx.fillText('BRUUT',b.x,ay);ctx.restore();
+  ctx.save();ctx.beginPath();ctx.rect(-50,iy,W+100,2000);ctx.clip();ctx.fillStyle=fill;ctx.fillText('BRUUT',b.x,ay);ctx.restore();
+ }else{ctx.fillStyle=fill;ctx.fillText('BRUUT',b.x,ay)}
+ ctx.restore();
+};
+const lerpBox=(a,b,p)=>({x:lerp(a.x,b.x,p),y:lerp(a.y,b.y,p),s:a.s*Math.pow(b.s/a.s,p)});
+
+/* ================= the halftone body, as a list of dots (same rule as mockup.html) ================= */
+const BODY=[];
+const buildBody=()=>{
+ const E2=(cx,cy,rx,ry)=>`M${cx-rx} ${cy}a${rx} ${ry} 0 1 0 ${2*rx} 0a${rx} ${ry} 0 1 0 ${-2*rx} 0Z`;
+ const MIR=p=>p.replace(/([MLQ])([^MLQZ]*)/g,(m,c,a)=>c+a.trim().split(/[\s,]+/).map((v,i)=>i%2?v:String(+(200-+v).toFixed(2))).join(' ')+' ');
+ const sym=(g,d)=>[[g,d],[g,MIR(d)]];
+ const HEAD=[['head',E2(100,21,12,15)],['head','M93 35 L107 35 L109 49 L91 49 Z']];
+ const ARM_F=[...sym('shoulders','M124 55 Q143 52 149 65 Q153 78 148 90 Q142 80 137 73 Q131 64 122 59 Z'),...sym('biceps','M138 80 Q148 85 151 96 Q153 108 148 117 Q140 114 138 103 Q136 91 138 80 Z'),...sym('forearms','M139 120 Q150 117 155 126 Q159 141 157 158 L150 160 Q146 146 140 133 Z'),...sym('head','M150 162 Q157 161 159 168 Q159 177 154 180 Q148 178 148 170 Z')];
+ const LEGF=[...sym('quads','M103 160 Q115 151 130 146 Q136 168 133 192 Q130 206 124 214 L115 215 Q108 198 105 178 Z'),...sym('quads','M100 158 L103 160 Q105 180 110 200 L103 192 Q100 176 100 158 Z'),...sym('calves','M114 219 Q127 216 131 230 Q134 250 128 272 L121 275 Q114 254 112 236 Z'),...sym('head','M116 280 L129 280 Q134 288 130 293 L114 293 Z')];
+ const FRONT2=[...HEAD,...sym('traps','M106 42 Q120 47 134 53 L124 56 Q113 52 106 50 Z'),...ARM_F,...sym('chest','M101 57 L124 59 Q137 65 139 78 Q136 89 122 92 Q109 93 101 88 Z'),...sym('abs','M101 94 L117 94 Q119 118 117 136 Q114 148 104 152 L101 152 Z'),...sym('core','M119 94 Q130 96 133 106 Q134 122 131 134 Q126 142 117 146 Q120 126 119 94 Z'),...sym('hips','M100 153 Q112 149 130 143 L133 146 Q117 152 103 160 L100 160 Z'),...LEGF];
+ const DETF=['M100 58 L100 90','M104 88 Q116 90 128 86','M100 94 L100 152','M101 107 L118 107','M101 120 L118 120','M101 133 L117 133','M127 154 Q122 184 124 208','M109 194 Q115 204 116 214','M121 228 Q121 250 123 270','M100 156 L100 216'].flatMap(d=>[d,MIR(d)]);
+ const WARP=d=>/a/.test(d)?d:d.replace(/([MLQ])([^MLQZ]*)/g,(m,c,a)=>{const v=a.trim().split(/[\s,]+/).map(Number);const o=[];for(let i=0;i<v.length;i+=2){let x=v[i],y=v[i+1];const dx=x-100,sg=Math.sign(dx)||1,ad=Math.abs(dx);if(y>146){x=100+dx*.86;y=139+(y-146)*1.061}else{y=5+(y-5)*.95;if(ad>36&&y>70)x=100+sg*(47+(ad-47)*.82)}o.push(+x.toFixed(2),+y.toFixed(2))}return c+o.join(' ')+' '});
+ const FRONT=FRONT2.map(([g,d])=>[g,WARP(d)]),DET=DETF.map(WARP);
+ const R=2,Wm=260*R,Hm=194*R,[x0,y0,x1,y1]=[40,2,160,150],hot=new Set(['chest','shoulders','triceps']);
+ const s=Math.min(Wm/(x1-x0),Hm/(y1-y0)),ox=(Wm-(x1-x0)*s)/2-x0*s,oy=(Hm-(y1-y0)*s)/2-y0*s;
+ const m=document.createElement('canvas');m.width=Wm;m.height=Hm;const mx=m.getContext('2d',{willReadFrequently:true});
+ mx.setTransform(s,0,0,s,ox,oy);mx.lineJoin='round';
+ for(const [g,d] of FRONT){mx.fillStyle=hot.has(g)?'#f00':'#0f0';mx.fill(new Path2D(d))}
+ mx.strokeStyle='#000';mx.lineWidth=1.5;for(const [,d] of FRONT)mx.stroke(new Path2D(d));
+ mx.lineWidth=1.1;for(const d of DET)mx.stroke(new Path2D(d));
+ const px=mx.getImageData(0,0,Wm,Hm).data,st=4.6*R;
+ for(let j=0,y=st/2;y<Hm;j++,y+=st*.866)for(let xx=(j%2?st:st/2);xx<Wm;xx+=st){
+  const i=((y|0)*Wm+(xx|0))*4,r=px[i],g=px[i+1];if(r<128&&g<128)continue;
+  const a=Math.min(1,(Hm-y)/(Hm*.3));if(a<=0)continue;
+  const lit=.82+.18*Math.cos((xx/Wm-.38)*2.4),h=r>128;
+  BODY.push({x:40+xx/R,y:230+y/R,r:st*(h?.43:.33)*lit/R,hot:h,a:h?a:a*.2});
+ }
+};
+const drawBody=(ctx,dx=0,dy=0)=>{ctx.fillStyle='#fff';for(const d of BODY){ctx.globalAlpha=d.a;ctx.beginPath();ctx.arc(d.x+dx,d.y+dy,d.r,0,6.2832);ctx.fill()}ctx.globalAlpha=1};
+
+/* ================= B: the dot word, and where each dot goes ================= */
+const PB={big:null,parts:[]};
+const sampleWord=(box,step,R,rad)=>{
+ const c=document.createElement('canvas');c.width=W*R;c.height=H*R;const x=c.getContext('2d',{willReadFrequently:true});
+ x.scale(R,R);x.font=WORDFONT(box.s);x.letterSpacing=(box.s*.01)+'px';x.fillStyle='#fff';x.fillText('BRUUT',box.x,box.y+M.base*box.s);
+ const px=x.getImageData(0,0,W*R,H*R).data,out=[];
+ const top=box.y,bot=box.y+box.s*1.05,l=box.x-4,r=box.x+M.wid*box.s+box.s*.25;
+ for(let j=0,y=top;y<bot;j++,y+=step*.866)for(let xx=l+(j%2?step/2:0);xx<r;xx+=step){
+  const i=((y*R|0)*W*R+(xx*R|0))*4;if(px[i+3]>110)out.push({x:xx,y,r:rad});
+ }
+ return out;
+};
+const buildB=()=>{
+ const big=centred(170,352,108);PB.bigBox=big;
+ const src=sampleWord(big,4.6,2,1.95);
+ const mini=sampleWord(HOMEWORD,1.75,4,.82);
+ const R=rng(7);
+ /* top rows of the big word fly up into the small wordmark, the rest fall into the body */
+ src.sort((a,b)=>a.y-b.y||a.x-b.x);
+ const nm=Math.round(src.length*mini.length/(mini.length+BODY.length)*1.0);
+ const up=src.slice(0,Math.max(nm,40)).sort((a,b)=>a.x-b.x),down=src.slice(Math.max(nm,40)).sort((a,b)=>a.x-b.x);
+ const parts=[];const used=new Set();
+ const link=(from,to,kind)=>{const tt=[...to].sort((a,b)=>a.x-b.x);tt.forEach((d,j)=>{const k=Math.floor(j*from.length/tt.length),s=from[k];used.add(s);parts.push({s,d,kind,r0:R(),r1:R(),r2:R()})})};
+ link(up,mini,'mini');link(down,BODY,'body');
+ for(const s of src)if(!used.has(s))parts.push({s,d:null,kind:'gone',r0:R(),r1:R(),r2:R()});
+ /* where each dot starts, before the swarm */
+ for(const p of parts){const a=p.r0*6.2832,rr=180+p.r1*260;p.o={x:170+Math.cos(a)*rr*.9,y:352+Math.sin(a)*rr*1.25};p.curl=(p.r2-.5)*90;p.d1=p.r1*.12}
+ PB.parts=parts;PB.src=src;
+};
+
+/* ================= D: the app icon's mark, from ios/Scripts/app-icon/owner/mark.py (variant S, which is the
+   shipped AppIcon.png: 99.9% overlap), in its 1024 tile units. Plates listed outer, middle, inner ================= */
+const MARKD={"plates": ["M409.16,268.46 Q411.20,258.00 421.86,258.00 L492.63,258.00 Q503.29,258.00 501.26,268.46 L411.11,732.26 Q409.07,742.72 398.41,742.72 L327.64,742.72 Q316.97,742.72 319.01,732.26 Z", "M278.09,319.36 Q280.12,308.89 290.79,308.89 L351.86,308.89 Q362.52,308.89 360.49,319.36 L290.12,681.36 Q288.09,691.83 277.43,691.83 L216.35,691.83 Q205.69,691.83 207.72,681.36 Z", "M149.43,370.26 Q151.47,359.79 162.13,359.79 L220.79,359.79 Q231.45,359.79 229.41,370.26 L178.84,630.46 Q176.80,640.93 166.14,640.93 L107.48,640.93 Q96.82,640.93 98.86,630.46 Z"], "b": "M540.41,266.56 Q542.07,258.00 550.80,258.00 L803.83,258.00 Q809.64,258.00 813.34,262.48 L891.84,357.72 Q895.54,362.21 894.43,367.92 L882.61,428.73 Q881.50,434.44 876.75,437.79 L809.88,484.89 Q805.12,488.24 809.00,492.58 L855.39,544.50 Q859.27,548.83 858.16,554.54 L840.02,647.82 Q838.91,653.53 834.65,657.49 L746.83,738.77 Q742.57,742.72 736.75,742.72 L456.58,742.72 Q447.85,742.72 449.52,734.16 L471.72,619.93 Q473.39,611.36 482.11,611.36 L697.33,611.36 Q711.87,611.36 714.65,597.09 L722.48,556.81 Q725.25,542.53 710.71,542.53 L495.49,542.53 Q486.76,542.53 488.43,533.97 L506.77,439.61 Q508.44,431.04 517.16,431.04 L727.05,431.04 Q741.59,431.04 744.36,416.77 L751.06,382.30 Q753.84,368.03 739.30,368.03 L529.41,368.03 Q520.68,368.03 522.35,359.46 Z"};
+const MP={plates:MARKD.plates.map(d=>new Path2D(d)).reverse(),b:new Path2D(MARKD.b)};
+const MBOX=(()=>{const n=[MARKD.b,...MARKD.plates].join(' ').match(/-?\d+(\.\d+)?/g).map(Number),xs=n.filter((_,i)=>i%2==0),ys=n.filter((_,i)=>i%2);return [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]})(); /* the mark's bounds, tile units */
+const MK={k0:180/798.72,cx:496.18,cy:500.36,ax:610,ay:677}; /* ax, ay: the deepest point of the B's bottom bar, where the zoom aims */
+const markP=(T,offs)=>{const P=new Path2D();
+ MP.plates.forEach((p,i)=>P.addPath(p,new DOMMatrix([T.k,0,0,T.k,T.cx+(offs[i]-T.ax)*T.k,T.cy-T.ay*T.k])));
+ P.addPath(MP.b,new DOMMatrix([T.k,0,0,T.k,T.cx+(offs[3]-T.ax)*T.k,T.cy-T.ay*T.k]));return P};
+const restT=()=>({k:MK.k0,ax:MK.cx,ay:MK.cy,cx:170,cy:360});
+
+/* ================= the icon field: Bruut's own equipment glyphs (EquipmentGlyph strokes from
+   DesignSystem/GlyphData.swift, Apple's 24 pt grid, round caps), the same set the old Scan splash used ================= */
+const GLYPHS={"barbell": "M1.5 12L3.5 12M20.5 12L22.5 12M9.6 12L14.4 12M4.5 4.5L6.3 4.5L6.3 19.5L4.5 19.5L3.5 18.5L3.5 5.5L4.5 4.5ZM17.7 4.5L19.5 4.5L20.5 5.5L20.5 18.5L19.5 19.5L17.7 19.5L17.7 4.5ZM8.3 8L8.3 16M15.7 8L15.7 16", "dumbbell": "M2.595 14.333L4.151 12.778L11.222 19.849L9.667 21.405L7.969 21.405L2.595 16.031L2.595 14.333ZM12.778 4.151L14.333 2.595L16.031 2.595L21.405 7.969L21.405 9.667L19.849 11.222L12.778 4.151ZM6.626 13.131L10.869 17.374M13.131 6.626L17.374 10.869M8.747 15.253L15.253 8.747", "kettlebell": "M8.5 8.7L8.5 7C8.5 5.067 10.067 3.5 12 3.5C13.933 3.5 15.5 5.067 15.5 7L15.5 8.7M8.3 19.4L15.7 19.4C17.91 17.797 18.835 14.953 17.992 12.356C17.149 9.759 14.73 8.001 12 8.001C9.27 8.001 6.851 9.759 6.008 12.356C5.165 14.953 6.09 17.797 8.3 19.4Z", "cable": "M4.5 21L4.5 4.5L14.5 4.5M3 21L6 21M17 7.5C18.105 7.5 19 6.605 19 5.5C19 4.395 18.105 3.5 17 3.5C15.895 3.5 15 4.395 15 5.5C15 6.605 15.895 7.5 17 7.5ZM19 5.5L19 15.2M19 15.2L15.4 18.5L22.6 18.5Z", "machine": "M4.5 3L4.5 21M19.5 3L19.5 21M3 21L21 21M12 3L12 6.5M7.5 6.5L15.3 6.5L16.5 7.7L16.5 17.8L15.3 19L7.5 19L7.5 6.5ZM7.5 10.6L16.5 10.6M7.5 14.8L16.5 14.8M16.5 12.7L19.5 12.7", "bands": "M3.3 7L6 7L6 17L3.3 17L2 15.7L2 8.3L3.3 7ZM18 7L20.7 7L22 8.3L22 15.7L20.7 17L18 17L18 7ZM6 12C8 8.6 10 8.6 12 12C14 15.4 16 15.4 18 12", "bodyweight": "M3 3.5L21 3.5M7 3.5L9.6 10.8M17 3.5L14.4 10.8M9.6 10.8L14.4 10.8M12 9C13.105 9 14 8.105 14 7C14 5.895 13.105 5 12 5C10.895 5 10 5.895 10 7C10 8.105 10.895 9 12 9ZM12 10.8L12 16.4M12 16.4L10 21.4M12 16.4L14 21.4", "trapbar": "M1.5 12L2.5 12M21.5 12L22.5 12M3.5 6L5.1 6L5.1 18L3.5 18L2.5 17L2.5 7L3.5 6ZM18.9 6L20.5 6L21.5 7L21.5 17L20.5 18L18.9 18L18.9 6ZM5.1 12L8.3 7L15.7 7L18.9 12L15.7 17L8.3 17ZM10 10L10 14M14 10L14 14", "ezbar": "M1.5 12L3 12M21 12L22.5 12M4 6L5.6 6L5.6 18L4 18L3 17L3 7L4 6ZM18.4 6L20 6L21 7L21 17L20 18L18.4 18L18.4 6ZM5.6 12L7.6 12L9.1 9.8L11.1 14.2L12.9 9.8L14.9 14.2L16.4 12L18.4 12", "rack": "M5 3L5 21M19 3L19 21M3 21L21 21M5 8.5L7.5 8.5L7.5 10.5M19 8.5L16.5 8.5L16.5 10.5M5 15.5L19 15.5M2.5 8.5L5.5 8.5M18.5 8.5L21.5 8.5", "smith": "M4 3L4 21M20 3L20 21M2.5 21L21.5 21M4 10L20 10M7.3 6.5L8.8 6.5L8.8 13.5L7.3 13.5L6.4 12.6L6.4 7.4L7.3 6.5ZM15.2 6.5L16.7 6.5L17.6 7.4L17.6 12.6L16.7 13.5L15.2 13.5L15.2 6.5Z", "legpress": "M3 20.5L21 20.5M7 18.5L17.5 8M15.2 3.8L20.2 8.8L17.8 11.2L12.8 6.2ZM4 12L4 18.5L9 18.5", "latpull": "M4 3L20 3M12 3L12 9M4.5 11.5L7 9L17 9L19.5 11.5M8 15.5L16 15.5M12 15.5L12 20.5M9 20.5L15 20.5", "pecdeck": "M12 4L12 21M8.5 21L15.5 21M12 6.5L6.5 6.5M12 6.5L17.5 6.5M4.5 6.5L6.5 6.5L6.5 15.5L4.5 15.5L3.5 14.5L3.5 7.5L4.5 6.5ZM17.5 6.5L19.5 6.5L20.5 7.5L20.5 14.5L19.5 15.5L17.5 15.5L17.5 6.5Z", "landmine": "M2.5 20.5L8.5 20.5M5.5 18.5C5.497 17.673 4.825 17.004 3.998 17.005C3.17 17.006 2.5 17.678 2.5 18.505C2.5 19.332 3.17 20.004 3.998 20.005C4.825 20.006 5.497 19.337 5.5 18.51ZM6.6 17.4L15.4 8.6M18 6C16.068 6.003 14.504 7.57 14.505 9.502C14.506 11.435 16.073 13 18.005 13C19.937 13 21.504 11.435 21.505 9.502C21.506 7.57 19.942 6.003 18.01 6Z", "bench": "M3.7 8.5L20.3 8.5L21.5 9.7L21.5 10.8L20.3 12L3.7 12L2.5 10.8L2.5 9.7L3.7 8.5ZM6 12L6 19.5M18 12L18 19.5M4.5 19.5L7.5 19.5M16.5 19.5L19.5 19.5", "incline": "M5.2 16.6L13.6 5.4L16.2 7.3L7.8 18.5ZM9.5 16.5L19.5 16.5M10.5 16.5L10.5 19.5M18.5 16.5L18.5 19.5M3 20.5L21 20.5", "belt": "M2.5 9L8.5 9M15.5 9L21.5 9M2.5 15L8.5 15M15.5 15L21.5 15M9.7 7L14.3 7L15.5 8.2L15.5 15.8L14.3 17L9.7 17L8.5 15.8L8.5 8.2L9.7 7ZM11 12L15.5 12M21.5 9L21.5 15", "plate": "M12 3C7.03 3.003 3.004 7.033 3.005 12.002C3.006 16.972 7.035 21 12.005 21C16.975 21 21.004 16.972 21.005 12.002C21.006 7.033 16.98 3.003 12.01 3ZM12 9.8C10.786 9.803 9.804 10.788 9.805 12.002C9.806 13.217 10.791 14.2 12.005 14.2C13.219 14.2 14.204 13.217 14.205 12.002C14.206 10.788 13.224 9.803 12.01 9.8ZM7.5 7.2L9.1 8.8M16.5 7.2L14.9 8.8"};
+const GP=Object.fromEntries(Object.entries(GLYPHS).map(([k,d])=>[k,new Path2D(d)]));
+const KINDS=['barbell','dumbbell','kettlebell','cable','machine','bands','bodyweight','trapbar','ezbar','rack','smith','legpress','latpull','pecdeck','landmine','bench','incline','belt','plate'];
+const MIXED=KINDS.map((_,i)=>KINDS[(i*8)%KINDS.length]); /* like icons never sit together */
+const FIELDS={
+ v1:{id:'v1',name:'White, slanted grid',col:[255,255,255],a:.07,slant:true,gap:68,size:30,line:'White at 7%, on a grid leaning 11° like the wordmark, 68 pt apart, icons 30 pt.'},
+ v2:{id:'v2',name:'Red, slanted grid',col:[255,42,20],a:.09,slant:true,gap:68,size:30,line:'Brand red at 9%, same grid.'},
+ v3:{id:'v3',name:'White, straight, sparse',col:[255,255,255],a:.06,slant:false,gap:78,size:32,line:'White at 6%, a straight staggered grid, 78 pt apart, icons 32 pt.'}
+};
+const layoutField=f=>{const out=[],tn=Math.tan(11*Math.PI/180),rowH=f.gap*.92,n=MIXED.length;
+ for(let r=0;24+r*rowH<H+f.gap/2;r++){const y=24+r*rowH;
+  for(let c=-4;c<14;c++){const x=14+c*f.gap+(r%2)*f.gap/2-(f.slant?(y-368)*tn:0);
+   if(x<-f.gap*.4||x>W+f.gap*.4)continue;
+   /* a hashed pick, so no column or diagonal repeats */
+   let h=Math.imul(c+40,73856093)^Math.imul(r+7,19349663);h^=h>>>13;h=Math.imul(h,1274126177);const kind=MIXED[((h>>>0)%n)];
+   /* a clear zone round the mark: none inside an ellipse 125 x 85 pt, full strength from 1.55 times that */
+   const e=Math.hypot((x-170)/125,(y-360)/85);
+   /* and none under the status bar */
+   out.push({x,y,kind,clear:clamp((e-1.05)/.5)*clamp((y-46)/24),d:Math.hypot(x-170,y-360)})}}
+ const dm=Math.max(...out.map(o=>o.d));out.forEach(o=>o.dn=o.d/dm);return out};
+const CLACKS=[.12,.23,.34];
+const drawField=(k,f,L,t,o)=>{
+ k.lineCap='round';k.lineJoin='round';k.strokeStyle=rgb(f.col);
+ for(const it of L){
+  let a=f.a*it.clear*o.fade;if(a<=.002)continue;
+  let s=1,x=it.x,y=it.y;
+  if(!o.still){
+   /* settle in from the centre outward: each icon 0.12 s, the farthest starting 0.1 s late */
+   const dl=it.dn*.1,p=E.outC(seg(t,dl,dl+.12));a*=p;s=lerp(.86,1,p);
+   /* one shudder per clack, travelling outward from the mark */
+   for(const c of CLACKS)x+=ring(t-c-it.d/1500,1.6,11,20);
+  }
+  /* the zoom: icons move out from the zoom point and grow, at z^0.6, slower than the mark */
+  if(o.z&&o.z!==1){const fz=Math.pow(o.z,.6);x=o.zc[0]+(x-o.zc[0])*fz;y=o.zc[1]+(y-o.zc[1])*fz;s*=Math.pow(fz,.7)}
+  if(a<=.002)continue;
+  const sc=f.size/24*s;
+  k.save();k.globalAlpha=a;k.translate(x,y);k.scale(sc,sc);k.translate(-12,-12);k.lineWidth=1.7;k.stroke(GP[it.kind]);k.restore();
+ }
+ k.globalAlpha=1;
+};
+
+/* ================= the screen object ================= */
+const CONTENT=['h-ava','h-greet','h-title','h-stats','h-body','h-tiles','h-go','h-nav'];
+class Screen{
+ constructor(host){
+  host.innerHTML=`<div class="phone"><i class="vol"></i><div class="scr">${homeHTML()}</div></div>`;
+  this.host=host;this.phone=host.firstChild;this.scr=this.phone.querySelector('.scr');
+  this.wash=this.scr.querySelector('.h-wash');this.c=this.scr.querySelector('.h-c');this.word=this.scr.querySelector('.h-word');
+  this.el=Object.fromEntries(CONTENT.map(k=>[k,this.scr.querySelector('.'+k)]));
+  this.cu=this.scr.querySelector('.cu');this.ct=this.scr.querySelector('.ct');this.bodyc=this.el['h-body'];
+  this.fit();
+ }
+ fit(){
+  const w=this.host.clientWidth||364,s=w/364;this.phone.style.transform=`scale(${s})`;
+  const dpr=clamp((window.devicePixelRatio||1)*s,.75,3);
+  if(dpr!==this.dpr){this.dpr=dpr;
+   for(const c of [this.cu,this.ct]){c.width=Math.round(W*dpr);c.height=Math.round(H*dpr)}
+   const b=this.bodyc;b.width=Math.round(260*dpr);b.height=Math.round(194*dpr);
+   const x=b.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);x.clearRect(0,0,260,194);drawBody(x,-40,-230);
+   return true}
+  return false;
+ }
+ ctx(c){const x=c.getContext('2d');x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,c.width,c.height);x.setTransform(this.dpr,0,0,this.dpr,0,0);return x}
+ show(concept,t,rm){
+  const st={wash:{o:1,ty:0,s:1},home:1,word:1,els:{}};
+  const u=this.ctx(this.cu),k=this.ctx(this.ct);
+  if(rm)reduced(concept,t,st,u,k);else concept.run(t,st,u,k);
+  this.wash.style.opacity=st.wash.o;this.wash.style.clipPath=st.wash.clip||'none';{const m=st.wash.mask==null?'none':`linear-gradient(180deg,#000 ${(st.wash.mask-10).toFixed(1)}px,transparent ${(st.wash.mask+10).toFixed(1)}px)`;this.wash.style.maskImage=m;this.wash.style.webkitMaskImage=m}this.wash.style.transform=`translateY(${st.wash.ty}px) scale(${st.wash.s})`;
+  this.c.style.transform=st.home===1?'':`scale(${st.home})`;this.c.style.clipPath=st.cclip||'none';this.c.style.transformOrigin='170px 330px';this.wash.style.transformOrigin='170px 330px';
+  this.word.style.opacity=st.word;
+  for(const key of CONTENT){const e=this.el[key],v=st.els[key]||{o:1,ty:0};e.style.opacity=v.o;e.style.transform=v.ty?`translateY(${v.ty}px)`:''}
+ }
+}
+/* Home's pieces come up one after another, 30 ms apart */
+/* Home builds from the floor up, so its top lines arrive last, just behind the wordmark */
+const rise=(st,t,t0,skip=[])=>{let i=0;for(const key of [...CONTENT].reverse()){if(skip.includes(key)){continue}const p=E.outC(seg(t,t0+i*.03,t0+i*.03+.32));st.els[key]={o:p,ty:(1-p)*14};i++}};
+const hideAll=st=>{for(const key of CONTENT)st.els[key]={o:0,ty:0}};
+
+/* ================= A · Load and slam ================= */
+const PLATES=[{h:176,w:15,x:43},{h:138,w:13,x:27},{h:104,w:11,x:13}];
+const drawBarbell=(k,cy,offs,flex)=>{
+ const yAt=x=>cy+flex*Math.pow((x-170)/162,2);
+ /* bar and sleeves */
+ k.lineCap='round';
+ k.beginPath();k.moveTo(8,cy+flex);k.quadraticCurveTo(170,cy-flex,332,cy+flex);k.strokeStyle='#7b7b83';k.lineWidth=5;k.stroke();
+ k.beginPath();k.moveTo(8,cy+flex-1.6);k.quadraticCurveTo(170,cy-flex-1.6,332,cy+flex-1.6);k.strokeStyle='rgba(235,235,240,.55)';k.lineWidth=1.2;k.stroke();
+ for(const [a,b] of [[8,60],[280,332]]){k.beginPath();k.moveTo(a,yAt(a));k.lineTo(b,yAt(b));k.strokeStyle='#5d5d64';k.lineWidth=9;k.stroke();k.beginPath();k.moveTo(a,yAt(a)-3);k.lineTo(b,yAt(b)-3);k.strokeStyle='rgba(230,230,236,.35)';k.lineWidth=1.2;k.stroke()}
+ for(const x of [60,273]){k.fillStyle='#a2a2aa';k.beginPath();k.roundRect(x,yAt(x+3.5)-10,7,20,2);k.fill()}
+ /* plates, on the 11 degree slant like the icon and the wordmark */
+ PLATES.forEach((p,i)=>{
+  for(const side of [-1,1]){
+   const off=-offs[i]*side;const x0=side<0?p.x:340-p.x-p.w;const x=x0+off;const cx=x+p.w/2,y=yAt(cx);
+   const sl=.194*p.h/2;
+   k.beginPath();k.moveTo(x+sl,y-p.h/2);k.lineTo(x+p.w+sl,y-p.h/2);k.lineTo(x+p.w-sl,y+p.h/2);k.lineTo(x-sl,y+p.h/2);k.closePath();
+   k.fillStyle='#ff2a14';k.fill();
+   k.beginPath();k.moveTo(x+sl+1,y-p.h/2+2);k.lineTo(x-sl+1,y+p.h/2-2);k.strokeStyle='rgba(255,190,175,.5)';k.lineWidth=1.2;k.stroke();
+  }
+ });
+};
+const A={id:'a',tag:'A',name:'Load and slam',
+ line:'Plates slide onto a bar, the bar drops and slams, BRUUT lands with the hit and the red wash spreads up from the floor.',
+ still:k=>{drawBarbell(k,400,[0,0,0],0);drawWord(k,centred(170,400-12-70*M.cap/2,70),rgb(CORAL))},
+ times:[['0 – 0.26 s','Plates slide on from both ends, biggest first, 50 ms apart, and stop hard against the collars.'],['0.26 – 0.46','The bar lifts 18 pt, then drops 46 pt.'],['0.46','The slam: the screen jolts 5 pt, the bar flexes, BRUUT punches in, a red ring goes out.'],['0.46 – 0.90','A red front runs out along the floor from the hit and up the screen, leaving the day\'s wash behind it.'],['0.55 – 0.72','The bar falls out of the bottom of the screen.'],['0.60 – 1.02','BRUUT rises to its Home spot. Where the wash turns bright (262 pt down) the letters flip from red to black as they pass, so red-on-black becomes Home\'s black-on-red in one clean sweep.'],['0.68 – 1.20','Home builds from the floor up, 30 ms apart: nav first, greeting last.']],
+ frames:[[0,'Launch screen: one steel bar'],[.22,'Plates load from both ends'],[.52,'Slam: BRUUT lands, the red runs out'],[.8,'BRUUT rises through the line and flips black'],[1.2,'Home']],
+ rmText:'Reduce Motion: the loaded bar and BRUUT appear as a still, hold, and cross-fade into Home. No slide, slam, jolt or ring.',
+ handoff:'The red that spreads from the slam becomes the day\'s wash, and BRUUT shrinks into Home\'s wordmark.',
+ run(t,st,u,k){
+  hideAll(st);
+  const hit=.46,tau=t-hit;
+  const jolt=ring(tau,5,7,9);
+  /* plates */
+  const offs=PLATES.map((p,i)=>{const a=i*.05,q=seg(t,a,a+.16);return q>=1?ring(t-a-.16,-1.6,10,18):-260*(1-E.outQ(q))});
+  /* lift and drop */
+  let cy=372;if(t<hit){cy-=18*E.outQ(seg(t,.26,.36));cy+=46*E.inQ(seg(t,.36,hit))}else cy=400;
+  const flex=t<hit?0:ring(tau,7,6,8);
+  const fall=E.inC(seg(t,.55,.72));
+  /* the hit: a red shock front runs out from the floor and leaves the day's wash behind it */
+  if(t>=hit){
+   const p=E.outC(seg(t,hit,.9)),R=lerp(8,620,p),cyr=400+jolt;
+   /* a wide front along the floor, not a ball: 1.6 times wider than tall, and lit only on its rising side */
+   st.wash={o:1,ty:0,s:1,clip:p<1?`ellipse(${(R*1.6).toFixed(1)}px ${R.toFixed(1)}px at 170px ${cyr.toFixed(1)}px)`:'none'};
+   const fa=(1-p)*.85;
+   if(fa>0){u.save();u.beginPath();u.rect(0,0,W,cyr+6);u.clip();u.translate(170,cyr);u.scale(1.6,1);
+    const g=u.createRadialGradient(0,0,0,0,0,R+3);
+    g.addColorStop(0,'rgba(255,42,20,0)');g.addColorStop(Math.max(0,1-30/R),`rgba(232,34,16,${fa*.1})`);g.addColorStop(Math.max(0,1-6/R),`rgba(255,60,30,${fa})`);g.addColorStop(1,'rgba(255,42,20,0)');
+    u.fillStyle=g;u.beginPath();u.arc(0,0,R+3,0,6.2832);u.fill();u.restore()}
+  }else st.wash={o:0,ty:0,s:1};
+  /* bar */
+  k.save();k.translate(0,jolt+fall*440);k.globalAlpha=1-seg(t,.62,.72);
+  drawBarbell(k,cy,offs,flex);k.restore();
+  /* ring */
+  if(t>=hit&&tau<.4){const p=E.outC(tau/.4);k.beginPath();k.ellipse(170,400+jolt,lerp(20,260,p),lerp(8,120,p),0,0,6.2832);k.strokeStyle=rgb(CORAL,.8*(1-p));k.lineWidth=lerp(2.5,.5,p);k.stroke()}
+  /* word */
+  if(t>=hit){
+   const sIn=E.outBack(seg(t,hit,hit+.16)),aIn=seg(t,hit,hit+.05);
+   const from=centred(170,388-70*M.cap/2,70);from.y+=jolt;
+   const mv=E.io(seg(t,.6,1.02));
+   const b=lerpBox(from,HOMEWORD,mv);
+   const sc=lerp(1.5,1,sIn);
+   /* red on black, black on red: the letters flip where the wash gets bright, a line they rise through */
+   if(t<1.2)drawWord(k,b,rgb(CORAL),{sx:sc,sy:sc,alpha:aIn,inkY:t<.56?-200:262,above:rgb(INK)});
+  }
+  st.word=t>=1.2?1:0;
+  rise(st,t,.68);
+ }};
+
+/* ================= B · Dot swarm ================= */
+const B={id:'b',tag:'B',name:'Dot swarm',
+ line:'Red dots swarm in and lock into BRUUT, then split: the top rows fly up and fuse into Home\'s wordmark, the rest fall into the halftone body.',
+ still:k=>{k.fillStyle=rgb(CORAL);for(const s of PB.src){k.beginPath();k.arc(s.x,s.y,s.r,0,6.2832);k.fill()}},
+ times:[['0 – 0.44 s','About 600 red dots fly in from all round, each on its own slight curve, and lock into BRUUT.'],['0.44 – 0.62','A light passes across the word, left to right.'],['0.58 – 1.08','The top rows fly up to the corner and fuse into the black wordmark; the rest fall and become the body, white where the muscles worked.'],['0.56 – 1.00','The red wash comes down from the top.'],['0.74 – 1.20','Home\'s other pieces build from the floor up.']],
+ frames:[[0,'Launch screen: scattered red dots'],[.28,'Dots swarm into BRUUT'],[.52,'Locked, a light passes across'],[.82,'Top rows fly up, the rest fall into the body'],[1.2,'Home']],
+ rmText:'Reduce Motion: the dotted BRUUT appears still, holds, and cross-fades into Home and its dot body. No swarm, no flight.',
+ handoff:'The word\'s dots become Home\'s dot body and its wordmark; the wash comes down behind them.',
+ run(t,st,u,k){
+  hideAll(st);
+  const wave=lerp(40,320,seg(t,.44,.64)),wOn=t>.44&&t<.66;
+  for(const p of PB.parts){
+   const q1=E.outC(seg(t,p.d1,p.d1+.32));
+   let x,y,r,c=CORAL,a;
+   /* swarm in */
+   const dx=p.s.x-p.o.x,dy=p.s.y-p.o.y,len=Math.hypot(dx,dy)||1,arc=Math.sin(Math.PI*q1)*p.curl;
+   x=lerp(p.o.x,p.s.x,q1)-dy/len*arc;y=lerp(p.o.y,p.s.y,q1)+dx/len*arc;r=p.s.r*lerp(.75,1,q1);a=lerp(.6,1,q1);
+   if(wOn){const g=Math.exp(-Math.pow((p.s.x-wave)/20,2));r*=1+.4*g;c=mix(CORAL,[255,170,150],g)}
+   /* split */
+   const d2=p.kind==='mini'?.58+p.r0*.05:p.kind==='body'?.6+(p.d?(p.d.y-230)/194*.1:0)+p.r2*.04:.6;
+   const q2=E.io(seg(t,d2,d2+.4));
+   if(q2>0){
+    if(p.kind==='gone'){x+= (p.r0-.5)*60*q2;y+=(20+p.r1*50)*q2;a*=1-q2}
+    else{
+     const tx=p.d.x,ty=p.d.y,bx=x,by=y;
+     const lift=p.kind==='mini'?-40:30;
+     x=lerp(bx,tx,q2);y=lerp(by,ty,q2)+Math.sin(Math.PI*q2)*lift*(.4+p.r1*.6);
+     if(p.kind==='mini'){r=lerp(p.s.r,p.d.r,q2);c=mix(CORAL,INK,E.ioQ(seg(t,.72,.98)));
+      const fuse=E.outQ(seg(t,.98,1.08));r=lerp(r,p.d.r*1.55,fuse);a=1-seg(t,1.06,1.16)}
+     else{r=lerp(p.s.r,p.d.r,q2);c=mix(CORAL,WHITE,q2);a=lerp(1,p.d.a,q2)}
+    }
+   }
+   if(a<=0.01)continue;
+   if(t>=1.2&&p.kind!=='gone')continue;
+   k.globalAlpha=a;k.fillStyle=rgb(c);k.beginPath();k.arc(x,y,r,0,6.2832);k.fill();
+  }
+  k.globalAlpha=1;
+  st.wash={o:E.ioQ(seg(t,.56,1.0)),ty:-90*(1-E.outC(seg(t,.56,1.0))),s:1};
+  st.word=E.ioQ(seg(t,1.04,1.16));
+  rise(st,t,.74,['h-body']);
+  st.els['h-body']={o:t>=1.2?1:0,ty:0};
+ }};
+
+/* ================= C · Racked ================= */
+const C={id:'c',tag:'C',name:'Racked',
+ line:'BRUUT is racked: it drops a few points with a heavy settle and one red bloom. Then it rises as the red pours down; where they cross, its letters flip from red to black, and it lands as Home\'s wordmark.',
+ still:k=>drawWord(k,centred(170,372,86),rgb(CORAL)),
+ times:[['0 – 0.24 s','BRUUT drops 24 pt, speeding up like a weight.'],['0.24','It lands: squashes 8%, the screen dips 2 pt, one red bloom swells behind it (26% at most, gone by 0.62).'],['0.24 – 0.52','A heavy settle: one small rebound, then still.'],['0.48 – 0.94','BRUUT rises and shrinks into its Home spot.'],['0.50 – 1.06','The red pours down from the top: Home\'s own wash, uncovered by a front with a 20 pt soft edge.'],['0.74','The crossing: the front meets the rising word 167 pt down, where the red is already bright. Above the front the letters are black, below it still red, so red-on-black turns into Home\'s black-on-red in one sweep, and nothing is ever red on red.'],['0.74 – 1.20','Home builds from the floor up, greeting last.']],
+ frames:[[0,'Launch screen: BRUUT, held high'],[.27,'Lands on the rack: squash, red bloom'],[.67,'Rising; the red pours in from the top'],[.739,'The crossing: black above the front, red below'],[1.2,'Home']],
+ rmText:'Reduce Motion: BRUUT fades in at rest, holds, and cross-fades into Home. No drop, bloom or pour.',
+ handoff:'The wash pours down as the word rises; where they cross, the letters flip from red to black, so BRUUT is already Home\'s black wordmark for the last stretch into its corner.',
+ run(t,st,u,k){
+  hideAll(st);
+  const hit=.24,tau=t-hit;
+  let dy=-24*(1-E.inQ(seg(t,0,hit)));
+  dy+=t>=hit?-Math.abs(ring(tau,4,3.2,9))*(tau<.16?1:.5):0;
+  const sq=t>=hit?ringC(tau,.08,4.5,13):0;
+  const dip=ring(tau,2,6,12);
+  /* bloom */
+  if(t>=hit&&t<.62){const q=seg(t,hit,.62),a=.26*(q<.2?q/.2:Math.pow(1-(q-.2)/.8,1.6));
+   const p=E.outC(seg(t,hit,.62));
+   u.save();u.translate(170,366);u.scale(1,.42);const r=lerp(110,230,p);
+   const g=u.createRadialGradient(0,0,0,0,0,r);g.addColorStop(0,rgb(CORAL,a));g.addColorStop(1,rgb(CORAL,0));u.fillStyle=g;u.beginPath();u.arc(0,0,r,0,6.2832);u.fill();u.restore()}
+  /* pour: Home's own wash is uncovered from the top by a front with a 20 pt soft edge; the letters flip at its top, where the red is full. Above the front the
+     letters are black on red, below it red on black; the word rises as the front falls, so they cross
+     high up (about 167 pt down, 0.74 s in) where the wash is already bright behind the black */
+  const front=lerp(-30,640,E.io(seg(t,.5,1.06)));
+  st.wash={o:1,ty:0,s:1,mask:t<1.06?front:null};
+  const inkY=front-10;
+  const rest=centred(170,372,86);
+  const mv=E.io(seg(t,.48,.94));
+  const b=lerpBox({x:rest.x,y:rest.y+dy+dip,s:86},HOMEWORD,mv);
+  if(t<1.2)drawWord(k,b,rgb(CORAL),{sx:1+sq*.5,sy:1-sq,inkY,above:rgb(INK)});
+  st.word=t>=1.2?1:0;
+  rise(st,t,.74);
+ }};
+
+/* ================= D · Through the B, with the icon field (final) ================= */
+const makeD=f=>{const FL=()=>f._L||(f._L=layoutField(f));
+ return {id:f.final?'d':'d'+f.id,tag:'D',name:'Through the B',
+ line:'It opens on the app icon\'s mark over a faint field of Bruut\'s own equipment icons. The three plates clack onto the B one by one, and the field shudders with each clack. Then the B grows into a window and you fly through it into Home, while the icons stream out past you and are gone.',
+ still:k=>{drawField(k,f,FL(),0,{fade:1,still:true});k.fillStyle=rgb(CORAL);k.fill(markP(restT(),[0,0,0,0]))},
+ times:[['0 – 0.22 s','The icon field settles in from the centre outward: each icon fades up and grows from 86% over 0.12 s, the farthest starting 0.1 s late. White at 7%, nothing at all near the mark.'],['0 – 0.34','The plates slide right and clack onto the B at 0.12, 0.23 and 0.34. Each clack nudges the B 2 pt and sends one 1.6 pt shudder out through the field.'],['0.34 – 0.46','A wind-up: the mark tightens to 94%, and the field draws in with it.'],['0.44 – 0.98','The mark grows 60 times (progress to the power 2.4, so it starts slow and rushes at the end), aimed at the thick bottom bar of the B. Black outside, Home inside; the mark\'s red clears by 0.74 into the wash\'s red.'],['0.44 – 1.20','Home settles from 112% to full size behind the window.'],['0.44 – 0.90','The icons fly outward past you, slower than the mark (its zoom to the power 0.6), and fade out between 0.60 and 0.90, before the B\'s edges sweep off the screen at about 0.93.'],['0.92 – 0.97','By now the B\'s edges have swept off the screen; any last sliver of black melts away, so nothing cuts.']],
+ frames:[[0,'Launch screen: the icon\'s mark, plates apart'],[.2,'The field has settled in; two plates are on'],[.45,'Loaded and wound up; the B starts to grow'],[.7,'The B is a window onto Home; the icons stream out'],[.95,'Flying through; the field is gone'],[1.2,'Home']],
+ rmText:'Reduce Motion: the loaded mark on the still icon field appears, holds, and cross-fades into Home. No clacks, no shudder, no zoom, no parallax.',
+ handoff:'The B is the window: Home is inside it from the first frame of the zoom, and the mark\'s red clears into the wash\'s red, the same colour, so the only change is that Home appears. The icons leave before it lands.',
+ run(t,st,u,k){
+  const k0=MK.k0;
+  /* plates in; the inner (index 2) lands first */
+  const land=[.34,.23,.12],start=[.14,.06,0];
+  const offs=[0,1,2].map(i=>{const q=seg(t,start[i],land[i]);const from=-(3-i)*95;return q>=1?0:from*(1-E.inQ(q))});
+  let nudge=0;for(const L of land)nudge+=ring(t-L,9,9,22);
+  offs[3]=nudge;for(let i=0;i<3;i++)if(t>=land[i])offs[i]+=nudge;
+  const wind=1-.06*E.outQ(seg(t,.34,.46));
+  const zp=seg(t,.44,.98),z=Math.exp(lerp(Math.log(wind),Math.log(60),Math.pow(zp,2.4)));
+  const c0x=170+(MK.ax-MK.cx)*k0,c0y=360+(MK.ay-MK.cy)*k0,mp=E.ioQ(zp);
+  const T={k:k0*z,ax:MK.ax,ay:MK.ay,cx:lerp(c0x,170,mp),cy:lerp(c0y,368,mp)};
+  const reveal=t>=.44;
+  if(t<.98){
+   const mk=markP(T,offs),hole=new Path2D();hole.rect(0,0,W,H);hole.addPath(mk);
+   const ba=1-E.ioQ(seg(t,.92,.97));k.fillStyle=`rgba(7,7,8,${ba})`;k.fill(hole,'evenodd'); /* the last black (the B's lower slot, at the top) melts away instead of cutting */
+   const fade=1-E.ioQ(seg(t,.6,.9));
+   if(fade>0){k.save();k.clip(hole,'evenodd');drawField(k,f,FL(),t,{z,zc:[T.cx,T.cy],fade});k.restore()}
+   const ca=reveal?1-E.ioQ(seg(t,.5,.74)):1;
+   if(ca>0){k.fillStyle=rgb(CORAL,ca);k.fill(mk)}
+  }
+  const hs=lerp(1.12,1,E.outC(seg(t,.44,1.2))),on=reveal?1:0;
+  /* Home is only ever seen through the B, so clip it to the mark's bounds; otherwise its red would fringe the black at the screen's rounded edge */
+  let hclip=null;
+  if(t<.92){const mo=Math.min(...offs),x0=T.cx+(MBOX[0]+mo-T.ax)*T.k-3,x1=T.cx+(MBOX[2]+offs[3]-T.ax)*T.k+3,y0=T.cy+(MBOX[1]-T.ay)*T.k-3,y1=T.cy+(MBOX[3]-T.ay)*T.k+3;
+   if(!(x0<-2&&y0<-2&&x1>W+2&&y1>H+2)){const L=(v,o)=>(o+(v-o)/hs).toFixed(1);hclip=`polygon(${L(x0,170)}px ${L(y0,330)}px,${L(x1,170)}px ${L(y0,330)}px,${L(x1,170)}px ${L(y1,330)}px,${L(x0,170)}px ${L(y1,330)}px)`}}
+  st.home=hs;st.wash={o:on,ty:0,s:hs,clip:hclip};st.cclip=hclip;st.word=on;
+  for(const key of CONTENT)st.els[key]={o:on,ty:0};
+ }}};
+
+/* ================= Reduce Motion: one still, a hold, a cross-fade ================= */
+const RM_END=.85;
+const reduced=(c,t,st,u,k)=>{
+ const inA=seg(t,0,.2),out=E.ioQ(seg(t,.6,.85));
+ const homeA=out;
+ k.save();k.globalAlpha=inA*(1-out);c.still(k);k.restore();
+ st.wash={o:homeA,ty:0,s:1};st.word=homeA;st.home=1;
+ for(const key of CONTENT)st.els[key]={o:homeA,ty:0};
+};
+
+const FIELD_PICK='v1';
+FIELDS[FIELD_PICK].final=true;
+const D=makeD(FIELDS[FIELD_PICK]);
+const DV=['v1','v2','v3'].map(v=>v===FIELD_PICK?D:makeD(FIELDS[v]));
+const CONCEPTS=[A,B,C];
+const ALL=[A,B,C,D,...DV];
+const byId=id=>ALL.find(c=>c.id===id);
+const END=1.2;
+
+/* ================= page ================= */
+const params=new URLSearchParams(location.search);
+const sheetN=params.get('sheet')||'';
+const state={speed:1,rm:false};
+const lives=[];
+const capT=(t,j,n)=>j===n-1?'Landed · 1.20 s':t.toFixed(2)+' s';
+const liveHTML=c=>`<div class="live"><div class="fit" data-live="${c.id}"></div>
+   <div class="bar"><button data-replay="${c.id}">Replay</button><input type="range" min="0" max="1200" value="0" step="10" aria-label="Scrub ${c.name}" data-scrub="${c.id}"><output data-out="${c.id}">0.00 s</output></div>
+   <p class="hint">Tap the phone to skip, as in the app.</p></div>`;
+const stripHTML=(c,six)=>`<div class="strip${six?' six':''}">${c.frames.map(([t,cap],j)=>`<div class="frame"><div class="fit" data-frame="${c.id}:${t}"></div><div class="cap"><b>${capT(t,j,c.frames.length)}</b>${cap}</div></div>`).join('')}</div>`;
+const VT=.4;
+const variantsHTML=w=>`<div class="vrow">${DV.map(c=>{const f=FIELDS[c.id==='d'?FIELD_PICK:c.id.slice(1)];return `<div><div class="fit"${w?` style="width:${w}px"`:''} data-frame="${c.id}:${VT}"></div><div class="cap"><b>${f.name}${f.final?'<span class="chosen">Chosen</span>':''}</b>${f.line}</div></div>`}).join('')}</div>`;
+
+const buildPage=()=>{
+ document.getElementById('final').innerHTML=`<section class="concept final" id="c-d">
+  ${liveHTML(D)}
+  <div class="head"><span class="tag">Final splash · concept D</span><h2>Through the B, with the icon field</h2><p>${D.line}</p></div>
+  <div class="info">
+   <ul class="times">${D.times.map(([a,b])=>`<li><b>${a}</b><span>${b}</span></li>`).join('')}</ul>
+   <p><b>Hand-off.</b> ${D.handoff}</p>
+   <p class="rm">${D.rmText}</p>
+   ${stripHTML(D,true)}
+   <div class="fields"><h3>The icon field, three ways</h3><p>Shown at 0.40 s, with the field settled in. White on a slanted grid won: it reads as texture, not as a second logo, and the slant matches the mark. Red at 9% pulls the eye off the mark, and the straight, sparse grid looks like wallpaper.</p>${variantsHTML(0)}</div>
+  </div></section>`;
+ document.getElementById('concepts').innerHTML=CONCEPTS.map(c=>`<section class="concept nc" id="c-${c.id}">
+  ${liveHTML(c)}
+  <div class="head"><span class="tag">Not chosen · concept ${c.tag}</span><h2>${c.name}</h2><p>${c.line}</p></div>
+  <div class="info">
+   <ul class="times">${c.times.map(([a,b])=>`<li><b>${a}</b><span>${b}</span></li>`).join('')}</ul>
+   <p><b>Hand-off.</b> ${c.handoff}</p>
+   <p class="rm">${c.rmText}</p>
+   ${stripHTML(c,false)}
+  </div></section>`).join('');
+ const frames=[...document.querySelectorAll('[data-frame]')].map(el=>{const [id,t]=el.dataset.frame.split(':');const sc=new Screen(el);const c=byId(id);sc.show(c,+t,false);return {sc,c,t:+t}});
+ for(const el of document.querySelectorAll('[data-live]')){
+  const c=byId(el.dataset.live);const sc=new Screen(el);
+  const L={c,sc,clock:-0.45,skip:false,scrub:null,visible:true,
+   out:document.querySelector(`[data-out="${c.id}"]`),range:document.querySelector(`[data-scrub="${c.id}"]`)};
+  lives.push(L);sc.show(c,0,false);
+  sc.scr.addEventListener('click',()=>{const end=state.rm?RM_END:END;if(L.scrub==null&&L.clock>=0&&L.clock<end&&!L.skip){L.skip=true;L.rate=(end-L.clock)/.2}});
+  L.range.addEventListener('input',()=>{L.scrub=+L.range.value/1000});
+  document.querySelector(`[data-replay="${c.id}"]`).addEventListener('click',()=>{L.scrub=null;L.skip=false;L.clock=-0.3});
+ }
+ const ro=new ResizeObserver(()=>{for(const f of frames){f.sc.fit();f.sc.show(f.c,f.t,false)}for(const L of lives)L.sc.fit()});
+ document.querySelectorAll('.fit').forEach(f=>ro.observe(f));
+ const io=new IntersectionObserver(es=>{for(const e of es){const L=lives.find(l=>l.sc.host===e.target);if(L)L.visible=e.isIntersecting}});
+ lives.forEach(L=>io.observe(L.sc.host));
+ document.querySelectorAll('[data-speed]').forEach(b=>b.onclick=()=>{state.speed=+b.dataset.speed;document.querySelectorAll('[data-speed]').forEach(x=>x.setAttribute('aria-pressed',x===b))});
+ document.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{state.rm=b.dataset.rm==='1';document.querySelectorAll('[data-rm]').forEach(x=>x.setAttribute('aria-pressed',x===b));lives.forEach(L=>{L.clock=-0.3;L.skip=false;L.scrub=null})});
+ let last=performance.now();
+ const tick=now=>{
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  for(const L of lives){
+   if(!L.visible)continue;
+   const end=state.rm?RM_END:END;
+   let t;
+   if(L.scrub!=null){t=Math.min(L.scrub,end)}
+   else{
+    /* skip: the rest plays out in 0.2 s */
+    L.clock+=dt*(L.skip?Math.max(1,L.rate):state.speed);
+    if(L.clock>=end){L.skip=false}
+    if(L.clock>end+1.9)L.clock=-0.5;
+    t=clamp(L.clock,0,end);
+   }
+   L.sc.show(L.c,t,state.rm);
+   L.out.value=t.toFixed(2)+' s';if(L.scrub==null)L.range.value=Math.round(t*1000);
+   /* between loops: Home fades out, then the launch screen */
+   if(L.scrub==null&&L.clock>end+1.6){L.sc.scr.style.opacity=1-seg(L.clock,end+1.6,end+1.9)}else L.sc.scr.style.opacity='';
+  }
+  requestAnimationFrame(tick);
+ };
+ requestAnimationFrame(tick);
+};
+
+/* ================= review sheets for the JPEGs: ?sheet=final (and the older ?sheet=1, ?sheet=2) ================= */
+const buildSheet=n=>{
+ document.documentElement.classList.add('sheetmode');
+ const el=document.getElementById('sheet');
+ if(n==='final'){
+  el.innerHTML=`<h1>Bruut splash · final: Through the B</h1><p class="sub">The app icon's mark over a faint field of Bruut's own equipment icons. The plates clack on, the B opens, and you fly through it into Home in 1.2 s.</p>
+  <div class="blk"><div class="row6">${D.frames.map(([t,cap],j)=>`<div><div class="fit" style="width:206px" data-frame="d:${t}"></div><div class="cap"><b>${capT(t,j,D.frames.length)}</b>${cap}</div></div>`).join('')}</div></div>
+  <div class="two"><div>${variantsHTML(150)}</div><div class="notes"><p><b>The icon field, three ways</b> (all at 0.40 s). Chosen: <b>white at 7% on the 11° grid</b>. It reads as texture, not as a second logo. Red at 9% pulls the eye off the mark; the straight, sparse grid looks like wallpaper.</p><p><b>Field motion.</b> It settles in from the centre outward over the first 0.22 s and shudders 1.6 pt with each plate's clack (0.12, 0.23, 0.34 s). As the B opens, the icons stream outward past you, slower than the mark, and are gone by 0.90 s, before Home is fully shown.</p><p><b>Reduce Motion.</b> The loaded mark on the still field, then a cross-fade into Home.</p></div></div>`;
+ }else{
+  const pair=n==='1'?[A,B]:[C,D];
+  el.innerHTML=`<h1>Bruut splash · ${n==='1'?'A and B':'C and D'}</h1>`+
+  pair.map(c=>`<div class="blk"><div class="lbl"><b>${c.tag} · ${c.name}</b><span>${c.line}</span></div><div class="row">${c.frames.slice(0,5).map(([t,cap],j)=>`<div><div class="fit" style="width:248px" data-frame="${c.id}:${t}"></div><div class="cap"><b>${capT(t,j,5)}</b>${cap}</div></div>`).join('')}</div></div>`).join('');
+ }
+ for(const f of el.querySelectorAll('[data-frame]')){const [id,t]=f.dataset.frame.split(':');const sc=new Screen(f);sc.show(byId(id),+t,false)}
+};
+
+const start=()=>{window.__dbg={Screen,CONCEPTS:ALL,M};measure();buildBody();buildB();if(sheetN)buildSheet(sheetN);else buildPage();window.__ready=true};
+Promise.all([document.fonts.load(WORDFONT(100)),document.fonts.load('700 20px Unbounded'),document.fonts.load('500 14px Inter')]).catch(()=>{}).then(()=>document.fonts.ready).then(start);
+}
+</script>
+</body>
+</html>

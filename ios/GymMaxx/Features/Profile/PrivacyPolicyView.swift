@@ -46,7 +46,7 @@ struct PrivacyPolicyView: View {
                 Text("Effective \(Legal.effective)").tSub()
                     .padding(.horizontal, Space.g1)
 
-                paragraph("\(Legal.entity) (\"we\", \"us\") makes Bruut, an iPhone and Apple Watch app for lifting, food and recovery. This policy explains what Bruut collects, why, where it's kept, and the choices you have.")
+                paragraph("\(Legal.entity) (\"we\", \"us\") makes Bruut, an iPhone and Apple Watch app for lifting and recovery. This policy explains what Bruut collects, why, where it's kept, and the choices you have.")
                     .padding(.horizontal, Space.g1)
                     .padding(.bottom, Space.g1)
 
@@ -146,7 +146,7 @@ struct PrivacyPolicyView: View {
         [
             PolicySection(title: "The short version", blocks: [
                 .bullets([
-                    "Your workouts, food, health readings and lab results are stored on your iPhone, not on our servers.",
+                    "Your workouts, health readings and lab results are stored on your iPhone, not on our servers.",
                     "We don't run a server that receives your data, and Bruut has no ads, analytics or tracking.",
                     "We never sell your data, and we never use Apple Health data for advertising, marketing or data mining.",
                     "You can delete everything Bruut keeps at any time.",
@@ -157,7 +157,7 @@ struct PrivacyPolicyView: View {
                 .bullets([
                     "Profile and plan: your first name, goal, training experience, days per week, session length, the kind of gym you train in, your equipment and plates, and your starting lifts. Bruut uses these to build and adjust your program.",
                     "Workouts: exercises, sets, reps, weights, rest times, effort ratings, records and streaks. Bruut uses these to pick your next weights and show your progress.",
-                    "Food and water: foods you log with calories and protein, and water. Bruut uses these to show your daily totals against your targets.",
+                    "Water: the water you log. Bruut uses it to show your daily total against your goal.",
                     "Supplements: the supplements you choose to track.",
                     "Settings: units, rest timer, sounds, haptics, coach voice and notification choices.",
                 ]),
@@ -167,15 +167,15 @@ struct PrivacyPolicyView: View {
                 .bullets([
                     "Body weight, height, body fat percentage, date of birth and sex, to work out your body numbers, calorie targets and strength scores.",
                     "Steps, walking and running distance, flights climbed and active energy, to show your steps and daily activity.",
-                    "Dietary energy and protein, and meals other apps saved to Health, to total your food.",
+                    "Dietary energy other apps saved to Health, to work out your maintenance calories.",
                     "Sleep, heart rate variability, resting heart rate and past workouts, to estimate your recovery and suggest how hard to train.",
                 ]),
                 .text("Bruut writes: your finished workouts, so they count in Apple's Fitness app, and the water you log, only if you turn on Save water to Apple Health in Settings."),
                 .text("Health data Bruut reads is used only to run these features inside the app. It is never shared with anyone, never used for ads or marketing, and never stored in iCloud by Bruut."),
-                .sub("Camera and photos"),
+                .sub("Photos"),
                 .bullets([
-                    "Barcode scanning and meal photos: the camera reads a food barcode or takes a photo of your meal so you can log it. You always confirm the result before anything is saved.",
                     "Lab reports: you can pick a photo or PDF of a lab report. Bruut reads the text on your phone (using Apple's on-device text recognition) and shows the values for you to confirm.",
+                    "Profile photo: you can pick one from your library for your profile. It stays on your phone.",
                     "Photos are processed on your phone and are not uploaded.",
                 ]),
                 .sub("Lab results"),
@@ -212,7 +212,7 @@ struct PrivacyPolicyView: View {
                     "Delete in the app: Settings, Erase all data erases your workouts, program, lab results and settings from the phone. This can't be undone.",
                     "Delete the app: removing Bruut from your phone removes everything Bruut stored on it.",
                     "Apple Health: workouts and water Bruut saved to Health stay there until you delete them in the Health app.",
-                    "Turn off access: you can stop Bruut reading Health data, or using the camera, photos or notifications, at any time in iOS Settings, under Privacy & Security and Notifications.",
+                    "Turn off access: you can stop Bruut reading Health data, or using photos or notifications, at any time in iOS Settings, under Privacy & Security and Notifications.",
                     "Subscription: deleting your data doesn't cancel Bruut Pro. Cancel it in iOS Settings under your Apple Account, Subscriptions.",
                 ]),
                 .text("Because we don't keep copies, we can't restore data you delete."),

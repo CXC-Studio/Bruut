@@ -1,0 +1,104 @@
+name: Screens
+
+# Renders the main screens for design review: builds the app, opens each
+# screen with a launch argument (Scripts/screens.sh) and saves Simulator
+# screenshots, then uploads them and commits them under ios/Review.
+# Runs on a push to the design-review branch, or by hand (Actions, Screens,
+# Run workflow); either way the PNGs are committed under ios/Review.
+on:
+  push:
+    branches: ["claude/project-thread-j7ez2v", "claude/project-thread-uuhf2n"]
+    paths: ["ios/**", ".github/workflows/screens.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: screens-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screens:
+    permissions:
+      contents: write
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_27*.app | grep -vi beta | sort -V | tail -n 1)
+          sudo xcode-select -s "$XCODE"
+          brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Pick a simulator
+        id: sim
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          ios = sorted(((k, d) for k, v in devices.items() if "iOS-27" in k for d in v if d["name"].startswith("iPhone")), key=lambda kd: (kd[0], kd[1]["name"]))
+          pro = [d for k, d in ios if d["name"].endswith(" Pro")]
+          pick = (pro or [d for k, d in ios])[-1]
+          print(pick["udid"])
+          sys.stderr.write("Simulator: " + pick["name"] + "\n")
+          ')
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$UDID" || true
+
+      - name: Build the app
+        working-directory: ios
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild build \
+            -project GymMaxx.xcodeproj \
+            -scheme GymMaxx \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee build/raw.log | xcbeautify --renderer github-actions
+
+      # Launch arguments open each screen (RootView.stageForScreens), so no
+      # UI-test queries: the full walk's queries timed out on busy screens.
+      - name: Capture the main screens
+        working-directory: ios
+        run: |
+          APP=$(find build/DerivedData/Build/Products/Debug-iphonesimulator -maxdepth 1 -name "*.app" | head -n 1)
+          echo "App: $APP"
+          Scripts/screens.sh "${{ steps.sim.outputs.udid }}" "$APP" "${{ github.workspace }}/ios/screenshots"
+
+      - name: Show what went wrong
+        if: failure()
+        working-directory: ios
+        run: |
+          grep -E ":[0-9]+:[0-9]+: error:" build/raw.log | sed "s|.*/ios/||" | sort -u | head -80 || true
+          tail -n 40 build/raw.log | cut -c1-300 || true
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens-${{ github.sha }}
+          path: ios/screenshots
+          if-no-files-found: warn
+
+      # Artifact downloads can be blocked where the review happens, so the
+      # PNGs are also committed to this branch under ios/Review/<commit>.
+      - name: Commit screenshots
+        if: always() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        run: |
+          shopt -s nullglob
+          files=(ios/screenshots/*.png)
+          [ ${#files[@]} -gt 0 ] || { echo "No screenshots"; exit 0; }
+          dest="ios/Review/${GITHUB_SHA::7}"
+          mkdir -p "$dest"
+          for f in "${files[@]}"; do sips -s format jpeg -s formatOptions 80 "$f" --out "$dest/$(basename "${f%.png}").jpg" >/dev/null; done
+          git config user.name "github-actions[bot]"
+          git config user.email "41898315+github-actions[bot]@users.noreply.github.com"
+          git add "$dest"
+          git commit -m "Screens for ${GITHUB_SHA::7} [skip ci]"
+          for i in 1 2 3; do git pull --rebase origin "$GITHUB_REF_NAME" && git push origin "HEAD:$GITHUB_REF_NAME" && break; sleep 5; done

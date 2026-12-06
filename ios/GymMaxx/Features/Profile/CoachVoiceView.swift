@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Plain or Raw, with the same five moments in each voice. Pushed from
 /// Profile's tools and from Settings. The picked voice's board gets a white
-/// outline and a white check: picking is a state, never coral.
+/// outline and a white check: picking is a state, never the primary.
 struct CoachVoiceView: View {
     @AppStorage(CoachVoice.storageKey) private var voice = CoachVoice.plain.rawValue
     @AppStorage("coachVoiceNotifications") private var rawNotifications = false

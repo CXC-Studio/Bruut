@@ -41,9 +41,16 @@ final class StepHistory {
         if Motion.uiTesting {
             // The screenshot walk's lifter: the sample steps, 60 weeks back,
             // with the sample day's shape spread over each day.
-            let demo = (try? await MockSteps().days(420)) ?? []
-            days = demo.map { Day(date: $0.0, steps: $0.1, miles: nil) }
-            let shape = (try? await MockSteps().today())?.hours ?? []
+            // Oldest first, as Health's are; a mile is about 2,180 steps.
+            let demo = ((try? await MockSteps().days(420)) ?? []).sorted { $0.0 < $1.0 }
+            days = demo.map { Day(date: $0.0, steps: $0.1, miles: (Double($0.1) / 2_180 * 10).rounded() / 10) }
+            // The sample day's shape, with the evening it hasn't walked yet
+            // (the mockup's 11,206 day), so "vs usual" compares by this time.
+            var shape = (try? await MockSteps().today())?.hours ?? []
+            let hourNow = cal.component(.hour, from: .now)
+            for (k, v) in [1_450, 1_620, 610, 202].enumerated() where shape.indices.contains(hourNow + 1 + k) {
+                shape[hourNow + 1 + k] = v
+            }
             recentHours = Self.spread(demo.suffix(Self.hourWindow + 1).dropLast().map { ($0.0, $0.1) }, shape: shape, cal: cal)
             finish()
             return
@@ -165,8 +172,9 @@ nonisolated enum StepDayWords {
         let detail: String
     }
 
-    /// - "Goal met", green: "12,400 steps · goal 10,000 · 5.1 mi"
-    /// - today short of it: "2,100 to go", white: "7,900 so far · goal 10,000"
+    /// - "Goal met", green: "12,400 · 5.1 mi" (DESIGN.md, Steps 7), or
+    ///   "12,400 steps" without a distance
+    /// - today short of it: "2,100 to go", white: "7,900 so far"
     /// - an earlier day short of it: "2,100 short", white
     /// - a sick day or a save: "Excused", steel: it keeps the streak
     /// - the goal paused: "Goal paused", steel
@@ -175,11 +183,14 @@ nonisolated enum StepDayWords {
                     locale: Locale = .autoupdatingCurrent) -> Row {
         func n(_ v: Int) -> String { v.formatted(.number.grouping(.automatic).locale(locale)) }
         let goal = n(day.goal)
-        var parts = [isToday ? "\(n(day.steps)) so far" : "\(n(day.steps)) steps"]
-        if day.goal > 0 { parts.append("goal \(goal)") }
+        var distance: String?
         if let miles, (miles >= 0.05) {
-            parts.append(miles.formatted(.number.precision(.fractionLength(1)).locale(locale)) + " mi")
+            distance = miles.formatted(.number.precision(.fractionLength(1)).locale(locale)) + " mi"
         }
+        // The steps, then the distance; the word "steps" only when the
+        // number stands alone.
+        var parts = [isToday ? "\(n(day.steps)) so far" : distance == nil ? "\(n(day.steps)) steps" : n(day.steps)]
+        if let distance { parts.append(distance) }
         let detail = parts.joined(separator: " · ")
 
         if day.excused {

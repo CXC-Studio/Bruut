@@ -28,12 +28,33 @@ enum KitFit {
     /// No barbell station: dumbbells (and bells, bands, body weight) only.
     static var dumbbellFirst: Bool { !barbellStation }
 
-    /// Every program Bruut ships is built on squat, bench, deadlift and press
-    /// with a bar, so each one needs a barbell station.
-    static func fits(_ program: TrainingProgram) -> Bool { barbellStation }
+    /// The kit programs plan around: the barbell station, the stations you
+    /// have (all of them at a gym, the home gym grid's at home, none with
+    /// bands only), and a gym's cables and machines. A barbell station
+    /// always has its rack and bench.
+    static var kit: ProgramKit {
+        var stations: Set<Station>
+        switch gym {
+        case 0: stations = Set(Station.allCases)
+        case 1:
+            let have: Set<EquipmentGlyph.Kind> = HomeKit.have
+            stations = Set(Station.allCases.filter { have.contains($0.glyph) })
+        default: stations = []
+        }
+        let barbell = barbellStation
+        if barbell { stations.formUnion([.rack, .bench]) }
+        return ProgramKit(barbell: barbell, stations: stations, machines: gym == 0)
+    }
+
+    /// Barbell programs need a barbell station; dumbbell programs fit any
+    /// kit, swapping bench lifts for floor ones without a bench.
+    static func fits(_ program: TrainingProgram) -> Bool { program.needs == .barbell ? barbellStation : true }
 
     /// What a program needs, as its card says it.
-    static func needs(_ program: TrainingProgram) -> String { "Barbell, rack and bench" }
+    static func needs(_ program: TrainingProgram) -> String {
+        guard program.needs == .dumbbells else { return "Barbell, rack and bench" }
+        return kit.stations.contains(.bench) ? "Dumbbells and a bench" : "Dumbbells"
+    }
 
     /// Fitting programs first, each group in its own order.
     static func ordered(_ list: [TrainingProgram]) -> [TrainingProgram] {
@@ -188,6 +209,14 @@ extension WorkoutSession {
     func makeTodaysPlan(_ lifts: [Lift], name: String) {
         guard !isActive, !lifts.isEmpty else { return }
         adoptPlan(lifts, name: name)
+    }
+
+    /// Edit on a program's day: the lifts as you left them become that day
+    /// of the program each time it comes round. Today's plan isn't touched.
+    func applyProgramEdits(_ lifts: [Lift], name: String) {
+        guard !isActive, !lifts.isEmpty, let program = TodayWorkout.chosenProgram else { return }
+        ProgramRun.edit(program, lifts: lifts, name: name)
+        WidgetSync.publish(self)
     }
 
     /// Edits to today's plan from Train: the new order, sets and lifts, kept

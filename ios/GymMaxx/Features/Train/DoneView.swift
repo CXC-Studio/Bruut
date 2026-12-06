@@ -6,7 +6,7 @@ import SwiftUI
 /// plate drops onto NEW RECORD), every lift against last time, what it
 /// worked, the badges it earned, the week, what's next time, and where it
 /// was saved. A session of one or two sets says SAVED in steel instead, with
-/// no celebration. DONE is the one coral action. Every number comes from
+/// no celebration. DONE is the one primary action. Every number comes from
 /// the summary worked out when the workout was finished; nothing is filled
 /// in when it's missing. No confetti, no glow, nothing looping, and nothing
 /// to wait for: everything but the award is there at once, and the award
@@ -96,15 +96,17 @@ struct DoneView: View {
                     savedLine
                     if session.healthSave == .failed { notSavedCard }
                 }
-                .padding(.top, Space.g3)
+                .padding(.top, Space.g2)
                 .padding(.bottom, Space.g4)
             }
             .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize)
 
-            actions(k)
+            actions
         }
         .sprintScreen()
+        // The red wash comes back to close the workout.
+        .background { DayWash(rest: false, height: 520) }
         .bruutBackground()
         .sheet(isPresented: $sharing) {
             ShareCardView(workout: k.story)
@@ -139,52 +141,46 @@ struct DoneView: View {
 
     // MARK: Header
 
-    /// The workout's name and time over the state: TRAINED in green with
-    /// the closed ring and the set track, or SAVED in steel for a short
-    /// session. VoiceOver reads the whole summary here first.
+    /// "Fri, Dec 4 · Push Day", then the state on a black-32% chip: a green
+    /// disc and Trained (white) with "20 of 20 sets", or Saved in grey for a
+    /// short session. VoiceOver reads the whole summary here first.
     private func header(_ k: Kept) -> some View {
         let s = k.summary
         let short = s.sets <= 2
-        return VStack(alignment: .leading, spacing: 0) {
-            BoardHeader {
-                Text("\(name(s)) · \(Day.header(s.finished))")
-                    .boardTag()
-                    .minimumScaleFactor(0.7)
-            } trailing: {
-                Text(s.finished.formatted(date: .omitted, time: .shortened))
-                    .boardTag(14)
-                    .foregroundStyle(Sprint.muted)
-            }
-            if short {
-                StateHeadline(kind: .neutral, title: "Saved", line: shortLine(s), size: .hero) {
-                    savedMark
+        return VStack(alignment: .leading, spacing: Space.g3) {
+            Text("\(Day.header(s.finished)) · \(name(s))")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Color.white.opacity(0.86))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(minHeight: Space.minHit, alignment: .leading)
+            HStack(spacing: 6) {
+                if short {
+                    Image(systemName: "checkmark")
+                        .font(.caption2.weight(.heavy))
+                        .foregroundStyle(Color.white)
+                        .frame(width: 16, height: 16)
+                        .background(Color.white.opacity(0.2), in: .circle)
+                    Text("Saved").font(.footnote.weight(.semibold)).foregroundStyle(Color.white)
+                    Text("· \(shortLine(s))").font(.footnote.weight(.medium)).foregroundStyle(Color.white.opacity(0.75))
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                } else {
+                    GreenTick(size: 16)
+                    Text("Trained").font(.footnote.weight(.semibold)).foregroundStyle(Color.white)
+                    Text("· \(k.setsDone) of \(k.setsPlanned) \(k.setsPlanned == 1 ? "set" : "sets")")
+                        .font(.footnote.weight(.medium)).foregroundStyle(Color.white.opacity(0.75))
+                        .monospacedDigit()
                 }
-            } else {
-                StateHeadline(kind: .trained, title: "Trained", line: trainedLine(s), size: .hero,
-                              mark: .ring(progress: 1))
-                SetTrackLine(track: k.track, leading: trackLine(k),
-                             trailing: s.records.isEmpty ? nil : s.recordsText)
-                    .padding(.bottom, Space.g2)
             }
+            .padding(.leading, 6)
+            .padding(.trailing, 12)
+            .frame(height: 30)
+            .background(Color.black.opacity(0.32), in: .capsule)
         }
-        .boardCard()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spokenSummary(s))
         .accessibilityAddTraits(.isHeader)
         .accessibilityIdentifier("doneHeader")
-    }
-
-    /// A short session's mark: a steel check on its disc. No ring: there's
-    /// nothing to celebrate closing.
-    private var savedMark: some View {
-        ZStack {
-            Circle().fill(StateTone.disc(.neutral))
-            Image(systemName: "checkmark")
-                .font(.system(size: 26, weight: .black))
-                .foregroundStyle(StateTone.tint(.neutral))
-        }
-        .frame(width: MarkSize.hero.diameter, height: MarkSize.hero.diameter)
-        .accessibilityHidden(true)
     }
 
     private func name(_ s: WorkoutSummary) -> String {
@@ -200,21 +196,9 @@ struct DoneView: View {
         "\(s.liftsDone) \(s.liftsDone == 1 ? "lift" : "lifts")"
     }
 
-    /// "54 min · 18 sets · 6 lifts · saved to Apple Health"
-    private func trainedLine(_ s: WorkoutSummary) -> String {
-        var out = "\(s.minutesText) min · \(s.setsText) · \(liftsWord(s))"
-        if session.healthSave == .saved { out += " · saved to Apple Health" }
-        return out
-    }
-
     /// "2 sets, 6 min. Saved to your log."
     private func shortLine(_ s: WorkoutSummary) -> String {
         Voice.short(sets: s.sets, minutes: s.minutesText)
-    }
-
-    /// "20 of 20 sets · 6 lifts"
-    private func trackLine(_ k: Kept) -> String {
-        "\(k.setsDone) of \(k.setsPlanned) \(k.setsPlanned == 1 ? "set" : "sets") · \(liftsWord(k.summary))"
     }
 
     private func spokenSummary(_ s: WorkoutSummary) -> String {
@@ -227,80 +211,56 @@ struct DoneView: View {
 
     // MARK: Totals
 
-    /// The volume as the one big number, against the last workout with the
-    /// same name, then minutes, sets, lifts and records as small stats.
+    /// The weight moved as the one huge number, how it compares with the
+    /// last workout of the same name in a sentence, then minutes, sets,
+    /// lifts and records (gold) in one row.
     private func totals(_ k: Kept) -> some View {
         let s = k.summary
-        return Board("Totals") {
-            if k.lastVolume != nil {
-                Text("vs last \(name(s))")
-                    .boardTag(14)
-                    .foregroundStyle(Sprint.muted)
-                    .minimumScaleFactor(0.7)
-            }
-        } content: {
-            VStack(alignment: .leading, spacing: Space.g3) {
-                heroVolume(s, last: k.lastVolume)
-                VStack(alignment: .leading, spacing: Space.g2) {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: Space.g5) { countStats(s) }
-                        VStack(alignment: .leading, spacing: Space.g2) { countStats(s) }
-                    }
-                    if !s.records.isEmpty {
-                        IconStat(mark: .plate, value: "\(s.records.count)",
-                                 label: s.records.count == 1 ? "record" : "records", gold: true)
-                            .accessibilityLabel(s.recordsText)
-                            .accessibilityIdentifier("doneRecords")
-                    }
-                }
-                .accessibilityElement(children: .contain)
+        return VStack(alignment: .leading, spacing: Space.g3) {
+            heroVolume(s, last: k.lastVolume)
+            StatsRow(stats: stats(s))
                 .accessibilityIdentifier("doneProgress")
-            }
-            .padding(.horizontal, 14)
-            .padding(.top, Space.g3)
-            .padding(.bottom, 14)
         }
+        .padding(.bottom, Space.g2)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("doneTiles")
     }
 
-    /// The volume rolls up once; the change against last time sits on the
-    /// right, green when it's up.
+    private func stats(_ s: WorkoutSummary) -> [AheadStat] {
+        var out = [AheadStat(value: s.minutesText, word: "min"),
+                   AheadStat(value: "\(s.sets)", word: s.sets == 1 ? "set" : "sets"),
+                   AheadStat(value: "\(s.liftsDone)", word: s.liftsDone == 1 ? "lift" : "lifts")]
+        if !s.records.isEmpty {
+            out.append(AheadStat(value: "\(s.records.count)", word: s.records.count == 1 ? "record" : "records", gold: true))
+        }
+        return out
+    }
+
+    /// "21,340" rolling up once, then "lb moved. 1,120 lb more than last
+    /// Push Day."
     private func heroVolume(_ s: WorkoutSummary, last: Int?) -> some View {
         let value = s.volume.grouped
-        return HStack(alignment: .lastTextBaseline, spacing: Space.g2) {
-            HStack(alignment: .firstTextBaseline, spacing: 5) {
-                RollNumber(value, from: rolled ? nil : RollNumber.zeroed(value), font: .numeralHero,
-                           color: Color.white, animation: Self.roll)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                Text("lb lifted")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Sprint.muted)
-            }
-            Spacer(minLength: 0)
-            if let last {
-                change(s.volume - last)
-            }
+        return VStack(alignment: .leading, spacing: Space.g1) {
+            RollNumber(value, from: rolled ? nil : RollNumber.zeroed(value), font: .wide(.number),
+                       color: Color.white, animation: Self.roll)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+            Text(volumeSentence(s, last: last))
+                .font(.body.weight(.medium))
+                .foregroundStyle(Color.white.opacity(0.9))
+                .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spokenVolume(s, last: last))
         .accessibilityIdentifier("doneVolume")
     }
 
-    @ViewBuilder
-    private func change(_ d: Int) -> some View {
-        if d == 0 {
-            Text("Same as last")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(Sprint.muted)
-        } else {
-            Label(d > 0 ? "+\(d.grouped) lb" : "−\((-d).grouped) lb", systemImage: d > 0 ? "arrow.up" : "arrow.down")
-                .labelStyle(.titleAndIcon)
-                .font(.footnote.weight(.semibold))
-                .monospacedDigit()
-                .foregroundStyle(d > 0 ? Sprint.done : Sprint.muted)
-        }
+    private func volumeSentence(_ s: WorkoutSummary, last: Int?) -> String {
+        guard let last else { return "lb moved." }
+        let d = s.volume - last
+        if d > 0 { return "lb moved. \(d.grouped) lb more than last \(name(s))." }
+        if d < 0 { return "lb moved. \((-d).grouped) lb under last \(name(s))." }
+        return "lb moved. The same as last \(name(s))."
     }
 
     private func spokenVolume(_ s: WorkoutSummary, last: Int?) -> String {
@@ -314,59 +274,51 @@ struct DoneView: View {
         return out
     }
 
-    @ViewBuilder
-    private func countStats(_ s: WorkoutSummary) -> some View {
-        let minutes = s.duration < 60 ? "under a minute" : "\(s.minutesText) minutes"
-        IconStat(mark: .symbol("clock"), value: s.minutesText, label: "min")
-            .accessibilityLabel("Time, \(minutes)")
-            .accessibilityIdentifier("doneTime")
-        IconStat(mark: .symbol("line.3.horizontal"), value: "\(s.sets)", label: s.sets == 1 ? "set" : "sets")
-            .accessibilityLabel(s.setsText)
-            .accessibilityIdentifier("doneSets")
-        IconStat(mark: .symbol("dumbbell.fill"), value: "\(s.liftsDone)",
-                 label: s.liftsDone == s.liftsPlanned ? (s.liftsDone == 1 ? "lift" : "lifts") : "of \(s.liftsPlanned) lifts")
-            .accessibilityLabel(s.liftsText)
-            .accessibilityIdentifier("doneExercises")
-    }
-
     // MARK: Records
 
-    /// NEW RECORD in gold with the best record's line, the gold plate in
-    /// its slot (the award drops onto it), then the other records as rows
-    /// with a gold number. Only drawn when the workout has a real record.
+    /// The record tile: the gold plate (the award drops onto it), NEW
+    /// RECORD in gold caps, the lift, and the set against the best it beat
+    /// in gold; then the other records as rows. Only with a real record.
     private func records(_ plate: CompletionReport.RecordRow, others: [CompletionReport.RecordRow]) -> some View {
-        Board("Records") {
-            Text("\(others.count + 1) today")
-                .boardTag(14)
-                .foregroundStyle(Sprint.muted)
-        } content: {
-            VStack(spacing: 0) {
-                VStack(spacing: 0) {
-                    StateHeadline(kind: .record, title: "New record",
-                                  line: "\(plate.lift) · \(plate.set) · \(plate.was)", size: .hero) {
-                        MarkView(mark: .plate, size: .hero)
-                            .scaleEffect(x: 1 + (1 - plateSquash) * 0.6, y: plateSquash, anchor: .bottom)
-                            .offset(y: plateDrop)
-                            .opacity(plateOpacity)
-                            .allowsHitTesting(false)
-                    }
+        VStack(spacing: 0) {
+            HStack(spacing: Space.g3) {
+                GoldPlateView(compact: true)
+                    .frame(width: 48, height: 48)
+                    .scaleEffect(x: 1 + (1 - plateSquash) * 0.6, y: plateSquash, anchor: .bottom)
+                    .offset(y: plateDrop)
+                    .opacity(plateOpacity)
+                    .allowsHitTesting(false)
+                VStack(alignment: .leading, spacing: 2) {
+                    Caps(text: others.isEmpty ? "New record" : "New record · \(others.count + 1) today", color: Sprint.gold)
+                    Text(plate.lift)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.white)
+                        .lineLimit(1)
+                    Text("\(plate.set) · \(plate.was)")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Sprint.gold)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("New record: \(plate.lift), \(plate.set). \(plate.line)")
-                .accessibilityIdentifier("donePlate")
+                Spacer(minLength: 0)
+            }
+            .padding(14)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("New record: \(plate.lift), \(plate.set). \(plate.line)")
+            .accessibilityIdentifier("donePlate")
 
-                if !others.isEmpty {
-                    VStack(spacing: 0) {
-                        BoardRule()
-                        ForEach(Array(others.enumerated()), id: \.offset) { i, r in
-                            recordRow(r, divider: i < others.count - 1)
-                                .accessibilityIdentifier("doneRecordRow-\(i)")
-                        }
+            if !others.isEmpty {
+                VStack(spacing: 0) {
+                    TileRule()
+                    ForEach(Array(others.enumerated()), id: \.offset) { i, r in
+                        recordRow(r, divider: i < others.count - 1)
+                            .accessibilityIdentifier("doneRecordRow-\(i)")
                     }
-                    .opacity(recordTextShown ? 1 : 0)
                 }
+                .opacity(recordTextShown ? 1 : 0)
             }
         }
+        .aheadTile()
     }
 
     /// "Seated OHP · was 140 × 8 · 140 lb × 9", the plate on the left and
@@ -386,7 +338,7 @@ struct DoneView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             Text(r.set)
-                .font(.numeralStat)
+                .wide(.small)
                 .foregroundStyle(Sprint.gold)
                 .lineLimit(1)
                 .fixedSize()
@@ -394,7 +346,7 @@ struct DoneView: View {
         .padding(.horizontal, 14)
         .frame(minHeight: 48)
         .overlay(alignment: .bottom) {
-            if divider { BoardRule().padding(.leading, 14) }
+            if divider { TileRule().padding(.leading, 14) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Record: \(r.lift), \(r.set). \(r.line)")
@@ -406,33 +358,29 @@ struct DoneView: View {
     /// how it went against the last real session. Skipped lifts come last.
     private func lifts(_ r: CompletionReport) -> some View {
         let firstRecord = r.rows.firstIndex(where: \.record)
-        return Board("Lifts") {
-            Text("vs last time")
-                .boardTag(14)
-                .foregroundStyle(Sprint.muted)
-        } content: {
-            VStack(spacing: 0) {
-                ForEach(Array(r.rows.enumerated()), id: \.offset) { i, row in
-                    liftRow(row, divider: i < r.rows.count - 1)
-                        .accessibilityIdentifier(i == firstRecord ? "doneRecord" : "doneLift-\(i)")
-                }
+        return VStack(spacing: 0) {
+            TileHead(title: "Each lift against last time")
+            ForEach(Array(r.rows.enumerated()), id: \.offset) { i, row in
+                liftRow(row, divider: i < r.rows.count - 1)
+                    .accessibilityIdentifier(i == firstRecord ? "doneRecord" : "doneLift-\(i)")
             }
         }
+        .aheadTile()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("doneReceipt")
     }
 
     private func liftRow(_ row: CompletionReport.LiftRow, divider: Bool) -> some View {
         HStack(spacing: 0) {
-            LiftRow(name: row.lift, glyph: row.glyph, scheme: row.scheme, weight: row.top, unit: row.unit,
-                    record: row.record, divider: false)
-                .foregroundStyle(row.skipped ? Sprint.muted : Color.white)
+            AheadLiftRow(name: row.lift, glyph: row.glyph, scheme: row.scheme, weight: row.top, unit: row.unit,
+                         inline: true, record: row.record)
+                .opacity(row.skipped ? 0.55 : 1)
             trendMark(row)
                 .frame(minWidth: 40, alignment: .trailing)
                 .padding(.trailing, 14)
         }
         .overlay(alignment: .bottom) {
-            if divider { BoardRule().padding(.leading, 14) }
+            if divider { TileRule().padding(.leading, 56) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken(row))
@@ -458,8 +406,8 @@ struct DoneView: View {
             case .down:
                 arrowed(t.short, up: false)
             case .same:
-                Text("=")
-                    .font(.footnote.weight(.bold))
+                Text("Same")
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(Sprint.muted)
             case .first:
                 StateTag(text: "First", tint: Color.white.opacity(0.12))
@@ -471,18 +419,13 @@ struct DoneView: View {
         HStack(spacing: 3) {
             Image(systemName: up ? "arrowtriangle.up.fill" : "arrowtriangle.down.fill")
                 .font(.system(size: 8, weight: .black))
-            Text(Self.compact(short))
+            Text(short)
                 .font(.caption.weight(.bold))
                 .monospacedDigit()
                 .lineLimit(1)
         }
         .foregroundStyle(up ? Sprint.done : Sprint.muted)
         .fixedSize()
-    }
-
-    /// "+5 lb" reads "+5" beside the weight; reps and help keep their word.
-    private static func compact(_ short: String) -> String {
-        short.hasSuffix(" lb") ? String(short.dropLast(3)) : short
     }
 
     private func spoken(_ row: CompletionReport.LiftRow) -> String {
@@ -798,57 +741,31 @@ struct DoneView: View {
 
     // MARK: Actions
 
-    /// The footer: the closed ring and what was saved, then Share and DONE,
-    /// the one coral action.
-    private func actions(_ k: Kept) -> some View {
-        let short = k.summary.sets <= 2
-        return VStack(alignment: .leading, spacing: Space.g2) {
-            HStack(spacing: Space.g2) {
-                if short {
-                    Image(systemName: "checkmark")
-                        .font(.caption.weight(.black))
-                        .foregroundStyle(Sprint.steelInk)
-                        .frame(width: MarkSize.inline.diameter, height: MarkSize.inline.diameter)
-                        .accessibilityHidden(true)
-                } else {
-                    MarkView(mark: .ring(progress: 1), size: .inline)
-                }
-                Text(footLine(k.summary))
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Sprint.muted)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Spacer(minLength: 0)
+    /// The footer: Share as a grey pill and Done, the one white button.
+    private var actions: some View {
+        // The primary button keeps its own 12 pt inset; the row is pulled
+        // out by as much, so both buttons line up with the tiles.
+        HStack(spacing: 0) {
+            Button { sharing = true } label: {
+                Label("Share", systemImage: "square.and.arrow.up")
+                    .labelStyle(.titleAndIcon)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Color.white)
+                    .frame(width: 112, height: 56)
+                    .background(Sprint.s2, in: .capsule)
+                    .contentShape(.capsule)
             }
-            .accessibilityElement(children: .combine)
-            // The coral button keeps its own 12 pt inset; the row is pulled
-            // out by as much, so both buttons line up with the boards.
-            HStack(spacing: 0) {
-                Button { sharing = true } label: {
-                    Label("Share", systemImage: "square.and.arrow.up")
-                        .labelStyle(.titleAndIcon)
-                        .frame(minHeight: 56)
-                }
-                .buttonStyle(.sprint(.secondary, .medium))
-                .accessibilityLabel("Share")
-                .accessibilityIdentifier("shareWorkout")
-                .padding(.leading, 12)
-                .padding(.top, 4)
-                .padding(.bottom, 12)
-                ActionButton(title: "Done", trailing: .check) { session.close() }
-                    .accessibilityIdentifier("saveWorkout")
-            }
-            .padding(.horizontal, -12)
+            .pressFeel()
+            .accessibilityLabel("Share")
+            .accessibilityIdentifier("shareWorkout")
+            .padding(.leading, 12)
+            .padding(.top, 4)
+            .padding(.bottom, 12)
+            ActionButton(title: "Done", trailing: .check) { session.close() }
+                .accessibilityIdentifier("saveWorkout")
         }
-        .padding(.top, Space.g2)
-    }
-
-    /// "Saved · 54 min · 21,300 lb · 2 records"
-    private func footLine(_ s: WorkoutSummary) -> String {
-        var parts = ["Saved", "\(s.minutesText) min"]
-        if s.volume > 0 { parts.append("\(s.volume.grouped) lb") } else { parts.append(s.setsText) }
-        if !s.records.isEmpty { parts.append(s.recordsText) }
-        return parts.joined(separator: " · ")
+        .padding(.horizontal, -12)
+        .padding(.top, Space.g1)
     }
 
     // MARK: Entrance

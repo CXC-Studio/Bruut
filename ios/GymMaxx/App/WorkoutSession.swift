@@ -687,7 +687,26 @@ final class WorkoutSession {
         UserDefaults.standard.removeObject(forKey: TodayWorkout.comebackKey)
         start(program: workout.items.map { item in
             (lift: item.lift, sets: item.sets.map { (weight: $0.weight, reps: $0.reps) })
-        }, name: workout.name)
+        }, name: workout.name, pairs: workout.pairs, pairRest: workout.pairRest)
+        // A day built from the program's days: what it asked, for Finish.
+        if let open = workout.open, let program = TodayWorkout.chosenProgram {
+            ProgramRun.open(program, day: open)
+        }
+    }
+
+    /// The program lifts' ticked sets, by the slot each came from, for
+    /// the program's memory. Lifts swapped in or added today have no slot.
+    private func programSets() -> [Int: [DoneSet]] {
+        var out: [Int: [DoneSet]] = [:]
+        for lift in lifts {
+            guard let k = ProgramEngine.slotIndex(lift.id) else { continue }
+            let done: [DoneSet] = (sets[lift.id] ?? []).enumerated().compactMap { i, s in
+                guard s.done else { return nil }
+                return DoneSet(position: i, weight: s.weight, reps: min(s.reps, s.repsRight ?? s.reps))
+            }
+            if !done.isEmpty { out[k] = done }
+        }
+        return out
     }
 
     /// Last session's sets for a lift, from this phone's history. UI tests
@@ -1287,10 +1306,14 @@ final class WorkoutSession {
 
     /// Starts a workout a program built, with each set's weight and reps.
     /// The plan Start opens next time stays as it was.
-    func start(program plan: [(lift: Lift, sets: [(weight: Int, reps: Int)])], name: String? = nil) {
+    func start(program plan: [(lift: Lift, sets: [(weight: Int, reps: Int)])], name: String? = nil,
+               pairs dayPairs: [String: String] = [:], pairRest dayRest: [String: Int] = [:]) {
         guard !isActive else { showsLogger = true; return }
         guard !plan.isEmpty else { startPlan(); return }
         lifts = Self.unique(plan.map(\.lift))
+        // The program's supersets, by its lifts' own ids; none left from another day.
+        pairs = dayPairs
+        pairRest = dayRest
         if Motion.uiTesting {
             title = Mock.workoutName
         } else {
@@ -1604,7 +1627,10 @@ final class WorkoutSession {
         // Next time Start opens these lifts again. A program day isn't
         // the plan: the program picks its own next day.
         if fromProgram {
-            ProgramState.advance()
+            // A program run from its days moves itself; the waves move here.
+            if !ProgramRun.finish(TodayWorkout.chosenProgram, done: programSets()) {
+                ProgramState.advance()
+            }
             fromProgram = false
         } else if !keepsPlan {
             TodayPlan.save(name: planName, lifts: lifts)

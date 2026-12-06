@@ -4,7 +4,7 @@ import SwiftUI
 /// clock) under the logger's top bar: the workout's name, then one board
 /// with "Under way" and the running time in its header, one segment per
 /// lift, and every lift as a row with when it started and the one you're
-/// on. Back to the lift is the one coral action; Pause sits beside it.
+/// on. Back to the lift is the one primary action; Pause sits beside it.
 struct LiveWorkoutView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(WorkoutSession.self) private var session

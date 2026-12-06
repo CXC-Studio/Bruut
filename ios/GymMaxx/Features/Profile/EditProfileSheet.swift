@@ -131,7 +131,7 @@ struct EditProfileSheet: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .scrollIndicators(.hidden)
-        // The save is the sheet's one coral action, at its foot.
+        // The save is the sheet's one primary action, at its foot.
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Button("Save") { save() }
                 .buttonStyle(.sprint(.primary))

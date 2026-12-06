@@ -7,9 +7,10 @@ import SwiftUI
 
 // MARK: - Card
 
-/// Each part you've measured as a small tile: the latest value (left and
-/// right for a pair), a sparkline and the change since the time before.
-/// Tap one for its history. One action: Log measurements. Changes are
+/// MEASUREMENTS · NOV 29 with "+ Log tape", then the four newest parts as
+/// tiles, two to a row, 60 tall: the name, the change since the time
+/// before in white, the value in Unbounded 18 and a 46 pt sparkline (a
+/// pair shows both sides, no line). Tap one for its history. Changes are
 /// plain white: a bigger arm and a smaller waist are both up to you.
 struct BodyMeasurementsCard: View {
     let store: BodyStore
@@ -22,45 +23,52 @@ struct BodyMeasurementsCard: View {
         store.siteReadings.values.compactMap { $0.last?.date }.max()
     }
 
+    /// The four parts measured most recently; on the same day, the ones a
+    /// cut is read by first (waist, body fat, arms, chest).
+    private var newest: [BodyPart] {
+        let parts = store.loggedParts
+        let order: [BodyPart] = [.waist, .bodyFat, .arm, .chest, .shoulders, .hips, .thigh, .neck, .forearm, .calf]
+        func latest(_ p: BodyPart) -> Date {
+            let d = p.sites.compactMap { store.latest($0)?.date }.max() ?? .distantPast
+            return store.calendar.startOfDay(for: d)
+        }
+        func rank(_ p: BodyPart) -> Int { order.firstIndex(of: p) ?? order.count }
+        return Array(parts.sorted { a, b in
+            let da = latest(a), db = latest(b)
+            return da != db ? da > db : rank(a) < rank(b)
+        }.prefix(4))
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            BoardHeader {
-                Text("Measurements").boardTag().accessibilityAddTraits(.isHeader)
-            } trailing: {
-                if let lastDate {
-                    Text(BodyDates.day(lastDate, calendar: store.calendar))
-                        .font(.display(16, .heavy))
-                        .foregroundStyle(Sprint.muted)
+        VStack(alignment: .leading, spacing: Space.g2) {
+            HStack {
+                Caps(text: lastDate.map { "Measurements · \(BodyDates.day($0, calendar: store.calendar))" } ?? "Measurements")
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: Space.g2)
+                Button { log() } label: {
+                    Label("Log tape", systemImage: "plus")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Color.white)
+                        .frame(minHeight: Space.minHit)
+                        .contentShape(.rect)
                 }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("logMeasurements")
             }
             if store.hasMeasurements {
-                let columns = Array(repeating: GridItem(.flexible(), spacing: Space.tile, alignment: .top),
-                                    count: typeSize.isAccessibilitySize ? 1 : 3)
-                LazyVGrid(columns: columns, alignment: .leading, spacing: Space.tile) {
-                    ForEach(store.loggedParts) { part in
+                let columns = Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top),
+                                    count: typeSize.isAccessibilitySize ? 1 : 2)
+                LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
+                    ForEach(newest) { part in
                         BodyPartTile(store: store, part: part) { open(part) }
                     }
                 }
-                .padding(.horizontal, Space.g3)
-                .padding(.top, Space.g3)
-                logButton
-                    .padding(Space.g3)
             } else {
                 empty
             }
         }
-        .boardCard()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("measurementsCard")
-    }
-
-    private var logButton: some View {
-        Button { log() } label: {
-            Label("Log measurements", systemImage: "ruler")
-                .frame(maxWidth: .infinity)
-        }
-        .buttonStyle(.sprint(.secondary, .medium))
-        .accessibilityIdentifier("logMeasurements")
     }
 
     private var empty: some View {
@@ -68,21 +76,21 @@ struct BodyMeasurementsCard: View {
             BodyFigureDiagram(highlight: nil, showsAll: true)
                 .frame(width: 70, height: 136)
             VStack(alignment: .leading, spacing: Space.g2) {
-                Text("No measurements yet").tTitle()
+                Text("No measurements yet").font(.headline.weight(.semibold)).foregroundStyle(Color.white)
                 Text("A tape every two to four weeks shows what the scale can't, like a waist going down while your arms go up.")
-                    .tSub()
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Sprint.muted)
                     .fixedSize(horizontal: false, vertical: true)
-                logButton
-                    .padding(.top, Space.g1)
             }
         }
         .padding(Space.g4)
+        .aheadTile(radius: 20)
         .accessibilityIdentifier("measurementsEmpty")
     }
 }
 
-/// One part as a tile: name, the value (left · right for a pair), a
-/// sparkline of the last dozen, and the change since the time before.
+/// One part as a tile: name and change on top, the value (left · right
+/// for a pair) and a sparkline under them.
 struct BodyPartTile: View {
     let store: BodyStore
     let part: BodyPart
@@ -92,32 +100,45 @@ struct BodyPartTile: View {
         let units = store.units
         let sites = part.sites.filter { store.latest($0) != nil }
         let history = sites.first.map { store.readings(for: $0) } ?? []
+        let pair = sites.count > 1
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 3) {
-                Caps(text: part.title)
-                HStack(alignment: .firstTextBaseline, spacing: 2) {
-                    Text(sites.compactMap { s in store.latest(s).map { BodyFormat.one(units.shown($0.value, site: s)) } }.joined(separator: "·"))
-                        .font(.numeral(22))
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text(part.title)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Sprint.muted)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(changeText(units, sites))
+                        .font(.caption2.weight(.bold))
+                        .monospacedDigit()
+                        .foregroundStyle(Color.white)
+                        .lineLimit(1)
+                }
+                HStack(alignment: .lastTextBaseline, spacing: 2) {
+                    Text(sites.compactMap { s in store.latest(s).map { BodyFormat.one(units.shown($0.value, site: s)) } }.joined(separator: " · "))
+                        .wide(.figure)
+                        .foregroundStyle(Color.white)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
-                    UnitText(part == .bodyFat ? "%" : units.lengthSymbol)
+                    Text(part == .bodyFat ? "%" : units.lengthSymbol)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(Sprint.muted)
+                    Spacer(minLength: 4)
+                    if !pair, history.count > 1 {
+                        Sparkline(values: history.suffix(12).map(\.value))
+                            .frame(width: 46, height: 16)
+                            .accessibilityHidden(true)
+                    }
                 }
-                Sparkline(values: history.suffix(12).map(\.value))
-                    .frame(height: 14)
-                    .opacity(history.count > 1 ? 1 : 0)
-                    .accessibilityHidden(true)
-                Text(changeText(units, sites))
-                    .font(.caption2.weight(.bold)).monospacedDigit()
-                    .foregroundStyle(Sprint.muted)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, Space.g2)
-            .frame(maxWidth: .infinity, minHeight: 92, alignment: .topLeading)
-            .background(Color.white.opacity(0.045), in: .rect(cornerRadius: 14, style: .continuous))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 60, alignment: .topLeading)
+            .aheadTile(radius: 20)
             .contentShape(.rect)
         }
+        .buttonStyle(.plain)
         .pressFeel()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(part.title)
@@ -127,11 +148,12 @@ struct BodyPartTile: View {
         .accessibilityIdentifier("bodyPart-\(part.rawValue)")
     }
 
-    /// Each side's change since the time before: "+0.2·0.0", or "first".
+    /// The change since the time before, "▼ 0.5", or nothing the first time.
     private func changeText(_ units: BodyUnits, _ sites: [BodySite]) -> String {
-        let changes = sites.map { s in store.lastChange(s).map { BodyFormat.signed(units.shown($0, site: s)) } }
-        if changes.allSatisfy({ $0 == nil }) { return "First" }
-        return changes.map { $0 ?? "first" }.joined(separator: "·")
+        guard let s = sites.first, let c = store.lastChange(s) else { return "" }
+        let v = units.shown(c, site: s)
+        if abs(v) < 0.05 { return "=" }
+        return "\(v < 0 ? "▼" : "▲") \(BodyFormat.one(abs(v)))"
     }
 
     private func spoken(_ units: BodyUnits, _ sites: [BodySite]) -> String {

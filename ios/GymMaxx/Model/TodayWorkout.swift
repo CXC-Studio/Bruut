@@ -5,10 +5,12 @@ import Foundation
 /// same order with the same sets, reps and weights.
 ///
 /// The rule: a program's day is today's workout only when you chose that
-/// program (the `program` key is set, from the program picker) and it's one
-/// Bruut runs day by day (Training Max Waves) and your kit fits it (a bar,
-/// a rack and a bench). Otherwise it's today's plan: the lifts you saved,
-/// on the weights progression opens them on. Never having picked a program
+/// program (the `program` key is set, from the program picker) and your kit
+/// fits it (a bar, a rack and a bench for the barbell programs; dumbbell
+/// programs fit any kit). Training Max Waves runs on its own maths
+/// (`ProgramState`); every other program runs from its days
+/// (`ProgramEngine`). Otherwise it's today's plan: the lifts you saved, on
+/// the weights progression opens them on. Never having picked a program
 /// means My plan, not a program by default, so the workout an existing
 /// user has been starting from the Start tab doesn't change under them.
 ///
@@ -74,33 +76,69 @@ struct TodayWorkout {
     /// The waves' readiness and comeback, on a program day.
     let readiness: ProgramMath.Readiness
     let comeback: Int
+    /// The program's block length in weeks: 4 for the waves, 5 for a
+    /// hypertrophy block, nil for a program that runs on (or no program).
+    var weeks: Int? = nil
+    /// The block, from 1, for a program with a length. Nil otherwise.
+    var cycle: Int? = nil
+    /// Days in the program's rotation, on a program day.
+    var dayCount: Int? = nil
+    /// One line about the day, like "Leave 2 reps in the tank".
+    var note: String? = nil
+    /// The day's supersets (first lift id to second) and the rest after both.
+    var pairs: [String: String] = [:]
+    var pairRest: [String: Int] = [:]
+    /// On a day `ProgramEngine` built: what it asked of each lift, kept
+    /// when Start opens it so finishing can move the program on.
+    var open: OpenDay? = nil
 
     var isProgramDay: Bool { source == .programDay }
-    /// The plan can be edited (Train's Edit); a program day is the
-    /// program's, so it only has its day page.
-    var editable: Bool { source == .plan }
+    /// A program day built from the program's own days (every program but the waves).
+    var ownDays: Bool { isProgramDay && open != nil }
+    /// A Training Max Waves day, with its day page.
+    var isWaves: Bool { isProgramDay && open == nil }
+    /// The plan can be edited (Train's Edit), and so can a program's day
+    /// built from its days (the change keeps for that day). A waves day is
+    /// the waves', so it only has its day page.
+    var editable: Bool { source == .plan || ownDays }
+
+    /// "Week 2 of 4", or "Week 3" for a program with no fixed length. Nil off a program.
+    var weekText: String? {
+        guard isProgramDay, let week else { return nil }
+        return weeks.map { "Week \(week + 1) of \($0)" } ?? "Week \(week + 1)"
+    }
     var lifts: [Lift] { items.map(\.lift) }
     var setCount: Int { items.reduce(0) { $0 + $1.sets.count } }
 
     /// The plan's stand-in name shows as "Today's workout".
     var title: String { name == TodayPlan.defaultName ? "Today's workout" : name }
 
-    /// The program day's top set, the one the day is about.
-    var topSet: PlannedSet? { isProgramDay ? items.first?.sets.last : nil }
+    /// The waves day's top set, the one the day is about.
+    var topSet: PlannedSet? { isWaves ? items.first?.sets.last : nil }
 
     // MARK: The rule
 
     /// Today's workout from what's chosen and what's planned. `program` is
     /// the program you chose (nil for My plan), `kitFits` whether you have
     /// a bar, rack and bench, `base` the day's lift as the app knows it
-    /// (nil when the library has no such lift).
+    /// (nil when the library has no such lift). `days` builds the day of a
+    /// program that runs from its days; by default its day 1 with nothing
+    /// logged.
     static func resolve(program: TrainingProgram?, kitFits: Bool, wave: Wave, base: (MainLift) -> Lift?,
-                        planName: String, plan: [Item]) -> TodayWorkout {
-        let lift = MainLift.allCases[min(3, max(0, wave.day))]
-        guard let program, program.kind == .waves, kitFits, let b = base(lift) else {
-            return TodayWorkout(source: .plan, name: planName, program: nil, week: nil, day: nil, deload: false,
+                        planName: String, plan: [Item],
+                        days: (TrainingProgram) -> ProgramDayPlan? = { ProgramEngine.preview($0) }) -> TodayWorkout {
+        let mine = TodayWorkout(source: .plan, name: planName, program: nil, week: nil, day: nil, deload: false,
                                 items: plan, readiness: .green, comeback: 0)
+        guard let program, kitFits else { return mine }
+        guard program.kind == .waves else {
+            guard let d = days(program), !d.items.isEmpty else { return mine }
+            return TodayWorkout(source: .programDay, name: d.name, program: program.name, week: d.cursor.week,
+                                day: d.cursor.day, deload: d.deload, items: d.items, readiness: d.readiness, comeback: 0,
+                                weeks: d.cursor.weeks, cycle: d.cursor.weeks == nil ? nil : d.cursor.cycle,
+                                dayCount: d.cursor.dayCount, note: d.note, pairs: d.pairs, pairRest: d.pairRest, open: d.open)
         }
+        let lift = MainLift.allCases[min(3, max(0, wave.day))]
+        guard let b = base(lift) else { return mine }
         let week = min(3, max(0, wave.week))
         let scale = (1...99).contains(wave.comeback) ? Double(wave.comeback) / 100 : 1
         let main = ProgramMath.day(ProgramMath.waveWeek(week), tm: wave.trainingMax, readiness: wave.readiness).map {
@@ -115,7 +153,7 @@ struct TodayWorkout {
         return TodayWorkout(source: .programDay, name: "\(lift.rawValue) day", program: program.name,
                             week: week, day: wave.day, deload: week == 3,
                             items: [Item(lift: mainLift, sets: main), Item(lift: volumeLift, sets: volume)],
-                            readiness: wave.readiness, comeback: wave.comeback)
+                            readiness: wave.readiness, comeback: wave.comeback, weeks: 4, dayCount: 4)
     }
 
     // MARK: From the app
@@ -130,8 +168,9 @@ struct TodayWorkout {
         return TrainingProgram.named(name)
     }
 
-    /// A program Bruut runs day by day is chosen (whether or not the kit fits).
-    static var programChosen: Bool { chosenProgram?.kind == .waves }
+    /// A program is chosen (whether or not the kit fits). Every program
+    /// now runs day by day.
+    static var programChosen: Bool { chosenProgram != nil }
 
     /// The day's lift for a program day: the demo's lift (it keeps the
     /// shape the logger knows), else the library's.
@@ -146,9 +185,12 @@ struct TodayWorkout {
     /// written").
     static func current(plan: [Item], planName: String,
                         readiness: ProgramMath.Readiness? = nil, comeback: Int? = nil) -> TodayWorkout {
+        let band = readiness ?? ProgramToday.readiness
         let wave = Wave(week: ProgramState.week, day: ProgramState.day, trainingMax: ProgramState.lift.trainingMax,
-                        readiness: readiness ?? ProgramToday.readiness, comeback: comeback ?? ProgramToday.comeback)
-        return resolve(program: chosenProgram, kitFits: KitFit.barbellStation, wave: wave, base: { baseLift($0) },
-                       planName: planName, plan: plan)
+                        readiness: band, comeback: comeback ?? ProgramToday.comeback)
+        let program = chosenProgram
+        return resolve(program: program, kitFits: program.map { KitFit.fits($0) } ?? KitFit.barbellStation, wave: wave,
+                       base: { baseLift($0) }, planName: planName, plan: plan,
+                       days: { ProgramEngine.today($0, readiness: band) })
     }
 }
