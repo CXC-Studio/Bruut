@@ -263,4 +263,290 @@ struct MuscleHitTests {
         #expect(HalftonePick.region(for: []) == .upper)
     }
 }
+
+/// Home's workout card (home.html, CE2): the week along its foot, the
+/// eyebrow and "Nth of N", what sits under the tiles in each state, the
+/// title's fit and the sizes at each height.
+@MainActor
+@Suite("Home: the workout card")
+struct HomeCardTests {
+    /// "x-x-x-p": x trained, p planned, - neither, Monday first.
+    private func week(_ pattern: String, today: Int, target: Int = 4, plan: Bool = true) -> HomeWeek {
+        let chars = Array(pattern)
+        let trained = Set(chars.indices.filter { chars[$0] == "x" })
+        let days: [Character] = chars.map { c -> Character in c == "-" ? "-" : "A" }
+        return HomeWeek.make(trained: trained, plan: plan ? days : nil, today: today, target: target)
+    }
+
+    // MARK: The week
+
+    @Test func theMockupsSundayIsThreeOfFourWithTodayPlanned() {
+        let w = week("x-x-x-p", today: 6)
+        #expect(w.days.map(\.letter) == ["M", "T", "W", "T", "F", "S", "S"])
+        #expect(w.days.map(\.kind) == [.trained, .quiet, .trained, .quiet, .trained, .quiet, .planned])
+        #expect(w.days.map(\.isToday) == [false, false, false, false, false, false, true])
+        #expect(w.count == "3 of 4")
+        #expect(!w.met)
+        #expect(w.todayPlanned)
+    }
+
+    @Test func trainedTodayMakesItFourOfFourAndGreen() {
+        let w = week("x-x-x-x", today: 6)
+        #expect(w.days[6].kind == .trained)
+        #expect(w.days[6].isToday)
+        #expect(w.count == "4 of 4")
+        #expect(w.met)
+    }
+
+    @Test func anEarlyWeekWithNothingTrained() {
+        let w = week("p-p-pp-", today: 0)
+        #expect(w.count == "0 of 4")
+        #expect(w.days.map(\.kind) == [.planned, .quiet, .planned, .quiet, .planned, .planned, .quiet])
+        #expect(w.plannedAhead == 3)
+    }
+
+    @Test func aPlannedDayGoneByWithoutAWorkoutIsQuiet() {
+        // Monday planned, not trained, and it's Wednesday.
+        let w = week("p-p-p--", today: 2)
+        #expect(w.days[0].kind == .quiet)
+        #expect(w.days[2].kind == .planned)
+        #expect(w.days[4].kind == .planned)
+    }
+
+    @Test func withoutAProgramNoDayIsPlanned() {
+        let w = week("x-x-x-p", today: 6, plan: false)
+        #expect(w.days.map(\.kind) == [.trained, .quiet, .trained, .quiet, .trained, .quiet, .quiet])
+        #expect(!w.hasPlan)
+        #expect(!w.todayPlanned)
+        #expect(!w.restsToday)
+        #expect(w.nextDay == nil)
+        #expect(w.count == "3 of 4")
+    }
+
+    @Test func aRestDayThePlanLeavesWhenTheWeekIsOnTrack() {
+        // Tuesday off Training Max Waves, Monday done, three planned to come.
+        #expect(week("x-p-pp-", today: 1).restsToday)
+        // The week already done before Sunday.
+        let done = week("x-x-xx-", today: 6)
+        #expect(done.restsToday)
+        #expect(done.met)
+        // A planned day is never a rest day.
+        #expect(!week("x-x-x-p", today: 6).restsToday)
+    }
+
+    @Test func aDayOffThePlanTheWeekNeedsIsATrainingDay() {
+        // Thursday, one done, two planned to come, three to go: catch up.
+        #expect(!week("x-p-pp-", today: 3).restsToday)
+        // Sunday, three of four, nothing left on the plan.
+        #expect(!week("x-x-x--", today: 6).restsToday)
+    }
+
+    @Test func theNextPlannedDay() {
+        #expect(week("x-p-pp-", today: 1).nextDay == "tomorrow")
+        #expect(week("x---pp-", today: 1).nextDay == "Fri")
+        // Sunday: the plan's Monday is tomorrow, next week.
+        #expect(week("x-x-xx-", today: 6).nextDay == "tomorrow")
+        #expect(week("--x-xx-", today: 6).nextDay == "Wed")
+    }
+
+    // MARK: Words
+
+    @Test func ordinals() {
+        let got = [1, 2, 3, 4, 10, 11, 12, 13, 21, 22, 23, 101, 111, 112].map(HomeCardWords.ordinal)
+        #expect(got == ["1st", "2nd", "3rd", "4th", "10th", "11th", "12th", "13th", "21st", "22nd", "23rd", "101st", "111th", "112th"])
+    }
+
+    @Test func todaysPlaceInTheWeek() {
+        #expect(HomeCardWords.position(done: 3, target: 4) == "4th of 4")
+        #expect(HomeCardWords.position(done: 0, target: 4) == "1st of 4")
+        // Past the target it counts on.
+        #expect(HomeCardWords.position(done: 4, target: 4) == "5th this week")
+        #expect(HomeCardWords.position(done: 2, target: 0) == nil)
+    }
+
+    @Test func theEyebrowInEachState() {
+        let w = week("x-x-x-p", today: 6)
+        func eyebrow(_ day: HomeDay, trained: Bool = false, at: String? = nil, off: Int? = nil) -> String {
+            HomeCardWords.eyebrow(day, week: w, trainedToday: trained, doneAt: at, daysOff: off)
+        }
+        #expect(eyebrow(.plan(deload: false)) == "Today · 4th of 4")
+        #expect(eyebrow(.plan(deload: true)) == "Lighter week · 4th of 4")
+        #expect(eyebrow(.trained(record: true), trained: true, at: "8:31 AM") == "Today · Done 8:31 AM")
+        #expect(eyebrow(.trained(record: false), trained: true) == "Today · Done")
+        #expect(eyebrow(.underWay) == "Under way · 4th of 4")
+        // A second workout under way on a trained day has no place to count.
+        #expect(eyebrow(.underWay, trained: true) == "Under way")
+        #expect(eyebrow(.rest) == "Today · Rest day")
+        #expect(eyebrow(.dayOne) == "Day one")
+        #expect(eyebrow(.comeback, off: 12) == "Welcome back · 12 days off")
+        #expect(eyebrow(.comeback) == "Welcome back")
+    }
+
+    // MARK: The slot under the tiles
+
+    @Test func theSlotInEachState() {
+        #expect(HomeSlot.pick(.plan(deload: false)) == .start)
+        #expect(HomeSlot.pick(.plan(deload: true)) == .start)
+        #expect(HomeSlot.pick(.underWay) == .start)
+        #expect(HomeSlot.pick(.comeback) == .start)
+        #expect(HomeSlot.pick(.dayOne) == .startWithPrograms)
+        #expect(HomeSlot.pick(.rest) == .trainAnyway)
+        // Trained: the record strip, or nothing.
+        #expect(HomeSlot.pick(.trained(record: true)) == .record)
+        #expect(HomeSlot.pick(.trained(record: false)) == .empty)
+    }
+
+    @Test func onceTrainedNothingUnderTheTilesStartsAWorkout() {
+        #expect(!HomeSlot.pick(.trained(record: true)).starts)
+        #expect(!HomeSlot.pick(.trained(record: false)).starts)
+        for day in [HomeDay.plan(deload: false), .underWay, .comeback, .dayOne, .rest] {
+            #expect(HomeSlot.pick(day).starts)
+        }
+    }
+
+    @Test func aPlannedRestDayIsARestDayUnlessSomethingBeatsIt() {
+        func resolve(firstDone: Bool = true, active: Bool = false, trained: Bool = false, lapsed: Bool = false) -> HomeDay {
+            HomeDay.resolve(firstDone: firstDone, active: active, trainedToday: trained, recordToday: false,
+                            lapsed: lapsed, restRecommended: false, deload: false, restPlanned: true)
+        }
+        #expect(resolve() == .rest)
+        #expect(resolve(trained: true) == .trained(record: false))
+        #expect(resolve(active: true) == .underWay)
+        #expect(resolve(firstDone: false) == .dayOne)
+        #expect(resolve(lapsed: true) == .comeback)
+    }
+
+    // MARK: Trained
+
+    @Test func aTrainedDaysRowsAreTimeWeightAndRecords() {
+        let full = HomeTrainedRows.rows(minutes: 52, volume: 17_790, sets: 18, records: 1)
+        #expect(full.map(\.value) == ["52", "17,790", "1"])
+        #expect(full.map(\.word) == ["min", "lb", "record"])
+        #expect(full.map(\.gold) == [false, false, true])
+        // No record: the sets fill in.
+        let none = HomeTrainedRows.rows(minutes: 52, volume: 17_790, sets: 18, records: 0)
+        #expect(none.map(\.word) == ["min", "lb", "sets"])
+        // An old log with no finish time, two records.
+        let old = HomeTrainedRows.rows(minutes: nil, volume: 9_000, sets: 1, records: 2)
+        #expect(old.map(\.word) == ["lb", "set", "records"])
+    }
+
+    @Test func theDaysFinishTimeAndItsFirstRecordSet() throws {
+        var cal = Calendar(identifier: .gregorian)
+        cal.firstWeekday = 2
+        cal.timeZone = TimeZone(identifier: "UTC")!
+        let day = cal.startOfDay(for: TestDay.three)
+        let morning = day.addingTimeInterval(7 * 3600)
+        let noon = day.addingTimeInterval(12 * 3600)
+        let logs = [
+            WorkoutLog(date: morning, volume: 4_000, records: ["Barbell Row"], finished: morning.addingTimeInterval(3_100), name: "Pull · deadlift"),
+            WorkoutLog(date: noon, volume: 500, records: [], finished: noon.addingTimeInterval(600), name: "Arms"),
+        ]
+        var row = logged("Barbell Row", morning, 1, 160, 8)
+        row.record = true
+        let sets = [logged("Deadlift", morning, 0, 385, 3), row, logged("Curl", noon, 0, 35, 10)]
+        let t = try #require(HomeTrained.today(logs: logs, sets: sets, now: day.addingTimeInterval(20 * 3600), calendar: cal))
+        #expect(t.finished == noon.addingTimeInterval(600))
+        #expect(t.best == HomeRecordSet(lift: "Barbell Row", weight: 160, reps: 8))
+        #expect(t.names == ["Deadlift", "Barbell Row", "Curl"])
+        #expect(t.best?.weightText == "160")
+        #expect(t.best?.repsText == "× 8")
+        #expect(HomeRecordSet(lift: "Pull-up", weight: 0, reps: 9).weightText == "BW")
+    }
+
+    // MARK: The title
+
+    /// A stand-in face: every character 0.7 em wide.
+    private func measure(_ text: String, _ size: CGFloat) -> CGFloat { CGFloat(text.count) * 0.7 * size }
+
+    @Test func aShortTitleKeepsTheFullSize() {
+        // "Pull" at 86 is 241 wide in the stand-in face.
+        let fit = HomeTitleFit.fit("Pull", width: 250, maximum: 86, minimum: 26, measure: measure)
+        #expect(fit.lines == ["Pull"])
+        #expect(fit.size == 86)
+        // A touch too wide: one line, a touch smaller.
+        let tight = HomeTitleFit.fit("Pull", width: 200, maximum: 86, minimum: 26, measure: measure)
+        #expect(tight.lines == ["Pull"])
+        #expect(tight.size < 86)
+        #expect(tight.size > 86 * HomeTitleFit.oneLineShare)
+    }
+
+    @Test func aLittleTooLongShrinksOnOneLine() {
+        // "Upper" at 86 is 301 wide; 188 / 301 of 86 is about 54, under 72%
+        // of 86, so one word that long still stays on one line, smaller.
+        let fit = HomeTitleFit.fit("Upper", width: 188, maximum: 86, minimum: 26, measure: measure)
+        #expect(fit.lines == ["Upper"])
+        #expect(fit.size < 86)
+        #expect(measure("Upper", fit.size) <= 188.5)
+    }
+
+    @Test func aLongNameWrapsToTwoBalancedLines() {
+        let fit = HomeTitleFit.fit("Press and deadlift", width: 188, maximum: 86, minimum: 26, measure: measure)
+        #expect(fit.lines == ["Press and", "deadlift"])
+        #expect(fit.lines.allSatisfy { measure($0, fit.size) <= 188.5 })
+        let one = HomeTitleFit.fit("First workout", width: 188, maximum: 86, minimum: 26, measure: measure)
+        #expect(one.lines == ["First", "workout"])
+    }
+
+    @Test func neverUnderTheFloor() {
+        let fit = HomeTitleFit.fit("Supercalifragilistic", width: 120, maximum: 86, minimum: 26, measure: measure)
+        #expect(fit.size == 26)
+    }
+
+    // MARK: Sizes
+
+    private func height(_ m: HomeCardMetrics, rows: Int = 3, status: Bool = false) -> CGFloat {
+        m.height(rows: rows, status: status) { HomeCardMetrics.titleBlock(size: $0, lines: 1) }
+    }
+
+    private func fit(_ h: CGFloat, rows: Int = 3, status: Bool = false) -> HomeCardMetrics {
+        HomeCardMetrics.fit(height: h, rows: rows, status: status) { HomeCardMetrics.titleBlock(size: $0, lines: 1) }
+    }
+
+    @Test func theMockupsCardIs366Tall() {
+        #expect(abs(height(HomeCardMetrics.natural(status: false)) - 366) < 0.01)
+        #expect(abs(height(HomeCardMetrics.natural(status: true), status: true) - 366) < 0.01)
+        #expect(fit(366) == HomeCardMetrics.natural(status: false))
+    }
+
+    @Test func aTallerCardGivesTheRoomToTheFigure() {
+        let m = fit(400)
+        #expect(m.title == 86)
+        #expect(m.row == 46)
+        #expect(abs(m.slack - 48) < 0.01)
+        // Never more than the extra room.
+        #expect(abs(fit(600).slack - (14 + HomeCardMetrics.extraRoom)) < 0.01)
+    }
+
+    @Test func theFigureGivesFirstThenTheTitleThenThePadding() {
+        // A little short: only the room under the rows (the figure's).
+        let a = fit(360)
+        #expect(a.title == 86)
+        #expect(a.row == 46)
+        #expect(a.slack < 14)
+        // Shorter: the title, the rows still 46 apart.
+        let b = fit(340)
+        #expect(b.title < 86)
+        #expect(b.title > 60)
+        #expect(b.row == 46)
+        // Shorter still: the title at 60, then the rows and padding.
+        let c = fit(280)
+        #expect(abs(c.title - 60) < 0.01)
+        #expect(c.row < 46)
+        for h: CGFloat in [360, 340, 280, 250, 240] {
+            #expect(height(fit(h)) <= h + 0.01, "\(h)")
+        }
+    }
+
+    @Test func aniPhoneSEsCardStillFits() {
+        // The SE's room for the card, morning and trained with a record.
+        let morning = fit(249)
+        #expect(height(morning) <= 249.01)
+        #expect(morning.title >= 44)
+        #expect(morning.row >= 30)
+        let trained = fit(249, status: true)
+        #expect(height(trained, status: true) <= 249.01)
+        #expect(trained.title >= 44)
+    }
+}
 #endif

@@ -18,13 +18,15 @@ nonisolated enum HomeDay: Equatable, Sendable {
     case rest
     case plan(deload: Bool)
 
+    /// `restPlanned`: the program has no workout today and the week is on
+    /// track without one (`HomeWeek.restsToday`).
     static func resolve(firstDone: Bool, active: Bool, trainedToday: Bool, recordToday: Bool,
-                        lapsed: Bool, restRecommended: Bool, deload: Bool) -> HomeDay {
+                        lapsed: Bool, restRecommended: Bool, deload: Bool, restPlanned: Bool = false) -> HomeDay {
         if active { return .underWay }
         if !firstDone { return .dayOne }
         if trainedToday { return .trained(record: recordToday) }
         if lapsed { return .comeback }
-        if restRecommended { return .rest }
+        if restRecommended || restPlanned { return .rest }
         return .plan(deload: deload)
     }
 
@@ -94,6 +96,14 @@ nonisolated struct HomeTrained: Equatable, Sendable {
     /// The day's sets for its set track: one list per lift per workout, in
     /// the order they were done, `true` for a set that was a record.
     var lifts: [[Bool]] = []
+    /// When the last of today's workouts was finished; nil when none has a
+    /// finish time (logs saved before 3 Dec 2026).
+    var finished: Date? = nil
+    /// The first set today that was a record, for the record strip.
+    var best: HomeRecordSet? = nil
+    /// The lifts done today, once each, in the order they were first done:
+    /// the muscles the card's figure lights.
+    var names: [String] = []
 
     static func today(logs: [WorkoutLog], sets: [LoggedSet], now: Date, calendar: Calendar) -> HomeTrained? {
         let todays = logs.filter { calendar.isDate($0.date, inSameDayAs: now) && ($0.date <= now) }
@@ -101,6 +111,10 @@ nonisolated struct HomeTrained: Equatable, Sendable {
         guard let newest = todays.last else { return nil }
         let starts = Set(todays.map(\.date))
         let todaysSets = sets.filter { starts.contains($0.date) }
+        let ordered = todaysSets.sorted { a, b in a.date == b.date ? (a.position < b.position) : (a.date < b.date) }
+        let best = ordered.first(where: \.record).map { HomeRecordSet(lift: $0.lift, weight: $0.weight, reps: $0.reps) }
+        var names: [String] = []
+        for s in ordered where !names.contains(where: { $0.lowercased() == s.lift.lowercased() }) { names.append(s.lift) }
         let count = todaysSets.count
         let seconds: [TimeInterval] = todays.compactMap { log in
             log.finished.map { max(0, $0.timeIntervalSince(log.date)) }
@@ -113,7 +127,8 @@ nonisolated struct HomeTrained: Equatable, Sendable {
         let name = todays.count == 1 ? (newest.name ?? "Workout") : "\(todays.count) workouts"
         return HomeTrained(name: name, workouts: todays.count, minutes: minutes, sets: count,
                            volume: todays.reduce(0) { $0 + $1.volume }, records: records,
-                           lifts: Self.lifts(todaysSets))
+                           lifts: Self.lifts(todaysSets), finished: todays.compactMap(\.finished).max(),
+                           best: best, names: names)
     }
 
     /// The sets grouped by lift within each workout, lifts in the order
@@ -187,5 +202,253 @@ nonisolated struct HomeWeekDay: Equatable, Sendable, Identifiable {
             }
             return HomeWeekDay(date: day, letter: letters[i], kind: kind, isToday: day == today)
         }
+    }
+}
+
+// MARK: - The workout card
+
+/// A record set today, for the strip under the tiles: "New record · Barbell
+/// Row 160 × 8".
+nonisolated struct HomeRecordSet: Equatable, Sendable {
+    let lift: String
+    let weight: Int
+    let reps: Int
+
+    /// "160" and "× 8"; a set with no weight says "BW".
+    var weightText: String { weight > 0 ? weight.formatted() : "BW" }
+    var repsText: String { "× \(reps)" }
+}
+
+/// This week along the workout card's foot (home.html, CE2): seven days,
+/// Monday first, from the log (the days trained), the program you picked
+/// (the days it plans, the same week Train's squares show) and the weekly
+/// target (Train's "2 of 4" and Progress's weeks on target, lowered by the
+/// rest days readiness asked for).
+nonisolated struct HomeWeek: Equatable, Sendable {
+    nonisolated enum Kind: Equatable, Sendable {
+        /// A workout was saved that day: green with a tick.
+        case trained
+        /// The program trains that day and it's still to come (today
+        /// included): dark with its letter and a dot.
+        case planned
+        /// A rest day, a day gone by without a workout, or any day when no
+        /// program is picked: faint with its letter.
+        case quiet
+    }
+
+    nonisolated struct Day: Equatable, Sendable, Identifiable {
+        let index: Int
+        let letter: String
+        let kind: Kind
+        let isToday: Bool
+        var id: Int { index }
+    }
+
+    static let letters = ["M", "T", "W", "T", "F", "S", "S"]
+    static let names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+
+    let days: [Day]
+    /// Today, 0 for Monday.
+    let today: Int
+    /// Days trained this week.
+    let done: Int
+    /// The week's target.
+    let target: Int
+    /// The program trains today (nil plan: false).
+    let todayPlanned: Bool
+    /// Days the program trains after today this week.
+    let plannedAhead: Int
+    /// A program's week is known.
+    let hasPlan: Bool
+    /// The next day the program trains after today, 0 for Monday, +7 for
+    /// next week; nil without a plan.
+    let next: Int?
+
+    /// - Parameters:
+    ///   - trained: days trained this week, 0 for Monday.
+    ///   - plan: the program's week, a letter per day and "-" for rest;
+    ///     nil when no program is picked.
+    static func make(trained: Set<Int>, plan: [Character]?, today rawToday: Int, target: Int) -> HomeWeek {
+        let today = min(6, max(0, rawToday))
+        let planned: (Int) -> Bool = { i in
+            guard let plan, i >= 0, i < plan.count else { return false }
+            return plan[i] != "-"
+        }
+        let days: [Day] = (0..<7).map { i in
+            let kind: Kind = trained.contains(i) ? .trained : (planned(i) && i >= today ? .planned : .quiet)
+            return Day(index: i, letter: letters[i], kind: kind, isToday: i == today)
+        }
+        let ahead = ((today + 1)..<7).filter { planned($0) && !trained.contains($0) }.count
+        var next: Int? = nil
+        if plan != nil {
+            next = ((today + 1)..<(today + 8)).first { planned($0 % 7) }
+        }
+        return HomeWeek(days: days, today: today, done: trained.filter { (0..<7).contains($0) }.count,
+                        target: max(0, target), todayPlanned: planned(today), plannedAhead: ahead,
+                        hasPlan: plan != nil, next: next)
+    }
+
+    /// The target is met: the count turns green.
+    var met: Bool { target > 0 && done >= target }
+
+    /// "3 of 4", read with "this week" under it.
+    var count: String { target > 0 ? "\(done) of \(target)" : "\(done)" }
+
+    /// Today is a rest day the program planned: it has no workout today,
+    /// and the days it trains after today still reach the target. A day
+    /// off the plan that the week needs to catch up is a training day.
+    var restsToday: Bool {
+        guard hasPlan, !todayPlanned else { return false }
+        return max(0, target - done) <= plannedAhead
+    }
+
+    /// "Mon", or "tomorrow": the next day the program trains.
+    var nextDay: String? {
+        guard let next else { return nil }
+        if next == today + 1 { return "tomorrow" }
+        return Self.names[next % 7]
+    }
+}
+
+/// The workout card's words (home.html, CE2): the caps eyebrow over the
+/// title and its place in the week. Sentence case here; the card sets the
+/// eyebrow in caps.
+nonisolated enum HomeCardWords {
+    /// 1st, 2nd, 3rd, 4th, 11th, 12th, 13th, 21st.
+    static func ordinal(_ n: Int) -> String {
+        let tens = n % 100
+        if (11...13).contains(tens) { return "\(n)th" }
+        switch n % 10 {
+        case 1: return "\(n)st"
+        case 2: return "\(n)nd"
+        case 3: return "\(n)rd"
+        default: return "\(n)th"
+        }
+    }
+
+    /// Today's workout's place in the week, when today isn't trained yet:
+    /// "4th of 4", or past the target "5th this week".
+    static func position(done: Int, target: Int) -> String? {
+        guard target > 0 else { return nil }
+        let nth = max(0, done) + 1
+        return nth <= target ? "\(ordinal(nth)) of \(target)" : "\(ordinal(nth)) this week"
+    }
+
+    /// The eyebrow in each state. `doneAt` is the last finish time today
+    /// ("8:31 AM"), `daysOff` the days since the last workout.
+    static func eyebrow(_ day: HomeDay, week: HomeWeek, trainedToday: Bool, doneAt: String?, daysOff: Int?) -> String {
+        let place = trainedToday ? nil : position(done: week.done, target: week.target)
+        switch day {
+        case .plan(let deload):
+            let head = deload ? "Lighter week" : "Today"
+            return place.map { "\(head) · \($0)" } ?? head
+        case .trained:
+            return doneAt.map { "Today · Done \($0)" } ?? "Today · Done"
+        case .underWay:
+            return place.map { "Under way · \($0)" } ?? "Under way"
+        case .rest:
+            return "Today · Rest day"
+        case .dayOne:
+            return "Day one"
+        case .comeback:
+            guard let daysOff, daysOff > 1 else { return "Welcome back" }
+            return "Welcome back · \(daysOff) days off"
+        }
+    }
+}
+
+/// What sits under the tiles, in the button's slot. The white Start
+/// whenever training is the next step; "Train anyway", quiet, on a rest
+/// day. Once today is trained there is no Start of any kind (the owner's
+/// rule, later-button-options.png rule (a), CE2-later.png): the gold record
+/// strip when today set one, else nothing, and the tiles close the screen.
+/// A second workout starts from Train.
+nonisolated enum HomeSlot: Equatable, Sendable {
+    /// White, with the play mark: "Start Pull", "Resume", "Start Comeback".
+    case start
+    /// Day one: the white Start, and "Pick a program" quiet beside it.
+    case startWithPrograms
+    /// Trained with a record: the gold record strip, not a button.
+    case record
+    /// Trained without a record: the slot is left out.
+    case empty
+    /// Quiet grey: "Train anyway".
+    case trainAnyway
+
+    static func pick(_ day: HomeDay) -> HomeSlot {
+        switch day {
+        case .plan, .underWay, .comeback: .start
+        case .dayOne: .startWithPrograms
+        case .trained(let record): record ? .record : .empty
+        case .rest: .trainAnyway
+        }
+    }
+
+    /// The slot starts a workout.
+    var starts: Bool {
+        switch self {
+        case .start, .startWithPrograms, .trainAnyway: true
+        case .record, .empty: false
+        }
+    }
+}
+
+/// A trained day's three rows on the card (CE2-later): the time, the
+/// weight moved and the records, in gold; the sets fill in for any that's
+/// missing (an old log with no finish time, a bodyweight day, no record).
+nonisolated enum HomeTrainedRows {
+    nonisolated struct Row: Equatable, Sendable {
+        let value: String
+        let word: String
+        var gold = false
+    }
+
+    static func rows(minutes: Int?, volume: Int, sets: Int, records: Int) -> [Row] {
+        // Most wanted first; shown in the order time, weight, sets, records.
+        var picked: [(order: Int, row: Row)] = []
+        if let minutes, minutes > 0 { picked.append((order: 0, row: Row(value: "\(minutes)", word: "min"))) }
+        if volume > 0 {
+            picked.append((order: 1, row: Row(value: volume.formatted(.number.grouping(.automatic)), word: "lb")))
+        }
+        if records > 0 {
+            picked.append((order: 3, row: Row(value: "\(records)", word: records == 1 ? "record" : "records", gold: true)))
+        }
+        if sets > 0 { picked.append((order: 2, row: Row(value: "\(sets)", word: sets == 1 ? "set" : "sets"))) }
+        return picked.prefix(3).sorted { $0.order < $1.order }.map(\.row)
+    }
+}
+
+/// The card's title fitted beside the figure: one line at the full size
+/// when it fits; else one line shrunk while it stays at least
+/// `oneLineShare` of the full size; else, with two words or more, two
+/// lines (split where the longer line is shortest) as big as fit; never
+/// under `minimum`. `measure` is a line's width at a size.
+nonisolated enum HomeTitleFit {
+    nonisolated struct Fit: Equatable, Sendable {
+        let lines: [String]
+        let size: CGFloat
+    }
+
+    static let oneLineShare: CGFloat = 0.72
+
+    static func fit(_ title: String, width: CGFloat, maximum: CGFloat, minimum: CGFloat,
+                    measure: (String, CGFloat) -> CGFloat) -> Fit {
+        let text = title.trimmingCharacters(in: .whitespaces)
+        guard width > 0, maximum > 0, !text.isEmpty else { return Fit(lines: [text], size: max(minimum, maximum)) }
+        func size(for lines: [String]) -> CGFloat {
+            let widest = lines.map { measure($0, maximum) }.max() ?? 0
+            return widest > 0 ? min(maximum, maximum * width / widest) : maximum
+        }
+        let one = size(for: [text])
+        if one >= maximum * oneLineShare { return Fit(lines: [text], size: max(minimum, one)) }
+        let words = text.split(separator: " ").map(String.init)
+        guard words.count > 1 else { return Fit(lines: [text], size: max(minimum, one)) }
+        var best: (lines: [String], size: CGFloat) = ([text], one)
+        for cut in 1..<words.count {
+            let lines = [words[..<cut].joined(separator: " "), words[cut...].joined(separator: " ")]
+            let s = size(for: lines)
+            if s > best.size { best = (lines, s) }
+        }
+        return Fit(lines: best.lines, size: max(minimum, best.size))
     }
 }

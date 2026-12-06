@@ -24,7 +24,15 @@ HEALTH="$TRAINED -userName Sam"
 # hour the walk runs at), 312 steps, no water, and no sleep in Health, so
 # no readiness. -programDone picks the program's day: 1 is PPL's
 # "Pull · deadlift", 0 its "Push · bench".
-OWNER="-uiTesting -onboarded YES -firstWorkoutDone YES -healthOff YES -waterOz 0 -stepsToday 312 -untrainedToday -userName Sam"
+OWNERX="-uiTesting -onboarded YES -firstWorkoutDone YES -healthOff YES -waterOz 0 -untrainedToday -userName Sam"
+OWNER="$OWNERX -stepsToday 312"
+# Home's workout card (home.html, CE2) reads the week and the hour, so the
+# walk fixes them (HomeDemo, UI tests only): -homeNow is the moment Home
+# reads, -homeWeek the week Monday first (x trained, p planned, - neither).
+# AM is home-1.png: Sunday 7:42 AM, Mon, Wed and Fri trained, Sunday the
+# 4th of 4. PM is home-2.png: the same Sunday at 6:24 PM, trained.
+AM="-homeNow 2026-12-06T07:42 -homeWeek x-x-x-p"
+PM="-homeNow 2026-12-06T18:24 -homeWeek x-x-x-x"
 
 shot() {
   local name="$1"; shift
@@ -47,12 +55,15 @@ xcrun simctl launch "$UDID" "$BUNDLE" $TRAINED >/dev/null; sleep 15
 # the nav there too. Then stop.
 if [ "${SET:-all}" = "small" ]; then
   T="${TAG:-small}"
-  shot "s80-$T-home-pull-deadlift"  $OWNER $PPL -programDone 1 -screen home
-  shot "s81-$T-home-push-upper"     $OWNER $PPL -programDone 0 -screen home
-  shot "s82-$T-home-trained"        $TRAINED $PPL -programDone 1 -trainedToday -screen home
-  shot "s83-$T-home-day-one"        $NEW -screen home
+  shot "s80-$T-home-pull-deadlift"  $OWNER $PPL -programDone 1 $AM -screen home
+  shot "s81-$T-home-push-upper"     $OWNER $PPL -programDone 0 $AM -screen home
+  shot "s82-$T-home-trained"        $TRAINED $PPL -programDone 1 -trainedToday -userName Sam $PM -screen home
+  shot "s96-$T-home-trained-record" $TRAINED $PPL -programDone 1 -trainedToday -trainedRecord -userName Sam $PM -screen home
+  shot "s83-$T-home-day-one"        $NEW -stepsToday 0 -screen home
   shot "s84-$T-home-rest"           $TRAINED -restDay YES -screen home
-  shot "s85-$T-home-long-lift"      $OWNER -program Dumbbell_Full_Body -programDone 1 -screen home
+  shot "s98-$T-home-rest-planned"   $OWNERX -stepsToday 150 $WAVES -homeNow 2026-12-01T09:10 -homeWeek x-p-pp- -screen home
+  shot "s85-$T-home-long-lift"      $OWNER -program Dumbbell_Full_Body -programDone 1 $AM -screen home
+  shot "s97-$T-home-long-title"     $OWNERX -stepsToday 1000 -program Tiered_LP -programDone 1 $AM -screen home
   xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
   exit 0
 fi
@@ -60,7 +71,7 @@ fi
 # The four tabs (Home, Train, Progress, Health), Profile from the avatar,
 # and a few states worth seeing.
 shot s01-home         $TRAINED -screen home
-shot s02-home-day-one $NEW -screen home
+shot s02-home-day-one $NEW -stepsToday 0 -screen home
 shot s03-home-rest    $TRAINED -restDay YES -screen home
 shot s04-train        $NEW $PPL -screen train
 shot s05-preview      $NEW $PPL -screen preview
@@ -110,15 +121,30 @@ shot s39-home-stride-glasses  $TRAINED -stepsTileStyle stride -waterTileStyle gl
 shot s40-home-track-loop-past $PAST -stepsTileStyle track -waterTileStyle loop -screen home
 shot s41-home-hourly-glasses-past $PAST -stepsTileStyle hourly -waterTileStyle glasses -screen home
 shot s42-home-stride-bottle-past  $PAST -stepsTileStyle stride -waterTileStyle bottle -screen home
-# Home in the owner's state (OWNER): the short day name on one line, Start
-# Pull, the main lift in the stats, the whole figure on a leg day and the
-# upper body on a day without legs, a long first lift, no readiness card,
-# and the first screen ending on Start. Then the same day trained.
-shot s73-home-pull-deadlift      $OWNER $PPL -programDone 1 -screen home
-shot s74-home-push-upper         $OWNER $PPL -programDone 0 -screen home
-shot s75-home-full-body-long-lift $OWNER -program Dumbbell_Full_Body -programDone 1 -screen home
-shot s76-home-pull-volume-long-lift $OWNER -program Dumbbell_Push_Pull_Legs -programDone 4 -screen home
-shot s77-home-trained-pull       $TRAINED $PPL -programDone 1 -trainedToday -userName Sam -screen home
+# Home's workout card (CE2) in the owner's state (OWNER): home-1.png's
+# morning (Pull, the whole figure on a leg day), the upper body on a day
+# without legs, long first lifts, then the same day trained: no button,
+# and the record strip when there's a record (home-2.png).
+shot s73-home-pull-deadlift      $OWNER $PPL -programDone 1 $AM -screen home
+shot s74-home-push-upper         $OWNER $PPL -programDone 0 $AM -screen home
+shot s75-home-full-body-long-lift $OWNER -program Dumbbell_Full_Body -programDone 1 $AM -screen home
+shot s76-home-pull-volume-long-lift $OWNER -program Dumbbell_Push_Pull_Legs -programDone 4 $AM -screen home
+shot s77-home-trained-pull       $TRAINED $PPL -programDone 1 -trainedToday -userName Sam $PM -screen home
+shot s86-home-trained-record     $TRAINED $PPL -programDone 1 -trainedToday -trainedRecord -userName Sam $PM -screen home
+# The card's other states: a workout under way (the bar over the nav), a
+# rest day the program planned (Tuesday on Training Max Waves, 1 of 4 and
+# on track), the week already done before a rest day (Sunday, 4 of 4), an
+# early week with nothing trained (Monday, 0 of 4), a 5th workout past the
+# target, no program picked (no planned days), the comeback, and a long
+# day name on two lines. The low step counts are for the walker's trail.
+WAIT=12 shot s87-home-under-way  $TRAINED $PPL -userName Sam -screen homeActive
+shot s88-home-rest-planned       $OWNERX -stepsToday 150 $WAVES -homeNow 2026-12-01T09:10 -homeWeek x-p-pp- -screen home
+shot s89-home-week-done-rest     $OWNERX -stepsToday 0 $WAVES -homeNow 2026-12-06T10:05 -homeWeek x-x-xx- -screen home
+shot s90-home-early-week         $OWNER $WAVES -homeNow 2026-11-30T07:42 -homeWeek p-p-pp- -screen home
+shot s91-home-extra-session      $OWNER $PPL -programDone 1 -homeNow 2026-12-05T07:42 -homeWeek xx-xxp- -screen home
+shot s92-home-no-program         $OWNER $AM -screen home
+shot s93-home-comeback           $TRAINED -lapsed -userName Sam -screen home
+shot s94-home-long-title         $OWNERX -stepsToday 1000 -program Tiered_LP -programDone 1 $AM -screen home
 # The widgets (phase 6): a Home Screen widget can't be opened by a launch
 # argument, so the app's gallery (WidgetGalleryView, -uiTesting only) draws
 # the extension's own faces at the widgets' sizes with the mockups' demo

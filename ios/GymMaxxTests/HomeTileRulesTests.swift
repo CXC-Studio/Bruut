@@ -185,6 +185,43 @@ struct HomeTileRulesTests {
         }
     }
 
+    /// The walked lane and how much of it fades in, for `steps` of 10,000.
+    private func trail(steps: Int, metrics m: TrackMetrics, size: CGSize) -> (walked: CGFloat, fade: CGFloat, lead: CGFloat) {
+        let loop = TrackLoop(size: size, inset: m.inset, radius: m.radius)
+        let walked = CGFloat(Double(steps) / 10_000) * loop.length
+        return (walked, TrackTrail.fade(walked: walked, figure: m.figure, lead: loop.lead), loop.lead)
+    }
+
+    @Test func atLowCountsTheWalkedLaneIsAFadingTrail() {
+        for (m, size) in sizes {
+            #expect(trail(steps: 0, metrics: m, size: size).fade == 0)
+            for steps in [150, 312] {
+                let t = trail(steps: steps, metrics: m, size: size)
+                // Most of it fades in from the tick; the solid end that
+                // reaches him is shorter than half his height, so it sits
+                // inside his keyline and never reads as a bar.
+                #expect(t.fade >= t.walked * 0.8, "\(steps)")
+                #expect(t.walked - t.fade < m.figure * 0.5, "\(steps)")
+            }
+            // 1,000: still a fading start, with a solid end behind him.
+            let k = trail(steps: 1_000, metrics: m, size: size)
+            #expect(k.fade > 0)
+            #expect(k.fade < k.walked)
+            #expect(k.fade <= k.lead)
+            // A long walk is the solid lane the mockups draw.
+            #expect(trail(steps: 2_500, metrics: m, size: size).fade == 0)
+            #expect(trail(steps: 7_412, metrics: m, size: size).fade == 0)
+        }
+    }
+
+    @Test func theTrailOnlyFadesOnTheFirstStraight() {
+        let loop = TrackLoop(size: CGSize(width: 150, height: 132), inset: 7, radius: 19)
+        // From top centre to the first corner: 75 - 7 - 19.
+        #expect(nearPoint(loop.lead, 49))
+        #expect(TrackTrail.fade(walked: 500, figure: 1, lead: loop.lead) == 0)
+        #expect(TrackTrail.fade(walked: 40, figure: 30, lead: loop.lead) <= loop.lead)
+    }
+
     @Test func theWalkerStaysUprightAllTheWayRound() {
         // Right side, bottom, left side: head always up; facing right on
         // the way down, left along the bottom and up the left.

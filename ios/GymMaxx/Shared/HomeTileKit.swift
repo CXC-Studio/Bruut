@@ -244,7 +244,34 @@ struct StepsTrackArt: View {
                                   width: 2.2 * k, height: m.stroke + 3 * k)
                 ctx.fill(Path(roundedRect: tick, cornerRadius: 1.1 * k), with: .color(TileInk.quiet))
                 if progress.tip > 0 {
-                    ctx.stroke(outer.path(to: progress.tip), with: .color(.white), lineWidth: m.stroke)
+                    // A short walk is his trail: it fades in from the tick
+                    // (`TrackTrail`), and only the end near him is solid.
+                    let walked = CGFloat(progress.tip) * outer.length
+                    let fade = walker ? TrackTrail.fade(walked: walked, figure: m.figure, lead: outer.lead) : 0
+                    let path = outer.path(to: progress.tip)
+                    if fade > 0.5 {
+                        if walked - fade > 0.01 {
+                            ctx.stroke(path.trimmedPath(from: fade / walked, to: 1), with: .color(.white), lineWidth: m.stroke)
+                        }
+                        let start = outer.point(at: 0).point
+                        let w0 = m.stroke * TrackTrail.startWidth / 2
+                        let w1 = m.stroke / 2
+                        var wedge = Path()
+                        wedge.move(to: CGPoint(x: start.x, y: start.y - w0))
+                        wedge.addLine(to: CGPoint(x: start.x + fade, y: start.y - w1))
+                        wedge.addLine(to: CGPoint(x: start.x + fade, y: start.y + w1))
+                        wedge.addLine(to: CGPoint(x: start.x, y: start.y + w0))
+                        wedge.closeSubpath()
+                        let trail = Gradient(stops: [
+                            .init(color: Color.white.opacity(TrackTrail.startOpacity), location: 0),
+                            .init(color: Color.white.opacity(0.5), location: 0.6),
+                            .init(color: Color.white, location: 1),
+                        ])
+                        ctx.fill(wedge, with: .linearGradient(trail, startPoint: start,
+                                                              endPoint: CGPoint(x: start.x + fade, y: start.y)))
+                    } else {
+                        ctx.stroke(path, with: .color(.white), lineWidth: m.stroke)
+                    }
                 }
                 tip = outer.point(at: progress.tip)
             } else if progress.atGoal {

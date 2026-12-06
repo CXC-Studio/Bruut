@@ -1,10 +1,11 @@
 import SwiftUI
 
-/// Home (the Dec 2026 restyle): the date and a greeting by name, today's
-/// workout beside the half of the body it trains (a halftone you can tap
-/// for the muscle map), then steps and water as two tiles of the same
-/// size. Every number is from your own log and Apple Health; the
-/// screenshot walk gets its states from its seeded log.
+/// Home (CE2, design/bruut-ahead/home.html): the date and a greeting by
+/// name, then today as one dark card on the wash (the eyebrow, the day's
+/// title, its stats, the body it trains and the week along its foot), then
+/// steps and water as two tiles, then the button. Every number is from
+/// your own log, your program and Apple Health; the screenshot walk gets
+/// its states from its seeded log and its launch arguments (`HomeDemo`).
 struct HomeView: View {
     @Environment(WorkoutSession.self) private var session
     @State private var shown = Motion.uiTesting
@@ -51,27 +52,51 @@ struct HomeView: View {
 
     // MARK: Today's state, from the log
 
-    /// Everything saved today, for the TRAINED band.
-    private var trained: HomeTrained? {
+    /// Everything saved today: the trained card.
+    private func trained(now: Date) -> HomeTrained? {
         if Motion.uiTesting {
             // The screenshot walk picks today's state whatever hour it runs
             // at (the demo log's workouts start at 6 PM): not trained yet,
             // or today's workout saved. UI tests only.
             let args = ProcessInfo.processInfo.arguments
             if args.contains("-untrainedToday") { return nil }
-            if args.contains("-trainedToday") {
-                return HomeTrained(name: session.today.name, workouts: 1, minutes: 52, sets: 18, volume: 21_340, records: [])
-            }
+            if args.contains("-trainedToday") { return HomeDemo.trained(name: session.today.name, now: now) }
         }
-        return HomeTrained.today(logs: TrainingLog.logs, sets: LiftHistory.all, now: .now, calendar: TrainingLog.calendar)
+        return HomeTrained.today(logs: TrainingLog.logs, sets: LiftHistory.all, now: now, calendar: TrainingLog.calendar)
+    }
+
+    /// This week on the card's foot: the days trained from the log, the
+    /// days planned from the program you picked (Train's week), today, and
+    /// the week's target (Train's and Progress's, lowered by rest days
+    /// readiness asked for).
+    private func week(now: Date, trainedToday: Bool) -> HomeWeek {
+        let cal = TrainingLog.calendar
+        let start = cal.dateInterval(of: .weekOfYear, for: now)?.start ?? cal.startOfDay(for: now)
+        let today = min(6, max(0, cal.dateComponents([.day], from: start, to: cal.startOfDay(for: now)).day ?? 0))
+        var plan: [Character]? = TrainingProgram.named(program).map { Array($0.week) }
+        var days: Set<Int>
+        if let demo = HomeDemo.week {
+            // The screenshot walk's week (-homeWeek), UI tests only.
+            days = demo.trained
+            if plan != nil { plan = demo.plan }
+        } else {
+            days = Set(TrainingLog.logs.filter { $0.date >= start && $0.date <= now }
+                .compactMap { cal.dateComponents([.day], from: start, to: cal.startOfDay(for: $0.date)).day })
+            // The walk's "not trained yet" leaves today's demo workout out.
+            if Motion.uiTesting, ProcessInfo.processInfo.arguments.contains("-untrainedToday") { days.remove(today) }
+        }
+        if trainedToday { days.insert(today) }
+        let target = TrainingLog.summary(now: now).current?.target ?? TrainingLog.target
+        return HomeWeek.make(trained: days, plan: plan, today: today, target: target)
     }
 
     /// The deload band follows today's workout: a lighter week of the
     /// program you're on, only on its day.
-    private func day(_ trained: HomeTrained?, _ workout: TodayWorkout) -> HomeDay {
+    private func day(_ trained: HomeTrained?, _ workout: TodayWorkout, week: HomeWeek) -> HomeDay {
         HomeDay.resolve(firstDone: firstDone, active: session.isActive, trainedToday: trained != nil,
                         recordToday: !(trained?.records.isEmpty ?? true), lapsed: TrainingLog.isLapsed,
-                        restRecommended: restRecommended != nil, deload: workout.deload)
+                        restRecommended: restRecommended != nil, deload: workout.deload,
+                        restPlanned: week.restsToday)
     }
 
     // MARK: Page
@@ -80,18 +105,20 @@ struct HomeView: View {
         let _ = reloads
         let _ = program
         let _ = placed
-        let done = trained
+        let now = HomeDemo.now
+        let done = trained(now: now)
         // Today's workout, the one Start opens: Train shows the same.
         let workout = session.today
-        let today = day(done, workout)
-        let block = hero(today, trained: done, workout: workout)
+        let thisWeek = week(now: now, trainedToday: done != nil)
+        let today = day(done, workout, week: thisWeek)
+        let block = hero(today, trained: done, workout: workout, week: thisWeek, now: now)
         let rest = restRecommended != nil
         let more = (firstDone && showsRecapCard) || !Insight.all.isEmpty
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g4) {
-                // The first screen ends on the Start button, a clear gap
-                // above the nav; what follows starts below the screen.
-                firstScreen(block, more: more)
+                // The first screen ends on the button, a clear gap above
+                // the nav; what follows starts below the screen.
+                firstScreen(block, now: now, more: more)
                     .onChange(of: session.isActive) { _, active in
                         if active { Feel.entered() }
                     }
@@ -177,11 +204,10 @@ struct HomeView: View {
     // MARK: Top row
 
     /// BRUUT in black on the wash and the avatar that opens Profile, then
-    /// one line: "Fri, Dec 4 · Good evening, Sam". The calendar lives
+    /// one line: "Sun, Dec 6 · Good morning, Sam". The calendar lives
     /// on Progress.
-    private var topRow: some View {
-        let now = Date.now
-        return VStack(alignment: .leading, spacing: Space.g2) {
+    private func topRow(_ now: Date) -> some View {
+        VStack(alignment: .leading, spacing: Space.g2) {
             HStack(alignment: .center, spacing: Space.g2) {
                 BrandWordmark(height: 24, ink: Sprint.onRed)
                     .accessibilityAddTraits(.isHeader)
@@ -198,7 +224,7 @@ struct HomeView: View {
         }
     }
 
-    /// "Fri, Dec 4 · Good evening, Sam"
+    /// "Sun, Dec 6 · Good morning, Sam"
     private func greetingLine(_ now: Date) -> String {
         let hello = name.isEmpty ? Self.greeting(now) : "\(Self.greeting(now)), \(name)"
         return "\(Day.header(now)) · \(hello)"
@@ -214,42 +240,30 @@ struct HomeView: View {
 
     // MARK: Today
 
-    /// Today's block, whatever the day's state: a kicker, the big title, one
-    /// line, and the pill. The primary when training is the next step.
+    /// Today, whatever the day's state: the card, and what sits in the
+    /// button's slot under the tiles (`HomeSlot`).
     private struct Hero {
-        var kicker: String
-        var title: String
-        var line: String
-        var button: String
-        var primary: Bool
-        var buttonID: String
-        var heroID: String
-        /// The lifts whose muscles light up on the body.
-        var lifts: [Lift]
-        /// A tap on the title opens today's lifts.
-        var opens = true
-        var dayOne = false
+        var card: HomeCardContent
+        var slot: HomeSlot
+        var button: String = ""
+        var buttonID: String = "startWorkout"
+        /// The record strip, once today set one.
+        var record: HomeRecordSet? = nil
         var notesRest = false
-        /// "49 min · 5 exercises" under the title, in place of the line,
-        /// then `mainLift`, "Deadlift".
-        var stats: [AheadStat]? = nil
-        var mainLift: String? = nil
-        /// The state word is a done state: white with the small green mark.
-        var tick = false
-        /// No state word over the title (today's plan says it with the title).
-        var plainTitle = false
-        var action: () -> Void
+        var action: () -> Void = {}
     }
 
-    private func hero(_ today: HomeDay, trained: HomeTrained?, workout: TodayWorkout) -> Hero {
+    private func hero(_ today: HomeDay, trained: HomeTrained?, workout: TodayWorkout, week: HomeWeek, now: Date) -> Hero {
         let lifts = workout.items.map(\.shown)
-        let about = Voice.about(TrainPace.estimate(workout))
+        let slot = HomeSlot.pick(today)
+        let eyebrow = HomeCardWords.eyebrow(today, week: week, trainedToday: trained != nil,
+                                            doneAt: trained?.finished.map { $0.formatted(date: .omitted, time: .shortened) },
+                                            daysOff: TrainingLog.daysSinceLast(now: now))
         switch today {
         case .dayOne:
-            return Hero(kicker: ["Day one", about].compactMap { $0 }.joined(separator: " · "),
-                        title: "First workout", line: "Log it once. Next time, Bruut picks the weights.",
-                        button: "Start", primary: true, buttonID: "dayOneStart", heroID: "todayHero",
-                        lifts: lifts, dayOne: true) {
+            let card = HomeCardContent(eyebrow: eyebrow, title: "First workout",
+                                       rows: planRows(workout), lit: Self.muscles(lifts), week: week, heroID: "todayHero")
+            return Hero(card: card, slot: slot, button: "Start", buttonID: "dayOneStart") {
                 // Outside UI tests the onboarding plan is already today's
                 // plan, saved, so it survives a relaunch.
                 if Motion.uiTesting, !FirstPlan.lifts.isEmpty, !session.isActive { session.lifts = FirstPlan.lifts }
@@ -258,32 +272,49 @@ struct HomeView: View {
         case .underWay:
             let empty = session.isEmptyWorkout
             let word = session.title == TodayPlan.defaultName ? "Workout" : HomeName.short(session.title)
-            return Hero(kicker: "Under way", title: word,
-                        line: Voice.underWay(done: session.setsDone, total: empty ? 0 : session.setsTotal,
-                                             now: empty ? nil : session.lift.name),
-                        button: "Resume", primary: true, buttonID: "startWorkout", heroID: "todayHero",
-                        lifts: session.lifts) { session.start() }
-        case .trained(let record):
+            var rows: [HomeCardRow] = [HomeCardRow(value: "\(session.setsDone)",
+                                                   word: empty ? (session.setsDone == 1 ? "set" : "sets") : "of \(session.setsTotal) sets")]
+            if let started = session.startedAt {
+                let minutes = max(0, Int(now.timeIntervalSince(started) / 60))
+                rows.append(HomeCardRow(value: "\(minutes)", word: "min"))
+            }
+            if !empty { rows.append(HomeCardRow(value: session.lift.name, lift: true)) }
+            let card = HomeCardContent(eyebrow: eyebrow, title: word, rows: rows,
+                                       lit: Self.muscles(session.lifts), week: week, heroID: "todayHero")
+            return Hero(card: card, slot: slot, button: "Resume") { session.start() }
+        case .trained:
             let t = trained
             let name = (t?.name).flatMap { $0.isEmpty ? nil : HomeName.short($0) } ?? "Workout"
-            let saved = t.map { Voice.trained(name: name, minutes: $0.minutes, sets: $0.sets, volume: $0.volume) } ?? ""
-            let line = record ? "\(Voice.records(t?.records ?? [])) \(saved)" : saved
-            return Hero(kicker: record ? "Trained · new record" : "Trained",
-                        title: name,
-                        line: line, button: "Start another", primary: false,
-                        buttonID: "startWorkout", heroID: "trainedBand", lifts: lifts, tick: true) { session.start(workout) }
+            // The muscles of the lifts done today; the walk's demo day has
+            // no sets, so it shows today's plan.
+            let worked = Self.muscles(names: t?.names ?? [])
+            let card = HomeCardContent(eyebrow: eyebrow, title: name, trained: true,
+                                       rows: t.map(trainedRows) ?? [],
+                                       lit: worked.isEmpty ? Self.muscles(lifts) : worked, week: week, heroID: "trainedBand")
+            // No Start of any kind once today is trained: a second workout
+            // starts from Train.
+            return Hero(card: card, slot: slot, record: t?.best ?? t?.records.first.map { HomeRecordSet(lift: $0, weight: 0, reps: 0) })
         case .rest:
             let rest = restRecommended
-            return Hero(kicker: "Today", title: "Rest day",
-                        line: rest.map { Voice.rest(readiness: $0.readiness, sleep: $0.sleep) } ?? sizeLine(workout),
-                        button: "Train anyway", primary: false, buttonID: "startWorkout", heroID: "restDayCard",
-                        lifts: lifts, notesRest: rest != nil) { session.start(workout) }
+            var rows: [HomeCardRow] = []
+            if let rest {
+                rows.append(HomeCardRow(value: "\(rest.readiness)", word: "readiness"))
+                rows.append(HomeCardRow(value: Self.hours(rest.sleep), word: "h sleep"))
+            }
+            let next = planWord(workout)
+            rows.append(HomeCardRow(value: next, word: week.nextDay.map { "next · \($0)" } ?? "next"))
+            let card = HomeCardContent(eyebrow: eyebrow, title: "Rest", rows: rows, lit: [], week: week,
+                                       heroID: "restDayCard")
+            return Hero(card: card, slot: slot, button: "Train anyway", notesRest: rest != nil) { session.start(workout) }
         case .comeback:
             let back = Lift.comeback
-            return Hero(kicker: "Welcome back", title: "Comeback",
-                        line: Voice.comeback(lifts: back.count, plan: HomeName.short(workout.title)),
-                        button: "Start Comeback", primary: true, buttonID: "startComeback", heroID: "comebackCard",
-                        lifts: back, opens: false) {
+            var rows: [HomeCardRow] = [HomeCardRow(value: "\(back.count)", word: back.count == 1 ? "lift" : "lifts"),
+                                       HomeCardRow(value: "90%", word: "of last time")]
+            if let first = back.first { rows.append(HomeCardRow(value: first.name, lift: true)) }
+            var card = HomeCardContent(eyebrow: eyebrow, title: "Comeback", rows: rows, lit: Self.muscles(back),
+                                       week: week, heroID: "comebackCard")
+            card.opens = false
+            return Hero(card: card, slot: slot, button: "Start Comeback", buttonID: "startComeback") {
                 // The comeback's own lifts, without changing today's plan.
                 if !session.isActive, !back.isEmpty {
                     session.start(lifts: back, name: "Comeback")
@@ -292,66 +323,69 @@ struct HomeView: View {
                 }
             }
         case .plan(let deload):
-            let muscles = musclesLine(lifts) ?? planLine(workout)
             let word = planWord(workout)
-            return Hero(kicker: deload ? "Deload week · same lifts, lighter" : "Today",
-                        title: word,
-                        line: deload ? "Deload week. Same lifts, lighter. \(muscles)" : muscles,
-                        button: "Start \(word)", primary: true, buttonID: "startWorkout",
-                        heroID: deload ? "homeDeload" : "todayHero", lifts: lifts,
-                        stats: planStats(workout), mainLift: workout.items.first?.lift.name,
-                        plainTitle: !deload) { session.start(workout) }
+            let card = HomeCardContent(eyebrow: eyebrow, title: word, rows: planRows(workout), lit: Self.muscles(lifts),
+                                       week: week, heroID: deload ? "homeDeload" : "todayHero")
+            return Hero(card: card, slot: slot, button: "Start \(word)") { session.start(workout) }
         }
     }
 
-    /// "49 min · 5 exercises": the plan's time and its lifts. The day's
-    /// main lift, its first, follows them (`HomeStatsRow`).
-    private func planStats(_ workout: TodayWorkout) -> [AheadStat] {
-        var out: [AheadStat] = []
-        if let minutes = TrainPace.estimate(workout) { out.append(AheadStat(value: "\(minutes)", word: "min")) }
+    /// "49 min", "5 exercises", then the day's main lift, its first.
+    private func planRows(_ workout: TodayWorkout) -> [HomeCardRow] {
+        var out: [HomeCardRow] = []
+        if let minutes = TrainPace.estimate(workout) { out.append(HomeCardRow(value: "\(minutes)", word: "min")) }
         let n = workout.items.count
-        out.append(AheadStat(value: "\(n)", word: n == 1 ? "exercise" : "exercises"))
+        out.append(HomeCardRow(value: "\(n)", word: n == 1 ? "exercise" : "exercises"))
+        if let lift = workout.items.first?.lift.name { out.append(HomeCardRow(value: lift, lift: true)) }
         return out
     }
 
-    /// The first screen, top to bottom: the top row, the state word (not
-    /// on a plain plan day), the title in the wide face, the stats or one
-    /// line, then the body today trains (tap for the muscle map), the steps
-    /// and water tiles, and the button. It fits the room above the nav
-    /// (`HomeFold`): the body takes what the rest leaves, so it is the part
-    /// that gives on a small phone, and the button ends 20 pt over the nav.
-    /// What follows it on the page starts below the screen.
-    private func firstScreen(_ hero: Hero, more: Bool) -> some View {
-        let muscles = Self.muscles(hero.lifts)
-        let side = HalftonePick.side(for: muscles)
-        let region = HalftonePick.region(for: muscles)
+    /// A trained day's three rows (CE2-later): the time, the weight moved
+    /// and the records in gold; the sets fill in for any that's missing.
+    private func trainedRows(_ t: HomeTrained) -> [HomeCardRow] {
+        HomeTrainedRows.rows(minutes: t.minutes, volume: t.volume, sets: t.sets, records: t.records.count).map { r in
+            HomeCardRow(value: r.value, word: r.word, tone: r.gold ? .gold : .plain)
+        }
+    }
+
+    /// "5.2", or "6" for a whole number of hours.
+    private static func hours(_ sleep: Double) -> String {
+        let h = (sleep * 10).rounded() / 10
+        return h == h.rounded() ? "\(Int(h))" : "\(h)"
+    }
+
+    /// The first screen, top to bottom: the top row, the workout card, the
+    /// steps and water tiles, and the slot. It fits the room above the nav
+    /// (`HomeFold`): the card takes what the rest leaves, and inside it the
+    /// figure gives first, then the title, then the padding
+    /// (`HomeCardMetrics`), so the button ends 20 pt over the nav. Once
+    /// today is trained without a record the slot is left out and the
+    /// tiles close the screen. What follows starts below the screen.
+    private func firstScreen(_ hero: Hero, now: Date, more: Bool) -> some View {
         let fold = HomeFold.window(floating: BottomNav.floating(workout: session.isActive), lead: Space.g1, more: more)
-        return HomeFirstScreen(fold: fold, flexible: 2, bodyRange: HomeLook.bodyMin...HomeLook.bodyMax(region)) {
-            topRow
-                .padding(.bottom, Space.g4)
+        let room = fold?.fit
+        let gap = HomeLook.cardGap(room: room)
+        let low = HomeCardMetrics.tightest(status: hero.card.trained)
+            .height(rows: hero.card.rows.count, status: hero.card.trained) { HomeCardMetrics.titleBlock(size: $0, lines: 1) }
+        let high = HomeCardMetrics.natural(status: hero.card.trained)
+            .height(rows: hero.card.rows.count, status: hero.card.trained) { HomeCardMetrics.titleBlock(size: $0, lines: 1) }
+            + HomeCardMetrics.extraRoom
+        return HomeFirstScreen(fold: fold, flexible: 1, bodyRange: low...max(low, high)) {
+            topRow(now)
+                .padding(.bottom, Space.g3)
                 .rise(0, $shown)
 
-            titleAndLine(hero)
-                .padding(.bottom, Space.g2)
+            HomeWorkoutCard(content: hero.card,
+                            openWorkout: { path.append(Route.workout) },
+                            openMuscles: { path.append(Route.muscles) },
+                            openWeek: { path.append(CalendarLink()) })
                 .rise(1, $shown)
 
-            Button { path.append(Route.muscles) } label: {
-                HalftoneBody(side: side, lit: muscles, region: region, density: HomeLook.bodyDensity)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Muscles")
-            .accessibilityValue(muscles.isEmpty ? "" : "Today: \(Self.names(muscles, limit: 4))")
-            .accessibilityHint("Opens the muscle map")
-            .accessibilityIdentifier("homeBody")
-            .rise(1, $shown)
-
-            // Steps and water, side by side, between the body and the button.
+            // Steps and water, side by side, between the card and the slot.
             HomeTilePair(openSteps: { path.append(Route.steps) },
                          openWater: { path.append(Route.water) },
                          added: note)
-                .padding(.top, Space.g2)
+                .padding(.top, gap)
                 .task {
                     // Reads only: Home never asks for Health access. Each
                     // tile shows a dash until its number is in.
@@ -359,102 +393,65 @@ struct HomeView: View {
                 }
                 .rise(2, $shown)
 
-            Button(action: hero.action) {
-                HStack(spacing: Space.g2) {
-                    if hero.primary { Image(systemName: "play.fill").imageScale(.small) }
-                    Text(hero.button)
-                }
-            }
-            .buttonStyle(HomePillStyle(primary: hero.primary))
-            // The workout grows out of the button.
-            .workoutZoomSource(workoutZoom)
-            .padding(.top, Space.g3)
-            .accessibilityIdentifier(hero.buttonID)
-            .rise(1, $shown)
-
-            if hero.dayOne {
-                Button("Or pick a program") { path.append(Route.programs) }
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Sprint.muted)
-                    .frame(maxWidth: .infinity, minHeight: Space.minHit)
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("dayOnePrograms")
-                    .rise(1, $shown)
-            }
+            slot(hero)
+                .padding(.top, hero.slot == .empty ? 0 : HomeLook.slotGap(room: room))
+                .rise(1, $shown)
         }
         .onAppear { if hero.notesRest { TrainingLog.noteRecommendedRest() } }
     }
 
+    /// The button's slot (`HomeSlot`).
     @ViewBuilder
-    private func titleAndLine(_ hero: Hero) -> some View {
-        let text = VStack(alignment: .leading, spacing: Space.g2) {
-            if !hero.plainTitle {
-                HStack(spacing: 6) {
-                    if hero.tick { GreenTick(size: 16) }
-                    Text(hero.kicker)
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(Color.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+    private func slot(_ hero: Hero) -> some View {
+        switch hero.slot {
+        case .start, .trainAnyway:
+            let primary = hero.slot == .start
+            Button(action: hero.action) {
+                HStack(spacing: Space.g2) {
+                    if primary { Image(systemName: "play.fill").imageScale(.small) }
+                    Text(hero.button)
                 }
             }
-            // One line: a long title shrinks to fit rather than wrap.
-            Text(hero.title)
-                .wide(.day)
-                .foregroundStyle(Color.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-                .fixedSize(horizontal: false, vertical: true)
-            if let stats = hero.stats {
-                HomeStatsRow(stats: stats, lift: hero.mainLift)
-            } else {
-                Text(hero.line)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Color.white.opacity(0.78))
-                    .lineLimit(3)
-                    .fixedSize(horizontal: false, vertical: true)
+            .buttonStyle(HomePillStyle(primary: primary))
+            // The workout grows out of the button.
+            .workoutZoomSource(workoutZoom)
+            .accessibilityIdentifier(hero.buttonID)
+        case .startWithPrograms:
+            HStack(spacing: Space.g2) {
+                Button(action: hero.action) {
+                    HStack(spacing: Space.g2) {
+                        Image(systemName: "play.fill").imageScale(.small)
+                        Text(hero.button)
+                    }
+                }
+                .buttonStyle(HomePillStyle(primary: true))
+                .workoutZoomSource(workoutZoom)
+                .accessibilityIdentifier(hero.buttonID)
+                Button("Pick a program") { path.append(Route.programs) }
+                    .buttonStyle(HomePillStyle(primary: false, wide: false))
+                    .fixedSize()
+                    .accessibilityIdentifier("dayOnePrograms")
             }
+        case .record:
+            if let record = hero.record {
+                Button { path.append(Route.records) } label: { HomeRecordStrip(record: record) }
+                    .buttonStyle(.plain)
+                    .pressFeel()
+                    .accessibilityHint("Opens your records")
+                    .accessibilityIdentifier("homeRecord")
+            }
+        case .empty:
+            EmptyView()
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .multilineTextAlignment(.leading)
-        if hero.opens {
-            Button { path.append(Route.workout) } label: { text.contentShape(.rect) }
-                .buttonStyle(.plain)
-                .accessibilityElement(children: .combine)
-                .accessibilityHint("Opens the lifts")
-                .accessibilityIdentifier(hero.heroID)
-        } else {
-            text
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier(hero.heroID)
-        }
-    }
-
-    /// "Push day" on two lines, the way Home sets it: the first word, then
-    /// the rest. One word, or more than three, stays as it is.
-    static func stacked(_ title: String) -> String {
-        let words = title.split(separator: " ")
-        guard words.count > 1, words.count <= 3, let first = words.first else { return title }
-        return "\(first)\n\(words.dropFirst().joined(separator: " "))"
     }
 
     /// The muscles today's lifts work first: each lift's primary muscles.
     static func muscles(_ lifts: [Lift]) -> Set<Muscle> {
-        Set(lifts.flatMap { MuscleTargets.of(lift: $0.name)?.primary ?? [] })
+        muscles(names: lifts.map(\.name))
     }
 
-    /// "Chest, front delts, triceps": the muscles worked by the most lifts.
-    private func musclesLine(_ lifts: [Lift]) -> String? {
-        var counts: [Muscle: Int] = [:]
-        for lift in lifts {
-            for m in MuscleTargets.of(lift: lift.name)?.primary ?? [] { counts[m, default: 0] += 1 }
-        }
-        guard !counts.isEmpty else { return nil }
-        let order = Muscle.allCases
-        let top = counts.sorted { a, b in
-            a.value == b.value ? (order.firstIndex(of: a.key) ?? 0) < (order.firstIndex(of: b.key) ?? 0) : a.value > b.value
-        }
-        return Self.sentence(top.prefix(3).map(\.key))
+    static func muscles(names: [String]) -> Set<Muscle> {
+        Set(names.flatMap { MuscleTargets.of(lift: $0)?.primary ?? [] })
     }
 
     static func names(_ muscles: Set<Muscle>, limit: Int) -> String {
@@ -467,25 +464,55 @@ struct HomeView: View {
         muscles.enumerated().map { i, m in i == 0 ? m.name : m.name.lowercased() }.joined(separator: ", ")
     }
 
-    /// "6 lifts, 19 sets. Bench Press first."
-    private func planLine(_ workout: TodayWorkout) -> String {
-        Voice.plan(lifts: workout.items.count, sets: workout.setCount, first: workout.items.first?.lift.name)
-    }
-
-    /// "6 lifts, 19 sets. About 48 min.": the plan's size and how long it
-    /// should take, for a day that's resting.
-    private func sizeLine(_ workout: TodayWorkout) -> String {
-        let size = Voice.plan(lifts: workout.items.count, sets: workout.setCount, first: nil)
-        guard let time = Voice.about(TrainPace.estimate(workout)) else { return size }
-        return "\(size) \(time)."
-    }
-
     /// The plan's word: its short name ("Pull" for "Pull · deadlift"), or
     /// Workout for the unnamed plan.
     private func planWord(_ workout: TodayWorkout) -> String {
         workout.name == TodayPlan.defaultName ? "Workout" : HomeName.short(workout.name)
     }
+}
 
+/// The screenshot walk's Home, from launch arguments (UI tests only; never
+/// in a real run): `-homeNow 2026-12-06T07:42` is the moment Home reads
+/// (the greeting, the week, today's place in it), `-homeWeek x-x-x-p` the
+/// week Monday first (x trained, p planned, - neither; the plan counts
+/// only with a program picked), `-trainedToday` a saved workout (52 min,
+/// 17,790 lb, 18 sets, done 8:31 AM) and `-trainedRecord` a record in it
+/// (Barbell Row 160 × 8): the mockup's numbers.
+enum HomeDemo {
+    private static func argument(_ name: String) -> String? {
+        guard Motion.uiTesting else { return nil }
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: name), i + 1 < args.count else { return nil }
+        return args[i + 1]
+    }
+
+    /// Now, or the walk's moment.
+    static var now: Date {
+        guard let text = argument("-homeNow") else { return .now }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.calendar = Calendar(identifier: .gregorian)
+        f.timeZone = .current
+        f.dateFormat = "yyyy-MM-dd'T'HH:mm"
+        return f.date(from: text) ?? .now
+    }
+
+    /// The walk's week: the days trained and the plan.
+    static var week: (trained: Set<Int>, plan: [Character])? {
+        guard let text = argument("-homeWeek"), text.count == 7 else { return nil }
+        let chars = Array(text.lowercased())
+        let trained = Set(chars.indices.filter { chars[$0] == "x" })
+        let plan: [Character] = chars.map { c -> Character in c == "-" ? "-" : "A" }
+        return (trained, plan)
+    }
+
+    static func trained(name: String, now: Date) -> HomeTrained {
+        let record = ProcessInfo.processInfo.arguments.contains("-trainedRecord")
+        let finished = Calendar.current.date(bySettingHour: 8, minute: 31, second: 0, of: now)
+        return HomeTrained(name: name, workouts: 1, minutes: 52, sets: 18, volume: 17_790,
+                           records: record ? ["Barbell Row"] : [], finished: finished,
+                           best: record ? HomeRecordSet(lift: "Barbell Row", weight: 160, reps: 8) : nil)
+    }
 }
 
 // MARK: - Home pieces

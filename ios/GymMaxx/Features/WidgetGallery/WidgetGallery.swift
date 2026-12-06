@@ -114,11 +114,12 @@ struct WidgetGalleryView: View {
             minimals([.setReady, .lastSet, .resting, .go, .record, .complete, .stillTraining, .empty])
         case 15: lockSpacing
         default:
-            // Walker A round the lane: from 0 steps, the top, each side.
+            // Walker A from 0 steps: the low counts, where the walked lane
+            // is his fading trail (`TrackTrail`), then a side and the bottom.
             stepsGrid([
-                (d.steps(0), "0 · Track"), (d.steps(312), "312"),
-                (d.steps(2_500), "2,500 · right side"), (d.steps(5_000), "5,000 · bottom"),
-                (d.steps(7_500), "7,500 · left side"), (d.steps(9_700), "9,700 · nearly round"),
+                (d.steps(0), "0 · Track"), (d.steps(150), "150"),
+                (d.steps(312), "312"), (d.steps(1_000), "1,000"),
+                (d.steps(2_500), "2,500 · right side"), (d.steps(7_500), "7,500 · left side"),
             ]) { face in StepsSmallFace(face: face, style: .track) }
         }
     }
@@ -367,7 +368,7 @@ enum GalleryDemo {
         case 13: "Dynamic Island · compact"
         case 14: "Dynamic Island · minimal"
         case 15: "Lock Screen · Steps rectangular, before and after"
-        default: "Steps · small · Track, the walker round the lane"
+        default: "Steps · small · Track, the walker from 0 steps"
         }
     }
 

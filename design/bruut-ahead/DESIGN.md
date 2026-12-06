@@ -19,27 +19,25 @@ Open `mockup.html` in a browser to see every screen in a phone frame. This file 
 - Everything else: Inter.
 - Wordmark: "BRUUT" in the app's display font (SF Pro condensed, black weight, italic). On Home it is black `#0A0A0B` on the red, 32 pt, top left.
 
-## Push day Home (top to bottom, all left-aligned, 22 pt side inset)
-1. BRUUT wordmark top left, avatar "S" 36 pt circle top right.
-2. One line: "Fri, Dec 4 · Good evening, Sam", Inter Medium 14, white 86%.
-3. "Push Day", Unbounded Bold 54.
-4. Stats in one row: "52 min · 6 exercises · 3 muscles". Numbers Unbounded Bold 20, words Inter Medium 13 grey, 22 pt between items.
-5. Halftone dot body, upper half only, trained muscles (chest, shoulders, triceps) bright white, the rest dim. Tap opens the full body.
-6. Two equal tiles side by side (16 pt from edges, 8 pt gap, 132 tall):
-   - Steps: "7,412", "of 10,000 · 74%", "↑ 12%" chip top right, 20 segment bar.
-   - Water: "58 oz", "of 100 oz · 58%", "+8 oz" button top right, blue 20 segment bar. Always ounces.
-   - Tapping a tile opens its full screen (hourly detail).
-7. "Start push day" white button, full width minus 16 pt each side.
-8. Bottom nav (below).
-Nothing scrolls below; the Home fits one screen. No calories or protein anywhere.
+## Home: CE2, the workout card (`home.html`, `home-1.png` morning, `home-2.png` trained)
+The owner chose CE2 from round 2 of the Home mockups (Dec 2026); it replaces the earlier Push day Home and its TestFlight changes. Points are the mockup's 393 x 852 pt screen; the app keeps its 16 pt gutter. Top to bottom:
+1. BRUUT wordmark top left, avatar "S" top right.
+2. One line: "Sun, Dec 6 · Good morning, Sam", Inter Medium 15, white 88%. 12 pt under it, the card.
+3. **The workout card**: one `#151517` tile (radius 26, 1 pt white 6% inner line) on the red wash, 366 tall in the mockup, holding today:
+   - Eyebrow at 22: caps, Inter Bold 10.5, 9% tracking, `#8D8D94`. "TODAY · 4TH OF 4": today's workout's place in the week (the days trained this week plus one, of the weekly target); past the target "TODAY · 5TH THIS WEEK". Trained: "TODAY · DONE 8:31 AM" (the last finish time today). Others: "LIGHTER WEEK · 4TH OF 4" (deload), "UNDER WAY · 4TH OF 4", "TODAY · REST DAY", "DAY ONE", "WELCOME BACK · 12 DAYS OFF".
+   - Title: the day's short name ("Pull · deadlift" is "Pull"), Unbounded Bold 86, -5% tracking, line height 0.8, its box at 46. It fits beside the figure (about 60% of the card's inside): a slightly long name shrinks on one line (to 72% of the size); a longer one with two words or more wraps to two balanced lines as large as fit ("Press and / deadlift", "First / workout"); never under 26. It never runs into the figure.
+   - Stats down the left from 140, 150 wide, hairlines between them (white 10% over the first, 7% between): "49 min", "5 exercises" (Unbounded 21, the word Inter Medium 14 `#8D8D94`, rows 46 tall), then the main lift alone ("Deadlift"), which takes its short words, then drops its leading words ("Bulgarian Split Squat" is "Split Squat"), never below two. Trained: a green "Trained" line (the green mark and Inter Bold 14 in `#2FD67B`), then rows 38 tall, Unbounded 19: "52 min", "17,790 lb", "1 record" (gold); the sets fill in for a missing one.
+   - The dotted figure on the card's right half, from under the eyebrow to 6 over the week's hairline: the whole figure on a day that trains legs, the upper body on a day that doesn't; today's muscles lit. Tap opens the muscle map.
+   - The week along the foot: a full-width hairline 74 from the bottom, then seven squares (30 x 34, r10, 6 apart; narrower on a narrow card) 54 from the bottom: green with a dark tick on a day trained, `#232327` with its white letter and a dot on a day the picked program trains that's still to come, white 5% with the letter at 42% otherwise; today a 2 pt white ring. On the right "3 of 4" (Unbounded 17; green once the target is met) over "this week" (Inter 11.5, `#8D8D94`). The days trained come from the log, the planned days from the program you picked (Train's week), the target from the weekly target (Train's and Progress's, lowered by rest days readiness asked for). No program: no planned days. The week opens the calendar.
+   - The eyebrow, title and stats open today's lifts.
+4. Steps and Water tiles side by side, 16 under the card, at their approved shape (Water with no "of 100 oz" line; the Steps walker upright on the lane, and at a low count the walked lane is his fading trail: see Widgets).
+5. The slot, 18 under the tiles, ending 20 pt above the floating nav:
+   - White "▶ Start Pull" when training is next ("▶ Resume" under way, "▶ Start Comeback"). Day one: "▶ Start" with a quiet "Pick a program" beside it.
+   - Rest day (readiness asked for rest, or the program has no workout today and the week still reaches its target on the days it plans): the card says "Rest", the readiness and sleep when readiness asked, and the next workout ("Push · next · tomorrow"); the figure is quiet; the slot is a quiet grey "Train anyway" (`#1D1D20`, 1 pt white 8% ring, `#E8E8EC` words). A day off the plan the week needs to catch up on is a training day.
+   - **Once today is trained there is no button at all** (the owner's rule; `later-button-options.png` rule (a)): no white Start and no "Start another". When today set a record the slot holds the gold strip, "New record · Barbell Row" and "160 × 8" in gold on the tile colour with a gold 24% ring (it opens the records); with no record the slot is left out and the tiles close the screen (the card takes the room). A second workout starts from Train, whose trained hero keeps "Start another".
+6. Bottom nav (below). With a workout under way its bar sits over the nav and the first screen ends 20 pt above the bar.
 
-Owner's changes from the TestFlight build (Dec 2026); where they differ from the mockup, these win:
-- Title (3): the day's name up to " · ", no dot, on one line, shrinking rather than wrapping ("Pull · deadlift" → "Pull"); the trained, under-way and comeback words use the same short name.
-- Stats (4): "49 min · 5 exercises · Deadlift": the day's main lift (its first) replaces the muscle count, wide white with no word; a long name drops to its short words, then its leading words ("Bulgarian Split Squat" → "Split Squat"), never below two.
-- Body (5): about 1.5 times bigger, taking the room the one-line title frees; the whole figure on a day that trains legs, the upper half (as drawn) on a day that doesn't; it is what shrinks on a small phone.
-- Tiles (6): the Water tile (Bottle) has no "of 100 oz" line ("100 oz to go." says it); the number and words sit centred under the name row. The Steps walker is upright on the lane (see Widgets).
-- Start (7): "Start Pull", the short name with the title's capitals ("Start Comeback" likewise); the first screen ends 20 pt above the floating nav, never under it.
-- Below the button: no readiness card on Home (none until there is sleep in Apple Health; Health explains); the weekly recap and "Bruut noticed" start below the screen's bottom edge and are reached by scrolling.
+The first screen is fitted from the window and the nav's own sizes: the card takes what the top row, the tiles and the slot leave. On a short phone the card gives in this order: first the figure (it only ever takes what the stats leave, and the room under the stats goes first), then the title's size (86 down to 60), then the padding and the rows (rows 46 down to 30, 26 when trained), then the title again (down to 44); the gaps around the tiles drop to 12 on a phone with under 600 pt of room. On an iPhone SE everything fits above the nav with the button's 20 pt gap. No readiness card on Home; the weekly recap and "Bruut noticed" start below the screen's bottom edge and are reached by scrolling. No calories or protein anywhere.
 
 ## Bottom nav: expanding tab
 - Floating frosted pill, centred, 20 pt above the bottom, 58 tall, fully rounded. Fill dark grey at 82% with blur, 1 pt white 9% stroke.
@@ -496,6 +494,7 @@ Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, l
         - Poses: walk (six-frame cycle in the app; three poses stepped per refresh on the widget), arms up at the goal (top centre, upside down), stand when idle. In the app he animates along the path with the progress; on the widget he moves with the system's transition at each refresh.
         - Options B and C (upright) were drawn and not chosen.
         - **Superseded (owner, TestFlight, Dec 2026):** at a low count A hung upside down under the top lane and read as a bar and a mark. He is now upright everywhere, centred on the lane's line over the start tick and the walked lane (keyline as above), facing right along the top and down the right side, left along the bottom and up the left; 14 pt on the widget, 12 on the tile, so his head and feet stay inside the edge. Tile and small widget alike.
+        - **His trail at a low count (Dec 2026):** upright, a short walked lane still read as a white bar behind him at 312 steps. While the walked lane is under 2.5 of his heights, 85% of it fades in from the start tick as a wedge (35% of the lane's width at 12% white, widening to the full lane in white), so only a sliver of solid white reaches his keyline; the fade shrinks smoothly and is gone by 8 of his heights (about 2,000 steps), so a long walk is the solid lane above. Only on the first straight. Tile and small widget alike (`TrackTrail`).
       - **Track layout**: one centred column inside a safe area (inner lane minus the walker's band, plus 3 pt): name row (red BRUUT + white shoe), the count, the words ("2,588 to go." / "Goal met." / "1,206 past goal." / "2 laps + 1,000" / "10 laps"), miles. The count is Unbounded 32 on the widget (24 on the tile), scaled to fit with 12 pt to spare (10 on the tile), 18 pt minimum (15 on the tile): 9,999 sets at 26, 21,000 at 22, 28,888 at 20.5 and 100,000 at 18. Lap 2 and later laps stay in the inner lane: completed laps emerald, the current lap white.
       - **Step icon**: a solid white sneaker on the 24 pt grid with the sole and two laces cut out (picked over an outline and footprints), 17 pt on the widget and 15 on the tile; used wherever Steps shows an icon.
       - **Name and chip: CONFIRMED** (owner's decision; `steps-final.jpg`). Red BRUUT appears on the Home Screen widget only: BRUUT + the white shoe on the top row (centred on Track, left on Hourly and Stride with the shoe right). The in-app Home Steps tile, in all three styles, shows the white shoe + "Steps" (Inter Semibold 13, white) instead of BRUUT. The "↑ 21%" chip is removed entirely: no chip, and nothing after the miles ("3.4 mi" only). Lap 2 in the inner lane and walker A stay as specified.

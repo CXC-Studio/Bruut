@@ -385,6 +385,20 @@ struct RootView: View {
             if screen == "iconPicker" { path.append(Route.appIcon) }
             profile.path = path
             profile.staged = true
+        case "homeActive":
+            // Home with a workout under way: two sets logged, the logger
+            // put away, the workout bar over the nav.
+            tab = .home
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(600))
+                session.start()
+                try? await Task.sleep(for: .milliseconds(500))
+                _ = session.log(0)
+                try? await Task.sleep(for: .milliseconds(400))
+                _ = session.log(1)
+                try? await Task.sleep(for: .milliseconds(600))
+                session.showsLogger = false
+            }
         case "logger":
             // A cover needs the root on screen and settled first.
             Task { @MainActor in

@@ -92,6 +92,12 @@ nonisolated struct TrackLoop: Sendable {
         length = segments.reduce(0) { $0 + Self.length(of: $1, radius: r) }
     }
 
+    /// The straight from the start (top centre) to the first corner.
+    var lead: CGFloat {
+        guard case let .line(a, b) = segments[0] else { return 0 }
+        return hypot(b.x - a.x, b.y - a.y)
+    }
+
     private static func length(of s: Segment, radius r: CGFloat) -> CGFloat {
         switch s {
         case let .line(a, b): hypot(b.x - a.x, b.y - a.y)
@@ -220,6 +226,34 @@ nonisolated struct TrackProgress: Equatable, Sendable {
             let past = v - 1
             atGoal = false; lane = .inner; tip = past - past.rounded(.down); innerDone = past >= 1
         }
+    }
+}
+
+/// The walked lane at a low count, drawn as walker A's trail: while it's
+/// only a few walkers long, most of it fades in from the start tick, a
+/// sliver widening to the lane's width, so the white that reaches him is
+/// short and he reads as a walker at the start of a lane, not a figure
+/// pushing a bar. The fade shrinks as he walks on and is gone by eight of
+/// his heights, so a long walk is the solid lane the mockups draw. Only on
+/// the first straight, where the fade can be drawn as one wedge.
+nonisolated enum TrackTrail {
+    /// Where the fade starts to give way, and where it's gone, in walker heights.
+    static let near: CGFloat = 2.5
+    static let far: CGFloat = 8
+    /// Of a short trail, the share that fades.
+    static let share: CGFloat = 0.85
+    /// The wedge's start: this share of the lane's width, at this opacity.
+    static let startWidth: CGFloat = 0.35
+    static let startOpacity: Double = 0.12
+
+    /// How much of `walked` (points from the start) fades in, for a walker
+    /// `figure` tall, on a lane whose first straight is `lead` long.
+    static func fade(walked: CGFloat, figure: CGFloat, lead: CGFloat) -> CGFloat {
+        guard walked > 0, figure > 0, lead > 0 else { return 0 }
+        let a = near * figure, b = far * figure
+        let t = min(1, max(0, (walked - a) / (b - a)))
+        let keep = 1 - t * t * (3 - 2 * t)
+        return min(lead, walked * share * keep)
     }
 }
 
