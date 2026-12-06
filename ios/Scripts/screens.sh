@@ -121,6 +121,7 @@ shot s60-ob-days          $OB -obStep 4 -daysPerWeek 4
 shot s61-ob-kit           $OB -obStep 5 -kitPlace 0 -gymKind 0
 shot s62-ob-kit-dumbbells $OB -obStep 5 -kitPlace 2 -gymKind 1 -homeKit bench -obRack dial-52
 shot s63-ob-health        $OB -obStep 6
+shot s72-ob-kit-home-gym  $OB -obStep 5 -kitPlace 1 -gymKind 1 -homeKit rack,bench,incline,belt
 shot s64-ob-payoff        $OB -obStep 7 -goal 0 -experience 1 -daysPerWeek 4 -kitPlace 0 -gymKind 0 -obTomorrow NO
 shot s65-ob-payoff-dumbbells $OB -obStep 7 -goal 0 -experience 1 -daysPerWeek 4 -kitPlace 2 -gymKind 1 -homeKit bench -obRack dial-52 -obTomorrow YES
 WAIT=10 shot s66-pro-sheet $NEW -userName Sam -proSheet YES -screen home
