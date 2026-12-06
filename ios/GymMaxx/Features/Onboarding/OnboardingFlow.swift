@@ -580,7 +580,7 @@ struct OnboardingFlow: View {
         return VStack(alignment: .leading, spacing: 0) {
             pillsHead("In your gym", "\(have.count) of \(HomeKit.choices.count)")
                 .padding(.top, 14)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 6, alignment: .leading)], alignment: .leading, spacing: 6) {
+            ObFlow(spacing: 6) {
                 ForEach(HomeKit.choices, id: \.self) { k in
                     ObChip(title: k.title, on: have.contains(k), tone: tone, action: {
                         Feel.selection()
