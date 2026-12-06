@@ -347,25 +347,36 @@ nonisolated enum WalkerFigure {
     static let centre = CGPoint(x: 12.2, y: 12.4)
 
     /// Walker A on a lane: upright wherever he is on it, centred on the
-    /// lane's line (his keyline cuts the lane round him), facing the way he
-    /// walks. Turned with the lane he hung upside down along the top, where
-    /// a low count puts him, and read as a bar and a mark. The transform
-    /// from grid units to the tile.
-    static func onTrack(point: CGPoint, angle: CGFloat, height ht: CGFloat) -> CGAffineTransform {
+    /// lane's line (his keyline cuts the lane round him), facing in toward
+    /// the number on both sides (`facesRight`). Turned with the lane he hung
+    /// upside down along the top, where a low count puts him, and read as a
+    /// bar and a mark. `turning`, while he walks the lap as the tile
+    /// appears, narrows him through the corner's middle third instead of
+    /// snapping (`turnWidth`); a still tile only ever shows him whole. The
+    /// transform from grid units to the tile.
+    static func onTrack(point: CGPoint, angle: CGFloat, height ht: CGFloat, turning: Bool = false) -> CGAffineTransform {
         let s = ht / height
-        let flip: CGFloat = facesRight(heading: angle) ? 1 : -1
+        let flip: CGFloat = turning ? turnWidth(heading: angle) : (facesRight(heading: angle) ? 1 : -1)
         return CGAffineTransform(translationX: point.x, y: point.y)
             .scaledBy(x: flip * s, y: s)
             .translatedBy(x: -centre.x, y: -centre.y)
     }
 
-    /// Right along the top and down the right side, left along the bottom
-    /// and up the left: by the heading's sideways part, and on a straight
-    /// up or down by which side he's on.
+    /// Right along the top, left down the right side and along the bottom,
+    /// right up the left side: on both sides he faces in. The heading is
+    /// clockwise in screen points (0 right, pi/2 down), so he turns at the
+    /// middle of the top-right corner (pi/4) and of the bottom-left (5pi/4).
     static func facesRight(heading angle: CGFloat) -> Bool {
-        let c = cos(angle)
-        if abs(c) > 0.001 { return c > 0 }
-        return sin(angle) > 0
+        cos(angle + .pi / 4) > 0
+    }
+
+    /// His width while he turns: 1 (or -1 mirrored) on a straight and the
+    /// corners' outer thirds; across a corner's middle third he narrows to
+    /// 20% at its middle and opens the other way. Never zero.
+    static func turnWidth(heading angle: CGFloat) -> CGFloat {
+        let u = cos(angle + .pi / 4)
+        let w = min(1, abs(u) / sin(CGFloat.pi / 12))
+        return (u > 0 ? 1 : -1) * (0.2 + 0.8 * w)
     }
 
     /// Upright, facing right, centred on `center` (Stride's horizon).

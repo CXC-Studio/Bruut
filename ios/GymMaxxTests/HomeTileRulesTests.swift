@@ -235,21 +235,57 @@ struct HomeTileRulesTests {
     }
 
     @Test func theWalkerStaysUprightAllTheWayRound() {
-        // Right side, bottom, left side: head always up; facing right on
-        // the way down, left along the bottom and up the left.
+        // Head always up; facing in toward the number on both sides: right
+        // along the top, left down the right side and along the bottom,
+        // right up the left side. Facing right puts his head ahead of his
+        // middle.
         let m = TrackMetrics.tile
         let size = CGSize(width: 150, height: 132)
+        let top = walker(steps: 1_000, metrics: m, size: size)
+        #expect(top.head.y < top.centre.y)
+        #expect(top.head.x > top.centre.x)
         let down = walker(steps: 2_500, metrics: m, size: size)
         #expect(down.head.y < down.centre.y)
-        #expect(down.head.x > down.centre.x)
+        #expect(down.head.x < down.centre.x)
         let bottom = walker(steps: 5_000, metrics: m, size: size)
         #expect(bottom.head.y < bottom.centre.y)
         #expect(bottom.head.x < bottom.centre.x)
         let up = walker(steps: 7_500, metrics: m, size: size)
         #expect(up.head.y < up.centre.y)
-        #expect(up.head.x < up.centre.x)
+        #expect(up.head.x > up.centre.x)
+        // Lap 2 runs the same rule.
+        let secondDown = walker(steps: 12_500, metrics: m, size: size)
+        #expect(secondDown.head.x < secondDown.centre.x)
+        let secondUp = walker(steps: 17_500, metrics: m, size: size)
+        #expect(secondUp.head.x > secondUp.centre.x)
+    }
+
+    @Test func theWalkerTurnsAtTheMiddleOfTwoCorners() {
+        // Headings clockwise in screen points: 0 along the top, pi/2 down
+        // the right side, pi along the bottom, 3pi/2 up the left side.
         #expect(WalkerFigure.facesRight(heading: 0))
+        #expect(!WalkerFigure.facesRight(heading: .pi / 2))
         #expect(!WalkerFigure.facesRight(heading: .pi))
+        #expect(WalkerFigure.facesRight(heading: 3 * .pi / 2))
+        // Either side of the top-right corner's middle, and the bottom-left's.
+        #expect(WalkerFigure.facesRight(heading: .pi / 4 - 0.02))
+        #expect(!WalkerFigure.facesRight(heading: .pi / 4 + 0.02))
+        #expect(!WalkerFigure.facesRight(heading: 5 * .pi / 4 - 0.02))
+        #expect(WalkerFigure.facesRight(heading: 5 * .pi / 4 + 0.02))
+        // The other two corners keep his facing.
+        #expect(!WalkerFigure.facesRight(heading: 3 * .pi / 4))
+        #expect(WalkerFigure.facesRight(heading: 7 * .pi / 4))
+    }
+
+    @Test func walkingTheCornerHeNarrowsAndNeverVanishes() {
+        #expect(WalkerFigure.turnWidth(heading: 0) == 1)
+        #expect(WalkerFigure.turnWidth(heading: .pi / 2) == -1)
+        let middle = WalkerFigure.turnWidth(heading: .pi / 4 + 0.0001)
+        #expect(abs(middle) < 0.21)
+        #expect(abs(middle) >= 0.2)
+        // The corner's outer thirds are whole.
+        #expect(WalkerFigure.turnWidth(heading: .pi / 6 - 0.01) == 1)
+        #expect(WalkerFigure.turnWidth(heading: .pi / 3 + 0.01) == -1)
     }
 
     @Test func theWalkerWalksCheersAndStands() {

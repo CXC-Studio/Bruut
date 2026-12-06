@@ -227,6 +227,9 @@ struct StepsTrackArt: View {
     var walker = true
     var phase: Double = .pi / 2
     var pose: WalkerPose = .walk
+    /// He walks the lap as the tile appears: through a corner he narrows
+    /// and turns instead of snapping to the mirror.
+    var turning = false
     var surface: Color = TileInk.tile
     /// The empty lane: #303036 on the tile, #2E2E33 on the widget.
     var lane: Color = TileInk.lane
@@ -292,7 +295,7 @@ struct StepsTrackArt: View {
             if walker {
                 // Drawn last, over the start tick and the walked lane.
                 let shown: WalkerPose = progress.atGoal && pose != .stand ? .cheer : pose
-                let t = WalkerFigure.onTrack(point: tip.point, angle: tip.angle, height: m.figure)
+                let t = WalkerFigure.onTrack(point: tip.point, angle: tip.angle, height: m.figure, turning: turning)
                 WalkerDraw.draw(in: ctx, transform: t, phase: phase, pose: shown, color: .white, surface: surface)
             } else if !progress.atGoal {
                 let r = half * 2 * 0.95

@@ -169,7 +169,7 @@ struct HomeStepsTile: View {
         let width = max(0, size.width - 2 * safe.x)
         return ZStack(alignment: .topLeading) {
             StepsTrackArt(progress: TrackProgress(value: frame.value), metrics: m, k: k, walker: styles.walker,
-                          phase: frame.phase, pose: frame.pose)
+                          phase: frame.phase, pose: frame.pose, turning: !frame.finished)
             VStack(spacing: 0) {
                 TileNameRow(icon: .shoe, title: "Steps", k: k, textSize: 12.5, gap: 5)
                     .frame(height: 13 * k)
