@@ -758,7 +758,7 @@ struct HomeWeekStrip: View {
 }
 
 /// The tick on a trained day (home.html `CHECK`, on a 16 unit grid).
-struct HomeTick: Shape {
+nonisolated struct HomeTick: Shape {
     func path(in rect: CGRect) -> Path {
         let s = min(rect.width, rect.height) / 16
         var p = Path()
