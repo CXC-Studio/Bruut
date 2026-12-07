@@ -217,6 +217,8 @@ struct MockSteps: StepsReader {
         if args.contains("-stepsBest") { hours = hours.map { $0 * 27 / 10 } }
         // Or a set count (-stepsToday 312), all in the hour now: an early
         // day for the screenshot walk.
+        // A phone that never shared steps (-stepsNone): nothing at all.
+        if args.contains("-stepsNone") { return StepToday(hours: Array(repeating: 0, count: 24), watch: 0, phone: 0, miles: 0, floors: 0, activeKcal: 0) }
         if let i = args.firstIndex(of: "-stepsToday"), i + 1 < args.count, let n = Int(args[i + 1]), n >= 0 {
             hours = Array(repeating: 0, count: 24)
             hours[min(23, max(0, now))] = n
@@ -230,6 +232,7 @@ struct MockSteps: StepsReader {
     func yesterdaySoFar() async throws -> Int? { 6_800 }
 
     func days(_ count: Int) async throws -> [(Date, Int)] {
+        if ProcessInfo.processInfo.arguments.contains("-stepsNone") { return [] }
         // Ten weeks with a cut starting about eight weeks back: walking
         // drifts down, dips after leg days, one big Saturday.
         let pattern = [11_240, 12_010, 7_180, 10_420, 9_880, 14_300, 8_120,
@@ -313,6 +316,10 @@ final class StepsStore {
     }
 
     var count: Int { today.total }
+    /// Apple Health has shared steps: today or any day of the ten weeks.
+    /// Without any (no permission, or a phone that never counted) Steps
+    /// shows its no-data state.
+    var hasSteps: Bool { count > 0 || history.contains { $0.steps > 0 } }
     var best: StepDay? { history.filter { !Calendar.current.isDateInToday($0.date) }.max { $0.steps < $1.steps } }
     var isNewBest: Bool { count > (best?.steps ?? .max) }
 

@@ -26,17 +26,35 @@ struct YourDrinkSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.g4) {
-            // No ×: the grabber and a swipe down close it, as in the mockup.
-            Text("Your drink")
-                .wide(.pad)
-                .foregroundStyle(Color.white)
-                .accessibilityAddTraits(.isHeader)
-                .padding(.top, Space.g4)
-            Text("What you usually drink at once. One tap adds it everywhere: Water, Home, your widgets, Lock Screen and Control Centre.")
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(HealthLook.sheetNote)
+            // The sheet's hero (health-pages.html, Your drink): × top left,
+            // YOUR DRINK caps, the size as the verdict with its name beside it.
+            HStack(spacing: Space.g3) {
+                HeaderCircle(systemName: "xmark", label: "Close") { dismiss() }
+                    .accessibilityIdentifier("sheetClose")
+                Text("Your drink")
+                    .font(HealthLook.pageCaps)
+                    .tracking(0.95)
+                    .textCase(.uppercase)
+                    .foregroundStyle(Sprint.faint)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+            }
+            .padding(.top, Space.g2)
+            HStack(alignment: .firstTextBaseline, spacing: 14) {
+                let parts = label(amount).split(separator: " ", maxSplits: 1).map(String.init)
+                HealthHeadline(text: parts.first ?? "", unit: parts.count > 1 ? parts[1] : nil)
+                    .fixedSize()
+                if let name = presetName(amount) {
+                    Text(name + ".").wide(.pad).foregroundStyle(Color.white).lineLimit(1)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            Text("What you usually drink at once. One tap adds it on Water, Home, your widgets, the Lock Screen and Control Centre.")
+                .font(HealthLook.why)
+                .foregroundStyle(Sprint.faint)
+                .lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, -Space.g2)
+                .padding(.top, -Space.g1)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.g2), count: 3), spacing: Space.g2) {
                 ForEach(Array(unit.presets.enumerated()), id: \.offset) { i, p in
                     preset(i, p)
@@ -52,14 +70,19 @@ struct YourDrinkSheet: View {
         .padding(.bottom, Space.g2)
         .frame(maxHeight: .infinity, alignment: .top)
         // The whole sheet under the grabber and no more, as drawn.
-        .presentationDetents([.height(510), .large])
+        .presentationDetents([.height(600), .large])
         .presentationDragIndicator(.visible)
-        .presentationBackground(HealthLook.drinkSheet)
-        .presentationCornerRadius(38)
+        .presentationBackground(Ahead.sheet)
+        .presentationCornerRadius(34)
         .accessibilityIdentifier("yourDrinkSheet")
     }
 
     private func label(_ value: Double) -> String { unit.drinkLabel(unit.inMilliliters(value)) }
+
+    /// "Can" for a preset size, nil for a custom one.
+    private func presetName(_ value: Double) -> String? {
+        unit.presets.firstIndex { abs($0 - value) < 0.01 }.map { unit.presetNames[$0] }
+    }
 
     private func preset(_ i: Int, _ p: Double) -> some View {
         let on = abs(p - amount) < 0.01
@@ -85,8 +108,8 @@ struct YourDrinkSheet: View {
                     .foregroundStyle(Sprint.muted)
                     .lineLimit(1)
             }
-            .frame(maxWidth: .infinity, minHeight: 104)
-            .background(HealthLook.drinkTile, in: .rect(cornerRadius: 18, style: .continuous))
+            .frame(maxWidth: .infinity, minHeight: 96)
+            .background(Sprint.s2, in: .rect(cornerRadius: 18, style: .continuous))
             .overlay {
                 if on { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.white, lineWidth: 2) }
             }
@@ -118,7 +141,7 @@ struct YourDrinkSheet: View {
         }
         .padding(.horizontal, Space.g4)
         .frame(minHeight: 52)
-        .background(HealthLook.drinkTile, in: .rect(cornerRadius: 16, style: .continuous))
+        .background(Sprint.s2, in: .rect(cornerRadius: 18, style: .continuous))
     }
 
     private func save() {
