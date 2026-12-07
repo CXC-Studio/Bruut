@@ -123,7 +123,7 @@ struct OnboardingTests {
     @Test func kitResolvesTheStripToTheRealDayOneCard() throws {
         let p = try #require(TrainingProgram.all.first { $0.id == "waves" })
         let day = try #require(OnboardingPayoff.firstDay(p))
-        let card = OnboardingPayoff.card(p, day: day, now: Self.monday)
+        let card = OnboardingPayoff.dayOneCard(p, day: day, now: Self.monday)
         let s = Self.strip(OnboardingStrip.Answers(name: "Sam", goal: 0, experience: 1, days: 4, plan: Array(p.week), dayOne: card))
         #expect(s.card == card)
         #expect(s.card.title == "First workout")
@@ -141,7 +141,7 @@ struct OnboardingTests {
         // slot, and the day-one card says only "Day one".
         let p = try #require(TrainingProgram.all.first { $0.id == "waves" })
         let day = try #require(OnboardingPayoff.firstDay(p))
-        let card = OnboardingPayoff.card(p, day: day, now: Self.monday)
+        let card = OnboardingPayoff.dayOneCard(p, day: day, now: Self.monday)
         let s = Self.strip(OnboardingStrip.Answers(name: "Sam", goal: 0, experience: 1, days: 4, dayOne: card, onHealth: false))
         let spoken = HomeCardStrip.spoken(s.card, greeting: s.greeting, readinessSlot: s.readinessSlot)
         #expect(s.readinessSlot == false)
@@ -238,7 +238,7 @@ struct OnboardingTests {
         let homeWeek = HomeWeek.make(trained: [], plan: Array(p.week), today: HomeWeek.dayIndex(now, calendar: TrainingLog.calendar),
                                      target: HomeView.weekTarget(now: now))
         let home = HomeCardContent.dayOne(day, minutes: TrainPace.freshEstimate(day), week: homeWeek)
-        let payoff = OnboardingPayoff.card(p, day: day, now: now)
+        let payoff = OnboardingPayoff.dayOneCard(p, day: day, now: now)
         #expect(payoff == home)
         #expect(payoff.eyebrow == "Day one")
         #expect(payoff.title == "First workout")
@@ -248,7 +248,7 @@ struct OnboardingTests {
     @Test func thePayoffCardsRowsAreHomesPlanRows() throws {
         let p = try #require(TrainingProgram.all.first { $0.id == "dbUL" })
         let day = try #require(OnboardingPayoff.firstDay(p))
-        let card = OnboardingPayoff.card(p, day: day, now: Self.monday)
+        let card = OnboardingPayoff.dayOneCard(p, day: day, now: Self.monday)
         let rows = HomeCardContent.planRows(day, minutes: TrainPace.freshEstimate(day))
         #expect(card.rows == rows)
         #expect(card.rows.last?.lift == true)

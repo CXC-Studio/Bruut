@@ -153,7 +153,7 @@ struct OnboardingFlow: View {
         }
         if seen(.kit) {
             let p = ProgramChoice.forYou
-            if let day = OnboardingPayoff.firstDay(p) { a.dayOne = OnboardingPayoff.card(p, day: day, now: now) }
+            if let day = OnboardingPayoff.firstDay(p) { a.dayOne = OnboardingPayoff.dayOneCard(p, day: day, now: now) }
         }
         a.onHealth = step == .health
         return OnboardingStrip.make(a, now: now, today: HomeWeek.dayIndex(now, calendar: TrainingLog.calendar))

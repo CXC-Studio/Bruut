@@ -42,7 +42,7 @@ struct OnboardingPayoff: View {
         let now = HomeDemo.now
         let later = Self.tomorrow
         let day = Self.firstDay(p)
-        let card = day.map { Self.card(p, day: $0, now: now) } ?? Self.cardWithoutDay(p, now: now)
+        let card = day.map { Self.dayOneCard(p, day: $0, now: now) } ?? Self.cardWithoutDay(p, now: now)
         let fold = HomeFold.window(floating: BottomNav.floating(workout: false), lead: Space.g1, more: false)
         let room = fold?.fit
         // What lies under the slot on Home: the nav's gap and the nav.
@@ -228,7 +228,7 @@ struct OnboardingPayoff: View {
     /// Home's own constructor, this week from the program's days with
     /// nothing trained yet (onboarding starts the log afresh), Home's
     /// target, and the workout's length with no measured pace yet.
-    static func card(_ p: TrainingProgram, day: TodayWorkout, now: Date) -> HomeCardContent {
+    static func dayOneCard(_ p: TrainingProgram, day: TodayWorkout, now: Date) -> HomeCardContent {
         HomeCardContent.dayOne(day, minutes: TrainPace.freshEstimate(day), week: firstWeek(p, now: now))
     }
 

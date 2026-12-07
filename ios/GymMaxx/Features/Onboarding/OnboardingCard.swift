@@ -26,7 +26,7 @@ struct OnboardingStrip: Equatable {
         /// trains, Monday first ("S-B-DP-").
         var plan: [Character]?
         /// From Kit on: the real day-one card, as the payoff and the first
-        /// Home show it (`OnboardingPayoff.card`).
+        /// Home show it (`OnboardingPayoff.dayOneCard`).
         var dayOne: HomeCardContent?
         /// On Apple Health's step.
         var onHealth = false
