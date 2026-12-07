@@ -55,7 +55,7 @@ struct ProgressTab: View {
                         .pressFeel()
                         .accessibilityIdentifier("progressBadges")
                     NavigationLink(value: Route.muscles) {
-                        MusclesTile(sets: board.muscleSets, lit: board.muscleLit, logged: board.muscleHistory)
+                        ProgressMusclesTile(sets: board.muscleSets, lit: board.muscleLit, logged: board.muscleHistory)
                             .zoomSource(ZoomID.muscles, in: stackZoom, cornerRadius: Ahead.tileRadius)
                     }
                     .buttonStyle(.plain)
@@ -359,7 +359,7 @@ struct ProgressMaxesTile: View {
             HStack {
                 TrainCaps(text: "Estimated maxes · 90 days")
                 Spacer(minLength: Space.g2)
-                NavigationLink(value: Route.library(dumbbells: false)) {
+                NavigationLink(value: Route.allLifts) {
                     HStack(spacing: 5) {
                         Text("All lifts")
                         Image(systemName: "chevron.right").font(ProgressLook.actionChevron)
@@ -617,7 +617,7 @@ private struct BadgesTile: View {
 }
 
 /// This week's dot body, chest up, and this week's sets.
-private struct MusclesTile: View {
+private struct ProgressMusclesTile: View {
     let sets: Int
     let lit: Set<Muscle>
     let logged: Bool
