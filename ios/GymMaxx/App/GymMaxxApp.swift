@@ -16,7 +16,7 @@ struct GymMaxxApp: App {
     /// a warm return, a deep link or a UI test skips it.
     @State private var splash = SplashStage.shared.live
     /// The splash after onboarding's payoff into the first Home.
-    @State private var handoff = false
+    @State private var handoff = SplashClock.forcedHandoff
     /// The unit tests run inside the app. Then it shows nothing and starts
     /// nothing: no onboarding, Health, notifications or widgets.
     static let hostsUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil

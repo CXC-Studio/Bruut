@@ -210,6 +210,59 @@ splash_shots() {
   shot s156-splash-3of4-reduce-motion-040 $S34 -splashAt 0.40 -reduceMotion YES
 }
 
+# Onboarding (R1, "The question leads"; DESIGN.md "Onboarding"): each step
+# opened with -obStep and its answer picked (launch arguments, -uiTesting
+# only), at the mockups' moment (Monday Dec 7, 7:41 AM, -homeNow): the name
+# with its keyboard up (-obKeyboard), Goal before a pick (Continue grey and
+# inert, -obUnanswered), each Kit answer (gym, home gym's stations,
+# dumbbells' range and bench, bands), the payoff for a gym user and a
+# dumbbells-only one and the "tomorrow" payoff after 8 PM, then the
+# hand-off: the splash after the payoff held as Home arrives round the card
+# (-splashHandoff), and the first Home it lands on. Bruut Pro over the first
+# Home is s66.
+OB="-uiTesting -onboarded NO -waterOz 58 -homeNow 2026-12-07T07:41"
+OBA="$OB -userName Sam -goal 0 -experience 1 -daysPerWeek 4"
+# After 8 PM: the first workout is tomorrow.
+OBPM="-uiTesting -onboarded NO -waterOz 58 -homeNow 2026-12-07T21:10"
+OBGYM="-kitPlace 0 -gymKind 0"
+OBDB="-kitPlace 2 -gymKind 1 -homeKit bench -obRack dial-52"
+OBHOME="-kitPlace 1 -gymKind 1 -homeKit rack,bench,incline,belt"
+OBBANDS="-kitPlace 3 -gymKind 2"
+HANDOFF="$NEW -userName Sam -daysPerWeek 4 -program Training_Max_Waves -stepsToday 312 -homeNow 2026-12-07T07:44"
+onboarding_se_shots() {
+  local T="$1"
+  shot "s170-$T-ob-name"            $OB -obStep 1 -userName Sam
+  WAIT=11 shot "s171-$T-ob-name-keyboard" $OB -obStep 1 -userName Sam -obKeyboard YES
+  shot "s172-$T-ob-goal"            $OBA -obStep 2
+  shot "s173-$T-ob-experience"      $OBA -obStep 3
+  shot "s174-$T-ob-days"            $OBA -obStep 4
+  shot "s175-$T-ob-kit"             $OBA $OBGYM -obStep 5
+  shot "s176-$T-ob-kit-home-gym"    $OBA $OBHOME -obStep 5
+  shot "s177-$T-ob-kit-dumbbells"   $OBA $OBDB -obStep 5
+  shot "s178-$T-ob-kit-bands"       $OBA $OBBANDS -obStep 5
+  shot "s179-$T-ob-health"          $OBA $OBGYM -obStep 6
+  shot "s180-$T-ob-payoff"          $OBA $OBGYM -obStep 7 -obTomorrow NO
+  shot "s181-$T-ob-payoff-dumbbells" $OBA $OBDB -obStep 7 -obTomorrow NO
+}
+onboarding_shots() {
+  shot s57-ob-name                  $OB -obStep 1 -userName Sam
+  WAIT=11 shot s57b-ob-name-keyboard $OB -obStep 1 -userName Sam -obKeyboard YES
+  shot s58-ob-goal                  $OBA -obStep 2
+  shot s58b-ob-goal-unanswered      $OBA -obStep 2 -obUnanswered YES
+  shot s59-ob-experience            $OBA -obStep 3
+  shot s60-ob-days                  $OBA -obStep 4
+  shot s61-ob-kit                   $OBA $OBGYM -obStep 5
+  shot s72-ob-kit-home-gym          $OBA $OBHOME -obStep 5
+  shot s62-ob-kit-dumbbells         $OBA $OBDB -obStep 5
+  shot s67-ob-kit-bands             $OBA $OBBANDS -obStep 5
+  shot s63-ob-health                $OBA $OBGYM -obStep 6
+  shot s64-ob-payoff                $OBA $OBGYM -obStep 7 -obTomorrow NO
+  shot s65-ob-payoff-dumbbells      $OBA $OBDB -obStep 7 -obTomorrow NO
+  shot s68-ob-payoff-tomorrow       $OBPM -userName Sam -goal 0 -experience 1 -daysPerWeek 4 $OBGYM -obStep 7 -obTomorrow YES
+  shot s69-ob-handoff               $HANDOFF -splashHandoff YES -splashAt 0.83
+  shot s69b-ob-handoff-home         $HANDOFF -screen home
+}
+
 # Warm up once: the first launch after install is slow.
 xcrun simctl launch "$UDID" "$BUNDLE" $TRAINED >/dev/null; sleep 15
 
@@ -220,6 +273,11 @@ if [ "${SET:-all}" = "small" ]; then
   T="${TAG:-small}"
   if [ "${ONLY:-all}" = "motion" ]; then
     refresh_shots "s160-$T-"
+    xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
+    exit 0
+  fi
+  if [ "${ONLY:-all}" = "onboarding" ]; then
+    onboarding_se_shots "$T"
     xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
     exit 0
   fi
@@ -249,7 +307,16 @@ if [ "${SET:-all}" = "small" ]; then
   shot "s97-$T-home-long-title"     $OWNERX -stepsToday 1000 -program Tiered_LP -programDone 1 $AM -screen home
   progress_se_shots "$T"
   health_se_shots "$T"
+  onboarding_se_shots "$T"
   refresh_shots "s160-$T-"
+  xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
+  exit 0
+fi
+
+# ONLY=onboarding: the onboarding steps, the hand-off and the Pro sheet.
+if [ "${ONLY:-all}" = "onboarding" ]; then
+  onboarding_shots
+  WAIT=10 shot s66-pro-sheet $NEW -userName Sam -proSheet YES -screen home
   xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
   exit 0
 fi
@@ -365,21 +432,9 @@ shot s56-island-minimal           $GALLERY -screen widgets14
 # spacing, and the small Track widget's walker from 0 steps round the lane.
 shot s78-widgets-lock-steps-spacing $GALLERY -screen widgets15
 shot s79-widgets-steps-walker     $GALLERY -screen widgets16
-# Onboarding (phase 7): each of the seven steps opened with -obStep and its
-# answer picked (launch arguments, -uiTesting only), the dumbbells-only kit
-# and its violet payoff for tomorrow, Bruut Pro as the sheet over the first
-# Home, and the splash held at its moments (splash_shots).
-OB="-uiTesting -onboarded NO -waterOz 58"
-shot s57-ob-name          $OB -obStep 1 -userName Sam
-shot s58-ob-goal          $OB -obStep 2 -goal 0
-shot s59-ob-experience    $OB -obStep 3 -experience 1
-shot s60-ob-days          $OB -obStep 4 -daysPerWeek 4
-shot s61-ob-kit           $OB -obStep 5 -kitPlace 0 -gymKind 0
-shot s62-ob-kit-dumbbells $OB -obStep 5 -kitPlace 2 -gymKind 1 -homeKit bench -obRack dial-52
-shot s63-ob-health        $OB -obStep 6
-shot s72-ob-kit-home-gym  $OB -obStep 5 -kitPlace 1 -gymKind 1 -homeKit rack,bench,incline,belt
-shot s64-ob-payoff        $OB -obStep 7 -goal 0 -experience 1 -daysPerWeek 4 -kitPlace 0 -gymKind 0 -obTomorrow NO
-shot s65-ob-payoff-dumbbells $OB -obStep 7 -goal 0 -experience 1 -daysPerWeek 4 -kitPlace 2 -gymKind 1 -homeKit bench -obRack dial-52 -obTomorrow YES
+# Onboarding (R1, "The question leads"; DESIGN.md "Onboarding"):
+# onboarding_shots, defined above; then the Pro sheet over the first Home.
+onboarding_shots
 WAIT=10 shot s66-pro-sheet $NEW -userName Sam -proSheet YES -screen home
 splash_shots
 refresh_shots "s160-"

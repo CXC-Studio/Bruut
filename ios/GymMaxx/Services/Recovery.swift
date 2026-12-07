@@ -52,6 +52,34 @@ nonisolated struct SleepStages: Hashable, Sendable {
     }
 }
 
+/// What the one Apple Health request asks for (`HealthKitRecovery
+/// .requestAccess`): onboarding's Apple Health step lists exactly these
+/// (`OnboardingWords.healthRows`), and a test holds the two together.
+enum HealthAsk: String, CaseIterable {
+    case sleep, hrv, restingHeartRate, workouts, weight, bodyFat, waist, steps, distance, flights, activeEnergy
+
+    /// Read: every kind.
+    static let read: [HealthAsk] = allCases
+    /// Saved: Bruut's own workouts, so they count in Fitness and the rings.
+    static let save: [HealthAsk] = [.workouts]
+
+    var objectType: HKObjectType {
+        switch self {
+        case .sleep: return HKCategoryType(.sleepAnalysis)
+        case .hrv: return HKQuantityType(.heartRateVariabilitySDNN)
+        case .restingHeartRate: return HKQuantityType(.restingHeartRate)
+        case .workouts: return HKObjectType.workoutType()
+        case .weight: return HKQuantityType(.bodyMass)
+        case .bodyFat: return HKQuantityType(.bodyFatPercentage)
+        case .waist: return HKQuantityType(.waistCircumference)
+        case .steps: return HKQuantityType(.stepCount)
+        case .distance: return HKQuantityType(.distanceWalkingRunning)
+        case .flights: return HKQuantityType(.flightsClimbed)
+        case .activeEnergy: return HKQuantityType(.activeEnergyBurned)
+        }
+    }
+}
+
 /// Reads sleep, HRV and resting heart rate that the iPhone and Watch
 /// already saved, so readiness can start without a strap.
 protocol RecoveryReader {
@@ -74,12 +102,8 @@ struct HealthKitRecovery: RecoveryReader {
     /// you turn on "Save to Apple Health" there (HealthKitBodySync).
     func requestAccess() async throws {
         guard HKHealthStore.isHealthDataAvailable() else { return }
-        let read: Set<HKObjectType> = [sleep, hrv, resting, HKObjectType.workoutType(),
-                                       HKQuantityType(.bodyMass), HKQuantityType(.bodyFatPercentage),
-                                       HKQuantityType(.waistCircumference),
-                                       HKQuantityType(.stepCount), HKQuantityType(.distanceWalkingRunning),
-                                       HKQuantityType(.flightsClimbed), HKQuantityType(.activeEnergyBurned)]
-        let share: Set<HKSampleType> = [HKObjectType.workoutType()]
+        let read: Set<HKObjectType> = Set(HealthAsk.read.map { $0.objectType })
+        let share: Set<HKSampleType> = Set(HealthAsk.save.compactMap { $0.objectType as? HKSampleType })
         try await store.requestAuthorization(toShare: share, read: read)
     }
 

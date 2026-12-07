@@ -13,6 +13,9 @@ enum HomeLook {
 
     /// "Good afternoon, Sam".
     static var greeting: Font { .system(.title3, weight: .semibold) }
+    /// The greeting centred under the top row (D2): Inter Medium 15, as
+    /// the subheadline, so it follows Dynamic Type.
+    static var greetingLine: Font { .subheadline.weight(.medium) }
     /// The day number in the top row.
     static var dayNumber: Font { .numeral(44) }
     /// "Dec" beside it.
@@ -121,6 +124,20 @@ enum HomeLook {
     static let tick = Color(red: 0.024, green: 0.149, blue: 0.078)
     /// #E8E8EC: the quiet button's words.
     static let quietInk = Color(red: 0.910, green: 0.910, blue: 0.925)
+
+    // MARK: The card's strip (onboarding R1, `HomeCardStrip`)
+
+    /// The strip's sizes are the mockup's at `k` 1 (128 pt tall) and 0.86
+    /// on an iPhone SE (104 pt). They don't follow Dynamic Type: the strip
+    /// is a fixed-height picture of Home, read whole by VoiceOver.
+    /// "Good morning, Sam": Inter Semibold 13.
+    static func stripGreeting(_ k: CGFloat) -> Font { .system(size: 13 * k, weight: .semibold) }
+    /// "DAY ONE", "READINESS": Inter Bold 9.5, 9% tracking.
+    static func stripEyebrow(_ k: CGFloat) -> Font { .system(size: 9.5 * k, weight: .bold) }
+    /// A stat's word ("years", "min"): Inter Medium 11.5, #8D8D94.
+    static func stripWord(_ k: CGFloat) -> Font { .system(size: 11.5 * k, weight: .medium) }
+    /// The dot between the stats, #55555B.
+    static let stripDot = Color(red: 0.333, green: 0.333, blue: 0.357)
 
     /// A title line's width in the card's face (Unbounded Bold, -5%) at `size`.
     static func titleWidth(_ text: String, size: CGFloat) -> CGFloat {
@@ -709,7 +726,7 @@ struct HomeWeekStrip: View {
         HStack(spacing: 0) {
             HStack(spacing: 6) {
                 ForEach(week.days) { d in
-                    square(d)
+                    HomeWeekSquare(day: d)
                         .frame(maxWidth: 30)
                         .frame(height: height)
                         .splashTarget { frame in
@@ -736,39 +753,7 @@ struct HomeWeekStrip: View {
         .accessibilityValue(spoken)
     }
 
-    private func square(_ d: HomeWeek.Day) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-        return GeometryReader { geo in
-            let side = min(geo.size.width, geo.size.height)
-            ZStack {
-                switch d.kind {
-                case .trained:
-                    shape.fill(Sprint.done)
-                    HomeTick()
-                        .stroke(HomeLook.tick, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
-                        .frame(width: side * 0.52, height: side * 0.52)
-                case .planned:
-                    shape.fill(HomeLook.planned)
-                    Text(d.letter)
-                        .font(HomeLook.squareLetter(geo.size.width * 0.3))
-                        .foregroundStyle(Color.white)
-                        .offset(y: -4)
-                    Circle().fill(Color.white)
-                        .frame(width: 4, height: 4)
-                        .frame(maxHeight: .infinity, alignment: .bottom)
-                        .padding(.bottom, 6)
-                case .quiet:
-                    shape.fill(Color.white.opacity(0.05))
-                    Text(d.letter)
-                        .font(HomeLook.squareLetter(geo.size.width * 0.3))
-                        .foregroundStyle(Color.white.opacity(0.42))
-                }
-                if d.isToday { shape.strokeBorder(Color.white, lineWidth: 2) }
-            }
-            .frame(width: geo.size.width, height: geo.size.height)
-        }
-    }
-
+    /// Each day as VoiceOver reads it: "Monday, today, planned; …".
     private var spoken: String {
         let names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
         return week.days.map { d in
@@ -779,6 +764,57 @@ struct HomeWeekStrip: View {
             }
             return "\(names[d.index])\(d.isToday ? ", today" : ""), \(state)"
         }.joined(separator: "; ")
+    }
+}
+
+/// One day of the week strip, as Home's card draws it and onboarding's
+/// strip draws it smaller: green with a dark tick on a day trained, dark
+/// with its letter and a dot on a day the program trains still to come,
+/// faint with its letter otherwise, today ringed in white. The defaults are
+/// the card's (30 x 34, r10); the strip passes its own sizes.
+struct HomeWeekSquare: View {
+    let day: HomeWeek.Day
+    var radius: CGFloat = 10
+    var ring: CGFloat = 2
+    /// The letter's size as a share of the square's width.
+    var letter: CGFloat = 0.3
+    /// How far a planned day's letter sits over the middle, for its dot.
+    var lift: CGFloat = 4
+    var dot: CGFloat = 4
+    var dotBottom: CGFloat = 6
+    var tick: CGFloat = 2.5
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        GeometryReader { geo in
+            let side = min(geo.size.width, geo.size.height)
+            ZStack {
+                switch day.kind {
+                case .trained:
+                    shape.fill(Sprint.done)
+                    HomeTick()
+                        .stroke(HomeLook.tick, style: StrokeStyle(lineWidth: tick, lineCap: .round, lineJoin: .round))
+                        .frame(width: side * 0.52, height: side * 0.52)
+                case .planned:
+                    shape.fill(HomeLook.planned)
+                    Text(day.letter)
+                        .font(HomeLook.squareLetter(geo.size.width * letter))
+                        .foregroundStyle(Color.white)
+                        .offset(y: -lift)
+                    Circle().fill(Color.white)
+                        .frame(width: dot, height: dot)
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                        .padding(.bottom, dotBottom)
+                case .quiet:
+                    shape.fill(Color.white.opacity(0.05))
+                    Text(day.letter)
+                        .font(HomeLook.squareLetter(geo.size.width * letter))
+                        .foregroundStyle(Color.white.opacity(0.42))
+                }
+                if day.isToday { shape.strokeBorder(Color.white, lineWidth: ring) }
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
     }
 }
 

@@ -216,6 +216,11 @@ enum SplashClock {
     static let forcedReduceMotion: Bool = ProcessInfo.processInfo.arguments.contains("-uiTesting")
         && ProcessInfo.processInfo.arguments.contains("-reduceMotion")
 
+    /// Screenshots: `-splashHandoff YES` holds the splash as it plays
+    /// after onboarding's payoff (the card arrives without moving).
+    static let forcedHandoff: Bool = ProcessInfo.processInfo.arguments.contains("-uiTesting")
+        && ProcessInfo.processInfo.arguments.contains("-splashHandoff")
+
     static var held: Bool { frozen != nil }
 
     /// Called as the app goes to the background.
@@ -261,6 +266,8 @@ final class SplashStage {
     var tap: Tap?
     /// Home's state, its wordmark's frame and its week squares' (global points).
     var home: SplashHome?
+    /// The splash after onboarding's payoff into the first Home.
+    var handoff = false
     var wordmark: CGRect?
     var days: [Int: CGRect] = [:]
     /// The screenshot walk's held moment.
@@ -292,7 +299,7 @@ final class SplashStage {
     func look(_ part: SplashPart, at now: Date) -> SplashScript.Look {
         guard onScreen else { return .shown }
         let p = picture
-        return SplashScript.look(part, t: time(now), fading: p.style != .full, landing: p.landing)
+        return SplashScript.look(part, t: time(now), fading: p.style != .full, landing: p.landing, handoff: handoff)
     }
 
     func noteWordmark(_ frame: CGRect) {
@@ -311,8 +318,9 @@ final class SplashStage {
     }
 
     /// The splash is up.
-    func show(_ plan: SplashPlan) {
+    func show(_ plan: SplashPlan, handoff: Bool = false) {
         self.plan = plan
+        self.handoff = handoff
         live = true
         onScreen = true
     }
@@ -321,6 +329,7 @@ final class SplashStage {
     func end() {
         live = false
         onScreen = false
+        handoff = false
         started = nil
         tap = nil
     }
@@ -397,7 +406,7 @@ struct SplashView: View {
         .onTapGesture { skip() }
         .accessibilityElement()
         .accessibilityLabel("Bruut")
-        .onAppear { stage.show(plan) }
+        .onAppear { stage.show(plan, handoff: handoff) }
         .task { await run() }
         .onDisappear { stage.end() }
     }

@@ -247,6 +247,13 @@ nonisolated struct HomeWeek: Equatable, Sendable {
     static let letters = ["M", "T", "W", "T", "F", "S", "S"]
     static let names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
+    /// Today's place in its week, 0 for the week's first day (Monday on
+    /// the log's calendar): the card's ringed square.
+    static func dayIndex(_ now: Date, calendar: Calendar) -> Int {
+        let start = calendar.dateInterval(of: .weekOfYear, for: now)?.start ?? calendar.startOfDay(for: now)
+        return min(6, max(0, calendar.dateComponents([.day], from: start, to: calendar.startOfDay(for: now)).day ?? 0))
+    }
+
     let days: [Day]
     /// Today, 0 for Monday.
     let today: Int

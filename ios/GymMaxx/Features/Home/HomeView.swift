@@ -74,7 +74,7 @@ struct HomeView: View {
     private func week(now: Date, trainedToday: Bool) -> HomeWeek {
         let cal = TrainingLog.calendar
         let start = cal.dateInterval(of: .weekOfYear, for: now)?.start ?? cal.startOfDay(for: now)
-        let today = min(6, max(0, cal.dateComponents([.day], from: start, to: cal.startOfDay(for: now)).day ?? 0))
+        let today = HomeWeek.dayIndex(now, calendar: cal)
         var plan: [Character]? = TrainingProgram.named(program).map { Array($0.week) }
         var days: Set<Int>
         if let demo = HomeDemo.week {
@@ -88,8 +88,13 @@ struct HomeView: View {
             if Motion.uiTesting, ProcessInfo.processInfo.arguments.contains("-untrainedToday") { days.remove(today) }
         }
         if trainedToday { days.insert(today) }
-        let target = TrainingLog.summary(now: now).current?.target ?? TrainingLog.target
-        return HomeWeek.make(trained: days, plan: plan, today: today, target: target)
+        return HomeWeek.make(trained: days, plan: plan, today: today, target: Self.weekTarget(now: now))
+    }
+
+    /// This week's target: Train's and Progress's, lowered by the rest
+    /// days readiness asked for. Onboarding's payoff reads the same.
+    static func weekTarget(now: Date) -> Int {
+        TrainingLog.summary(now: now).current?.target ?? TrainingLog.target
     }
 
     /// The deload band follows today's workout: a lighter week of the
@@ -215,39 +220,24 @@ struct HomeView: View {
     /// then the greeting centred under the mark. The calendar lives on
     /// Progress.
     private func topRow(_ now: Date) -> some View {
-        VStack(alignment: .center, spacing: Space.g2) {
+        HomeTopRow(greeting: Self.greeting(now, name: name), splash: true) {
             HStack(alignment: .center, spacing: 0) {
                 HomeDateMark(date: now)
                     .splashArrival(.date)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                // The splash's word lands exactly here (SplashStage), so it
-                // reads the mark's frame as drawn, nudge and all.
-                BrandWordmark(height: HomeLook.wordmarkHeight, ink: Sprint.onRed)
-                    .fixedSize()
-                    .splashTarget { SplashStage.shared.noteWordmark($0) }
-                    .splashArrival(.wordmark)
-                    .offset(x: HomeLook.wordmarkNudge)
-                    .padding(.horizontal, HomeLook.wordmarkClear)
-                    .accessibilityAddTraits(.isHeader)
+                HomeWordmark(splash: true)
                 ProfileButton(size: 36)
                     .splashArrival(.avatar)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .frame(minHeight: Space.minHit)
-            Text(greetingLine(now))
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(Color.white.opacity(0.86))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity)
-                .splashArrival(.greeting)
-                .accessibilityIdentifier("homeGreeting")
         }
     }
 
-    /// "Good morning, Sam", or "Good morning" with no name.
-    private func greetingLine(_ now: Date) -> String {
-        name.isEmpty ? Self.greeting(now) : "\(Self.greeting(now)), \(name)"
+    /// "Good morning, Sam", or "Good morning" with no name. Onboarding's
+    /// strip says the same as you type.
+    static func greeting(_ now: Date, name: String) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        return trimmed.isEmpty ? greeting(now) : "\(greeting(now)), \(trimmed)"
     }
 
     /// Good morning until noon, good afternoon until five, then good evening.
@@ -281,8 +271,9 @@ struct HomeView: View {
                                             daysOff: TrainingLog.daysSinceLast(now: now))
         switch today {
         case .dayOne:
-            let card = HomeCardContent(eyebrow: eyebrow, title: "First workout",
-                                       rows: planRows(workout), lit: Self.muscles(lifts), week: week, heroID: "todayHero")
+            // The same card onboarding's payoff shows, from the same
+            // constructor, so the hand-off is this card in this frame.
+            let card = HomeCardContent.dayOne(workout, minutes: TrainPace.estimate(workout), week: week)
             return Hero(card: card, slot: slot, button: "Start", buttonID: "dayOneStart") {
                 // Outside UI tests the onboarding plan is already today's
                 // plan, saved, so it survives a relaunch.
@@ -350,12 +341,7 @@ struct HomeView: View {
 
     /// "49 min", "5 exercises", then the day's main lift, its first.
     private func planRows(_ workout: TodayWorkout) -> [HomeCardRow] {
-        var out: [HomeCardRow] = []
-        if let minutes = TrainPace.estimate(workout) { out.append(HomeCardRow(value: "\(minutes)", word: "min")) }
-        let n = workout.items.count
-        out.append(HomeCardRow(value: "\(n)", word: n == 1 ? "exercise" : "exercises"))
-        if let lift = workout.items.first?.lift.name { out.append(HomeCardRow(value: lift, lift: true)) }
-        return out
+        HomeCardContent.planRows(workout, minutes: TrainPace.estimate(workout))
     }
 
     /// A trained day's three rows (CE2-later): the time, the weight moved
@@ -383,12 +369,7 @@ struct HomeView: View {
         let fold = HomeFold.window(floating: BottomNav.floating(workout: session.isActive), lead: Space.g1, more: more)
         let room = fold?.fit
         let gap = HomeLook.cardGap(room: room)
-        let low = HomeCardMetrics.tightest(status: hero.card.hasStatus)
-            .height(rows: hero.card.rows.count, status: hero.card.hasStatus) { HomeCardMetrics.titleBlock(size: $0, lines: 1) }
-        let high = HomeCardMetrics.natural(status: hero.card.hasStatus)
-            .height(rows: hero.card.rows.count, status: hero.card.hasStatus) { HomeCardMetrics.titleBlock(size: $0, lines: 1) }
-            + HomeCardMetrics.extraRoom
-        return HomeFirstScreen(fold: fold, flexible: 1, bodyRange: low...max(low, high)) {
+        return HomeFirstScreen(fold: fold, flexible: 1, bodyRange: Self.cardRange(hero.card)) {
             topRow(now)
                 .padding(.bottom, Space.g3)
                 .rise(0, $shown)
@@ -418,6 +399,18 @@ struct HomeView: View {
                 .rise(1, $shown)
         }
         .onAppear { if hero.notesRest { TrainingLog.noteRecommendedRest() } }
+    }
+
+    /// How tall the card may be (`HomeFirstScreen.bodyRange`): from its
+    /// tightest to its natural height plus the room it may grow by.
+    /// Onboarding's payoff sizes the same card with the same range.
+    static func cardRange(_ card: HomeCardContent) -> ClosedRange<CGFloat> {
+        let low = HomeCardMetrics.tightest(status: card.hasStatus)
+            .height(rows: card.rows.count, status: card.hasStatus) { HomeCardMetrics.titleBlock(size: $0, lines: 1) }
+        let high = HomeCardMetrics.natural(status: card.hasStatus)
+            .height(rows: card.rows.count, status: card.hasStatus) { HomeCardMetrics.titleBlock(size: $0, lines: 1) }
+            + HomeCardMetrics.extraRoom
+        return low...max(low, high)
     }
 
     /// The button's slot (`HomeSlot`).
@@ -536,6 +529,70 @@ enum HomeDemo {
 }
 
 // MARK: - Home pieces
+
+/// Home's top row and the greeting centred under it (D2): the row at least
+/// 44 tall, the greeting 8 under it. Home fills the row with the date, the
+/// wordmark and the avatar; onboarding fills it with its own controls, so
+/// its wordmark (step 1) and its payoff's card sit exactly where Home's do.
+struct HomeTopRow<Row: View>: View {
+    /// Nil leaves the greeting out (onboarding's question steps).
+    var greeting: String?
+    /// Home's: the greeting arrives as the launch splash ends.
+    var splash = false
+    @ViewBuilder var row: Row
+
+    var body: some View {
+        VStack(alignment: .center, spacing: Space.g2) {
+            row.frame(minHeight: Space.minHit)
+            if let greeting {
+                Text(greeting)
+                    .font(HomeLook.greetingLine)
+                    .foregroundStyle(Color.white.opacity(0.86))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity)
+                    .splashArrival(splash ? .greeting : nil)
+                    .accessibilityIdentifier(splash ? "homeGreeting" : "obGreeting")
+            }
+        }
+    }
+}
+
+/// BRUUT at the centre of Home's top row, 1.5 pt right of it (its heavy B
+/// reads left of centre), with clear space either side. On Home the launch
+/// splash's word lands exactly here (SplashStage), so it reads the mark's
+/// frame as drawn, nudge and all.
+struct HomeWordmark: View {
+    var splash = false
+
+    var body: some View {
+        let reports = splash
+        BrandWordmark(height: HomeLook.wordmarkHeight, ink: Sprint.onRed)
+            .fixedSize()
+            .splashTarget { frame in
+                if reports { SplashStage.shared.noteWordmark(frame) }
+            }
+            .splashArrival(reports ? .wordmark : nil)
+            .offset(x: HomeLook.wordmarkNudge)
+            .padding(.horizontal, HomeLook.wordmarkClear)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// The room day one's button takes under the tiles, drawn as nothing: one
+/// line in the button's face in a 56 pt pill (`HomePillStyle`). A screen
+/// that lays out Home's first screen without the button (onboarding's
+/// payoff) gives the card the same height with it.
+struct HomeSlotSpace: View {
+    var body: some View {
+        Text("Start")
+            .font(.system(.body, weight: .semibold))
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, minHeight: 56)
+            .hidden()
+            .accessibilityHidden(true)
+    }
+}
 
 /// No readiness today: the kit's steel state tag on the board's header
 /// saying what readiness is waiting for ("Readiness after 3 nights"), with

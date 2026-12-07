@@ -104,6 +104,15 @@ enum TrainPace {
         })
     }
 
+    /// Today's workout with nothing logged yet: each set's work plus its
+    /// lift's rest, no measured pace. Onboarding's payoff reads it, as the
+    /// first Home will once onboarding has started the log afresh.
+    static func freshEstimate(_ t: TodayWorkout) -> Int? {
+        WorkoutEstimate.minutes(t.items.map { (item: TodayWorkout.Item) -> WorkoutEstimate.Block in
+            WorkoutEstimate.Block(sets: item.sets.count, rest: item.lift.restSeconds)
+        }, minutesPerSet: nil)
+    }
+
     /// A list of lifts at their planned sets (the comeback, a routine).
     static func estimate(_ lifts: [Lift]) -> Int? {
         estimate(lifts.map { (lift: Lift) -> WorkoutEstimate.Block in

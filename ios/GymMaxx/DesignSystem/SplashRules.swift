@@ -283,8 +283,11 @@ nonisolated enum SplashScript {
 
     /// How a piece of Home looks at `t` under the splash. Reduce Motion
     /// and a finished splash show everything; the wordmark is the splash's
-    /// own word until the last frame.
-    static func look(_ part: SplashPart, t: Double, fading: Bool, landing: SplashLanding) -> Look {
+    /// own word until the last frame. `handoff`: the splash after
+    /// onboarding's payoff, which showed the day-one card in this very
+    /// frame, so the card fades up without moving (the Stamp otherwise
+    /// raises it 14 pt).
+    static func look(_ part: SplashPart, t: Double, fading: Bool, landing: SplashLanding, handoff: Bool = false) -> Look {
         if fading { return .shown }
         if t >= Self.times(landing).total { return .shown }
         if landing.isSplit {
@@ -311,7 +314,7 @@ nonisolated enum SplashScript {
         }
         switch part {
         case .wordmark: return .hidden
-        case .card: return arrive(t, 0.76, 0.13, lift: 14)
+        case .card: return arrive(t, 0.76, 0.13, lift: handoff ? 0 : 14)
         case .day: return .shown
         case .steps: return arrive(t, 0.79, 0.13, lift: 14)
         case .water: return arrive(t, 0.81, 0.13, lift: 14)

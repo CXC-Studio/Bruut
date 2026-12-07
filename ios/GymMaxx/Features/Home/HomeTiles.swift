@@ -41,6 +41,19 @@ struct HomeTilePair: View {
     }
 }
 
+/// The pair's room, drawn as nothing: two tiles of the pair's shape side
+/// by side, 8 apart. Onboarding's payoff lays out Home's first screen with
+/// it, so the card there is exactly as tall as on the first Home.
+struct HomeTilePairSpace: View {
+    var body: some View {
+        HStack(alignment: .top, spacing: Space.g2) {
+            Color.clear.aspectRatio(TileBox.width / TileBox.height, contentMode: .fit)
+            Color.clear.aspectRatio(TileBox.width / TileBox.height, contentMode: .fit)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 /// The tile's surface: #151517 at r26 (scaled) with the 6% inner line.
 private struct TileSurface: ViewModifier {
     let k: CGFloat

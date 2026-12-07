@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // The onboarding's pieces (design/bruut-ahead/onboarding.html, DESIGN.md
 // "Onboarding"): black screens, each step's colour carried by the bar,
@@ -46,6 +47,372 @@ enum ObType {
     static var planSub: Font { .system(size: 12, weight: .medium) }
     static var planPer: Font { .system(size: 11.5, weight: .semibold) }
     static var restore: Font { .system(size: 14, weight: .semibold) }
+
+    // R1, "The question leads" (onboarding.html): the question on the red
+    // wash, white throughout.
+    /// The line under a question: Inter Medium 15 (13.5 on an iPhone SE).
+    static func lead(_ size: CGFloat) -> Font { .system(size: size, weight: .medium) }
+    /// "Skip", "Not now": Inter Semibold 14.5.
+    static var washPill: Font { .system(size: 14.5, weight: .semibold) }
+    /// Continue and the payoff's Start: Inter Bold 17.
+    static var go: Font { .system(size: 17, weight: .bold) }
+    /// The payoff's grey Home: Inter Semibold 16.
+    static var goGrey: Font { .system(size: 16, weight: .semibold) }
+    /// "First name" in the field, Inter Medium 14.
+    static var hint: Font { .system(size: 14, weight: .medium) }
+    /// The privacy line and the Health step's note: Inter Medium 13 and 13.5.
+    static func note(_ size: CGFloat) -> Font { .system(size: size, weight: .medium) }
+    static func noteBold(_ size: CGFloat) -> Font { .system(size: size, weight: .semibold) }
+    /// The Days step's sentence: Inter Medium 15, its lead Semibold.
+    static var say15: Font { .system(size: 15, weight: .medium) }
+    static var say15Bold: Font { .system(size: 15, weight: .semibold) }
+    /// A list row's name (Health, the payoff's lifts): Inter Semibold 14.5.
+    static var listName: Font { .system(size: 14.5, weight: .semibold) }
+    /// A list row's second line, the small print: Inter Medium 12.
+    static var listLine: Font { .system(size: 12, weight: .medium) }
+    /// Caps over a group (IN YOUR GYM, PICKED FOR YOU): Inter Bold 10.5, 9%.
+    static var groupCaps: Font { .system(size: 10.5, weight: .bold) }
+    /// READ, SAVE: Inter Bold / Heavy 9.5.
+    static var readTag: Font { .system(size: 9.5, weight: .bold) }
+    static var saveTag: Font { .system(size: 9.5, weight: .heavy) }
+    /// A pill on the wash (stations, dumbbells, bench): Inter Semibold 13.
+    static func washChip(_ size: CGFloat) -> Font { .system(size: size, weight: .semibold) }
+    /// The payoff's Change: Inter Semibold 14.
+    static var change: Font { .system(size: 14, weight: .semibold) }
+}
+
+// MARK: - R1 layout
+
+/// R1's sizes on a tall phone and on an iPhone SE (667 pt): the SE's strip
+/// is 104 (16%), its question 24 and its answers 54 tall.
+enum ObLayout {
+    /// A screen under 700 pt tall: the iPhone SE.
+    static var compact: Bool {
+        let scenes: [UIWindowScene] = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let window = scenes.compactMap(\.keyWindow).first ?? scenes.first?.windows.first,
+              window.bounds.height > 0 else { return false }
+        return window.bounds.height < 700
+    }
+}
+
+// MARK: - R1 controls
+
+/// Back on the wash: a 38 pt circle, black 26% with a white 12% edge.
+struct ObBack: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            ObIconView(icon: .back, size: 16, tone: .plain(.white))
+                .frame(width: 38, height: 38)
+                .background(ObInk.onWash, in: .circle)
+                .overlay { Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1) }
+                .contentShape(MinHitShape())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Back")
+        .accessibilityIdentifier("obBack")
+    }
+}
+
+/// "Skip" or "Not now" on the wash: a 34 pt pill, black 26%.
+struct ObWashPill: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(ObType.washPill)
+                .foregroundStyle(Color.white)
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, 15)
+                .frame(height: 34)
+                .background(ObInk.onWash, in: .capsule)
+                .overlay { Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1) }
+                .contentShape(MinHitShape())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("obSkip")
+    }
+}
+
+/// The six steps as slim bars on the wash: done and current white, to come
+/// black 24%.
+struct ObBars: View {
+    let step: Int
+    static let steps = 6
+
+    var body: some View {
+        HStack(spacing: 5) {
+            ForEach(0..<Self.steps, id: \.self) { i in
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(i < step ? Color.white : Color.black.opacity(0.24))
+                    .frame(height: 4)
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel(step > Self.steps ? "All steps done" : "Step \(step) of \(Self.steps)")
+    }
+}
+
+/// A picked answer's white tick, or an empty white 20% ring.
+struct ObTick: View {
+    let on: Bool
+    var size: CGFloat = 24
+
+    var body: some View {
+        ZStack {
+            if on {
+                Circle().fill(Color.white)
+                ObIconView(icon: .check, size: (size * 0.6).rounded(), tone: .plain(ObInk.black))
+            } else {
+                Circle().strokeBorder(Color.white.opacity(0.2), lineWidth: 2)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+/// One answer on the wash (R1): its own dark tile, r20; picked, #1F1F22
+/// with a 2 pt white ring and the white tick, the name bold. Kit's answers
+/// carry their icon in a 34 pt #1D1D20 square. The words follow Dynamic
+/// Type (to accessibility 2) and the tile grows with them.
+struct ObTile: View {
+    var icon: ObIcon? = nil
+    let title: String
+    var detail: String? = nil
+    let on: Bool
+    var height: CGFloat = 66
+    /// Kit's folded answers: one line, a point smaller.
+    var folded = false
+    let action: () -> Void
+
+    @ScaledMetric(relativeTo: .body) private var titleSize: CGFloat = 16.5
+    @ScaledMetric(relativeTo: .footnote) private var detailSize: CGFloat = 13
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        let size = folded ? titleSize * 15.5 / 16.5 : titleSize
+        Button(action: action) {
+            HStack(spacing: 13) {
+                if let icon {
+                    ObIconView(icon: icon, size: 24, tone: .mono)
+                        .frame(width: 34, height: 34)
+                        .background(Sprint.s2, in: .rect(cornerRadius: 11, style: .continuous))
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title)
+                        .font(.system(size: size, weight: on ? .bold : .semibold))
+                        .tracking(-0.01 * size)
+                        .foregroundStyle(Color.white)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.85)
+                    if let detail {
+                        Text(detail)
+                            .font(.system(size: detailSize, weight: .medium))
+                            .foregroundStyle(on ? Color.white.opacity(0.74) : ObInk.grey)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.85)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                ObTick(on: on)
+            }
+            .padding(.leading, icon == nil ? 18 : 14)
+            .padding(.trailing, 16)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: height)
+            .background(on ? ObInk.picked : Sprint.s1, in: shape)
+            .overlay {
+                if on {
+                    shape.strokeBorder(Color.white, lineWidth: 2)
+                } else {
+                    shape.strokeBorder(Color.white.opacity(0.06), lineWidth: 1)
+                }
+            }
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// A number key on the wash (Days): a dark tile, Unbounded 30; picked, the
+/// white ring and the number white.
+struct ObDayKey: View {
+    let day: Int
+    let on: Bool
+    var height: CGFloat = 72
+    let action: () -> Void
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        Button(action: action) {
+            Text("\(day)")
+                .font(ObType.wide(30))
+                .tracking(-0.04 * 30)
+                .foregroundStyle(on ? Color.white : ObInk.grey)
+                .frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
+                .background(on ? ObInk.picked : Sprint.s1, in: shape)
+                .overlay {
+                    if on {
+                        shape.strokeBorder(Color.white, lineWidth: 2)
+                    } else {
+                        shape.strokeBorder(Color.white.opacity(0.06), lineWidth: 1)
+                    }
+                }
+                .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(day) days")
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// A pill on the wash (a home gym's station, the dumbbells, the bench):
+/// 32 tall; picked, #1F1F22 with a 1.5 pt white ring and a small tick.
+struct ObWashChip: View {
+    let title: String
+    let on: Bool
+    var height: CGFloat = 32
+    var size: CGFloat = 13
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                if on {
+                    ObIconView(icon: .check, size: 12, tone: .plain(.white))
+                }
+                Text(title)
+                    .font(ObType.washChip(size))
+                    .foregroundStyle(on ? Color.white : Color.white.opacity(0.62))
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            .padding(.horizontal, 12)
+            .frame(height: height)
+            .background(on ? ObInk.picked : Sprint.s1, in: .capsule)
+            .overlay {
+                if on {
+                    Capsule().strokeBorder(Color.white, lineWidth: 1.5)
+                } else {
+                    Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
+                }
+            }
+            .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// The step's one button at its foot: white once there is an answer, grey
+/// #1D1D20 with #6D6D74 words and inert until then.
+struct ObGo<Lead: View>: View {
+    let title: String
+    var enabled = true
+    let lead: Lead
+    let action: () -> Void
+
+    init(_ title: String, enabled: Bool = true, action: @escaping () -> Void, @ViewBuilder lead: () -> Lead) {
+        self.title = title
+        self.enabled = enabled
+        self.action = action
+        self.lead = lead()
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                lead
+                Text(title).font(ObType.go).tracking(-0.015 * 17).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(enabled ? Sprint.onPrimary : ObInk.quiet)
+            .frame(maxWidth: .infinity, minHeight: 56, maxHeight: 56)
+            .background(enabled ? Sprint.primary : Sprint.s2, in: .capsule)
+            .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .pressFeel()
+        .disabled(!enabled)
+    }
+}
+
+extension ObGo where Lead == EmptyView {
+    init(_ title: String, enabled: Bool = true, action: @escaping () -> Void) {
+        self.init(title, enabled: enabled, action: action) { EmptyView() }
+    }
+}
+
+/// The payoff's grey button beside Start: #1D1D20 with a white 8% edge.
+struct ObGoGrey: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(ObType.goGrey)
+                .foregroundStyle(Color.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity, minHeight: 56, maxHeight: 56)
+                .background(Sprint.s2, in: .capsule)
+                .overlay { Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1) }
+                .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// READ in grey caps, or SAVE: black words on a green pill.
+struct ObReadTag: View {
+    let saves: Bool
+
+    var body: some View {
+        if saves {
+            Text("SAVE")
+                .font(ObType.saveTag)
+                .tracking(0.76)
+                .foregroundStyle(HomeLook.tick)
+                .padding(.horizontal, 7)
+                .frame(height: 20)
+                .background(Sprint.done, in: .capsule)
+        } else {
+            Text("READ")
+                .font(ObType.readTag)
+                .tracking(0.76)
+                .foregroundStyle(ObInk.grey)
+        }
+    }
+}
+
+/// Caps over a group on the wash ("IN YOUR GYM"), white 62%, with a note
+/// on the right ("4 of 9"), white 45%.
+struct ObGroupHead: View {
+    let title: String
+    let note: String
+
+    var body: some View {
+        HStack {
+            Text(title.uppercased())
+                .font(ObType.groupCaps)
+                .tracking(0.945)
+                .foregroundStyle(Color.white.opacity(0.62))
+            Spacer(minLength: 8)
+            Text(note)
+                .font(ObType.listLine)
+                .foregroundStyle(Color.white.opacity(0.45))
+        }
+        .lineLimit(1)
+    }
 }
 
 // MARK: - The question

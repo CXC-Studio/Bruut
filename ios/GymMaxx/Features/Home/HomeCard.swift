@@ -9,7 +9,7 @@ import SwiftUI
 
 /// One stat on the card: a wide number and its grey word ("49 min"), or
 /// the day's main lift alone in the wide face ("Deadlift").
-struct HomeCardRow: Identifiable {
+struct HomeCardRow: Identifiable, Equatable {
     enum Tone { case plain, gold }
 
     let value: String
@@ -26,7 +26,7 @@ struct HomeCardRow: Identifiable {
 }
 
 /// What the card shows in a state.
-struct HomeCardContent {
+struct HomeCardContent: Equatable {
     var eyebrow: String
     var title: String
     /// The green "Trained" line over the rows.
@@ -51,6 +51,27 @@ struct HomeCardContent {
         if let note { parts.append(note) }
         return (parts + rows.map(\.spoken)).joined(separator: ". ")
     }
+
+    /// "49 min", "5 exercises", then the day's main lift, its first.
+    static func planRows(_ workout: TodayWorkout, minutes: Int?) -> [HomeCardRow] {
+        var out: [HomeCardRow] = []
+        if let minutes { out.append(HomeCardRow(value: "\(minutes)", word: "min")) }
+        let n = workout.items.count
+        out.append(HomeCardRow(value: "\(n)", word: n == 1 ? "exercise" : "exercises"))
+        if let lift = workout.items.first?.lift.name { out.append(HomeCardRow(value: lift, lift: true)) }
+        return out
+    }
+
+    /// Day one's card (CE2): "DAY ONE", "First workout", the first
+    /// workout's stats and muscles, this week. Home shows it until the first
+    /// workout is saved; onboarding's strip resolves to it at Kit and its
+    /// payoff shows it whole, from this one constructor, so the hand-off is
+    /// the same card.
+    static func dayOne(_ workout: TodayWorkout, minutes: Int?, week: HomeWeek) -> HomeCardContent {
+        HomeCardContent(eyebrow: HomeCardWords.eyebrow(.dayOne, week: week, trainedToday: false, doneAt: nil, daysOff: nil),
+                        title: "First workout", rows: planRows(workout, minutes: minutes),
+                        lit: HomeView.muscles(workout.items.map(\.shown)), week: week, heroID: "todayHero")
+    }
 }
 
 struct HomeWorkoutCard: View {
@@ -58,6 +79,9 @@ struct HomeWorkoutCard: View {
     var openWorkout: () -> Void = {}
     var openMuscles: () -> Void = {}
     var openWeek: () -> Void = {}
+    /// Off, nothing on it is a button: onboarding's payoff shows the card
+    /// before there is anything to open, read whole by VoiceOver.
+    var live = true
 
     var body: some View {
         GeometryReader { geo in
@@ -118,18 +142,8 @@ struct HomeWorkoutCard: View {
             .frame(width: size.width, height: size.height)
             // The figure first, so the words sit over its edge if they meet.
             .overlay(alignment: .topLeading) {
-                Button(action: openMuscles) {
-                    HalftoneBody(side: HalftonePick.side(for: content.lit), lit: content.lit,
-                                 region: HalftonePick.region(for: content.lit), density: HomeLook.bodyDensity)
-                        .frame(width: figure.width, height: figure.height)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Muscles")
-                .accessibilityValue(content.lit.isEmpty ? "" : "Today: \(HomeView.names(content.lit, limit: 4))")
-                .accessibilityHint("Opens the muscle map")
-                .accessibilityIdentifier("homeBody")
-                .offset(x: figure.minX, y: figure.minY)
+                figureView(figure)
+                    .offset(x: figure.minX, y: figure.minY)
             }
             .overlay(alignment: .topLeading) {
                 words(metrics: m, title: title, titleTop: titleTop, rowsTop: rowsTop, column: column,
@@ -141,16 +155,46 @@ struct HomeWorkoutCard: View {
                     .offset(y: line)
             }
             .overlay(alignment: .topLeading) {
-                Button(action: openWeek) {
-                    HomeWeekStrip(week: content.week, height: m.square, splash: true)
-                        .frame(width: size.width - 2 * m.pad, height: m.square)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint("Opens the calendar")
-                .accessibilityIdentifier("homeWeek")
-                .offset(x: m.pad, y: line + 1 + m.weekTop)
+                weekView(width: size.width - 2 * m.pad, metrics: m)
+                    .offset(x: m.pad, y: line + 1 + m.weekTop)
             }
+    }
+
+    /// The figure: a tap opens the muscle map.
+    @ViewBuilder
+    private func figureView(_ figure: CGRect) -> some View {
+        let dots = HalftoneBody(side: HalftonePick.side(for: content.lit), lit: content.lit,
+                                region: HalftonePick.region(for: content.lit), density: HomeLook.bodyDensity)
+            .frame(width: figure.width, height: figure.height)
+        if live {
+            Button(action: openMuscles) { dots.contentShape(.rect) }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Muscles")
+                .accessibilityValue(content.lit.isEmpty ? "" : "Today: \(HomeView.names(content.lit, limit: 4))")
+                .accessibilityHint("Opens the muscle map")
+                .accessibilityIdentifier("homeBody")
+        } else {
+            dots
+        }
+    }
+
+    /// The week: a tap opens the calendar. Home's squares are where the
+    /// launch splash lands its plates.
+    @ViewBuilder
+    private func weekView(width: CGFloat, metrics m: HomeCardMetrics) -> some View {
+        if live {
+            Button(action: openWeek) {
+                HomeWeekStrip(week: content.week, height: m.square, splash: true)
+                    .frame(width: width, height: m.square)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Opens the calendar")
+            .accessibilityIdentifier("homeWeek")
+        } else {
+            HomeWeekStrip(week: content.week, height: m.square)
+                .frame(width: width, height: m.square)
+        }
     }
 
     // MARK: The words
@@ -192,7 +236,7 @@ struct HomeWorkoutCard: View {
                 .alignmentGuide(.leading) { _ in -m.pad }
         }
         let spoken = content.spoken
-        if content.opens {
+        if content.opens, live {
             Button(action: openWorkout) { block.contentShape(.rect) }
                 .buttonStyle(.plain)
                 .accessibilityElement(children: .ignore)
