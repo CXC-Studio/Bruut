@@ -877,7 +877,9 @@ struct TrainDayCard: View {
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .disabled(model.opens == .nothing)
+            // Not `.disabled`: a disabled button dims its words, and a day
+            // to come or a rest day reads at full strength.
+            .allowsHitTesting(model.opens != .nothing)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(model.spoken)
             .accessibilityHint(model.opens == .preview ? "Opens the lifts" : model.opens == .calendar ? "Opens the calendar" : "")
