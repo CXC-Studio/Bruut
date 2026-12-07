@@ -171,7 +171,11 @@ struct HealthHero<Figure: View>: View {
                 headline
                     .padding(.top, 2)
                 Spacer(minLength: 0)
+                // The figure's slot is the headline's height: a taller one
+                // (the bottle, the photo, an icon) runs down beside the
+                // sentence rather than push it down.
                 figure
+                    .frame(height: 50, alignment: .top)
                     .layoutPriority(1)
             }
             if let sentence { sentence }

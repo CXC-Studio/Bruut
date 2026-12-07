@@ -402,7 +402,7 @@ struct StepWeekBars: View {
                         .stroke(Color.white.opacity(0.3), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
                         .frame(height: 1)
                         .offset(y: gy)
-                    Text(StepsTileWords.short(goal).number + StepsTileWords.short(goal).suffix)
+                    Text(ProfileGoalsPage.stepsText(goal))
                         .font(HealthLook.gaugeLabel)
                         .tracking(0.6)
                         .foregroundStyle(HealthLook.footInk)

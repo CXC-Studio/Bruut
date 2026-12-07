@@ -130,7 +130,7 @@ enum ReadinessDays {
     /// Scores by day, oldest first, today last when there is one.
     static func scores(today: Int?) -> [(date: Date, score: Int)] {
         let cal = Calendar.current
-        let start = cal.startOfDay(for: .now)
+        let start = cal.startOfDay(for: HomeDemo.now)
         if Motion.uiTesting, !Recovery.walkOff {
             let week = [74, 80, 76, 64, 69, 72, today ?? Mock.readiness]
             return week.enumerated().compactMap { i, s in
@@ -143,15 +143,18 @@ enum ReadinessDays {
     /// Today's score less yesterday's, nil without both.
     static func change(_ days: [(date: Date, score: Int)]) -> Int? {
         let cal = Calendar.current
-        guard let today = days.last, cal.isDateInToday(today.date),
-              let yesterday = days.last(where: { cal.isDateInYesterday($0.date) }) else { return nil }
+        // "Today" is the walk's moment under UI tests (HomeDemo), else now.
+        let now = HomeDemo.now
+        guard let today = days.last, cal.isDate(today.date, inSameDayAs: now),
+              let before = cal.date(byAdding: .day, value: -1, to: now),
+              let yesterday = days.last(where: { cal.isDate($0.date, inSameDayAs: before) }) else { return nil }
         return today.score - yesterday.score
     }
 
     /// The mean of the last seven days' scores, nil with fewer than three.
     static func average(_ days: [(date: Date, score: Int)]) -> Int? {
         let cal = Calendar.current
-        guard let from = cal.date(byAdding: .day, value: -6, to: cal.startOfDay(for: .now)) else { return nil }
+        guard let from = cal.date(byAdding: .day, value: -6, to: cal.startOfDay(for: HomeDemo.now)) else { return nil }
         let week = days.filter { $0.date >= from }.map(\.score)
         guard (week.count >= 3) else { return nil }
         return Int((Double(week.reduce(0, +)) / Double(week.count)).rounded())
@@ -284,7 +287,7 @@ struct ReadinessWeekRow: View {
     var body: some View {
         let cal = Calendar.current
         let week = Self.week(cal)
-        let today = cal.startOfDay(for: .now)
+        let today = cal.startOfDay(for: HomeDemo.now)
         HStack(spacing: 7) {
             ForEach(week, id: \.self) { d in
                 let s = days.first { cal.isDate($0.date, inSameDayAs: d) }?.score
@@ -324,7 +327,7 @@ struct ReadinessWeekRow: View {
     static func week(_ cal: Calendar) -> [Date] {
         var c = cal
         c.firstWeekday = 2
-        let start = c.dateInterval(of: .weekOfYear, for: .now)?.start ?? c.startOfDay(for: .now)
+        let start = c.dateInterval(of: .weekOfYear, for: HomeDemo.now)?.start ?? c.startOfDay(for: HomeDemo.now)
         return (0..<7).compactMap { c.date(byAdding: .day, value: $0, to: start) }
     }
 

@@ -128,7 +128,10 @@ struct StepChartCard: View {
             HStack(alignment: .top, spacing: Space.g2) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: Space.g1) {
-                        Caps(text: title(p))
+                        ViewThatFits(in: .horizontal) {
+                            Caps(text: title(p)).fixedSize()
+                            Caps(text: range == .day ? "By hour" : "A day").fixedSize()
+                        }
                             .contentTransition(.opacity)
                             .accessibilityAddTraits(.isHeader)
                         if canGoBack(p) || offset < 0 {

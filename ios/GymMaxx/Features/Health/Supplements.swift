@@ -98,13 +98,13 @@ final class SupplementStore {
         return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
 
-    func isTaken(_ entry: SupplementEntry, on date: Date = .now) -> Bool {
+    func isTaken(_ entry: SupplementEntry, on date: Date = HomeDemo.now) -> Bool {
         entry.takenDays.contains(Self.dayKey(date))
     }
 
     func toggle(_ id: UUID) {
         guard let i = items.firstIndex(where: { $0.id == id }) else { return }
-        let today = Self.dayKey(.now)
+        let today = Self.dayKey(HomeDemo.now)
         if items[i].takenDays.contains(today) {
             items[i].takenDays.removeAll { $0 == today }
         } else {
@@ -116,7 +116,7 @@ final class SupplementStore {
 
     /// Ticks every supplement in a slot for today.
     func markAll(_ slot: SupplementSlot) {
-        let today = Self.dayKey(.now)
+        let today = Self.dayKey(HomeDemo.now)
         for i in items.indices where items[i].slot == slot && !items[i].takenDays.contains(today) {
             items[i].takenDays.append(today)
             prune(i)
@@ -130,7 +130,7 @@ final class SupplementStore {
     /// on your list, so one added yesterday isn't counted as missed all week.
     var lastSevenDays: (taken: Int, possible: Int) {
         let cal = Calendar.current
-        let today = cal.startOfDay(for: .now)
+        let today = cal.startOfDay(for: HomeDemo.now)
         var taken = 0, possible = 0
         for back in 0..<7 {
             guard let day = cal.date(byAdding: .day, value: -back, to: today) else { continue }
@@ -147,7 +147,7 @@ final class SupplementStore {
     /// against the supplements on your list that day.
     var lastSevenDaysByDay: [(taken: Int, possible: Int)] {
         let cal = Calendar.current
-        let today = cal.startOfDay(for: .now)
+        let today = cal.startOfDay(for: HomeDemo.now)
         return (0..<7).reversed().map { (back: Int) -> (taken: Int, possible: Int) in
             guard let day = cal.date(byAdding: .day, value: -back, to: today) else { return (0, 0) }
             let key = Self.dayKey(day)
@@ -161,7 +161,7 @@ final class SupplementStore {
     }
 
     private func prune(_ i: Int) {
-        guard let cutoff = Calendar.current.date(byAdding: .day, value: -60, to: .now) else { return }
+        guard let cutoff = Calendar.current.date(byAdding: .day, value: -60, to: HomeDemo.now) else { return }
         let floor = Self.dayKey(cutoff)
         // Keys sort as dates, so a string compare is a date compare.
         items[i].takenDays = items[i].takenDays.filter { $0 >= floor }.sorted()
@@ -177,7 +177,7 @@ final class SupplementStore {
     /// magnesium two days back.
     private static var demo: [SupplementEntry] {
         let cal = Calendar.current
-        let added = cal.date(byAdding: .day, value: -30, to: .now) ?? .now
+        let added = cal.date(byAdding: .day, value: -30, to: HomeDemo.now) ?? HomeDemo.now
         let stack: [(name: String, dose: String, slot: SupplementSlot, today: Bool)] = [
             ("Creatine", "5 g", .morning, true),
             ("Vitamin D3", "2,000 IU", .morning, true),
@@ -188,7 +188,7 @@ final class SupplementStore {
         return stack.map { item in
             var days: [String] = []
             for back in 0..<30 {
-                guard let day = cal.date(byAdding: .day, value: -back, to: .now) else { continue }
+                guard let day = cal.date(byAdding: .day, value: -back, to: HomeDemo.now) else { continue }
                 if back == 0 && !item.today { continue }
                 if back == 2 && item.slot == .night { continue }
                 days.append(dayKey(day))
@@ -347,7 +347,7 @@ struct SupplementsPage: View {
     private var week: some View {
         let cal = Calendar.current
         let days = store.lastSevenDaysByDay
-        let today = cal.startOfDay(for: .now)
+        let today = cal.startOfDay(for: HomeDemo.now)
         let monday = ReadinessWeekRow.week(cal)
         let cells: [(taken: Int, possible: Int, letter: String, future: Bool)] = monday.map { d in
             let back = cal.dateComponents([.day], from: cal.startOfDay(for: d), to: today).day ?? 0
@@ -423,9 +423,10 @@ struct SupplementsPage: View {
         .aheadTile()
     }
 
-    /// "5 g · Morning": the dose and when.
+    /// "5 g · Morning", "200 mg · Before Pull": the dose and when.
     private func detail(_ item: SupplementEntry) -> String {
-        [item.dose, item.slot.title].filter { !$0.isEmpty }.joined(separator: " · ")
+        let when = item.slot == .training ? workoutName.map { "Before \($0)" } ?? item.slot.title : item.slot.title
+        return [item.dose, when].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     /// One supplement, 52 tall: its pill tile, the name over the dose and

@@ -26,6 +26,8 @@ struct WeightEntrySheet: View {
     @State private var date: Date
     @State private var confirmDelete = false
     @State private var pickingDate = false
+    /// The sheet's height: a small phone gets smaller keys so it all fits.
+    @State private var height: CGFloat = 800
     @Environment(\.dismiss) private var dismiss
 
     /// What it opened with, as shown, to tell a real edit from none.
@@ -76,7 +78,8 @@ struct WeightEntrySheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.g4) {
+        let compact = height < 660
+        VStack(alignment: .leading, spacing: compact ? Space.g2 : Space.g4) {
             SheetTopRow(title: mode == .new ? "Log" : title, close: { dismiss() }) {
                 if mode == .new, let measure {
                     MiniTrack(options: ["Weight", "Measurements"], selected: "Weight", title: { $0 },
@@ -90,7 +93,7 @@ struct WeightEntrySheet: View {
             nudges
             if mode != .goal { whenRow }
             Spacer(minLength: 0)
-            NumberPad(keys: Self.keys, columns: 3, height: 52) { press($0) }
+            NumberPad(keys: Self.keys, columns: 3, height: compact ? 40 : 52) { press($0) }
             Button { save() } label: {
                 Label(saveTitle, systemImage: "checkmark")
                     .frame(maxWidth: .infinity)
@@ -105,6 +108,12 @@ struct WeightEntrySheet: View {
         .padding(.horizontal, Space.gutter)
         .padding(.top, Space.g3)
         .padding(.bottom, Space.g2)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.height
+        } action: { h in
+            height = h
+        }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .presentationBackground(Ahead.sheet)

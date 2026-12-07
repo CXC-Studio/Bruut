@@ -14,6 +14,7 @@ struct BodyPage: View {
     @State private var recovery = Recovery.shared
     @State private var sheet: BodySheet? = BodyPage.staged
     @Environment(\.openURL) private var openURL
+    @Environment(WorkoutSession.self) private var session
 
     /// Everything the page opens.
     enum BodySheet: Identifiable {
@@ -105,7 +106,8 @@ struct BodyPage: View {
                 logButton
                     .padding(.horizontal, Space.gutter)
                     .padding(.top, 12)
-                    .padding(.bottom, 20)
+                    // Home's Start slot: 20 above the floating nav.
+                    .padding(.bottom, BottomNav.floating(workout: session.isActive) + 20)
                     .background {
                         LinearGradient(colors: [Sprint.bg.opacity(0), Sprint.bg], startPoint: .top, endPoint: .init(x: 0.5, y: 0.35))
                             .ignoresSafeArea(edges: .bottom)
@@ -497,7 +499,10 @@ struct BodyWeightChart: View {
         let held = selected.flatMap { pts.indices.contains($0) ? pts[$0] : nil }
         VStack(alignment: .leading, spacing: Space.g3) {
             HStack(spacing: Space.g2) {
-                Caps(text: "Trend · \(range.spoken.replacingOccurrences(of: "Last ", with: ""))")
+                ViewThatFits(in: .horizontal) {
+                    Caps(text: "Trend · \(range.spoken.replacingOccurrences(of: "Last ", with: ""))").fixedSize()
+                    Caps(text: "Trend").fixedSize()
+                }
                 Spacer(minLength: Space.g2)
                 // The switch steps aside while a day is held.
                 MiniTrack(options: BodyRange.allCases, selected: range, title: { $0.short },
