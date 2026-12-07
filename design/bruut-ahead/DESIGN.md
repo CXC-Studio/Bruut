@@ -182,7 +182,7 @@ The first screen fits above the nav on every phone: the card takes what the head
 4. The slot on the program you're on: a dark strip, green disc "**On it** · week 3 of 4" and a grey "Restart from day 1" pill inside it; Restart asks first ("Restart Training Max Waves from day 1? Your maxes and log stay."). On any other program: "Start program", the white button, with "Replaces **Training Max Waves** from your next workout. Your log stays as it is." over it.
 
 ## Back, close and minimise
-The page mockups draw the back control top right in the avatar's circle; the owner rejected that. Back, close and minimise go top LEFT, the standard iOS place, on every page; the avatar stays top right on the Train tab only. The edge swipe back works on every pushed page.
+The page mockups draw the back control top right in the avatar's circle; the owner rejected that. Back, close and minimise go top LEFT, the standard iOS place, on every page (Train's and Progress's alike); the avatar stays top right on the tabs only. The edge swipe back works on every pushed page.
 
 ## Health (top to bottom; `health.html`)
 - No wash: flat black, on the tab and on every page behind it except Water. Readiness carries the colour (green Ready, amber Hold or Back off). A wash would either fight that word or repeat it, and it must not echo Water's blue or the red and violet days.
@@ -262,67 +262,98 @@ The page mockups draw the back control top right in the avatar's circle; the own
 4. Over a hairline, the state: locked, the maths ("**1 more record** and it's yours." with the count in gold for Gold, white for the workout icons), a 10 segment bar, "9 of 10 records. The newest was tonight: …". Earned and not in use: the one white button "Use Blackout". In use: "In use" green.
 5. Footer, 12.5 grey: "Earn new icons by training. They're never for sale."
 
-## Progress (top to bottom; `progress.html`)
-- A main tab, so it wears the day's wash like Home and Train (red on a training day, violet on a rest day). Every page behind it is flat black: gold, green and the dot body carry those pages.
-- The pattern on every Progress page: a huge numeral (Unbounded Bold 112, tracking -6%), the noun beside it (Unbounded 24) and its state under the noun as a coloured word (Inter Bold 15). Gap between numeral and noun 12% of the numeral's size, noun top at 29% of it.
-- Header as Train: "Fri, Dec 4 · Progress" at 22, 67; avatar right. Scrolled: black behind it, "11 weeks on target" on the right.
-1. Hero: the streak, "11" + "weeks" + "on target" (white, after a 16 pt green tick disc: it sits on the wash). Under it the maths, Inter Semibold 18: "**3 of 4** this week. One more by Sunday makes it 12."
-2. Twelve weeks, oldest left: a column per week, 18 wide, of 4 bars 7 tall (3 apart, r2.5), one per workout of the target, green when done; this week's still-to-come bars dashed white. "Sep 14" left and "This week" right, 11 pt.
-3. Stats row as Home: "44 workouts · 9 records · ▲6% stronger" (records gold), 13 pt gaps.
-4. Estimated maxes, one tile, 2 × 2 cells split by hairlines: the four main lifts (Bench Press, Back Squat, Deadlift, Overhead Press). Name 12.5 grey, the max Unbounded 28 + "LB", "▲ 18 lb" green (over 90 days, said in the tile's label), a 50 × 22 white-white line of the 90 days ending in a white dot. A cell opens the lift. "All lifts ›" opens the lift list.
-5. Scrolling: the doors (below), then the nav (Progress on).
-- Doors, in this order, nothing else on the tab:
-  - Calendar tile, 164 tall: "19" Unbounded 44, "workouts in 5 weeks", "5 record days" gold; the last 5 weeks as 18 pt squares (r5) on the right with weekday letters.
-  - Records, Badges, Muscles: three tiles in a row, 136 tall. Title + chevron, a picture of what is behind (the gold plate 56; the newest medal, 48 (today The 100s in platinum), with two earned ones fanned behind at 32; this week's dot body, chest up), the count (9 plates in gold, 14 of 32, 82 sets).
-  - Monthly recap tile: "November" Unbounded 24, "**17 workouts** · ▲ 1 on October", four week bars (the latest white).
-  - Year in Iron row, 66 tall: a "2026" tile, "Your year, page by page. Opens Dec 26." It opens the pages when the year is ready.
+## Progress: C, the Bento tab (`progress-tab.html` `?shot=C` and `?shot=C-sc`; `progress-tab-bento.png`, `progress-tab-bento-scrolled.png`)
+The owner chose C, Bento, from the Progress mockups (Dec 2026); it replaces the doors under the maxes. Points are the mockup's 393 x 852 screen, 20 pt gutter (the app keeps its 16). Every number comes from this phone's log and the app's own rules (weeks on target, records, badges, estimated maxes, muscles); the mockup's numbers are examples. Top to bottom:
+- The day's wash, like Home and Train (red on a training day, violet on a rest day). Header as Train: "Sun, Dec 6 · Progress", Inter Medium 15 white 88% at 66; the avatar right (38, black 26%, 1 pt white 12% ring). The avatar is top right on the tab only.
+1. **The streak hero** at 104: the weeks on target, Unbounded Bold 80 (tracking -6%, line height 0.8), "weeks" Unbounded 21 beside it (12% of the numeral away), and under the noun a 16 pt green disc and "on target" Inter Bold 14, white on the wash. On the right, right-aligned at 112, Inter Semibold 13 white 78% with the count white bold: "**3 of 4** this week" over the week's maths:
+   - Today is a training day still to do and it closes the week: "Pull today makes it 12" (the name is the workout Start opens, `TrainBoardState.shortName`).
+   - Today still to do but the week needs more: "Pull today, 1 more by Sunday".
+   - Otherwise "1 more by Sunday makes it 12", and once the week's target is met "This week is on target".
+2. **Twelve weeks** at 196: a column per week (12 across the gutter, 6 apart), each 34 tall with a bar per workout of that week's target (3 apart, r2.5): green done, black 25% missed; this week's bars still to come a 1.3 pt white 70% outline.
+3. **The stats row** at 250: "57 workouts · 13 records · ▲7% stronger" (numbers Unbounded 20, words Inter 14 white 66%, 20 apart; records gold). Stronger is the four main lifts' summed estimated maxes against 90 days ago, shown only when up.
+4. **Estimated maxes**, one tile at 292 (168 tall): caps "ESTIMATED MAXES · 90 DAYS" (Inter Bold 10.5, 9% tracking, `#8D8D94`) at 16, 16 and "All lifts ›" Inter Semibold 12.5 `#B9B9BF` right; 2 × 2 cells from 40, split by white 6% hairlines: the name Inter Semibold 12 `#B9B9BF`, the max Unbounded 22 and "▲ 13" Inter Bold 12 green beside it, a 46 × 22 white line of the 90 days (the estimate as it stood each week, ending in a 3 pt dot) at the cell's top right. A cell opens the lift; All lifts opens All lifts.
+5. **Calendar and Records**, two tiles side by side at 470, 140 tall, 10 apart, each with caps at 16, 16 and a `#55555B` chevron at the top right:
+   - Calendar: the last five weeks (this one last), a row per week of seven bars 9 tall (3 apart, r3): green trained, gold a record day, `#26262B` otherwise, today a 1.5 pt white ring. At the foot "20" Unbounded 22 and "in 5 weeks" Inter 12 `#8D8D94`. **The count is the green and gold bars drawn**, never anything else; a log younger than five weeks says "in 2 weeks" or "this week".
+   - Records: "13" Unbounded 30 gold and "plates" Inter 12 gold 80%, the gold plate 40 at the right; at the foot "NEWEST · DEC 4" caps 10 and "140 × 8 · seated OHP" (the weight Unbounded 16 gold, the rest Inter 12.5 gold 80%). The newest record's own day: "TODAY" only when a workout saved today set it.
+6. **Badges, Muscles and the month**, three tiles at 620, 124 tall, 10 apart, caps at 14, 14:
+   - Badges: the newest **earned** medal (36) inside a 50 pt ring (4 pt, `#2C2C31` track, white arc for earned of all), "20" Unbounded 18 and "of 46" (lift badges and step awards, as the Badges page counts them).
+   - Muscles: this week's dot body, chest up, lit by sets; "75" and "sets" (this week's hard sets).
+   - The last finished month by name ("NOVEMBER"): its weeks as bars 11 wide (4 apart, r3, up to 44 tall), the latest `#F4F4F5`, the rest `#55555B`; "17" and "workouts".
+7. Below the fold, full width:
+   - **Year in Iron**, 104 tall: caps and chevron, "2026" Unbounded 30, "Your year, page by page." and when it opens (Inter 13 grey); three pages at the right (26 × 36, r5, `#3A3A40`, `#4A4A52`, `#F4F4F5`, turned −6°, 0°, 6°). It opens the book once it is ready (December, once 8 workouts are logged; that rule is unchanged).
+   - **This month so far**, 118 tall: caps, the month Unbounded 24, "**3** workouts · **52k** lb · **1** record" Inter 13 grey with the numbers white bold (records gold). Only this month's saved workouts and plates. Tap: the calendar.
+8. The nav (Progress lit).
 
-## Calendar (`progress.html`)
-- Black. Header with back: "Fri, Dec 4 · Calendar".
-1. The month, Unbounded Bold 34, ‹ › as 36 pt circles at the right. A sideways swipe also pages.
-2. The month in one stats row: "17 workouts · 331k lb · 4 records" (records gold).
-3. Weekday letters, then the month's squares, 32 pt, r11, 5 pt row gap, the number inside (Inter 12.5). Trained: green with a dark number. Record day: gold. Rest: white 4.5% with a grey number. Today: a 2 pt white ring inside. Picked: a white ring outside (black 2 pt gap, then 2 pt white). Planned: black with a white dot. One green for every trained day: the current app's three greens by volume become one green.
-4. The picked day's state as a word: the gold plate 20 and "New record" gold (or "Trained" green, "Rest day" grey), then "· Fri, Nov 13".
-5. The day's workout on a tile: name Unbounded 19, "6:31 – 7:22 PM · 51 min" right, a row per lift (tile, name, "4 × 8 · 180 lb · ↳ D1 135 × 10", the weight right, a gold plate and gold weight on a record). "+ N more lifts", the battle strip and totals follow. Tap: the whole workout, every set, Share.
-6. Scrolling: the month's trained days as rows (date stacked, state word coloured, detail grey). A row picks its day.
+**Quiet states** (a tile never shows a made-up number or a lone zero; it says what's true in the same type):
+- No workouts yet (day one): the hero is the weekly target, "4" + "a week" + "your target" (no tick), right "Your first workout / starts the streak"; the twelve weeks are empty slots with this week outlined; no stats row but one grey line, "Your numbers start with your first workout."; the maxes tile holds one line ("Log a bench, squat, deadlift or overhead press and its max lands here."); Calendar's squares are drawn with today ringed and the foot says "Starts today"; Records shows the plate dimmed, "No plates yet" and "Beat a best and it hangs here."; Badges shows the empty ring and "46 to earn"; Muscles the unlit body and "None yet"; the month tile is this month, its weeks as empty slots and "Recap Jan 1"; Year in Iron says when it opens; this month says "No workouts yet this month."
+- Streak not started but workouts this week (one week of data): the hero is this week, "3" + "of 4" + "this week", right "Pull today makes it 4 of 4" or "1 more by Sunday"; a lift with one session shows its max and "1 session" grey, no line; Calendar says "this week".
+- A lift never logged: its cell says "Not logged" grey, no line. Held over 90 days: "Held" grey.
+- No records yet: the Records tile as on day one. No badges yet: as on day one.
 
-## A lift (`progress.html`)
-- Black. Header with back: "Fri, Dec 4 · Bench Press"; the lift's drawing as a 40 pt tile at the right opens How to. Opened from a max, a lift row anywhere, or the logger (which keeps rest running in the header).
-1. The estimated max, Unbounded 64, "LB / EST. MAX" caps beside it. Lifts that don't move a load show their best top set instead.
-2. "▲ 18 lb in 90 days." Inter Semibold 16, the change green when up ("Held" grey when not). The span switch (1M 3M 1Y All) on the same line, right.
-3. What the chart shows: Est. max, Top set, Volume, Reps at, as a full-width switch.
-4. The chart, 86 tall: a 10 pt dot per session, white, gold where it set a new best; nothing drawn between them. Dashed guides at two round values, labelled right. Months under it. Drag: one tick per session, the session's dot gets a gold ring if it was a best (else white), a line up to the callout ("Fri, Nov 6 · 185 × 9 / 241 lb"), the other dots dim to 30%. Letting go keeps that session.
-5. One sentence of maths for the session held: "**Your best.** 7 lb over today's 185 × 8." ("Your best." gold), or the change on the session before.
-6. Records, over a hairline, three columns: heaviest set (gold), most reps at the working weight, and the gold plate with its count, "On the wall ›" (the Records section: record board, rep records, timeline, strength level).
-7. Sessions, newest first, rows 50 tall: date stacked; the sets "**185 × 8** · 8 · 8 · 8" (top set Unbounded); under it the sets and volume, or the drop set ("**↳ D1** 135 × 10 · 7,110 lb"); the top set against last time right ("▲ +5 lb" green, "−5 lb" white, "Same" grey, the gold plate on a record). Five, then "Show all". Tap a session to hold it on the chart.
+## The Progress pages (`progress-pages.html` `?shot=<page>`; `progress-page-overview.png` and one PNG a page)
+Every page behind the tab is drawn in the tab's own system: **the day's wash on every page** (red; violet on a rest day, as the tab), "Sun, Dec 6 · Page" Inter Medium 15 white 88%, **back top LEFT** (40 circle, black 26% on the wash, the standard iOS place; the mockups draw it top right in the avatar's circle and the owner rejected that), the edge swipe back kept on every page, the tab's hero (numeral 80, the noun Unbounded 21, the state Inter Bold 14 stacked beside it, white on the wash), **the tile's own picture carried to the top right**, a stats row (numbers Unbounded 20, words Inter 14 white 66%), then `#151517` tiles r26 with caps eyebrows (16, 16) and rows split by white 6% hairlines. A one-line sentence (Inter Semibold 15 white 78%, the lead white bold) sits under the hero where a page has one. The nav stays, Progress lit. No white button on any page except Year in Iron's last.
 
-## Records, the Plate Wall (`progress.html`)
-- Black; gold is the page's colour because every number on it is a record. No glow here (the glow stays the record moment's).
-1. Hero: "9" gold + "records" + "on 5 lifts" grey. Then "Newest today: **140 × 8** on the seated overhead press."
-2. A tile per lift, newest record first: the name, "2 plates" right. A steel bar, 9 tall, across the tile at 48 (light top edge, dark under). Pegs 6 × 22 hang from it, 96 apart. On each peg a gold plate, 76, hung from a steel pin near its rim and tilted a degree or two; the set engraved (Unbounded 18 gold, "LB × 8" caps); under it a 12 pt string and a steel date tag (44 × 17, "DEC 4"). A free peg on the bar shows a dashed "Next one" slot.
-3. Flick a bar sideways: it snaps plate by plate with a tick; the plates lean against the motion and swing back. Tap a plate: it drops into its sheet (the set, the day, what it beat and by how much, Replay, Share as a story card).
-- No records yet: a bare peg and "Your first record lands here".
+### A lift (`progress-page-lift.png`; option A, one lift as hero)
+- Hero: the estimated max ("241" + "lb" + "▲ 13 in 90 days"; "Held" when flat), the tile's 90-day line 66 × 34 at the top right and a "How to" pill (28 tall, black 26%) under it.
+- The metric switch on the wash, full width (34 tall, black 26% track, the picked one white): Est. max, Top set, Volume, "Reps at 185" (the working weight).
+- The chart, 76 tall from 310: a 10 pt dot per session (white, gold where the session set a record), dashed guides at two round values labelled right, months under it. The held session: a 22 pt gold (or white) ring, a line up to its white callout ("Mon, Nov 9 · 185 × 9" over "241 lb" Unbounded 16), the other dots 55%. Drag to scrub, one tick a session.
+- Under it "**Your best.** 6 lb over Oct 26." (gold lead; or the change on the session before) and the span switch (1M 3M 1Y All, 30 tall) at the right.
+- Stats: "190 × 5 heaviest" (gold), "9 reps at 185", "3 plates" (gold).
+- SESSIONS tile, "13 in 3 months" right: rows 48 tall, the date stacked (caps over Unbounded 18), "205 × 5" Unbounded 14.5 with "· 190 × 3 · 175 × 5" Inter 13 `#B9B9BF`, under it the sets and volume or "↳ D1 135 × 10 · 6,385 lb"; right: "▲ +20 lb" green, "Same" grey, "−5 lb" white, or the gold plate 14 and "Record" gold. Five, then Show all.
+- Opened from a max cell, a lift row, All lifts, the library or the logger.
 
-## Badges (`progress.html`)
-- Black. Hero: "14" + "badges" + "of 32 earned". Then a board per family with "2 of 6" right: medals 52 in a row of 4, the name on two lines, the date or progress under it.
-- The family is the shape: a hanging medal on a peg tab (records), round (barbell weight), hex (dumbbells), shield (body weight), flame (weeks on target), octagon (workouts). Only the numeral is on the face, centred on its ink; no caps or pips on the medal.
-- Colour (owner's call, option C in `badges-compare.html`): steel, bronze, silver up each ladder and platinum at the top; gold only for records. Locked is a gunmetal blank; in progress is the same blank with a white arc. How the medal is built: "Badges: medals" below.
-- Detail sheet (r34, `#151517`, grabber, ×): the medal 92, "PLATES · RUNG 4 OF 4" caps, the name Unbounded 26, "Not earned yet" or the date. The maths: "**20 lb** to go. Your heaviest is deadlift 385 × 3." A 20-segment white bar and "95%". The ladder as four small medals with their dates (the current one on white 7%). What it is, then how it's counted, grey. Share appears only once earned; no white button before.
+### All lifts (`progress-page-lifts.png`)
+- Hero: lifts tracked ("24" + "lifts" + "tracked"); right "**4** main lifts / 20 more, last trained first".
+- Search on the wash (40 tall capsule, black 26%, 1 pt white 8% ring): "Search 24 lifts or a muscle".
+- Stats: "7 with plates" (gold: lifts with a record), "4 climbing" (lifts whose estimate rose in 90 days), "▲7% stronger".
+- MAIN LIFTS · EST. MAX tile: rows 50 tall, the name over its last session ("Mon 30 · 205 × 5"), the 46 × 22 line, the max Unbounded 18 and "▲ 13".
+- EVERY LIFT · LAST TRAINED FIRST tile: rows 46, the name over "Fri 4 · 3 × 8", the best set Unbounded 14.5 (gold with the plate when it is a record), chevron. A row opens the lift. Searching filters by name or muscle.
 
-## Muscles (`progress.html`)
-- Black. Hero: "82" + "sets" + "this week". "**13 of 15** muscle groups trained."
-- Switches in one row: Trained / Recovery, and 7 days / 4 wks.
-- The halftone dot body as on Home, front and back side by side, 156 × 240 each, "FRONT" and "BACK" caps under. Dot brightness by sets: none 17%, 1–4 42%, 5–9 70%, 10+ 100% and slightly larger dots. Recovery shows recently worked and recovering muscles instead.
-- Tap or drag across the body: the muscle under the finger stays bright, the rest dim to 45%, a callout ("Chest / 16 sets") sits above the figure. The row under the figures says it: "Chest **On target**" (green; "Building", "Low" white or grey, "Very high" white), the lifts that made the sets ("Bench 4 · Incline 3 · Fly 4 + D1 · Dips 4"), the number right. Every muscle follows as a row (the way in without tapping the body); a row opens the muscle's sheet.
+### Calendar (`progress-page-calendar.png`, `-calendar-scrolled.png`; option A, the grid)
+- Hero: workouts in the window ("19" + "in 5 weeks" + the green disc and "on target" when the last finished week hit its target); right "**3 of 4** this week / Pull today makes it 20" (the window's count plus today's).
+- The grid at 196: weekday caps (Inter Bold 10.5, white 62%), then the same five weeks as the tab's tile **and next week**, seven squares a row, 32 tall (6 apart, r9), the date inside (Inter 13; "NOV", "DEC" caps 7 over the first day of a month and the first square). Green with dark ink: trained. Gold with dark ink: a record day. Black 24% with white 50%: rest. A day still to come that the program trains: black 24% with a white 4 pt dot under the number; other days to come black 12%. Today: a 1.5 pt white ring and the dot. The picked day: a 2.5 pt dark gap then a 2 pt white ring. Swipe the grid sideways for earlier weeks.
+- Stats for the window: "325k lb", "8 records" (gold), "52 min a workout".
+- **The picked day's card is Train's day card** (`TrainDayCard`, trained face): "FRI, DEC 4 · 6:12 PM" and the Trained chip, the name Unbounded 30, "54 min · 12,480 lb · 1 record", "1 more ›" when rows don't fit, a row per lift (green disc, name over scheme or "New record", the lifted set right, gold with the plate on a record). Tap: the whole workout. A rest day or a day to come shows the day's word instead.
+- Scrolling: a tile per month, newest first: the month caps and "**17** workouts · **294k** lb · **7** records" right; rows 52 tall: the date stacked, the workout's name over "52 min · 17,120 lb", right "Trained" green, or the gold plate and the record ("Back Squat 275 × 5", "2 records"). A row picks its day.
 
-## Monthly recap (`progress.html`)
-- Black. Header with back: "Fri, Dec 4 · Monthly recap"; Share as a 40 pt circle right, so no white button on the page.
-1. "NOVEMBER 2026" caps, ‹ › 32 pt circles right (the next month greyed until it's over).
-2. Hero: "17" + "workouts" + "▲ 1 on October" green. Always against your own month before, never other people. Once the strength score exists it can lead instead.
-3. "Every week on target, and **4 records**." (records gold). Stats row: "14h 10m · 331k lb · 356 sets".
-4. Volume by week: "▲ 6% on October" green right; a bar a week, 44 wide, r10, white 42%, the latest white, the value over each (Unbounded 12), the week under.
-5. Records: a row per record, 46 tall: gold plate 28, the lift over its day, the set gold right.
-6. Overview, Body and Strength as tabs further down (Body and Strength as in the app, with their "on the way" notes).
+### Records, the Plate Wall (`progress-page-records.png`)
+- Gold is the page's colour: "13" and "plates" gold, "on 7 lifts"; the newest plate 78, engraved and turned −8°, at the top right.
+- "NEWEST · FRI, DEC 4" caps white 66%, "140" Unbounded 22 gold "× 8 · seated OHP" Inter 15 gold.
+- Stats: records by month for the last three months ("5 in Oct · 7 in Nov · 1 in Dec", gold) and the newest one's gain ("+5 lb, newest").
+- A tile per lift, newest record first: the name Inter Semibold 14.5 and "2 plates" right; the steel bar (8 tall) across the tile at 38; pegs 6 × 16, 88 apart; on each a gold plate 60 hung from a steel pin, the set engraved (Unbounded 15 gold, "LB × 8" caps 6), a 1 pt string and the steel date tag (42 × 16, "DEC 4"); a free peg shows the dashed "Next one". Flick a bar sideways; tap a plate for its sheet (as before). No records: a bare peg and "Your first record lands here".
+
+### Badges (`progress-page-badges.png`) and the detail sheet (`progress-page-badge-detail.png`)
+- Hero: "20" + "of 46" + "badges earned"; at the top right **the newest earned medal** (62) in an 86 ring (5 pt, white arc for earned of all).
+- Two sentences, the next badges within reach, from the rules: "**Pull today** earns 12 weeks on target." (only when today's workout closes a week that reaches a rung) and "**20 lb** to go on Four plates." (the locked badge nearest to done).
+- Stats: "3 in November" (earned last month), "2 within reach" (locked at 80% or more), "26 to go".
+- A board per family, 140 tall, "3 of 8" right: four medals 48 in a row, the name Inter Semibold 12 and the date or progress under it (the next one to come in white bold). Families and ladders are the rules' (`LiftBadgeRules`, `StepAwards`), never the mockup's.
+- The detail sheet: `#151517`, top corners 34, grabber, × (34, `#26262A`) at the sheet's top right; the medal 96, caps "BARBELL PLATES · RUNG 4 OF 4", the name Unbounded 25, "Not earned yet" or the date; the maths as the tab's hero ("20" Unbounded 56 + "lb" / "to go"), "Your heaviest: **385 × 3** / deadlift, Sun, Nov 22" right; 20 segments (8 tall, 3 apart) and "95%"; the ladder on a `#1D1D20` strip r20, the current rung on white 7%; then what it is (Inter 14) and how it's counted (12.5 grey). Share only once earned.
+
+### Muscles (`progress-page-muscles.png`)
+- Hero: "75" + "sets" + "this week"; the tile's dot body (chest up) at the top right, lit by sets.
+- "**14 of 16** groups trained." and what today's workout covers when it does ("Pull today covers the last two.").
+- Two switches on the wash: Trained / Recovery and 7 days / 4 wks.
+- The figures tile (290): front and back 150 × 226, "FRONT" / "BACK" caps; dot brightness by sets (17%, 42%, 70%, 100%); the picked muscle's callout ("Chest / 13 sets", white r12).
+- BY MUSCLE tile, "16 groups" right: the picked muscle as a row on white 6% r16 ("Chest **On target**", its lifts, the number Unbounded 22), then every muscle as a row 30 tall with its state and sets.
+
+### Monthly recap (`progress-page-recap.png`)
+- Header "Sun, Dec 6 · November". Hero: "17" + "workouts" + the green disc and "every week on target" (or "3 of 4 weeks on target"); the tile's bars, bigger (15 wide, the latest white, the rest black 30%), at the top right.
+- ‹ › 34 circles on the wash (the next greyed until that month is over), "1 fewer than October" beside them, a "Share" pill at the right.
+- Stats: "294k lb", "221 sets", "14h 10m".
+- VOLUME BY WEEK tile, "▲ 4% on October" green right: a bar a week 40 wide r9 (white 42%, the busiest white, a partial week 18%), the value over each (Unbounded 11.5), the week under.
+- RECORDS · 7 tile, "On the wall ›": rows 48 tall, the gold plate 24, the lift over its day, the set Unbounded 15 gold.
+
+### Year in Iron (`progress-page-year-in-iron.png`, `progress-page-year-1.png` … `-year-7.png`, `progress-page-year-share.png`)
+- A full-screen book over the tabs, the red wash the whole height, no nav. Header "Sat, Dec 26 · Year in Iron" with **× top left**; seven page marks (3 tall, 4 apart, white for read, white 28% to come) at 98; "1 OF 7" caps and a "Next ›" pill at the foot. Tap the right half, swipe, or Next pages on; the left half goes back. Reduce Motion cross-fades the pages instead of sliding.
+- Every page is the tab's hero under the marks (at 120) and tiles:
+  1. Workouts by month: "68 workouts in 2026", three pages at the right, a bar per month (the busiest white, months before your first workout a thin white 16% line and "BEFORE BRUUT" over them), stats (the busiest month, a week's average, months trained), IN THIS BOOK: a row per page with its number.
+  2. Pounds moved: "1.01M lb moved in 2026", one sentence (a real comparison from `IronComparison` when one fits), BY MONTH as dots (a dot 10,000 lb), the busiest month and lb a workout, WHERE IT CAME FROM: the top three lifts and everything else as bars.
+  3. Most-trained lift: its sets as the hero, the estimate's climb in a sentence, the dot chart, sessions · lb · max gained, THE CLIMB (first session, first plate, best, heaviest).
+  4. Records: "13 records on 7 lifts", the heaviest plate at the right, THE WALL, IN ORDER (every plate of the year on one bar, months under it), BY LIFT with a small plate per record.
+  5. Longest on-target streak: "14 weeks on target", its dates right, the weeks as the tab's columns, stats, HOW IT GREW (week one, each flame badge earned in it, the longest).
+  6. Favourite weekday and time: the weekday's count ("17 Mondays your day"), a bar per weekday, the hour you start most often, TIME OF DAY (workouts by start hour).
+  7. Days trained: the year as a dot grid (a row a month, green trained, gold a record day, black 28% rest, white 7% before your first workout), YOUR YEAR IN FOUR, "Thanks for showing up, Sam." and the one white button "Share your year".
+- The share card: the wash, BRUUT and "YEAR IN IRON", "2026" Unbounded 104, "Sam's year in iron", the four numbers on a tile, DAYS TRAINED, and the foot line; rendered at 1080 × 1920 like the app's other story cards (`StoryShare`).
 
 ## Splash (`splash.html`, `splash-final.jpg`; earlier `splash-1.jpg`, `splash-2.jpg`)
 - **Chosen: D, Through the B, with the icon field** (owner's call). It takes 1.2 s and lands on the push day Home with no cut. Same rules as `SplashPlan`: cold launch only, nothing on a warm return, a tap plays out the rest in 0.2 s, and the 0 s frame is also the static launch screen. Brand red `#FF2A14` only; no lime, no other colour.
@@ -404,7 +435,7 @@ The page mockups draw the back control top right in the avatar's circle; the own
   - Progress: `shape.trim(from: 0, to: p).stroke(.white.opacity(0.95), style: StrokeStyle(lineWidth: w, lineCap: .round))`, rotated −90° so it starts at 12 o'clock.
   - Contact shadow: `.shadow(color: .black.opacity(0.65), radius: s * 0.012, y: s * 0.02)`.
   - Use `.drawingGroup()` per medal in grids.
-- **Where it is used.** In `progress.html`: the Badges page and its sheet (the ladder is steel, bronze, silver, then the platinum blank in progress) and the Progress tab's Badges door (The 100s in platinum in front, beside the gold plate). C1 and C2 in `badges-final.jpg`. `badges-compare.html` keeps the A/B/C colour comparison as it was decided.
+- **Where it is used.** The Badges page and its sheet (`progress-page-badges.png`, `progress-page-badge-detail.png`: boards of four medals at 48, the detail's medal at 96 and its ladder at 28; the ladder is steel, bronze, silver, then the platinum blank in progress), the Badges page's hero (the newest earned medal at 62 in its ring) and the Progress tab's Badges tile (the newest **earned** medal at 36 in a 50 pt ring; never one not yet earned). Steps' awards column. C1 and C2 in `badges-final.jpg`. `badges-compare.html` keeps the A/B/C colour comparison as it was decided. `progress.html` is the earlier Progress spec, kept for history; the Bento tab and the pages above replace it.
 
 ## App icon (`icons.html`, `icons-final.jpg`, `icons-1.jpg`, `icons-2.jpg`, `icons-metal.jpg`, `icons-noline.jpg`)
 - **Confirmed by the owner** (`icons-final.jpg`). Main icon: **Bruut, a: the red mark on black**. Alternates: **Blackout, Inverse, Gold, Iron, Emerald, Chalk, Halftone, Platinum**. The four material marks (Gold, Iron, Emerald, Platinum) keep their glint. Chalk is unchanged.
