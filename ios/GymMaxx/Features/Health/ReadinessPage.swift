@@ -17,7 +17,7 @@ struct ReadinessPage: View {
         let now = HomeDemo.now
         let train = TrainBoardState.make(now: now, session: session, program: program, firstDone: firstDone,
                                          restRecommended: DayKind.isRest)
-        let name = train.todayName(session: session)
+        let name = HealthView.workoutName(train, session: session, now: now)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 BackHeader(title: "Readiness", date: Day.header(now))

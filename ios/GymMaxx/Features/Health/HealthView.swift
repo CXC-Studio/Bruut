@@ -25,7 +25,7 @@ struct HealthView: View {
         let now = HomeDemo.now
         let train = TrainBoardState.make(now: now, session: session, program: program, firstDone: firstDone,
                                          restRecommended: DayKind.isRest)
-        let name = train.todayName(session: session)
+        let name = Self.workoutName(train, session: session, now: now)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 DayHeader(title: "Health", date: now)
@@ -97,6 +97,17 @@ struct HealthView: View {
     private func note(_ message: String) {
         withAnimation(Motion.uiTesting ? nil : .easeOut(duration: 0.2)) { toast = message }
         toastToken += 1
+    }
+
+    /// The workout the sentence names: today's as Start opens it, or once
+    /// today is trained, the one you trained (from the log).
+    static func workoutName(_ train: TrainBoardState, session: WorkoutSession, now: Date) -> String {
+        if train.today == .done,
+           let done = HomeTrained.today(logs: TrainingLog.logs, sets: LiftHistory.all, now: now, calendar: TrainingLog.calendar),
+           !done.name.isEmpty {
+            return HomeName.short(done.name)
+        }
+        return train.todayName(session: session)
     }
 
     // MARK: The verdict
