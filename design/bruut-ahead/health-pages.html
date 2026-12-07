@@ -1,0 +1,946 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BRUUT Health Pages</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600;700;800&family=Inter:wght@400;500;600;700;800&family=Barlow+Condensed:ital,wght@1,800;1,900&display=swap" rel="stylesheet">
+<style>
+/* Five directions for BRUUT's Home screen, Sunday Dec 6, Pull day.
+   Phones are drawn at the real iPhone size (393 x 852 pt) with the status bar and Dynamic Island.
+   Tokens, wash, tiles, nav, bottle, track and walker are lifted from design/bruut-ahead (mockup, train, progress, water-widget). */
+:root{--page:#0c0c0d;--ink:#ededee;--mute:#9a9aa1;--line:#232326;--card:#151517}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 Inter,-apple-system,system-ui,sans-serif}
+.band{max-width:2380px;margin:0 auto;padding:44px 48px 8px}
+.band h1{font:700 40px/1.05 Unbounded,sans-serif;letter-spacing:-.04em;margin:0 0 12px}
+.lede{max-width:96ch;color:var(--mute);margin:0;font-size:16px}
+.lede b{color:var(--ink);font-weight:600}
+.sec{max-width:2380px;margin:0 auto;padding:30px 48px 10px}
+.sec h2{font:700 24px/1.1 Unbounded,sans-serif;letter-spacing:-.03em;margin:0 0 6px}
+.sec>p{margin:0 0 22px;color:var(--mute);max-width:110ch}
+.railwrap{overflow-x:auto;padding:6px 0 26px;scrollbar-width:thin}
+.rail{display:flex;gap:40px;width:max-content;padding:0 2px}
+.col{width:417px;flex:none}
+.cap{padding:18px 6px 0}
+.cap h3{margin:0 0 6px;display:flex;align-items:center;gap:12px;font:700 21px/1.15 Unbounded,sans-serif;letter-spacing:-.03em}
+.cap h3 i{font-style:normal;flex:none;width:36px;height:36px;border-radius:11px;background:#f4f4f5;color:#0a0a0b;display:grid;place-items:center;font:700 17px Unbounded}
+.cap p{margin:0;font-size:14.5px;line-height:1.5;color:#c9c9ce}
+.cap .map{margin-top:8px;font:600 12px Inter;letter-spacing:.06em;text-transform:uppercase;color:#8d8d94}
+
+/* the device */
+.phone{width:417px;padding:12px;border-radius:67px;background:linear-gradient(150deg,#5a5a60 0%,#232326 22%,#2e2e32 60%,#4a4a50 100%);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.22),inset 0 0 0 4px #141416,0 30px 60px -30px rgba(0,0,0,.7)}
+.scr{position:relative;width:393px;height:852px;overflow:hidden;background:#070708;color:#fff;font-family:Inter,sans-serif;border-radius:55px;box-shadow:0 0 0 3px #000;isolation:isolate}
+.scr .a{position:absolute}
+.U{font-family:Unbounded,sans-serif;font-weight:700;letter-spacing:-.04em;line-height:1;white-space:nowrap}
+.sent{font:500 12.5px/1.2 Inter;color:#8d8d94;white-space:nowrap}
+.sent b{font-weight:650;color:#fff}
+.tile{position:absolute;border-radius:26px;background:#151517;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06);overflow:hidden}
+canvas.hb{position:absolute;display:block}
+
+/* single-screen renders (?shot=A) and the overview (?overview) */
+body.shot{background:#070708}
+body.shot .scr{border-radius:0;box-shadow:none}
+body.ov .band,body.ov .sec>p{display:none}
+body.ov .sec{padding-top:44px}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+/* ================= shared kit ================= */
+const A=(st,h='')=>`<div class="a" style="${st}">${h}</div>`;
+const fmt=n=>n.toLocaleString('en-US');
+const SW=393,SH=852,G=20;                 // screen and the one gutter
+const NAV_TOP=SH-24-58;                   // 770: the floating nav, 24 above the bottom
+const BTN_TOP=NAV_TOP-20-56;              // 694: Start ends 20 above the nav
+
+const AM={key:'am',time:'7:42',batt:.86,greet:'Sun, Dec 6 · Good morning, Sam',steps:312,mi:'0.1',oz:0,trained:false};
+const PM={key:'pm',time:'6:24',batt:.48,greet:'Sun, Dec 6 · Good evening, Sam',steps:7412,mi:'3.4',oz:58,trained:true};
+const GOAL=10000,WGOAL=100,DRINK=12;
+const LIFTS=[
+  {n:'Deadlift',g:'bar',w:385,r:3},
+  {n:'Barbell Row',g:'bar',w:155,r:8,done:160,rec:true},
+  {n:'Lat Pulldown',g:'cable',w:140,r:10},
+  {n:'Face Pull',g:'cable',w:45,r:15},
+  {n:'Hammer Curl',g:'db',w:35,r:10}];
+
+const RED='background:linear-gradient(180deg,rgb(255,42,20) 0%,rgb(238,35,16) 12%,rgba(214,27,12,.93) 24%,rgba(184,19,9,.76) 36%,rgba(146,13,8,.55) 48%,rgba(104,9,7,.35) 60%,rgba(64,7,7,.18) 72%,rgba(24,7,7,.06) 86%,rgba(7,7,8,0) 100%)';
+const WASH=(h=680)=>A(`left:0;right:0;top:0;height:${h}px;${RED}`);
+
+/* status bar, Dynamic Island, home indicator */
+const SB=s=>`${A('left:133.5px;top:11px;width:126px;height:37px;border-radius:19px;background:#000;z-index:30')}
+${A('left:20px;top:14px;width:88px;height:26px;text-align:center;font:600 17px/26px Inter;letter-spacing:-.02em;z-index:30',s.time)}
+${A('right:24px;top:20px;height:13px;display:flex;gap:6px;align-items:center;z-index:30',
+`<svg width="18" height="12" viewBox="0 0 18 12"><rect x="0" y="7.5" width="3.2" height="4.5" rx="1" fill="#fff"/><rect x="4.9" y="5.2" width="3.2" height="6.8" rx="1" fill="#fff"/><rect x="9.8" y="2.7" width="3.2" height="9.3" rx="1" fill="#fff"/><rect x="14.7" y="0" width="3.2" height="12" rx="1" fill="#fff"/></svg>
+<svg width="17" height="12" viewBox="0 0 17 12"><path d="M8.5 2.3c2.5 0 4.8 1 6.5 2.6l1.3-1.4C14.2 1.5 11.5.3 8.5.3S2.8 1.5.7 3.5L2 4.9c1.7-1.6 4-2.6 6.5-2.6zM8.5 6c1.5 0 2.9.6 3.9 1.5l1.3-1.4c-1.4-1.3-3.2-2.1-5.2-2.1s-3.8.8-5.2 2.1l1.3 1.4C5.6 6.6 7 6 8.5 6zM8.5 9.4c.6 0 1.1.2 1.5.6l-1.5 1.7L7 10c.4-.4.9-.6 1.5-.6z" fill="#fff"/></svg>
+<svg width="28" height="13" viewBox="0 0 28 13"><rect x=".5" y=".5" width="24" height="12" rx="3.8" fill="none" stroke="#fff" stroke-opacity=".4"/><rect x="2.2" y="2.2" width="${(20.6*s.batt).toFixed(1)}" height="8.6" rx="2.2" fill="#fff"/><path d="M26 4.4v4.2c.9-.3 1.5-1.1 1.5-2.1s-.6-1.8-1.5-2.1z" fill="#fff" fill-opacity=".45"/></svg>`)}`;
+const HOMEBAR=A('left:127px;bottom:8px;width:139px;height:5px;border-radius:3px;background:#fff;z-index:30');
+
+/* BRUUT, the avatar, the one-line date header */
+const TOP=s=>A(`left:${G}px;top:60px;font:italic 900 34px/1 'Barlow Condensed',system-ui,sans-serif;letter-spacing:.01em;color:#0a0a0b`,'BRUUT')+
+  A(`right:${G}px;top:57px;width:38px;height:38px;border-radius:50%;background:rgba(0,0,0,.26);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);display:grid;place-items:center;font:700 15px/1 Unbounded;color:#fff`,'S')+
+  A(`left:${G}px;top:112px;font:500 15px/20px Inter;letter-spacing:-.005em;color:rgba(255,255,255,.88);white-space:nowrap`,s.greet);
+
+/* the title: Unbounded Bold, its left bearing pulled back so the stem sits on the gutter */
+const TITLE=(t,top,size,extra='')=>A(`left:${G}px;top:${top}px;font:700 ${size}px/.8 Unbounded,sans-serif;letter-spacing:-.05em;margin-left:-${(size*.058).toFixed(1)}px;white-space:nowrap;${extra}`,t);
+
+/* the stats row: number in Unbounded, word in Inter */
+const STATS=(top,items,{n=22,w=15,gap=22,left=G}={})=>A(`left:${left}px;top:${top}px;display:flex;gap:${gap}px;align-items:baseline;white-space:nowrap`,
+  items.map(([v,wd,c])=>`<span style="display:flex;align-items:baseline;gap:6px"><span class="U" style="font-size:${n}px;letter-spacing:-.03em;${c?'color:'+c:''}">${v}</span>${wd?`<span style="font:500 ${w}px/1 Inter;color:rgba(255,255,255,.74)">${wd}</span>`:''}</span>`).join(''));
+
+const CHECK=(s,c='#062614',w=2.4)=>`<svg width="${s}" height="${s}" viewBox="0 0 16 16" style="display:block"><path d="M3.6 8.4l2.9 2.9 5.9-6.4" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const DISC=(s=18)=>`<span style="width:${s}px;height:${s}px;border-radius:50%;background:#2fd67b;display:grid;place-items:center;flex:none">${CHECK(s*.78)}</span>`;
+const PLATE=(s=16)=>`<span style="width:${s}px;height:${s}px;border-radius:50%;flex:none;background:radial-gradient(circle at 34% 30%,#fff1c4 0%,#ffc94d 42%,#c98e14 100%);box-shadow:inset 0 0 0 ${(s*.11).toFixed(1)}px rgba(110,70,0,.45)"></span>`;
+const PLAY='<svg width="13" height="15" viewBox="0 0 14 16" style="display:block"><path d="M1.5 1.6v12.8l11.2-6.4z" fill="currentColor"/></svg>';
+const GO=(top,label='Start Pull')=>A(`left:${G}px;right:${G}px;top:${top}px;height:56px;border-radius:28px;background:#f4f4f5;color:#0a0a0b;display:flex;align-items:center;justify-content:center;gap:10px;font:700 17px/1 Inter;letter-spacing:-.015em;box-shadow:0 12px 30px -8px rgba(0,0,0,.55);z-index:4`,PLAY+label);
+
+/* the trained state line (white word on the wash, green mark) */
+const TRAINED=(top,rest)=>A(`left:${G}px;top:${top}px;display:flex;align-items:center;gap:9px;white-space:nowrap`,
+  `${DISC(20)}<span style="font:700 16px/1 Inter;color:#fff">Trained${rest?`<span style="font:500 15px/1 Inter;color:rgba(255,255,255,.74)">&nbsp;${rest}</span>`:''}</span>`);
+
+/* the floating nav: expanding tab, Home lit in brand red */
+const IC={
+home:'<svg width="20" height="20" viewBox="0 0 18 18"><path d="M2 8l7-6 7 6v8H11v-5H7v5H2z" fill="currentColor"/></svg>',
+train:'<svg width="25" height="16" viewBox="0 0 22 14"><rect x="0" y="3" width="4" height="8" rx="1.5" fill="currentColor"/><rect x="18" y="3" width="4" height="8" rx="1.5" fill="currentColor"/><rect x="4" y="5.5" width="14" height="3" fill="currentColor"/></svg>',
+prog:'<svg width="20" height="18" viewBox="0 0 18 16"><rect x="1" y="8" width="4" height="7" rx="1.5" fill="currentColor"/><rect x="7" y="4" width="4" height="11" rx="1.5" fill="currentColor"/><rect x="13" y="1" width="4" height="14" rx="1.5" fill="currentColor"/></svg>',
+health:'<svg width="21" height="19" viewBox="0 0 19 17"><path d="M9.5 16.2S1 11.1 1 5.3A4.3 4.3 0 0 1 9.5 3.6 4.3 4.3 0 0 1 18 5.3c0 5.8-8.5 10.9-8.5 10.9z" fill="currentColor"/><path d="M3.2 8.6h3.6l1.4-2.4 2.2 4.6 1.6-2.2h3.8" fill="none" stroke="#26262a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>'};
+const NAV=A(`left:50%;transform:translateX(-50%);top:${NAV_TOP}px;height:58px;border-radius:29px;background:rgba(32,32,36,.86);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),0 10px 30px rgba(0,0,0,.45);display:flex;align-items:center;gap:4px;padding:0 7px;z-index:10`,
+  `<span style="height:44px;padding:0 18px 0 16px;border-radius:22px;background:#ff2a14;color:#0a0a0b;display:flex;align-items:center;gap:8px;font:700 15px/1 Inter">${IC.home}Home</span>`+
+  ['train','prog','health'].map(k=>`<span style="width:54px;height:44px;display:grid;place-items:center;color:#7d7d84">${IC[k]}</span>`).join(''));
+/* black under the nav so a scrolled page never shows half a card behind it */
+const FOOT=A(`left:0;right:0;top:${NAV_TOP-14}px;bottom:0;background:linear-gradient(180deg,rgba(7,7,8,0),#070708 14px);z-index:9`);
+
+/* ================= the track (Steps) and the bottle (Water), from water-widget.html ================= */
+function loop(W,H,inset,r){
+  const x=inset,y=inset,w=W-2*inset,h=H-2*inset,cx=x+w/2,q=Math.PI*r/2;
+  const d=`M${cx} ${y}H${x+w-r}A${r} ${r} 0 0 1 ${x+w} ${y+r}V${y+h-r}A${r} ${r} 0 0 1 ${x+w-r} ${y+h}H${x+r}A${r} ${r} 0 0 1 ${x} ${y+h-r}V${y+r}A${r} ${r} 0 0 1 ${x+r} ${y}Z`;
+  const S=[{l:x+w-r-cx,a:[cx,y],b:[x+w-r,y]},{q:1,c:[x+w-r,y+r],a0:-Math.PI/2},{l:h-2*r,a:[x+w,y+r],b:[x+w,y+h-r]},{q:1,c:[x+w-r,y+h-r],a0:0},
+    {l:w-2*r,a:[x+w-r,y+h],b:[x+r,y+h]},{q:1,c:[x+r,y+h-r],a0:Math.PI/2},{l:h-2*r,a:[x,y+h-r],b:[x,y+r]},{q:1,c:[x+r,y+r],a0:Math.PI},{l:cx-x-r,a:[x+r,y],b:[cx,y]}];
+  S.forEach(s=>s.len=s.q?q:s.l);const total=S.reduce((a,s)=>a+s.len,0);
+  const at=t=>{t=Math.max(0,Math.min(1,t));let L=t*total;
+    for(const s of S){if(L<=s.len+1e-9){const f=s.len?L/s.len:0;
+      if(!s.q){const dx=s.b[0]-s.a[0],dy=s.b[1]-s.a[1];return {x:s.a[0]+dx*f,y:s.a[1]+dy*f,ang:Math.atan2(dy,dx)}}
+      const a=s.a0+f*Math.PI/2;return {x:s.c[0]+r*Math.cos(a),y:s.c[1]+r*Math.sin(a),ang:a+Math.PI/2}}L-=s.len}
+    return {x:cx,y,ang:0}};
+  return {d,at,total}}
+function walkerPts(ph,pose){
+  const D=Math.PI/180,P=(o,len,a)=>[o[0]+len*Math.sin(a),o[1]+len*Math.cos(a)];
+  let lift=0;if(pose==='walk')lift=.5-.5*Math.abs(Math.cos(ph));if(pose==='cheer')lift=1.2;
+  const ch=pose==='cheer',hip=[11.8,13.4-lift],sh=ch?[12.2,8.1-lift]:[12.8,7.7-lift],head=ch?[12.2,3.4-lift]:[13.4,3.5-lift];
+  const legs=[],arms=[];
+  for(const o of [Math.PI,0]){const p=ph+o;let th,fl,ua,fa;
+    if(pose==='walk'){th=27*Math.sin(p)*D;fl=(5+48*Math.max(0,Math.cos(p)))*D;ua=-26*Math.sin(p)*D;fa=ua+(24+14*Math.max(0,-Math.sin(p)))*D}
+    else if(pose==='stand'){th=(o?-3:4)*D;fl=0;ua=(o?-6:7)*D;fa=ua+10*D}
+    else {th=(o?-8:10)*D;fl=4*D;ua=(o?-128:128)*D;fa=ua+(o?-14:14)*D}
+    const k=P(hip,4.9,th);legs.push([hip,k,P(k,4.9,th-fl)]);
+    const e=P(sh,3.7,ua);arms.push([sh,e,P(e,3.4,fa)]);}
+  return {hip,sh,head,legs,arms}}
+function walkerG(ph,pose,{sw=2.6,col='#fff',halo=null,hr=2.55}={}){
+  const W=walkerPts(ph,pose),pl=a=>a.map(p=>p[0].toFixed(2)+','+p[1].toFixed(2)).join(' ');
+  const parts=[W.legs[0],W.arms[0],[W.hip,W.sh],W.legs[1],W.arms[1]];
+  const draw=(c,w,r)=>parts.map(a=>`<polyline points="${pl(a)}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`).join('')+`<circle cx="${W.head[0].toFixed(2)}" cy="${W.head[1].toFixed(2)}" r="${r}" fill="${c}"/>`;
+  return (halo?draw(halo,sw+3.4,hr+1.7):'')+draw(col,sw,hr)}
+const SHOE_D='M3 18.6V7.3L4.3 6h3.9l2.8 5.3 6.3 1.6c2.3.6 3.7 2.2 3.7 4.4v1.3z';
+const SHOEI=(s,bg='#151517')=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" style="display:block"><path d="${SHOE_D}" fill="#fff" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/><path d="M2.4 15.3h19.2" stroke="${bg}" stroke-width="1.7"/><path d="M9.3 8.8l-2.4 1.4M11.2 11.9l-2.3 1.5" stroke="${bg}" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+const DROPI=(s,c='#fff',bg='#151517')=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" style="display:block"><path d="M12 2.4C8.9 7 5.4 10.5 5.4 14.7a6.6 6.6 0 0 0 13.2 0C18.6 10.5 15.1 7 12 2.4z" fill="${c}"/><path d="M8.9 15.1a3.2 3.2 0 0 0 2.8 3" fill="none" stroke="${bg}" stroke-width="1.7" stroke-linecap="round"/></svg>`;
+
+/* Steps: the Track tile with walker, upright on the lane (owner's TestFlight change) */
+function stepsTile(x,y,w,h,s,{k=null,bg='#151517'}={}){
+  k=k||Math.min(w/150,h/132);
+  const inset=7*k,r=19*k,sw=4.5*k,O=loop(w,h,inset,r),f=Math.min(1,s.steps/GOAL);
+  const arc=f<=0?'':`<path d="${O.d}" pathLength="1000" fill="none" stroke="#fff" stroke-width="${sw}" stroke-dasharray="${(f*1000).toFixed(2)} 1000"/>`;
+  const tip=O.at(f),c=Math.cos(tip.ang),face=c>.35?1:c<-.35?-1:(Math.sin(tip.ang)>0?1:-1),ht=12.5*k,sc=ht/22;
+  const walker=`<g transform="translate(${tip.x.toFixed(2)} ${tip.y.toFixed(2)}) scale(${(sc*face).toFixed(3)} ${sc.toFixed(3)}) translate(-12.4 -11.9)">${walkerG(Math.PI/2,'walk',{sw:3.1,col:'#fff',halo:bg})}</g>`;
+  const svg=`<svg width="${w}" height="${h}" style="position:absolute;left:0;top:0;overflow:visible"><path d="${O.d}" fill="none" stroke="#303036" stroke-width="${sw}"/><rect x="${(w/2-1.1).toFixed(2)}" y="${(inset-sw/2-1.5).toFixed(2)}" width="2.2" height="${(sw+3).toFixed(2)}" rx="1.1" fill="#8d8d94"/>${arc}${walker}</svg>`;
+  const block=A(`left:0;right:0;top:0;bottom:0;display:flex;flex-direction:column;align-items:center;justify-content:center`,
+    `<div style="display:flex;align-items:center;gap:${5*k}px;height:${13*k}px;margin-bottom:${5*k}px">${SHOEI(15*k,bg)}<span style="font:600 ${13*k}px/1 Inter;color:#fff">Steps</span></div>`+
+    `<div class="U" style="font-size:${26*k}px">${fmt(s.steps)}</div>`+
+    `<div class="sent" style="font-size:${11.5*k}px;margin-top:${5*k}px"><b>${fmt(GOAL-s.steps)}</b> to go.</div>`+
+    `<div style="font:500 ${10.5*k}px/1 Inter;color:#8d8d94;margin-top:${4*k}px">${s.mi} mi</div>`);
+  return `<div class="tile" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;background:${bg}">${svg}${block}</div>`}
+
+/* the bottle, verbatim from water-widget.html */
+let BID=0;
+const SURF=f=>{const body=126*85*85,sh=27*66*66,nk=19*58*58,v=Math.min(1,f)*(body+sh+nk);
+  if(v<=body)return 222-v/(85*85);if(v<=body+sh)return 96-(v-body)/(66*66);return 69-(v-body-sh)/(58*58)};
+const RX=y=>y>=96?42.5:y>=69?29+(y-69)/27*13.5:29;
+function bottle({w=128,fill=.5,tilt=0,over=false,flooded=0}){
+  const id='b'+(BID++),h=w*202/100;
+  const ys=over?49.5:SURF(fill),rx=RX(ys),ry=rx*.13;
+  const OUT='M18.5 57 L18.5 68 C18.5 77 4 81 4 95 L4 224 A46 9 0 0 0 96 224 L96 95 C96 81 81.5 77 81.5 68 L81.5 57 Z';
+  const CAV='M21 26 L79 26 L79 69 C79 78 92.5 84 92.5 96 L92.5 219 A42.5 7 0 0 1 7.5 219 L7.5 96 C7.5 84 21 78 21 69 Z';
+  const ticks=[108,126,144,162,180,198].map((y,i)=>`<path d="M${i%2?73:69} ${y+2} L78 ${y+1.6}" stroke="#fff" stroke-opacity=".55" stroke-width=".8" stroke-linecap="round"/>`).join('');
+  const bubbles=[[30,200,1.1],[36,176,.8],[61,190,1],[66,158,.7],[44,212,.7],[57,140,.6]].filter(b=>b[1]>ys+6).map(([x,y,r])=>`<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="#cfeaff" stroke-opacity=".55" stroke-width=".45"/>`).join('');
+  return `<svg width="${w}" height="${h.toFixed(1)}" viewBox="0 36 100 202" style="display:block;overflow:visible">
+<defs>
+ <clipPath id="${id}c"><path d="${CAV}"/></clipPath>
+ <linearGradient id="${id}w" x1="0" x2="1"><stop offset="0" stop-color="#4ea3f7"/><stop offset=".16" stop-color="#2b78d8"/><stop offset=".5" stop-color="#174fa6"/><stop offset=".84" stop-color="#2670d2"/><stop offset="1" stop-color="#58aaf7"/></linearGradient>
+ <linearGradient id="${id}d" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#061a45" stop-opacity="0"/><stop offset="1" stop-color="#061a45" stop-opacity=".5"/></linearGradient>
+ <linearGradient id="${id}g" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity=".26"/><stop offset=".07" stop-color="#fff" stop-opacity=".07"/><stop offset=".5" stop-color="#fff" stop-opacity=".015"/><stop offset=".93" stop-color="#fff" stop-opacity=".06"/><stop offset="1" stop-color="#fff" stop-opacity=".2"/></linearGradient>
+ <linearGradient id="${id}s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".12" stop-color="#fff" stop-opacity=".62"/><stop offset=".6" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+ <radialGradient id="${id}f" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#bfe3ff" stop-opacity=".75"/><stop offset="1" stop-color="#6fb8ff" stop-opacity=".45"/></radialGradient>
+ <linearGradient id="${id}n" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".1"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+ <filter id="${id}b" x="-20%" y="-200%" width="140%" height="500%"><feGaussianBlur stdDeviation="2.4"/></filter>
+</defs>
+${flooded?'':`<ellipse cx="50" cy="234" rx="47" ry="5.5" fill="#000" fill-opacity=".7" filter="url(#${id}b)"/>`}
+<path d="${OUT}" fill="#fff" fill-opacity=".04"/>
+<ellipse cx="50" cy="48" rx="30.5" ry="3.6" fill="#000" fill-opacity=".18"/><path d="M19.5 48 L19.5 62 A30.5 3.6 0 0 0 80.5 62 L80.5 48 A30.5 3.6 0 0 0 19.5 48 Z" fill="url(#${id}n)"/>
+<path d="M14.5 48 A35.5 4.3 0 0 1 85.5 48" fill="none" stroke="#fff" stroke-opacity=".42" stroke-width=".9"/>
+<path d="M19 48 A31 3.7 0 0 1 81 48" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width=".6"/>
+<g clip-path="url(#${id}c)"><g transform="rotate(${tilt} 50 ${ys.toFixed(2)})">
+ <rect x="-60" y="${ys.toFixed(2)}" width="220" height="260" fill="url(#${id}w)"/>
+ <rect x="-60" y="${ys.toFixed(2)}" width="220" height="${(226-ys).toFixed(1)}" fill="url(#${id}d)"/>
+ <ellipse cx="50" cy="${ys.toFixed(2)}" rx="${rx.toFixed(2)}" ry="${ry.toFixed(2)}" fill="url(#${id}f)"/>
+ <path d="M${(50-rx).toFixed(2)} ${ys.toFixed(2)} A${rx.toFixed(2)} ${ry.toFixed(2)} 0 0 0 ${(50+rx).toFixed(2)} ${ys.toFixed(2)}" fill="none" stroke="#e8f6ff" stroke-opacity=".95" stroke-width=".9"/>
+ <path d="M${(50-rx).toFixed(2)} ${ys.toFixed(2)} A${rx.toFixed(2)} ${ry.toFixed(2)} 0 0 1 ${(50+rx).toFixed(2)} ${ys.toFixed(2)}" fill="none" stroke="#cfeaff" stroke-opacity=".5" stroke-width=".6"/>
+</g>
+ <rect x="9.5" y="${(ys+6).toFixed(1)}" width="3.2" height="${Math.max(0,212-ys).toFixed(1)}" fill="#a8d8ff" fill-opacity=".22"/>
+ <ellipse cx="50" cy="220" rx="30" ry="3.6" fill="#8fd0ff" fill-opacity="${fill>.05?.22:0}"/>
+ ${bubbles}
+</g>
+<path d="${OUT}" fill="url(#${id}g)"/>
+<path d="M7.5 99 L7.5 218 M92.5 99 L92.5 218" stroke="#fff" stroke-opacity=".13" stroke-width=".8"/>
+<rect x="10.5" y="100" width="4.4" height="116" rx="2.2" fill="url(#${id}s)"/>
+<rect x="18.6" y="104" width="1.3" height="104" rx=".65" fill="url(#${id}s)" opacity=".5"/>
+<rect x="85.2" y="102" width="2.4" height="110" rx="1.2" fill="url(#${id}s)" opacity=".65"/>
+<path d="M8.6 93 C9.6 85 15.6 80 20.6 76" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="1.5" stroke-linecap="round"/>
+<path d="M91.6 93 C90.8 86 86 81.5 81.8 78.5" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="1" stroke-linecap="round"/>
+<path d="M18.5 68 A31.5 3.8 0 0 0 81.5 68" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width=".7"/>
+<path d="M7.6 219 A42.4 7 0 0 0 92.4 219" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width=".8"/>
+<path d="M12 229.5 A40 6.2 0 0 0 88 229.5" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="1.1"/>
+<rect x="24" y="226.4" width="12" height="1.4" rx=".7" fill="#fff" fill-opacity=".6"/>
+${ticks}
+<path d="${OUT}" fill="none" stroke="#fff" stroke-opacity=".62" stroke-width="1"/>
+<path d="M14.5 48 L14.5 55 A35.5 4.3 0 0 0 85.5 55 L85.5 48 A35.5 4.3 0 0 1 14.5 48 Z" fill="${over?'#4aa3ff':'#fff'}" fill-opacity="${over?.42:.12}"/>
+<path d="M14.5 48 A35.5 4.3 0 0 1 85.5 48 A35.5 4.3 0 0 1 14.5 48 Z M19.5 48 A30.5 3.6 0 0 1 80.5 48 A30.5 3.6 0 0 1 19.5 48 Z" fill="#fff" fill-opacity=".2" fill-rule="evenodd"/>
+<path d="M14.5 48 A35.5 4.3 0 0 0 85.5 48" fill="none" stroke="#fff" stroke-opacity=".95" stroke-width="1.1"/>
+<path d="M19.5 48 A30.5 3.6 0 0 0 80.5 48" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width=".7"/>
+<path d="M14.5 48 L14.5 55 A35.5 4.3 0 0 0 85.5 55 L85.5 48" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width=".9"/>
+<path d="M17 52.6 A33 4 0 0 0 30 56.4" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="1.2" stroke-linecap="round"/>
+</svg>`}
+
+/* Water: the Bottle tile. Drop + name, "+12 oz" chip, the number, the maths; no "of 100 oz" line */
+function waterTile(x,y,w,h,s,{k=null}={}){
+  k=k||Math.min(w/150,h/132);
+  const p=16*k,bw=Math.min(34*k,w*.22);
+  return `<div class="tile" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px">
+  ${A(`left:${p}px;top:${p}px;display:flex;align-items:center;gap:${6*k}px;height:${14*k}px`,`${DROPI(15*k)}<span style="font:600 ${13*k}px/1 Inter;color:#fff">Water</span>`)}
+  ${A(`right:${12*k}px;top:${12*k}px;height:${26*k}px;padding:0 ${9*k}px;border-radius:${13*k}px;background:#22303f;color:#bfe0ff;font:650 ${12*k}px/${26*k}px Inter;white-space:nowrap`,`+${DRINK} oz`)}
+  ${A(`right:${13*k}px;bottom:${11*k}px`,bottle({w:bw,fill:Math.min(1,s.oz/WGOAL)}))}
+  ${A(`left:${p}px;top:${Math.max(45*k,h*.34)}px`,`<div class="U" style="font-size:${28*k}px">${s.oz}<span style="font-size:.5em;margin-left:.08em;letter-spacing:-.02em">oz</span></div>`)}
+  ${A(`left:${p}px;top:${Math.max(45*k,h*.34)+36*k}px`,`<div class="sent" style="font-size:${11.5*k}px"><b>${WGOAL-s.oz} oz</b> to go.</div>`)}
+  </div>`}
+
+/* ================= the dot body (progress.html geometry, back view added there) ================= */
+const E=(cx,cy,rx,ry)=>`M${cx-rx} ${cy}a${rx} ${ry} 0 1 0 ${2*rx} 0a${rx} ${ry} 0 1 0 ${-2*rx} 0Z`;
+const MIR=p=>p.replace(/([MLQ])([^MLQZ]*)/g,(m,c,a)=>c+a.trim().split(/[\s,]+/).map((v,i)=>i%2?v:String(+(200-+v).toFixed(2))).join(' ')+' ');
+const sym=(g,d)=>[[g,d],[g,MIR(d)]];
+const HEAD=[['head',E(100,21,12,15)],['head','M93 35 L107 35 L109 49 L91 49 Z']];
+const HANDS=[...sym('head','M150 162 Q157 161 159 168 Q159 177 154 180 Q148 178 148 170 Z')];
+const FEET=[...sym('head','M116 280 L129 280 Q134 288 130 293 L114 293 Z')];
+const BACK2=[...HEAD,
+ ...sym('traps','M100 38 Q110 44 124 51 Q132 54 135 56 Q121 60 112 68 Q104 78 100 92 Z'),
+ ...sym('shoulders','M124 55 Q143 52 149 65 Q153 78 148 90 Q142 80 137 73 Q131 64 122 59 Z'),
+ ...sym('triceps','M138 80 Q148 85 151 96 Q153 108 148 117 Q140 114 138 103 Q136 91 138 80 Z'),
+ ...sym('forearms','M139 120 Q150 117 155 126 Q159 141 157 158 L150 160 Q146 146 140 133 Z'),...HANDS,
+ ...sym('upperback','M113 70 Q123 62 136 60 Q140 70 138 80 Q126 84 112 86 Q108 78 113 70 Z'),
+ ...sym('lats','M101 96 Q110 90 137 83 Q139 100 133 115 Q123 129 105 135 L101 135 Z'),
+ ...sym('lowerback','M101 137 Q113 134 125 129 Q129 138 129 146 Q114 149 101 151 Z'),
+ ...sym('glutes','M101 153 Q117 147 131 146 Q137 161 134 176 Q122 186 104 182 L101 180 Z'),
+ ...sym('hamstrings','M104 185 Q118 189 133 179 Q136 199 130 214 L116 215 Q108 202 104 185 Z'),
+ ...sym('calves','M113 219 Q128 214 133 232 Q135 252 127 272 L120 275 Q113 254 111 236 Z'),...FEET];
+const DETB=['M100 50 L100 152','M101 112 L118 112','M100 160 L100 180','M118 196 L120 212','M121 232 Q121 250 123 268'].flatMap(d=>[d,MIR(d)]);
+const WARP=d=>/a/.test(d)?d:d.replace(/([MLQ])([^MLQZ]*)/g,(m,c,a)=>{const v=a.trim().split(/[\s,]+/).map(Number);const o=[];
+ for(let i=0;i<v.length;i+=2){let x=v[i],y=v[i+1];const dx=x-100,sg=Math.sign(dx)||1,ad=Math.abs(dx);
+  if(y>146){x=100+dx*.86;y=139+(y-146)*1.061}else{y=5+(y-5)*.95;if(ad>36&&y>70)x=100+sg*(47+(ad-47)*.82)}
+  o.push(+x.toFixed(2),+y.toFixed(2))}return c+o.join(' ')+' '});
+const BODY={back:[BACK2.map(([g,d])=>[g,WARP(d)]),DETB.map(WARP)]};
+/* Pull day: lats, upper back, traps, forearms most; rear delts, lower back, hamstrings next; glutes a little */
+const PULL={lats:3,upperback:3,traps:3,forearms:3,shoulders:2,lowerback:2,hamstrings:2,glutes:1,triceps:0,calves:0};
+/* a canvas the drawer fills: crop in body units, step in pt, A = alpha per level, R = dot radius per level, fade = bottom share that fades */
+const BODYCV=({x,y,w,h,crop='40,0,160,200',lv=PULL,step=4.4,al=[.17,.42,.7,1],rad=[.3,.36,.4,.45],fade=0,top=0,z=0,col='#fff'})=>
+  `<canvas class="hb" data-crop="${crop}" data-lv='${JSON.stringify(lv)}' data-step="${step}" data-al="${al}" data-rad="${rad}" data-fade="${fade}" data-top="${top}" data-col="${col}" data-w="${w}" data-h="${h}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;z-index:${z}"></canvas>`;
+function halftone(c){
+  const dpr=3,Wc=+c.dataset.w,Hc=+c.dataset.h,W=Math.round(Wc*dpr),H=Math.round(Hc*dpr);c.width=W;c.height=H;
+  const [x0,y0,x1,y1]=c.dataset.crop.split(',').map(Number),lv=JSON.parse(c.dataset.lv),[parts,det]=BODY.back;
+  const AL=c.dataset.al.split(',').map(Number),R=c.dataset.rad.split(',').map(Number),fade=+c.dataset.fade,topf=+c.dataset.top;
+  const s=Math.min(W/(x1-x0),H/(y1-y0)),ox=(W-(x1-x0)*s)/2-x0*s,oy=(H-(y1-y0)*s)/2-y0*s;
+  const m=document.createElement('canvas');m.width=W;m.height=H;const mx=m.getContext('2d');
+  mx.setTransform(s,0,0,s,ox,oy);mx.lineJoin='round';
+  for(const [g,d] of parts){mx.fillStyle=`rgb(${60+(lv[g]||0)*60},0,0)`;mx.fill(new Path2D(d))}
+  mx.strokeStyle='#000';mx.lineWidth=1.5;for(const [,d] of parts)mx.stroke(new Path2D(d));
+  mx.lineWidth=1.1;for(const d of det)mx.stroke(new Path2D(d));
+  const px=mx.getImageData(0,0,W,H).data,x=c.getContext('2d'),st=+c.dataset.step*dpr;
+  x.fillStyle=c.dataset.col;
+  for(let j=0,y=st/2;y<H;j++,y+=st*.866)for(let xx=(j%2?st:st/2);xx<W;xx+=st){
+   const i=((y|0)*W+(xx|0))*4,r=px[i],a=px[i+3];if(a<200||r<45)continue;
+   const L=Math.max(0,Math.min(3,Math.round((r-60)/60)));
+   let al=AL[L];
+   if(fade){const f=(H-y)/(H*fade);if(f<1)al*=Math.max(0,f)*Math.max(0,f)}
+   if(topf){const f=y/(H*topf);if(f<1)al*=Math.max(0,f)}
+   if(al<=0.004)continue;
+   const lit=.84+.16*Math.cos((xx/W-.4)*2.4);
+   x.globalAlpha=al;x.beginPath();x.arc(xx,y,st*R[L]*lit,0,6.283);x.fill()}
+}
+
+/* equipment glyphs (train.html) */
+const GL={
+bar:'<svg width="20" height="14" viewBox="0 0 20 14"><rect x="0" y="6.2" width="20" height="1.6" rx=".8" fill="currentColor"/><rect x="3" y="1" width="2.6" height="12" rx="1" fill="currentColor"/><rect x="14.4" y="1" width="2.6" height="12" rx="1" fill="currentColor"/><rect x="5.9" y="3" width="1.8" height="8" rx=".8" fill="currentColor"/><rect x="12.3" y="3" width="1.8" height="8" rx=".8" fill="currentColor"/></svg>',
+db:'<svg width="17" height="12" viewBox="0 0 17 12"><path d="M3.2 1h2.6l1.1 2v6L5.8 11H3.2L2.1 9V3z" fill="currentColor"/><path d="M11.2 1h2.6l1.1 2v6l-1.1 2h-2.6l-1.1-2V3z" fill="currentColor"/><rect x="6.5" y="5" width="4" height="2" fill="currentColor"/></svg>',
+cable:'<svg width="15" height="15" viewBox="0 0 15 15"><path d="M1.5 1.8h12M3.5 1.8v12M11.5 1.8v6.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect x="9.6" y="9" width="3.8" height="4.6" rx="1" fill="currentColor"/></svg>'};
+
+/* ================= TRAIN: states, data, pieces ================= */
+const VIO='background:linear-gradient(180deg,rgb(74,51,255) 0%,rgb(64,44,236) 12%,rgba(54,37,214,.93) 24%,rgba(46,31,186,.76) 36%,rgba(38,25,150,.55) 48%,rgba(30,20,110,.35) 60%,rgba(22,15,70,.18) 72%,rgba(12,10,26,.06) 86%,rgba(7,7,8,0) 100%)';
+const TAM={key:'am',time:'7:42',batt:.86,date:'Sun, Dec 6'};
+const TPM={key:'pm',time:'6:24',batt:.48,date:'Sun, Dec 6',trained:true};
+const TREST={key:'rest',time:'9:10',batt:.91,date:'Sat, Dec 5',rest:true};
+const WASHT=(s,h=680)=>A(`left:0;right:0;top:0;height:${h}px;${s.rest?VIO:RED}`);
+const HEADT=s=>A(`left:${G}px;top:66px;font:500 15px/20px Inter;color:rgba(255,255,255,.88);white-space:nowrap`,`${s.date} · Train`)+
+  A(`right:${G}px;top:57px;width:38px;height:38px;border-radius:50%;background:rgba(0,0,0,.26);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);display:grid;place-items:center;font:700 15px/1 Unbounded;color:#fff`,'S');
+const NAVT=A(`left:50%;transform:translateX(-50%);top:${NAV_TOP}px;height:58px;border-radius:29px;background:rgba(32,32,36,.86);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),0 10px 30px rgba(0,0,0,.45);display:flex;align-items:center;gap:4px;padding:0 7px;z-index:10`,
+  ['home','train','prog','health'].map(k=>k==='train'?`<span style="height:44px;padding:0 18px 0 15px;border-radius:22px;background:#ff2a14;color:#0a0a0b;display:flex;align-items:center;gap:8px;font:700 15px/1 Inter">${IC.train}Train</span>`:`<span style="width:54px;height:44px;display:grid;place-items:center;color:#7d7d84">${IC[k]}</span>`).join(''));
+
+/* today, Pull, wave 3 week 3 (the 95% week): Deadlift's top set is 95% of a 405 training max */
+const PULLL=[
+  {n:'Deadlift',g:'bar',w:385,r:'3+',sets:[[345,5],[365,3],[385,'3+']],sc:'3 sets · top set 3+',last:'375 × 4'},
+  {n:'Barbell Row',g:'bar',w:155,r:8,n2:4,sc:'4 × 8',last:'150 × 8'},
+  {n:'Lat Pulldown',g:'cable',w:140,r:10,n2:3,sc:'3 × 10',last:'135 × 10'},
+  {n:'Face Pull',g:'cable',w:45,r:15,n2:3,sc:'3 × 15',last:'45 × 12'},
+  {n:'Hammer Curl',g:'db',w:35,r:10,n2:3,sc:'3 × 10',last:'30 × 10',each:true}];
+const PUSHL=[
+  {n:'Bench Press',g:'bar',w:160,sc:'3 × 5 · lighter'},
+  {n:'Incline DB Press',g:'db',w:60,sc:'3 × 10',each:true},
+  {n:'Cable Fly',g:'cable',w:35,sc:'3 × 12'},
+  {n:'Lateral Raise',g:'db',w:20,sc:'3 × 15',each:true},
+  {n:'Tricep Pushdown',g:'cable',w:65,sc:'3 × 12'}];
+/* this week (week 3, 95%) and next week (the lighter week, 70%) */
+const THISW=[['MON',30,'Push','Bench Press',220,3],['WED',2,'Squat','Back Squat',300,3],['FRI',4,'Upper','Overhead Press',140,3],['SUN',6,'Pull','Deadlift',385,'3+']];
+const NEXTW=[['MON',7,'Push','Bench Press',160,5],['WED',9,'Squat','Back Squat',220,5],['FRI',11,'Upper','Overhead Press',100,5],['SUN',13,'Pull','Deadlift',285,5]];
+
+const I={
+ prog:'<svg width="14" height="14" viewBox="0 0 14 14"><rect x="1" y="1.5" width="12" height="3" rx="1.2" fill="currentColor"/><rect x="1" y="6" width="12" height="3" rx="1.2" fill="currentColor" opacity=".7"/><rect x="1" y="10.5" width="8" height="3" rx="1.2" fill="currentColor" opacity=".45"/></svg>',
+ plans:'<svg width="13" height="14" viewBox="0 0 13 14"><rect x="1" y="1" width="11" height="12" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4 5h5M4 8h5M4 11h3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+ search:'<svg width="13" height="13" viewBox="0 0 13 13"><circle cx="5.5" cy="5.5" r="4.3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8.8 8.8l3 3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>',
+ plus:'<svg width="12" height="12" viewBox="0 0 14 14"><path d="M7 1.5v11M1.5 7h11" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
+ edit:'<svg width="14" height="14" viewBox="0 0 14 14"><path d="M2 4h10M2 10h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="5" cy="4" r="1.9" fill="#151517" stroke="currentColor" stroke-width="1.6"/><circle cx="9.5" cy="10" r="1.9" fill="#151517" stroke="currentColor" stroke-width="1.6"/></svg>',
+ chev:'<svg width="7" height="12" viewBox="0 0 7 12"><path d="M1.5 1.5L5.5 6l-4 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+ moon:'<svg width="13" height="13" viewBox="0 0 14 14"><path d="M11.8 9.3A5.6 5.6 0 0 1 4.7 2.2a5.6 5.6 0 1 0 7.1 7.1z" fill="currentColor"/></svg>'};
+const PILL=(ico,t,{wash=false,h=34,fs=13.5}={})=>`<span style="display:inline-flex;align-items:center;gap:7px;height:${h}px;padding:0 13px 0 12px;border-radius:${h/2}px;background:${wash?'rgba(0,0,0,.26)':'#1d1d20'};box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);font:600 ${fs}px/1 Inter;color:#fff;white-space:nowrap;flex:none">${ico?`<span style="display:flex;opacity:.85">${ico}</span>`:''}${t}</span>`;
+const CAPS=(t,c='#8d8d94')=>`<span style="font:700 10.5px/1 Inter;letter-spacing:.09em;color:${c};white-space:nowrap">${t}</span>`;
+const TILE=(x,y,w,h,inner,extra='')=>`<div class="tile" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;${extra}">${inner}</div>`;
+const U=(t,fs,extra='')=>`<span class="U" style="font-size:${fs}px;${extra}">${t}</span>`;
+const GLT=(g,s=30,c='#b9b9bf',bg='#1d1d20')=>`<span style="width:${s}px;height:${s}px;border-radius:${s*.3}px;background:${bg};display:grid;place-items:center;color:${c};flex:none">${GL[g]}</span>`;
+const WT=(l,fs=16)=>`<span style="white-space:nowrap;display:flex;align-items:baseline;gap:4px">${U(l.w,fs,'letter-spacing:-.03em')}<span style="font:600 9.5px/1 Inter;letter-spacing:.07em;color:#8d8d94">${l.each?'EACH':'LB'}</span></span>`;
+/* a lift as a row: kit tile, name over its scheme, the weight */
+const LROW=(l,{h=40,first=false,done=false})=>`<div style="height:${h}px;display:flex;align-items:center;gap:11px;${first?'':'border-top:1px solid rgba(255,255,255,.06)'}">
+  ${done?`<span style="width:30px;display:grid;place-items:center;flex:none">${DISC(20)}</span>`:GLT(l.g)}
+  <span style="flex:1;min-width:0"><span style="display:block;font:600 14.5px/1.15 Inter;letter-spacing:-.01em;white-space:nowrap">${l.n}</span><span style="display:block;margin-top:3px;font:500 12px/1 Inter;color:#8d8d94;white-space:nowrap">${l.sc}</span></span>${WT(l)}</div>`;
+const SET=(w,r,top)=>`<span style="height:27px;padding:0 7px;border-radius:9px;background:${top?'#f4f4f5':'#232327'};color:${top?'#0a0a0b':'#e8e8ec'};display:inline-flex;align-items:center;gap:3px;font:600 12.5px/1 Inter;white-space:nowrap;flex:none"><b style="font:700 13px/1 Unbounded;letter-spacing:-.03em">${w}</b><span style="opacity:.6">×</span>${r}</span>`;
+
+/* ================= shared for Progress and Health ================= */
+const GOLD='#ffc94d',GRN='#2fd67b',AMB='#ffb340',GREY2='#8d8d94';
+const NAVX=k=>A(`left:50%;transform:translateX(-50%);top:${NAV_TOP}px;height:58px;border-radius:29px;background:rgba(32,32,36,.86);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),0 10px 30px rgba(0,0,0,.45);display:flex;align-items:center;gap:4px;padding:0 7px;z-index:10`,
+  [['home','Home'],['train','Train'],['prog','Progress'],['health','Health']].map(([id,l])=>id===k?`<span style="height:44px;padding:0 18px 0 15px;border-radius:22px;background:#ff2a14;color:#0a0a0b;display:flex;align-items:center;gap:8px;font:700 15px/1 Inter">${(id==='health'?IC.health.replace('stroke="#26262a"','stroke="#ff2a14"'):IC[id])}${l}</span>`:`<span style="width:54px;height:44px;display:grid;place-items:center;color:#7d7d84">${IC[id]}</span>`).join(''));
+const HEADX=(t,s,{wash=true}={})=>A(`left:${G}px;top:66px;font:500 15px/20px Inter;color:rgba(255,255,255,.88);white-space:nowrap`,`Sun, Dec 6 · ${t}`)+
+  A(`right:${G}px;top:57px;width:38px;height:38px;border-radius:50%;background:${wash?'rgba(0,0,0,.26)':'#1d1d20'};box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);display:grid;place-items:center;font:700 15px/1 Unbounded;color:#fff`,'S');
+const CHEVG=`<span style="color:#55555b;display:flex">${I.chev}</span>`;
+const STATN=(v,w,c,fs=20)=>`<span style="display:flex;align-items:baseline;gap:5px;white-space:nowrap">${U(v,fs,'letter-spacing:-.03em;'+(c?'color:'+c:''))}<span style="font:500 ${fs>18?14:12.5}px/1 Inter;color:${c&&c!=='#fff'?c:'rgba(255,255,255,.66)'}">${w}</span></span>`;
+const ROWX=(icon,name,sub,right,{h=52,first=false,subc='#8d8d94'}={})=>`<div style="height:${h}px;display:flex;align-items:center;gap:12px;${first?'':'border-top:1px solid rgba(255,255,255,.06)'}">
+  <span style="width:34px;height:34px;border-radius:11px;background:#1d1d20;display:grid;place-items:center;color:#b9b9bf;flex:none">${icon}</span>
+  <span style="flex:1;min-width:0"><span style="display:block;font:600 15px/1.1 Inter;white-space:nowrap">${name}</span>${sub?`<span style="display:block;margin-top:4px;font:500 12.5px/1 Inter;color:${subc};white-space:nowrap">${sub}</span>`:''}</span>${right}${CHEVG}</div>`;
+/* a spun-metal medal (silver), Unbounded numeral struck in the middle */
+const MEDAL=(s,n,metal='silver')=>{const M={silver:['#f2f3f5','#9aa0a8','#5d636b'],bronze:['#f3c49b','#b8743f','#6d3f1c'],plat:['#ffffff','#c9d3de','#7d8896']}[metal];
+  return `<span style="position:relative;width:${s}px;height:${s}px;border-radius:50%;flex:none;background:conic-gradient(from 210deg,${M[0]},${M[1]},${M[2]},${M[1]},${M[0]},${M[1]},${M[2]},${M[0]});box-shadow:inset 0 0 0 ${s*.07}px rgba(0,0,0,.28),0 2px 6px rgba(0,0,0,.4);display:grid;place-items:center"><span style="width:${s*.72}px;height:${s*.72}px;border-radius:50%;background:radial-gradient(circle at 35% 30%,${M[0]},${M[1]} 70%);display:grid;place-items:center;font:800 ${s*.3}px/1 Unbounded;letter-spacing:-.04em;color:${M[2]}">${n}</span></span>`};
+const RING=(s,f,col='#fff',sw=4)=>{const r=(s-sw)/2,c=2*Math.PI*r;return `<svg width="${s}" height="${s}" style="position:absolute;left:0;top:0;transform:rotate(-90deg)"><circle cx="${s/2}" cy="${s/2}" r="${r}" fill="none" stroke="#2c2c31" stroke-width="${sw}"/><circle cx="${s/2}" cy="${s/2}" r="${r}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${(c*f).toFixed(1)} ${c.toFixed(1)}"/></svg>`};
+const SPARK=(vals,w,h,{col='#f4f4f5',dot=true,sw=2,min=null,max=null}={})=>{const mn=min??Math.min(...vals),mx=max??Math.max(...vals),pts=vals.map((v,i)=>[i/(vals.length-1)*(w-4)+2,h-2-(v-mn)/((mx-mn)||1)*(h-4)]);
+  return `<svg width="${w}" height="${h}" style="display:block;overflow:visible"><polyline points="${pts.map(p=>p.map(n=>n.toFixed(1)).join(',')).join(' ')}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round"/>${dot?`<circle cx="${pts.at(-1)[0]}" cy="${pts.at(-1)[1]}" r="3" fill="${col}"/>`:''}</svg>`};
+/* screens can be taller than the phone; a scrolled render shifts them up under a solid header band */
+const scrX=(inner,s,nav,{off=0,wash=true}={})=>`<div class="scr">${off?`<div style="position:absolute;left:0;top:${-off}px;width:393px;height:${852+off}px">${inner}</div>${A(`left:0;right:0;top:0;height:100px;background:linear-gradient(180deg,#070708 0,#070708 82px,rgba(7,7,8,0));z-index:20`)}`:inner}${FOOT}${nav}${SB(s)}${HOMEBAR}</div>`;
+</script>
+<script>
+/* ================= HEALTH PAGES (hp-): every page behind the Verdict tab, built from the tab's own parts ================= */
+const S0={time:'4:12',batt:.62,steps:7412,mi:'3.4',oz:58};
+const W1=SW-2*G,TW=(SW-2*G-10)/2;
+const SLEEP14=[6.8,7.1,6.5,7.4,7.0,6.2,7.3,7.6,6.9,7.2,6.7,7.0,7.3,7.4];
+
+/* ---------- glyphs (copied from h-screens, plus the ones the pages need) ---------- */
+const HI={
+ body:'<svg width="16" height="16" viewBox="0 0 16 16"><path d="M5.2 4.5a2.8 2.8 0 1 1 5.6 0" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3.6 6h8.8l1.6 8H2z" fill="currentColor"/></svg>',
+ pill:'<svg width="16" height="16" viewBox="0 0 16 16"><rect x="1.5" y="5" width="13" height="6" rx="3" transform="rotate(-40 8 8)" fill="currentColor"/><path d="M6.1 5.6l4.4 4.9" stroke="#1d1d20" stroke-width="1.4"/></svg>',
+ lab:'<svg width="15" height="16" viewBox="0 0 15 16"><path d="M5 1.5h5M6 1.5v4.5L2 13.3c-.5.9.1 1.7 1 1.7h9c.9 0 1.5-.8 1-1.7L9 6V1.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M3.8 11h7.4l1.3 2.6H2.5z" fill="currentColor"/></svg>',
+ moon:'<svg width="15" height="15" viewBox="0 0 14 14"><path d="M11.8 9.3A5.6 5.6 0 0 1 4.7 2.2a5.6 5.6 0 1 0 7.1 7.1z" fill="currentColor"/></svg>',
+ heart:'<svg width="15" height="14" viewBox="0 0 19 17"><path d="M9.5 16.2S1 11.1 1 5.3A4.3 4.3 0 0 1 9.5 3.6 4.3 4.3 0 0 1 18 5.3c0 5.8-8.5 10.9-8.5 10.9z" fill="currentColor"/></svg>',
+ plus:'<svg width="13" height="13" viewBox="0 0 14 14"><path d="M7 1.5v11M1.5 7h11" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
+ minus:'<svg width="14" height="14" viewBox="0 0 14 14"><path d="M1.5 7h11" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
+ hrv:'<svg width="16" height="16" viewBox="0 0 16 16"><path d="M1 8.5h3l1.6-4 2.6 8 2-5.5 1.1 1.5H15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+ lungs:'<svg width="16" height="16" viewBox="0 0 16 16"><path d="M8 1.5v6.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M5.4 4.2C3.2 4.6 1.6 8 1.7 11.8c0 1.3 1 1.9 2.2 1.6l2.3-.7c.6-.2.9-.6.9-1.2V6c0-1.2-.6-2-1.7-1.8zM10.6 4.2c2.2.4 3.8 3.8 3.7 7.6 0 1.3-1 1.9-2.2 1.6l-2.3-.7c-.6-.2-.9-.6-.9-1.2V6c0-1.2.6-2 1.7-1.8z" fill="currentColor"/></svg>',
+ cam:'<svg width="16" height="14" viewBox="0 0 16 14"><path d="M2.5 3.5h2.4L6.2 1.6h3.6l1.3 1.9h2.4c.8 0 1.5.7 1.5 1.5v6.5c0 .8-.7 1.5-1.5 1.5h-11C1.7 13 1 12.3 1 11.5V5c0-.8.7-1.5 1.5-1.5z" fill="currentColor"/><circle cx="8" cy="7.9" r="2.6" fill="#1d1d20"/></svg>',
+ doc:'<svg width="13" height="16" viewBox="0 0 13 16"><path d="M1 2.2C1 1.5 1.5 1 2.2 1h5.6L12 5.2v8.6c0 .7-.5 1.2-1.2 1.2H2.2c-.7 0-1.2-.5-1.2-1.2z" fill="currentColor"/><path d="M7.6 1v4.4H12" fill="none" stroke="#1d1d20" stroke-width="1.3"/><path d="M3.6 9h5.8M3.6 11.6h4" stroke="#1d1d20" stroke-width="1.3" stroke-linecap="round"/></svg>',
+ gear:'<svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8" cy="8" r="2.6" fill="currentColor"/></svg>',
+ ruler:'<svg width="17" height="10" viewBox="0 0 17 10"><rect x="1" y="1" width="15" height="8" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4.5 1.5v3M7.2 1.5v2M9.9 1.5v3M12.6 1.5v2" stroke="currentColor" stroke-width="1.3"/></svg>',
+ flag:'<svg width="14" height="16" viewBox="0 0 14 16"><path d="M2 15V1.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M2.6 2h9.8l-2.4 3.6 2.4 3.6H2.6z" fill="currentColor"/></svg>',
+ timer:'<svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="9" r="6" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8 9V5.6M6.2 1.3h3.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>',
+ wave:'<svg width="16" height="16" viewBox="0 0 16 16"><path d="M2 6.5v3M4.8 4v8M7.6 2v12M10.4 4.5v7M13.2 6.5v3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
+ grid:'<svg width="15" height="15" viewBox="0 0 15 15"><rect x="1" y="1" width="5.6" height="5.6" rx="1.6" fill="currentColor"/><rect x="8.4" y="1" width="5.6" height="5.6" rx="1.6" fill="currentColor"/><rect x="1" y="8.4" width="5.6" height="5.6" rx="1.6" fill="currentColor"/><rect x="8.4" y="8.4" width="5.6" height="5.6" rx="1.6" fill="currentColor"/></svg>',
+ bell:'<svg width="15" height="16" viewBox="0 0 15 16"><path d="M7.5 1.4c-2.7 0-4.6 2-4.6 4.8v3.1L1.5 11.6v.9h12v-.9l-1.4-2.3V6.2c0-2.8-1.9-4.8-4.6-4.8z" fill="currentColor"/><path d="M5.6 13.6a1.9 1.9 0 0 0 3.8 0" fill="currentColor"/></svg>',
+ share:'<svg width="14" height="16" viewBox="0 0 14 16"><path d="M7 10V1.6M4 4.4l3-3 3 3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.4 6.5H3c-.8 0-1.4.6-1.4 1.4v5.6c0 .8.6 1.4 1.4 1.4h8c.8 0 1.4-.6 1.4-1.4V7.9c0-.8-.6-1.4-1.4-1.4H9.6" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>',
+ bolt:'<svg width="12" height="16" viewBox="0 0 12 16"><path d="M7.4 1L1.2 9.2h4.3L4.6 15l6.2-8.2H6.5z" fill="currentColor"/></svg>',
+ info:'<svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="currentColor"/><path d="M8 7.2v4.4" stroke="#1d1d20" stroke-width="1.8" stroke-linecap="round"/><circle cx="8" cy="4.8" r="1.1" fill="#1d1d20"/></svg>',
+ lock:'<svg width="11" height="13" viewBox="0 0 11 13"><path d="M2.8 5.6V3.9a2.7 2.7 0 0 1 5.4 0v1.7" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="1" y="5.4" width="9" height="6.8" rx="1.8" fill="currentColor"/></svg>',
+ clock:'<svg width="15" height="15" viewBox="0 0 15 15"><circle cx="7.5" cy="7.5" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M7.5 4.2v3.5l2.2 1.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
+ photo:'<svg width="13" height="11" viewBox="0 0 13 11"><rect x=".8" y=".8" width="11.4" height="9.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M2.4 8.6l2.8-3 2 2 1.4-1.4 2 2.4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>',
+ bed:'<svg width="17" height="13" viewBox="0 0 17 13"><path d="M1.5 1.5v10.5M1.5 8.5h14v3.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><rect x="7" y="4.4" width="8.5" height="4.1" rx="1.8" fill="currentColor"/><circle cx="4.4" cy="5.9" r="1.7" fill="currentColor"/></svg>',
+ sun:'<svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="3.2" fill="currentColor"/><path d="M8 1.2v1.8M8 13v1.8M1.2 8H3M13 8h1.8M3.2 3.2l1.3 1.3M11.5 11.5l1.3 1.3M3.2 12.8l1.3-1.3M11.5 4.5l1.3-1.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+ check:'<svg width="14" height="14" viewBox="0 0 16 16"><path d="M3.4 8.6l3 3 6.2-6.8" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>'};
+const CHL='<svg width="10" height="16" viewBox="0 0 10 16"><path d="M7.6 2L2.2 8l5.4 6" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const XI='<svg width="13" height="13" viewBox="0 0 14 14"><path d="M2.5 2.5l9 9M11.5 2.5l-9 9" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/></svg>';
+
+/* ---------- the tab's own parts (copied from h-screens) ---------- */
+const PLUSB=`<span style="width:32px;height:32px;border-radius:16px;background:rgba(255,255,255,.08);display:grid;place-items:center;color:#fff;margin-right:4px">${HI.plus}</span>`;
+const GAUGE=(w,score,{h=16,seg=32,labels=true}={})=>{const gap=(w-seg*5.2)/(seg-1),sw=5.2;
+  let s='';for(let i=0;i<seg;i++){const v=i/(seg-1)*100,lit=v>=70;s+=`<i style="position:absolute;left:${(i*(sw+gap)).toFixed(1)}px;top:0;width:${sw}px;height:${h}px;border-radius:2.5px;background:${lit?'rgba(47,214,123,.92)':'rgba(255,255,255,.13)'}"></i>`}
+  const nx=score/100*(w-5);
+  s+=`<i style="position:absolute;left:${nx.toFixed(1)}px;top:${-(h*.45)}px;width:5px;height:${h*1.9}px;border-radius:3px;background:#fff;box-shadow:0 0 0 2.5px #070708"></i>`;
+  if(labels)s+=[['BACK OFF',0,'#6d6d74'],['HOLD',50,'#6d6d74'],['READY',70,GRN]].map(([t,p,c])=>`<span style="position:absolute;left:${p/100*w}px;top:${h+12}px;font:700 9.5px/1 Inter;letter-spacing:.08em;color:${c}">${t}</span>`).join('');
+  return `<div style="position:relative;width:${w}px;height:${h+(labels?24:0)}px">${s}</div>`};
+const DOTS5=(n,d=7)=>`<span style="display:flex;gap:${d*.57}px">${[0,1,2,3,4].map(i=>`<i style="display:block;width:${d}px;height:${d}px;border-radius:${d}px;${i<n?'background:'+GRN:'box-shadow:inset 0 0 0 1.5px #55555b'}"></i>`).join('')}</span>`;
+const CONNECT=`<span style="display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 14px 0 11px;border-radius:17px;background:#1d1d20;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);font:600 13.5px/1 Inter;color:#fff;white-space:nowrap"><span style="color:#ff375f;display:flex">${HI.heart}</span>Connect Apple Health</span>`;
+const PAIRH=(s,top,h=150)=>stepsTile(G,top,TW,h,s)+waterTile(G+TW+10,top,TW,h,s);
+const ROWX2=(icon,name,sub,right,{h=52,first=false,subc='#8d8d94',chev=true,isz=34}={})=>`<div style="height:${h}px;display:flex;align-items:center;gap:12px;${first?'':'border-top:1px solid rgba(255,255,255,.06)'}">
+  ${icon?`<span style="width:${isz}px;height:${isz}px;border-radius:${isz*.32}px;background:#1d1d20;display:grid;place-items:center;color:#b9b9bf;flex:none">${icon}</span>`:''}
+  <span style="flex:1;min-width:0"><span style="display:block;font:600 15px/1.1 Inter;white-space:nowrap">${name}</span>${sub?`<span style="display:block;margin-top:4px;font:500 12.5px/1.15 Inter;color:${subc};white-space:nowrap">${sub}</span>`:''}</span>${right||''}${chev?CHEVG:''}</div>`;
+const R_BODY=(o={})=>ROWX2(HI.body,'Body','▼ 0.6 lb a week',`<span style="display:flex;align-items:baseline;gap:4px">${U('184.2',17,'letter-spacing:-.03em')}<span style="font:600 9.5px Inter;letter-spacing:.07em;color:#8d8d94">LB</span></span>${PLUSB}`,{...o,chev:false});
+const R_SUPP=(o={})=>ROWX2(HI.pill,'Supplements','Caffeine next',`<span style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">${U('3 of 5',15)}${DOTS5(3)}</span>`,o);
+const R_LABS=(o={})=>ROWX2(HI.lab,'Labs','Nov 18 · 8 markers',`<span style="font:700 14px/1 Inter;color:${AMB}">2 high</span>`,o);
+const R_SLEEP=(nd,o={})=>ROWX2(HI.moon,'Sleep',nd?'From Apple Health, with a watch':'14 nights · avg 7:06',nd?`<span style="font:600 13px/1 Inter;color:#b9b9bf">Connect</span>`:`<span style="display:flex;align-items:baseline;gap:4px">${U('7:24',17)}<span style="font:600 9.5px Inter;letter-spacing:.07em;color:#8d8d94">LAST</span></span>`,o);
+/* the Verdict tab itself, A from h-screens */
+function hTab(s){
+  let h=HEADX('Health',s,{wash:false});
+  if(!s.nd){
+    h+=A(`left:${G}px;top:104px`,`<span class="U" style="display:block;font-size:56px;line-height:.85;letter-spacing:-.05em;color:${GRN}">Ready.</span>`);
+    h+=A(`right:${G}px;top:106px;text-align:right`,`<span style="display:flex;align-items:center;gap:5px;justify-content:flex-end">${CAPS('READINESS')}<span style="color:#55555b;display:flex">${I.chev}</span></span><span style="display:flex;align-items:baseline;justify-content:flex-end;gap:6px;margin-top:6px"><span style="font:600 12px/1 Inter;color:#8d8d94">▲ 6</span>${U('78',30)}</span>`);
+    h+=A(`left:${G}px;top:166px;font:700 22px/1.2 Unbounded;letter-spacing:-.035em;white-space:nowrap`,'Pull runs as written.');
+    h+=A(`left:${G}px;top:210px`,GAUGE(W1,78,{h:12}));
+    h+=A(`left:${G}px;top:262px;display:flex;gap:22px;align-items:baseline`,STATN('7:24','sleep')+STATN('64','HRV')+STATN('58','resting HR'));
+  }else{
+    h+=A(`left:${G}px;top:106px`,CAPS('TODAY · PULL'));
+    h+=A(`left:${G}px;top:128px;font:700 30px/1.15 Unbounded;letter-spacing:-.04em`,'Pull runs<br>as written.');
+    h+=A(`left:${G}px;right:${G}px;top:210px;font:500 14px/1.4 Inter;color:#8d8d94`,'Readiness can adjust it once a watch shares your sleep and heart rate with Apple Health.');
+    h+=A(`left:${G}px;top:262px`,CONNECT);
+  }
+  h+=PAIRH(s,312,150);
+  h+=TILE(G,474,W1,4*52+12,A('left:16px;right:12px;top:6px',R_BODY({first:1})+R_SUPP()+R_LABS()+R_SLEEP(s.nd)));
+  return h}
+
+/* ================= the page system: one header, one hero, one tile, one row ================= */
+/* header: the tab's date line, unchanged in place; the avatar's circle becomes the way back (× on Profile, which opens from it) */
+const HEADP=(t,ctl='back')=>A(`left:${G}px;top:66px;font:500 15px/20px Inter;color:rgba(255,255,255,.88);white-space:nowrap`,`Sun, Dec 6 · ${t}`)+
+  A(`right:${G}px;top:57px;width:38px;height:38px;border-radius:50%;background:#1d1d20;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);display:grid;place-items:center;color:#fff`,ctl==='x'?XI:`<span style="display:flex;margin-left:-2px">${CHL}</span>`);
+/* hero: the tab's Verdict block. Word (or the row's headline) at 104 in Unbounded 56, the judging figure right, the sentence at 166 */
+const HERO=({word,wc='#fff',unit='',cap='',pre='',num='',nunit='',right='',sent='',ws=56})=>
+  A(`left:${G}px;top:104px`,`<span class="U" style="display:block;font-size:${ws}px;line-height:.85;letter-spacing:-.05em;color:${wc}">${word}${unit?`<span style="font-size:.5em;letter-spacing:-.02em;margin-left:.06em">${unit}</span>`:''}</span>`)+
+  (right?A(`right:${G}px;top:104px`,right):cap?A(`right:${G}px;top:106px;text-align:right`,`<span style="display:flex;justify-content:flex-end">${CAPS(cap)}</span><span style="display:flex;align-items:baseline;justify-content:flex-end;gap:6px;margin-top:6px">${pre?`<span style="font:600 12px/1 Inter;color:#8d8d94">${pre}</span>`:''}${U(num,30)}${nunit?`<span style="font:600 9.5px Inter;letter-spacing:.07em;color:#8d8d94">${nunit}</span>`:''}</span>`):'')+
+  (sent?A(`left:${G}px;top:166px;font:700 22px/1.2 Unbounded;letter-spacing:-.035em;white-space:nowrap`,sent):'');
+/* no data: the tab's own no-data block. Caps, the useful thing in Unbounded 30, why in grey, one pill */
+const NDHERO=({cap,title,why,pill=CONNECT})=>A(`left:${G}px;top:106px`,CAPS(cap))+
+  A(`left:${G}px;top:128px;font:700 30px/1.15 Unbounded;letter-spacing:-.04em;white-space:nowrap`,title)+
+  A(`left:${G}px;right:${G}px;top:210px;font:500 14px/1.4 Inter;color:#8d8d94`,why)+
+  (pill?A(`left:${G}px;top:262px;display:flex;gap:8px`,pill):'');
+const WHY=(t,top=262)=>A(`left:${G}px;right:${G}px;top:${top}px;font:500 14px/1.4 Inter;color:#8d8d94`,t);
+const STATS2=(top,items,gap=22)=>A(`left:${G}px;top:${top}px;display:flex;gap:${gap}px;align-items:baseline`,items.map(([v,w,c])=>STATN(v,w,c)).join(''));
+/* a tile with the tab's caps head */
+const THEAD=(l,r='',rc='#8d8d94',rw=500)=>A('left:16px;right:16px;top:17px;display:flex;justify-content:space-between;align-items:center;height:12px',CAPS(l)+(r?`<span style="font:${rw} 12.5px/1 Inter;color:${rc};white-space:nowrap;display:flex;align-items:center;gap:5px">${r}</span>`:''));
+const ROWS=(top,rows)=>A(`left:16px;right:12px;top:${top}px`,rows.join(''));
+const SMALLU=t=>`<span style="font:600 9.5px Inter;letter-spacing:.07em;color:#8d8d94">${t}</span>`;
+const VAL=(v,u,fs=17,c='')=>`<span style="display:flex;align-items:baseline;gap:4px;white-space:nowrap">${U(v,fs,'letter-spacing:-.03em;'+(c?'color:'+c:''))}${u?SMALLU(u):''}</span>`;
+const TAG=(t,c='#b9b9bf',bg='#232327')=>`<span style="height:22px;padding:0 9px;border-radius:11px;background:${bg};color:${c};font:650 11.5px/22px Inter;white-space:nowrap;flex:none">${t}</span>`;
+const SWITCH=(opts,on)=>`<span style="display:flex;gap:2px;padding:3px;border-radius:15px;background:#1d1d20">${opts.map(o=>`<span style="height:22px;padding:0 9px;border-radius:11px;${o===on?'background:#f4f4f5;color:#0a0a0b':'color:#8d8d94'};font:650 11.5px/22px Inter">${o}</span>`).join('')}</span>`;
+const WHITEBTN=(top,label,ico='',{left=G,right=G}={})=>A(`left:${left}px;right:${right}px;top:${top}px;height:56px;border-radius:28px;background:#f4f4f5;color:#0a0a0b;display:flex;align-items:center;justify-content:center;gap:10px;font:700 17px/1 Inter;letter-spacing:-.015em;box-shadow:0 12px 30px -8px rgba(0,0,0,.55);z-index:4`,ico+label);
+const CIRC=(x,y,s,ico,bg='#1d1d20')=>A(`left:${x}px;top:${y}px;width:${s}px;height:${s}px;border-radius:50%;background:${bg};box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);display:grid;place-items:center;color:#fff;z-index:4`,ico);
+/* range bar: the printed or normal range white 34%, the value a dot, white inside, amber outside */
+const RB=(w,lo,hi,v)=>{const out=v<lo||v>hi;return `<span style="position:relative;display:block;width:${w}px;height:10px;flex:none"><i style="position:absolute;left:0;right:0;top:3px;height:4px;border-radius:2px;background:#26262a"></i><i style="position:absolute;left:${lo*w}px;width:${(hi-lo)*w}px;top:3px;height:4px;border-radius:2px;background:rgba(255,255,255,.34)"></i><i style="position:absolute;left:${v*w-5}px;top:0;width:10px;height:10px;border-radius:5px;background:${out?AMB:'#fff'};box-shadow:0 0 0 2px #151517"></i></span>`};
+
+/* ---------- 1 · READINESS ---------- */
+const RD7=[74,80,76,64,69,72,78],DL=['M','T','W','T','F','S','S'];
+const RSQ=(v,i,w)=>{const ready=v>=70,c=ready?GRN:AMB,today=i===6;return `<span style="width:${w}px;height:40px;border-radius:12px;background:${ready?'rgba(47,214,123,.14)':'rgba(255,179,64,.14)'};${today?'box-shadow:inset 0 0 0 2px #fff;':''}display:grid;place-items:center;font:700 14px/1 Unbounded;letter-spacing:-.03em;color:${c}">${v}</span>`};
+const RROW=(ico,n,norm,lo,hi,v,val,u,chg,cc,first)=>`<div style="height:52px;display:flex;align-items:center;gap:12px;${first?'':'border-top:1px solid rgba(255,255,255,.06)'}">
+  <span style="width:34px;height:34px;border-radius:11px;background:#1d1d20;display:grid;place-items:center;color:#b9b9bf;flex:none">${ico}</span>
+  <span style="flex:1;min-width:0"><span style="display:block;font:600 15px/1.1 Inter">${n}</span><span style="display:block;margin-top:4px;font:500 12px/1 Inter;color:#8d8d94;white-space:nowrap">Normal ${norm}</span></span>
+  ${RB(52,lo,hi,v)}<span style="width:76px;display:flex;flex-direction:column;align-items:flex-end;gap:5px">${VAL(val,u,17)}<span style="font:650 11.5px/1 Inter;color:${cc};white-space:nowrap">${chg}</span></span></div>`;
+function pReady(s){
+  let h=HEADP('Readiness');
+  h+=HERO({word:'Ready.',wc:GRN,cap:'READINESS',pre:'▲ 6',num:'78',sent:'Pull runs as written.'});
+  h+=A(`left:${G}px;top:210px`,GAUGE(W1,78,{h:12}));
+  h+=WHY('Sleep and HRV sit inside your normal. Breathing runs a touch high, but one reading never changes the plan.',258);
+  h+=TILE(G,332,W1,34+208+10,THEAD('LAST NIGHT','vs your 30-day normal')+ROWS(38,[
+    RROW(HI.moon,'Sleep','6:50 – 7:40',.3,.72,.6,'7:24','H','▲ 9 min',GRN,1),
+    RROW(HI.hrv,'HRV','52 – 70',.25,.75,.58,'64','MS','▲ 3',GRN),
+    RROW(HI.heart,'Resting HR','56 – 62',.3,.7,.42,'58','BPM','▼ 1',GRN),
+    RROW(HI.lungs,'Breathing','14 – 15.5',.25,.68,.84,'15.9','/MIN','Above normal',AMB)]));
+  const sw=(W1-32-6*7)/7;
+  h+=TILE(G,594,W1,104,THEAD('THIS WEEK','<b style="color:#fff;font-weight:650">5</b>&nbsp;ready · <b style="color:#fff;font-weight:650">2</b>&nbsp;hold')+A(`left:16px;top:44px;display:flex;gap:7px`,RD7.map((v,i)=>RSQ(v,i,sw)).join('')));
+  h+=A(`left:${G}px;right:${G}px;top:702px;font:500 12px/1.45 Inter;color:#6d6d74`,'Guidance, not a diagnosis. Bruut changes your plan only when two readings agree.');
+  return h}
+const BANDROW=(c,word,range,does,first)=>`<div style="height:52px;display:flex;align-items:center;gap:12px;${first?'':'border-top:1px solid rgba(255,255,255,.06)'}">
+  <span style="width:34px;height:34px;border-radius:11px;background:${c==='g'?'rgba(47,214,123,.14)':'rgba(255,179,64,.14)'};display:grid;place-items:center;flex:none"><i style="display:block;width:5px;height:16px;border-radius:2.5px;background:${c==='g'?GRN:AMB}"></i></span>
+  <span style="flex:1;min-width:0"><span style="display:block;font:700 15px/1.1 Inter;color:${c==='g'?GRN:AMB}">${word}</span><span style="display:block;margin-top:4px;font:500 12px/1 Inter;color:#8d8d94">${range}</span></span>
+  <span style="font:600 13px/1.25 Inter;color:#fff;text-align:right;white-space:nowrap">${does}</span></div>`;
+const WSQ=(st,l,w=30,h=34)=>{ // Home's week squares: done, todo (planned), rest, today
+  const base=`width:${w}px;height:${h}px;border-radius:10px;display:grid;place-items:center;flex:none;`;
+  if(st==='done')return `<span style="${base}background:${GRN}">${CHECK(w*.5)}</span>`;
+  if(st==='today')return `<span style="${base}background:#232327;box-shadow:inset 0 0 0 2px #fff;font:700 11px/1 Inter;color:#fff;flex-direction:column;gap:3px;display:flex;align-items:center;justify-content:center">${l}<i style="width:4px;height:4px;border-radius:2px;background:#fff;display:block"></i></span>`;
+  return `<span style="${base}background:rgba(255,255,255,.05);font:700 11px/1 Inter;color:rgba(255,255,255,.42)">${l}</span>`};
+function pReadyND(s){
+  let h=HEADP('Readiness');
+  h+=NDHERO({cap:'TODAY · PULL',title:'Pull runs<br>as written.',why:'Readiness can adjust it once a watch shares your sleep and heart rate with Apple Health.'});
+  h+=TILE(G,312,W1,34+156+10,THEAD('WHAT A READING WOULD DO','from 3 readings')+ROWS(38,[
+    BANDROW('g','Ready','70 and up','Runs as written.',1),
+    BANDROW('a','Hold','50 – 69','Same weights,<br>one set lighter.'),
+    BANDROW('a','Back off','Under 50','A technique day<br>instead.')]));
+  const sw=(W1-32-6*7)/7;
+  h+=TILE(G,522,W1,128,THEAD('THIS WEEK','<b style="color:#fff;font-weight:650">3</b>&nbsp;of 4 trained')+A(`left:16px;top:44px;display:flex;gap:7px`,
+    ['done','rest','done','rest','done','rest','today'].map((st,i)=>WSQ(st,DL[i],sw,40)).join(''))+
+    A('left:16px;right:16px;top:98px;font:500 12px/1 Inter;color:#8d8d94;white-space:nowrap','Each day takes its score here once readings arrive.'));
+  h+=A(`left:${G}px;right:${G}px;top:666px;font:500 12px/1.45 Inter;color:#6d6d74`,'Reads sleep, HRV and resting heart rate. Not a diagnosis. Bruut changes your plan only when two readings agree.');
+  return h}
+
+/* ---------- 2 · STEPS ---------- */
+const HOURS=[0,0,0,0,0,0,40,820,960,612,380,1280,1000,600,360,1150,210];  // to 4 PM, 7,412
+const USUAL=[0,0,0,0,0,10,150,600,700,450,400,600,800,500,400,450,500,700,900,600,400,200,60,0];
+const NOWH=16;
+const LANE=(w,f,uf)=>{const y=27,sw=4.5,x=f*w,sc=1.15;
+  return `<div style="position:relative;width:${w}px;height:52px"><svg width="${w}" height="40" style="position:absolute;left:0;top:0;overflow:visible">
+  <line x1="2" y1="${y}" x2="${w-2}" y2="${y}" stroke="#303036" stroke-width="${sw}" stroke-linecap="round"/>
+  <line x1="2" y1="${y}" x2="${x}" y2="${y}" stroke="#fff" stroke-width="${sw}" stroke-linecap="round"/>
+  <rect x="${uf*w-1.1}" y="${y-sw/2-2}" width="2.2" height="${sw+4}" rx="1.1" fill="#8d8d94"/>
+  <rect x="${w-3.2}" y="${y-sw/2-3}" width="2.2" height="${sw+6}" rx="1.1" fill="#8d8d94"/>
+  <g transform="translate(${(x-12.4*sc).toFixed(1)} ${(y-sw/2-23.6*sc).toFixed(1)}) scale(${sc})">${walkerG(Math.PI/2,'walk',{sw:2.7,col:'#fff',halo:'#070708'})}</g></svg>
+  <span style="position:absolute;left:${uf*w}px;top:40px;transform:translateX(-50%);font:700 9.5px/1 Inter;letter-spacing:.08em;color:#6d6d74;white-space:nowrap">USUAL BY NOW</span>
+  <span style="position:absolute;right:0;top:40px;font:700 9.5px/1 Inter;letter-spacing:.08em;color:#6d6d74">10,000</span></div>`};
+const HOURCHART=(w,h,{vals,usual,now,col='#f4f4f5',low='#4a4a52',thr=250,max=1400,slot='rgba(255,255,255,.045)',ghost=true})=>{
+  const bw=(w-23*4)/24;let s='';
+  for(let i=0;i<24;i++){const x=i*(bw+4);
+    s+=`<i style="position:absolute;left:${x}px;bottom:20px;width:${bw}px;height:${h}px;border-radius:3px;background:${slot}"></i>`;
+    if(ghost&&usual&&usual[i])s+=`<i style="position:absolute;left:${x}px;bottom:20px;width:${bw}px;height:${Math.max(3,usual[i]/max*h)}px;border-radius:3px;box-shadow:inset 0 0 0 1.3px rgba(255,255,255,.26)"></i>`;
+    if(i===now)s+=`<i style="position:absolute;left:${x}px;bottom:20px;width:${bw}px;height:${Math.max(8,(vals[i]||0)/max*h)}px;border-radius:3px;border:1.4px dashed rgba(255,255,255,.7);box-sizing:border-box"></i>`;
+    else if(vals[i])s+=`<i style="position:absolute;left:${x}px;bottom:20px;width:${bw}px;height:${Math.max(3,vals[i]/max*h)}px;border-radius:3px;background:${vals[i]>=thr?col:low}"></i>`;}
+  const lab=[['12 AM',0],['6 AM',6],['12 PM',12],['6 PM',18]].map(([t,i])=>`<span style="position:absolute;left:${i*(bw+4)}px;top:${h+8}px;font:600 10px/1 Inter;color:#6d6d74;white-space:nowrap">${t}</span>`).join('');
+  return `<div style="position:relative;width:${w}px;height:${h+20}px">${s}${lab}</div>`};
+const WEEK7=[['M',10340],['T',11480],['W',5793],['T',7890],['F',7708],['S',16416],['S',7412]];
+const WEEKBARS=(w,h)=>{const bw=26,gap=(w-7*bw)/6,mx=17000;
+  let s=`<i style="position:absolute;left:0;right:0;bottom:${(20+10000/mx*h).toFixed(0)}px;border-top:1px dashed rgba(255,255,255,.3)"></i><span style="position:absolute;right:0;bottom:${(20+10000/mx*h+4).toFixed(0)}px;font:700 9.5px/1 Inter;letter-spacing:.06em;color:#6d6d74">10K</span>`;
+  WEEK7.forEach(([l,v],i)=>{const x=i*(bw+gap),bh=v/mx*h,today=i===6;
+    s+=today?`<i style="position:absolute;left:${x}px;bottom:20px;width:${bw}px;height:${bh}px;border-radius:8px;border:1.5px dashed rgba(255,255,255,.75);box-sizing:border-box"></i>`:`<i style="position:absolute;left:${x}px;bottom:20px;width:${bw}px;height:${bh}px;border-radius:8px;background:${v>=10000?GRN:'#f4f4f5'}"></i>`;
+    s+=`<span style="position:absolute;left:${x}px;width:${bw}px;top:${h+8}px;text-align:center;font:700 10px/1 Inter;color:${today?'#fff':'#6d6d74'}">${l}</span>`});
+  return `<div style="position:relative;width:${w}px;height:${h+20}px">${s}</div>`};
+function pSteps(s){
+  let h=HEADP('Steps');
+  h+=HERO({word:'7,412',cap:'GOAL',num:'10,000',sent:'<b style="font-weight:700">2,588</b> to go.'});
+  h+=A(`left:${G}px;top:204px`,LANE(W1,.7412,.5807));
+  h+=STATS2(266,[['3.4','mi'],['6','floors'],['▲ 1,605','vs usual']]);
+  h+=TILE(G,312,W1,206,THEAD('TODAY BY HOUR','')+A('right:12px;top:10px',SWITCH(['D','W','M','Y'],'D'))+
+    A('left:16px;top:50px',HOURCHART(W1-32,104,{vals:HOURS,usual:USUAL,now:NOWH}))+
+    A('left:16px;right:16px;top:182px;display:flex;gap:16px;font:500 11.5px/1 Inter;color:#8d8d94;white-space:nowrap',
+      `<span style="display:flex;align-items:center;gap:6px"><i style="width:9px;height:9px;border-radius:2px;background:#f4f4f5;display:block"></i>Today</span><span style="display:flex;align-items:center;gap:6px"><i style="width:9px;height:9px;border-radius:2px;box-shadow:inset 0 0 0 1.3px rgba(255,255,255,.4);display:block"></i>Your usual Sunday</span><span style="margin-left:auto">Best hour <b style="color:#fff;font-weight:650">1,280</b> · 11 AM</span>`));
+  h+=TILE(G,528,W1,148,THEAD('LAST 7 DAYS','<b style="color:#fff;font-weight:650">3</b>&nbsp;of 7 at 10,000')+A('left:16px;top:42px',WEEKBARS(W1-32,72)));
+  h+=TILE(G,686,W1,60,A('left:16px;right:12px;top:4px',ROWX2(HI.flag,'Step goal','1 day streak · goal met Saturday',VAL('10,000','',15),{first:1,h:52,isz:30})));
+  return h}
+function pStepsND(s){
+  let h=HEADP('Steps');
+  h+=NDHERO({cap:'TODAY · STEPS',title:'Your phone<br>counts them.',why:'Bruut reads steps from Apple Health. Your iPhone counts them on its own, no watch needed.'});
+  h+=TILE(G,312,W1,34+156+10,THEAD('YOUR GOAL','')+ROWS(38,[
+    ROWX2(HI.flag,'Step goal','Set when you joined',VAL('10,000','',15),{first:1}),
+    ROWX2(HI.clock,'The week','5 of 7 days at goal keeps it',`<span style="font:600 13px/1 Inter;color:#b9b9bf">Saves 2</span>`),
+    ROWX2(SHOEI(16,'#1d1d20'),'Home tile','The lane, with the walker',`<span style="font:600 13px/1 Inter;color:#b9b9bf">Track</span>`)]));
+  const md=(m,n,l)=>`<span style="display:flex;flex-direction:column;align-items:center;gap:9px;width:96px"><span style="opacity:.34;filter:grayscale(.4)">${MEDAL(48,n,m)}</span><span style="font:600 12px/1.25 Inter;color:#b9b9bf;text-align:center;white-space:nowrap">${l}</span></span>`;
+  h+=TILE(G,522,W1,160,THEAD('FIRST AWARDS','<span style="color:#fff;font-weight:600">All 18</span>'+`<span style="color:#55555b;display:flex">${I.chev}</span>`)+
+    A('left:16px;right:16px;top:46px;display:flex;justify-content:space-between',md('bronze','15K','A 15K day')+md('silver','7','Perfect week')+md('bronze','1M','A million'))+
+    A('left:16px;right:16px;top:134px;font:500 12px/1 Inter;color:#8d8d94;white-space:nowrap;text-align:center','They count from the day steps arrive, never before.'));
+  return h}
+
+/* ---------- 3 · WATER ---------- */
+const DRINKS=[['6:28 AM',8],['8:15 AM',12],['10:40 AM',12],['12:30 PM',6],['2:05 PM',8],['3:52 PM',12]];
+const WHOURS=Array(24).fill(0);WHOURS[6]=8;WHOURS[8]=12;WHOURS[10]=12;WHOURS[12]=6;WHOURS[14]=8;WHOURS[15]=12;
+const WCHIP=(t,{h=44,fs=15}={})=>`<span style="flex:1;height:${h}px;border-radius:${h/2}px;background:#1d1d20;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06);display:flex;align-items:center;justify-content:center;gap:3px;color:#fff;white-space:nowrap">${t}</span>`;
+const OZ=(n,fs=15)=>`${U('+'+n,fs,'letter-spacing:-.03em')}<span style="font:600 11px Inter;color:#8d8d94">oz</span>`;
+const WBARS=(w,h,{lab=true}={})=>{const bw=(w-23*4)/24;let s='';
+  for(let i=0;i<24;i++){const x=i*(bw+4),v=WHOURS[i];
+    s+=`<i style="position:absolute;left:${x}px;bottom:${lab?20:0}px;width:${bw}px;height:${h}px;border-radius:3px;background:rgba(74,163,255,.09)"></i>`;
+    if(i===NOWH)s+=`<i style="position:absolute;left:${x}px;bottom:${lab?20:0}px;width:${bw}px;height:${h}px;border-radius:3px;border:1.4px dashed rgba(74,163,255,.6);box-sizing:border-box"></i>`;
+    if(v)s+=`<i style="position:absolute;left:${x}px;bottom:${lab?20:0}px;width:${bw}px;height:${v/12*h}px;border-radius:3px;background:#4aa3ff"></i>`}
+  if(lab)s+=[['12 AM',0],['6 AM',6],['12 PM',12],['NOW',NOWH]].map(([t,i])=>`<span style="position:absolute;left:${i*(bw+4)}px;bottom:0;font:${t==='NOW'?'700 9.5px/1 Inter;letter-spacing:.08em;color:#4aa3ff':'600 10px/1 Inter;color:#6d6d74'};white-space:nowrap">${t}</span>`).join('');
+  return `<div style="position:relative;width:${w}px;height:${h+(lab?20:0)}px">${s}</div>`};
+const XS=`<span style="width:26px;height:26px;border-radius:13px;background:rgba(255,255,255,.07);display:grid;place-items:center;color:#8d8d94"><svg width="9" height="9" viewBox="0 0 14 14"><path d="M2.5 2.5l9 9M11.5 2.5l-9 9" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></span>`;
+const DRINKROW=([t,oz],first)=>{const [hm,ap]=t.split(' ');return `<div style="height:44px;display:flex;align-items:center;gap:12px;${first?'':'border-top:1px solid rgba(255,255,255,.06)'}">
+  <span style="width:34px;display:flex;flex-direction:column;align-items:flex-start;gap:2px"><span style="font:700 9px/1 Inter;letter-spacing:.08em;color:#8d8d94">${ap}</span>${U(hm.split(':')[0],16)}</span>
+  <i style="display:block;width:${5+oz/2}px;height:${5+oz/2}px;border-radius:50%;background:#4aa3ff;flex:none"></i>
+  <span style="flex:1;font:500 12.5px/1 Inter;color:#8d8d94">${hm} ${ap}</span>${VAL(oz,'OZ',16)}${XS}</div>`};
+/* A · the tile, grown: the Water tile you tapped becomes the hero; one white Add in Home's Start slot */
+function pWater(s){
+  let h=HEADP('Water');
+  const th=232;
+  h+=`<div class="tile" style="left:${G}px;top:104px;width:${W1}px;height:${th}px">
+   ${A('left:18px;top:18px;display:flex;align-items:center;gap:7px;height:16px',`${DROPI(16)}<span style="font:600 14px/1 Inter;color:#fff">Water</span>`)}
+   ${A('right:14px;top:13px;height:28px;padding:0 11px;border-radius:14px;background:#22303f;color:#bfe0ff;font:650 13px/28px Inter;white-space:nowrap;display:flex;align-items:center;gap:6px',`Can · 12 oz<span style="display:flex;opacity:.7">${I.chev}</span>`)}
+   ${A('left:18px;top:62px',`<div class="U" style="font-size:56px;line-height:.85;letter-spacing:-.05em">58<span style="font-size:.5em;margin-left:.06em;letter-spacing:-.02em">oz</span></div>`)}
+   ${A('left:18px;top:122px;font:700 20px/1.2 Unbounded;letter-spacing:-.035em;white-space:nowrap','42 oz to go.')}
+   ${A('left:18px;top:152px;font:500 13px/1.35 Inter;color:#8d8d94;white-space:nowrap','That\'s 3½ of your 12 oz cans.')}
+   ${A('left:18px;bottom:18px',`${CAPS('LAST DRINK')}<div style="margin-top:6px;font:600 14px/1 Inter;color:#fff;white-space:nowrap">3:52 PM · 12 oz</div>`)}
+   ${A('right:22px;bottom:16px',bottle({w:86,fill:.58}))}</div>`;
+  h+=A(`left:${G}px;right:${G}px;top:348px;display:flex;gap:8px`,WCHIP(OZ(8))+WCHIP(OZ(16))+WCHIP(OZ(24))+WCHIP('<span style="font:600 14.5px/1 Inter">Other</span>'));
+  h+=TILE(G,402,W1,138,THEAD('BY HOUR','<b style="color:#fff;font-weight:650">58 oz</b>&nbsp;· 6 drinks')+A('left:16px;top:40px',WBARS(W1-32,38))+
+    A('left:16px;top:112px;font:500 13px/1 Inter;color:#8d8d94;white-space:nowrap','<b style="color:#fff;font-weight:650">20 minutes</b> since your last drink.'));
+  h+=TILE(G,550,W1,34+88+6,THEAD('TODAY\'S DRINKS','avg 10 oz · first 6:28 AM')+ROWS(36,[DRINKROW(DRINKS[5],1),DRINKROW(DRINKS[4])]));
+  h+=CIRC(G,BTN_TOP,56,HI.minus);
+  h+=WHITEBTN(BTN_TOP,'Add 12 oz',DROPI(17,'#0a0a0b','#f4f4f5'),{left:G+66});
+  return h}
+/* B · the verdict, then every size in one tap: no sheet, no white button */
+const VESSEL=(k,s=1)=>{const P={
+  cup:['M7 12h12l-1.3 15H8.3z',.55],can:['M7.5 6h11v21h-11z',.6],glass:['M6 4h14l-1.4 24H7.4z',.62],
+  bottle:['M10 2h6v3.2l2.6 3.4V28H7.4V8.6L10 5.2z',.62],big:['M9.6 1h6.8v3.6l3.2 3.8V29H6.4V8.4l3.2-3.8z',.66],jug:['M5 5h12l2.2 3V29H5zM19.2 11h2.6c1 0 1.8.8 1.8 1.8v6.4c0 1-.8 1.8-1.8 1.8h-2.6',.7]}[k];
+  const id='v'+(BID++);
+  return `<svg width="${26*s}" height="${30*s}" viewBox="0 0 26 30" style="display:block"><defs><clipPath id="${id}"><path d="${P[0].split('M').filter(Boolean).map(p=>'M'+p)[0]}"/></clipPath></defs><rect x="0" y="${30-30*P[1]}" width="26" height="30" fill="#4aa3ff" clip-path="url(#${id})"/><path d="${P[0]}" fill="none" stroke="rgba(255,255,255,.7)" stroke-width="1.4" stroke-linejoin="round"/></svg>`};
+const SIZES=[['cup',8,'Cup'],['can',12,'Can'],['glass',16,'Glass'],['bottle',20,'Bottle'],['big',24,'Big bottle'],['jug',32,'Jug']];
+const SIZECELL=([k,n,l],w,hh,{usual=false,tap=true}={})=>`<span style="position:relative;width:${w}px;height:${hh}px;border-radius:18px;background:#1d1d20;${usual?'box-shadow:inset 0 0 0 2px #f4f4f5;':'box-shadow:inset 0 0 0 1px rgba(255,255,255,.05);'}display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px">
+  ${VESSEL(k,.95)}<span style="display:flex;align-items:baseline;gap:2px">${U((tap?'+':'')+n,17,'letter-spacing:-.03em')}<span style="font:600 11px Inter;color:#8d8d94">oz</span></span><span style="font:500 11.5px/1 Inter;color:#8d8d94">${l}</span>
+  ${usual?`<span style="position:absolute;right:-5px;top:-6px;width:20px;height:20px;border-radius:10px;background:#f4f4f5;color:#0a0a0b;display:grid;place-items:center;box-shadow:0 0 0 3px #151517">${CHECK(12,'#0a0a0b',2.6)}</span>`:''}</span>`;
+function pWaterB(s){
+  let h=HEADP('Water');
+  h+=HERO({word:'58',unit:'oz',right:`<div style="margin-top:-2px">${bottle({w:38,fill:.58})}</div>`,sent:'42 oz to go.'});
+  h+=A(`left:${G}px;top:206px`,WBARS(W1,30));
+  h+=STATS2(268,[['6','drinks'],['3½','cans to go'],['3:52','last drink']],20);
+  const cw=(W1-32-2*8)/3,ch=92;
+  h+=TILE(G,312,W1,44+2*ch+8+12+44+12,THEAD('TAP TO ADD','Hold one to make it your usual')+
+    A('left:16px;top:42px;display:flex;flex-wrap:wrap;gap:8px;width:'+(W1-32)+'px',SIZES.map(z=>SIZECELL(z,cw,ch,{usual:z[1]===12})).join(''))+
+    A(`left:16px;right:16px;top:${42+2*ch+8+12}px;display:flex;gap:8px`,WCHIP(`<span style="display:flex;color:#fff">${HI.minus}</span><span style="font:600 13.5px/1 Inter;margin-left:6px">Take off 12 oz</span>`,{h:44})+WCHIP('<span style="font:600 13.5px/1 Inter">Other amount</span>',{h:44})));
+  const dy=312+44+2*ch+8+12+44+12+10;
+  const chip=([t,oz])=>`<span style="width:${(W1-32-16)/3}px;justify-content:space-between;height:34px;padding:0 6px 0 12px;border-radius:17px;background:#1d1d20;display:flex;align-items:center;gap:8px;white-space:nowrap"><span style="font:500 12px/1 Inter;color:#8d8d94">${t.replace(' AM','').replace(' PM','')}</span>${VAL(oz,'',14)}${XS.replace('rgba(255,255,255,.07)','rgba(255,255,255,.06)').replace(/26px/g,'22px').replace('border-radius:13px','border-radius:11px')}</span>`;
+  h+=TILE(G,dy,W1,34+34*2+8+14,THEAD('TODAY\'S DRINKS','avg 10 oz · first 6:28 AM')+A('left:16px;right:16px;top:38px;display:flex;flex-wrap:wrap;gap:8px',[...DRINKS].reverse().map(chip).join('')));
+  return h}
+/* the Your drink sheet, over Water A */
+const SHEET=(top,inner)=>A(`left:0;right:0;top:0;bottom:0;background:rgba(0,0,0,.62);z-index:12`)+
+  `<div class="a" style="left:0;right:0;top:${top}px;bottom:0;background:#111113;border-radius:34px 34px 0 0;box-shadow:inset 0 1px 0 rgba(255,255,255,.08);z-index:13">${A('left:50%;top:8px;width:40px;height:5px;margin-left:-20px;border-radius:3px;background:rgba(255,255,255,.25)')}${inner}</div>`;
+function pDrink(s){
+  let h=pWater(s);
+  const cw=(W1-2*8)/3,ch=96;
+  h+=SHEET(282,
+    A(`left:${G}px;top:30px`,CAPS('YOUR DRINK'))+
+    A(`right:${G}px;top:20px;width:34px;height:34px;border-radius:50%;background:#1d1d20;display:grid;place-items:center;color:#fff`,XI)+
+    A(`left:${G}px;top:54px`,`<span class="U" style="display:block;font-size:56px;line-height:.85;letter-spacing:-.05em">12<span style="font-size:.5em;margin-left:.06em;letter-spacing:-.02em">oz</span></span>`)+
+    A(`left:150px;top:72px;font:700 22px/1 Unbounded;letter-spacing:-.035em;color:#fff`,'Can.')+
+    A(`left:${G}px;right:${G}px;top:114px;font:500 14px/1.4 Inter;color:#8d8d94`,'What you usually drink at once. One tap adds it on Water, Home, your widgets, the Lock Screen and Control Centre.')+
+    A(`left:${G}px;top:186px;display:flex;flex-wrap:wrap;gap:8px;width:${W1}px`,SIZES.map(z=>SIZECELL(z,cw,ch,{usual:z[1]===12,tap:false})).join(''))+
+    A(`left:${G}px;right:${G}px;top:${186+2*ch+8+12}px;height:52px;border-radius:18px;background:#1d1d20;display:flex;align-items:center;padding:0 8px 0 16px;gap:10px`,
+      `<span style="flex:1;font:600 15px/1 Inter">Custom</span><span style="width:36px;height:36px;border-radius:18px;background:rgba(255,255,255,.08);display:grid;place-items:center">${HI.minus}</span><span style="width:72px;text-align:center">${VAL('12','OZ',18).replace('display:flex','display:inline-flex')}</span><span style="width:36px;height:36px;border-radius:18px;background:rgba(255,255,255,.08);display:grid;place-items:center">${HI.plus}</span>`)+
+    WHITEBTN(186+2*ch+8+12+52+18,'Use 12 oz'));
+  return h}
+
+/* ---------- 4 · BODY ---------- */
+const RNG=(seed=>()=>((seed=seed*16807%2147483647)-1)/2147483646)(42);
+const BDAYS=91,BTREND=[...Array(BDAYS)].map((_,i)=>{const t=i/(BDAYS-1);return 190.8-6.6*(t*.92+.08*t*t)}),BWEIGH=BTREND.map((v,i)=>i%2&&i<BDAYS-1&&i%7!==3?null:+(v+(RNG()-.5)*1.8).toFixed(1));
+BWEIGH[BDAYS-1]=183.8;
+const BODYCHART=(w,h)=>{const mn=177,mx=192,X=i=>i/(BDAYS-1)*(w-34),Y=v=>h-(v-mn)/(mx-mn)*h;
+  let s=`<svg width="${w}" height="${h+18}" style="display:block;overflow:visible">`;
+  [180,185,190].forEach(v=>s+=`<line x1="0" x2="${w-34}" y1="${Y(v)}" y2="${Y(v)}" stroke="rgba(255,255,255,.07)"/><text x="${w}" y="${Y(v)+3.5}" text-anchor="end" font-family="Inter" font-size="10" font-weight="600" fill="#6d6d74">${v}</text>`);
+  s+=`<line x1="0" x2="${w-34}" y1="${Y(178)}" y2="${Y(178)}" stroke="rgba(255,255,255,.42)" stroke-dasharray="4 4"/><text x="0" y="${Y(178)-6}" font-family="Inter" font-size="10.5" font-weight="650" fill="#b9b9bf">Goal 178</text>`;
+  BWEIGH.forEach((v,i)=>{if(v!=null)s+=`<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="1.6" fill="#6d6d74"/>`});
+  s+=`<polyline points="${BTREND.map((v,i)=>X(i).toFixed(1)+','+Y(v).toFixed(1)).join(' ')}" fill="none" stroke="#f4f4f5" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>`;
+  s+=`<circle cx="${X(BDAYS-1)}" cy="${Y(BTREND.at(-1))}" r="4.5" fill="#fff" stroke="#151517" stroke-width="2"/>`;
+  [['Oct',24],['Nov',55],['Dec',85]].forEach(([t,i])=>s+=`<text x="${X(i)}" y="${h+15}" text-anchor="middle" font-family="Inter" font-size="10" font-weight="600" fill="#6d6d74">${t}</text>`);
+  return s+'</svg>'};
+/* the goal track: the gauge's 32 segments from where you started (90 days) to the goal, the stretch behind you lit green while it heads the right way */
+const GOALTRACK=(w,f,{h=12,seg=32}={})=>{const sw=5.2,gap=(w-seg*sw)/(seg-1);let s='';
+  for(let i=0;i<seg;i++){const v=i/(seg-1);s+=`<i style="position:absolute;left:${(i*(sw+gap)).toFixed(1)}px;top:0;width:${sw}px;height:${h}px;border-radius:2.5px;background:${v<=f?'rgba(47,214,123,.92)':'rgba(255,255,255,.13)'}"></i>`}
+  s+=`<i style="position:absolute;left:${(f*(w-5)).toFixed(1)}px;top:${-(h*.45)}px;width:5px;height:${h*1.9}px;border-radius:3px;background:#fff;box-shadow:0 0 0 2.5px #070708"></i>`;
+  s+=`<span style="position:absolute;left:0;top:${h+12}px;font:700 9.5px/1 Inter;letter-spacing:.08em;color:#6d6d74">190.8 · SEP 7</span><span style="position:absolute;left:${f*w}px;transform:translateX(-50%);top:${h+12}px;font:700 9.5px/1 Inter;letter-spacing:.08em;color:${GRN};white-space:nowrap">NOW</span><span style="position:absolute;right:0;top:${h+12}px;font:700 9.5px/1 Inter;letter-spacing:.08em;color:#6d6d74">GOAL 178</span>`;
+  return `<div style="position:relative;width:${w}px;height:${h+24}px">${s}</div>`};
+const BODYHERO=()=>HERO({word:'184.2',unit:'lb',cap:'GOAL',num:'178',nunit:'LB',sent:`<span style="color:${GRN}">Down 0.6 lb</span> a week.`})+
+  A(`left:${G}px;top:210px`,GOALTRACK(W1,6.6/12.8))+STATS2(262,[['−2.6','lb in 30 days'],['−6.6','lb in 90 days']]);
+const MCELL=(n,v,u,chg,vals)=>`<div style="flex:1;padding:14px 16px 0;height:66px;position:relative">
+  <div style="display:flex;justify-content:space-between;font:600 13px/1 Inter;color:#b9b9bf"><span>${n}</span><span style="color:#fff;font-weight:650">${chg}</span></div>
+  <div style="margin-top:10px;display:flex;align-items:flex-end;justify-content:space-between">${VAL(v,u,19)}${vals?SPARK(vals,46,18,{sw:1.6,dot:true}):''}</div></div>`;
+function pBody(s){
+  let h=HEADP('Body')+BODYHERO();
+  h+=TILE(G,312,W1,186,THEAD('TREND · 3 MONTHS','')+A('right:12px;top:10px',SWITCH(['1M','3M','6M','1Y','All'],'3M'))+A('left:16px;top:50px',BODYCHART(W1-32,104)));
+  h+=TILE(G,508,W1,174,A('left:16px;right:16px;top:17px;display:flex;justify-content:space-between;align-items:center;height:12px',CAPS('MEASUREMENTS · DEC 1')+`<span style="font:600 12.5px/1 Inter;color:#fff;display:flex;align-items:center;gap:6px">${HI.plus}Log tape</span>`)+
+    A('left:0;right:0;top:40px;border-top:1px solid rgba(255,255,255,.06)',
+      `<div style="display:flex">${MCELL('Waist','33.5','IN','▼ 0.5',[34.4,34.2,34.1,33.9,33.8,33.5])}<i style="width:1px;background:rgba(255,255,255,.06)"></i>${MCELL('Body fat','17.8','%','▼ 0.4',[18.6,18.5,18.3,18.2,18.0,17.8])}</div>
+       <div style="display:flex;border-top:1px solid rgba(255,255,255,.06)">${MCELL('Upper arm','15.3 · 15.4','IN','▲ 0.2',null)}<i style="width:1px;background:rgba(255,255,255,.06)"></i>${MCELL('Chest','42.0','IN','▲ 0.3',[41.5,41.6,41.6,41.8,41.7,42.0])}</div>`));
+  h+=WHITEBTN(BTN_TOP,'Log weight',`<span style="display:flex;color:#0a0a0b">${HI.body.replace('width="16" height="16"','width="18" height="18"')}</span>`);
+  return h}
+/* B · log in place: today's weigh-in is a tile on the page, everything else folds into the tab's rows */
+const NUDGE=t=>`<span style="flex:1;height:40px;border-radius:20px;background:#232327;display:grid;place-items:center">${U(t,14,'letter-spacing:-.02em')}</span>`;
+function pBodyB(s){
+  let h=HEADP('Body')+BODYHERO();
+  h+=TILE(G,312,W1,236,THEAD('TODAY\'S WEIGH-IN','<span style="color:#ff375f;display:flex">'+HI.heart.replace('width="15" height="14"','width="12" height="11"')+'</span>Apple Health too')+
+    A('left:16px;top:42px;display:flex;align-items:baseline;gap:5px',`${U('183.8',40,'letter-spacing:-.05em')}<i style="display:inline-block;width:2.5px;height:32px;background:#fff;border-radius:2px;margin-left:1px;align-self:center"></i><span style="font:600 15px Inter;color:#8d8d94;margin-left:2px">lb</span>`)+
+    A('right:16px;top:50px;text-align:right',`<span style="display:block;font:600 13px/1 Inter;color:#fff">Today, 4:12 PM</span><span style="display:block;margin-top:6px;font:500 12px/1 Inter;color:#8d8d94">Change ›</span>`)+
+    A('left:16px;right:16px;top:96px;font:500 13px/1.35 Inter;color:#8d8d94;white-space:nowrap','<b style="color:#fff;font-weight:650">0.8 lb</b> under yesterday\'s 184.6. Tap it to type.')+
+    A('left:16px;right:16px;top:126px;display:flex;gap:8px',NUDGE('−1')+NUDGE('−0.1')+NUDGE('+0.1')+NUDGE('+1'))+
+    A('left:16px;right:16px;top:178px;height:44px;border-radius:22px;background:#f4f4f5;color:#0a0a0b;display:flex;align-items:center;justify-content:center;gap:8px;font:700 15.5px/1 Inter',CHECK(16,'#0a0a0b',2.6)+'Save 183.8 lb'));
+  h+=TILE(G,558,W1,3*52+12,ROWS(6,[
+    ROWX2(HI.hrv,'Trend','3 months · 1M to All',SPARK(BTREND.filter((_,i)=>i%3===0),74,22,{sw:1.8}),{first:1}),
+    ROWX2(HI.ruler,'Measurements','Dec 1 · waist 33.5 · body fat 17.8%',`<span style="font:600 13px/1 Inter;color:#fff;display:flex;align-items:center;gap:6px;white-space:nowrap">${HI.plus}Tape</span>`),
+    ROWX2(HI.clock,'Weigh-ins','Yesterday 184.6 · 77 in all',`<span style="font:600 13px/1 Inter;color:#b9b9bf">All</span>`)]));
+  return h}
+/* the log sheet (A's Log weight, and the tab's +) */
+const KEY=(t,dim)=>`<span style="height:64px;border-radius:16px;background:${dim?'#1b1b1e':'#26262a'};display:grid;place-items:center">${t}</span>`;
+function pLog(s){
+  let h=pBody(s);
+  h+=SHEET(54,
+    A(`left:${G}px;top:26px;display:flex;align-items:center;gap:12px`,`<span style="font:700 17px/1 Inter">Log</span><span style="display:flex;gap:2px;padding:3px;border-radius:18px;background:#1d1d20"><span style="height:28px;padding:0 13px;border-radius:14px;background:#f4f4f5;color:#0a0a0b;font:650 13px/28px Inter">Weight</span><span style="height:28px;padding:0 13px;color:#8d8d94;font:650 13px/28px Inter">Measurements</span></span>`)+
+    A(`right:${G}px;top:23px;width:38px;height:38px;border-radius:50%;background:#1d1d20;display:grid;place-items:center;color:#fff`,XI)+
+    A(`left:${G}px;top:${104-54+30}px;display:flex;align-items:baseline`,`<span class="U" style="font-size:56px;line-height:.85;letter-spacing:-.05em">183.8</span><i style="display:inline-block;width:3px;height:44px;background:#fff;border-radius:2px;margin:0 6px 0 4px;align-self:center"></i><span style="font:700 28px/1 Unbounded;letter-spacing:-.02em">lb</span>`)+
+    A(`right:${G}px;top:${106-54+30}px;text-align:right`,`<span style="display:flex;justify-content:flex-end">${CAPS('TREND')}</span><span style="display:flex;align-items:baseline;justify-content:flex-end;gap:5px;margin-top:6px">${U('184.2',22)}${SMALLU('LB')}</span>`)+
+    A(`left:${G}px;top:${166-54+26}px;font:700 22px/1.2 Unbounded;letter-spacing:-.035em;white-space:nowrap`,`<span style="color:${GRN}">0.8 lb</span> under yesterday.`)+
+    A(`left:${G}px;right:${G}px;top:${210-54+20}px;font:500 14px/1.4 Inter;color:#8d8d94`,'Last 184.6 · Yesterday, 7:17 AM. Type to replace it.')+
+    A(`left:${G}px;right:${G}px;top:212px;display:flex;gap:8px`,NUDGE('−1').replace(/40px/g,'44px').replace('border-radius:20px','border-radius:22px')+NUDGE('−0.1').replace(/40px/g,'44px').replace('border-radius:20px','border-radius:22px')+NUDGE('+0.1').replace(/40px/g,'44px').replace('border-radius:20px','border-radius:22px')+NUDGE('+1').replace(/40px/g,'44px').replace('border-radius:20px','border-radius:22px'))+
+    A(`left:${G}px;right:${G}px;top:270px;height:48px;border-top:1px solid rgba(255,255,255,.07);border-bottom:1px solid rgba(255,255,255,.07);display:flex;align-items:center;gap:10px`,`<span style="color:#8d8d94;display:flex">${HI.clock}</span><span style="flex:1;font:500 15px/1 Inter;color:#b9b9bf">When</span><span style="font:600 15px/1 Inter">Today, 4:12 PM</span>${CHEVG}`)+
+    A(`left:${G}px;right:${G}px;top:338px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px`,['1','2','3','4','5','6','7','8','9','.','0','⌫'].map(k=>KEY(k==='⌫'?'<svg width="22" height="16" viewBox="0 0 22 16"><path d="M7 1.5h12.5c.6 0 1 .4 1 1v11c0 .6-.4 1-1 1H7L1.5 8z" fill="none" stroke="#fff" stroke-width="1.7" stroke-linejoin="round"/><path d="M10.5 5l6 6M16.5 5l-6 6" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/></svg>':`<span class="U" style="font-size:22px">${k}</span>`,k==='.'||k==='⌫')).join(''))+
+    WHITEBTN(338+4*64+3*8+22,'Save 183.8 lb',CHECK(18,'#0a0a0b',2.6))+
+    A(`left:0;right:0;top:${338+4*64+3*8+22+56+16}px;text-align:center;font:500 12px/1 Inter;color:#8d8d94;display:flex;justify-content:center;gap:6px;align-items:center`,`<span style="display:flex;color:#6d6d74">${HI.heart.replace('width="15" height="14"','width="12" height="11"')}</span>Saved to Apple Health too`));
+  return h}
+function pBodyND(s){
+  let h=HEADP('Body');
+  h+=NDHERO({cap:'BODY · GOAL 178 LB',title:'Step on<br>the scale.',why:'Your trend starts with the second weigh-in. Weights already in Apple Health come in on their own.',pill:''});
+  h+=WHITEBTN(266,'Log weight',`<span style="display:flex;color:#0a0a0b">${HI.body.replace('width="16" height="16"','width="18" height="18"')}</span>`);
+  h+=TILE(G,342,W1,34+156+10,THEAD('WHAT THE TREND GIVES YOU','')+ROWS(38,[
+    ROWX2(HI.hrv,'Trend weight','Smooths out water days',`<span style="font:600 13px/1 Inter;color:#8d8d94">2nd weigh-in</span>`,{first:1,chev:false}),
+    ROWX2(HI.clock,'Pace to goal','Your weekly rate',`<span style="font:600 13px/1 Inter;color:#8d8d94">After a week</span>`,{chev:false}),
+    ROWX2(HI.ruler,'Measurements','Waist, arms, chest, body fat',`<span style="font:600 13px/1 Inter;color:#fff;display:flex;align-items:center;gap:6px;white-space:nowrap">${HI.plus}Tape</span>`)]));
+  h+=TILE(G,552,W1,64,ROWS(6,[ROWX2(HI.flag,'Goal weight','Change it any time',VAL('178','LB',16),{first:1})]));
+  h+=A(`left:${G}px;right:${G}px;top:632px;font:500 12px/1.45 Inter;color:#6d6d74`,'Weigh in the same way each morning for the steadiest trend. Saved to Apple Health too.');
+  return h}
+
+/* ---------- 5 · SUPPLEMENTS ---------- */
+const SWEEK=[['done'],['done'],['done'],['done'],['part',.8,'F'],['done'],['today',.6,'S']];
+const SSQ=([st,f,l],w=30,h=34)=>{const base=`width:${w}px;height:${h}px;border-radius:10px;flex:none;position:relative;overflow:hidden;display:grid;place-items:center;`;
+  if(st==='done')return `<span style="${base}background:${GRN}">${CHECK(w*.5)}</span>`;
+  return `<span style="${base}background:#232327;${st==='today'?'box-shadow:inset 0 0 0 2px #fff;':''}"><i style="position:absolute;left:0;right:0;bottom:0;height:${f*100}%;background:rgba(47,214,123,.32)"></i><span style="position:relative;font:700 11px/1 Inter;color:#fff">${l}</span></span>`};
+const CHK=(on)=>`<span style="width:36px;height:36px;border-radius:11px;background:${on?GRN:'rgba(255,255,255,.08)'};display:grid;place-items:center;flex:none">${CHECK(18,on?'#062614':'#6d6d74',2.6)}</span>`;
+const SROW=(n,dose,tag,on,{first=false,next=false}={})=>`<div style="height:52px;display:flex;align-items:center;gap:12px;${first?'':'border-top:1px solid rgba(255,255,255,.06)'}">
+  <span style="width:34px;height:34px;border-radius:11px;background:#1d1d20;display:grid;place-items:center;color:${on?'#b9b9bf':'#6d6d74'};flex:none">${HI.pill}</span>
+  <span style="flex:1;min-width:0"><span style="display:block;font:600 15px/1.1 Inter;white-space:nowrap">${n}</span><span style="display:block;margin-top:4px;font:500 12.5px/1 Inter;color:${next?'#fff':'#8d8d94'};white-space:nowrap">${dose}</span></span>
+  ${tag?TAG(tag):''}${CHK(on)}</div>`;
+function pSupp(s){
+  let h=HEADP('Supplements');
+  h+=HERO({word:'3 of 5',right:`<div style="display:flex;flex-direction:column;align-items:flex-end;gap:9px;padding-top:2px">${CAPS('TODAY')}${DOTS5(3,10)}</div>`,sent:'Caffeine before Pull.'});
+  h+=A(`left:${G}px;right:${G}px;top:212px;display:flex;align-items:center;gap:6px`,SWEEK.map(d=>SSQ(d)).join('')+`<span style="margin-left:auto;text-align:right">${U('32 of 35',17)}<span style="display:block;margin-top:5px;font:500 11.5px/1 Inter;color:#8d8d94">this week</span></span>`);
+  h+=WHY('Then magnesium tonight. Creatine, vitamin D3 and omega-3 are done for today.',264);
+  h+=TILE(G,322,W1,34+5*52+48+6,THEAD('TODAY\'S STACK','Tap a row to edit')+ROWS(36,[
+    SROW('Creatine','5 g · Morning','Strong',true,{first:1}),
+    SROW('Vitamin D3','2,000 IU · Morning','Some',true),
+    SROW('Omega-3','2 g · Morning','Some',true),
+    SROW('Caffeine','200 mg · Before Pull','Strong',false,{next:true}),
+    SROW('Magnesium glycinate','400 mg · Night','',false),
+    `<div style="height:48px;display:flex;align-items:center;gap:12px;border-top:1px solid rgba(255,255,255,.06);font:600 15px/1 Inter"><span style="width:34px;display:grid;place-items:center">${HI.plus}</span>Add supplement</div>`]));
+  h+=TILE(G,322+34+5*52+48+6+10,W1,64,ROWS(6,[ROWX2(HI.lab,'Evidence guide','16 common ones, graded by the studies','',{first:1})]));
+  return h}
+
+/* ---------- 6 · LABS ---------- */
+const MARK=[['CK',.2,.6,.82,'612','U/L','HIGH'],['Creatinine',.2,.6,.67,'1.28','MG/DL','HIGH'],['Testosterone',.25,.85,.68,'742','NG/DL'],['Vitamin D',.25,.85,.48,'58','NG/ML'],
+  ['LDL',.02,.55,.48,'96','MG/DL'],['HDL',.4,.98,.62,'62','MG/DL'],['HbA1c',.02,.55,.42,'5.2','%'],['Ferritin',.1,.9,.15,'64','NG/ML']];
+const LROW2=([n,lo,hi,v,val,u,flag],first)=>`<div style="height:40px;display:flex;align-items:center;gap:12px;${first?'':'border-top:1px solid rgba(255,255,255,.06)'}">
+  <span style="flex:1;display:flex;align-items:center;gap:8px;font:600 14px/1 Inter;white-space:nowrap">${n}${flag?TAG(flag,AMB,'rgba(255,179,64,.16)').replace('font:650 11.5px/22px','font:700 10px/20px').replace('height:22px','height:20px;letter-spacing:.06em'):''}</span>
+  ${RB(54,lo,hi,v)}<span style="width:92px;display:flex;justify-content:flex-end">${VAL(val,u,15,flag?AMB:'')}</span></div>`;
+const MARKSTRIP=(w)=>{const gap=6,sw=(w-7*gap)/8;let s='';MARK.forEach((m,i)=>s+=`<i style="position:absolute;left:${i*(sw+gap)}px;top:0;width:${sw}px;height:12px;border-radius:3px;background:${m[6]?AMB:'rgba(47,214,123,.92)'}"></i>`);
+  s+=`<span style="position:absolute;left:0;top:24px;font:700 9.5px/1 Inter;letter-spacing:.08em;color:${AMB}">2 HIGH</span><span style="position:absolute;left:${2*(sw+gap)}px;top:24px;font:700 9.5px/1 Inter;letter-spacing:.08em;color:${GRN}">6 IN RANGE</span><span style="position:absolute;right:0;top:24px;font:700 9.5px/1 Inter;letter-spacing:.08em;color:#6d6d74">NOV 18 · QUEST</span>`;
+  return `<div style="position:relative;width:${w}px;height:36px">${s}</div>`};
+function pLabs(s){
+  let h=HEADP('Labs');
+  h+=HERO({word:'2 high.',wc:AMB,cap:'IN RANGE',num:'6',nunit:'OF 8',sent:'CK and creatinine.'});
+  h+=A(`left:${G}px;top:210px`,MARKSTRIP(W1));
+  h+=WHY('Hard training and creatine both raise them. Before your next draw, skip heavy work for 48 hours and tell the lab you take creatine.');
+  h+=TILE(G,332,W1,34+8*40+10,THEAD('THE PANEL',`${HI.check.replace('width="14" height="14"','width="12" height="12"')}Read on this phone`)+ROWS(36,MARK.map((m,i)=>LROW2(m,i===0))));
+  h+=A(`left:${G}px;right:${G}px;top:${332+34+320+10+14}px;display:flex;align-items:center;justify-content:space-between`,`<span style="font:500 12.5px/1 Inter;color:#6d6d74">Bruut explains. Your doctor interprets.</span>`+PILL(HI.plus,'Add a panel',{h:32,fs:13}));
+  return h}
+function pLabsND(s){
+  let h=HEADP('Labs');
+  h+=NDHERO({cap:'LABS · NONE YET',title:'Add your<br>first panel.',why:'A photo of the report or its PDF. Bruut reads it on this phone and you check each value.',
+    pill:PILL(HI.cam,'Photo',{h:34})+PILL(HI.doc,'PDF',{h:34})+PILL(`<span style="color:#ff375f;display:flex">${HI.heart}</span>`,'Apple Health',{h:34})});
+  const ex=[['CK','Rises for days after hard training'],['Creatinine','Creatine and muscle both raise it'],['Testosterone','Moves with sleep and body fat'],['Vitamin D','Often low by winter'],['Ferritin','Iron stores; low means tired'],['HbA1c','Three months of blood sugar']];
+  h+=TILE(G,312,W1,34+6*44+10,THEAD('WHAT BRUUT EXPLAINS FOR LIFTERS','')+ROWS(36,ex.map(([n,t],i)=>`<div style="height:44px;display:flex;align-items:center;gap:12px;${i?'border-top:1px solid rgba(255,255,255,.06)':''}"><span style="width:100px;font:600 14px/1 Inter;white-space:nowrap">${n}</span><span style="flex:1;font:500 12.5px/1.2 Inter;color:#8d8d94">${t}</span></div>`)));
+  h+=A(`left:${G}px;right:${G}px;top:${312+34+264+10+16}px;font:500 12.5px/1 Inter;color:#6d6d74`,'Bruut explains. Your doctor interprets.');
+  return h}
+
+/* ---------- 7 · SLEEP ---------- */
+const NIGHTBARS=(w,h)=>{const gap=5,bw=(w-13*gap)/14,mn=5,mx=8.6;let s='';
+  SLEEP14.forEach((v,i)=>{s+=`<i style="position:absolute;left:${i*(bw+gap)}px;bottom:22px;width:${bw}px;height:${((v-mn)/(mx-mn)*h).toFixed(1)}px;border-radius:3px;background:${i===13?'#f4f4f5':v<6?AMB:'#3a3a40'}"></i>`});
+  s+=`<i style="position:absolute;left:0;right:0;bottom:${22+(8-mn)/(mx-mn)*h}px;border-top:1px dashed rgba(255,255,255,.32)"></i><span style="position:absolute;right:0;bottom:${22+(8-mn)/(mx-mn)*h+5}px;font:700 9.5px/1 Inter;letter-spacing:.08em;color:#6d6d74">8 H</span>`;
+  s+=`<span style="position:absolute;left:0;bottom:0;font:700 9.5px/1 Inter;letter-spacing:.08em;color:#6d6d74">NOV 23</span><span style="position:absolute;right:0;bottom:0;font:700 9.5px/1 Inter;letter-spacing:.08em;color:#fff">LAST NIGHT</span>`;
+  return `<div style="position:relative;width:${w}px;height:${h+22}px">${s}</div>`};
+/* last night as a stage strip: 10:49 PM to 6:36 AM, four lanes */
+const STAGES=[['A',0,6],['C',6,40],['D',40,78],['C',78,120],['R',120,142],['C',142,190],['D',190,214],['C',214,262],['R',262,296],['A',296,302],['C',302,352],['R',352,392],['C',392,430],['A',430,438],['R',438,467]];
+const HYP=(w)=>{const T=467,lanes={A:0,R:1,C:2,D:3},lh=15,names=['Awake','REM','Core','Deep'],al={A:.22,R:.45,C:.7,D:1};let s='';
+  names.forEach((n,i)=>s+=`<span style="position:absolute;left:0;top:${i*lh+2}px;font:600 10.5px/1 Inter;color:#6d6d74">${n}</span><i style="position:absolute;left:46px;right:0;top:${i*lh+lh/2}px;border-top:1px solid rgba(255,255,255,.05)"></i>`);
+  const W=w-46;STAGES.forEach(([k,a,b])=>s+=`<i style="position:absolute;left:${46+a/T*W}px;width:${Math.max(2,(b-a)/T*W-1.5)}px;top:${lanes[k]*lh+2}px;height:${lh-4}px;border-radius:3px;background:rgba(255,255,255,${al[k]})"></i>`);
+  s+=[['10:49 PM',0],['2 AM',191],['6:36 AM',467]].map(([t,m],i)=>`<span style="position:absolute;${i===2?'right:0':`left:${46+m/T*W}px`};top:${4*lh+8}px;${i===1?'transform:translateX(-50%);':''}font:600 10px/1 Inter;color:#6d6d74;white-space:nowrap">${t}</span>`).join('');
+  return `<div style="position:relative;width:${w}px;height:${4*lh+20}px">${s}</div>`};
+function pSleep(s){
+  let h=HEADP('Sleep');
+  h+=HERO({word:'7:24',cap:'14 NIGHTS',pre:'avg',num:'7:06',sent:`<span style="color:${GRN}">Inside your normal.</span>`});
+  h+=A(`left:${G}px;top:200px`,NIGHTBARS(W1,40));
+  h+=STATS2(276,[['10:49','bed'],['6:36','up'],['▲ 9','min']]);
+  h+=TILE(G,322,W1,34+80+56,THEAD('LAST NIGHT','23 min awake')+A('left:16px;top:42px',HYP(W1-32))+
+    A('left:16px;right:16px;top:132px;display:flex;justify-content:space-between',[['1:04','deep'],['4:28','core'],['1:52','REM']].map(([v,w])=>STATN(v,w,'',17)).join('')));
+  h+=TILE(G,502,W1,3*52+12,ROWS(6,[
+    ROWX2(HI.heart,'Readiness','One of its three readings',`<span style="display:flex;align-items:baseline;gap:6px">${U('78',17)}<span style="font:700 13px/1 Inter;color:${GRN}">Ready</span></span>`,{first:1}),
+    ROWX2(HI.moon,'Your normal','From your last 30 nights',VAL('6:50 – 7:40','',15),{chev:false}),
+    ROWX2(HI.flag,'Sleep goal','The dashed line',VAL('8','H',15))]));
+  h+=A(`left:${G}px;right:${G}px;top:${502+168+16}px;font:500 12.5px/1 Inter;color:#6d6d74`,'From Apple Health · stays on this phone.');
+  return h}
+function pSleepND(s){
+  let h=HEADP('Sleep');
+  h+=NDHERO({cap:'SLEEP · TONIGHT',title:'Aim for<br>8 hours.',why:'Your nights show here once a watch, or Sleep in the Health app, shares them with Apple Health.'});
+  h+=TILE(G,312,W1,34+3*52+10,THEAD('WHEN NIGHTS ARRIVE','')+ROWS(38,[
+    ROWX2(HI.moon,'Two weeks of nights','Each against the 8 hour line',`<span style="font:600 13px/1 Inter;color:#8d8d94">First night</span>`,{first:1,chev:false}),
+    ROWX2(HI.heart,'Readiness','Sleep, HRV, heart rate',`<span style="font:600 13px/1 Inter;color:#8d8d94">Needs a watch</span>`,{chev:false}),
+    ROWX2(HI.bed,'Your normal','Built from 2 weeks of nights',`<span style="font:600 13px/1 Inter;color:#8d8d94">2 weeks</span>`,{chev:false})]));
+  h+=TILE(G,522,W1,64,ROWS(6,[ROWX2(HI.flag,'Sleep goal','Change it any time',VAL('8','H',16),{first:1})]));
+  h+=A(`left:${G}px;right:${G}px;top:602px;font:500 12.5px/1.45 Inter;color:#6d6d74`,'Nights stay on this phone. Bruut never changes a workout on sleep alone.');
+  return h}
+
+/* ---------- 8 · PROFILE and the app icon ---------- */
+const MKP='M413.12,277.44 Q415.07,267.37 425.33,267.37 L493.38,267.37 Q503.63,267.37 501.67,277.44 L414.99,723.39 Q413.03,733.46 402.78,733.46 L334.73,733.46 Q324.48,733.46 326.43,723.39 Z M287.08,326.38 Q289.04,316.31 299.29,316.31 L358.02,316.31 Q368.27,316.31 366.32,326.38 L298.66,674.45 Q296.70,684.52 286.45,684.52 L227.72,684.52 Q217.47,684.52 219.42,674.45 Z M163.38,375.31 Q165.34,365.25 175.59,365.25 L231.99,365.25 Q242.24,365.25 240.28,375.31 L191.65,625.51 Q189.69,635.58 179.44,635.58 L123.04,635.58 Q112.79,635.58 114.75,625.51 Z M539.32,275.61 Q540.92,267.37 549.31,267.37 L792.60,267.37 Q798.20,267.37 801.75,271.69 L877.23,363.26 Q880.79,367.58 879.72,373.07 L868.36,431.54 Q867.29,437.03 862.72,440.25 L798.42,485.54 Q793.85,488.76 797.57,492.93 L842.18,542.85 Q845.91,547.02 844.84,552.51 L827.41,642.21 Q826.34,647.70 822.24,651.50 L737.80,729.66 Q733.70,733.46 728.11,733.46 L458.71,733.46 Q450.32,733.46 451.92,725.22 L473.27,615.38 Q474.87,607.15 483.26,607.15 L690.20,607.15 Q704.18,607.15 706.85,593.42 L714.38,554.69 Q717.05,540.96 703.07,540.96 L496.12,540.96 Q487.74,540.96 489.34,532.73 L506.97,442.00 Q508.57,433.76 516.96,433.76 L718.78,433.76 Q732.76,433.76 735.43,420.04 L741.87,386.90 Q744.54,373.17 730.55,373.17 L528.74,373.17 Q520.35,373.17 521.95,364.94 Z';
+const ICONS=[['bruut','Bruut','In use'],['blackout','Blackout','Earned'],['inverse','Inverse','Earned'],['gold','Gold','Earned'],['iron','Iron','Earned'],['emerald','Emerald','1 more week'],['chalk','Chalk','43 workouts'],['halftone','Halftone','4 groups to go'],['platinum','Platinum','Top lift badge']];
+const ICONART=(k,s)=>{const id='ic'+(BID++);const g=(stops)=>`<linearGradient id="${id}g" x1="0" y1="0" x2=".35" y2="1">${stops.map(([o,c])=>`<stop offset="${o}" stop-color="${c}"/>`).join('')}</linearGradient>`;
+  const T={bruut:['#070708','#ff2a14'],blackout:['#070708','#3d3d43'],inverse:['#ff2a14','#0a0a0b'],chalk:['#e9e5dc','#0a0a0b'],
+    gold:['#0b0906',`url(#${id}g)`,g([[0,'#fff6d2'],[.3,'#ffe58a'],[.55,'#ecb628'],[.78,'#9c6406'],[1,'#f7cf58']])],
+    iron:['#141416',`url(#${id}g)`,g([[0,'#f0f1f3'],[.45,'#9a9da3'],[.7,'#55585e'],[1,'#c4c7cc']])],
+    emerald:['#04100a',`url(#${id}g)`,g([[0,'#c8ffe0'],[.35,'#4fe593'],[.7,'#14894a'],[1,'#7ff0b0']])],
+    platinum:['#0b0b0d',`url(#${id}g)`,g([[0,'#ffffff'],[.4,'#dfe6ee'],[.7,'#8c97a4'],[1,'#e8eef4']])],
+    halftone:['#070708',`url(#${id}p)`,`<pattern id="${id}p" width="34" height="34" patternUnits="userSpaceOnUse"><circle cx="17" cy="17" r="11" fill="#fff"/></pattern>`]}[k];
+  return `<svg width="${s}" height="${s}" viewBox="0 0 1024 1024" style="display:block;flex:none"><defs>${T[2]||''}</defs><rect width="1024" height="1024" rx="230" fill="${T[0]}"/><path d="${MKP}" fill="${T[1]}"/><rect x="3" y="3" width="1018" height="1018" rx="228" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="6"/></svg>`};
+function pProfile(s){
+  let h=HEADP('Profile','x');
+  h+=HERO({word:'Sam',right:`<div style="position:relative;width:66px;height:66px;margin-top:-2px"><span style="position:absolute;inset:0;border-radius:50%;background:#26262a;box-shadow:inset 0 0 0 3px rgba(255,255,255,.07);display:grid;place-items:center;font:700 28px/1 Unbounded;color:#fff">S</span><span style="position:absolute;right:-4px;bottom:-4px;width:26px;height:26px;border-radius:13px;background:#f4f4f5;color:#0a0a0b;display:grid;place-items:center;box-shadow:0 0 0 3px #070708">${HI.photo}</span></div>`,sent:'Lifting since Aug 2026.'});
+  h+=STATS2(212,[['57','workouts'],['13','records',GOLD],['11','week streak']]);
+  const R=(ico,n,v,o={})=>ROWX2(ico,n,'',typeof v==='string'&&!v.startsWith('<')?`<span style="font:500 13.5px/1 Inter;color:#8d8d94;white-space:nowrap">${v}</span>`:v,{h:46,isz:30,...o});
+  let y=252;
+  const grp=(rows)=>{const hh=rows.length*46+12;const t=TILE(G,y,W1,hh,ROWS(6,rows),'border-radius:22px');y+=hh+10;return t};
+  h+=grp([R(HI.gear,'Equipment','45 lb bar · 6 plates',{first:1}),R(HI.ruler,'Units','lb · in · oz'),R(HI.flag,'Goals','4 a week · 10K · 100 oz'),R(HI.timer,'Workout','Rest 2:30 · haptics')]);
+  h+=grp([R(HI.wave,'Coach voice','Plain',{first:1}),R(HI.grid,'App icon',`<span style="display:flex;align-items:center;gap:8px"><span style="border-radius:6px;overflow:hidden;display:flex">${ICONART('bruut',22)}</span><span style="font:500 13.5px/1 Inter;color:#8d8d94">Bruut</span></span>`),R(HI.bell,'Notifications','6 on')]);
+  h+=grp([R(`<span style="color:#ff375f;display:flex">${HI.heart}</span>`,'Apple Health','On',{first:1}),R(HI.share,'Your data','Export · erase'),R(HI.bolt,'Bruut Pro','7 days free'),R(HI.info,'About','v0.2.0 · Privacy')]);
+  return h}
+function pIcons(s){
+  let h=HEADP('App icon');
+  h+=HERO({word:'Emerald',right:`<div style="position:relative;margin-top:-4px"><span style="display:block;border-radius:15px;overflow:hidden;box-shadow:0 8px 22px rgba(0,0,0,.5)">${ICONART('emerald',62)}</span><span style="position:absolute;right:-3px;bottom:-5px;width:22px;height:22px;border-radius:11px;background:#0a0a0b;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.3);display:grid;place-items:center;color:#fff">${HI.lock.replace('width="11" height="13"','width="9" height="11"')}</span></div>`,sent:'Pull today earns it.'});
+  const segW=(W1-11*5)/12;
+  h+=A(`left:${G}px;top:212px;display:flex;gap:5px`,[...Array(12)].map((_,i)=>`<i style="display:block;width:${segW}px;height:12px;border-radius:3px;${i<11?'background:rgba(47,214,123,.92)':'box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.75)'}"></i>`).join(''));
+  h+=A(`left:${G}px;right:${G}px;top:236px;display:flex;justify-content:space-between;font:700 9.5px/1 Inter;letter-spacing:.08em`,`<span style="color:${GRN}">11 WEEKS ON TARGET</span><span style="color:#fff">THIS WEEK · 3 OF 4</span>`);
+  h+=WHY('Green means done. Twelve weeks of it.',264);
+  const cw=(W1-32)/3,ch=104;
+  const cell=([k,n,st],i)=>{const earned=i<5,on=i===0,sel=k==='emerald';
+    return `<span style="width:${cw}px;height:${ch}px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;position:relative">
+     <span style="position:relative;border-radius:13px;${sel?'box-shadow:0 0 0 2.5px #070708,0 0 0 4.5px #fff;':''}"><span style="display:block;border-radius:13px;overflow:hidden;${earned||sel?'':'opacity:.5'}">${ICONART(k,54)}</span>${!earned?`<span style="position:absolute;right:-5px;top:-5px;width:19px;height:19px;border-radius:10px;background:#0a0a0b;box-shadow:inset 0 0 0 1.3px rgba(255,255,255,.28);display:grid;place-items:center;color:#fff">${HI.lock.replace('width="11" height="13"','width="8" height="10"')}</span>`:''}</span>
+     <span style="font:600 12.5px/1 Inter;color:#fff">${n}</span><span style="font:600 11px/1 Inter;color:${on?GRN:earned?'#8d8d94':'#6d6d74'};margin-top:-2px;white-space:nowrap">${st}</span></span>`};
+  h+=TILE(G,300,W1,40+3*ch+8,THEAD('NINE ICONS','<b style="color:#fff;font-weight:650">5</b>&nbsp;earned')+A('left:16px;top:38px;display:flex;flex-wrap:wrap;width:'+(W1-32)+'px',ICONS.map(cell).join('')));
+  h+=A(`left:${G}px;right:${G}px;top:${300+40+3*ch+8+16}px;text-align:center;font:500 12.5px/1 Inter;color:#6d6d74`,'Earn new icons by training. They\'re never for sale.');
+  return h}
+
+/* ================= registry ================= */
+const nav=NAVX('health');
+const P={
+ tab:{t:'Health',fn:hTab,nav:1},tabnd:{t:'Health',fn:s=>hTab({...s,nd:true}),nav:1},
+ readiness:{t:'Readiness',fn:pReady,nav:1},'readiness-nodata':{t:'Readiness',fn:pReadyND,nav:1},
+ steps:{t:'Steps',fn:pSteps,nav:1},'steps-nodata':{t:'Steps',fn:pStepsND,nav:1},
+ water:{t:'Water',fn:pWater,nav:1},'water-b':{t:'Water',fn:pWaterB,nav:1},drink:{t:'Water',fn:pDrink,nav:0},
+ body:{t:'Body',fn:pBody,nav:1},'body-b':{t:'Body',fn:pBodyB,nav:1},'log-sheet':{t:'Body',fn:pLog,nav:0},'body-nodata':{t:'Body',fn:pBodyND,nav:1},
+ supplements:{t:'Supplements',fn:pSupp,nav:1},labs:{t:'Labs',fn:pLabs,nav:1},'labs-nodata':{t:'Labs',fn:pLabsND,nav:1},
+ sleep:{t:'Sleep',fn:pSleep,nav:1},'sleep-nodata':{t:'Sleep',fn:pSleepND,nav:1},
+ profile:{t:'Profile',fn:pProfile,nav:0},'icon-picker':{t:'App icon',fn:pIcons,nav:0}};
+const scrP=id=>{const p=P[id];const inner=p.fn(S0);return `<div class="scr">${inner}${p.nav?FOOT+nav:''}${SB(S0)}${HOMEBAR}</div>`};
+
+/* ================= the document: captions, jobs, modes ================= */
+const M={
+ readiness:{n:'Readiness',from:'the Verdict hero',cur:'today-s29-readiness.jpg',size:'Small',
+  line:'The tab\'s hero, carried up unchanged: "Ready." and 78 where they sat, the same gauge, then the why. Last night\'s four readings and the week follow as one tile each.',
+  jobs:['The score and band → hero, exactly as on the tab','Change on yesterday → ▲ 6 beside 78','Why → grey line under the gauge','Last night vs normal → LAST NIGHT tile, range bar per reading','The week → THIS WEEK squares, green ready, amber hold','7-day average 73 → dropped from the first screen (the week squares show it)','Not-a-diagnosis line → grey footnote'],
+  nd:'Keeps the tab\'s no-data hero word for word (Pull runs as written, why, Connect). Below it the page teaches what a reading would do (Ready, Hold, Back off as three rows) and the week shows the days trained, waiting for scores.'},
+ steps:{n:'Steps',from:'the Steps tile',cur:'today-s36-steps.jpg',size:'Medium',
+  line:'7,412 and "2,588 to go." exactly as the tile says them; the tile\'s lane straightens into the gauge\'s place with the walker upright on it and a tick where your usual Sunday is by now.',
+  jobs:['Today\'s count → hero','Short of goal → sentence, the tile\'s own words','Miles, floors, vs usual → stats row','By hour against your usual day → TODAY BY HOUR, today white, usual as outlines','D / W / M / Y → switch on that tile','Best hour → the chart\'s legend line','Last seven days → LAST 7 DAYS bars, green at goal','Goal, streak and the 5-of-7 rule → Step goal row','Awards, steps-on-a-cut note, source note → below the fold'],
+  nd:'No Apple Health permission: the tab\'s no-data hero ("Your phone counts them.", why, Connect), then the goal and week rule you already set, and the first three awards waiting, dimmed.'},
+ water:{n:'Water · A',from:'the Water tile',cur:'today-s34-water.jpg',size:'Small',
+  line:'The Water tile you tapped grows into the hero: same drop, label, chip, 58oz, "42 oz to go." and bottle. Quick adds under it, then by hour and today\'s drinks; the white Add sits in Home\'s Start slot.',
+  jobs:['Today\'s total → 58oz in the grown tile','To go and in-drinks maths → sentence and grey line','Last drink → bottom of the tile','Your drink → the chip ("Can · 12 oz ›") opens the sheet','+8 / +16 / +24 / Other → chip row','Add usual / take off → white Add + the − circle in the slot','By hour → BY HOUR tile, blue bars, now dashed','Today\'s drinks (× to remove) → TODAY\'S DRINKS','Last 7 days, Water settings → below the fold'],
+  trade:'Keeps the bottle as the hero and the white button where Home\'s Start sits, so it reads as the tile, opened. Other sizes are one row of chips and changing your usual is a sheet away.'},
+ 'water-b':{n:'Water · B',from:'the Water tile',cur:'today-s34-water.jpg',size:'Medium',
+  line:'Strictly the Verdict layout: 58oz as the hero word, the bottle small in the judging spot, the day\'s 24 hours in the gauge\'s place. Every drink size is a tile you tap; hold one to make it your usual.',
+  jobs:['Total → hero','To go → sentence','By hour → the gauge strip','Drinks, cans to go, minutes since → stats row','Add any size → TAP TO ADD grid','Your drink → hold a tile (the sheet goes away)','Take off / other → two pills','Today\'s drinks → chips with ×'],
+  trade:'Any size in one tap and the Your drink sheet disappears; reads like every other Health page. Loses the big bottle and the one big button, and the grid asks for more reading.'},
+ drink:{n:'Your drink',from:'Water A\'s chip, or Water settings',cur:'today-s35-drink.jpg',size:'Small',
+  line:'A sheet in the log sheet\'s style, opening on its verdict: "12oz Can." Six sizes as tiles, custom, one white Use button.',
+  jobs:['Pick a size → six tiles, the usual ringed','Custom → − / + row','Why it matters → grey line','Confirm → white Use 12 oz']},
+ body:{n:'Body · A',from:'the Body row',cur:'today-s30-body.jpg',size:'Medium',
+  line:'184.2 as the row said it, the goal where Readiness keeps its score, the rate as the verdict in green. The gauge becomes a goal track from where you started 90 days ago to 178. Chart and measurements below; Log weight in Home\'s Start slot opens the sheet.',
+  jobs:['Trend weight → hero','Rate and distance to goal → sentence + goal track','30 and 90 days → stats row','Trend chart and range switch → TREND tile','Measurements, Log tape → MEASUREMENTS board','Log weight → white slot button → log sheet','Weigh-ins, Save to Apple Health, what trend weight means → below the fold'],
+  trade:'Trend first: the chart and measurements are on the first screen; logging is one tap more (a sheet), but the tab\'s + already opens that sheet directly.'},
+ 'body-b':{n:'Body · B',from:'the Body row',cur:'today-s30-body.jpg',size:'Medium',
+  line:'Same hero. Under it today\'s weigh-in is a tile you fill in place: the number, nudges, Save. Trend, measurements and weigh-ins fold into the tab\'s rows.',
+  jobs:['Trend weight, rate, goal → same hero','Log weight → inline tile (no sheet)','Trend chart → Trend row (opens the chart)','Measurements → row with + Tape','Weigh-ins → row'],
+  trade:'Logging is on the page with no sheet, and the rows match the tab exactly. The chart moves one tap away, so the page answers "log" better than "how am I trending".'},
+ 'log-sheet':{n:'Log sheet',from:'Body\'s + and Log weight',cur:'today-s31-log-sheet.jpg',size:'Small',
+  line:'The sheet opens on the hero pattern: 183.8 lb where the word sits, TREND 184.2 where the score sits, the change as the verdict sentence. Nudges, When, the pad, Save.',
+  jobs:['Weight / Measurements → switch','Type the weight → the number + pad','Change since yesterday → green sentence','Last entry → grey line','±1 / ±0.1 → nudges','When → row','Save (+ Apple Health) → white button and note']},
+ supplements:{n:'Supplements',from:'the Supplements row',cur:'today-s32-supplements.jpg',size:'Small',
+  line:'"3 of 5" and its five dots, the row\'s own figures, open the page; "Caffeine before Pull." is the verdict. The week takes the gauge\'s place as Home\'s squares.',
+  jobs:['Taken today → hero + dots','What\'s next → sentence','The rest of today → grey line','The week, 32 of 35 → squares, part-filled from the floor','Tick a dose → check tile per row','Evidence tag → Strong / Some tag','Edit a row, add one → tap row, Add supplement','Evidence guide → its own row']},
+ labs:{n:'Labs',from:'the Labs row',cur:'today-s33-labs.jpg',size:'Small',
+  line:'"2 high." in amber, the row\'s own words; 6 of 8 in range sits where the score sits. A strip of eight markers replaces the gauge, the advice follows, then the panel.',
+  jobs:['Out of range count → hero (amber)','In range → 6 of 8 right','Which markers → sentence','What to do → grey advice','The panel, range bars, HIGH tags → THE PANEL tile','Read on this phone → panel head','Add a panel → pill at the foot','Doctor line → footnote'],
+  nd:'No panel yet: "Add your first panel." with three pills (Photo, PDF, Apple Health), then what Bruut explains for lifters, marker by marker.'},
+ sleep:{n:'Sleep',from:'the Sleep row',cur:'today-s08-health.jpg',size:'Medium (new page)',
+  line:'New page. Today Sleep is a chart at the foot of the Health tab, under the nav; the chosen tab turns it into a row, so this is the page that row opens. 7:24 and avg 7:06 as the row said them, the 14 nights in the gauge\'s place against 8 h.',
+  jobs:['Last night → hero','Two weeks, avg → 14-night bars, avg 7:06 right','Against the 8 h goal → dashed line','Bed, up, vs normal → stats row','Stages → LAST NIGHT strip (new; Apple Health has them with a watch)','How it feeds readiness → Readiness row','Your normal, sleep goal → rows','Source line → footnote'],
+  nd:'"Aim for 8 hours." is useful with no data, so it leads; one line on what shares nights, Connect, then what arrives with the first nights and the goal.'},
+ profile:{n:'Profile',from:'the avatar',cur:'today-s09-profile.jpg',size:'Small',
+  line:'The avatar grows in its own corner; the name takes the hero word\'s place and the × takes the avatar\'s. Numbers match Progress (57 workouts, 13 records, 11 weeks). The same three groups, in the tab\'s row style.',
+  jobs:['Photo and edit → avatar disc + photo badge','Name, since → hero + sentence','Workouts, records, streak → stats (records gold)','Equipment, Units, Goals, Workout → group 1','Coach voice, App icon, Notifications → group 2','Apple Health, Your data, Pro, About → group 3']},
+ 'icon-picker':{n:'App icon',from:'Profile › App icon',cur:'today-s37-icon-picker.jpg',size:'Medium',
+  line:'The selected icon as the hero (its name, the icon where a score sits) and its rule as the verdict: Emerald, 12 weeks on target, and Pull today makes week 12. All nine in one grid instead of a carousel.',
+  jobs:['Which icon → hero','How to earn it → sentence + week strip','Its line → grey','Every icon and its state → NINE ICONS grid','Use it → white Use button when earned (none here: locked)','Never for sale → footer','Home-screen preview → dropped (the grid shows each at real size)']}};
+const ORDER=['readiness','steps','water-b','drink','body','log-sheet','supplements','labs','sleep','profile','icon-picker'];
+const NDS=['readiness-nodata','sleep-nodata','body-nodata','steps-nodata','labs-nodata'];
+const NDCAP={'readiness-nodata':'Readiness · no watch','sleep-nodata':'Sleep · no nights','body-nodata':'Body · no weigh-ins','steps-nodata':'Steps · no permission','labs-nodata':'Labs · none entered'};
+const NDKEY={'readiness-nodata':'readiness','sleep-nodata':'sleep','body-nodata':'body','steps-nodata':'steps','labs-nodata':'labs'};
+const NDLINE={'body-nodata':'No weigh-ins: goal stays in the caps, "Step on the scale." leads, and Log weight is the white button right under it. Then what the trend will give you and when, and the goal row.'};
+const phone=id=>`<div class="phone">${scrP(id)}</div>`;
+const col=(id,title,line,extra='',tag='')=>`<div class="col">${phone(id)}<div class="cap"><h3>${tag?`<i style="width:auto;padding:0 10px">${tag}</i>`:''}${title}</h3>${line?`<p>${line}</p>`:''}${extra}</div></div>`;
+const jobs=id=>`<div class="map" style="text-transform:none;letter-spacing:0;font:500 12.5px/1.5 Inter;color:#8d8d94">${M[id].jobs.join('<br>')}</div>`;
+const today=(file,title,line)=>`<div class="col"><div class="phone"><div class="scr"><img src="${file}" style="position:absolute;left:0;top:0;width:393px;height:854px;object-fit:cover;object-position:top"></div></div><div class="cap"><h3><i style="width:auto;padding:0 10px">Now</i>${title}</h3>${line?`<p>${line}</p>`:''}</div></div>`;
+const q2=new URLSearchParams(location.search),shot2=q2.get('shot'),root2=document.getElementById('root');
+const BAID={readiness:'readiness',body:'body','log-sheet':'log-sheet',supplements:'supplements',labs:'labs',water:'water-b',drink:'drink',steps:'steps',sleep:'sleep',profile:'profile','icon-picker':'icon-picker'};
+if(q2.has('fontcheck')){document.fonts.ready.then(()=>{const c=document.createElement('canvas').getContext('2d'),w=f=>{c.font=f;return c.measureText('Ready. 7,412').width};
+  const un=w('700 40px Unbounded'),fb=w('700 40px monospace'),inter=w('500 40px Inter'),fbs=w('500 40px serif');
+  root2.innerHTML=`<div style="padding:30px;font:500 28px/1.6 Inter;color:#fff">Unbounded loaded: <b>${document.fonts.check('700 40px Unbounded')}</b> · width ${un.toFixed(1)} vs monospace ${fb.toFixed(1)}<br>Inter loaded: <b>${document.fonts.check('500 40px Inter')}</b> · width ${inter.toFixed(1)} vs serif ${fbs.toFixed(1)}<br><span class="U" style="font-size:60px">Ready. 7,412</span></div>`})}
+else if(shot2){document.body.className='shot';root2.innerHTML=scrP(shot2)}
+else if(q2.has('ba')){document.body.className='ov';const k=q2.get('ba'),id=BAID[k],m=M[id];
+  root2.innerHTML=`<section class="sec" style="padding-top:36px"><h2 style="margin-bottom:24px">${m.n.replace(' · B','').replace(' · A','')}: today and redesigned</h2><div class="rail" style="gap:44px">
+  ${today(m.cur,'Today',id==='sleep'?'No Sleep page today: two weeks of nights sit at the foot of the Health tab, under the nav.':'From the current build (767d83a).')}
+  ${col(id,m.n,m.line,'','New')}</div></section>`}
+else if(q2.has('consistency')){document.body.className='ov';
+  const ids=['tab','readiness','steps','water-b','drink','body','log-sheet','supplements','labs','sleep','profile','icon-picker'];
+  root2.innerHTML=`<section class="sec" style="max-width:none;padding-top:36px"><h2 style="margin-bottom:22px">The Verdict tab, then every page it opens, at one scale</h2><div class="rail">${ids.map(id=>col(id,id==='tab'?'Health tab · A':M[id].n,id==='tab'?'Where every page starts.':'from '+M[id].from)).join('')}</div>
+  <h2 style="margin:40px 0 22px">The same, with no readiness, sleep, weigh-ins, step permission or labs</h2><div class="rail">${['tabnd',...NDS].map(id=>col(id,id==='tabnd'?'Health tab · A, no data':NDCAP[id],'')).join('')}</div></section>`}
+else if(q2.has('options')){document.body.className='ov';
+  const o=(id,tag)=>col(id,M[id].n,M[id].line,`<p style="margin-top:10px;color:#fff"><b>Trade-off.</b> <span style="color:#c9c9ce">${M[id].trade}</span></p>`,tag);
+  root2.innerHTML=`<section class="sec" style="max-width:none;padding-top:36px"><h2 style="margin-bottom:22px">The two most-used pages, two ways each</h2><div class="rail" style="gap:36px">${o('water','A')}${o('water-b','B')}<div style="width:2px;background:#232326;margin:0 8px"></div>${o('body','A')}${col('log-sheet','Body A logs here','The tab\'s + opens this sheet too.','','A')}${o('body-b','B')}</div></section>`}
+else{const ov=q2.has('overview')?(q2.get('overview')||'with'):null;if(ov)document.body.className='ov';
+  const withD=`<section class="sec" style="max-width:none">${ov?'<h2 style="margin-bottom:22px">Every page behind the Health tab, in the tab\'s order, plus Profile</h2>':'<h2>Every page, one design each</h2><p>In the order of the Health tab: the readiness hero, the Steps and Water tiles, then the Body, Supplements, Labs and Sleep rows. Then Profile, from the avatar, and the app icon. Water and Body show the option I would ship; both options are further down.</p>'}<div class="railwrap"><div class="rail" style="flex-wrap:wrap;width:auto;row-gap:34px">${ORDER.map(id=>col(id,M[id].n,M[id].line,ov?'':jobs(id))).join('')}</div></div></section>`;
+  const noD=`<section class="sec" style="max-width:none">${ov?'<h2 style="margin-bottom:22px">The five pages with no data, each built like the tab\'s own no-data hero</h2>':'<h2>No data</h2><p>The owner\'s phone has no readiness or sleep in Apple Health. Each page follows the tab\'s no-data hero: the useful thing stays the hero in Unbounded, one grey line on why, one pill; then rows that are useful today. No empty-state card anywhere.</p>'}<div class="railwrap"><div class="rail">${NDS.map(id=>col(id,NDCAP[id],NDLINE[id]||M[NDKEY[id]].nd)).join('')}</div></div></section>`;
+  if(ov==='nodata')root2.innerHTML=noD;else if(ov)root2.innerHTML=withD;
+  else{
+   const opt=`<section class="sec" style="max-width:none"><h2>Water and Body, two ways each</h2><p>Both options stay inside the same system: same header, hero, tiles and rows. They differ in what the first screen is for.</p><div class="railwrap"><div class="rail">${['water','water-b','body','body-b'].map(id=>col(id,M[id].n,M[id].line,`<p style="margin-top:10px"><b>Trade-off.</b> ${M[id].trade}</p>`)).join('')}</div></div></section>`;
+   const ba=`<section class="sec" style="max-width:none"><h2>Before and after</h2><p>Today's build on the left of each pair.</p><div class="railwrap"><div class="rail">${Object.keys(BAID).map(k=>{const id=BAID[k];return today(M[id].cur,M[id].n.replace(/ · [AB]/,''),'')+col(id,M[id].n,'','','New')}).join('')}</div></div></section>`;
+   const SET=[['Photo, name (Edit profile sheet)','Avatar disc and hero; tap either'],['Equipment: bar, plates, dumbbells','Group 1 › Equipment'],['Units: lb, in, oz / ml','Group 1 › Units'],['Goals: workouts a week, steps a day, water a day','Group 1 › Goals (also the Step goal row on Steps)'],['Workout: rest timer, auto-start rest, countdown, warm-up sets, RPE, strength levels','Group 1 › Workout'],['Sounds, haptics, rest sound, volume, alarm-style rest, Focus','Group 1 › Workout (subtitle "Rest 2:30 · haptics")'],['Coach voice: Plain / Raw, hear both','Group 2 › Coach voice'],['App icon','Group 2 › App icon › the picker'],['Notifications: each kind, Raw in notifications, Lock Screen','Group 2 › Notifications'],['Apple Health on/off, Strava (soon)','Group 3 › Apple Health'],['Export workouts CSV, erase all data','Group 3 › Your data (subtitle changed to "Export · erase" so erase is findable)'],['Bruut Pro: try, manage, restore purchases','Group 3 › Bruut Pro'],['About: version, privacy policy','Group 3 › About'],['Water: daily goal, unit, your drink, Home tile, save to Apple Health','Water page, below the fold (Water settings); your drink also from the chip'],['Step goal, phase, week rule, sick mode, Home tile','Steps › Step goal row']];
+   const setT=`<section class="sec"><h2>Every Profile setting has a home</h2><p>All rows Profile and its sub-pages hold in today's code (ProfileView, SettingsView, ProfileGoalsPage), and where each lives in the redesign. Nothing is removed.</p><table style="border-collapse:collapse;width:100%;max-width:1100px;font-size:14.5px">${SET.map(([a,b])=>`<tr style="border-top:1px solid #232326"><td style="padding:10px 16px 10px 0;color:#ededee">${a}</td><td style="padding:10px 0;color:#9a9aa1">${b}</td></tr>`).join('')}</table></section>`;
+   const cons=`<section class="sec" style="max-width:none"><h2>One flow</h2><p>The tab, then every page it opens. Each page keeps the tab's date line in place, puts the way back in the avatar's circle, opens on the hero block at the same sizes (word or headline Unbounded 56 at 104, the judging figure Unbounded 30 right, the sentence Unbounded 22 at 166, a 12 pt strip at 210, stats at 262), then tiles of 52 pt rows. The no-data pages reuse the tab's no-data block.</p><div class="railwrap"><div class="rail">${['tab','readiness','steps','water-b','body','supplements','labs','sleep','profile','icon-picker'].map(id=>col(id,id==='tab'?'Health tab':M[id].n,'')).join('')}</div></div></section>`;
+   root2.innerHTML=`<section class="band"><h1>Health, page by page</h1><p class="lede">Every page behind the chosen Health tab (<b>A · Verdict</b>), plus Profile and the app icon, redesigned as the next screen of the same flow. Sunday Dec 6, 4:12 PM, Pull still to come. Numbers: readiness 78 Ready ▲6; sleep 7:24, HRV 64, resting HR 58; 7,412 steps of 10,000, 3.4 mi; 58 oz, usual drink 12 oz, six drinks; 184.2 lb, ▼0.6 lb a week, goal 178; supplements 3 of 5, caffeine next; labs Nov 18, 8 markers, CK and creatinine high; 14 nights, avg 7:06. Green is ready or done, amber a warning, blue is water, gold only for records; never red for health.</p></section>${cons}${withD}${noD}${opt}${setT}${ba}`;}}
+document.fonts.ready.then(()=>{document.body.dataset.fonts=['700 20px Unbounded','500 15px Inter'].map(f=>document.fonts.check(f)?'ok':'missing').join(',')});
+</script>
+</body>
+</html>

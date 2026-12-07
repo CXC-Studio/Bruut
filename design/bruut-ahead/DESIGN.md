@@ -46,35 +46,10 @@ The first screen is fitted from the window and the nav's own sizes: the card tak
 - Same nav on every screen that shows it, identical in every file: four tabs, same order, icons and sizes. Pages opened from a tab (Water, Steps) keep that tab lit.
 
 ## Other screens in the mockup
-Steps (tapped in), Water (tapped in), rest day Home (violet), workout preview, logging a set. Each uses the same one-line date header style, e.g. "Fri, Dec 4 · Steps".
+Rest day Home (violet), workout preview, logging a set. Each uses the same one-line date header style, e.g. "Fri, Dec 4 · Preview". Steps and Water are Health pages (below).
 
-## Water (top to bottom; `water-steps.html`)
-- Blue wash from the top, 470 pt, `#1F6BFF` fading to black (same easing as the day washes). The only page besides Home with a wash: water is the one page with its own colour.
-- Header, one line: back button 40 pt circle (black 30% on the wash) at 20, 56; "Fri, Dec 4 · Water" Inter Medium 14, white 86%, beside it at x 72. No separate title row. Scrolled: black behind the header and today's number on the right ("58 of 100 oz", Unbounded Bold 15 + Inter 12 grey).
-1. Hero tile 308 x 314 (16 pt from edges, top 106), r26. The tile is the bottle's container.
-   - Bottle on the tile's floor, 128 pt wide (5:12 box), left inset 8. Open glass bottle, no lid: heavy body, rounded shoulder, short neck, rolled lip drawn as a ring around the open mouth, etched scale on the right, thick base, soft floor shadow. Water `#174FA6` centre to `#4EA3F7` walls, darker toward the floor, a bright waterline ellipse. Water stays level with the world as the phone tilts.
-   - Right column from x 150: number Unbounded Bold 64 (shrinks to fit at four digits), "of 100 oz" Inter Medium 15 `#B9B9BF`, then the maths, Inter Semibold 18: "**42 oz** to go." / "**62 oz** over.", a grey line under it ("That's 3½ of your 12 oz glasses."), and "LAST DRINK / 5:40 PM · 6 oz" at the bottom.
-   - At the goal: "Goal reached" Inter Bold 15 green above the number. Past it: the bottle brims, runs over the lip and down the outside, and the card floods from the floor up behind the bottle and the words (25% of the card at 150%, 50% at 200%, full from 300%). Flood `#3B8FF0` to `#11387F`, light surface line `#B4DCFF`, tilts with the phone.
-2. Quick add, 4 chips in a row (44 tall, `#1D1D20`, 8 pt gap): "+8 oz", "+16 oz", "+24 oz", "Other" (custom amount, either way).
-3. Action row (56 tall): "−" circle 56 (takes 12 oz off the newest drinks, never below zero) and the one white button "Add 12 oz" (the usual glass, set in Water settings).
-4. Undo slot under it: "Added 12 oz · Undo" pill for 5 s after any change; the slot keeps its height.
-5. By hour (scrolls up from under the nav): label + "58 oz · 6 drinks". 24 bars `#4AA3FF` on slots blue 9%, the hour now dashed. Drag across: one haptic tick per bar, the bar turns white, the others dim to 30%, a callout above it ("2 PM / 12 oz", white `#F4F3F7`, r12). Under it one sentence of maths: "**An hour** since your last drink."
-6. Today's drinks, one row per hour, 52 tall: hour stacked (PM / 5, Unbounded 19), a dot per drink (6–9 pt by size), the hour's oz (Unbounded 16) and drinks or time under it. A single drink has × to remove it; a group has a chevron that opens it into chips, 2 per row, 36 tall ("5:50 · 24 oz ×"). Newest 4 hours, then "Show N earlier hours · M drinks". 100 drinks = about 13 rows.
-7. Last 7 days: the goal chart (green met, blue short, today dashed, goal a dashed line), scrubbed like Steps, then a row a day (date stacked, state word coloured, detail grey). Then Water settings.
-8. Bottom nav (Home tab on).
-
-## Steps (top to bottom; `water-steps.html`)
-- No wash: flat black. White bars and the green "done" carry the page; a fourth wash hue would fight the green. No white button (nothing to add).
-- Header as Water, back button `#1D1D20`.
-1. Today's steps, Unbounded Bold 72, white; green `#2FD67B` once the goal is met.
-2. The maths, Inter Semibold 18: "**2,588** short of 10,000." / "**Goal met.** **1,206** past 10,000." ("Goal met." in green).
-3. Stats in one row like Home: "3.4 mi   6 floors   ▲ 640 vs usual" (numbers Unbounded 18, words Inter 13 grey; vs usual only with 4 weeks of history; no calories).
-4. Chart row: "TODAY BY HOUR" label left, D / W / M / Y switch right (32 tall, current a white pill). While a finger is on the chart the switch steps aside for the callout.
-5. Chart, full width minus 22 each side, 112 tall. Day: 24 bars, white `#F4F4F5` from 250 steps an hour, grey `#4A4A52` below, the hour now dashed, a dashed "250 an hour" line. Week: 7 bars 26 wide r8, green met, white short, today dashed, days to come empty slots, goal a dashed line labelled "10K". Month and Year the same language. Drag: haptic tick per bar (firmer on a goal-met or best bar), callout "4 – 5 PM / 910 steps", other bars 30%.
-6. Insights, over a hairline, 3 columns: best hour or day, the goal streak (green when it includes today), awards (the 3 newest, newest first, as 40 pt spun-coin medals 43 apart; see "Badges: medals"). Columns are 0.9 : 0.8 : 1.45 so the coins fit; the coins sit 10 pt above the numbers' line. Each award keeps its family shape from `StepAwards.swift`: rosette with tails for big days, flame for perfect week and month, swallowtail banner for distance, octagon for lifetime. Its metal comes from its rung on the badge ladder, with platinum at the top: 15K, 20K and 30K days are bronze, silver and platinum; Perfect week silver, Perfect month platinum; Marathon week, Century month and Ultra week bronze, silver and platinum; 1M, 5M and 10M steps bronze, silver and platinum. Best day is a record, so it is gold. The mark is struck and centred on its ink ("K", "M" and "." are Unbounded Bold outlines, like the digits); the banner and rosette let the mark run 1.3× and 1.12× wider than their inscribed circle. A new award gets a 2 pt green ring, 48 across. Tap opens All badges.
-7. Last 7 days, a row a day, 52 tall: weekday caps over date (Unbounded 19), the state as a coloured word ("Goal met" green, "2,588 to go" / "3,790 short" white, "Excused" grey), detail Inter 12 grey ("10,340 · 4.7 mi").
-8. Step goal row, then the bottom nav (Home tab on).
-- Week (and Month, Year): the chart row adds the period in one number, "THIS WEEK · A DAY / 8,912" (Unbounded 36) and "**2 of 5** days at 10,000 · ▲ 6% on last week". Today's steps stay on the scrolled header.
+## Water and Steps
+Both are pages of the Health tab now: see "Water: B, the drink-size grid" and "Steps" under "The Health pages". Home's Steps and Water tiles and the widgets keep their own sections (Home item 4, Widgets).
 
 ## Train: AD1, the card swipes (`train-tab.html` `?shot=AD1`; `train-tab-today.png`, `-past`, `-next`, `-trained`, `-rest`, `-states`)
 The owner chose AD1 from round 2 of the Train mockups (Dec 2026); it replaces the week squares, the big title and the scrolling Train. Points are the mockup's 393 x 852 screen, 20 pt gutter (the app keeps its 16). One screen, no scrolling list under it. Top to bottom:
@@ -184,83 +159,111 @@ The first screen fits above the nav on every phone: the card takes what the head
 ## Back, close and minimise
 The page mockups draw the back control top right in the avatar's circle; the owner rejected that. Back, close and minimise go top LEFT, the standard iOS place, on every page (Train's and Progress's alike); the avatar stays top right on the tabs only. The edge swipe back works on every pushed page.
 
-## Health (top to bottom; `health.html`)
-- No wash: flat black, on the tab and on every page behind it except Water. Readiness carries the colour (green Ready, amber Hold or Back off). A wash would either fight that word or repeat it, and it must not echo Water's blue or the red and violet days.
-- Header as Train: "Fri, Dec 4 · Health" at 22, 67, avatar right (36 pt, `#1D1D20` on black). No back.
-1. Readiness, the hero. The score Unbounded Bold 96 at 17, 98 (tracking -6%). Right of it, from x 172: "READINESS ›" caps 11, the band word Inter ExtraBold 24 in its colour ("Ready" green `#2FD67B`, "Hold" / "Back off" amber `#FFB340`), then "▲ 6 on yesterday" Inter 13 grey. Tap opens Readiness.
-2. The gauge at y 212: 32 segments across 296 pt, 5.2 wide, 16 tall, r2.5. The band the score is in is lit in its colour (92%); the other bands are white 13%. A white needle 5 x 30 at the score with a 2.5 pt black ring. Under it the band names, Inter Bold 9.5 caps: BACK OFF at 0, HOLD at 50, READY at 70; the current one coloured. Never a ring: a score is not progress. Same 70 / 50 thresholds as `ReadinessBand`.
-3. The sentence, Inter Semibold 18: "**Push Day** runs as written." (Hold: "**Push Day** keeps its weights, one set lighter." Back off: "**Swap to a technique day.**").
-4. Stats row like Home: "7:24 sleep · 64 HRV · 58 resting HR".
-5. Home's steps and water tiles, identical to Home item 6 (same tile, chip, numbers, 20 segments, `+8 oz`). Tapping opens Steps and Water as designed.
-6. One tile, three rows 52 tall (glyph tile 34, name Inter Semibold 15 over a grey line, the number right):
-   - Body: "▼ 0.6 lb a week", "184.2 LB", and a 32 pt + circle (white 8%) that opens the log sheet.
-   - Supplements: "Caffeine next", "3 of 5" Unbounded 15 over five 7 pt dots (green taken, grey ring not yet), chevron.
-   - Labs: "Nov 18 · 8 markers", "2 high" Inter Bold 13 amber (or "All in range" grey), chevron.
-7. Scrolling: sleep (two weeks against the 8 h line), "From Apple Health · stays on this phone". A deload suggestion, when it comes, sits above the hero. No white button on the tab.
-- No readiness yet: the hero says "No reading yet" in grey with why and "Connect Apple Health" as a grey pill; never a number.
+## Health: A, the Verdict tab (`health-tab.html` `?shot=A` and `?shot=A-nd`; `health-tab-verdict.png`, `health-tab-verdict-nodata.png`)
+The owner chose A, Verdict, from the Health mockups (Dec 2026); it replaces the score-first tab. Points are the mockup's 393 x 852 screen, 20 pt gutter (the app keeps its 16). Every number is from this phone (Apple Health, the log, the app's own stores); the mockup's numbers are examples.
+- **Flat black** on the tab and on every page behind it, Water included: no wash. The verdict carries the colour (green Ready, amber Hold and Back off); blue stays in the water itself. Never red for a health warning; gold only for strength records.
+- Header as the other tabs: "Sun, Dec 6 · Health" Inter Medium 15 white 88% at 66, the avatar top right (38, `#1D1D20`, 1 pt white 12% ring). The avatar is on the tab only.
+1. **The verdict** at 104: the band word with a full stop, "Ready." / "Hold." / "Back off.", Unbounded Bold 56 (line height 0.85, tracking -5%) in its colour (green `#2FD67B`, amber `#FFB340`). At the right, right-aligned at 106: "READINESS ›" caps (Inter Bold 10.5, 9% tracking, `#8D8D94`, the chevron `#55555B`) over the score, "▲ 6" Inter Semibold 12 grey then "78" Unbounded 30. The change is on yesterday's score and is left out without one. The whole block opens Readiness.
+2. **The sentence** at 166, Unbounded Bold 22 white (tracking -3.5%): what readiness does to today's workout, by the name Start opens (`TrainBoardState.todayName`):
+   - Ready: "Pull runs as written." Hold: "Pull keeps its weights, one set lighter." Back off (readiness also makes the day a rest day, as Home shows): "Rest, or a light technique day."
+   - A rest day the program planned: "Rest day. Nothing to adjust." (Ready), "Rest day, and well timed." (Hold).
+   - Under way: "Pull is under way." Trained today: "Pull is done for today." The word and the score stay.
+   It wraps to two lines rather than shrink.
+3. **The gauge** at 210: 32 segments 5.2 wide, 12 tall, r2.5, the band the score is in lit in its colour at 92%, the rest white 13%; a white needle 5 × 23 with a 2.5 pt black ring at the score; BACK OFF at 0, HOLD at 50, READY at 70 under it (Inter Bold 9.5 caps, 8% tracking, `#6D6D74`, the current one coloured). Never a ring.
+4. **Stats** at 262: "7:24 sleep · 64 HRV · 58 resting HR" (numbers Unbounded 20, words Inter 14 white 66%, 22 apart). A reading Apple Health didn't give is left out.
+5. **Steps and Water** at 312, Home's own tiles (`HomeTilePair`), 150 tall, 10 apart, identical to Home: no percentages, Water with no "of 100 oz" line, the walker upright facing inward on the sides. They open Steps and Water.
+6. **One tile of rows** at 474, rows 52 tall (glyph tile 34 r11 `#1D1D20`, the name Inter Semibold 15 over a grey line 12.5, the value right, a `#55555B` chevron), hairlines white 6%:
+   - Body: "▼ 0.6 lb a week", "184.2 LB" (Unbounded 17), and a 32 pt + circle (white 8%) that opens the log sheet. The row opens Body. No weigh-ins: "Log a weigh-in" and no number.
+   - Supplements: "Caffeine next" (the first not taken), "3 of 5" Unbounded 15 over a dot per supplement (7 pt, green taken, a `#55555B` ring not yet). None set up: "Add what you take".
+   - Labs: "Nov 18 · 8 markers", "2 high" Inter Bold 14 amber ("2 low", "All in range" grey). None: "Add a panel".
+   - Sleep: "14 nights · avg 7:06" and last night "7:24 LAST" (Unbounded 17 and caps); opens the Sleep page. Two weeks of nights used to be a chart at the tab's foot; that chart is now the Sleep page.
+7. Under the tile: "From Apple Health · stays on this phone" (12.5 `#6D6D74`). A deload suggestion, when one comes, sits above the verdict. No white button on the tab.
 
-## Readiness (`health.html`)
-- Pushed from the hero. Header back `#1D1D20`, "Fri, Dec 4 · Readiness".
-1. Score 96 and the band word as on the tab; under the word "▲ 6 on yesterday" and "7-day average 73" (13, grey, numbers white). The same gauge at 212.
-2. "**Run Push Day** as written." 18, then the why in grey 13: "Sleep and HRV are inside your normal. Breathing is a touch high, but one reading never changes the plan."
-3. LAST NIGHT, "vs your 30-day normal" right. A row each, 50 tall: glyph tile 30, name over "Normal 6:50 – 7:40" (11.5 grey), a 52 pt range bar (track `#26262A`, your normal white 34%, the value a 9 pt dot: white inside, amber outside), the value Unbounded 16 with its unit caps, the change under it: "▲ 9 min" green when it is the better way, "Above normal" amber when outside. Order: Sleep, HRV, Resting HR, Breathing.
-4. THIS WEEK: Train's 36 pt squares with the score inside (Unbounded 13), green or amber at 14% with the number in the colour, today ringed white, days to come faint.
-5. Scrolling: sleep score, "Guidance from your sleep, HRV and resting heart rate. Not a diagnosis."
+**No readiness** (no watch, no sleep last night, or Bruut not yet allowed): the plan is the hero, no big empty card anywhere.
+- "TODAY · PULL" caps at 106 ("TODAY · REST DAY", "TODAY · UNDER WAY", "TODAY · DONE"), then the sentence as two lines in Unbounded 30 (line height 1.15, -4%) white: "Pull runs / as written." ("Rest day.", "Pull is under way.", "Pull is done for today.").
+- One grey line at 210, Inter Medium 14 `#8D8D94`: why readiness is missing, from `Recovery.emptyState` ("Readiness can adjust it once a watch shares your sleep and heart rate with Apple Health.", "Readiness needs last night's sleep in Apple Health…", "Readiness starts after 3 nights of sleep. 2 so far.").
+- One pill at 262: "♥ Connect Apple Health" (34 tall, `#1D1D20`, 1 pt white 8% ring, the heart Apple Health's pink `#FF375F`) when Bruut hasn't asked yet; "Open Apple Health" once it has (Apple never says whether reading was allowed).
+- The tiles and rows as above; the Sleep row says "From Apple Health, with a watch" and "Connect" grey.
 
-## Body (`health.html`)
-- Header back, "Fri, Dec 4 · Body", a "?" circle right (what trend weight means).
-1. Trend weight Unbounded 72 ("184.2", "lb" Inter 20 grey).
-2. "**Down 0.6 lb** a week. **6.2 lb** to 178." The rate is green only when it heads toward the goal; otherwise white. Nothing is ever red.
-3. Stats: "−2.5 lb in 30 days · −6.8 lb in 90 days".
-4. "Log weight", the one white button (scale glyph).
-5. TREND · 3 MONTHS with a 1M / 3M / 6M / 1Y / All switch right. Chart 88 tall: each weigh-in a 2 pt grey dot, the trend a white `#F4F4F5` line 2.8, today's end a 4 pt white dot, the goal a dashed white 42% line labelled "Goal 178" (only when it is near the data), faint 180 / 185 / 190 rules. Drag: one tick per day, a white rule, the day's weigh-in a 5 pt white dot, the other dots 35%, callout "Tue, Nov 10 · trend 185.6 / 186.4 lb". The switch steps aside for the callout.
-6. MEASUREMENTS · NOV 29 and "+ Log tape" right. Tiles 2 x 2, 60 tall r20: name, the change right ("▼ 0.5", always white: a bigger arm and a smaller waist are both up to you), the value Unbounded 18 with "in" or "%", a 46 pt sparkline. Pairs read "15.3 · 15.4" (left · right) and drop the sparkline. Tap a tile for its history.
-7. Scrolling: the five newest weigh-ins (tap to edit, hold to delete, Show all), Save to Apple Health.
+## The Health pages (`health-pages.html` `?shot=<page>`; `health-page-overview.png`, `health-page-overview-nodata.png` and one PNG a page)
+Every page behind the tab is drawn in the tab's own system: flat black; "Sun, Dec 6 · Labs" (Inter Medium 15 white 88%) as the header with **back top LEFT** (40 circle `#1D1D20`, the standard iOS place; the mockups draw it top right in the avatar's circle and the owner rejected that) and the edge swipe back kept; the hero is the headline from the row or tile you tapped (Unbounded 56, coloured by its state) with the judging figure at the right (caps over Unbounded 30); the sentence (Unbounded 22); a strip where the tab's gauge sits; a stats row; then `#151517` tiles r26 with caps heads (16, 17) and rows 52 tall in the tab's style. The nav stays, Health lit. A page with no data opens on the tab's no-data block (caps, Unbounded 30 title, one grey line, pills) and says what will arrive, never a big empty card. The only white button on a page is Body's "Log weight" (and the sheets' own).
 
-## Log sheet (`health.html`)
-- A sheet from y 54, `#111113`, top corners 34, grabber; the page behind at black 62%. Status bar stays white. No nav.
-- Top row: "Log" Inter Bold 17, a Weight / Measurements switch, × 36 pt right.
-- The number Unbounded 84, left-aligned, "lb" 22 grey, a white caret while typing. It opens on the last weight; the first digit replaces it.
-- The maths under it, 17: "**0.8 lb** down since yesterday." and grey "Last 184.6 · Thu, 7:38 AM. Type to replace." Out of range: the number and the line turn amber and Save is off.
-- Nudges: −1, −0.1, +0.1, +1 as Water's chips (44 tall).
-- When row between hairlines: "When · Today, 7:42 AM ›".
-- The pad: 3 x 4, keys 48 tall, 6 apart, digits Unbounded 22 on `#26262A`; "." and ⌫ on `#1B1B1E`.
-- "Save 183.8 lb", the one white button; "Saved to Apple Health too" 11 grey under it.
-- Measurements uses the same sheet and pad a field at a time (body fat, neck, shoulders, chest, arms, forearms, waist, hips, thighs, calves; left and right linkable), with the figure showing where to measure. Goal weight and edit use it too.
+### Readiness (`health-page-readiness.png`, `health-page-readiness-nodata.png`)
+- The tab's hero carried up unchanged: "Ready." with READINESS and "▲ 6 78" right, the sentence, the gauge at 210.
+- The why, Inter Medium 14 grey at 258, built from last night's readings against your normal: "Sleep and HRV sit inside your normal. Resting heart rate runs a touch high." (every reading inside: "Sleep, HRV and resting heart rate all sit inside your normal."). Breathing is not read (no permission for it), so it is never a row.
+- LAST NIGHT tile, "vs your 30-day normal" right: a row each, 52 tall: glyph tile 34, the name over "Normal 6:50 – 7:40" (12 grey), the range bar 52 (track `#26262A`, your normal white 34%, the value a 10 pt dot with a 2 pt tile-coloured ring: white inside, amber outside), the value Unbounded 17 with its unit caps, the change under it (Inter 11.5 Semibold): "▲ 9 min" green the better way, grey the other, "Above normal" / "Below normal" amber when outside. Sleep, HRV, Resting HR.
+- THIS WEEK tile, "**5** ready · **2** hold" right: seven squares 40 tall r12, Monday first, the score inside (Unbounded 14), green or amber at 14% with the number in the colour, today a 2 pt white ring, days without a score faint.
+- "Guidance, not a diagnosis. Bruut changes your plan only when two readings agree." 12 `#6D6D74`.
+- **No data**: the tab's no-data block word for word (TODAY · PULL, "Pull runs / as written.", why, Connect). WHAT A READING WOULD DO, "from 3 readings": Ready (70 and up) "Runs as written.", Hold (50 – 69) "Same weights, one set lighter.", Back off (under 50) "Rest, or a technique day." (a 5 × 16 bar on a green or amber 14% tile, the word in its colour). THIS WEEK, "**3** of 4 trained": Home's squares (green with a tick trained, today ringed, the rest faint) and "Each day takes its score here once readings arrive." Footer "Reads sleep, HRV and resting heart rate. Not a diagnosis."
 
-## Supplements (`health.html`)
-- Header back, "Fri, Dec 4 · Supplements", + circle right (add one).
-1. "3 of 5" Unbounded 64.
-2. "**2 to go:** caffeine before training, magnesium tonight." ("**All taken.**" green when done.)
-3. The week as Train's squares, 26 pt, Monday first: green with a dark tick when every dose was taken, filled from the floor in green 32% by the share taken, today ringed white, days to come faint. "22 of 25 / this week" beside it.
-4. One tile, TODAY'S STACK: a row each, 50 tall, in the day's order (morning, before training, night, any time): pill tile 30, name over "5 g · Morning", the evidence tag ("Strong", "Some", "Weak"; Bruut's read of the research, never advice; none if unknown), the check tile 36 r11: green with a dark tick once taken, white 8% with a grey tick before. Tap the check to tick; tap the row to edit (name, dose, when; delete). "+ Add supplement" ends the tile.
-5. Scrolling: the evidence guide (graded, "I take this" adds one). No white button.
+### Sleep (new; `health-page-sleep.png`, `health-page-sleep-nodata.png`)
+Opened from the tab's Sleep row. Every figure is from Apple Health's sleep (the nights Bruut already reads for readiness); nothing is invented.
+- Hero: last night's sleep, "7:24" (Unbounded 56 white); right "14 NIGHTS" caps over "avg 7:06" (the average of the nights shown).
+- The sentence against your normal (the 30-night band, as readiness reads it): "Inside your normal." green, "Over your normal." green, "Under your normal." amber. No night ended today: "Nothing from last night." grey, and the hero is the latest night.
+- The strip at 200: the last 14 nights as bars (5 apart, r3, 40 tall from 5 h to 8.6 h), `#3A3A40`, amber under 6 h, last night `#F4F4F5`; the 8 h goal a dashed white 32% line labelled "8 H"; under it the first night's date caps and "LAST NIGHT" white.
+- Stats at 276: "10:49 bed", "6:36 up" (when the night's first and last asleep samples start and end) and "▲ 9 min" (against your normal's middle). A figure Health didn't give is left out.
+- LAST NIGHT tile, "23 min awake" right, **only when Apple Health has the stages** (a watch's Awake, REM, Core and Deep): four lanes 15 tall, the stages as bars (white 22%, 45%, 70%, 100%), the start, the middle hour and the end under it; then "1:04 deep · 4:28 core · 1:52 REM" (Unbounded 17). Without stages (asleep only) the tile is left out.
+- One tile of rows: Readiness ("One of its three readings", "78 Ready" in its colour, opens Readiness; no readiness: "Needs a watch" grey), Your normal ("From your last 30 nights", "6:50 – 7:40", no chevron), Sleep goal ("The dashed line", "8 H", no chevron: the goal is the app's fixed 8 hours; there is no setting for it).
+- "From Apple Health · stays on this phone." 12.5 `#6D6D74`.
+- **No nights**: SLEEP · TONIGHT, "Aim for / 8 hours.", "Your nights show here once a watch, or Sleep in the Health app, shares them with Apple Health.", Connect. WHEN NIGHTS ARRIVE: Two weeks of nights (Each against the 8 hour line, First night), Readiness (Sleep, HRV, heart rate, Needs a watch), Your normal (Built from 2 weeks of nights, 2 weeks), then the Sleep goal row, then "Nights stay on this phone. Bruut never changes a workout on sleep alone."
 
-## Labs (`health.html`)
-- Header back, "Fri, Dec 4 · Labs", + circle right: add a panel from a PDF, a photo of a paper report, or Apple Health. Read on the phone; every value is checked before "Save 8 markers" (that sheet's one white button).
-1. "6 of 8" Unbounded 64, then "in range. **2 high:** CK and creatinine." ("2 high:" amber). "All 8 in range." when clean.
-2. One grey line of advice, 13: why they are high and what to do before the next draw.
-3. The panel on one tile: "NOV 18 · QUEST" caps and "✓ Read on this phone" right. A row per marker, 37 tall, out of range first: name Inter Semibold 13.5 with an amber "HIGH" / "LOW" tag (amber 16%), a 50 pt range bar (the printed range white 34%, the dot white inside, amber outside), the value Unbounded 14.5 (amber when out) and the unit 10.5 grey.
-4. Tap a marker: it across your panels (the range a band, the values a white line, points amber outside). Scrolling: "Bruut explains. Your doctor interprets.", Delete this panel.
+### Steps (`health-page-steps.png`, `health-page-steps-nodata.png`)
+- Hero: "7,412" (white; green once the goal is met), right "GOAL" over "10,000". The sentence: "**2,588** to go." ("Goal met." green, "1,206 past 10,000.").
+- The strip at 204: the tile's lane straightened: a 4.5 pt track `#303036`, today's share white with the upright walker (facing forward) at its end, a grey tick at "USUAL BY NOW" (your usual by this hour from the last four weeks of hourly steps, `StepBuckets.usualByNow`; left out under a week of history) and the goal's tick at the end, "10,000" under it.
+- Stats at 266: "3.4 mi · 6 floors · ▲ 1,605 vs usual" (vs usual only with the history).
+- TODAY BY HOUR tile with the D / W / M / Y switch at the right (white pill on `#1D1D20`): the existing chart in the tile, its legend and "Best hour 1,280 · 11 AM". W, M and Y as before.
+- LAST 7 DAYS tile, "**3** of 7 at 10,000": bars 26 wide r8, green met, white short, today dashed, the goal a dashed line "10K", the weekday under each.
+- The insights (best, goal streak, awards) and the step goal row, "1 day streak · goal met Saturday" with "10,000"; the goal sheet and Steps settings as before.
+- **No permission**: TODAY · STEPS, "Your phone / counts them.", "Bruut reads steps from Apple Health. Your iPhone counts them on its own, no watch needed.", Connect. YOUR GOAL: Step goal (Set when you joined, 10,000), The week (5 of 7 days at goal keeps it), Home tile (the lane, with the walker, its style). FIRST AWARDS, "All 18 ›": the first three awards dimmed, "They count from the day steps arrive, never before."
 
-## Profile (`health.html`)
-- Opens from the avatar on any tab as one full screen. Flat black, no nav. Header "Fri, Dec 4 · Profile" at 22, 67; × 40 pt `#1D1D20` at the right, exactly where the avatar was.
-1. The photo, 80 pt circle at 22, 100 (the monogram plate when there is none: initial Unbounded 32 on dark grey with a faint inner ring). A 28 pt white disc with a photo glyph on its corner: tap to pick from the photo library (no camera), then crop.
-2. The name Unbounded 36 at x 118, "Lifting with Bruut / since Oct 2026" Inter 13 grey under it.
-3. Stats row: "38 workouts · 9 records · 6 week streak" (records gold).
-4. Three short groups, tiles r22, rows 42 tall: glyph tile 28, name Inter Semibold 14.5, the value grey right, chevron.
-   - Equipment (45 lb bar · 7 plates), Units (lb · in · oz), Goals (4 a week · 10K · 100 oz), Workout (rest timer, auto-start, countdown, warm-ups, RPE, strength levels, sounds and haptics).
-   - Coach voice (Plain / Raw), App icon (the icon's 22 pt thumb and name), Notifications (5 on).
-   - Apple Health (On), Your data (Export CSV, Erase all data), Bruut Pro (7 days free), About (version, privacy).
-- No white button. Records, badges, the heatmap, maxes and recaps live on Progress, not here.
+### Water: B, the drink-size grid (`health-page-water.png`, `health-page-drink.png`)
+Flat black like the other Health pages (the blue wash is gone; blue `#4AA3FF` stays in the water: the bottle, the bars, the drink dots).
+- Hero: "58oz" (Unbounded 56, "oz" at half size), the small bottle (38 wide, the same live bottle as the tile, filled to today) at the right; the sentence "42 oz to go." ("Goal reached." green, "14 oz over." past it).
+- The strip at 206: the 24 hours as bars (blue on blue 9%, the hour now dashed blue), "12 AM · 6 AM · 12 PM · NOW" under it.
+- Stats at 268: "6 drinks", "3½ cans to go" (of your drink; at the goal left out), "3:52 last drink".
+- TAP TO ADD tile, "Hold one to make it your usual" right: the six sizes of your unit (`WaterUnit.presets`: Cup 8, Can 12, Glass 16, Bottle 20, Big bottle 24, Jug 32 oz; metric its own six) in a 3 × 2 grid, cells 92 tall r18 `#1D1D20`: the vessel with blue in it, "+12 oz" (Unbounded 17), the name. Your drink has a 2 pt white ring and a white tick badge. Tap adds that size once (`WaterStore.add`); hold makes it your drink (`WaterStore.setQuickAdd`, the same setting Home, the widgets, the Lock Screen and the App Intents use). Under the grid two chips 44 tall: "− Take off 12 oz" (`removeQuick`) and "Other amount".
+- TODAY'S DRINKS tile, "avg 10 oz · first 6:28 AM": the drinks as chips three to a row, newest first (time, amount, ×); tap a chip to edit it. "Added 12 oz · Undo" over the nav for 5 s after any change.
+- Below, as before: the last seven days, Water settings (Daily goal, Your drink, Units) and Reset today.
+- **Your drink** sheet (from Water settings and from a hold): `#111113`, top corners 34, grabber, × top LEFT; YOUR DRINK caps, "12oz" Unbounded 56 and its name ("Can.") Unbounded 22; the grey line "What you usually drink at once. One tap adds it on Water, Home, your widgets, the Lock Screen and Control Centre."; the six sizes in the grid (no "+"), Custom with − and + (`drinkStep`, within `drinkRange`); the one white "Use 12 oz".
 
-## App icon (`health.html`)
-- Pushed from Profile. Header back, "Fri, Dec 4 · App icon".
-1. The carousel: each icon on a drawn phone 250 wide (grey body, black screen with a faint top light, island, 9:41), the icon at its real 60 pt in the middle of a 3 x 3 home grid of faint tiles, "Bruut" under it. The neighbours peek at both edges at 90% and 45%. The phone fades into a hairline at y 398. Swipe: it snaps with a tick.
-2. Dots under it, the current one a white 18 pt pill.
-3. The name Unbounded 48, its one line Inter 15 grey ("Gold is for records. You know the rule.").
-4. Over a hairline, the state: locked, the maths ("**1 more record** and it's yours." with the count in gold for Gold, white for the workout icons), a 10 segment bar, "9 of 10 records. The newest was tonight: …". Earned and not in use: the one white button "Use Blackout". In use: "In use" green.
-5. Footer, 12.5 grey: "Earn new icons by training. They're never for sale."
+### Body: A, trend first (`health-page-body.png`, `health-page-body-nodata.png`) and the log sheet (`health-page-log-sheet.png`)
+- Hero: the trend weight, "184.2lb" (Unbounded 56); right "GOAL" over "178 LB". The sentence: "**Down 0.6 lb** a week." (green only when it heads toward the goal; white otherwise; "Steady." under 0.05). No goal: right is left out.
+- The goal track at 210: the gauge's 32 segments from where you stood 90 days ago (or your first weigh-in) to the goal, the stretch behind you lit green while it heads the right way, white 13% ahead; the needle at now; "190.8 · SEP 7" left, NOW green, "GOAL 178" right. No goal: no track.
+- Stats: "−2.6 lb in 30 days · −6.6 lb in 90 days".
+- TREND · 3 MONTHS tile with the 1M / 3M / 6M / 1Y / All switch at its top right: the existing trend chart (dots, the white trend, the dashed goal "Goal 178", drag to scrub).
+- MEASUREMENTS · DEC 1 tile, "+ Log tape" right: 2 × 2 cells, the name grey with the change white right, the value Unbounded 19 and its unit, a 46 pt sparkline; pairs ("15.3 · 15.4") have none. Tap a cell for its history.
+- The weigh-ins list and Save to Apple Health as before, below.
+- **"Log weight"**, the one white button, in Home's Start slot 20 above the nav (scale glyph); it opens the log sheet.
+- **No weigh-ins**: BODY · GOAL 178 LB caps, "Step on / the scale.", "Your trend starts with the second weigh-in. Weights already in Apple Health come in on their own.", then "Log weight" right under it. WHAT THE TREND GIVES YOU: Trend weight (Smooths out water days, 2nd weigh-in), Pace to goal (Your weekly rate, After a week), Measurements (Waist, arms, chest, body fat, + Tape). Goal weight row (Change it any time, 178 LB). "Weigh in the same way each morning for the steadiest trend."
+- **The log sheet**: a sheet from 54, `#111113`, top corners 34, grabber; top row × top LEFT, "Log" and the Weight / Measurements switch. The hero pattern: the number "183.8" Unbounded 56 with the caret and "lb", right "TREND" over "184.2 LB"; the sentence "**0.8 lb** under yesterday." (green when toward the goal); "Last 184.6 · Yesterday, 7:17 AM. Type to replace it." grey; the nudges −1, −0.1, +0.1, +1 (44 tall); When between hairlines; the pad 3 × 4 (keys 64 tall r16, `#26262A`, "." and ⌫ `#1B1B1E`); "✓ Save 183.8 lb" white; "Saved to Apple Health too" grey when that's on.
+
+### Supplements (`health-page-supplements.png`)
+- Hero: "3 of 5" (Unbounded 56 white; green when all are taken); right "TODAY" caps over a dot per supplement (10 pt). The sentence: "Caffeine before Pull." (the next one and its slot: before training names today's workout; "Magnesium tonight."; "All taken." green).
+- The week at 212: seven squares 34 tall r10, Monday first: green with a dark tick when every dose was taken, `#232327` filled from the floor in green 32% by the share taken, today a 2 pt white ring, days to come faint; "32 of 35" Unbounded 17 over "this week" right.
+- The grey line: what's after the next one and what's done ("Then magnesium tonight. Creatine, vitamin D3 and omega-3 are done for today.").
+- TODAY'S STACK tile, "Tap a row to edit": rows 52 tall in the day's order: pill tile 34, the name over "5 g · Morning" (the next one's line white), the evidence tag (22 tall `#232327`), the check tile 36 r11 (green with a dark tick once taken). "+ Add supplement" ends the tile. Then the Evidence guide row.
+- No supplements: SUPPLEMENTS · NONE YET, "Add what / you take.", one grey line, "+ Add supplement" pill; the evidence guide row.
+
+### Labs (`health-page-labs.png`, `health-page-labs-nodata.png`)
+- Hero: "2 high." amber ("1 low.", "All clear." green); right "IN RANGE" over "6 OF 8". The sentence: the markers out of range, "CK and creatinine."
+- The strip at 210: a segment per marker, amber out of range, green in range; "2 HIGH" amber, "6 IN RANGE" green, "NOV 18 · QUEST" right.
+- The advice, Inter Medium 14 grey: why they're out and what to do before the next draw.
+- THE PANEL tile, "✓ Read on this phone": a row per marker 40 tall, out of range first: the name with an amber HIGH / LOW tag, the 54 pt range bar (the report's range), the value Unbounded 15 (amber when out) and its unit caps. Tap a marker for its history. Ranges come from the report the panel was read from.
+- "Bruut explains. Your doctor interprets." and an "+ Add a panel" pill.
+- **None entered**: LABS · NONE YET, "Add your / first panel.", "A photo of the report or its PDF. Bruut reads it on this phone and you check each value.", pills Photo, PDF, Apple Health (each opens the existing import). WHAT BRUUT EXPLAINS FOR LIFTERS: CK, Creatinine, Testosterone, Vitamin D, Ferritin, HbA1c, a line each.
+
+## Profile (`health-page-profile.png`)
+- Opens from the avatar on any tab as one full screen. Flat black, no nav. Header "Sun, Dec 6 · Profile" with **× top LEFT** (40, `#1D1D20`).
+- Hero: the name in the verdict's place, "Sam" (Unbounded 56); the photo at the right, 66 pt circle (the monogram plate when there is none) with a 26 pt white disc and the photo glyph: tap to pick from the photo library, then crop. The sentence: "Lifting since Aug 2026." (the first workout's month; before one, "Lifting with Bruut."). No name: "Your profile" and Edit.
+- Stats at 212, the same numbers as Progress: "57 workouts · 13 records · 11 week streak" (records gold; the streak is Progress's weeks on target).
+- Three groups, tiles r22, rows 46 tall: glyph tile 30, the name Inter Semibold 15, the value grey right (13.5), chevron. The same groups and every row there is today, in the tab's row style.
+- No white button. Records, badges and recaps live on Progress.
+
+## App icon (`health-page-icon-picker.png`)
+- Pushed from Profile. Header back top left, "Sun, Dec 6 · App icon".
+- Hero: the picked icon's name, "Emerald" (Unbounded 56), the icon 62 at the right (r15, a lock badge when locked); the sentence its rule as the verdict: "Pull today earns it.", "1 more record and it's yours.", "In use." green, "Yours. Tap Use." The strip: its progress as segments (12 for Emerald's weeks, 10 for Gold's records) in green, "11 WEEKS ON TARGET" green and "THIS WEEK · 3 OF 4" white under it; the grey line is the icon's own line.
+- NINE ICONS tile, "**5** earned": all nine in one 3 × 3 grid, 54 pt each, the name and its state under it ("In use" green, "Earned" grey, the rule's progress for a locked one, dimmed with a lock badge); the picked one ringed white. Tap picks it; an earned one shows "Use Emerald", the one white button.
+- "Earn new icons by training. They're never for sale." The unlock rules are `AppIconStore`'s, unchanged.
 
 ## Progress: C, the Bento tab (`progress-tab.html` `?shot=C` and `?shot=C-sc`; `progress-tab-bento.png`, `progress-tab-bento-scrolled.png`)
 The owner chose C, Bento, from the Progress mockups (Dec 2026); it replaces the doors under the maxes. Points are the mockup's 393 x 852 screen, 20 pt gutter (the app keeps its 16). Every number comes from this phone's log and the app's own rules (weeks on target, records, badges, estimated maxes, muscles); the mockup's numbers are examples. Top to bottom:
