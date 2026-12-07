@@ -184,8 +184,9 @@ struct ProgressHero: View {
                         Text(state)
                             .font(ProgressLook.heroState)
                             .foregroundStyle(stateColor)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.9)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
