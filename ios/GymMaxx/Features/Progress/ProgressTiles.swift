@@ -182,12 +182,15 @@ nonisolated enum ProgressTileRules {
     ///   - records: the days a record was set.
     ///   - planned: the weekdays the program trains, 0 for Monday.
     ///   - first: the first workout, for the span of a young log.
+    ///   - shift: weeks earlier than this one the window ends (the
+    ///     Calendar page's swipe back).
     static func window(trained: [Date], records: [Date], planned: Set<Int>, first: Date?, today: Date,
-                       weeksBack: Int = 5, weeksAhead: Int = 0, calendar cal: Calendar) -> CalendarWindow {
+                       weeksBack: Int = 5, weeksAhead: Int = 0, shift: Int = 0, calendar cal: Calendar) -> CalendarWindow {
         let day0 = cal.startOfDay(for: today)
         let trainedDays = Set(trained.map { cal.startOfDay(for: $0) })
         let recordDays = Set(records.map { cal.startOfDay(for: $0) })
-        guard let thisWeek = cal.dateInterval(of: .weekOfYear, for: day0)?.start,
+        guard let nowWeek = cal.dateInterval(of: .weekOfYear, for: day0)?.start,
+              let thisWeek = cal.date(byAdding: .day, value: -7 * max(0, shift), to: nowWeek),
               let start = cal.date(byAdding: .day, value: -7 * (max(1, weeksBack) - 1), to: thisWeek) else {
             return CalendarWindow(weeks: [], count: 0, span: "", quiet: "", spanWeeks: 0)
         }
@@ -241,9 +244,13 @@ nonisolated enum ProgressTileRules {
     static func dayCaps(_ date: Date, now: Date, calendar cal: Calendar) -> String {
         if cal.isDate(date, inSameDayAs: now), date <= now { return "TODAY" }
         if let y = cal.date(byAdding: .day, value: -1, to: now), cal.isDate(date, inSameDayAs: y) { return "YESTERDAY" }
-        let m = cal.component(.month, from: date), d = cal.component(.day, from: date)
+        return "\(monthCaps(date, calendar: cal)) \(cal.component(.day, from: date))"
+    }
+
+    /// "DEC": a month in caps, as the calendar tags its first square.
+    static func monthCaps(_ date: Date, calendar cal: Calendar) -> String {
         let months = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
-        return "\(months[max(0, min(11, m - 1))]) \(d)"
+        return months[max(0, min(11, cal.component(.month, from: date) - 1))]
     }
 
     /// - Parameter newest: the newest plate: its day, weight and set text

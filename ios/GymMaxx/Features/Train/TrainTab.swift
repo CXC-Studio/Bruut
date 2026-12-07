@@ -659,29 +659,7 @@ struct TrainBoardState {
 
     /// The day's saved workouts, from the log: what was lifted.
     private func trainedCard(_ day: TrainDay, now: Date) -> TrainCardModel {
-        let dayStart = date(day.index)
-        let end = min(now, dayStart.addingTimeInterval(86_399))
-        let logs = TrainingLog.logs
-        let allSets = PlateWall.currentSets(now: now)
-        let summary = HomeTrained.today(logs: logs, sets: allSets, now: end, calendar: cal)
-        let starts = Set(logs.filter { cal.isDate($0.date, inSameDayAs: dayStart) && $0.date <= end }.map(\.date))
-        let lifts = TrainDoneLift.lifts(allSets.filter { starts.contains($0.date) })
-        let time = (summary?.finished ?? starts.max()).map { $0.formatted(date: .omitted, time: .shortened) }
-        let eyebrow = TrainCardWords.eyebrow(weekday: day.weekday, day: dayNumber(day.index), tail: time)
-        let title = Self.shortName(summary?.name ?? "Workout")
-        var m = TrainCardModel(id: day.index, kind: .trained, eyebrow: eyebrow, title: title,
-                               spoken: "\(eyebrow). \(title). Trained")
-        m.right = .trained
-        if let s = summary {
-            m.stats = HomeTrainedRows.rows(minutes: s.minutes, volume: s.volume, sets: s.sets, records: s.records.count)
-                .map { TrainStat(value: $0.value, word: $0.word, gold: $0.gold) }
-        }
-        m.done = lifts.map { l in
-            TrainCardModel.DoneLine(name: l.name, scheme: l.scheme, value: l.value,
-                                    tail: l.tail(pair: SetStyle.of(l.name) == .pair), record: l.record)
-        }
-        m.opens = .calendar
-        return m
+        TrainCardModel.trained(on: date(day.index), id: day.index, now: now, calendar: cal)
     }
 
     /// Today's rest: the week so far and the next day.
@@ -838,6 +816,37 @@ struct TrainCardModel: Identifiable {
         case .trained: done.count
         case .rest: week.count
         }
+    }
+}
+
+extension TrainCardModel {
+    /// A day trained, from the log: its saved workouts and what was
+    /// lifted, as Train's trained face shows it. The Calendar's picked day
+    /// is the same card.
+    static func trained(on dayStart: Date, id: Int, now: Date, calendar cal: Calendar) -> TrainCardModel {
+        let end = min(now, dayStart.addingTimeInterval(86_399))
+        let logs = TrainingLog.logs
+        let allSets = PlateWall.currentSets(now: now)
+        let summary = HomeTrained.today(logs: logs, sets: allSets, now: end, calendar: cal)
+        let starts = Set(logs.filter { cal.isDate($0.date, inSameDayAs: dayStart) && $0.date <= end }.map(\.date))
+        let lifts = TrainDoneLift.lifts(allSets.filter { starts.contains($0.date) })
+        let time = (summary?.finished ?? starts.max()).map { $0.formatted(date: .omitted, time: .shortened) }
+        let weekday = (cal.component(.weekday, from: dayStart) - cal.firstWeekday + 7) % 7
+        let eyebrow = TrainCardWords.eyebrow(weekday: weekday, day: cal.component(.day, from: dayStart), tail: time)
+        let title = TrainBoardState.shortName(summary?.name ?? "Workout")
+        var m = TrainCardModel(id: id, kind: .trained, eyebrow: eyebrow, title: title,
+                               spoken: "\(eyebrow). \(title). Trained")
+        m.right = .trained
+        if let s = summary {
+            m.stats = HomeTrainedRows.rows(minutes: s.minutes, volume: s.volume, sets: s.sets, records: s.records.count)
+                .map { TrainStat(value: $0.value, word: $0.word, gold: $0.gold) }
+        }
+        m.done = lifts.map { l in
+            TrainCardModel.DoneLine(name: l.name, scheme: l.scheme, value: l.value,
+                                    tail: l.tail(pair: SetStyle.of(l.name) == .pair), record: l.record)
+        }
+        m.opens = .calendar
+        return m
     }
 }
 
