@@ -96,7 +96,7 @@ struct WaterTrackerView: View {
                    sentence: HealthSentence(sentence)) {
             WaterBottleView(fill: water.progress, style: .compact, disturbance: water.changeCount,
                             celebrate: moments.celebrations, tiltEnabled: false)
-                .frame(width: 38)
+                .frame(width: 38, height: 38 / WaterBottleGeometry.aspect)
                 .padding(.top, -2)
                 .accessibilityHidden(true)
         }

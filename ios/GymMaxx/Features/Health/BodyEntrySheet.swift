@@ -78,7 +78,7 @@ struct WeightEntrySheet: View {
     }
 
     var body: some View {
-        let compact = height < 660
+        let compact = height < 700
         VStack(alignment: .leading, spacing: compact ? Space.g2 : Space.g4) {
             SheetTopRow(title: mode == .new ? "Log" : title, close: { dismiss() }) {
                 if mode == .new, let measure {
