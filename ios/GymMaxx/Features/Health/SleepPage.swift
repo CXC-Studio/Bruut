@@ -159,8 +159,8 @@ struct SleepPage: View {
 
     private var quiet: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HealthQuietHero(caps: "Sleep · tonight", title: "Aim for\n8 hours.",
-                            why: "Your nights show here once a watch, or Sleep in the Health app, shares them with Apple Health.") {
+            HealthQuietHero(caps: HealthPageWords.sleepQuiet.caps, title: HealthPageWords.sleepQuiet.title,
+                            why: HealthPageWords.sleepQuiet.why) {
                 HealthConnectPill(recovery: recovery, openURL: openURL)
             }
             .padding(.top, 10)

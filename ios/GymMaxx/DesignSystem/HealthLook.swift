@@ -191,8 +191,8 @@ struct SegmentBar: View {
 // MARK: - Range bar
 
 /// Where a value sits against a range: a 4 pt track, the range in white
-/// 34%, and the value as a 9 pt dot, white inside the range and amber
-/// outside it.
+/// 34%, and the value as a 10 pt dot with a 2 pt ring of the tile's
+/// colour, white inside the range and amber outside it.
 struct RangeDotBar: View {
     let scale: ClosedRange<Double>
     let range: ClosedRange<Double>
@@ -212,8 +212,9 @@ struct RangeDotBar: View {
             Capsule().fill(Color.white.opacity(0.34)).frame(width: max(4, hi - lo), height: 4).offset(x: lo)
             Circle()
                 .fill(inside ? Color.white : Sprint.amber)
-                .frame(width: 9, height: 9)
-                .offset(x: min(max(0, x(value) - 4.5), width - 9))
+                .frame(width: 10, height: 10)
+                .background(Circle().fill(Sprint.s1).padding(-2))
+                .offset(x: min(max(0, x(value) - 5), width - 10))
         }
         .frame(width: width, height: 10)
         .accessibilityHidden(true)
@@ -241,30 +242,33 @@ struct GlyphTile: View {
 
 // MARK: - Settings row
 
-/// One row of a Profile group, 42 tall at least: the glyph tile (28), the
-/// name, the value grey on the right and a chevron, a hairline under it
-/// from the name.
+/// One row of a Profile group in the Health tab's row style, 46 tall at
+/// least: the glyph tile (30), the name in Inter Semibold 15, the value
+/// grey on the right and a #55555B chevron, a hairline under it from the
+/// name.
 struct AheadSettingsRow<Accessory: View>: View {
     let icon: String
     let title: String
     var value: String? = nil
     var divider = true
+    var iconColor: Color = Sprint.muted
     let accessory: Accessory
 
     init(icon: String, title: String, value: String? = nil, divider: Bool = true,
-         @ViewBuilder accessory: () -> Accessory) {
+         iconColor: Color = Sprint.muted, @ViewBuilder accessory: () -> Accessory) {
         self.icon = icon
         self.title = title
         self.value = value
         self.divider = divider
+        self.iconColor = iconColor
         self.accessory = accessory()
     }
 
     var body: some View {
         HStack(spacing: Space.g3) {
-            GlyphTile(systemName: icon, size: 28)
+            GlyphTile(systemName: icon, size: 30, tint: iconColor)
             Text(title)
-                .font(.subheadline.weight(.semibold))
+                .font(HealthLook.rowName)
                 .foregroundStyle(Color.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
@@ -272,20 +276,21 @@ struct AheadSettingsRow<Accessory: View>: View {
             accessory
             if let value {
                 Text(value)
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(Sprint.muted)
+                    .font(HealthLook.pill.weight(.medium))
+                    .foregroundStyle(Sprint.faint)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
             Image(systemName: "chevron.right")
                 .font(.caption.weight(.bold))
-                .foregroundStyle(Sprint.faint)
+                .foregroundStyle(HealthLook.chevron)
                 .accessibilityHidden(true)
         }
-        .padding(.horizontal, 14)
-        .frame(minHeight: 44)
+        .padding(.leading, 16)
+        .padding(.trailing, 12)
+        .frame(minHeight: 46)
         .overlay(alignment: .bottom) {
-            if divider { TileRule().padding(.leading, 54) }
+            if divider { TileRule().padding(.leading, 58).padding(.trailing, 12) }
         }
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
@@ -293,8 +298,8 @@ struct AheadSettingsRow<Accessory: View>: View {
 }
 
 extension AheadSettingsRow where Accessory == EmptyView {
-    init(icon: String, title: String, value: String? = nil, divider: Bool = true) {
-        self.init(icon: icon, title: title, value: value, divider: divider) { EmptyView() }
+    init(icon: String, title: String, value: String? = nil, divider: Bool = true, iconColor: Color = Sprint.muted) {
+        self.init(icon: icon, title: title, value: value, divider: divider, iconColor: iconColor) { EmptyView() }
     }
 }
 
@@ -345,7 +350,8 @@ extension View {
 
 // MARK: - A sheet's top row
 
-/// "Log" on the left, anything in the middle, and the × (36) on the right.
+/// The × (36) top LEFT, the standard place (DESIGN.md, "Back, close and
+/// minimise"), then "Log" and anything after it.
 struct SheetTopRow<Middle: View>: View {
     let title: String
     let middle: Middle
@@ -359,13 +365,6 @@ struct SheetTopRow<Middle: View>: View {
 
     var body: some View {
         HStack(spacing: Space.g3) {
-            Text(title)
-                .font(.headline.weight(.bold))
-                .foregroundStyle(Color.white)
-                .lineLimit(1)
-                .accessibilityAddTraits(.isHeader)
-            middle
-            Spacer(minLength: Space.g2)
             Button(action: close) {
                 Image(systemName: "xmark")
                     .font(.footnote.weight(.bold))
@@ -377,6 +376,13 @@ struct SheetTopRow<Middle: View>: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Close")
             .accessibilityIdentifier("sheetClose")
+            Text(title)
+                .font(.headline.weight(.bold))
+                .foregroundStyle(Color.white)
+                .lineLimit(1)
+                .accessibilityAddTraits(.isHeader)
+            middle
+            Spacer(minLength: Space.g2)
         }
         .frame(minHeight: Space.minHit)
     }
