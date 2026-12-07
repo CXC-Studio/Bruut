@@ -26,8 +26,6 @@ struct WeightEntrySheet: View {
     @State private var date: Date
     @State private var confirmDelete = false
     @State private var pickingDate = false
-    /// The sheet's height: a small phone gets smaller keys so it all fits.
-    @State private var height: CGFloat = 800
     @Environment(\.dismiss) private var dismiss
 
     /// What it opened with, as shown, to tell a real edit from none.
@@ -78,7 +76,41 @@ struct WeightEntrySheet: View {
     }
 
     var body: some View {
-        let compact = height < 700
+        // The sheet's own height, whatever its content asks for: a small
+        // phone gets smaller keys so everything fits.
+        GeometryReader { geo in
+            content(compact: geo.size.height < 700)
+        }
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(Ahead.sheet)
+        .presentationCornerRadius(34)
+        .confirmationDialog("Delete this weigh-in?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) {
+                if case .edit(let id) = mode, store.deleteWeight(id) { dismiss() }
+            }
+        } message: {
+            Text(store.healthSyncEnabled ? "It's deleted from Apple Health too." : "This can't be undone.")
+        }
+        .onAppear { Feel.prepareLogger() }
+        .sheet(isPresented: $pickingDate) {
+            VStack(alignment: .leading, spacing: Space.g3) {
+                SheetTopRow(title: "When") { pickingDate = false }
+                DatePicker("When", selection: $date, in: BodyLimits.earliest...Date.now,
+                           displayedComponents: [.date, .hourAndMinute])
+                    .datePickerStyle(.graphical)
+                    .labelsHidden()
+                    .tint(Sprint.green)
+                    .accessibilityIdentifier("weightDatePicker")
+            }
+            .padding(.horizontal, Space.gutter)
+            .padding(.top, Space.g3)
+            .presentationDetents([.large])
+            .presentationBackground(Ahead.sheet)
+        }
+    }
+
+    private func content(compact: Bool) -> some View {
         VStack(alignment: .leading, spacing: compact ? Space.g2 : Space.g4) {
             SheetTopRow(title: mode == .new ? "Log" : title, close: { dismiss() }) {
                 if mode == .new, let measure {
@@ -108,39 +140,7 @@ struct WeightEntrySheet: View {
         .padding(.horizontal, Space.gutter)
         .padding(.top, Space.g3)
         .padding(.bottom, Space.g2)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .onGeometryChange(for: CGFloat.self) { proxy in
-            proxy.size.height
-        } action: { h in
-            height = h
-        }
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
-        .presentationBackground(Ahead.sheet)
-        .presentationCornerRadius(34)
-        .confirmationDialog("Delete this weigh-in?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Delete", role: .destructive) {
-                if case .edit(let id) = mode, store.deleteWeight(id) { dismiss() }
-            }
-        } message: {
-            Text(store.healthSyncEnabled ? "It's deleted from Apple Health too." : "This can't be undone.")
-        }
-        .onAppear { Feel.prepareLogger() }
-        .sheet(isPresented: $pickingDate) {
-            VStack(alignment: .leading, spacing: Space.g3) {
-                SheetTopRow(title: "When") { pickingDate = false }
-                DatePicker("When", selection: $date, in: BodyLimits.earliest...Date.now,
-                           displayedComponents: [.date, .hourAndMinute])
-                    .datePickerStyle(.graphical)
-                    .labelsHidden()
-                    .tint(Sprint.green)
-                    .accessibilityIdentifier("weightDatePicker")
-            }
-            .padding(.horizontal, Space.gutter)
-            .padding(.top, Space.g3)
-            .presentationDetents([.large])
-            .presentationBackground(Ahead.sheet)
-        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     // MARK: Number
