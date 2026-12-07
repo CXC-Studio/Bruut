@@ -1,11 +1,13 @@
 import Charts
 import SwiftUI
 
-/// Health (design/bruut-ahead/DESIGN.md, "Health"): the tab opens on one
-/// number, readiness, and what it means for today's workout. Under it the
-/// steps and water tiles, then Body, Supplements and Labs as three rows on
-/// one tile, each opening its own page, then sleep. Flat black: readiness
-/// carries the colour.
+/// Health, A, the Verdict tab (design/bruut-ahead/DESIGN.md, "Health: A,
+/// the Verdict tab"): flat black, the verdict as the hero ("Ready." in its
+/// colour with the score small at the right), what it does to today's
+/// workout in one sentence, the gauge, last night's three numbers, Home's
+/// Steps and Water tiles, then one tile of rows: Body, Supplements, Labs
+/// and Sleep, each opening its page. With no readiness the plan is the
+/// hero, one grey line says why, and one pill connects Apple Health.
 struct HealthView: View {
     @Binding var path: NavigationPath
     @State private var deload = ProcessInfo.processInfo.arguments.contains("-deloadSuggested") || UserDefaults.standard.bool(forKey: "deloadSuggested")
@@ -16,15 +18,17 @@ struct HealthView: View {
     @Environment(WorkoutSession.self) private var session
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// Today's call, read from `Recovery` on each draw. Nil means no
-    /// readiness today: the tab says why instead of a number.
-    private var call: HealthCall? { HealthCall.today }
+    @AppStorage(TodayWorkout.programKey) private var program = ""
+    @AppStorage("firstWorkoutDone") private var firstDone = true
 
     var body: some View {
+        let now = HomeDemo.now
+        let train = TrainBoardState.make(now: now, session: session, program: program, firstDone: firstDone,
+                                         restRecommended: DayKind.isRest)
+        let name = train.todayName(session: session)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                DayHeader(title: "Health")
-                    .padding(.bottom, Space.g2)
+                DayHeader(title: "Health", date: now)
                 if deload {
                     HealthDeloadCard {
                         Feel.entered()
@@ -36,32 +40,27 @@ struct HealthView: View {
                         Motion.perform(Motion.glide, reduceMotion: reduceMotion) { deload = false }
                     }
                     .transition(.blurReplace)
-                    .padding(.bottom, Space.g4)
+                    .padding(.top, Space.g2)
                 }
-                if let call {
-                    readiness(call)
+                if let call = HealthCall.today {
+                    verdict(call, day: train.today, name: name)
+                        .padding(.top, 8)
                 } else {
-                    readinessEmpty
-                        .padding(.bottom, Space.g5)
+                    quiet(day: train.today, name: name)
+                        .padding(.top, 10)
                 }
                 // Home's two tiles, the same pair in the same styles.
                 HomeTilePair(stepsID: "stepsCard",
                              openSteps: { path.append(Route.steps) },
                              openWater: { path.append(Route.water) },
                              added: { note($0) })
-                    .padding(.bottom, Space.g2)
-                HealthRowsTile { logging = true }
-                    .padding(.bottom, Space.g6)
-                sleep
-                    .padding(.bottom, Space.g5)
-                Label("From Apple Health · stays on this phone", systemImage: "lock.fill")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Sprint.faint)
-                    .frame(maxWidth: .infinity)
+                    .padding(.top, 28)
+                HealthRowsTile(logWeight: { logging = true })
+                    .padding(.top, 12)
             }
             .sprintScreen()
             .padding(.top, Space.g1)
-            .padding(.bottom, Space.g8 * 2)
+            .padding(.bottom, Space.g8 * 3)
         }
         .scrollIndicators(.hidden)
         .bruutRefresh {
@@ -100,31 +99,27 @@ struct HealthView: View {
         toastToken += 1
     }
 
-    // MARK: Readiness
+    // MARK: The verdict
 
-    /// The score, the gauge, what it does to today's workout, and last
-    /// night's three numbers. The hero opens the Readiness page.
-    private func readiness(_ call: HealthCall) -> some View {
+    /// "Ready." in its colour with READINESS and the score at the right,
+    /// the sentence, the gauge and last night's three numbers. The hero
+    /// opens Readiness.
+    private func verdict(_ call: HealthCall, day: TrainToday, name: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             NavigationLink(value: Route.readiness) {
-                VStack(alignment: .leading, spacing: 14) {
-                    ReadinessHero(call: call)
-                    ReadinessMeter(score: call.readiness)
-                }
-                .contentShape(.rect)
+                VerdictHero(call: call, sentence: HealthVerdict.sentence(band: call.verdict, day: day, name: name),
+                            opens: true)
+                    .contentShape(.rect)
             }
             .buttonStyle(.plain)
             .accessibilityHint("Opens readiness")
             .accessibilityIdentifier("healthReadiness")
-            ReadinessSentence(band: call.verdict, workout: session.title)
-                .padding(.top, 18)
             let stats = Self.stats(call.readings)
             if !stats.isEmpty {
                 StatsRow(stats: stats)
-                    .padding(.top, 10)
+                    .padding(.top, 16)
             }
         }
-        .padding(.bottom, Space.g5)
     }
 
     /// "7:24 sleep · 64 HRV · 58 resting HR".
@@ -135,110 +130,73 @@ struct HealthView: View {
         }
     }
 
-    /// No readiness today: "No reading yet" in grey, why, and the next step.
-    /// Never a number.
-    @ViewBuilder private var readinessEmpty: some View {
-        if !recovery.loaded {
-            HStack(spacing: Space.g3) {
-                ProgressView().tint(Sprint.muted)
-                Text("Reading Apple Health").font(.subheadline.weight(.medium)).foregroundStyle(Sprint.muted)
-            }
-            .frame(minHeight: 120)
-        } else {
-            let empty = recovery.emptyState
-            VStack(alignment: .leading, spacing: Space.g2) {
-                Text("No reading yet")
-                    .wide(.screen)
-                    .foregroundStyle(Sprint.muted)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                Text("\(empty.title). \(empty.detail) Until then, workouts run as written.")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Color.white.opacity(0.86))
-                    .fixedSize(horizontal: false, vertical: true)
-                if recovery.needsAccess {
-                    Button { nextStep() } label: {
-                        GreyPill(title: "Connect Apple Health", icon: "heart.fill")
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("readinessEmpty")
+    /// No readiness: the plan as the hero, why in one grey line, and the
+    /// pill that connects Apple Health. Never a number, never a big card.
+    private func quiet(day: TrainToday, name: String) -> some View {
+        let why = recovery.loaded
+            ? HealthVerdict.quietWhy(asked: !recovery.needsAccess, nights: recovery.nights.count,
+                                     lastNight: recovery.lastNight != nil, needed: Recovery.baselineNeeded + 1, day: day)
+            : "Reading Apple Health…"
+        return HealthQuietHero(caps: HealthVerdict.quietCaps(day: day, name: name),
+                               title: HealthVerdict.quietTitle(day: day, name: name), why: why) {
+            HealthConnectPill(recovery: recovery, openURL: openURL)
         }
-    }
-
-    // MARK: Sleep
-
-    /// Two weeks of nights as bars, scrolled with a finger: white, amber
-    /// under 6 hours, against the dashed 8 hour goal.
-    @ViewBuilder private var sleep: some View {
-        let nights: [(Date, Double)] = Motion.uiTesting
-            ? Array(zip(TrendPoint.dates(Mock.sleepNights.count, every: 1), Mock.sleepNights))
-            : recovery.nights.suffix(14).map { ($0.date, $0.sleep) }
-        if nights.isEmpty {
-            if recovery.loaded {
-                VStack(alignment: .leading, spacing: Space.g2) {
-                    HealthCaps(title: "Sleep")
-                    Text("No sleep in Apple Health yet. Wear your Apple Watch to bed, or set up Sleep in the Health app, and your nights show here.")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Sprint.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Button { nextStep() } label: {
-                        GreyPill(title: recovery.needsAccess ? "Connect Apple Health" : "Open the Health app", icon: "heart.fill")
-                    }
-                    .buttonStyle(.plain)
-                }
-                .accessibilityIdentifier("sleepEmpty")
-            }
-        } else {
-            let values = nights.map(\.1)
-            let avg = values.reduce(0, +) / Double(values.count)
-            VStack(alignment: .leading, spacing: Space.g3) {
-                HealthCaps(title: "Sleep", trailing: "\(nights.count) nights · avg \(Recovery.hm(avg))")
-                TrendChart(kind: .sleep, points: TrendPoint.series(values, dates: nights.map(\.0)),
-                           caption: recovery.lastNight != nil || Motion.uiTesting ? "Last night" : "Latest",
-                           context: "Amber under 6 hours, against the 8 hour goal",
-                           contextTint: Sprint.muted, height: 130, identifier: "sleepChart")
-                    .padding(Space.g4)
-                    .aheadTile(radius: 22)
-            }
-        }
-    }
-
-    /// Asks Apple Health if Bruut hasn't yet, or opens the Health app.
-    private func nextStep() {
-        if recovery.needsAccess {
-            Task {
-                await recovery.connect()
-                await BodyStore.shared.refresh()
-            }
-        } else if let url = URL(string: "x-apple-health://") {
-            openURL(url)
-        }
+        .accessibilityIdentifier("readinessEmpty")
     }
 }
 
-// MARK: - Body, Supplements, Labs
+/// The verdict as the tab and Readiness draw it: "Ready." in Unbounded 56
+/// in its colour, READINESS (› on the tab) over "▲ 6 78" at the right,
+/// the sentence in Unbounded 22, then the gauge.
+struct VerdictHero: View {
+    let call: HealthCall
+    let sentence: String
+    var opens = false
 
-/// One tile, three rows 52 tall, each opening its page: Body with the
-/// rate and the trend (and a + that logs a weigh-in), Supplements with
-/// what's next and five dots, Labs with the last panel and what's out of
-/// range.
+    var body: some View {
+        let days = ReadinessDays.scores(today: call.readiness)
+        let change = ReadinessDays.change(days)
+        let band = call.verdict
+        VStack(alignment: .leading, spacing: 0) {
+            HealthHero(headline: HealthHeadline(text: HealthVerdict.word(band), color: band.tint),
+                       sentence: HealthSentence(sentence)) {
+                HealthFigure(caps: "Readiness", chevron: opens, prefix: change.map(HealthVerdict.change),
+                             value: "\(call.readiness)")
+            }
+            ReadinessMeter(score: call.readiness)
+                .padding(.top, 20)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Readiness \(call.readiness), \(band.word). \(sentence)")
+        .accessibilityValue(change.map(ReadinessDays.changeText) ?? "")
+        .accessibilityIdentifier("readinessHero")
+    }
+}
+
+// MARK: - Body, Supplements, Labs, Sleep
+
+/// One tile, four rows 52 tall in the tab's style, each opening its page:
+/// Body with the rate and the trend (and a + that logs a weigh-in),
+/// Supplements with what's next and a dot each, Labs with the last panel
+/// and what's out of range, Sleep with two weeks' average and last night.
 struct HealthRowsTile: View {
     let logWeight: () -> Void
     @State private var body_ = BodyStore.shared
     @State private var stack = SupplementStore.shared
     @State private var labs = LabStore.shared
+    @State private var recovery = Recovery.shared
 
     var body: some View {
         VStack(spacing: 0) {
-            bodyRow
-            supplementsRow
-            labsRow
+            bodyRow.overlay(alignment: .bottom) { TileRule() }
+            supplementsRow.overlay(alignment: .bottom) { TileRule() }
+            labsRow.overlay(alignment: .bottom) { TileRule() }
+            sleepRow
         }
-        .padding(.vertical, 4)
-        .aheadTile(radius: 22)
+        .padding(.leading, 16)
+        .padding(.trailing, 12)
+        .padding(.vertical, 6)
+        .aheadTile()
     }
 
     private var bodyRow: some View {
@@ -251,11 +209,12 @@ struct HealthRowsTile: View {
         }()
         return HStack(spacing: 0) {
             NavigationLink(value: Route.body) {
-                row(icon: "scalemass.fill", title: "Body", note: note) {
+                HealthRow(icon: "scalemass.fill", title: "Body", sub: note, chevron: false) {
                     if let trend = body_.trend {
-                        valueText(BodyFormat.one(units.mass(trend)), unit: units.massSymbol)
+                        HealthValue(value: BodyFormat.one(units.mass(trend)), unit: units.massSymbol, step: .cell)
                     }
                 }
+                .accessibilityElement(children: .combine)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("healthBody")
@@ -264,16 +223,15 @@ struct HealthRowsTile: View {
                     .font(.footnote.weight(.bold))
                     .foregroundStyle(Color.white)
                     .frame(width: 32, height: 32)
-                    .background(Sprint.s2, in: .circle)
+                    .background(Color.white.opacity(0.08), in: .circle)
                     .frame(width: Space.minHit, height: Space.minHit)
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .padding(.trailing, 8)
+            .padding(.leading, 4)
             .accessibilityLabel("Log weight")
             .accessibilityIdentifier("healthLogWeight")
         }
-        .overlay(alignment: .bottom) { TileRule().padding(.leading, 62) }
     }
 
     private var supplementsRow: some View {
@@ -282,83 +240,98 @@ struct HealthRowsTile: View {
         let next = items.first { !stack.isTaken($0) }
         let note = items.isEmpty ? "Add what you take" : next.map { "\($0.name) next" } ?? "All taken"
         return NavigationLink(value: Route.supplements) {
-            row(icon: "pill.fill", title: "Supplements", note: note, chevron: true) {
+            HealthRow(icon: "pill.fill", title: "Supplements", sub: note) {
                 if !items.isEmpty {
-                    VStack(alignment: .trailing, spacing: 4) {
-                        valueText("\(taken) of \(items.count)", unit: nil)
-                        HStack(spacing: 3) {
-                            ForEach(Array(items.prefix(8).enumerated()), id: \.offset) { _, item in
-                                if stack.isTaken(item) {
-                                    Circle().fill(Sprint.done).frame(width: 7, height: 7)
-                                } else {
-                                    Circle().strokeBorder(HealthLook.dotRing, lineWidth: 1.4).frame(width: 7, height: 7)
-                                }
-                            }
-                        }
-                        .accessibilityHidden(true)
+                    VStack(alignment: .trailing, spacing: 6) {
+                        Text("\(taken) of \(items.count)").wide(.value)
+                            .foregroundStyle(taken == items.count ? Sprint.green : Color.white)
+                            .lineLimit(1).fixedSize()
+                        SupplementDots(taken: items.prefix(8).map { stack.isTaken($0) }, size: 7)
                     }
                 }
             }
+            .accessibilityElement(children: .combine)
         }
         .buttonStyle(.plain)
-        .overlay(alignment: .bottom) { TileRule().padding(.leading, 62) }
         .accessibilityIdentifier("healthSupplements")
     }
 
     private var labsRow: some View {
         let summary = LabSummary.current(labs)
         return NavigationLink(value: Route.labs) {
-            row(icon: "flask.fill", title: "Labs",
-                note: summary.map { "\($0.dateText) · \($0.rows.count) markers" } ?? "Add a panel", chevron: true) {
+            HealthRow(icon: "flask.fill", title: "Labs",
+                      sub: summary.map { "\($0.dateText) · \($0.rows.count) markers" } ?? "Add a panel") {
                 if let summary {
-                    let out = summary.rows.filter { $0.band?.flag != nil }
-                    let high = out.filter { $0.band?.flag == "High" }.count
-                    let low = out.count - high
-                    Text(out.isEmpty ? "All in range" : high > 0 ? "\(high) high" : "\(low) low")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(out.isEmpty ? Sprint.muted : Sprint.amber)
+                    let words = LabWords.count(summary.rows.map { $0.band?.flag })
+                    Text(words.text)
+                        .font(HealthLook.rowWord)
+                        .foregroundStyle(words.out ? Sprint.amber : Sprint.faint)
                         .lineLimit(1)
+                        .fixedSize()
                 }
             }
+            .accessibilityElement(children: .combine)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("healthLabs")
     }
 
-    private func valueText(_ value: String, unit: String?) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 3) {
-            Text(value).wide(.row).foregroundStyle(Color.white)
-            if let unit {
-                Text(unit.uppercased()).font(HealthLook.rowUnit).foregroundStyle(Sprint.muted)
+    private var sleepRow: some View {
+        let board = SleepBoard.current(recovery)
+        return NavigationLink(value: Route.sleep) {
+            if let board, let latest = board.latest {
+                HealthRow(icon: "moon.fill", title: "Sleep",
+                          sub: "\(board.nights.count) night\(board.nights.count == 1 ? "" : "s") · avg \(SleepWords.hm(board.average))") {
+                    HealthValue(value: SleepWords.hm(latest.sleep), unit: board.last != nil ? "Last" : "Latest", step: .cell)
+                }
+                .accessibilityElement(children: .combine)
+            } else {
+                HealthRow(icon: "moon.fill", title: "Sleep", sub: "From Apple Health, with a watch") {
+                    Text(recovery.needsAccess ? "Connect" : "None yet")
+                        .font(HealthLook.rowQuiet)
+                        .foregroundStyle(Sprint.muted)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+                .accessibilityElement(children: .combine)
             }
         }
-        .lineLimit(1)
-        .fixedSize()
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("healthSleep")
     }
+}
 
-    private func row<Trailing: View>(icon: String, title: String, note: String, chevron: Bool = false,
-                                     @ViewBuilder trailing: () -> Trailing) -> some View {
-        HStack(spacing: Space.g3) {
-            GlyphTile(systemName: icon, size: 34)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(HealthLook.rowName).foregroundStyle(Color.white).lineLimit(1)
-                Text(note).font(HealthLook.rowNote).foregroundStyle(Sprint.muted).lineLimit(1)
-                    .minimumScaleFactor(0.85)
-            }
-            Spacer(minLength: Space.g2)
-            trailing()
-            if chevron {
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(Sprint.faint)
-                    .accessibilityHidden(true)
+/// A dot per supplement: green taken, a #55555B ring not yet.
+struct SupplementDots: View {
+    let taken: [Bool]
+    var size: CGFloat = 7
+
+    var body: some View {
+        HStack(spacing: size * 0.57) {
+            ForEach(Array(taken.enumerated()), id: \.offset) { _, on in
+                if on {
+                    Circle().fill(Sprint.green).frame(width: size, height: size)
+                } else {
+                    Circle().strokeBorder(HealthLook.dotRing, lineWidth: 1.5).frame(width: size, height: size)
+                }
             }
         }
-        .padding(.leading, 14)
-        .padding(.trailing, chevron ? 16 : 4)
-        .frame(minHeight: HealthLook.rowHeight + 4)
-        .contentShape(.rect)
-        .accessibilityElement(children: .combine)
+        .accessibilityHidden(true)
+    }
+}
+
+/// "2 high", "1 low", "2 high · 1 low", "All in range", from each
+/// marker's flag ("High", "Low" or nil).
+nonisolated enum LabWords {
+    static func count(_ flags: [String?]) -> (text: String, out: Bool) {
+        let high = flags.filter { $0 == "High" }.count
+        let low = flags.filter { $0 == "Low" }.count
+        switch (high > 0, low > 0) {
+        case (true, true): return ("\(high) high · \(low) low", true)
+        case (true, false): return ("\(high) high", true)
+        case (false, true): return ("\(low) low", true)
+        case (false, false): return ("All in range", false)
+        }
     }
 }
 

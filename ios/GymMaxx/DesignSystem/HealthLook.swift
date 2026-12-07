@@ -89,12 +89,14 @@ struct HealthCaps: View {
 // MARK: - Readiness gauge
 
 /// Readiness as a straight gauge, never a ring (a score is not progress):
-/// 32 segments, the band the score is in lit in its colour, the rest white
-/// 13%, a white needle with a black ring at the score, and the band names
-/// under it (BACK OFF at 0, HOLD at 50, READY at 70), the current one
-/// coloured. The same thresholds as `ReadinessBand`.
+/// 32 segments 5.2 wide and `height` tall, the band the score is in lit in
+/// its colour at 92%, the rest white 13%, a white needle (1.9 of the
+/// segments' height) with a 2.5 pt black ring at the score, and the band
+/// names 12 under the segments (BACK OFF at 0, HOLD at 50, READY at 70),
+/// the current one coloured. The same thresholds as `ReadinessBand`.
 struct ReadinessMeter: View {
     let score: Int
+    var height: CGFloat = 12
 
     private static let count = 32
     private static let segment: CGFloat = 5.2
@@ -109,8 +111,10 @@ struct ReadinessMeter: View {
         let on: Color = tint.opacity(0.92)
         let off: Color = Color.white.opacity(0.13)
         let seg = Self.segment
+        let h = height
+        let needle = (h * 1.9).rounded()
         let clamped = CGFloat(min(max(score, 0), 100))
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: max(0, 12 - (needle + 5 - h) / 2)) {
             GeometryReader { geo in
                 let w = geo.size.width
                 ZStack(alignment: .topLeading) {
@@ -119,18 +123,18 @@ struct ReadinessMeter: View {
                         guard n > 1 else { return }
                         let gap = max(0, (size.width - seg * CGFloat(n)) / CGFloat(n - 1))
                         for i in 0..<n {
-                            let r = CGRect(x: CGFloat(i) * (seg + gap), y: (size.height - 16) / 2, width: seg, height: 16)
+                            let r = CGRect(x: CGFloat(i) * (seg + gap), y: (size.height - h) / 2, width: seg, height: h)
                             ctx.fill(Path(roundedRect: r, cornerRadius: 2.5), with: .color(lit[i] ? on : off))
                         }
                     }
                     ZStack {
-                        Capsule().fill(Color.black).frame(width: 10, height: 35)
-                        Capsule().fill(Color.white).frame(width: 5, height: 30)
+                        Capsule().fill(Sprint.bg).frame(width: 10, height: needle + 5)
+                        Capsule().fill(Color.white).frame(width: 5, height: needle)
                     }
                     .position(x: min(max(5, w * clamped / 100), w - 5), y: geo.size.height / 2)
                 }
             }
-            .frame(height: 36)
+            .frame(height: needle + 5)
             GeometryReader { geo in
                 let w = geo.size.width
                 ZStack(alignment: .topLeading) {
@@ -149,9 +153,9 @@ struct ReadinessMeter: View {
     private func label(_ text: String, at share: CGFloat, of width: CGFloat, current: Bool, tint: Color) -> some View {
         Text(text)
             .font(HealthLook.gaugeLabel)
-            .tracking(0.6)
+            .tracking(0.76)
             .textCase(.uppercase)
-            .foregroundStyle(current ? tint : Sprint.faint)
+            .foregroundStyle(current ? tint : HealthLook.footInk)
             .lineLimit(1)
             .fixedSize()
             .offset(x: share * width)

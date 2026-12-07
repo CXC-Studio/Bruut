@@ -580,8 +580,9 @@ enum Route: Hashable {
     case records
     /// Every badge, a board per family.
     case badges
-    /// Health's pages: readiness, body, supplements and labs.
+    /// Health's pages: readiness, sleep, body, supplements and labs.
     case readiness
+    case sleep
     case body
     case supplements
     case labs

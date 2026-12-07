@@ -17,9 +17,6 @@ PPL="-program 6-Day_Push_Pull_Legs"
 # Progress reads the trained account on Training Max Waves, whose week
 # (Mon, Wed, Fri, Sat) is the demo log's, so planned days show their dot.
 WAVES="-program Training_Max_Waves"
-# Health and Profile as the mockups draw them: the lifter has a name, so
-# the avatar is a monogram and Profile says it.
-HEALTH="$TRAINED -userName Sam"
 # Home as the owner's phone showed it: a day not yet trained (whatever
 # hour the walk runs at), 312 steps, no water, and no sleep in Health, so
 # no readiness. -programDone picks the program's day: 1 is PPL's
@@ -109,6 +106,47 @@ progress_shots() {
   WAIT=16 shot s128-year-share        $PROG -yearShareCard -screen yearInIron
 }
 
+# Health (A, the Verdict tab, design/bruut-ahead/health-tab.html) and its
+# pages (health-pages.html), at the mockups' moment: Sunday 4:12 PM, Pull to
+# do on PPL (the demo log pinned to it), 7,412 steps and 58 oz. HDATA has
+# the demo readiness and nights; HNONE is the owner's phone: no readiness
+# or sleep in Apple Health and Bruut not yet asked (-healthAsk), so every
+# page shows its no-data state.
+HMOMENT="$PPL -programDone 1 -homeNow 2026-12-06T16:12 -homeWeek x-x-x-p -demoAtHomeNow -untrainedToday"
+HDATA="-uiTesting -onboarded YES -firstWorkoutDone YES -healthOff NO -waterOz 58 -userName Sam $HMOMENT"
+HNONE="-uiTesting -onboarded YES -firstWorkoutDone YES -healthOff YES -healthAsk YES -waterOz 58 -userName Sam $HMOMENT"
+HTRAINED="-uiTesting -onboarded YES -firstWorkoutDone YES -healthOff NO -waterOz 58 -userName Sam $PPL -programDone 2 -homeNow 2026-12-06T19:40 -homeWeek x-x-x-x -demoAtHomeNow"
+health_se_shots() {
+  local T="$1"
+  WAIT=10 shot "s140-$T-health"        $HDATA -screen health
+  WAIT=10 shot "s141-$T-health-no-data" $HNONE -screen health
+  WAIT=12 shot "s142-$T-water"         $HDATA -screen water
+  WAIT=12 shot "s143-$T-body"          $HDATA -screen body
+  WAIT=14 shot "s144-$T-log-sheet"     $HDATA -screen logSheet
+  WAIT=12 shot "s145-$T-profile"       $HDATA -screen profile
+}
+health_shots() {
+  WAIT=10 shot s08-health              $HDATA -screen health
+  WAIT=10 shot s130-health-no-data     $HNONE -screen health
+  WAIT=10 shot s131-health-hold        $HDATA -verdict hold -screen health
+  WAIT=10 shot s132-health-back-off    $HDATA -verdict back-off -screen health
+  WAIT=10 shot s133-health-rest        $HDATA -restDay YES -screen health
+  WAIT=10 shot s134-health-trained     $HTRAINED -screen health
+  WAIT=12 shot s29-readiness           $HDATA -screen readiness
+  WAIT=12 shot s135-readiness-no-data  $HNONE -screen readiness
+  WAIT=12 shot s136-sleep              $HDATA -screen sleep
+  WAIT=12 shot s137-sleep-no-data      $HNONE -screen sleep
+  WAIT=12 shot s36-steps               $HDATA -screen steps
+  WAIT=12 shot s34-water               $HDATA -screen water
+  WAIT=14 shot s35-drink               $HDATA -screen drink
+  WAIT=12 shot s30-body                $HDATA -screen body
+  WAIT=14 shot s31-log-sheet           $HDATA -screen logSheet
+  WAIT=12 shot s32-supplements         $HDATA -screen supplements
+  WAIT=12 shot s33-labs                $HDATA -screen labs
+  WAIT=12 shot s09-profile             $HDATA -screen profile
+  WAIT=14 shot s37-icon-picker         $HDATA -screen iconPicker
+}
+
 # Warm up once: the first launch after install is slow.
 xcrun simctl launch "$UDID" "$BUNDLE" $TRAINED >/dev/null; sleep 15
 
@@ -119,6 +157,11 @@ if [ "${SET:-all}" = "small" ]; then
   T="${TAG:-small}"
   if [ "${ONLY:-all}" = "progress" ]; then
     progress_se_shots "$T"
+    xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
+    exit 0
+  fi
+  if [ "${ONLY:-all}" = "health" ]; then
+    health_se_shots "$T"
     xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
     exit 0
   fi
@@ -137,6 +180,14 @@ if [ "${SET:-all}" = "small" ]; then
   shot "s85-$T-home-long-lift"      $OWNER -program Dumbbell_Full_Body -programDone 1 $AM -screen home
   shot "s97-$T-home-long-title"     $OWNERX -stepsToday 1000 -program Tiered_LP -programDone 1 $AM -screen home
   progress_se_shots "$T"
+  health_se_shots "$T"
+  xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
+  exit 0
+fi
+
+# ONLY=health: Health, its pages and Profile, then stop.
+if [ "${ONLY:-all}" = "health" ]; then
+  health_shots
   xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
   exit 0
 fi
@@ -172,25 +223,15 @@ fi
 shot s01-home         $TRAINED -screen home
 shot s02-home-day-one $NEW -stepsToday 0 -screen home
 shot s03-home-rest    $TRAINED -restDay YES -screen home
-shot s08-health       $HEALTH -screen health
-WAIT=12 shot s09-profile      $HEALTH -screen profile
 # The workout itself and what follows it, then the plan, the library and
 # a how-to.
 # Progress and the pages behind it. Pushed pages open after launch, so
 # they get a longer wait.
 progress_shots
 # The muscle map with the chest picked (its callout), and Year in Iron.
-# Health and the pages behind it, Water with the drink picker, Steps, and
-# Profile's app icon picker.
-WAIT=12 shot s29-readiness    $HEALTH -screen readiness
-WAIT=12 shot s30-body         $HEALTH -chartScrub YES -screen body
-WAIT=14 shot s31-log-sheet    $HEALTH -screen logSheet
-WAIT=12 shot s32-supplements  $HEALTH -screen supplements
-WAIT=12 shot s33-labs         $HEALTH -screen labs
-WAIT=12 shot s34-water        $HEALTH -screen water
-WAIT=14 shot s35-drink        $HEALTH -screen drink
-WAIT=12 shot s36-steps        $HEALTH -screen steps
-WAIT=14 shot s37-icon-picker  $HEALTH -screen iconPicker
+# Health and the pages behind it, each with and without data, and
+# Profile with its app icon picker.
+health_shots
 # Home's Steps and Water tiles in every style (Track and Bottle are s01):
 # mid-day at 7,412 steps and 58 oz, then each style past its goal (2.7x the
 # steps, two laps; 156 oz). The styles are launch arguments; demo only.

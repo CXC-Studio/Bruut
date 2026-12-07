@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: "all, train for Train and its pages only, or progress for Progress and its pages only (both phones)"
+        description: "all, train for Train and its pages only, progress for Progress and its pages only, or health for Health, its pages and Profile only (both phones)"
         required: false
         default: "all"
 

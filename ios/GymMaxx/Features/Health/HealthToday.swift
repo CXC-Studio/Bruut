@@ -40,7 +40,7 @@ struct HealthCall {
     /// there's no readiness today. Only UI tests (-uiTesting, with
     /// -verdict to pick one) see the demo calls below.
     static var today: HealthCall? {
-        guard Motion.uiTesting else { return real(Recovery.shared) }
+        guard Motion.uiTesting, !Recovery.walkOff else { return real(Recovery.shared) }
         let args = ProcessInfo.processInfo.arguments
         if let i = args.firstIndex(of: "-verdict"), args.indices.contains(i + 1), let v = Verdict(rawValue: args[i + 1]) {
             return demo(v)
@@ -70,8 +70,8 @@ struct HealthCall {
         return out
     }
 
-    private static func reading(_ name: String, _ value: Double?, _ history: [Double], unit: String,
-                                floor: Double, format: (Double) -> String) -> Reading? {
+    static func reading(_ name: String, _ value: Double?, _ history: [Double], unit: String,
+                        floor: Double, format: (Double) -> String) -> Reading? {
         guard let value, history.count >= 2, let mean = Recovery.mean(history) else { return nil }
         let variance = history.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Double(history.count)
         let spread = max(variance.squareRoot(), floor)
@@ -134,7 +134,7 @@ enum ReadinessDays {
     static func scores(today: Int?) -> [(date: Date, score: Int)] {
         let cal = Calendar.current
         let start = cal.startOfDay(for: .now)
-        if Motion.uiTesting {
+        if Motion.uiTesting, !Recovery.walkOff {
             let week = [74, 80, 76, 64, 69, 72, today ?? Mock.readiness]
             return week.enumerated().compactMap { i, s in
                 cal.date(byAdding: .day, value: i - (week.count - 1), to: start).map { (date: $0, score: s) }

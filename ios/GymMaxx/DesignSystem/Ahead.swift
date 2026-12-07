@@ -24,6 +24,8 @@ enum Wide: CGFloat {
     case hero = 72
     /// 64: the Done screen's weight moved.
     case number = 64
+    /// 56: a Health hero's headline ("Ready.", "7,412", "58oz", "Sam").
+    case verdict = 56
     /// 54: Home's day, "Push Day".
     case day = 54
     /// 48: Train's and the preview's day, "My plan".
@@ -38,6 +40,9 @@ enum Wide: CGFloat {
     case sheet = 34
     /// 32: the logger's lift.
     case lift = 32
+    /// 30: a Health hero's judging figure ("78", "10,000") and the no-data
+    /// title ("Pull runs / as written.").
+    case judge = 30
     /// 28: a long lift name in the logger, the swap sheet's lift.
     case liftLong = 28
     /// 26: the rest countdown.

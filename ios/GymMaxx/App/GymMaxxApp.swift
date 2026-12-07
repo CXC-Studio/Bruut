@@ -327,10 +327,11 @@ struct RootView: View {
             tab = .progress
             progressPath.append(Route.monthlyRecap)
         case "health": tab = .health
-        case "readiness", "body", "logSheet", "supplements", "labs":
+        case "readiness", "sleep", "body", "logSheet", "supplements", "labs":
             tab = .health
             let route: Route = switch screen {
             case "readiness": .readiness
+            case "sleep": .sleep
             case "supplements": .supplements
             case "labs": .labs
             default: .body
@@ -517,6 +518,7 @@ private struct RouteScreen: View {
         case .records: PlateWallView()
         case .badges: BadgesView()
         case .readiness: ReadinessPage()
+        case .sleep: SleepPage()
         case .body: BodyPage()
         case .supplements: SupplementsPage()
         case .labs: LabsPage()
