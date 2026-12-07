@@ -190,7 +190,7 @@ struct TrainView: View {
                     HStack(spacing: TrainLook.cardGap) {
                         ForEach(board.days) { day in
                             let model = board.cardModel(day, now: now, session: session, restRecommended: restRecommended)
-                            TrainDayCard(model: model, height: height) { open(model) }
+                            TrainDayCard(model: model, height: height, current: day.index == (viewID ?? board.days.first(where: \.isToday)?.index)) { open(model) }
                                 .frame(width: cardWidth, height: height)
                                 .id(day.index)
                         }
@@ -858,20 +858,19 @@ enum TrainRowFit {
 struct TrainDayCard: View {
     let model: TrainCardModel
     let height: CGFloat
+    /// The card in view; its neighbours are shorter, dimmed, and bare.
+    let current: Bool
     let action: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let fit = TrainRowFit.fit(available: height - model.rowsTop - 12, count: model.rowCount, natural: model.naturalRow)
         ZStack(alignment: .topLeading) {
+            // Read from the card in view (`viewID`), not the scroll's
+            // transition phase, which a programmatic scroll left stale.
             TrainCardBackground()
-                .scrollTransition(.interactive, axis: .horizontal) { content, phase in
-                    // A card a hair off centre after a programmatic scroll
-                    // still reads as the one in view.
-                    let off = CGFloat(min(1, max(0, (abs(phase.value) - 0.15) / 0.5)))
-                    return content
-                        .scaleEffect(x: 1, y: 1 - off * (1 - max(0.5, (height - 32) / max(1, height))))
-                        .opacity(1 - 0.5 * off)
-                }
+                .scaleEffect(x: 1, y: current ? 1 : max(0.5, (height - 32) / max(1, height)))
+                .opacity(current ? 1 : 0.5)
             Button(action: action) {
                 face(fit)
                     .frame(width: nil, height: height, alignment: .topLeading)
@@ -883,10 +882,9 @@ struct TrainDayCard: View {
             .accessibilityLabel(model.spoken)
             .accessibilityHint(model.opens == .preview ? "Opens the lifts" : model.opens == .calendar ? "Opens the calendar" : "")
             .accessibilityIdentifier(model.identifier ?? "trainCard-\(model.id)")
-            .scrollTransition(.interactive, axis: .horizontal) { content, phase in
-                content.opacity(1 - min(1, max(0, (abs(phase.value) - 0.15) / 0.35)))
-            }
+            .opacity(current ? 1 : 0)
         }
+        .animation(reduceMotion || Motion.uiTesting ? nil : Motion.glide, value: current)
     }
 
     private func face(_ fit: (shown: Int, height: CGFloat, more: Int)) -> some View {
