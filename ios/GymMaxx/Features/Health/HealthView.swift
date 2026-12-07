@@ -357,7 +357,8 @@ struct LabSummary {
     let panelID: UUID?
 
     static func current(_ store: LabStore) -> LabSummary? {
-        if Motion.uiTesting {
+        // The walk's phone with no panel yet (-labsNone) reads the empty store.
+        if Motion.uiTesting, !ProcessInfo.processInfo.arguments.contains("-labsNone") {
             let rows = Mock.markers.map { m in
                 Row(id: m.id, name: m.name, value: m.display, unit: m.unit,
                     band: LabBand(scale: m.scale, ok: m.ok, value: m.value), detail: nil, marker: m)

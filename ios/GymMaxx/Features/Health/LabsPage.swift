@@ -1,9 +1,12 @@
 import SwiftUI
 
-/// Health › Labs (DESIGN.md, "Labs"): how many markers sit in range, the
-/// ones that don't named in amber, one line of advice, then the panel as a
-/// tile, a row per marker with out of range first. Tap a marker for its
-/// history. Results stay on this phone.
+/// Health › Labs (DESIGN.md, "Labs"): what's out of range as the hero
+/// ("2 high." in amber) with how many sit in range at the right, the
+/// markers named in the sentence, a segment per marker in the gauge's
+/// place, one line of advice, then the panel as a tile, a row per marker
+/// with out of range first. Tap a marker for its history. With no panel it
+/// says how to add the first and what Bruut explains for lifters. Results
+/// stay on this phone.
 struct LabsPage: View {
     @State private var store = LabStore.shared
     @State private var marker: Mock.Marker?
@@ -15,26 +18,29 @@ struct LabsPage: View {
         let summary = LabSummary.current(store)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                BackHeader(title: "Labs") {
+                BackHeader(title: "Labs", date: Day.header(HomeDemo.now)) {
                     HeaderCircle(systemName: "plus", label: "Add a panel") { adding = true }
                         .accessibilityIdentifier("addLabs")
                 }
-                .padding(.bottom, Space.g3)
+                .padding(.bottom, 8)
                 if let summary {
                     hero(summary)
-                        .padding(.bottom, Space.g5)
                     panelTile(summary)
-                        .padding(.bottom, Space.g4)
+                        .padding(.top, 18)
                     if !Motion.uiTesting {
                         ForEach(store.panels.dropFirst()) { p in
                             olderPanel(p)
-                                .padding(.bottom, Space.g3)
+                                .padding(.top, 10)
                         }
                     }
-                    Text("Bruut explains. Your doctor interprets.")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Sprint.muted)
-                        .padding(.bottom, Space.g2)
+                    HStack(spacing: Space.g2) {
+                        HealthFootnote(text: "Bruut explains. Your doctor interprets.")
+                        Spacer(minLength: Space.g2)
+                        Button { adding = true } label: { HealthPill(title: "Add a panel", icon: "plus") }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("addPanel")
+                    }
+                    .padding(.top, 10)
                     if let id = summary.panelID {
                         Button("Delete this panel", role: .destructive) { confirmDelete = id }
                             .font(.footnote.weight(.semibold))
@@ -47,7 +53,7 @@ struct LabsPage: View {
             }
             .sprintScreen()
             .padding(.top, Space.g1)
-            .padding(.bottom, Space.g8 * 2)
+            .padding(.bottom, Space.g8 * 3)
         }
         .scrollIndicators(.hidden)
         .aheadPage()
@@ -73,77 +79,60 @@ struct LabsPage: View {
     // MARK: Hero
 
     private func hero(_ s: LabSummary) -> some View {
-        let total = s.rows.filter { $0.band != nil }.count
-        let inRange = total - s.outOfRange.count
-        return VStack(alignment: .leading, spacing: Space.g2) {
-            HStack(alignment: .lastTextBaseline, spacing: 8) {
-                Text("\(inRange) of \(total)")
-                    .wide(.number)
-                    .foregroundStyle(Color.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
+        let ranged = s.rows.filter { $0.band != nil }
+        let high = s.outOfRange.filter { $0.band?.flag == "High" }
+        let low = s.outOfRange.filter { $0.band?.flag == "Low" }
+        let inRange = ranged.count - s.outOfRange.count
+        let head = HealthPageWords.labsHeadline(high: high.count, low: low.count)
+        let sentence = HealthPageWords.labsSentence(s.outOfRange.map { Self.short($0.name) })
+        return VStack(alignment: .leading, spacing: 0) {
+            HealthHero(headline: HealthHeadline(text: head.text, color: head.warning ? Sprint.amber : Sprint.green),
+                       sentence: HealthSentence(sentence)) {
+                HealthFigure(caps: "In range", value: "\(inRange)", unit: "of \(ranged.count)")
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(inRange) of \(total) markers in range")
-            MathLine(text: sentence(s), size: HealthLook.sentence)
+            .accessibilityLabel("\(head.text) \(sentence) \(inRange) of \(ranged.count) in range.")
+            .accessibilityIdentifier("labsHero")
+            MarkerStrip(rows: s.rows, high: high.count, low: low.count, inRange: inRange,
+                        source: "\(s.dateText) · \(s.source)")
+                .padding(.top, 20)
             Text(advice(s))
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(Sprint.muted)
+                .font(HealthLook.why)
+                .foregroundStyle(Sprint.faint)
+                .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 16)
         }
-    }
-
-    /// "in range. 2 high: CK and creatinine." with the out-of-range part
-    /// in amber.
-    private func sentence(_ s: LabSummary) -> Text {
-        let high = s.outOfRange.filter { $0.band?.flag == "High" }.map { Self.short($0.name) }
-        let low = s.outOfRange.filter { $0.band?.flag == "Low" }.map { Self.short($0.name) }
-        guard !(high.isEmpty && low.isEmpty) else {
-            return Text("in range. \(Text("All of them.").foregroundStyle(Sprint.done).fontWeight(.heavy))")
-        }
-        var parts: [Text] = []
-        if !high.isEmpty {
-            parts.append(Text("\(Text("\(high.count) high:").foregroundStyle(Sprint.amber).fontWeight(.heavy)) \(SupplementsPage.list(high))."))
-        }
-        if !low.isEmpty {
-            parts.append(Text("\(Text("\(low.count) low:").foregroundStyle(Sprint.amber).fontWeight(.heavy)) \(SupplementsPage.list(low))."))
-        }
-        return parts.reduce(Text("in range.")) { Text("\($0) \($1)") }
     }
 
     private func advice(_ s: LabSummary) -> String {
         let ids = Set(s.outOfRange.compactMap { $0.marker?.id })
-        if ids.contains("ck") || ids.contains("cre") {
+        let names = Set(s.outOfRange.map { $0.name.lowercased() })
+        if ids.contains("ck") || ids.contains("cre") || names.contains("ck") || names.contains("creatinine") {
             return "Hard training and creatine both raise them. Before your next draw, skip heavy work for 48 hours and tell the lab you take creatine."
         }
         if s.outOfRange.isEmpty { return "Steady. Keep the same draw routine so the next panel compares fairly." }
         return "Bring the ones out of range up at your next checkup."
     }
 
-    /// "Creatine kinase (CK)" says "CK"; "Creatinine" says "creatinine".
+    /// "Creatine kinase (CK)" says "CK"; "Creatinine" stays "Creatinine"
+    /// (the sentence lowers it).
     static func short(_ name: String) -> String {
         if let open = name.firstIndex(of: "("), let close = name.firstIndex(of: ")"), open < close {
             return String(name[name.index(after: open)..<close])
         }
-        guard let first = name.first, name.dropFirst().contains(where: { $0.isLowercase }) else { return name }
-        return first.lowercased() + name.dropFirst()
+        return name
     }
 
     // MARK: The panel
 
     private func panelTile(_ s: LabSummary) -> some View {
         VStack(spacing: 0) {
-            HStack {
-                Caps(text: "\(s.dateText) · \(s.source)")
-                Spacer(minLength: Space.g2)
+            HealthTileHead(title: "The panel") {
                 Label("Read on this phone", systemImage: "checkmark")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Sprint.muted)
-                    .lineLimit(1)
             }
             .padding(.horizontal, 16)
-            .frame(minHeight: 40)
-            TileRule()
+            .padding(.bottom, 4)
             ForEach(Array(s.rows.enumerated()), id: \.element.id) { i, r in
                 Group {
                     if let m = r.marker {
@@ -156,49 +145,45 @@ struct LabsPage: View {
                 }
             }
         }
-        .padding(.bottom, 4)
-        .aheadTile(radius: 22)
+        .padding(.bottom, 6)
+        .aheadTile()
     }
 
-    /// One marker, 37 tall at least: the name with an amber HIGH or LOW
-    /// tag, the range bar, the value (amber out of range) and its unit.
+    /// One marker, 40 tall: the name with an amber HIGH or LOW tag, the
+    /// range bar, the value (amber out of range) and its unit in caps.
     private func row(_ r: LabSummary.Row, divider: Bool) -> some View {
         let flag = r.band?.flag
         return HStack(spacing: Space.g3) {
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 Text(r.name)
-                    .font(.footnote.weight(.semibold))
+                    .font(HealthLook.rowWord.weight(.semibold))
                     .foregroundStyle(Color.white)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                 if let flag {
                     Text(flag.uppercased())
-                        .font(.caption2.weight(.heavy))
-                        .tracking(0.4)
+                        .font(HealthLook.figureUnit.weight(.heavy))
+                        .tracking(0.6)
                         .foregroundStyle(Sprint.amber)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 2)
+                        .padding(.horizontal, 8)
+                        .frame(height: 20)
                         .background(Sprint.amber.opacity(0.16), in: .capsule)
                 }
             }
             .layoutPriority(1)
             Spacer(minLength: Space.g2)
             if let band = r.band {
-                RangeDotBar(scale: band.scale, range: band.ok, value: band.value, width: 50)
+                RangeDotBar(scale: band.scale, range: band.ok, value: band.value, width: 54)
             } else if let detail = r.detail {
-                Text(detail).font(.caption2.weight(.medium)).foregroundStyle(Sprint.faint).lineLimit(1)
+                Text(detail).font(HealthLook.change).foregroundStyle(Sprint.faint).lineLimit(1)
             }
-            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text(r.value).wide(.value).foregroundStyle(flag == nil ? Color.white : Sprint.amber)
-                Text(r.unit).font(.caption2.weight(.semibold)).foregroundStyle(Sprint.muted)
-            }
-            .lineLimit(1)
-            .fixedSize()
-            .frame(minWidth: 78, alignment: .trailing)
+            HealthValue(value: r.value, unit: r.unit, step: .value, color: flag == nil ? Color.white : Sprint.amber)
+                .frame(minWidth: 88, alignment: .trailing)
         }
-        .padding(.horizontal, 16)
-        .frame(minHeight: 38)
-        .overlay(alignment: .bottom) { if divider { TileRule().padding(.horizontal, 14) } }
+        .padding(.leading, 16)
+        .padding(.trailing, 14)
+        .frame(minHeight: 40)
+        .overlay(alignment: .bottom) { if divider { TileRule().padding(.horizontal, 16) } }
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(r.name), \(r.value) \(r.unit)")
@@ -208,10 +193,9 @@ struct LabsPage: View {
     /// An older panel: its date and rows, touch and hold to delete.
     private func olderPanel(_ panel: LabStore.Panel) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Caps(text: "\(panel.added.formatted(.dateTime.month(.abbreviated).day().year())) · \(panel.source)")
+            HealthTileHead(title: "\(panel.added.formatted(.dateTime.month(.abbreviated).day().year())) · \(panel.source)")
                 .padding(.horizontal, 16)
-                .frame(minHeight: 40)
-            TileRule()
+                .padding(.bottom, 4)
             ForEach(Array(panel.readings.enumerated()), id: \.offset) { i, r in
                 let band = LabBand.report(r.range, value: r.value)
                 row(LabSummary.Row(id: "\(i)", name: r.name, value: r.value.formatted(), unit: r.unit, band: band,
@@ -219,29 +203,100 @@ struct LabsPage: View {
                     divider: i < panel.readings.count - 1)
             }
         }
-        .aheadTile(radius: 22)
+        .padding(.bottom, 6)
+        .aheadTile()
         .contextMenu {
             Button("Delete this panel", systemImage: "trash", role: .destructive) { store.delete(panel.id) }
         }
     }
 
-    // MARK: Empty
+    // MARK: None yet
+
+    /// What Bruut explains for lifters, marker by marker.
+    private static let explains: [(String, String)] = [
+        ("CK", "Rises for days after hard training"),
+        ("Creatinine", "Creatine and muscle both raise it"),
+        ("Testosterone", "Moves with sleep and body fat"),
+        ("Vitamin D", "Often low by winter"),
+        ("Ferritin", "Iron stores; low means tired"),
+        ("HbA1c", "Three months of blood sugar"),
+    ]
 
     private var empty: some View {
-        VStack(alignment: .leading, spacing: Space.g3) {
-            Text("No lab results yet").wide(.screen).foregroundStyle(Sprint.muted)
-                .lineLimit(1).minimumScaleFactor(0.6)
-            Text("Add a PDF or a photo of a report. You check every value before it's saved, and results stay on this phone. Bruut shows what the report says. Your doctor interprets.")
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(Color.white.opacity(0.86))
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: Space.g2) {
-                Button { adding = true } label: { GreyPill(title: "Add a panel", icon: "plus") }
+        let words = HealthPageWords.labsQuiet
+        return VStack(alignment: .leading, spacing: 0) {
+            HealthQuietHero(caps: words.caps, title: words.title, why: words.why) {
+                Button { adding = true } label: { HealthPill(title: "Photo", icon: "camera.fill") }
                     .buttonStyle(.plain)
-                Button { showsHealthRecords = true } label: { GreyPill(title: "From Apple Health", icon: "heart.fill") }
+                    .accessibilityIdentifier("addLabsPhoto")
+                Button { adding = true } label: { HealthPill(title: "PDF", icon: "doc.fill") }
                     .buttonStyle(.plain)
+                    .accessibilityIdentifier("addLabsPDF")
+                Button { showsHealthRecords = true } label: {
+                    HealthPill(title: "Apple Health", icon: "heart.fill", iconColor: HealthLook.healthPink)
+                }
+                .buttonStyle(.plain)
             }
+            .padding(.top, 10)
+            VStack(spacing: 0) {
+                HealthTileHead(title: "What Bruut explains for lifters").padding(.bottom, 4)
+                ForEach(Array(Self.explains.enumerated()), id: \.offset) { i, e in
+                    HStack(spacing: 12) {
+                        Text(e.0).font(HealthLook.rowWord.weight(.semibold)).foregroundStyle(Color.white)
+                            .frame(width: 100, alignment: .leading)
+                        Text(e.1).font(HealthLook.rowSub).foregroundStyle(Sprint.faint)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                    }
+                    .frame(minHeight: 44)
+                    .overlay(alignment: .bottom) { if i < Self.explains.count - 1 { TileRule() } }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 6)
+            .aheadTile()
+            .padding(.top, 22)
+            HealthFootnote(text: "Bruut explains. Your doctor interprets.")
+                .padding(.top, 16)
         }
         .accessibilityIdentifier("labsEmpty")
+    }
+}
+
+/// A segment per marker in the gauge's place: amber out of range, green
+/// in range (markers with no range to read are left out); "2 HIGH" amber,
+/// "6 IN RANGE" green and the panel's date and lab under it.
+struct MarkerStrip: View {
+    let rows: [LabSummary.Row]
+    let high: Int
+    let low: Int
+    let inRange: Int
+    let source: String
+
+    var body: some View {
+        let ranged = rows.filter { $0.band != nil }
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 6) {
+                ForEach(ranged) { r in
+                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        .fill(r.band?.flag == nil ? Sprint.green.opacity(0.92) : Sprint.amber)
+                        .frame(height: 12)
+                }
+            }
+            HStack(spacing: 14) {
+                if high > 0 { Text("\(high) high").foregroundStyle(Sprint.amber) }
+                if low > 0 { Text("\(low) low").foregroundStyle(Sprint.amber) }
+                Text("\(inRange) in range").foregroundStyle(Sprint.green)
+                Spacer(minLength: Space.g2)
+                Text(source).foregroundStyle(HealthLook.footInk)
+            }
+            .font(HealthLook.gaugeLabel)
+            .tracking(0.76)
+            .textCase(.uppercase)
+            .lineLimit(1)
+        }
+        .accessibilityHidden(true)
+        .accessibilityIdentifier("markerStrip")
     }
 }

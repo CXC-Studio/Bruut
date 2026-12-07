@@ -35,7 +35,11 @@ nonisolated enum BodyHealthStatus: String, Sendable {
 @Observable
 final class BodyStore {
     static let shared: BodyStore = {
-        if Motion.uiTesting { return BodyStore(health: OfflineBodySync(), seed: .sample) }
+        // The walk's phone with no weigh-ins (-bodyNone) sees the empty store.
+        if Motion.uiTesting {
+            return BodyStore(health: OfflineBodySync(),
+                             seed: ProcessInfo.processInfo.arguments.contains("-bodyNone") ? .empty : .sample)
+        }
         // The unit tests run inside the app: never touch its real storage.
         if GymMaxxApp.hostsUnitTests { return BodyStore(health: OfflineBodySync(), seed: .empty) }
         let store = BodyStore()

@@ -137,12 +137,16 @@ health_shots() {
   WAIT=12 shot s136-sleep              $HDATA -screen sleep
   WAIT=12 shot s137-sleep-no-data      $HNONE -screen sleep
   WAIT=12 shot s36-steps               $HDATA -screen steps
+  WAIT=12 shot s138-steps-no-data      $HDATA -stepsNone -healthAsk YES -screen steps
   WAIT=12 shot s34-water               $HDATA -screen water
   WAIT=14 shot s35-drink               $HDATA -screen drink
   WAIT=12 shot s30-body                $HDATA -screen body
+  WAIT=12 shot s139-body-no-data       $HDATA -bodyNone -screen body
   WAIT=14 shot s31-log-sheet           $HDATA -screen logSheet
   WAIT=12 shot s32-supplements         $HDATA -screen supplements
+  WAIT=12 shot s147-supplements-none   $HDATA -supplementsNone -screen supplements
   WAIT=12 shot s33-labs                $HDATA -screen labs
+  WAIT=12 shot s146-labs-no-data       $HDATA -labsNone -screen labs
   WAIT=12 shot s09-profile             $HDATA -screen profile
   WAIT=14 shot s37-icon-picker         $HDATA -screen iconPicker
 }

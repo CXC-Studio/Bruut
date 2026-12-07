@@ -40,14 +40,22 @@ struct BodyMeasurementsCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.g2) {
+        // One tile (health-pages.html, Body A): MEASUREMENTS · DEC 1 and
+        // "+ Log tape" at its head, then the newest four as cells split by
+        // hairlines, two to a row.
+        VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Caps(text: lastDate.map { "Measurements · \(BodyDates.day($0, calendar: store.calendar))" } ?? "Measurements")
+                Text(lastDate.map { "Measurements · \(BodyDates.day($0, calendar: store.calendar))" } ?? "Measurements")
+                    .font(HealthLook.pageCaps)
+                    .tracking(0.95)
+                    .textCase(.uppercase)
+                    .foregroundStyle(Sprint.faint)
+                    .lineLimit(1)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: Space.g2)
                 Button { log() } label: {
                     Label("Log tape", systemImage: "plus")
-                        .font(.footnote.weight(.semibold))
+                        .font(HealthLook.headTrailing.weight(.semibold))
                         .foregroundStyle(Color.white)
                         .frame(minHeight: Space.minHit)
                         .contentShape(.rect)
@@ -55,18 +63,32 @@ struct BodyMeasurementsCard: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("logMeasurements")
             }
+            .padding(.horizontal, 16)
             if store.hasMeasurements {
-                let columns = Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top),
-                                    count: typeSize.isAccessibilitySize ? 1 : 2)
-                LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
-                    ForEach(newest) { part in
-                        BodyPartTile(store: store, part: part) { open(part) }
+                let parts = newest
+                let rows = stride(from: 0, to: parts.count, by: typeSize.isAccessibilitySize ? 1 : 2).map { i in
+                    Array(parts[i..<min(parts.count, i + (typeSize.isAccessibilitySize ? 1 : 2))])
+                }
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                    TileRule()
+                    HStack(spacing: 0) {
+                        ForEach(Array(row.enumerated()), id: \.element) { j, part in
+                            if j > 0 { Rectangle().fill(Color.white.opacity(0.06)).frame(width: 1) }
+                            BodyPartTile(store: store, part: part, flat: true) { open(part) }
+                        }
+                        if row.count == 1, !typeSize.isAccessibilitySize {
+                            Rectangle().fill(Color.white.opacity(0.06)).frame(width: 1)
+                            Color.clear.frame(maxWidth: .infinity)
+                        }
                     }
+                    .fixedSize(horizontal: false, vertical: true)
                 }
             } else {
+                TileRule()
                 empty
             }
         }
+        .aheadTile()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("measurementsCard")
     }
@@ -84,7 +106,6 @@ struct BodyMeasurementsCard: View {
             }
         }
         .padding(Space.g4)
-        .aheadTile(radius: 20)
         .accessibilityIdentifier("measurementsEmpty")
     }
 }
@@ -94,6 +115,8 @@ struct BodyMeasurementsCard: View {
 struct BodyPartTile: View {
     let store: BodyStore
     let part: BodyPart
+    /// A cell inside the measurements tile rather than a tile of its own.
+    var flat = false
     let action: () -> Void
 
     var body: some View {
@@ -132,10 +155,11 @@ struct BodyPartTile: View {
                     }
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, minHeight: 60, alignment: .topLeading)
-            .aheadTile(radius: 20)
+            .padding(.horizontal, flat ? 16 : 12)
+            .padding(.vertical, flat ? 14 : 10)
+            .frame(maxWidth: .infinity, minHeight: flat ? 66 : 60, alignment: .topLeading)
+            .background { if !flat { RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Sprint.s1) } }
+            .overlay { if !flat { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.white.opacity(0.06), lineWidth: 1) } }
             .contentShape(.rect)
         }
         .buttonStyle(.plain)

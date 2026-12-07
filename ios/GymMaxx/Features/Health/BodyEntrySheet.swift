@@ -86,11 +86,11 @@ struct WeightEntrySheet: View {
                 }
             }
             numberBlock
-                .padding(.top, Space.g4)
+                .padding(.top, Space.g2)
             nudges
             if mode != .goal { whenRow }
             Spacer(minLength: 0)
-            NumberPad(keys: Self.keys, columns: 3, height: 48) { press($0) }
+            NumberPad(keys: Self.keys, columns: 3, height: 52) { press($0) }
             Button { save() } label: {
                 Label(saveTitle, systemImage: "checkmark")
                     .frame(maxWidth: .infinity)
@@ -136,56 +136,69 @@ struct WeightEntrySheet: View {
 
     // MARK: Number
 
-    /// The number in Unbounded 84 on the left with the unit and a caret,
-    /// then the maths: what changed since the last weigh-in, and what it
-    /// opened on.
+    /// The hero pattern (health-pages.html, Log sheet): the number in
+    /// Unbounded 56 with the caret and the unit where the verdict sits, the
+    /// trend at the right where the score sits, then the change as the
+    /// sentence and what it opened on in grey.
     private var numberBlock: some View {
-        VStack(alignment: .leading, spacing: Space.g4) {
-            HStack(alignment: .lastTextBaseline, spacing: 6) {
-                Text(draft.display)
-                    .wide(.entry)
-                    .foregroundStyle(draft.value == nil ? Sprint.faint : isValid ? Color.white : Sprint.amber)
-                    .contentTransition(.numericText())
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                Capsule().fill(Color.white).frame(width: 3, height: 62)
-                    .alignmentGuide(.lastTextBaseline) { d in d[.bottom] - 4 }
-                    .opacity(draft.fresh ? 0 : 1)
-                    .accessibilityHidden(true)
-                Text(units.massSymbol)
-                    .font(.title2.weight(.medium))
-                    .foregroundStyle(Sprint.muted)
-            }
-            .animation(.snappy(duration: 0.16), value: draft)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(title)
-            .accessibilityValue(draft.value.map { "\(BodyFormat.one($0)) \(units.massSpoken)" } ?? "empty")
-            .accessibilityHint("Swipe up or down to change it by a tenth.")
-            .accessibilityAdjustableAction { d in nudge(d == .increment ? 0.1 : -0.1) }
-            .accessibilityIdentifier("weightValue")
-            VStack(alignment: .leading, spacing: 2) {
-                if let maths {
-                    MathLine(text: maths, size: HealthLook.sheetSentence)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: Space.g2) {
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    Text(draft.display)
+                        .font(.wide(.verdict))
+                        .tracking(-0.05 * Wide.verdict.rawValue)
+                        .foregroundStyle(draft.value == nil ? Sprint.faint : isValid ? Color.white : Sprint.amber)
+                        .contentTransition(.numericText())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                    Capsule().fill(Color.white).frame(width: 3, height: 44)
+                        .alignmentGuide(.firstTextBaseline) { d in d[.bottom] - 2 }
+                        .padding(.leading, 4)
+                        .padding(.trailing, 6)
+                        .opacity(draft.fresh ? 0 : 1)
+                        .accessibilityHidden(true)
+                    Text(units.massSymbol)
+                        .wide(.liftLong)
+                        .foregroundStyle(Color.white)
                 }
-                Text(reference)
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(draft.value != nil && !isValid ? Sprint.amber : Sprint.muted)
-                    .lineLimit(2)
-                    .contentTransition(.opacity)
+                .unboundedLine(Wide.verdict.rawValue, 0.85)
+                .animation(.snappy(duration: 0.16), value: draft)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(title)
+                .accessibilityValue(draft.value.map { "\(BodyFormat.one($0)) \(units.massSpoken)" } ?? "empty")
+                .accessibilityHint("Swipe up or down to change it by a tenth.")
+                .accessibilityAdjustableAction { d in nudge(d == .increment ? 0.1 : -0.1) }
+                .accessibilityIdentifier("weightValue")
+                Spacer(minLength: 0)
+                if mode != .goal, let trend = store.trend {
+                    HealthFigure(caps: "Trend", value: BodyFormat.one(units.mass(trend)), unit: units.massSymbol)
+                } else if mode == .goal, let trend = store.trend {
+                    HealthFigure(caps: "Trend now", value: BodyFormat.one(units.mass(trend)), unit: units.massSymbol)
+                }
             }
+            if let maths {
+                HealthSentence(maths)
+            }
+            Text(reference)
+                .font(HealthLook.why)
+                .foregroundStyle(draft.value != nil && !isValid ? Sprint.amber : Sprint.faint)
+                .lineLimit(2)
+                .contentTransition(.opacity)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// "0.8 lb down since yesterday." while typing a new weigh-in.
+    /// "0.8 lb under yesterday." while typing a new weigh-in, the amount
+    /// green when it heads toward your goal.
     private var maths: Text? {
         guard mode == .new, let last = store.latest, let v = draft.value, isValid else { return nil }
         let change = v - units.mass(last.value)
         let when = store.calendar.isDateInYesterday(last.date) ? "yesterday"
             : store.calendar.isDateInToday(last.date) ? "this morning" : "last time"
         if abs(change) < 0.05 { return Text("Same as \(when).") }
-        let amount = Text("\(BodyFormat.one(abs(change))) \(units.massSymbol)").foregroundStyle(Color.white).fontWeight(.heavy)
-        return Text("\(amount) \(change < 0 ? "down" : "up") since \(when).")
+        let toward = store.tone(units.kilograms(change)) == .toward
+        let amount = Text("\(BodyFormat.one(abs(change))) \(units.massSymbol)").foregroundStyle(toward ? Sprint.green : Color.white)
+        return Text("\(amount) \(change < 0 ? "under" : "over") \(when).")
     }
 
     /// The grey line: what it opened on, or the range in amber.
@@ -197,7 +210,7 @@ struct WeightEntrySheet: View {
         case .new:
             guard let last = store.latest else { return "Your first weigh-in. Type it in." }
             let lastShown = units.mass(last.value)
-            return "Last \(BodyFormat.one(lastShown)) · \(BodyDates.short(last.date, calendar: store.calendar)). Type to replace."
+            return "Last \(BodyFormat.one(lastShown)) · \(BodyDates.short(last.date, calendar: store.calendar)). Type to replace it."
         case .edit:
             return store.healthSyncEnabled ? "Changes in Apple Health too" : "Logged in Bruut"
         case .goal:
