@@ -151,6 +151,28 @@ health_shots() {
   WAIT=14 shot s37-icon-picker         $HDATA -screen iconPicker
 }
 
+# Pull to refresh (W1 · Walker, DESIGN.md "Pull to refresh") staged at
+# exact frames, no finger (-refreshStage, RefreshWalk.staged, UI tests
+# only): resting, pulling 50 pt (and 58, the mockup strip's frame), 60 ms
+# past the threshold, loading at two stride phases (0.7 and 1.06 s after
+# letting go) and done (0.33 s in), on Home's red wash and Health's black.
+refresh_shots() {
+  local P="$1"
+  local HOMEP="$OWNER $PPL -programDone 1 $AM -screen home"
+  local HEALTHP="$HDATA -screen health"
+  local where args
+  for where in home health; do
+    if [ "$where" = "home" ]; then args="$HOMEP"; else args="$HEALTHP"; fi
+    WAIT=9 shot "${P}ptr-$where-1-rest"      $args -refreshStage rest
+    WAIT=9 shot "${P}ptr-$where-2-pull50"    $args -refreshStage pull -refreshPull 50
+    WAIT=9 shot "${P}ptr-$where-3-pull58"    $args -refreshStage pull -refreshPull 58
+    WAIT=9 shot "${P}ptr-$where-4-threshold" $args -refreshStage threshold
+    WAIT=9 shot "${P}ptr-$where-5-loading-a" $args -refreshStage loading -refreshAge 0.7
+    WAIT=9 shot "${P}ptr-$where-6-loading-b" $args -refreshStage loading -refreshAge 1.06
+    WAIT=9 shot "${P}ptr-$where-7-done"      $args -refreshStage done -refreshAge 0.33
+  done
+}
+
 # Warm up once: the first launch after install is slow.
 xcrun simctl launch "$UDID" "$BUNDLE" $TRAINED >/dev/null; sleep 15
 
@@ -159,6 +181,11 @@ xcrun simctl launch "$UDID" "$BUNDLE" $TRAINED >/dev/null; sleep 15
 # the nav there too. Then stop.
 if [ "${SET:-all}" = "small" ]; then
   T="${TAG:-small}"
+  if [ "${ONLY:-all}" = "motion" ]; then
+    refresh_shots "s160-$T-"
+    xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
+    exit 0
+  fi
   if [ "${ONLY:-all}" = "progress" ]; then
     progress_se_shots "$T"
     xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
@@ -185,6 +212,14 @@ if [ "${SET:-all}" = "small" ]; then
   shot "s97-$T-home-long-title"     $OWNERX -stepsToday 1000 -program Tiered_LP -programDone 1 $AM -screen home
   progress_se_shots "$T"
   health_se_shots "$T"
+  refresh_shots "s160-$T-"
+  xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
+  exit 0
+fi
+
+# ONLY=motion: pull to refresh's and the splash's frames, then stop.
+if [ "${ONLY:-all}" = "motion" ]; then
+  refresh_shots "s160-"
   xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
   exit 0
 fi
@@ -313,5 +348,6 @@ shot s68-splash-020       $TRAINED -splashAt 0.2
 shot s69-splash-045       $TRAINED -splashAt 0.45
 shot s70-splash-070       $TRAINED -splashAt 0.7
 shot s71-splash-095       $TRAINED -splashAt 0.95
+refresh_shots "s160-"
 # Last: finishing a workout moves the program on a day for later launches.
 xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true

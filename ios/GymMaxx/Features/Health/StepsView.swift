@@ -45,7 +45,7 @@ struct StepsView: View {
             .padding(.bottom, Space.g8 * 3)
         }
         .scrollIndicators(.hidden)
-        .bruutRefresh {
+        .bruutRefresh(on: .black) {
             await StepsStore.shared.refresh()
             await StepHistory.shared.load(force: true)
         }

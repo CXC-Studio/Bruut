@@ -63,7 +63,7 @@ struct HealthView: View {
             .padding(.bottom, Space.g8 * 3)
         }
         .scrollIndicators(.hidden)
-        .bruutRefresh {
+        .bruutRefresh(on: .black) {
             await Recovery.shared.refresh()
             await BodyStore.shared.refresh()
             await StepsStore.shared.refresh()

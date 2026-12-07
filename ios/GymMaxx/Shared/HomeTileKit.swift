@@ -195,9 +195,10 @@ struct TileNameRow: View {
 
 nonisolated enum WalkerDraw {
     /// Draws walker A (or the upright one) with `transform` from grid
-    /// units: the keyline in `surface` first, then the figure.
+    /// units: the keyline in `surface` first, then the figure. No surface,
+    /// no keyline (pull to refresh's walker, alone on his lane).
     static func draw(in ctx: GraphicsContext, transform: CGAffineTransform, phase: Double, pose: WalkerPose,
-                     color: Color, surface: Color, stroke: CGFloat = WalkerFigure.smallStroke) {
+                     color: Color, surface: Color?, stroke: CGFloat = WalkerFigure.smallStroke) {
         let figure = WalkerFigure.limbs(phase: phase, pose: pose)
         var c = ctx
         c.concatenate(transform)
@@ -206,9 +207,11 @@ nonisolated enum WalkerDraw {
         func head(_ radius: CGFloat) -> Path {
             Path(ellipseIn: CGRect(x: h.x - radius, y: h.y - radius, width: radius * 2, height: radius * 2))
         }
-        c.stroke(figure.path, with: .color(surface),
-                 style: StrokeStyle(lineWidth: stroke + WalkerFigure.haloStroke, lineCap: .round, lineJoin: .round))
-        c.fill(head(r + WalkerFigure.haloHead), with: .color(surface))
+        if let surface {
+            c.stroke(figure.path, with: .color(surface),
+                     style: StrokeStyle(lineWidth: stroke + WalkerFigure.haloStroke, lineCap: .round, lineJoin: .round))
+            c.fill(head(r + WalkerFigure.haloHead), with: .color(surface))
+        }
         c.stroke(figure.path, with: .color(color), style: StrokeStyle(lineWidth: stroke, lineCap: .round, lineJoin: .round))
         c.fill(head(r), with: .color(color))
     }
