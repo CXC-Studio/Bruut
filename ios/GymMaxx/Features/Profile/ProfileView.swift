@@ -24,19 +24,21 @@ struct ProfileView: View {
     let close: () -> Void
 
     var body: some View {
-        let logs = TrainingLog.logs
-        let summary = TrainingLog.summary()
-        let plates = PlateWall.current()
+        // The same numbers as Progress, read at the same moment.
+        let now = HomeDemo.now
+        let logs = TrainingLog.logs.filter { $0.date <= now }
+        let summary = TrainingLog.summary(now: now)
+        let plates = PlateWall.current(now: now).filter { $0.date <= now }
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 header
-                    .padding(.bottom, Space.g3)
+                    .padding(.bottom, 8)
                 ProfileHeader(name: name, since: since(logs),
                               stats: headerStats(logs: logs, plates: plates, summary: summary)) {
                     editing = true
                 }
-                .padding(.bottom, Space.g5)
-                VStack(spacing: Space.g3) {
+                .padding(.bottom, 22)
+                VStack(spacing: 10) {
                     training
                     app
                     account
@@ -56,15 +58,10 @@ struct ProfileView: View {
         }
     }
 
-    /// "Fri, Dec 4 · Profile", and the × exactly where the avatar was.
+    /// The × top LEFT, the standard place (DESIGN.md, "Back, close and
+    /// minimise"), then "Sun, Dec 6 · Profile".
     private var header: some View {
         HStack(spacing: Space.g3) {
-            Text("\(Day.today) · Profile")
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(Color.white.opacity(0.86))
-                .lineLimit(1)
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: Space.g2)
             Button(action: close) {
                 Image(systemName: "xmark")
                     .font(.subheadline.weight(.bold))
@@ -77,6 +74,12 @@ struct ProfileView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Close Profile")
             .accessibilityIdentifier("profileClose")
+            Text("\(Day.header(HomeDemo.now)) · Profile")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Color.white.opacity(0.86))
+                .lineLimit(1)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: Space.g2)
         }
         .frame(minHeight: 44)
     }
@@ -96,6 +99,7 @@ struct ProfileView: View {
                 SettingsView()
             }
         }
+        .padding(.vertical, 6)
         .aheadTile(radius: 22)
     }
 
@@ -118,6 +122,7 @@ struct ProfileView: View {
             link("Notifications", icon: "bell.fill", value: "\(NotificationKind.allCases.filter(\.isOn).count) on",
                  id: "profileNotifications", divider: false) { NotificationSettingsView() }
         }
+        .padding(.vertical, 6)
         .aheadTile(radius: 22)
     }
 
@@ -125,11 +130,12 @@ struct ProfileView: View {
     private var account: some View {
         VStack(spacing: 0) {
             Button { if let url = URL(string: "x-apple-health://") { openURL(url) } } label: {
-                AheadSettingsRow(icon: "heart.fill", title: "Apple Health", value: healthOff ? "Off" : "On")
+                AheadSettingsRow(icon: "heart.fill", title: "Apple Health", value: healthOff ? "Off" : "On",
+                                 iconColor: HealthLook.healthPink)
             }
             .pressFeel()
             .accessibilityIdentifier("profileAppleHealth")
-            link("Your data", icon: "square.and.arrow.up", value: "Export CSV", id: "profileYourData") { SettingsView() }
+            link("Your data", icon: "square.and.arrow.up", value: "Export · erase", id: "profileYourData") { SettingsView() }
             if !store.isPro {
                 Button { paywall = true } label: {
                     AheadSettingsRow(icon: "bolt.fill", title: "Bruut Pro", value: "\(Store.trialDays) days free")
@@ -142,6 +148,7 @@ struct ProfileView: View {
                 PrivacyPolicyView()
             }
         }
+        .padding(.vertical, 6)
         .aheadTile(radius: 22)
     }
 
