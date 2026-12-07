@@ -223,7 +223,8 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
         .onChange(of: tab, initial: true) { _, now in _ = opened.insert(now) }
-        .fullScreenCover(isPresented: $session.showsLogger) {
+        // The walk draws the logger and Done over the tabs (below) instead.
+        .fullScreenCover(isPresented: ScreenStage.inline ? .constant(false) : $session.showsLogger) {
             // The zoom lets a swipe down or a pinch close the cover, and a
             // press on the top bar with a little travel could start one and
             // drop the logger. Only the minimise chevron closes it.
@@ -234,7 +235,17 @@ struct RootView: View {
         .overlay {
             if profile.staged { ProfileRoot() }
         }
-        .fullScreenCover(isPresented: $session.showsDone) { DoneView() }
+        // The screenshot walk's logger and Done, drawn over the tabs from the
+        // first frame as their covers show them: a cover asked for during a
+        // busy launch was dropped, every time on the smallest iPhone.
+        .overlay {
+            if ScreenStage.inline, session.showsDone {
+                DoneView()
+            } else if ScreenStage.inline, session.showsLogger {
+                LoggerView()
+            }
+        }
+        .fullScreenCover(isPresented: ScreenStage.inline ? .constant(false) : $session.showsDone) { DoneView() }
         .fullScreenCover(isPresented: $profile.isShown, onDismiss: { profile.path = NavigationPath() }) {
             ProfileRoot()
         }
@@ -360,18 +371,21 @@ struct RootView: View {
             trainPath.append(Route.programs)
             trainPath.append(Route.program("Training Max Waves"))
         case "loggerEmpty":
+            ScreenStage.inline = true
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(1500))
                 session.startEmpty()
                 await reaskCover()
             }
         case "loggerPad":
+            ScreenStage.inline = true
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(600))
                 session.start()
                 await reaskCover()
             }
         case "loggerMid", "record", "done":
+            ScreenStage.inline = true
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(600))
                 session.start()
@@ -418,6 +432,7 @@ struct RootView: View {
                 session.showsLogger = false
             }
         case "logger":
+            ScreenStage.inline = true
             // A cover needs the root on screen and settled first.
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(1500))
@@ -467,6 +482,8 @@ struct RootView: View {
 /// read it to ask again for a cover a busy launch dropped.
 enum ScreenStage {
     static var coverUp = false
+    /// The walk draws the logger and Done in place of their covers.
+    static var inline = false
 }
 
 /// The screen a `Route` pushes, the same in every tab's stack and in
