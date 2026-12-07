@@ -205,6 +205,9 @@ struct BruutRefresh: ViewModifier {
                     .frame(width: proxy.size.width, height: proxy.size.height)
             }
         }
+        // The scroll view runs under the status bar and its insets are from
+        // its own top: the reader must start there too, not at the safe area.
+        .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
