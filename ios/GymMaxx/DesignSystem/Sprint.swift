@@ -574,6 +574,8 @@ enum Route: Hashable {
     case program(String)
     /// A lift's strength history page, by the lift's name.
     case lift(String)
+    /// Every lift you've logged, from Progress's maxes ("All lifts ›").
+    case allLifts
     /// Records, the Plate Wall.
     case records
     /// Every badge, a board per family.

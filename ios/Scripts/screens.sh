@@ -93,7 +93,9 @@ progress_shots() {
   WAIT=12 shot s112-progress-day-one  $NEW -stepsToday 0 -userName Sam $AM -screen progress
   WAIT=12 shot s113-progress-first-week $PROG -firstWeek -screen progress
   WAIT=14 shot s20-calendar           $PROG -screen calendar
+  WAIT=14 shot s119-calendar-scrolled $PROG -screen calendarScrolled
   WAIT=14 shot s21-lift               $PROG -screen lift
+  WAIT=14 shot s118-all-lifts         $PROG -screen allLifts
   WAIT=14 shot s22-records            $PROG -screen records
   WAIT=14 shot s23-badges             $PROG -screen badges
   WAIT=16 shot s24-badge-detail       $PROG -badgeDetail YES -screen badgeDetail

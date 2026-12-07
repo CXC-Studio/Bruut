@@ -56,6 +56,30 @@ enum ProgressLook {
     static var notLogged: Font { .system(size: 14, weight: .semibold) }
     /// A quiet tile's words, Inter Semibold 15.
     static var quietTitle: Font { .system(size: 15, weight: .semibold) }
+    /// A sentence under a hero or a chart, Inter Semibold 15.
+    static var sentence: Font { .system(size: sentenceSize, weight: .semibold) }
+    /// A switch on the wash: the picked option Inter Bold, the others Semibold.
+    static func switchWord(_ size: CGFloat, on: Bool) -> Font { .system(size: size, weight: on ? .bold : .semibold) }
+    /// A pill on the wash, Inter Semibold 12.5.
+    static var pill: Font { .system(size: 12.5, weight: .semibold) }
+    /// A row on a page's tile: the date's day Unbounded 18, a top set
+    /// Unbounded 14.5 and the rest Inter Semibold 13, the line under it
+    /// Inter Medium 12, the right-hand word Inter Bold 12.5, a name Inter
+    /// Semibold 14.5, a row's value Unbounded 15.
+    static var rowDay: Font { TileType.number(18) }
+    static var rowTop: Font { TileType.number(14.5) }
+    static var rowRest: Font { .system(size: 13, weight: .semibold) }
+    static var rowSub: Font { .system(size: 12, weight: .medium) }
+    static var rowRight: Font { .system(size: 12.5, weight: .bold) }
+    static var rowName: Font { .system(size: 14.5, weight: .semibold) }
+    static var rowValue: Font { TileType.number(15) }
+    static var rowMax: Font { TileType.number(18) }
+    /// A calendar square's date, Inter 13 (bold on a day trained), and the
+    /// month's caps over its first day, Inter Heavy 7.
+    static func calNumber(bold: Bool) -> Font { .system(size: 13, weight: bold ? .bold : .semibold) }
+    static var calTag: Font { .system(size: 7, weight: .heavy) }
+    /// The search field on the wash, Inter Medium 14.5.
+    static var search: Font { .system(size: 14.5, weight: .medium) }
 
     // MARK: Colour
 
@@ -74,6 +98,8 @@ enum ProgressLook {
     static let washWord = Color.white.opacity(0.66)
     /// Black 25%: a week's missed bar on the wash.
     static let missed = Color.black.opacity(0.25)
+    /// #3A2600: a date on a gold square.
+    static let goldInk = Color(red: 0.227, green: 0.149, blue: 0.0)
     /// Gold at 80%: a record's word after its number.
     static let goldWord = Sprint.gold.opacity(0.8)
 
@@ -316,6 +342,8 @@ struct ProgressTileHead: View {
     let caps: String
     var action: String? = nil
     var chevron = false
+    /// Grey words on the right ("13 in 3 months"), no chevron.
+    var trailing: String? = nil
 
     var body: some View {
         HStack(alignment: .center, spacing: Space.g2) {
@@ -330,6 +358,12 @@ struct ProgressTileHead: View {
                 .foregroundStyle(ProgressLook.second)
                 .lineLimit(1)
                 .fixedSize()
+            } else if let trailing {
+                Text(trailing)
+                    .font(ProgressLook.tileAction)
+                    .foregroundStyle(ProgressLook.quiet)
+                    .lineLimit(1)
+                    .fixedSize()
             } else if chevron {
                 TileChevron()
             }
@@ -436,5 +470,79 @@ struct ProgressPageHeader<Trailing: View>: View {
 extension ProgressPageHeader where Trailing == EmptyView {
     init(title: String) {
         self.init(title: title) { EmptyView() }
+    }
+}
+
+// MARK: - On the wash
+
+/// A switch on the wash: a black 26% track with a 1 pt white 6% ring, the
+/// picked option a white capsule with dark words, the others white 82%.
+struct WashSwitch<Option: Hashable>: View {
+    let options: [Option]
+    let selected: Option
+    let title: (Option) -> String
+    var height: CGFloat = 34
+    var small = false
+    var identifier: (Option) -> String = { _ in "" }
+    var label = ""
+    let select: (Option) -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(options, id: \.self) { o in
+                let on = o == selected
+                Button {
+                    guard !on else { return }
+                    Feel.selection()
+                    select(o)
+                } label: {
+                    Text(title(o))
+                        .font(ProgressLook.switchWord(small ? 12 : 13, on: on))
+                        .foregroundStyle(on ? Sprint.onPrimary : Color.white.opacity(0.82))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .padding(.horizontal, small ? 4 : 8)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: height - 6)
+                        .background(on ? Sprint.primary : Color.clear, in: .capsule)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+                .accessibilityIdentifier(identifier(o))
+            }
+        }
+        .padding(3)
+        .frame(height: height)
+        .background(Color.black.opacity(0.26), in: .capsule)
+        .overlay { Capsule().strokeBorder(Color.white.opacity(0.06), lineWidth: 1) }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(label)
+    }
+}
+
+/// A small pill on the wash, 28 tall: a kit glyph or a symbol and words.
+struct WashPill: View {
+    let title: String
+    var glyph: EquipmentGlyph.Kind? = nil
+    var symbol: String? = nil
+
+    var body: some View {
+        HStack(spacing: 7) {
+            if let glyph {
+                EquipmentIcon(kind: glyph, size: 16)
+            } else if let symbol {
+                Image(systemName: symbol).font(ProgressLook.actionChevron).accessibilityHidden(true)
+            }
+            Text(title).font(ProgressLook.pill).lineLimit(1).fixedSize()
+        }
+        .foregroundStyle(Color.white)
+        .padding(.leading, 10)
+        .padding(.trailing, 12)
+        .frame(height: 28)
+        .background(Color.black.opacity(0.26), in: .capsule)
+        .overlay { Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1) }
+        .frame(minHeight: Space.minHit)
+        .contentShape(.rect)
     }
 }

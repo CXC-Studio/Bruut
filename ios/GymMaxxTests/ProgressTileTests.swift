@@ -270,5 +270,42 @@ struct ProgressTileTests {
         #expect(ProgressTileRules.yearLine(.waiting(year: 2026, workouts: 5, needed: 3)) == "Your year, page by page. 3 more workouts open it.")
         #expect(ProgressTileRules.yearLine(.waiting(year: 2026, workouts: 7, needed: 1)) == "Your year, page by page. 1 more workout opens it.")
     }
+    // MARK: All lifts
+
+    private func logged(_ lift: String, _ date: Date, _ position: Int, _ weight: Int, _ reps: Int, record: Bool = false) -> LoggedSet {
+        LoggedSet(lift: lift, date: date, position: position, weight: weight, reps: reps, repsRight: nil, rpe: nil, record: record)
+    }
+
+    @Test func allLiftsListsEveryLiftLastTrainedFirst() {
+        let sets = [logged("Bench Press", at(11, 30), 0, 205, 5), logged("Bench Press", at(11, 30), 1, 190, 3),
+                    logged("Seated OHP", at(12, 4), 0, 140, 8, record: true), logged("Seated OHP", at(12, 4), 1, 140, 8),
+                    logged("Seated OHP", at(12, 4), 2, 140, 8), logged("Deadlift", at(12, 6, 18), 0, 385, 3)]
+        let list = AllLifts.tracked(sets, now: sunday) { _ in "" }
+        let names = list.map { $0.name }
+        // Today's deadlift isn't logged yet at 7:42 AM.
+        #expect(names == ["Seated OHP", "Bench Press"])
+        #expect(list[0].scheme == "3 × 8")
+        #expect(list[0].top == "140 × 8")
+        #expect(list[0].record)
+        #expect(list[1].scheme == "2 sets")
+        #expect(list[1].top == "205 × 5")
+        #expect(!list[1].record)
+    }
+
+    @Test func allLiftsSaysTheDay() {
+        let cal = calendar()
+        #expect(AllLifts.dayWord(at(12, 6, 6), now: sunday, calendar: cal) == "Today")
+        #expect(AllLifts.dayWord(at(12, 5), now: sunday, calendar: cal) == "Yesterday")
+        #expect(AllLifts.dayWord(at(11, 30), now: sunday, calendar: cal) == "Mon 30")
+    }
+
+    @Test func allLiftsSearchesNamesAndMuscles() {
+        let lift = TrackedLift(name: "Incline DB Press", last: sunday, top: "60 × 10", scheme: "3 × 10", record: false,
+                               muscles: "Chest Shoulders")
+        #expect(AllLifts.matches(lift, "incline"))
+        #expect(AllLifts.matches(lift, "chest"))
+        #expect(!AllLifts.matches(lift, "legs"))
+        #expect(AllLifts.matches(lift, " "))
+    }
 }
 #endif

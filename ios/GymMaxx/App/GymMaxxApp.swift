@@ -302,12 +302,15 @@ struct RootView: View {
         switch screen {
         case "train": tab = .train
         case "progress", "progressDoors": tab = .progress
-        case "calendar":
+        case "calendar", "calendarScrolled":
             tab = .progress
             progressPath.append(CalendarLink())
         case "lift":
             tab = .progress
             progressPath.append(Route.lift("Bench Press"))
+        case "allLifts":
+            tab = .progress
+            progressPath.append(Route.allLifts)
         case "records":
             tab = .progress
             progressPath.append(Route.records)
@@ -512,6 +515,7 @@ private struct RouteScreen: View {
                 ProgramDetailView(program: p) { reset() }
             }
         case .lift(let name): LiftPage(name: name)
+        case .allLifts: AllLiftsPage()
         case .records: PlateWallView()
         case .badges: BadgesView()
         case .readiness: ReadinessPage()
