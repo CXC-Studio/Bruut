@@ -1,5 +1,8 @@
-# Renders the splash's 0 s frame (the mark, plates apart) as the launch screen's image,
-# Resources/Launch.xcassets/LaunchMark. Usage: python3 Scripts/launch-mark.py <out dir>
+# Renders the splash's 0 s frame (S-AE: the app icon's mark, plates on, 180 pt wide,
+# its middle 26 pt over the screen's middle; SplashScript.markWidth and markLift) as the
+# launch screen's image, Resources/Launch.xcassets/LaunchMark. iOS centres the image on
+# the screen (UIImageRespectsSafeAreaInsets: false), so the image is the mark with 52 pt
+# of clear space under it. Usage: python3 Scripts/launch-mark.py <out dir>
 import re, sys, os, json
 from PIL import Image, ImageDraw
 plates = [
@@ -24,15 +27,18 @@ def flat(d, dx):
 out = sys.argv[1]
 os.makedirs(out, exist_ok=True)
 minx, miny, w = 96.82, 258.0, 798.72
-offs = [-285, -190, -95]  # far, middle, near: the far plate travels most
-shift = 285  # room on the left for the far plate's travel
+offs = [0, 0, 0]  # the plates on, as the icon draws them
+shift = 0
+lift = 26  # the mark's middle over the screen's middle
 for scale, name in [(2, 'launch-mark@2x.png'), (3, 'launch-mark@3x.png')]:
     W_pt = 180 * (w + 2 * shift) / w   # room both sides, so the mark sits at the centre
     H_pt = 180 * 484.72 / w
-    pad_bottom = 19
+    pad_bottom = 2 * lift
     SS = 4
     k = 180 / w * scale * SS
-    img = Image.new('RGBA', (round((W_pt + 0) * scale * SS), round((H_pt + pad_bottom) * scale * SS)), (0, 0, 0, 0))
+    # An even number of pixels high, so iOS centres it on whole pixels.
+    H_px = int(round((H_pt + pad_bottom) * scale / 2)) * 2
+    img = Image.new('RGBA', (round(W_pt * scale) * SS, H_px * SS), (0, 0, 0, 0))
     dr = ImageDraw.Draw(img)
     for d, o in list(zip(plates, offs)) + [(b, 0)]:
         poly = [((x - minx + shift) * k, (y - miny) * k) for x, y in flat(d, o)]

@@ -173,6 +173,43 @@ refresh_shots() {
   done
 }
 
+# The splash (S-AE · Split, DESIGN.md "Splash") held at exact moments
+# (-splashAt, UI tests only) over Home in each week state, each with the
+# plain Home it must end on: 3 of 4 on Sunday (home-1.png), 0 of 4 on a
+# Monday, 1 of 4 on a Wednesday, the week done, a rest day readiness asked
+# for (violet), and a new user with no program, who gets the fallback
+# (S-A2 · Stamp). Then the Reduce Motion cross-fade, halfway.
+S34="$OWNER $PPL -programDone 1 $AM"
+S04="$OWNER $WAVES -homeNow 2026-11-30T07:42 -homeWeek p-p-pp-"
+S14="$OWNER $WAVES -homeNow 2026-12-02T07:40 -homeWeek x-p-pp-"
+S44="$TRAINED $PPL -programDone 1 -trainedToday -userName Sam $PM"
+SREST="$OWNERX -stepsToday 410 $WAVES -homeNow 2026-12-05T09:10 -homeWeek x-x-x-p -restDay YES"
+SNEW="$NEW -stepsToday 0 -userName Sam $AM"
+splash_shots() {
+  local at
+  for at in 000 015 030 048 065 085 105; do
+    shot "s150-splash-3of4-$at" $S34 -splashAt "${at:0:1}.${at:1:2}"
+  done
+  shot s150-splash-3of4-home $S34 -screen home
+  shot s151-splash-0of4-048 $S04 -splashAt 0.48
+  shot s151-splash-0of4-105 $S04 -splashAt 1.05
+  shot s151-splash-0of4-home $S04 -screen home
+  shot s152-splash-1of4-048 $S14 -splashAt 0.48
+  shot s152-splash-1of4-105 $S14 -splashAt 1.05
+  shot s152-splash-1of4-home $S14 -screen home
+  shot s153-splash-4of4-048 $S44 -splashAt 0.48
+  shot s153-splash-4of4-105 $S44 -splashAt 1.05
+  shot s153-splash-4of4-home $S44 -screen home
+  shot s154-splash-rest-048 $SREST -splashAt 0.48
+  shot s154-splash-rest-105 $SREST -splashAt 1.05
+  shot s154-splash-rest-home $SREST -screen home
+  for at in 016 042 048 060 082 105; do
+    shot "s155-splash-new-$at" $SNEW -splashAt "${at:0:1}.${at:1:2}"
+  done
+  shot s155-splash-new-home $SNEW -screen home
+  shot s156-splash-3of4-reduce-motion-040 $S34 -splashAt 0.40 -reduceMotion YES
+}
+
 # Warm up once: the first launch after install is slow.
 xcrun simctl launch "$UDID" "$BUNDLE" $TRAINED >/dev/null; sleep 15
 
@@ -219,6 +256,7 @@ fi
 
 # ONLY=motion: pull to refresh's and the splash's frames, then stop.
 if [ "${ONLY:-all}" = "motion" ]; then
+  splash_shots
   refresh_shots "s160-"
   xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
   exit 0
@@ -330,7 +368,7 @@ shot s79-widgets-steps-walker     $GALLERY -screen widgets16
 # Onboarding (phase 7): each of the seven steps opened with -obStep and its
 # answer picked (launch arguments, -uiTesting only), the dumbbells-only kit
 # and its violet payoff for tomorrow, Bruut Pro as the sheet over the first
-# Home, and the splash held at the moments splash-final.jpg shows.
+# Home, and the splash held at its moments (splash_shots).
 OB="-uiTesting -onboarded NO -waterOz 58"
 shot s57-ob-name          $OB -obStep 1 -userName Sam
 shot s58-ob-goal          $OB -obStep 2 -goal 0
@@ -343,11 +381,7 @@ shot s72-ob-kit-home-gym  $OB -obStep 5 -kitPlace 1 -gymKind 1 -homeKit rack,ben
 shot s64-ob-payoff        $OB -obStep 7 -goal 0 -experience 1 -daysPerWeek 4 -kitPlace 0 -gymKind 0 -obTomorrow NO
 shot s65-ob-payoff-dumbbells $OB -obStep 7 -goal 0 -experience 1 -daysPerWeek 4 -kitPlace 2 -gymKind 1 -homeKit bench -obRack dial-52 -obTomorrow YES
 WAIT=10 shot s66-pro-sheet $NEW -userName Sam -proSheet YES -screen home
-shot s67-splash-000       $TRAINED -splashAt 0
-shot s68-splash-020       $TRAINED -splashAt 0.2
-shot s69-splash-045       $TRAINED -splashAt 0.45
-shot s70-splash-070       $TRAINED -splashAt 0.7
-shot s71-splash-095       $TRAINED -splashAt 0.95
+splash_shots
 refresh_shots "s160-"
 # Last: finishing a workout moves the program on a day for later launches.
 xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true

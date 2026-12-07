@@ -4,7 +4,7 @@ import Foundation
 import Testing
 @testable import GymMaxx
 
-private func close(_ a: CGFloat, _ b: CGFloat, _ tolerance: CGFloat = 0.01) -> Bool { abs(a - b) <= tolerance }
+private func about(_ a: CGFloat, _ b: CGFloat, _ tolerance: CGFloat = 0.01) -> Bool { abs(a - b) <= tolerance }
 
 /// Pull to refresh, W1 · Walker (RefreshWalk): progress, the threshold and
 /// its slack, the loading stride, done, the gap, and that nothing is ever
@@ -42,12 +42,12 @@ struct RefreshWalkTests {
         let half = W.frame(.pulling(gap: 50, armedFor: nil), gap: 50, reduceMotion: false)
         let full = W.frame(.pulling(gap: 100, armedFor: nil), gap: 100, reduceMotion: false)
         #expect(none.fill == 0)
-        #expect(close(half.fill, 0.5))
+        #expect(about(half.fill, 0.5))
         #expect(full.fill == 1)
         // 8 pt inside the lane's start to 8 pt inside its end: 96 pt of walk.
-        #expect(close(none.walkerX, -48))
-        #expect(close(half.walkerX, 0))
-        #expect(close(full.walkerX, 48))
+        #expect(about(none.walkerX, -48))
+        #expect(about(half.walkerX, 0))
+        #expect(about(full.walkerX, 48))
         // Feet planted: one radian of stride per 3.8 pt of ground.
         #expect(abs(half.stride - Double(48 / W.strideGround)) < 0.000_1)
         #expect(half.pose == .walk)
@@ -95,7 +95,7 @@ struct RefreshWalkTests {
         #expect(early.pose == .walk)
         #expect(later.pose == .stand)
         #expect(later.laneStroke == W.laneWidth)
-        #expect(close(later.feetY, resting.feetY))
+        #expect(about(later.feetY, resting.feetY))
         // Armed, the lane is full even if the pull eases back a little.
         let eased = W.frame(.pulling(gap: 94, armedFor: 1), gap: 94, reduceMotion: false)
         #expect(eased.fill == 1)
@@ -109,10 +109,10 @@ struct RefreshWalkTests {
         let half = W.frame(.loading(age: W.backToCentre / 2, armedFor: nil), gap: W.hold, reduceMotion: false)
         let there = W.frame(.loading(age: W.backToCentre, armedFor: nil), gap: W.hold, reduceMotion: false)
         let later = W.frame(.loading(age: 2, armedFor: nil), gap: W.hold, reduceMotion: false)
-        #expect(close(start.walkerX, 48))
-        #expect(close(half.walkerX, 24))
-        #expect(close(there.walkerX, 0))
-        #expect(close(later.walkerX, 0))
+        #expect(about(start.walkerX, 48))
+        #expect(about(half.walkerX, 24))
+        #expect(about(there.walkerX, 0))
+        #expect(about(later.walkerX, 0))
         #expect(later.pose == .walk)
         // He starts loading in the stride he finished the pull in.
         let finished = W.frame(.pulling(gap: 100, armedFor: nil), gap: 100, reduceMotion: false)
@@ -127,7 +127,7 @@ struct RefreshWalkTests {
         // The dashes move exactly as far as his feet would walk.
         let dashes = (b.dashPhase ?? 0) - (a.dashPhase ?? 0)
         let ground = CGFloat(b.stride - a.stride) * W.strideGround
-        #expect(close(dashes, ground))
+        #expect(about(dashes, ground))
         #expect(b.dashPhase != nil)
     }
 
@@ -140,7 +140,7 @@ struct RefreshWalkTests {
         let fb = W.frame(b.phase, gap: b.gap, reduceMotion: false)
         #expect(a.gap == W.hold)
         #expect(fa.stride != fb.stride)
-        #expect(close(fa.walkerX, fb.walkerX))
+        #expect(about(fa.walkerX, fb.walkerX))
     }
 
     // MARK: Done
@@ -154,7 +154,7 @@ struct RefreshWalkTests {
         #expect(cheer.green == 1)
         #expect(cheer.dashPhase == nil)
         #expect(cheer.fill == 1)
-        #expect(close(cheer.walkerX, 0))
+        #expect(about(cheer.walkerX, 0))
         // A small hop, no more than 3 pt.
         let still = W.frame(.loading(age: 5, armedFor: nil), gap: W.hold, reduceMotion: false)
         var highest: CGFloat = 0
@@ -196,8 +196,8 @@ struct RefreshWalkTests {
     @Test func reduceMotionStandsStillAndPulses() {
         let pull = W.frame(.pulling(gap: 50, armedFor: nil), gap: 50, reduceMotion: true)
         #expect(pull.pose == .stand)
-        #expect(close(pull.fill, 0.5))
-        #expect(close(pull.walkerX, 0))
+        #expect(about(pull.fill, 0.5))
+        #expect(about(pull.walkerX, 0))
         // No hop and no flash at the threshold.
         let armed = W.frame(.pulling(gap: 100, armedFor: 0.1), gap: 100, reduceMotion: true)
         let rest = W.frame(.pulling(gap: 100, armedFor: nil), gap: 100, reduceMotion: true)
@@ -208,7 +208,7 @@ struct RefreshWalkTests {
         let a = W.frame(.loading(age: 0, armedFor: nil), gap: W.hold, reduceMotion: true)
         let b = W.frame(.loading(age: W.pulsePeriod / 2, armedFor: nil), gap: W.hold, reduceMotion: true)
         #expect(a.dashPhase == nil)
-        #expect(close(a.walkerX, 0))
+        #expect(about(a.walkerX, 0))
         #expect(a.opacity > b.opacity)
         #expect(b.opacity > 0.5)
         // Done: the cheer without the hop.
@@ -257,10 +257,10 @@ struct RefreshWalkTests {
     @Test func theWalkerIsThirtyPointsTallFacingRight() {
         let t = W.walkerTransform(x: 100, feet: 200)
         let feet = W.gridFeet.applying(t)
-        #expect(close(feet.x, 100))
-        #expect(close(feet.y, 200))
+        #expect(about(feet.x, 100))
+        #expect(about(feet.y, 200))
         #expect(t.a > 0)
-        #expect(close(t.d * W.gridHeight, W.walkerHeight))
+        #expect(about(t.d * W.gridHeight, W.walkerHeight))
     }
 
     @Test func theWalkStagesEveryPhase() {

@@ -28,11 +28,15 @@ struct HomeTilePair: View {
     let openWater: () -> Void
     /// Says what a one-tap add logged, for the screen's Undo.
     var added: (String) -> Void = { _ in }
+    /// Home's pair: each tile arrives as the launch splash ends.
+    var splash = false
 
     var body: some View {
         HStack(alignment: .top, spacing: Space.g2) {
             HomeStepsTile(identifier: stepsID, open: openSteps)
+                .splashArrival(splash ? .steps : nil)
             HomeWaterTile(added: added, open: openWater)
+                .splashArrival(splash ? .water : nil)
         }
     }
 }

@@ -14,10 +14,8 @@ struct GymMaxxApp: App {
     @State private var finishedFirstRun = false
     /// Cold start only (SplashPlan): a fresh process shows the splash once,
     /// a warm return, a deep link or a UI test skips it.
-    @State private var splash = SplashClock.showsOnLaunch()
-    /// Home's scale while the splash hands off into it (SplashView).
-    @State private var homeScale: CGFloat = 1
-    /// The splash after onboarding's payoff: the zoom only, no clacks.
+    @State private var splash = SplashStage.shared.live
+    /// The splash after onboarding's payoff into the first Home.
     @State private var handoff = false
     /// The unit tests run inside the app. Then it shows nothing and starts
     /// nothing: no onboarding, Health, notifications or widgets.
@@ -36,8 +34,9 @@ struct GymMaxxApp: App {
                         .transition(.opacity)
                 } else {
                     FirstRunView { _ in
-                        // The payoff plays the splash's zoom into the first
-                        // Home; Bruut Pro rises over it (ProOffer).
+                        // The payoff plays the splash into the first Home;
+                        // Bruut Pro rises over it (ProOffer).
+                        SplashStage.shared.live = true
                         handoff = true
                         splash = true
                         onboarded = true
@@ -46,13 +45,12 @@ struct GymMaxxApp: App {
                         .transition(.opacity)
                 }
             }
-            // Home is laid out under the splash from the first frame and
-            // settles from 112% to full size through the B.
-            .scaleEffect(homeScale, anchor: UnitPoint(x: 0.5, y: 0.45))
+            // Home is laid out and working under the splash from the first
+            // frame; its pieces arrive as the splash ends (splashArrival).
             .overlay {
                 if splash {
-                    // Fully clear by the time it calls back, so it just goes.
-                    SplashView(homeScale: $homeScale, handoff: handoff) {
+                    // Its last frame is Home, so it just goes.
+                    SplashView(handoff: handoff) {
                         splash = false
                         handoff = false
                     }
@@ -218,6 +216,7 @@ struct RootView: View {
                     }
                 }
                 .padding(.bottom, BottomNav.lift)
+                .splashArrival(.nav)
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }

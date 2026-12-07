@@ -142,7 +142,7 @@ struct HomeWorkoutCard: View {
             }
             .overlay(alignment: .topLeading) {
                 Button(action: openWeek) {
-                    HomeWeekStrip(week: content.week, height: m.square)
+                    HomeWeekStrip(week: content.week, height: m.square, splash: true)
                         .frame(width: size.width - 2 * m.pad, height: m.square)
                         .contentShape(.rect)
                 }

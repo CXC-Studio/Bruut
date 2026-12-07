@@ -8,7 +8,9 @@ import SwiftUI
 /// its states from its seeded log and its launch arguments (`HomeDemo`).
 struct HomeView: View {
     @Environment(WorkoutSession.self) private var session
-    @State private var shown = Motion.uiTesting
+    /// Under the launch splash Home is already in place: the splash brings
+    /// its pieces in (splashArrival), so they don't also rise.
+    @State private var shown = Motion.uiTesting || SplashStage.shared.live
     @Binding var path: NavigationPath
     @AppStorage("firstWorkoutDone") private var firstDone = true
     @AppStorage("userName") private var name = ""
@@ -158,6 +160,10 @@ struct HomeView: View {
         }
         .scrollIndicators(.hidden)
         .bruutRefresh { await reload() }
+        // The splash lands its plates on this week (SplashLanding).
+        .onChange(of: SplashHome(day: today, week: thisWeek, rest: rest), initial: true) { _, state in
+            SplashStage.shared.noteHome(state)
+        }
         // The day's wash: red on a training day, violet when readiness says rest.
         .dayWash(rest: rest)
         .bruutBackground()
@@ -212,13 +218,19 @@ struct HomeView: View {
         VStack(alignment: .center, spacing: Space.g2) {
             HStack(alignment: .center, spacing: 0) {
                 HomeDateMark(date: now)
+                    .splashArrival(.date)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                // The splash's word lands exactly here (SplashStage), so it
+                // reads the mark's frame as drawn, nudge and all.
                 BrandWordmark(height: HomeLook.wordmarkHeight, ink: Sprint.onRed)
                     .fixedSize()
+                    .splashTarget { SplashStage.shared.noteWordmark($0) }
+                    .splashArrival(.wordmark)
                     .offset(x: HomeLook.wordmarkNudge)
                     .padding(.horizontal, HomeLook.wordmarkClear)
                     .accessibilityAddTraits(.isHeader)
                 ProfileButton(size: 36)
+                    .splashArrival(.avatar)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
             .frame(minHeight: Space.minHit)
@@ -228,6 +240,7 @@ struct HomeView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity)
+                .splashArrival(.greeting)
                 .accessibilityIdentifier("homeGreeting")
         }
     }
@@ -384,12 +397,13 @@ struct HomeView: View {
                             openWorkout: { path.append(Route.workout) },
                             openMuscles: { path.append(Route.muscles) },
                             openWeek: { path.append(CalendarLink()) })
+                .splashArrival(.card)
                 .rise(1, $shown)
 
             // Steps and water, side by side, between the card and the slot.
             HomeTilePair(openSteps: { path.append(Route.steps) },
                          openWater: { path.append(Route.water) },
-                         added: note)
+                         added: note, splash: true)
                 .padding(.top, gap)
                 .task {
                     // Reads only: Home never asks for Health access. Each
@@ -399,6 +413,7 @@ struct HomeView: View {
                 .rise(2, $shown)
 
             slot(hero)
+                .splashArrival(.slot)
                 .padding(.top, hero.slot == .empty ? 0 : HomeLook.slotGap(room: room))
                 .rise(1, $shown)
         }

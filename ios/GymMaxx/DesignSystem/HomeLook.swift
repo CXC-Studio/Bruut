@@ -700,14 +700,22 @@ struct HomeGoldPlate: View {
 struct HomeWeekStrip: View {
     let week: HomeWeek
     var height: CGFloat = 34
+    /// Home's strip: the launch splash's plates land on these squares
+    /// (SplashStage), and each arrives in its turn.
+    var splash = false
 
     var body: some View {
+        let reports = splash
         HStack(spacing: 0) {
             HStack(spacing: 6) {
                 ForEach(week.days) { d in
                     square(d)
                         .frame(maxWidth: 30)
                         .frame(height: height)
+                        .splashTarget { frame in
+                            if reports { SplashStage.shared.noteDay(d.index, frame) }
+                        }
+                        .splashArrival(reports ? .day(d.index) : nil)
                 }
             }
             Spacer(minLength: 8)
