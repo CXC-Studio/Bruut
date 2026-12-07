@@ -21,7 +21,8 @@ struct PlateWallView: View {
     private let racks: [PlateRack]
 
     init(plates: [RecordPlate]? = nil) {
-        let list = plates ?? PlateWall.current()
+        let now = HomeDemo.now
+        let list = plates ?? PlateWall.current(now: now).filter { $0.date <= now }
         self.plates = list
         self.racks = PlateWall.racks(list)
     }
@@ -29,14 +30,15 @@ struct PlateWallView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                BackHeader(title: "Records")
-                    .padding(.bottom, Space.g4)
+                ProgressPageHeader(title: "Records")
                 if racks.isEmpty {
                     BarePegBoard()
+                        .padding(.top, Space.g4)
                 } else {
                     PlateWallHero(plates: plates, racks: racks)
-                        .padding(.bottom, Space.g5)
-                    VStack(spacing: 10) {
+                        .padding(.top, 6)
+                        .padding(.bottom, 18)
+                    VStack(spacing: ProgressLook.gap) {
                         ForEach(racks) { rack in
                             PlateRackBoard(rack: rack, zoom: zoom) { selected = $0 }
                         }
@@ -45,11 +47,11 @@ struct PlateWallView: View {
             }
             .sprintScreen()
             .padding(.top, Space.g1)
-            .padding(.bottom, Space.g8 * 2)
+            .padding(.bottom, Space.g8 * 3)
         }
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
-        .aheadPage()
+        .progressPage()
         .sheet(item: $selected) { plate in
             PlateDetailSheet(plate: plate)
                 .zoomDestination(plate.id, in: zoom)
@@ -61,29 +63,60 @@ struct PlateWallView: View {
 
 // MARK: - Hero
 
-/// "9 records / on 5 lifts", the 9 in gold, then the newest in a sentence.
+/// "13 plates / on 7 lifts" in gold with the newest plate at the right,
+/// the newest record on its own day, and the records by month.
 private struct PlateWallHero: View {
     let plates: [RecordPlate]
     let racks: [PlateRack]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.g4) {
-            BigCount(number: "\(plates.count)", noun: plates.count == 1 ? "record" : "records",
-                     state: "on \(countLabel(racks.count, "lift"))", stateColor: Sprint.muted, numberColor: Sprint.gold)
-            if let newest = plates.first {
-                MathLine(text: line(newest), size: .body.weight(.semibold))
+        let newest = plates.max { $0.date < $1.date }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: Space.g2) {
+                ProgressHero(number: "\(plates.count)", noun: plates.count == 1 ? "plate" : "plates",
+                             state: "on \(countLabel(racks.count, "lift"))", numberColor: Sprint.gold, nounColor: Sprint.gold)
+                    .fixedSize(horizontal: true, vertical: false)
+                Spacer(minLength: 4)
+                if let newest {
+                    EngravedPlate(set: newest.setText, side: 78)
+                        .shadow(color: Color.black.opacity(0.45), radius: 8, x: 0, y: 6)
+                        .rotationEffect(.degrees(-8))
+                        .padding(.top, -4)
+                        .accessibilityHidden(true)
+                }
             }
+            if let newest {
+                let words = ProgressTileRules.records(plates: [(date: newest.date, weight: newest.weight, setText: newest.setText, lift: newest.lift)],
+                                                      now: HomeDemo.now, calendar: TrainingLog.calendar)
+                Text(words.caps)
+                    .font(ProgressLook.footCaps)
+                    .tracking(0.9)
+                    .foregroundStyle(ProgressLook.washWord)
+                    .padding(.top, 20)
+                Text("\(Text(words.weight).font(ProgressLook.tileTitle(22)).foregroundStyle(Sprint.gold))\(Text(words.tail).font(ProgressLook.sentence).foregroundStyle(Sprint.gold.opacity(0.9)))")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .padding(.top, 4)
+            }
+            ProgressStats(stats: Self.stats(plates, newest: newest))
+                .padding(.top, 18)
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("plateWallHero")
     }
 
-    /// "Newest today: **140 × 8** on the seated overhead press."
-    private func line(_ p: RecordPlate) -> Text {
+    /// "5 in Oct · 7 in Nov · 1 in Dec" (the last three months with a
+    /// record), then the newest one's gain ("+5 lb, newest").
+    static func stats(_ plates: [RecordPlate], newest: RecordPlate?) -> [ProgressStat] {
         let cal = TrainingLog.calendar
-        let when = cal.isDateInToday(p.date) ? "today" : (cal.isDateInYesterday(p.date) ? "yesterday" : PlateWall.dayText(p.date))
-        let set = Text(p.setText).foregroundStyle(Color.white).bold()
-        return Text("Newest \(when): \(set) on the \(LiftWords.inSentence(p.lift)).")
+        let byMonth = Dictionary(grouping: plates, by: { cal.dateInterval(of: .month, for: $0.date)?.start ?? $0.date })
+        var out = byMonth.keys.sorted().suffix(3).map { start in
+            ProgressStat(value: "\(byMonth[start]?.count ?? 0)", word: "in \(start.formatted(.dateTime.month(.abbreviated)))", gold: true)
+        }
+        if let n = newest, !n.gain.isEmpty, let unit = n.gainLabel.split(separator: " ").first {
+            out.append(ProgressStat(value: n.gain, word: "\(unit), newest", gold: true))
+        }
+        return out
     }
 }
 
@@ -194,14 +227,14 @@ private struct PlateRackBoard: View {
 /// The rack's sizes, shared by the bar, the pegs and the plates.
 private enum PlateRackMetrics {
     /// The plate's side: three on a bar, the set still readable.
-    static let side: CGFloat = 90
-    /// Between plates, so the pegs stand about 100 apart.
-    static let gap: CGFloat = 12
+    static let side: CGFloat = 60
+    /// Between plates, so the pegs stand 88 apart.
+    static let gap: CGFloat = 28
     /// From the top of the rack to the top of the bar.
     static let rodTop: CGFloat = 6
     static let rodHeight: CGFloat = 9
     /// The peg, from its cap on the bar to where the rim sits on it.
-    static let peg: CGFloat = 22
+    static let peg: CGFloat = 16
 }
 
 /// A plate on its peg: the real engraved award hanging from the peg's top,
@@ -273,7 +306,8 @@ struct EngravedPlate: View {
                 .frame(width: side, height: side)
             VStack(spacing: 0) {
                 Text(number)
-                    .wide(.stat)
+                    .font(TileType.number(side * 0.25))
+                    .tracking(-0.05 * side * 0.25)
                     .foregroundStyle(Sprint.gold)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
@@ -286,7 +320,7 @@ struct EngravedPlate: View {
                         .dynamicTypeSize(...DynamicTypeSize.large)
                 }
             }
-            .frame(width: side * 0.52)
+            .frame(width: side * 0.7)
         }
         .frame(width: side, height: side)
     }

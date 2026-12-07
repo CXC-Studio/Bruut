@@ -874,15 +874,16 @@ struct MusclesView: View {
     @AppStorage("muscleMapHintSeen") private var hintSeen = false
 
     var body: some View {
-        let logged = MuscleActivity.loggedSets(session: session)
-        let summary = MuscleActivity.summary(of: logged, window: window)
+        let now = HomeDemo.now
+        let logged = MuscleActivity.loggedSets(session: session, now: now)
+        let summary = MuscleActivity.summary(of: logged, now: now, window: window)
         let pick = selected ?? sorted(summary).first
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                BackHeader(title: "Muscles")
-                    .padding(.bottom, Space.g4)
+                ProgressPageHeader(title: "Muscles")
                 hero(summary)
-                    .padding(.bottom, Space.g4)
+                    .padding(.top, 6)
+                    .padding(.bottom, 18)
                 controls
                     .padding(.bottom, Space.g4)
                 figures(summary, pick: pick)
@@ -914,10 +915,10 @@ struct MusclesView: View {
             }
             .sprintScreen()
             .padding(.top, Space.g1)
-            .padding(.bottom, Space.g8 * 2)
+            .padding(.bottom, Space.g8 * 3)
         }
         .scrollIndicators(.hidden)
-        .aheadPage()
+        .progressPage()
         .accessibilityIdentifier("musclesView")
         .sheet(item: $detail) { m in
             MuscleDetailSheet(muscle: m, summary: summary,
@@ -931,20 +932,31 @@ struct MusclesView: View {
     /// Recovery: the fresh groups and the days since the last workout.
     private func hero(_ s: MuscleSummary) -> some View {
         let groups = Muscle.allCases.count
-        return VStack(alignment: .leading, spacing: Space.g3) {
+        let lit = Set(Muscle.allCases.filter { s.sets($0) >= 1 })
+        return VStack(alignment: .leading, spacing: 20) {
+            HStack(alignment: .top, spacing: Space.g2) {
+                if mode == .sets {
+                    ProgressHero(number: "\(s.hardSets)", noun: s.hardSets == 1 ? "set" : "sets",
+                                 state: window == .week ? "this week" : "in 4 weeks")
+                        .fixedSize(horizontal: true, vertical: false)
+                } else {
+                    let fresh = Muscle.allCases.filter { s.state($0) == .fresh }.count
+                    ProgressHero(number: "\(fresh)", noun: "fresh", state: "of \(groups) groups")
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+                Spacer(minLength: 4)
+                // The tile's picture: this week's body, chest up.
+                HalftoneBody(side: .front, lit: lit, region: .upper, spacing: 2.6)
+                    .frame(width: 96, height: 84)
+                    .padding(.top, -6)
+            }
             if mode == .sets {
                 let trained = Muscle.allCases.filter { s.sets($0) >= 0.25 }.count
-                BigCount(number: "\(s.hardSets)", noun: s.hardSets == 1 ? "set" : "sets",
-                         state: window == .week ? "this week" : "in 4 weeks", stateColor: Sprint.muted)
-                MathLine(text: Text("\(Text("\(trained) of \(groups)").foregroundStyle(Color.white).bold()) muscle groups trained."),
-                         size: .body.weight(.semibold))
+                ProgressSentence(words: ProgressWords([.bold("\(trained) of \(groups)"), .plain(" groups trained.")]))
             } else {
-                let fresh = Muscle.allCases.filter { s.state($0) == .fresh }.count
                 let days = s.lastWorkout.map { MuscleActivity.daysSince($0, now: s.now) }
-                BigCount(number: "\(fresh)", noun: "fresh", state: "of \(groups) groups", stateColor: Sprint.muted)
-                MathLine(text: Text(days.map { $0 == 0 ? "You trained today." : "\($0) \($0 == 1 ? "day" : "days") since your last workout." }
-                                    ?? "No workouts logged yet."),
-                         size: .body.weight(.semibold))
+                ProgressSentence(words: ProgressWords([.plain(days.map { $0 == 0 ? "You trained today." : "\($0) \($0 == 1 ? "day" : "days") since your last workout." }
+                                                              ?? "No workouts logged yet.")]))
             }
         }
         .animation(still ? nil : Motion.settle, value: mode)
@@ -956,19 +968,18 @@ struct MusclesView: View {
     /// Trained / Recovery, and 7 days / 4 wks, in one row.
     private var controls: some View {
         HStack(spacing: Space.g2) {
-            MiniTrack(options: MuscleMode.allCases, selected: mode, title: { $0.rawValue },
-                      identifier: { "pane-\($0.rawValue)" }, label: "View") { m in
+            WashSwitch(options: MuscleMode.allCases, selected: mode, title: { $0.rawValue },
+                       identifier: { "pane-\($0.rawValue)" }, label: "View") { m in
                 Motion.perform(Motion.settle, reduceMotion: reduceMotion) { mode = m }
             }
             .accessibilityIdentifier("muscleMode")
             if mode == .sets {
-                MiniTrack(options: MuscleWindow.allCases, selected: window, title: { $0 == .week ? "7 days" : "4 wks" },
-                          identifier: { "muscleWindow-\($0.days)" }, label: "Window") { w in
+                WashSwitch(options: MuscleWindow.allCases, selected: window, title: { $0 == .week ? "7 days" : "4 wks" },
+                           identifier: { "muscleWindow-\($0.days)" }, label: "Window") { w in
                     Motion.perform(Motion.settle, reduceMotion: reduceMotion) { window = w }
                 }
                 .accessibilityIdentifier("muscleWindow")
             }
-            Spacer(minLength: 0)
         }
     }
 
