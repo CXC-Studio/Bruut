@@ -307,5 +307,33 @@ struct ProgressTileTests {
         #expect(!AllLifts.matches(lift, "legs"))
         #expect(AllLifts.matches(lift, " "))
     }
+    // MARK: Year in Iron
+
+    @Test func longestRunIsTheWeeksOnTargetInARow() {
+        let cal = calendar()
+        var logs: [WorkoutLog] = []
+        for week in 0..<5 {
+            for d in [0, 2, 4] {
+                logs.append(WorkoutLog(date: cal.date(byAdding: .day, value: week * 7 + d, to: at(11, 2))!, volume: 10_000, records: []))
+            }
+        }
+        // A short week before them breaks nothing after it.
+        logs.append(WorkoutLog(date: at(10, 20), volume: 10_000, records: []))
+        let range = YearInIron.yearRange(2026, calendar: cal)!
+        let run = YearInIron.longestRunWeeks(logs: logs, restDays: [], target: 3, range: range, now: sunday)
+        #expect(run.count == 5)
+        #expect(run.last?.state == .current)
+        let total = run.reduce(0) { $0 + $1.sessions }
+        #expect(total == 15)
+    }
+
+    @Test func poundsByLiftAreBiggestFirst() {
+        let sets = [logged("Bench Press", at(11, 2), 0, 100, 5), logged("Bench Press", at(11, 4), 0, 100, 5),
+                    logged("Back Squat", at(11, 3), 0, 200, 5), logged("Deadlift", at(11, 5), 0, 300, 5)]
+        let lifts = YearInIron.liftVolumes(sets)
+        let names = lifts.map { $0.name }
+        #expect(names == ["Deadlift", "Back Squat", "Bench Press"])
+        #expect(lifts.first?.pounds == 1_500)
+    }
 }
 #endif

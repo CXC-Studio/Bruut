@@ -195,6 +195,20 @@ struct YearInIron: Identifiable {
     let favouriteHour: Int?
     /// Twelve rows, January first, each month's days in order.
     let heatmap: [[YearCell]]
+    /// Pounds moved in each month, January first.
+    var monthVolumes: [Int] = []
+    /// Workouts by the hour they started, 0 to 23.
+    var hours: [Int] = []
+    /// The year's first workout: the days before it are before Bruut.
+    var firstWorkout: Date? = nil
+    /// Pounds moved per lift from the year's sets (both bells of a pair),
+    /// biggest first.
+    var liftVolumes: [LiftVolume] = []
+
+    struct LiftVolume: Hashable {
+        let name: String
+        let pounds: Int
+    }
 
     var id: Int { year }
 
@@ -317,7 +331,42 @@ struct YearInIron: Identifiable {
             favouriteWeekdayName: favouriteDay.flatMap { dayNames.indices.contains($0 - 1) ? dayNames[$0 - 1] : nil },
             slots: slots, favouriteSlot: favouriteSlot,
             favouriteHour: busiestIndex(byHour, tieBreak: nil),
-            heatmap: dayGrid(logs: logs, sets: sets, range: range, calendar: calendar, today: today))
+            heatmap: dayGrid(logs: logs, sets: sets, range: range, calendar: calendar, today: today),
+            monthVolumes: monthVolume, hours: byHour, firstWorkout: logs.first?.date,
+            liftVolumes: liftVolumes(sets))
+    }
+
+    /// Pounds moved per lift (weight × reps, both bells of a pair), biggest first.
+    static func liftVolumes(_ sets: [LoggedSet]) -> [LiftVolume] {
+        var by: [String: (name: String, lb: Int)] = [:]
+        for s in sets where s.weight > 0 && s.reps > 0 {
+            let key = s.lift.lowercased()
+            let lb = s.weight * s.reps * (SetStyle.of(s.lift) == .pair ? 2 : 1)
+            by[key] = (by[key]?.name ?? s.lift, (by[key]?.lb ?? 0) + lb)
+        }
+        return by.values.map { LiftVolume(name: $0.name, pounds: $0.lb) }
+            .sorted { $0.pounds != $1.pounds ? $0.pounds > $1.pounds : $0.name < $1.name }
+    }
+
+    /// The year's longest run of weeks on target, its weeks oldest first
+    /// (the run that `longestRun` counts). Empty with none.
+    static func longestRunWeeks(logs: [WorkoutLog], restDays: [Date], target: Int, range: Range<Date>, now: Date) -> [TrainingWeek] {
+        let end = min(now, range.upperBound.addingTimeInterval(-1))
+        let summary = TrainingLog.summary(logs: logs.filter { $0.date <= end }, restDays: restDays, target: target,
+                                          now: end, weeksBack: 10_000)
+        var run: [TrainingWeek] = []
+        var best: [TrainingWeek] = []
+        for week in summary.weeks {
+            switch week.state {
+            case .missed: run = []
+            case .current: if week.sessions >= week.target { run.append(week) }
+            case .hit, .frozen: run.append(week)
+            }
+            if (week.start < range.upperBound), (week.start.addingTimeInterval(7 * 86_400) > range.lowerBound), run.count > best.count {
+                best = run
+            }
+        }
+        return best
     }
 
     /// The index with the most, ties to the bigger `tieBreak` and then the

@@ -85,7 +85,7 @@ progress_se_shots() {
   WAIT=12 shot "s114-$T-progress"   $PROG -screen progress
   WAIT=14 shot "s115-$T-lift"       $PROG -screen lift
   WAIT=14 shot "s116-$T-calendar"   $PROG -screen calendar
-  WAIT=14 shot "s117-$T-year"       $PROG -screen yearInIron
+  WAIT=16 shot "s117-$T-year"       $PROG -yearPage 7 -screen yearInIron
 }
 progress_shots() {
   WAIT=12 shot s07-progress           $PROG -screen progress
@@ -102,7 +102,11 @@ progress_shots() {
   WAIT=14 shot s25-muscles            $PROG -screen muscles
   WAIT=14 shot s26-recap              $PROG -screen recap
   WAIT=14 shot s27-muscle-callout     $PROG -screen muscleCallout
-  WAIT=14 shot s28-year-in-iron       $PROG -screen yearInIron
+  WAIT=16 shot s28-year-in-iron       $PROG -screen yearInIron
+  for n in 2 3 4 5 6 7; do
+    WAIT=16 shot "s12$n-year-$n"      $PROG -yearPage $n -screen yearInIron
+  done
+  WAIT=16 shot s128-year-share        $PROG -yearShareCard -screen yearInIron
 }
 
 # Warm up once: the first launch after install is slow.

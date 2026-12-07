@@ -20,6 +20,8 @@ struct ProgressTab: View {
     @State private var inbox = BadgeInbox.shared
     /// The tab stack's namespace, for the screens pushed through `Route`.
     @Environment(\.zoomNamespace) private var stackZoom
+    /// Year in Iron, open as a book over the tabs.
+    @State private var book: YearInIronLink?
 
     var body: some View {
         let _ = reloads
@@ -98,6 +100,20 @@ struct ProgressTab: View {
         .task(id: steps.loaded) {
             if steps.loaded { await history.load() }
         }
+        .fullScreenCover(item: $book) { link in
+            YearInIronPage(year: link.year)
+                .environment(session)
+        }
+        .task {
+            // The screenshot walk's book: opened over the tab once it's drawn,
+            // and asked again if a busy launch dropped it.
+            guard Motion.uiTesting, UserDefaults.standard.string(forKey: "screen") == "yearInIron",
+                  case .ready(let y) = YearInIron.currentStatus(now: HomeDemo.now) else { return }
+            for _ in 0..<3 where book == nil {
+                try? await Task.sleep(for: .milliseconds(1500))
+                book = YearInIronLink(year: y)
+            }
+        }
     }
 
     // MARK: Hero
@@ -154,7 +170,7 @@ struct ProgressTab: View {
     @ViewBuilder
     private func yearTile(_ board: ProgressBoard) -> some View {
         if case .ready(let y) = board.year {
-            NavigationLink(value: YearInIronLink(year: y)) { YearTile(year: y, line: ProgressTileRules.yearLine(board.year), opens: true) }
+            Button { book = YearInIronLink(year: y) } label: { YearTile(year: y, line: ProgressTileRules.yearLine(board.year), opens: true) }
                 .buttonStyle(.plain)
                 .pressFeel()
                 .accessibilityIdentifier("yearInIron")

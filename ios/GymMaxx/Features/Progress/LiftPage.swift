@@ -404,7 +404,7 @@ private struct SessionRow: View {
 /// between them; dashed guides at two round values labelled right; months
 /// under it. The held session gets a ring, a line up to its callout, and
 /// the other dots dim while scrubbing.
-private struct LiftDots: View {
+struct LiftDots: View {
     let points: [LiftSeries.Point]
     let held: Int?
     let scrubbing: Bool

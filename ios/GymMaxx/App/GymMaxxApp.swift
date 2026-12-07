@@ -321,10 +321,8 @@ struct RootView: View {
             tab = .progress
             progressPath.append(Route.muscles)
         case "yearInIron":
+            // The book is a cover over the tab (ProgressTab opens it).
             tab = .progress
-            if case .ready(let year) = YearInIron.currentStatus() {
-                progressPath.append(YearInIronLink(year: year))
-            }
         case "recap":
             tab = .progress
             progressPath.append(Route.monthlyRecap)
