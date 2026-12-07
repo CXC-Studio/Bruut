@@ -176,10 +176,12 @@ nonisolated struct PulseLine: Shape {
 /// says what the screen is.
 struct DayHeader: View {
     let title: String
+    /// The day it says: today, or the screenshot walk's moment.
+    var date: Date = .now
 
     var body: some View {
         HStack(spacing: Space.g3) {
-            Text("\(Day.today) · \(title)")
+            Text("\(Day.header(date)) · \(title)")
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(Color.white.opacity(0.86))
                 .lineLimit(1)

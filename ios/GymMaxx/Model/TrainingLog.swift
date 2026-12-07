@@ -263,6 +263,8 @@ enum TrainingLog {
         let args = ProcessInfo.processInfo.arguments
         if args.contains("-firstWorkoutDone"), !defaults.bool(forKey: "firstWorkoutDone") { return [] }
         if args.contains("-firstSessions") { return demo(weeks: [3, 2], lapsed: false) }
+        // Progress's young log: one week, this one, and nothing before it.
+        if args.contains("-firstWeek") { return demo(weeks: [3], lapsed: false) }
         guard defaults.object(forKey: "firstWorkoutDone") as? Bool ?? true else { return nil }
         // Four short weeks that miss the target, then eleven on it and this
         // one: an 11-week streak, and over 90 days of history so every

@@ -74,6 +74,35 @@ train_shots() {
   WAIT=12 shot "${T}done"          $LOGGER -screen done
 }
 
+# Progress (the Bento tab, design/bruut-ahead/progress-tab.html ?shot=C) and
+# its pages, at the mockups' moment: Sunday 7:42 AM, Mon, Wed and Fri
+# trained, Pull to do (the demo pinned to it, as Train's walk). The young
+# logs: day one (nothing logged: no records, no badges) and the first week
+# (-firstWeek: three workouts, no records yet).
+PROG="$OWNER $PPL -programDone 1 $AM -demoAtHomeNow"
+progress_se_shots() {
+  local T="$1"
+  WAIT=12 shot "s114-$T-progress"   $PROG -screen progress
+  WAIT=14 shot "s115-$T-lift"       $PROG -screen lift
+  WAIT=14 shot "s116-$T-calendar"   $PROG -screen calendar
+  WAIT=14 shot "s117-$T-year"       $PROG -screen yearInIron
+}
+progress_shots() {
+  WAIT=12 shot s07-progress           $PROG -screen progress
+  WAIT=14 shot s19-progress-doors     $PROG -screen progressDoors
+  WAIT=12 shot s112-progress-day-one  $NEW -stepsToday 0 -userName Sam $AM -screen progress
+  WAIT=12 shot s113-progress-first-week $PROG -firstWeek -screen progress
+  WAIT=14 shot s20-calendar           $PROG -screen calendar
+  WAIT=14 shot s21-lift               $PROG -screen lift
+  WAIT=14 shot s22-records            $PROG -screen records
+  WAIT=14 shot s23-badges             $PROG -screen badges
+  WAIT=16 shot s24-badge-detail       $PROG -badgeDetail YES -screen badgeDetail
+  WAIT=14 shot s25-muscles            $PROG -screen muscles
+  WAIT=14 shot s26-recap              $PROG -screen recap
+  WAIT=14 shot s27-muscle-callout     $PROG -screen muscleCallout
+  WAIT=14 shot s28-year-in-iron       $PROG -screen yearInIron
+}
+
 # Warm up once: the first launch after install is slow.
 xcrun simctl launch "$UDID" "$BUNDLE" $TRAINED >/dev/null; sleep 15
 
@@ -82,6 +111,11 @@ xcrun simctl launch "$UDID" "$BUNDLE" $TRAINED >/dev/null; sleep 15
 # the nav there too. Then stop.
 if [ "${SET:-all}" = "small" ]; then
   T="${TAG:-small}"
+  if [ "${ONLY:-all}" = "progress" ]; then
+    progress_se_shots "$T"
+    xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
+    exit 0
+  fi
   train_shots "s110-$T-"
   if [ "${ONLY:-all}" = "train" ]; then
     xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
@@ -96,6 +130,14 @@ if [ "${SET:-all}" = "small" ]; then
   shot "s98-$T-home-rest-planned"   $OWNERX -stepsToday 150 $WAVES -homeNow 2026-12-01T09:10 -homeWeek x-p-pp- -screen home
   shot "s85-$T-home-long-lift"      $OWNER -program Dumbbell_Full_Body -programDone 1 $AM -screen home
   shot "s97-$T-home-long-title"     $OWNERX -stepsToday 1000 -program Tiered_LP -programDone 1 $AM -screen home
+  progress_se_shots "$T"
+  xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
+  exit 0
+fi
+
+# ONLY=progress: Progress and its pages, then stop.
+if [ "${ONLY:-all}" = "progress" ]; then
+  progress_shots
   xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
   exit 0
 fi
@@ -124,24 +166,14 @@ fi
 shot s01-home         $TRAINED -screen home
 shot s02-home-day-one $NEW -stepsToday 0 -screen home
 shot s03-home-rest    $TRAINED -restDay YES -screen home
-shot s07-progress     $TRAINED $WAVES -screen progress
 shot s08-health       $HEALTH -screen health
 WAIT=12 shot s09-profile      $HEALTH -screen profile
 # The workout itself and what follows it, then the plan, the library and
 # a how-to.
 # Progress and the pages behind it. Pushed pages open after launch, so
 # they get a longer wait.
-WAIT=12 shot s19-progress-doors $TRAINED $WAVES -screen progressDoors
-WAIT=12 shot s20-calendar     $TRAINED $WAVES -screen calendar
-WAIT=12 shot s21-lift         $TRAINED $WAVES -screen lift
-WAIT=12 shot s22-records      $TRAINED $WAVES -screen records
-WAIT=12 shot s23-badges       $TRAINED $WAVES -screen badges
-WAIT=14 shot s24-badge-detail $TRAINED $WAVES -badgeDetail YES -screen badgeDetail
-WAIT=12 shot s25-muscles      $TRAINED $WAVES -screen muscles
-WAIT=12 shot s26-recap        $TRAINED $WAVES -screen recap
+progress_shots
 # The muscle map with the chest picked (its callout), and Year in Iron.
-WAIT=12 shot s27-muscle-callout $TRAINED $WAVES -screen muscleCallout
-WAIT=12 shot s28-year-in-iron $TRAINED $WAVES -screen yearInIron
 # Health and the pages behind it, Water with the drink picker, Steps, and
 # Profile's app icon picker.
 WAIT=12 shot s29-readiness    $HEALTH -screen readiness
