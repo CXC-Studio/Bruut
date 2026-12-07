@@ -203,16 +203,23 @@ struct HomeView: View {
 
     // MARK: Top row
 
-    /// BRUUT in black on the wash and the avatar that opens Profile, then
-    /// one line: "Sun, Dec 6 · Good morning, Sam". The calendar lives
-    /// on Progress.
+    /// The header (D2, design/bruut-ahead/home-header.png): BRUUT in black
+    /// at the row's centre (1.5 pt right of it), the avatar that opens
+    /// Profile at the right, the date on the left ("SUN" over "Dec 6"),
+    /// then the greeting centred under the mark. The calendar lives on
+    /// Progress.
     private func topRow(_ now: Date) -> some View {
-        VStack(alignment: .leading, spacing: Space.g2) {
-            HStack(alignment: .center, spacing: Space.g2) {
-                BrandWordmark(height: 24, ink: Sprint.onRed)
+        VStack(alignment: .center, spacing: Space.g2) {
+            HStack(alignment: .center, spacing: 0) {
+                HomeDateMark(date: now)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                BrandWordmark(height: HomeLook.wordmarkHeight, ink: Sprint.onRed)
+                    .fixedSize()
+                    .offset(x: HomeLook.wordmarkNudge)
+                    .padding(.horizontal, HomeLook.wordmarkClear)
                     .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: Space.g2)
                 ProfileButton(size: 36)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
             .frame(minHeight: Space.minHit)
             Text(greetingLine(now))
@@ -220,14 +227,14 @@ struct HomeView: View {
                 .foregroundStyle(Color.white.opacity(0.86))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity)
                 .accessibilityIdentifier("homeGreeting")
         }
     }
 
-    /// "Sun, Dec 6 · Good morning, Sam"
+    /// "Good morning, Sam", or "Good morning" with no name.
     private func greetingLine(_ now: Date) -> String {
-        let hello = name.isEmpty ? Self.greeting(now) : "\(Self.greeting(now)), \(name)"
-        return "\(Day.header(now)) · \(hello)"
+        name.isEmpty ? Self.greeting(now) : "\(Self.greeting(now)), \(name)"
     }
 
     /// Good morning until noon, good afternoon until five, then good evening.

@@ -54,6 +54,11 @@ struct BrandWordmark: View {
 
     private static let letters: [BrandGlyph.Letter] = [.b, .r, .u, .u, .t]
 
+    /// The mark's laid-out width at `height`: its letters and the gaps.
+    static func width(height: CGFloat) -> CGFloat {
+        letters.reduce(0) { $0 + BrandGlyph.width($1) } * height / 100 + CGFloat(letters.count - 1) * height * 0.09
+    }
+
     var body: some View {
         let color = ink ?? Sprint.red
         let stagger = Motion.stagger

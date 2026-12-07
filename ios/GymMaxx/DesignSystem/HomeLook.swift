@@ -73,6 +73,23 @@ enum HomeLook {
     /// Clear space between the Start button and the floating nav.
     static let navGap: CGFloat = 20
 
+    // MARK: The header (D2)
+
+    /// The date on the left of the top row: the weekday in caps, Inter
+    /// Bold 11 at 10% tracking, white 70%, over "Dec 6" in the card's
+    /// Unbounded at 17.
+    static var dateCaps: Font { .system(size: 11, weight: .bold) }
+    static let dateCapsTracking: CGFloat = 1.1
+    static let dateSize: CGFloat = 17
+    static var dateDay: Font { TileType.number(dateSize) }
+    /// The wordmark's height on Home's top row.
+    static let wordmarkHeight: CGFloat = 24
+    /// The wordmark sits 1.5 pt right of the row's centre: its heavy B
+    /// makes the italic mark read left of centre.
+    static let wordmarkNudge: CGFloat = 1.5
+    /// The least clear space between the date and the wordmark.
+    static let wordmarkClear: CGFloat = 10
+
     // MARK: The workout card (home.html, CE2)
 
     /// From the card to the tiles, and from the tiles to the button: the
@@ -840,5 +857,49 @@ struct HomeFirstScreen: Layout {
                               proposal: ProposedViewSize(width: bounds.width, height: h))
             y += h
         }
+    }
+}
+
+// MARK: - The header's date (D2)
+
+/// Home's two-line date: "SUN" over "Dec 6", in the phone's language.
+nonisolated enum HomeDate {
+    static func weekday(_ date: Date, locale: Locale = .autoupdatingCurrent) -> String {
+        date.formatted(Date.FormatStyle(locale: locale).weekday(.abbreviated)).uppercased(with: locale)
+    }
+
+    static func day(_ date: Date, locale: Locale = .autoupdatingCurrent) -> String {
+        date.formatted(Date.FormatStyle(locale: locale).month(.abbreviated).day())
+    }
+
+    /// The width the date may take on a row `width` wide (inside the
+    /// gutters): half of what the centred wordmark and its clear space
+    /// leave. The date shrinks to fit it rather than touch the mark.
+    static func room(rowWidth width: CGFloat, wordmark: CGFloat) -> CGFloat {
+        max(0, (width - wordmark - 2 * HomeLook.wordmarkClear) / 2 - HomeLook.wordmarkNudge)
+    }
+}
+
+/// The date on Home's top row, no container: the weekday caps over the
+/// month and day. It shrinks before it would reach the wordmark.
+struct HomeDateMark: View {
+    let date: Date
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(HomeDate.weekday(date))
+                .font(HomeLook.dateCaps)
+                .tracking(HomeLook.dateCapsTracking)
+                .foregroundStyle(Color.white.opacity(0.7))
+            Text(HomeDate.day(date))
+                .font(HomeLook.dateDay)
+                .tracking(-0.035 * HomeLook.dateSize)
+                .foregroundStyle(Color.white)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(date.formatted(.dateTime.weekday(.wide).month(.wide).day()))
+        .accessibilityIdentifier("homeDate")
     }
 }
