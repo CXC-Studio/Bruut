@@ -863,7 +863,7 @@ struct HomeFirstScreen: Layout {
 // MARK: - The header's date (D2)
 
 /// Home's two-line date: "SUN" over "Dec 6", in the phone's language.
-nonisolated enum HomeDate {
+enum HomeDate {
     static func weekday(_ date: Date, locale: Locale = .autoupdatingCurrent) -> String {
         date.formatted(Date.FormatStyle(locale: locale).weekday(.abbreviated)).uppercased(with: locale)
     }
