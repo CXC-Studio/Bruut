@@ -1,400 +1,261 @@
-<title>Bruut Onboarding</title>
-<meta name="claude:viewport-fit-sides" content="cover">
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BRUUT Onboarding</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600;700;800&family=Inter:wght@400;500;600;700;800&family=Barlow+Condensed:ital,wght@1,800;1,900&display=swap" rel="stylesheet">
 <style>
-/* VOICE work: a design review for one person
-   IDEA first open to first Home in seven screens, each question with its own colour moment, and one icon family for the whole flow
-   PICTURE four parts: the questions, the payoff, Bruut Pro and first Home, the onboarding icons with the goal-colour question, and the icon treatments compared
-   COLOUR graphite wall; black screens; each step's colour (red, gold to confirm, emerald, blue, red, emerald) lives in two-tone icons with no chip behind them, the progress bar, the last words of the question, the dot picture and the picked row, which takes a ring and glow; the one primary button is white; no lilac, no lime
-   TYPE Unbounded (questions, titles and numbers) + Inter (everything else)
-   LAYOUT title across the top, then a row of phones per part with a note under each */
-:root{color-scheme:light dark;--bg:light-dark(#e6e3df,#111112);--ink:light-dark(#141414,#ededed);--mute:light-dark(#5b5853,#a19f9b);--line:light-dark(#cfcac3,#2a2a2c);--card:light-dark(#f3f1ee,#1a1a1c)}
-:root[data-theme=light]{color-scheme:light}
-:root[data-theme=dark]{color-scheme:dark}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#111112}}
-*{box-sizing:border-box;min-width:0}
-body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,-apple-system,system-ui,sans-serif;overflow-x:clip;margin:0}
-.band{padding-block:clamp(28px,4vw,52px) 4px;padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
-.wrap{max-width:1540px;margin:0 auto}
-h1{font:700 clamp(30px,4.4vw,48px)/1.05 Unbounded,sans-serif;letter-spacing:-.03em;margin:0 0 12px}
-.lede{max-width:82ch;color:var(--mute);margin:0;font-size:17px}
-.shot{padding:28px max(2vw,16px) 36px;max-width:1996px;margin:0 auto}
-.shot.six{max-width:1240px}
-.shot.six .rail{flex-wrap:wrap;row-gap:30px;overflow:visible}
-.flow{height:760px;box-sizing:border-box;border-radius:40px;background:#0b0b0c;color:#fff;padding:30px 28px}
-.flow .fh{font:700 22px Unbounded;letter-spacing:-.03em;margin-bottom:18px}
-.flow .fr{display:flex;align-items:flex-start;gap:12px;padding:9px 0;border-top:1px solid rgba(255,255,255,.07)}
-.flow .fr i{flex:none;width:12px;height:12px;border-radius:4px;margin-top:5px}
-.flow .fr b{flex:none;width:18px;font:700 15px Unbounded;color:#8d8d94}
-.flow .fr span{font:600 15.5px/1.3 Inter;letter-spacing:-.01em}
-.flow .fr small{display:block;font:500 12.5px/1.35 Inter;color:#8d8d94;margin-top:2px}
-.flow .fe{margin:14px 0 6px;font:700 10.5px Inter;letter-spacing:.1em;text-transform:uppercase;color:#ff2a14}
-.flow p{font:500 13px/1.5 Inter;color:#a5a5ab;margin:18px 0 0}
-.shot.ic{max-width:1400px;padding-inline:24px}
-.shot h2{font:700 26px/1.1 Unbounded,sans-serif;letter-spacing:-.03em;margin:0 0 6px}
-.shot>p{margin:0 0 20px;color:var(--mute);font-size:15px;max-width:150ch}
-.rail{display:flex;gap:24px;overflow-x:auto;padding:6px 6px 8px 4px;scrollbar-width:thin}
-.dir{flex:0 0 364px}
-.meta{padding:16px 4px 0}
-.meta h3{font:700 18px/1.15 Unbounded,sans-serif;letter-spacing:-.02em;margin:0 0 6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.meta h3 small{font:600 13px Inter;letter-spacing:0;color:var(--mute)}
-.meta h3 .sw{width:14px;height:14px;border-radius:5px;flex:none}
-.meta h3 .pick{font:700 11px Inter;letter-spacing:.06em;background:var(--ink);color:var(--bg);border-radius:8px;padding:3px 8px}
-.meta p{font-size:14px;line-height:1.5;margin:0;color:var(--ink)}
+/* BRUUT onboarding, R1 · The question leads (chosen from round 2's three takes), Monday Dec 7, first open. Kit copied from the Home round-2 mockups.
+   Phones are drawn at the real iPhone size (393 x 852 pt) with the status bar and Dynamic Island.
+   Tokens, wash, tiles, nav, bottle, track and walker are lifted from design/bruut-ahead (mockup, train, progress, water-widget). */
+:root{--page:#0c0c0d;--ink:#ededee;--mute:#9a9aa1;--line:#232326;--card:#151517}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 Inter,-apple-system,system-ui,sans-serif}
+.band{max-width:2380px;margin:0 auto;padding:44px 48px 8px}
+.band h1{font:700 40px/1.05 Unbounded,sans-serif;letter-spacing:-.04em;margin:0 0 12px}
+.lede{max-width:96ch;color:var(--mute);margin:0;font-size:16px}
+.lede b{color:var(--ink);font-weight:600}
+.sec{max-width:2380px;margin:0 auto;padding:30px 48px 10px}
+.sec h2{font:700 24px/1.1 Unbounded,sans-serif;letter-spacing:-.03em;margin:0 0 6px}
+.sec>p{margin:0 0 22px;color:var(--mute);max-width:110ch}
+.railwrap{overflow-x:auto;padding:6px 0 26px;scrollbar-width:thin}
+.rail{display:flex;gap:40px;width:max-content;padding:0 2px}
+.col{width:417px;flex:none}
+.cap{padding:18px 6px 0}
+.cap h3{margin:0 0 6px;display:flex;align-items:center;gap:12px;font:700 21px/1.15 Unbounded,sans-serif;letter-spacing:-.03em}
+.cap h3 i{font-style:normal;flex:none;width:36px;height:36px;border-radius:11px;background:#f4f4f5;color:#0a0a0b;display:grid;place-items:center;font:700 17px Unbounded}
+.cap p{margin:0;font-size:14.5px;line-height:1.5;color:#c9c9ce}
+.cap .map{margin-top:8px;font:600 12px Inter;letter-spacing:.06em;text-transform:uppercase;color:#8d8d94}
 
-/* device (from mockup.html) */
-.phone{position:relative;width:364px;height:760px;padding:12px;border-radius:62px;background:linear-gradient(150deg,#55555b 0%,#232326 22%,#2e2e32 60%,#4a4a50 100%);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.22),inset 0 0 0 4px #141416,0 28px 50px -26px rgba(0,0,0,.5)}
-.phone::before{content:'';position:absolute;left:-3px;top:132px;width:3px;height:30px;border-radius:2px 0 0 2px;background:#3d3d42;box-shadow:0 56px 0 0 #3d3d42,0 0 0 0 #3d3d42}
-.phone::after{content:'';position:absolute;right:-3px;top:206px;width:3px;height:92px;border-radius:0 2px 2px 0;background:#3d3d42}
-.phone .vol{position:absolute;left:-3px;top:246px;width:3px;height:56px;border-radius:2px 0 0 2px;background:#3d3d42}
-.scr{position:relative;width:340px;height:736px;border-radius:50px;box-shadow:0 0 0 3px #000;overflow:hidden;background:#070708;color:#fff;font-family:Inter,sans-serif}
-.scr>*{position:absolute}
-.scr .ab,.layer>*{position:absolute}
-.wash{left:0;right:0;top:0}
-.sb{top:15px;left:34px;right:28px;display:flex;justify-content:space-between;font:600 15px Inter;letter-spacing:-.01em;z-index:5}
-.sb .r{display:flex;gap:6px;align-items:center}
-.isl{top:11px;left:50%;width:120px;height:34px;margin-left:-60px;background:#000;border-radius:20px;z-index:5}
-.k{font:600 11px Inter;letter-spacing:.08em;text-transform:uppercase;color:#8d8d94}
-.t{font-family:Unbounded,sans-serif;font-weight:700;letter-spacing:-.035em;line-height:1}
-.q{font:700 30px/1.08 Unbounded,sans-serif;letter-spacing:-.04em}
-.sub{font:500 14px/1.4 Inter;color:rgba(255,255,255,.7)}
-.sub b{color:#fff;font-weight:600}
-.tile{background:#151517;border-radius:26px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
-.go{left:16px;right:16px;height:56px;border-radius:28px;background:#f4f4f5;color:#0a0a0b;display:flex;align-items:center;justify-content:center;gap:8px;font:700 16px Inter;letter-spacing:-.01em;z-index:5}
-.gp{height:56px;border-radius:28px;background:#1d1d20;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);display:flex;align-items:center;justify-content:center;gap:8px;font:600 15px Inter;color:#fff;z-index:5}
-.num{font:700 18px/1 Unbounded,sans-serif;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
-.say{font:600 16px/1.32 Inter;letter-spacing:-.01em;color:rgba(255,255,255,.78)}
-.say b{color:#fff;font-weight:700}
-.gl{display:grid;place-items:center;flex:none}
-.chip{flex:none;display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 13px 0 9px;border-radius:18px;background:#1d1d20;box-shadow:inset 0 0 0 1px rgba(255,255,255,.07);font:600 13px Inter;color:#fff;white-space:nowrap}
-.ans{left:16px;right:16px;border-radius:22px;background:#151517;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06);display:flex;align-items:center;gap:14px;padding:0 16px 0 12px}
-.ans .ti{display:block;font:600 15.5px/1.2 Inter;letter-spacing:-.015em;color:#fff;white-space:nowrap}
-.ans .de{display:block;font:500 12.5px/1.3 Inter;color:#8d8d94;margin-top:3px;white-space:nowrap}
-.ans.on .de{color:rgba(255,255,255,.72)}
-.kb{left:0;right:0;bottom:0;height:316px;background:#202023;box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
-.kk{position:absolute;height:42px;border-radius:7px;background:#5b5b60;box-shadow:0 1px 0 rgba(0,0,0,.55);display:grid;place-items:center;font:400 21px -apple-system,system-ui,Inter,sans-serif;color:#fff}
-.kk.fn{background:#38383c;font-size:15px}
-canvas{display:block}
-/* the icon family */
-.fam{background:#070708;color:#fff;border-radius:28px;padding:26px 26px 30px}
-.fam h4{font:600 11px Inter;letter-spacing:.1em;text-transform:uppercase;color:#8d8d94;margin:18px 0 10px}
-.fam h4:first-child{margin-top:0}
-.fam .grid{display:flex;flex-wrap:wrap;gap:12px}
-.fam .cell{width:calc((100% - 48px)/5);padding:14px 14px 12px;background:#111113;border-radius:18px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.05)}
-.fam .sizes{display:flex;gap:16px;align-items:flex-end}
-.fam .nm{font:600 12.5px Inter;margin-top:10px;color:#e8e8ec}
-.fam .rules{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:6px}
-.fam .rule{background:#111113;border-radius:16px;padding:14px 16px;font:500 13px/1.45 Inter;color:#b9b9bf}
-.fam .rule b{display:block;color:#fff;font:700 14px Unbounded;letter-spacing:-.02em;margin-bottom:4px}
-.opts{background:#070708;color:#fff;border-radius:28px;padding:22px 24px 26px}
-.opt{display:grid;grid-template-columns:150px 1fr 344px;gap:18px;align-items:start;padding:18px 0;border-top:1px solid rgba(255,255,255,.07)}
-.opt:first-child{border-top:0;padding-top:4px}
-.opt .lab b{display:block;font:700 15px/1.2 Unbounded;letter-spacing:-.02em;margin-bottom:6px}
-.opt .lab span{display:block;font:500 12.5px/1.45 Inter;color:#a5a5ab}
-.opt .lab i{display:inline-block;font:700 10.5px Inter;font-style:normal;letter-spacing:.06em;background:#f4f4f5;color:#0a0a0b;border-radius:7px;padding:3px 7px;margin-top:8px}
-.opt.on{background:linear-gradient(90deg,rgba(255,255,255,.05),rgba(255,255,255,0));margin:0 -24px;padding-left:24px;padding-right:24px}
-.ico8{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}
-.ico8 .c{display:flex;flex-direction:column;align-items:center;gap:8px}
-.ico8 .sm{display:flex;gap:10px;align-items:center;height:44px}
-.ctx{position:relative;display:flex;flex-direction:column;gap:6px}
-.ctx .ans{position:relative;left:auto;right:auto;height:58px}
-.ctx .k2{font:600 10px Inter;letter-spacing:.08em;text-transform:uppercase;color:#6d6d74;margin:2px 0 0 4px}
-.ctn{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin-top:6px}
-.ctn .box{background:#0d0d0f;border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:6px}
-.ctn .box .ans{position:relative;left:auto;right:auto;height:58px}
-.ctn .box b{font:700 13px Unbounded;letter-spacing:-.02em}
-.ctn .box span.nt{font:500 12px/1.4 Inter;color:#a5a5ab}
-.fam .prof1{display:grid;grid-template-columns:360px 1fr;gap:20px;align-items:start}
-.fam .prof1 .grp{background:#151517;border-radius:22px;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
-.fam .prof1 .row{height:44px;display:flex;align-items:center;gap:11px;padding:0 14px 0 12px;border-bottom:1px solid rgba(255,255,255,.06)}
-.fam .prof1 .row:last-child{border-bottom:0}
-.fam .pn{font:500 13px/1.5 Inter;color:#a5a5ab;margin:4px 0 0;max-width:46ch}
-.fam .cmp{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-.fam .cm{background:#0d0d0f;border-radius:20px;padding:16px 16px 18px}
-.fam .cmh b{font:700 14px Unbounded;letter-spacing:-.02em}
-.fam .cmh i{font:700 10.5px Inter;font-style:normal;letter-spacing:.06em;background:#f4f4f5;color:#0a0a0b;border-radius:7px;padding:3px 7px;margin-left:8px;vertical-align:2px}
-.fam .cmh span{display:block;font:500 12.5px/1.45 Inter;color:#a5a5ab;margin:4px 0 12px}
-.fam .cmp2{display:flex;gap:14px;zoom:.8}
-.fam .cm.pk{box-shadow:inset 0 0 0 2px #f4f4f5}
-.fam .cmp3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
-.fam .cmh .sq{display:inline-block;width:13px;height:13px;border-radius:4px;margin:0 7px 0 0;padding:0;vertical-align:-1px}
-.fam .cmp3 .cmh span{min-height:74px}
-.fam .gnow{display:flex;align-items:center;gap:22px;flex-wrap:wrap;margin-top:12px;background:#111113;border-radius:16px;padding:12px 18px;font:600 13px Inter;color:#e8e8ec}
-.fam .gnow .gi{display:flex;align-items:center;gap:8px}
-.fam .nm small{font:500 11px Inter;color:#6d6d74;margin-left:4px}
-.fam .lo4{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.fam .lc{background:#111113;border-radius:18px;padding:14px 16px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.05)}
-.fam .lh b{font:700 13px Unbounded;letter-spacing:-.02em}
-.fam .lr{display:flex;align-items:center;gap:10px;margin-top:10px}
-.fam .ln{flex:1;display:flex;align-items:center;gap:7px;font:600 12px Inter;color:#b9b9bf;white-space:nowrap}
-.fam .ln i{width:12px;height:12px;border-radius:4px;display:inline-block}
-.fam .lb{display:flex;gap:12px;padding:9px 12px;border-radius:12px}
-.fam .vio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
-.fam .vc{background:#0d0d0f;border-radius:20px;padding:14px 14px 16px}
-.fam .vh{display:flex;align-items:center;gap:8px}
-.fam .vh i{width:18px;height:18px;border-radius:6px;display:inline-block}
-.fam .vh b{font:700 13px Unbounded;letter-spacing:-.02em}
-.fam .vh em{font:700 10px Inter;font-style:normal;letter-spacing:.06em;background:#f4f4f5;color:#0a0a0b;border-radius:6px;padding:2px 6px}
-.fam .vc>span{display:block;font:500 12px/1.45 Inter;color:#a5a5ab;margin:5px 0 10px;min-height:52px}
-.fam .vc .mini{height:300px;border-radius:26px;margin:0 auto}
-.prof{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
-.prof .box{background:#0d0d0f;border-radius:18px;padding:14px}
-.prof .grp{background:#151517;border-radius:22px;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
-.prof .row{height:42px;display:flex;align-items:center;gap:11px;padding:0 14px 0 12px;border-bottom:1px solid rgba(255,255,255,.06)}
-.prof .row:last-child{border-bottom:0}
-@media(max-width:600px){.rail{gap:20px}.fam .rules{grid-template-columns:1fr 1fr}}
+/* the device */
+.phone{width:417px;padding:12px;border-radius:67px;background:linear-gradient(150deg,#5a5a60 0%,#232326 22%,#2e2e32 60%,#4a4a50 100%);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.22),inset 0 0 0 4px #141416,0 30px 60px -30px rgba(0,0,0,.7)}
+.scr{position:relative;width:393px;height:852px;overflow:hidden;background:#070708;color:#fff;font-family:Inter,sans-serif;border-radius:55px;box-shadow:0 0 0 3px #000;isolation:isolate}
+.scr .a{position:absolute}
+.U{font-family:Unbounded,sans-serif;font-weight:700;letter-spacing:-.04em;line-height:1;white-space:nowrap}
+.sent{font:500 12.5px/1.2 Inter;color:#8d8d94;white-space:nowrap}
+.sent b{font-weight:650;color:#fff}
+.tile{position:absolute;border-radius:26px;background:#151517;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06);overflow:hidden}
+canvas.hb{position:absolute;display:block}
+
+/* single-screen renders (?shot=A) and the overview (?overview) */
+body.shot{background:#070708}
+body.shot .scr{border-radius:0;box-shadow:none}
+body.ov .band,body.ov .sec>p{display:none}
+body.ov .sec{padding-top:44px}
+/* onboarding page additions */
+.cap .k{display:block;margin:0 0 6px;font:700 11px/1 Inter;letter-spacing:.09em;text-transform:uppercase;color:#8d8d94}
+.cap h3.st{font-size:19px}
+.notes{max-width:2380px;margin:0 auto;padding:6px 48px 30px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:40px}
+.notes h4{margin:0 0 10px;font:700 16px/1.2 Unbounded,sans-serif;letter-spacing:-.02em}
+.notes p{margin:0 0 12px;color:#c9c9ce;font-size:15px;line-height:1.55;max-width:80ch}
+.notes p b{color:#fff;font-weight:650}
+.dec{width:100%;border-collapse:collapse;font-size:14px;line-height:1.45}
+.dec td{padding:9px 12px 9px 0;border-top:1px solid #232326;vertical-align:top;color:#c9c9ce}
+.dec td:first-child{width:190px;color:#fff;font-weight:600}
+.styletag{display:inline-flex;align-items:center;justify-content:center;height:30px;padding:0 11px;margin-right:12px;border-radius:9px;background:#f4f4f5;color:#0a0a0b;font:700 15px/1 Unbounded;vertical-align:4px}
+body.strip .band,body.strip .notes{display:none}
+body.strip .sec{padding-top:34px;max-width:none}
+body.strip .railwrap{overflow:visible}
+.railwrap.nos{overflow:visible}
 </style>
-
-<section class="band">
-  <div class="wrap">
-    <h1>Onboarding</h1>
-    <p class="lede">First open to first Home in seven screens. Black screens, with each question's colour carried by two-tone icons that sit right on the rows, no chip behind them. The picked answer takes a ring of the step colour, and the bar, the end of the question and the dot picture take it too. The one main button is white. Round 6: the goal step is shown in gold for the owner to confirm, and Bruut Pro is out of the steps: it comes once, right after the payoff. Sample data: Sam, Friday, Dec 4.</p>
-  </div>
-</section>
-
-<section class="shot six" data-shot="onboarding-1">
-  <h2>The questions, and the dumbbell path</h2>
-  <p>Red, gold (to confirm), emerald, blue, red: each step changes colour, so the flow moves forward. No wash: the colour comes from the icons, the progress bar, the last words of the question, the halftone picture in coloured dots and the picked answer, which keeps its dark row and takes a ring, a soft glow and a coloured check. Every row's icon is two-tone in the step colour, with no chip or tile.</p>
-  <div class="rail" id="row1"></div>
-</section>
-
-<section class="shot six" data-shot="onboarding-2">
-  <h2>Apple Health, the payoff, Bruut Pro, first Home</h2>
-  <p>Health is emerald, the colour of "Ready". The payoff is the richest screen: the week as solid colour tiles marked in black with each day's lift, readiness, and a two-tone icon on every lift. Then, once and outside the steps, Bruut Pro as a sheet over the first Home; closing it leaves you on Home. Last, the dumbbell payoff: Dumbbells only picks Dumbbell Upper Lower.</p>
-  <div class="rail" id="row2"></div>
-</section>
-
-<section class="shot ic" data-shot="onboarding-icons">
-  <h2>Onboarding icons and the goal colour</h2>
-  <p>Round 6. No tile and the ring are confirmed. Still open: the goal step's colour, shown here in gold against light violet and an orange that is clearly not records gold. These icons are for onboarding only until the owner decides about the rest of the app.</p>
-  <div class="fam" id="fam"></div>
-</section>
-
-<section class="shot ic" data-shot="onboarding-icons-options">
-  <h2>Icons: six treatments</h2>
-  <p id="optp"></p>
-  <div class="opts" id="opts"></div>
-</section>
-
-
-
+</head>
+<body>
+<div id="root"></div>
 <script>
-{
-/* ---------- Bruut icons, round 3: solid shapes, colour first ----------
-   24 pt grid (GlyphData.swift), live area 2 to 22, 45 degree chamfers. Each icon is a stack of layers:
-   [tone, kind, d, width]  tone: hi (the bright tone: the part you load, hold or look at), lo (the shade: structure, second plane),
-   in (an inner detail: the shade in two-tone, cut out in one colour);  kind: f fill, s stroke (round caps, butt for bars).
-   C: cut-outs (kind, d, width), punched out of everything under them, so the tile shows through.
-   T: layers drawn over the cuts (an arrow or slash that needs a gap around it).
-   s / f: the round-2 line drawing, kept for the line treatments. */
-const R=(x0,y0,x1,y1,c=1)=>`M${x0+c} ${y0}L${x1-c} ${y0}L${x1} ${y0+c}L${x1} ${y1-c}L${x1-c} ${y1}L${x0+c} ${y1}L${x0} ${y1-c}L${x0} ${y0+c}Z`;
-const RT=(x0,y0,x1,y1,c=1)=>`M${x0+c} ${y0}L${x1-c} ${y0}L${x1} ${y0+c}L${x1} ${y1}L${x0} ${y1}L${x0} ${y0+c}Z`;
-const CIRC=(cx,cy,r)=>`M${cx-r} ${cy}a${r} ${r} 0 1 0 ${2*r} 0a${r} ${r} 0 1 0 ${-2*r} 0Z`;
-const ARC=(cx,cy,r,a0,a1)=>{const p=a=>{const t=(a-90)*Math.PI/180;return [(cx+r*Math.cos(t)).toFixed(2),(cy+r*Math.sin(t)).toFixed(2)]};const [x0,y0]=p(a0),[x1,y1]=p(a1);return `M${x0} ${y0}A${r} ${r} 0 ${a1-a0>180?1:0} 1 ${x1} ${y1}`};
-const BAND=(cx,cy,r0,r1,a0,a1)=>{const p=(r,a)=>{const t=(a-90)*Math.PI/180;return [(cx+r*Math.cos(t)).toFixed(2),(cy+r*Math.sin(t)).toFixed(2)]};const L=a1-a0>180?1:0;const [a,b]=p(r1,a0),[c,d]=p(r1,a1),[e,f]=p(r0,a1),[g,h]=p(r0,a0);return `M${a} ${b}A${r1} ${r1} 0 ${L} 1 ${c} ${d}L${e} ${f}A${r0} ${r0} 0 ${L} 0 ${g} ${h}Z`};
+/* ================= shared kit ================= */
+const A=(st,h='')=>`<div class="a" style="${st}">${h}</div>`;
+const fmt=n=>n.toLocaleString('en-US');
+let SW=393,SH=852;const G=20;                 // screen and the one gutter
+const NAV_TOP=SH-24-58;                   // 770: the floating nav, 24 above the bottom
+const BTN_TOP=NAV_TOP-20-56;              // 694: Start ends 20 above the nav
 
-/* shared parts */
-const HEXH=(x0,x1)=>R(x0,4.5,x1,19.5,2.4);
-const hexDB={L:[['lo','s','M8 12L16 12',3],['lo','f',HEXH(2.4,8.6)],['lo','f',HEXH(15.4,21.6)],['hi','f',R(2.4,8.8,8.6,15.2,0)],['hi','f',R(15.4,8.8,21.6,15.2,0)]],
- C:[['s','M1.6 8.8L9.4 8.8M14.6 8.8L22.4 8.8M1.6 15.2L9.4 15.2M14.6 15.2L22.4 15.2',.9]],
- s:`${R(2.5,5,8.3,19,2.2)}${R(15.7,5,21.5,19,2.2)}M8.3 12L15.7 12M2.5 9.4L8.3 9.4M2.5 14.6L8.3 14.6M15.7 9.4L21.5 9.4M15.7 14.6L21.5 14.6`,f:`${R(2.5,5,8.3,19,2.2)}${R(15.7,5,21.5,19,2.2)}`};
-const PAD=R(2.4,7.2,21.6,12.2,1.4);
-const ARM='M2.4 20L15.2 20C18.8 20 21.4 17.4 21.4 14C21.4 10.6 19.9 7.4 17.8 4.6L16.4 3L12.2 3L10.6 4.6L10.6 6.8L12.2 8.4L14.2 8.4C15 9.4 15.4 10.5 15.4 11.6C13.4 9.2 9.6 8.4 6.4 10.2C4.8 11.1 3.6 12.2 2.4 13Z';
-const BICEP='M2.4 13C3.6 12.2 4.8 11.1 6.4 10.2C9.6 8.4 13.4 9.2 15.4 11.6C12.4 14.4 7 15.2 2.4 15Z';
-const HEART='M12 21C6.2 17.2 2.2 13.6 2.2 8.9C2.2 5.6 4.6 3.2 7.5 3.2C9.4 3.2 11 4.2 12 5.9C13 4.2 14.6 3.2 16.5 3.2C19.4 3.2 21.8 5.6 21.8 8.9C21.8 13.6 17.8 17.2 12 21Z';
+const AM={key:'am',time:'7:42',batt:.86,greet:'Sun, Dec 6 · Good morning, Sam',steps:312,mi:'0.1',oz:0,trained:false};
+const PM={key:'pm',time:'6:24',batt:.48,greet:'Sun, Dec 6 · Good evening, Sam',steps:7412,mi:'3.4',oz:58,trained:true};
+const GOAL=10000,WGOAL=100,DRINK=12;
+const LIFTS=[
+  {n:'Deadlift',g:'bar',w:385,r:3},
+  {n:'Barbell Row',g:'bar',w:155,r:8,done:160,rec:true},
+  {n:'Lat Pulldown',g:'cable',w:140,r:10},
+  {n:'Face Pull',g:'cable',w:45,r:15},
+  {n:'Hammer Curl',g:'db',w:35,r:10}];
 
-const ICONS={
-/* ----- goal ----- */
-stronger:{g:'Goal',n:'Get stronger',
- L:[['lo','s','M1.4 16.4L22.6 16.4',2.2],['lo','f',R(2,13,4.4,19.8,.7)],['lo','f',R(19.6,13,22,19.8,.7)],['hi','f',R(4.9,9.6,8,23,1.1)],['hi','f',R(16,9.6,19.1,23,1.1)]],
- C:[['s','M12 12.4L12 1.6',5],['s','M7.6 6.6L12 2.2L16.4 6.6',5]],
- T:[['hi','s','M12 13.2L12 3',2.6],['hi','s','M8.4 6.6L12 3L15.6 6.6',2.6]],
- s:'M1.6 16L2.5 16M21.5 16L22.4 16M7.4 16L16.6 16M3.1 12.5L3.5 12.5L4.1 13.1L4.1 18.9L3.5 19.5L3.1 19.5L2.5 18.9L2.5 13.1ZM20.5 12.5L20.9 12.5L21.5 13.1L21.5 18.9L20.9 19.5L20.5 19.5L19.9 18.9L19.9 13.1ZM5.9 9.5L6.4 9.5L7.4 10.5L7.4 21.5L6.4 22.5L5.9 22.5L4.9 21.5L4.9 10.5ZM17.6 9.5L18.1 9.5L19.1 10.5L19.1 21.5L18.1 22.5L17.6 22.5L16.6 21.5L16.6 10.5ZM12 12.6L12 2.6M8.8 5.8L12 2.6L15.2 5.8',
- f:`${R(4.9,9.5,7.4,22.5,1)}${R(16.6,9.5,19.1,22.5,1)}`},
-muscle:{g:'Goal',n:'Build muscle',
- L:[['lo','f','M2.4 14L18 14L18 19.8L2.4 19.8Z'],['lo','f','M16 9L20.4 8.2C21.3 10.8 21.8 13.2 21.8 15.6C21.8 18 20 19.8 17.6 19.8L16 19.8Z'],['lo','f',R(12.6,2.6,20.8,9.4,1.8)],
-  ['hi','f','M2.4 14.6C2.4 9.2 5.4 6.4 8.6 6.4C11.8 6.4 14.2 9 14.6 14.4Z']],
- C:[['s','M2 15.4C6 15.9 10.4 15.6 14.8 14.6',1.3],['s','M14.8 6L18.4 6',1.2]],
- s:'M2.5 19.4L15.2 19.4C18.6 19.4 21 17 21 13.8C21 10.6 19.6 7.6 17.6 4.8L16.4 3.4L12.4 3.4L11 4.8L11 6.6L12.4 8L14.4 8C15.4 9.4 15.8 10.6 15.6 11.8C13.6 9.4 9.8 8.6 6.6 10.4C4.8 11.4 3.6 12.6 2.5 13.4ZM15.6 11.8C12.6 14.4 7 15.2 2.8 15M12.6 5.7L15.2 5.7',
- f:'M2.5 13.4C3.6 12.6 4.8 11.4 6.6 10.4C9.8 8.6 13.6 9.4 15.6 11.8C12.6 14.4 7 15.2 2.8 15Z'},
-leaner:{g:'Goal',n:'Lose fat, keep muscle',
- L:[['hi','f','M12 2L18 9.1L16.6 11.4L19 13.8L19 18.6L15.2 22L8.8 22L5 18.6L5 13.8L7.8 10.4L9.6 13Z'],['in','f','M12 13.2L14.4 16.4L13.6 20L10.4 20L9.6 16.4Z']],
- C:[],
- s:'M12 2.5L17.6 9.1L16.2 11.3L18.5 13.7L18.5 18.3L15 21.5L9 21.5L5.5 18.3L5.5 13.7L8.1 10.5L9.7 12.9ZM12 13.5L14 16.3L13.3 19.5L10.7 19.5L10 16.3Z',
- f:'M12 13.5L14 16.3L13.3 19.5L10.7 19.5L10 16.3Z'},
-showup:{g:'Goal',n:'Just show up',
- L:[['hi','f',R(2.6,5,21.4,21.4,1.8)],['lo','f',RT(2.6,5,21.4,9.6,1.8)]],
- C:[['s','M2 9.9L22 9.9',1.2],['s','M8.2 15.4L10.9 18.1L15.9 13.1',2.2],['s','M8 2L8 7.6M16 2L16 7.6',4.6]],
- T:[['hi','s','M8 2.8L8 6.8',2.4],['hi','s','M16 2.8L16 6.8',2.4]],
- s:`${R(3,5,21,21,1.6)}M3 9.8L21 9.8M8 3L8 7M16 3L16 7M8.4 15.2L11 17.8L15.8 13`,f:'M4.6 5L19.4 5L21 6.6L21 9.8L3 9.8L3 6.6Z'},
-/* ----- experience: plates on a sleeve, one per stage ----- */
-exp0:{g:'Experience',n:'Under a year',L:[['lo','s','M1.6 12L21.4 12',2.2],['lo','f',R(4.2,8.6,6.6,15.4,.7)],['lo','s','M21.6 9.8L21.6 14.2',2.2],['hi','f',R(7.4,3.2,10.4,20.8,1.1)]],C:[],
- s:'M2 12L4.6 12M5.2 9L5.8 9L6.4 9.6L6.4 14.4L5.8 15L5.2 15L4.6 14.4L4.6 9.6ZM8.4 3.5L9 3.5L10 4.5L10 19.5L9 20.5L8.4 20.5L7.4 19.5L7.4 4.5ZM10 12L21.5 12M21.5 10.4L21.5 13.6',f:R(7.4,3.5,10,20.5,1)},
-exp1:{g:'Experience',n:'1 to 3 years',L:[['lo','s','M1.6 12L21.4 12',2.2],['lo','f',R(4.2,8.6,6.6,15.4,.7)],['lo','s','M21.6 9.8L21.6 14.2',2.2],['hi','f',R(7.4,3.2,10.4,20.8,1.1)],['hi','f',R(11.4,4.8,14.2,19.2,1.1)]],C:[],
- s:'M2 12L4.6 12M5.2 9L5.8 9L6.4 9.6L6.4 14.4L5.8 15L5.2 15L4.6 14.4L4.6 9.6ZM8.4 3.5L9 3.5L10 4.5L10 19.5L9 20.5L8.4 20.5L7.4 19.5L7.4 4.5ZM12 5L12.6 5L13.6 6L13.6 18L12.6 19L12 19L11 18L11 6ZM13.6 12L21.5 12M21.5 10.4L21.5 13.6',f:`${R(7.4,3.5,10,20.5,1)}${R(11,5,13.6,19,1)}`},
-exp2:{g:'Experience',n:'3 years or more',L:[['lo','s','M1.6 12L21.4 12',2.2],['lo','f',R(4.2,8.6,6.6,15.4,.7)],['lo','s','M21.6 9.8L21.6 14.2',2.2],['hi','f',R(7.4,3.2,10.4,20.8,1.1)],['hi','f',R(11.4,4.8,14.2,19.2,1.1)],['hi','f',R(15.2,6.6,17.6,17.4,1)]],C:[],
- s:'M2 12L4.6 12M5.2 9L5.8 9L6.4 9.6L6.4 14.4L5.8 15L5.2 15L4.6 14.4L4.6 9.6ZM8.4 3.5L9 3.5L10 4.5L10 19.5L9 20.5L8.4 20.5L7.4 19.5L7.4 4.5ZM12 5L12.6 5L13.6 6L13.6 18L12.6 19L12 19L11 18L11 6ZM15.6 7L15.8 7L16.8 8L16.8 16L15.8 17L15.6 17L14.6 16L14.6 8ZM16.8 12L21.5 12M21.5 10.4L21.5 13.6',f:`${R(7.4,3.5,10,20.5,1)}${R(11,5,13.6,19,1)}${R(14.6,7,16.8,17,1)}`},
-/* ----- kit ----- */
-gym:{g:'Kit',n:'Gym',
- L:[['lo','s','M6.4 2.8L6.4 20.4M17.6 2.8L17.6 20.4',2.6],['lo','s','M3 20.8L21 20.8',2.6],['hi','s','M1 9.6L23 9.6',2.4],['hi','f',R(1.4,4.2,4.6,15,.9)],['hi','f',R(19.4,4.2,22.6,15,.9)]],C:[],
- s:'M5 3L5 21M19 3L19 21M3 21L21 21M5 15.5L19 15.5M5 8.4L7.4 8.4M19 8.4L16.6 8.4M1.5 10.2L22.5 10.2M2.6 6.4L3.2 6.4L3.8 7L3.8 13.4L3.2 14L2.6 14L2 13.4L2 7ZM20.8 6.4L21.4 6.4L22 7L22 13.4L21.4 14L20.8 14L20.2 13.4L20.2 7Z',f:`${R(2,6.4,3.8,14,.6)}${R(20.2,6.4,22,14,.6)}`},
-home:{g:'Kit',n:'Home gym',
- L:[['lo','s','M2.2 11.4L12 3.4L21.8 11.4',2.4],['lo','s','M5 9.6L5 21L19 21L19 9.6',2.4],['hi','s','M7.4 16.4L16.6 16.4',2],['hi','f',R(8,12.4,10.4,20.4,.7)],['hi','f',R(13.6,12.4,16,20.4,.7)]],C:[],
- s:'M2.5 11.2L12 3.4L21.5 11.2M4.8 9.4L4.8 21L19.2 21L19.2 9.4M7.3 16.2L16.7 16.2M8.8 12.6L9.4 12.6L10 13.2L10 19.2L9.4 19.8L8.8 19.8L8.2 19.2L8.2 13.2ZM14.6 12.6L15.2 12.6L15.8 13.2L15.8 19.2L15.2 19.8L14.6 19.8L14 19.2L14 13.2Z',f:`${R(8.2,12.6,10,19.8,.6)}${R(14,12.6,15.8,19.8,.6)}`},
-dumbbells:{g:'Kit',n:'Dumbbells only',...hexDB},
-bands:{g:'Kit',n:'Bands and bodyweight',
- L:[['lo','f',R(1.8,6.6,6.2,17.4,1.3)],['lo','f',R(17.8,6.6,22.2,17.4,1.3)],['hi','s','M6.2 12C8.1 8 10.1 8 12 12C13.9 16 15.9 16 17.8 12',2.6]],
- C:[['s','M4 9.4L4 14.6M20 9.4L20 14.6',1.2]],
- s:'M3.3 7L6 7L6 17L3.3 17L2 15.7L2 8.3L3.3 7ZM18 7L20.7 7L22 8.3L22 15.7L20.7 17L18 17L18 7ZM6 12C8 8.6 10 8.6 12 12C14 15.4 16 15.4 18 12',f:'M3.3 7L6 7L6 17L3.3 17L2 15.7L2 8.3L3.3 7ZM18 7L20.7 7L22 8.3L22 15.7L20.7 17L18 17L18 7Z'},
-/* ----- dumbbells and bench ----- */
-adjustable:{g:'Dumbbells',n:'Adjustable',
- L:[['lo','s','M8.6 12L15.4 12',2.8],['hi','f',R(2.2,5.4,9,18.6,1.2)],['hi','f',R(15,5.4,21.8,18.6,1.2)]],
- C:[['s','M4.5 4.6L4.5 19.4M6.75 4.6L6.75 19.4M17.25 4.6L17.25 19.4M19.5 4.6L19.5 19.4',1.1]],
- s:`${R(2.5,6,9,18,1)}${R(15,6,21.5,18,1)}M4.7 6L4.7 18M6.85 6L6.85 18M17.15 6L17.15 18M19.3 6L19.3 18M9 12L15 12`,f:`${R(2.5,6,9,18,1)}${R(15,6,21.5,18,1)}`},
-fixed:{g:'Dumbbells',n:'Fixed pairs',...hexDB},
-dbrack:{g:'Dumbbells',n:'Gym rack',
- L:[['lo','s','M2.4 12L21.6 12M2.4 19.8L21.6 19.8',2],['lo','s','M4.4 12L4.4 22M19.6 12L19.6 22',2.2],
-  ...[[7,8.5],[12,8.5],[17,8.5],[9.5,16.3],[14.5,16.3]].map(([x,y])=>['hi','f',CIRC(x,y,2.45)])],
- C:[...[[7,8.5],[12,8.5],[17,8.5],[9.5,16.3],[14.5,16.3]].map(([x,y])=>['f',CIRC(x,y,.75)])],
- s:'M2.5 11.5L21.5 11.5M2.5 19L21.5 19M4.5 11.5L4.5 21.5M19.5 11.5L19.5 21.5M2.8 21.5L6.2 21.5M17.8 21.5L21.2 21.5'+[[7.2,8.9],[12,8.9],[16.8,8.9],[9.6,16.4],[14.4,16.4]].map(([x,y])=>CIRC(x,y,2.3)).join(''),
- f:[[7.2,8.9],[12,8.9],[16.8,8.9],[9.6,16.4],[14.4,16.4]].map(([x,y])=>CIRC(x,y,2.3)).join('')},
-other:{g:'Dumbbells',n:'Other',L:[['hi','f',R(3,3,21,21,2.2)]],C:[['s','M12 7.4L12 16.6M7.4 12L16.6 12',2.4]],
- s:`${R(3.5,3.5,20.5,20.5,1.6)}M12 8L12 16M8 12L16 12`,f:''},
-flat:{g:'Bench',n:'Flat bench',
- L:[['lo','s','M6.2 12L6.2 19.6M17.8 12L17.8 19.6',2.4],['lo','s','M3.8 20.2L8.6 20.2M15.4 20.2L20.2 20.2',2.2],['hi','f',PAD]],C:[],
- s:'M3.7 8.5L20.3 8.5L21.5 9.7L21.5 10.8L20.3 12L3.7 12L2.5 10.8L2.5 9.7L3.7 8.5ZM6 12L6 19.5M18 12L18 19.5M4.5 19.5L7.5 19.5M16.5 19.5L19.5 19.5',f:'M3.7 8.5L20.3 8.5L21.5 9.7L21.5 10.8L20.3 12L3.7 12L2.5 10.8L2.5 9.7L3.7 8.5Z'},
-incline:{g:'Bench',n:'Adjustable bench',
- L:[['lo','s','M10.8 17.8L10.8 20.4M18 17.8L18 20.4',2.2],['lo','s','M2.8 21L21.2 21',2.2],['lo','s','M8.6 17L12.8 11.4',1.8],['hi','f','M4.4 16.2L13.2 4.2L13.9 4L16.6 6L16.7 6.8L7.9 18.8L7.2 18.9L4.5 16.9Z'],['hi','f',R(9,14.8,20.4,17.9,.9)]],C:[],
- s:'M5.2 16.6L13.6 5.4L16.2 7.3L7.8 18.5ZM9.5 16.5L19.5 16.5M10.5 16.5L10.5 19.5M18.5 16.5L18.5 19.5M3 20.5L21 20.5',f:'M5.2 16.6L13.6 5.4L16.2 7.3L7.8 18.5Z'},
-nobench:{g:'Bench',n:'No bench',
- L:[['lo','s','M6.2 12L6.2 19.6M17.8 12L17.8 19.6',2.4],['lo','s','M3.8 20.2L8.6 20.2M15.4 20.2L20.2 20.2',2.2],['lo','f',PAD]],
- C:[['s','M3.4 3.4L20.6 20.6',5.2]],T:[['hi','s','M4 4L20 20',2.6]],
- s:'M3 15.5L21 15.5M6 15.5L6 19.5M18 15.5L18 19.5M4.5 19.5L7.5 19.5M16.5 19.5L19.5 19.5M3.5 4L20.5 21',f:''},
-/* ----- health ----- */
-sleep:{g:'Health',n:'Sleep',
- L:[['hi','f','M10.1 3.9A8.8 8.8 0 1 0 20 14.9A7.2 7.2 0 0 1 10.1 3.9Z'],['lo','s','M15 2.4L19.4 2.4L15 7.2L19.4 7.2',2]],C:[],
- s:'M10.28 4.63A8.2 8.2 0 1 0 19 14.6A6.8 6.8 0 0 1 10.28 4.63ZM15.4 3L19 3L15.4 7L19 7',f:'M10.28 4.63A8.2 8.2 0 1 0 19 14.6A6.8 6.8 0 0 1 10.28 4.63Z'},
-heart:{g:'Health',n:'HRV and resting heart rate',
- L:[['hi','f',HEART],['lo','f','M12 21C6.2 17.2 2.2 13.6 2.2 8.9L2.2 12.4L6.6 12.4L8.4 9.2L11.2 16L13.2 11.4L14.4 12.4L21.8 12.4L21.8 8.9C21.8 13.6 17.8 17.2 12 21Z']],
- C:[['s','M1 12L6.4 12L8.4 8.4L11.2 15.2L13.2 10.6L14.6 12L23 12',1.5]],
- s:'M12 20.6C6.4 16.8 2.6 13.4 2.6 8.9C2.6 5.8 4.9 3.6 7.6 3.6C9.5 3.6 11 4.6 12 6.2C13 4.6 14.5 3.6 16.4 3.6C19.1 3.6 21.4 5.8 21.4 8.9C21.4 13.4 17.6 16.8 12 20.6ZM1.6 11.6L6.6 11.6L8.4 8.4L11.2 15.2L13.2 10.6L14.4 11.6L22.4 11.6',f:HEART},
-steps:{g:'Health',n:'Steps',
- L:[['hi','f','M2.4 16.4L2.4 6.4L3.6 5.2L7.6 5.2L8.8 8.2C11 10.4 13.8 11.4 17.2 11.8C20.4 12.2 21.6 13.8 21.6 16L21.6 16.4Z'],['lo','f','M2.4 17.8L21.6 17.8L21.6 19.6L20.4 20.8L3.6 20.8L2.4 19.6Z']],
- C:[['s','M9.6 9.8L11.2 7.6M12.6 11.2L14 9',1.3]],
- s:'M2.5 17L2.5 6.6L3.6 5.5L7.4 5.5L8.6 8.4C10.8 10.6 13.6 11.6 17 12C20 12.4 21.5 14 21.5 16.2L21.5 17ZM2.5 17L2.5 19.4L3.6 20.5L20.4 20.5L21.5 19.4L21.5 17M9.4 9.6L10.8 7.8M12.2 11L13.4 9.2',f:'M2.5 17L21.5 17L21.5 19.4L20.4 20.5L3.6 20.5L2.5 19.4Z'},
-weight:{g:'Health',n:'Weight',
- L:[['hi','f',R(2.6,2.6,21.4,21.4,3.2)],['in','f','M6.8 11.6A5.2 5.2 0 0 1 17.2 11.6Z']],C:[],T:[['hi','s','M12 11.4L13.8 8.2',1.6]],
- s:`${R(3,3,21,21,3)}M7.4 11.2A4.6 4.6 0 0 1 16.6 11.2ZM12 11.2L13.6 8.2`,f:'M7.4 11.2A4.6 4.6 0 0 1 16.6 11.2Z'},
-workouts:{g:'Health',n:'Workouts',
- L:[['hi','s',ARC(12,12,8.4,0,300),3.2],['lo','s',ARC(12,12,3.8,0,250),3]],C:[],
- s:`${BAND(12,12,6.8,9.6,0,300)}${ARC(12,12,3.6,0,250)}`,f:BAND(12,12,6.8,9.6,0,300)},
-/* ----- the plan ----- */
-barbell:{g:'Plan',n:'Barbell lift',
- L:[['lo','s','M1.2 12L22.8 12',2.2],['hi','f',R(3.4,4.2,6.6,19.8,1.1)],['hi','f',R(17.4,4.2,20.6,19.8,1.1)],['hi','f',R(7.6,7.6,9.6,16.4,.7)],['hi','f',R(14.4,7.6,16.4,16.4,.7)]],C:[],
- s:'M1.5 12L3.5 12M20.5 12L22.5 12M9.6 12L14.4 12M4.5 4.5L6.3 4.5L6.3 19.5L4.5 19.5L3.5 18.5L3.5 5.5L4.5 4.5ZM17.7 4.5L19.5 4.5L20.5 5.5L20.5 18.5L19.5 19.5L17.7 19.5L17.7 4.5ZM8.3 8L8.3 16M15.7 8L15.7 16',
- f:'M4.5 4.5L6.3 4.5L6.3 19.5L4.5 19.5L3.5 18.5L3.5 5.5L4.5 4.5ZM17.7 4.5L19.5 4.5L20.5 5.5L20.5 18.5L19.5 19.5L17.7 19.5L17.7 4.5Z'},
-dumbbell:{g:'Plan',n:'Dumbbell lift',
- L:[['lo','s','M8.2 15.8L15.8 8.2',2.8],['hi','f','M2.2 14.2L4.1 12.3L11.7 19.9L9.8 21.8L7.9 21.8L2.2 16.1Z'],['hi','f','M12.3 4.1L14.2 2.2L16.1 2.2L21.8 7.9L21.8 9.8L19.9 11.7Z']],
- C:[['s','M5.6 13.2L10.8 18.4M13.2 5.6L18.4 10.8',1.2]],
- s:'M2.595 14.333L4.151 12.778L11.222 19.849L9.667 21.405L7.969 21.405L2.595 16.031L2.595 14.333ZM12.778 4.151L14.333 2.595L16.031 2.595L21.405 7.969L21.405 9.667L19.849 11.222L12.778 4.151ZM6.626 13.131L10.869 17.374M13.131 6.626L17.374 10.869M8.747 15.253L15.253 8.747',
- f:'M2.595 14.333L4.151 12.778L11.222 19.849L9.667 21.405L7.969 21.405L2.595 16.031L2.595 14.333ZM12.778 4.151L14.333 2.595L16.031 2.595L21.405 7.969L21.405 9.667L19.849 11.222L12.778 4.151Z'},
-ready:{g:'Plan',n:'Ready',L:[['hi','f',CIRC(12,12,9.6)]],C:[['s','M7.4 12.4L10.6 15.6L16.8 9.2',2.4]],s:'M7.4 12.4L10.6 15.6L16.8 9.2',f:CIRC(12,12,9.4)},
-lock:{g:'Interface',n:'Stays on this phone',L:[['lo','s','M8 10.6L8 7.6C8 5.3 9.8 3.4 12 3.4C14.2 3.4 16 5.3 16 7.6L16 10.6',2.4],['hi','f',R(4.2,10.2,19.8,21.2,1.8)]],
- C:[['f',CIRC(12,14.6,1.7)],['s','M12 15L12 17.8',1.7]],
- s:`${R(4.5,10.5,19.5,21,1.6)}M8 10.5L8 7.4C8 5.2 9.8 3.4 12 3.4C14.2 3.4 16 5.2 16 7.4L16 10.5M12 14.4L12 17`,f:R(4.5,10.5,19.5,21,1.6)},
-/* ----- interface controls: one ink, never coloured ----- */
-back:{g:'Control',n:'Back',L:[['hi','s','M15 4.5L7.5 12L15 19.5',2.4]],C:[],ui:1},
-check:{g:'Control',n:'Picked',L:[['hi','s','M5 12.6L9.8 17.4L19.2 7.6',2.6]],C:[],ui:1},
-chev:{g:'Control',n:'Open',L:[['hi','s','M9 4.5L16.5 12L9 19.5',2.4]],C:[],ui:1},
-play:{g:'Control',n:'Start',L:[['hi','f','M7 4.2L19.2 11L19.2 13L7 19.8L5.8 19.1L5.8 4.9Z']],C:[],ui:1}
-};
+const RED='background:linear-gradient(180deg,rgb(255,42,20) 0%,rgb(238,35,16) 12%,rgba(214,27,12,.93) 24%,rgba(184,19,9,.76) 36%,rgba(146,13,8,.55) 48%,rgba(104,9,7,.35) 60%,rgba(64,7,7,.18) 72%,rgba(24,7,7,.06) 86%,rgba(7,7,8,0) 100%)';
+const WASH=(h=680)=>A(`left:0;right:0;top:0;height:${h}px;${RED}`);
 
-/* step palettes: hi is the step's light tone, lo the same hue in shade (still clear of the dark tile) */
-const PAL={violet:{hi:'#9b8cff',lo:'#7462f7'},red:{hi:'#ff5a47',lo:'#d93b26'},emerald:{hi:'#33d880',lo:'#1ba85b'},blue:{hi:'#55a8ff',lo:'#367be6'},
- gold:{hi:'#ffc94d',lo:'#c98e14'},orange:{hi:'#ff8c33',lo:'#d0600a'},
- white:{hi:'#f4f4f5',lo:'#8d8d94'},steel:{hi:'#c9ccd2',lo:'#6b7078'}};
-let _icn=0;
-const HEXPAL={'#ff5a47':'red','#ff2a14':'red','#8c7bff':'violet','#2fd67b':'emerald','#4aa3ff':'blue','#ffc94d':'gold','#ff7a1a':'orange'};
-/* draw one. mode: two (two-tone, the pick) · mono (one colour, details cut) · mat (steel structure, colour on the part) · dot (halftone)
-   · ink (black, on a colour chip) · line (round-2 drawing, colour stroke) · wire (round-2: white stroke over a colour fill) */
-const icon=(k,size=24,pal=PAL.red,mode='two')=>{
- if(typeof pal==='string'){const h=pal.toLowerCase();pal=HEXPAL[h]?PAL[HEXPAL[h]]:PAL[h]||{hi:pal,lo:pal}}
- if(mode==='two'&&typeof ICON_MODE!=='undefined')mode=ICON_MODE;
- const I=ICONS[k],id='i'+(++_icn);if(!I)return '';
- const ui=I.ui;if(ui&&mode!=='ink')mode='ui';
- let defs='',hi=pal.hi,lo=pal.lo,inCut=false;
- if(mode==='mono'){lo=hi;inCut=true}
- if(mode==='ui'){lo=hi}
- if(mode==='ink'){hi=lo='#0a0a0b';inCut=true}
- if(mode==='mat'){defs+=`<linearGradient id="${id}s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8a9099"/><stop offset=".55" stop-color="#5d626b"/><stop offset="1" stop-color="#3a3d44"/></linearGradient>`;lo=`url(#${id}s)`}
- const col=t=>t==='hi'?hi:lo;
- const lay=(l,c)=>l[1]==='f'?`<path d="${l[2]}" fill="${c}"/>`:`<path d="${l[2]}" fill="none" stroke="${c}" stroke-width="${l[3]||2}" stroke-linecap="${/^M[\d.]+ [\d.]+L[\d.]+ [\d.]+$/.test(l[2])&&!ui?'butt':'round'}" stroke-linejoin="round"/>`;
- const cuts=[...(I.C||[])];if(inCut)(I.L||[]).filter(l=>l[0]==='in').forEach(l=>cuts.push(['f',l[2]]));
- const body=(I.L||[]).filter(l=>!(inCut&&l[0]==='in')).map(l=>lay(l,col(l[0]))).join('');
- const top=(I.T||[]).map(l=>lay(l,col(l[0]))).join('');
- const maxW=Math.max(1.4,...(I.L||[]).concat(I.T||[]).map(l=>l[1]==='s'?l[3]||2:0));
- const bb=`<g class="bb" opacity="0">${(I.L||[]).concat(I.T||[]).map(l=>lay(l,'#000')).join('')}</g>`;
- let g;
- if(mode==='line'||mode==='wire'){const w=mode==='line'?2:1.7;
-  g=(I.f?`<path d="${I.f}" fill="${mode==='line'?lo:hi}"/>`:'')+`<path d="${I.s||''}" fill="none" stroke="${mode==='line'?hi:'#fff'}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`}
- else{
-  const mk=cuts.length?`<mask id="${id}" maskUnits="userSpaceOnUse" x="-12" y="-12" width="48" height="48"><rect x="-12" y="-12" width="48" height="48" fill="#fff"/>${cuts.map(c=>c[0]==='f'?`<path d="${c[1]}" fill="#000"/>`:`<path d="${c[1]}" fill="none" stroke="#000" stroke-width="${c[2]}" stroke-linecap="round" stroke-linejoin="round"/>`).join('')}</mask>`:'';
-  defs+=mk;
-  if(mode==='dot'){const st=1.25;
-   defs+=`<pattern id="${id}p" patternUnits="userSpaceOnUse" width="${st}" height="${(st*1.732).toFixed(3)}"><circle cx="${st/2}" cy="${st*.433}" r="${st*.4}" fill="${hi}"/><circle cx="0" cy="${st*1.299}" r="${st*.4}" fill="${hi}"/><circle cx="${st}" cy="${st*1.299}" r="${st*.4}" fill="${hi}"/></pattern>`;
-   const sil=(I.L||[]).filter(l=>!(l[0]==='in')).map(l=>lay(l,'#fff')).join('')+(I.T||[]).map(l=>lay(l,'#fff')).join('');
-   defs+=`<mask id="${id}d" maskUnits="userSpaceOnUse" x="-12" y="-12" width="48" height="48"><g ${mk?`mask="url(#${id})"`:''}>${(I.L||[]).filter(l=>l[0]!=='in').map(l=>lay(l,'#fff')).join('')}</g>${(I.T||[]).map(l=>lay(l,'#fff')).join('')}</mask>`;
-   g=`<rect x="-4" y="-4" width="32" height="32" fill="url(#${id}p)" mask="url(#${id}d)"/>`}
-  else g=`<g ${mk?`mask="url(#${id})"`:''}>${body}</g>${top}`}
- return `<svg class="ic" data-k="${k}" data-pad="${maxW/2}" width="${size}" height="${size}" viewBox="0 0 24 24" style="display:block;overflow:visible"><defs>${defs}</defs>${bb}${g}</svg>`};
-/* optical centring on the measured ink box */
-const centreIcons=root=>root.querySelectorAll('svg.ic').forEach(sv=>{if(sv.dataset.c)return;const g=sv.querySelector('g.bb');let b;try{b=g.getBBox()}catch(e){return}
- if(!b.width)return;const pad=+sv.dataset.pad||1;const cx=b.x+b.width/2,cy=b.y+b.height/2;
- const side=Math.max(24,b.width+2*pad,b.height+2*pad);sv.setAttribute('viewBox',`${(cx-side/2).toFixed(2)} ${(cy-side/2).toFixed(2)} ${side} ${side}`);sv.dataset.c=1});
+/* status bar, Dynamic Island, home indicator */
+const SB=s=>`${A('left:133.5px;top:11px;width:126px;height:37px;border-radius:19px;background:#000;z-index:30')}
+${A('left:20px;top:14px;width:88px;height:26px;text-align:center;font:600 17px/26px Inter;letter-spacing:-.02em;z-index:30',s.time)}
+${A('right:24px;top:20px;height:13px;display:flex;gap:6px;align-items:center;z-index:30',
+`<svg width="18" height="12" viewBox="0 0 18 12"><rect x="0" y="7.5" width="3.2" height="4.5" rx="1" fill="#fff"/><rect x="4.9" y="5.2" width="3.2" height="6.8" rx="1" fill="#fff"/><rect x="9.8" y="2.7" width="3.2" height="9.3" rx="1" fill="#fff"/><rect x="14.7" y="0" width="3.2" height="12" rx="1" fill="#fff"/></svg>
+<svg width="17" height="12" viewBox="0 0 17 12"><path d="M8.5 2.3c2.5 0 4.8 1 6.5 2.6l1.3-1.4C14.2 1.5 11.5.3 8.5.3S2.8 1.5.7 3.5L2 4.9c1.7-1.6 4-2.6 6.5-2.6zM8.5 6c1.5 0 2.9.6 3.9 1.5l1.3-1.4c-1.4-1.3-3.2-2.1-5.2-2.1s-3.8.8-5.2 2.1l1.3 1.4C5.6 6.6 7 6 8.5 6zM8.5 9.4c.6 0 1.1.2 1.5.6l-1.5 1.7L7 10c.4-.4.9-.6 1.5-.6z" fill="#fff"/></svg>
+<svg width="28" height="13" viewBox="0 0 28 13"><rect x=".5" y=".5" width="24" height="12" rx="3.8" fill="none" stroke="#fff" stroke-opacity=".4"/><rect x="2.2" y="2.2" width="${(20.6*s.batt).toFixed(1)}" height="8.6" rx="2.2" fill="#fff"/><path d="M26 4.4v4.2c.9-.3 1.5-1.1 1.5-2.1s-.6-1.8-1.5-2.1z" fill="#fff" fill-opacity=".45"/></svg>`)}`;
+const HOMEBAR=A('left:127px;bottom:8px;width:139px;height:5px;border-radius:3px;background:#fff;z-index:30');
 
-/* ---------- shared pieces, as in library.html and train.html ---------- */
-const SB0=`<div class="isl"></div><div class="sb"><span>6:42</span><span class="r"><svg width="18" height="11" viewBox="0 0 18 11"><rect x="0" y="7" width="3" height="4" rx="1" fill="#fff"/><rect x="5" y="5" width="3" height="6" rx="1" fill="#fff"/><rect x="10" y="2.5" width="3" height="8.5" rx="1" fill="#fff"/><rect x="15" y="0" width="3" height="11" rx="1" fill="#fff"/></svg><svg width="26" height="12" viewBox="0 0 26 12"><rect x=".5" y=".5" width="22" height="11" rx="3.5" fill="none" stroke="#fff" opacity=".5"/><rect x="2" y="2" width="15" height="8" rx="2" fill="#fff"/><rect x="24" y="4" width="1.6" height="4" rx=".8" fill="#fff" opacity=".5"/></svg></span></div>`;
-const SB=(t='6:31')=>SB0.replace('6:42',t);
+/* BRUUT, the avatar, the one-line date header */
+const TOP=s=>A(`left:${G}px;top:60px;font:italic 900 34px/1 'Barlow Condensed',system-ui,sans-serif;letter-spacing:.01em;color:#0a0a0b`,'BRUUT')+
+  A(`right:${G}px;top:57px;width:38px;height:38px;border-radius:50%;background:rgba(0,0,0,.26);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);display:grid;place-items:center;font:700 15px/1 Unbounded;color:#fff`,'S')+
+  A(`left:${G}px;top:112px;font:500 15px/20px Inter;letter-spacing:-.005em;color:rgba(255,255,255,.88);white-space:nowrap`,s.greet);
+
+/* the title: Unbounded Bold, its left bearing pulled back so the stem sits on the gutter */
+const TITLE=(t,top,size,extra='')=>A(`left:${G}px;top:${top}px;font:700 ${size}px/.8 Unbounded,sans-serif;letter-spacing:-.05em;margin-left:-${(size*.058).toFixed(1)}px;white-space:nowrap;${extra}`,t);
+
+/* the stats row: number in Unbounded, word in Inter */
+const STATS=(top,items,{n=22,w=15,gap=22,left=G}={})=>A(`left:${left}px;top:${top}px;display:flex;gap:${gap}px;align-items:baseline;white-space:nowrap`,
+  items.map(([v,wd,c])=>`<span style="display:flex;align-items:baseline;gap:6px"><span class="U" style="font-size:${n}px;letter-spacing:-.03em;${c?'color:'+c:''}">${v}</span>${wd?`<span style="font:500 ${w}px/1 Inter;color:rgba(255,255,255,.74)">${wd}</span>`:''}</span>`).join(''));
+
+const CHECK=(s,c='#062614',w=2.4)=>`<svg width="${s}" height="${s}" viewBox="0 0 16 16" style="display:block"><path d="M3.6 8.4l2.9 2.9 5.9-6.4" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const DISC=(s=18)=>`<span style="width:${s}px;height:${s}px;border-radius:50%;background:#2fd67b;display:grid;place-items:center;flex:none">${CHECK(s*.78)}</span>`;
+const PLATE=(s=16)=>`<span style="width:${s}px;height:${s}px;border-radius:50%;flex:none;background:radial-gradient(circle at 34% 30%,#fff1c4 0%,#ffc94d 42%,#c98e14 100%);box-shadow:inset 0 0 0 ${(s*.11).toFixed(1)}px rgba(110,70,0,.45)"></span>`;
+const PLAY='<svg width="13" height="15" viewBox="0 0 14 16" style="display:block"><path d="M1.5 1.6v12.8l11.2-6.4z" fill="currentColor"/></svg>';
+const GO=(top,label='Start Pull')=>A(`left:${G}px;right:${G}px;top:${top}px;height:56px;border-radius:28px;background:#f4f4f5;color:#0a0a0b;display:flex;align-items:center;justify-content:center;gap:10px;font:700 17px/1 Inter;letter-spacing:-.015em;box-shadow:0 12px 30px -8px rgba(0,0,0,.55);z-index:4`,PLAY+label);
+
+/* the trained state line (white word on the wash, green mark) */
+const TRAINED=(top,rest)=>A(`left:${G}px;top:${top}px;display:flex;align-items:center;gap:9px;white-space:nowrap`,
+  `${DISC(20)}<span style="font:700 16px/1 Inter;color:#fff">Trained${rest?`<span style="font:500 15px/1 Inter;color:rgba(255,255,255,.74)">&nbsp;${rest}</span>`:''}</span>`);
+
+/* the floating nav: expanding tab, Home lit in brand red */
 const IC={
-home:'<svg width="18" height="18" viewBox="0 0 18 18"><path d="M2 8l7-6 7 6v8H11v-5H7v5H2z" fill="currentColor"/></svg>',
-train:'<svg width="22" height="14" viewBox="0 0 22 14"><rect x="0" y="3" width="4" height="8" rx="1.5" fill="currentColor"/><rect x="18" y="3" width="4" height="8" rx="1.5" fill="currentColor"/><rect x="4" y="5.5" width="14" height="3" fill="currentColor"/></svg>',
-prog:'<svg width="18" height="16" viewBox="0 0 18 16"><rect x="1" y="8" width="4" height="7" rx="1.5" fill="currentColor"/><rect x="7" y="4" width="4" height="11" rx="1.5" fill="currentColor"/><rect x="13" y="1" width="4" height="14" rx="1.5" fill="currentColor"/></svg>',
-health:'<svg width="19" height="17" viewBox="0 0 19 17"><path d="M9.5 16.2S1 11.1 1 5.3A4.3 4.3 0 0 1 9.5 3.6 4.3 4.3 0 0 1 18 5.3c0 5.8-8.5 10.9-8.5 10.9z" fill="currentColor"/><path d="M3.2 8.6h3.6l1.4-2.4 2.2 4.6 1.6-2.2h3.8" fill="none" stroke="#1e1e22" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>'};
-const T4=[['home','Home'],['train','Train'],['prog','Progress'],['health','Health']];
-const GLASS='background:rgba(30,30,34,.82);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),0 10px 30px rgba(0,0,0,.45)';
-const TABS=(on=0)=>`<div style="left:50%;transform:translateX(-50%);bottom:20px;height:58px;border-radius:29px;${GLASS};display:flex;align-items:center;gap:4px;padding:0 7px;z-index:4">${T4.map(([k,t],i)=>i===on?`<span style="height:44px;padding:0 18px 0 16px;border-radius:22px;background:#ff2a14;color:#0a0a0b;display:flex;align-items:center;gap:8px;font:700 14px Inter">${IC[k].replace('stroke="#1e1e22"','stroke="#ff2a14"')}${t}</span>`:`<span style="width:50px;height:44px;display:grid;place-items:center;color:#7d7d84">${IC[k]}</span>`).join('')}</div>`;
-const GREET='font:500 14px Inter;color:#fff';
-const GREEN='#2fd67b';
+home:'<svg width="20" height="20" viewBox="0 0 18 18"><path d="M2 8l7-6 7 6v8H11v-5H7v5H2z" fill="currentColor"/></svg>',
+train:'<svg width="25" height="16" viewBox="0 0 22 14"><rect x="0" y="3" width="4" height="8" rx="1.5" fill="currentColor"/><rect x="18" y="3" width="4" height="8" rx="1.5" fill="currentColor"/><rect x="4" y="5.5" width="14" height="3" fill="currentColor"/></svg>',
+prog:'<svg width="20" height="18" viewBox="0 0 18 16"><rect x="1" y="8" width="4" height="7" rx="1.5" fill="currentColor"/><rect x="7" y="4" width="4" height="11" rx="1.5" fill="currentColor"/><rect x="13" y="1" width="4" height="14" rx="1.5" fill="currentColor"/></svg>',
+health:'<svg width="21" height="19" viewBox="0 0 19 17"><path d="M9.5 16.2S1 11.1 1 5.3A4.3 4.3 0 0 1 9.5 3.6 4.3 4.3 0 0 1 18 5.3c0 5.8-8.5 10.9-8.5 10.9z" fill="currentColor"/><path d="M3.2 8.6h3.6l1.4-2.4 2.2 4.6 1.6-2.2h3.8" fill="none" stroke="#26262a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>'};
+const NAV=A(`left:50%;transform:translateX(-50%);top:${NAV_TOP}px;height:58px;border-radius:29px;background:rgba(32,32,36,.86);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),0 10px 30px rgba(0,0,0,.45);display:flex;align-items:center;gap:4px;padding:0 7px;z-index:10`,
+  `<span style="height:44px;padding:0 18px 0 16px;border-radius:22px;background:#ff2a14;color:#0a0a0b;display:flex;align-items:center;gap:8px;font:700 15px/1 Inter">${IC.home}Home</span>`+
+  ['train','prog','health'].map(k=>`<span style="width:54px;height:44px;display:grid;place-items:center;color:#7d7d84">${IC[k]}</span>`).join(''));
+/* black under the nav so a scrolled page never shows half a card behind it */
+const FOOT=A(`left:0;right:0;top:${NAV_TOP-14}px;bottom:0;background:linear-gradient(180deg,rgba(7,7,8,0),#070708 14px);z-index:9`);
 
-/* ---------- the step colours: a wash top (holds white text) and a light tone (accents on dark) ---------- */
-const COL={
- red:{n:'Brand red',w:[255,42,20],l:'#ff5a47',hex:'#ff2a14',ch:'#ff2a14'},
- violet:{n:'Violet',w:[74,51,255],l:'#8c7bff',hex:'#4a33ff',ch:'#8c7bff'},
- emerald:{n:'Emerald',w:[11,138,75],l:'#2fd67b',hex:'#2fd67b',ch:'#2fd67b'},
- blue:{n:'Water blue',w:[31,107,255],l:'#4aa3ff',hex:'#4aa3ff',ch:'#4aa3ff'},
- gold:{n:'Records gold',w:[255,201,77],l:'#ffc94d',hex:'#ffc94d',ch:'#ffc94d'},
- orange:{n:'Orange',w:[255,122,26],l:'#ff7a1a',hex:'#ff7a1a',ch:'#ff7a1a'}};
-/* round 6: the goal step shows in records gold for the owner to confirm (violet and orange on the icons sheet) */
-const STEPC=['red','gold','emerald','blue','red','emerald'];
-const rgba=(c,a)=>`rgba(${c[0]},${c[1]},${c[2]},${a})`;
-const hexA=(h,a)=>{const n=parseInt(h.slice(1),16);return `rgba(${n>>16},${n>>8&255},${n&255},${a})`};
-/* the day washes' eased fade (DESIGN.md), for any colour: the colour darkens as it fades */
-const WASH=(c,h=470)=>{const st=[[0,1,1],[12,.97,.93],[24,.93,.84],[36,.76,.72],[48,.55,.57],[60,.35,.41],[72,.18,.25],[86,.06,.1],[100,0,0]];
- return `<div class="wash" style="height:${h}px;background:linear-gradient(180deg,${st.map(([p,a,k])=>`rgba(${Math.round(c[0]*k)},${Math.round(c[1]*k)},${Math.round(c[2]*k)},${a}) ${p}%`).join(',')})"></div>`};
+/* ================= the track (Steps) and the bottle (Water), from water-widget.html ================= */
+function loop(W,H,inset,r){
+  const x=inset,y=inset,w=W-2*inset,h=H-2*inset,cx=x+w/2,q=Math.PI*r/2;
+  const d=`M${cx} ${y}H${x+w-r}A${r} ${r} 0 0 1 ${x+w} ${y+r}V${y+h-r}A${r} ${r} 0 0 1 ${x+w-r} ${y+h}H${x+r}A${r} ${r} 0 0 1 ${x} ${y+h-r}V${y+r}A${r} ${r} 0 0 1 ${x+r} ${y}Z`;
+  const S=[{l:x+w-r-cx,a:[cx,y],b:[x+w-r,y]},{q:1,c:[x+w-r,y+r],a0:-Math.PI/2},{l:h-2*r,a:[x+w,y+r],b:[x+w,y+h-r]},{q:1,c:[x+w-r,y+h-r],a0:0},
+    {l:w-2*r,a:[x+w-r,y+h],b:[x+r,y+h]},{q:1,c:[x+r,y+h-r],a0:Math.PI/2},{l:h-2*r,a:[x,y+h-r],b:[x,y+r]},{q:1,c:[x+r,y+r],a0:Math.PI},{l:cx-x-r,a:[x+r,y],b:[cx,y]}];
+  S.forEach(s=>s.len=s.q?q:s.l);const total=S.reduce((a,s)=>a+s.len,0);
+  const at=t=>{t=Math.max(0,Math.min(1,t));let L=t*total;
+    for(const s of S){if(L<=s.len+1e-9){const f=s.len?L/s.len:0;
+      if(!s.q){const dx=s.b[0]-s.a[0],dy=s.b[1]-s.a[1];return {x:s.a[0]+dx*f,y:s.a[1]+dy*f,ang:Math.atan2(dy,dx)}}
+      const a=s.a0+f*Math.PI/2;return {x:s.c[0]+r*Math.cos(a),y:s.c[1]+r*Math.sin(a),ang:a+Math.PI/2}}L-=s.len}
+    return {x:cx,y,ang:0}};
+  return {d,at,total}}
+function walkerPts(ph,pose){
+  const D=Math.PI/180,P=(o,len,a)=>[o[0]+len*Math.sin(a),o[1]+len*Math.cos(a)];
+  let lift=0;if(pose==='walk')lift=.5-.5*Math.abs(Math.cos(ph));if(pose==='cheer')lift=1.2;
+  const ch=pose==='cheer',hip=[11.8,13.4-lift],sh=ch?[12.2,8.1-lift]:[12.8,7.7-lift],head=ch?[12.2,3.4-lift]:[13.4,3.5-lift];
+  const legs=[],arms=[];
+  for(const o of [Math.PI,0]){const p=ph+o;let th,fl,ua,fa;
+    if(pose==='walk'){th=27*Math.sin(p)*D;fl=(5+48*Math.max(0,Math.cos(p)))*D;ua=-26*Math.sin(p)*D;fa=ua+(24+14*Math.max(0,-Math.sin(p)))*D}
+    else if(pose==='stand'){th=(o?-3:4)*D;fl=0;ua=(o?-6:7)*D;fa=ua+10*D}
+    else {th=(o?-8:10)*D;fl=4*D;ua=(o?-128:128)*D;fa=ua+(o?-14:14)*D}
+    const k=P(hip,4.9,th);legs.push([hip,k,P(k,4.9,th-fl)]);
+    const e=P(sh,3.7,ua);arms.push([sh,e,P(e,3.4,fa)]);}
+  return {hip,sh,head,legs,arms}}
+function walkerG(ph,pose,{sw=2.6,col='#fff',halo=null,hr=2.55}={}){
+  const W=walkerPts(ph,pose),pl=a=>a.map(p=>p[0].toFixed(2)+','+p[1].toFixed(2)).join(' ');
+  const parts=[W.legs[0],W.arms[0],[W.hip,W.sh],W.legs[1],W.arms[1]];
+  const draw=(c,w,r)=>parts.map(a=>`<polyline points="${pl(a)}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`).join('')+`<circle cx="${W.head[0].toFixed(2)}" cy="${W.head[1].toFixed(2)}" r="${r}" fill="${c}"/>`;
+  return (halo?draw(halo,sw+3.4,hr+1.7):'')+draw(col,sw,hr)}
+const SHOE_D='M3 18.6V7.3L4.3 6h3.9l2.8 5.3 6.3 1.6c2.3.6 3.7 2.2 3.7 4.4v1.3z';
+const SHOEI=(s,bg='#151517')=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" style="display:block"><path d="${SHOE_D}" fill="#fff" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/><path d="M2.4 15.3h19.2" stroke="${bg}" stroke-width="1.7"/><path d="M9.3 8.8l-2.4 1.4M11.2 11.9l-2.3 1.5" stroke="${bg}" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+const DROPI=(s,c='#fff',bg='#151517')=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" style="display:block"><path d="M12 2.4C8.9 7 5.4 10.5 5.4 14.7a6.6 6.6 0 0 0 13.2 0C18.6 10.5 15.1 7 12 2.4z" fill="${c}"/><path d="M8.9 15.1a3.2 3.2 0 0 0 2.8 3" fill="none" stroke="${bg}" stroke-width="1.7" stroke-linecap="round"/></svg>`;
 
-/* ---------- the halftone pictures: a mask drawn per kind, then a dot wherever it is filled ----------
-   red channel: the lit shape (white dots); green channel: the duotone fill (white dots at 40%); blue: dim (white at 18%) */
+/* Steps: the Track tile with walker, upright on the lane (owner's TestFlight change) */
+function stepsTile(x,y,w,h,s,{k=null,bg='#151517'}={}){
+  k=k||Math.min(w/150,h/132);
+  const inset=7*k,r=19*k,sw=4.5*k,O=loop(w,h,inset,r),f=Math.min(1,s.steps/GOAL);
+  const arc=f<=0?'':`<path d="${O.d}" pathLength="1000" fill="none" stroke="#fff" stroke-width="${sw}" stroke-dasharray="${(f*1000).toFixed(2)} 1000"/>`;
+  const tip=O.at(f),c=Math.cos(tip.ang),face=c>.35?1:c<-.35?-1:(Math.sin(tip.ang)>0?1:-1),ht=12.5*k,sc=ht/22;
+  const walker=`<g transform="translate(${tip.x.toFixed(2)} ${tip.y.toFixed(2)}) scale(${(sc*face).toFixed(3)} ${sc.toFixed(3)}) translate(-12.4 -11.9)">${walkerG(Math.PI/2,'walk',{sw:3.1,col:'#fff',halo:bg})}</g>`;
+  const svg=`<svg width="${w}" height="${h}" style="position:absolute;left:0;top:0;overflow:visible"><path d="${O.d}" fill="none" stroke="#303036" stroke-width="${sw}"/><rect x="${(w/2-1.1).toFixed(2)}" y="${(inset-sw/2-1.5).toFixed(2)}" width="2.2" height="${(sw+3).toFixed(2)}" rx="1.1" fill="#8d8d94"/>${arc}${walker}</svg>`;
+  const block=A(`left:0;right:0;top:0;bottom:0;display:flex;flex-direction:column;align-items:center;justify-content:center`,
+    `<div style="display:flex;align-items:center;gap:${5*k}px;height:${13*k}px;margin-bottom:${5*k}px">${SHOEI(15*k,bg)}<span style="font:600 ${13*k}px/1 Inter;color:#fff">Steps</span></div>`+
+    `<div class="U" style="font-size:${26*k}px">${fmt(s.steps)}</div>`+
+    `<div class="sent" style="font-size:${11.5*k}px;margin-top:${5*k}px"><b>${fmt(GOAL-s.steps)}</b> to go.</div>`+
+    `<div style="font:500 ${10.5*k}px/1 Inter;color:#8d8d94;margin-top:${4*k}px">${s.mi} mi</div>`);
+  return `<div class="tile" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;background:${bg}">${svg}${block}</div>`}
+
+/* the bottle, verbatim from water-widget.html */
+let BID=0;
+const SURF=f=>{const body=126*85*85,sh=27*66*66,nk=19*58*58,v=Math.min(1,f)*(body+sh+nk);
+  if(v<=body)return 222-v/(85*85);if(v<=body+sh)return 96-(v-body)/(66*66);return 69-(v-body-sh)/(58*58)};
+const RX=y=>y>=96?42.5:y>=69?29+(y-69)/27*13.5:29;
+function bottle({w=128,fill=.5,tilt=0,over=false,flooded=0}){
+  const id='b'+(BID++),h=w*202/100;
+  const ys=over?49.5:SURF(fill),rx=RX(ys),ry=rx*.13;
+  const OUT='M18.5 57 L18.5 68 C18.5 77 4 81 4 95 L4 224 A46 9 0 0 0 96 224 L96 95 C96 81 81.5 77 81.5 68 L81.5 57 Z';
+  const CAV='M21 26 L79 26 L79 69 C79 78 92.5 84 92.5 96 L92.5 219 A42.5 7 0 0 1 7.5 219 L7.5 96 C7.5 84 21 78 21 69 Z';
+  const ticks=[108,126,144,162,180,198].map((y,i)=>`<path d="M${i%2?73:69} ${y+2} L78 ${y+1.6}" stroke="#fff" stroke-opacity=".55" stroke-width=".8" stroke-linecap="round"/>`).join('');
+  const bubbles=[[30,200,1.1],[36,176,.8],[61,190,1],[66,158,.7],[44,212,.7],[57,140,.6]].filter(b=>b[1]>ys+6).map(([x,y,r])=>`<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="#cfeaff" stroke-opacity=".55" stroke-width=".45"/>`).join('');
+  return `<svg width="${w}" height="${h.toFixed(1)}" viewBox="0 36 100 202" style="display:block;overflow:visible">
+<defs>
+ <clipPath id="${id}c"><path d="${CAV}"/></clipPath>
+ <linearGradient id="${id}w" x1="0" x2="1"><stop offset="0" stop-color="#4ea3f7"/><stop offset=".16" stop-color="#2b78d8"/><stop offset=".5" stop-color="#174fa6"/><stop offset=".84" stop-color="#2670d2"/><stop offset="1" stop-color="#58aaf7"/></linearGradient>
+ <linearGradient id="${id}d" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#061a45" stop-opacity="0"/><stop offset="1" stop-color="#061a45" stop-opacity=".5"/></linearGradient>
+ <linearGradient id="${id}g" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity=".26"/><stop offset=".07" stop-color="#fff" stop-opacity=".07"/><stop offset=".5" stop-color="#fff" stop-opacity=".015"/><stop offset=".93" stop-color="#fff" stop-opacity=".06"/><stop offset="1" stop-color="#fff" stop-opacity=".2"/></linearGradient>
+ <linearGradient id="${id}s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".12" stop-color="#fff" stop-opacity=".62"/><stop offset=".6" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+ <radialGradient id="${id}f" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#bfe3ff" stop-opacity=".75"/><stop offset="1" stop-color="#6fb8ff" stop-opacity=".45"/></radialGradient>
+ <linearGradient id="${id}n" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".1"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+ <filter id="${id}b" x="-20%" y="-200%" width="140%" height="500%"><feGaussianBlur stdDeviation="2.4"/></filter>
+</defs>
+${flooded?'':`<ellipse cx="50" cy="234" rx="47" ry="5.5" fill="#000" fill-opacity=".7" filter="url(#${id}b)"/>`}
+<path d="${OUT}" fill="#fff" fill-opacity=".04"/>
+<ellipse cx="50" cy="48" rx="30.5" ry="3.6" fill="#000" fill-opacity=".18"/><path d="M19.5 48 L19.5 62 A30.5 3.6 0 0 0 80.5 62 L80.5 48 A30.5 3.6 0 0 0 19.5 48 Z" fill="url(#${id}n)"/>
+<path d="M14.5 48 A35.5 4.3 0 0 1 85.5 48" fill="none" stroke="#fff" stroke-opacity=".42" stroke-width=".9"/>
+<path d="M19 48 A31 3.7 0 0 1 81 48" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width=".6"/>
+<g clip-path="url(#${id}c)"><g transform="rotate(${tilt} 50 ${ys.toFixed(2)})">
+ <rect x="-60" y="${ys.toFixed(2)}" width="220" height="260" fill="url(#${id}w)"/>
+ <rect x="-60" y="${ys.toFixed(2)}" width="220" height="${(226-ys).toFixed(1)}" fill="url(#${id}d)"/>
+ <ellipse cx="50" cy="${ys.toFixed(2)}" rx="${rx.toFixed(2)}" ry="${ry.toFixed(2)}" fill="url(#${id}f)"/>
+ <path d="M${(50-rx).toFixed(2)} ${ys.toFixed(2)} A${rx.toFixed(2)} ${ry.toFixed(2)} 0 0 0 ${(50+rx).toFixed(2)} ${ys.toFixed(2)}" fill="none" stroke="#e8f6ff" stroke-opacity=".95" stroke-width=".9"/>
+ <path d="M${(50-rx).toFixed(2)} ${ys.toFixed(2)} A${rx.toFixed(2)} ${ry.toFixed(2)} 0 0 1 ${(50+rx).toFixed(2)} ${ys.toFixed(2)}" fill="none" stroke="#cfeaff" stroke-opacity=".5" stroke-width=".6"/>
+</g>
+ <rect x="9.5" y="${(ys+6).toFixed(1)}" width="3.2" height="${Math.max(0,212-ys).toFixed(1)}" fill="#a8d8ff" fill-opacity=".22"/>
+ <ellipse cx="50" cy="220" rx="30" ry="3.6" fill="#8fd0ff" fill-opacity="${fill>.05?.22:0}"/>
+ ${bubbles}
+</g>
+<path d="${OUT}" fill="url(#${id}g)"/>
+<path d="M7.5 99 L7.5 218 M92.5 99 L92.5 218" stroke="#fff" stroke-opacity=".13" stroke-width=".8"/>
+<rect x="10.5" y="100" width="4.4" height="116" rx="2.2" fill="url(#${id}s)"/>
+<rect x="18.6" y="104" width="1.3" height="104" rx=".65" fill="url(#${id}s)" opacity=".5"/>
+<rect x="85.2" y="102" width="2.4" height="110" rx="1.2" fill="url(#${id}s)" opacity=".65"/>
+<path d="M8.6 93 C9.6 85 15.6 80 20.6 76" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="1.5" stroke-linecap="round"/>
+<path d="M91.6 93 C90.8 86 86 81.5 81.8 78.5" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="1" stroke-linecap="round"/>
+<path d="M18.5 68 A31.5 3.8 0 0 0 81.5 68" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width=".7"/>
+<path d="M7.6 219 A42.4 7 0 0 0 92.4 219" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width=".8"/>
+<path d="M12 229.5 A40 6.2 0 0 0 88 229.5" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="1.1"/>
+<rect x="24" y="226.4" width="12" height="1.4" rx=".7" fill="#fff" fill-opacity=".6"/>
+${ticks}
+<path d="${OUT}" fill="none" stroke="#fff" stroke-opacity=".62" stroke-width="1"/>
+<path d="M14.5 48 L14.5 55 A35.5 4.3 0 0 0 85.5 55 L85.5 48 A35.5 4.3 0 0 1 14.5 48 Z" fill="${over?'#4aa3ff':'#fff'}" fill-opacity="${over?.42:.12}"/>
+<path d="M14.5 48 A35.5 4.3 0 0 1 85.5 48 A35.5 4.3 0 0 1 14.5 48 Z M19.5 48 A30.5 3.6 0 0 1 80.5 48 A30.5 3.6 0 0 1 19.5 48 Z" fill="#fff" fill-opacity=".2" fill-rule="evenodd"/>
+<path d="M14.5 48 A35.5 4.3 0 0 0 85.5 48" fill="none" stroke="#fff" stroke-opacity=".95" stroke-width="1.1"/>
+<path d="M19.5 48 A30.5 3.6 0 0 0 80.5 48" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width=".7"/>
+<path d="M14.5 48 L14.5 55 A35.5 4.3 0 0 0 85.5 55 L85.5 48" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width=".9"/>
+<path d="M17 52.6 A33 4 0 0 0 30 56.4" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="1.2" stroke-linecap="round"/>
+</svg>`}
+
+/* Water: the Bottle tile. Drop + name, "+12 oz" chip, the number, the maths; no "of 100 oz" line */
+function waterTile(x,y,w,h,s,{k=null}={}){
+  k=k||Math.min(w/150,h/132);
+  const p=16*k,bw=Math.min(34*k,w*.22);
+  return `<div class="tile" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px">
+  ${A(`left:${p}px;top:${p}px;display:flex;align-items:center;gap:${6*k}px;height:${14*k}px`,`${DROPI(15*k)}<span style="font:600 ${13*k}px/1 Inter;color:#fff">Water</span>`)}
+  ${A(`right:${12*k}px;top:${12*k}px;height:${26*k}px;padding:0 ${9*k}px;border-radius:${13*k}px;background:#22303f;color:#bfe0ff;font:650 ${12*k}px/${26*k}px Inter;white-space:nowrap`,`+${DRINK} oz`)}
+  ${A(`right:${13*k}px;bottom:${11*k}px`,bottle({w:bw,fill:Math.min(1,s.oz/WGOAL)}))}
+  ${A(`left:${p}px;top:${Math.max(45*k,h*.34)}px`,`<div class="U" style="font-size:${28*k}px">${s.oz}<span style="font-size:.5em;margin-left:.08em;letter-spacing:-.02em">oz</span></div>`)}
+  ${A(`left:${p}px;top:${Math.max(45*k,h*.34)+36*k}px`,`<div class="sent" style="font-size:${11.5*k}px"><b>${WGOAL-s.oz} oz</b> to go.</div>`)}
+  </div>`}
+
+/* ================= the dot body (progress.html geometry, back view added there) ================= */
 const E=(cx,cy,rx,ry)=>`M${cx-rx} ${cy}a${rx} ${ry} 0 1 0 ${2*rx} 0a${rx} ${ry} 0 1 0 ${-2*rx} 0Z`;
 const MIR=p=>p.replace(/([MLQ])([^MLQZ]*)/g,(m,c,a)=>c+a.trim().split(/[\s,]+/).map((v,i)=>i%2?v:String(+(200-+v).toFixed(2))).join(' ')+' ');
 const sym=(g,d)=>[[g,d],[g,MIR(d)]];
 const HEAD=[['head',E(100,21,12,15)],['head','M93 35 L107 35 L109 49 L91 49 Z']];
 const HANDS=[...sym('head','M150 162 Q157 161 159 168 Q159 177 154 180 Q148 178 148 170 Z')];
 const FEET=[...sym('head','M116 280 L129 280 Q134 288 130 293 L114 293 Z')];
-const ARM_F=[...sym('shoulders','M124 55 Q143 52 149 65 Q153 78 148 90 Q142 80 137 73 Q131 64 122 59 Z'),...sym('biceps','M138 80 Q148 85 151 96 Q153 108 148 117 Q140 114 138 103 Q136 91 138 80 Z'),...sym('forearms','M139 120 Q150 117 155 126 Q159 141 157 158 L150 160 Q146 146 140 133 Z'),...HANDS];
-const LEGF=[...sym('quads','M103 160 Q115 151 130 146 Q136 168 133 192 Q130 206 124 214 L115 215 Q108 198 105 178 Z'),...sym('quads','M100 158 L103 160 Q105 180 110 200 L103 192 Q100 176 100 158 Z'),...sym('calves','M114 219 Q127 216 131 230 Q134 250 128 272 L121 275 Q114 254 112 236 Z'),...FEET];
-const FRONT2=[...HEAD,...sym('traps','M106 42 Q120 47 134 53 L124 56 Q113 52 106 50 Z'),...ARM_F,...sym('chest','M101 57 L124 59 Q137 65 139 78 Q136 89 122 92 Q109 93 101 88 Z'),...sym('abs','M101 94 L117 94 Q119 118 117 136 Q114 148 104 152 L101 152 Z'),...sym('core','M119 94 Q130 96 133 106 Q134 122 131 134 Q126 142 117 146 Q120 126 119 94 Z'),...sym('hips','M100 153 Q112 149 130 143 L133 146 Q117 152 103 160 L100 160 Z'),...LEGF];
-const DETF=['M100 58 L100 90','M104 88 Q116 90 128 86','M100 94 L100 152','M101 107 L118 107','M101 120 L118 120','M101 133 L117 133','M127 154 Q122 184 124 208','M109 194 Q115 204 116 214','M121 228 Q121 250 123 270','M100 156 L100 216'].flatMap(d=>[d,MIR(d)]);
 const BACK2=[...HEAD,
  ...sym('traps','M100 38 Q110 44 124 51 Q132 54 135 56 Q121 60 112 68 Q104 78 100 92 Z'),
  ...sym('shoulders','M124 55 Q143 52 149 65 Q153 78 148 90 Q142 80 137 73 Q131 64 122 59 Z'),
@@ -407,385 +268,410 @@ const BACK2=[...HEAD,
  ...sym('hamstrings','M104 185 Q118 189 133 179 Q136 199 130 214 L116 215 Q108 202 104 185 Z'),
  ...sym('calves','M113 219 Q128 214 133 232 Q135 252 127 272 L120 275 Q113 254 111 236 Z'),...FEET];
 const DETB=['M100 50 L100 152','M101 112 L118 112','M100 160 L100 180','M118 196 L120 212','M121 232 Q121 250 123 268'].flatMap(d=>[d,MIR(d)]);
-
-const WARP=d=>/a/.test(d)?d:d.replace(/([MLQ])([^MLQZ]*)/g,(m,c,a)=>{const v=a.trim().split(/[\s,]+/).map(Number);const o=[];for(let i=0;i<v.length;i+=2){let x=v[i],y=v[i+1];const dx=x-100,sg=Math.sign(dx)||1,ad=Math.abs(dx);if(y>146){x=100+dx*.86;y=139+(y-146)*1.061}else{y=5+(y-5)*.95;if(ad>36&&y>70)x=100+sg*(47+(ad-47)*.82)}o.push(+x.toFixed(2),+y.toFixed(2))}return c+o.join(' ')+' '});
-const BODY={front:[FRONT2.map(([g,d])=>[g,WARP(d)]),DETF.map(WARP)],back:[BACK2.map(([g,d])=>[g,WARP(d)]),DETB.map(WARP)]};
-const LIT='rgb(255,0,0)',DUO='rgb(0,255,0)',DIM='rgb(0,0,255)';
-const drawBody=(mx,side,crop,box,hot)=>{const [x0,y0,x1,y1]=crop,[bx,by,bw,bh]=box;const s=Math.min(bw/(x1-x0),bh/(y1-y0));
- mx.save();mx.translate(bx+(bw-(x1-x0)*s)/2-x0*s,by+(bh-(y1-y0)*s)/2-y0*s);mx.scale(s,s);mx.lineJoin='round';
- const [parts,det]=BODY[side];for(const [g,d] of parts){mx.fillStyle=hot.includes(g)?LIT:DIM;mx.fill(new Path2D(d))}
- mx.strokeStyle='#000';mx.lineWidth=1.6;for(const [,d] of parts)mx.stroke(new Path2D(d));mx.lineWidth=1.1;for(const d of det)mx.stroke(new Path2D(d));mx.restore()};
-const ART={
- body:(mx,W,H,o)=>{const hot=o.hot.split(',');drawBody(mx,'front',[40,2,160,156],[W/2-150,0,140,H],hot);drawBody(mx,'back',[40,2,160,156],[W/2+10,0,140,H],hot)},
- legs:(mx,W,H,o)=>drawBody(mx,'front',[40,2,160,298],[0,0,W,H],o.hot.split(',')),
- plates:(mx,W,H,o)=>{const cy=H/2,rr=(x,y,w,h,r)=>{mx.beginPath();mx.roundRect(x,y,w,h,r);mx.fill()};
-  mx.fillStyle=LIT;rr(18,cy-7,84,14,5);rr(116,cy-7,140,14,5);rr(100,cy-26,16,52,5);rr(250,cy-7,72,14,5);rr(314,cy-18,12,36,4);
-  [[124,40,H-4],[172,36,H-30],[216,30,H-56]].forEach(([x,w,h],i)=>{const on=i<o.n;mx.fillStyle=on?LIT:DIM;rr(x,cy-h/2,w,h,12);
-   if(on){mx.fillStyle='#000';rr(x+w/2-2,cy-h/2+12,4,h-24,2)}});},
- rack:(mx,W,H,o)=>{const rr=(x,y,w,h,r)=>{mx.beginPath();mx.roundRect(x,y,w,h,r);mx.fill()};mx.fillStyle=LIT;
-  rr(76,4,14,H-14,5);rr(210,4,14,H-14,5);rr(76,4,148,12,5);rr(44,H-16,212,12,5);
-  rr(90,56,14,16,4);rr(196,56,14,16,4);
-  rr(6,46,288,11,5);
-  [[24,26,92],[54,18,68],[250,18,68],[276,26,92]].forEach(([x,w,h])=>{mx.fillStyle=LIT;rr(x-w/2+ (x<150?0:0),51-h/2,w,h,9);mx.fillStyle=DUO;rr(x-w/2+7,51-h/2+7,w-14,h-14,4)})},
- week:(mx,W,H,o)=>{const pat=o.pat.split('');const w=34,g=(W-40-7*w)/6;pat.forEach((p,i)=>{const x=20+i*(w+g);const h=p==='-'?22:H-28;mx.fillStyle=p==='-'?DIM:LIT;mx.beginPath();mx.roundRect(x,H-24-h,w,h,10);mx.fill()})},
- glyph:(mx,W,H,o)=>{const I=ICONS[o.k];const s=(H-8)/20;mx.save();mx.translate(W/2-12*s,H/2-12*s-1);mx.scale(s,s);
-  mx.lineJoin='round';for(const l of I.L){const c=LIT;if(l[1]==='f'){mx.fillStyle=c;mx.fill(new Path2D(l[2]))}else{mx.strokeStyle=c;mx.lineWidth=l[3]||2;mx.lineCap='butt';mx.stroke(new Path2D(l[2]))}}
-  mx.globalCompositeOperation='destination-out';for(const c of I.C||[]){if(c[0]==='f')mx.fill(new Path2D(c[1]));else{mx.lineWidth=c[2]*1.4;mx.lineCap='round';mx.stroke(new Path2D(c[1]))}}mx.restore()},
- ecg:(mx,W,H,o)=>{const N=[6.9,7.6,5.8,7.2,8.1,7.0,7.4];const w=26,g=(W-40-7*w)/6;N.forEach((v,i)=>{const h=v/9*(H-30);mx.fillStyle=DIM;mx.beginPath();mx.roundRect(20+i*(w+g),H-h,w,h,8);mx.fill()});
-  mx.strokeStyle=LIT;mx.lineWidth=9;mx.lineCap='round';mx.lineJoin='round';const y=H*.42;mx.beginPath();
-  [[0,y],[W*.3,y],[W*.36,y-H*.22],[W*.44,y+H*.38],[W*.52,y-H*.4],[W*.58,y+H*.12],[W*.63,y],[W,y]].forEach(([x,yy],i)=>i?mx.lineTo(x,yy):mx.moveTo(x,yy));mx.stroke()}
-};
-const artCV=(kind,box,opts={},step=4.6,litA=1,col='#ffffff')=>`<canvas class="art" data-kind="${kind}" data-o='${JSON.stringify(opts)}' data-step="${step}" data-lit="${litA}" data-col="${col}" style="left:${box[0]}px;top:${box[1]}px;width:${box[2]}px;height:${box[3]}px;z-index:1"></canvas>`;
-const drawArt=c=>{const dpr=2,W=c.clientWidth,H=c.clientHeight;c.width=W*dpr;c.height=H*dpr;
- const m=document.createElement('canvas');m.width=W*dpr;m.height=H*dpr;const mx=m.getContext('2d');mx.scale(dpr,dpr);ART[c.dataset.kind](mx,W,H,JSON.parse(c.dataset.o));
- const px=mx.getImageData(0,0,W*dpr,H*dpr).data,x=c.getContext('2d'),st=+c.dataset.step*dpr,la=+c.dataset.lit;
- for(let j=0,y=st/2;y<H*dpr;j++,y+=st*.866)for(let xx=(j%2?st:st/2);xx<W*dpr;xx+=st){const i=((y|0)*W*dpr+(xx|0))*4,r=px[i],g=px[i+1],b=px[i+2],a=px[i+3];if(a<160)continue;
-  let al,rr;if(r>140&&g<100){al=la;rr=.44}else if(g>140){al=.42*la;rr=.4}else if(b>140){al=.2;rr=.33}else continue;
-  const lit=.86+.14*Math.cos((xx/(W*dpr)-.4)*2.4);x.globalAlpha=al;x.fillStyle=c.dataset.col||'#fff';x.beginPath();x.arc(xx,y,st*rr*lit,0,6.283);x.fill()}};
-
-/* ---------- the mark and the icon field, from splash.html ---------- */
-const MARKD={"plates": ["M409.16,268.46 Q411.20,258.00 421.86,258.00 L492.63,258.00 Q503.29,258.00 501.26,268.46 L411.11,732.26 Q409.07,742.72 398.41,742.72 L327.64,742.72 Q316.97,742.72 319.01,732.26 Z", "M278.09,319.36 Q280.12,308.89 290.79,308.89 L351.86,308.89 Q362.52,308.89 360.49,319.36 L290.12,681.36 Q288.09,691.83 277.43,691.83 L216.35,691.83 Q205.69,691.83 207.72,681.36 Z", "M149.43,370.26 Q151.47,359.79 162.13,359.79 L220.79,359.79 Q231.45,359.79 229.41,370.26 L178.84,630.46 Q176.80,640.93 166.14,640.93 L107.48,640.93 Q96.82,640.93 98.86,630.46 Z"], "b": "M540.41,266.56 Q542.07,258.00 550.80,258.00 L803.83,258.00 Q809.64,258.00 813.34,262.48 L891.84,357.72 Q895.54,362.21 894.43,367.92 L882.61,428.73 Q881.50,434.44 876.75,437.79 L809.88,484.89 Q805.12,488.24 809.00,492.58 L855.39,544.50 Q859.27,548.83 858.16,554.54 L840.02,647.82 Q838.91,653.53 834.65,657.49 L746.83,738.77 Q742.57,742.72 736.75,742.72 L456.58,742.72 Q447.85,742.72 449.52,734.16 L471.72,619.93 Q473.39,611.36 482.11,611.36 L697.33,611.36 Q711.87,611.36 714.65,597.09 L722.48,556.81 Q725.25,542.53 710.71,542.53 L495.49,542.53 Q486.76,542.53 488.43,533.97 L506.77,439.61 Q508.44,431.04 517.16,431.04 L727.05,431.04 Q741.59,431.04 744.36,416.77 L751.06,382.30 Q753.84,368.03 739.30,368.03 L529.41,368.03 Q520.68,368.03 522.35,359.46 Z"};
-const GLYPHS={"barbell": "M1.5 12L3.5 12M20.5 12L22.5 12M9.6 12L14.4 12M4.5 4.5L6.3 4.5L6.3 19.5L4.5 19.5L3.5 18.5L3.5 5.5L4.5 4.5ZM17.7 4.5L19.5 4.5L20.5 5.5L20.5 18.5L19.5 19.5L17.7 19.5L17.7 4.5ZM8.3 8L8.3 16M15.7 8L15.7 16", "dumbbell": "M2.595 14.333L4.151 12.778L11.222 19.849L9.667 21.405L7.969 21.405L2.595 16.031L2.595 14.333ZM12.778 4.151L14.333 2.595L16.031 2.595L21.405 7.969L21.405 9.667L19.849 11.222L12.778 4.151ZM6.626 13.131L10.869 17.374M13.131 6.626L17.374 10.869M8.747 15.253L15.253 8.747", "kettlebell": "M8.5 8.7L8.5 7C8.5 5.067 10.067 3.5 12 3.5C13.933 3.5 15.5 5.067 15.5 7L15.5 8.7M8.3 19.4L15.7 19.4C17.91 17.797 18.835 14.953 17.992 12.356C17.149 9.759 14.73 8.001 12 8.001C9.27 8.001 6.851 9.759 6.008 12.356C5.165 14.953 6.09 17.797 8.3 19.4Z", "cable": "M4.5 21L4.5 4.5L14.5 4.5M3 21L6 21M17 7.5C18.105 7.5 19 6.605 19 5.5C19 4.395 18.105 3.5 17 3.5C15.895 3.5 15 4.395 15 5.5C15 6.605 15.895 7.5 17 7.5ZM19 5.5L19 15.2M19 15.2L15.4 18.5L22.6 18.5Z", "machine": "M4.5 3L4.5 21M19.5 3L19.5 21M3 21L21 21M12 3L12 6.5M7.5 6.5L15.3 6.5L16.5 7.7L16.5 17.8L15.3 19L7.5 19L7.5 6.5ZM7.5 10.6L16.5 10.6M7.5 14.8L16.5 14.8M16.5 12.7L19.5 12.7", "bands": "M3.3 7L6 7L6 17L3.3 17L2 15.7L2 8.3L3.3 7ZM18 7L20.7 7L22 8.3L22 15.7L20.7 17L18 17L18 7ZM6 12C8 8.6 10 8.6 12 12C14 15.4 16 15.4 18 12", "bodyweight": "M3 3.5L21 3.5M7 3.5L9.6 10.8M17 3.5L14.4 10.8M9.6 10.8L14.4 10.8M12 9C13.105 9 14 8.105 14 7C14 5.895 13.105 5 12 5C10.895 5 10 5.895 10 7C10 8.105 10.895 9 12 9ZM12 10.8L12 16.4M12 16.4L10 21.4M12 16.4L14 21.4", "trapbar": "M1.5 12L2.5 12M21.5 12L22.5 12M3.5 6L5.1 6L5.1 18L3.5 18L2.5 17L2.5 7L3.5 6ZM18.9 6L20.5 6L21.5 7L21.5 17L20.5 18L18.9 18L18.9 6ZM5.1 12L8.3 7L15.7 7L18.9 12L15.7 17L8.3 17ZM10 10L10 14M14 10L14 14", "ezbar": "M1.5 12L3 12M21 12L22.5 12M4 6L5.6 6L5.6 18L4 18L3 17L3 7L4 6ZM18.4 6L20 6L21 7L21 17L20 18L18.4 18L18.4 6ZM5.6 12L7.6 12L9.1 9.8L11.1 14.2L12.9 9.8L14.9 14.2L16.4 12L18.4 12", "rack": "M5 3L5 21M19 3L19 21M3 21L21 21M5 8.5L7.5 8.5L7.5 10.5M19 8.5L16.5 8.5L16.5 10.5M5 15.5L19 15.5M2.5 8.5L5.5 8.5M18.5 8.5L21.5 8.5", "smith": "M4 3L4 21M20 3L20 21M2.5 21L21.5 21M4 10L20 10M7.3 6.5L8.8 6.5L8.8 13.5L7.3 13.5L6.4 12.6L6.4 7.4L7.3 6.5ZM15.2 6.5L16.7 6.5L17.6 7.4L17.6 12.6L16.7 13.5L15.2 13.5L15.2 6.5Z", "legpress": "M3 20.5L21 20.5M7 18.5L17.5 8M15.2 3.8L20.2 8.8L17.8 11.2L12.8 6.2ZM4 12L4 18.5L9 18.5", "latpull": "M4 3L20 3M12 3L12 9M4.5 11.5L7 9L17 9L19.5 11.5M8 15.5L16 15.5M12 15.5L12 20.5M9 20.5L15 20.5", "pecdeck": "M12 4L12 21M8.5 21L15.5 21M12 6.5L6.5 6.5M12 6.5L17.5 6.5M4.5 6.5L6.5 6.5L6.5 15.5L4.5 15.5L3.5 14.5L3.5 7.5L4.5 6.5ZM17.5 6.5L19.5 6.5L20.5 7.5L20.5 14.5L19.5 15.5L17.5 15.5L17.5 6.5Z", "landmine": "M2.5 20.5L8.5 20.5M5.5 18.5C5.497 17.673 4.825 17.004 3.998 17.005C3.17 17.006 2.5 17.678 2.5 18.505C2.5 19.332 3.17 20.004 3.998 20.005C4.825 20.006 5.497 19.337 5.5 18.51ZM6.6 17.4L15.4 8.6M18 6C16.068 6.003 14.504 7.57 14.505 9.502C14.506 11.435 16.073 13 18.005 13C19.937 13 21.504 11.435 21.505 9.502C21.506 7.57 19.942 6.003 18.01 6Z", "bench": "M3.7 8.5L20.3 8.5L21.5 9.7L21.5 10.8L20.3 12L3.7 12L2.5 10.8L2.5 9.7L3.7 8.5ZM6 12L6 19.5M18 12L18 19.5M4.5 19.5L7.5 19.5M16.5 19.5L19.5 19.5", "incline": "M5.2 16.6L13.6 5.4L16.2 7.3L7.8 18.5ZM9.5 16.5L19.5 16.5M10.5 16.5L10.5 19.5M18.5 16.5L18.5 19.5M3 20.5L21 20.5", "belt": "M2.5 9L8.5 9M15.5 9L21.5 9M2.5 15L8.5 15M15.5 15L21.5 15M9.7 7L14.3 7L15.5 8.2L15.5 15.8L14.3 17L9.7 17L8.5 15.8L8.5 8.2L9.7 7ZM11 12L15.5 12M21.5 9L21.5 15", "plate": "M12 3C7.03 3.003 3.004 7.033 3.005 12.002C3.006 16.972 7.035 21 12.005 21C16.975 21 21.004 16.972 21.005 12.002C21.006 7.033 16.98 3.003 12.01 3ZM12 9.8C10.786 9.803 9.804 10.788 9.805 12.002C9.806 13.217 10.791 14.2 12.005 14.2C13.219 14.2 14.204 13.217 14.205 12.002C14.206 10.788 13.224 9.803 12.01 9.8ZM7.5 7.2L9.1 8.8M16.5 7.2L14.9 8.8"};
-const MB=(()=>{const n=[MARKD.b,...MARKD.plates].join(' ').match(/-?\d+(\.\d+)?/g).map(Number),xs=n.filter((_,i)=>i%2==0),ys=n.filter((_,i)=>i%2);return [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]})();
-const MARK=(w,style,fill='#ff2a14')=>{const h=w*(MB[3]-MB[1])/(MB[2]-MB[0]);return `<svg width="${w}" height="${h.toFixed(1)}" viewBox="${MB[0]} ${MB[1]} ${MB[2]-MB[0]} ${MB[3]-MB[1]}" style="${style}">${[...MARKD.plates,MARKD.b].map(d=>`<path d="${d}" fill="${fill}"/>`).join('')}</svg>`};
-const KINDS=['barbell','dumbbell','kettlebell','cable','machine','bands','bodyweight','trapbar','ezbar','rack','smith','legpress','latpull','pecdeck','landmine','bench','incline','belt','plate'];
-const MIXED=KINDS.map((_,i)=>KINDS[(i*8)%KINDS.length]);
-const FIELD=`<canvas class="field" style="left:0;top:0;width:340px;height:440px;z-index:1"></canvas>`;
-const drawField=c=>{const dpr=2,W=340,H=440;c.width=W*dpr;c.height=H*dpr;const k=c.getContext('2d');k.scale(dpr,dpr);
- const tn=Math.tan(11*Math.PI/180),gap=68,rowH=gap*.92,n=MIXED.length;k.lineCap='round';k.lineJoin='round';k.strokeStyle='#fff';
- for(let r=0;24+r*rowH<H;r++){const y=24+r*rowH;for(let col=-4;col<14;col++){const x=14+col*gap+(r%2)*gap/2-(y-368)*tn;if(x<-30||x>W+30)continue;
-  let h=Math.imul(col+40,73856093)^Math.imul(r+7,19349663);h^=h>>>13;h=Math.imul(h,1274126177);const kind=MIXED[(h>>>0)%n];
-  const fade=Math.min(1,Math.max(0,(420-y)/200))*Math.min(1,Math.max(0,(y-50)/26));
-  const mk=Math.min(1,Math.max(0,(Math.hypot((x-62)/66,(y-84)/38)-1)/.5));
-  const a=.11*fade*mk;if(a<.003)continue;
-  k.save();k.globalAlpha=a;k.translate(x,y);k.scale(30/24,30/24);k.translate(-12,-12);k.lineWidth=1.7;k.stroke(new Path2D(GLYPHS[kind]));k.restore()}}};
-
-/* ---------- onboarding pieces, round 5. dir 'F': black screens, colour from the two-tone icons, the bar, the headline and the picked row (the pick).
-   dir 'W': the same with the step wash kept (for the comparison only) ---------- */
-const STEPS=6;
-const CH=n=>COL[n].ch;
-/* round 5: the round-3 two-tone icons, no chip. OPT.tile 'none' = the icon sits on the row, filling the slot the chip took;
-   'black' = on a near-black tile with a hairline. OPT.pick 'fill' = the picked row fills solid, icon turns black two-tone;
-   'ring' = the picked row stays dark with a step-colour ring and glow, coloured check, icon stays in colour */
-let OPT={tile:'none',pick:'ring'};
-const withOpt=(o,f)=>{const keep=OPT;OPT={...OPT,...o};try{return f()}finally{OPT=keep}};
-const INK2={hi:'#0a0a0b',lo:'rgba(10,10,11,.5)'};
-const glyphG=(k,sz,cn,on=false)=>{const fill=on&&OPT.pick==='fill';
- if(OPT.tile==='black')return `<span class="gl" style="width:${sz}px;height:${sz}px;border-radius:${Math.round(sz*.3)}px;background:#0a0a0b;box-shadow:inset 0 0 0 1px rgba(255,255,255,.09)">${icon(k,Math.round(sz*.74),cn)}</span>`;
- return `<span class="gl" style="width:${sz}px;height:${sz}px">${icon(k,Math.round(sz*.94),fill?INK2:cn)}</span>`};
-/* the picked look shared by rows, keys and pills */
-const PK=(ch,on)=>!on?{bg:'#151517',sh:'inset 0 0 0 1px rgba(255,255,255,.06)',tc:'',dc:''}:OPT.pick==='fill'?{bg:ch,sh:'none',tc:'color:#0a0a0b;font-weight:700',dc:'color:rgba(10,10,11,.78)'}:{bg:`linear-gradient(${hexA(ch,.13)},${hexA(ch,.13)}),#151517`,sh:`inset 0 0 0 2px ${ch},0 0 22px ${hexA(ch,.22)}`,tc:'font-weight:700',dc:'color:rgba(255,255,255,.74)'};
-const CHK=(ch,on,sz=26)=>on?`<span style="flex:none;width:${sz}px;height:${sz}px;border-radius:${sz/2}px;background:${OPT.pick==='fill'?'#0a0a0b':ch};display:grid;place-items:center">${icon('check',Math.round(sz*.54),OPT.pick==='fill'?ch:'#0a0a0b')}</span>`:`<span style="flex:none;width:${sz}px;height:${sz}px;border-radius:${sz/2}px;box-shadow:inset 0 0 0 2px rgba(255,255,255,.16)"></span>`;
-const head=(n,{skip='Skip',mark=false,dir='F'}={})=>{const cn=STEPC[n-1],c=COL[cn];const L=mark?104:72,R=skip?(skip.length>5?116:88):22;
- const seg=i=>dir==='W'?(i<n?'#fff':'rgba(0,0,0,.28)'):(i<n?c.ch:'rgba(255,255,255,.13)');
- const glass=dir==='W'?'rgba(0,0,0,.3)':'#1d1d20';
- return `${mark?MARK(70,'position:absolute;left:22px;top:60px;z-index:2',dir==='W'?'#0a0a0b':'#ff2a14'):`<div style="left:20px;top:56px;width:40px;height:40px;border-radius:20px;background:${glass};display:grid;place-items:center;z-index:2">${icon('back',18,'#fff')}</div>`}
-<div style="left:${L}px;right:${R}px;top:74px;height:4px;display:grid;grid-template-columns:repeat(${STEPS},1fr);gap:4px;z-index:2">${Array.from({length:STEPS},(_,i)=>`<i style="display:block;border-radius:2px;background:${seg(i)}"></i>`).join('')}</div>
-${skip?`<div style="right:20px;top:58px;height:36px;padding:0 14px;border-radius:18px;background:${glass};display:flex;align-items:center;font:600 14px Inter;color:#fff;z-index:2">${skip}</div>`:''}`};
-/* the question; <em> marks the words that take the step colour (white on a wash) */
-const Q=(top,text,cn,dir='F',size=30)=>`<div class="q" style="left:20px;right:18px;top:${top}px;font-size:${size}px;z-index:2">${text.replace(/<em>(.*?)<\/em>/g,(m,t)=>`<span style="color:${dir==='W'?'#fff':CH(cn)}">${t}</span>`)}</div>`;
-/* an answer row. Not picked: dark row, the two-tone icon in colour. Picked: per OPT.pick */
-const ANS=({top,h=62,k,t,d,on=false,step,gs=44})=>{const cn=STEPC[step-1],ch=CH(cn),P=PK(ch,on);
- return `<div class="ans ${on?'pk':''}" style="top:${top}px;height:${h}px;background:${P.bg};box-shadow:${P.sh};z-index:2">${k?glyphG(k,gs,cn,on):''}<span style="flex:1;min-width:0"><span class="ti" style="${P.tc}">${t}</span>${d?`<span class="de" style="${P.dc}">${d}</span>`:''}</span>${CHK(ch,on)}</div>`};
-const GO=(t,top=652,o={})=>`<div class="go" style="top:${top}px;${o.left?`left:${o.left}px;`:''}">${o.icon||''}${t}</div>`;
-const PLAY=icon('play',15,'#0a0a0b');
-
-/* the keyboard, from library.html, with name suggestions */
-const KROWS=[['q','w','e','r','t','y','u','i','o','p'],['a','s','d','f','g','h','j','k','l'],['z','x','c','v','b','n','m']];
-function keyboard(sugg,ret){const kw=28.6,g=5.6;let s=`<div class="kb" style="z-index:6">`;
- s+=`<div class="ab" style="left:0;right:0;top:0;height:46px;display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center;text-align:center;font:400 16px -apple-system,system-ui,Inter;color:#fff">${sugg.map((w,i)=>`<span style="${i===1?'box-shadow:-1px 0 0 rgba(255,255,255,.12),1px 0 0 rgba(255,255,255,.12)':''}">${w}</span>`).join('')}</div>`;
- const y0=50;
- KROWS[0].forEach((k,i)=>{s+=`<span class="kk" style="left:${3+i*(kw+g)}px;top:${y0}px;width:${kw}px">${k}</span>`});
- KROWS[1].forEach((k,i)=>{s+=`<span class="kk" style="left:${3+(kw+g)/2+i*(kw+g)}px;top:${y0+54}px;width:${kw}px">${k}</span>`});
- s+=`<span class="kk fn" style="left:3px;top:${y0+108}px;width:42px"><svg width="18" height="16" viewBox="0 0 18 16"><path d="M9 1.5L1.8 8.6h4V14.5h6.4V8.6h4z" fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg></span>`;
- KROWS[2].forEach((k,i)=>{s+=`<span class="kk" style="left:${3+1.5*(kw+g)+i*(kw+g)}px;top:${y0+108}px;width:${kw}px">${k}</span>`});
- s+=`<span class="kk fn" style="right:3px;top:${y0+108}px;width:42px"><svg width="22" height="16" viewBox="0 0 22 16"><path d="M7 1.5h12.5a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H7L1.5 8z" fill="none" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/><path d="M10.5 5l5 6M15.5 5l-5 6" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg></span>`;
- s+=`<span class="kk fn" style="left:3px;top:${y0+162}px;width:88px">123</span><span class="kk" style="left:97px;top:${y0+162}px;width:146px;font-size:15px">space</span><span class="kk fn" style="right:3px;top:${y0+162}px;width:88px">${ret}</span>`;
- s+=`<i class="ab" style="left:50%;bottom:8px;width:134px;height:5px;margin-left:-67px;border-radius:3px;background:#fff"></i>`;
- return s+'</div>'}
-const bg=(step,dir)=>dir==='W'?WASH(COL[STEPC[step-1]].w):'';
-/* the halftone picture: on black its dots take the step colour; on a wash they stay white */
-const ART_C=(cn,dir)=>dir==='W'?'#ffffff':COL[cn].l;
-
-/* ================= the screens ================= */
-
-/* 1. NAME, red. The splash's mark lands in the corner, in red, over the faint field of equipment icons */
-const s1=`
-${FIELD}${SB('6:31')}${head(1,{mark:true})}
-${Q(118,'What should<br>we call <em>you?</em>','red')}
-<div style="left:22px;right:24px;top:196px;display:flex;gap:10px;align-items:flex-start;z-index:2">
- ${glyphG('lock',28,'red')}
- <span class="sub" style="font-size:14px;line-height:1.38"><b>No account. No server.</b> What you tell Bruut stays on this phone.</span></div>
-<div style="left:16px;right:16px;top:254px;height:64px;border-radius:20px;background:#151517;box-shadow:inset 0 0 0 2px #ff2a14;display:flex;align-items:center;padding:0 18px;z-index:2">
- <span class="t" style="font-size:26px;letter-spacing:-.04em">Sam</span><i style="display:block;width:2.5px;height:28px;background:#ff2a14;margin-left:3px;border-radius:2px"></i>
- <span style="margin-left:auto;font:500 12.5px Inter;color:#6d6d74">First name</span></div>
-${GO('Continue',344)}
-${keyboard(['“Sam”','Sammy','Samuel'],'continue')}`;
-
-/* 2. GOAL, violet: the dot body, front and back, lit where the goal works */
-const GOALS=[['stronger','Get stronger','Heavier lifts on the big ones'],['muscle','Build muscle','More sets where you need them'],['leaner','Lose fat, keep muscle','Train hard while you lean out'],['showup','Just show up','A plan that fits a busy week']];
-const s2=(dir='F')=>`
-${bg(2,dir)}${SB('6:31')}${head(2,{skip:'',dir})}
-${artCV('body',[20,96,300,160],{hot:'chest,shoulders,traps,upperback,lats,triceps'},3.6,1,ART_C(STEPC[1],dir))}
-${Q(262,'What are you<br><em>training for?</em>',STEPC[1],dir)}
-<div class="sub" style="left:22px;right:22px;top:332px;z-index:2">It picks your program. Change it any time.</div>
-${GOALS.map(([k,t,d],i)=>ANS({top:364+i*68,k,t,d,on:i===0,step:2})).join('')}
-${GO('Continue')}`;
-
-/* 3. EXPERIENCE, emerald: plates on the bar, one per stage */
-const EXP=[['exp0','Under a year','Form cues on every lift'],['exp1','1 to 3 years','Steady weekly jumps'],['exp2','3 years or more','Waves and lighter weeks']];
-const s3=`
-${SB('6:31')}${head(3,{skip:''})}
-${artCV('plates',[0,112,340,132],{n:2},4.2,1,ART_C('emerald'))}
-${Q(266,'How long have<br>you been <em>lifting?</em>','emerald')}
-<div class="sub" style="left:22px;right:22px;top:336px;z-index:2">Beginners get weight added every session.</div>
-${EXP.map(([k,t,d],i)=>ANS({top:376+i*72,h:64,k,t,d,on:i===1,step:3})).join('')}
-${GO('Continue')}`;
-
-/* 4. DAYS, blue: the week in dots, training days tall */
-const SPLIT={2:'F--F---',3:'F-F-F--',4:'UL-UL--',5:'UL-PPL-',6:'PPLPPL-'};
-const dayKey=(d,on,left,w,top,ch)=>{const P=PK(ch,on);return `<div style="left:${left}px;top:${top}px;width:${w}px;height:70px;border-radius:20px;background:${P.bg};box-shadow:${P.sh};display:grid;place-items:center;z-index:${on?3:2}"><span class="t" style="font-size:28px;color:${on?(OPT.pick==='fill'?'#0a0a0b':ch):'#8d8d94'}">${d}</span></div>`};
-const s4=()=>{const ch=CH('blue'),w=(308-4*8)/5,top=388;let keys='';[2,3,4,5,6].forEach((d,i)=>keys+=dayKey(d,d===4,16+i*(w+8),w,top,ch));
- const wk=['M','T','W','T','F','S','S'],pat=SPLIT[4].split('');
- return `
-${SB('6:31')}${head(4,{skip:''})}
-${artCV('week',[0,108,340,164],{pat:SPLIT[4]},4.2,1,ART_C('blue'))}
-<div style="left:20px;right:20px;top:252px;display:grid;grid-template-columns:repeat(7,34px);justify-content:space-between;z-index:2">${wk.map((d,i)=>`<span style="text-align:center;font:700 10.5px Inter;letter-spacing:.08em;color:${pat[i]==='-'?'rgba(255,255,255,.4)':'#fff'}">${d}</span>`).join('')}</div>
-<div style="left:20px;right:20px;top:214px;display:grid;grid-template-columns:repeat(7,34px);justify-content:space-between;z-index:3">${pat.map(p=>`<span style="text-align:center;font:700 15px Unbounded;color:#0a0a0b">${p==='-'?'':p}</span>`).join('')}</div>
-${Q(284,'How many<br><em>days a week?</em>','blue')}
-<div class="sub" style="left:22px;right:22px;top:354px;z-index:2">The days you can really make.</div>
-${keys}
-<div class="tile" style="left:16px;right:16px;top:474px;height:84px;z-index:2"></div>
-<div style="left:32px;top:494px;display:flex;gap:12px;align-items:center;z-index:3">${glyphG('showup',44,'blue')}<span><span style="display:block;font:600 15.5px Inter;letter-spacing:-.015em">Upper, Lower, Upper, Lower</span><span style="display:block;font:500 12.5px/1.35 Inter;color:#8d8d94;margin-top:3px;width:220px">Every lift twice a week, where strength moves fastest.</span></span></div>
-${GO('Continue')}`};
-
-/* 5. KIT, red: the kit in dots, a rack for the gym, the hex dumbbell when dumbbells only */
-const KIT=[['gym','Gym','Bars, racks, cables, machines'],['home','Home gym','A rack, a bench, your garage'],['dumbbells','Dumbbells only','An adjustable pair or a rack'],['bands','Bands and bodyweight','No weights, or nearly none']];
-const s5=(dir='F')=>`
-${bg(5,dir)}${SB('6:32')}${head(5,{skip:'',dir})}
-${artCV('rack',[20,98,300,150],{},4.2,1,ART_C('red',dir))}
-${Q(262,'Where do<br><em>you lift?</em>','red',dir)}
-<div class="sub" style="left:22px;right:22px;top:332px;z-index:2">Bruut only plans weights you can load.</div>
-${KIT.map(([k,t,d],i)=>ANS({top:364+i*68,k,t,d,on:i===0,step:5})).join('')}
-${GO('Continue')}`;
-
-/* 5b. KIT, dumbbells only: the answers fold, which dumbbells and a bench open under them */
-const RACKS=[['adjustable','Adjustable 5–52.5',true],['adjustable','Adjustable 10–90'],['fixed','Fixed 5–50'],['fixed','Fixed 5–100'],['dbrack','Gym rack 5–120'],['other','Other']];
-const chipI=(k,t,on,cn)=>{const ch=CH(cn),P=PK(ch,on);return `<span class="chip" style="padding-left:${OPT.tile==='black'?6:8}px;${on?`background:${P.bg};box-shadow:${OPT.pick==='fill'?'none':`inset 0 0 0 2px ${ch}`};${P.tc}`:''}">${glyphG(k,OPT.tile==='black'?24:22,cn,on)}${t}${on?CHK(ch,1,18).replace('flex:none;','flex:none;margin-left:2px;'):''}</span>`};
-const s5b=`
-${SB('9:12')}${head(5,{skip:''})}
-${artCV('glyph',[40,94,260,108],{k:'dumbbells'},4,1,ART_C('red'))}
-${Q(208,'Where do<br><em>you lift?</em>','red')}
-${KIT.map(([k,t,d],i)=>ANS({top:i<2?284+i*50:i===2?384:448,h:i===2?58:44,k,t,d:i===2?d:'',on:i===2,step:5,gs:i===2?44:30})).join('')}
-<div class="k" style="left:22px;top:506px;color:#b9b9bf">Your dumbbells</div><div style="right:22px;top:505px;font:600 11px Inter;color:#6d6d74">Pounds per hand</div>
-<div style="left:16px;right:0;top:524px;display:flex;flex-wrap:nowrap;gap:6px;z-index:2;overflow:hidden;padding:2px 0;margin-top:-2px;-webkit-mask-image:linear-gradient(90deg,#000 80%,transparent);mask-image:linear-gradient(90deg,#000 80%,transparent)">${RACKS.map(([k,t,on])=>chipI(k,t,on,'red')).join('')}</div>
-<div class="k" style="left:22px;top:574px;color:#b9b9bf">A bench?</div><div style="right:22px;top:573px;font:600 11px Inter;color:#6d6d74">33 of 51 lifts need none</div>
-<div style="left:16px;top:592px;display:flex;gap:6px;z-index:2">${chipI('flat','Flat',true,'red')}${chipI('incline','Adjustable',false,'red')}${chipI('nobench','None',false,'red')}</div>
-${GO('Continue')}`;
-
-/* 6. APPLE HEALTH, emerald: sleep bars and a heartbeat in dots */
-const HROWS=[['sleep','Sleep','Short night, lighter day','Read'],['heart','HRV and resting heart rate','Your readiness score','Read'],['steps','Steps','The tile on Home','Read'],['weight','Weight','Your trend on Body','Read'],['workouts','Workouts','Count in Fitness and your rings','Save']];
-const s6=`
-${SB('6:32')}${head(6,{skip:'Not now'})}
-${artCV('ecg',[0,98,340,118],{},4.2,1,ART_C('emerald'))}
-${Q(228,'Readiness<br><em>from day one</em>','emerald')}
-<div class="sub" style="left:22px;right:24px;top:298px;z-index:2">Your iPhone and Watch already keep your sleep and heart rate. Bruut turns them into a score that sets today's weights.</div>
-<div class="tile" style="left:16px;right:16px;top:366px;height:262px;z-index:2"></div>
-<div class="k" style="left:32px;top:382px;z-index:3">From Apple Health</div>
-${HROWS.map(([k,n,d,v],i)=>`<div style="left:16px;right:16px;top:${402+i*44}px;height:44px;padding:0 16px 0 12px;display:flex;align-items:center;gap:12px;z-index:3;${i<HROWS.length-1?'box-shadow:inset 0 -1px 0 rgba(255,255,255,.06)':''}">${glyphG(k,34,'emerald')}<span style="flex:1;min-width:0"><span style="display:block;font:600 13.5px/1.2 Inter;letter-spacing:-.01em;white-space:nowrap">${n}</span><span style="display:block;font:500 11.5px Inter;color:#8d8d94;margin-top:2px;white-space:nowrap">${d}</span></span><span style="font:700 10px Inter;letter-spacing:.08em;color:${v==='Save'?'#0a0a0b':'#8d8d94'};${v==='Save'?`height:20px;padding:0 7px;border-radius:10px;background:${CH('emerald')};display:inline-flex;align-items:center`:''}">${v.toUpperCase()}</span></div>`).join('')}
-${GO('Connect Apple Health',652,{icon:icon('heart',20,{hi:'#ff2a14',lo:'#ff2a14'},'mono')})}
-<div style="left:0;right:0;top:714px;text-align:center;font:500 11px Inter;color:#6d6d74;z-index:5">Apple asks next. It's read here and kept here.</div>`;
-
-/* the week from today: training days filled with the step colour and the day's lift in black, today ringed in white, rest days dark */
-const weekRow=(top,days,ch)=>`<div style="left:22px;top:${top}px;display:flex;gap:8px;z-index:2">${days.map(([d,k],i)=>{const today=i===0,plan=!!k;
- return `<span style="display:flex;flex-direction:column;align-items:center;gap:5px"><span style="width:36px;height:36px;border-radius:12px;background:${plan?ch:'#1d1d20'};${today?'box-shadow:0 0 0 2px #070708,0 0 0 4px #fff;':''}display:grid;place-items:center;font:700 14px Unbounded;letter-spacing:-.02em;color:#0a0a0b">${plan?k:''}</span><span style="font:700 10px Inter;letter-spacing:.08em;color:${plan||today?'#fff':'#6d6d74'}">${d}</span></span>`}).join('')}</div>`;
-const liftRow=(top,[g,n,s,sub],cn)=>`<div style="left:16px;right:16px;top:${top}px;height:42px;padding:0 16px 0 12px;display:flex;align-items:center;gap:12px;z-index:2;box-shadow:inset 0 -1px 0 rgba(255,255,255,.06)">${glyphG(g,32,cn)}<span style="flex:1;min-width:0"><span style="display:block;font:600 14px/1.2 Inter;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${n}</span><span style="display:block;font:500 11.5px Inter;color:#8d8d94;margin-top:2px;white-space:nowrap">${sub}</span></span><span class="num" style="font-size:14.5px">${s}</span></div>`;
-const STATS=(items,top,left=22,gap=18)=>`<div style="left:${left}px;top:${top}px;display:flex;gap:${gap}px;align-items:baseline;z-index:2">${items.map(([v,w])=>`<span style="display:flex;align-items:baseline;gap:5px"><span class="num" style="font-size:18px">${v}</span><span style="font:500 13px Inter;color:rgba(255,255,255,.66);white-space:nowrap">${w}</span></span>`).join('')}</div>`;
-const pillW=(t,top,right=20)=>`<div style="right:${right}px;top:${top-3}px;height:36px;padding:0 10px 0 14px;border-radius:18px;background:#1d1d20;display:flex;align-items:center;gap:4px;font:600 12.5px Inter;color:#fff;z-index:2">${t}${icon('chev',14,'#fff')}</div>`;
-const DATE=`<div style="left:20px;top:58px;height:36px;padding:0 14px;border-radius:18px;background:#1d1d20;display:flex;align-items:center;font:600 13px Inter;color:#fff;z-index:2">Fri, Dec 4</div>`;
-
-/* 7. THE PAYOFF, gym: Training Max Waves, first workout today: red */
-const SQUAT=[['barbell','Back Squat','5+','Three sets climbing to it, then 5 × 10'],['barbell','Romanian Deadlift','3 × 8','Barbell'],['dumbbell','Walking Lunge','3 × 10','Dumbbells · a pair']];
-const s7=`
-${SB('6:33')}${DATE}${pillW('Change',61)}
-<div class="k" style="left:22px;top:110px;color:${CH('red')};z-index:2">Your first week · picked for you</div>
-<div class="t" style="left:19px;top:132px;font-size:38px;line-height:1.04;z-index:2">Training Max<br>Waves</div>
-<div style="left:22px;right:22px;top:218px;font:500 14px/1.4 Inter;color:rgba(255,255,255,.72);z-index:2">Heavy top sets that climb every 4 weeks, for getting stronger, 4 days a week.</div>
-${weekRow(268,[['F','S'],['S',''],['S','B'],['M',''],['T','D'],['W','P'],['T','']],CH('red'))}
-<div class="say" style="left:22px;top:332px;font-size:15px;z-index:2"><b>4 days</b> this week. The first is today.</div>
-<div style="left:22px;top:362px;height:30px;padding:0 12px 0 5px;border-radius:15px;background:#1d1d20;display:flex;align-items:center;gap:7px;font:700 12.5px Inter;color:#fff;z-index:2">${icon('ready',21,'emerald')}Ready 78<span style="font-weight:500;color:rgba(255,255,255,.66)">· from 14 nights</span></div>
-<div class="t" style="left:19px;top:410px;font-size:36px;z-index:2">Squat <span style="color:${CH('red')}">Day</span></div>
-${STATS([['60','min'],['5','lifts'],['17','sets']],454)}
-<div class="tile" style="left:16px;right:16px;top:482px;height:156px;z-index:2"></div>
-${SQUAT.map((r,i)=>liftRow(486+i*42,r,'red')).join('')}
-<div style="left:32px;right:32px;top:614px;font:600 12.5px Inter;color:#8d8d94;z-index:2">+ Leg Press, Hanging Leg Raise</div>
-<div style="left:16px;top:652px;width:104px" class="gp">Home</div>
-${GO('Start squat day',652,{left:128,icon:PLAY})}
-<div style="left:0;right:0;top:716px;text-align:center;font:500 11px Inter;color:#6d6d74;z-index:5">No weights yet. Your first sets find them.</div>`;
-
-/* the first Home (Home's own day wash, as Home is specced) */
-const halftone=c=>{const dpr=2,W=c.clientWidth*dpr,H=c.clientHeight*dpr;c.width=W;c.height=H;
- const [x0,y0,x1,y1]=c.dataset.crop.split(',').map(Number),hot=new Set(c.dataset.hot.split(','));const [parts,det]=BODY.front;
- const s=Math.min(W/(x1-x0),H/(y1-y0)),ox=(W-(x1-x0)*s)/2-x0*s,oy=(H-(y1-y0)*s)/2-y0*s;
- const m=document.createElement('canvas');m.width=W;m.height=H;const mx=m.getContext('2d');mx.setTransform(s,0,0,s,ox,oy);mx.lineJoin='round';
- for(const [g,d] of parts){mx.fillStyle=hot.has(g)?'#f00':'#0f0';mx.fill(new Path2D(d))}
- mx.strokeStyle='#000';mx.lineWidth=1.5;for(const [,d] of parts)mx.stroke(new Path2D(d));mx.lineWidth=1.1;for(const d of det)mx.stroke(new Path2D(d));
- const px=mx.getImageData(0,0,W,H).data,x=c.getContext('2d'),st=4.6*dpr,fade=+(c.dataset.fade||0);
- for(let j=0,y=st/2;y<H;j++,y+=st*.866)for(let xx=(j%2?st:st/2);xx<W;xx+=st){const i=((y|0)*W+(xx|0))*4,r=px[i],g=px[i+1];if(r<128&&g<128)continue;
-  let a=fade?Math.min(1,(H-y)/(H*fade)):1;if(a<=0)continue;const lit=.82+.18*Math.cos((xx/W-.38)*2.4);
-  x.globalAlpha=a;x.fillStyle=r>128?'#fff':'rgba(255,255,255,.2)';x.beginPath();x.arc(xx,y,st*(r>128?.43:.33)*lit,0,6.283);x.fill()}};
-const AVA='<div style="width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font:700 14px Unbounded;background:rgba(0,0,0,.3);color:#fff">S</div>';
-const segs=(on,w)=>`<div style="position:absolute;left:16px;right:16px;bottom:16px;display:grid;grid-template-columns:repeat(20,1fr);gap:2px">${Array.from({length:20},(_,i)=>`<i style="height:14px;border-radius:2px;background:${i<on?(w?'#4aa3ff':'#fff'):(w?'#1d2733':'#2c2c31')}"></i>`).join('')}</div>`;
-const tileHome=top=>`<div class="tile" style="left:16px;top:${top}px;width:150px;height:132px"><div class="ab" style="left:16px;top:16px;display:flex;gap:6px;align-items:center;font:600 13px Inter;color:#b9b9bf">${icon('steps',16,{hi:'#b9b9bf',lo:'#b9b9bf'},'mono')}Steps</div><div class="ab" style="left:16px;top:44px;font:700 26px/1 Unbounded;letter-spacing:-.04em">3,214</div><div class="ab" style="left:16px;top:76px;font:500 12px Inter;color:#8d8d94">of 10,000 · 32%</div>${segs(6)}</div>
-<div class="tile" style="left:174px;top:${top}px;width:150px;height:132px"><div class="ab" style="left:16px;top:16px;display:flex;gap:6px;align-items:center;font:600 13px Inter;color:#9fcfff"><svg width="11" height="14" viewBox="0 0 11 14"><path d="M5.5 1C3.5 4 1 6.6 1 9a4.5 4.5 0 0 0 9 0c0-2.4-2.5-5-4.5-8z" fill="currentColor"/></svg>Water</div><div class="ab" style="right:12px;top:12px;height:28px;padding:0 10px;border-radius:14px;background:#22303f;color:#bfe0ff;font:600 12px Inter;display:flex;align-items:center">+8 oz</div><div class="ab" style="left:16px;top:44px;font:700 26px/1 Unbounded;letter-spacing:-.04em">0 oz</div><div class="ab" style="left:16px;top:76px;font:500 12px Inter;color:#8d8d94">of 100 oz · 0%</div>${segs(0,true)}</div>`;
-const sHome=`
-${WASH(COL.red.w,580)}${SB('6:33')}
-<div style="left:20px;top:54px;font:italic 900 32px/1 'Barlow Condensed',system-ui,sans-serif;letter-spacing:.01em;color:#0a0a0b">BRUUT</div>
-<div style="right:22px;top:52px">${AVA}</div>
-<div style="left:22px;top:98px;${GREET}">Fri, Dec 4 · Good evening, Sam</div>
-<div class="t" style="left:18px;top:122px;font-size:48px;white-space:nowrap">Squat Day</div>
-<div style="left:22px;top:190px;display:flex;gap:22px;align-items:baseline">${[['60','min'],['5','exercises'],['3','muscles']].map(([v,w])=>`<span style="display:flex;align-items:baseline;gap:5px"><span style="font:700 20px/1 Unbounded;letter-spacing:-.03em">${v}</span><span style="font:500 13px Inter;color:rgba(255,255,255,.72)">${w}</span></span>`).join('')}</div>
-<canvas class="hb" data-crop="40,2,160,298" data-hot="quads,hips,calves" data-fade=".12" style="left:40px;top:226px;width:260px;height:202px"></canvas>
-${tileHome(440)}
-${GO('Start squat day',588,{icon:PLAY})}
-${TABS(0)}`;
-
-/* 7b. THE PAYOFF, dumbbells only (ProgramCatalog "dbUL", day 1 "Upper · strength"), at 9:12 PM: tomorrow, so violet */
-const UPPER=[['dumbbell','DB Bench Press','4 × 6–10','A pair · flat bench'],['dumbbell','Single-Arm DB Row','4 × 6–10','One · each side'],['dumbbell','Seated DB Press','3 × 8–12','A pair']];
-const s7b=`
-${SB('9:13')}${DATE}${pillW('Change',61)}
-<div class="k" style="left:22px;top:110px;color:${CH('violet')};z-index:2">Your first week · picked for you</div>
-<div class="t" style="left:19px;top:132px;font-size:38px;line-height:1.04;z-index:2">Dumbbell<br>Upper Lower</div>
-<div style="left:22px;right:22px;top:218px;font:500 14px/1.4 Inter;color:rgba(255,255,255,.72);z-index:2">A heavier and a lighter day for each half, on your 5 to 52.5 lb pair. 4 days a week.</div>
-${weekRow(268,[['F',''],['S','U'],['S','L'],['M',''],['T','U'],['W','L'],['T','']],CH('violet'))}
-<div class="say" style="left:22px;top:332px;font-size:15px;z-index:2"><b>4 days</b> this week. The first is tomorrow.</div>
-<div style="left:22px;top:362px;height:30px;padding:0 12px 0 4px;border-radius:15px;background:#1d1d20;display:flex;align-items:center;gap:8px;font:600 12.5px Inter;color:rgba(255,255,255,.82);z-index:2">${glyphG('sleep',22,'violet')}Readiness comes after a few nights</div>
-<div class="k" style="left:22px;top:410px;color:${CH('violet')};z-index:2">Tomorrow</div>
-<div class="t" style="left:19px;top:426px;font-size:30px;z-index:2">Upper · strength</div>
-${STATS([['55','min'],['6','lifts'],['19','sets']],466)}
-<div class="tile" style="left:16px;right:16px;top:494px;height:150px;z-index:2"></div>
-${UPPER.map((r,i)=>liftRow(498+i*42,r,'violet')).join('')}
-<div style="left:32px;right:32px;top:624px;font:600 12.5px Inter;color:#8d8d94;z-index:2">+ DB Pullover, Hammer Curl, DB Skull Crusher</div>
-<div style="left:16px;top:652px;width:120px" class="gp">Train now</div>
-${GO('Go to Home',652,{left:144})}
-<div style="left:0;right:0;top:716px;text-align:center;font:500 11px Inter;color:#6d6d74;z-index:5">Every lift fits your pair. Your first sets find the weights.</div>`;
-
-/* 8. BRUUT PRO, once, right after the payoff: a sheet over the first Home. The words and offer are PaywallView.swift's and Store.swift's
-   (7-day free week on yearly only; prices are the code's fallbacks and the StoreKit config: the App Store shows local prices) */
-const SV={
-unlock:'<svg width="15" height="15" viewBox="0 0 16 16"><rect x="2.5" y="7" width="11" height="8" rx="2" fill="currentColor"/><path d="M5 7V4.6a3 3 0 0 1 5.8-1.1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>',
-bell:'<svg width="15" height="15" viewBox="0 0 16 16"><path d="M8 1.6c-2.6 0-4.4 2-4.4 4.6v2.6L2.2 11.2h11.6l-1.4-2.4V6.2C12.4 3.6 10.6 1.6 8 1.6z" fill="currentColor"/><path d="M6.2 12.8a1.8 1.8 0 0 0 3.6 0" fill="currentColor"/></svg>',
-x:'<svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>'};
-const tlStep=(top,ic,title,detail,now,line)=>`<div style="left:16px;top:${top}px;width:30px;height:30px;border-radius:15px;background:${now?'#f4f4f5':'#2c2e33'};color:${now?'#0a0a0b':'#fff'};display:grid;place-items:center">${ic}</div>
-${line?`<i style="left:30px;top:${top+30}px;width:2px;height:16px;background:#2c2e33"></i>`:''}
-<div style="left:58px;top:${top+2}px;right:12px"><span style="display:block;font:600 14px/1.2 Inter;letter-spacing:-.01em;color:#fff">${title}</span><span style="display:block;font:500 12px/1.3 Inter;color:#8d8d94;margin-top:2px">${detail}</span></div>`;
-const planRow=(top,h,on,title,tag,sub,price,per)=>{const ch=CH('red'),P=PK(ch,on);return `<div style="left:16px;right:16px;top:${top}px;height:${h}px;border-radius:22px;background:${P.bg};box-shadow:${P.sh};display:flex;align-items:center;gap:12px;padding:0 16px 0 14px;z-index:3">${CHK(ch,on,24)}<span style="flex:1;min-width:0"><span style="display:flex;align-items:center;gap:7px;font:700 15.5px/1.2 Inter;letter-spacing:-.015em;color:#fff">${title}${tag?`<span style="height:18px;padding:0 6px;border-radius:6px;background:rgba(47,214,123,.16);color:#2fd67b;font:700 9.5px Inter;letter-spacing:.06em;display:inline-flex;align-items:center">${tag}</span>`:''}</span><span style="display:block;font:500 12px Inter;color:#8d8d94;margin-top:3px">${sub}</span></span><span style="display:flex;align-items:baseline;gap:1px"><span class="num" style="font-size:17px">${price}</span><span style="font:600 11.5px Inter;color:#8d8d94">${per}</span></span></div>`};
-const sPay=`
-${sHome}
-<div style="left:0;right:0;top:0;bottom:0;background:rgba(0,0,0,.62);z-index:6"></div>
-<div class="layer" style="left:0;right:0;top:48px;bottom:0;border-radius:34px 34px 0 0;background:#0b0b0c;box-shadow:inset 0 1px 0 rgba(255,255,255,.08);z-index:7">
- <i style="left:50%;top:7px;width:36px;height:5px;margin-left:-18px;border-radius:3px;background:rgba(255,255,255,.22)"></i>
- <div style="left:22px;top:24px;font:600 14px Inter;color:#8d8d94">Restore</div>
- <div style="right:16px;top:16px;width:36px;height:36px;border-radius:18px;background:#1d1d20;display:grid;place-items:center">${SV.x}</div>
- <div class="k" style="left:22px;top:66px">Sam, your plan is ready</div>
- <div class="q" style="left:20px;right:18px;top:86px">Try it free<br>for <span style="color:#ff2a14">7 days</span></div>
- <div class="tile" style="left:16px;right:16px;top:168px;height:178px"></div>
- <div class="k" style="left:32px;top:184px;z-index:2;color:#b9b9bf">Your free week</div><div class="k" style="right:32px;top:184px;z-index:2">7 days</div>
- <div class="layer" style="left:16px;right:16px;top:210px;height:130px;z-index:2">${tlStep(0,SV.unlock,'Today','Adapt, every program, full history',true,true)}${tlStep(46,SV.bell,'Day 5','We remind you it ends soon',false,true)}${tlStep(92,icon('check',14,'#fff'),'Day 7','Billed $49.99 unless you cancel',false,false)}</div>
- ${planRow(358,64,true,'Yearly','SAVE 58%','7 days free, $4.17/mo','$49.99','/yr')}
- ${planRow(430,56,false,'Monthly','','No trial','$9.99','/mo')}
- <div style="left:24px;right:24px;top:614px;text-align:center;font:500 10.5px/1.4 Inter;color:#6d6d74">Free for 7 days, then $49.99 a year. Renews yearly until you cancel in Settings. Logging stays free.</div>
- <div style="left:0;right:0;top:650px;display:flex;justify-content:center;gap:22px;font:600 11.5px Inter;color:#8d8d94">Terms of Use<span>Privacy Policy</span></div>
- <i style="left:50%;bottom:8px;width:134px;height:5px;margin-left:-67px;border-radius:3px;background:#fff"></i>
-</div>
-${GO('Start free week',598).replace('z-index:5','z-index:8').replace('class="go" style="','class="go" style="z-index:8;')}`;
-
-/* ---------- the rows ---------- */
-const sw=c=>`<i class="sw" style="background:${COL[c].ch}"></i>`;
-const ROW1=[
-{n:'1 · Your name',c:'red',k:'Skip',p:'Red. The splash\'s mark lands in the corner in red over the faint field of equipment icons; the field ring and caret are red too. The promise, said once, with a red two-tone lock: no account, no server. Skip is honest: Home just says "Good evening".',h:s1},
-{n:'2 · Your goal',c:'gold',k:'Back · gold, to confirm',p:'Shown in records gold, the owner\'s ask (light violet and an orange are on the icons sheet). The dot body in gold dots, lit where the goal works, the end of the question in gold, every icon in two golds. The picked answer keeps its dark row and takes a gold ring, a soft glow and a gold check. The clash: everywhere else in Bruut gold means a record.',h:s2()},
-{n:'3 · Experience',c:'emerald',k:'Back',p:'Emerald. Three plates in emerald dots, the earned ones lit: two for 1 to 3 years. The icons tell the same story, one plate, then two, then three. This and the goal choose the program together.',h:s3},
-{n:'4 · Days a week',c:'blue',k:'Back',p:'Blue. The week in blue dots: training days stand tall with their letter, rest days sit low, so the keys under it change it live. The picked key takes the blue ring, its number in blue. The split is named in one tile with a blue icon.',h:s4()},
-{n:'5 · Your kit',c:'red',k:'Back',p:'Red. A power rack with a loaded bar in red dots. Each place has real kit drawn in two reds: the rack, a house with a bar, a hex dumbbell, a band with handles. Gym is picked, so its row takes the red ring.',h:s5()},
-{n:'5 · Dumbbells only',c:'red',k:'variant of 5',p:'The picture turns into the hex dumbbell. The other answers fold to one line, and two rows of pills open: which dumbbells and a bench, each pill with a small two-tone red icon. A picked pill takes the red ring and a red check, the same rule as the rows.',h:s5b}];
-const ROW2=[
-{n:'6 · Apple Health',c:'emerald',k:'Not now',p:'Emerald, the colour of "Ready". A week of sleep with a heartbeat across it, in emerald dots. Then what is read and what is saved, each row with a two-tone emerald icon: moon, heart with its trace, shoe, scale, the rings. Not now is honest: the plan runs as written.',h:s6},
-{n:'7 · Your first week',c:'red',k:'the payoff',p:'The richest screen, now carried by colour on black: the week as solid red tiles with each day\'s lift in black (S, B, D, P: squat, bench, deadlift, press), today ringed in white, the green Ready mark, "Day" in red and a red two-tone icon on every lift. Start is the white button.',h:s7},
-{n:'After 7 · Bruut Pro',c:'red',k:'once, after the payoff',p:'Out of the steps, as the owner asked: it rises once as a sheet over the first Home, after either button on the payoff. Over Home, not before it: the plan is already made and in sight, so it reads as an offer, not a gate, and one × lands you in the app. The words and offer are the app\'s own: 7 days free on yearly, $49.99 a year ($4.17/mo, save 58%) or $9.99 a month, no trial. Logging stays free.',h:sPay},
-{n:'First Home',c:'red',k:'after Pro is closed',p:'Confirmed: Home keeps its own day wash, the only wash after the black onboarding screens. Closing Pro lands here; if you tapped Start on the payoff, closing it goes on to the logger. The current tab is the red pill with black ink. The 10,000 steps and 100 oz goals were never asked: they show here as defaults and change in Profile.',h:sHome},
-{n:'7 · Dumbbell first week',c:'violet',k:'variant of 7',p:'The real program, Dumbbell Upper Lower, with day one "Upper · strength" from the catalogue: 55 min, 6 lifts, 19 sets. It is 9:12 PM, so the first workout is tomorrow and the screen is violet. The week\'s tiles are violet with U and L in black. Health was skipped, so no number is invented.',h:s7b}];
-
-const put=(el,list)=>{document.getElementById(el).innerHTML=list.map(s=>s.card?`<div class="dir">${s.card}</div>`:`<div class="dir"><div class="phone"><i class="vol"></i><div class="scr">${s.h}</div></div><div class="meta"><h3>${sw(s.c)}${s.n}<small>${s.k}</small></h3><p>${s.p}</p></div></div>`).join('')};
-const FLOW=[['1','Name','red'],['2','Goal','gold','gold, to confirm'],['3','Experience','emerald'],['4','Days a week','blue'],['5','Kit','red','dumbbells only: which, and a bench'],['6','Apple Health','emerald'],['7','Your first week','red','the payoff']];
-const flowCard=`<div class="flow"><div class="fh">The order</div>${FLOW.map(([n,t,c,x])=>`<div class="fr"><i style="background:${COL[c].ch}"></i><b>${n}</b><span>${t}${x?`<small>${x}</small>`:''}</span></div>`).join('')}
-<div class="fe">Onboarding ends</div>
-<div class="fr"><i style="background:#f4f4f5"></i><b>+</b><span>Bruut Pro<small>once, a sheet over Home; × to close</small></span></div>
-<div class="fr"><i style="background:#ff2a14"></i><b>→</b><span>First Home<small>its own red wash; or the logger, if you tapped Start</small></span></div>
-<p>The paywall is no longer a step: the bar counts the six questions, the payoff ends the flow, and Pro comes after it, once.</p></div>`;
-put('row1',ROW1);put('row2',[...ROW2,{card:flowCard}]);
-
-/* the icon family, round 5: two-tone solid, no chip */
-const GROUPS=[['Goal','gold',['stronger','muscle','leaner','showup']],['Experience','emerald',['exp0','exp1','exp2']],['Kit','red',['gym','home','dumbbells','bands']],['Dumbbells and bench','red',['adjustable','fixed','dbrack','other','flat','incline','nobench']],['Apple Health','emerald',['sleep','heart','steps','weight','workouts']],['The plan','red',['barbell','dumbbell','lock']]];
-const PH=h=>`<div class="phone"><i class="vol"></i><div class="scr">${h}</div></div>`;
-const OLDLO={red:'#c9321f',violet:'#6450f2',emerald:'#17924f',blue:'#2a6ad6',gold:'',orange:''};
-const CR={red:['3.4','4.0'],violet:['3.5','4.2'],emerald:['4.6','5.9'],blue:['3.6','4.5'],gold:['','6.4'],orange:['','4.6']};
-const LOSET={red:['gym','dumbbells','barbell','home'],violet:['stronger','muscle','leaner','showup'],emerald:['heart','sleep','exp1','steps'],blue:['showup','lock','stronger','gym'],gold:['stronger','muscle','leaner','showup'],orange:['stronger','muscle','leaner','showup']};
-const withStep=(cn,f)=>{const k=STEPC[1];STEPC[1]=cn;try{return f()}finally{STEPC[1]=k}};
-const GOALC=[['gold','Records gold #FFC94D','In the flow now, as asked. It reads well (12:1 on the row), but in Bruut gold means a record: the gold plate, "NEW RECORD", the record count. A first-day goal in gold says "record" before there is one.','SHOWN IN FLOW'],
- ['violet','Light violet #8C7BFF','Round 5, unchanged. No clash with anything; 5.6:1 on the row.',''],
- ['orange','Orange #FF7A1A','The alternative that is clearly not records gold: a warm step with no meaning elsewhere. It sits between brand red and the amber "Hold" on Health, so it must stay this orange. 7:1 on the row.','']];
-const GOLDNOW=`<div class="gnow"><span class="k" style="position:static;color:#8d8d94">Where gold lives today</span>
-<span class="gi"><svg width="34" height="34" viewBox="0 0 34 34"><circle cx="17" cy="17" r="15" fill="#946112"/><circle cx="17" cy="17" r="12.5" fill="#d79e30"/><circle cx="17" cy="17" r="5" fill="#432905"/></svg>the gold plate</span>
-<span class="gi"><b style="color:#ffc94d;font:700 11px Inter;letter-spacing:.08em">NEW RECORD</b></span>
-<span class="gi">Bench Press <b class="num" style="font-size:14px;color:#ffc94d">140 × 8</b></span>
-<span class="gi">38 workouts · <b style="color:#ffc94d">9 records</b></span>
-<span class="gi"><b style="color:#ffb340">Hold</b>&nbsp;amber, on Health</span></div>`;
-document.getElementById('fam').innerHTML=`<div class="rules">
-<div class="rule"><b>Confirmed: no tile</b>The round-3 two-tone icons, bright tone for the part you load or hold, darker tone for the structure, sitting right on the row: 41 in a 44 answer slot, 32 in Health rows, 30 in lift rows, 21 in a pill.</div>
-<div class="rule"><b>Confirmed: ring</b>The picked row stays dark with a 13% tint, a 2 pt ring and a soft glow in the step colour, a coloured check and bold white text; the icon keeps its colour.</div>
-<div class="rule"><b>Dark tone, lifted</b>The shade is 4:1 or better on the #151517 row and on black, so the structure holds at 28 px. Red #D93B26, violet #7462F7, emerald #1BA85B, blue #367BE6, gold #C98E14, orange #D0600A.</div>
-<div class="rule"><b>Onboarding only, for now</b>The owner has not decided whether these icons go app-wide. They are drawn for onboarding; the rest of Bruut keeps its glyphs until that is settled.</div></div>
-<h4>Owner's question: the goal step in gold · confirm one</h4>
-<div class="cmp3">${GOALC.map(([cn,n,d,tag])=>`<div class="cm${tag?' pk':''}"><div class="cmh"><b><i class="sq" style="background:${COL[cn].ch}"></i>${n}</b>${tag?`<i>${tag}</i>`:''}<span>${d}</span></div><div class="cmp2" style="justify-content:center">${withStep(cn,()=>PH(s2()))}</div></div>`).join('')}</div>
-${GOLDNOW}
-<h4>The onboarding icons: two-tone solid, no tile, at 96, 44 and 28 (goal in gold)</h4>`+
-GROUPS.map(([g,c,ks])=>`<div class="grid">${ks.map(k=>`<div class="cell"><div class="sizes">${glyphG(k,96,c)}${glyphG(k,44,c)}${glyphG(k,28,c)}</div><div class="nm">${ICONS[k].n} <small>${({'Dumbbells and bench':'Dumbbells','Apple Health':'Health'})[g]||g}</small></div></div>`).join('')}</div>`).join('<div style="height:12px"></div>')+
-`<h4>The dark tone at 28 px, on black and on the row</h4><div class="lo4">${Object.keys(OLDLO).map(c=>`<div class="lc"><div class="lh"><b>${COL[c].n}</b></div>${(OLDLO[c]?[['Round 3',OLDLO[c],CR[c][0]],['Now',PAL[c].lo,CR[c][1]]]:[['New',PAL[c].lo,CR[c][1]]]).map(([n,lo,r])=>`<div class="lr"><span class="ln">${n}<i style="background:${lo}"></i>${lo.toUpperCase()} · ${r}:1</span><span class="lb" style="background:#000">${LOSET[c].map(k=>icon(k,28,{hi:PAL[c].hi,lo})).join('')}</span><span class="lb" style="background:#151517">${LOSET[c].map(k=>icon(k,28,{hi:PAL[c].hi,lo})).join('')}</span></div>`).join('')}</div>`).join('')}</div>`;
-
-/* ---------- the icon treatments, compared ---------- */
-const EIGHT=[['dumbbells','red'],['gym','red'],['flat','red'],['muscle','violet'],['stronger','violet'],['showup','violet'],['sleep','emerald'],['heart','emerald']];
-const TREAT=[
- ['wire','Round 2','A white 1.7 line over a small colour fill. The white line is what you see; the colour is a sliver.',''],
- ['mono','T1 · Solid colour','Filled shapes in the step colour, details cut out. Colour carries it, but one flat tone loses the plates against the bar.',''],
- ['line','T2 · Colour line','The same drawings, stroke in the step colour at 2.0 over a darker fill. Still a wireframe, only tinted; thin at 28.',''],
- ['two','T3 · Two-tone solid','Solid shapes in two tones of the step colour: the part you load or look at bright, the structure in shade. Cut-outs for detail.','OWNER\'S PICK'],
- ['mat','T4 · Iron and colour','Steel structure, one coloured part. Equipment looks real; the moon and heart have no iron, so the family splits in two.',''],
- ['dot','T5 · Halftone','The dot language. Lovely at 96, mush at 28: the dots are a pixel wide.',''],
- ['ink','T6 · Ink on colour','Black glyph on a solid colour chip. On a wash it was loud; on black, with the picked row filled solid, it carries the colour.','ROUND 4']];
-const tileOf=(mode,c,on,o={})=>{const sz=o.sz||44;let bg;
- if(mode==='ink')bg=c.l;else if(o.bare)bg='transparent';else bg=hexA(c.l,o.tint!=null?o.tint:(on?.16:.10));
- return `<span class="gl" style="width:${sz}px;height:${sz}px;border-radius:${o.r||14}px;background:${bg}">`};
-const ctxRow=(k,t,d,on,cn,mode,o={})=>{const c=COL[cn];const bgc=on?`linear-gradient(${hexA(c.l,.16)},${hexA(c.l,.16)}),#151517`:'#151517';
- return `<div class="ans ${on?'on':''}" style="background:${bgc};box-shadow:${on?'inset 0 0 0 2px #fff':'inset 0 0 0 1px rgba(255,255,255,.06)'};${o.pad?`padding-left:${o.pad}px;`:''}">${tileOf(mode,c,on,o)}${icon(k,o.is||32,cn,mode)}</span><span style="flex:1;min-width:0"><span class="ti">${t}</span><span class="de">${d}</span></span>${on?`<span style="flex:none;width:26px;height:26px;border-radius:13px;background:#fff;display:grid;place-items:center">${icon('check',14,'#0a0a0b')}</span>`:`<span style="flex:none;width:26px;height:26px;border-radius:13px;box-shadow:inset 0 0 0 2px rgba(255,255,255,.16)"></span>`}</div>`};
-document.getElementById('optp').textContent='Eight icons in every treatment, at 96, 44 and 28 px on black, and on answer rows from Goal and Kit. Round 4 tried T6, ink on colour chips; the owner found the chips too much. The owner\'s pick is T3, two-tone solid, now with no chip behind it (see The icon family).';
-document.getElementById('opts').innerHTML=TREAT.map(([m,n,d,pk])=>`<div class="opt ${pk?'on':''}"><div class="lab"><b>${n}</b><span>${d}</span>${pk?`<i>${pk}</i>`:''}</div>
-<div class="ico8">${EIGHT.map(([k,cn])=>{const chip=s=>`<span style="width:${s}px;height:${s}px;border-radius:${Math.round(s*.3)}px;background:${COL[cn].l};display:grid;place-items:center">${icon(k,Math.round(s*.7),cn,m)}</span>`;
- const big=m==='ink'?chip(96):icon(k,96,cn,m);
- const sm=s=>m==='ink'?chip(s):icon(k,s,cn,m);
- return `<div class="c"><div style="height:110px;display:grid;place-items:center">${big}</div><div class="sm">${sm(44)}${sm(28)}</div></div>`}).join('')}</div>
-<div class="ctx">${ctxRow('stronger','Get stronger','Heavier lifts on the big ones',true,'violet',m)}${ctxRow('muscle','Build muscle','More sets where you need them',false,'violet',m)}${ctxRow('gym','Gym','Bars, racks, cables, machines',true,'red',m)}${ctxRow('dumbbells','Dumbbells only','An adjustable pair or a rack',false,'red',m)}</div></div>`).join('')+
-`<div class="opt"><div class="lab"><b>The tile</b><span>T3 in four containers. Picked: a bigger glyph on a lighter tile, so the glyph carries the colour and the tile only holds it.</span><i>ROUND 3: B</i></div><div class="ctn" style="grid-column:2 / 4">${[
- ['A · Round 2 tile','42 pt, r13, 14% tint, glyph 28.',{sz:42,r:13,tint:.14,is:28}],
- ['B · Bigger glyph','44 pt, r14, 10% tint (16% picked), glyph 32.',{sz:44,r:14,tint:null,is:32,pick:1}],
- ['C · No tile','The glyph alone at 32. Clean, but the rows lose their rhythm.',{bare:1,is:32,sz:36,tint:0}],
- ['D · Deep tile','44 pt, 26% tint, glyph 30. The tile competes with the glyph.',{sz:44,r:14,tint:.26,is:30}]].map(([n,d,o])=>{const oo=o.pick?{...o}:o;
-  const row=(k,t,dd,on,cn)=>ctxRow(k,t,dd,on,cn,'two',o.pick?{...o,tint:on?.16:.1}:o);
-  return `<div class="box"><b>${n}</b><span class="nt">${d}</span>${row('gym','Gym','Bars, racks, cables',true,'red')}${row('home','Home gym','A rack, a bench, your garage',false,'red')}${row('dumbbells','Dumbbells only','An adjustable pair',false,'red')}</div>`}).join('')}</div></div>
-<div class="opt"><div class="lab"><b>Without a wash</b><span>Profile, on health.html's dark tiles. Each row keeps its own colour (left), or all rows go to one neutral, white over grey (right).</span><i>ROUND 3: COLOUR</i></div><div class="prof" style="grid-column:2 / 4">${[['Per-row colour',[['barbell','red','Equipment','45 lb bar · 7 plates'],['showup','violet','Goals','4 a week · 10K'],['heart','emerald','Apple Health','On'],['lock','blue','Your data','On this phone']]],
- ['One neutral',[['barbell','white','Equipment','45 lb bar · 7 plates'],['showup','white','Goals','4 a week · 10K'],['heart','white','Apple Health','On'],['lock','white','Your data','On this phone']]]].map(([n,rows])=>`<div class="box"><div style="font:700 13px Unbounded;letter-spacing:-.02em;margin:0 0 10px 2px">${n}</div><div class="grp">${rows.map(([k,cn,t,v])=>`<div class="row"><span class="gl" style="width:28px;height:28px;border-radius:9px;background:${cn==='white'?'#232326':hexA(PAL[cn].hi,.12)}">${icon(k,20,cn,'two')}</span><span style="flex:1;font:600 14.5px Inter;letter-spacing:-.01em;white-space:nowrap">${t}</span><span style="font:500 13px Inter;color:#8d8d94;white-space:nowrap">${v}</span>${icon('chev',12,'#55555b')}</div>`).join('')}</div></div>`).join('')}</div></div>`;
-
-const draw=()=>{document.querySelectorAll('canvas.field').forEach(drawField);document.querySelectorAll('canvas.art').forEach(c=>{try{drawArt(c)}catch(e){console.log(e)}});document.querySelectorAll('canvas.hb').forEach(c=>{try{halftone(c)}catch(e){console.log(e)}});centreIcons(document)};
-draw();(document.fonts&&document.fonts.ready||Promise.resolve()).then(draw);
+const WARP=d=>/a/.test(d)?d:d.replace(/([MLQ])([^MLQZ]*)/g,(m,c,a)=>{const v=a.trim().split(/[\s,]+/).map(Number);const o=[];
+ for(let i=0;i<v.length;i+=2){let x=v[i],y=v[i+1];const dx=x-100,sg=Math.sign(dx)||1,ad=Math.abs(dx);
+  if(y>146){x=100+dx*.86;y=139+(y-146)*1.061}else{y=5+(y-5)*.95;if(ad>36&&y>70)x=100+sg*(47+(ad-47)*.82)}
+  o.push(+x.toFixed(2),+y.toFixed(2))}return c+o.join(' ')+' '});
+const BODY={back:[BACK2.map(([g,d])=>[g,WARP(d)]),DETB.map(WARP)]};
+/* Pull day: lats, upper back, traps, forearms most; rear delts, lower back, hamstrings next; glutes a little */
+const PULL={lats:3,upperback:3,traps:3,forearms:3,shoulders:2,lowerback:2,hamstrings:2,glutes:1,triceps:0,calves:0};
+/* a canvas the drawer fills: crop in body units, step in pt, A = alpha per level, R = dot radius per level, fade = bottom share that fades */
+const BODYCV=({x,y,w,h,crop='40,0,160,200',lv=PULL,step=4.4,al=[.17,.42,.7,1],rad=[.3,.36,.4,.45],fade=0,top=0,z=0,col='#fff'})=>
+  `<canvas class="hb" data-crop="${crop}" data-lv='${JSON.stringify(lv)}' data-step="${step}" data-al="${al}" data-rad="${rad}" data-fade="${fade}" data-top="${top}" data-col="${col}" data-w="${w}" data-h="${h}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;z-index:${z}"></canvas>`;
+function halftone(c){
+  const dpr=3,Wc=+c.dataset.w,Hc=+c.dataset.h,W=Math.round(Wc*dpr),H=Math.round(Hc*dpr);c.width=W;c.height=H;
+  const [x0,y0,x1,y1]=c.dataset.crop.split(',').map(Number),lv=JSON.parse(c.dataset.lv),[parts,det]=BODY.back;
+  const AL=c.dataset.al.split(',').map(Number),R=c.dataset.rad.split(',').map(Number),fade=+c.dataset.fade,topf=+c.dataset.top;
+  const s=Math.min(W/(x1-x0),H/(y1-y0)),ox=(W-(x1-x0)*s)/2-x0*s,oy=(H-(y1-y0)*s)/2-y0*s;
+  const m=document.createElement('canvas');m.width=W;m.height=H;const mx=m.getContext('2d');
+  mx.setTransform(s,0,0,s,ox,oy);mx.lineJoin='round';
+  for(const [g,d] of parts){mx.fillStyle=`rgb(${60+(lv[g]||0)*60},0,0)`;mx.fill(new Path2D(d))}
+  mx.strokeStyle='#000';mx.lineWidth=1.5;for(const [,d] of parts)mx.stroke(new Path2D(d));
+  mx.lineWidth=1.1;for(const d of det)mx.stroke(new Path2D(d));
+  const px=mx.getImageData(0,0,W,H).data,x=c.getContext('2d'),st=+c.dataset.step*dpr;
+  x.fillStyle=c.dataset.col;
+  for(let j=0,y=st/2;y<H;j++,y+=st*.866)for(let xx=(j%2?st:st/2);xx<W;xx+=st){
+   const i=((y|0)*W+(xx|0))*4,r=px[i],a=px[i+3];if(a<200||r<45)continue;
+   const L=Math.max(0,Math.min(3,Math.round((r-60)/60)));
+   let al=AL[L];
+   if(fade){const f=(H-y)/(H*fade);if(f<1)al*=Math.max(0,f)*Math.max(0,f)}
+   if(topf){const f=y/(H*topf);if(f<1)al*=Math.max(0,f)}
+   if(al<=0.004)continue;
+   const lit=.84+.16*Math.cos((xx/W-.4)*2.4);
+   x.globalAlpha=al;x.beginPath();x.arc(xx,y,st*R[L]*lit,0,6.283);x.fill()}
 }
+
+/* equipment glyphs (train.html) */
+const GL={
+bar:'<svg width="20" height="14" viewBox="0 0 20 14"><rect x="0" y="6.2" width="20" height="1.6" rx=".8" fill="currentColor"/><rect x="3" y="1" width="2.6" height="12" rx="1" fill="currentColor"/><rect x="14.4" y="1" width="2.6" height="12" rx="1" fill="currentColor"/><rect x="5.9" y="3" width="1.8" height="8" rx=".8" fill="currentColor"/><rect x="12.3" y="3" width="1.8" height="8" rx=".8" fill="currentColor"/></svg>',
+db:'<svg width="17" height="12" viewBox="0 0 17 12"><path d="M3.2 1h2.6l1.1 2v6L5.8 11H3.2L2.1 9V3z" fill="currentColor"/><path d="M11.2 1h2.6l1.1 2v6l-1.1 2h-2.6l-1.1-2V3z" fill="currentColor"/><rect x="6.5" y="5" width="4" height="2" fill="currentColor"/></svg>',
+cable:'<svg width="15" height="15" viewBox="0 0 15 15"><path d="M1.5 1.8h12M3.5 1.8v12M11.5 1.8v6.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect x="9.6" y="9" width="3.8" height="4.6" rx="1" fill="currentColor"/></svg>'};
+
+/* ================= TRAIN: states, data, pieces ================= */
+const VIO='background:linear-gradient(180deg,rgb(74,51,255) 0%,rgb(64,44,236) 12%,rgba(54,37,214,.93) 24%,rgba(46,31,186,.76) 36%,rgba(38,25,150,.55) 48%,rgba(30,20,110,.35) 60%,rgba(22,15,70,.18) 72%,rgba(12,10,26,.06) 86%,rgba(7,7,8,0) 100%)';
+const TAM={key:'am',time:'7:42',batt:.86,date:'Sun, Dec 6'};
+const TPM={key:'pm',time:'6:24',batt:.48,date:'Sun, Dec 6',trained:true};
+const TREST={key:'rest',time:'9:10',batt:.91,date:'Sat, Dec 5',rest:true};
+const WASHT=(s,h=680)=>A(`left:0;right:0;top:0;height:${h}px;${s.rest?VIO:RED}`);
+const HEADT=s=>A(`left:${G}px;top:66px;font:500 15px/20px Inter;color:rgba(255,255,255,.88);white-space:nowrap`,`${s.date} · Train`)+
+  A(`right:${G}px;top:57px;width:38px;height:38px;border-radius:50%;background:rgba(0,0,0,.26);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);display:grid;place-items:center;font:700 15px/1 Unbounded;color:#fff`,'S');
+const NAVT=A(`left:50%;transform:translateX(-50%);top:${NAV_TOP}px;height:58px;border-radius:29px;background:rgba(32,32,36,.86);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),0 10px 30px rgba(0,0,0,.45);display:flex;align-items:center;gap:4px;padding:0 7px;z-index:10`,
+  ['home','train','prog','health'].map(k=>k==='train'?`<span style="height:44px;padding:0 18px 0 15px;border-radius:22px;background:#ff2a14;color:#0a0a0b;display:flex;align-items:center;gap:8px;font:700 15px/1 Inter">${IC.train}Train</span>`:`<span style="width:54px;height:44px;display:grid;place-items:center;color:#7d7d84">${IC[k]}</span>`).join(''));
+
+/* today, Pull, wave 3 week 3 (the 95% week): Deadlift's top set is 95% of a 405 training max */
+const PULLL=[
+  {n:'Deadlift',g:'bar',w:385,r:'3+',sets:[[345,5],[365,3],[385,'3+']],sc:'3 sets · top set 3+',last:'375 × 4'},
+  {n:'Barbell Row',g:'bar',w:155,r:8,n2:4,sc:'4 × 8',last:'150 × 8'},
+  {n:'Lat Pulldown',g:'cable',w:140,r:10,n2:3,sc:'3 × 10',last:'135 × 10'},
+  {n:'Face Pull',g:'cable',w:45,r:15,n2:3,sc:'3 × 15',last:'45 × 12'},
+  {n:'Hammer Curl',g:'db',w:35,r:10,n2:3,sc:'3 × 10',last:'30 × 10',each:true}];
+const PUSHL=[
+  {n:'Bench Press',g:'bar',w:160,sc:'3 × 5 · lighter'},
+  {n:'Incline DB Press',g:'db',w:60,sc:'3 × 10',each:true},
+  {n:'Cable Fly',g:'cable',w:35,sc:'3 × 12'},
+  {n:'Lateral Raise',g:'db',w:20,sc:'3 × 15',each:true},
+  {n:'Tricep Pushdown',g:'cable',w:65,sc:'3 × 12'}];
+/* this week (week 3, 95%) and next week (the lighter week, 70%) */
+const THISW=[['MON',30,'Push','Bench Press',220,3],['WED',2,'Squat','Back Squat',300,3],['FRI',4,'Upper','Overhead Press',140,3],['SUN',6,'Pull','Deadlift',385,'3+']];
+const NEXTW=[['MON',7,'Push','Bench Press',160,5],['WED',9,'Squat','Back Squat',220,5],['FRI',11,'Upper','Overhead Press',100,5],['SUN',13,'Pull','Deadlift',285,5]];
+
+const I={
+ prog:'<svg width="14" height="14" viewBox="0 0 14 14"><rect x="1" y="1.5" width="12" height="3" rx="1.2" fill="currentColor"/><rect x="1" y="6" width="12" height="3" rx="1.2" fill="currentColor" opacity=".7"/><rect x="1" y="10.5" width="8" height="3" rx="1.2" fill="currentColor" opacity=".45"/></svg>',
+ plans:'<svg width="13" height="14" viewBox="0 0 13 14"><rect x="1" y="1" width="11" height="12" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4 5h5M4 8h5M4 11h3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+ search:'<svg width="13" height="13" viewBox="0 0 13 13"><circle cx="5.5" cy="5.5" r="4.3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8.8 8.8l3 3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>',
+ plus:'<svg width="12" height="12" viewBox="0 0 14 14"><path d="M7 1.5v11M1.5 7h11" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
+ edit:'<svg width="14" height="14" viewBox="0 0 14 14"><path d="M2 4h10M2 10h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="5" cy="4" r="1.9" fill="#151517" stroke="currentColor" stroke-width="1.6"/><circle cx="9.5" cy="10" r="1.9" fill="#151517" stroke="currentColor" stroke-width="1.6"/></svg>',
+ chev:'<svg width="7" height="12" viewBox="0 0 7 12"><path d="M1.5 1.5L5.5 6l-4 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+ moon:'<svg width="13" height="13" viewBox="0 0 14 14"><path d="M11.8 9.3A5.6 5.6 0 0 1 4.7 2.2a5.6 5.6 0 1 0 7.1 7.1z" fill="currentColor"/></svg>'};
+const PILL=(ico,t,{wash=false,h=34,fs=13.5}={})=>`<span style="display:inline-flex;align-items:center;gap:7px;height:${h}px;padding:0 13px 0 12px;border-radius:${h/2}px;background:${wash?'rgba(0,0,0,.26)':'#1d1d20'};box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);font:600 ${fs}px/1 Inter;color:#fff;white-space:nowrap;flex:none">${ico?`<span style="display:flex;opacity:.85">${ico}</span>`:''}${t}</span>`;
+const CAPS=(t,c='#8d8d94')=>`<span style="font:700 10.5px/1 Inter;letter-spacing:.09em;color:${c};white-space:nowrap">${t}</span>`;
+const TILE=(x,y,w,h,inner,extra='')=>`<div class="tile" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;${extra}">${inner}</div>`;
+const U=(t,fs,extra='')=>`<span class="U" style="font-size:${fs}px;${extra}">${t}</span>`;
+const GLT=(g,s=30,c='#b9b9bf',bg='#1d1d20')=>`<span style="width:${s}px;height:${s}px;border-radius:${s*.3}px;background:${bg};display:grid;place-items:center;color:${c};flex:none">${GL[g]}</span>`;
+const WT=(l,fs=16)=>`<span style="white-space:nowrap;display:flex;align-items:baseline;gap:4px">${U(l.w,fs,'letter-spacing:-.03em')}<span style="font:600 9.5px/1 Inter;letter-spacing:.07em;color:#8d8d94">${l.each?'EACH':'LB'}</span></span>`;
+/* a lift as a row: kit tile, name over its scheme, the weight */
+const LROW=(l,{h=40,first=false,done=false})=>`<div style="height:${h}px;display:flex;align-items:center;gap:11px;${first?'':'border-top:1px solid rgba(255,255,255,.06)'}">
+  ${done?`<span style="width:30px;display:grid;place-items:center;flex:none">${DISC(20)}</span>`:GLT(l.g)}
+  <span style="flex:1;min-width:0"><span style="display:block;font:600 14.5px/1.15 Inter;letter-spacing:-.01em;white-space:nowrap">${l.n}</span><span style="display:block;margin-top:3px;font:500 12px/1 Inter;color:#8d8d94;white-space:nowrap">${l.sc}</span></span>${WT(l)}</div>`;
+const SET=(w,r,top)=>`<span style="height:27px;padding:0 7px;border-radius:9px;background:${top?'#f4f4f5':'#232327'};color:${top?'#0a0a0b':'#e8e8ec'};display:inline-flex;align-items:center;gap:3px;font:600 12.5px/1 Inter;white-space:nowrap;flex:none"><b style="font:700 13px/1 Unbounded;letter-spacing:-.03em">${w}</b><span style="opacity:.6">×</span>${r}</span>`;
+
+/* ================= shared for Progress and Health ================= */
+const GOLD='#ffc94d',GRN='#2fd67b',AMB='#ffb340',GREY2='#8d8d94';
+const NAVX=k=>A(`left:50%;transform:translateX(-50%);top:${NAV_TOP}px;height:58px;border-radius:29px;background:rgba(32,32,36,.86);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),0 10px 30px rgba(0,0,0,.45);display:flex;align-items:center;gap:4px;padding:0 7px;z-index:10`,
+  [['home','Home'],['train','Train'],['prog','Progress'],['health','Health']].map(([id,l])=>id===k?`<span style="height:44px;padding:0 18px 0 15px;border-radius:22px;background:#ff2a14;color:#0a0a0b;display:flex;align-items:center;gap:8px;font:700 15px/1 Inter">${(id==='health'?IC.health.replace('stroke="#26262a"','stroke="#ff2a14"'):IC[id])}${l}</span>`:`<span style="width:54px;height:44px;display:grid;place-items:center;color:#7d7d84">${IC[id]}</span>`).join(''));
+const HEADX=(t,s,{wash=true}={})=>A(`left:${G}px;top:66px;font:500 15px/20px Inter;color:rgba(255,255,255,.88);white-space:nowrap`,`Sun, Dec 6 · ${t}`)+
+  A(`right:${G}px;top:57px;width:38px;height:38px;border-radius:50%;background:${wash?'rgba(0,0,0,.26)':'#1d1d20'};box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);display:grid;place-items:center;font:700 15px/1 Unbounded;color:#fff`,'S');
+const CHEVG=`<span style="color:#55555b;display:flex">${I.chev}</span>`;
+const STATN=(v,w,c,fs=20)=>`<span style="display:flex;align-items:baseline;gap:5px;white-space:nowrap">${U(v,fs,'letter-spacing:-.03em;'+(c?'color:'+c:''))}<span style="font:500 ${fs>18?14:12.5}px/1 Inter;color:${c&&c!=='#fff'?c:'rgba(255,255,255,.66)'}">${w}</span></span>`;
+const ROWX=(icon,name,sub,right,{h=52,first=false,subc='#8d8d94'}={})=>`<div style="height:${h}px;display:flex;align-items:center;gap:12px;${first?'':'border-top:1px solid rgba(255,255,255,.06)'}">
+  <span style="width:34px;height:34px;border-radius:11px;background:#1d1d20;display:grid;place-items:center;color:#b9b9bf;flex:none">${icon}</span>
+  <span style="flex:1;min-width:0"><span style="display:block;font:600 15px/1.1 Inter;white-space:nowrap">${name}</span>${sub?`<span style="display:block;margin-top:4px;font:500 12.5px/1 Inter;color:${subc};white-space:nowrap">${sub}</span>`:''}</span>${right}${CHEVG}</div>`;
+/* a spun-metal medal (silver), Unbounded numeral struck in the middle */
+const MEDAL=(s,n,metal='silver')=>{const M={silver:['#f2f3f5','#9aa0a8','#5d636b'],bronze:['#f3c49b','#b8743f','#6d3f1c'],plat:['#ffffff','#c9d3de','#7d8896']}[metal];
+  return `<span style="position:relative;width:${s}px;height:${s}px;border-radius:50%;flex:none;background:conic-gradient(from 210deg,${M[0]},${M[1]},${M[2]},${M[1]},${M[0]},${M[1]},${M[2]},${M[0]});box-shadow:inset 0 0 0 ${s*.07}px rgba(0,0,0,.28),0 2px 6px rgba(0,0,0,.4);display:grid;place-items:center"><span style="width:${s*.72}px;height:${s*.72}px;border-radius:50%;background:radial-gradient(circle at 35% 30%,${M[0]},${M[1]} 70%);display:grid;place-items:center;font:800 ${s*.3}px/1 Unbounded;letter-spacing:-.04em;color:${M[2]}">${n}</span></span>`};
+const RING=(s,f,col='#fff',sw=4)=>{const r=(s-sw)/2,c=2*Math.PI*r;return `<svg width="${s}" height="${s}" style="position:absolute;left:0;top:0;transform:rotate(-90deg)"><circle cx="${s/2}" cy="${s/2}" r="${r}" fill="none" stroke="#2c2c31" stroke-width="${sw}"/><circle cx="${s/2}" cy="${s/2}" r="${r}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${(c*f).toFixed(1)} ${c.toFixed(1)}"/></svg>`};
+const SPARK=(vals,w,h,{col='#f4f4f5',dot=true,sw=2,min=null,max=null}={})=>{const mn=min??Math.min(...vals),mx=max??Math.max(...vals),pts=vals.map((v,i)=>[i/(vals.length-1)*(w-4)+2,h-2-(v-mn)/((mx-mn)||1)*(h-4)]);
+  return `<svg width="${w}" height="${h}" style="display:block;overflow:visible"><polyline points="${pts.map(p=>p.map(n=>n.toFixed(1)).join(',')).join(' ')}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round"/>${dot?`<circle cx="${pts.at(-1)[0]}" cy="${pts.at(-1)[1]}" r="3" fill="${col}"/>`:''}</svg>`};
+/* screens can be taller than the phone; a scrolled render shifts them up under a solid header band */
+const scrX=(inner,s,nav,{off=0,wash=true}={})=>`<div class="scr">${off?`<div style="position:absolute;left:0;top:${-off}px;width:393px;height:${852+off}px">${inner}</div>${A(`left:0;right:0;top:0;height:100px;background:linear-gradient(180deg,#070708 0,#070708 82px,rgba(7,7,8,0));z-index:20`)}`:inner}${FOOT}${nav}${SB(s)}${HOMEBAR}</div>`;
 </script>
+<script>
+/* ================= ONBOARDING ROUND 2 · three takes on Style 1 ================= */
+/* Same demo as round 1: Sam, Monday Dec 7, first open in the morning; Get stronger, 1 to 3 years, 4 days, Gym, Apple Health on.
+   Pick: Training Max Waves (week "S-B-DP-", 60 min); day one Squat Day: Back Squat 5, 5, 5+ and Back Squat, volume 5 x 10. */
+const TIMES={1:'7:41',2:'7:41',3:'7:42',4:'7:42',5:'7:43',6:'7:43',7:'7:44',8:'7:44'};
+const DATE='Mon, Dec 7';
+const LET=['M','T','W','T','F','S','S'];
+const LV_STRONG={traps:3,upperback:3,lats:3,shoulders:3,triceps:3,forearms:1,lowerback:1,glutes:0,hamstrings:0,calves:0};
+const LV_SQUAT={glutes:3,hamstrings:3,calves:2,lowerback:2,upperback:1,traps:0,lats:0,shoulders:0,triceps:0,forearms:0};
+const LV_NONE={traps:0,upperback:0,lats:0,shoulders:0,triceps:0,forearms:0,lowerback:0,glutes:0,hamstrings:0,calves:0};
+const FIG={none:{lv:LV_NONE,al:[.1,.1,.1,.1]},stronger:{lv:LV_STRONG},squat:{lv:LV_SQUAT,whole:true}};
+
+/* ---------- layout: the big phone or the iPhone SE ---------- */
+const LAY=se=>se?{W:375,H:667,top:26,y0:76,btn:597,se:true}:{W:393,H:852,top:57,y0:108,btn:762,se:false};
+
+/* ---------- controls ---------- */
+const CHEVL='<svg width="10" height="16" viewBox="0 0 10 16" style="display:block"><path d="M8 1.8L2 8l6 6.2" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const CHEVR=(c='#fff')=>`<svg width="7" height="12" viewBox="0 0 7 12" style="display:block"><path d="M1.5 1.5L5.5 6l-4 4.5" fill="none" stroke="${c}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const BACK=L=>A(`left:${G}px;top:${L.top}px;width:38px;height:38px;border-radius:50%;background:rgba(0,0,0,.26);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);display:grid;place-items:center;z-index:5`,`<span style="margin-left:-2px;display:flex">${CHEVL}</span>`);
+const PILLR=(t,L)=>A(`right:${G}px;top:${L.top+2}px;height:34px;padding:0 15px;border-radius:17px;background:rgba(0,0,0,.26);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);font:600 14.5px/34px Inter;color:#fff;white-space:nowrap;z-index:5;display:flex;align-items:center;gap:5px`,t);
+const WORD=(L,col='#0a0a0b')=>A(`left:${G}px;top:${L.top+3}px;font:italic 900 34px/1 'Barlow Condensed',system-ui,sans-serif;letter-spacing:.01em;color:${col}`,'BRUUT');
+const SEGS=(x0,x1,cur,y,{n=6}={})=>{const gap=5,w=(x1-x0-gap*(n-1))/n;let s='';
+  for(let i=0;i<n;i++)s+=A(`left:${(x0+i*(w+gap)).toFixed(1)}px;top:${y}px;width:${w.toFixed(1)}px;height:4px;border-radius:2px;background:${i<cur?'#fff':'rgba(0,0,0,.24)'}`);return s};
+const BTN=(label,{top,icon='',left=G,right=G,on=true,z=6}={})=>A(`left:${left}px;right:${right}px;top:${top}px;height:56px;border-radius:28px;background:${on?'#f4f4f5':'#1d1d20'};color:${on?'#0a0a0b':'#6d6d74'};display:flex;align-items:center;justify-content:center;gap:10px;font:700 17px/1 Inter;letter-spacing:-.015em;z-index:${z};white-space:nowrap`,icon+label);
+const GREYB=(label,{top,left=G,w=104}={})=>A(`left:${left}px;width:${w}px;top:${top}px;height:56px;border-radius:28px;background:#1d1d20;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);color:#fff;display:flex;align-items:center;justify-content:center;font:650 16px/1 Inter;z-index:6`,label);
+const HEARTI='<svg width="20" height="18" viewBox="0 0 19 17" style="display:block"><path d="M9.5 16.2S1 11.1 1 5.3A4.3 4.3 0 0 1 9.5 3.6 4.3 4.3 0 0 1 18 5.3c0 5.8-8.5 10.9-8.5 10.9z" fill="#ff2a14"/><path d="M3.2 8.6h3.6l1.4-2.4 2.2 4.6 1.6-2.2h3.8" fill="none" stroke="#f4f4f5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const LOCKI='<svg width="14" height="16" viewBox="0 0 15 17" style="display:block"><path d="M4 7.5V5a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="1.5" y="7" width="12" height="9" rx="2.4" fill="currentColor"/></svg>';
+const CARET=(h,c='#fff')=>`<i style="display:inline-block;width:2.5px;height:${h}px;border-radius:2px;background:${c};margin-left:3px;vertical-align:${-h*.12}px"></i>`;
+const KG={
+ gym:'<svg width="24" height="20" viewBox="0 0 24 20"><path d="M5.5 2v17M18.5 2v17M3 19h18" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><rect x="1" y="6.3" width="22" height="2" rx="1" fill="currentColor"/><rect x="1.6" y="3.6" width="2.6" height="7.4" rx="1" fill="currentColor"/><rect x="19.8" y="3.6" width="2.6" height="7.4" rx="1" fill="currentColor"/></svg>',
+ home:'<svg width="22" height="20" viewBox="0 0 22 20"><path d="M2 9.5L11 2l9 7.5V19H2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><rect x="5" y="12.4" width="12" height="1.7" rx=".8" fill="currentColor"/><rect x="6.2" y="10" width="2.2" height="6.5" rx="1" fill="currentColor"/><rect x="13.6" y="10" width="2.2" height="6.5" rx="1" fill="currentColor"/></svg>',
+ db:'<svg width="24" height="16" viewBox="0 0 24 16"><path d="M4.4 1.5h3.4l1.4 2.6v7.8l-1.4 2.6H4.4L3 11.9V4.1z" fill="currentColor"/><path d="M16.2 1.5h3.4L21 4.1v7.8l-1.4 2.6h-3.4l-1.4-2.6V4.1z" fill="currentColor"/><rect x="9" y="6.9" width="6" height="2.2" fill="currentColor"/></svg>',
+ bands:'<svg width="24" height="16" viewBox="0 0 24 16"><path d="M3 8c2.5-6 5-6 6 0s3.5 6 6 0 3.5-6 6 0" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/><rect x="0.5" y="4" width="3" height="8" rx="1.3" fill="currentColor"/><rect x="20.5" y="4" width="3" height="8" rx="1.3" fill="currentColor"/></svg>',
+ moon:'<svg width="16" height="16" viewBox="0 0 14 14"><path d="M11.8 9.3A5.6 5.6 0 0 1 4.7 2.2a5.6 5.6 0 1 0 7.1 7.1z" fill="currentColor"/></svg>',
+ heart:'<svg width="17" height="15" viewBox="0 0 19 17"><path d="M9.5 16.2S1 11.1 1 5.3A4.3 4.3 0 0 1 9.5 3.6 4.3 4.3 0 0 1 18 5.3c0 5.8-8.5 10.9-8.5 10.9z" fill="currentColor"/></svg>',
+ scale:'<svg width="16" height="16" viewBox="0 0 16 16"><path d="M5.2 4.5a2.8 2.8 0 1 1 5.6 0" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3.6 6h8.8l1.6 8H2z" fill="currentColor"/></svg>',
+ rings:'<svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="8" cy="8" r="2.8" fill="none" stroke="currentColor" stroke-width="2"/></svg>'};
+KG.shoe=SHOEI(17,'#151517');
+
+/* ---------- status bar for the SE (no island, no home indicator) ---------- */
+const SBSE=t=>A('left:0;right:0;top:0;height:20px;z-index:30;display:flex;align-items:center;justify-content:space-between;padding:0 7px;font:600 12px/1 Inter;color:#fff',
+  `<span style="display:flex;gap:4px;align-items:center"><svg width="16" height="10" viewBox="0 0 18 12"><rect x="0" y="7.5" width="3.2" height="4.5" rx="1" fill="#fff"/><rect x="4.9" y="5.2" width="3.2" height="6.8" rx="1" fill="#fff"/><rect x="9.8" y="2.7" width="3.2" height="9.3" rx="1" fill="#fff"/><rect x="14.7" y="0" width="3.2" height="12" rx="1" fill="#fff"/></svg><svg width="14" height="10" viewBox="0 0 17 12"><path d="M8.5 2.3c2.5 0 4.8 1 6.5 2.6l1.3-1.4C14.2 1.5 11.5.3 8.5.3S2.8 1.5.7 3.5L2 4.9c1.7-1.6 4-2.6 6.5-2.6zM8.5 6c1.5 0 2.9.6 3.9 1.5l1.3-1.4c-1.4-1.3-3.2-2.1-5.2-2.1s-3.8.8-5.2 2.1l1.3 1.4C5.6 6.6 7 6 8.5 6zM8.5 9.4c.6 0 1.1.2 1.5.6l-1.5 1.7L7 10c.4-.4.9-.6 1.5-.6z" fill="#fff"/></svg></span><span>${t}</span><svg width="25" height="11" viewBox="0 0 28 13"><rect x=".5" y=".5" width="24" height="12" rx="3.8" fill="none" stroke="#fff" stroke-opacity=".4"/><rect x="2.2" y="2.2" width="17.7" height="8.6" rx="2.2" fill="#fff"/></svg>`);
+const CHROME=(L,n)=>L.se?SBSE(TIMES[n]||'7:44'):SB({time:TIMES[n]||'7:44',batt:.86})+HOMEBAR;
+
+/* ---------- the dark iOS keyboard ---------- */
+function KB(top=516){
+  const kw=(SW-6-9*6)/10,kh=42,key=(t,w,{fn=false,fs=22,x,y})=>A(`left:${x}px;top:${y}px;width:${w}px;height:${kh}px;border-radius:6px;background:${fn?'#454549':'#6b6b6f'};box-shadow:0 1px 0 rgba(0,0,0,.55);display:grid;place-items:center;font:400 ${fs}px/1 -apple-system,'SF Pro Text',Inter,sans-serif;color:#fff`,t);
+  let k='';
+  ['"Sam"','Same','Sample'].forEach((t,i)=>{k+=A(`left:${i*SW/3}px;width:${SW/3}px;top:${top+4}px;height:38px;display:grid;place-items:center;font:400 16px/1 -apple-system,Inter,sans-serif;color:#fff`,t);
+    if(i)k+=A(`left:${i*SW/3}px;top:${top+13}px;width:1px;height:20px;background:rgba(255,255,255,.2)`)});
+  let y=top+50;[...'QWERTYUIOP'].forEach((c,i)=>k+=key(c,kw,{x:3+i*(kw+6),y}));y+=kh+12;
+  const o2=(SW-9*kw-8*6)/2;[...'ASDFGHJKL'].forEach((c,i)=>k+=key(c,kw,{x:o2+i*(kw+6),y}));y+=kh+12;
+  const sw=kw*1.32;k+=key('<svg width="18" height="17" viewBox="0 0 18 17"><path d="M9 1.5L1.8 9h4v6h6.4V9h4z" fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>',sw,{fn:true,x:3,y});
+  const o3=(SW-7*kw-6*6)/2;[...'ZXCVBNM'].forEach((c,i)=>k+=key(c,kw,{x:o3+i*(kw+6),y}));
+  k+=key('<svg width="22" height="16" viewBox="0 0 22 16"><path d="M7 1.5h12.5v13H7L1.5 8z" fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/><path d="M10.5 5l5 6M15.5 5l-5 6" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>',sw,{fn:true,x:SW-3-sw,y});y+=kh+12;
+  k+=key('123',kw*1.32,{fn:true,fs:16,x:3,y})+key('<span style="font-size:20px">&#9786;</span>',kw*1.18,{fn:true,x:3+kw*1.32+6,y});
+  const spx=3+kw*2.5+12,spw=SW-3-kw*2.4-6-spx;
+  k+=key('space',spw,{fs:16,x:spx,y})+key('continue',kw*2.4,{fn:true,fs:16,x:SW-3-kw*2.4,y});
+  k+=A(`left:24px;top:${SH-50}px;color:#c7c7cc`,'<svg width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M2.5 12h19M12 2.5c3 3 3 16 0 19M12 2.5c-3 3-3 16 0 19" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>');
+  k+=A(`right:26px;top:${SH-50}px;color:#c7c7cc`,'<svg width="18" height="24" viewBox="0 0 18 24"><rect x="5" y="1.5" width="8" height="13" rx="4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M2 11.5a7 7 0 0 0 14 0M9 18.5v3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>');
+  return A(`left:0;right:0;top:${top}px;height:${SH-top}px;background:#2c2c2f;z-index:20`,'')+`<div style="position:absolute;left:0;top:0;width:${SW}px;height:${SH}px;z-index:21">${k}</div>`}
+
+/* ---------- Home's week squares, Monday first ---------- */
+function wsq(k,i,{s=30,h=34,r=10,wash=false,fs=9}={}){
+  const plan=k==='plan'||k==='today',ring=k==='today'||k==='ring';
+  const bg=plan?(wash?'rgba(0,0,0,.34)':'#232327'):(wash?'rgba(0,0,0,.12)':'rgba(255,255,255,.05)');
+  const dot=plan?`<i style="position:absolute;left:50%;bottom:${Math.max(3,h*.17)}px;width:${s>24?4:3}px;height:${s>24?4:3}px;margin-left:-${s>24?2:1.5}px;border-radius:2px;background:#fff"></i>`:'';
+  return `<span style="position:relative;flex:none;width:${s}px;height:${h}px;border-radius:${r}px;background:${bg};${ring?`box-shadow:inset 0 0 0 ${s>24?2:1.5}px #fff;`:''}display:grid;place-items:center"><span style="font:700 ${fs}px/1 Inter;color:${plan||ring?'#fff':wash?'rgba(255,255,255,.55)':'rgba(255,255,255,.42)'};margin-top:${plan?-(h*.12):0}px">${LET[i]}</span>${dot}</span>`}
+const WEEKP=(p,o={})=>[...p].map((c,i)=>wsq(c==='-'?(i===0?'ring':'none'):(i===0?'today':'plan'),i,o)).join('');
+
+/* ---------- what each step has built so far (the same facts for every take) ---------- */
+function BUILT(step,v=''){
+  const b={name:step>=2||step===1,fig:FIG.none,title:null,stats:[null,null,null],week:'-------',count:null,ready:'none',prog:null};
+  if(step>=2){b.fig=FIG.stronger;b.stats=[['Stronger','goal'],null,null]}
+  if(step>=3)b.stats[1]=['1–3','years'];
+  if(step>=4){b.stats[2]=['4','days a week'];b.week='UL-UL--';b.count='0 of 4'}
+  if(step>=5){b.title='Squat';b.stats=[['60','min'],['2','exercises'],['Back Squat','']];b.fig=FIG.squat;b.week='S-B-DP-';b.prog='Training Max Waves'}
+  if(step>=6)b.ready='slot';
+  if(step>=7)b.ready='on';
+  return b}
+const READY=`<span style="color:#2fd67b">READY 78</span>`;
+const SLOTR=`<span style="height:16px;padding:0 6px;border-radius:5px;border:1px dashed rgba(255,255,255,.26);display:inline-flex;align-items:center;color:rgba(255,255,255,.4);font:700 9px/1 Inter;letter-spacing:.09em">READINESS</span>`;
+const EYEBROW=b=>'DAY ONE'+(b.ready==='slot'?' ·'+SLOTR:b.ready==='on'?' · '+READY:'');
+
+/* ---------- Home's workout card (CE2), any state; optional outline-only for R2's payoff ---------- */
+function CARD(b,{outline=false}={}){
+  const cw=393-2*G,ch=366,f=b.fig;let h='';
+  h+=f.whole?BODYCV({x:174,y:24,w:cw-174,h:268,crop:'26,0,174,300',lv:f.lv,step:2.9,fade:.04,al:f.al||[.2,.44,.72,1]})
+            :BODYCV({x:178,y:30,w:cw-178,h:256,crop:'34,0,166,190',lv:f.lv,step:3.1,fade:.12,al:f.al||[.2,.44,.72,1]});
+  h+=A(`left:20px;top:22px;height:12px;display:flex;align-items:center;gap:6px;font:700 10.5px/1 Inter;letter-spacing:.09em;color:${outline?'rgba(255,255,255,.7)':'#8d8d94'};white-space:nowrap`,EYEBROW(b));
+  h+=b.title?A('left:20px;top:46px',`<span class="U fit" data-max="188" style="display:block;font-size:86px;line-height:.8;letter-spacing:-.05em;margin-left:-5px">${b.title}</span>`)
+            :A('left:20px;top:46px;width:150px;height:68px;border-radius:16px;border:1.5px dashed rgba(255,255,255,.14)');
+  const gw=[58,84,70];
+  h+=A('left:20px;top:140px;width:150px',b.stats.map((r,i)=>`<div style="height:46px;display:flex;align-items:center;gap:7px;border-top:1px solid rgba(255,255,255,${outline?(i?'.16':'.22'):(i?'.07':'.1')});white-space:nowrap">${
+    r?`<span class="U" style="font-size:21px;letter-spacing:-.03em">${r[0]}</span>${r[1]?`<span style="font:500 14px/1 Inter;color:${outline?'rgba(255,255,255,.7)':'#8d8d94'}">${r[1]}</span>`:''}`
+     :`<i style="display:block;width:${gw[i]}px;height:11px;border-radius:6px;background:rgba(255,255,255,.07)"></i>`}</div>`).join(''));
+  h+=A(`left:0;right:0;top:${ch-74}px;height:1px;background:rgba(255,255,255,${outline?.18:.07})`);
+  h+=A(`left:20px;right:20px;top:${ch-54}px;height:34px;display:flex;align-items:center;gap:6px`,
+    WEEKP(b.week,{wash:outline})+`<span style="flex:1"></span>`+(b.count?`<span style="text-align:right;white-space:nowrap"><span class="U" style="font-size:17px;letter-spacing:-.03em">${b.count}</span><span style="display:block;margin-top:4px;font:500 11.5px/1 Inter;color:${outline?'rgba(255,255,255,.7)':'#8d8d94'}">this week</span></span>`:''));
+  return `<div class="tile" style="left:${G}px;top:144px;width:${cw}px;height:${ch}px;${outline?'background:transparent;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.6)':'background:#151517'}">${h}</div>`}
+
+/* ---------- the first Home, whole (for the hand-off and R3's miniature) ---------- */
+function HOME(b,{greet=true,tiles=true,start=true,nav=true}={}){
+  const keep=[SW,SH];SW=393;SH=852;
+  const s={steps:312,mi:'0.1',oz:0},TWh=(393-2*G-10)/2;
+  let h=WASH()+A(`left:${G}px;top:60px;font:italic 900 34px/1 'Barlow Condensed',system-ui,sans-serif;letter-spacing:.01em;color:#0a0a0b`,'BRUUT')+
+    A(`right:${G}px;top:57px;width:38px;height:38px;border-radius:50%;background:rgba(0,0,0,.26);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);display:grid;place-items:center;font:700 15px/1 Unbounded;color:#fff`,b.name?'S':'')+
+    (greet?A(`left:${G}px;top:112px;font:500 15px/20px Inter;color:rgba(255,255,255,.88);white-space:nowrap`,`${DATE} · Good morning${b.name?', Sam':''}`):'');
+  h+=CARD(b);
+  if(tiles)h+=stepsTile(G,526,TWh,150,s)+waterTile(G+TWh+10,526,TWh,150,s);
+  if(start)h+=b.title?GO(BTN_TOP,'Start '+b.title):A(`left:${G}px;right:${G}px;top:${BTN_TOP}px;height:56px;border-radius:28px;border:1.5px dashed rgba(255,255,255,.16)`);
+  if(nav)h+=FOOT+NAV;
+  [SW,SH]=keep;return h}
+const MINI=(b,x,y,s,{ring='rgba(255,255,255,.4)',shadow=true,opts={}}={})=>`<div style="position:absolute;left:${x}px;top:${y}px;width:${(393*s).toFixed(1)}px;height:${(852*s).toFixed(1)}px;border-radius:${(55*s+1).toFixed(1)}px;overflow:hidden;box-shadow:0 0 0 1.5px ${ring}${shadow?',0 10px 30px rgba(0,0,0,.45)':''};z-index:8"><div style="position:absolute;left:0;top:0;width:393px;height:852px;transform:scale(${s});transform-origin:0 0;background:#070708">${HOME(b,opts)}</div></div>`;
+
+/* ---------- answers ---------- */
+const TICKD=(s=24)=>`<span style="width:${s}px;height:${s}px;border-radius:50%;background:#fff;display:grid;place-items:center;flex:none">${CHECK(s*.72,'#0a0a0b',2.6)}</span>`;
+const RINGD=(s=24)=>`<span style="width:${s}px;height:${s}px;border-radius:50%;box-shadow:inset 0 0 0 2px rgba(255,255,255,.2);flex:none"></span>`;
+/* a tile row (R1, R3): dark #151517 on the wash, ring + tick when picked */
+function TROW(x,y,w,h,{t,d,g,on,anyOn=true,fs=16.5}){
+  return `<div class="tile" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;border-radius:20px;background:${on?'#1f1f22':'#151517'};box-shadow:inset 0 0 0 ${on?'2px #fff':'1px rgba(255,255,255,.06)'};display:flex;align-items:center;gap:13px;padding:0 16px 0 ${g?14:18}px">
+   ${g?`<span style="width:34px;height:34px;border-radius:11px;background:#1d1d20;display:grid;place-items:center;color:#e8e8ec;flex:none">${KG[g]}</span>`:''}
+   <span style="flex:1;min-width:0"><span style="display:block;font:${on?700:600} ${fs}px/1.15 Inter;letter-spacing:-.01em;color:#fff;white-space:nowrap">${t}</span>${d?`<span style="display:block;margin-top:4px;font:500 13px/1.2 Inter;color:${on?'rgba(255,255,255,.74)':'#8d8d94'};white-space:nowrap">${d}</span>`:''}</span>
+   ${on?TICKD():RINGD()}</div>`}
+/* an open row (R2): no box, hairlines on the wash, the picked one bold with a white tick, the rest dimmed */
+const OROWS=(x,y,w,rows,pick,{h=62,fs=17.5}={})=>A(`left:${x}px;top:${y}px;width:${w}px;border-bottom:1px solid rgba(255,255,255,.14)`,
+  rows.map(([t,d,g],i)=>{const on=i===pick;return `<div style="height:${h}px;display:flex;align-items:center;gap:12px;border-top:1px solid rgba(255,255,255,.14)">${g?`<span style="width:26px;display:flex;justify-content:center;color:${on?'#fff':'rgba(255,255,255,.5)'};flex:none">${KG[g]}</span>`:''}<span style="flex:1;min-width:0"><span style="display:block;font:${on?700:600} ${fs}px/1.15 Inter;letter-spacing:-.01em;color:${on||pick==null?'#fff':'rgba(255,255,255,.58)'};white-space:nowrap">${t}</span>${d?`<span style="display:block;margin-top:4px;font:500 13px/1.2 Inter;color:rgba(255,255,255,${on?.8:.42});white-space:nowrap">${d}</span>`:''}</span>${on?TICKD():''}</div>`}).join(''));
+const CHIP=(t,on,{wash=false}={})=>`<span style="display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:16px;background:${on?(wash?'rgba(0,0,0,.36)':'#1f1f22'):(wash?'rgba(0,0,0,.18)':'#151517')};box-shadow:inset 0 0 0 ${on?'1.5px #fff':'1px rgba(255,255,255,.08)'};font:600 13px/1 Inter;color:${on?'#fff':'rgba(255,255,255,.62)'};white-space:nowrap;flex:none">${on?CHECK(13,'#fff',2.6):''}${t}</span>`;
+const CAPSROW=(l,r,x,y,w)=>A(`left:${x}px;width:${w}px;top:${y}px;display:flex;justify-content:space-between;align-items:center`,CAPS(l,'rgba(255,255,255,.62)')+`<span style="font:500 12px/1 Inter;color:rgba(255,255,255,.45);white-space:nowrap">${r}</span>`);
+const Q=(t,x,y,w,fs=30)=>A(`left:${x}px;width:${w}px;top:${y}px;font:700 ${fs}px/1.08 Unbounded;letter-spacing:-.045em`,t);
+const SUB=(t,x,y,w,fs=15)=>A(`left:${x}px;width:${w}px;top:${y}px;font:500 ${fs}px/1.38 Inter;color:rgba(255,255,255,.66)`,t);
+
+const GOALS=[['Get stronger','Heavier lifts on the big ones'],['Build muscle','More sets where you need them'],['Lose fat, keep muscle','Train hard while you lean out'],['Just show up','A plan that fits a busy week']];
+const LEVELS=[['Under a year','Form cues on every lift'],['1 to 3 years','Steady weekly jumps'],['3 years or more','Waves and lighter weeks']];
+const PLACES=[['Gym','Bars, racks, cables, machines','gym'],['Home gym','A rack, a bench, your garage','home'],['Dumbbells only','An adjustable pair or a rack','db'],['Bands and bodyweight','No weights, or nearly none','bands']];
+const STATIONS=[['Squat rack',1],['Flat bench',1],['Incline bench',1],['Trap bar',0],['EZ bar',0],['Landmine',0],['Lat pulldown',0],['Leg press',0],['Lifting belt',1]];
+const HEALTH=[['moon','Sleep','Short night, lighter day','READ'],['heart','HRV and resting heart rate','Your readiness score','READ'],['shoe','Steps, distance, flights, energy','The tile on Home','READ'],['scale','Weight, body fat, waist','Your trend on Body','READ'],['rings','Workouts','Count in Fitness and your rings','SAVE']];
+const QTXT={1:'What should we<br>call you?',2:'What are you<br>training for?',3:'How long have you<br>been lifting?',4:'How many days<br>a week?',5:'Where do<br>you lift?',6:'Readiness<br>from day one'};
+const QSUB={2:'It picks your program. Change it any time.',3:'Beginners get weight added every session.',4:'The days you can really make.',5:'Bruut only plans weights you can load.',6:'Your iPhone and Watch already keep your sleep and heart rate. Bruut turns them into a score that sets today\'s weights.'};
+
+/* ---------- the dock of answers for any step, inside a column (x, y, w); returns html ---------- */
+function ANSWERS(step,v,x,y,w,L,style){
+  const open=style==='open',rh=L.se?54:(open?62:66),gap=L.se?6:8;let h='';
+  const rows=(list,pick,glyph)=>{if(open)return OROWS(x,y,w,list.map(([t,d,g])=>[t,L.se&&step===5?null:d,glyph?g:null]),pick,{h:rh});
+    return list.map(([t,d,g],i)=>TROW(x,y+i*(rh+gap),w,rh,{t,d:d,g:glyph?g:null,on:i===pick})).join('')};
+  if(step===2)h+=rows(GOALS,0);
+  if(step===3)h+=rows(LEVELS,1);
+  if(step===4){
+    const kw=(w-32)/5;
+    h+=[2,3,4,5,6].map((d,i)=>open
+      ?A(`left:${x+i*(kw+8)}px;top:${y}px;width:${kw}px;height:72px;display:grid;place-items:center`,`<span style="width:64px;height:64px;border-radius:50%;display:grid;place-items:center;${d===4?'box-shadow:inset 0 0 0 2px #fff;background:rgba(0,0,0,.3)':''}">${U(d,30,`letter-spacing:-.04em;color:${d===4?'#fff':'rgba(255,255,255,.5)'}`)}</span>`)
+      :`<div class="tile" style="left:${x+i*(kw+8)}px;top:${y}px;width:${kw}px;height:72px;border-radius:20px;background:${d===4?'#1f1f22':'#151517'};box-shadow:inset 0 0 0 ${d===4?'2px #fff':'1px rgba(255,255,255,.06)'};display:grid;place-items:center">${U(d,30,`letter-spacing:-.04em;color:${d===4?'#fff':'#8d8d94'}`)}</div>`).join('');
+    h+=A(`left:${x}px;width:${w}px;top:${y+92}px;font:500 15px/1.35 Inter;color:rgba(255,255,255,.72)`,'<b style="color:#fff;font-weight:650">Four days,</b> about an hour each.');
+  }
+  if(step===5){
+    const ex=v==='h',pick=ex?1:0;
+    if(!ex)h+=rows(PLACES,pick,true);
+    else{
+      /* home gym: the four answers fold to one line each and the stations open under them */
+      const fh=L.se?44:(open?40:46),ph=L.se?54:(open?56:62);let yy=y;
+      if(open){h+=OROWS(x,y,w,PLACES.map(([t,d,g],i)=>[t,i===1?d:null,g]),1,{h:fh});yy=y+3*fh+ph}
+      else PLACES.forEach(([t,d,g],i)=>{const on=i===pick,hh=on?ph:fh;h+=TROW(x,yy,w,hh,{t,d:on?d:null,g,on,fs:on?16.5:15.5});yy+=hh+6});
+      yy+=open?14:10;
+      h+=CAPSROW('IN YOUR GYM','4 of 9',x,yy,w);
+      h+=A(`left:${x}px;width:${w}px;top:${yy+18}px;display:flex;flex-wrap:wrap;gap:6px`,STATIONS.map(([t,on])=>CHIP(t,on,{wash:open})).join(''));
+    }
+  }
+  if(step===6){
+    const rh2=open?40:42;
+    const inner=HEALTH.map(([g,t,d,tag],i)=>`<div style="height:${rh2}px;display:flex;align-items:center;gap:12px;${i?`border-top:1px solid rgba(255,255,255,${open?.12:.06})`:''}"><span style="width:20px;display:flex;justify-content:center;color:#e8e8ec">${KG[g]}</span><span style="flex:1;min-width:0"><span style="display:block;font:600 14.5px/1.1 Inter;white-space:nowrap">${t}</span><span style="display:block;margin-top:3px;font:500 12px/1 Inter;color:${open?'rgba(255,255,255,.55)':'#8d8d94'};white-space:nowrap">${d}</span></span>${tag==='SAVE'?`<span style="height:20px;padding:0 7px;border-radius:10px;background:#2fd67b;color:#062614;font:800 9.5px/20px Inter;letter-spacing:.08em">SAVE</span>`:`<span style="font:700 9.5px/1 Inter;letter-spacing:.08em;color:${open?'rgba(255,255,255,.5)':'#8d8d94'}">READ</span>`}</div>`).join('');
+    const th=HEALTH.length*rh2+(open?0:12);
+    h+=open?A(`left:${x}px;width:${w}px;top:${y}px;border-top:1px solid rgba(255,255,255,.14);border-bottom:1px solid rgba(255,255,255,.14)`,inner)
+           :`<div class="tile" style="left:${x}px;top:${y}px;width:${w}px;height:${th}px;border-radius:20px"><div style="position:absolute;left:14px;right:16px;top:6px">${inner}</div></div>`;
+    h+=A(`left:${x}px;width:${w}px;top:${y+th+14}px;font:500 13.5px/1.4 Inter;color:rgba(255,255,255,.62)`,'<b style="color:#fff;font-weight:650">Not now?</b> The plan runs as written. Connect any time from Health.');
+  }
+  return h}
+
+/* ---------- the payoff dock (R1, R2): program, day one's lifts, Change, Home and Start ---------- */
+function PAYDOCK(top=532){
+  let h=A(`left:${G}px;right:${G}px;top:${top}px;display:flex;justify-content:space-between;align-items:center`,CAPS('PICKED FOR YOU','rgba(255,255,255,.6)')+`<span style="display:flex;align-items:center;gap:5px;font:600 14px/1 Inter;color:#fff">Change${CHEVR('#8d8d94')}</span>`);
+  h+=A(`left:${G}px;top:${top+20}px;font:700 24px/1 Unbounded;letter-spacing:-.04em;white-space:nowrap`,'Training Max Waves');
+  h+=A(`left:${G}px;right:${G}px;top:${top+52}px;font:500 13.5px/1.38 Inter;color:rgba(255,255,255,.7)`,'Heavy top sets that climb every 4 weeks, for getting stronger, 4 days a week.');
+  const LI=[['bar','Back Squat','Barbell','5, 5, 5+'],['bar','Back Squat, volume','Barbell','5 × 10']];
+  h+=TILE(G,top+100,393-2*G,92,A('left:14px;right:16px;top:4px',LI.map(([g,n,s,sc],i)=>`<div style="height:42px;display:flex;align-items:center;gap:11px;${i?'border-top:1px solid rgba(255,255,255,.06)':''}">${GLT(g,28)}<span style="flex:1;min-width:0"><span style="display:block;font:600 14.5px/1.1 Inter;white-space:nowrap">${n}</span><span style="display:block;margin-top:3px;font:500 12px/1 Inter;color:#8d8d94;white-space:nowrap">${s}</span></span>${U(sc,14.5,'letter-spacing:-.03em')}</div>`).join('')),'border-radius:20px');
+  h+=A(`left:${G}px;right:${G}px;top:${top+202}px;font:500 12px/1 Inter;color:#6d6d74;white-space:nowrap;text-align:center`,'Weights from your estimates. Your first sets correct them.');
+  h+=GREYB('Home',{top:762})+BTN('Start Squat',{top:762,left:G+114,icon:PLAY});
+  return h}
+
+/* ---------- the header every take shares: back (or the wordmark on step 1), six bars, Skip / Not now ---------- */
+function HEADER(step,L,{x1=null}={}){
+  const skip=step===1?'Skip':step===6?'Not now':null,sw=skip?(skip.length*8.2+30)+12:0;
+  const end=(x1??(L.W-G))-(skip?sw:0);
+  let h=step===1?WORD(L)+SEGS(118,end,1,L.top+17):BACK(L)+SEGS(72,end,Math.min(6,step),L.top+17);
+  if(skip)h+=x1==null?PILLR(skip,L):PILLR(skip,L).replace(`right:${G}px;`,`right:${L.W-x1+2}px;`);
+  return h}
+
+/* ---------- the name step's field (all takes), with the keyboard or without ---------- */
+function NAMEBLOCK(x,y,w,L,{boxed=true}={}){
+  let h=boxed?A(`left:${x}px;width:${w}px;top:${y}px;height:64px;border-radius:20px;background:rgba(0,0,0,.3);box-shadow:inset 0 0 0 2px #fff;display:flex;align-items:center;padding:0 18px 0 20px;box-sizing:border-box`,
+      `<span style="flex:1;font:700 28px/1 Unbounded;letter-spacing:-.04em">Sam${CARET(30)}</span><span style="font:500 14px/1 Inter;color:rgba(255,255,255,.55)">First name</span>`)
+    :A(`left:${x}px;width:${w}px;top:${y}px;height:60px;display:flex;align-items:flex-end;border-bottom:2px solid #fff;box-sizing:border-box`,
+      `<span style="flex:1;font:700 40px/1 Unbounded;letter-spacing:-.05em;padding-bottom:9px">Sam${CARET(38)}</span><span style="font:500 14px/1 Inter;color:rgba(255,255,255,.55);padding-bottom:13px">First name</span>`);
+  h+=A(`left:${x+2}px;width:${w-2}px;top:${y+(boxed?76:74)}px;display:flex;gap:9px;align-items:flex-start;font:500 13px/1.38 Inter;color:rgba(255,255,255,.72)`,
+    `<span style="color:#fff;margin-top:1px;display:flex">${LOCKI}</span><span><b style="color:#fff;font-weight:650">No account. No server.</b> It stays on this phone.</span>`);
+  return h}
+
+/* ================= R1 · The question leads; a slim strip of Home above it ================= */
+function STRIP(b,L,y){
+  const w=L.W-2*G,h=L.se?104:128,fw=L.se?70:80,s=L.se?.86:1,P=L.se?{t:27,st:57}:{t:33,st:70};
+  let i='';
+  i+=b.fig.whole?BODYCV({x:w-fw-8,y:6,w:fw,h:h-12,crop:'26,0,174,300',lv:b.fig.lv,step:2.1,fade:.04,al:b.fig.al||[.2,.44,.72,1]})
+               :BODYCV({x:w-fw-8,y:8,w:fw,h:h-14,crop:'34,0,166,190',lv:b.fig.lv,step:2.2,fade:.12,al:b.fig.al||[.2,.44,.72,1]});
+  i+=A(`left:16px;top:${14*s}px;display:flex;gap:6px;align-items:center;font:600 ${13*s}px/1 Inter;color:#fff;white-space:nowrap`,(b.name?'Good morning, Sam':'Good morning')+`<span style="font:700 ${9.5*s}px/1 Inter;letter-spacing:.09em;color:#8d8d94;margin-left:4px">${EYEBROW(b)}</span>`);
+  i+=b.title?A(`left:16px;top:${P.t}px`,`<span class="U" style="display:block;font-size:${30*s}px;line-height:.9;letter-spacing:-.05em;margin-left:-2px">${b.title}</span>`)
+            :A(`left:16px;top:${P.t+1}px;width:${96*s}px;height:${26*s}px;border-radius:8px;border:1.5px dashed rgba(255,255,255,.16)`);
+  const st=b.stats.filter(Boolean).map(([a,c])=>[a,{goal:'','days a week':'days',exercises:'lifts'}[c]??c]);
+  i+=A(`left:16px;right:${fw+12}px;top:${P.st}px;display:flex;gap:9px;align-items:baseline;white-space:nowrap;overflow:hidden`,st.length?st.map(([a,c])=>`<span style="display:flex;gap:4px;align-items:baseline"><span class="U" style="font-size:${13.5*s}px;letter-spacing:-.03em">${a}</span>${c?`<span style="font:500 ${11.5*s}px/1 Inter;color:#8d8d94">${c}</span>`:''}</span>`).join('<span style="color:#55555b">·</span>'):`<i style="display:block;width:120px;height:9px;border-radius:5px;background:rgba(255,255,255,.07);margin-top:3px"></i>`);
+  const sq=L.se?17:20,sh=L.se?19:22;
+  i+=A(`left:16px;top:${h-sh-(L.se?10:12)}px;display:flex;gap:4px;align-items:center`,WEEKP(b.week,{s:sq,h:sh,r:6,fs:L.se?6.5:7.5})+(b.count?`<span class="U" style="font-size:${12*s}px;letter-spacing:-.03em;margin-left:6px;white-space:nowrap">${b.count}</span>`:''));
+  return `<div class="tile" style="left:${G}px;top:${y}px;width:${w}px;height:${h}px;border-radius:22px;background:#151517">${i}</div>`}
+function R1(step,v,L){
+  let h=WASH(L.se?560:700);
+  if(step===8)return h+HOME(BUILT(7))+CHROME(L,8);
+  const b=BUILT(step,v);
+  if(step===7){h+=HEADER(7,L)+A(`left:${G}px;top:112px;font:500 15px/20px Inter;color:rgba(255,255,255,.88);white-space:nowrap`,`${DATE} · Good morning, Sam`)+CARD(b)+PAYDOCK();return h+CHROME(L,7)}
+  h+=HEADER(step,L);
+  const sy=L.y0,sh=L.se?104:128;
+  h+=STRIP(b,L,sy);
+  const qy=sy+sh+(L.se?16:22),w=L.W-2*G,qf=L.se?24:30;
+  h+=Q(QTXT[step].replace('<br>',L.se&&step===2?'<br>':'<br>'),G,qy,w,qf);
+  const qh=qf*1.08*2;
+  if(step===1){
+    const fy=qy+qh+14;h+=NAMEBLOCK(G,fy,w,L);
+    h+=v==='k'?BTN('Continue',{top:444})+KB(516):BTN('Continue',{top:L.btn});
+    return h+CHROME(L,1)}
+  let ay=qy+qh+10;
+  if(QSUB[step]&&!(L.se&&step===6)&&!(step===5&&v==='h')){const lines=step===6?3:1;h+=SUB(QSUB[step],G,ay,w,L.se?13.5:15);ay+=lines*(L.se?18.6:20.7)+(L.se?12:20)}
+  else ay+=10;
+  h+=ANSWERS(step,v,G,ay,w,L,'tile');
+  if(step===6)h+=A(`left:0;right:0;top:${L.btn-22}px;text-align:center;font:500 12px/1 Inter;color:rgba(255,255,255,.45)`,'Apple asks next. It\'s read here and kept here.')+BTN('Connect Apple Health',{top:L.btn,icon:HEARTI});
+  else h+=BTN('Continue',{top:L.btn});
+  return h+CHROME(L,step)}
+
+/* ---------- the hand-off frame: the paywall's place marked over the first Home ---------- */
+const PAYMARK=A('left:8px;right:8px;top:48px;bottom:6px;border-radius:40px 40px 48px 48px;border:2px dashed rgba(255,255,255,.75);background:rgba(7,7,8,.18);z-index:25')+
+  A('left:50%;top:56px;width:36px;height:5px;margin-left:-18px;border-radius:3px;background:rgba(255,255,255,.75);z-index:26')+
+  A(`left:50%;top:542px;transform:translateX(-50%);z-index:27;text-align:center;width:300px;padding:14px 16px;border-radius:18px;background:rgba(7,7,8,.88);box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)`,
+    `<div style="font:700 10.5px/1 Inter;letter-spacing:.1em;color:#ffc94d">PLACEHOLDER · NOT DESIGNED HERE</div><div style="margin-top:8px;font:700 16px/1.25 Unbounded;letter-spacing:-.03em;color:#fff">Bruut Pro sheet rises here</div><div style="margin-top:6px;font:500 12.5px/1.35 Inter;color:#b9b9bf">Once, over this first Home, top at 48 pt. Being designed in parallel.</div>`);
+
+/* ================= the set ================= */
+const FN={r1:R1};
+function render(id){
+  const m=id.match(/^(r\d)-(\d|h)([a-z]*)$/),take=m[1],step=m[2]==='h'?8:+m[2];let v=m[3]||'';const se=v.endsWith('se');if(se)v=v.slice(0,-2);
+  const L=LAY(se);const keep=[SW,SH];SW=L.W;SH=L.H;
+  let inner=FN[take](step,v,L);if(step===8)inner+=PAYMARK;
+  [SW,SH]=keep;
+  return `<div class="scr" data-id="${id}" style="width:${L.W}px;height:${L.H}px;${se?'border-radius:8px':''}">${inner}</div>`}
+const SHARE={r1:'Strip: 128 pt, 15% of the height'};
+const T={
+ r1:[['1','Name','r1-1','The strip already says "Good morning, Sam" as you type. The full question and field own the screen.'],
+     ['2','Goal','r1-2','The strip\'s small figure lights for strength; the answers get their detail lines back.'],
+     ['3','Experience','r1-3','"1–3 years" joins the strip\'s stats line. The full question wording returns.'],
+     ['4','Days','r1-4','Four days light the strip\'s week squares and "0 of 4" appears.'],
+     ['5','Kit','r1-5','The program is picked, so the strip resolves: Squat, 60 min, 2 exercises, Back Squat, legs lit.'],
+     ['6','Apple Health','r1-6','The strip shows a dashed READINESS slot; the list of what is read gets real room.'],
+     ['7','Payoff','r1-7','Now, and only now, the strip grows into the full Home card, in Home\'s exact frame.'],
+     ['→','Hand-off','r1-h','The card stays; Steps, Water and the tabs arrive round it. The Pro sheet rises over it once.']]};
+const TX={
+ r1:[['1','Name · keyboard up','r1-1k','Strip, question, field, privacy line, then Continue 12 pt above the keyboard.'],['5','Kit · home gym','r1-5h','The four answers fold to one line each and the nine stations open under them.'],['2','Goal · iPhone SE','r1-2se','Strip 104 pt (16%); all four answers keep their detail lines.'],['5','Kit · iPhone SE','r1-5se','Same order, Continue still clear of the last answer.']]};
+const NOTES={
+ r1:{name:'The question leads',idea:'The full question and roomy answers own the screen on the red wash. What you are building is a slim strip of Home\'s card at the top (greeting, title, stats line, week squares, a small figure) that fills in as you answer. Only at the Payoff does it grow into the full Home card, which then stays put for the hand-off.',
+   trade:'The preview is small enough that the build is a glance, not a show: the figure is 80 pt wide and the week squares are 20 pt. The strip is a second, compact layout of the card that has to be kept in step with the real one.',
+   hand:'Payoff: the strip grows into the card in Home\'s exact frame (matched geometry). Hand-off: as round 1, nothing moves; Steps, Water and the tabs arrive. Splash: the B lands as the wordmark on step 1 and the three plates drop into the strip\'s week squares.',
+   build:'<b>Medium.</b> Seven pages stay; one new compact card view fed by the same answers; the grow at the Payoff is a matched-geometry transition into the existing Home card.'}};
+const DEC={
+ r1:[['Preview share','128 pt of 852 (15%) on every step; 104 pt (16%) on the SE.'],['Picked state','The answer tile goes #1F1F22 with a 2 pt white ring and a white tick disc; the others keep an empty ring.'],['Continue','Grey and inert until a pick, then white, at the screen\'s foot (762; 597 on the SE).'],['Keyboard','Strip 108–236, question, field, privacy line, Continue at 444 just above the keyboard.'],['Back / Skip','Back top left; "Skip" (Name) and "Not now" (Health) as pills top right.']]};
+const decTable=d=>`<table class="dec">${d.map(([a,b])=>`<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</table>`;
+
+const colP=([k,t,id,line])=>{const se=id.endsWith('se');return `<div class="col" style="${se?'width:399px':''}"><div class="phone" style="${se?'width:399px;border-radius:30px':''}">${render(id)}</div><div class="cap"><span class="k">${k==='→'?'Hand-off':'Step '+k} · ${id}</span><h3 class="st">${t}</h3><p>${line}</p></div></div>`};
+const rail=arr=>`<div class="railwrap"><div class="rail">${arr.map(colP).join('')}</div></div>`;
+
+const q=new URLSearchParams(location.search),shot=q.get('shot'),root=document.getElementById('root');
+if(shot){document.body.className='shot';root.innerHTML=render(shot)}
+else if(q.has('strip')){document.body.className='ov strip';const n=q.get('strip');
+  root.innerHTML=`<section class="sec"><h2><span class="styletag">${n.toUpperCase()}</span>${NOTES[n].name}<span style="font:500 15px Inter;color:#8d8d94;letter-spacing:0;margin-left:12px">${SHARE[n]}</span></h2>${rail(T[n])}</section>`}
+else if(q.has('se')){document.body.className='ov strip';
+  root.innerHTML=`<section class="sec"><h2>iPhone SE · 375 × 667</h2><div class="rail">${['r1-2se','r1-5se'].map(id=>{const k=id.slice(0,2),x=TX[k].find(r=>r[2]===id);return colP([x[0],k.toUpperCase()+' · '+x[1].split(' · ')[0],id,x[3]])}).join('')}</div></section>`}
+else{
+  root.innerHTML=`<section class="band"><h1>Onboarding: R1 · The question leads</h1>
+  <p class="lede">The owner's pick from round 2 (December 2026). The red wash bleeds down from the top on every step; a slim strip of Home's card (128 pt of 852, 15%; 104 pt on the iPhone SE) fills in as you answer, and the full question and roomy answer tiles own the rest. Same seven questions, same stores; Name skippable, Apple Health declinable. Demo: <b>Sam</b>, Monday Dec 7; Get stronger, 1 to 3 years, 4 days, Gym, Apple Health on; <b>Training Max Waves</b>.</p>
+  <p class="lede" style="margin-top:10px"><b>As built, two departures from these drawings</b> (DESIGN.md "Onboarding"): (1) Home's header is now D2, so step 1's wordmark sits where Home has it, centred at the top, with the step bars to its left; Back stays top left on the later steps, and the payoff's greeting is Home's, centred under its row. (2) The payoff shows Home's real day-one card for that state: "DAY ONE", "First workout", the workout's minutes, exercises and first lift, no READY line. These drawings show "Squat", "60 min" and "READY 78"; the app follows the real card so the hand-off is identical.</p></section>`+
+  ['r1'].map(k=>`<section class="sec"><h2><span class="styletag">${k.toUpperCase()}</span>${NOTES[k].name}<span style="font:500 15px Inter;color:#8d8d94;letter-spacing:0;margin-left:12px">${SHARE[k]}</span></h2><p>${NOTES[k].idea}</p>${rail(T[k])}<h2 style="margin:8px 0 18px;font-size:18px">Keyboard, home gym, iPhone SE${k==='r3'?', the peek':''}</h2>${rail(TX[k])}</section>
+  <div class="notes"><div><h4>Trade-off</h4><p>${NOTES[k].trade}</p><h4>Hand-off and splash</h4><p>${NOTES[k].hand}</p><h4>Build size</h4><p>${NOTES[k].build}</p></div><div><h4>Decisions</h4>${decTable(DEC[k])}</div></div>`).join('');
+}
+const fit=()=>document.querySelectorAll('.fit').forEach(e=>{const m=+e.dataset.max;if(m>=999)return;let fs=parseFloat(e.style.fontSize);while(e.scrollWidth>m&&fs>20){fs-=1;e.style.fontSize=fs+'px';if(e.style.marginLeft)e.style.marginLeft=-(fs*.058).toFixed(1)+'px'}});
+document.querySelectorAll('canvas.hb').forEach(c=>{try{halftone(c)}catch(e){console.error(e)}});
+(document.fonts?document.fonts.ready:Promise.resolve()).then(fit);fit();
+</script>
+</body>
+</html>
