@@ -80,16 +80,11 @@ struct ProgressTab: View {
             .padding(.bottom, Space.g8 * 3)
         }
         .scrollIndicators(.hidden)
+        // The walk's second stop: scrolled down to Year in Iron and this month.
+        .defaultScrollAnchor(Motion.uiTesting && UserDefaults.standard.string(forKey: "screen") == "progressDoors" ? .bottom : .top)
         .bruutRefresh {
             await Recovery.shared.refresh()
             reloads += 1
-        }
-        .task {
-            // The screenshot walk's second stop: scrolled to Year in Iron
-            // and this month.
-            guard Motion.uiTesting, UserDefaults.standard.string(forKey: "screen") == "progressDoors" else { return }
-            try? await Task.sleep(for: .milliseconds(900))
-            scroller.scrollTo("below", anchor: .center)
         }
         }
         .dayWash(rest: board.rest)
@@ -109,8 +104,11 @@ struct ProgressTab: View {
             // and asked again if a busy launch dropped it.
             guard Motion.uiTesting, UserDefaults.standard.string(forKey: "screen") == "yearInIron",
                   case .ready(let y) = YearInIron.currentStatus(now: HomeDemo.now) else { return }
-            for _ in 0..<3 where book == nil {
+            for _ in 0..<5 {
                 try? await Task.sleep(for: .milliseconds(1500))
+                if ScreenStage.coverUp { return }
+                book = nil
+                try? await Task.sleep(for: .milliseconds(250))
                 book = YearInIronLink(year: y)
             }
         }

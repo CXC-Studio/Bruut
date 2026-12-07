@@ -295,7 +295,9 @@ struct YearInIron: Identifiable {
             monthVolume[m] += max(0, log.volume)
         }
         let busiest = busiestIndex(months, tieBreak: monthVolume).map { $0 + 1 }
-        let monthNames = calendar.standaloneMonthSymbols
+        var named = calendar
+        if named.locale == nil || named.locale?.identifier == "" { named.locale = .autoupdatingCurrent }
+        let monthNames = named.standaloneMonthSymbols
 
         // Weekdays, in the calendar's week order.
         var byWeekday = Array(repeating: 0, count: 8)
@@ -303,7 +305,7 @@ struct YearInIron: Identifiable {
         let order = (0..<7).map { (calendar.firstWeekday - 1 + $0) % 7 + 1 }
         let weekdays = order.map { DayCount(weekday: $0, workouts: byWeekday[$0]) }
         let favouriteDay = busiestIndex(weekdays.map(\.workouts), tieBreak: nil).map { weekdays[$0].weekday }
-        let dayNames = calendar.standaloneWeekdaySymbols
+        let dayNames = named.standaloneWeekdaySymbols
 
         // Time of day. Logs saved before 3 Dec 2026 hold the finish time.
         var bySlot = Array(repeating: 0, count: TrainingSlot.allCases.count)

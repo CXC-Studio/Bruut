@@ -887,6 +887,9 @@ struct MusclesView: View {
                 controls
                     .padding(.bottom, Space.g4)
                 figures(summary, pick: pick)
+                    .padding(.vertical, 14)
+                    .padding(.horizontal, 8)
+                    .aheadTile()
                     .padding(.bottom, Space.g3)
                 if let m = pick, summary.hasHistory {
                     pickedRow(m, summary, logged: logged)
@@ -901,8 +904,14 @@ struct MusclesView: View {
                         .accessibilityIdentifier("recoveryNote")
                 }
                 if summary.hasHistory {
-                    list(summary)
-                        .padding(.bottom, Space.g4)
+                    VStack(alignment: .leading, spacing: 0) {
+                        ProgressTileHead(caps: "By muscle", trailing: "\(Muscle.allCases.count) groups")
+                            .padding(.bottom, 8)
+                        list(summary)
+                    }
+                    .padding(16)
+                    .aheadTile()
+                    .padding(.bottom, Space.g4)
                 } else {
                     EmptyState(systemImage: "figure.strengthtraining.traditional", title: "No sets logged yet",
                                message: "Finish a workout and the muscles it worked fill in here.")

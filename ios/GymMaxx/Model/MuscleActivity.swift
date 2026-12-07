@@ -368,7 +368,8 @@ enum MuscleActivity {
     /// ticked in the workout under way, so the map moves as you train. UI
     /// tests read a fixed demo week instead (LiftHistory is empty there).
     static func loggedSets(session: WorkoutSession?, now: Date = .now) -> [LoggedSet] {
-        if Motion.uiTesting { return demo(now: now) }
+        // The walk's day one (nothing logged) has no week of sets either.
+        if Motion.uiTesting { return TrainingLog.logs.isEmpty ? [] : demo(now: now) }
         var all = LiftHistory.all
         if let session, session.isActive, (session.finishedAt == nil) {
             let began = session.startedAt ?? now

@@ -69,8 +69,13 @@ struct YearInIronPage: View {
 
     var body: some View {
         if showsCard, let recap {
+            // The card at the size it's rendered (360 × 640 at 3×).
             YearShareCard(recap: recap, streak: streak.count, name: name)
-                .ignoresSafeArea()
+                .frame(width: 360, height: 640)
+                .clipShape(.rect(cornerRadius: 12))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Sprint.bg.ignoresSafeArea())
+                .onAppear { ScreenStage.coverUp = true }
                 .accessibilityIdentifier("yearShareCard")
         } else {
             book
@@ -130,6 +135,7 @@ struct YearInIronPage: View {
         .toolbarVisibility(.hidden, for: .navigationBar)
         .navigationBarBackButtonHidden(true)
         .accessibilityIdentifier("yearInIronView")
+        .onAppear { if Motion.uiTesting { ScreenStage.coverUp = true } }
         .task { renderCard() }
     }
 
@@ -306,6 +312,15 @@ private struct BookTile<Content: View>: View {
     }
 }
 
+extension YearInIron {
+    /// The log's calendar in the phone's language, for month and day names.
+    static var named: Calendar {
+        var c = TrainingLog.calendar
+        c.locale = .autoupdatingCurrent
+        return c
+    }
+}
+
 private extension YearInIron {
     /// Weeks from the year's first workout to the end of its last one.
     var weeksTrained: Double {
@@ -320,7 +335,7 @@ private extension YearInIron {
         return v.formatted(.number.precision(.fractionLength(1)))
     }
 
-    var monthNames: [String] { TrainingLog.calendar.shortStandaloneMonthSymbols }
+    var monthNames: [String] { YearInIron.named.shortStandaloneMonthSymbols }
 }
 
 // MARK: - 1 · Workouts by month
@@ -368,7 +383,7 @@ private struct YearMonthsPage: View {
         out.append((.records, "\(recap.plates.count)"))
         out.append((.streak, "\(streak) \(streak == 1 ? "wk" : "wks")"))
         if let day = recap.favouriteWeekday {
-            let names = TrainingLog.calendar.shortStandaloneWeekdaySymbols
+            let names = YearInIron.named.shortStandaloneWeekdaySymbols
             let d = names.indices.contains(day - 1) ? names[day - 1] : ""
             out.append((.habits, [d, recap.favouriteHour.map { YearInIron.hourText($0).uppercased() }].compactMap { $0 }.joined(separator: " ")))
         }
@@ -671,7 +686,7 @@ private struct YearRecordsPage: View {
             }
             HStack {
                 ForEach(byMonth.keys.sorted(), id: \.self) { m in
-                    TrainCaps(text: "\(TrainingLog.calendar.shortStandaloneMonthSymbols[m - 1]) · \(byMonth[m]?.count ?? 0)")
+                    TrainCaps(text: "\(YearInIron.named.shortStandaloneMonthSymbols[m - 1]) · \(byMonth[m]?.count ?? 0)")
                         .frame(maxWidth: .infinity)
                 }
             }
@@ -684,7 +699,7 @@ private struct YearRecordsPage: View {
     private func stats(byMonth: [Int: [RecordPlate]], lifts: [String: [RecordPlate]]) -> [ProgressStat] {
         var out: [ProgressStat] = []
         if let best = byMonth.max(by: { a, b in a.value.count == b.value.count ? a.key > b.key : a.value.count < b.value.count }) {
-            out.append(ProgressStat(value: "\(best.value.count)", word: "in \(TrainingLog.calendar.standaloneMonthSymbols[best.key - 1])", gold: true))
+            out.append(ProgressStat(value: "\(best.value.count)", word: "in \(YearInIron.named.standaloneMonthSymbols[best.key - 1])", gold: true))
         }
         if let most = lifts.max(by: { $0.value.count < $1.value.count }), most.value.count > 1, let name = most.value.first?.lift {
             out.append(ProgressStat(value: "\(most.value.count)", word: "on \(LiftWords.inSentence(name))", gold: true))
@@ -782,7 +797,7 @@ private struct YearHabitsPage: View {
     let recap: YearInIron
 
     var body: some View {
-        let names = TrainingLog.calendar.standaloneWeekdaySymbols
+        let names = YearInIron.named.standaloneWeekdaySymbols
         let favourite = recap.favouriteWeekday
         let count = recap.weekdays.first { $0.weekday == favourite }?.workouts ?? 0
         let name = favourite.flatMap { names.indices.contains($0 - 1) ? names[$0 - 1] : nil } ?? ""
@@ -813,7 +828,7 @@ private struct YearHabitsPage: View {
 
     private var dayBars: some View {
         let peak = max(1, recap.weekdays.map(\.workouts).max() ?? 1)
-        let symbols = TrainingLog.calendar.veryShortStandaloneWeekdaySymbols
+        let symbols = YearInIron.named.veryShortStandaloneWeekdaySymbols
         return HStack(alignment: .bottom, spacing: 10) {
             ForEach(recap.weekdays, id: \.weekday) { d in
                 let on = d.weekday == recap.favouriteWeekday
@@ -846,11 +861,19 @@ private struct YearHabitsPage: View {
                 }
             }
             .frame(height: 92, alignment: .bottom)
-            HStack {
-                Text("5 AM"); Spacer(); Text("Noon"); Spacer(); Text("6 PM"); Spacer(); Text("9 PM")
+            // Each label under its own hour's bar.
+            GeometryReader { g in
+                let step = g.size.width / CGFloat(hours.count)
+                ForEach([(5, "5 AM"), (12, "Noon"), (18, "6 PM"), (21, "9 PM")], id: \.0) { item in
+                    let h = item.0
+                    Text(item.1)
+                        .font(ProgressLook.footWordSmall)
+                        .foregroundStyle(ProgressLook.quiet)
+                        .fixedSize()
+                        .position(x: min(max(step * (CGFloat(h - 5) + 0.5), 16), g.size.width - 16), y: 7)
+                }
             }
-            .font(ProgressLook.footWordSmall)
-            .foregroundStyle(ProgressLook.quiet)
+            .frame(height: 14)
         }
         .accessibilityHidden(true)
     }
@@ -939,13 +962,14 @@ struct YearDots: View {
     let before: Date?
     var labels = true
     var labelColor: Color = Color.white.opacity(0.6)
+    var rowGap: CGFloat = 8
 
     var body: some View {
         let cal = TrainingLog.calendar
         let firstMonth = before.map { cal.component(.month, from: $0) } ?? 1
         let firstDay = before.map { cal.component(.day, from: $0) } ?? 1
         let letters = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"]
-        VStack(spacing: 8) {
+        VStack(spacing: rowGap) {
             ForEach(months.indices, id: \.self) { m in
                 HStack(spacing: 2.2) {
                     if labels {
@@ -996,29 +1020,30 @@ struct YearShareCard: View {
                 TrainCaps(text: "Year in Iron", color: Color.white.opacity(0.75))
             }
             Text(String(recap.year))
-                .font(TileType.number(96))
-                .tracking(-0.06 * 96)
+                .font(TileType.number(84))
+                .tracking(-0.06 * 84)
                 .foregroundStyle(Color.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-                .padding(.top, 36)
+                .padding(.top, 18)
             HStack(spacing: 8) {
                 GreenTick(size: 18)
                 Text(name.isEmpty ? "My year in iron" : "\(name)'s year in iron")
                     .font(ProgressLook.quietTitle)
                     .foregroundStyle(Color.white)
             }
-            .padding(.top, 14)
-            YearFour(recap: recap, streak: streak, size: 28)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 6)
+            .padding(.top, 8)
+            YearFour(recap: recap, streak: streak, size: 24)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 2)
                 .aheadTile()
-                .padding(.top, 22)
+                .padding(.top, 14)
             VStack(alignment: .leading, spacing: 10) {
                 TrainCaps(text: "Days trained")
-                YearDots(months: recap.heatmap, before: recap.firstWorkout, labelColor: ProgressLook.quiet)
+                YearDots(months: recap.heatmap, before: recap.firstWorkout, labelColor: ProgressLook.quiet, rowGap: 3)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(14)
+            .padding(12)
             .aheadTile()
             .padding(.top, 10)
             Spacer(minLength: 8)
@@ -1032,9 +1057,9 @@ struct YearShareCard: View {
                 TrainCaps(text: "Bruut", color: Color.white.opacity(0.45))
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 34)
-        .padding(.bottom, 20)
+        .padding(.horizontal, 18)
+        .padding(.top, 22)
+        .padding(.bottom, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background {
             ZStack(alignment: .top) {
@@ -1048,7 +1073,7 @@ struct YearShareCard: View {
 
     /// "Most often Monday, 6 PM · Bench Press".
     private var footLine: String {
-        let names = TrainingLog.calendar.standaloneWeekdaySymbols
+        let names = YearInIron.named.standaloneWeekdaySymbols
         let day = recap.favouriteWeekday.flatMap { names.indices.contains($0 - 1) ? names[$0 - 1] : nil }
         let when = [day, recap.favouriteHour.map { YearInIron.hourText($0).uppercased() }].compactMap { $0 }.joined(separator: ", ")
         return [when.isEmpty ? nil : "Most often \(when)", recap.topLift?.name].compactMap { $0 }.joined(separator: " · ")

@@ -59,15 +59,12 @@ struct WorkoutCalendarView: View {
                 .padding(.bottom, Space.g8 * 3)
             }
             .scrollIndicators(.hidden)
+            // The walk's second calendar stop: scrolled down to the months.
+            .defaultScrollAnchor(Motion.uiTesting && UserDefaults.standard.string(forKey: "screen") == "calendarScrolled" ? .bottom : .top)
             .task {
                 guard !placed else { return }
                 placed = true
                 if let focus { picked = cal.startOfDay(for: focus) }
-                // The walk's second calendar stop: scrolled to the months.
-                if Motion.uiTesting, UserDefaults.standard.string(forKey: "screen") == "calendarScrolled" {
-                    try? await Task.sleep(for: .milliseconds(900))
-                    scroller.scrollTo("months", anchor: .top)
-                }
             }
         }
         .progressPage()
@@ -266,7 +263,7 @@ struct WorkoutCalendarView: View {
         if let workouts = byDay[day], !workouts.isEmpty {
             let model = TrainCardModel.trained(on: day, id: 0, now: now, calendar: cal)
             let rows = min(model.done.count, 5)
-            TrainDayCard(model: model, height: model.rowsTop + CGFloat(rows) * TrainLook.doneRowHeight + 16, current: true) {
+            TrainDayCard(model: model, height: model.rowsTop + CGFloat(rows) * TrainLook.doneRowHeight + 44, current: true) {
                 opened = workouts.last
             }
             .accessibilityIdentifier("calendarDayCard")

@@ -215,8 +215,9 @@ struct ProgressSideLines: View {
             }
         }
         .multilineTextAlignment(.trailing)
-        .lineLimit(1)
-        .minimumScaleFactor(0.75)
+        .lineLimit(2)
+        .minimumScaleFactor(0.85)
+        .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
     }
 }
@@ -300,7 +301,7 @@ struct ProgressStats: View {
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .firstTextBaseline, spacing: 20) { items }
             HStack(alignment: .firstTextBaseline, spacing: 14) { items }
-            HStack(alignment: .firstTextBaseline, spacing: 10) { items }.minimumScaleFactor(0.8)
+            VStack(alignment: .leading, spacing: 6) { items }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(stats.map { "\($0.value) \($0.word)" }.joined(separator: ", "))

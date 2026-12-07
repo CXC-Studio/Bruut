@@ -179,10 +179,12 @@ struct LiftPage: View {
         } else {
             state = "\(series.sessions.count) \(series.sessions.count == 1 ? "session" : "sessions") so far"
         }
+        // The estimate as it stood after each session: a running best.
         let line = series.plot(m, in: .threeMonths, now: HomeDemo.now).points.map(\.value)
+            .reduce(into: [Double]()) { out, v in out.append(max(v, out.last ?? v)) }
         return HStack(alignment: .top, spacing: Space.g2) {
             ProgressHero(number: value, noun: series.unit(m), state: state)
-                .fixedSize(horizontal: true, vertical: false)
+                .layoutPriority(1)
                 .accessibilityIdentifier("liftHero")
             Spacer(minLength: 4)
             VStack(alignment: .trailing, spacing: 14) {
@@ -197,6 +199,7 @@ struct LiftPage: View {
                 .accessibilityLabel("How to do \(lift.name)")
                 .accessibilityIdentifier("liftHowTo")
             }
+            .fixedSize()
             .padding(.top, 2)
         }
     }
