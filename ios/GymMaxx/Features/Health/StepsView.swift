@@ -381,7 +381,8 @@ struct StepWeekBars: View {
 
     var body: some View {
         let cal = model.calendar
-        let today = cal.startOfDay(for: .now)
+        // Now, or the screenshot walk's moment (-homeNow), as the chart above.
+        let today = cal.startOfDay(for: HomeDemo.now)
         let days: [(date: Date, value: StepDayValue?)] = (0..<7).reversed().compactMap { (back: Int) -> (date: Date, value: StepDayValue?)? in
             guard let d = cal.date(byAdding: .day, value: -back, to: today) else { return nil }
             let day = cal.startOfDay(for: d)
@@ -513,7 +514,7 @@ struct StepGoalRow: View {
     /// "1 day streak · goal met Saturday", or the floor before any day met.
     private var detail: String {
         let cal = model.calendar
-        let today = cal.startOfDay(for: .now)
+        let today = cal.startOfDay(for: HomeDemo.now)
         let streak = model.streak == 1 ? "1 day streak" : "\(model.streak) day streak"
         let last = model.days.values.filter { $0.met && !$0.excused && $0.date < today }.map(\.date).max()
         guard let last else { return "\(store.phase.rawValue) floor \(store.floor.formatted())" }

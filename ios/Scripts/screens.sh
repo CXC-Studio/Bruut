@@ -15,6 +15,7 @@ xcrun simctl status_bar "$UDID" override --time 9:41 --dataNetwork wifi --wifiBa
 # the name step's keyboard stop shows the keyboard.
 xcrun simctl spawn "$UDID" defaults write com.apple.Preferences DidShowContinuousPathIntroduction -bool true || true
 xcrun simctl spawn "$UDID" defaults write com.apple.Preferences KeyboardContinuousPathEnabled -bool false || true
+xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.ContinuousPath DidShowContinuousPathIntroduction -bool true || true
 xcrun simctl install "$UDID" "$APP"
 
 TRAINED="-uiTesting -onboarded YES -firstWorkoutDone YES -healthOff NO -waterOz 58"
@@ -326,6 +327,10 @@ onboarding_se_shots() {
 }
 onboarding_shots() {
   shot s57-ob-name                  $OB -obStep 1 -userName Sam
+  # The keyboard's first-run tip still came up once with the defaults
+  # above: it shows the first time a keyboard opens on a Simulator, so the
+  # keyboard opens once before the stop, and the stop's shot replaces it.
+  WAIT=11 shot s57b-ob-name-keyboard $OB -obStep 1 -userName Sam -obKeyboard YES
   WAIT=11 shot s57b-ob-name-keyboard $OB -obStep 1 -userName Sam -obKeyboard YES
   shot s58-ob-goal                  $OBA -obStep 2
   shot s58b-ob-goal-unanswered      $OBA -obStep 2 -obUnanswered YES

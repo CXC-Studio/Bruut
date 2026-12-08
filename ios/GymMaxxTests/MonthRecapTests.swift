@@ -58,6 +58,20 @@ struct MonthRecapTests {
         #expect(weeks.reduce(0) { $0 + $1.volume } == 20_000)
     }
 
+    /// The bars' "67k" labels add up to the hero's thousands, not one off
+    /// from rounding each on its own (67 + 68 + 67 + 67 + 26 = 295 for 294k).
+    @Test func theWeekLabelsAddUpToTheHero() {
+        let pounds = [67_400, 67_600, 67_450, 67_420, 25_600]
+        let total = Int((Double(pounds.reduce(0, +)) / 1000).rounded())
+        let shown = MonthRecap.thousands(pounds)
+        #expect(total == 295)
+        #expect(shown.reduce(0, +) == total)
+        #expect(shown == [67, 68, 67, 67, 26])
+        let november = [67_300, 68_200, 67_400, 66_800, 25_600]
+        #expect(MonthRecap.thousands(november).reduce(0, +) == 295)
+        #expect(MonthRecap.thousands([]).isEmpty)
+    }
+
     /// The hero and Progress's tile keep to the month's own weeks.
     @Test func theHeroBarsLeaveOutPartialWeeks() {
         var m = MonthRecap(name: "November", previous: "October", score: nil, scoreChange: nil, workouts: 6,

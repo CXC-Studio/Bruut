@@ -879,8 +879,8 @@ enum TrainRowFit {
     }
 
     /// How tall Train's rows may grow on its tall card: a day of three lifts
-    /// or fewer fills it (up to 120 a row, where each set shows), a longer
-    /// day up to 14 over its natural height.
+    /// or fewer up to 84 a row, where each set shows, a longer day up to 14
+    /// over its natural height.
     static func most(count: Int, natural: CGFloat, available: CGFloat) -> CGFloat {
         let roomy = natural + TrainLook.rowRoomy
         guard count > 0, count <= 3 else { return roomy }

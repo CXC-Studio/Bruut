@@ -120,9 +120,9 @@ enum TrainLook {
     static let rowMin: CGFloat = 34
     /// Every row at 32 before any is dropped for "+ n more".
     static let rowTight: CGFloat = 32
-    /// A day of three lifts or fewer fills Train's card: rows up to 120,
-    /// with each set's weight on a third line from 66 (`rowSets`).
-    static let rowTall: CGFloat = 120
+    /// A day of three lifts or fewer grows its rows up to 84, with each
+    /// set's weight on a third line from 66 (`rowSets`).
+    static let rowTall: CGFloat = 84
     static let rowSets: CGFloat = 66
     /// A trained day's row.
     static let doneRowHeight: CGFloat = 42

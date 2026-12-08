@@ -289,16 +289,20 @@ struct TrainRulesTests {
         #expect(TrainRowFit.fit(available: 222, count: 4, natural: 44).height == 44)
     }
 
-    /// Finding 12: a two-lift day fills the card with its rows instead of a
-    /// band above and below them; a tight card tries 32 pt rows before
-    /// dropping any, and the rows left after "+ n more" share its room.
+    /// Finding 12: a two-lift day's rows grow to 84 with each set shown,
+    /// instead of 58 between a band above and below them; a tight card tries
+    /// 32 pt rows before dropping any, and the rows left after "+ n more"
+    /// share its room.
     @Test func shortDaysFillTheCardAndTightDaysKeepTheirRows() {
         let most = TrainRowFit.most(count: 2, natural: 44, available: 242)
         #expect(most == TrainLook.rowTall)
         let two = TrainRowFit.fit(available: 242, count: 2, natural: 44, most: most)
         #expect(two.shown == 2)
-        #expect(two.height == 120)
+        #expect(two.height == 84)
         #expect(two.height >= TrainLook.rowSets)
+        // Three lifts share what's there, up to 84 each.
+        #expect(TrainRowFit.fit(available: 222, count: 3, natural: 44,
+                                most: TrainRowFit.most(count: 3, natural: 44, available: 222)).height == 74)
         // A long day keeps the old growth.
         #expect(TrainRowFit.most(count: 5, natural: 44, available: 242) == 58)
         // Five lifts in 162: 32 each, none dropped.

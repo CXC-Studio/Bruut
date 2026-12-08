@@ -164,6 +164,21 @@ nonisolated struct MonthRecap: Sendable {
         }
     }
 
+    /// Pounds as whole thousands that add up to the total's: each rounded
+    /// down, then the ones with the largest remainders rounded up until the
+    /// sum is the rounded total (the hero's "294k").
+    nonisolated static func thousands(_ pounds: [Int]) -> [Int] {
+        let total = Int((Double(pounds.reduce(0, +)) / 1000).rounded())
+        var out = pounds.map { $0 / 1000 }
+        let order = pounds.indices.sorted { pounds[$0] % 1000 > pounds[$1] % 1000 }
+        var short = total - out.reduce(0, +)
+        for i in order where short > 0 {
+            out[i] += 1
+            short -= 1
+        }
+        return out
+    }
+
     /// Each calendar week that `month` touches, in order: the first day of
     /// it inside the month, the pounds moved on its days in the month, and
     /// whether fewer than four of its days are in the month (a partial edge
@@ -432,6 +447,8 @@ struct MonthlyRecapView: View {
         let isPartial: (Int) -> Bool = { partial.indices.contains($0) && partial[$0] }
         let peak = max(values.max() ?? 1, 1)
         let busiest = values.indices.filter { !isPartial($0) }.max { values[$0] < values[$1] }
+        // The weeks' "67k"s, rounded so they add up to the hero's total.
+        let thousands = MonthRecap.thousands(month.weekVolumes)
         let up = month.volumeChange
         return VStack(alignment: .leading, spacing: 14) {
             HStack {
@@ -449,7 +466,7 @@ struct MonthlyRecapView: View {
                     let top = i == busiest
                     VStack(spacing: 6) {
                         if !month.weekVolumes.isEmpty {
-                            Text("\(Int((v / 1000).rounded()))k")
+                            Text("\(thousands.indices.contains(i) ? thousands[i] : Int((v / 1000).rounded()))k")
                                 .font(ProgressLook.footNumber(11.5))
                                 .foregroundStyle(top ? Color.white : ProgressLook.second)
                                 .lineLimit(1)
