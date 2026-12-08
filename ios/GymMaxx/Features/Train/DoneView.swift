@@ -151,6 +151,7 @@ struct DoneView: View {
         .onAppear {
             ScreenStage.coverUp = true
             if kept == nil { kept = k }
+            ScreenStage.ready("done")
         }
         .task {
             await enter(hasPlate: k.report.plate != nil, short: k.summary.sets <= 2)

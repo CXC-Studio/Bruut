@@ -78,6 +78,13 @@ enum TrainLook {
     static var sheetTitle: Font { .system(size: 17, weight: .bold) }
     /// A sets stepper's number, Unbounded 15.
     static var stepper: Font { TileType.number(15) }
+    /// THE WEEK card (train-page-program.png): the day's caps Inter Bold
+    /// 12.5, its name Inter Bold 17, its top set Inter Medium 15, and
+    /// "TODAY" Inter Heavy 12.5.
+    static var weekDay: Font { .system(size: 12.5, weight: .bold) }
+    static var weekName: Font { .system(size: 17, weight: .bold) }
+    static var weekTop: Font { .system(size: 15, weight: .medium) }
+    static var weekToday: Font { .system(size: 12.5, weight: .heavy) }
 
     // MARK: Colour
 
@@ -111,6 +118,11 @@ enum TrainLook {
     static let rowMin: CGFloat = 34
     /// A trained day's row.
     static let doneRowHeight: CGFloat = 42
+    /// How much a row may grow past its natural height when a short day
+    /// leaves the card room (44 to 58, the editor's row; 42 to 56).
+    static let rowRoomy: CGFloat = 14
+    /// THE WEEK card on the program page: a day's row, 30 tall.
+    static let weekRowHeight: CGFloat = 30
     /// The program tile at its natural height, and without its foot line.
     static let tileHeight: CGFloat = 118
     static let tileShort: CGFloat = 86

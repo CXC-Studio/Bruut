@@ -277,6 +277,78 @@ struct TrainRulesTests {
         #expect(full.more == 3)
     }
 
+    @Test func aShortDayOnATallCardGrowsItsRowsNotAHole() {
+        // Train's pager lets rows grow up to 58; the Calendar doesn't.
+        let short = TrainRowFit.fit(available: 222, count: 4, natural: 44, most: 58)
+        #expect(short.shown == 4)
+        #expect(short.height == 55.5)
+        let three = TrainRowFit.fit(available: 222, count: 3, natural: 44, most: 58)
+        #expect(three.height == 58)
+        let long = TrainRowFit.fit(available: 222, count: 6, natural: 44, most: 58)
+        #expect(long.height == 37)
+        #expect(TrainRowFit.fit(available: 222, count: 4, natural: 44).height == 44)
+    }
+
+    // MARK: The program page's week
+
+    @Test func theProgramsWeekIsTheLogThenTodayThenTheDaysToCome() {
+        // The mockup's Sunday on the waves' days as the walk plans them
+        // (Mon, Wed, Fri, Sun): Mon, Wed and Fri trained, today to do.
+        let trained: [Int: ProgramWeekRows.Day] = [
+            0: .init(name: "Push", top: "Bench Press · top 220 × 3"),
+            2: .init(name: "Squat", top: "Back Squat · top 300 × 3"),
+            4: .init(name: "Upper", top: nil),
+        ]
+        var asked: [Int] = []
+        let rows = ProgramWeekRows.make(plan: Array("x-x-x-x"), trained: trained, today: 6, state: .toDo,
+                                        todayWorkout: .init(name: "Pull", top: "Deadlift · top 385 × 3+"),
+                                        ahead: { k in asked.append(k); return nil })
+        #expect(rows.map(\.caps) == ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"])
+        #expect(rows.map(\.kind) == [.trained, .rest, .trained, .rest, .trained, .rest, .today])
+        #expect(rows[0].name == "Push")
+        #expect(rows[1].quiet)
+        #expect(rows[6].isToday)
+        #expect(rows[6].top == "Deadlift · top 385 × 3+")
+        #expect(asked.isEmpty)
+    }
+
+    @Test func daysToComeAreCountedAsTrainsCardsCountThem() {
+        // Wednesday on Mon, Wed, Fri, Sat; Monday trained, today to do:
+        // Friday is one after today's workout, Saturday two.
+        var asked: [Int] = []
+        let rows = ProgramWeekRows.make(plan: Array("S-B-DP-"), trained: [0: .init(name: "Squat", top: nil)], today: 2,
+                                        state: .toDo, todayWorkout: .init(name: "Bench", top: nil),
+                                        ahead: { k in asked.append(k); return .init(name: "Day \(k)", top: nil) })
+        #expect(asked == [1, 2])
+        #expect(rows[4].kind == .toCome)
+        #expect(rows[4].name == "Day 1")
+        #expect(rows[5].name == "Day 2")
+        #expect(rows[6].kind == .rest)
+        // Today done: the next workout is the one Start opens (0 on).
+        asked = []
+        _ = ProgramWeekRows.make(plan: Array("S-B-DP-"), trained: [2: .init(name: "Bench", top: nil)], today: 2,
+                                 state: .done, todayWorkout: nil, ahead: { k in asked.append(k); return nil })
+        #expect(asked == [0, 1])
+    }
+
+    @Test func aProgramDayGoneByWithNothingLoggedSaysSo() {
+        let rows = ProgramWeekRows.make(plan: Array("S-B-DP-"), trained: [:], today: 2, state: .rest,
+                                        todayWorkout: nil, ahead: { _ in nil })
+        #expect(rows[0].kind == .notTrained)
+        #expect(rows[0].quiet)
+        #expect(rows[1].kind == .rest)
+        #expect(rows[2].kind == .rest)
+        #expect(rows[2].isToday)
+    }
+
+    @Test func aDaysTopSetReadsLikeTheMockup() {
+        #expect(ProgramWeekRows.top(lift: "Bench Press", weight: 220, reps: 3, allOut: true, pair: false)
+                == "Bench Press · top 220 × 3+")
+        #expect(ProgramWeekRows.top(lift: "DB Press", weight: 65, reps: 10, allOut: false, pair: true)
+                == "DB Press · top 65 × 10 ea")
+        #expect(ProgramWeekRows.top(lift: "Pull-Up", weight: 0, reps: 8, allOut: false, pair: false) == "Pull-Up · 8 reps")
+    }
+
     // MARK: Finish time and the waves ahead
 
     @Test func doneByIsNowPlusTheMinutes() {

@@ -298,6 +298,7 @@ struct RootView: View {
     /// UI-test taps. UI tests only.
     private func stageForScreens() {
         guard Motion.uiTesting, let screen = UserDefaults.standard.string(forKey: "screen") else { return }
+        ScreenStage.note("root \(screen)")
         switch screen {
         case "train": tab = .train
         case "progress", "progressDoors": tab = .progress
@@ -371,44 +372,38 @@ struct RootView: View {
             tab = .train
             trainPath.append(Route.programs)
             trainPath.append(Route.program("Training Max Waves"))
-        case "loggerEmpty":
+        // The workout's stops are staged here, in the first update, with no
+        // waits: the logger or Done is in the first frame. A stop staged
+        // after a `Task.sleep` came out as the plain tab in full walks and
+        // on the smallest iPhone every time, the sleep never ending before
+        // the screenshot on a busy runner. Each stop notes when it's on
+        // screen (`ScreenStage.ready`) and Scripts/screens.sh waits for it.
+        case "loggerEmpty", "loggerPad", "loggerMid", "record", "done", "logger":
             ScreenStage.inline = true
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(1500))
+            // Once a process: a second appearance mustn't tick the sets again.
+            guard !ScreenStage.workoutStaged else { break }
+            ScreenStage.workoutStaged = true
+            if screen == "loggerEmpty" {
                 session.startEmpty()
-                await reaskCover()
+                break
             }
-        case "loggerPad":
-            ScreenStage.inline = true
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(600))
-                session.start()
-                await reaskCover()
+            // "loggerPad": LoggerView opens the pad on set 1's weight when
+            // it appears.
+            session.start()
+            guard ["loggerMid", "record", "done"].contains(screen) else { break }
+            // A record needs a best to beat: 5 lb over it on set 1
+            // (the trained account's lifts have one).
+            if screen != "loggerMid", session.lift.best > 0 {
+                session.pickWeight(session.lift.best + 5)
             }
-        case "loggerMid", "record", "done":
-            ScreenStage.inline = true
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(600))
-                session.start()
-                try? await Task.sleep(for: .milliseconds(500))
-                // A record needs a best to beat: 5 lb over it on set 1
-                // (the trained account's lifts have one).
-                if screen != "loggerMid", session.lift.best > 0 {
-                    session.pickWeight(session.lift.best + 5)
-                }
-                _ = session.log(0)
-                if screen != "record" {
-                    try? await Task.sleep(for: .milliseconds(400))
-                    _ = session.log(1)
-                }
-                if screen == "done" {
-                    // Three sets in, so it reads Trained, not a short session.
-                    try? await Task.sleep(for: .milliseconds(400))
-                    _ = session.log(2)
-                    try? await Task.sleep(for: .milliseconds(400))
-                    session.finish()
-                }
-                await reaskCover()
+            _ = session.log(0)
+            if screen != "record" {
+                _ = session.log(1)
+            }
+            if screen == "done" {
+                // Three sets in, so it reads Trained, not a short session.
+                _ = session.log(2)
+                session.finish()
             }
         case "profile", "iconPicker":
             // Profile drawn over the tabs from the first frame, as its cover
@@ -422,44 +417,15 @@ struct RootView: View {
             // Home (or Train) with a workout under way: two sets logged,
             // the logger put away, the workout bar over the nav.
             tab = screen == "trainActive" ? .train : .home
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(600))
-                session.start()
-                try? await Task.sleep(for: .milliseconds(500))
-                _ = session.log(0)
-                try? await Task.sleep(for: .milliseconds(400))
-                _ = session.log(1)
-                try? await Task.sleep(for: .milliseconds(600))
-                session.showsLogger = false
-            }
-        case "logger":
             ScreenStage.inline = true
-            // A cover needs the root on screen and settled first.
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(1500))
-                session.start()
-                await reaskCover()
-            }
+            guard !ScreenStage.workoutStaged else { break }
+            ScreenStage.workoutStaged = true
+            session.start()
+            _ = session.log(0)
+            _ = session.log(1)
+            session.showsLogger = false
+            ScreenStage.ready("active")
         default: tab = .home
-        }
-    }
-
-    /// A cover asked for during a busy launch can be dropped (as Profile's
-    /// staging found): the walk asks again, a few times, until the logger
-    /// or Done is up (`ScreenStage.coverUp`). UI tests only.
-    private func reaskCover() async {
-        for _ in 0..<4 {
-            try? await Task.sleep(for: .milliseconds(1200))
-            if ScreenStage.coverUp { return }
-            if session.showsDone {
-                session.showsDone = false
-                try? await Task.sleep(for: .milliseconds(250))
-                session.showsDone = true
-            } else if session.showsLogger {
-                session.showsLogger = false
-                try? await Task.sleep(for: .milliseconds(250))
-                session.showsLogger = true
-            }
         }
     }
 
@@ -485,6 +451,73 @@ enum ScreenStage {
     static var coverUp = false
     /// The walk draws the logger and Done in place of their covers.
     static var inline = false
+    /// The walk's workout is started (and its sets ticked) once a process.
+    static var workoutStaged = false
+
+    /// The stop the walk asked for (`-screen`), UI tests only.
+    static var screen: String? {
+        Motion.uiTesting ? UserDefaults.standard.string(forKey: "screen") : nil
+    }
+
+    /// What each staged stop waits for: the piece that has to be on screen
+    /// before the walk's screenshot is worth taking.
+    private static func waitsFor(_ screen: String) -> String? {
+        switch screen {
+        case "logger", "loggerMid", "record", "loggerEmpty": "logger"
+        case "loggerPad": "pad"
+        case "done": "done"
+        case "editor": "editor"
+        case "trainActive", "homeActive": "active"
+        default: nil
+        }
+    }
+
+    /// The file Scripts/screens.sh reads in the app's container to know a
+    /// staged stop is on screen: one line per note, with the seconds since
+    /// the process started, so the walk's log shows how long it took.
+    private static var noteFile: URL? {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("screen-stage.txt")
+    }
+
+    /// Notes `piece` (the logger, the pad, Done, the editor) as on screen,
+    /// and "ready" when it is the piece this stop waits for. UI tests only.
+    static func ready(_ piece: String) {
+        guard let screen, let wanted = waitsFor(screen) else { return }
+        note(piece == wanted ? "ready \(piece)" : "shown \(piece)")
+    }
+
+    static func note(_ line: String) {
+        guard Motion.uiTesting, let url = noteFile else { return }
+        let seconds = Perf.processStart().map { Date().timeIntervalSince1970 - $0 } ?? -1
+        let text = Data("\(line) \(String(format: "%.1f", seconds))s\n".utf8)
+        if let handle = try? FileHandle(forWritingTo: url) {
+            handle.seekToEndOfFile()
+            handle.write(text)
+            try? handle.close()
+        } else {
+            try? text.write(to: url)
+        }
+    }
+}
+
+/// Runs a step of the screenshot walk's staging later on the main run
+/// loop, with a plain timer: no `Task.sleep`, whose wake-up needs a free
+/// thread of Swift's shared pool and came too late on a busy runner.
+/// UI tests only.
+final class StageTimer: NSObject {
+    private let body: () -> Void
+
+    private init(_ body: @escaping () -> Void) {
+        self.body = body
+    }
+
+    @objc private func fire() { body() }
+
+    static func after(_ seconds: TimeInterval, _ body: @escaping () -> Void) {
+        let target = StageTimer(body)
+        Timer.scheduledTimer(timeInterval: seconds, target: target, selector: #selector(StageTimer.fire), userInfo: nil, repeats: false)
+    }
 }
 
 /// The screen a `Route` pushes, the same in every tab's stack and in

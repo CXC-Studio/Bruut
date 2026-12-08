@@ -72,10 +72,14 @@ struct TrainView: View {
             placed += 1
             if viewID == nil { viewID = Self.startCard(board) }
             // Design-review renders (Scripts/screens.sh): the plan editor over Train.
-            if Motion.uiTesting, UserDefaults.standard.string(forKey: "screen") == "editor", !editing {
-                Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(500))
-                    editing = true
+            // A main run loop timer, not `Task.sleep` (`StageTimer`); asked
+            // again if a busy launch dropped the sheet.
+            if ScreenStage.screen == "editor", !editing {
+                StageTimer.after(0.5) { editing = true }
+                StageTimer.after(3.5) {
+                    guard !ScreenStage.coverUp else { return }
+                    editing = false
+                    StageTimer.after(0.4) { editing = true }
                 }
             }
         }
@@ -190,7 +194,8 @@ struct TrainView: View {
                     HStack(spacing: TrainLook.cardGap) {
                         ForEach(board.days) { day in
                             let model = board.cardModel(day, now: now, session: session, restRecommended: restRecommended)
-                            TrainDayCard(model: model, height: height, current: day.index == (viewID ?? board.days.first(where: \.isToday)?.index)) { open(model) }
+                            TrainDayCard(model: model, height: height, current: day.index == (viewID ?? board.days.first(where: \.isToday)?.index),
+                                         fills: true) { open(model) }
                                 .frame(width: cardWidth, height: height)
                                 .id(day.index)
                         }
@@ -851,12 +856,15 @@ extension TrainCardModel {
 }
 
 /// How many rows fit a card and how tall they are: rows tighten from their
-/// natural height to 34, then the last becomes "+ 2 more".
+/// natural height to 34, then the last becomes "+ 2 more". With room to
+/// spare (a short day on a tall card) they grow up to `most`, so the room
+/// goes to the rows instead of an empty band under them.
 enum TrainRowFit {
-    static func fit(available: CGFloat, count: Int, natural: CGFloat) -> (shown: Int, height: CGFloat, more: Int) {
+    static func fit(available: CGFloat, count: Int, natural: CGFloat,
+                    most: CGFloat? = nil) -> (shown: Int, height: CGFloat, more: Int) {
         guard count > 0 else { return (0, natural, 0) }
         let each = available / CGFloat(count)
-        if each >= TrainLook.rowMin { return (count, min(natural, each), 0) }
+        if each >= TrainLook.rowMin { return (count, min(max(natural, most ?? natural), each), 0) }
         let shown = max(1, Int((available - TrainLook.rowMin) / TrainLook.rowMin))
         return (min(shown, count), TrainLook.rowMin, max(0, count - shown))
     }
@@ -869,11 +877,16 @@ struct TrainDayCard: View {
     let height: CGFloat
     /// The card in view; its neighbours are shorter, dimmed, and bare.
     let current: Bool
+    /// Train's pager: the card's height is what the first screen leaves, so
+    /// a short day's rows grow into it (`TrainLook.rowRoomy`). The
+    /// Calendar sizes its card to the rows and leaves this off.
+    var fills = false
     let action: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let fit = TrainRowFit.fit(available: height - model.rowsTop - 12, count: model.rowCount, natural: model.naturalRow)
+        let fit = TrainRowFit.fit(available: height - model.rowsTop - 12, count: model.rowCount, natural: model.naturalRow,
+                                  most: fills ? model.naturalRow + TrainLook.rowRoomy : nil)
         ZStack(alignment: .topLeading) {
             // Read from the card in view (`viewID`), not the scroll's
             // transition phase, which a programmatic scroll left stale.

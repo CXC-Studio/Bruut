@@ -415,7 +415,10 @@ struct ProgramsView: View {
 struct ProgramDetailView: View {
     let program: TrainingProgram
     var onFinish: () -> Void = {}
+    @Environment(WorkoutSession.self) private var session
     @AppStorage(TodayWorkout.programKey) private var current = ""
+    @AppStorage("firstWorkoutDone") private var firstDone = true
+    @State private var recovery = Recovery.shared
     @State private var week = 0
     @State private var confirmRestart = false
     /// Bumped by Restart from day 1, so the page reads the run again.
@@ -430,6 +433,7 @@ struct ProgramDetailView: View {
     var body: some View {
         let _ = resets
         let fits = KitFit.fits(program)
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g4) {
                 // train-pages.html, `?shot=program`: on the wash, back top left.
@@ -478,7 +482,16 @@ struct ProgramDetailView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(TrainCardBackground())
 
-                if program.kind == .waves { waveTable } else { weekRow }
+                theWeek
+                    .padding(.top, -Space.g4 + 12)
+
+                // On the program you're on: Your maxes, How it moves, Own plan.
+                if program.name == current {
+                    pills(proxy)
+                        .padding(.top, -Space.g4 + 12)
+                }
+
+                if program.kind == .waves { waveTable }
 
                 VStack(alignment: .leading, spacing: 0) {
                     TileHead(title: "How it moves", trailing: program.who)
@@ -501,36 +514,11 @@ struct ProgramDetailView: View {
                     .padding(.vertical, Space.g3)
                 }
                 .aheadTile()
+                .id(Self.howItMovesID)
 
                 if let plan = ProgramCatalog.plan(program.id) { daysBoard(plan) }
 
-                if program.name == current {
-                    VStack(spacing: Space.g2) {
-                        Text(onLine)
-                            .tSub()
-                            .multilineTextAlignment(.center)
-                            .accessibilityIdentifier("programStatus")
-                        if program.kind == .waves {
-                            NavigationLink { TrainingMaxView(program: program, onFinish: onFinish) } label: {
-                                    GreyPill(title: "Check your maxes")
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("checkMaxes")
-                        }
-                        // Off the program: Start opens your own plan again.
-                        Button("Use my own plan instead") {
-                            current = ""
-                            Feel.selection()
-                            onFinish()
-                        }
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Sprint.muted)
-                        .hitArea44()
-                        .accessibilityHint(Voice.programLeave(current: current))
-                        .accessibilityIdentifier("leaveProgram")
-                    }
-                    .frame(maxWidth: .infinity)
-                } else {
+                if program.name != current {
                     // What starting it touches, said right above the button.
                     Text(resumable ? Voice.programResume(status: ProgramRun.status(program), current: current)
                                    : Voice.programStart(current: current))
@@ -551,6 +539,7 @@ struct ProgramDetailView: View {
             .padding(.bottom, 120)
         }
         .scrollIndicators(.hidden)
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             // On the program you're on, the slot says so and holds Restart.
             if program.name == current {
@@ -631,11 +620,41 @@ struct ProgramDetailView: View {
         resets += 1
     }
 
-    /// "You're on this program · week 2 of 5 · next: Upper · B".
-    private var onLine: String {
-        guard let status = ProgramRun.status(program) else { return "You're on this program" }
-        let lower: String = status.prefix(1).lowercased() + String(status.dropFirst())
-        return "You're on this program · " + lower
+    private static let howItMovesID = "programHowItMoves"
+
+    /// The grey pills under THE WEEK on the program you're on
+    /// (train-page-program.png): Your maxes (the waves' training maxes),
+    /// How it moves (down to its tile) and Own plan (off the program:
+    /// Start opens your own plan again).
+    private func pills(_ proxy: ScrollViewProxy) -> some View {
+        HStack(spacing: 8) {
+            if program.kind == .waves {
+                NavigationLink { TrainingMaxView(program: program, onFinish: onFinish) } label: {
+                    TrainToolPill(title: "Your maxes")
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("checkMaxes")
+            }
+            Button {
+                Feel.selection()
+                withAnimation(Motion.uiTesting ? nil : Motion.glide) { proxy.scrollTo(Self.howItMovesID, anchor: .top) }
+            } label: {
+                TrainToolPill(title: "How it moves")
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("programHowItMovesPill")
+            Button {
+                current = ""
+                Feel.selection()
+                onFinish()
+            } label: {
+                TrainToolPill(title: "Own plan")
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(Voice.programLeave(current: current))
+            .accessibilityIdentifier("leaveProgram")
+            Spacer(minLength: 0)
+        }
     }
 
     /// Start program: the waves ask for your maxes first; the others start
@@ -733,54 +752,151 @@ struct ProgramDetailView: View {
         }
     }
 
-    /// THE WEEK: Monday to Sunday, a letter square and the day it runs,
-    /// rest days grey. The days come from the program's own plan, in turn.
-    private var weekRow: some View {
-        let names = ProgramCatalog.plan(program.id)?.days.map(\.name) ?? []
-        let labels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    /// THE WEEK (train-page-program.png): a row a day, Monday first: the
+    /// day's caps, its name and its top set, a green disc on a day trained
+    /// this week, TODAY on today, rest days grey. On the program you're on
+    /// it is your week: the days trained from the log, today's workout and
+    /// the program's days to come, as Train's cards count them. On any
+    /// other program, the days it trains, in turn, with no numbers.
+    private var theWeek: some View {
+        let onIt = program.name == current
+        let week = onIt ? liveWeek() : plannedWeek
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: Space.g2) {
+                TrainCaps(text: "The week")
+                Spacer(minLength: Space.g2)
+                if let caps = week.caps { TrainCaps(text: caps, color: TrainLook.second) }
+            }
+            .frame(height: 16)
+            Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 0) {
+                ForEach(week.rows) { row in
+                    GridRow(alignment: .center) {
+                        Text(row.caps)
+                            .font(TrainLook.weekDay)
+                            .tracking(1.1)
+                            .foregroundStyle(row.quiet ? TrainLook.barInk : Color.white.opacity(0.88))
+                            .lineLimit(1)
+                            .frame(minHeight: TrainLook.weekRowHeight)
+                        Text(row.name ?? (row.kind == .rest ? "Rest" : ""))
+                            .font(row.quiet ? TrainLook.weekTop : TrainLook.weekName)
+                            .foregroundStyle(row.quiet ? TrainLook.quietInk : Color.white)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                        weekTail(row)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 18)
+        .padding(.bottom, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(TrainCardBackground())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("The week. " + week.rows.map(Self.spoken).joined(separator: ". "))
+        .accessibilityIdentifier("programTheWeek")
+    }
+
+    /// The top set (its lift dropped when the row is narrow), then TODAY
+    /// and the green disc at the right.
+    private func weekTail(_ row: ProgramWeekRow) -> some View {
+        let full = row.kind == .notTrained ? "Not trained" : (row.top ?? "")
+        let short = full.components(separatedBy: " · ").last ?? full
+        return HStack(spacing: 8) {
+            ViewThatFits(in: .horizontal) {
+                Text(full).lineLimit(1).fixedSize()
+                Text(short).lineLimit(1).minimumScaleFactor(0.75)
+            }
+            .font(TrainLook.weekTop)
+            .foregroundStyle(TrainLook.quietInk)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if row.isToday {
+                Text("TODAY")
+                    .font(TrainLook.weekToday)
+                    .tracking(1)
+                    .foregroundStyle(Color.white)
+                    .fixedSize()
+            }
+            if row.kind == .trained {
+                GreenTick(size: 22)
+            }
+        }
+    }
+
+    private static func spoken(_ row: ProgramWeekRow) -> String {
+        let day = HomeWeek.names[row.weekday]
+        var words: String
+        switch row.kind {
+        case .rest: words = "\(day), rest"
+        case .notTrained: words = "\(day), not trained"
+        default: words = "\(day), \(row.name ?? "workout")"
+        }
+        if let top = row.top, !row.quiet { words += ", \(top)" }
+        if row.kind == .trained { words += ", trained" }
+        if row.isToday { words += ", today" }
+        return words
+    }
+
+    /// The week you're on: trained days from this week's log (each with
+    /// its record lift's set, else its first lift's top set), today's
+    /// workout and the program's days to come at today's maxes.
+    private func liveWeek() -> (rows: [ProgramWeekRow], caps: String?) {
+        let now = HomeDemo.now
+        let restRecommended = (Motion.uiTesting && ProcessInfo.processInfo.arguments.contains("-restDay"))
+            || recovery.today?.band == .backOff
+        let board = TrainBoardState.make(now: now, session: session, program: current, firstDone: firstDone,
+                                         restRecommended: restRecommended)
+        let cal = TrainingLog.calendar
+        let logs = TrainingLog.logs
+        let allSets = PlateWall.currentSets(now: now)
+        var trained: [Int: ProgramWeekRows.Day] = [:]
+        for i in board.trained {
+            let dayStart = board.date(i)
+            let dayLogs = logs.filter { cal.isDate($0.date, inSameDayAs: dayStart) && $0.date <= now }
+            let starts = Set(dayLogs.map(\.date))
+            let lifts = TrainDoneLift.lifts(allSets.filter { starts.contains($0.date) })
+            let shown = lifts.first(where: \.record) ?? lifts.first
+            let top = shown.map { l in
+                ProgramWeekRows.top(lift: l.name, weight: l.weight, reps: l.reps, allOut: false,
+                                    pair: SetStyle.of(l.name) == .pair)
+            }
+            trained[i] = ProgramWeekRows.Day(name: TrainBoardState.shortName(dayLogs.last?.name ?? "Workout"), top: top)
+        }
+        let day: (TodayWorkout?) -> ProgramWeekRows.Day? = { w in
+            guard let w else { return nil }
+            let top = w.items.first.map { item in
+                ProgramWeekRows.top(lift: item.lift.name, weight: item.top, reps: item.sets.last?.reps ?? item.lift.reps,
+                                    allOut: item.sets.last?.allOut ?? false, pair: item.lift.isPair)
+            }
+            return ProgramWeekRows.Day(name: TrainBoardState.shortName(w.name), top: top)
+        }
+        var today = day(board.todayWorkout)
+        if session.isActive {
+            today = ProgramWeekRows.Day(name: board.todayName(session: session), top: today?.top)
+        }
+        let rows = ProgramWeekRows.make(plan: board.plan ?? Array(program.week), trained: trained,
+                                        today: board.todayIndex, state: board.today, todayWorkout: today,
+                                        ahead: { k in day(board.workout(ahead: k, session: session)) })
+        return (rows, TrainBoardState.weekCaps(board.todayWorkout)?.uppercased())
+    }
+
+    /// Another program's week: the days it trains, named in turn from its
+    /// own days (the waves: squat, bench, deadlift, press), rest days grey.
+    private var plannedWeek: (rows: [ProgramWeekRow], caps: String?) {
+        let names: [String] = program.kind == .waves
+            ? MainLift.allCases.map { "\($0.rawValue) day" }
+            : ProgramCatalog.plan(program.id)?.days.map(\.name) ?? []
         let letters = Array(program.week)
         var turn = 0
-        var rows: [(day: String, letter: String?, name: String)] = []
-        for (i, label) in labels.enumerated() {
-            let c = i < letters.count ? letters[i] : "-"
-            if c == "-" {
-                rows.append((label, nil, "Rest"))
-            } else {
-                let name = names.isEmpty ? "Training day" : names[turn % names.count]
-                rows.append((label, String(c), name))
-                turn += 1
+        let rows: [ProgramWeekRow] = (0..<7).map { d in
+            guard d < letters.count, letters[d] != "-" else {
+                return ProgramWeekRow(weekday: d, kind: .rest, name: nil, top: nil, isToday: false)
             }
+            let name = names.isEmpty ? "Training day" : TrainBoardState.shortName(names[turn % names.count])
+            turn += 1
+            return ProgramWeekRow(weekday: d, kind: .toCome, name: name, top: nil, isToday: false)
         }
-        return VStack(alignment: .leading, spacing: 0) {
-            TileHead(title: "The week", trailing: "Then it repeats")
-            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                HStack(spacing: Space.g3) {
-                    Text(row.day.uppercased())
-                        .font(.caption2.weight(.bold))
-                        .tracking(0.6)
-                        .foregroundStyle(row.letter == nil ? Sprint.faint : Sprint.muted)
-                        .frame(width: 34, alignment: .leading)
-                    Text(row.letter ?? "")
-                        .font(.caption.weight(.heavy))
-                        .foregroundStyle(Color.white)
-                        .frame(width: 24, height: 24)
-                        .background(row.letter == nil ? Color.white.opacity(0.04) : Sprint.s3,
-                                    in: .rect(cornerRadius: 7, style: .continuous))
-                    Text(row.name)
-                        .font(.subheadline.weight(row.letter == nil ? .regular : .semibold))
-                        .foregroundStyle(row.letter == nil ? Sprint.faint : Color.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 16)
-                .frame(minHeight: 34)
-            }
-            Spacer().frame(height: 6)
-        }
-        .aheadTile()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Trains \(program.daysText) a week: " + rows.filter { $0.letter != nil }.map { "\($0.day) \($0.name)" }.joined(separator: ", "))
+        return (rows, "Then it repeats")
     }
 }
 

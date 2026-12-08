@@ -239,14 +239,14 @@ struct LoggerView: View {
             // A record logged from the Lock Screen waited for this.
             session.resumeRecords()
             if session.claimCountdown() { countingDown = true }
-            // The screenshot walk's "pad open" stop: the weight box of set 1.
-            if Motion.uiTesting, UserDefaults.standard.string(forKey: "screen") == "loggerPad" {
-                Task {
-                    try? await Task.sleep(for: .milliseconds(500))
-                    session.focus(session.activeSet, .weight)
-                    showPad()
-                }
+            // The screenshot walk's "pad open" stop: the weight box of set 1,
+            // opened as the logger appears (no wait: RootView.stageForScreens).
+            if ScreenStage.screen == "loggerPad" {
+                session.focus(session.activeSet, .weight)
+                showPad()
+                ScreenStage.ready("pad")
             }
+            ScreenStage.ready("logger")
             // Opened partway through: straight to the lift you're on.
             guard session.liftIndex > 0 else { return }
             let id = LoggerID.section(session.lift.id)
@@ -2399,16 +2399,28 @@ struct RestStrip: View {
     }
 
     /// Undo the set just ticked: a white-10% capsule where REST sits, for a
-    /// few seconds after a tick.
+    /// few seconds after a tick. Where the row is short of room (the
+    /// smallest iPhone, with REST, the clock and the three keys) it is the
+    /// arrow alone, and with no room at all it gives way rather than
+    /// push the dock wider than the screen; the Undo toast still offers it.
     private var undoButton: some View {
+        ViewThatFits(in: .horizontal) {
+            undoKey(words: true)
+            undoKey(words: false)
+            Color.clear.frame(width: 0, height: 24)
+        }
+        .transition(.opacity)
+    }
+
+    private func undoKey(words: Bool) -> some View {
         Button { Motion.perform(Motion.settle, reduceMotion: reduceMotion) { session.undoLast() } } label: {
             Label("Undo", systemImage: "arrow.uturn.backward")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(Color.white)
-                .labelStyle(.titleAndIcon)
+                .labelStyle(UndoLabelStyle(words: words))
                 .lineLimit(1)
                 .fixedSize()
-                .padding(.horizontal, 10)
+                .padding(.horizontal, words ? 10 : 7)
                 .frame(height: 24)
                 .background(Color.white.opacity(0.10), in: .capsule)
                 .contentShape(MinHitShape())
@@ -2416,7 +2428,6 @@ struct RestStrip: View {
         .buttonStyle(.plain)
         .accessibilityLabel("Undo last set")
         .accessibilityIdentifier("undoSet")
-        .transition(.opacity)
     }
 
     /// 46 tall: the clock and REST (or Undo), the rest time, and when it
@@ -2459,6 +2470,18 @@ struct RestStrip: View {
         .padding(.horizontal, 14)
         .frame(maxWidth: .infinity, minHeight: 46)
         .overlay(alignment: .bottom) { BoardRule() }
+    }
+}
+
+/// Undo's capsule: the arrow and the word, or the arrow alone.
+private struct UndoLabelStyle: LabelStyle {
+    let words: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) {
+            configuration.icon
+            if words { configuration.title }
+        }
     }
 }
 

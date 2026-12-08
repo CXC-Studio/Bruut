@@ -81,6 +81,12 @@ struct PlanEditorSheet: View {
         }
         .onChange(of: draft.map(\.id)) { savedRoutine = false }
         .onAppear {
+            // The screenshot walk's editor stop is up (StageTimer asks again
+            // until it is).
+            if !newPlan, ScreenStage.screen == "editor" {
+                ScreenStage.coverUp = true
+                ScreenStage.ready("editor")
+            }
             guard !loaded else { return }
             loaded = true
             let today = session.today

@@ -353,6 +353,95 @@ nonisolated enum TrainTileRules {
     }
 }
 
+// MARK: - The program page's week
+
+/// One day on the program page's THE WEEK card (train-page-program.png),
+/// Monday first: its caps, the day's name and its top set, a green disc
+/// once trained this week, TODAY on today, rest days grey.
+nonisolated struct ProgramWeekRow: Identifiable, Equatable, Sendable {
+    nonisolated enum Kind: Equatable, Sendable {
+        /// A workout was saved that day this week (from the log).
+        case trained
+        /// Today, a training day not trained yet (or under way).
+        case today
+        /// A day the program trains, still to come.
+        case toCome
+        /// A rest day.
+        case rest
+        /// A day gone by that the program's week trains, with nothing logged.
+        case notTrained
+    }
+
+    /// 0 for Monday.
+    let weekday: Int
+    let kind: Kind
+    /// The day's short name ("Pull"); nil on a rest day or a day not trained.
+    let name: String?
+    /// "Deadlift · top 385 × 3+": what was lifted, or what the day asks.
+    let top: String?
+    let isToday: Bool
+    var id: Int { weekday }
+
+    /// "MON".
+    var caps: String { HomeWeek.names[min(6, max(0, weekday))].uppercased() }
+    /// Rest days and days gone by without a workout read grey.
+    var quiet: Bool { kind == .rest || kind == .notTrained }
+}
+
+nonisolated enum ProgramWeekRows {
+    /// What a day holds: its name and its top set line.
+    nonisolated struct Day: Equatable, Sendable {
+        let name: String
+        let top: String?
+    }
+
+    /// The seven rows. Nothing is sampled: `trained` is this week's log by
+    /// weekday, `todayWorkout` the workout Start opens, and `ahead(k)` the
+    /// program's workout `k` after it (`TrainBoardState.workout(ahead:)`),
+    /// counted as Train's cards count them (`TrainDays.make`).
+    /// - Parameters:
+    ///   - plan: the program's week, a letter per day and "-" for rest.
+    ///   - today: today, 0 for Monday.
+    static func make(plan: [Character], trained: [Int: Day], today rawToday: Int, state: TrainToday,
+                     todayWorkout: Day?, ahead: (Int) -> Day?) -> [ProgramWeekRow] {
+        let today = min(6, max(0, rawToday))
+        let trains: (Int) -> Bool = { d in d < plan.count && plan[d] != "-" }
+        var k = state.pending ? 1 : 0
+        return (0..<7).map { d -> ProgramWeekRow in
+            let isToday = d == today
+            if let t = trained[d], d <= today {
+                return ProgramWeekRow(weekday: d, kind: .trained, name: t.name, top: t.top, isToday: isToday)
+            }
+            if isToday {
+                switch state {
+                case .rest:
+                    return ProgramWeekRow(weekday: d, kind: .rest, name: nil, top: nil, isToday: true)
+                case .toDo, .underWay, .done:
+                    return ProgramWeekRow(weekday: d, kind: .today, name: todayWorkout?.name, top: todayWorkout?.top,
+                                          isToday: true)
+                }
+            }
+            if d < today {
+                return ProgramWeekRow(weekday: d, kind: trains(d) ? .notTrained : .rest, name: nil, top: nil, isToday: false)
+            }
+            guard trains(d) else {
+                return ProgramWeekRow(weekday: d, kind: .rest, name: nil, top: nil, isToday: false)
+            }
+            let w = ahead(k)
+            k += 1
+            return ProgramWeekRow(weekday: d, kind: .toCome, name: w?.name, top: w?.top, isToday: false)
+        }
+    }
+
+    /// "Bench Press · top 220 × 3+", "DB Press · top 65 × 10 ea", or
+    /// "Pull-Up · 8 reps" with no weight.
+    static func top(lift: String, weight: Int, reps: Int, allOut: Bool, pair: Bool) -> String {
+        let plus = allOut ? "+" : ""
+        guard weight > 0 else { return "\(lift) · \(reps)\(plus) reps" }
+        return "\(lift) · top \(weight) × \(reps)\(plus)\(pair ? " ea" : "")"
+    }
+}
+
 // MARK: - The card's words
 
 nonisolated enum TrainCardWords {

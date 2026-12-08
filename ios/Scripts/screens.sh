@@ -31,17 +31,34 @@ OWNER="$OWNERX -stepsToday 312"
 AM="-homeNow 2026-12-06T07:42 -homeWeek x-x-x-p"
 PM="-homeNow 2026-12-06T18:24 -homeWeek x-x-x-x"
 
+# The app's notes on a staged stop (ScreenStage, -uiTesting only): it
+# writes "ready <piece>" to its Caches once the logger, the pad, Done, the
+# editor or the workout bar is on screen. The container stays put across
+# launches.
+DATA=$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data 2>/dev/null || true)
+NOTE="${DATA:+$DATA/Library/Caches/screen-stage.txt}"
+
 shot() {
   local name="$1"; shift
   # Word-split the arguments, then put the program name's spaces back.
   local args=()
   for a in $*; do args+=("${a//_/ }"); done
   xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
+  [ -n "$NOTE" ] && rm -f "$NOTE"
   xcrun simctl launch "$UDID" "$BUNDLE" "${args[@]}" >/dev/null
   # Stops staged after launch (a cover, a set logged) get longer: on a
   # busy runner the first frame alone can take several seconds.
   sleep "${WAIT:-7}"
-  xcrun simctl io "$UDID" screenshot --type=png "$OUT/$name.png" >/dev/null 2>&1 && echo "saved $name"
+  # STAGED=1: wait (up to 40 s more) for the app's "ready" note, then let
+  # the frame settle. The note's lines go in the log either way.
+  local notes=""
+  if [ -n "${STAGED:-}" ] && [ -n "$NOTE" ]; then
+    local waited=0
+    while ! grep -q '^ready' "$NOTE" 2>/dev/null && [ "$waited" -lt 40 ]; do sleep 2; waited=$((waited + 2)); done
+    [ "$waited" -gt 0 ] && sleep 2
+    notes=" [$(tr '\n' ';' < "$NOTE" 2>/dev/null)waited ${waited}s]"
+  fi
+  xcrun simctl io "$UDID" screenshot --type=png "$OUT/$name.png" >/dev/null 2>&1 && echo "saved $name$notes"
 }
 
 # Train (AD1, design/bruut-ahead/train-tab.html): the owner's Sunday as
@@ -65,10 +82,10 @@ train_shots() {
   shot "${T}train-trained"         $TRAIN_PM -screen train
   shot "${T}train-rest"            $TRAIN_REST -screen train
   shot "${T}preview"               $TRAIN_PLAN -screen preview
-  WAIT=12 shot "${T}logger"        $LOGGER -screen logger
-  WAIT=12 shot "${T}logger-pad"    $LOGGER -screen loggerPad
-  WAIT=12 shot "${T}logger-rest"   $LOGGER -screen loggerMid
-  WAIT=12 shot "${T}done"          $LOGGER -screen done
+  WAIT=12 STAGED=1 shot "${T}logger"        $LOGGER -screen logger
+  WAIT=12 STAGED=1 shot "${T}logger-pad"    $LOGGER -screen loggerPad
+  WAIT=12 STAGED=1 shot "${T}logger-rest"   $LOGGER -screen loggerMid
+  WAIT=12 STAGED=1 shot "${T}done"          $LOGGER -screen done
 }
 
 # Progress (the Bento tab, design/bruut-ahead/progress-tab.html ?shot=C) and
@@ -292,6 +309,8 @@ if [ "${SET:-all}" = "small" ]; then
     exit 0
   fi
   train_shots "s110-$T-"
+  # The program page's week card (s111 on the big phone) at SE width.
+  shot "s110-$T-program"            $TRAINED $WAVES -userName Sam $AM -homeWeek x-x-x-p -demoAtHomeNow -screen programWaves
   if [ "${ONLY:-all}" = "train" ]; then
     xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
     exit 0
@@ -347,12 +366,12 @@ fi
 train_shots "s04-"
 WAIT=10 shot s99-train-waves      $OWNER $WAVES $AM -homeWeek x-x-x-p -demoAtHomeNow -screen train
 shot s100-train-no-program        $OWNER $AM -demoAtHomeNow -screen train
-WAIT=12 shot s101-train-under-way $TRAINED $PPL -userName Sam -screen trainActive
+WAIT=12 STAGED=1 shot s101-train-under-way $TRAINED $PPL -userName Sam -screen trainActive
 shot s102-plans                   $TRAINED $PPL -userName Sam $AM -demoAtHomeNow -screen plans
 shot s103-preview-program-day     $TRAIN_AM -screen preview
-WAIT=12 shot s104-editor          $TRAIN_PLAN -screen editor
-WAIT=12 shot s105-record          $LOGGER -screen record
-WAIT=12 shot s106-logger-empty    $LOGGER -screen loggerEmpty
+WAIT=12 STAGED=1 shot s104-editor          $TRAIN_PLAN -screen editor
+WAIT=12 STAGED=1 shot s105-record          $LOGGER -screen record
+WAIT=12 STAGED=1 shot s106-logger-empty    $LOGGER -screen loggerEmpty
 shot s107-library                 $LOGGER -screen library
 shot s108-howto                   $LOGGER -screen howtoDeadlift
 shot s109-programs                $TRAINED $WAVES -userName Sam $AM -homeWeek x-x-x-p -demoAtHomeNow -screen programs
@@ -401,7 +420,7 @@ shot s86-home-trained-record     $TRAINED $PPL -programDone 1 -trainedToday -tra
 # early week with nothing trained (Monday, 0 of 4), a 5th workout past the
 # target, no program picked (no planned days), the comeback, and a long
 # day name on two lines. The low step counts are for the walker's trail.
-WAIT=12 shot s87-home-under-way  $TRAINED $PPL -userName Sam -screen homeActive
+WAIT=12 STAGED=1 shot s87-home-under-way  $TRAINED $PPL -userName Sam -screen homeActive
 shot s88-home-rest-planned       $OWNERX -stepsToday 150 $WAVES -homeNow 2026-12-01T09:10 -homeWeek x-p-pp- -screen home
 shot s89-home-week-done-rest     $OWNERX -stepsToday 0 $WAVES -homeNow 2026-12-06T10:05 -homeWeek x-x-xx- -screen home
 shot s90-home-early-week         $OWNER $WAVES -homeNow 2026-11-30T07:42 -homeWeek p-p-pp- -screen home
