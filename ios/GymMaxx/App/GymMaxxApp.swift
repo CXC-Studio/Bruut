@@ -402,8 +402,11 @@ struct RootView: View {
             }
             if screen == "done" {
                 // Three sets in, so it reads Trained, not a short session.
+                // Finished once the logger has drawn, on a run loop timer
+                // (`StageTimer`): finished before the first frame, the
+                // smallest iPhone stayed on its launch screen run after run.
                 _ = session.log(2)
-                session.finish()
+                StageTimer.after(0.6) { session.finish() }
             }
             if screen == "loggerMid" {
                 // The stop is rest running with set 1's record in the tile;
