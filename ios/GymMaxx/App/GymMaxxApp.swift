@@ -405,6 +405,14 @@ struct RootView: View {
                 _ = session.log(2)
                 session.finish()
             }
+            if screen == "loggerMid" {
+                // The stop is rest running with set 1's record in the tile;
+                // the record's own drop is the "record" stop. Its 20 s hold
+                // in UI tests lasted to the screenshot on some runs and not
+                // others, so it's put away here as a tap on it would.
+                _ = session.openRecordBanner()
+                session.recordSheetClosed()
+            }
         case "profile", "iconPicker":
             // Profile drawn over the tabs from the first frame, as its cover
             // shows it: a cover asked for during a busy launch was dropped

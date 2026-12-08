@@ -438,8 +438,10 @@ struct ProgramDetailView: View {
             VStack(alignment: .leading, spacing: Space.g4) {
                 // train-pages.html, `?shot=program`: on the wash, back top left.
                 BackHeader(title: "Program", onWash: true, date: Day.header(HomeDemo.now))
-                VStack(alignment: .leading, spacing: Space.g3) {
-                    VStack(alignment: .leading, spacing: 6) {
+                // Set tight enough that the card, THE WEEK and the pills
+                // sit above the slot on a 6.3" iPhone, as the mockup has them.
+                VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 4) {
                         HStack {
                             TrainCaps(text: "\(program.level) · \(program.cycle)")
                             Spacer(minLength: Space.g2)
@@ -456,7 +458,7 @@ struct ProgramDetailView: View {
                             TrainBar(id: pair.offset, label: pair.element.label,
                                      state: pair.element.state == .done ? .done : pair.element.state == .now ? .now : .toCome)
                         })
-                        .padding(.vertical, 4)
+                        .padding(.top, 2)
                     }
                     HStack(alignment: .firstTextBaseline, spacing: Space.g4) {
                         // "4 days a week · 60 min", one line as the mockup sets it.
@@ -477,17 +479,18 @@ struct ProgramDetailView: View {
                             .font(.footnote.weight(.medium)).foregroundStyle(Sprint.amber)
                     }
                 }
-                .padding(18)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 16)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(TrainCardBackground())
 
                 theWeek
-                    .padding(.top, -Space.g4 + 12)
+                    .padding(.top, -Space.g4 + 10)
 
                 // On the program you're on: Your maxes, How it moves, Own plan.
                 if program.name == current {
                     pills(proxy)
-                        .padding(.top, -Space.g4 + 12)
+                        .padding(.top, -Space.g4 + 10)
                 }
 
                 if program.kind == .waves { waveTable }
@@ -760,7 +763,7 @@ struct ProgramDetailView: View {
     private var theWeek: some View {
         let onIt = program.name == current
         let week = onIt ? liveWeek() : plannedWeek
-        return VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .center, spacing: Space.g2) {
                 TrainCaps(text: "The week")
                 Spacer(minLength: Space.g2)
@@ -775,8 +778,8 @@ struct ProgramDetailView: View {
             }
         }
         .padding(.horizontal, 18)
-        .padding(.top, 16)
-        .padding(.bottom, 10)
+        .padding(.top, 14)
+        .padding(.bottom, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(TrainCardBackground())
         .accessibilityElement(children: .ignore)
