@@ -74,12 +74,29 @@ nonisolated enum HomeLiftName {
         }
         if shorter != full { out.append(shorter) }
         var words = shorter.split(separator: " ").map(String.init)
-        while words.count > 2 {
+        // Words come off the front down to two, but never the kit: "DB
+        // Bench Press" stays a dumbbell lift rather than reading as the
+        // barbell's "Bench Press".
+        while words.count > 2, !kitWords.contains(words[0].lowercased()) {
             words.removeFirst()
             out.append(words.joined(separator: " "))
         }
         return out
     }
+
+    /// Leading words that say the kit: a shorter form never drops them.
+    static let kitWords: Set<String> = ["db", "kb", "ez", "ez-bar", "dumbbell", "kettlebell", "barbell", "bb",
+                                        "cable", "smith", "machine", "band", "trap-bar"]
+
+    /// A lift's name as the screens print it. A program's extra volume sets
+    /// are kept in the log as "<lift>, volume" (that key never changes); on
+    /// screen they read "Back Squat · volume".
+    static func shown(_ name: String) -> String {
+        guard name.hasSuffix(volumeSuffix) else { return name }
+        return String(name.dropLast(volumeSuffix.count)) + " · volume"
+    }
+
+    static let volumeSuffix = ", volume"
 }
 
 /// Today's saved training, for the green TRAINED band: every workout logged

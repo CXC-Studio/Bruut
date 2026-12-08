@@ -289,6 +289,41 @@ struct TrainRulesTests {
         #expect(TrainRowFit.fit(available: 222, count: 4, natural: 44).height == 44)
     }
 
+    /// Finding 12: a two-lift day fills the card with its rows instead of a
+    /// band above and below them; a tight card tries 32 pt rows before
+    /// dropping any, and the rows left after "+ n more" share its room.
+    @Test func shortDaysFillTheCardAndTightDaysKeepTheirRows() {
+        let most = TrainRowFit.most(count: 2, natural: 44, available: 242)
+        #expect(most == TrainLook.rowTall)
+        let two = TrainRowFit.fit(available: 242, count: 2, natural: 44, most: most)
+        #expect(two.shown == 2)
+        #expect(two.height == 120)
+        #expect(two.height >= TrainLook.rowSets)
+        // A long day keeps the old growth.
+        #expect(TrainRowFit.most(count: 5, natural: 44, available: 242) == 58)
+        // Five lifts in 162: 32 each, none dropped.
+        let tight = TrainRowFit.fit(available: 162, count: 5, natural: 44)
+        #expect(tight.shown == 5)
+        #expect(tight.more == 0)
+        #expect(tight.height == 32.4)
+        // The SE's plan card (154 for five): three rows share what "+ 2
+        // more" leaves, tall enough for their schemes again.
+        let se = TrainRowFit.fit(available: 154, count: 5, natural: 44)
+        #expect(se.shown == 3)
+        #expect(se.more == 2)
+        #expect(se.height == 40)
+        #expect(CGFloat(se.shown) * se.height + TrainLook.rowMin <= 154)
+    }
+
+    @Test func aClimbingLiftShowsEachSet() {
+        let waves = TrainCardWords.sets([(weight: 160, reps: 5, allOut: false), (weight: 185, reps: 5, allOut: false),
+                                         (weight: 235, reps: 1, allOut: true)])
+        #expect(waves == "160 × 5 · 185 × 5 · 235 × 1+")
+        // Five sets of ten at one weight: the row's weight already says it.
+        #expect(TrainCardWords.sets(Array(repeating: (weight: 125, reps: 10, allOut: false), count: 5)) == nil)
+        #expect(TrainCardWords.sets([(weight: 0, reps: 8, allOut: false), (weight: 0, reps: 8, allOut: false)]) == nil)
+    }
+
     // MARK: The program page's week
 
     @Test func theProgramsWeekIsTheLogThenTodayThenTheDaysToCome() {

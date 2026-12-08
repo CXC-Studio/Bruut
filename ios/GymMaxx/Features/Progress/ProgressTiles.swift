@@ -343,12 +343,15 @@ nonisolated enum ProgressTileRules {
 
     // MARK: Year in Iron
 
-    /// The tile's line under the year.
-    static func yearLine(_ status: YearInIronStatus) -> String {
+    /// The tile's line under the year. `december`: it's December now, so
+    /// a year with nothing logged yet can still open this month.
+    static func yearLine(_ status: YearInIronStatus, december: Bool = false) -> String {
         switch status {
         case .ready: "Your year, page by page. It's ready."
         case .waiting(_, _, let needed): "Your year, page by page. \(needed) more \(needed == 1 ? "workout opens" : "workouts open") it."
         case .nextYear: "Your year, page by page. Opens next December."
+        // YearInIron.minimumWorkouts: 8 in the year, none in yet.
+        case .hidden where december: "Your year, page by page. 8 workouts this month open it."
         case .hidden: "Your year, page by page. Opens in December."
         }
     }

@@ -90,7 +90,7 @@ struct YearInIronPage: View {
             if let recap {
                 GeometryReader { g in
                     ScrollView {
-                        pageView(pages[page], recap)
+                        pageView(pages[page], recap, short: g.size.height < 560)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.top, 22)
                             .padding(.bottom, 24)
@@ -220,7 +220,10 @@ struct YearInIronPage: View {
 
     // MARK: Pages
 
-    @ViewBuilder private func pageView(_ p: YearBookPage, _ recap: YearInIron) -> some View {
+    /// `short`: the page has under 560 pt above the foot (an iPhone SE),
+    /// so the last page sets itself tighter to keep "Your year in four"
+    /// clear of Share.
+    @ViewBuilder private func pageView(_ p: YearBookPage, _ recap: YearInIron, short: Bool) -> some View {
         switch p {
         case .months: YearMonthsPage(recap: recap, streak: streak.count) { jump($0) }
         case .pounds: YearPoundsPage(recap: recap)
@@ -228,7 +231,7 @@ struct YearInIronPage: View {
         case .records: YearRecordsPage(recap: recap)
         case .streak: YearStreakPage(recap: recap, weeks: streak)
         case .habits: YearHabitsPage(recap: recap)
-        case .days: YearDaysPage(recap: recap, streak: streak.count, name: name)
+        case .days: YearDaysPage(recap: recap, streak: streak.count, name: name, short: short)
         }
     }
 
@@ -885,25 +888,28 @@ private struct YearDaysPage: View {
     let recap: YearInIron
     let streak: Int
     let name: String
+    /// An iPhone SE: a smaller hero, the months' rows closer and the four
+    /// numbers tighter, so the tile ends above Share on the first screen.
+    var short = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ProgressHero(number: "\(recap.daysTrained)", noun: recap.daysTrained == 1 ? "day" : "days",
-                         state: "trained in \(String(recap.year))")
+                         state: "trained in \(String(recap.year))", size: short ? 64 : ProgressLook.heroSize)
                 .fixedSize(horizontal: true, vertical: false)
-            YearDots(months: recap.heatmap, before: recap.firstWorkout)
-                .padding(.top, 24)
+            YearDots(months: recap.heatmap, before: recap.firstWorkout, rowGap: short ? 2 : 8)
+                .padding(.top, short ? 12 : 24)
             HStack(spacing: 14) {
                 legend(Sprint.green, "Trained")
                 legend(Sprint.gold, "Record day")
                 legend(Color.black.opacity(0.3), "Rest")
                 legend(Color.white.opacity(0.1), "Before Bruut")
             }
-            .padding(.top, 12)
+            .padding(.top, short ? 8 : 12)
             BookTile(caps: "Your year in four") {
-                YearFour(recap: recap, streak: streak, size: 26)
+                YearFour(recap: recap, streak: streak, size: short ? 22 : 26, cellPad: short ? 8 : 12)
             }
-            .padding(.top, 18)
+            .padding(.top, short ? 10 : 18)
             Text(name.isEmpty ? "Thanks for showing up." : "Thanks for showing up, \(name).")
                 .font(ProgressLook.sentence)
                 .foregroundStyle(Color.white.opacity(0.8))
@@ -925,6 +931,7 @@ private struct YearFour: View {
     let recap: YearInIron
     let streak: Int
     var size: CGFloat = 26
+    var cellPad: CGFloat = 12
 
     var body: some View {
         let items: [(String, String, Bool)] = [("\(recap.workouts)", "workouts", false),
@@ -942,7 +949,7 @@ private struct YearFour: View {
                             Text(item.1).font(ProgressLook.line).foregroundStyle(item.2 ? ProgressLook.goldWord : ProgressLook.quiet)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.vertical, 12)
+                        .padding(.vertical, cellPad)
                         .padding(.leading, c == 1 ? 16 : 0)
                         .overlay(alignment: .leading) { if c == 1 { Rectangle().fill(TrainLook.hairline).frame(width: 1) } }
                     }

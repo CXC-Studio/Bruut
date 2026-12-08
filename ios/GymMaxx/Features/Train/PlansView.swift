@@ -2,10 +2,15 @@ import SwiftUI
 
 /// The tool pills on the pages Train's pills open (Programs, Plans,
 /// Exercises): the same row as the tab's, the page you're on lit white.
-/// The others push their page, and Empty starts an empty workout.
+/// The others switch to their page in its place (`switchTo`, from the tab's
+/// stack), so going between them never stacks pages and Back goes straight
+/// back to Train; with no stack to switch in, they push. Empty starts an
+/// empty workout.
 struct TrainTools: View {
     enum Page { case programs, plans, exercises }
     let lit: Page
+    /// Puts a page in place of this one, in the stack this page is on.
+    var switchTo: ((Route) -> Void)? = nil
     @Environment(WorkoutSession.self) private var session
 
     var body: some View {
@@ -27,6 +32,10 @@ struct TrainTools: View {
             TrainToolPill(title: title, lit: true)
                 .accessibilityAddTraits(.isSelected)
                 .accessibilityIdentifier(id)
+        } else if let switchTo {
+            Button { switchTo(route) } label: { TrainToolPill(title: title) }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier(id)
         } else {
             NavigationLink(value: route) { TrainToolPill(title: title) }
                 .buttonStyle(.plain)
@@ -40,6 +49,8 @@ struct TrainTools: View {
 /// those lifts without changing today's plan. "New plan" builds one in the
 /// editor and saves it here.
 struct PlansView: View {
+    /// The tool pills' switch (TrainTools).
+    var switchTo: ((Route) -> Void)? = nil
     @Environment(WorkoutSession.self) private var session
     @AppStorage(SavedRoutines.key) private var routinesData = Data()
     @State private var creating = false
@@ -51,7 +62,7 @@ struct PlansView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 BackHeader(title: "Plans", onWash: true, date: Day.header(HomeDemo.now))
-                TrainTools(lit: .plans)
+                TrainTools(lit: .plans, switchTo: switchTo)
                     .padding(.top, 2)
                 plansCard(plans)
                     .padding(.top, 14)
@@ -72,6 +83,7 @@ struct PlansView: View {
                 .padding(.horizontal, Space.gutter)
                 // The nav floats over the page: the slot ends 20 above it.
                 .padding(.bottom, BottomNav.floating(workout: session.isActive) + HomeLook.navGap)
+                .background { SlotBackdrop() }
                 .accessibilityIdentifier("newPlan")
         }
         .dayWash(rest: false)

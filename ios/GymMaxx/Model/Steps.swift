@@ -203,10 +203,11 @@ struct MockSteps: StepsReader {
 
     /// The mockup's day (water-steps.html, Steps): 7,412 by 6:42 PM, the
     /// hour now still going. The hours slide so the day ends on the hour
-    /// it is, whatever the clock says.
+    /// it is: the walk's moment (-homeNow), so both phones and every run
+    /// show the same day whatever the machine's clock says.
     func today() async throws -> StepToday? {
         let mockup = [0, 0, 0, 0, 0, 0, 60, 720, 880, 310, 260, 640, 1_280, 420, 350, 290, 910, 1_204, 88, 0, 0, 0, 0, 0]
-        let now = Calendar.current.component(.hour, from: .now)
+        let now = Calendar.current.component(.hour, from: HomeDemo.now)
         let shift = 18 - now
         var hours = (0..<24).map { (h: Int) -> Int in
             let i = h + shift
@@ -238,7 +239,7 @@ struct MockSteps: StepsReader {
         let pattern = [11_240, 12_010, 7_180, 10_420, 9_880, 14_300, 8_120,
                        10_950, 11_380, 6_940, 10_210, 10_030, 21_480, 7_420]
         let cal = Calendar.current
-        let today = cal.startOfDay(for: .now)
+        let today = cal.startOfDay(for: HomeDemo.now)
         return (0..<count).map { back in
             let i = count - 1 - back
             let date = cal.date(byAdding: .day, value: -back, to: today) ?? today

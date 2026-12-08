@@ -245,10 +245,24 @@ struct MuscleHitTests {
         #expect(HomeLiftName.forms("Seated Overhead Press") == ["Seated Overhead Press", "Seated OHP"])
         #expect(HomeLiftName.forms("Bulgarian Split Squat") == ["Bulgarian Split Squat", "Split Squat"])
         #expect(HomeLiftName.forms("Romanian Deadlift") == ["Romanian Deadlift", "RDL"])
+        // The kit stays: "DB Calf Raise" is as short as it gets (it used to
+        // go on to "Calf Raise", which no longer says dumbbells).
         let calf = HomeLiftName.forms("Single-Leg DB Calf Raise")
-        #expect(calf == ["Single-Leg DB Calf Raise", "DB Calf Raise", "Calf Raise"])
+        #expect(calf == ["Single-Leg DB Calf Raise", "DB Calf Raise"])
         let row = HomeLiftName.forms("Chest-Supported DB Row")
         #expect(row == ["Chest-Supported DB Row", "DB Row"])
+    }
+
+    /// Finding 27: a dumbbell lift never loses its kit to fit (the payoff
+    /// showed "DB Bench Press" as "Bench Press" on the regular iPhone), and
+    /// a program's volume sets read as a lift, not as the log's key.
+    @Test func liftNamesKeepTheirKitAndHideTheVolumeKey() {
+        #expect(HomeLiftName.forms("DB Bench Press") == ["DB Bench Press"])
+        #expect(HomeLiftName.forms("Dumbbell Bench Press") == ["Dumbbell Bench Press", "DB Bench Press"])
+        #expect(HomeLiftName.forms("KB Goblet Squat") == ["KB Goblet Squat"])
+        #expect(HomeLiftName.forms("Incline DB Press") == ["Incline DB Press", "DB Press"])
+        #expect(HomeLiftName.shown("Back Squat, volume") == "Back Squat · volume")
+        #expect(HomeLiftName.shown("Bench Press") == "Bench Press")
     }
 
     @Test func aLegDayShowsTheWholeFigureAndAnUpperDayTheUpperBody() {

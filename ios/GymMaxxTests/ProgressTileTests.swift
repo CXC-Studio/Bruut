@@ -270,6 +270,20 @@ struct ProgressTileTests {
         #expect(ProgressTileRules.yearLine(.waiting(year: 2026, workouts: 5, needed: 3)) == "Your year, page by page. 3 more workouts open it.")
         #expect(ProgressTileRules.yearLine(.waiting(year: 2026, workouts: 7, needed: 1)) == "Your year, page by page. 1 more workout opens it.")
     }
+
+    /// Day one in December: nothing logged, so the status is hidden, but it
+    /// isn't "Opens in December" in December: the month's workouts can
+    /// still open it. Outside December it opens in December.
+    @Test func yearLineOnDayOneInDecember() {
+        let cal = calendar()
+        let status = YearInIron.status(logs: [], now: sunday, calendar: cal, uiTesting: false)
+        #expect(status == .hidden)
+        let december = cal.component(.month, from: sunday) == 12
+        #expect(ProgressTileRules.yearLine(status, december: december)
+                == "Your year, page by page. \(YearInIron.minimumWorkouts) workouts this month open it.")
+        #expect(ProgressTileRules.yearLine(.hidden, december: false) == "Your year, page by page. Opens in December.")
+        #expect(ProgressTileRules.yearLine(.hidden) == "Your year, page by page. Opens in December.")
+    }
     // MARK: All lifts
 
     private func logged(_ lift: String, _ date: Date, _ position: Int, _ weight: Int, _ reps: Int, record: Bool = false) -> LoggedSet {

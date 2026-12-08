@@ -164,5 +164,24 @@ struct HealthVerdictTests {
         #expect(board.stages != nil)
         #expect(board.normalText == "6:50 – 7:40")
     }
+
+    /// Last night's deep, core and REM add up to the hero (finding 19: the
+    /// demo read 7:24 over stages of 7:27), and a night whose Health total
+    /// differs from its stages reads as the stages on the Sleep page.
+    @Test func lastNightsStagesAddUpToTheHero() throws {
+        let board = SleepBoard.demo
+        let stages = try #require(board.stages)
+        let minutes = [SleepStages.Stage.deep, .core, .rem].map { Int((stages.seconds($0) / 60).rounded()) }
+        let hero = Int(((board.latest?.sleep ?? 0) * 60).rounded())
+        #expect(minutes.reduce(0, +) == hero)
+        #expect(SleepWords.hm(board.latest?.sleep ?? 0) == "7:24")
+
+        let overlapping = Night(date: .now, sleep: 7.0, hrv: nil, stages: stages)
+        let shown = SleepBoard.reconciled(overlapping)
+        #expect(Int((shown.sleep * 60).rounded()) == minutes.reduce(0, +))
+        // A night with no stages keeps Health's total.
+        let plain = Night(date: .now, sleep: 6.5, hrv: nil)
+        #expect(SleepBoard.reconciled(plain).sleep == 6.5)
+    }
 }
 #endif

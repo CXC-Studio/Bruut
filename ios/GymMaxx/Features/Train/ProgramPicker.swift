@@ -84,22 +84,31 @@ enum ProgramState {
 
     private static var uiTesting: Bool { ProcessInfo.processInfo.arguments.contains("-uiTesting") }
 
+    /// UI tests: the walk's fixed place (wave 3, week 3, bench day), or the
+    /// one a launch passes (`-waveDay 0 -waveWeek 0 -waveNumber 1`: a new
+    /// lifter's first day, as onboarding's payoff plans it).
+    private static func staged(_ key: String, _ fixed: Int) -> Int {
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: "-" + key), i + 1 < args.count, let n = Int(args[i + 1]) else { return fixed }
+        return n
+    }
+
     static var tmPercent: Int {
         let v = UserDefaults.standard.integer(forKey: "tmPercent")
         return v == 85 ? 85 : 90
     }
     /// Week of the wave, 0 to 3 (3 is the lighter week).
     static var week: Int {
-        if uiTesting { return 2 }
+        if uiTesting { return staged("waveWeek", 2) }
         return min(3, max(0, defaults.integer(forKey: "waveWeek")))
     }
     /// Day of the week's four, 0 to 3: squat, bench, deadlift, press.
     static var day: Int {
-        if uiTesting { return 1 }
+        if uiTesting { return staged("waveDay", 1) }
         return min(3, max(0, defaults.integer(forKey: "waveDay")))
     }
     static var wave: Int {
-        if uiTesting { return 3 }
+        if uiTesting { return staged("waveNumber", 3) }
         return max(1, defaults.integer(forKey: "waveNumber"))
     }
     static var lift: MainLift { MainLift.allCases[day] }
@@ -139,6 +148,8 @@ struct ProgramsView: View {
     @Environment(WorkoutSession.self) private var session
     @AppStorage("firstWorkoutDone") private var firstDone = true
     var onFinish: () -> Void = {}
+    /// The tool pills' switch (TrainTools).
+    var switchTo: ((Route) -> Void)? = nil
     @AppStorage(TodayWorkout.programKey) private var current = ""
     @AppStorage("daysPerWeek") private var daysPerWeek = 4
     @State private var filter = 0
@@ -184,7 +195,7 @@ struct ProgramsView: View {
                 // left, the tool pills with Programs lit.
                 VStack(alignment: .leading, spacing: 2) {
                     BackHeader(title: "Programs", onWash: true, date: Day.header(HomeDemo.now))
-                    TrainTools(lit: .programs)
+                    TrainTools(lit: .programs, switchTo: switchTo)
                 }
 
                 NavigationLink {
@@ -423,6 +434,13 @@ struct ProgramDetailView: View {
     @State private var confirmRestart = false
     /// Bumped by Restart from day 1, so the page reads the run again.
     @State private var resets = 0
+    /// The screen's height, for the iPhone SE's first screen (`short`).
+    @State private var screenHeight: CGFloat = 900
+
+    /// The smallest iPhones (667 pt): the blurb steps aside and the week's
+    /// rows are a little shorter, so the card and THE WEEK, today's row
+    /// included, sit above the slot on the first screen.
+    private var short: Bool { screenHeight < 700 }
 
     /// True when you've been on this program and it has moved: choosing it
     /// resumes, and Restart from day 1 shows.
@@ -451,8 +469,10 @@ struct ProgramDetailView: View {
                         }
                         ProgramTitle(name: program.name, words: program.words)
                     }
-                    Text(program.blurb).font(TrainLook.howToLine).foregroundStyle(Color.white.opacity(0.88))
-                        .fixedSize(horizontal: false, vertical: true)
+                    if !short {
+                        Text(program.blurb).font(TrainLook.howToLine).foregroundStyle(Color.white.opacity(0.88))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     if program.name == current, program.kind == .waves {
                         TrainBars(bars: TrainTileRules.wavesBars(week: ProgramState.week, weekDone: false).enumerated().map { pair in
                             TrainBar(id: pair.offset, label: pair.element.label,
@@ -544,11 +564,19 @@ struct ProgramDetailView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             // On the program you're on, the slot says so and holds Restart.
+            // The page fades to black behind it and the nav, so nothing
+            // scrolled under them shows in between.
             if program.name == current {
                 onItStrip
                     .padding(.horizontal, Space.gutter)
                     .padding(.bottom, BottomNav.floating(workout: false) + HomeLook.navGap)
+                    .background { SlotBackdrop() }
             }
+        }
+        .background {
+            Color.clear
+                .ignoresSafeArea()
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { screenHeight = $0 }
         }
         .dayWash(rest: false)
         .bruutBackground()
@@ -797,7 +825,7 @@ struct ProgramDetailView: View {
                         .foregroundStyle(row.quiet ? TrainLook.barInk : Color.white.opacity(0.88))
                         .lineLimit(1)
                         .fixedSize()
-                        .frame(minHeight: TrainLook.weekRowHeight)
+                        .frame(minHeight: short ? TrainLook.weekRowHeight - 4 : TrainLook.weekRowHeight)
                     Text(row.name ?? (row.kind == .rest ? "Rest" : ""))
                         .font(row.quiet ? TrainLook.weekTop : TrainLook.weekName)
                         .foregroundStyle(row.quiet ? TrainLook.quietInk : Color.white)

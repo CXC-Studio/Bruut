@@ -173,7 +173,9 @@ struct ProgressTab: View {
                 .pressFeel()
                 .accessibilityIdentifier("yearInIron")
         } else {
-            YearTile(year: board.year.shownYear(now: board.now), line: ProgressTileRules.yearLine(board.year), opens: false)
+            let december = TrainingLog.calendar.component(.month, from: board.now) == 12
+            YearTile(year: board.year.shownYear(now: board.now), line: ProgressTileRules.yearLine(board.year, december: december),
+                     opens: false)
                 .accessibilityIdentifier("yearInIron")
         }
     }

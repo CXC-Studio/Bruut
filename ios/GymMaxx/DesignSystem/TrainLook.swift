@@ -118,6 +118,12 @@ enum TrainLook {
     /// A row on the card, at its natural height and at its tightest.
     static let rowHeight: CGFloat = 44
     static let rowMin: CGFloat = 34
+    /// Every row at 32 before any is dropped for "+ n more".
+    static let rowTight: CGFloat = 32
+    /// A day of three lifts or fewer fills Train's card: rows up to 120,
+    /// with each set's weight on a third line from 66 (`rowSets`).
+    static let rowTall: CGFloat = 120
+    static let rowSets: CGFloat = 66
     /// A trained day's row.
     static let doneRowHeight: CGFloat = 42
     /// How much a row may grow past its natural height when a short day
@@ -164,6 +170,25 @@ struct TrainToolPill: View {
     }
 }
 
+// MARK: - The slot's backdrop
+
+/// Behind a page's bottom slot (Start, or the program's "On it" strip, over
+/// the floating nav): the page fades to the app's black from a little above
+/// the slot down to the screen's foot, so what scrolls under the slot never
+/// shows between it and the nav or either side of the nav (as Body's slot).
+struct SlotBackdrop: View {
+    var body: some View {
+        LinearGradient(stops: [.init(color: Sprint.bg.opacity(0), location: 0),
+                               .init(color: Sprint.bg.opacity(0.92), location: 0.22),
+                               .init(color: Sprint.bg, location: 0.4)],
+                       startPoint: .top, endPoint: .bottom)
+            .padding(.top, -24)
+            .ignoresSafeArea(edges: .bottom)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
 // MARK: - The day initials
 
 /// One day in the row of initials.
@@ -184,31 +209,68 @@ struct TrainInitial: Identifiable, Equatable {
 /// The days that have a card, one initial each over a dot (green trained,
 /// white today, a ring on today's rest day, white 32% to come), the day in
 /// view a white pill, a divider between this week and next. Tap to swipe.
+/// Every day is a 44 × 44 pt target at least. When they all fit, the row
+/// spreads them across the width; when they don't (a 5- or 6-day program
+/// shows up to 13 days), the row scrolls sideways and keeps the day in view
+/// in the middle, so nothing sits under the pill or off the edge.
 struct TrainInitials: View {
     let days: [TrainInitial]
     let selected: Int?
     let select: (Int) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// The smallest tap target, and the width of an initial's column.
+    static let target: CGFloat = 44
 
     var body: some View {
-        HStack(spacing: 0) {
-            ForEach(Array(days.enumerated()), id: \.element.id) { i, d in
-                if d.opensNextWeek {
-                    Spacer(minLength: 2)
-                    Rectangle().fill(Color.white.opacity(0.22)).frame(width: 1, height: 18)
-                        .accessibilityHidden(true)
+        ViewThatFits(in: .horizontal) {
+            row(spread: true)
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal) {
+                    row(spread: false)
                 }
-                if i > 0 || d.opensNextWeek { Spacer(minLength: 2) }
-                Button { select(d.id) } label: { item(d, on: d.id == selected) }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(d.spoken)
-                    .accessibilityAddTraits(d.id == selected ? [.isButton, .isSelected] : .isButton)
-                    .accessibilityIdentifier("trainDay-\(d.id)")
+                .scrollIndicators(.hidden)
+                .frame(height: Self.target)
+                .onAppear {
+                    if let selected { proxy.scrollTo(selected, anchor: .center) }
+                }
+                .onChange(of: selected) { _, now in
+                    guard let now else { return }
+                    withAnimation(reduceMotion || Motion.uiTesting ? nil : Motion.glide) {
+                        proxy.scrollTo(now, anchor: .center)
+                    }
+                }
             }
         }
         .frame(height: 30)
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("trainDays")
+    }
+
+    /// The days in a line. Spread: each initial's column grows to share the
+    /// width (never under 44). Scrolling: 44 each.
+    private func row(spread: Bool) -> some View {
+        HStack(spacing: 0) {
+            ForEach(days) { d in
+                if d.opensNextWeek {
+                    Rectangle().fill(Color.white.opacity(0.22)).frame(width: 1, height: 18)
+                        .padding(.horizontal, 2)
+                        .accessibilityHidden(true)
+                }
+                let on = d.id == selected
+                Button { select(d.id) } label: {
+                    item(d, on: on)
+                        .frame(minWidth: Self.target, maxWidth: spread && !on ? .infinity : nil, minHeight: Self.target)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(d.spoken)
+                .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+                .accessibilityIdentifier("trainDay-\(d.id)")
+                .id(d.id)
+            }
+        }
     }
 
     @ViewBuilder
@@ -228,8 +290,6 @@ struct TrainInitials: View {
             .padding(.horizontal, 11)
             .frame(height: 30)
             .background(Sprint.primary, in: .capsule)
-            .frame(minWidth: 44, minHeight: 44)
-            .contentShape(.rect)
         } else {
             VStack(spacing: 5) {
                 Text(d.letter)
@@ -238,8 +298,6 @@ struct TrainInitials: View {
                 dot(d.dot)
             }
             .frame(width: 22)
-            .frame(minWidth: 30, minHeight: 44)
-            .contentShape(.rect)
         }
     }
 
@@ -349,6 +407,9 @@ struct TrainLiftRow: View {
     /// Done in a workout under way: the disc for the kit tile.
     var done = false
     var height: CGFloat = TrainLook.rowHeight
+    /// Each set's weight and reps, "160 × 5 · 185 × 5 · 235 × 1+", shown
+    /// under the scheme when the row is tall (a short day on Train).
+    var sets: String? = nil
 
     var body: some View {
         HStack(spacing: 11) {
@@ -358,7 +419,7 @@ struct TrainLiftRow: View {
                 LiftThumb(name: name, glyph: glyph, size: 30)
             }
             VStack(alignment: .leading, spacing: 3) {
-                Text(name)
+                Text(HomeLiftName.shown(name))
                     .font(TrainLook.rowName)
                     .foregroundStyle(Color.white)
                     .lineLimit(1)
@@ -368,6 +429,14 @@ struct TrainLiftRow: View {
                         .font(TrainLook.rowScheme)
                         .foregroundStyle(TrainLook.quietInk)
                         .lineLimit(1)
+                }
+                if height >= TrainLook.rowSets, let sets {
+                    Text(sets)
+                        .font(TrainLook.rowScheme)
+                        .foregroundStyle(TrainLook.quietInk)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .padding(.top, 2)
                 }
             }
             Spacer(minLength: 8)
@@ -388,7 +457,7 @@ struct TrainLiftRow: View {
         }
         .frame(height: height)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(name), \(scheme), \(spokenWeight)\(done ? ", done" : "")")
+        .accessibilityLabel("\(HomeLiftName.shown(name)), \(scheme), \(spokenWeight)\(done ? ", done" : "")")
     }
 
     private var spokenWeight: String {
@@ -416,7 +485,7 @@ struct TrainDoneRow: View {
         HStack(spacing: 11) {
             GreenTick(size: 20).frame(width: 30)
             VStack(alignment: .leading, spacing: 3) {
-                Text(name)
+                Text(HomeLiftName.shown(name))
                     .font(TrainLook.rowName)
                     .foregroundStyle(Color.white)
                     .lineLimit(1)
@@ -446,7 +515,7 @@ struct TrainDoneRow: View {
         }
         .frame(height: height)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(name), \(record ? "new record, " : "")\(value) \(tail)")
+        .accessibilityLabel("\(HomeLiftName.shown(name)), \(record ? "new record, " : "")\(value) \(tail)")
     }
 }
 

@@ -27,21 +27,36 @@ struct SleepBoard {
 
     static func current(_ recovery: Recovery) -> SleepBoard? {
         if Motion.uiTesting, !Recovery.walkOff { return demo }
-        let nights = Array(recovery.nights.suffix(shown))
+        let nights = Array(recovery.nights.suffix(shown)).map(reconciled)
         guard !nights.isEmpty else { return nil }
+        let last = recovery.lastNight.map(reconciled)
         let base = recovery.baseline.map(\.sleep)
-        let value = recovery.lastNight?.sleep ?? nights.last?.sleep
+        let value = last?.sleep ?? nights.last?.sleep
         let normal = HealthCall.reading("Sleep", value, base, unit: "h", floor: 0.4, format: { Recovery.hm($0) })
-        return SleepBoard(nights: nights, last: recovery.lastNight, normal: normal?.normal,
+        return SleepBoard(nights: nights, last: last, normal: normal?.normal,
                           normalText: normal.map { SleepWords.range($0.normal) })
     }
 
+    /// A night with stages reads as its stages' time asleep (deep, core
+    /// and REM), so the hero, the strip and the totals under the stages add
+    /// up. Apple Health's asleep total can differ from the stages where two
+    /// sources overlap; readiness keeps reading its own total.
+    static func reconciled(_ night: Night) -> Night {
+        guard let stages = night.stages else { return night }
+        let asleep = (stages.seconds(.deep) + stages.seconds(.core) + stages.seconds(.rem)) / 3600
+        guard asleep > 0 else { return night }
+        return Night(date: night.date, sleep: asleep, hrv: night.hrv, restingHR: night.restingHR,
+                     bed: night.bed, up: night.up, stages: stages)
+    }
+
     /// The mockup's two weeks (health-pages.html, Sleep): last night 7:24
-    /// from 10:49 PM to 6:36 AM with its stages, the normal the demo
+    /// from 10:49 PM to 6:33 AM with its stages (1:02 deep, 4:20 core and
+    /// 2:02 REM: 7:24 asleep, and 20 min awake), the normal the demo
     /// readiness reads (6:50 to 7:40). UI tests only.
     static var demo: SleepBoard {
         let cal = Calendar.current
-        let today = cal.startOfDay(for: .now)
+        // The walk's moment (-homeNow), so the fourteen nights end on its day.
+        let today = cal.startOfDay(for: HomeDemo.now)
         let hours = Mock.sleepNights
         var nights: [Night] = hours.enumerated().map { i, h in
             let day = cal.date(byAdding: .day, value: i - (hours.count - 1), to: today) ?? today
@@ -53,14 +68,14 @@ struct SleepBoard {
             let marks: [(SleepStages.Stage, Int, Int)] = [
                 (.awake, 0, 6), (.core, 6, 40), (.deep, 40, 78), (.core, 78, 120), (.rem, 120, 142),
                 (.core, 142, 190), (.deep, 190, 214), (.core, 214, 262), (.rem, 262, 296), (.awake, 296, 302),
-                (.core, 302, 352), (.rem, 352, 392), (.core, 392, 430), (.awake, 430, 438), (.rem, 438, 467),
+                (.core, 302, 352), (.rem, 352, 392), (.core, 392, 430), (.awake, 430, 438), (.rem, 438, 464),
             ]
             let spans = marks.map { m in
                 SleepStages.Span(stage: m.0, start: bed.addingTimeInterval(Double(m.1) * 60),
                                  end: bed.addingTimeInterval(Double(m.2) * 60))
             }
             nights[nights.count - 1] = Night(date: today, sleep: lastHours, hrv: nil, bed: bed,
-                                             up: bed.addingTimeInterval(467 * 60), stages: SleepStages.from(spans))
+                                             up: bed.addingTimeInterval(464 * 60), stages: SleepStages.from(spans))
         }
         let normal = 6.8333...7.6667
         return SleepBoard(nights: nights, last: nights.last, normal: normal, normalText: SleepWords.range(normal))

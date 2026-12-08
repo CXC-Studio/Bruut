@@ -41,14 +41,16 @@ final class StepChartModel {
             out[day] = StepDayValue(date: day, steps: max(d.steps, out[day]?.steps ?? 0), goal: d.goal,
                                     excused: d.kind == .sick || d.kind == .save)
         }
-        let today = cal.startOfDay(for: .now)
+        // Now, or the screenshot walk's moment (-homeNow, UI tests only).
+        let now = HomeDemo.now
+        let today = cal.startOfDay(for: now)
         if store.loaded {
             out[today] = StepDayValue(date: today, steps: store.count, goal: store.goal.goal, excused: store.sick)
         }
         days = out
         firstDay = out.keys.min()
-        streak = StepBuckets.goalStreak(out, today: .now, calendar: cal)
-        usualByNow = StepBuckets.usualByNow(history.recentHours, now: .now, calendar: cal)
+        streak = StepBuckets.goalStreak(out, today: now, calendar: cal)
+        usualByNow = StepBuckets.usualByNow(history.recentHours, now: now, calendar: cal)
     }
 }
 
@@ -112,13 +114,13 @@ struct StepChartCard: View {
 
     private var range: StepRange { StepRange(rawValue: rangeRaw) ?? .day }
     private var cal: Calendar { model.calendar }
-    private var anchor: Date { StepBuckets.shift(.now, range, by: offset, calendar: cal) }
+    private var anchor: Date { StepBuckets.shift(HomeDemo.now, range, by: offset, calendar: cal) }
 
     private func period(_ range: StepRange, at date: Date) -> StepPeriod {
         let hours = (range == .day && offset == 0) ? store.today.hours : pastHours
         return StepBuckets.period(range, containing: date, days: model.days, hours: hours,
                                   hourTarget: StepRules.hourTarget, firstDay: model.firstDay,
-                                  now: .now, calendar: cal)
+                                  now: HomeDemo.now, calendar: cal)
     }
 
     var body: some View {
@@ -187,7 +189,7 @@ struct StepChartCard: View {
             let end = cal.date(byAdding: .day, value: -1, to: p.interval.end) ?? start
             return "\(start.formatted(.dateTime.month(.abbreviated).day())) – \(end.formatted(.dateTime.month(.abbreviated).day())) · a day"
         case .month:
-            let name = cal.isDate(start, equalTo: .now, toGranularity: .year)
+            let name = cal.isDate(start, equalTo: HomeDemo.now, toGranularity: .year)
                 ? start.formatted(.dateTime.month(.wide))
                 : start.formatted(.dateTime.month(.abbreviated).year())
             return name + " · a day"
@@ -294,6 +296,7 @@ struct StepChartCard: View {
         let rule: Color = Color.white.opacity(0.4)
         let ruleStroke = StrokeStyle(lineWidth: 1, dash: [3, 4])
         let faint = Sprint.faint
+        let chip = Sprint.s1.opacity(0.85)
         let picked = selected
         let keys = p.bars.map { "\($0.index)" }
         let labels = axisLabels(p)
@@ -327,10 +330,16 @@ struct StepChartCard: View {
                 RuleMark(y: .value("Goal", goal))
                     .foregroundStyle(rule)
                     .lineStyle(ruleStroke)
-                    .annotation(position: .top, alignment: day ? .leading : .trailing, spacing: 2) {
+                    // At the right end, on a chip of the tile's black: the
+                    // early hours' bars never cover it, and a late bar under
+                    // it still leaves it readable.
+                    .annotation(position: .top, alignment: .trailing, spacing: 2) {
                         Text(goalLabel)
                             .font(.caption2.weight(.bold))
                             .foregroundStyle(Color.white.opacity(0.7))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(chip, in: .capsule)
                     }
             }
             if let held {

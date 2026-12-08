@@ -183,7 +183,7 @@ struct OnboardingPayoff: View {
                 .frame(width: 28, height: 28)
                 .background(Sprint.s2, in: .rect(cornerRadius: 8.4, style: .continuous))
             VStack(alignment: .leading, spacing: 3) {
-                Text(item.lift.name).font(ObType.listName).foregroundStyle(Color.white)
+                Text(HomeLiftName.shown(item.lift.name)).font(ObType.listName).foregroundStyle(Color.white)
                 Text(sub).font(ObType.listLine).foregroundStyle(ObInk.grey)
             }
             .lineLimit(1)

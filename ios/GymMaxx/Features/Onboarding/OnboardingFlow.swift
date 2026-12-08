@@ -178,10 +178,21 @@ struct OnboardingFlow: View {
                 ScrollView {
                     stepBody(compact)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.bottom, 12)
+                        // Scrolled to the end, the last row clears the fade.
+                        .padding(.bottom, 28)
                 }
                 .scrollIndicators(.hidden)
                 .scrollBounceBehavior(.basedOnSize)
+                // What runs on under Continue (the Kit step's stations on
+                // an iPhone SE) fades out at the foot instead of being cut
+                // mid-pill, so it reads as more to scroll to.
+                .mask {
+                    VStack(spacing: 0) {
+                        Color.black
+                        LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom)
+                            .frame(height: 28)
+                    }
+                }
                 .id(step)
                 .transition(bodyTransition)
             }

@@ -454,6 +454,16 @@ nonisolated enum TrainCardWords {
         return "\(reps.count) sets · top set \(last)\(allOut ? "+" : "")"
     }
 
+    /// Each set of a lift whose weights change set to set: "160 × 5 · 185
+    /// × 5 · 235 × 1+", the last set's "+" when it's as many as you can.
+    /// Nil when every set is the same weight (the row's weight says it) or
+    /// a set has no weight.
+    static func sets(_ list: [(weight: Int, reps: Int, allOut: Bool)]) -> String? {
+        guard list.count > 1, let first = list.first, list.allSatisfy({ $0.weight > 0 }),
+              list.contains(where: { $0.weight != first.weight }) else { return nil }
+        return list.map { "\($0.weight) × \($0.reps)\($0.allOut ? "+" : "")" }.joined(separator: " · ")
+    }
+
     /// The card's eyebrow: "SUN 6 · TODAY", "FRI 4 · 6:12 PM", "MON 7".
     static func eyebrow(weekday: Int, day: Int, tail: String?) -> String {
         let head = "\(HomeWeek.names[min(6, max(0, weekday))]) \(day)"

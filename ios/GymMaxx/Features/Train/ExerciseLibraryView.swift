@@ -14,6 +14,8 @@ struct ExerciseLibraryView: View {
     var swapping = false
     /// A page in a tab's stack (Train's Exercises), not a sheet.
     var pushed = false
+    /// The tool pills' switch (TrainTools), on that page.
+    var switchTo: ((Route) -> Void)?
     @State private var query = ""
     @State private var kit: Equipment?
     @State private var station: Station?
@@ -22,8 +24,9 @@ struct ExerciseLibraryView: View {
     @State private var detail: Lift?
 
     init(onPick: ((Exercise) -> Void)? = nil, title: String? = nil, swapping: Bool = false, startKit: Equipment? = nil,
-         pushed: Bool = false) {
+         pushed: Bool = false, switchTo: ((Route) -> Void)? = nil) {
         self.onPick = onPick
+        self.switchTo = switchTo
         self.title = title
         self.swapping = swapping
         self.pushed = pushed
@@ -91,7 +94,7 @@ struct ExerciseLibraryView: View {
                     // train-pages.html, `?shot=library`: on the wash, the tool
                     // pills with Exercises lit, back top left.
                     BackHeader(title: "Exercises", onWash: true, date: Day.header(HomeDemo.now))
-                    TrainTools(lit: .exercises)
+                    TrainTools(lit: .exercises, switchTo: switchTo)
                 }
                 searchField
                 if !trimmed.isEmpty { searchLine }

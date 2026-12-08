@@ -635,7 +635,8 @@ struct TrainBoardState {
             let wt = Self.weight(item.lift, top: item.top)
             return TrainCardModel.LiftLine(name: item.lift.name, glyph: item.lift.glyph,
                                            scheme: TrainCardWords.scheme(reps: item.sets.map(\.reps), allOut: item.sets.last?.allOut ?? false),
-                                           weight: wt.value, unit: wt.unit, done: false)
+                                           weight: wt.value, unit: wt.unit, done: false,
+                                           sets: TrainCardWords.sets(item.sets.map { (weight: $0.weight, reps: $0.reps, allOut: $0.allOut) }))
         }
         var m = TrainCardModel(id: id, kind: .plan, eyebrow: eyebrow, title: Self.shortName(w.name),
                                spoken: "\(eyebrow). \(Self.shortName(w.name)). \(w.items.count) lifts")
@@ -769,6 +770,9 @@ struct TrainCardModel: Identifiable {
         let weight: String
         let unit: String?
         let done: Bool
+        /// Each set, when their weights differ ("160 × 5 · 185 × 5 · 235
+        /// × 1+"), for a tall row.
+        var sets: String? = nil
         var id: String { name + scheme }
     }
 
@@ -857,17 +861,30 @@ extension TrainCardModel {
 }
 
 /// How many rows fit a card and how tall they are: rows tighten from their
-/// natural height to 34, then the last becomes "+ 2 more". With room to
-/// spare (a short day on a tall card) they grow up to `most`, so the room
-/// goes to the rows instead of an empty band under them.
+/// natural height to 34, then to 32, then the last becomes "+ 2 more" and
+/// the rows left share the room it leaves (up to their natural height), so
+/// no band is left under them. With room to spare (a short day on a tall
+/// card) they grow up to `most`, so the room goes to the rows instead of an
+/// empty band under them.
 enum TrainRowFit {
     static func fit(available: CGFloat, count: Int, natural: CGFloat,
                     most: CGFloat? = nil) -> (shown: Int, height: CGFloat, more: Int) {
         guard count > 0 else { return (0, natural, 0) }
         let each = available / CGFloat(count)
         if each >= TrainLook.rowMin { return (count, min(max(natural, most ?? natural), each), 0) }
-        let shown = max(1, Int((available - TrainLook.rowMin) / TrainLook.rowMin))
-        return (min(shown, count), TrainLook.rowMin, max(0, count - shown))
+        if each >= TrainLook.rowTight { return (count, each, 0) }
+        let shown = min(count, max(1, Int((available - TrainLook.rowMin) / TrainLook.rowMin)))
+        let share = (available - TrainLook.rowMin) / CGFloat(shown)
+        return (shown, min(natural, max(TrainLook.rowMin, share)), count - shown)
+    }
+
+    /// How tall Train's rows may grow on its tall card: a day of three lifts
+    /// or fewer fills it (up to 120 a row, where each set shows), a longer
+    /// day up to 14 over its natural height.
+    static func most(count: Int, natural: CGFloat, available: CGFloat) -> CGFloat {
+        let roomy = natural + TrainLook.rowRoomy
+        guard count > 0, count <= 3 else { return roomy }
+        return max(roomy, min(TrainLook.rowTall, available / CGFloat(count)))
     }
 }
 
@@ -888,7 +905,8 @@ struct TrainDayCard: View {
     var body: some View {
         let available = height - model.rowsTop - 12
         let fit = TrainRowFit.fit(available: available, count: model.rowCount, natural: model.naturalRow,
-                                  most: fills ? model.naturalRow + TrainLook.rowRoomy : nil)
+                                  most: fills ? TrainRowFit.most(count: model.rowCount, natural: model.naturalRow,
+                                                                 available: available) : nil)
         // A day with very few rows (two or three) still leaves room once
         // they've grown: half of it goes above the rows, so the list sits
         // in the card's space rather than over an empty foot.
@@ -983,7 +1001,7 @@ struct TrainDayCard: View {
             case .plan:
                 ForEach(Array(model.lifts.prefix(fit.shown).enumerated()), id: \.offset) { i, l in
                     TrainLiftRow(name: l.name, glyph: l.glyph, scheme: l.scheme, weight: l.weight, unit: l.unit,
-                                 done: l.done, height: fit.height)
+                                 done: l.done, height: fit.height, sets: l.sets)
                         .overlay(alignment: .top) { if i > 0 { TrainRule() } }
                 }
             case .trained:

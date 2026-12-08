@@ -86,6 +86,7 @@ struct WorkoutPreview: View {
             .padding(.horizontal, Space.gutter)
             // The nav floats over the page: Start ends 20 above it.
             .padding(.bottom, BottomNav.floating(workout: session.isActive) + HomeLook.navGap)
+            .background { SlotBackdrop() }
             .accessibilityIdentifier("previewStart")
         }
         .dayWash(rest: false)

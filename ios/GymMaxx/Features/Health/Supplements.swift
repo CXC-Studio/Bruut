@@ -367,10 +367,14 @@ struct SupplementsPage: View {
                     .frame(height: 34)
             }
             Spacer(minLength: 6)
+            // One line each, as the mockup sets them: the squares give way
+            // (they narrow from 34) before "this week" ever wraps.
             VStack(alignment: .trailing, spacing: 5) {
                 Text("\(taken) of \(possible)").wide(.cell).foregroundStyle(Color.white).lineLimit(1).fixedSize()
-                Text("this week").font(HealthLook.change).foregroundStyle(Sprint.faint)
+                Text("this week").font(HealthLook.change).foregroundStyle(Sprint.faint).lineLimit(1).fixedSize()
             }
+            .fixedSize()
+            .layoutPriority(1)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("This week: \(taken) of \(possible) taken")

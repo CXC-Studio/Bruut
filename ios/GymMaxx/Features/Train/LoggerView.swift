@@ -983,7 +983,7 @@ struct LoggerView: View {
             .accessibilityIdentifier("logSet")
         } else if let next = upNext {
             Button { selectLift(next.index) } label: {
-                ActionButtonLabel(title: "Next: \(next.lift.name)", trailing: .play, dock: true, flush: true)
+                ActionButtonLabel(title: "Next: \(HomeLiftName.shown(next.lift.name))", trailing: .play, dock: true, flush: true)
             }
             .pressFeel()
             .accessibilityLabel("Next: \(next.lift.name)")
@@ -1300,7 +1300,7 @@ private struct LiftSection: View {
             }
             .frame(minHeight: 32)
             Button { openDetail(.history) } label: {
-                Text(lift.name)
+                Text(HomeLiftName.shown(lift.name))
                     .wide(current ? .screen : .lift)
                     .foregroundStyle(Color.white)
                     .lineLimit(2).minimumScaleFactor(0.8)
@@ -3004,7 +3004,7 @@ private struct FoldedLiftRow: View {
         Button(action: open) {
             HStack(spacing: Space.g3) {
                 LiftThumb(name: lift.name, glyph: lift.glyph, size: 34)
-                Text(lift.name)
+                Text(HomeLiftName.shown(lift.name))
                     .tTitle()
                     .foregroundStyle(Color.white)
                     .lineLimit(2)
