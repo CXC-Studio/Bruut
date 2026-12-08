@@ -71,13 +71,26 @@ struct DoneView: View {
             }
             .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize)
+            // The content fades out before it reaches Done, so nothing
+            // scrolls under the button or the lift keys and nothing has to
+            // be drawn over it there.
+            .mask {
+                VStack(spacing: 0) {
+                    Color.black
+                    LinearGradient(colors: [Color.black, Color.black.opacity(0)], startPoint: .top, endPoint: .bottom)
+                        .frame(height: Self.footFade)
+                }
+                .ignoresSafeArea(edges: .top)
+            }
+            .background { backdrop }
 
             actions(k)
         }
         .sprintScreen()
-        // The red wash comes back to close the workout.
-        .background { DayWash(rest: false, height: 640) }
-        .bruutBackground()
+        // Under the foot, only the page's plain black: Done and the lift
+        // keys float on it in their own containers, with no wash, grain or
+        // panel behind them.
+        .background(Sprint.bg)
         .sheet(isPresented: $sharing) {
             ShareCardView(workout: k.story)
                 .bruutSheet()
@@ -736,6 +749,36 @@ struct DoneView: View {
                 .foregroundStyle(TrainLook.switcherIdle.opacity(0.5))
                 .frame(width: compact ? 41 : 44, height: 44)
         }
+    }
+
+    /// How far over the foot's top the content and the backdrop fade out.
+    private static let footFade: CGFloat = 24
+    /// The red wash's height on a tall phone.
+    private static let washHeight: CGFloat = 640
+
+    /// The page behind the scroll, from the top of the screen to the foot:
+    /// the grain and the red wash that comes back to close the workout.
+    /// The wash ends by the foot (shorter on an iPhone SE, where 640 would
+    /// reach the buttons), and both fade out over the foot's top, so the
+    /// translucent key bar never picks up red or grain.
+    private var backdrop: some View {
+        GeometryReader { g in
+            ZStack(alignment: .top) {
+                GrainLayer()
+                DayWash(rest: false, height: min(Self.washHeight, g.size.height))
+            }
+        }
+        .mask {
+            VStack(spacing: 0) {
+                Color.black
+                LinearGradient(colors: [Color.black, Color.black.opacity(0)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: Self.footFade)
+            }
+        }
+        .padding(.horizontal, -Space.gutter)
+        .ignoresSafeArea(edges: .top)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     /// The nav's frosted pill.
