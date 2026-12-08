@@ -8,10 +8,10 @@ import Foundation
 // walk can render exact frames (-splashAt).
 //
 // Frame 0 is the app icon's mark (also the static launch image). Then the
-// mark splits: the B rises and becomes the BRUUT wordmark, which travels to
-// its place at the centre of Home's top row; the three plates fall like a
-// drop and squash on impact into the week squares on Home's workout card;
-// Home arrives round them. With nothing honest to land on, the mark plays
+// mark splits: the B rises and becomes the BRUUT wordmark, which travels up
+// and left to its place at the left of Home's top row; the three plates
+// fall like a drop and squash on impact into the week squares on Home's
+// workout card; Home arrives round them. With nothing honest to land on, the mark plays
 // S-A2 · Stamp instead: the plates slide in behind the B, the B becomes the
 // word, the red rises, the word travels to its place.
 
@@ -70,7 +70,7 @@ nonisolated enum SplashLanding: Equatable, Sendable {
 
 /// One of Home's pieces that arrives as the splash ends.
 nonisolated enum SplashPart: Hashable, Sendable {
-    case date, wordmark, avatar, greeting, card, day(Int), steps, water, slot, nav
+    case wordmark, avatar, greeting, card, day(Int), steps, water, slot, nav
 }
 
 /// The splash's timelines, its geometry and Home's arrival.
@@ -241,10 +241,16 @@ nonisolated enum SplashScript {
         let plane: Double
     }
 
-    /// Where the word starts: 2.75 times `target`, centred over the mark.
+    /// The big word sits `bigNudge` right of the mark's middle: its heavy
+    /// B reads left of centre.
+    static let bigNudge: CGFloat = 1.5
+
+    /// Where the word starts: 2.75 times `target`, centred over the mark
+    /// (`bigNudge` right of it), wherever Home's wordmark is. From there it
+    /// travels to `target`: up and to the left, to Home's top-left corner.
     static func bigBox(target: CGRect, mark: CGPoint, times: Times) -> CGRect {
         let w = target.width * bigWord, h = target.height * bigWord
-        return CGRect(x: target.midX - w / 2, y: mark.y + times.wordDrop - h / 2, width: w, height: h)
+        return CGRect(x: mark.x + bigNudge - w / 2, y: mark.y + times.wordDrop - h / 2, width: w, height: h)
     }
 
     static func word(t: Double, times: Times, mark: CGPoint, target: CGRect, screen: CGSize) -> Word {
@@ -299,7 +305,7 @@ nonisolated enum SplashScript {
             case .water: return arrive(t, 0.84, 0.15, lift: 14)
             case .slot: return arrive(t, 0.86, 0.15, lift: 14)
             case .nav: return arrive(t, 0.88, 0.15, lift: 14)
-            case .avatar, .date: return arrive(t, 0.89, 0.15, lift: 14)
+            case .avatar: return arrive(t, 0.89, 0.15, lift: 14)
             case .greeting: return arrive(t, 0.90, 0.15, lift: 14)
             case .day(let i):
                 let dest = landing.days.map(\.index)
@@ -321,7 +327,7 @@ nonisolated enum SplashScript {
         case .water: return arrive(t, 0.81, 0.13, lift: 14)
         case .slot: return arrive(t, 0.83, 0.13, lift: 14)
         case .nav: return arrive(t, 0.85, 0.13, lift: 14)
-        case .avatar, .date: return arrive(t, 0.86, 0.13, lift: 14)
+        case .avatar: return arrive(t, 0.86, 0.13, lift: 14)
         case .greeting: return arrive(t, 0.87, 0.13, lift: 14)
         }
     }

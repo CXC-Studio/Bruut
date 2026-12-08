@@ -20,6 +20,13 @@ struct SplashPlanTests {
         return SplashHome(day: day, week: week, rest: rest)
     }
 
+    /// Home's wordmark (L4) on a 402 pt phone: its box in from the gutter
+    /// by the shear's overhang, centred on the 44 pt row at 88.
+    private var homeWordmark: CGRect {
+        CGRect(x: Space.gutter + HomeLook.wordmarkFoot, y: 76,
+               width: BrandWordmark.width(height: HomeLook.wordmarkHeight), height: HomeLook.wordmarkHeight)
+    }
+
     private func landed(_ home: SplashHome) -> [Int] { SplashLanding.pick(home).days.map(\.index) }
     private func green(_ home: SplashHome) -> [Bool] { SplashLanding.pick(home).days.map(\.trained) }
 
@@ -151,8 +158,7 @@ struct SplashPlanTests {
             #expect(p.stage == .held)
             #expect(p.centre == CGPoint(x: from.midX, y: from.midY))
         }
-        let target = CGRect(x: 162, y: 74, width: 79.2, height: 24)
-        let w = S.word(t: 0, times: S.split, mark: mark, target: target, screen: screen)
+        let w = S.word(t: 0, times: S.split, mark: mark, target: homeWordmark, screen: screen)
         #expect(w.bOpacity == 1)
         #expect(w.opacity == 0)
         #expect(w.bScale == S.k)
@@ -216,7 +222,7 @@ struct SplashPlanTests {
     @Test func theBRisesIntoTheWordAndTheWordTravelsToItsPlace() {
         let screen = CGSize(width: 402, height: 874)
         let mark = S.markCentre(screen)
-        let target = CGRect(x: 162.4, y: 74, width: 79.2, height: 24)
+        let target = homeWordmark
         var last = S.word(t: 0, times: S.split, mark: mark, target: target, screen: screen)
         var t = 0.001
         while t <= S.split.total {
@@ -236,17 +242,54 @@ struct SplashPlanTests {
         #expect(abs(last.scale - 1) < 0.000_1)
         #expect(abs(last.shown - 1) < 0.000_1)
         #expect(last.plane == 0)
-        // Straight up: the big word is centred over the wordmark's middle,
-        // above the mark.
+        // The big word is centred over the mark (1.5 pt right of it, its
+        // heavy B reads left of centre), above it, wherever Home's
+        // wordmark is; then it travels up and left to the corner.
         let big = S.bigBox(target: target, mark: mark, times: S.split)
-        #expect(abs(big.midX - target.midX) < 0.001)
+        #expect(abs(big.midX - (mark.x + S.bigNudge)) < 0.001)
         #expect(big.midY < mark.y)
+        #expect(target.minX < big.minX)
+        #expect(target.minY < big.minY)
+    }
+
+    @Test func theWordLandsOnHomesTopLeftWordmark() {
+        for screen in [CGSize(width: 402, height: 874), CGSize(width: 375, height: 667)] {
+            let mark = S.markCentre(screen)
+            let target = homeWordmark
+            for times in [S.split, S.stamp] {
+                // The last frame: exactly Home's wordmark box, full size,
+                // so the drawn word's B foot is on the gutter.
+                let end = S.word(t: times.total, times: times, mark: mark, target: target, screen: screen)
+                #expect(abs(end.origin.x - target.minX) < 0.001)
+                #expect(abs(end.origin.y - target.minY) < 0.001)
+                #expect(abs(end.scale - 1) < 0.000_1)
+                let ink = WordmarkPath.path(height: target.height * end.scale).boundingRect
+                    .offsetBy(dx: end.origin.x, dy: end.origin.y)
+                #expect(abs(ink.minX - Space.gutter) < 0.001)
+                #expect(abs(ink.width - (BrandWordmark.width(height: target.height) + HomeLook.wordmarkFoot * 2)) < 0.001)
+                // In flight it only ever moves up and to the left.
+                var last = S.word(t: times.flyFrom, times: times, mark: mark, target: target, screen: screen)
+                var t = times.flyFrom
+                while t <= times.flyTo {
+                    let w = S.word(t: t, times: times, mark: mark, target: target, screen: screen)
+                    #expect(w.origin.x <= last.origin.x + 0.000_1)
+                    #expect(w.origin.y <= last.origin.y + 0.000_1)
+                    last = w
+                    t += 0.005
+                }
+            }
+            // Before it flies the word is where it was with the centred
+            // header: centred over the mark, so frame 0 to 0.56 is unchanged.
+            let centred = CGRect(x: screen.width / 2 + S.bigNudge - target.width / 2, y: 74,
+                                 width: target.width, height: target.height)
+            #expect(S.bigBox(target: target, mark: mark, times: S.split) == S.bigBox(target: centred, mark: mark, times: S.split))
+        }
     }
 
     @Test func homeArrivesAndTheLastFrameIsHome() {
         let split = SplashLanding.split(days: [SplashLanding.Day(index: 0, trained: true), SplashLanding.Day(index: 2, trained: true),
                                                SplashLanding.Day(index: 4, trained: true)], today: 6)
-        let parts: [SplashPart] = [.date, .wordmark, .avatar, .greeting, .card, .steps, .water, .slot, .nav]
+        let parts: [SplashPart] = [.wordmark, .avatar, .greeting, .card, .steps, .water, .slot, .nav]
             + (0..<7).map { SplashPart.day($0) }
         for landing in [split, SplashLanding.stamp] {
             let total = S.times(landing).total

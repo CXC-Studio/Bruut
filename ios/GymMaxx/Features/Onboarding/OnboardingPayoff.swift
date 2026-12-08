@@ -6,10 +6,12 @@ import SwiftUI
 /// `HomeFirstScreen`, the card's range, the tiles' and the button's room),
 /// so the card is the same view (`HomeWorkoutCard`) with the same model
 /// (`HomeCardContent.dayOne`) at the same place and size as on the first
-/// Home. Where Home's header has the date, the wordmark and the avatar,
-/// the payoff has Back and the six bars, all done; the greeting is
-/// Home's. Under the card, where Home's tiles and button will be: PICKED
-/// FOR YOU with Change (opens Programs), the program and its line with
+/// Home. Where Home's top row has the wordmark and the avatar, the
+/// payoff has Back, with the six bars under it, all done, where every
+/// step has them (`ObTop`); the greeting's line is Home's (L4), the
+/// greeting at the left and the date at the right. Under the card, where
+/// Home's tiles and button will be: PICKED FOR YOU with Change (opens
+/// Programs), the program and its line with
 /// the answers in it, day one's first lifts, then grey Home and white
 /// "▶ Start Squat". After 8 PM the first workout is tomorrow: grey Train
 /// now and white Go to Home. Home and Start both end onboarding.
@@ -49,10 +51,12 @@ struct OnboardingPayoff: View {
         let below = HomeLook.slotGap(room: room) + HomeLook.navGap + BottomNav.floating(workout: false)
         VStack(spacing: 0) {
             HomeFirstScreen(fold: fold, flexible: 1, bodyRange: HomeView.cardRange(card)) {
-                HomeTopRow(greeting: HomeView.greeting(now, name: name)) {
-                    HStack(spacing: 12) {
-                        ObBack(action: back)
-                        ObBars(step: ObBars.steps + 1)
+                HomeTopRow(greeting: HomeView.greeting(now, name: name), date: now) {
+                    ObTop(step: ObBars.steps + 1, compact: compact) {
+                        HStack(spacing: 0) {
+                            ObBack(action: back)
+                            Spacer(minLength: 0)
+                        }
                     }
                 }
                 .padding(.bottom, Space.g3)

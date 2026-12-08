@@ -95,16 +95,60 @@ enum ObLayout {
     }
 }
 
+/// The top of every step (O3, design/bruut-ahead/onboarding-O3-step2.png):
+/// Home's 44 pt top row riding `lift` higher than Home's, and the six bars
+/// as one full-width row under it, at the same place on every step and on
+/// the payoff. Laid out as Home's row (44 tall, 4 under the status bar),
+/// so the strip and the payoff's card stay where Home's layout puts them.
+enum ObTopLayout {
+    /// How far the row rides above Home's: 8 (5 on an iPhone SE), so the
+    /// bars fit between it and the strip.
+    static func lift(compact: Bool) -> CGFloat { compact ? 5 : 8 }
+    /// Between Back's foot and the bars.
+    static let barGap: CGFloat = 6
+    static let barHeight: CGFloat = 4
+    /// The bars' top, from the row's laid-out top: `barGap` under Back's
+    /// circle, centred on the lifted row. 39 (42 on the SE).
+    static func barTop(compact: Bool) -> CGFloat {
+        Space.minHit / 2 - lift(compact: compact) + ObBack.size / 2 + barGap
+    }
+    /// From the row's laid-out foot to the strip: 10 (8 on the SE), which
+    /// leaves 11 (6) between the bars and the strip.
+    static func stripGap(compact: Bool) -> CGFloat { compact ? 8 : 10 }
+}
+
+/// `ObTopLayout` drawn: the row (step 1: BRUUT where Back will be, and
+/// Skip; later Back, and Not now on Apple Health; the payoff Back), and
+/// the bars under it. Only the row's corner changes between steps; the
+/// bars never move.
+struct ObTop<Row: View>: View {
+    let step: Int
+    let compact: Bool
+    @ViewBuilder var row: Row
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            row
+                .frame(maxWidth: .infinity, minHeight: Space.minHit, maxHeight: Space.minHit)
+                .offset(y: -ObTopLayout.lift(compact: compact))
+            ObBars(step: step)
+                .offset(y: ObTopLayout.barTop(compact: compact))
+        }
+        .frame(maxWidth: .infinity, minHeight: Space.minHit, maxHeight: Space.minHit, alignment: .topLeading)
+    }
+}
+
 // MARK: - R1 controls
 
 /// Back on the wash: a 38 pt circle, black 26% with a white 12% edge.
 struct ObBack: View {
     let action: () -> Void
+    static let size: CGFloat = 38
 
     var body: some View {
         Button(action: action) {
             ObIconView(icon: .back, size: 16, tone: .plain(.white))
-                .frame(width: 38, height: 38)
+                .frame(width: Self.size, height: Self.size)
                 .background(ObInk.onWash, in: .circle)
                 .overlay { Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1) }
                 .contentShape(MinHitShape())
@@ -149,11 +193,12 @@ struct ObBars: View {
             ForEach(0..<Self.steps, id: \.self) { i in
                 RoundedRectangle(cornerRadius: 2)
                     .fill(i < step ? Color.white : Color.black.opacity(0.24))
-                    .frame(height: 4)
+                    .frame(height: ObTopLayout.barHeight)
             }
         }
         .accessibilityElement()
         .accessibilityLabel(step > Self.steps ? "All steps done" : "Step \(step) of \(Self.steps)")
+        .accessibilityIdentifier("obBars")
     }
 }
 

@@ -194,21 +194,18 @@ struct HomeView: View {
 
     // MARK: Top row
 
-    /// The header (D2, design/bruut-ahead/home-header.png): BRUUT in black
-    /// at the row's centre (1.5 pt right of it), the avatar that opens
-    /// Profile at the right, the date on the left ("SUN" over "Dec 6"),
-    /// then the greeting centred under the mark. The calendar lives on
-    /// Progress.
+    /// The header (L4, design/bruut-ahead/home-header-L4.png): BRUUT in
+    /// black at the top left, the B's foot on the gutter, and the avatar
+    /// that opens Profile at the right; nothing else in the row. Under it
+    /// one line: the greeting on the left gutter, the date ("Sun, Dec 6")
+    /// on the right. The calendar lives on Progress.
     private func topRow(_ now: Date) -> some View {
-        HomeTopRow(greeting: Self.greeting(now, name: name), splash: true) {
+        HomeTopRow(greeting: Self.greeting(now, name: name), date: now, splash: true) {
             HStack(alignment: .center, spacing: 0) {
-                HomeDateMark(date: now)
-                    .splashArrival(.date)
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 HomeWordmark(splash: true)
+                Spacer(minLength: Space.g3)
                 ProfileButton(size: 36)
                     .splashArrival(.avatar)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
     }
@@ -512,38 +509,34 @@ enum HomeDemo {
 
 // MARK: - Home pieces
 
-/// Home's top row and the greeting centred under it (D2): the row at least
-/// 44 tall, the greeting 8 under it. Home fills the row with the date, the
-/// wordmark and the avatar; onboarding fills it with its own controls, so
-/// its wordmark (step 1) and its payoff's card sit exactly where Home's do.
+/// Home's top row and the greeting's line under it (L4): the row at least
+/// 44 tall, the line 8 under it. Home fills the row with the wordmark and
+/// the avatar; onboarding fills it with its own controls (`ObTop`), so its
+/// wordmark (step 1) and its payoff's card sit where Home's do.
 struct HomeTopRow<Row: View>: View {
-    /// Nil leaves the greeting out (onboarding's question steps).
+    /// Nil leaves the greeting's line out (onboarding's question steps).
     var greeting: String?
-    /// Home's: the greeting arrives as the launch splash ends.
+    /// The day at the line's right; nil leaves it out.
+    var date: Date? = nil
+    /// Home's: the line arrives as the launch splash ends.
     var splash = false
     @ViewBuilder var row: Row
 
     var body: some View {
-        VStack(alignment: .center, spacing: Space.g2) {
-            row.frame(minHeight: Space.minHit)
+        VStack(alignment: .leading, spacing: Space.g2) {
+            row.frame(maxWidth: .infinity, minHeight: Space.minHit)
             if let greeting {
-                Text(greeting)
-                    .font(HomeLook.greetingLine)
-                    .foregroundStyle(Color.white.opacity(0.86))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .frame(maxWidth: .infinity)
+                HomeGreetingLine(greeting: greeting, date: date, identifier: splash ? "homeGreeting" : "obGreeting")
                     .splashArrival(splash ? .greeting : nil)
-                    .accessibilityIdentifier(splash ? "homeGreeting" : "obGreeting")
             }
         }
     }
 }
 
-/// BRUUT at the centre of Home's top row, 1.5 pt right of it (its heavy B
-/// reads left of centre), with clear space either side. On Home the launch
-/// splash's word lands exactly here (SplashStage), so it reads the mark's
-/// frame as drawn, nudge and all.
+/// BRUUT at the left of Home's top row, its box in from the gutter by
+/// the shear's overhang so the B's foot is on the gutter. On Home the
+/// launch splash's word lands exactly here (SplashStage), so it reports
+/// the mark's own box, as drawn.
 struct HomeWordmark: View {
     var splash = false
 
@@ -555,8 +548,7 @@ struct HomeWordmark: View {
                 if reports { SplashStage.shared.noteWordmark(frame) }
             }
             .splashArrival(reports ? .wordmark : nil)
-            .offset(x: HomeLook.wordmarkNudge)
-            .padding(.horizontal, HomeLook.wordmarkClear)
+            .padding(.leading, HomeLook.wordmarkFoot)
             .accessibilityAddTraits(.isHeader)
     }
 }

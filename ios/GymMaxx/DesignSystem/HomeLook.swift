@@ -13,8 +13,9 @@ enum HomeLook {
 
     /// "Good afternoon, Sam".
     static var greeting: Font { .system(.title3, weight: .semibold) }
-    /// The greeting centred under the top row (D2): Inter Medium 15, as
-    /// the subheadline, so it follows Dynamic Type.
+    /// The greeting's line under the top row (L4), the greeting at the
+    /// left and the date at the right: SF Pro Medium 15, as the
+    /// subheadline, so it follows Dynamic Type.
     static var greetingLine: Font { .subheadline.weight(.medium) }
     /// The day number in the top row.
     static var dayNumber: Font { .numeral(44) }
@@ -76,22 +77,20 @@ enum HomeLook {
     /// Clear space between the Start button and the floating nav.
     static let navGap: CGFloat = 20
 
-    // MARK: The header (D2)
+    // MARK: The header (L4)
 
-    /// The date on the left of the top row: the weekday in caps, Inter
-    /// Bold 11 at 10% tracking, white 70%, over "Dec 6" in the card's
-    /// Unbounded at 17.
-    static var dateCaps: Font { .system(size: 11, weight: .bold) }
-    static let dateCapsTracking: CGFloat = 1.1
-    static let dateSize: CGFloat = 17
-    static var dateDay: Font { TileType.number(dateSize) }
     /// The wordmark's height on Home's top row.
     static let wordmarkHeight: CGFloat = 24
-    /// The wordmark sits 1.5 pt right of the row's centre: its heavy B
-    /// makes the italic mark read left of centre.
-    static let wordmarkNudge: CGFloat = 1.5
-    /// The least clear space between the date and the wordmark.
-    static let wordmarkClear: CGFloat = 10
+    /// How far the wordmark's box sits in from the gutter: BrandWordmark's
+    /// 11° shear pushes the B's foot this far left of its box (half the
+    /// shear of its height), so the foot lands on the gutter, in line
+    /// with the greeting and the card's edge.
+    static var wordmarkFoot: CGFloat { wordmarkHeight * SplashScript.shear / 2 }
+    /// The greeting's white, and the quieter date's at the line's right.
+    static let greetingInk: Double = 0.86
+    static let dateInk: Double = 0.64
+    /// The least space between the greeting and the date on their line.
+    static let greetingDateGap: CGFloat = 12
 
     // MARK: The workout card (home.html, CE2)
 
@@ -904,46 +903,52 @@ struct HomeFirstScreen: Layout {
     }
 }
 
-// MARK: - The header's date (D2)
+// MARK: - The greeting's line (L4)
 
-/// Home's two-line date: "SUN" over "Dec 6", in the phone's language.
+/// Home's date: "Sun, Dec 6", as every other tab's header writes it
+/// (`Day.header`), in the phone's language.
 enum HomeDate {
-    static func weekday(_ date: Date, locale: Locale = .autoupdatingCurrent) -> String {
-        date.formatted(Date.FormatStyle(locale: locale).weekday(.abbreviated)).uppercased(with: locale)
+    static func line(_ date: Date, locale: Locale = .autoupdatingCurrent) -> String {
+        date.formatted(Date.FormatStyle(locale: locale).weekday(.abbreviated).month(.abbreviated).day())
     }
 
-    static func day(_ date: Date, locale: Locale = .autoupdatingCurrent) -> String {
-        date.formatted(Date.FormatStyle(locale: locale).month(.abbreviated).day())
-    }
-
-    /// The width the date may take on a row `width` wide (inside the
-    /// gutters): half of what the centred wordmark and its clear space
-    /// leave. The date shrinks to fit it rather than touch the mark.
-    static func room(rowWidth width: CGFloat, wordmark: CGFloat) -> CGFloat {
-        max(0, (width - wordmark - 2 * HomeLook.wordmarkClear) / 2 - HomeLook.wordmarkNudge)
+    /// The width the greeting may take on a line `width` wide (inside the
+    /// gutters) beside a date `date` wide: the date keeps its whole width,
+    /// the gap stays, and the greeting gives first.
+    static func greetingRoom(lineWidth width: CGFloat, date: CGFloat) -> CGFloat {
+        max(0, width - date - HomeLook.greetingDateGap)
     }
 }
 
-/// The date on Home's top row, no container: the weekday caps over the
-/// month and day. It shrinks before it would reach the wordmark.
-struct HomeDateMark: View {
-    let date: Date
+/// The line under Home's top row (L4, design/bruut-ahead/home-header-L4.png):
+/// the greeting on the left gutter, white 86%, and the date on the right
+/// one, white 64%, both SF Pro Medium 15. The date keeps its whole width;
+/// a long greeting shrinks a little (to 80%), then truncates, so the two
+/// never touch, even on an iPhone SE.
+struct HomeGreetingLine: View {
+    let greeting: String
+    /// Nil: the greeting alone.
+    var date: Date?
+    var identifier: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(HomeDate.weekday(date))
-                .font(HomeLook.dateCaps)
-                .tracking(HomeLook.dateCapsTracking)
-                .foregroundStyle(Color.white.opacity(0.7))
-            Text(HomeDate.day(date))
-                .font(HomeLook.dateDay)
-                .tracking(-0.035 * HomeLook.dateSize)
-                .foregroundStyle(Color.white)
+        HStack(alignment: .firstTextBaseline, spacing: HomeLook.greetingDateGap) {
+            Text(greeting)
+                .foregroundStyle(Color.white.opacity(HomeLook.greetingInk))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier(identifier)
+            if let date {
+                Text(HomeDate.line(date))
+                    .foregroundStyle(Color.white.opacity(HomeLook.dateInk))
+                    .lineLimit(1)
+                    .fixedSize()
+                    .layoutPriority(1)
+                    .accessibilityLabel(date.formatted(.dateTime.weekday(.wide).month(.wide).day()))
+                    .accessibilityIdentifier("homeDate")
+            }
         }
-        .lineLimit(1)
-        .minimumScaleFactor(0.6)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(date.formatted(.dateTime.weekday(.wide).month(.wide).day()))
-        .accessibilityIdentifier("homeDate")
+        .font(HomeLook.greetingLine)
     }
 }

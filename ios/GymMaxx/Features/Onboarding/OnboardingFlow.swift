@@ -161,19 +161,19 @@ struct OnboardingFlow: View {
 
     // MARK: The page
 
-    /// Steps 1 to 6: Home's top row with the controls, the strip, the
-    /// step's question and answers, the button at the foot. The header and
-    /// the strip stay put between steps; the question and answers slide
-    /// (cross-fade under Reduce Motion).
+    /// Steps 1 to 6: the top row with the controls and the bars under it,
+    /// the strip, the step's question and answers, the button at the foot.
+    /// The header and the strip stay put between steps; the question and
+    /// answers slide (cross-fade under Reduce Motion).
     private func questionPage(_ compact: Bool) -> some View {
         let s = strip
         return VStack(spacing: 0) {
-            header
+            header(compact)
                 .padding(.top, Space.g1)
             HomeCardStrip(content: s.card, greeting: s.greeting, readinessSlot: s.readinessSlot, compact: compact)
                 .modifier(ObCardGrow(space: reduceMotion ? nil : cardSpace))
                 .sprintAnimation(Motion.settle, value: s)
-                .padding(.top, compact ? 8 : 10)
+                .padding(.top, ObTopLayout.stripGap(compact: compact))
             ZStack(alignment: .top) {
                 ScrollView {
                     stepBody(compact)
@@ -210,27 +210,22 @@ struct OnboardingFlow: View {
                            removal: .move(edge: forward ? .leading : .trailing).combined(with: .opacity))
     }
 
-    /// Home's top row (D2): on Name the bars, BRUUT where Home has it and
-    /// Skip; after it Back, the bars, and Not now on Apple Health.
-    @ViewBuilder private var header: some View {
-        if step == .name {
-            HomeTopRow(greeting: nil) {
-                HStack(spacing: 0) {
-                    ObBars(step: 1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+    /// The top (O3, `ObTop`): on Name, BRUUT where Back will be and Skip;
+    /// after it Back, and Not now on Apple Health. The six bars run full
+    /// width under the row and never move.
+    private func header(_ compact: Bool) -> some View {
+        ObTop(step: step.rawValue, compact: compact) {
+            HStack(spacing: 0) {
+                if step == .name {
                     HomeWordmark()
+                    Spacer(minLength: Space.g3)
                     ObWashPill(title: "Skip") {
                         name = ""
                         go(.goal)
                     }
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                }
-            }
-        } else {
-            HomeTopRow(greeting: nil) {
-                HStack(spacing: 12) {
+                } else {
                     ObBack(action: back)
-                    ObBars(step: step.rawValue)
+                    Spacer(minLength: Space.g3)
                     if step == .health {
                         ObWashPill(title: "Not now") { go(.payoff) }
                     }
