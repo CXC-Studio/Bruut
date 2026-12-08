@@ -45,7 +45,7 @@ struct DoneFlowModelTests {
                 #expect(done.done.count == 1)
                 #expect(done.week.target >= 1)
                 // The workout is in the log before Done shows.
-                #expect(TrainingLog.logs.count == 1)
+                #expect(TrainingLog.logs.contains { $0.volume == done.summary.volume && $0.name == done.summary.name })
                 s.close()
                 #expect(!s.showsDone)
                 WorkoutSession.persists = true
