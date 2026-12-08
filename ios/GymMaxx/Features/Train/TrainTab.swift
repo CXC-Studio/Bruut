@@ -72,10 +72,11 @@ struct TrainView: View {
             placed += 1
             if viewID == nil { viewID = Self.startCard(board) }
             // Design-review renders (Scripts/screens.sh): the plan editor over Train.
-            // A main run loop timer, not `Task.sleep` (`StageTimer`); asked
-            // again if a busy launch dropped the sheet.
+            // Asked for as the tab appears (work deferred past the first
+            // frames could wait the whole walk on a busy runner), and once
+            // more on a run loop timer if a busy launch dropped the sheet.
             if ScreenStage.screen == "editor", !editing {
-                StageTimer.after(0.5) { editing = true }
+                editing = true
                 StageTimer.after(3.5) {
                     guard !ScreenStage.coverUp else { return }
                     editing = false

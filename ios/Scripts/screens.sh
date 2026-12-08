@@ -6,6 +6,7 @@
 set -u
 UDID="$1"; APP="$2"; OUT="$3"
 BUNDLE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist")
+EXE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$APP/Info.plist")
 mkdir -p "$OUT"
 xcrun simctl bootstatus "$UDID" -b
 xcrun simctl status_bar "$UDID" override --time 9:41 --dataNetwork wifi --wifiBars 3 --cellularBars 4 --batteryState charged --batteryLevel 100 || true
@@ -68,9 +69,16 @@ shot() {
     if [ -n "${STAGED:-}" ] || [ "$waited" -gt 0 ]; then
       notes="$notes [try $attempt: $(tr '\n' ';' < "$NOTE" 2>/dev/null)waited ${waited}s]"
     fi
-    # Still not there after the wait (a launch stuck on its launch screen
-    # on a busy small iPhone): launch it once more.
     grep -q "$want" "$NOTE" 2>/dev/null && break
+    # Still not there after the wait (a launch stuck on its launch screen,
+    # or a stop whose later steps never ran): put the app's main thread in
+    # the log, then launch it once more.
+    local pid
+    pid=$(pgrep -n -x "$EXE" 2>/dev/null || true)
+    if [ -n "$pid" ]; then
+      echo "stuck $name (try $attempt): the main thread of $EXE ($pid)"
+      sample "$pid" 1 2>/dev/null | awk '/com.apple.main-thread/{p=1} p{print "  " $0; if (++n > 45) exit}' || true
+    fi
   done
   xcrun simctl io "$UDID" screenshot --type=png "$OUT/$name.png" >/dev/null 2>&1 && echo "saved $name$notes"
 }

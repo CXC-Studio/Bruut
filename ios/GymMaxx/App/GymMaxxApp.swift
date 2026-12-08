@@ -373,11 +373,13 @@ struct RootView: View {
             trainPath.append(Route.programs)
             trainPath.append(Route.program("Training Max Waves"))
         // The workout's stops are staged here, in the first update, with no
-        // waits: the logger or Done is in the first frame. A stop staged
-        // after a `Task.sleep` came out as the plain tab in full walks and
-        // on the smallest iPhone every time, the sleep never ending before
-        // the screenshot on a busy runner. Each stop notes when it's on
-        // screen (`ScreenStage.ready`) and Scripts/screens.sh waits for it.
+        // waits: the logger or Done is in the first frame. Work deferred past
+        // the first frames (a `Task.sleep`, a run loop timer) often never ran
+        // at all on a busy runner, so a stop staged that way came out as the
+        // plain tab in full walks and on the smallest iPhone every time; the
+        // walk's log has the app's main thread when a stop is stuck. Each
+        // stop notes when it's on screen (`ScreenStage.ready`) and
+        // Scripts/screens.sh waits for it.
         case "loggerEmpty", "loggerPad", "loggerMid", "record", "done", "logger":
             ScreenStage.inline = true
             // Once a process: a second appearance mustn't tick the sets again.
@@ -402,11 +404,8 @@ struct RootView: View {
             }
             if screen == "done" {
                 // Three sets in, so it reads Trained, not a short session.
-                // Finished once the logger has drawn, on a run loop timer
-                // (`StageTimer`): finished before the first frame, the
-                // smallest iPhone stayed on its launch screen run after run.
                 _ = session.log(2)
-                StageTimer.after(0.6) { session.finish() }
+                session.finish()
             }
             if screen == "loggerMid" {
                 // The stop is rest running with set 1's record in the tile;
