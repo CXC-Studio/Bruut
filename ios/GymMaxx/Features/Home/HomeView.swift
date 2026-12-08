@@ -119,8 +119,10 @@ struct HomeView: View {
         let thisWeek = week(now: now, trainedToday: done != nil)
         let today = day(done, workout, week: thisWeek)
         let block = hero(today, trained: done, workout: workout, week: thisWeek, now: now)
-        let rest = restRecommended != nil
-        let more = (firstDone && showsRecapCard) || !Insight.all.isEmpty
+        // Any rest day is violet, planned or asked for by readiness, as on
+        // Train and Progress (DESIGN.md, "Rest days").
+        let rest = today == .rest
+        let more = firstDone && showsRecapCard
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g4) {
                 // The first screen ends on the button, a clear gap above
@@ -134,28 +136,6 @@ struct HomeView: View {
                     RecapCard(recap: TrainingLog.recap()) { session.showsRecap = true }.rise(3, $shown)
                 }
 
-                // Insights aren't worked out from your data yet, so only the
-                // screenshot walk shows the sample one.
-                if !Insight.all.isEmpty {
-                    // The card carries its own "Bruut noticed" tag; the
-                    // list of every insight is one quiet link under it.
-                    VStack(alignment: .leading, spacing: Space.g1) {
-                        InsightCard()
-                        NavigationLink { InsightsListView() } label: {
-                            HStack(spacing: 3) {
-                                Text("See all insights")
-                                Image(systemName: "chevron.right").font(HomeLook.chevron)
-                            }
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(Sprint.muted)
-                            .frame(maxWidth: .infinity, minHeight: Space.minHit, alignment: .trailing)
-                            .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("allInsights")
-                    }
-                    .rise(4, $shown)
-                }
                 // No readiness card on Home: without sleep in Apple Health
                 // there's nothing to show yet, and Health says what it needs.
             }
@@ -169,7 +149,7 @@ struct HomeView: View {
         .onChange(of: SplashHome(day: today, week: thisWeek, rest: rest), initial: true) { _, state in
             SplashStage.shared.noteHome(state)
         }
-        // The day's wash: red on a training day, violet when readiness says rest.
+        // The day's wash: red on a training day, violet on a rest day.
         .dayWash(rest: rest)
         .bruutBackground()
         .statusFade(DayKind.top(rest: rest))
@@ -394,6 +374,8 @@ struct HomeView: View {
                 .rise(2, $shown)
 
             slot(hero)
+                // Out while a pull to refresh is open (bruutRefresh).
+                .refreshSlot()
                 .splashArrival(.slot)
                 .padding(.top, hero.slot == .empty ? 0 : HomeLook.slotGap(room: room))
                 .rise(1, $shown)

@@ -275,5 +275,20 @@ struct RefreshWalkTests {
         #expect(W.staged("pull", pull: 58)?.gap == 58)
         #expect(W.staged("nonsense") == nil)
     }
+
+    /// Finding 24: the page's Start slot is all there at rest, gone by 24
+    /// pt of gap (before it reaches the nav) and while loading holds the
+    /// gap, and back once the gap has closed.
+    @Test func theStartSlotFadesWithTheGap() {
+        #expect(W.slotOpacity(gap: 0, holding: false) == 1)
+        #expect(W.slotOpacity(gap: 12, holding: false) == 0.5)
+        #expect(W.slotOpacity(gap: 24, holding: false) == 0)
+        #expect(W.slotOpacity(gap: 107, holding: false) == 0)
+        #expect(W.slotOpacity(gap: 0, holding: true) == 0)
+        #expect(W.slotOpacity(gap: W.hold, holding: true) == 0)
+        // Closing after done: as the gap shrinks the slot comes back.
+        #expect(W.slotOpacity(gap: W.doneGap(age: 0.33), holding: false) == 0)
+        #expect(W.slotOpacity(gap: W.doneGap(age: 5), holding: false) > 0.99)
+    }
 }
 #endif

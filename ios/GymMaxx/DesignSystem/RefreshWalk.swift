@@ -19,6 +19,16 @@ nonisolated enum RefreshWalk {
     static let slack: CGFloat = 8
     /// The gap held open while loading.
     static let hold: CGFloat = 76
+    /// The page's Start slot (`refreshSlot()`) fades out over this much gap,
+    /// so pushed down beside the nav it never shows as white bars.
+    static let slotFade: CGFloat = 24
+
+    /// How much of the Start slot shows: all of it at rest, none from 24 pt
+    /// of gap, none while the gap is held for loading.
+    static func slotOpacity(gap: CGFloat, holding: Bool) -> Double {
+        guard !holding else { return 0 }
+        return Double(1 - min(1, max(0, gap / slotFade)))
+    }
     /// Shortest time from letting go to done, so a fast reload still reads.
     static let minimum: Double = 0.9
     /// The done pose and green lane hold this long before the gap closes.

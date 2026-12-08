@@ -135,6 +135,8 @@ struct TrainView: View {
             programTile(board, now: now, compact: small)
                 .padding(.top, small ? 10 : 16)
             slot(board, view: view)
+                // Out while a pull to refresh is open (bruutRefresh).
+                .refreshSlot()
                 .padding(.top, small ? 12 : 22)
         }
     }

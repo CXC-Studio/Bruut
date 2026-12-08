@@ -234,7 +234,8 @@ health_shots() {
 # exact frames, no finger (-refreshStage, RefreshWalk.staged, UI tests
 # only): resting, pulling 50 pt (and 58, the mockup strip's frame), 60 ms
 # past the threshold, loading at two stride phases (0.7 and 1.06 s after
-# letting go) and done (0.33 s in), on Home's red wash and Health's black.
+# letting go), done (0.33 s in) and closing (0.9 s), on Home's red wash and
+# Health's black. Home's Start fades with the gap (RefreshWalk.slotOpacity).
 refresh_shots() {
   local P="$1"
   local HOMEP="$OWNER $PPL -programDone 1 $AM -screen home"
@@ -243,12 +244,16 @@ refresh_shots() {
   for where in home health; do
     if [ "$where" = "home" ]; then args="$HOMEP"; else args="$HEALTHP"; fi
     WAIT=9 shot "${P}ptr-$where-1-rest"      $args -refreshStage rest
+    # Start's slot half faded 12 pt into the pull, gone from 24 pt.
+    WAIT=9 shot "${P}ptr-$where-2a-pull12"   $args -refreshStage pull -refreshPull 12
     WAIT=9 shot "${P}ptr-$where-2-pull50"    $args -refreshStage pull -refreshPull 50
     WAIT=9 shot "${P}ptr-$where-3-pull58"    $args -refreshStage pull -refreshPull 58
     WAIT=9 shot "${P}ptr-$where-4-threshold" $args -refreshStage threshold
     WAIT=9 shot "${P}ptr-$where-5-loading-a" $args -refreshStage loading -refreshAge 0.7
     WAIT=9 shot "${P}ptr-$where-6-loading-b" $args -refreshStage loading -refreshAge 1.06
     WAIT=9 shot "${P}ptr-$where-7-done"      $args -refreshStage done -refreshAge 0.33
+    # The gap closing (0.9 s after done): Start's slot coming back.
+    WAIT=9 shot "${P}ptr-$where-8-closing"   $args -refreshStage done -refreshAge 0.9
   done
 }
 

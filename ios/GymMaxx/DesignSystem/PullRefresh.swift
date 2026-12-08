@@ -34,7 +34,25 @@ import UIKit
 // the measured gap. The screenshot walk stages exact frames with
 // -refreshStage (`RefreshWalk.staged`, UI tests only).
 
+/// How much of the page's Start slot shows while a pull is open, shared
+/// from `BruutRefresh` to the slot (`refreshSlot()`), so only the slot
+/// redraws as the pull moves.
+@Observable
+final class RefreshSlot {
+    var opacity: Double = 1
+}
+
 extension View {
+    /// The page's Start slot under a pull to refresh: it fades out as the
+    /// pull's gap opens (pushed down beside the nav it would show as white
+    /// bars), stays out while the gap is held for loading and comes back as
+    /// the page settles. It takes taps only when fully back, which is as soon
+    /// as the page is at rest. A fade in place: nothing moves, Reduce Motion
+    /// or not. Outside a `bruutRefresh` it's the slot as it is.
+    func refreshSlot() -> some View {
+        modifier(RefreshSlotFade())
+    }
+
     /// Pull to refresh with the walker. Apply it to a ScrollView; `action`
     /// runs once per pull, and the gap stays open until it returns (and at
     /// least `RefreshWalk.minimum`). `surface` is what's behind the gap:
@@ -58,6 +76,17 @@ nonisolated struct RefreshMeasure: Equatable, Sendable {
     var inset: CGFloat = 0
     /// The scroll view's height, to check the overlay shares its frame.
     var container: CGFloat = 0
+}
+
+private struct RefreshSlotFade: ViewModifier {
+    @Environment(RefreshSlot.self) private var slot: RefreshSlot?
+
+    func body(content: Content) -> some View {
+        let shown: Double = slot?.opacity ?? 1
+        content
+            .opacity(shown)
+            .allowsHitTesting(shown > 0.99)
+    }
 }
 
 struct BruutRefresh: ViewModifier {
@@ -102,12 +131,15 @@ struct BruutRefresh: ViewModifier {
     @State private var refreshing = BruutRefresh.stageHolds
     @State private var loadingSince: Date?
     @State private var doneSince: Date?
+    /// The page's Start slot, faded with the gap (`refreshSlot()`).
+    @State private var slot = RefreshSlot()
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
 
     private var reduceMotion: Bool { systemReduceMotion || Self.forcedReduceMotion }
 
     func body(content: Content) -> some View {
         content
+            .environment(slot)
             .contentMargins(.top, refreshing ? RefreshWalk.hold : 0, for: .scrollContent)
             .onScrollGeometryChange(for: RefreshMeasure.self) { (geo: ScrollGeometry) -> RefreshMeasure in
                 RefreshMeasure(pull: max(0, -(geo.contentOffset.y + geo.contentInsets.top)),
@@ -125,7 +157,15 @@ struct BruutRefresh: ViewModifier {
             // The walk's staged pull: the content moved down as a pull moves it.
             .offset(y: Self.stagedOffset)
             .overlay(alignment: .top) { indicator }
-            .onAppear { statusBottom = Self.windowTopInset() }
+            .onAppear {
+                statusBottom = Self.windowTopInset()
+                // The walk's staged frame: the slot as that moment has it.
+                if let staged = Self.stage {
+                    var holding = false
+                    if case .loading = staged.phase { holding = true }
+                    slot.opacity = RefreshWalk.slotOpacity(gap: staged.gap, holding: holding)
+                }
+            }
     }
 
     /// How far a staged pull moves the content (0 outside the walk).
@@ -217,6 +257,9 @@ struct BruutRefresh: ViewModifier {
     private func pulled(_ value: CGFloat) {
         pull = value
         guard Self.stage == nil, !refreshing, loadingSince == nil else { return }
+        // The slot follows the finger: out over the first 24 pt of pull.
+        let shown: Double = RefreshWalk.slotOpacity(gap: value, holding: false)
+        if shown != slot.opacity { slot.opacity = shown }
         if !dragging {
             // Back at rest without a refresh: ready for the next pull.
             if value < 1, armed { disarm() }
@@ -249,6 +292,7 @@ struct BruutRefresh: ViewModifier {
     private func start() {
         let began: Date = .now
         loadingSince = began
+        slot.opacity = 0
         withAnimation(.spring(response: RefreshWalk.settleResponse, dampingFraction: RefreshWalk.settleDamping)) {
             refreshing = true
         }
@@ -262,6 +306,8 @@ struct BruutRefresh: ViewModifier {
             doneSince = .now
             try? await Task.sleep(for: .seconds(RefreshWalk.confirm))
             withAnimation(.spring(response: RefreshWalk.closeResponse, dampingFraction: 1)) { refreshing = false }
+            // The page settling: the slot fades back in with it.
+            withAnimation(.easeOut(duration: reduceMotion ? 0.2 : RefreshWalk.closeResponse)) { slot.opacity = 1 }
             try? await Task.sleep(for: .milliseconds(700))
             loadingSince = nil
             doneSince = nil

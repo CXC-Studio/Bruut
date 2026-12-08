@@ -19,17 +19,11 @@ struct WorkoutPreview: View {
     @Environment(\.workoutZoom) private var workoutZoom
     @State private var detail: Lift?
     @State private var pairing: Lift?
-    @State private var swapping: Stall?
     @State private var sharing = false
     @State private var editing = false
-    @State private var kept: Set<String> = []
-    @State private var swapped: [String: String] = [:]
     @State private var adding = false
     /// A lift's sheet zooms out of the row that opened it.
     @Namespace private var zoom
-
-    /// The demo's stuck lift exists only in the screenshot walk.
-    private func stall(for lift: Lift) -> Stall? { Motion.uiTesting ? Stall.all[lift.id] : nil }
 
     /// Today is a program day: the preview shows that day as the program
     /// sets it (its own supersets), the same as Train and Home.
@@ -106,11 +100,6 @@ struct WorkoutPreview: View {
             }
         }
         .sheet(isPresented: $editing) { PlanEditorSheet() }
-        .sheet(item: $swapping) { stall in
-            SwapSheet(stall: stall, name: session.lifts.first { $0.id == stall.liftID }?.name ?? "") { pick in
-                Motion.perform(Motion.glide, reduceMotion: reduceMotion) { swapped[stall.liftID] = pick }
-            }
-        }
         .sheet(item: $pairing) { lift in
             PairSheet(lift: lift)
         }
@@ -130,20 +119,6 @@ struct WorkoutPreview: View {
     private func header(_ now: Date) -> some View {
         BackHeader(title: session.isActive ? "Under way" : "Today", onWash: true, date: Day.header(now)) {
             HStack(spacing: Space.g2) {
-                // Train together has no real friends yet: only the screenshot walk shows it.
-                if Motion.uiTesting {
-                    NavigationLink(value: Route.together) {
-                        Image(systemName: "person.2.fill")
-                            .font(.footnote.weight(.bold))
-                            .foregroundStyle(Color.white)
-                            .frame(width: 40, height: 40)
-                            .background(Ahead.onWash, in: .circle)
-                            .contentShape(MinHitShape())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Train together")
-                    .accessibilityIdentifier("trainTogether")
-                }
                 if editable {
                     HeaderCircle(systemName: "slider.horizontal.3", label: "Edit", onWash: true) { editing = true }
                         .accessibilityIdentifier("previewEdit")
@@ -197,9 +172,6 @@ struct WorkoutPreview: View {
                     } else {
                         liftRow(g.first, readOnly: readOnly, day: day, linkable: !readOnly && lifts.count > 1)
                             .overlay(alignment: .top) { if i > 0 && groups[i - 1].second == nil { TrainRule().padding(.trailing, readOnly ? 0 : 38) } }
-                        if !readOnly, let stall = stall(for: g.first), !kept.contains(stall.liftID), swapped[stall.liftID] == nil {
-                            stallCard(stall, name: g.first.name)
-                        }
                     }
                 }
                 if !readOnly {
@@ -273,7 +245,7 @@ struct WorkoutPreview: View {
     /// AD1's row, 52 tall: tap for the lift's history and how to; the link
     /// circle pairs it with a neighbour.
     private func liftRow(_ lift: Lift, readOnly: Bool, day: TodayWorkout?, linkable: Bool) -> some View {
-        let name = swapped[lift.id] ?? lift.name
+        let name = lift.name
         let p = planned(lift, day: day)
         return HStack(spacing: 10) {
             Button { detail = lift } label: {
@@ -343,25 +315,6 @@ struct WorkoutPreview: View {
         .padding(.bottom, 2)
         .background(Color.white.opacity(0.035), in: .rect(cornerRadius: 16, style: .continuous))
         .padding(.horizontal, -8)
-    }
-
-    private func stallCard(_ stall: Stall, name: String) -> some View {
-        VStack(alignment: .leading, spacing: Space.g2) {
-            Text(CoachVoice.current.stalled(name, weeks: stall.weeks)).tTitle()
-            Text(stall.detail).tSub()
-            HStack(spacing: Space.g2) {
-                Button { swapping = stall } label: { Label("See swaps", systemImage: "arrow.triangle.2.circlepath") }
-                    .buttonStyle(.sprint(.secondary, .small))
-                    .accessibilityIdentifier("seeSwaps")
-                Button("Keep it") { Motion.perform(Motion.glide, reduceMotion: reduceMotion) { _ = kept.insert(stall.liftID) } }
-                    .buttonStyle(.sprint(.secondary, .small))
-            }
-            .padding(.top, Space.g1)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.white.opacity(0.04), in: .rect(cornerRadius: 16, style: .continuous))
-        .padding(.vertical, 6)
     }
 
     /// "About 49 min. Done by 5:35 PM. Deadlift first.": the minutes from
@@ -436,70 +389,5 @@ private struct PairSheet: View {
         .padding(Space.g4)
         .frame(maxHeight: .infinity, alignment: .top)
         .bruutSheet([.medium])
-    }
-}
-
-extension Stall: Identifiable { var id: String { liftID } }
-
-/// Three swaps that train the same thing, best fit first. The demo's stuck
-/// lift only: UI tests.
-private struct SwapSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    let stall: Stall
-    let name: String
-    var onSwap: (String) -> Void
-    @State private var choice = 0
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.g4) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: Space.g1) {
-                    Text("Swap \(name)").tL()
-                    Text("For 4 weeks, then you test it again").tSub()
-                }
-                Spacer()
-                IconButton(systemName: "xmark", label: "Close") { dismiss() }
-            }
-            VStack(spacing: 0) {
-                ForEach(Array(stall.swaps.enumerated()), id: \.offset) { i, s in
-                    Button { choice = i } label: {
-                        HStack(alignment: .top, spacing: Space.g3) {
-                            Circle()
-                                .strokeBorder(choice == i ? Color.white : Sprint.s3, lineWidth: choice == i ? 7 : 2)
-                                .frame(width: 22, height: 22)
-                            VStack(alignment: .leading, spacing: Space.g1) {
-                                HStack(spacing: Space.g1) {
-                                    Text(s.name).tTitle()
-                                    if i == 0 { Tag(text: "Best fit", tint: Sprint.muted) }
-                                    if let lift = ExerciseLibrary.named(s.name) {
-                                        HStack(spacing: 4) {
-                                            EquipmentIcon(kind: lift.glyph, filled: choice == i, size: 13)
-                                            Text(lift.stations.first(where: \.ownsIcon)?.title ?? lift.equipment.rawValue)
-                                        }
-                                        .font(.caption.weight(.bold))
-                                        .foregroundStyle(choice == i ? Color.white : Sprint.muted)
-                                        .padding(.horizontal, Space.g2).padding(.vertical, 3)
-                                        .background(Color.white.opacity(choice == i ? 0.16 : 0.08), in: .capsule)
-                                    }
-                                }
-                                Text(s.why).tSub()
-                            }
-                            Spacer(minLength: 0)
-                        }
-                        .padding(.vertical, Space.g3)
-                        .contentShape(.rect)
-                    }
-                    .pressFeel()
-                    .accessibilityAddTraits(choice == i ? .isSelected : [])
-                }
-            }
-            Text("\(name) comes back on \(stall.retest).").tSub()
-            Spacer()
-            Button("Swap for 4 weeks") { onSwap(stall.swaps[choice].name); dismiss() }
-                .buttonStyle(.sprint())
-                .accessibilityIdentifier("confirmSwap")
-        }
-        .padding(Space.g4)
-        .bruutSheet()
     }
 }

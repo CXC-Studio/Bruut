@@ -19,7 +19,8 @@ import Foundation
 nonisolated struct SplashHome: Equatable, Sendable {
     var day: HomeDay
     var week: HomeWeek
-    /// Readiness asked for rest: the wash (and the splash's plane) is violet.
+    /// A rest day, planned or asked for by readiness: the wash (and the
+    /// splash's plane) is violet.
     var rest: Bool
 }
 
