@@ -269,6 +269,9 @@ final class WorkoutSession {
     var title = Mock.workoutName
     /// The finished workout, set once by finish().
     var summary: WorkoutSummary?
+    /// Everything the Done screen shows, worked out once by finish() after
+    /// the workout is in the log, so Done's first frame does no log-wide work.
+    @ObservationIgnored var doneSummary: DoneSummary?
     var isActive = false
     var showsLogger = false
     var showsDone = false
@@ -1637,7 +1640,14 @@ final class WorkoutSession {
         guard isActive, finishedAt == nil else { return }
         guard setsDone > 0 else { discard(); return }
         if pausedAt != nil { togglePause() }
-        let stamp = Date.now
+        // HomeDemo.now is now, except in the screenshot walk (-homeNow, UI
+        // tests only), whose workouts finish at its staged moment, 32 min
+        // after they began as the logger's clock reads, not on the day the
+        // walk happens to run.
+        let stamp = HomeDemo.now
+        if Motion.uiTesting, let began = startedAt, began > stamp {
+            startedAt = stamp.addingTimeInterval(-(32 * 60 + 14))
+        }
         finishedAt = stamp
         // An ad-hoc workout still has the stand-in name: the log, calendar
         // and share card get one from what was trained instead. A name the
@@ -1702,6 +1712,8 @@ final class WorkoutSession {
         RestAlerts.shared.endActivity()
         // The Lock Screen says it's saved for a couple of minutes, then goes.
         WorkoutLiveActivity.shared.end(final: activityState(finished: true))
+        // Done's numbers, once, now that the workout is in the log.
+        doneSummary = DoneSummary.make(session: self)
         showsLogger = false
         showsDone = true
     }

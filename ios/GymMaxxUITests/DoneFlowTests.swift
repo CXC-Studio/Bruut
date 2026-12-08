@@ -35,10 +35,17 @@ final class DoneFlowTests: XCTestCase {
 
         let log = app.buttons["logSet"].firstMatch
         XCTAssertTrue(log.waitForExistence(timeout: 20), "The logger never opened")
+        let before = log.label
         tapCentre(log)
-        // The set is in when Log set moves on to set 2.
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Log set 2'")).firstMatch
-            .waitForExistence(timeout: 10), "Set 1 didn't log")
+        // The set is in when the dock moves on: Log set 2, or the next lift
+        // when this one had a single set.
+        let logBy = Date().addingTimeInterval(10)
+        var logged = false
+        while !logged, Date() < logBy {
+            logged = !log.exists || log.label != before
+            if !logged { Thread.sleep(forTimeInterval: 0.3) }
+        }
+        XCTAssertTrue(logged, "Set 1 didn't log")
 
         let finish = app.buttons["finishWorkout"].firstMatch
         XCTAssertTrue(finish.waitForExistence(timeout: 5), "The logger has no Finish")

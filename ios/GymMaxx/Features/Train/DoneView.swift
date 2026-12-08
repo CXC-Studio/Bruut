@@ -19,15 +19,14 @@ struct DoneView: View {
     @State private var sharing = false
     @State private var showsMuscles = false
     @State private var copied = false
-    /// The summary and the report, kept the first time the screen shows, so
-    /// closing it (which loads the next plan into the session) can't change
-    /// what's on screen while it goes.
-    @State private var kept: Kept?
-    /// The entrance (haptic, roll-up, award) has run. It runs once, not again
-    /// when the share card closes.
+    /// The summary worked out when the workout was finished
+    /// (`WorkoutSession.doneSummary`), kept the first time the screen shows,
+    /// so closing it (which loads the next plan into the session) can't
+    /// change what's on screen while it goes.
+    @State private var kept: DoneSummary?
+    /// The entrance (haptic, award) has run. It runs once, not again when
+    /// the share card closes.
     @State private var entered = false
-    /// The numbers have rolled up once; they stay still after that.
-    @State private var rolled = false
     // The award's fall. UI tests start it where it lands.
     @State private var plateDrop: CGFloat = Motion.uiTesting ? 0 : -140
     @State private var plateSquash: CGFloat = 1
@@ -38,63 +37,12 @@ struct DoneView: View {
     /// covers the record plate.
     @State private var badgesReady = false
 
-    private struct Kept {
-        let summary: WorkoutSummary
-        let report: CompletionReport
-        /// What the Stories cards show, from the same summary and report.
-        let story: StoryWorkout
-        /// The workout's shape: a segment per set, by lift.
-        let track: SetTrack
-        /// Sets ticked, and sets the workout had.
-        let setsDone: Int
-        let setsPlanned: Int
-        /// The volume of the last workout with the same name, when there is one.
-        let lastVolume: Int?
-        /// Lift badges this workout earned.
-        let badges: [LiftBadge]
-        /// What each lift did, as the day card shows it (`TrainDoneLift`).
-        let done: [TrainDoneLift]
-        /// Each lift's kit, for the switcher's keys, and its share of sets done.
-        let glyphs: [EquipmentGlyph.Kind]
-        let shares: [Double]
+    /// Worked out once: by `finish()` as the workout is saved, or, if the
+    /// screen ever shows without it, here on its first pass. Never per read:
+    /// it runs the completion report and every badge rule over the log.
+    private var current: DoneSummary {
+        kept ?? session.doneSummary ?? DoneSummary.make(session: session)
     }
-
-    private var current: Kept {
-        if let kept { return kept }
-        let summary = session.summary ?? .empty
-        let report = CompletionReport.make(lifts: session.lifts, sets: session.sets,
-                                           programLifts: session.programLifts)
-        let story = StoryWorkout.finished(summary: summary, report: report, lifts: session.lifts, sets: session.sets)
-        let lists: [[SetEntry]] = session.lifts.map { (lift: Lift) -> [SetEntry] in session.sets[lift.id] ?? [] }
-        let track = SetTrack(lifts: lists.map { (list: [SetEntry]) -> [SetTrack.Segment] in
-            list.map { (e: SetEntry) -> SetTrack.Segment in
-                e.done ? (e.isRecord ? .record : .done) : .todo
-            }
-        })
-        let planned = lists.reduce(0) { $0 + $1.count }
-        let done = lists.reduce(0) { $0 + $1.filter(\.done).count }
-        let began = session.startedAt ?? summary.finished.addingTimeInterval(-summary.duration)
-        // The ticked sets as the log keeps them, so the card reads as Train's.
-        var logged: [LoggedSet] = []
-        var position = 0
-        for lift in session.lifts {
-            for s in session.sets[lift.id] ?? [] where s.done {
-                logged.append(LoggedSet(lift: lift.name, date: began, position: position, weight: s.weight, reps: s.reps,
-                                        repsRight: s.repsRight, rpe: s.rpe, record: s.isRecord))
-                position += 1
-            }
-        }
-        return Kept(summary: summary, report: report, story: story, track: track,
-                    setsDone: done, setsPlanned: planned,
-                    lastVolume: Self.lastVolume(name: summary.name, before: began),
-                    badges: Self.earned(since: began),
-                    done: TrainDoneLift.lifts(logged),
-                    glyphs: session.lifts.map(\.glyph),
-                    shares: lists.map { list in list.isEmpty ? 0 : Double(list.filter(\.done).count) / Double(list.count) })
-    }
-
-    /// Numbers roll up once, together, in about half a second.
-    private static let roll = Motion.glide
 
     var body: some View {
         let k = ScreenStage.timed("done summary") { current }
@@ -111,7 +59,7 @@ struct DoneView: View {
                         .padding(.top, Space.g4)
                     if k.summary.sets > 0 { muscles(k.story) }
                     if !k.badges.isEmpty { badges(k.badges) }
-                    week
+                    week(k.week)
                     if !k.report.next.isEmpty {
                         nextTime(k.report.next)
                     }
@@ -124,7 +72,7 @@ struct DoneView: View {
             .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize)
 
-            actions
+            actions(k)
         }
         .sprintScreen()
         // The red wash comes back to close the workout.
@@ -157,17 +105,17 @@ struct DoneView: View {
             await enter(hasPlate: k.report.plate != nil, short: k.summary.sets <= 2)
             badgesReady = true
         }
-        .task { await markRolled() }
         // Badges this workout earned, after the screen (and its award) has
-        // landed, and never over the share card or the muscle map.
-        .badgeMoments(badgesReady ? LiftBadge.all.map(\.info) : [], ready: badgesReady && !sharing && !showsMuscles)
+        // landed, and never over the share card or the muscle map. Worked
+        // out once with the summary, not on every pass.
+        .badgeMoments(badgesReady ? k.allBadges : [], ready: badgesReady && !sharing && !showsMuscles)
     }
 
     // MARK: Header
 
     /// "Sun, Dec 6 · Pull" and Share as a circle at the right. No back:
     /// Done closes it. VoiceOver reads the whole summary here first.
-    private func header(_ k: Kept) -> some View {
+    private func header(_ k: DoneSummary) -> some View {
         let s = k.summary
         return HStack(spacing: Space.g3) {
             Text("\(Day.header(s.finished)) · \(TrainBoardState.shortName(name(s)))")
@@ -189,7 +137,7 @@ struct DoneView: View {
     /// The day card turned to Trained: "SUN 6 · 8:31 AM" and the chip (or
     /// Saved for a short session), the name, "52 min  17,790 lb  1 record",
     /// and a row per lift with what was lifted, gold on a record.
-    private func dayCard(_ k: Kept) -> some View {
+    private func dayCard(_ k: DoneSummary) -> some View {
         let s = k.summary
         let short = s.sets <= 2
         let cal = TrainingLog.calendar
@@ -241,7 +189,7 @@ struct DoneView: View {
     /// The program tile, as on Train, with today's workout counted: the
     /// waves' weeks, a running program's days or your plan's week, and the
     /// weight moved against the last workout of the same name.
-    private func programTile(_ k: Kept) -> some View {
+    private func programTile(_ k: DoneSummary) -> some View {
         let s = k.summary
         let now = HomeDemo.now
         let cal = TrainingLog.calendar
@@ -310,86 +258,12 @@ struct DoneView: View {
         "\(Day.header(s.finished)) · \(s.finished.formatted(date: .omitted, time: .shortened))"
     }
 
-    private func liftsWord(_ s: WorkoutSummary) -> String {
-        "\(s.liftsDone) \(s.liftsDone == 1 ? "lift" : "lifts")"
-    }
-
-    /// "2 sets, 6 min. Saved to your log."
-    private func shortLine(_ s: WorkoutSummary) -> String {
-        Voice.short(sets: s.sets, minutes: s.minutesText)
-    }
-
     private func spokenSummary(_ s: WorkoutSummary) -> String {
         let minutes = s.duration < 60 ? "under a minute" : "\(Int((s.duration / 60).rounded())) minutes"
         let state = s.sets <= 2 ? "Short session saved" : "Trained"
         var out = "\(state). \(name(s)), \(dateLine(s)). \(minutes), \(s.setsText), \(s.liftsText), \(s.volume.grouped) pounds lifted"
         if !s.records.isEmpty { out += ", \(s.recordsText)" }
         return out + "."
-    }
-
-    // MARK: Totals
-
-    /// The weight moved as the one huge number, how it compares with the
-    /// last workout of the same name in a sentence, then minutes, sets,
-    /// lifts and records (gold) in one row.
-    private func totals(_ k: Kept) -> some View {
-        let s = k.summary
-        return VStack(alignment: .leading, spacing: Space.g3) {
-            heroVolume(s, last: k.lastVolume)
-            StatsRow(stats: stats(s))
-                .accessibilityIdentifier("doneProgress")
-        }
-        .padding(.bottom, Space.g2)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("doneTiles")
-    }
-
-    private func stats(_ s: WorkoutSummary) -> [AheadStat] {
-        var out = [AheadStat(value: s.minutesText, word: "min"),
-                   AheadStat(value: "\(s.sets)", word: s.sets == 1 ? "set" : "sets"),
-                   AheadStat(value: "\(s.liftsDone)", word: s.liftsDone == 1 ? "lift" : "lifts")]
-        if !s.records.isEmpty {
-            out.append(AheadStat(value: "\(s.records.count)", word: s.records.count == 1 ? "record" : "records", gold: true))
-        }
-        return out
-    }
-
-    /// "21,340" rolling up once, then "lb moved. 1,120 lb more than last
-    /// Push Day."
-    private func heroVolume(_ s: WorkoutSummary, last: Int?) -> some View {
-        let value = s.volume.grouped
-        return VStack(alignment: .leading, spacing: Space.g1) {
-            RollNumber(value, from: rolled ? nil : RollNumber.zeroed(value), font: .wide(.number),
-                       color: Color.white, animation: Self.roll)
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-            Text(volumeSentence(s, last: last))
-                .font(.body.weight(.medium))
-                .foregroundStyle(Color.white.opacity(0.9))
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(spokenVolume(s, last: last))
-        .accessibilityIdentifier("doneVolume")
-    }
-
-    private func volumeSentence(_ s: WorkoutSummary, last: Int?) -> String {
-        guard let last else { return "lb moved." }
-        let d = s.volume - last
-        if d > 0 { return "lb moved. \(d.grouped) lb more than last \(name(s))." }
-        if d < 0 { return "lb moved. \((-d).grouped) lb under last \(name(s))." }
-        return "lb moved. The same as last \(name(s))."
-    }
-
-    private func spokenVolume(_ s: WorkoutSummary, last: Int?) -> String {
-        var out = "Volume, \(s.volume.grouped) pounds"
-        if let last {
-            let d = s.volume - last
-            if d > 0 { out += ", up \(d.grouped) on last time" }
-            if d < 0 { out += ", \((-d).grouped) under last time" }
-            if d == 0 { out += ", the same as last time" }
-        }
-        return out
     }
 
     // MARK: Records
@@ -679,60 +553,24 @@ struct DoneView: View {
         .accessibilityLabel(b.info.spoken)
     }
 
-    /// Lift badges earned from this workout on: the rules date a badge by
-    /// the log entry that earned it, which for this workout is its start.
-    private static func earned(since began: Date) -> [LiftBadge] {
-        let from = began.addingTimeInterval(-60)
-        return LiftBadge.all
-            .filter { b in
-                guard !b.locked, let on = b.earnedOn else { return false }
-                return on >= from
-            }
-            .sorted { ($0.earnedOn ?? .distantPast) < ($1.earnedOn ?? .distantPast) }
-    }
-
-    /// The last workout with this name before this one, from the log.
-    private static func lastVolume(name: String, before began: Date) -> Int? {
-        guard !name.isEmpty else { return nil }
-        let cutoff = began.addingTimeInterval(-1)
-        let last = TrainingLog.logs
-            .filter { ($0.name == name) && ($0.date < cutoff) }
-            .max { $0.date < $1.date }
-        return last?.volume
-    }
-
     // MARK: Week
 
     /// The week as squares, then the days trained against the target.
-    private var week: some View {
-        let s = TrainingLog.summary()
-        let done = s.current?.sessions ?? 0
-        let target = max(1, s.current?.target ?? TrainingLog.target)
-        let left = max(0, target - done)
-        let locked = session.lockedWeek
-        // "Week done." or "Record week." once the target's met (and the
-        // streak it locked), "Two more by Sunday." until then.
-        let detail: String
-        if left == 0 {
-            let verdict = Voice.weekVerdict(done: done, target: target, records: Self.recordsThisWeek())
-            detail = locked.map { "\(verdict) \(Voice.streak($0))." } ?? verdict
-        } else {
-            detail = Voice.bySunday(left: left)
-        }
-        return Board("This week") {
-            Text(Voice.streak(s.streak))
+    private func week(_ w: DoneSummary.Week) -> some View {
+        Board("This week") {
+            Text(Voice.streak(w.streak))
                 .boardTag(14)
                 .foregroundStyle(Sprint.muted)
         } content: {
             VStack(alignment: .leading, spacing: Space.g3) {
-                WeekSquares(days: weekSquares)
+                WeekSquares(days: w.squares)
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text("\(done) of \(target)")
+                    Text("\(w.done) of \(w.target)")
                         .font(.numeralStat)
                         .foregroundStyle(Color.white)
-                    Text(detail)
+                    Text(w.detail)
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(left == 0 ? Sprint.done : Sprint.muted)
+                        .foregroundStyle(w.met ? Sprint.done : Sprint.muted)
                     Spacer(minLength: 0)
                 }
             }
@@ -741,37 +579,8 @@ struct DoneView: View {
             .padding(.bottom, 14)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("This week, \(done) of \(target) days. \(detail)")
+        .accessibilityLabel("This week, \(w.done) of \(w.target) days. \(w.detail)")
         .accessibilityIdentifier("doneStreak")
-    }
-
-    /// Records set this calendar week, from the log.
-    private static func recordsThisWeek() -> Int {
-        let cal = TrainingLog.calendar
-        guard let week = cal.dateInterval(of: .weekOfYear, for: .now) else { return 0 }
-        return TrainingLog.logs.filter { week.contains($0.date) }.reduce(0) { $0 + $1.records.count }
-    }
-
-    /// The same week Home shows: trained, record and rest days, today outlined.
-    private var weekSquares: [WeekSquare] {
-        let rest = (TrainingLog.defaults.array(forKey: TrainingLog.restDaysKey) as? [Double] ?? [])
-            .map { Date(timeIntervalSince1970: $0) }
-        let days = HomeWeekDay.week(logs: TrainingLog.logs, restDays: rest, now: .now, calendar: TrainingLog.calendar)
-        return days.enumerated().map { (pair: (offset: Int, element: HomeWeekDay)) -> WeekSquare in
-            WeekSquare(id: pair.offset, letter: pair.element.letter, kind: Self.square(pair.element.kind),
-                       isToday: pair.element.isToday)
-        }
-    }
-
-    private static func square(_ k: HomeWeekDay.Kind) -> WeekSquare.Kind {
-        switch k {
-        case .trained: .trained
-        case .record: .record
-        case .rest: .rest
-        case .open: .open
-        case .today: .today
-        case .future: .future
-        }
     }
 
     // MARK: Next time
@@ -870,47 +679,72 @@ struct DoneView: View {
 
     /// The foot: Done, the one white button, in Start's slot, and the
     /// workout's lifts in the nav's place, every one green with its sets.
-    private var actions: some View {
+    private func actions(_ k: DoneSummary) -> some View {
         VStack(spacing: 10) {
             Button { session.close() } label: { TrainGoLabel(title: "Done", icon: "checkmark") }
                 .buttonStyle(.plain)
                 .pressFeel()
                 .accessibilityIdentifier("saveWorkout")
-            HStack(spacing: 6) {
-                // Each lift with its sets: green once every set is in.
-                ForEach(Array(current.glyphs.enumerated()), id: \.offset) { i, g in
-                    let share = current.shares[safe: i] ?? 0
-                    ZStack(alignment: .bottom) {
-                        EquipmentIcon(kind: g, filled: true, size: 20)
-                            .foregroundStyle(share >= 1 ? Sprint.done : TrainLook.switcherIdle)
-                            .frame(maxHeight: .infinity)
-                            .padding(.bottom, 4)
-                        Capsule().fill(TrainLook.switcherTrack).frame(width: 28, height: 3)
-                            .overlay(alignment: .leading) {
-                                Capsule().fill(Sprint.done).frame(width: 28 * share, height: 3)
-                            }
-                            .padding(.bottom, 5)
-                    }
-                    .frame(width: 46, height: 44)
+            // As the logger's switcher (LoggerView.liftSwitcher): 46 pt keys
+            // 6 apart, or 41 and 4 apart where those don't fit between the
+            // gutters (six lifts and + on the iPhone SE), else they scroll.
+            // The row never widens the screen past its margins.
+            ViewThatFits(in: .horizontal) {
+                liftKeys(k, compact: false)
+                    .padding(.horizontal, 8)
+                    .frame(height: BottomNav.height)
+                    .background(keysPill)
+                liftKeys(k, compact: true)
+                    .padding(.horizontal, 6)
+                    .frame(height: BottomNav.height)
+                    .background(keysPill)
+                ScrollView(.horizontal) {
+                    liftKeys(k, compact: false).padding(.horizontal, 8)
                 }
-                Image(systemName: "plus")
-                    .font(.body.weight(.bold))
-                    .foregroundStyle(TrainLook.switcherIdle.opacity(0.5))
-                    .frame(width: 44, height: 44)
+                .scrollIndicators(.hidden)
+                .frame(height: BottomNav.height)
+                .background(keysPill)
+                .clipShape(.capsule)
             }
-            .padding(.horizontal, 8)
-            .frame(height: BottomNav.height)
-            .background {
-                ZStack {
-                    Capsule().fill(.ultraThinMaterial)
-                    Capsule().fill(BottomNav.fill)
-                }
-                .overlay { Capsule().strokeBorder(Color.white.opacity(0.09), lineWidth: 1) }
-            }
+            .frame(maxWidth: .infinity)
             .accessibilityHidden(true)
         }
         .padding(.top, Space.g1)
         .padding(.bottom, Space.g1)
+    }
+
+    /// Each lift with its sets, green once every set is in, then +.
+    private func liftKeys(_ k: DoneSummary, compact: Bool) -> some View {
+        HStack(spacing: compact ? 4 : 6) {
+            ForEach(Array(k.glyphs.enumerated()), id: \.offset) { i, g in
+                let share = k.shares[safe: i] ?? 0
+                ZStack(alignment: .bottom) {
+                    EquipmentIcon(kind: g, filled: true, size: 20)
+                        .foregroundStyle(share >= 1 ? Sprint.done : TrainLook.switcherIdle)
+                        .frame(maxHeight: .infinity)
+                        .padding(.bottom, 4)
+                    Capsule().fill(TrainLook.switcherTrack).frame(width: 28, height: 3)
+                        .overlay(alignment: .leading) {
+                            Capsule().fill(Sprint.done).frame(width: 28 * share, height: 3)
+                        }
+                        .padding(.bottom, 5)
+                }
+                .frame(width: compact ? 41 : 46, height: 44)
+            }
+            Image(systemName: "plus")
+                .font(.body.weight(.bold))
+                .foregroundStyle(TrainLook.switcherIdle.opacity(0.5))
+                .frame(width: compact ? 41 : 44, height: 44)
+        }
+    }
+
+    /// The nav's frosted pill.
+    private var keysPill: some View {
+        ZStack {
+            Capsule().fill(.ultraThinMaterial)
+            Capsule().fill(BottomNav.fill)
+        }
+        .overlay { Capsule().strokeBorder(Color.white.opacity(0.09), lineWidth: 1) }
     }
 
     // MARK: Entrance
@@ -958,14 +792,6 @@ struct DoneView: View {
         withAnimation(.easeIn(duration: 0.1)) { plateDrop = 0 }
     }
 
-    /// After the one roll-up (about 0.56 s), numbers drawn again, like on
-    /// coming back from the share card, start where they are.
-    private func markRolled() async {
-        guard !rolled else { return }
-        try? await Task.sleep(for: .milliseconds(700))
-        rolled = true
-    }
-
     /// The award at rest, with no motion: after UI tests, an interrupted
     /// fall, or coming back from the share card.
     private func settle() {
@@ -973,5 +799,140 @@ struct DoneView: View {
         plateSquash = 1
         plateOpacity = 1
         recordTextShown = true
+    }
+}
+
+/// Everything the Done screen shows, worked out once when the workout is
+/// finished (`WorkoutSession.finish()` keeps it as `doneSummary`), after the
+/// workout is in the log. Done used to rebuild this on every read of its
+/// body (the completion report, every badge rule over the whole log, the
+/// week's summary) until its first `onAppear`: several times over before its
+/// first frame.
+struct DoneSummary {
+    let summary: WorkoutSummary
+    let report: CompletionReport
+    /// What the Stories cards show, from the same summary and report.
+    let story: StoryWorkout
+    /// The volume of the last workout with the same name, when there is one.
+    let lastVolume: Int?
+    /// Lift badges this workout earned.
+    let badges: [LiftBadge]
+    /// Every lift badge, for the earn moment (`badgeMoments`).
+    let allBadges: [BadgeInfo]
+    /// What each lift did, as the day card shows it (`TrainDoneLift`).
+    let done: [TrainDoneLift]
+    /// Each lift's kit, for the switcher's keys, and its share of sets done.
+    let glyphs: [EquipmentGlyph.Kind]
+    let shares: [Double]
+    /// The week, with this workout in it.
+    let week: Week
+
+    /// "This week": the squares, days trained against the target and the
+    /// line under them.
+    struct Week {
+        let squares: [WeekSquare]
+        let done: Int
+        let target: Int
+        let streak: Int
+        let detail: String
+        var met: Bool { done >= target }
+    }
+
+    static func make(session: WorkoutSession) -> DoneSummary {
+        let summary = session.summary ?? .empty
+        let report = CompletionReport.make(lifts: session.lifts, sets: session.sets,
+                                           programLifts: session.programLifts)
+        let story = StoryWorkout.finished(summary: summary, report: report, lifts: session.lifts, sets: session.sets)
+        let lists: [[SetEntry]] = session.lifts.map { (lift: Lift) -> [SetEntry] in session.sets[lift.id] ?? [] }
+        let began = session.startedAt ?? summary.finished.addingTimeInterval(-summary.duration)
+        // The ticked sets as the log keeps them, so the card reads as Train's.
+        var logged: [LoggedSet] = []
+        var position = 0
+        for lift in session.lifts {
+            for s in session.sets[lift.id] ?? [] where s.done {
+                logged.append(LoggedSet(lift: lift.name, date: began, position: position, weight: s.weight, reps: s.reps,
+                                        repsRight: s.repsRight, rpe: s.rpe, record: s.isRecord))
+                position += 1
+            }
+        }
+        // The badge rules run once, for both lists.
+        let all = LiftBadge.all
+        return DoneSummary(summary: summary, report: report, story: story,
+                           lastVolume: lastVolume(name: summary.name, before: began),
+                           badges: earned(all, since: began),
+                           allBadges: all.map(\.info),
+                           done: TrainDoneLift.lifts(logged),
+                           glyphs: session.lifts.map(\.glyph),
+                           shares: lists.map { list in list.isEmpty ? 0 : Double(list.filter(\.done).count) / Double(list.count) },
+                           week: week(locked: session.lockedWeek))
+    }
+
+    /// Lift badges earned from this workout on: the rules date a badge by
+    /// the log entry that earned it, which for this workout is its start.
+    static func earned(_ all: [LiftBadge], since began: Date) -> [LiftBadge] {
+        let from = began.addingTimeInterval(-60)
+        return all
+            .filter { b in
+                guard !b.locked, let on = b.earnedOn else { return false }
+                return on >= from
+            }
+            .sorted { ($0.earnedOn ?? .distantPast) < ($1.earnedOn ?? .distantPast) }
+    }
+
+    /// The last workout with this name before this one, from the log.
+    static func lastVolume(name: String, before began: Date) -> Int? {
+        guard !name.isEmpty else { return nil }
+        let cutoff = began.addingTimeInterval(-1)
+        let last = TrainingLog.logs
+            .filter { ($0.name == name) && ($0.date < cutoff) }
+            .max { $0.date < $1.date }
+        return last?.volume
+    }
+
+    /// The week from the log: "Week done." or "Record week." once the
+    /// target's met (and the streak it locked), "Two more by Sunday." until
+    /// then, and the same squares Home shows.
+    static func week(locked: Int?) -> Week {
+        let s = TrainingLog.summary()
+        let done = s.current?.sessions ?? 0
+        let target = max(1, s.current?.target ?? TrainingLog.target)
+        let left = max(0, target - done)
+        let detail: String
+        if left == 0 {
+            let verdict = Voice.weekVerdict(done: done, target: target, records: recordsThisWeek())
+            detail = locked.map { "\(verdict) \(Voice.streak($0))." } ?? verdict
+        } else {
+            detail = Voice.bySunday(left: left)
+        }
+        return Week(squares: weekSquares(), done: done, target: target, streak: s.streak, detail: detail)
+    }
+
+    /// Records set this calendar week, from the log.
+    private static func recordsThisWeek() -> Int {
+        let cal = TrainingLog.calendar
+        guard let week = cal.dateInterval(of: .weekOfYear, for: .now) else { return 0 }
+        return TrainingLog.logs.filter { week.contains($0.date) }.reduce(0) { $0 + $1.records.count }
+    }
+
+    /// The same week Home shows: trained, record and rest days, today outlined.
+    private static func weekSquares() -> [WeekSquare] {
+        let rest = (TrainingLog.defaults.array(forKey: TrainingLog.restDaysKey) as? [Double] ?? [])
+            .map { Date(timeIntervalSince1970: $0) }
+        let days = HomeWeekDay.week(logs: TrainingLog.logs, restDays: rest, now: .now, calendar: TrainingLog.calendar)
+        return days.enumerated().map { (pair: (offset: Int, element: HomeWeekDay)) -> WeekSquare in
+            WeekSquare(id: pair.offset, letter: pair.element.letter, kind: square(pair.element.kind),
+                       isToday: pair.element.isToday)
+        }
+    }
+
+    private static func square(_ k: HomeWeekDay.Kind) -> WeekSquare.Kind {
+        switch k {
+        case .trained: .trained
+        case .record: .record
+        case .rest: .rest
+        case .open: .open
+        case .today: .today
+        case .future: .future
+        }
     }
 }

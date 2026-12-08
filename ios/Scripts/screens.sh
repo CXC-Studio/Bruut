@@ -10,6 +10,11 @@ EXE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$APP/Info.plist")
 mkdir -p "$OUT"
 xcrun simctl bootstatus "$UDID" -b
 xcrun simctl status_bar "$UDID" override --time 9:41 --dataNetwork wifi --wifiBars 3 --cellularBars 4 --batteryState charged --batteryLevel 100 || true
+# The keyboard's first-run tip ("Speed up your typing by sliding your
+# finger…") covers the keyboard on a fresh Simulator: mark it as seen, so
+# the name step's keyboard stop shows the keyboard.
+xcrun simctl spawn "$UDID" defaults write com.apple.Preferences DidShowContinuousPathIntroduction -bool true || true
+xcrun simctl spawn "$UDID" defaults write com.apple.Preferences KeyboardContinuousPathEnabled -bool false || true
 xcrun simctl install "$UDID" "$APP"
 
 TRAINED="-uiTesting -onboarded YES -firstWorkoutDone YES -healthOff NO -waterOz 58"
@@ -73,27 +78,48 @@ shot() {
     # Still not there after the wait (a launch stuck on its launch screen,
     # or a stop whose later steps never ran): put the app's main thread in
     # the log, then launch it once more.
-    # sample writes its report to the file it's given (on its own it puts
-    # it in /tmp and prints only where); without the debug entitlement it
-    # needs root, so it's tried with sudo next. The whole report goes in
-    # the run's artifact under stacks/, the main thread's part in the log.
-    local pid report
+    local pid
     pid=$(pgrep -n -x "$EXE" 2>/dev/null || true)
     if [ -n "$pid" ]; then
       echo "stuck $name (try $attempt): the main thread of $EXE ($pid)"
-      mkdir -p "$OUT/stacks"
-      report="$OUT/stacks/$name-try$attempt.txt"
-      sample "$pid" 3 -file "$report" >"$report.log" 2>&1 \
-        || sudo -n sample "$pid" 3 -file "$report" >>"$report.log" 2>&1 || true
-      if [ -s "$report" ]; then
-        awk '/com.apple.main-thread/{p=1} p{print "  " $0; if (++n > 70) exit}' "$report"
-      else
-        echo "  sample wrote no report:"; sed 's/^/  /' "$report.log" | head -8
-      fi
-      tr '\n' ';' < "$NOTE" 2>/dev/null | sed 's/^/  notes: /'; echo
+      stack_of "$pid" "$name-try$attempt"
     fi
   done
+  # Drawn, but the app's main thread stopped answering (MainWatch, the
+  # workout stops) and hadn't answered again: its stack goes in the log too.
+  if [ -n "$NOTE" ] && grep -q "main blocked" "$NOTE" 2>/dev/null && ! grep -q "main answered" "$NOTE" 2>/dev/null; then
+    local busy
+    busy=$(pgrep -n -x "$EXE" 2>/dev/null || true)
+    if [ -n "$busy" ]; then
+      echo "blocked $name: the main thread of $EXE ($busy)"
+      stack_of "$busy" "$name-blocked"
+    fi
+  fi
   xcrun simctl io "$UDID" screenshot --type=png "$OUT/$name.png" >/dev/null 2>&1 && echo "saved $name$notes"
+}
+
+# The app's main thread, sampled: the whole report in the run's artifact
+# under stacks/, the app's own frames and the innermost ones in the log.
+# sample writes its report to the file it's given (on its own it puts it in
+# /tmp and prints only where); without the debug entitlement it needs root,
+# so it's tried with sudo next. The main thread is the report's first
+# thread (it runs from dyld's start into UIApplicationMain); it's labelled
+# with whatever queue it's on, which isn't always com.apple.main-thread.
+stack_of() {
+  local pid="$1" tag="$2" report
+  mkdir -p "$OUT/stacks"
+  report="$OUT/stacks/$tag.txt"
+  sample "$pid" 2 -file "$report" >"$report.log" 2>&1 \
+    || sudo -n sample "$pid" 2 -file "$report" >>"$report.log" 2>&1 || true
+  if [ -s "$report" ]; then
+    awk '/^    [0-9]+ Thread_/{t++} t==1' "$report" > "$report.main"
+    head -n 1 "$report.main" | sed 's/^/  /'
+    grep "GymMaxx.debug.dylib" "$report.main" | sed -E 's/^[ +!:|]*/  app: /' | head -n 20
+    tail -n 8 "$report.main" | sed -E 's/^[ +!:|]*/  top: /'
+  else
+    echo "  sample wrote no report:"; sed 's/^/  /' "$report.log" | head -n 8
+  fi
+  tr '\n' ';' < "$NOTE" 2>/dev/null | sed 's/^/  notes: /'; echo
 }
 
 # Train (AD1, design/bruut-ahead/train-tab.html): the owner's Sunday as
@@ -280,7 +306,9 @@ OBGYM="-kitPlace 0 -gymKind 0"
 OBDB="-kitPlace 2 -gymKind 1 -homeKit bench -obRack dial-52"
 OBHOME="-kitPlace 1 -gymKind 1 -homeKit rack,bench,incline,belt"
 OBBANDS="-kitPlace 3 -gymKind 2"
-HANDOFF="$NEW -userName Sam -daysPerWeek 4 -program Training_Max_Waves -stepsToday 312 -homeNow 2026-12-07T07:44"
+# The waves at a new lifter's first day (wave 1, week 1, squat), as the
+# payoff plans it, not the walk's usual wave 3 bench day.
+HANDOFF="$NEW -userName Sam -daysPerWeek 4 -program Training_Max_Waves -waveDay 0 -waveWeek 0 -waveNumber 1 -stepsToday 312 -homeNow 2026-12-07T07:44"
 onboarding_se_shots() {
   local T="$1"
   shot "s170-$T-ob-name"            $OB -obStep 1 -userName Sam

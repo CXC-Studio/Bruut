@@ -448,7 +448,17 @@ struct RootView: View {
             content()
                 .toolbarVisibility(.hidden, for: .navigationBar)
                 .navigationDestination(for: Route.self) { route in
-                    RouteScreen(route: route, zoom: zoom) { path.wrappedValue = NavigationPath() }
+                    RouteScreen(route: route, zoom: zoom, reset: { path.wrappedValue = NavigationPath() },
+                                switchTo: { next in
+                                    // Train's tool pills: the page on top gives
+                                    // way to the next, at once, as a switch.
+                                    var t = Transaction()
+                                    t.disablesAnimations = true
+                                    withTransaction(t) {
+                                        if !path.wrappedValue.isEmpty { path.wrappedValue.removeLast() }
+                                        path.wrappedValue.append(next)
+                                    }
+                                })
                 }
                 .navigationDestination(for: CalendarLink.self) { _ in WorkoutCalendarView() }
                 .navigationDestination(for: YearInIronLink.self) { link in YearInIronPage(year: link.year) }
@@ -582,11 +592,13 @@ private struct RouteScreen: View {
     let route: Route
     let zoom: Namespace.ID
     let reset: () -> Void
+    /// Puts another page in place of this one (Train's tool pills).
+    var switchTo: ((Route) -> Void)? = nil
 
     var body: some View {
         switch route {
         case .workout: WorkoutPreview()
-        case .programs: ProgramsView { reset() }
+        case .programs: ProgramsView(onFinish: { reset() }, switchTo: switchTo)
             .zoomDestination(ZoomID.programs, in: zoom)
         case .programDay: ProgramDayView()
         case .muscles: MusclesView().zoomDestination(ZoomID.muscles, in: zoom)
@@ -594,8 +606,8 @@ private struct RouteScreen: View {
         case .steps: StepsView().zoomDestination(ZoomID.steps, in: zoom)
         case .monthlyRecap: MonthlyRecapView().zoomDestination(ZoomID.monthlyRecap, in: zoom)
         case .water: WaterTrackerView().zoomDestination(ZoomID.water, in: zoom)
-        case .library(let dumbbells): ExerciseLibraryView(startKit: dumbbells ? .dumbbell : nil, pushed: true)
-        case .plans: PlansView()
+        case .library(let dumbbells): ExerciseLibraryView(startKit: dumbbells ? .dumbbell : nil, pushed: true, switchTo: switchTo)
+        case .plans: PlansView(switchTo: switchTo)
         case .howTo(let name): LiftHowToPage(name: name)
         case .program(let name):
             if let p = TrainingProgram.named(name) {
@@ -651,7 +663,7 @@ private struct ProfileRoot: View {
         NavigationStack(path: $presenter.path) {
             ProfileView { presenter.close() }
                 .navigationDestination(for: Route.self) { route in
-                    RouteScreen(route: route, zoom: zoom) { presenter.path = NavigationPath() }
+                    RouteScreen(route: route, zoom: zoom, reset: { presenter.path = NavigationPath() })
                 }
                 .navigationDestination(for: CalendarLink.self) { _ in WorkoutCalendarView() }
         }
