@@ -97,7 +97,7 @@ struct DoneView: View {
     private static let roll = Motion.glide
 
     var body: some View {
-        let k = current
+        let k = ScreenStage.timed("done summary") { current }
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.g3) {

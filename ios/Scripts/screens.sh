@@ -73,11 +73,24 @@ shot() {
     # Still not there after the wait (a launch stuck on its launch screen,
     # or a stop whose later steps never ran): put the app's main thread in
     # the log, then launch it once more.
-    local pid
+    # sample writes its report to the file it's given (on its own it puts
+    # it in /tmp and prints only where); without the debug entitlement it
+    # needs root, so it's tried with sudo next. The whole report goes in
+    # the run's artifact under stacks/, the main thread's part in the log.
+    local pid report
     pid=$(pgrep -n -x "$EXE" 2>/dev/null || true)
     if [ -n "$pid" ]; then
       echo "stuck $name (try $attempt): the main thread of $EXE ($pid)"
-      sample "$pid" 1 2>/dev/null | awk '/com.apple.main-thread/{p=1} p{print "  " $0; if (++n > 45) exit}' || true
+      mkdir -p "$OUT/stacks"
+      report="$OUT/stacks/$name-try$attempt.txt"
+      sample "$pid" 3 -file "$report" >"$report.log" 2>&1 \
+        || sudo -n sample "$pid" 3 -file "$report" >>"$report.log" 2>&1 || true
+      if [ -s "$report" ]; then
+        awk '/com.apple.main-thread/{p=1} p{print "  " $0; if (++n > 70) exit}' "$report"
+      else
+        echo "  sample wrote no report:"; sed 's/^/  /' "$report.log" | head -8
+      fi
+      tr '\n' ';' < "$NOTE" 2>/dev/null | sed 's/^/  notes: /'; echo
     fi
   done
   xcrun simctl io "$UDID" screenshot --type=png "$OUT/$name.png" >/dev/null 2>&1 && echo "saved $name$notes"

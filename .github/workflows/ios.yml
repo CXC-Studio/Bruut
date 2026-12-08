@@ -80,6 +80,18 @@ jobs:
           xcrun simctl boot "$UDID" || true
           if [ "$SPEED_ONLY" = "true" ]; then
             xcrun simctl bootstatus "$UDID" -b
+          else
+            # The iPhone SE for the Done UI test, booted now so it's ready
+            # by the time the app is built.
+            RUNTIME=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          print(sorted(k for k in json.load(sys.stdin)["devices"] if "iOS-27" in k)[-1])
+          ')
+            SE=$(xcrun simctl create "Bruut SE" "com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation" "$RUNTIME" || true)
+            if [ -n "$SE" ]; then
+              echo "se=$SE" >> "$GITHUB_OUTPUT"
+              xcrun simctl boot "$SE" || true
+            fi
           fi
 
       # Compiles the app, the unit tests and the UI tests (Debug). The
@@ -163,6 +175,43 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           echo "Last lines of the test log:"
           tail -n 30 build/unit.log | cut -c1-300 || true
+
+      # The one UI test a push runs (GymMaxxUITests/DoneFlowTests): a
+      # workout finished through the real logger and Done covers, on this
+      # Simulator and on the iPhone SE booted above. Done must come up.
+      - name: Finish a workout and see Done (UI test)
+        id: doneflow
+        if: always() && steps.build.outcome == 'success' && env.SPEED_ONLY != 'true'
+        timeout-minutes: 20
+        working-directory: ios
+        run: |
+          set -o pipefail
+          status=0
+          for pair in "regular:${{ steps.sim.outputs.udid }}" "se:${{ steps.sim.outputs.se }}"; do
+            label="${pair%%:*}"; udid="${pair#*:}"
+            [ -n "$udid" ] || { echo "::warning::No Simulator for the $label phone"; continue; }
+            xcrun simctl bootstatus "$udid" -b
+            xcodebuild test-without-building \
+              -project GymMaxx.xcodeproj \
+              -scheme GymMaxx \
+              -destination "id=$udid" \
+              -derivedDataPath build/DerivedData \
+              -resultBundlePath "build/DoneFlow-$label.xcresult" \
+              -only-testing:GymMaxxUITests/DoneFlowTests \
+              2>&1 | tee "build/doneflow-$label.log" | xcbeautify --renderer github-actions || status=1
+            grep -h "DONE-FLOW" "build/doneflow-$label.log" | sed "s/^/$label: /" || true
+          done
+          exit $status
+
+      - name: Upload the Done UI test results
+        if: always() && steps.doneflow.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: doneflow-${{ github.sha }}
+          path: |
+            ios/build/DoneFlow-*.xcresult
+            ios/build/doneflow-*.log
+          if-no-files-found: warn
 
       - name: Measure speed (Release build)
         if: success() && env.SPEED_ONLY == 'true'

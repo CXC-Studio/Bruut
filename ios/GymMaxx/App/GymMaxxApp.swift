@@ -385,6 +385,7 @@ struct RootView: View {
             // Once a process: a second appearance mustn't tick the sets again.
             guard !ScreenStage.workoutStaged else { break }
             ScreenStage.workoutStaged = true
+            MainWatch.start()
             if screen == "loggerEmpty" {
                 session.startEmpty()
                 break
@@ -405,7 +406,9 @@ struct RootView: View {
             if screen == "done" {
                 // Three sets in, so it reads Trained, not a short session.
                 _ = session.log(2)
+                ScreenStage.note("staged sets")
                 session.finish()
+                ScreenStage.note("staged finish")
             }
             if screen == "loggerMid" {
                 // The stop is rest running with set 1's record in the tile;
@@ -482,14 +485,6 @@ enum ScreenStage {
         }
     }
 
-    /// The file Scripts/screens.sh reads in the app's container to know a
-    /// staged stop is on screen: one line per note, with the seconds since
-    /// the process started, so the walk's log shows how long it took.
-    private static var noteFile: URL? {
-        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
-            .appendingPathComponent("screen-stage.txt")
-    }
-
     /// Notes `piece` (the logger, the pad, Done, the editor) as on screen,
     /// and "ready" when it is the piece this stop waits for. UI tests only.
     static func ready(_ piece: String) {
@@ -498,7 +493,31 @@ enum ScreenStage {
     }
 
     static func note(_ line: String) {
-        guard Motion.uiTesting, let url = noteFile else { return }
+        guard Motion.uiTesting else { return }
+        write(line)
+    }
+
+    private static var timedRuns = 0
+
+    /// Runs `work`, and for the first few runs in a UI-test process notes
+    /// when it started and how long it took.
+    static func timed<T>(_ label: String, _ work: () -> T) -> T {
+        guard Motion.uiTesting, timedRuns < 8 else { return work() }
+        timedRuns += 1
+        let started = Date()
+        note("\(label) start")
+        let out = work()
+        note("\(label) \(Int(Date().timeIntervalSince(started) * 1000)) ms")
+        return out
+    }
+
+    /// Appends a line to the file Scripts/screens.sh reads in the app's
+    /// container (Caches/screen-stage.txt) to know a staged stop is on
+    /// screen, with the seconds since the process started, so the walk's log
+    /// shows how long it took. From any thread (MainWatch's too).
+    nonisolated static func write(_ line: String) {
+        guard let url = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("screen-stage.txt") else { return }
         let seconds = Perf.processStart().map { Date().timeIntervalSince1970 - $0 } ?? -1
         let text = Data("\(line) \(String(format: "%.1f", seconds))s\n".utf8)
         if let handle = try? FileHandle(forWritingTo: url) {
@@ -508,6 +527,33 @@ enum ScreenStage {
         } else {
             try? text.write(to: url)
         }
+    }
+}
+
+/// The screenshot walk's check on the main thread, for its workout stops
+/// (UI tests only): a thread of its own asks the main queue to answer every
+/// second for a minute. One that takes over 3 s puts "main blocked" in the
+/// note file, then how long it took when it does answer, so a stop that
+/// never draws says whether the main thread was stuck or idle.
+nonisolated enum MainWatch {
+    static func start() {
+        let thread = Thread {
+            for i in 0..<60 {
+                let answered = DispatchSemaphore(value: 0)
+                let asked = Date()
+                DispatchQueue.main.async { answered.signal() }
+                if answered.wait(timeout: .now() + 3) == .timedOut {
+                    ScreenStage.write("main blocked")
+                    answered.wait()
+                    ScreenStage.write("main answered after \(String(format: "%.1f", Date().timeIntervalSince(asked)))s")
+                } else if i % 10 == 0 {
+                    ScreenStage.write("main ok")
+                }
+                Thread.sleep(forTimeInterval: 1)
+            }
+        }
+        thread.name = "MainWatch"
+        thread.start()
     }
 }
 
