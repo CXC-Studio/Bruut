@@ -51,12 +51,21 @@ shot() {
   sleep "${WAIT:-7}"
   # STAGED=1: wait (up to 40 s more) for the app's "ready" note, then let
   # the frame settle. The note's lines go in the log either way.
-  local notes=""
-  if [ -n "${STAGED:-}" ] && [ -n "$NOTE" ]; then
+  # Any other -screen stop (not the widget gallery, which draws no tabs)
+  # waits (up to 40 s more) for "root", the tabs' first appearance: on a
+  # freshly booted small iPhone the first launch was still on the launch
+  # screen after the wait.
+  local notes="" want=""
+  if [ -n "$NOTE" ]; then
+    if [ -n "${STAGED:-}" ]; then want="^ready"; else case " $* " in *" -screen widgets"*) ;; *" -screen "*) want="^root";; esac; fi
+  fi
+  if [ -n "$want" ]; then
     local waited=0
-    while ! grep -q '^ready' "$NOTE" 2>/dev/null && [ "$waited" -lt 40 ]; do sleep 2; waited=$((waited + 2)); done
-    [ "$waited" -gt 0 ] && sleep 2
-    notes=" [$(tr '\n' ';' < "$NOTE" 2>/dev/null)waited ${waited}s]"
+    while ! grep -q "$want" "$NOTE" 2>/dev/null && [ "$waited" -lt 40 ]; do sleep 2; waited=$((waited + 2)); done
+    [ "$waited" -gt 0 ] && sleep 3
+    if [ -n "${STAGED:-}" ] || [ "$waited" -gt 0 ]; then
+      notes=" [$(tr '\n' ';' < "$NOTE" 2>/dev/null)waited ${waited}s]"
+    fi
   fi
   xcrun simctl io "$UDID" screenshot --type=png "$OUT/$name.png" >/dev/null 2>&1 && echo "saved $name$notes"
 }

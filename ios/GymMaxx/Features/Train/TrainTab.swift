@@ -885,8 +885,13 @@ struct TrainDayCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let fit = TrainRowFit.fit(available: height - model.rowsTop - 12, count: model.rowCount, natural: model.naturalRow,
+        let available = height - model.rowsTop - 12
+        let fit = TrainRowFit.fit(available: available, count: model.rowCount, natural: model.naturalRow,
                                   most: fills ? model.naturalRow + TrainLook.rowRoomy : nil)
+        // A day with very few rows (two or three) still leaves room once
+        // they've grown: half of it goes above the rows, so the list sits
+        // in the card's space rather than over an empty foot.
+        let spare = fills ? max(0, available - CGFloat(fit.shown) * fit.height - (fit.more > 0 ? TrainLook.rowMin : 0)) : 0
         ZStack(alignment: .topLeading) {
             // Read from the card in view (`viewID`), not the scroll's
             // transition phase, which a programmatic scroll left stale.
@@ -894,7 +899,7 @@ struct TrainDayCard: View {
                 .scaleEffect(x: 1, y: current ? 1 : max(0.5, (height - 32) / max(1, height)))
                 .opacity(current ? 1 : 0.5)
             Button(action: action) {
-                face(fit)
+                face(fit, spare: spare)
                     .frame(width: nil, height: height, alignment: .topLeading)
                     .contentShape(.rect)
             }
@@ -911,7 +916,7 @@ struct TrainDayCard: View {
         .animation(reduceMotion || Motion.uiTesting ? nil : Motion.glide, value: current)
     }
 
-    private func face(_ fit: (shown: Int, height: CGFloat, more: Int)) -> some View {
+    private func face(_ fit: (shown: Int, height: CGFloat, more: Int), spare: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: Space.g2) {
                 TrainCaps(text: model.eyebrow)
@@ -936,7 +941,7 @@ struct TrainDayCard: View {
                     .padding(.horizontal, 18)
                     .padding(.top, 18)
             }
-            Spacer(minLength: 0).frame(maxHeight: model.kind == .plan ? 24 : 12)
+            Spacer(minLength: 0).frame(maxHeight: (model.kind == .plan ? 24 : 12) + spare / 2)
             rows(fit)
                 .padding(.horizontal, 16)
             Spacer(minLength: 0)

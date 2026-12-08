@@ -85,6 +85,8 @@ enum TrainLook {
     static var weekName: Font { .system(size: 17, weight: .bold) }
     static var weekTop: Font { .system(size: 15, weight: .medium) }
     static var weekToday: Font { .system(size: 12.5, weight: .heavy) }
+    /// The program card's "4 days a week · 60 min", Inter 16.
+    static let programStatSize: CGFloat = 16
 
     // MARK: Colour
 

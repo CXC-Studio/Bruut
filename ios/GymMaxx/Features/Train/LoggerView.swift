@@ -403,13 +403,19 @@ struct LoggerView: View {
     /// scroll sideways.
     private var liftSwitcher: some View {
         ViewThatFits(in: .horizontal) {
-            switcherKeys
+            switcherKeys(compact: false)
                 .padding(.horizontal, 8)
+                .frame(height: BottomNav.height)
+                .background(switcherPill)
+            // The smallest iPhone: six lifts and + fit on keys a little
+            // narrower, rather than the last one half cut off.
+            switcherKeys(compact: true)
+                .padding(.horizontal, 6)
                 .frame(height: BottomNav.height)
                 .background(switcherPill)
             ScrollViewReader { proxy in
                 ScrollView(.horizontal) {
-                    switcherKeys.padding(.horizontal, 8)
+                    switcherKeys(compact: false).padding(.horizontal, 8)
                 }
                 .scrollIndicators(.hidden)
                 .frame(height: BottomNav.height)
@@ -426,13 +432,14 @@ struct LoggerView: View {
         .accessibilityIdentifier("liftStrip")
     }
 
-    private var switcherKeys: some View {
-        HStack(spacing: 6) {
+    /// The keys, 46 wide and 6 apart, or 41 and 4 apart (`compact`).
+    private func switcherKeys(compact: Bool) -> some View {
+        HStack(spacing: compact ? 4 : 6) {
             ForEach(Array(session.lifts.enumerated()), id: \.element.id) { i, lift in
-                liftThumb(i, lift)
+                liftThumb(i, lift, width: compact ? 41 : 46)
                     .id(i)
             }
-            addLiftTile
+            addLiftTile(width: compact ? 41 : 44)
         }
     }
 
@@ -448,12 +455,12 @@ struct LoggerView: View {
 
     /// The switcher's last key: add a lift to this workout. In an empty
     /// workout it's the only one.
-    private var addLiftTile: some View {
+    private func addLiftTile(width: CGFloat) -> some View {
         Button { openLibrary(nil) } label: {
             Image(systemName: "plus")
                 .font(.body.weight(.bold))
                 .foregroundStyle(session.isEmptyWorkout ? Color.white : TrainLook.switcherIdle)
-                .frame(width: 44, height: 44)
+                .frame(width: width, height: 44)
                 .overlay {
                     if session.isEmptyWorkout {
                         RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white, lineWidth: 2)
@@ -466,7 +473,7 @@ struct LoggerView: View {
         .accessibilityIdentifier("stripAddLift")
     }
 
-    private func liftThumb(_ i: Int, _ lift: Lift) -> some View {
+    private func liftThumb(_ i: Int, _ lift: Lift, width: CGFloat) -> some View {
         let list = session.sets[lift.id] ?? []
         let done = list.filter(\.done).count
         let fraction: CGFloat = list.isEmpty ? 0 : CGFloat(done) / CGFloat(list.count)
@@ -493,7 +500,7 @@ struct LoggerView: View {
                     .animation(still ? nil : Motion.settle, value: fraction)
                     .padding(.bottom, 5)
             }
-            .frame(width: 46, height: 44)
+            .frame(width: width, height: 44)
             .overlay {
                 // The lift you're on: a 2 pt white ring.
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -577,6 +584,16 @@ struct LoggerView: View {
         }
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
+        // Where the dock cuts the card (the smallest iPhone, a long lift)
+        // its foot fades out rather than ending on a hard edge, so it reads
+        // as a page that scrolls, not one clipped.
+        .mask {
+            VStack(spacing: 0) {
+                Color.black
+                LinearGradient(colors: [Color.black, Color.black.opacity(0)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: Space.g4)
+            }
+        }
     }
 
     @ViewBuilder

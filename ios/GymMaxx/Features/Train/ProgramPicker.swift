@@ -447,12 +447,7 @@ struct ProgramDetailView: View {
                                 TrainCaps(text: "Wave \(ProgramState.wave)", color: TrainLook.second)
                             }
                         }
-                        Text(program.name)
-                            .font(TrainLook.title)
-                            .tracking(-0.045 * TrainLook.titleSize)
-                            .lineLimit(2).minimumScaleFactor(0.6)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityAddTraits(.isHeader)
+                        ProgramTitle(name: program.name, words: program.words)
                     }
                     Text(program.blurb).font(TrainLook.howToLine).foregroundStyle(Color.white.opacity(0.88))
                         .fixedSize(horizontal: false, vertical: true)
@@ -464,8 +459,12 @@ struct ProgramDetailView: View {
                         .padding(.vertical, 4)
                     }
                     HStack(alignment: .firstTextBaseline, spacing: Space.g4) {
-                        StatsRow(stats: [AheadStat(value: ProgramsView.daysNumber(program), word: "days a week"),
-                                         AheadStat(value: "\(program.minutes)", word: "min")])
+                        // "4 days a week · 60 min", one line as the mockup sets it.
+                        TileType.text(TileWords([.bold("\(ProgramsView.daysNumber(program)) days"),
+                                                 .plain(" a week · \(program.minutes) min")]),
+                                      size: TrainLook.programStatSize, plain: TrainLook.quietInk)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                         Label(fits ? "Fits your kit" : "Needs a \(KitFit.needs(program).lowercased())",
                               systemImage: fits ? "checkmark" : "exclamationmark.triangle.fill")
                             .font(.caption.weight(.semibold))
@@ -761,35 +760,23 @@ struct ProgramDetailView: View {
     private var theWeek: some View {
         let onIt = program.name == current
         let week = onIt ? liveWeek() : plannedWeek
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .center, spacing: Space.g2) {
                 TrainCaps(text: "The week")
                 Spacer(minLength: Space.g2)
                 if let caps = week.caps { TrainCaps(text: caps, color: TrainLook.second) }
             }
             .frame(height: 16)
-            Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 0) {
-                ForEach(week.rows) { row in
-                    GridRow(alignment: .center) {
-                        Text(row.caps)
-                            .font(TrainLook.weekDay)
-                            .tracking(1.1)
-                            .foregroundStyle(row.quiet ? TrainLook.barInk : Color.white.opacity(0.88))
-                            .lineLimit(1)
-                            .frame(minHeight: TrainLook.weekRowHeight)
-                        Text(row.name ?? (row.kind == .rest ? "Rest" : ""))
-                            .font(row.quiet ? TrainLook.weekTop : TrainLook.weekName)
-                            .foregroundStyle(row.quiet ? TrainLook.quietInk : Color.white)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                        weekTail(row)
-                    }
-                }
+            // Every top set with its lift ("Deadlift · top 385 × 3+") when
+            // they all fit, else every one without it: never a mix.
+            ViewThatFits(in: .horizontal) {
+                weekGrid(week.rows, lifts: true)
+                weekGrid(week.rows, lifts: false)
             }
         }
         .padding(.horizontal, 18)
-        .padding(.top, 18)
-        .padding(.bottom, 14)
+        .padding(.top, 16)
+        .padding(.bottom, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(TrainCardBackground())
         .accessibilityElement(children: .ignore)
@@ -797,15 +784,41 @@ struct ProgramDetailView: View {
         .accessibilityIdentifier("programTheWeek")
     }
 
-    /// The top set (its lift dropped when the row is narrow), then TODAY
-    /// and the green disc at the right.
-    private func weekTail(_ row: ProgramWeekRow) -> some View {
+    private func weekGrid(_ rows: [ProgramWeekRow], lifts: Bool) -> some View {
+        Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 0) {
+            ForEach(rows) { row in
+                GridRow(alignment: .center) {
+                    Text(row.caps)
+                        .font(TrainLook.weekDay)
+                        .tracking(1.1)
+                        .foregroundStyle(row.quiet ? TrainLook.barInk : Color.white.opacity(0.88))
+                        .lineLimit(1)
+                        .fixedSize()
+                        .frame(minHeight: TrainLook.weekRowHeight)
+                    Text(row.name ?? (row.kind == .rest ? "Rest" : ""))
+                        .font(row.quiet ? TrainLook.weekTop : TrainLook.weekName)
+                        .foregroundStyle(row.quiet ? TrainLook.quietInk : Color.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(lifts ? 1 : 0.8)
+                        .fixedSize(horizontal: lifts, vertical: false)
+                    weekTail(row, lifts: lifts)
+                }
+            }
+        }
+    }
+
+    /// The top set (with its lift, or without it on a narrow card), then
+    /// TODAY and the green disc at the right.
+    private func weekTail(_ row: ProgramWeekRow, lifts: Bool) -> some View {
         let full = row.kind == .notTrained ? "Not trained" : (row.top ?? "")
-        let short = full.components(separatedBy: " · ").last ?? full
+        let shown = lifts ? full : (full.components(separatedBy: " · ").last ?? full)
         return HStack(spacing: 8) {
-            ViewThatFits(in: .horizontal) {
-                Text(full).lineLimit(1).fixedSize()
-                Text(short).lineLimit(1).minimumScaleFactor(0.75)
+            Group {
+                if lifts {
+                    Text(shown).lineLimit(1).fixedSize()
+                } else {
+                    Text(shown).lineLimit(1).minimumScaleFactor(0.75)
+                }
             }
             .font(TrainLook.weekTop)
             .foregroundStyle(TrainLook.quietInk)
@@ -897,6 +910,44 @@ struct ProgramDetailView: View {
             return ProgramWeekRow(weekday: d, kind: .toCome, name: name, top: nil, isToday: false)
         }
         return (rows, "Then it repeats")
+    }
+}
+
+/// The program's name, Unbounded 40, set as the mockup sets it: on one
+/// line when it fits, else on two with the most words on the first
+/// ("Training Max / Waves"), the lines tight (0.88 of the size); a name
+/// too long for that shrinks on two lines as before.
+private struct ProgramTitle: View {
+    let name: String
+    let words: [String]
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            line(words.joined(separator: " "))
+            ForEach(Array(stride(from: words.count - 1, through: 1, by: -1)), id: \.self) { k in
+                VStack(alignment: .leading, spacing: 0) {
+                    line(words[..<k].joined(separator: " "))
+                    line(words[k...].joined(separator: " "))
+                }
+            }
+            Text(name)
+                .font(TrainLook.title)
+                .tracking(-0.045 * TrainLook.titleSize)
+                .lineLimit(2).minimumScaleFactor(0.6)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private func line(_ text: String) -> some View {
+        Text(text)
+            .font(TrainLook.title)
+            .tracking(-0.045 * TrainLook.titleSize)
+            .lineLimit(1)
+            .fixedSize()
+            .unboundedLine(TrainLook.titleSize, 0.88)
     }
 }
 
