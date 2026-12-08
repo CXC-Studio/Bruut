@@ -122,7 +122,7 @@ The first screen fits above the nav on every phone: the card takes what the head
 2. The record tile: the gold plate 56, "NEW RECORD" gold caps, "Barbell Row **160 × 8** · was 155 × 8", chevron; tap opens it.
 3. The program tile, the week just done marked green: "**Week 3 done.** 1,240 lb more than last Pull." (against the last workout with the same name, from the log), or for a plan "**Saved.** 1,240 lb more than last time."
 4. Scrolling below: muscles worked, badges, the week, next time's weights, where it saved, as before.
-5. The slot: "✓ Done", white. The nav place shows the workout's lifts, all green.
+5. The slot: "✓ Done", white. The nav place shows the workout's lifts, all green. Both float on the page's plain black in their own containers (the white pill, the dark key bar), with nothing drawn behind them (owner, 8 Dec 2026): the red wash ends above them (shorter on an iPhone SE), the wash and the grain fade out over the 24 pt above the foot, and the summary itself fades out there as it scrolls, so it never runs under the button.
 
 ## Empty workout (`?shot=empty`, `train-page-empty.png`)
 - The logger before its first lift: header "Sun, Dec 6 · Workout · 0:42", the card "FIRST LIFT" / "NOTHING LOGGED YET", "Just the bar" Unbounded 40, the bare bar drawn, "Add your first lift, then the rest as you go. The workout is named after what you train." and three pills: Search lifts, Barbell, Dumbbell.
