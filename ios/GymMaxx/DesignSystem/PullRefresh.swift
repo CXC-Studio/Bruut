@@ -140,7 +140,7 @@ struct BruutRefresh: ViewModifier {
     func body(content: Content) -> some View {
         content
             .environment(slot)
-            .contentMargins(.top, refreshing ? RefreshWalk.hold : 0, for: .scrollContent)
+            .contentMargins(.top, heldMargin, for: .scrollContent)
             .onScrollGeometryChange(for: RefreshMeasure.self) { (geo: ScrollGeometry) -> RefreshMeasure in
                 RefreshMeasure(pull: max(0, -(geo.contentOffset.y + geo.contentInsets.top)),
                                inset: geo.contentInsets.top,
@@ -166,6 +166,14 @@ struct BruutRefresh: ViewModifier {
                     slot.opacity = RefreshWalk.slotOpacity(gap: staged.gap, holding: holding)
                 }
             }
+    }
+
+    /// The space held over the content: the hold while refreshing; in the
+    /// walk's staged loading and done frames, that moment's gap, so a frame
+    /// of the gap closing shows the content on its way back up.
+    private var heldMargin: CGFloat {
+        if let staged = Self.stage { return Self.stageHolds ? staged.gap : 0 }
+        return refreshing ? RefreshWalk.hold : 0
     }
 
     /// How far a staged pull moves the content (0 outside the walk).
@@ -306,9 +314,12 @@ struct BruutRefresh: ViewModifier {
             doneSince = .now
             try? await Task.sleep(for: .seconds(RefreshWalk.confirm))
             withAnimation(.spring(response: RefreshWalk.closeResponse, dampingFraction: 1)) { refreshing = false }
-            // The page settling: the slot fades back in with it.
-            withAnimation(.easeOut(duration: reduceMotion ? 0.2 : RefreshWalk.closeResponse)) { slot.opacity = 1 }
-            try? await Task.sleep(for: .milliseconds(700))
+            // The page settling: the slot fades back in once the closing gap
+            // is under its 24 pt (0.15 s into the close), so it never shows
+            // pushed down beside the nav.
+            try? await Task.sleep(for: .milliseconds(RefreshWalk.slotBackAfter))
+            withAnimation(.easeOut(duration: 0.2)) { slot.opacity = 1 }
+            try? await Task.sleep(for: .milliseconds(700 - RefreshWalk.slotBackAfter))
             loadingSince = nil
             doneSince = nil
             disarm()

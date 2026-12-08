@@ -289,6 +289,10 @@ struct RefreshWalkTests {
         // Closing after done: as the gap shrinks the slot comes back.
         #expect(W.slotOpacity(gap: W.doneGap(age: 0.33), holding: false) == 0)
         #expect(W.slotOpacity(gap: W.doneGap(age: 5), holding: false) > 0.99)
+        // It only starts back once the closing gap is under its 24 pt.
+        let back = W.confirm + Double(W.slotBackAfter) / 1000
+        #expect(W.doneGap(age: back) < W.slotFade)
+        #expect(W.doneGap(age: back - 0.05) > 0)
     }
 }
 #endif

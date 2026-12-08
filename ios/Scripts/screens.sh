@@ -252,8 +252,10 @@ refresh_shots() {
     WAIT=9 shot "${P}ptr-$where-5-loading-a" $args -refreshStage loading -refreshAge 0.7
     WAIT=9 shot "${P}ptr-$where-6-loading-b" $args -refreshStage loading -refreshAge 1.06
     WAIT=9 shot "${P}ptr-$where-7-done"      $args -refreshStage done -refreshAge 0.33
-    # The gap closing (0.9 s after done): Start's slot coming back.
-    WAIT=9 shot "${P}ptr-$where-8-closing"   $args -refreshStage done -refreshAge 0.9
+    # The gap closing (0.6 s after done, 22 pt left): Start's slot still
+    # out; then settled (0.9 s): the content back up and Start back.
+    WAIT=9 shot "${P}ptr-$where-8-closing"   $args -refreshStage done -refreshAge 0.6
+    WAIT=9 shot "${P}ptr-$where-9-settled"   $args -refreshStage done -refreshAge 0.9
   done
 }
 

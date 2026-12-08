@@ -22,6 +22,9 @@ nonisolated enum RefreshWalk {
     /// The page's Start slot (`refreshSlot()`) fades out over this much gap,
     /// so pushed down beside the nav it never shows as white bars.
     static let slotFade: CGFloat = 24
+    /// Milliseconds into the close when the gap is under `slotFade`, and
+    /// the slot starts back (`doneGap` 0.15 s after `confirm`: about 22 pt).
+    static let slotBackAfter = 150
 
     /// How much of the Start slot shows: all of it at rest, none from 24 pt
     /// of gap, none while the gap is held for loading.
