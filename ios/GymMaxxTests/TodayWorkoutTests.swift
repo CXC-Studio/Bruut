@@ -91,6 +91,23 @@ struct TodayWorkoutTests {
         #expect(t.setCount == 8)
     }
 
+    /// The demo lifter's bests ("BEST 245") never reach a real account's
+    /// waves day: the lift has only what this phone logged.
+    @Test func aWavesDayCarriesNoDemoBests() throws {
+        try withLiftHistory { _ in
+            let bench = try #require(TodayWorkout.baseLift(.bench))
+            #expect(bench.best == 0)
+            #expect(bench.e1rm == 0)
+            #expect(bench.history.isEmpty)
+            let t = resolve(waves, wave: wave(week: 0, day: 1, tm: 200))
+            #expect(t.items.allSatisfy { $0.lift.best == 0 && $0.lift.history.isEmpty })
+            LiftHistory.add([logged("Bench Press", TestDay.one, 0, 185, 5)])
+            let mine = try #require(TodayWorkout.baseLift(.bench))
+            #expect(mine.best == 185)
+            #expect(mine.history.count == 1)
+        }
+    }
+
     @Test func theWavesWithoutTheKitAreThePlan() {
         let t = resolve(waves, kit: false)
         #expect(t.source == .plan)

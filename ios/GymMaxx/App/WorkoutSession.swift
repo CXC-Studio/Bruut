@@ -861,8 +861,9 @@ final class WorkoutSession {
     private func usePlan(_ plan: (name: String, lifts: [Lift])) {
         title = Motion.uiTesting ? Mock.workoutName : plan.name
         var list = Self.unique(plan.lifts)
-        // Never empty: the logger always has a lift on screen.
-        if list.isEmpty { list = Mock.lifts }
+        // Never empty: the logger always has a lift on screen. Outside the
+        // screenshot walk that's the starter day, never the demo lifter's.
+        if list.isEmpty { list = Motion.uiTesting ? Mock.lifts : Self.starterLifts() }
         lifts = list
         reset()
     }

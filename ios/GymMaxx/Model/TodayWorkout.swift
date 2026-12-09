@@ -206,12 +206,14 @@ struct TodayWorkout {
     /// now runs day by day.
     static var programChosen: Bool { chosenProgram != nil }
 
-    /// The day's lift for a program day: the demo's lift (it keeps the
-    /// shape the logger knows), else the library's.
+    /// The day's lift for a waves day: the library's, with only what this
+    /// phone logged (last time, best, est. max). The screenshot walk
+    /// (-uiTesting) uses the demo lifter's; a real account never sees its
+    /// bests.
     static func baseLift(_ lift: MainLift) -> Lift? {
-        if let known = Mock.lifts.first(where: { $0.name == lift.exercise }) { return known }
+        if Motion.uiTesting, let known = Mock.lifts.first(where: { $0.name == lift.exercise }) { return known }
         guard let e = ExerciseLibrary.named(lift.exercise) else { return nil }
-        return Lift.planned(e, scheme: "3 × 5", weight: nil)
+        return LiftHistory.apply(Lift.planned(e, scheme: "3 × 5", weight: nil))
     }
 
     /// Today's workout from the app's settings and today's plan.
