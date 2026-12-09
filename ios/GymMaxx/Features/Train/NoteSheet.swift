@@ -64,6 +64,16 @@ struct NoteSheet: View {
                 .background(Sprint.s2, in: .rect(cornerRadius: Radius.control, style: .continuous))
                 .accessibilityLabel(title)
                 .accessibilityIdentifier("noteField")
+                // A note keeps `Notes.limit` characters: the field stops
+                // there, so nothing typed is cut off quietly on Save.
+                .onChange(of: text) { _, new in
+                    if new.count > Notes.limit { text = String(new.prefix(Notes.limit)) }
+                }
+            if text.count > Notes.limit - 40 {
+                Text("\(max(0, Notes.limit - text.count)) characters left")
+                    .tSub()
+                    .accessibilityIdentifier("noteLeft")
+            }
             HStack(spacing: Space.g2) {
                 if !initial.isEmpty {
                     Button("Remove note", role: .destructive) {

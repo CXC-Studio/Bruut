@@ -28,6 +28,7 @@ struct DumbbellSelector: View {
     var inline = false
 
     @AppStorage(Loading.dumbbellRackKey) private var rackText = ""
+    @AppStorage(Loading.dumbbellRackKgKey) private var rackKgText = ""
     /// The size at the middle of the rack: the scroll view's position.
     @State private var centered: Int?
     /// Keeps detents to about 20 a second on a fast flick.
@@ -55,7 +56,13 @@ struct DumbbellSelector: View {
 
     /// The saved rack, or the one built from the old setting. Read live, so
     /// sizes edited in Settings show when you come back.
-    private var rack: DumbbellRack { DumbbellRack(storageText: rackText) ?? Loading.dumbbellRack }
+    /// In kilograms it's the kilogram rack, never the pound one.
+    private var rack: DumbbellRack {
+        if Units.current == .kg {
+            return DumbbellRack(storageText: rackKgText).flatMap { $0.unit == .kg ? $0 : nil } ?? Loading.dumbbellRack
+        }
+        return DumbbellRack(storageText: rackText) ?? Loading.dumbbellRack
+    }
 
     var body: some View {
         Group {
@@ -123,7 +130,7 @@ struct DumbbellSelector: View {
             VStack(spacing: 2) {
                 Caps(text: lift.hands >= 2 ? "Per hand" : "One dumbbell")
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text("\(w)").font(.numeral(44))
+                    Text(Self.number(w, rack.unit)).font(.numeral(44))
                         .contentTransition(.numericText(value: Double(w)))
                     Text(Self.unit(hands: lift.hands, unit: rack.unit)).tTitle().foregroundStyle(Sprint.muted)
                 }
