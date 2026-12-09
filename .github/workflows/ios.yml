@@ -29,8 +29,9 @@ jobs:
     runs-on: xcode-27
     # The build alone has taken 35 minutes on a busy runner; with the unit
     # tests, the Done UI test on two iPhones and the Release archive a run
-    # went past 60 and was cut off before its logs were kept.
-    timeout-minutes: 90
+    # went past 60 and was cut off before its logs were kept. The Release
+    # archive alone has taken 45 minutes, and a run went past 90.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
 
@@ -194,6 +195,18 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           echo "Last lines of the test log:"
           tail -n 30 build/unit.log | cut -c1-300 || true
+
+      # Kept as an artifact as soon as the tests end: a job cut off later
+      # (the Release archive on a slow runner) loses its logs and summary.
+      - name: Upload the unit test log
+        if: always() && steps.unit.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-${{ github.sha }}
+          path: |
+            ios/build/unit.log
+            ios/build/unit-results.json
+          if-no-files-found: warn
 
       # The one UI test a push runs (GymMaxxUITests/DoneFlowTests): a
       # workout finished through the real logger and Done covers, on this
