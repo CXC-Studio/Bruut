@@ -196,10 +196,15 @@ enum Loading {
         return v > 0 ? v : KiloKit.machineStep
     }
 
-    /// Your body weight in whole pounds, as it's stored. Shown in your unit.
-    static var bodyweight: Int {
+    /// Your body weight in whole pounds, as it's stored, shown in your
+    /// unit: the one you set in Equipment, else your trend from Body's
+    /// weigh-ins and Apple Health. Nil when you've never given one: body
+    /// weight is optional, and nothing that needs it makes one up.
+    static var bodyweight: Int? {
         let v = defaults.integer(forKey: bodyweightKey)
-        return v > 0 ? v : 184
+        if v > 0 { return v }
+        guard let kg = BodyStore.shared.trend, kg > 0 else { return nil }
+        return Int((kg / Units.kgPerLb).rounded())
     }
 
     /// Bell sizes that exist, as stored weights: the same 4 to 48 kg bells
@@ -641,13 +646,14 @@ extension Lift {
     }
 
     /// Volume for one set, counting both hands for a dumbbell pair and body
-    /// weight for bodyweight lifts.
+    /// weight for bodyweight lifts once Bruut knows it. Without a body
+    /// weight a bodyweight set adds only what's on the belt.
     func load(of set: SetEntry) -> Int {
         switch equipment {
         case .dumbbell, .kettlebell: set.weight * (hands == 2 && !unilateral ? 2 : 1)
-        case .bodyweight: Loading.bodyweight
-        case .weighted: Loading.bodyweight + set.weight
-        case .assisted: max(0, Loading.bodyweight - set.weight)
+        case .bodyweight: Loading.bodyweight ?? 0
+        case .weighted: (Loading.bodyweight ?? 0) + set.weight
+        case .assisted: Loading.bodyweight.map { max(0, $0 - set.weight) } ?? 0
         default: set.weight
         }
     }

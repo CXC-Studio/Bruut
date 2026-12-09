@@ -317,10 +317,12 @@ enum SimpleLoad {
             let step = unit == .kg ? Loading.stepText(lift.equipment) : "\(Loading.step(lift.equipment))"
             return ("Pin at \(n(pin))", pin != w ? "Stack moves in \(step)s. Closest is \(n(pin))" : "Steps of \(step)")
         case .weighted:
+            // The total only with a body weight you gave; never an assumed one.
             return (w == 0 ? "Body weight only" : "Add \(n(w)) on the belt",
-                    "Moving \(n(Loading.bodyweight + w)) \(u) with your body weight")
+                    Loading.bodyweight.map { "Moving \(n($0 + w)) \(u) with your body weight" } ?? "On top of your body weight")
         case .assisted:
-            return ("Set the assist to \(n(w))", "Less assist is harder. You lift \(n(max(0, Loading.bodyweight - w)))")
+            return ("Set the assist to \(n(w))",
+                    Loading.bodyweight.map { "Less assist is harder. You lift \(n(max(0, $0 - w)))" } ?? "Less assist is harder")
         case .bodyweight:
             return ("Body weight only", "Nothing to load. Log your reps.")
         case .barbell, .dumbbell:

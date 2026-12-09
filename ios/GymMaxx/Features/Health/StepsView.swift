@@ -172,7 +172,8 @@ struct StepsView: View {
     // MARK: Steps on a cut
 
     private func cutCard(_ cut: StepsStore.CutCheck) -> some View {
-        let kcal = cut.kcal(weight: Double(Loading.bodyweight))
+        // The calories only with a body weight you gave; never an assumed one.
+        let burn = Loading.bodyweight.map { " is roughly \(cut.kcal(weight: Double($0))) kcal at your weight" } ?? ""
         return VStack(spacing: 0) {
             TileHead(title: "Steps on a cut", trailing: "Bruut noticed")
             VStack(alignment: .leading, spacing: Space.g3) {
@@ -182,7 +183,7 @@ struct StepsView: View {
                         .font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Text("\(cut.drop.formatted()) fewer steps a day is roughly \(kcal) kcal at your weight. Walking quietly drops when calories do, and the deficit shrinks with it.")
+                Text("\(cut.drop.formatted()) fewer steps a day\(burn). Walking quietly drops when calories do, and the deficit shrinks with it.")
                     .font(.subheadline)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: Space.g2) {

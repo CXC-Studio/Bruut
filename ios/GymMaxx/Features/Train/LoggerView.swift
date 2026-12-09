@@ -2627,13 +2627,13 @@ private struct LoadStrip: View {
         case .weighted:
             strip(icon: "figure.core.training", count: 1,
                   title: w == 0 ? "Body weight only" : "Add \(Units.number(w)) on the belt",
-                  note: "Moving \(Units.text(Loading.bodyweight + w)) with your body weight",
+                  note: Loading.bodyweight.map { "Moving \(Units.text($0 + w)) with your body weight" } ?? "On top of your body weight",
                   badge: nil)
         case .assisted:
             strip(icon: "figure.core.training", count: 1,
                   title: "Set the assist to \(Units.number(w))",
                   note: last.map { w < $0 } == true ? "Less help than last time" : "Less assist is harder",
-                  badge: "You lift \(Units.number(max(0, Loading.bodyweight - w)))")
+                  badge: Loading.bodyweight.map { "You lift \(Units.number(max(0, $0 - w)))" })
         case .bodyweight:
             EmptyView()
         }

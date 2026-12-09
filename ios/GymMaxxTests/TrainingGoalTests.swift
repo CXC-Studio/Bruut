@@ -54,4 +54,40 @@ struct TrainingGoalTests {
         }
     }
 }
+
+/// Body weight is optional everywhere: with none given, nothing assumes
+/// one (it used to be 184 lb), and what needs one waits for it.
+@MainActor
+@Suite("Body weight is optional", .serialized)
+struct OptionalBodyWeightTests {
+    private func withWeight(_ pounds: Int?, _ body: () throws -> Void) rethrows {
+        let d = UserDefaults.standard
+        let before = d.object(forKey: Loading.bodyweightKey)
+        if let pounds { d.set(pounds, forKey: Loading.bodyweightKey) } else { d.removeObject(forKey: Loading.bodyweightKey) }
+        defer { if let before { d.set(before, forKey: Loading.bodyweightKey) } else { d.removeObject(forKey: Loading.bodyweightKey) } }
+        try body()
+    }
+
+    @Test func noWeightGivenMeansNoWeightAssumed() throws {
+        let pushUp = Lift.fresh(try #require(ExerciseLibrary.named("Push-Up")))
+        let weighted = Lift.fresh(try #require(ExerciseLibrary.named("Weighted Pull-Up")))
+        let assisted = Lift.fresh(try #require(ExerciseLibrary.named("Assisted Pull-Up")))
+        try withWeight(nil) {
+            // The unit tests' Body store is empty: no weigh-ins either.
+            #expect(Loading.bodyweight == nil)
+            #expect(pushUp.load(of: entry(0, 10)) == 0)
+            #expect(weighted.load(of: entry(25, 5)) == 25)
+            #expect(assisted.load(of: entry(40, 5)) == 0)
+            #expect(LoadDetailSheet.words(lift: weighted, weight: 25, unit: .lb).note == "On top of your body weight")
+            #expect(LoadDetailSheet.words(lift: assisted, weight: 40, unit: .lb).note == "Less assist is harder")
+        }
+        try withWeight(180) {
+            #expect(Loading.bodyweight == 180)
+            #expect(pushUp.load(of: entry(0, 10)) == 180)
+            #expect(weighted.load(of: entry(25, 5)) == 205)
+            #expect(assisted.load(of: entry(40, 5)) == 140)
+            #expect(LoadDetailSheet.words(lift: weighted, weight: 25, unit: .lb).note == "Moving 205 lb with your body weight")
+        }
+    }
+}
 #endif

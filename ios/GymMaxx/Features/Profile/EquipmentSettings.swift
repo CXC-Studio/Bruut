@@ -10,7 +10,8 @@ struct EquipmentSettingsView: View {
     @AppStorage(Loading.dumbbellRackKey) private var rackText = ""
     @AppStorage(Loading.cableStepKey) private var cableStep = 5
     @AppStorage(Loading.machineStepKey) private var machineStep = 10
-    @AppStorage(Loading.bodyweightKey) private var bodyweight = 184
+    /// Whole pounds; 0 is not set (body weight is optional).
+    @AppStorage(Loading.bodyweightKey) private var bodyweight = 0
     // The kilogram kit, kept apart so switching units loses neither.
     @AppStorage(Units.key) private var unitRaw = WeightUnit.lb.rawValue
     @AppStorage(Loading.barKgKey) private var barKg = KiloKit.bar
@@ -19,6 +20,8 @@ struct EquipmentSettingsView: View {
     @AppStorage(Loading.cableStepKgKey) private var cableStepKg = KiloKit.cableStep
     @AppStorage(Loading.machineStepKgKey) private var machineStepKg = KiloKit.machineStep
 
+    /// Your weight as typed, in your unit; empty when not set.
+    @State private var weightText = ""
     /// The size typed into Add a size, and what happened last time.
     @State private var newSize = ""
     @State private var addNote: String?
@@ -45,10 +48,22 @@ struct EquipmentSettingsView: View {
         return DumbbellRack(storageText: rackText) ?? Loading.dumbbellRack
     }
 
-    /// Your body weight in your unit, stored as whole pounds.
-    private var bodyweightShown: Binding<Int> {
-        Binding(get: { kilos ? Int(Units.value(bodyweight, .kg).rounded()) : bodyweight },
-                set: { bodyweight = kilos ? Units.pounds(Double($0), .kg) : $0 })
+    /// Your body weight in your unit, as the field shows it: empty when not set.
+    private var bodyweightText: String {
+        guard bodyweight > 0 else { return "" }
+        return kilos ? "\(Int(Units.value(bodyweight, .kg).rounded()))" : "\(bodyweight)"
+    }
+
+    /// A weight typed in your unit, kept as whole pounds once it's a body
+    /// weight (80 to 400 lb, 36 to 181 kg). Cleared, it's not set again.
+    private func saveWeight(_ text: String) {
+        let clean = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+        // The field showing what's kept (on appearing, or a unit switch): no change.
+        guard clean != bodyweightText else { return }
+        guard !clean.isEmpty else { bodyweight = 0; return }
+        guard let v = Double(clean) else { return }
+        let pounds = kilos ? Units.pounds(v, .kg) : Int(v.rounded())
+        if (80...400).contains(pounds) { bodyweight = pounds }
     }
 
     private static let customID = "custom"
@@ -90,11 +105,22 @@ struct EquipmentSettingsView: View {
                 }
 
                 BoardGroup(title: "Bodyweight lifts") {
-                    BoardControlRow(title: "Your weight", sub: "Counts toward volume on pull-ups, dips and push-ups", divider: false) {
-                        Stepper("\(bodyweightShown.wrappedValue) \(u)", value: bodyweightShown, in: kilos ? 36...181 : 80...400)
-                            .font(.subheadline.weight(.semibold))
-                            .monospacedDigit()
-                            .fixedSize()
+                    BoardControlRow(title: "Your weight",
+                                    sub: "Optional. Counts toward volume on pull-ups, dips and push-ups. Blank uses your weigh-ins.",
+                                    divider: false) {
+                        HStack(spacing: Space.g2) {
+                            TextField("", text: $weightText, prompt: Text("Not set"))
+                                .keyboardType(kilos ? .decimalPad : .numberPad)
+                                .font(.subheadline.weight(.semibold)).monospacedDigit()
+                                .multilineTextAlignment(.center)
+                                .frame(width: fieldWidth + 16)
+                                .frame(minHeight: 44)
+                                .background(Sprint.s2, in: .rect(cornerRadius: Radius.key, style: .continuous))
+                                .accessibilityLabel("Your weight, \(unit.spoken)")
+                                .accessibilityIdentifier("bodyweightField")
+                                .onChange(of: weightText) { _, text in saveWeight(text) }
+                            Text(u).tSub()
+                        }
                     }
                 }
             }
@@ -108,7 +134,9 @@ struct EquipmentSettingsView: View {
         .navigationTitle("Equipment")
         .toolbarVisibility(.visible, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: unitRaw) { weightText = bodyweightText }
         .onAppear {
+            weightText = bodyweightText
             // Pins the rack built from the old setting, so it's saved as a list.
             if !kilos, DumbbellRack(storageText: rackText) == nil, let text = Loading.dumbbellRack.storageText {
                 rackText = text

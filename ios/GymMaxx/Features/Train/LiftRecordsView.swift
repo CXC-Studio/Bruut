@@ -393,13 +393,13 @@ struct LiftRecordsView: View {
     // MARK: Strength level
 
     /// Only for the four main lifts by their exact name, with a body weight
-    /// you entered: the level is a rough guide and says so.
+    /// you gave (Equipment, or your weigh-ins): the level is a rough guide
+    /// and says so. Without one it waits quietly.
     @ViewBuilder private var level: some View {
-        let bodyweightSet = UserDefaults.standard.integer(forKey: Loading.bodyweightKey) > 0
-        if levelsOn, bodyweightSet, let e = board.estimate?.value,
+        if levelsOn, let bodyweight = Loading.bodyweight, let e = board.estimate?.value,
            let main = MainLift.allCases.first(where: { $0.exercise == lift.name }),
-           let strength = SmartSets.level(lift: main.rawValue, estimated: e, bodyweight: Double(Loading.bodyweight)) {
-            StrengthLevelRow(lift: main.rawValue, level: strength, bodyweight: Loading.bodyweight)
+           let strength = SmartSets.level(lift: main.rawValue, estimated: e, bodyweight: Double(bodyweight)) {
+            StrengthLevelRow(lift: main.rawValue, level: strength, bodyweight: bodyweight)
         }
     }
 
@@ -511,7 +511,8 @@ struct LiftRecordsView: View {
 struct StrengthLevelRow: View {
     let lift: String
     let level: SmartSets.Level
-    var bodyweight: Int = Loading.bodyweight
+    /// The body weight it was judged at: always one you gave.
+    let bodyweight: Int
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
