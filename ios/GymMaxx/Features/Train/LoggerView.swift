@@ -58,6 +58,9 @@ struct LoggerView: View {
     @State private var rackOpen = false
     /// The opt-in 3-2-1 before the first set is playing.
     @State private var countingDown = false
+    /// The note being written: on a set (its hold menu, or its note line)
+    /// or on the whole workout (a lift's ••• menu, or its note line).
+    @State private var noteTarget: NoteTarget?
 
     /// Where the page scrolls: a lift's top, or the least that shows a row.
     private struct ScrollRequest: Equatable {
@@ -141,8 +144,15 @@ struct LoggerView: View {
         let thing = kit == .dumbbell ? "pair" : "bell"
         let down = !onWeight ? "−1" : walks ? "Lighter" : "−\(step)"
         let up = !onWeight ? "+1" : walks ? "Heavier" : "+\(step)"
-        let downSpoken = !onWeight ? "One rep fewer" : walks ? "Next \(thing) down" : "\(step) pounds less"
-        let upSpoken = !onWeight ? "One rep more" : walks ? "Next \(thing) up" : "\(step) pounds more"
+        let unit = Units.current
+        let downSpoken = !onWeight ? "One rep fewer" : walks ? "Next \(thing) down" : "\(step) \(unit.spoken) less"
+        let upSpoken = !onWeight ? "One rep more" : walks ? "Next \(thing) up" : "\(step) \(unit.spoken) more"
+        // Kilograms take a half: on a weight, the point sits where Previous
+        // does (last time's numbers are still a tap on the row).
+        let point = onWeight && unit == .kg
+        let third: NumberPad.Key = point
+            ? .init(id: ".", label: ".", role: .fn, spoken: "Point")
+            : .init(id: "last", label: "Previous", role: .fn, spoken: "Copy previous into set \(session.activeSet + 1)")
         let logs = onLastField
         let nextLabel: String = logs ? "Log" : "Next"
         let nextSymbol: String? = logs ? "checkmark" : nil
@@ -154,7 +164,7 @@ struct LoggerView: View {
             .init(id: "1"), .init(id: "2"), .init(id: "3"), .init(id: "−5", label: down, role: .fn, spoken: downSpoken),
             .init(id: "4"), .init(id: "5"), .init(id: "6"), .init(id: "+5", label: up, role: .fn, spoken: upSpoken),
             .init(id: "7"), .init(id: "8"), .init(id: "9"),
-            .init(id: "last", label: "Previous", role: .fn, spoken: "Copy previous into set \(session.activeSet + 1)"),
+            third,
             .init(id: "hide", role: .fn, symbol: "keyboard.chevron.compact.down", spoken: "Hide number pad"),
             .init(id: "0"),
             .init(id: "⌫", role: .fn),
@@ -170,6 +180,12 @@ struct LoggerView: View {
                     if let line = session.firstUp {
                         FirstUpLine(text: line)
                             .transition(AnyTransition.opacity)
+                    }
+                    if let note = session.workoutNote {
+                        NoteLine(text: note, lines: 1) { noteTarget = .workout }
+                            .padding(.horizontal, 4)
+                            .frame(minHeight: 30)
+                            .accessibilityIdentifier("workoutNoteLine")
                     }
                 }
                 .animation(still ? nil : Motion.glide, value: session.firstUp)
@@ -222,6 +238,9 @@ struct LoggerView: View {
             TargetsSheet(lift: lift)
                 .bruutSheet([.medium, .large])
         }
+        .sheet(item: $noteTarget) { target in
+            noteSheet(target)
+        }
         .sheet(item: $openRecord, onDismiss: { session.recordSheetClosed() }) { moment in
             RecordMomentView(moment: moment)
                 .bruutSheet([.large])
@@ -245,6 +264,11 @@ struct LoggerView: View {
                 session.focus(session.activeSet, .weight)
                 showPad()
                 ScreenStage.ready("pad")
+            }
+            // The notes stop with set 1's note sheet open over the logger
+            // (the notes themselves are staged with the workout).
+            if ScreenStage.screen == "loggerNoteSheet" {
+                noteTarget = .onSet(lift: session.lift.id, index: 0)
             }
             ScreenStage.ready("logger")
             // Opened partway through: straight to the lift you're on.
@@ -627,7 +651,9 @@ struct LoggerView: View {
             makeDrop: { n in makeDrop(n, of: lift.id) },
             removeDrop: { d in removeDrop(d, of: lift.id) },
             swap: { openSwap(lift) },
-            skip: { skipLift(lift.id) }
+            skip: { skipLift(lift.id) },
+            editNote: { n in noteTarget = .onSet(lift: lift.id, index: n) },
+            editWorkoutNote: { noteTarget = .workout }
         )
         .id(LoggerID.section(lift.id))
     }
@@ -859,7 +885,8 @@ struct LoggerView: View {
         let scheme = list.isEmpty ? lift.target : "\(list.count) × \(list.last?.reps ?? lift.reps)"
         var tail = " \(scheme)"
         if w.value != "–" {
-            tail += " · \(w.value)\(w.unit == "EACH" ? " lb each" : w.unit == nil ? "" : " lb")"
+            let u = Units.current.symbol
+            tail += " · \(w.value)\(w.unit == "EACH" ? " \(u) each" : w.unit == nil ? "" : " \(u)")"
         }
         return TileType.text(TileWords([.plain("Up next · "), .bold(lift.name), .plain(tail)]), size: TrainLook.tileLineSize,
                              plain: TrainLook.quietInk)
@@ -1002,11 +1029,12 @@ struct LoggerView: View {
     private func setText(_ set: SetEntry) -> String {
         let lift = session.lift
         let reps = lift.unilateral ? "\(set.reps)/\(set.repsRight ?? set.reps)" : "\(set.reps)"
+        let w = Units.number(set.weight)
         switch lift.equipment {
         case .bodyweight: return "\(reps) reps"
-        case .weighted: return "+\(set.weight) × \(reps)"
-        case .assisted: return "\(set.weight) assist × \(reps)"
-        default: return "\(set.weight) × \(reps)"
+        case .weighted: return "+\(w) × \(reps)"
+        case .assisted: return "\(w) assist × \(reps)"
+        default: return "\(w) × \(reps)"
         }
     }
 
@@ -1014,11 +1042,12 @@ struct LoggerView: View {
     private func dockText(_ set: SetEntry) -> String {
         let lift = session.lift
         let reps = lift.unilateral ? "\(set.reps)/\(set.repsRight ?? set.reps)" : "\(set.reps)"
+        let w = Units.text(set.weight)
         switch lift.equipment {
         case .bodyweight: return "\(reps) reps"
-        case .weighted: return "+\(set.weight) lb × \(reps)"
-        case .assisted: return "\(set.weight) lb assist × \(reps)"
-        default: return "\(set.weight) lb × \(reps)"
+        case .weighted: return "+\(w) × \(reps)"
+        case .assisted: return "\(w) assist × \(reps)"
+        default: return "\(w) × \(reps)"
         }
     }
 
@@ -1123,6 +1152,24 @@ struct LoggerView: View {
         withAnimation(padAnimation) {
             padShown = false
             rackOpen = false
+        }
+    }
+
+    /// The note sheet for a set or the workout.
+    @ViewBuilder
+    private func noteSheet(_ target: NoteTarget) -> some View {
+        switch target {
+        case .onSet(let id, let n):
+            let lift = session.lifts.first { $0.id == id }
+            let set = session.sets[id]?[safe: n]
+            let detail = lift.map { l in set.map { "\(l.name) · \(WorkoutSession.setLine($0, lift: l))" } ?? l.name }
+            NoteSheet(title: "Note on set \(n + 1)", detail: detail, initial: set?.note) { text in
+                session.setNote(text, lift: id, set: n)
+            }
+        case .workout:
+            NoteSheet(title: "Workout note", detail: session.title, initial: session.workoutNote) { text in
+                session.setWorkoutNote(text)
+            }
         }
     }
 
@@ -1240,6 +1287,9 @@ private struct LiftSection: View {
     /// The ••• menu's Swap lift and Skip for today.
     let swap: () -> Void
     let skip: () -> Void
+    /// A set's note (its hold menu, or its note line), and the workout's.
+    let editNote: (Int) -> Void
+    let editWorkoutNote: () -> Void
     /// The set row a dragged set is over, to show it will land there.
     @State private var dropOver: UUID?
 
@@ -1321,6 +1371,11 @@ private struct LiftSection: View {
                     .accessibilityIdentifier(tagged("targetReason", lift, current))
             } else {
                 subline
+            }
+            // What you wrote on this lift last time, until today's first set.
+            if !session.started(lift.id), let last = session.lastNote(for: lift) {
+                NoteLine(text: "Last time: \(last)", lines: 2)
+                    .accessibilityIdentifier(tagged("lastNote", lift, current))
             }
         }
         .padding(.horizontal, 16)
@@ -1448,6 +1503,11 @@ private struct LiftSection: View {
                 }
                 .accessibilityIdentifier(tagged("liftSkip", lift, current))
             }
+            // The whole workout's note, from any lift's menu.
+            Button { editWorkoutNote() } label: {
+                Label(session.workoutNote == nil ? "Workout note" : "Edit workout note", systemImage: "square.and.pencil")
+            }
+            .accessibilityIdentifier(tagged("workoutNote", lift, current))
             // The same as dragging its thumbnail along the strip.
             if index > 0 {
                 Button { move(-1) } label: { Label("Move up", systemImage: "arrow.up") }
@@ -1511,7 +1571,7 @@ private struct LiftSection: View {
                       label: "Remove set \(i + 1)", onRemove: { remove(i) }) {
             SetRow(lift: lift, current: current, index: i, set: set, editing: rowEditing,
                    canDrop: DropSets.canMake(i, in: sets), landing: dropOver == set.id,
-                   adopt: adopt, onEdit: showPad, makeDrop: { makeDrop(i) })
+                   adopt: adopt, onEdit: showPad, makeDrop: { makeDrop(i) }, editNote: { editNote(i) })
         }
         .id(LoggerID.row(lift.id, i))
         .transition(rowTransition)
@@ -1697,6 +1757,8 @@ private struct SetRow: View {
     let onEdit: () -> Void
     /// Makes this set a drop set of the set above it.
     let makeDrop: () -> Void
+    /// Opens the set's note.
+    let editNote: () -> Void
     /// Press and hold the weight to see it as a percent of your max.
     @State private var percentShown = false
 
@@ -1715,6 +1777,20 @@ private struct SetRow: View {
     private var oneSide: Bool { lift.unilateral }
 
     var body: some View {
+        VStack(spacing: 0) {
+            row
+            // The set's note, under its numbers: tap to change it.
+            if let note = set.note {
+                NoteLine(text: note, lines: 1) { editNote() }
+                    .padding(.leading, SetGrid.badge + SetGrid.inset + SetGrid.gap(oneSide))
+                    .padding(.trailing, SetGrid.check + SetGrid.inset)
+                    .padding(.bottom, 4)
+                    .accessibilityIdentifier(tagged("setNote-\(index)", lift, current))
+            }
+        }
+    }
+
+    private var row: some View {
         Group {
             if typeSize.isAccessibilitySize {
                 VStack(spacing: 6) {
@@ -1768,14 +1844,15 @@ private struct SetRow: View {
     }
 
     /// The set number and last time's numbers: what you hold to drag the
-    /// set onto the one above.
+    /// set onto the one above, or to write the set's note.
     private func lead(prefix: String) -> some View {
         HStack(spacing: SetGrid.gap(oneSide)) {
             badge
             previous(prefix: prefix)
         }
         .modifier(SetDrag(enabled: canDrop, payload: Self.payload(set.id),
-                          title: "Make a drop set of set \(index)", action: makeDrop))
+                          title: "Make a drop set of set \(index)", action: makeDrop,
+                          noteTitle: set.note == nil ? "Add note" : "Edit note", note: editNote))
     }
 
     /// The set number in a rounded square; white with dark ink on the set
@@ -1791,6 +1868,7 @@ private struct SetRow: View {
                 if canDrop {
                     Button("Make a drop set of set \(index)") { makeDrop() }
                 }
+                Button(set.note == nil ? "Add a note to set \(index + 1)" : "Edit the note on set \(index + 1)") { editNote() }
             }
     }
 
@@ -1834,7 +1912,7 @@ private struct SetRow: View {
     /// "70 × 10", "40 × 8/8", "12 reps". The unit lives in the header.
     private var previousText: String {
         let hasWeight = lift.equipment.hasWeight
-        let w = hasWeight ? "\(set.prevWeight) × " : ""
+        let w = hasWeight ? "\(Units.number(set.prevWeight)) × " : ""
         if oneSide { return "\(w)\(set.prevReps)/\(set.prevRight ?? set.prevReps)" }
         return hasWeight ? "\(w)\(set.prevReps)" : "\(set.prevReps) reps"
     }
@@ -1847,7 +1925,10 @@ private struct SetRow: View {
     /// The weight box. Press and hold for the weight as a percent of your max.
     private func weightCell(wide: Bool) -> some View {
         let topMax = lift.e1rm
-        return cell("\(set.weight)", field: .weight, width: oneSide ? SetGrid.sideWeight : SetGrid.box, wide: wide, label: lift.weightHeader)
+        // Kilograms being typed show as typed, point and all ("102.").
+        let typing = editing && active && session.field == .weight && !session.buffer.isEmpty && Units.current == .kg
+        return cell(typing ? session.buffer : Units.number(set.weight), field: .weight,
+                    width: oneSide ? SetGrid.sideWeight : SetGrid.box, wide: wide, label: lift.weightHeader)
             .simultaneousGesture(LongPressGesture(minimumDuration: 0.35).onEnded { _ in
                 guard topMax > 0, set.weight > 0 else { return }
                 Feel.selection()
@@ -1950,7 +2031,7 @@ private struct SetRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(tagged("\(name)-\(index)", lift, current))
-        .accessibilityLabel(field == .weight ? lift.weightText(Int(text) ?? 0) : field == .repsRight ? "\(text) reps right" : oneSide ? "\(text) reps left" : "\(text) reps")
+        .accessibilityLabel(field == .weight ? lift.weightText(set.weight) : field == .repsRight ? "\(text) reps right" : oneSide ? "\(text) reps left" : "\(text) reps")
         .accessibilityHint(set.done ? "Logged. Untick the set to change it." : "Opens the number pad")
     }
 }
@@ -2087,14 +2168,14 @@ private struct WarmupSetRow: View {
             if typeSize.isAccessibilitySize {
                 HStack(spacing: 4) {
                     if lift.equipment.hasWeight {
-                        box("\(warmup.weight)", field: .weight, width: SetGrid.box)
+                        box(Units.number(warmup.weight), field: .weight, width: SetGrid.box)
                         Text("×").foregroundStyle(Sprint.muted)
                     }
                     box("\(warmup.reps)", field: .reps, width: SetGrid.side)
                 }
             } else {
                 if lift.equipment.hasWeight {
-                    box("\(warmup.weight)", field: .weight, width: oneSide ? SetGrid.sideWeight : SetGrid.box)
+                    box(Units.number(warmup.weight), field: .weight, width: oneSide ? SetGrid.sideWeight : SetGrid.box)
                 }
                 box("\(warmup.reps)", field: .reps, width: oneSide ? SetGrid.side * 2 + SetGrid.gap(oneSide) : SetGrid.reps)
             }
@@ -2128,15 +2209,17 @@ private struct WarmupSetRow: View {
         switch lift.equipment {
         case .barbell:
             if warmup.plates.isEmpty {
-                return warmup.weight <= Int(Loading.bar) ? "Bar only" : "\(Plates.line(Plates.perSide(Double(warmup.weight), bar: Loading.bar, plates: Loading.plates).list)) a side"
+                return warmup.weight <= Loading.barPounds ? "Bar only" : "\(Plates.line(Loading.perSide(warmup.weight).list)) a side"
             }
             return warmup.plates == "Bar" ? "Bar only" : "\(warmup.plates) a side"
         case .dumbbell:
-            return lift.hands == 2 ? "Pair of \(warmup.weight)s" : "One \(warmup.weight)"
+            let w = Units.number(warmup.weight)
+            return lift.hands == 2 ? "Pair of \(w)s" : "One \(w)"
         case .kettlebell:
-            return lift.hands == 2 ? "Two \(warmup.weight)s" : "The \(warmup.weight) bell"
+            let w = Units.number(warmup.weight)
+            return lift.hands == 2 ? "Two \(w)s" : "The \(w) bell"
         case .cable, .machine:
-            return "Pin at \(warmup.weight)"
+            return "Pin at \(Units.number(warmup.weight))"
         default:
             return ""
         }
@@ -2173,7 +2256,7 @@ private struct WarmupSetRow: View {
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(field == .weight ? "Warm-up \(index + 1) weight, \(lift.weightText(Int(text) ?? 0))" : "Warm-up \(index + 1), \(text) reps")
+        .accessibilityLabel(field == .weight ? "Warm-up \(index + 1) weight, \(lift.weightText(warmup.weight))" : "Warm-up \(index + 1), \(text) reps")
         .accessibilityHint(done ? "Ticked. Untick it to change it." : "Opens the number pad")
         .accessibilityIdentifier(tagged("warmup\(field == .weight ? "Weight" : "Reps")-\(index)", lift, current))
     }
@@ -2521,32 +2604,36 @@ private struct LoadStrip: View {
         case .dumbbell:
             let rack = Loading.dumbbellRack
             let pair = rack.pair(for: w)
+            let n: (Int) -> String = { Units.number($0) }
             strip(icon: "dumbbell.fill", count: lift.isPair ? 2 : 1,
-                  title: lift.isPair ? "Grab the \(pair)s" : "Grab one \(pair)",
-                  note: rack.owns(w) ? change(w, last, unit: lift.isPair ? "a hand" : "") : "No \(w)s on your rack. Closest is \(pair)",
-                  badge: lift.isPair ? "\(pair * 2) lb total" : "Rack to \(rack.heaviest)")
+                  title: lift.isPair ? "Grab the \(n(pair))s" : "Grab one \(n(pair))",
+                  note: rack.owns(w) ? change(w, last, unit: lift.isPair ? "a hand" : "") : "No \(n(w))s on your rack. Closest is \(n(pair))",
+                  badge: lift.isPair ? "\(Units.trim(Units.value(pair) * 2)) \(Units.current.symbol) total" : "Rack to \(n(rack.heaviest))")
         case .kettlebell:
             let bell = Loading.kettlebell(for: w)
+            let n: (Int) -> String = { Units.number($0) }
+            let kilos = Units.current == .kg
             strip(icon: "figure.strengthtraining.functional", count: lift.isPair ? 2 : 1,
-                  title: lift.isPair ? "Grab two \(bell)s" : "Grab the \(bell) lb bell",
-                  note: bell != w ? "Bells jump in sizes. Closest is \(bell)" : "About \(Int((Double(bell) / 2.2046).rounded())) kg",
-                  badge: lift.isPair ? "\(bell * 2) lb total" : nil)
+                  title: lift.isPair ? "Grab two \(n(bell))s" : "Grab the \(Units.text(bell)) bell",
+                  note: bell != w ? "Bells jump in sizes. Closest is \(n(bell))"
+                      : kilos ? "About \(Units.number(bell, .lb)) lb" : "About \(Int((Double(bell) / 2.2046).rounded())) kg",
+                  badge: lift.isPair ? "\(Units.trim(Units.value(bell) * 2)) \(Units.current.symbol) total" : nil)
         case .cable, .machine:
             let pin = Loading.pin(for: w, lift.equipment)
             strip(icon: lift.equipment.icon, count: 1,
-                  title: "Pin at \(pin)",
-                  note: pin != w ? "Stack moves in \(Loading.step(lift.equipment))s. Closest is \(pin)" : change(w, last, unit: ""),
-                  badge: "Steps of \(Loading.step(lift.equipment))")
+                  title: "Pin at \(Units.number(pin))",
+                  note: pin != w ? "Stack moves in \(Loading.stepText(lift.equipment))s. Closest is \(Units.number(pin))" : change(w, last, unit: ""),
+                  badge: "Steps of \(Loading.stepText(lift.equipment))")
         case .weighted:
             strip(icon: "figure.core.training", count: 1,
-                  title: w == 0 ? "Body weight only" : "Add \(w) on the belt",
-                  note: "Moving \(Loading.bodyweight + w) lb with your body weight",
+                  title: w == 0 ? "Body weight only" : "Add \(Units.number(w)) on the belt",
+                  note: "Moving \(Units.text(Loading.bodyweight + w)) with your body weight",
                   badge: nil)
         case .assisted:
             strip(icon: "figure.core.training", count: 1,
-                  title: "Set the assist to \(w)",
+                  title: "Set the assist to \(Units.number(w))",
                   note: last.map { w < $0 } == true ? "Less help than last time" : "Less assist is harder",
-                  badge: "You lift \(max(0, Loading.bodyweight - w))")
+                  badge: "You lift \(Units.number(max(0, Loading.bodyweight - w)))")
         case .bodyweight:
             EmptyView()
         }
@@ -2556,7 +2643,7 @@ private struct LoadStrip: View {
         guard let last else { return "First time on this lift" }
         let per = unit.isEmpty ? "" : " \(unit)"
         if w == last { return "Same as last time" }
-        return w > last ? "Up \(w - last)\(per) from last time" : "Down \(last - w)\(per) from last time"
+        return w > last ? "Up \(Units.gap(w, last))\(per) from last time" : "Down \(Units.gap(last, w))\(per) from last time"
     }
 
     private func strip(icon: String, count: Int, title: String, note: String, badge: String?) -> some View {
@@ -2603,13 +2690,13 @@ private struct PlateStrip: View {
     var body: some View {
         let lift = session.lift
         let weight = session.activeWeight
-        let now = Plates.perSide(Double(weight), bar: Loading.bar, plates: Loading.plates)
-        let before = Plates.perSide(Double(session.last(lift).weight), bar: Loading.bar, plates: Loading.plates)
+        let now = Loading.perSide(weight)
+        let before = Loading.perSide(session.last(lift).weight)
         // A lift never logged has no last time to load from.
         let hasLast = session.hasLast(lift)
-        let made = Double(weight) - now.left * 2
+        let made = Units.value(weight) - now.left * 2
         let note: String = now.left > 0.01
-            ? "Can't make \(weight) · closest \(Plates.text(made))"
+            ? "Can't make \(Units.number(weight)) · closest \(Units.trim(made))"
             : hasLast ? Plates.change(from: before.list, to: now.list) : "First time on this lift"
         HStack(spacing: Space.g3) {
             BarbellLoadView(perSide: now.list, barWeight: Int(Loading.bar), animated: true)
@@ -2754,12 +2841,18 @@ private struct SetDrag: ViewModifier {
     let payload: String
     let title: String
     let action: () -> Void
+    /// "Add note" or "Edit note": every set's hold menu has it.
+    let noteTitle: String
+    let note: () -> Void
 
     @ViewBuilder
     func body(content: Content) -> some View {
         if enabled {
             content
                 .contextMenu {
+                    Button(action: note) {
+                        Label(noteTitle, systemImage: "pencil.line")
+                    }
                     Button(action: action) {
                         Label(title, systemImage: "arrow.turn.down.right")
                     }
@@ -2767,6 +2860,11 @@ private struct SetDrag: ViewModifier {
                 .draggable(payload)
         } else {
             content
+                .contextMenu {
+                    Button(action: note) {
+                        Label(noteTitle, systemImage: "pencil.line")
+                    }
+                }
         }
     }
 }
@@ -2813,7 +2911,7 @@ private struct DropRow: View {
                 .minimumScaleFactor(0.75)
                 .frame(maxWidth: .infinity, alignment: .center)
             if lift.equipment.hasWeight {
-                box("\(drop.weight)", field: .weight, width: oneSide ? SetGrid.sideWeight : SetGrid.box)
+                box(Units.number(drop.weight), field: .weight, width: oneSide ? SetGrid.sideWeight : SetGrid.box)
             }
             if oneSide {
                 box("\(drop.reps)", field: .reps, width: SetGrid.side)
@@ -2832,7 +2930,7 @@ private struct DropRow: View {
     private var note: String {
         let less = parent.weight - drop.weight
         guard lift.equipment.hasWeight, lift.equipment != .assisted, drop.weight > 0, less > 0 else { return "Drop set" }
-        return "\(less) lb lighter"
+        return "\(Units.gap(parent.weight, drop.weight)) \(Units.current.symbol) lighter"
     }
 
     private var check: some View {
@@ -2887,7 +2985,7 @@ private struct DropRow: View {
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(field == .weight ? "Drop set \(self.name) weight, \(lift.weightText(Int(text) ?? 0))"
+        .accessibilityLabel(field == .weight ? "Drop set \(self.name) weight, \(lift.weightText(drop.weight))"
                             : field == .repsRight ? "Drop set \(self.name), \(text) reps right" : "Drop set \(self.name), \(text) reps")
         .accessibilityHint(drop.done ? "Logged. Untick it to change it." : "Opens the number pad")
         .accessibilityIdentifier(tagged("\(name)-\(parentIndex)-\(k)", lift, current))

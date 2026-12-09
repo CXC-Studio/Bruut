@@ -277,7 +277,15 @@ struct LiftSeries {
         !(metric == .topSet && rule == .assist)
     }
 
+    /// A session's value for a metric, as charts, heroes and changes show
+    /// it: in your unit (`shown`). Weights are still compared in stored
+    /// pounds, so nothing about which session is best changes.
     func value(_ metric: Metric, of s: Session, at weight: Int? = nil) -> Double? {
+        rawValue(metric, of: s, at: weight).map { shown(metric, $0) }
+    }
+
+    /// The same in stored pounds.
+    func rawValue(_ metric: Metric, of s: Session, at weight: Int? = nil) -> Double? {
         switch metric {
         case .topSet: return Double(rule == .reps ? s.top.reps : s.top.weight)
         case .estimate: return s.estimate.map { Double($0) }
@@ -445,7 +453,8 @@ struct LiftSeries {
 
     /// A top set against the one before it: heavier (or less help), more
     /// reps at the same weight, or the same. "+5 lb", "+2 reps", "−5 lb".
-    static func compare(_ now: SetLine, to before: SetLine, rule: LiftHistory.Rule, unit: String) -> Change {
+    static func compare(_ now: SetLine, to before: SetLine, rule: LiftHistory.Rule, unit: String,
+                        weightUnit: WeightUnit = Units.current) -> Change {
         let reps: (Int) -> String = { abs($0) == 1 ? "1 rep" : "\(abs($0)) reps" }
         switch rule {
         case .reps:
@@ -453,12 +462,14 @@ struct LiftSeries {
             return d > 0 ? .up("+" + reps(d)) : d < 0 ? .down("−" + reps(d)) : .same
         case .assist:
             let less = before.weight - now.weight
-            if less > 0 { return .up("\(less) lb less help") }
-            if less < 0 { return .down("\(-less) lb more help") }
+            let gap = Units.gap(before.weight, now.weight, weightUnit)
+            if less > 0 { return .up("\(gap) \(weightUnit.symbol) less help") }
+            if less < 0 { return .down("\(gap) \(weightUnit.symbol) more help") }
         case .load:
             let d = now.weight - before.weight
-            if d > 0 { return .up("+\(d) \(unit)") }
-            if d < 0 { return .down("−\(-d) \(unit)") }
+            let gap = Units.gap(now.weight, before.weight, weightUnit)
+            if d > 0 { return .up("+\(gap) \(unit)") }
+            if d < 0 { return .down("−\(gap) \(unit)") }
         }
         let d = now.reps - before.reps
         return d > 0 ? .up("+" + reps(d)) : d < 0 ? .down("−" + reps(d)) : .same
@@ -499,18 +510,33 @@ struct LiftSeries {
     // MARK: Words
 
     /// The unit after a metric's number.
-    func unit(_ metric: Metric) -> String {
+    func unit(_ metric: Metric) -> String { unit(metric, Units.current) }
+
+    func unit(_ metric: Metric, _ weightUnit: WeightUnit) -> String {
+        let u = weightUnit.symbol
         switch metric {
         case .topSet:
             switch lift.equipment {
             case .bodyweight: return "reps"
-            case .assisted: return "lb assist"
-            case .weighted: return "lb added"
-            default: return lift.isPair ? "lb each" : "lb"
+            case .assisted: return "\(u) assist"
+            case .weighted: return "\(u) added"
+            default: return lift.isPair ? "\(u) each" : u
             }
-        case .estimate: return lift.isPair ? "lb each" : "lb"
-        case .volume: return "lb"
+        case .estimate: return lift.isPair ? "\(u) each" : u
+        case .volume: return u
         case .repsAt: return "reps"
+        }
+    }
+
+    /// A metric's value as it's shown: weights in your unit (kilograms on
+    /// the half-kilo grid, volume in whole kilograms), reps as they are.
+    func shown(_ metric: Metric, _ v: Double, _ weightUnit: WeightUnit = Units.current) -> Double {
+        guard weightUnit == .kg else { return v }
+        switch metric {
+        case .topSet: return rule == .reps ? v : Units.value(Int(v.rounded()), .kg)
+        case .estimate: return Units.value(Int(v.rounded()), .kg)
+        case .volume: return Double(Units.whole(Int(v.rounded()), .kg))
+        case .repsAt: return v
         }
     }
 
@@ -535,35 +561,41 @@ struct LiftSeries {
 
     /// "75 × 10", or "12 reps" for bodyweight.
     func compactSet(_ l: SetLine) -> String {
+        let w = Units.number(l.weight)
         switch lift.equipment {
         case .bodyweight: return "\(l.reps) reps"
-        case .weighted: return "+\(l.weight) × \(l.reps)"
-        default: return "\(l.weight) × \(l.reps)"
+        case .weighted: return "+\(w) × \(l.reps)"
+        default: return "\(w) × \(l.reps)"
         }
     }
 
     /// The same set for VoiceOver: "75 pounds each, 10 reps".
     func spokenSet(_ l: SetLine) -> String {
         guard lift.equipment != .bodyweight else { return "\(l.reps) reps" }
-        let weight = lift.weightText(l.weight).replacingOccurrences(of: "lb", with: "pounds")
+        let weight = Units.current == .kg ? lift.weightText(l.weight).replacingOccurrences(of: "kg", with: "kilograms")
+            : lift.weightText(l.weight).replacingOccurrences(of: "lb", with: "pounds")
         return "\(weight), \(l.reps) \(l.reps == 1 ? "rep" : "reps")"
     }
 
     /// A set in a session row: "75×10", "50×8/10" left and right, "12".
     func chipText(_ s: LoggedSet) -> String {
         let reps = lift.unilateral ? "\(s.reps)/\(s.repsRight ?? s.reps)" : "\(s.reps)"
+        let w = Units.number(s.weight)
         switch lift.equipment {
         case .bodyweight: return reps
-        case .weighted: return "+\(s.weight)×\(reps)"
-        default: return "\(s.weight)×\(reps)"
+        case .weighted: return "+\(w)×\(reps)"
+        default: return "\(w)×\(reps)"
         }
     }
 
-    /// "1,250"
-    static func valueText(_ v: Double) -> String { Int(v.rounded()).formatted() }
+    /// "1,250", or "102.5" for a kilogram weight on the half.
+    static func valueText(_ v: Double) -> String {
+        Units.current == .kg && abs(v - v.rounded()) >= 0.05 ? Units.trim(v) : Int(v.rounded()).formatted()
+    }
 
-    /// "+5", "−1,250", or nil when nothing changed.
+    /// "+5", "−1,250", "+2.5", or nil when nothing changed.
     static func delta(_ d: Double) -> String? {
+        if Units.current == .kg, abs(d) >= 0.25, abs(d - d.rounded()) >= 0.05 { return (d > 0 ? "+" : "−") + Units.trim(abs(d)) }
         let n = Int(d.rounded())
         guard n != 0 else { return nil }
         return (n > 0 ? "+" : "−") + abs(n).formatted()

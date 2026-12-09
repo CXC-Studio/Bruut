@@ -23,6 +23,9 @@ nonisolated struct LoggedSet: Codable, Hashable, Sendable {
     /// `LiftHistory.drops(for:)`), so last time, bests and records never
     /// see them. `position` is then its place among that set's drops.
     var dropOf: Int? = nil
+    /// The note written on the set, if any. Sets saved before notes existed
+    /// have no key for it and read as nil; nothing else changes.
+    var note: String? = nil
 }
 
 /// One weight and the most reps done with it, for a lift's rep records.
@@ -159,6 +162,23 @@ enum LiftHistory {
         target.save(list)
     }
 
+    /// A lift renamed (one you made): every set saved under the old name,
+    /// working and drop, moves to the new one, so its history stays whole.
+    /// Nothing else about the sets changes. The lists they replace stay as
+    /// the backups.
+    static func rename(_ old: String, to new: String) {
+        guard !Motion.uiTesting, old != new else { return }
+        let key = name(old)
+        for target in [store, dropStore] {
+            var list = target.load()
+            guard list.contains(where: { name($0.lift) == key }) else { continue }
+            for i in list.indices where name(list[i].lift) == key { list[i].lift = new }
+            target.save(list)
+        }
+        cached = nil
+        cachedDrops = nil
+    }
+
     /// New installs and Erase all data start with no history. What was
     /// there stays in the backup key until Erase all data clears it.
     static func erase() {
@@ -169,6 +189,15 @@ enum LiftHistory {
     }
 
     // MARK: Lifts from history
+
+    /// The newest note written on a set of this lift, and the workout it
+    /// was in: what the logger shows the next time the lift comes up.
+    static func lastNote(for lift: String) -> (date: Date, text: String)? {
+        let noted = sets(for: lift).filter { ($0.note ?? "").isEmpty == false }
+        guard let newest = noted.max(by: { a, b in a.date != b.date ? a.date < b.date : a.position < b.position }),
+              let text = newest.note else { return nil }
+        return (newest.date, text)
+    }
 
     /// The newest workout's sets for a lift, in order, or none.
     static func lastWorkout(for lift: String) -> [LoggedSet] {
@@ -212,6 +241,15 @@ enum LiftHistory {
         out.e1rm = b.e1rm
         out.bestWhen = b.when
         return out
+    }
+
+    /// A saved set line ("225×6", stored in pounds) as it's shown in your
+    /// unit: "102×6" in kilograms. Anything that doesn't read stays as it is.
+    nonisolated static func shownSet(_ text: String, _ unit: WeightUnit = Units.current) -> String {
+        guard unit == .kg else { return text }
+        let parts = text.split(separator: "×", maxSplits: 1)
+        guard parts.count == 2, let w = Int(parts[0].trimmingCharacters(in: .whitespaces)) else { return text }
+        return "\(Units.number(w, unit))×\(parts[1])"
     }
 
     /// One workout's drop sets as history lines, in set order, each under

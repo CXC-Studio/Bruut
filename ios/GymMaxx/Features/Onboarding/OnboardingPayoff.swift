@@ -285,7 +285,8 @@ struct OnboardingPayoff: View {
         let readiness = ProgramToday.readiness
         let wave = TodayWorkout.Wave(week: 0, day: 0, trainingMax: MainLift.squat.trainingMax, readiness: readiness, comeback: 0)
         let inputs = ProgramEngine.Inputs(kit: KitFit.kit, readiness: readiness, estimate: { ProgramEngine.estimate($0) },
-                                          rack: Loading.dumbbellRack, stack: { Loading.step($0) })
+                                          rack: Loading.dumbbellRack, stack: { Loading.step($0) },
+                                          unit: Loading.unit, kiloStack: { Loading.stepValue($0) })
         let run = ProgramProgress(program: p.id, perWeek: p.days.lowerBound, started: .now)
         let day = TodayWorkout.resolve(program: p, kitFits: true, wave: wave, base: { TodayWorkout.baseLift($0) },
                                        planName: "", plan: [],

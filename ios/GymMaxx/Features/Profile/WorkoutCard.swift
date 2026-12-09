@@ -68,7 +68,7 @@ extension CalendarWorkout {
         lines.append(contentsOf: lifts.map(\.spoken))
         var totals: [String] = []
         if sets > 0 { totals.append(countLabel(sets, "set")) }
-        if volume > 0 { totals.append("\(volume.grouped) pounds") }
+        if volume > 0 { totals.append("\(Units.whole(volume).grouped) \(Units.current.spoken)") }
         if let elapsed { totals.append(WorkoutText.spokenDuration(elapsed)) }
         if !totals.isEmpty { lines.append(totals.joined(separator: ", ")) }
         return lines.joined(separator: ". ")
@@ -77,10 +77,10 @@ extension CalendarWorkout {
     /// The battle strip, read aloud: "Volume 21,300 pounds, up 2,900 on
     /// Push Day, Thursday, December 3".
     func spokenBattle(vs then: CalendarWorkout) -> String {
-        let delta = volume - then.volume
+        let delta = Units.whole(volume) - Units.whole(then.volume)
         let change = delta == 0 ? "the same as" : delta > 0 ? "up \(WorkoutText.number(delta)) on" : "down \(WorkoutText.number(-delta)) on"
         let when = then.start.formatted(.dateTime.weekday(.wide).month(.wide).day())
-        return "Volume \(WorkoutText.number(volume)) pounds, \(change) \(then.title), \(when)"
+        return "Volume \(WorkoutText.number(Units.whole(volume))) \(Units.current.spoken), \(change) \(then.title), \(when)"
     }
 }
 
@@ -175,7 +175,7 @@ struct BattleStrip: View {
             Spacer(minLength: 0)
             VStack(spacing: 2) {
                 tiny("Volume vs last time")
-                Text(delta == 0 ? "Same" : "\(WorkoutText.signed(delta)) lb")
+                Text(delta == 0 ? "Same" : "\(WorkoutText.signed(Units.whole(delta))) \(Units.current.symbol)")
                     .font(.numeralTile)
                     .textCase(.uppercase)
                     .foregroundStyle(delta > 0 ? Sprint.done : Color.white)
@@ -222,7 +222,7 @@ struct BoardTotals: View {
             out.append(IconStat(mark: .symbol("list.bullet"), value: "\(workout.sets)", label: workout.sets == 1 ? "set" : "sets", size: 19))
         }
         if workout.volume > 0 {
-            out.append(IconStat(mark: .symbol("chart.bar.fill"), value: workout.volume.grouped, label: "lb", size: 19))
+            out.append(IconStat(mark: .symbol("chart.bar.fill"), value: Units.whole(workout.volume).grouped, label: Units.current.symbol, size: 19))
         }
         if let elapsed = workout.elapsed {
             let minutes = Int((elapsed / 60).rounded())

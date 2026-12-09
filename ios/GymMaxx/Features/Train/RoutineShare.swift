@@ -275,7 +275,7 @@ struct ReceivedRoutineView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.name).tTitle()
                 if let w = mine(item) {
-                    Text("You: \(w) lb from your history").tSub()
+                    Text("You: \(Units.text(w)) from your history").tSub()
                 } else {
                     Text("New to you. Start light").tSub()
                 }

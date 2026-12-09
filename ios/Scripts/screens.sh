@@ -150,6 +150,53 @@ train_shots() {
   WAIT=12 STAGED=1 shot "${T}done"          $LOGGER -screen done
 }
 
+# Kilograms, notes and your own lifts (9 Dec 2026). -weightUnit kg puts
+# the app on kilograms for one launch (the launch arguments' domain): the
+# logger with the kilogram keys (the point where Previous is) and plates,
+# Done, the pages that show weights, Settings › Units and the kilogram kit.
+# Then the notes (a set's and the workout's, the note sheet, Done) and the
+# sheet to make a lift of your own and a search that finds one ("Yours").
+KG="-weightUnit kg"
+new_ui_se_shots() {
+  local T="$1"
+  WAIT=12 STAGED=1 shot "s190-$T-kg-logger"       $LOGGER $KG -screen logger
+  WAIT=12 STAGED=1 shot "s191-$T-kg-logger-pad"   $LOGGER $KG -screen loggerPad
+  WAIT=12 STAGED=1 shot "s192-$T-kg-done"         $LOGGER $KG -screen done
+  WAIT=14 shot "s193-$T-kg-settings"              $HDATA $KG -screen settings
+  WAIT=14 shot "s194-$T-kg-equipment"             $HDATA $KG -screen equipment
+  WAIT=14 shot "s195-$T-kg-lift"                  $PROG $KG -screen lift
+  WAIT=12 STAGED=1 shot "s196-$T-notes-logger"    $LOGGER -screen loggerNotes
+  WAIT=12 STAGED=1 shot "s197-$T-notes-sheet"     $LOGGER -screen loggerNoteSheet
+  WAIT=12 STAGED=1 shot "s198-$T-notes-done"      $LOGGER -screen doneNotes
+  WAIT=12 shot "s199-$T-custom-exercise"          $LOGGER -screen customExercise
+}
+new_ui_shots() {
+  WAIT=12 STAGED=1 shot s190-kg-logger        $LOGGER $KG -screen logger
+  WAIT=12 STAGED=1 shot s191-kg-logger-pad    $LOGGER $KG -screen loggerPad
+  WAIT=12 STAGED=1 shot s192-kg-logger-rest   $LOGGER $KG -screen loggerMid
+  WAIT=12 STAGED=1 shot s193-kg-done          $LOGGER $KG -screen done
+  WAIT=14 shot s194-kg-settings               $HDATA $KG -screen settings
+  WAIT=14 shot s195-kg-equipment              $HDATA $KG -screen equipment
+  shot s196-kg-train                          $TRAIN_AM $KG -screen train
+  shot s197-kg-preview                        $TRAIN_PLAN $KG -screen preview
+  shot s198-kg-program-waves                  $TRAINED $WAVES -userName Sam $AM -homeWeek x-x-x-p -demoAtHomeNow $KG -screen programWaves
+  WAIT=12 shot s200-kg-progress               $PROG $KG -screen progress
+  WAIT=14 shot s201-kg-lift                   $PROG $KG -screen lift
+  WAIT=14 shot s202-kg-calendar               $PROG $KG -screen calendar
+  WAIT=14 shot s203-kg-records                $PROG $KG -screen records
+  WAIT=14 shot s204-kg-badges                 $PROG $KG -screen badges
+  WAIT=14 shot s205-kg-recap                  $PROG $KG -screen recap
+  WAIT=16 shot s206-kg-year-pounds            $PROG $KG -yearPage 2 -screen yearInIron
+  WAIT=12 shot s207-kg-profile                $HDATA $KG -screen profile
+  WAIT=12 shot s208-kg-body                   $HDATA $KG -screen body
+  shot s209-kg-live-banner                    -uiTesting -onboarded YES $KG -screen widgets8
+  WAIT=12 STAGED=1 shot s210-notes-logger     $LOGGER -screen loggerNotes
+  WAIT=12 STAGED=1 shot s211-notes-sheet      $LOGGER -screen loggerNoteSheet
+  WAIT=12 STAGED=1 shot s212-notes-done       $LOGGER -screen doneNotes
+  WAIT=12 shot s213-custom-exercise           $LOGGER -screen customExercise
+  WAIT=12 shot s214-library-yours             $LOGGER -customDemo YES -screen libraryCustom
+}
+
 # Progress (the Bento tab, design/bruut-ahead/progress-tab.html ?shot=C) and
 # its pages, at the mockups' moment: Sunday 7:42 AM, Mon, Wed and Fri
 # trained, Pull to do (the demo pinned to it, as Train's walk). The young
@@ -391,6 +438,7 @@ if [ "${SET:-all}" = "small" ]; then
     exit 0
   fi
   train_shots "s110-$T-"
+  new_ui_se_shots "$T"
   # The program page's week card (s111 on the big phone) at SE width.
   shot "s110-$T-program"            $TRAINED $WAVES -userName Sam $AM -homeWeek x-x-x-p -demoAtHomeNow -screen programWaves
   if [ "${ONLY:-all}" = "train" ]; then
@@ -460,6 +508,7 @@ shot s107-library                 $LOGGER -screen library
 shot s108-howto                   $LOGGER -screen howtoDeadlift
 shot s109-programs                $TRAINED $WAVES -userName Sam $AM -homeWeek x-x-x-p -demoAtHomeNow -screen programs
 shot s111-program                 $TRAINED $WAVES -userName Sam $AM -homeWeek x-x-x-p -demoAtHomeNow -screen programWaves
+new_ui_shots
 if [ "${ONLY:-all}" = "train" ]; then
   xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
   exit 0

@@ -40,7 +40,7 @@ nonisolated enum CalendarDayWords {
     static func row(_ day: HeatmapDay, locale: Locale = .autoupdatingCurrent) -> Row {
         var parts = [day.title]
         if day.sets > 0 { parts.append(countLabel(day.sets, "set")) }
-        if day.volume > 0 { parts.append(WorkoutText.compact(day.volume, locale: locale) + " lb") }
+        if day.volume > 0 { parts.append(WorkoutText.compact(Units.whole(day.volume), locale: locale) + " " + Units.current.symbol) }
         let detail = parts.joined(separator: " · ")
         if day.hasRecord {
             return Row(state: day.records == 1 ? "New record" : "\(day.records) records", tone: .record, detail: detail)

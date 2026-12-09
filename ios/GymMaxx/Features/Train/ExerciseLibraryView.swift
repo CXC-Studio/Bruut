@@ -22,6 +22,19 @@ struct ExerciseLibraryView: View {
     @State private var muscle: String?
     /// The lift a browse row opened.
     @State private var detail: Lift?
+    /// Your own lift being made or changed.
+    @State private var making: Making?
+    /// One of yours to delete, after asking.
+    @State private var deleting: CustomExercise?
+    /// Redraws when your own lifts change.
+    @AppStorage(CustomExercises.key) private var customData = Data()
+
+    /// What the custom lift sheet is open for.
+    private struct Making: Identifiable {
+        var editing: CustomExercise?
+        var name = ""
+        var id: String { editing?.id ?? "new-\(name)" }
+    }
 
     init(onPick: ((Exercise) -> Void)? = nil, title: String? = nil, swapping: Bool = false, startKit: Equipment? = nil,
          pushed: Bool = false, switchTo: ((Route) -> Void)? = nil) {
@@ -31,6 +44,8 @@ struct ExerciseLibraryView: View {
         self.swapping = swapping
         self.pushed = pushed
         _kit = State(initialValue: startKit)
+        _making = State(initialValue: ScreenStage.screen == "customExercise" ? Making(name: "Landmine Row") : nil)
+        _query = State(initialValue: ScreenStage.screen == "libraryCustom" ? "Row" : "")
     }
 
     private static let muscleOrder = ["Chest", "Back", "Shoulders", "Biceps", "Triceps", "Quads", "Hamstrings", "Glutes",
@@ -43,7 +58,8 @@ struct ExerciseLibraryView: View {
     /// Every lift the search, kit and station allow, before the muscle chip.
     private var matching: [Exercise] {
         let q = trimmed.lowercased()
-        return ExerciseLibrary.all.filter { e in
+        _ = customData
+        return ExerciseLibrary.everything.filter { e in
             (kit == nil || e.equipment.filterGroup == kit)
                 && (station.map { e.stations.contains($0) } ?? true)
                 && (q.isEmpty || e.name.lowercased().contains(q) || e.muscle.lowercased().contains(q))
@@ -100,6 +116,7 @@ struct ExerciseLibraryView: View {
                 if !trimmed.isEmpty { searchLine }
                 muscleChipRow
                 kitChipRow
+                createButton
 
                 // Lazy, so only the tiles on screen are built: 100+ lifts
                 // otherwise open slowly and swamp VoiceOver's tree.
@@ -128,7 +145,7 @@ struct ExerciseLibraryView: View {
                 if found.isEmpty {
                     VStack(alignment: .leading, spacing: Space.g1) {
                         Text("No lift by that name yet").font(.headline)
-                        Text("Try the muscle instead, like \"chest\" or \"glutes\", or clear a filter.").tSub()
+                        Text("Try the muscle instead, like \"chest\" or \"glutes\", clear a filter, or make it yourself.").tSub()
                     }
                     .padding(.vertical, Space.g4)
                 }
@@ -149,6 +166,51 @@ struct ExerciseLibraryView: View {
         .sheet(item: $detail) { lift in
             LiftDetailSheet(lift: lift, footer: "Close")
         }
+        .sheet(item: $making) { m in
+            CustomExerciseSheet(editing: m.editing, name: m.name, onSaved: { made in
+                customData = CustomExercises.defaults.data(forKey: CustomExercises.key) ?? Data()
+                // A new lift made while picking goes straight into the
+                // workout or plan, as a picked row would.
+                if m.editing == nil, let onPick {
+                    onPick(made.exercise)
+                    dismiss()
+                }
+            }, onDeleted: { _ in
+                customData = CustomExercises.defaults.data(forKey: CustomExercises.key) ?? Data()
+            })
+        }
+        .confirmationDialog("Delete \(deleting?.name ?? "this lift")?", isPresented: Binding(
+            get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
+            Button("Delete lift", role: .destructive) {
+                if let d = deleting { CustomExercises.delete(id: d.id) }
+                customData = CustomExercises.defaults.data(forKey: CustomExercises.key) ?? Data()
+                deleting = nil
+            }
+        } message: {
+            Text("It comes off the library and the add-a-lift list. Every set you logged with it stays in your history, under its name.")
+        }
+    }
+
+    /// "Create your own lift", or "Create “…”" with the search's words.
+    private var createButton: some View {
+        Button {
+            making = Making(name: CustomExercises.clean(trimmed).capitalized)
+        } label: {
+            Label(trimmed.isEmpty || ExerciseLibrary.named(trimmed) != nil ? "Create your own lift" : "Create \u{201C}\(CustomExercises.clean(trimmed).capitalized)\u{201D}",
+                  systemImage: "plus")
+                .font(TrainLook.pill)
+                .foregroundStyle(Color.white)
+                .lineLimit(1)
+                .padding(.horizontal, Space.g3)
+                .frame(height: 34)
+                .background(pushed ? TrainLook.onWash : Sprint.s2, in: .capsule)
+                .overlay { Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1) }
+                .frame(minHeight: 44)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Makes a lift of your own, with the muscles it works")
+        .accessibilityIdentifier("createExercise")
     }
 
     /// "107 lifts, each with a how-to": the library's size is the hero.
@@ -184,7 +246,7 @@ struct ExerciseLibraryView: View {
     private var searchField: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass").font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted)
-            TextField(kit == .dumbbell ? "Search \(matching.count) dumbbell lifts" : "Search \(ExerciseLibrary.all.count) lifts or a muscle",
+            TextField(kit == .dumbbell ? "Search \(matching.count) dumbbell lifts" : "Search \(ExerciseLibrary.everything.count) lifts or a muscle",
                       text: $query)
                 .font(.subheadline.weight(.medium))
                 .textInputAutocapitalization(.never)
@@ -288,7 +350,14 @@ struct ExerciseLibraryView: View {
             HStack(spacing: 11) {
                 LiftThumb(name: e.name, glyph: e.glyph, size: 30)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(e.name).font(TrainLook.rowName).foregroundStyle(Color.white).lineLimit(1).minimumScaleFactor(0.85)
+                    HStack(spacing: 6) {
+                        Text(e.name).font(TrainLook.rowName).foregroundStyle(Color.white).lineLimit(1).minimumScaleFactor(0.85)
+                        if e.isCustom {
+                            StateTag(text: "Yours", tint: Color.white.opacity(0.14))
+                                .fixedSize()
+                                .accessibilityLabel("Your own lift")
+                        }
+                    }
                     Text(gap.map { "No \($0.title.lowercased()) at home" } ?? e.detail)
                         .font(TrainLook.rowScheme)
                         .foregroundStyle(gap == nil ? TrainLook.quietInk : Sprint.amber)
@@ -300,7 +369,7 @@ struct ExerciseLibraryView: View {
                     VStack(alignment: .trailing, spacing: 3) {
                         HStack(spacing: 5) {
                             if recent { HomeGoldPlate(size: 14) }
-                            Text(best.weight > 0 ? "\(best.weight) × \(best.reps)" : "\(best.reps) reps")
+                            Text(best.weight > 0 ? "\(Units.number(best.weight)) × \(best.reps)" : "\(best.reps) reps")
                                 .font(TrainLook.libraryBest)
                                 .tracking(-0.03 * 14)
                                 .foregroundStyle(recent ? Sprint.gold : Color.white)
@@ -326,6 +395,18 @@ struct ExerciseLibraryView: View {
         }
         .pressFeel()
         .overlay(alignment: .bottom) { if divider { TrainRule().padding(.horizontal, 16) } }
+        .contextMenu {
+            if e.isCustom, let mine = CustomExercises.with(id: e.id) {
+                Button("Edit lift", systemImage: "pencil") { making = Making(editing: mine) }
+                Button("Delete lift", systemImage: "trash", role: .destructive) { deleting = mine }
+            }
+        }
+        .accessibilityActions {
+            if e.isCustom, let mine = CustomExercises.with(id: e.id) {
+                Button("Edit lift") { making = Making(editing: mine) }
+                Button("Delete lift") { deleting = mine }
+            }
+        }
         .accessibilityHint(onPick == nil ? "History, records and how to" : swapping ? "Swaps it in" : "Adds it to the workout")
         .accessibilityIdentifier("exercise-\(e.id)")
     }
@@ -352,7 +433,7 @@ struct ExerciseLibraryView: View {
     private static func lastTop(_ name: String) -> (set: String, day: String)? {
         let sets = LiftHistory.lastWorkout(for: name)
         guard let top = sets.max(by: { ($0.weight, $0.reps) < ($1.weight, $1.reps) }) else { return nil }
-        let set = top.weight > 0 ? "\(top.weight) × \(top.reps)" : "\(top.reps) reps"
+        let set = top.weight > 0 ? "\(Units.number(top.weight)) × \(top.reps)" : "\(top.reps) reps"
         return (set, top.date.formatted(.dateTime.month(.abbreviated).day()))
     }
 }

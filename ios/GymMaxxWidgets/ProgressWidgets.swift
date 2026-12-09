@@ -282,7 +282,7 @@ private struct SessionSmallView: View {
                 Spacer(minLength: 0)
                 HStack(alignment: .lastTextBaseline, spacing: 7) {
                     NumberText(weight, size: WS.d44)
-                    LabelText("lb", color: mode.grey)
+                    LabelText(Units.current.symbol, color: mode.grey)
                 }
                 BodyText(WidgetText.plates(plates), color: mode.grey).padding(.top, 9)
             }
@@ -355,8 +355,8 @@ private struct WeekGlanceView: View {
                     WS.hairline.frame(height: 0.5)
                     HStack(spacing: 14) {
                         HStack(alignment: .lastTextBaseline, spacing: 4) {
-                            NumberText(WidgetText.short(week.volume), size: WS.d22)
-                            LabelText("lb")
+                            NumberText(WidgetText.short(Units.whole(week.volume)), size: WS.d22)
+                            LabelText(Units.current.symbol)
                         }
                         HStack(alignment: .lastTextBaseline, spacing: 4) {
                             NumberText("\(week.sets)", size: WS.d22)
@@ -427,17 +427,17 @@ private struct NextRecordView: View {
             VStack(spacing: 0) {
                 CardHeader { TagText(text: n.code) }
                 ZStack(alignment: .bottomLeading) {
-                    SlotMarkView(mark: .ring(progress: Milestone.progress(best: n.best, target: n.target),
-                                             value: "\(n.target - n.best)"), diameter: WS.slotSmall)
+                    SlotMarkView(mark: .ring(progress: Milestone.progress(best: Units.whole(n.best), target: Units.whole(n.target)),
+                                             value: Units.gap(n.target, n.best)), diameter: WS.slotSmall)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                         .padding(.top, 8)
                     VStack(alignment: .leading, spacing: 6) {
                         LabelText("Next record")
                         HStack(alignment: .lastTextBaseline, spacing: 4) {
-                            NumberText("\(n.target)", size: WS.d44)
-                            LabelText("lb")
+                            NumberText(Units.number(n.target), size: WS.d44)
+                            LabelText(Units.current.symbol)
                         }
-                        StateLineText(text: "Best \(n.best) · \(n.target - n.best) lb to go")
+                        StateLineText(text: "Best \(Units.number(n.best)) · \(Units.gap(n.target, n.best)) \(Units.current.symbol) to go")
                     }
                 }
                 .padding(.horizontal, WS.margin)
@@ -566,7 +566,7 @@ private struct BattleView: View {
     /// "+10 lb", "+2 reps", "Same".
     static func gap(_ b: ProgressSnapshot.Battle) -> (text: String, up: Bool) {
         let dw = b.latestWeight - b.beforeWeight
-        if dw != 0 { return ("\(dw > 0 ? "+" : "−")\(abs(dw)) lb", dw > 0) }
+        if dw != 0 { return ("\(dw > 0 ? "+" : "−")\(Units.gap(b.latestWeight, b.beforeWeight)) \(Units.current.symbol)", dw > 0) }
         let dr = b.latestReps - b.beforeReps
         if dr != 0 { return ("\(dr > 0 ? "+" : "−")\(abs(dr)) \(abs(dr) == 1 ? "rep" : "reps")", dr > 0) }
         return ("Same", false)
@@ -621,7 +621,7 @@ private struct BattleView: View {
     private func side<L: View>(_ label: L, _ w: Int, _ r: Int, mode: InkMode, leading: Bool) -> some View {
         VStack(alignment: leading ? .leading : .trailing, spacing: 0) {
             label
-            NumberText("\(w)", size: WS.d32).padding(.top, 12)
+            NumberText(Units.number(w), size: WS.d32).padding(.top, 12)
             BodyText("× \(r)", color: mode.grey).padding(.top, 7)
         }
         .frame(width: 72, alignment: leading ? .leading : .trailing)

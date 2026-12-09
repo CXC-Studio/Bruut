@@ -58,7 +58,7 @@ struct Lift: Identifiable, Hashable {
     var target: String { "\(sets) × \(reps)" }
     var lastLine: String {
         guard let last = history.first else { return "" }
-        let w = last.sets.first?.split(separator: "×").first ?? ""
+        let w = LiftHistory.shownSet(last.sets.first ?? "").split(separator: "×").first ?? ""
         let r = last.sets.compactMap { $0.split(separator: "×").last }.joined(separator: ", ")
         return "Today \(weightText(today)) · last \(w) × \(r)"
     }

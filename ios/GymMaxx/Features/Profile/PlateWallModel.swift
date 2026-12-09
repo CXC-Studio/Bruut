@@ -240,14 +240,14 @@ enum PlateWall {
             engraved = "\(reps) reps"
             full = engraved
         case .weighted:
-            engraved = "+\(s.weight) × \(reps)"
-            full = "+\(s.weight) lb × \(reps)"
+            engraved = "+\(Units.number(s.weight)) × \(reps)"
+            full = "+\(Units.text(s.weight)) × \(reps)"
         case .assisted:
-            engraved = "\(s.weight) assist × \(reps)"
-            full = "\(s.weight) lb assist × \(reps)"
+            engraved = "\(Units.number(s.weight)) assist × \(reps)"
+            full = "\(Units.text(s.weight)) assist × \(reps)"
         default:
-            engraved = "\(s.weight) × \(reps)"
-            full = "\(s.weight) \(lift.isPair ? "lb each" : "lb") × \(reps)"
+            engraved = "\(Units.number(s.weight)) × \(reps)"
+            full = "\(Units.text(s.weight))\(lift.isPair ? " each" : "") × \(reps)"
         }
         // A record always had a best to beat; a history that lost it still
         // shows the set, without a comparison it can't back up.

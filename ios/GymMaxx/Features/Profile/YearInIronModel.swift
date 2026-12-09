@@ -15,28 +15,39 @@ nonisolated struct IronComparison: Hashable, Sendable {
         let pounds: Int
         /// The figure behind it, said on the page so it can be checked.
         let fact: String
+        /// The same figure in kilograms, for a phone set to kilograms.
+        var factKg: String = ""
+
+        /// The figure in your unit.
+        var shownFact: String { Units.current == .kg && !factKg.isEmpty ? factKg : fact }
     }
 
     /// Smallest first. Each is a round, published figure.
     static let references: [Reference] = [
         // A concert grand (Steinway Model D) is about 990 lb.
         Reference(one: "grand piano", many: "grand pianos", pounds: 1_000,
-                  fact: "A concert grand piano weighs about 1,000 lb."),
+                  fact: "A concert grand piano weighs about 1,000 lb.",
+                  factKg: "A concert grand piano weighs about 450 kg."),
         // US new light vehicles average a little over 4,000 lb (EPA Automotive Trends).
         Reference(one: "family car", many: "family cars", pounds: 4_000,
-                  fact: "A family car weighs about 4,000 lb."),
+                  fact: "A family car weighs about 4,000 lb.",
+                  factKg: "A family car weighs about 1,800 kg."),
         // A large bull African elephant is about 6 tonnes.
         Reference(one: "bull elephant", many: "bull elephants", pounds: 13_000,
-                  fact: "A big bull African elephant weighs about 13,000 lb."),
+                  fact: "A big bull African elephant weighs about 13,000 lb.",
+                  factKg: "A big bull African elephant weighs about 6,000 kg."),
         // The US federal gross weight limit on Interstates.
         Reference(one: "fully loaded semi truck", many: "fully loaded semi trucks", pounds: 80_000,
-                  fact: "A fully loaded semi truck tops out at 80,000 lb on US highways."),
+                  fact: "A fully loaded semi truck tops out at 80,000 lb on US highways.",
+                  factKg: "A fully loaded semi truck tops out at about 36,000 kg on US highways."),
         // National Park Service: the statue weighs 225 tons.
         Reference(one: "Statue of Liberty", many: "Statues of Liberty", pounds: 450_000,
-                  fact: "The Statue of Liberty weighs about 450,000 lb."),
+                  fact: "The Statue of Liberty weighs about 450,000 lb.",
+                  factKg: "The Statue of Liberty weighs about 204,000 kg."),
         // The tower's iron frame is about 7,300 tonnes.
         Reference(one: "Eiffel Tower frame", many: "Eiffel Tower frames", pounds: 16_000_000,
-                  fact: "The Eiffel Tower's iron frame weighs about 16 million lb."),
+                  fact: "The Eiffel Tower's iron frame weighs about 16 million lb.",
+                  factKg: "The Eiffel Tower's iron frame weighs about 7.3 million kg."),
     ]
 
     let reference: Reference
@@ -423,9 +434,9 @@ struct YearInIron: Identifiable {
         func text(_ x: LiftBest) -> String {
             switch lift.equipment {
             case .bodyweight: return "\(x.reps) reps"
-            case .weighted: return x.reps > 0 ? "+\(x.weight) × \(x.reps)" : "+\(x.weight)"
-            case .assisted: return x.reps > 0 ? "\(x.weight) assist × \(x.reps)" : "\(x.weight) assist"
-            default: return x.reps > 0 ? "\(x.weight) × \(x.reps)" : "\(x.weight)"
+            case .weighted: return x.reps > 0 ? "+\(Units.number(x.weight)) × \(x.reps)" : "+\(Units.number(x.weight))"
+            case .assisted: return x.reps > 0 ? "\(Units.number(x.weight)) assist × \(x.reps)" : "\(Units.number(x.weight)) assist"
+            default: return x.reps > 0 ? "\(Units.number(x.weight)) × \(x.reps)" : Units.number(x.weight)
             }
         }
         let gain: String
@@ -439,7 +450,7 @@ struct YearInIron: Identifiable {
         case .assist:
             let d = a.weight - b.weight
             if d > 0 {
-                gain = "−\(d) lb assist"
+                gain = "−\(Units.gap(a.weight, b.weight)) \(Units.current.symbol) assist"
                 share = Double(d) / Double(max(1, a.weight))
             } else {
                 let r = b.reps - a.reps
@@ -458,9 +469,9 @@ struct YearInIron: Identifiable {
                 share = Double(dw) / Double(max(1, a.weight))
             }
             if dw > 0 {
-                gain = "+\(dw) lb"
+                gain = "+\(Units.gap(b.weight, a.weight)) \(Units.current.symbol)"
             } else if de > 0 {
-                gain = "+\(de) lb est. max"
+                gain = "+\(Units.gap(b.e1rm, a.e1rm)) \(Units.current.symbol) est. max"
             } else if dw == 0, b.reps > a.reps {
                 let r = b.reps - a.reps
                 gain = r == 1 ? "+1 rep" : "+\(r) reps"

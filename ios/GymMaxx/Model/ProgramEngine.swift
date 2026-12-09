@@ -383,6 +383,13 @@ enum ProgramEngine {
         var rack: DumbbellRack
         /// One step on a cable or machine stack.
         var stack: (Equipment) -> Int
+        /// The unit the kit loads in. In kilograms the bar moves on the
+        /// 2.5 kg grid (5 kg for the legs where pounds jump 10), stacks by
+        /// their kilogram pin, bells are kilogram bells. Weights stay whole
+        /// pounds either way; only the steps between them change.
+        var unit: WeightUnit = .lb
+        /// One kilogram pin on a cable or machine stack.
+        var kiloStack: (Equipment) -> Double = { $0 == .machine ? KiloKit.machineStep : KiloKit.cableStep }
 
         /// No log, a full gym, the standard rack, as written.
         static let fresh = Inputs(kit: .gym, readiness: .green, estimate: { _ in nil }, rack: .standard,
@@ -395,7 +402,8 @@ enum ProgramEngine {
     static func today(_ program: TrainingProgram, readiness: ProgramMath.Readiness) -> ProgramDayPlan? {
         guard let plan = ProgramCatalog.plan(program.id) else { return nil }
         let inputs = Inputs(kit: KitFit.kit, readiness: readiness, estimate: { estimate($0) },
-                            rack: Loading.dumbbellRack, stack: { Loading.step($0) })
+                            rack: Loading.dumbbellRack, stack: { Loading.step($0) },
+                            unit: Loading.unit, kiloStack: { Loading.stepValue($0) })
         var run = ProgramRun.run(for: program)
         // The screenshot walk opens a given day (-programDone 1: one day
         // done, so the second), whatever this Simulator's run holds. UI
@@ -412,7 +420,8 @@ enum ProgramEngine {
     static func ahead(_ program: TrainingProgram, by k: Int) -> ProgramDayPlan? {
         guard let plan = ProgramCatalog.plan(program.id) else { return nil }
         let inputs = Inputs(kit: KitFit.kit, readiness: .green, estimate: { estimate($0) },
-                            rack: Loading.dumbbellRack, stack: { Loading.step($0) })
+                            rack: Loading.dumbbellRack, stack: { Loading.step($0) },
+                            unit: Loading.unit, kiloStack: { Loading.stepValue($0) })
         var run = ProgramRun.run(for: program)
         // The screenshot walk's day, as `today` reads it. UI tests only.
         if Motion.uiTesting, let done = Int(UserDefaults.standard.string(forKey: "programDone") ?? "") {
@@ -539,7 +548,7 @@ enum ProgramEngine {
         let key = slot.key(e.name)
         let memory = run.memory[key]
         let lower = isLower(e)
-        let inc = slot.inc > 0 ? slot.inc : (lower ? 10 : 5)
+        let inc = increment(slot.inc > 0 ? slot.inc : (lower ? 10 : 5), inputs)
         var sets: [TodayWorkout.PlannedSet]
         var kind: Prescribed.Kind = .none
         var stage = 0
@@ -616,6 +625,24 @@ enum ProgramEngine {
         return Made(sets: sets, asked: asked)
     }
 
+    /// A program's jump in whole pounds, for the unit you load: the jump
+    /// itself in pounds; in kilograms 2.5 kg where pounds go up 5 (5 kg
+    /// for 10), as the nearest whole pounds, which `snap` then puts on the
+    /// kilogram grid. 2.5 kg is 6 lb: 102.5 kg + 6 lb is 105.2, snapped to
+    /// 105.
+    static func increment(_ pounds: Int, _ inputs: Inputs) -> Int {
+        guard inputs.unit == .kg else { return pounds }
+        let kilos = max(KiloKit.barStep, (Double(pounds) / 2 / KiloKit.barStep).rounded() * KiloKit.barStep)
+        return Units.pounds(kilos, .kg)
+    }
+
+    /// A stored weight moved by kilograms and put on a grid of `step`:
+    /// the kilogram side of `snap`, `heavier` and `lighterStep`.
+    private static func kilos(_ w: Int, plus amount: Double = 0, grid step: Double) -> Int {
+        let v = Units.value(w, .kg) + amount
+        return Units.pounds((v / step).rounded() * step, .kg)
+    }
+
     /// Squats, hinges, lunges and the rest of the legs move in bigger jumps.
     static func isLower(_ e: Exercise) -> Bool {
         [.squat, .hinge, .lunge, .glutes, .legIso, .calves].contains(e.pattern)
@@ -645,6 +672,7 @@ enum ProgramEngine {
     /// The nearest weight the kit can make: a pair you own, a real bell, a
     /// pin on the stack, a bar loaded to 5 lb (never under the bar).
     static func snap(_ w: Int, _ e: Exercise, _ inputs: Inputs) -> Int {
+        if inputs.unit == .kg, let kilo = kiloSnap(w, e, inputs) { return kilo }
         switch e.equipment {
         case .dumbbell: return inputs.rack.heaviest > 0 ? inputs.rack.nearest(w) : w
         case .kettlebell: return Loading.kettlebells.min { abs($0 - w) < abs($1 - w) } ?? w
@@ -660,6 +688,22 @@ enum ProgramEngine {
     /// The next weight up: the next pair you own, the next bell, a heavier
     /// bar (`inc`, or 5), the next pin, less assist. Nil where there's none.
     static func heavier(_ w: Int, _ e: Exercise, inc: Int, _ inputs: Inputs) -> Int? {
+        if inputs.unit == .kg {
+            switch e.equipment {
+            case .barbell, .weighted:
+                let step = inc > 0 ? Units.value(inc, .kg) : KiloKit.barStep
+                return kilos(w, plus: max(KiloKit.barStep, (step / KiloKit.barStep).rounded() * KiloKit.barStep), grid: KiloKit.barStep)
+            case .cable, .machine:
+                let s = max(0.5, inputs.kiloStack(e.equipment))
+                return kilos(w, plus: s, grid: s)
+            case .assisted:
+                return w > 0 ? max(0, kilos(w, plus: -KiloKit.barStep, grid: KiloKit.barStep)) : nil
+            case .kettlebell:
+                return kiloBells.first { $0 > w }
+            case .dumbbell, .bodyweight:
+                break
+            }
+        }
         switch e.equipment {
         case .dumbbell: return inputs.rack.next(after: w)
         case .kettlebell: return Loading.kettlebells.first { $0 > w }
@@ -672,6 +716,24 @@ enum ProgramEngine {
 
     /// One weight down, or nil where there's none.
     static func lighterStep(_ w: Int, _ e: Exercise, _ inputs: Inputs) -> Int? {
+        if inputs.unit == .kg {
+            let v = Units.value(w, .kg)
+            switch e.equipment {
+            case .barbell:
+                return v - KiloKit.barStep >= KiloKit.bar ? kilos(w, plus: -KiloKit.barStep, grid: KiloKit.barStep) : nil
+            case .weighted:
+                return v >= KiloKit.barStep ? kilos(w, plus: -KiloKit.barStep, grid: KiloKit.barStep) : nil
+            case .cable, .machine:
+                let s = max(0.5, inputs.kiloStack(e.equipment))
+                return v - s >= s ? kilos(w, plus: -s, grid: s) : nil
+            case .assisted:
+                return kilos(w, plus: KiloKit.barStep, grid: KiloKit.barStep)
+            case .kettlebell:
+                return kiloBells.last { $0 < w }
+            case .dumbbell, .bodyweight:
+                break
+            }
+        }
         switch e.equipment {
         case .dumbbell: return inputs.rack.previous(before: w)
         case .kettlebell: return Loading.kettlebells.last { $0 < w }
@@ -690,9 +752,31 @@ enum ProgramEngine {
         let aim = Int((Double(w) * 0.9).rounded())
         switch e.equipment {
         case .dumbbell: return inputs.rack.atOrBelow(aim) ?? inputs.rack.lightest
-        case .assisted: return w + 5
+        case .assisted: return inputs.unit == .kg ? kilos(w, plus: KiloKit.barStep, grid: KiloKit.barStep) : w + 5
         case .bodyweight: return w
         default: return min(w, snap(aim, e, inputs))
+        }
+    }
+
+    /// Kilogram bells as stored weights.
+    private static var kiloBells: [Int] { KiloKit.bells.map { Units.pounds($0, .kg) } }
+
+    /// `snap` in kilograms: a bar on the 2.5 kg grid (never under the 20 kg
+    /// bar), a pin on the kilogram stack, a kilogram bell, a belt or an
+    /// assist on 2.5 kg. Nil for the kit whose sizes the rack already has.
+    private static func kiloSnap(_ w: Int, _ e: Exercise, _ inputs: Inputs) -> Int? {
+        switch e.equipment {
+        case .barbell:
+            return max(Units.pounds(KiloKit.bar, .kg), kilos(w, grid: KiloKit.barStep))
+        case .cable, .machine:
+            let s = max(0.5, inputs.kiloStack(e.equipment))
+            return max(Units.pounds(s, .kg), kilos(w, grid: s))
+        case .weighted, .assisted:
+            return max(0, kilos(w, grid: KiloKit.barStep))
+        case .kettlebell:
+            return kiloBells.min { abs($0 - w) < abs($1 - w) } ?? w
+        case .dumbbell, .bodyweight:
+            return nil
         }
     }
 }

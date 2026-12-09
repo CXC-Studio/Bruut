@@ -17,13 +17,13 @@ enum WidgetSync {
         let name: String
         if session.isActive {
             let first = session.lifts.first
-            let firstText = first.map { $0.today > 0 ? "\($0.name) \($0.today) × \($0.reps)" : "\($0.name) × \($0.reps)" }
+            let firstText = first.map { $0.today > 0 ? "\($0.name) \(Units.number($0.today)) × \($0.reps)" : "\($0.name) × \($0.reps)" }
             let setCount = session.lifts.reduce(0) { $0 + $1.sets }
             detail = [firstText, "\(session.lifts.count) lifts", "\(setCount) sets"].compactMap { $0 }.joined(separator: " · ")
             name = session.title
         } else {
             let firstText = plan.items.first.map { item in
-                "\(item.lift.name) \(item.top) × \(item.sets.last?.reps ?? item.lift.reps)"
+                "\(item.lift.name) \(Units.number(item.top)) × \(item.sets.last?.reps ?? item.lift.reps)"
             }
             detail = [firstText, "\(plan.items.count) lifts", "\(plan.setCount) sets"].compactMap { $0 }.joined(separator: " · ")
             name = plan.title

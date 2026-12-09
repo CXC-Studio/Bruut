@@ -109,7 +109,7 @@ nonisolated enum Voice {
         var parts: [String] = []
         if let minutes, (minutes > 0) { parts.append("\(minutes) min") }
         if sets > 0 { parts.append(count(sets, "set", "sets")) }
-        if volume > 0 { parts.append("\(grouped(volume)) lb") }
+        if volume > 0 { parts.append("\(grouped(Units.whole(volume))) \(Units.current.symbol)") }
         let head = "\(name.isEmpty ? "Workout" : name) saved."
         return parts.isEmpty ? head : "\(head) \(parts.joined(separator: ", "))."
     }

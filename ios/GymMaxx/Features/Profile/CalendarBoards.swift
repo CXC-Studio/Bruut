@@ -229,8 +229,8 @@ struct DayBand: View {
             StripStat(id: "sets", value: day.sets > 0 ? "\(day.sets)" : "–",
                       label: day.sets == 1 ? "Set" : "Sets",
                       spoken: day.sets > 0 ? countLabel(day.sets, "set") : "Sets not kept"),
-            StripStat(id: "volume", value: day.volume > 0 ? day.volume.grouped : "–", label: "Lb lifted",
-                      spoken: day.volume > 0 ? "\(day.volume.grouped) pounds lifted" : "Pounds not kept"),
+            StripStat(id: "volume", value: day.volume > 0 ? Units.whole(day.volume).grouped : "–", label: Units.current == .kg ? "Kg lifted" : "Lb lifted",
+                      spoken: day.volume > 0 ? "\(Units.whole(day.volume).grouped) \(Units.current.spoken) lifted" : (Units.current == .kg ? "Weight not kept" : "Pounds not kept")),
             StripStat(id: "minutes", value: minutes.map { "\($0)" } ?? "–", label: "Min",
                       spoken: day.duration.map { WorkoutText.spokenDuration($0) } ?? "Time not kept")
         ]

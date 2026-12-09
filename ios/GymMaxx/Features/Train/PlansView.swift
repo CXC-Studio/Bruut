@@ -189,7 +189,7 @@ struct PlansView: View {
             let m = Int((end.timeIntervalSince(w.date) / 60).rounded())
             if (1...300).contains(m) { bits.append("\(m) min") }
         }
-        if let v = log?.volume, v > 0 { bits.append("\(v.formatted()) lb") }
+        if let v = log?.volume, v > 0 { bits.append("\(Units.total(v)) \(Units.current.symbol)") }
         if bits.isEmpty { bits.append("\(w.setCount) sets") }
         let record = !(log?.records.isEmpty ?? true)
         let day = "\(HomeWeek.names[(TrainingLog.calendar.component(.weekday, from: w.date) + 5) % 7].uppercased()) \(TrainingLog.calendar.component(.day, from: w.date))"

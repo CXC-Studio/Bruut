@@ -229,8 +229,8 @@ private struct LiveLiftRow: View {
     private var weight: String {
         switch lift.equipment {
         case .bodyweight: return "BW"
-        case .weighted: return top > 0 ? "+\(top)" : "BW"
-        default: return top > 0 ? "\(top)" : "–"
+        case .weighted: return top > 0 ? "+\(Units.number(top))" : "BW"
+        default: return top > 0 ? Units.number(top) : "–"
         }
     }
 

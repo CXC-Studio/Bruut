@@ -293,14 +293,14 @@ nonisolated enum TrainTileRules {
             }
             let weight = top?.weight ?? ProgramMath.round(Double(trainingMax) * 0.95)
             let up = ProgramMath.endWave(lift: lift, lower: lower, tm: trainingMax, topReps: 3).new
-            return TileWords([.plain("Hit "), .bold("\(weight) × 3+"), .plain(" \(when): \(name) max goes "),
-                              .bold("\(trainingMax) → \(up)"), .plain(".")])
+            return TileWords([.plain("Hit "), .bold("\(Units.number(weight)) × 3+"), .plain(" \(when): \(name) max goes "),
+                              .bold("\(Units.number(trainingMax)) → \(Units.number(up))"), .plain(".")])
         case 3:
             return TileWords([.bold("Lighter week."), .plain(" Maxes go up when it's done.")])
         default:
-            guard let top else { return TileWords([.plain("Your \(name) max is "), .bold("\(trainingMax)"), .plain(".")]) }
-            return TileWords([.plain("Top set \(when): "), .bold("\(top.weight) × \(top.reps)+"), .plain(" on a "),
-                              .bold("\(trainingMax)"), .plain(" \(name) max.")])
+            guard let top else { return TileWords([.plain("Your \(name) max is "), .bold(Units.number(trainingMax)), .plain(".")]) }
+            return TileWords([.plain("Top set \(when): "), .bold("\(Units.number(top.weight)) × \(top.reps)+"), .plain(" on a "),
+                              .bold(Units.number(trainingMax)), .plain(" \(name) max.")])
         }
     }
 
@@ -438,7 +438,7 @@ nonisolated enum ProgramWeekRows {
     static func top(lift: String, weight: Int, reps: Int, allOut: Bool, pair: Bool) -> String {
         let plus = allOut ? "+" : ""
         guard weight > 0 else { return "\(lift) · \(reps)\(plus) reps" }
-        return "\(lift) · top \(weight) × \(reps)\(plus)\(pair ? " ea" : "")"
+        return "\(lift) · top \(Units.number(weight)) × \(reps)\(plus)\(pair ? " ea" : "")"
     }
 }
 
@@ -461,7 +461,7 @@ nonisolated enum TrainCardWords {
     static func sets(_ list: [(weight: Int, reps: Int, allOut: Bool)]) -> String? {
         guard list.count > 1, let first = list.first, list.allSatisfy({ $0.weight > 0 }),
               list.contains(where: { $0.weight != first.weight }) else { return nil }
-        return list.map { "\($0.weight) × \($0.reps)\($0.allOut ? "+" : "")" }.joined(separator: " · ")
+        return list.map { "\(Units.number($0.weight)) × \($0.reps)\($0.allOut ? "+" : "")" }.joined(separator: " · ")
     }
 
     /// The card's eyebrow: "SUN 6 · TODAY", "FRI 4 · 6:12 PM", "MON 7".

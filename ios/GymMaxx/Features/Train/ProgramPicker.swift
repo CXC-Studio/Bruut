@@ -517,7 +517,7 @@ struct ProgramDetailView: View {
 
                 VStack(alignment: .leading, spacing: 0) {
                     TileHead(title: "How it moves", trailing: program.who)
-                    ForEach(Array(program.rules.enumerated()), id: \.offset) { i, r in
+                    ForEach(Array(program.rules.map { TrainingProgram.inUnit($0) }.enumerated()), id: \.offset) { i, r in
                         HStack(alignment: .firstTextBaseline, spacing: Space.g3) {
                             Text("\(i + 1)").font(.subheadline.weight(.bold)).frame(width: 14, alignment: .leading)
                             Text(r).font(.subheadline).fixedSize(horizontal: false, vertical: true)
@@ -716,7 +716,7 @@ struct ProgramDetailView: View {
         let sets = ProgramMath.day(ProgramMath.waveWeek(week), tm: tm, readiness: .green)
         let plan = ProgramMath.waveWeek(week)
         return VStack(alignment: .leading, spacing: 0) {
-            TileHead(title: "Bench at a \(tm) max", trailing: "Your weights")
+            TileHead(title: "Bench at a \(Units.number(tm)) max", trailing: "Your weights")
             SegmentedTrack(options: [0, 1, 2, 3], selected: week,
                            title: { $0 == 3 ? "Deload" : "W\($0 + 1)" }, label: "Week") { pick in
                 withAnimation(Motion.glide) { week = pick }
@@ -728,7 +728,7 @@ struct ProgramDetailView: View {
                     Text("\(plan[i].percent)%").font(.subheadline.weight(.semibold)).foregroundStyle(Sprint.muted).monospacedDigit()
                     Spacer()
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text("\(s.weight)").wide(.row).contentTransition(.numericText(value: Double(s.weight)))
+                        Text(Units.number(s.weight)).wide(.row).contentTransition(.numericText(value: Double(s.weight)))
                         Text(s.repsText).font(.subheadline.weight(s.allOut ? .heavy : .semibold)).foregroundStyle(s.allOut ? Color.white : Sprint.muted)
                     }
                 }
@@ -738,7 +738,7 @@ struct ProgramDetailView: View {
                 .accessibilityElement(children: .combine)
             }
             Text(week == 3 ? "Lighter week. Then the training max goes up."
-                 : "Last set: as many good reps as you can. Then 5 × 10 at \(ProgramMath.round(Double(tm) * 0.5)) as Big Volume.")
+                 : "Last set: as many good reps as you can. Then 5 × 10 at \(Units.number(ProgramMath.round(Double(tm) * 0.5))) as Big Volume.")
                 .tSub()
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1006,13 +1006,21 @@ struct TrainingMaxView: View {
                     Row(divider: i < MainLift.allCases.count - 1) {
                         VStack(alignment: .leading, spacing: Space.g1) {
                             Text(lift.rawValue).tTitle()
-                            Text("Est. max \(est) · training max \(ProgramMath.trainingMax(estimated: est, percent: percent))").tSub()
+                            Text("Est. max \(Units.number(est)) · training max \(Units.number(ProgramMath.trainingMax(estimated: est, percent: percent)))").tSub()
                                 .contentTransition(.numericText())
                         }
                     } trailing: {
                         HStack(spacing: 6) {
-                            stepButton("minus", "5 lb less on \(lift.rawValue)") { estimates[lift] = max(45, est - 5) }
-                            stepButton("plus", "5 lb more on \(lift.rawValue)") { estimates[lift] = est + 5 }
+                            // 5 lb a tap, or 2.5 kg on the kilogram grid.
+                            if Units.current == .kg {
+                                stepButton("minus", "2.5 kg less on \(lift.rawValue)") {
+                                    estimates[lift] = max(Units.pounds(KiloKit.bar, .kg), Units.adding(-KiloKit.barStep, to: est, .kg))
+                                }
+                                stepButton("plus", "2.5 kg more on \(lift.rawValue)") { estimates[lift] = Units.adding(KiloKit.barStep, to: est, .kg) }
+                            } else {
+                                stepButton("minus", "5 lb less on \(lift.rawValue)") { estimates[lift] = max(45, est - 5) }
+                                stepButton("plus", "5 lb more on \(lift.rawValue)") { estimates[lift] = est + 5 }
+                            }
                         }
                     }
                 }
@@ -1161,7 +1169,7 @@ struct ProgramDayView: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Then big volume").boardTag(14)
-                    Text("\(volume.sets) × \(volume.reps) at \(volume.weight) lb").font(.subheadline.weight(.semibold)).monospacedDigit()
+                    Text("\(volume.sets) × \(volume.reps) at \(Units.text(volume.weight))").font(.subheadline.weight(.semibold)).monospacedDigit()
                         .contentTransition(.numericText())
                 }
                 Spacer(minLength: 0)
@@ -1218,7 +1226,7 @@ struct ProgramDayView: View {
                 Text("Week \(ProgramState.week + 1) · Day \(ProgramState.day + 1)").boardTag()
             } trailing: {
                 if ProgramState.week == 3 { StateTag(text: "Lighter week") }
-                else { Text("TM \(lift.trainingMax)").boardTag(14).foregroundStyle(Sprint.muted) }
+                else { Text("TM \(Units.number(lift.trainingMax))").boardTag(14).foregroundStyle(Sprint.muted) }
             }
             Text(lift.rawValue).font(.display(52, .black)).textCase(.uppercase)
                 .lineLimit(1).minimumScaleFactor(0.6)
@@ -1238,14 +1246,14 @@ struct ProgramDayView: View {
                         }
                         .frame(height: 30)
                         HStack(alignment: .firstTextBaseline, spacing: 3) {
-                            Text("\(s.weight)").font(.numeral(24))
+                            Text(Units.number(s.weight)).font(.numeral(24))
                                 .contentTransition(.numericText(value: Double(s.weight)))
                             Text(s.repsText).font(.subheadline.weight(s.allOut ? .heavy : .semibold)).foregroundStyle(s.allOut ? Color.white : Sprint.muted)
                         }
                         .frame(minWidth: 96, alignment: .trailing)
                     }
                     .accessibilityElement(children: .combine)
-                    .accessibilityLabel("Set \(i + 1), \(s.weight) pounds, \(s.repsText)")
+                    .accessibilityLabel("Set \(i + 1), \(Units.spoken(s.weight)), \(s.repsText)")
                 }
             }
             .padding(.horizontal, 14)
@@ -1401,9 +1409,9 @@ struct WaveDoneCard: View {
                         TitleSub(title: r.lift, sub: r.topSet)
                     } trailing: {
                         HStack(spacing: Space.g2) {
-                            Text("\(r.old)").font(.subheadline.weight(.semibold)).foregroundStyle(Sprint.muted).monospacedDigit()
+                            Text(Units.number(r.old)).font(.subheadline.weight(.semibold)).foregroundStyle(Sprint.muted).monospacedDigit()
                             Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(Sprint.faint)
-                            Text("\(r.new)").nM()
+                            Text(Units.number(r.new)).nM()
                             Text(r.change).font(.caption.weight(.bold))
                                 .foregroundStyle(r.reset ? Sprint.amber : Sprint.green)
                                 .frame(minWidth: 40, alignment: .trailing)
@@ -1497,7 +1505,7 @@ struct WelcomeBackCard: View {
             HStack {
                 Text("\(ProgramState.lift.rawValue) · top set").tTitle()
                 Spacer()
-                Text("\(top)").nM().contentTransition(.numericText(value: Double(top)))
+                Text(Units.number(top)).nM().contentTransition(.numericText(value: Double(top)))
             }
             Button("Pick up day \(ProgramState.day + 1)") { start(percent) }
                 .buttonStyle(.sprint(.secondary, .medium))

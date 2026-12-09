@@ -97,8 +97,8 @@ struct TrainTogetherView: View {
             TitleSub(title: lift.name, sub: lift.target)
             Spacer(minLength: Space.g2)
             HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text("\(lift.today)").font(.numeralRow)
-                UnitText("lb")
+                Text(Units.number(lift.today)).font(.numeralRow)
+                UnitText(Units.current.symbol)
             }
         }
         .padding(.horizontal, 14)

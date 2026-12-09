@@ -464,7 +464,7 @@ struct TrainLiftRow: View {
         switch weight {
         case "BW": "body weight"
         case "–", "": "no weight yet"
-        default: "\(weight) pounds\(unit == "EACH" ? " each" : "")"
+        default: "\(weight) \(Units.current.spoken)\(unit == "EACH" ? " each" : "")"
         }
     }
 }

@@ -105,11 +105,12 @@ nonisolated struct LiftSummary: Hashable, Sendable, Identifiable {
 
     /// "185 lb", "50 lb each", "+25 lb", "40 lb assist", "Body weight".
     func weightText(_ w: Int) -> String {
+        let t = Units.text(w)
         switch style {
-        case .load: return "\(w) lb"
-        case .pair: return "\(w) lb each"
-        case .weighted: return w > 0 ? "+\(w) lb" : "Body weight"
-        case .assisted: return "\(w) lb assist"
+        case .load: return t
+        case .pair: return "\(t) each"
+        case .weighted: return w > 0 ? "+\(t)" : "Body weight"
+        case .assisted: return "\(t) assist"
         case .bodyweight: return "Body weight"
         }
     }
@@ -190,12 +191,13 @@ nonisolated struct LiftSummary: Hashable, Sendable, Identifiable {
             middle = countLabel(n, "set")
         }
         guard let top else { return BoardLine(sets: middle, number: "–", unit: nil) }
+        let w = Units.number(top.weight)
         switch style {
         case .bodyweight: return BoardLine(sets: middle, number: "BW", unit: nil)
-        case .weighted: return BoardLine(sets: middle, number: top.weight > 0 ? "+\(top.weight)" : "BW", unit: nil)
-        case .assisted: return BoardLine(sets: middle, number: "\(top.weight)", unit: "assist")
-        case .pair: return BoardLine(sets: middle, number: "\(top.weight)", unit: "each")
-        case .load: return BoardLine(sets: middle, number: "\(top.weight)", unit: nil)
+        case .weighted: return BoardLine(sets: middle, number: top.weight > 0 ? "+\(w)" : "BW", unit: nil)
+        case .assisted: return BoardLine(sets: middle, number: w, unit: "assist")
+        case .pair: return BoardLine(sets: middle, number: w, unit: "each")
+        case .load: return BoardLine(sets: middle, number: w, unit: nil)
         }
     }
 
@@ -242,11 +244,13 @@ nonisolated struct LiftSummary: Hashable, Sendable, Identifiable {
     }
 
     private func spokenWeight(_ w: Int) -> String {
+        // Pounds as they always read; kilograms on the half kilo.
+        let amount = Units.current == .kg ? Units.spoken(w, .kg) : countLabel(w, "pound")
         switch style {
-        case .load: return countLabel(w, "pound")
-        case .pair: return "\(countLabel(w, "pound")) each"
-        case .weighted: return w > 0 ? "plus \(countLabel(w, "pound"))" : "body weight"
-        case .assisted: return "\(countLabel(w, "pound")) of assistance"
+        case .load: return amount
+        case .pair: return "\(amount) each"
+        case .weighted: return w > 0 ? "plus \(amount)" : "body weight"
+        case .assisted: return "\(amount) of assistance"
         case .bodyweight: return "body weight"
         }
     }

@@ -75,15 +75,15 @@ struct MaxTileModel: Identifiable {
             }
             if lift == .bench, goal > 0 {
                 if known.value >= goal {
-                    return MaxTileModel(lift: lift, value: known.value, line: "Goal \(goal) met", tone: .green)
+                    return MaxTileModel(lift: lift, value: known.value, line: "Goal \(Units.number(goal)) met", tone: .green)
                 }
-                return MaxTileModel(lift: lift, value: known.value, line: "Goal \(goal) · \(goal - known.value) to go", tone: .plain)
+                return MaxTileModel(lift: lift, value: known.value, line: "Goal \(Units.number(goal)) · \(Units.gap(goal, known.value)) to go", tone: .plain)
             }
             if let gain = StrengthTrend.gain(sets, now: now, calendar: TrainingLog.calendar), gain > 0 {
-                return MaxTileModel(lift: lift, value: known.value, line: "▲ \(gain) in 30 days", tone: .green)
+                return MaxTileModel(lift: lift, value: known.value, line: "▲ \(Units.current == .kg ? Units.trim(Units.kgPerLb * Double(gain)) : "\(gain)") in 30 days", tone: .green)
             }
             if let best {
-                return MaxTileModel(lift: lift, value: known.value, line: "From \(best.weight) × \(best.reps)", tone: .plain)
+                return MaxTileModel(lift: lift, value: known.value, line: "From \(Units.number(best.weight)) × \(best.reps)", tone: .plain)
             }
             return MaxTileModel(lift: lift, value: known.value, line: "From your logged sets", tone: .plain)
         }
@@ -91,7 +91,7 @@ struct MaxTileModel: Identifiable {
 
     var spoken: String {
         guard let value else { return "\(lift.rawValue), no estimate yet. \(line)." }
-        return "\(lift.rawValue), \(value) pounds estimated max. \(line.replacingOccurrences(of: "▲", with: "Up"))."
+        return "\(lift.rawValue), \(Units.whole(value)) \(Units.current.spoken) estimated max. \(line.replacingOccurrences(of: "▲", with: "Up"))."
     }
 }
 
@@ -106,7 +106,7 @@ struct MaxesBoard: View {
             BoardHeader {
                 Text("Estimated maxes").boardTag()
             } trailing: {
-                Text("lb").boardTag(14).foregroundStyle(Sprint.muted)
+                Text(Units.current.symbol).boardTag(14).foregroundStyle(Sprint.muted)
             }
             if typeSize.isAccessibilitySize {
                 ForEach(tiles.indices, id: \.self) { i in
@@ -134,7 +134,7 @@ struct MaxesBoard: View {
 
     /// One max, centred in its cell like every stat grid (`StatCell`).
     private func tile(_ t: MaxTileModel) -> some View {
-        StatCell(label: t.lift.rawValue, value: t.value.map { "\($0)" } ?? "–", sub: t.line,
+        StatCell(label: t.lift.rawValue, value: t.value.map { Units.current == .kg ? "\(Units.whole($0))" : "\($0)" } ?? "–", sub: t.line,
                  tint: t.value == nil ? Sprint.faint : Color.white, subTint: color(t.tone))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(t.spoken)

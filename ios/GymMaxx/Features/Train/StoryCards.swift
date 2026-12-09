@@ -518,7 +518,7 @@ struct StoryGearArt: View {
         case .barbell(let perSide, let bar):
             BarbellLoadView(perSide: perSide, barWeight: bar, animated: false)
         case .dumbbells(let weight, let pair):
-            DumbbellArtView(weight: weight, pair: pair)
+            DumbbellArtView(pounds: weight, pair: pair)
         }
     }
 }

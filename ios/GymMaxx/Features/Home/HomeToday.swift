@@ -169,7 +169,7 @@ nonisolated struct HomeTrained: Equatable, Sendable {
         var parts: [String] = [name]
         if let minutes { parts.append(minutes < 1 ? "<1 min" : "\(minutes) min") }
         if sets > 0 { parts.append("\(sets) \(sets == 1 ? "set" : "sets")") }
-        if volume > 0 { parts.append("\(volume.formatted(.number.grouping(.automatic))) lb") }
+        if volume > 0 { parts.append("\(Units.whole(volume).formatted(.number.grouping(.automatic))) \(Units.current.symbol)") }
         return parts.joined(separator: " · ")
     }
 }
@@ -232,7 +232,7 @@ nonisolated struct HomeRecordSet: Equatable, Sendable {
     let reps: Int
 
     /// "160" and "× 8"; a set with no weight says "BW".
-    var weightText: String { weight > 0 ? weight.formatted() : "BW" }
+    var weightText: String { weight > 0 ? (Units.current == .kg ? Units.number(weight) : weight.formatted()) : "BW" }
     var repsText: String { "× \(reps)" }
 }
 
@@ -438,7 +438,7 @@ nonisolated enum HomeTrainedRows {
         var picked: [(order: Int, row: Row)] = []
         if let minutes, minutes > 0 { picked.append((order: 0, row: Row(value: "\(minutes)", word: "min"))) }
         if volume > 0 {
-            picked.append((order: 1, row: Row(value: volume.formatted(.number.grouping(.automatic)), word: "lb")))
+            picked.append((order: 1, row: Row(value: Units.whole(volume).formatted(.number.grouping(.automatic)), word: Units.current.symbol)))
         }
         if records > 0 {
             picked.append((order: 3, row: Row(value: "\(records)", word: records == 1 ? "record" : "records", gold: true)))

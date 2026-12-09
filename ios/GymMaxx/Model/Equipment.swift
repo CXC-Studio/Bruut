@@ -63,7 +63,9 @@ enum Equipment: String, CaseIterable, Identifiable, Sendable {
 }
 
 /// The user's kit: bar, plates, dumbbell rack, stacks and body weight.
-/// Set in Settings > Equipment and during onboarding.
+/// Set in Settings > Equipment and during onboarding. Kilograms have a kit
+/// of their own (a 20 kg bar, kilo plates, a kilo rack and stacks), kept
+/// under keys of their own, so switching units never loses either.
 enum Loading {
     static let barKey = "barWeight"
     static let platesKey = "plates"
@@ -76,33 +78,73 @@ enum Loading {
     static let cableStepKey = "cableStep"
     static let machineStepKey = "machineStep"
     static let bodyweightKey = "bodyweight"
+    /// The same settings in kilograms.
+    static let barKgKey = "barWeightKg"
+    static let platesKgKey = "platesKg"
+    static let dumbbellRackKgKey = "dumbbellRackKg"
+    static let cableStepKgKey = "cableStepKg"
+    static let machineStepKgKey = "machineStepKg"
 
     static let allPlates: [Double] = [45, 35, 25, 10, 5, 2.5]
     /// Common bell sizes in lb (4 kg jumps from 4 to 48 kg).
-    static let kettlebells: [Int] = [9, 13, 18, 26, 35, 44, 53, 62, 70, 80, 88, 97, 106]
+    static let kettlebellsLb: [Int] = [9, 13, 18, 26, 35, 44, 53, 62, 70, 80, 88, 97, 106]
 
     private static var defaults: UserDefaults { .standard }
 
-    static var bar: Double {
-        let v = defaults.double(forKey: barKey)
-        return v > 0 ? v : 45
+    /// The unit the kit is in: the app's.
+    static var unit: WeightUnit { Units.current }
+
+    /// Every plate size Settings offers in a unit.
+    static func platesOffered(_ unit: WeightUnit) -> [Double] { unit == .kg ? KiloKit.plates : Loading.allPlates }
+
+    /// The bar, in the unit you lift in: 45 lb, or 20 kg.
+    static var bar: Double { bar(unit) }
+
+    static func bar(_ unit: WeightUnit) -> Double {
+        switch unit {
+        case .lb:
+            let v = defaults.double(forKey: barKey)
+            return v > 0 ? v : 45
+        case .kg:
+            let v = defaults.double(forKey: barKgKey)
+            return v > 0 ? v : KiloKit.bar
+        }
     }
 
-    /// Plates you have, heaviest first. Stored as "45,25,10,5,2.5".
-    static var plates: [Double] {
-        guard let s = defaults.string(forKey: platesKey), !s.isEmpty else { return allPlates }
+    /// The bar as a stored weight, in whole pounds: the empty bar as a set.
+    static var barPounds: Int { Units.pounds(bar) }
+
+    /// Plates you have, heaviest first, in the unit you lift in. Stored as
+    /// "45,25,10,5,2.5" (or "25,20,15,10,5,2.5,1.25").
+    static var plates: [Double] { plates(unit) }
+
+    static func plates(_ unit: WeightUnit) -> [Double] {
+        let all = platesOffered(unit)
+        guard let s = defaults.string(forKey: unit == .kg ? platesKgKey : platesKey), !s.isEmpty else { return all }
         let list = s.split(separator: ",").compactMap { Double($0) }.sorted(by: >)
-        return list.isEmpty ? allPlates : list
+        return list.isEmpty ? all : list
     }
 
-    static func storePlates(_ list: [Double]) {
-        defaults.set(list.sorted(by: >).map(Plates.text).joined(separator: ","), forKey: platesKey)
+    static func storePlates(_ list: [Double], unit: WeightUnit = Loading.unit) {
+        defaults.set(list.sorted(by: >).map(Plates.text).joined(separator: ","), forKey: unit == .kg ? platesKgKey : platesKey)
+    }
+
+    /// One side of the bar for a stored weight, worked out in the unit you
+    /// load: 225 lb is 45 + 45 a side on a 45 lb bar, 102.5 kg is 25 + 15 +
+    /// 1.25 a side on a 20 kg bar.
+    static func perSide(_ pounds: Int) -> (list: [Double], left: Double) {
+        Plates.perSide(Units.value(pounds), bar: bar, plates: plates)
     }
 
     /// The dumbbells you have. Until a rack is saved, it's built from the old
     /// jump-and-heaviest setting, so nothing changes for anyone who never
-    /// opens Settings > Equipment.
+    /// opens Settings > Equipment. In kilograms, the kilo rack.
     static var dumbbellRack: DumbbellRack {
+        if unit == .kg {
+            if let text = defaults.string(forKey: dumbbellRackKgKey),
+               let rack = DumbbellRack(storageText: text), rack.unit == .kg { return rack }
+            return .standardKg
+        }
         if let text = defaults.string(forKey: dumbbellRackKey),
            let rack = DumbbellRack(storageText: text) { return rack }
         return legacyDumbbellRack
@@ -116,7 +158,7 @@ enum Loading {
 
     static func storeDumbbellRack(_ rack: DumbbellRack) {
         guard let text = rack.storageText else { return }
-        defaults.set(text, forKey: dumbbellRackKey)
+        defaults.set(text, forKey: rack.unit == .kg ? dumbbellRackKgKey : dumbbellRackKey)
     }
 
     /// Saves the rack built from the old setting, once, so the old keys can
@@ -143,35 +185,82 @@ enum Loading {
         return v > 0 ? v : 10
     }
 
+    /// A stack's pin step in kilograms.
+    static var cableStepKg: Double {
+        let v = defaults.double(forKey: cableStepKgKey)
+        return v > 0 ? v : KiloKit.cableStep
+    }
+
+    static var machineStepKg: Double {
+        let v = defaults.double(forKey: machineStepKgKey)
+        return v > 0 ? v : KiloKit.machineStep
+    }
+
+    /// Your body weight in whole pounds, as it's stored. Shown in your unit.
     static var bodyweight: Int {
         let v = defaults.integer(forKey: bodyweightKey)
         return v > 0 ? v : 184
     }
 
-    /// One tap of the +/− key.
+    /// Bell sizes that exist, as stored weights: the same 4 to 48 kg bells
+    /// either way, in whole pounds the nearest to each.
+    static var kettlebells: [Int] {
+        unit == .kg ? KiloKit.bells.map { Units.pounds($0, .kg) } : kettlebellsLb
+    }
+
+    /// One tap of the +/− key, in pounds: what the pound keys say. In
+    /// kilograms, the nearest whole pounds to `stepValue` (only for maths
+    /// that needs a whole number; words use `stepText`).
     static func step(_ e: Equipment) -> Int {
+        if unit == .kg { return max(1, Units.pounds(stepValue(e), .kg)) }
         switch e {
-        case .barbell, .weighted, .assisted: 5
-        case .dumbbell: dumbbellStep
-        case .kettlebell: 9
-        case .cable: cableStep
-        case .machine: machineStep
-        case .bodyweight: 0
+        case .barbell, .weighted, .assisted: return 5
+        case .dumbbell: return dumbbellStep
+        case .kettlebell: return 9
+        case .cable: return cableStep
+        case .machine: return machineStep
+        case .bodyweight: return 0
         }
     }
+
+    /// One tap of the +/− key in the unit you lift in: 5 lb on a bar, or
+    /// 2.5 kg; one pin on a stack.
+    static func stepValue(_ e: Equipment) -> Double {
+        guard unit == .kg else { return Double(step(e)) }
+        switch e {
+        case .barbell, .weighted, .assisted: return KiloKit.barStep
+        case .dumbbell: return Double(dumbbellRack.commonStepTenths) / 10
+        case .kettlebell: return 4
+        case .cable: return cableStepKg
+        case .machine: return machineStepKg
+        case .bodyweight: return 0
+        }
+    }
+
+    /// "5", "2.5": one tap of the +/− key, as the key says it.
+    static func stepText(_ e: Equipment) -> String { Units.trim(stepValue(e)) }
 
     /// The next weight up or down that actually exists for this kit.
     static func nudge(_ w: Int, up: Bool, _ e: Equipment) -> Int {
         switch e {
         case .kettlebell:
-            if up { return kettlebells.first { $0 > w } ?? (kettlebells.last ?? w) }
-            return kettlebells.last { $0 < w } ?? 0
+            let bells = kettlebells
+            if up { return bells.first { $0 > w } ?? (bells.last ?? w) }
+            return bells.last { $0 < w } ?? 0
         case .dumbbell:
             // The next pair you own; holds at the lightest and heaviest.
             return dumbbellRack.step(from: w, up: up)
         case .bodyweight:
             return w
         default:
+            if unit == .kg {
+                let s = max(0.5, stepValue(e))
+                let v = Units.value(w, .kg)
+                let snapped = (v / s + 0.000_1).rounded(.down) * s
+                if up { return Units.pounds(snapped + s, .kg) }
+                let lower = abs(snapped - v) < 0.001 ? v - s : snapped
+                return Units.pounds(max(0, lower), .kg)
+            }
             let s = max(1, step(e))
             let snapped = (w / s) * s
             if up { return snapped + s }
@@ -204,8 +293,27 @@ enum Loading {
 
     /// Rounded to a stack pin.
     static func pin(for w: Int, _ e: Equipment) -> Int {
+        if unit == .kg {
+            let s = max(0.5, stepValue(e))
+            return Units.pounds((Units.value(w, .kg) / s).rounded() * s, .kg)
+        }
         let s = max(1, step(e))
         return Int((Double(w) / Double(s)).rounded()) * s
+    }
+
+    /// A first weight the kit can make for a lift new to you: the library's
+    /// starting weight, on a pair you own, a bell, a pin, or in kilograms a
+    /// bar loaded to 2.5 kg (135 lb becomes 60 kg, not 61).
+    static func start(_ e: Exercise) -> Int {
+        switch e.equipment {
+        case .dumbbell: return dumbbellRack.nearest(e.startWeight)
+        case .kettlebell, .cable, .machine: return unit == .kg ? snap(e.startWeight, e.equipment) : e.startWeight
+        case .barbell, .weighted, .assisted:
+            guard unit == .kg else { return e.startWeight }
+            let s = KiloKit.barStep
+            return Units.pounds((Units.value(e.startWeight, .kg) / s).rounded() * s, .kg)
+        case .bodyweight: return 0
+        }
     }
 }
 
@@ -306,6 +414,8 @@ struct Exercise: Identifiable, Hashable, Sendable {
     var hands: Int = 2
     /// One arm or leg at a time: logs left and right.
     var unilateral = false
+    /// A lift you made yourself (`CustomExercise`), not the library's.
+    var isCustom = false
 
     var stations: [Station] { Station.byLift[id] ?? [] }
 
@@ -484,8 +594,18 @@ enum ExerciseLibrary {
         E(id: "a-dip", name: "Assisted Dip", equipment: .assisted, muscle: "Triceps", pattern: .verticalPush),
     ]
 
-    /// Looked up on every logger and list row, so it's a dictionary, not a scan.
-    static func named(_ name: String) -> Exercise? { byName[name.lowercased()] }
+    /// Looked up on every logger and list row, so it's a dictionary, not a
+    /// scan. The library's lifts first, then the ones you made.
+    static func named(_ name: String) -> Exercise? {
+        byName[name.lowercased()] ?? CustomExercises.named(name)?.exercise
+    }
+
+    /// A library lift by name, never one of yours.
+    static func builtIn(_ name: String) -> Exercise? { byName[name.lowercased()] }
+
+    /// The library and your own lifts, yours last: what search and the
+    /// add-a-lift lists show.
+    static var everything: [Exercise] { all + CustomExercises.exercises }
 
     private static let byName: [String: Exercise] =
         Dictionary(all.map { ($0.name.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
@@ -527,37 +647,45 @@ extension Lift {
     /// True when the weight you enter is per hand: a dumbbell or bell pair.
     var isPair: Bool { (equipment == .dumbbell || equipment == .kettlebell) && hands == 2 && !unilateral }
 
-    /// "80 lb each", "+25 lb", "40 lb assist", "Body weight".
-    func weightText(_ w: Int) -> String {
+    /// "80 lb each", "+25 lb", "40 lb assist", "Body weight"; in
+    /// kilograms "36 kg each", "+10 kg".
+    func weightText(_ w: Int, unit: WeightUnit = Units.current) -> String {
+        let n = Units.number(w, unit)
+        let u = unit.symbol
         switch equipment {
-        case .bodyweight: "Body weight"
-        case .weighted: "+\(w) lb"
-        case .assisted: "\(w) lb assist"
-        default: isPair ? "\(w) lb each" : "\(w) lb"
+        case .bodyweight: return "Body weight"
+        case .weighted: return "+\(n) \(u)"
+        case .assisted: return "\(n) \(u) assist"
+        default: return isPair ? "\(n) \(u) each" : "\(n) \(u)"
         }
     }
 
     /// Header over the weight column in the logger, in its caps: "LB",
-    /// "LB EACH" when the number is per hand, "LB ASSIST", "+LB". Plain
-    /// bodyweight has no weight column, so its header is empty.
-    var weightHeader: String {
+    /// "LB EACH" when the number is per hand, "LB ASSIST", "+LB" (KG in
+    /// kilograms). Plain bodyweight has no weight column, so its header is
+    /// empty.
+    var weightHeader: String { weightHeader(Units.current) }
+
+    func weightHeader(_ unit: WeightUnit) -> String {
+        let u = unit.caps
         switch equipment {
-        case .bodyweight: ""
-        case .weighted: "+LB"
-        case .assisted: "LB ASSIST"
-        case .dumbbell, .kettlebell: hands == 2 ? "LB EACH" : "LB"
-        default: "LB"
+        case .bodyweight: return ""
+        case .weighted: return "+\(u)"
+        case .assisted: return "\(u) ASSIST"
+        case .dumbbell, .kettlebell: return hands == 2 ? "\(u) EACH" : u
+        default: return u
         }
     }
 
     /// Best, said the right way for the kit.
     var bestText: String {
+        let b = Units.number(best)
         switch equipment {
-        case _ where best == 0 && bestReps == 0: "New lift"
-        case .bodyweight: "Best \(bestReps) reps"
-        case .assisted: "Best \(best) assist"
-        case .weighted: "Best +\(best)"
-        default: isPair ? "Best \(best)s" : "Best \(best)"
+        case _ where best == 0 && bestReps == 0: return "New lift"
+        case .bodyweight: return "Best \(bestReps) reps"
+        case .assisted: return "Best \(b) assist"
+        case .weighted: return "Best +\(b)"
+        default: return isPair ? "Best \(b)s" : "Best \(b)"
         }
     }
 
@@ -565,8 +693,9 @@ extension Lift {
     static func fresh(_ e: Exercise) -> Lift {
         Lift(id: "\(e.id)-\(Int(Date.now.timeIntervalSince1970) % 100_000)", name: e.name, kit: e.equipment.rawValue,
              sets: e.defaultSets, reps: e.defaultReps,
-             // A new dumbbell lift starts on a pair you own.
-             today: e.equipment == .dumbbell ? Loading.dumbbellRack.nearest(e.startWeight) : e.startWeight,
+             // A new dumbbell lift starts on a pair you own; in kilograms
+             // every kit starts on a weight it can make.
+             today: Loading.start(e),
              best: 0, bestReps: 0, bestWhen: "", e1rm: 0, gain: 0,
              trend: [], history: [], repBests: [], volume: "0", primary: e.muscle, secondary: e.pattern.rawValue.lowercased(),
              steps: [], cue: "", mistake: "", restSeconds: e.pattern == .power || e.defaultReps <= 8 ? 150 : 90,

@@ -11,6 +11,13 @@ struct EquipmentSettingsView: View {
     @AppStorage(Loading.cableStepKey) private var cableStep = 5
     @AppStorage(Loading.machineStepKey) private var machineStep = 10
     @AppStorage(Loading.bodyweightKey) private var bodyweight = 184
+    // The kilogram kit, kept apart so switching units loses neither.
+    @AppStorage(Units.key) private var unitRaw = WeightUnit.lb.rawValue
+    @AppStorage(Loading.barKgKey) private var barKg = KiloKit.bar
+    @AppStorage(Loading.platesKgKey) private var platesKgText = ""
+    @AppStorage(Loading.dumbbellRackKgKey) private var rackKgText = ""
+    @AppStorage(Loading.cableStepKgKey) private var cableStepKg = KiloKit.cableStep
+    @AppStorage(Loading.machineStepKgKey) private var machineStepKg = KiloKit.machineStep
 
     /// The size typed into Add a size, and what happened last time.
     @State private var newSize = ""
@@ -19,11 +26,30 @@ struct EquipmentSettingsView: View {
     @ScaledMetric(relativeTo: .body) private var chipWidth: CGFloat = 58
     @ScaledMetric(relativeTo: .body) private var fieldWidth: CGFloat = 64
 
-    private var plates: [Double] { Loading.plates }
+    private var unit: WeightUnit { WeightUnit(rawValue: unitRaw) ?? .lb }
+    private var kilos: Bool { unit == .kg }
+    private var u: String { unit.symbol }
+
+    private var plates: [Double] {
+        _ = kilos ? platesKgText : platesText
+        return Loading.plates(unit)
+    }
+
+    /// The bar in the unit you lift in.
+    private var shownBar: Double { kilos ? barKg : bar }
 
     /// The saved rack, or the one built from the old setting before the
-    /// first save.
-    private var rack: DumbbellRack { DumbbellRack(storageText: rackText) ?? Loading.dumbbellRack }
+    /// first save. In kilograms, the kilogram rack.
+    private var rack: DumbbellRack {
+        if kilos { return DumbbellRack(storageText: rackKgText).flatMap { $0.unit == .kg ? $0 : nil } ?? .standardKg }
+        return DumbbellRack(storageText: rackText) ?? Loading.dumbbellRack
+    }
+
+    /// Your body weight in your unit, stored as whole pounds.
+    private var bodyweightShown: Binding<Int> {
+        Binding(get: { kilos ? Int(Units.value(bodyweight, .kg).rounded()) : bodyweight },
+                set: { bodyweight = kilos ? Units.pounds(Double($0), .kg) : $0 })
+    }
 
     private static let customID = "custom"
 
@@ -42,19 +68,30 @@ struct EquipmentSettingsView: View {
                 dumbbellSection
 
                 BoardGroup(title: "Cables and machines") {
-                    BoardControlRow(title: "Cable stack", sub: "Weight per pin") {
-                        SegmentedTrack(options: [5, 10, 15], selected: cableStep, title: { "\($0)" }, label: "Cable stack") { cableStep = $0 }
-                            .frame(width: 150)
-                    }
-                    BoardControlRow(title: "Machine stack", sub: "Weight per pin", divider: false) {
-                        SegmentedTrack(options: [5, 10, 20], selected: machineStep, title: { "\($0)" }, label: "Machine stack") { machineStep = $0 }
-                            .frame(width: 150)
+                    if kilos {
+                        BoardControlRow(title: "Cable stack", sub: "Kilograms per pin") {
+                            SegmentedTrack(options: KiloKit.cableSteps, selected: cableStepKg, title: { Units.trim($0) }, label: "Cable stack") { cableStepKg = $0 }
+                                .frame(width: 150)
+                        }
+                        BoardControlRow(title: "Machine stack", sub: "Kilograms per pin", divider: false) {
+                            SegmentedTrack(options: KiloKit.machineSteps, selected: machineStepKg, title: { Units.trim($0) }, label: "Machine stack") { machineStepKg = $0 }
+                                .frame(width: 150)
+                        }
+                    } else {
+                        BoardControlRow(title: "Cable stack", sub: "Weight per pin") {
+                            SegmentedTrack(options: [5, 10, 15], selected: cableStep, title: { "\($0)" }, label: "Cable stack") { cableStep = $0 }
+                                .frame(width: 150)
+                        }
+                        BoardControlRow(title: "Machine stack", sub: "Weight per pin", divider: false) {
+                            SegmentedTrack(options: [5, 10, 20], selected: machineStep, title: { "\($0)" }, label: "Machine stack") { machineStep = $0 }
+                                .frame(width: 150)
+                        }
                     }
                 }
 
                 BoardGroup(title: "Bodyweight lifts") {
                     BoardControlRow(title: "Your weight", sub: "Counts toward volume on pull-ups, dips and push-ups", divider: false) {
-                        Stepper("\(bodyweight) lb", value: $bodyweight, in: 80...400)
+                        Stepper("\(bodyweightShown.wrappedValue) \(u)", value: bodyweightShown, in: kilos ? 36...181 : 80...400)
                             .font(.subheadline.weight(.semibold))
                             .monospacedDigit()
                             .fixedSize()
@@ -73,7 +110,7 @@ struct EquipmentSettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             // Pins the rack built from the old setting, so it's saved as a list.
-            if DumbbellRack(storageText: rackText) == nil, let text = Loading.dumbbellRack.storageText {
+            if !kilos, DumbbellRack(storageText: rackText) == nil, let text = Loading.dumbbellRack.storageText {
                 rackText = text
             }
         }
@@ -87,14 +124,19 @@ struct EquipmentSettingsView: View {
         } else {
             list.append(p)
         }
-        Loading.storePlates(list)
-        platesText = UserDefaults.standard.string(forKey: Loading.platesKey) ?? ""
+        Loading.storePlates(list, unit: unit)
+        if kilos {
+            platesKgText = UserDefaults.standard.string(forKey: Loading.platesKgKey) ?? ""
+        } else {
+            platesText = UserDefaults.standard.string(forKey: Loading.platesKey) ?? ""
+        }
         Feel.selection()
     }
 
     // MARK: Bar and plates
 
     private static let bars: [Double] = [45, 35, 33, 25, 15]
+    private var bars: [Double] { kilos ? KiloKit.bars : Self.bars }
 
     /// The bar as chips, the picked one white.
     private var barBoard: some View {
@@ -102,16 +144,18 @@ struct EquipmentSettingsView: View {
             BoardHeader {
                 Text("Your bar").boardTag().accessibilityAddTraits(.isHeader)
             } trailing: {
-                Text("\(Plates.text(bar)) lb").boardTag(14).foregroundStyle(Sprint.muted)
+                Text("\(Plates.text(shownBar)) \(u)").boardTag(14).foregroundStyle(Sprint.muted)
                     .contentTransition(.numericText())
             }
             ScrollView(.horizontal) {
                 HStack(spacing: Space.g2) {
-                    ForEach(Self.bars, id: \.self) { b in
-                        Chip(title: "\(Plates.text(b)) lb", selected: bar == b) {
-                            guard bar != b else { return }
+                    ForEach(bars, id: \.self) { b in
+                        Chip(title: "\(Plates.text(b)) \(u)", selected: shownBar == b) {
+                            guard shownBar != b else { return }
                             Feel.selection()
-                            withAnimation(Motion.settle) { bar = b }
+                            withAnimation(Motion.settle) {
+                                if kilos { barKg = b } else { bar = b }
+                            }
                         }
                         .accessibilityIdentifier("bar-\(Plates.text(b))")
                     }
@@ -119,7 +163,7 @@ struct EquipmentSettingsView: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, Space.g2)
                 .accessibilityElement(children: .contain)
-                .accessibilityLabel("Bar, \(Plates.text(bar)) pounds")
+                .accessibilityLabel("Bar, \(Plates.text(shownBar)) \(unit.spoken)")
                 .accessibilityIdentifier("barPicker")
             }
             .scrollIndicators(.hidden)
@@ -138,7 +182,7 @@ struct EquipmentSettingsView: View {
                 Text("per side").boardTag(14).foregroundStyle(Sprint.muted)
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.g2), count: 3), spacing: Space.g2) {
-                ForEach(Loading.allPlates, id: \.self) { p in
+                ForEach(Loading.platesOffered(unit), id: \.self) { p in
                     plateKey(p)
                 }
             }
@@ -147,7 +191,7 @@ struct EquipmentSettingsView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Tap a plate you don't have.").tSub()
                 Spacer(minLength: Space.g2)
-                Text("Smallest jump \(Plates.text((plates.min() ?? 2.5) * 2)) lb")
+                Text("Smallest jump \(Plates.text((plates.min() ?? 2.5) * 2)) \(u)")
                     .font(.footnote.weight(.semibold))
                     .monospacedDigit()
                     .contentTransition(.numericText())
@@ -157,7 +201,7 @@ struct EquipmentSettingsView: View {
             .accessibilityElement(children: .combine)
         }
         .boardCard()
-        .animation(Motion.settle, value: platesText)
+        .animation(Motion.settle, value: kilos ? platesKgText : platesText)
     }
 
     private func plateKey(_ p: Double) -> some View {
@@ -172,7 +216,7 @@ struct EquipmentSettingsView: View {
                 .contentShape(.rect)
         }
         .pressFeel()
-        .accessibilityLabel("\(Plates.text(p)) lb plates")
+        .accessibilityLabel("\(Plates.text(p)) \(u) plates")
         .accessibilityValue(on ? "You have these" : "Not on your floor")
         .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityIdentifier("plate-\(Plates.text(p))")
@@ -181,8 +225,8 @@ struct EquipmentSettingsView: View {
     // MARK: Dumbbells
 
     private func save(_ new: DumbbellRack) {
-        guard let text = new.storageText, text != rackText else { return }
-        rackText = text
+        guard let text = new.storageText, text != (kilos ? rackKgText : rackText) else { return }
+        if kilos { rackKgText = text } else { rackText = text }
         Feel.selection()
     }
 
@@ -197,14 +241,15 @@ struct EquipmentSettingsView: View {
                 Text("Dumbbells").boardTag().accessibilityAddTraits(.isHeader)
             } trailing: {
                 if let low = sizes.min(), let high = sizes.max() {
-                    Text(low == high ? "\(low) lb" : "\(low) – \(high) lb").boardTag(14).foregroundStyle(Sprint.muted)
+                    let lo = Units.number(low, unit), hi = Units.number(high, unit)
+                    Text(low == high ? "\(lo) \(u)" : "\(lo) – \(hi) \(u)").boardTag(14).foregroundStyle(Sprint.muted)
                 }
             }
 
             HStack(spacing: Space.g3) {
                 // A small rendered pair from the middle of your rack, where
                 // a row's icon goes.
-                DumbbellArtView(weight: Self.headerSize(rack), pair: true)
+                DumbbellArtView(pounds: Self.headerSize(rack), unit: unit, pair: true)
                     .frame(width: 44)
                     .accessibilityHidden(true)
                 TitleSub(title: rack.name, sub: rack.summary)
@@ -220,7 +265,8 @@ struct EquipmentSettingsView: View {
             .overlay(alignment: .bottom) { BoardRule().padding(.leading, 14) }
 
             VStack(alignment: .leading, spacing: Space.g2) {
-                Text(rack.leavesOutHalfSizes
+                Text(kilos ? "Kilograms per hand. Tap a size your gym is missing."
+                     : rack.leavesOutHalfSizes
                      ? "Pounds per hand. Tap a size your gym is missing. Half sizes like 7.5 come with 2.5 lb logging."
                      : "Pounds per hand. Tap a size your gym is missing.")
                     .tCap()
@@ -238,7 +284,7 @@ struct EquipmentSettingsView: View {
             addRow
         }
         .boardCard()
-        .animation(Motion.settle, value: rackText)
+        .animation(Motion.settle, value: kilos ? rackKgText : rackText)
     }
 
     /// The size drawn in the section header: the middle of the sizes you have.
@@ -251,7 +297,7 @@ struct EquipmentSettingsView: View {
         Binding(
             get: { rack.presetID ?? Self.customID },
             set: { id in
-                if let preset = DumbbellRack.presets.first(where: { $0.id == id }) {
+                if let preset = DumbbellRack.presets(for: kilos ? .kg : .lb).first(where: { $0.id == id }) {
                     save(DumbbellRack(preset: preset))
                 } else {
                     var custom = rack
@@ -266,7 +312,7 @@ struct EquipmentSettingsView: View {
     private func presetMenu(_ rack: DumbbellRack) -> some View {
         Menu {
             Picker("Rack", selection: presetBinding) {
-                ForEach(DumbbellRack.presets) { preset in
+                ForEach(DumbbellRack.presets(for: kilos ? .kg : .lb)) { preset in
                     Text(preset.name).tag(preset.id)
                 }
                 Text("Custom").tag(Self.customID)
@@ -318,7 +364,7 @@ struct EquipmentSettingsView: View {
                 save(edited)
             }
         }
-        .accessibilityLabel("\(text) lb per hand")
+        .accessibilityLabel("\(text) \(u) per hand")
         .accessibilityValue(on ? "You have these" : "Missing")
         .accessibilityHint(on ? "Double-tap if your gym doesn't have this pair" : "Double-tap to add it back")
         .accessibilityAddTraits(on ? .isSelected : [])
@@ -333,19 +379,19 @@ struct EquipmentSettingsView: View {
     private var addRow: some View {
         BoardControlRow(title: "Add a size", sub: addNote ?? "A pair your gym has that isn't listed", divider: false) {
             HStack(spacing: Space.g2) {
-                TextField("lb", text: $newSize)
-                    .keyboardType(.numberPad)
+                TextField(u, text: $newSize)
+                    .keyboardType(kilos ? .decimalPad : .numberPad)
                     .focused($addFocused)
                     .font(.subheadline.weight(.semibold)).monospacedDigit()
                     .multilineTextAlignment(.center)
                     .frame(width: fieldWidth)
                     .frame(minHeight: 44)
                     .background(Sprint.s2, in: .rect(cornerRadius: Radius.key, style: .continuous))
-                    .accessibilityLabel("New size, pounds per hand")
+                    .accessibilityLabel("New size, \(unit.spoken) per hand")
                     .accessibilityIdentifier("dumbbellNewSize")
                 Button("Add", action: addSize)
                     .buttonStyle(.sprint(.secondary, .medium))
-                    .disabled(Int(newSize) == nil)
+                    .disabled(kilos ? Double(newSize.replacingOccurrences(of: ",", with: ".")) == nil : Int(newSize) == nil)
                     .accessibilityLabel("Add size")
                     .accessibilityIdentifier("dumbbellAdd")
             }
@@ -353,6 +399,7 @@ struct EquipmentSettingsView: View {
     }
 
     private func addSize() {
+        if kilos { addKiloSize(); return }
         guard let w = Int(newSize.trimmingCharacters(in: .whitespaces)) else { return }
         var edited = rack
         let had = edited.owns(w)
@@ -363,6 +410,24 @@ struct EquipmentSettingsView: View {
             addFocused = false
         } else {
             addNote = had ? "You already have the \(w)s" : "Pick a size from 1 to 300 lb"
+        }
+    }
+
+    /// A kilogram size: whole or half, like 22.5.
+    private func addKiloSize() {
+        let typed = newSize.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+        guard let value = Double(typed), value > 0 else { return }
+        var edited = rack
+        let tenths = Int((value * 10).rounded())
+        let text = DumbbellRack.text(tenths)
+        let had = edited.slots.contains(tenths) && !edited.missing.contains(tenths)
+        if edited.add(tenths) {
+            save(edited)
+            addNote = "Added the \(text)s"
+            newSize = ""
+            addFocused = false
+        } else {
+            addNote = had ? "You already have the \(text)s" : "Pick a whole or half size up to 300 kg"
         }
     }
 }

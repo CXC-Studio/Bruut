@@ -21,6 +21,9 @@ nonisolated struct WorkoutLog: Codable, Hashable, Sendable {
     /// screen showed it. Nil in logs saved before 3 Dec 2026, which still
     /// read: a missing key decodes as nil, so the store's version stays 1.
     var name: String? = nil
+    /// A note on the whole workout, from the logger or Done. Nil without
+    /// one, and in logs saved before notes existed (no key, same version).
+    var note: String? = nil
 }
 
 /// A week of training against your weekly target. Rest days that readiness
@@ -119,6 +122,25 @@ enum TrainingLog {
         }
         list.append(log)
         save(list)
+    }
+
+    /// Writes (or clears, with nil or blank) the note on a workout already
+    /// in the log, found by its start: the Done screen's note. Nothing else
+    /// on the workout changes. False when it isn't in the log.
+    @discardableResult
+    static func setNote(_ note: String?, forWorkoutAt date: Date) -> Bool {
+        let clean = Notes.clean(note)
+        if Motion.uiTesting {
+            guard let i = testRun.firstIndex(where: { $0.date == date }) else { return false }
+            testRun[i].note = clean
+            return true
+        }
+        var list = store.load()
+        guard let i = list.firstIndex(where: { $0.date == date }) else { return false }
+        guard list[i].note != clean else { return true }
+        list[i].note = clean
+        save(list)
+        return true
     }
 
     /// New accounts start with an empty log.

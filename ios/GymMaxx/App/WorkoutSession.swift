@@ -19,6 +19,9 @@ nonisolated struct SetEntry: Identifiable, Hashable, Codable, Sendable {
     /// change to an earlier set no longer carries forward into it. Optional
     /// so a workout saved before it existed still reads.
     var edited: Bool? = nil
+    /// A note on the set ("felt the left hip", "belt on"), from its hold
+    /// menu. Nil without one, and in workouts saved before notes existed.
+    var note: String? = nil
 
     /// Whether there's a last time to show beside the set. A lift never
     /// logged has none (0 and 0): the Last column shows a dash and the
@@ -184,7 +187,7 @@ enum LastTimeLine {
     /// `last` is the same set's number last time, nil when there isn't one.
     /// `liftIsNew`: the lift was never logged. `setNumber` from 1.
     static func make(field: WorkoutSession.Field, value: Int, last: Int?, kit: Equipment,
-                     liftIsNew: Bool, setNumber: Int) -> Line {
+                     liftIsNew: Bool, setNumber: Int, unit: WeightUnit = Units.current) -> Line {
         guard let last else {
             let words = liftIsNew ? "First time on this lift" : "No set \(setNumber) last time"
             return Line(tone: .first, lead: words, word: "", tail: "")
@@ -192,7 +195,7 @@ enum LastTimeLine {
         if value == last { return Line(tone: .same, lead: "Same as last time", word: "", tail: "") }
         let diff = abs(value - last)
         let up = value > last
-        let amount = field == .weight ? "\(diff) lb" : "\(diff) \(diff == 1 ? "rep" : "reps")"
+        let amount = field == .weight ? "\(Units.gap(value, last, unit)) \(unit.symbol)" : "\(diff) \(diff == 1 ? "rep" : "reps")"
         if field == .weight && kit == .assisted {
             // More help is easier: it reads the other way round.
             return Line(tone: up ? .under : .over, lead: amount, word: up ? "more" : "less", tail: "assist than last time")
@@ -392,6 +395,10 @@ final class WorkoutSession {
     /// of what's left to do. Picking one again brings it back.
     var skipped: Set<String> = []
 
+    /// A note on the whole workout, from the logger's top bar or Done.
+    /// Saved with the workout in the log when it's finished.
+    var workoutNote: String?
+
     /// The Undo toast: what was just changed, and the workout as it was
     /// before. Goes by itself after `undoSeconds`, or as soon as anything
     /// else changes, so Undo never takes later work with it.
@@ -581,8 +588,8 @@ final class WorkoutSession {
 
     /// The field a set starts on: weight, or reps for plain bodyweight.
     var firstField: Field { lift.equipment.hasWeight ? .weight : .reps }
-    /// What one tap of the +/− key moves.
-    var weightStep: Int { Loading.step(lift.equipment) }
+    /// What one tap of the +/− key moves: "5", or "2.5" in kilograms.
+    var weightStep: String { Loading.stepText(lift.equipment) }
 
     init() {
         usePlan(Self.todaysPlan())
@@ -606,6 +613,7 @@ final class WorkoutSession {
         liftStarts = [:]; pausedAt = nil; pausedTotal = 0
         warmupsDone = [:]; warmupsHidden = []; warmupSets = [:]; warmupFocus = nil
         drops = [:]; dropFocus = nil; skipped = []
+        workoutNote = nil
         clearRestore()
         ratingTask?.cancel(); ratingFor = nil
         lockTask?.cancel(); logLocked = false; justLogged = nil; restFor = nil
@@ -875,7 +883,7 @@ final class WorkoutSession {
         }
         let rack: DumbbellRack? = lift.equipment == .dumbbell ? Loading.dumbbellRack : nil
         let list = SmartSets.warmups(working: working, reps: reps, kind: kind, bar: Loading.bar, plates: Loading.plates,
-                                     step: Loading.step(lift.equipment), rack: rack)
+                                     step: Loading.step(lift.equipment), rack: rack, unit: Loading.unit)
         guard lift.equipment == .dumbbell || lift.equipment == .machine else { return list }
         // Only weights the kit can make: a pair you own, a pin on the stack.
         // Nothing at or over the working weight, and nothing twice.
@@ -976,7 +984,7 @@ final class WorkoutSession {
     /// A new warm-up row: the last warm-up's weight, else the empty bar
     /// on a barbell and nothing on other kit; five reps.
     static func blankWarmup(for lift: Lift, after rows: [WarmupEntry]) -> WarmupEntry {
-        let weight = rows.last?.weight ?? (lift.equipment == .barbell ? Int(Loading.bar) : 0)
+        let weight = rows.last?.weight ?? (lift.equipment == .barbell ? Loading.barPounds : 0)
         return WarmupEntry(weight: weight, reps: rows.last?.reps ?? 5)
     }
 
@@ -1045,17 +1053,15 @@ final class WorkoutSession {
             Feel.backspace()
             buffer = String(buffer.dropLast())
             // Like a set: emptied, the number stays as it was.
-            if let v = Int(buffer) { value = v }
+            if let v = typedValue(f.field) { value = v }
         case "+5", "−5":
             buffer = ""
             Feel.step(passedLast: false)
             let up = k == "+5"
             value = f.field == .weight ? Loading.nudge(value, up: up, kit) : max(0, value + (up ? 1 : -1))
         default:
-            guard buffer.count < 4 else { Feel.error(); return }
-            Feel.key()
-            buffer = (buffer == "0" ? "" : buffer) + k
-            value = Int(buffer) ?? value
+            guard appendKey(k, field: f.field) else { return }
+            value = typedValue(f.field) ?? value
         }
         if f.field == .weight { rows[f.index].weight = value } else { rows[f.index].reps = value }
         warmupSets[f.lift] = rows
@@ -1140,17 +1146,15 @@ final class WorkoutSession {
         case "⌫":
             Feel.backspace()
             buffer = String(buffer.dropLast())
-            if let v = Int(buffer) { value = v }
+            if let v = typedValue(f.field) { value = v }
         case "+5", "−5":
             buffer = ""
             Feel.step(passedLast: false)
             let up = k == "+5"
             value = f.field == .weight ? Loading.nudge(value, up: up, kit) : max(0, value + (up ? 1 : -1))
         default:
-            guard buffer.count < 4 else { Feel.error(); return }
-            Feel.key()
-            buffer = (buffer == "0" ? "" : buffer) + k
-            value = Int(buffer) ?? value
+            guard appendKey(k, field: f.field) else { return }
+            value = typedValue(f.field) ?? value
         }
         switch f.field {
         case .weight: list[i].weight = value
@@ -1678,13 +1682,13 @@ final class WorkoutSession {
         TrainingLog.add(WorkoutLog(date: began, volume: result.volume, records: result.records.map(\.lift),
                                    sleep: Recovery.shared.lastNight?.sleep,
                                    topSet: result.records.first.map { "\($0.lift) \($0.set)" },
-                                   finished: stamp, name: title))
+                                   finished: stamp, name: title, note: workoutNote))
         // Every ticked set, for next time's Last, suggestions and records.
         var logged: [LoggedSet] = []
         for lift in lifts {
             for (i, s) in (sets[lift.id] ?? []).enumerated() where s.done {
                 logged.append(LoggedSet(lift: lift.name, date: began, position: i, weight: s.weight, reps: s.reps,
-                                        repsRight: s.repsRight, rpe: s.rpe, record: s.isRecord))
+                                        repsRight: s.repsRight, rpe: s.rpe, record: s.isRecord, note: s.note))
             }
             // Drop sets go to history under their sets, kept apart from the
             // working sets, so they never set a record or a last time.
@@ -1741,11 +1745,12 @@ final class WorkoutSession {
             guard !done.isEmpty else { continue }
             let mine = drops[lift.id] ?? []
             let parts: [String] = done.map { s in
-                let after = DropSets.children(of: s.id, in: mine).filter(\.done).map { "↳ \($0.weight)×\($0.reps)" }
-                return (["\(s.weight)×\(s.reps)"] + after).joined(separator: " ")
+                let after = DropSets.children(of: s.id, in: mine).filter(\.done).map { "↳ \(Units.number($0.weight))×\($0.reps)" }
+                return (["\(Units.number(s.weight))×\(s.reps)"] + after).joined(separator: " ")
             }
             out.append("\(lift.name): " + parts.joined(separator: ", "))
         }
+        if let note = workoutNote { out.append("Note: \(note)") }
         return out.joined(separator: "\n")
     }
 
@@ -1872,11 +1877,12 @@ final class WorkoutSession {
     /// A set the way the app writes it: 230 × 6, 12 reps, +25 × 6, 40 assist × 8.
     static func setLine(_ s: SetEntry, lift: Lift) -> String {
         let reps = lift.unilateral ? "\(s.reps)/\(s.repsRight ?? s.reps)" : "\(s.reps)"
+        let w = Units.number(s.weight)
         switch lift.equipment {
         case .bodyweight: return "\(reps) reps"
-        case .weighted: return "+\(s.weight) × \(reps)"
-        case .assisted: return "\(s.weight) assist × \(reps)"
-        default: return "\(s.weight) × \(reps)"
+        case .weighted: return "+\(w) × \(reps)"
+        case .assisted: return "\(w) assist × \(reps)"
+        default: return "\(w) × \(reps)"
         }
     }
 
@@ -1912,16 +1918,16 @@ final class WorkoutSession {
             return ("last time \(was) reps", false)
         case .assisted:
             guard let was = parsed.min(by: { a, b in a.weight != b.weight ? a.weight < b.weight : a.reps > b.reps }) else { return ("", false) }
-            if s.weight < was.weight { return ("\(was.weight - s.weight) lb less help than last time", true) }
+            if s.weight < was.weight { return ("\(Units.gap(was.weight, s.weight)) \(Units.current.symbol) less help than last time", true) }
             if s.weight == was.weight, reps > was.reps { return ("up \(reps - was.reps) \(reps - was.reps == 1 ? "rep" : "reps") on last time", true) }
             if s.weight == was.weight, reps == was.reps { return ("same as last time", false) }
-            return ("last time \(was.weight) assist × \(was.reps)", false)
+            return ("last time \(Units.number(was.weight)) assist × \(was.reps)", false)
         default:
             guard let was = parsed.max(by: { a, b in a.weight != b.weight ? a.weight < b.weight : a.reps < b.reps }) else { return ("", false) }
-            if s.weight > was.weight { return ("up \(s.weight - was.weight) lb on last time", true) }
+            if s.weight > was.weight { return ("up \(Units.gap(s.weight, was.weight)) \(Units.current.symbol) on last time", true) }
             if s.weight == was.weight, reps > was.reps { return ("up \(reps - was.reps) \(reps - was.reps == 1 ? "rep" : "reps") on last time", true) }
             if s.weight == was.weight, reps == was.reps { return ("same as last time", false) }
-            return ("last time \(was.weight) × \(was.reps)", false)
+            return ("last time \(Units.number(was.weight)) × \(was.reps)", false)
         }
     }
 
@@ -1967,7 +1973,7 @@ final class WorkoutSession {
                         fromProgram: fromProgram, title: title, targetNotes: targetNotes,
                         programLifts: programLifts, rampedLifts: rampedLifts,
                         pendingRecords: recordsWaiting.map(\.setID), warmupSets: warmupSets,
-                        keepsPlan: keepsPlan, drops: drops, skipped: skipped)
+                        keepsPlan: keepsPlan, drops: drops, skipped: skipped, workoutNote: workoutNote)
     }
 
     /// Launch: picks up a workout iOS ended while it was under way, sets,
@@ -2020,6 +2026,7 @@ final class WorkoutSession {
         warmupSets = s.warmupSets ?? [:]
         drops = s.drops ?? [:]
         skipped = s.skipped ?? []
+        workoutNote = s.workoutNote
         warmupsHidden = s.warmupsHidden
         pairs = s.pairs
         pairRest = s.pairRest
@@ -2200,8 +2207,8 @@ final class WorkoutSession {
         // A barbell load the bar and plates make exactly: its plates a side.
         var perSide: [Double]? = nil
         if lift.equipment.usesPlates, let bar, !plates.isEmpty, let w = open.flatMap({ list[safe: $0] })?.weight,
-           Double(w) > bar {
-            let split = Plates.perSide(Double(w), bar: bar, plates: plates)
+           Units.value(w) > bar {
+            let split = Plates.perSide(Units.value(w), bar: bar, plates: plates)
             if split.left < 0.01 { perSide = split.list }
         }
         return WorkoutActivityAttributes.ContentState(
@@ -2412,11 +2419,29 @@ final class WorkoutSession {
         case "+5": nudge(up: true)
         case "−5": nudge(up: false)
         default:
-            guard buffer.count < 4 else { Feel.error(); return }
-            Feel.key()
-            buffer = (buffer == "0" ? "" : buffer) + k
+            guard appendKey(k, field: field) else { return }
         }
-        if !buffer.isEmpty, let v = Int(buffer) { write(v) }
+        if let v = typedValue(field) { write(v) }
+    }
+
+    /// One more key on what's typed, when it fits: up to four digits, and a
+    /// weight in kilograms one point then 0 or 5 (the half-kilo grid every
+    /// weight is shown on, so what's typed is what reads back). False, with
+    /// the error buzz, when it doesn't.
+    private func appendKey(_ k: String, field f: Field) -> Bool {
+        let unit: WeightUnit = f == .weight ? Units.current : .lb
+        guard Units.accepts(k, after: buffer, unit) else { Feel.error(); return false }
+        Feel.key()
+        buffer = (buffer == "0" && k != "." ? "" : buffer) + k
+        return true
+    }
+
+    /// What's typed so far as the field's number: reps, or a weight typed
+    /// in your unit as the whole pounds it's stored as. Nil when empty.
+    func typedValue(_ f: Field) -> Int? {
+        guard !buffer.isEmpty else { return nil }
+        if f == .weight { return Units.typed(buffer).map { Units.pounds($0) } }
+        return Int(buffer)
     }
 
     private func nudge(up: Bool) {
@@ -2503,6 +2528,42 @@ final class WorkoutSession {
         sets[lift.id] = list
         Feel.entered()
         saveSoon()
+    }
+
+    // MARK: Notes
+
+    /// Writes (or with blank text, clears) the note on a set. Works on a
+    /// ticked set too: a note never changes the set's numbers or record.
+    func setNote(_ text: String?, lift id: String, set n: Int) {
+        guard var list = sets[id], list.indices.contains(n) else { return }
+        let clean = Notes.clean(text)
+        guard list[n].note != clean else { return }
+        list[n].note = clean
+        sets[id] = list
+        Feel.selection()
+        saveSoon()
+    }
+
+    /// Writes (or clears) the note on the whole workout. Once it's finished
+    /// (the Done screen), the workout in the log gets it too.
+    func setWorkoutNote(_ text: String?) {
+        let clean = Notes.clean(text)
+        guard workoutNote != clean else { return }
+        workoutNote = clean
+        Feel.selection()
+        if finishedAt != nil, let began = startedAt {
+            TrainingLog.setNote(clean, forWorkoutAt: began)
+        } else {
+            saveSoon()
+        }
+    }
+
+    /// The note left on this lift last time it was logged, for the logger
+    /// to show when it comes up again. Nil when there's none, or when it was
+    /// this workout's.
+    func lastNote(for lift: Lift) -> String? {
+        guard let last = LiftHistory.lastNote(for: lift.name), last.date != startedAt else { return nil }
+        return last.text
     }
 
     /// A weight picked outside the pad (the load sheet): written into the

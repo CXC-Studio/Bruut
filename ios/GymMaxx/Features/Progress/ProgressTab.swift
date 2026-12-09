@@ -307,7 +307,10 @@ struct ProgressMax: Identifiable {
     var name: String { lift == .press ? "Overhead Press" : lift.exercise }
 
     var words: MaxCellWords {
-        ProgressTileRules.maxCell(value: value, gain: gain, sessions: sessions, points: line.count)
+        // Whole kilograms in kilograms; the gain as the gap between them.
+        ProgressTileRules.maxCell(value: value.map { Units.whole($0) },
+                                  gain: value.flatMap { v in gain.map { Units.whole(v) - Units.whole(v - $0) } },
+                                  sessions: sessions, points: line.count)
     }
 
     static func sets(_ lift: MainLift, now: Date) -> [LoggedSet] {
@@ -481,11 +484,12 @@ struct ProgressMaxesTile: View {
     }
 
     private func spoken(_ m: ProgressMax) -> String {
-        guard let v = m.value else { return "\(m.name), not logged yet" }
+        guard let raw = m.value else { return "\(m.name), not logged yet" }
+        let v = "\(Units.whole(raw)) \(Units.current.spoken)"
         switch m.words.change {
-        case .up(let g): return "\(m.name), \(v) pounds estimated max, up \(g) in 90 days"
-        case .first: return "\(m.name), \(v) pounds estimated max, one session so far"
-        default: return "\(m.name), \(v) pounds estimated max, held over 90 days"
+        case .up(let g): return "\(m.name), \(v) estimated max, up \(g) in 90 days"
+        case .first: return "\(m.name), \(v) estimated max, one session so far"
+        default: return "\(m.name), \(v) estimated max, held over 90 days"
         }
     }
 }

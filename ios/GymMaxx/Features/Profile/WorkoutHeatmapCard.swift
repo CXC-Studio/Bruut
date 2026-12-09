@@ -377,7 +377,7 @@ extension HeatmapDay {
         var parts: [String] = []
         if sets > 0 { parts.append(countLabel(sets, "set")) }
         if let d = duration { parts.append(WorkoutText.duration(d)) }
-        if sets == 0, volume > 0 { parts.append("\(volume.grouped) lb") }
+        if sets == 0, volume > 0 { parts.append("\(Units.whole(volume).grouped) \(Units.current.symbol)") }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
@@ -387,7 +387,7 @@ extension HeatmapDay {
         guard trained else { return nil }
         var parts: [String] = []
         if sets > 0 { parts.append(countLabel(sets, "set")) }
-        if volume > 0 { parts.append("\(volume.grouped) lb") }
+        if volume > 0 { parts.append("\(Units.whole(volume).grouped) \(Units.current.symbol)") }
         if let d = duration { parts.append(WorkoutText.duration(d)) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
@@ -397,7 +397,7 @@ extension HeatmapDay {
         guard workouts.count > 1 else { return nil }
         var parts = [countLabel(workouts.count, "workout")]
         if sets > 0 { parts.append(countLabel(sets, "set")) }
-        if volume > 0 { parts.append("\(volume.grouped) lb") }
+        if volume > 0 { parts.append("\(Units.whole(volume).grouped) \(Units.current.symbol)") }
         return parts.joined(separator: " · ")
     }
 
@@ -418,7 +418,7 @@ extension HeatmapDay {
         if lifts > 0 { parts.append(countLabel(lifts, "lift")) }
         if sets > 0 { parts.append(countLabel(sets, "set")) }
         if let d = duration { parts.append(WorkoutText.spokenDuration(d)) }
-        if lifts == 0, sets == 0, volume > 0 { parts.append("\(volume.grouped) pounds") }
+        if lifts == 0, sets == 0, volume > 0 { parts.append("\(Units.whole(volume).grouped) \(Units.current.spoken)") }
         if records > 0 { parts.append(countLabel(records, "record")) }
         return parts.joined(separator: ", ")
     }

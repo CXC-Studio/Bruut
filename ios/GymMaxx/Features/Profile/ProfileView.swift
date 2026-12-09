@@ -92,7 +92,8 @@ struct ProfileView: View {
             link("Equipment", icon: "circle.circle.fill", value: equipmentText, id: "equipmentSettings") {
                 EquipmentSettingsView()
             }
-            AheadSettingsRow(icon: "ruler", title: "Units", value: "lb · in · \(water.unit == .milliliters ? "ml" : "oz")")
+            AheadSettingsRow(icon: "ruler", title: "Units",
+                             value: "\(BodyUnits.app.massSymbol) · \(BodyUnits.app.lengthSymbol) · \(water.unit == .milliliters ? "ml" : "oz")")
                 .accessibilityIdentifier("profileUnits")
             link("Goals", icon: "flag.fill", value: goalsText, id: "profileGoals") { ProfileGoalsPage() }
             link("Workout", icon: "timer", value: workoutText, id: "openSettings", divider: false) {
@@ -157,7 +158,7 @@ struct ProfileView: View {
     /// "45 lb bar · 7 plates".
     private var equipmentText: String {
         let n = Loading.plates.count
-        return "\(Plates.text(bar)) lb bar · \(n) plate\(n == 1 ? "" : "s")"
+        return "\(Plates.text(Loading.bar)) \(Units.current.symbol) bar · \(n) plate\(n == 1 ? "" : "s")"
     }
 
     /// "4 a week · 10K · 100 oz".

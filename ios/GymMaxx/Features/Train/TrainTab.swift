@@ -413,7 +413,7 @@ struct TrainView: View {
         let logs = TrainingLog.logs
         let totals = starts.map { start -> Double in
             let end = cal.date(byAdding: .day, value: 7, to: start) ?? start
-            return Double(logs.filter { $0.date >= start && $0.date < end }.reduce(0) { $0 + $1.volume })
+            return Double(Units.whole(logs.filter { $0.date >= start && $0.date < end }.reduce(0) { $0 + $1.volume }))
         }
         let last = starts.count >= 2 ? starts[starts.count - 2] : thisWeek
         return TrendChart(kind: .volume, points: TrendPoint.series(totals, dates: starts, partialLast: true),
@@ -625,7 +625,7 @@ struct TrainBoardState {
         switch w.unit {
         case "each": return (w.value, "EACH")
         case "assist": return (w.value, "ASSIST")
-        default: return (w.value, "LB")
+        default: return (w.value, Units.current.caps)
         }
     }
 
@@ -702,7 +702,7 @@ struct TrainBoardState {
             let top: String = first.map { item in
                 let last = item.sets.last
                 let reps = last.map { "\($0.reps)\($0.allOut ? "+" : "")" } ?? ""
-                return item.top > 0 ? "\(item.top) × \(reps)" : "\(reps) reps"
+                return item.top > 0 ? "\(Units.number(item.top)) × \(reps)" : "\(reps) reps"
             } ?? ""
             lines.append(TrainCardModel.WeekLine(id: next.index, caps: "\(HomeWeek.names[next.weekday].uppercased()) \(dayNumber(next.index))",
                                                  name: Self.shortName(w.name), top: top, done: false, record: false,

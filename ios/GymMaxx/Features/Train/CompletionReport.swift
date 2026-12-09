@@ -183,8 +183,8 @@ struct CompletionReport {
     static func number(_ weight: Int, lift: Lift) -> String {
         switch lift.equipment {
         case .bodyweight: return "BW"
-        case .weighted: return "+\(weight)"
-        default: return "\(weight)"
+        case .weighted: return "+\(Units.number(weight))"
+        default: return Units.number(weight)
         }
     }
 
@@ -236,11 +236,11 @@ struct CompletionReport {
             if s.weight < best.weight {
                 kind = .lessHelp
                 gain = fraction(best.weight - s.weight, of: best.weight)
-                was = "was \(best.weight) lb assist"
+                was = "was \(Units.text(best.weight)) assist"
             } else {
                 kind = .moreReps
                 gain = fraction(reps - best.reps, of: best.reps)
-                was = "was \(best.reps) reps at \(best.weight) lb assist"
+                was = "was \(best.reps) reps at \(Units.text(best.weight)) assist"
             }
         default:
             let e1 = SmartSets.estimatedMax(weight: s.weight, reps: reps) ?? 0
@@ -248,20 +248,20 @@ struct CompletionReport {
             if s.weight > best.weight {
                 kind = .heavier
                 gain = fraction(s.weight - best.weight, of: best.weight)
-                was = "was \(best.weight) × \(best.reps)"
+                was = "was \(Units.number(best.weight)) × \(best.reps)"
             } else if s.weight == best.weight && reps > best.reps {
                 kind = .moreReps
                 gain = fraction(reps - best.reps, of: best.reps)
-                was = "was \(best.weight) × \(best.reps)"
+                was = "was \(Units.number(best.weight)) × \(best.reps)"
             } else if e1 > best.e1rm {
                 kind = .estimatedMax
                 gain = fraction(e1 - best.e1rm, of: best.e1rm)
-                was = "est. max \(e1) lb, was \(best.e1rm)"
+                was = "est. max \(Units.text(e1)), was \(Units.number(best.e1rm))"
             } else if prior != Int.max, reps > prior {
                 // More reps than ever at this weight or heavier.
                 kind = .moreReps
                 gain = fraction(reps - prior, of: prior)
-                was = "was \(s.weight) × \(prior)"
+                was = "was \(Units.number(s.weight)) × \(prior)"
             } else {
                 kind = .other
                 gain = 0
@@ -300,14 +300,18 @@ struct CompletionReport {
         case .assisted:
             guard let was = parsed.min(by: { a, b in a.weight != b.weight ? a.weight < b.weight : a.reps > b.reps }) else { return firstTime }
             let less = was.weight - s.weight
-            if less > 0 { return Trend(kind: .up, short: "\(less) lb less help", spoken: "\(less) pounds less help than last time") }
-            if less < 0 { return Trend(kind: .down, short: "\(-less) lb more help", spoken: "\(-less) pounds more help than last time") }
+            let u = Units.current
+            let gap = Units.gap(was.weight, s.weight)
+            if less > 0 { return Trend(kind: .up, short: "\(gap) \(u.symbol) less help", spoken: "\(gap) \(u.spoken) less help than last time") }
+            if less < 0 { return Trend(kind: .down, short: "\(gap) \(u.symbol) more help", spoken: "\(gap) \(u.spoken) more help than last time") }
             return repsTrend(reps - was.reps)
         default:
             guard let was = parsed.max(by: { a, b in a.weight != b.weight ? a.weight < b.weight : a.reps < b.reps }) else { return firstTime }
             let d = s.weight - was.weight
-            if d > 0 { return Trend(kind: .up, short: "+\(d) lb", spoken: "up \(d) pounds on last time") }
-            if d < 0 { return Trend(kind: .down, short: "−\(-d) lb", spoken: "\(-d) pounds under last time") }
+            let u = Units.current
+            let gap = Units.gap(s.weight, was.weight)
+            if d > 0 { return Trend(kind: .up, short: "+\(gap) \(u.symbol)", spoken: "up \(gap) \(u.spoken) on last time") }
+            if d < 0 { return Trend(kind: .down, short: "−\(gap) \(u.symbol)", spoken: "\(gap) \(u.spoken) under last time") }
             return repsTrend(reps - was.reps)
         }
     }

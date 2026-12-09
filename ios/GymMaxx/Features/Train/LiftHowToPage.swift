@@ -129,7 +129,7 @@ struct LiftHowToPage: View {
     private func stat(_ label: String, _ s: LoggedSet) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             TrainCaps(text: label)
-            Text(s.weight > 0 ? "\(s.weight) × \(s.reps)" : "\(s.reps) reps")
+            Text(s.weight > 0 ? "\(Units.number(s.weight)) × \(s.reps)" : "\(s.reps) reps")
                 .font(TrainLook.howToStat)
                 .tracking(-0.03 * 17)
                 .foregroundStyle(Color.white)

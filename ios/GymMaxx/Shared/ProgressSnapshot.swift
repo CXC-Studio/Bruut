@@ -149,8 +149,8 @@ nonisolated struct ProgressSnapshot: Codable, Hashable, Sendable {
         let rows: [(LoggedTop, BoardRow)] = byLift.compactMap { lift, list in
             guard let best = list.max(by: { better($1, $0) }) else { return nil }
             let before = list.filter { $0.date < monthStart }.max(by: { better($1, $0) })
-            let row = BoardRow(lift: lift, code: WidgetText.code(lift), best: "\(best.weight) × \(best.reps)",
-                               change: before.map { best.weight - $0.weight },
+            let row = BoardRow(lift: lift, code: WidgetText.code(lift), best: "\(Units.number(best.weight)) × \(best.reps)",
+                               change: before.map { Units.whole(best.weight) - Units.whole($0.weight) },
                                thisMonth: best.date >= monthStart && (before.map { better(best, $0) } ?? true))
             return (best, row)
         }
@@ -178,8 +178,13 @@ nonisolated struct ProgressSnapshot: Codable, Hashable, Sendable {
     /// trained most recently), nil without a weighted best.
     static func nextRecord(_ sets: [LoggedTop], lift: String?) -> NextRecord? {
         guard let lift else { return nil }
-        guard let best = sets.filter({ $0.lift == lift && $0.weight > 0 }).map(\.weight).max(),
-              let target = Milestone.next(above: best) else { return nil }
+        guard let best = sets.filter({ $0.lift == lift && $0.weight > 0 }).map(\.weight).max() else { return nil }
+        // In kilograms the next round number is a round number of kilograms.
+        if Units.current == .kg {
+            guard let next = Milestone.next(above: Units.whole(best, .kg)) else { return nil }
+            return NextRecord(lift: lift, code: WidgetText.code(lift), best: best, target: Units.pounds(Double(next), .kg))
+        }
+        guard let target = Milestone.next(above: best) else { return nil }
         return NextRecord(lift: lift, code: WidgetText.code(lift), best: best, target: target)
     }
 

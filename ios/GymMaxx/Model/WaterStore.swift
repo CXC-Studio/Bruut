@@ -219,7 +219,9 @@ nonisolated enum WaterHealthStatus: String, Sendable {
 ///
 /// - Entries are kept in UserDefaults through `HistoryStore` under
 ///   `waterEntries` (versioned, with a backup, never written over when
-///   unreadable). Entries older than `retentionDays` are dropped on save.
+///   unreadable). Every entry is kept: nothing you logged is dropped on
+///   save. (Until 9 Dec 2026, entries older than `retentionDays` were.)
+///   `retentionDays` only bounds how far back a new entry may be dated.
 /// - Days are grouped by the calendar's start of day, so DST days and a
 ///   time-zone change group correctly. Call `sceneDidBecomeActive()` when
 ///   the app comes back; the shared store also follows midnight and
@@ -259,7 +261,8 @@ final class WaterStore {
     static let version = 1
 
     // Limits.
-    /// Days of history kept, counted back from the start of today.
+    /// How far back, from the start of today, a new entry may be dated.
+    /// Older entries already logged are kept.
     static let retentionDays = 400
     /// One entry: at least 1 ml, at most 5 litres (about 169 oz).
     static let entryRange: ClosedRange<Double> = 1...5_000
@@ -911,15 +914,10 @@ final class WaterStore {
                                  fromFraction: before, toFraction: fillFraction, progress: progress)
     }
 
-    /// Saves the entries, dropping any past the kept history. Demo data is
-    /// never saved.
+    /// Saves every entry. Demo data is never saved.
     @discardableResult
     private func persist() -> Bool {
         guard !isDemo else { return true }
-        let cutoff = retentionCutoff
-        if entries.contains(where: { $0.date < cutoff }) {
-            entries.removeAll { $0.date < cutoff }
-        }
         let saved = history.save(entries)
         if !saved { Self.log.error("Water entries weren't saved") }
         return saved

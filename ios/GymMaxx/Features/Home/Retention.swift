@@ -325,8 +325,8 @@ struct RecapView: View {
                 VStack(spacing: 0) {
                     ForEach(Array(tops.enumerated()), id: \.offset) { i, s in
                         LiftRow(name: s.lift, glyph: LiftKit.lift(named: s.lift)?.glyph ?? .barbell,
-                                scheme: "× \(s.reps)", weight: "\(s.weight)", divider: i < tops.count - 1,
-                                spoken: "\(s.lift), \(s.weight) pounds for \(s.reps)")
+                                scheme: "× \(s.reps)", weight: Units.number(s.weight), divider: i < tops.count - 1,
+                                spoken: "\(s.lift), \(Units.spoken(s.weight)) for \(s.reps)")
                     }
                     BoardRule()
                     Text("The heaviest set of each lift you logged that week.")

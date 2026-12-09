@@ -131,7 +131,7 @@ enum HomeWidgets {
     private static func recordToday(_ day: Date, calendar: Calendar) -> String? {
         guard let set = LiftHistory.all.filter({ $0.record && calendar.isDate($0.date, inSameDayAs: day) })
             .min(by: { ($0.date, $0.position) < ($1.date, $1.position) }) else { return nil }
-        let line = set.weight > 0 ? "\(set.weight) × \(set.reps)" : "\(set.reps) reps"
+        let line = set.weight > 0 ? "\(Units.number(set.weight)) × \(set.reps)" : "\(set.reps) reps"
         return "\(set.lift) · \(line)"
     }
 

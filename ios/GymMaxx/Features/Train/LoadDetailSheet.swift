@@ -116,7 +116,7 @@ struct LoadDetailSheet: View {
 
     private var useTitle: String {
         guard onPick != nil, lift.equipment.hasWeight else { return "Done" }
-        return "Use \(weight) \(LoadUnit.symbol(unit))"
+        return "Use \(Units.number(weight, unit == .kg ? .kg : .lb)) \(LoadUnit.symbol(unit))"
     }
 
     /// The unit the number is in: the rack's for dumbbells, else the
@@ -164,8 +164,13 @@ struct LoadDetailSheet: View {
 
     /// The touchable plate calculator: the bar, the tray of plates you own,
     /// and typing or stepping the number. It changes `weight` as plates move.
+    @ViewBuilder
     private var plateLoader: some View {
-        PlateLoaderView(weight: $weight, unit: LoadUnit.barbell)
+        if Units.current == .kg {
+            KiloPlateLoader(weight: $weight)
+        } else {
+            PlateLoaderView(weight: $weight, unit: LoadUnit.barbell)
+        }
     }
 
     // MARK: Bells, stacks, bodyweight
@@ -181,7 +186,7 @@ struct LoadDetailSheet: View {
                     stepButton("minus", label: "Less", id: "loadMinus", enabled: down != weight) {
                         stepSimple(up: false)
                     }
-                    readout(number: e == .weighted ? "+\(weight)" : "\(weight)",
+                    readout(number: e == .weighted ? "+\(Units.number(weight))" : Units.number(weight),
                             unit: SimpleLoad.unit(lift), line: nil, spoken: lift.weightText(weight))
                     stepButton("plus", label: "More", id: "loadPlus", enabled: up != weight) {
                         stepSimple(up: true)
@@ -290,34 +295,103 @@ enum BarLoad {
 
 /// Bells, stacks and bodyweight in words, as the logger's load strip says them.
 enum SimpleLoad {
-    static func unit(_ lift: Lift) -> String {
+    static func unit(_ lift: Lift, _ unit: WeightUnit = Units.current) -> String {
+        let u = unit.symbol
         switch lift.equipment {
-        case .assisted: "lb assist"
-        default: lift.isPair ? "lb each" : "lb"
+        case .assisted: return "\(u) assist"
+        default: return lift.isPair ? "\(u) each" : u
         }
     }
 
-    static func words(lift: Lift, weight w: Int) -> (title: String, note: String) {
+    static func words(lift: Lift, weight w: Int, unit: WeightUnit = Units.current) -> (title: String, note: String) {
+        let n: (Int) -> String = { Units.number($0, unit) }
+        let u = unit.symbol
         switch lift.equipment {
         case .kettlebell:
             let bell = Loading.kettlebell(for: w)
-            let title = lift.isPair ? "Two \(bell) lb bells" : "The \(bell) lb bell"
-            let kg = Int((Double(bell) / 2.2046).rounded())
-            return (title, bell != w ? "Bells jump in sizes. Closest is \(bell)" : "About \(kg) kg")
+            let title = lift.isPair ? "Two \(n(bell)) \(u) bells" : "The \(n(bell)) \(u) bell"
+            let other = unit == .kg ? "About \(bell) lb" : "About \(Int((Double(bell) / 2.2046).rounded())) kg"
+            return (title, bell != w ? "Bells jump in sizes. Closest is \(n(bell))" : other)
         case .cable, .machine:
             let pin = Loading.pin(for: w, lift.equipment)
-            let step = Loading.step(lift.equipment)
-            return ("Pin at \(pin)", pin != w ? "Stack moves in \(step)s. Closest is \(pin)" : "Steps of \(step)")
+            let step = unit == .kg ? Loading.stepText(lift.equipment) : "\(Loading.step(lift.equipment))"
+            return ("Pin at \(n(pin))", pin != w ? "Stack moves in \(step)s. Closest is \(n(pin))" : "Steps of \(step)")
         case .weighted:
-            return (w == 0 ? "Body weight only" : "Add \(w) on the belt",
-                    "Moving \(Loading.bodyweight + w) lb with your body weight")
+            return (w == 0 ? "Body weight only" : "Add \(n(w)) on the belt",
+                    "Moving \(n(Loading.bodyweight + w)) \(u) with your body weight")
         case .assisted:
-            return ("Set the assist to \(w)", "Less assist is harder. You lift \(max(0, Loading.bodyweight - w))")
+            return ("Set the assist to \(n(w))", "Less assist is harder. You lift \(n(max(0, Loading.bodyweight - w)))")
         case .bodyweight:
             return ("Body weight only", "Nothing to load. Log your reps.")
         case .barbell, .dumbbell:
-            return ("\(w) lb", "")
+            return ("\(n(w)) \(u)", "")
         }
+    }
+}
+
+// MARK: - Kilograms
+
+/// The barbell in kilograms: the bar drawn with its plates, the total on
+/// the half kilo, − and + to the next load your kilogram plates make, and
+/// the plates a side. The touchable tray is the pound loader's; here the
+/// steps are the plates' smallest jump (2.5 kg with 1.25s).
+struct KiloPlateLoader: View {
+    /// The weight as stored: whole pounds.
+    @Binding var weight: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var kilos: Double { Units.value(weight, .kg) }
+    private var side: (list: [Double], left: Double) { Loading.perSide(weight) }
+
+    var body: some View {
+        let jump = BarLoad.increment(Loading.plates)
+        let made = Loading.bar + 2 * side.list.reduce(0, +)
+        VStack(spacing: Space.g3) {
+            BarbellLoadView(perSide: side.list, barWeight: Int(Loading.bar), animated: !reduceMotion)
+                .frame(height: 120)
+                .padding(.horizontal, Space.g4)
+            HStack(spacing: Space.g3) {
+                IconButton(systemName: "minus", label: "Lighter") { step(-jump) }
+                    .disabled(kilos - jump < Loading.bar - 0.001)
+                    .accessibilityIdentifier("loadMinus")
+                VStack(spacing: 2) {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text(Units.trim(kilos)).font(.numeralBig)
+                        Text("kg").tTitle().foregroundStyle(Sprint.muted)
+                    }
+                    Text(abs(made - kilos) < 0.01 ? BarLoad.split(bar: Loading.bar, list: side.list)
+                         : "Your plates make \(Units.trim(made)) · " + BarLoad.split(bar: Loading.bar, list: side.list))
+                        .tCap()
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
+                }
+                .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(Units.trim(kilos)) kilograms, \(BarLoad.split(bar: Loading.bar, list: side.list))")
+                IconButton(systemName: "plus", label: "Heavier") { step(jump) }
+                    .accessibilityIdentifier("loadPlus")
+            }
+            Text(side.list.isEmpty ? "Just the bar" : "\(Plates.line(side.list)) a side")
+                .font(.displaySection)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity)
+                .padding(Space.g4)
+                .boardCard()
+                .accessibilityIdentifier("kiloPlates")
+        }
+        .accessibilityIdentifier("kiloPlateLoader")
+    }
+
+    /// The next total on the plates' grid, never under the bar.
+    private func step(_ by: Double) {
+        let grid = max(0.5, BarLoad.increment(Loading.plates))
+        let next = max(Loading.bar, ((kilos + by) / grid).rounded() * grid)
+        let stored = Units.pounds(next, .kg)
+        guard stored != weight else { return }
+        weight = stored
+        Feel.selection()
     }
 }
 

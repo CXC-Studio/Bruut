@@ -137,11 +137,35 @@ nonisolated struct TrainingProgram: Identifiable, Hashable, Sendable {
     private static let dumbbellMiss: String = "Every set under the range? One pair lighter next time. A light day never counts."
 
     static func named(_ name: String) -> TrainingProgram? { all.first { $0.name == name } }
+
+    /// A rule's words in your unit: in kilograms the pound jumps read as
+    /// the kilogram jumps the app makes (5 lb is 2.5 kg, 10 lb is 5 kg).
+    static func inUnit(_ rule: String, _ unit: WeightUnit = Units.current) -> String {
+        guard unit == .kg else { return rule }
+        let swaps: [(String, String)] = [
+            ("+5 upper, +10 lower", "+2.5 kg upper, +5 kg lower"),
+            ("adds 5 lb, 4 to 5 adds 5 to 10, 6 or more adds 10 to 15", "adds about 2.5 kg, 4 to 5 adds 2.5 to 5, 6 or more adds 5 to 7.5"),
+            ("10 lb", "5 kg"),
+            ("5 lb", "2.5 kg"),
+        ]
+        var out = rule
+        for (from, to) in swaps { out = out.replacingOccurrences(of: from, with: to) }
+        return out
+    }
 }
 
 /// The program maths, kept pure so it can be tested on its own.
 nonisolated enum ProgramMath {
-    static func round(_ w: Double, step: Int = 5) -> Int { Int((w / Double(step)).rounded()) * step }
+    /// A weight rounded to what you load: the nearest `step` pounds, or in
+    /// kilograms the nearest half that step in kilograms (5 lb is 2.5 kg,
+    /// 10 lb is 5 kg), stored as whole pounds. Pounds are as they always were.
+    static func round(_ w: Double, step: Int = 5) -> Int { round(w, step: step, unit: Units.current) }
+
+    static func round(_ w: Double, step: Int, unit: WeightUnit) -> Int {
+        guard unit == .kg else { return Int((w / Double(step)).rounded()) * step }
+        let s = max(0.5, Double(step) / 2)
+        return Units.pounds(((w * Units.kgPerLb) / s).rounded() * s, .kg)
+    }
 
     /// Training max from an estimated max, at 85% or 90%.
     static func trainingMax(estimated: Int, percent: Int) -> Int { round(Double(estimated) * Double(percent) / 100) }
@@ -235,16 +259,19 @@ nonisolated enum ProgramMath {
         let old: Int
         let new: Int
         let reset: Bool
-        var change: String { reset ? "Reset" : "+\(new - old)" }
+        var change: String { reset ? "Reset" : "+" + Units.gap(new, old) }
     }
 
-    /// End of a wave: +5 upper, +10 lower. Under 3 reps on the 95% set
-    /// re-estimates the max from that set and starts at 90% of it. A capped
-    /// or lightened day never counts against you.
-    static func endWave(lift: String, lower: Bool, tm: Int, topReps: Int, countsAsTest: Bool = true) -> WaveResult {
+    /// End of a wave: +5 upper, +10 lower (+2.5 kg and +5 kg in
+    /// kilograms). Under 3 reps on the 95% set re-estimates the max from
+    /// that set and starts at 90% of it. A capped or lightened day never
+    /// counts against you.
+    static func endWave(lift: String, lower: Bool, tm: Int, topReps: Int, countsAsTest: Bool = true,
+                        unit: WeightUnit = Units.current) -> WaveResult {
         let top = "1+ set: \(topReps) reps"
         guard countsAsTest, topReps < 3 else {
-            return WaveResult(lift: lift, topSet: top, old: tm, new: tm + (lower ? 10 : 5), reset: false)
+            let up = unit == .kg ? Units.adding(lower ? 5 : KiloKit.barStep, to: tm, .kg) : tm + (lower ? 10 : 5)
+            return WaveResult(lift: lift, topSet: top, old: tm, new: up, reset: false)
         }
         let weight = Double(tm) * 0.95
         let estimate = weight * (1 + Double(topReps) / 30)

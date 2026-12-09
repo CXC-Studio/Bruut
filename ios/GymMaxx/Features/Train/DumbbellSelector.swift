@@ -268,7 +268,7 @@ struct DumbbellSelector: View {
         let on = w == selection
         let lifted = on && !reduceMotion
         return Button { move(to: w) } label: {
-            DumbbellArtView(weight: w, unit: LoadUnit.symbol(rack.unit), compact: true)
+            DumbbellArtView(pounds: w, unit: WeightUnit(rawValue: rack.unit.rawValue) ?? .lb, compact: true)
                 .frame(width: Self.slot - 12)
                 .scaleEffect(lifted ? 1.08 : 0.9)
                 .offset(y: lifted ? -EquipmentMotion.lift : 0)
@@ -316,7 +316,13 @@ struct DumbbellSelector: View {
     /// "55 lb each", or "One 55 lb dumbbell".
     static func title(weight: Int, hands: Int, unilateral: Bool, unit: DumbbellRack.Unit = .lb) -> String {
         let u = LoadUnit.symbol(unit)
-        return hands >= 2 ? "\(weight) \(u) each" : "One \(weight) \(u) dumbbell"
+        let n = Self.number(weight, unit)
+        return hands >= 2 ? "\(n) \(u) each" : "One \(n) \(u) dumbbell"
+    }
+
+    /// A stored weight as the rack's unit says it: "50", or "22.5" in kg.
+    static func number(_ weight: Int, _ unit: DumbbellRack.Unit) -> String {
+        Units.number(weight, unit == .kg ? .kg : .lb)
     }
 
     /// The line under the number. A pair's total is a label, never the
@@ -324,9 +330,10 @@ struct DumbbellSelector: View {
     /// in turn.
     static func detail(weight: Int, hands: Int, unilateral: Bool, unit: DumbbellRack.Unit = .lb) -> String? {
         let u = LoadUnit.symbol(unit)
+        let total = unit == .kg ? Units.trim(Units.value(weight, .kg) * 2) : "\(weight * 2)"
         switch (hands >= 2, unilateral) {
-        case (true, false): return "\(weight * 2) \(u) total"
-        case (true, true): return "\(weight * 2) \(u) total · one side at a time"
+        case (true, false): return "\(total) \(u) total"
+        case (true, true): return "\(total) \(u) total · one side at a time"
         case (false, true): return "Each side uses one"
         case (false, false): return nil
         }
@@ -335,7 +342,7 @@ struct DumbbellSelector: View {
     /// The rack's spoken value: "55 pounds each", "one 55 pound dumbbell".
     static func spoken(weight: Int, hands: Int, unit: DumbbellRack.Unit = .lb) -> String {
         hands >= 2
-            ? "\(weight) \(LoadUnit.spoken(unit)) each"
-            : "one \(weight) \(LoadUnit.spoken(unit, plural: false)) dumbbell"
+            ? "\(number(weight, unit)) \(LoadUnit.spoken(unit)) each"
+            : "one \(number(weight, unit)) \(LoadUnit.spoken(unit, plural: false)) dumbbell"
     }
 }

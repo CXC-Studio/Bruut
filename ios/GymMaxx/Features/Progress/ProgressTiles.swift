@@ -264,7 +264,7 @@ nonisolated enum ProgressTileRules {
         // "140 × 8" → "140" and " × 8 · seated OHP"; a set without a
         // weight up front ("12 reps") is all tail.
         let text = newest.setText
-        let head = text.prefix { $0.isNumber || $0 == "+" }
+        let head = text.prefix { $0.isNumber || $0 == "+" || $0 == "." }
         let weight = head.isEmpty ? "" : String(head)
         let rest = String(text.dropFirst(head.count))
         return RecordsTileWords(count: shown.count, caps: "NEWEST · \(dayCaps(newest.date, now: now, calendar: cal))",
@@ -297,7 +297,7 @@ nonisolated enum ProgressTileRules {
         }
         let volume = mine.reduce(0) { $0 + max(0, $1.volume) }
         var runs: [ProgressWords.Run] = [.bold("\(mine.count)"), .plain(mine.count == 1 ? " workout" : " workouts")]
-        if volume > 0 { runs += [.plain(" · "), .bold(shortPounds(volume)), .plain(" lb")] }
+        if volume > 0 { runs += [.plain(" · "), .bold(shortPounds(Units.whole(volume))), .plain(" \(Units.current.symbol)")] }
         if records > 0 { runs += [.plain(" · "), .gold("\(records)"), .plain(records == 1 ? " record" : " records")] }
         return MonthSoFarWords(month: name, workouts: mine.count, line: ProgressWords(runs))
     }

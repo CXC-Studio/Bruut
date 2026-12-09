@@ -247,7 +247,7 @@ struct WorkoutCalendarView: View {
         let records = days.filter { $0.kind == .record }.count
         let timed = workouts.compactMap(\.duration)
         var out: [ProgressStat] = []
-        if volume > 0 { out.append(ProgressStat(value: ProgressTileRules.shortPounds(volume), word: "lb")) }
+        if volume > 0 { out.append(ProgressStat(value: ProgressTileRules.shortPounds(Units.whole(volume)), word: Units.current.symbol)) }
         if records > 0 { out.append(ProgressStat(value: "\(records)", word: records == 1 ? "record day" : "record days", gold: true)) }
         if !timed.isEmpty {
             let mins = Int((timed.reduce(0, +) / Double(timed.count) / 60).rounded())
@@ -263,10 +263,24 @@ struct WorkoutCalendarView: View {
         if let workouts = byDay[day], !workouts.isEmpty {
             let model = TrainCardModel.trained(on: day, id: 0, now: now, calendar: cal)
             let rows = min(model.done.count, 5)
-            TrainDayCard(model: model, height: model.rowsTop + CGFloat(rows) * TrainLook.doneRowHeight + 44, current: true) {
-                opened = workouts.last
+            VStack(alignment: .leading, spacing: 10) {
+                TrainDayCard(model: model, height: model.rowsTop + CGFloat(rows) * TrainLook.doneRowHeight + 44, current: true) {
+                    opened = workouts.last
+                }
+                .accessibilityIdentifier("calendarDayCard")
+                // The notes written that day, on the workout and its sets.
+                let notes = Self.notes(on: day, cal: cal)
+                if !notes.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(Array(notes.enumerated()), id: \.offset) { _, note in
+                            NoteLine(text: note, lines: 3)
+                        }
+                    }
+                    .padding(.horizontal, 6)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("calendarDayNotes")
+                }
             }
-            .accessibilityIdentifier("calendarDayCard")
         } else {
             let weekday = (cal.component(.weekday, from: day) - cal.firstWeekday + 7) % 7
             let isToday = cal.isDate(day, inSameDayAs: now)
@@ -284,6 +298,16 @@ struct WorkoutCalendarView: View {
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("calendarDayCard")
         }
+    }
+
+    /// The day's workout notes, then its set notes ("Bench Press · set 2: …").
+    static func notes(on day: Date, cal: Calendar) -> [String] {
+        let workoutNotes = TrainingLog.logs.filter { cal.isDate($0.date, inSameDayAs: day) }.compactMap(\.note)
+        let setNotes = LiftHistory.all
+            .filter { cal.isDate($0.date, inSameDayAs: day) && $0.note != nil }
+            .sorted { ($0.date, $0.lift, $0.position) < ($1.date, $1.lift, $1.position) }
+            .compactMap { s in s.note.map { "\(s.lift) · set \(s.position + 1): \($0)" } }
+        return workoutNotes + setNotes
     }
 
     // MARK: Months
@@ -333,7 +357,7 @@ struct WorkoutCalendarView: View {
     private func monthLine(_ logs: [WorkoutLog], records: Int) -> ProgressWords {
         var runs: [ProgressWords.Run] = [.bold("\(logs.count)"), .plain(logs.count == 1 ? " workout" : " workouts")]
         let volume = logs.reduce(0) { $0 + max(0, $1.volume) }
-        if volume > 0 { runs += [.plain(" · "), .bold(ProgressTileRules.shortPounds(volume)), .plain(" lb")] }
+        if volume > 0 { runs += [.plain(" · "), .bold(ProgressTileRules.shortPounds(Units.whole(volume))), .plain(" \(Units.current.symbol)")] }
         if records > 0 { runs += [.plain(" · "), .gold("\(records)"), .plain(records == 1 ? " record" : " records")] }
         return ProgressWords(runs)
     }
@@ -347,7 +371,7 @@ struct WorkoutCalendarView: View {
         let volume = workouts.reduce(0) { $0 + $1.volume }
         var sub: [String] = []
         if minutes > 0 { sub.append("\(Int((minutes / 60).rounded())) min") }
-        if volume > 0 { sub.append("\(volume.formatted()) lb") }
+        if volume > 0 { sub.append("\(Units.total(volume)) \(Units.current.symbol)") }
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 TrainCaps(text: d.formatted(.dateTime.weekday(.abbreviated)))
@@ -368,7 +392,7 @@ struct WorkoutCalendarView: View {
             if records.count == 1, let r = records.first, let top = r.sets.filter(\.record).max(by: { $0.weight < $1.weight }) {
                 HStack(spacing: 6) {
                     PlateMark(size: 14)
-                    Text("\(r.name) \(top.weight) × \(top.reps)").font(ProgressLook.rowRight).foregroundStyle(Sprint.gold)
+                    Text("\(r.name) \(Units.number(top.weight)) × \(top.reps)").font(ProgressLook.rowRight).foregroundStyle(Sprint.gold)
                         .lineLimit(1).minimumScaleFactor(0.8)
                 }
             } else if records.count > 1 {

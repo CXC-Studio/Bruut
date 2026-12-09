@@ -131,6 +131,8 @@ nonisolated struct WorkoutSnapshot: Codable, Sendable {
     var drops: [String: [DropEntry]]? = nil
     /// Lifts skipped for today. Nil in older saves.
     var skipped: Set<String>? = nil
+    /// The note on the whole workout. Nil without one, and in older saves.
+    var workoutNote: String? = nil
 }
 
 /// Today's plan on disk: the lifts Start opens next time.
@@ -163,6 +165,18 @@ enum TodayPlan {
         } catch {
             log.error("Couldn't save today's plan: \(error.localizedDescription, privacy: .public)")
         }
+    }
+
+    /// A lift you made was renamed: today's plan uses the new name.
+    static func rename(_ old: String, to new: String) {
+        guard var plan = load() else { return }
+        var changed = false
+        for j in plan.lifts.indices where plan.lifts[j].name.lowercased() == old.lowercased() {
+            plan.lifts[j].name = new
+            changed = true
+        }
+        guard changed else { return }
+        save(name: plan.name, lifts: plan.lifts.map { Lift(saved: $0) })
     }
 
     /// The saved plan, or nil when there's none or it can't be read.
@@ -202,17 +216,32 @@ enum SavedWorkout {
         }
     }
 
-    /// The saved workout, or nil. One that can't be read is removed.
+    /// The saved workout, or nil. One that can't be read (a bad byte, a
+    /// shape or version this build doesn't know) is moved aside to
+    /// "workout-in-progress-unreadable-<time>.json", never deleted, so the
+    /// sets in it aren't lost to an update.
     static func load() -> WorkoutSnapshot? {
         guard let data = try? Data(contentsOf: url) else { return nil }
         do {
             let snapshot = try JSONDecoder().decode(WorkoutSnapshot.self, from: data)
-            guard snapshot.version == WorkoutSnapshot.currentVersion else { delete(); return nil }
+            guard snapshot.version == WorkoutSnapshot.currentVersion else { keepAside(); return nil }
             return snapshot
         } catch {
             log.error("Couldn't read the saved workout: \(error.localizedDescription, privacy: .public)")
-            delete()
+            keepAside()
             return nil
+        }
+    }
+
+    /// Moves an unreadable saved workout out of the way, keeping its bytes.
+    private static func keepAside(now: Date = .now) {
+        let aside = URL.applicationSupportDirectory
+            .appending(path: "workout-in-progress-unreadable-\(Int(now.timeIntervalSince1970)).json")
+        do {
+            try FileManager.default.moveItem(at: url, to: aside)
+            log.error("Kept an unreadable saved workout as \(aside.lastPathComponent, privacy: .public)")
+        } catch {
+            log.error("Couldn't keep the unreadable saved workout: \(error.localizedDescription, privacy: .public)")
         }
     }
 

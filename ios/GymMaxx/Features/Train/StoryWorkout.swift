@@ -109,7 +109,7 @@ struct StoryWorkout: Equatable {
     /// The minimal card's number: the volume, or the sets for a workout
     /// with no weight on the bar (all bodyweight).
     var headline: (value: String, unit: String) {
-        if volume > 0 { return (volume.grouped, "lb lifted") }
+        if volume > 0 { return (Units.whole(volume).grouped, "\(Units.current.symbol) lifted") }
         return ("\(sets)", sets == 1 ? "set" : "sets")
     }
 
@@ -265,7 +265,7 @@ extension StoryWorkout {
     static func gear(_ p: GearPick, bar: Double, plates: [Double]) -> Gear? {
         switch p.equipment {
         case .barbell:
-            let total = Double(p.weight)
+            let total = Units.value(p.weight)
             guard (bar > 0), (total > bar) else { return nil }
             let load = Plates.perSide(total, bar: bar, plates: plates)
             guard (load.left < 0.01), !load.list.isEmpty else { return nil }
@@ -287,7 +287,7 @@ extension StoryWorkout {
         var out = ["\(title) · \(Day.header(date))"]
         var totals: [String] = []
         if let durationText { totals.append(durationText) }
-        if volume > 0 { totals.append("\(volume.grouped) lb lifted") }
+        if volume > 0 { totals.append("\(Units.whole(volume).grouped) \(Units.current.symbol) lifted") }
         totals.append(countLabel(sets, "set"))
         out.append(totals.joined(separator: " · "))
         if !lifts.isEmpty {
@@ -322,7 +322,7 @@ extension StoryWorkout {
         case .summary, .sticker:
             var parts: [String] = []
             if let durationText { parts.append(durationText) }
-            if volume > 0 { parts.append("\(volume.grouped) pounds") }
+            if volume > 0 { parts.append("\(Units.whole(volume).grouped) \(Units.current.spoken)") }
             parts.append(countLabel(sets, "set"))
             let liftsText = lifts.prefix(4).map { l in
                 showsWeights ? "\(l.name), \(l.detail)" : "\(l.name), \(countLabel(l.sets, "set"))"
@@ -340,7 +340,7 @@ extension StoryWorkout {
             return "Muscles card: \(title), \(day). " + top.joined(separator: ", ") + "."
         case .minimal:
             let h = headline
-            let unit = volume > 0 ? "pounds lifted" : h.unit
+            let unit = volume > 0 ? "\(Units.current.spoken) lifted" : h.unit
             return "Minimal card: \(h.value) \(unit). \(title), \(day)."
         }
     }

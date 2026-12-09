@@ -686,11 +686,11 @@ struct LiveBannerFace: View {
                 }
                 .offset(x: 16, y: 40)
                 HStack(alignment: .lastTextBaseline, spacing: 8) {
-                    Text(s.volume.map { WidgetText.number($0) } ?? "\(s.done)")
+                    Text(s.volume.map { WidgetText.number(Units.whole($0)) } ?? "\(s.done)")
                         .font(TileType.number(40)).tracking(-2).foregroundStyle(Color.white)
                         .lineLimit(1).minimumScaleFactor(0.6)
                         .fixedSize(horizontal: false, vertical: true)
-                    LiveType.words(s.volume == nil ? "sets" : "lb moved", 13.5, color: LiveInk.second)
+                    LiveType.words(s.volume == nil ? "sets" : "\(Units.current.symbol) moved", 13.5, color: LiveInk.second)
                 }
                 .frame(height: 40)
                 .offset(x: 15, y: 66)
@@ -866,11 +866,11 @@ struct IslandBottomFace: View {
         case .complete:
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .lastTextBaseline, spacing: 8) {
-                    Text(s.volume.map { WidgetText.number($0) } ?? "\(s.done)")
+                    Text(s.volume.map { WidgetText.number(Units.whole($0)) } ?? "\(s.done)")
                         .font(TileType.number(36)).tracking(-1.8).foregroundStyle(Color.white)
                         .lineLimit(1).minimumScaleFactor(0.6)
                         .fixedSize(horizontal: false, vertical: true)
-                    LiveType.words(s.volume == nil ? "sets" : "lb moved", 13, color: LiveInk.second)
+                    LiveType.words(s.volume == nil ? "sets" : "\(Units.current.symbol) moved", 13, color: LiveInk.second)
                 }
                 LiveStats(face: face)
             }

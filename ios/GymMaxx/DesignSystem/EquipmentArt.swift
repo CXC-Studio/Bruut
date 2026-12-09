@@ -60,12 +60,27 @@ struct DumbbellArtView: View {
     let unit: String
     let pair: Bool
     let compact: Bool
+    /// The number engraved, when it isn't `weight` ("22.5").
+    private var label: String? = nil
+    /// The size the head is drawn at, in pounds, when `weight` isn't.
+    private var drawnPounds: Double? = nil
 
     init(weight: Int, unit: String = "lb", pair: Bool = false, compact: Bool = false) {
         self.weight = weight
         self.unit = unit
         self.pair = pair
         self.compact = compact
+    }
+
+    /// A dumbbell for a stored weight (whole pounds), engraved in your
+    /// unit: 50 lb, or 22.5 kg for the 50 a kilogram rack stores.
+    init(pounds: Int, unit: WeightUnit = Units.current, pair: Bool = false, compact: Bool = false) {
+        self.weight = pounds
+        self.unit = unit.symbol
+        self.pair = pair
+        self.compact = compact
+        self.label = Units.number(pounds, unit)
+        self.drawnPounds = Double(pounds)
     }
 
     /// Head size class: up to 27 lb (12 kg) light, up to 62 lb (28 kg) medium.
@@ -81,7 +96,8 @@ struct DumbbellArtView: View {
         var view: EquipmentGeometry.DumbbellView = .hero
         if pair { view = .pair }
         if compact { view = .rack }
-        let head: EquipmentGeometry.HeadClass = Self.headClass(weight: weight, unit: unit)
+        let head: EquipmentGeometry.HeadClass = drawnPounds.map { Self.headClass(weight: Int($0.rounded()), unit: "lb") }
+            ?? Self.headClass(weight: weight, unit: unit)
         return EquipmentGeometry.dumbbell(view, head)
     }
 
@@ -98,8 +114,9 @@ struct DumbbellArtView: View {
     }
 
     private var spokenLabel: String {
-        if pair { return "Pair of \(weight) \(spokenUnit) dumbbells" }
-        return "Dumbbell, \(weight) \(spokenUnit)"
+        let n = label ?? String(weight)
+        if pair { return "Pair of \(n) \(spokenUnit) dumbbells" }
+        return "Dumbbell, \(n) \(spokenUnit)"
     }
 
     /// The render with the label projected onto the near head's end face.
@@ -133,7 +150,7 @@ struct DumbbellArtView: View {
         let unitOffset: CGFloat = h * 0.31
         let numberWidth: CGFloat = w * 0.94
         return ZStack {
-            EngravedText(text: String(weight), font: numberFont, fill: Color(white: 0.76), depth: depth)
+            EngravedText(text: label ?? String(weight), font: numberFont, fill: Color(white: 0.76), depth: depth)
                 .lineLimit(1)
                 .minimumScaleFactor(0.3)
                 .frame(width: numberWidth)
@@ -340,7 +357,13 @@ struct BarbellLoadView: View {
     }
 
     /// The image for a plate weight; an unusual weight uses the nearest plate.
+    /// Kilogram plates are drawn as the pound plate nearest their size: 25
+    /// and 20 kg as the full-size disc, 1.25 kg as the smallest.
     static func layer(for weight: Double) -> EquipmentGeometry.BarLayer {
+        layer(forPounds: Units.current == .kg ? weight * Units.lbPerKg : weight)
+    }
+
+    static func layer(forPounds weight: Double) -> EquipmentGeometry.BarLayer {
         let all: [EquipmentGeometry.BarLayer] = G.plates
         var best: EquipmentGeometry.BarLayer = all[0]
         var bestGap: Double = .infinity

@@ -331,7 +331,10 @@ struct WaterStoreTests {
         #expect(keptUnreadable(in: d, key: WaterStore.entriesKey) == [newer])
     }
 
-    @Test func historyPastTheRetentionIsDroppedOnSave() throws {
+    /// Water you logged is never dropped: an entry older than the 400 days
+    /// a new entry may be dated is kept through every save (until 9 Dec
+    /// 2026 it was silently deleted).
+    @Test func historyPastTheRetentionIsKeptOnSave() throws {
         let scratch = scratchDefaults()
         defer { scratch.defaults.removePersistentDomain(forName: scratch.name) }
         let d = scratch.defaults
@@ -345,8 +348,8 @@ struct WaterStoreTests {
         // Reading drops nothing.
         #expect(store.entries.count == 2)
         let added = try #require(store.add(8))
-        #expect(store.entries.map(\.id) == [recent.id, added.id])
-        #expect(makeWater(d, clock, calendar: ny).entries.map(\.id) == [recent.id, added.id])
+        #expect(store.entries.map(\.id) == [old.id, recent.id, added.id])
+        #expect(makeWater(d, clock, calendar: ny).entries.map(\.id) == [old.id, recent.id, added.id])
     }
 
     // MARK: Days

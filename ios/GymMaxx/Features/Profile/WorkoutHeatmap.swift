@@ -265,7 +265,7 @@ nonisolated struct HeatmapDay: Hashable, Sendable, Identifiable {
         guard trained else { return "" }
         var parts = [workouts.count > 1 ? countLabel(workouts.count, "workout") : workouts[0].title]
         if sets > 0 { parts.append(countLabel(sets, "set")) }
-        if volume > 0 { parts.append("\(WorkoutText.number(volume, locale: locale)) lb") }
+        if volume > 0 { parts.append("\(WorkoutText.number(Units.whole(volume), locale: locale)) \(Units.current.symbol)") }
         if let d = duration { parts.append(WorkoutText.duration(d)) }
         return parts.joined(separator: " · ")
     }
@@ -450,8 +450,8 @@ nonisolated struct CalendarMonth: Hashable, Sendable, Identifiable {
         if sets > 0 || workoutCount == 0 {
             out.append(MonthStat(value: "\(sets)", label: sets == 1 ? "Set" : "Sets", spoken: countLabel(sets, "set")))
         }
-        out.append(MonthStat(value: WorkoutText.compact(volume, locale: locale), label: "Lb lifted",
-                             spoken: "\(WorkoutText.number(volume, locale: locale)) pounds lifted"))
+        out.append(MonthStat(value: WorkoutText.compact(Units.whole(volume), locale: locale), label: Units.current == .kg ? "Kg lifted" : "Lb lifted",
+                             spoken: "\(WorkoutText.number(Units.whole(volume), locale: locale)) \(Units.current.spoken) lifted"))
         out.append(MonthStat(value: "\(records)", label: records == 1 ? "Record" : "Records",
                              spoken: countLabel(records, "record"), isRecord: records > 0))
         return out

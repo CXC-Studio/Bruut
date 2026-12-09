@@ -74,7 +74,9 @@ extension MuscleTargets {
     }
 
     static func of(_ e: Exercise) -> MuscleTargets {
-        byID[e.id] ?? byPattern(e)
+        // A lift you made counts the muscles you picked for it.
+        if e.isCustom, let mine = CustomExercises.with(id: e.id) { return mine.targets }
+        return byID[e.id] ?? byPattern(e)
     }
 
     private typealias T = MuscleTargets

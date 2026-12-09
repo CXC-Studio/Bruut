@@ -66,6 +66,12 @@ enum Progression {
         var rack: DumbbellRack
         /// Bell sizes that exist, lightest first.
         var bells: [Int]
+        /// The unit the kit is loaded in. In kilograms a bar, stack, belt or
+        /// assist moves by `kiloStep` on the kilogram grid, never by a
+        /// pound step shown as kilograms.
+        var unit: WeightUnit = .lb
+        /// One step in kilograms: 2.5 on a bar, a pin on a stack.
+        var kiloStep: Double = KiloKit.barStep
     }
 
     /// One row in Targets: a choice and the sets it gives.
@@ -77,7 +83,8 @@ enum Progression {
 
     /// The kit as Settings has it now. The only part of this file that reads settings.
     static func kit(for equipment: Equipment) -> Kit {
-        Kit(equipment: equipment, step: Loading.step(equipment), rack: Loading.dumbbellRack, bells: Loading.kettlebells)
+        Kit(equipment: equipment, step: Loading.step(equipment), rack: Loading.dumbbellRack, bells: Loading.kettlebells,
+            unit: Loading.unit, kiloStep: Loading.stepValue(equipment))
     }
 
     /// The sets to start from, why, and which choice they came from.
@@ -151,12 +158,13 @@ enum Progression {
             let all = sets.map(reps)
             return Set(all).count == 1 ? "\(all[0]) reps" : all.joined(separator: ", ") + " reps"
         }
+        let w = Units.number(first.weight)
         if sets.allSatisfy({ $0.weight == first.weight }) {
             let all = sets.map(reps)
-            if Set(all).count == 1 { return "\(first.weight) × \(all[0])" }
-            return "\(first.weight) × " + all.joined(separator: ", ")
+            if Set(all).count == 1 { return "\(w) × \(all[0])" }
+            return "\(w) × " + all.joined(separator: ", ")
         }
-        return "From \(first.weight) × \(reps(first))"
+        return "From \(w) × \(reps(first))"
     }
 
     // MARK: Steps
@@ -184,6 +192,7 @@ enum Progression {
     /// One step harder: more weight, less help, or one more rep where the
     /// kit can't go up a sensible step.
     static func up(_ n: Numbers, kit: Kit) -> Numbers {
+        if kit.unit == .kg, let moved = kiloUp(n, kit: kit) { return moved }
         let s = max(1, kit.step)
         let snapped = (n.weight / s) * s
         switch kit.equipment {
@@ -208,6 +217,7 @@ enum Progression {
     /// 5% off a barbell, one pair, bell or pin down, more help on assisted,
     /// two fewer reps on bodyweight.
     static func down(_ n: Numbers, kit: Kit) -> Numbers {
+        if kit.unit == .kg, let moved = kiloDown(n, kit: kit) { return moved }
         let s = max(1, kit.step)
         let snapped = (n.weight / s) * s
         var out = n
@@ -230,6 +240,46 @@ enum Progression {
         return out
     }
 
+    /// A step up in kilograms for kit that loads in steps (bar, stack,
+    /// belt, assist): on the kilogram grid, 2.5 kg where pounds go up 5.
+    /// Nil for the kit that walks a list (pairs, bells) or has no weight.
+    private static func kiloUp(_ n: Numbers, kit: Kit) -> Numbers? {
+        let s = max(0.5, kit.kiloStep)
+        let v = Units.value(n.weight, .kg)
+        let snapped = (v / s + 0.000_1).rounded(.down) * s
+        switch kit.equipment {
+        case .assisted:
+            guard n.weight > 0 else { return oneMoreRep(n) }
+            let less = abs(snapped - v) < 0.001 ? v - s : snapped
+            return Numbers(weight: Units.pounds(max(0, less), .kg), reps: n.reps, repsRight: n.repsRight)
+        case .barbell, .cable, .machine, .weighted:
+            return Numbers(weight: Units.pounds(snapped + s, .kg), reps: n.reps, repsRight: n.repsRight)
+        default:
+            return nil
+        }
+    }
+
+    /// A step down in kilograms, as `down` eases in pounds: about 5% off a
+    /// bar on the 2.5 kg grid, one step off a stack or belt, more help.
+    private static func kiloDown(_ n: Numbers, kit: Kit) -> Numbers? {
+        let s = max(0.5, kit.kiloStep)
+        let v = Units.value(n.weight, .kg)
+        let snapped = (v / s + 0.000_1).rounded(.down) * s
+        var out = n
+        switch kit.equipment {
+        case .barbell:
+            let eased = (v * 0.95 / s).rounded() * s
+            out.weight = Units.pounds(eased < v - 0.001 ? eased : max(0, v - s), .kg)
+        case .assisted:
+            out.weight = Units.pounds(snapped + s, .kg)
+        case .cable, .machine, .weighted:
+            out.weight = Units.pounds(max(0, abs(snapped - v) < 0.001 ? v - s : snapped), .kg)
+        default:
+            return nil
+        }
+        return out
+    }
+
     private static func oneMoreRep(_ n: Numbers) -> Numbers {
         Numbers(weight: n.weight, reps: n.reps + 1, repsRight: n.repsRight.map { $0 + 1 })
     }
@@ -239,9 +289,9 @@ enum Progression {
     /// "Up 5 lb", "5 lb less assist", "One more rep", "Same as last time".
     static func changeText(from a: Numbers, to b: Numbers, kit: Kit) -> String {
         if kit.equipment.hasWeight, a.weight != b.weight {
-            let d = abs(b.weight - a.weight)
-            if kit.equipment == .assisted { return b.weight < a.weight ? "\(d) lb less assist" : "\(d) lb more assist" }
-            return b.weight > a.weight ? "Up \(d) lb" : "Down \(d) lb"
+            let d = "\(Units.gap(b.weight, a.weight, kit.unit)) \(kit.unit.symbol)"
+            if kit.equipment == .assisted { return b.weight < a.weight ? "\(d) less assist" : "\(d) more assist" }
+            return b.weight > a.weight ? "Up \(d)" : "Down \(d)"
         }
         if a.reps != b.reps {
             let d = abs(b.reps - a.reps)

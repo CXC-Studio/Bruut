@@ -38,6 +38,8 @@ struct DoneView: View {
     /// only then may a newly earned badge's moment show, so it never
     /// covers the record plate.
     @State private var badgesReady = false
+    /// The workout's note sheet.
+    @State private var editingNote = ScreenStage.screen == "doneNote"
 
     /// Worked out once: by `finish()` as the workout is saved, or, if the
     /// screen ever shows without it, here on its first pass. Never per read:
@@ -53,6 +55,7 @@ struct DoneView: View {
                 VStack(alignment: .leading, spacing: Space.g3) {
                     header(k)
                     dayCard(k)
+                    notes(k)
                     if let plate = k.report.plate {
                         records(plate, others: k.report.otherRecords)
                     }
@@ -96,6 +99,11 @@ struct DoneView: View {
         .sheet(isPresented: $sharing) {
             ShareCardView(workout: k.story)
                 .bruutSheet()
+        }
+        .sheet(isPresented: $editingNote) {
+            NoteSheet(title: "Workout note", detail: name(k.summary), initial: session.workoutNote) { text in
+                session.setWorkoutNote(text)
+            }
         }
         .sheet(isPresented: $showsMuscles) {
             // Done is a cover outside the tab stacks: the map gets its own.
@@ -229,13 +237,14 @@ struct DoneView: View {
         }
         let n = TrainBoardState.shortName(name(s))
         var runs: [TileWords.Run] = [.bold(s.sets <= 2 ? "Saved." : "\(n) done.")]
+        let u = Units.current.symbol
         if let last = k.lastVolume {
-            let d = s.volume - last
-            if d > 0 { runs.append(.plain(" \(d.grouped) lb more than last \(n).")) }
-            if d < 0 { runs.append(.plain(" \((-d).grouped) lb under last \(n).")) }
+            let d = Units.whole(s.volume) - Units.whole(last)
+            if d > 0 { runs.append(.plain(" \(d.grouped) \(u) more than last \(n).")) }
+            if d < 0 { runs.append(.plain(" \((-d).grouped) \(u) under last \(n).")) }
             if d == 0 { runs.append(.plain(" The same weight as last \(n).")) }
         } else {
-            runs.append(.plain(" \(s.volume.grouped) lb moved."))
+            runs.append(.plain(" \(Units.total(s.volume)) \(u) moved."))
         }
         return VStack(alignment: .leading, spacing: 0) {
             TrainCaps(text: caps)
@@ -276,9 +285,45 @@ struct DoneView: View {
     private func spokenSummary(_ s: WorkoutSummary) -> String {
         let minutes = s.duration < 60 ? "under a minute" : "\(Int((s.duration / 60).rounded())) minutes"
         let state = s.sets <= 2 ? "Short session saved" : "Trained"
-        var out = "\(state). \(name(s)), \(dateLine(s)). \(minutes), \(s.setsText), \(s.liftsText), \(s.volume.grouped) pounds lifted"
+        var out = "\(state). \(name(s)), \(dateLine(s)). \(minutes), \(s.setsText), \(s.liftsText), \(Units.total(s.volume)) \(Units.current.spoken) lifted"
         if !s.records.isEmpty { out += ", \(s.recordsText)" }
         return out + "."
+    }
+
+    // MARK: Notes
+
+    /// The workout's note and the notes on its sets, under the day card; or
+    /// "Add a note" when there are none. Tap to write or change the note.
+    private func notes(_ k: DoneSummary) -> some View {
+        let setNotes = k.setNotes
+        return VStack(alignment: .leading, spacing: 8) {
+            if let note = session.workoutNote {
+                NoteLine(text: note, lines: 4) { editingNote = true }
+                    .accessibilityIdentifier("doneWorkoutNote")
+            }
+            ForEach(Array(setNotes.enumerated()), id: \.offset) { _, line in
+                NoteLine(text: line, lines: 2)
+            }
+            if session.workoutNote == nil {
+                Button { editingNote = true } label: {
+                    Label("Add a note", systemImage: "square.and.pencil")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Color.white)
+                        .padding(.horizontal, 13)
+                        .frame(height: 34)
+                        .background(Sprint.s2, in: .capsule)
+                        .frame(minHeight: 44)
+                        .contentShape(.rect)
+                }
+                .pressFeel()
+                .accessibilityLabel("Add a note to this workout")
+                .accessibilityIdentifier("doneAddNote")
+            }
+        }
+        .padding(.horizontal, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("doneNotes")
     }
 
     // MARK: Records
@@ -870,6 +915,8 @@ struct DoneSummary {
     let shares: [Double]
     /// The week, with this workout in it.
     let week: Week
+    /// "Bench Press · set 2: felt fast", one per set with a note.
+    var setNotes: [String] = []
 
     /// "This week": the squares, days trained against the target and the
     /// line under them.
@@ -895,7 +942,7 @@ struct DoneSummary {
         for lift in session.lifts {
             for s in session.sets[lift.id] ?? [] where s.done {
                 logged.append(LoggedSet(lift: lift.name, date: began, position: position, weight: s.weight, reps: s.reps,
-                                        repsRight: s.repsRight, rpe: s.rpe, record: s.isRecord))
+                                        repsRight: s.repsRight, rpe: s.rpe, record: s.isRecord, note: s.note))
                 position += 1
             }
         }
@@ -908,7 +955,17 @@ struct DoneSummary {
                            done: TrainDoneLift.lifts(logged),
                            glyphs: session.lifts.map(\.glyph),
                            shares: lists.map { list in list.isEmpty ? 0 : Double(list.filter(\.done).count) / Double(list.count) },
-                           week: week(locked: session.lockedWeek))
+                           week: week(locked: session.lockedWeek),
+                           setNotes: setNotes(session))
+    }
+
+    /// The notes on the workout's sets, in order: "Bench Press · set 2: …".
+    static func setNotes(_ session: WorkoutSession) -> [String] {
+        session.lifts.flatMap { lift in
+            (session.sets[lift.id] ?? []).enumerated().compactMap { i, s in
+                s.note.map { "\(lift.name) · set \(i + 1): \($0)" }
+            }
+        }
     }
 
     /// Lift badges earned from this workout on: the rules date a badge by

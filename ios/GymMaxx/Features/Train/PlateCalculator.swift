@@ -138,11 +138,10 @@ nonisolated struct PlateStack: Hashable, Sendable {
     }
 }
 
-/// The unit words the load sheet shows, from the one unit setting that
-/// exists (the dumbbell rack's). Barbell plates are pounds for now, like the
-/// plate list in Settings; when plates get a unit, it goes in `barbell`.
+/// The unit words the load sheet shows. `barbell` is the app's unit
+/// (Settings › Units, `Units.current`): plates, bars and every weight.
 nonisolated enum LoadUnit {
-    static let barbell: DumbbellRack.Unit = .lb
+    static var barbell: DumbbellRack.Unit { Units.current == .kg ? .kg : .lb }
 
     /// "lb" or "kg", after a number.
     static func symbol(_ unit: DumbbellRack.Unit) -> String { unit.rawValue }

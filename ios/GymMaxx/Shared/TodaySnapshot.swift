@@ -78,7 +78,7 @@ nonisolated struct TodaySnapshot: Codable, Hashable, Sendable {
         var parts = [WidgetText.tag(t.name).capitalized]
         if let s = t.seconds { parts.append(WidgetText.minutes(s)) }
         parts.append("\(t.sets) \(t.sets == 1 ? "set" : "sets")")
-        if t.volume > 0 { parts.append("\(WidgetText.number(t.volume)) lb") }
+        if t.volume > 0 { parts.append("\(WidgetText.number(Units.whole(t.volume))) \(Units.current.symbol)") }
         return parts.joined(separator: " · ")
     }
 

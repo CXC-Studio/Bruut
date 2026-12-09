@@ -269,6 +269,24 @@ enum LiftBadgeRules {
         }
     }
 
+    // MARK: Kilograms
+
+    /// Badge thresholds stay in pounds whatever the unit: the plate ladder
+    /// is 45 lb plates, the dumbbell ladder pound bells, the volume ladder
+    /// pounds moved. So a badge earned is never taken back or moved by
+    /// switching units, and the same sets earn the same badges. In
+    /// kilograms each one shows its kilogram equivalent (225 lb is 102 kg),
+    /// with the pound figure in its rule.
+    static var kilos: Bool { Units.current == .kg }
+
+    /// A big pound total in kilograms to three figures: 100,000 lb is
+    /// "45,400".
+    static func roundKilos(_ lb: Int) -> String {
+        let kg = Double(lb) * Units.kgPerLb
+        let scale = pow(10, max(0, floor(log10(max(1, kg))) - 2))
+        return Int((kg / scale).rounded() * scale).formatted()
+    }
+
     // MARK: Barbell plates
 
     static let plateLadder: [(id: String, name: String, lb: Int)] = [
@@ -288,16 +306,19 @@ enum LiftBadgeRules {
         }
         let best = sets.max { $0.weight < $1.weight }
         return plateLadder.enumerated().map { i, p in
+            let rule = kilos
+                ? "\(Units.text(p.lb, .kg)) (\(p.lb) lb) on a squat, deadlift or barbell press for at least one rep: \(i + 1) × 45 lb plates a side."
+                : "\(p.lb) lb on a squat, deadlift or barbell press for at least one rep: \(i + 1) × 45 lb a side."
             var b = LiftBadge(id: p.id, name: p.name, family: .plate, section: .plates, ladder: "plates",
-                              numeral: "\(p.lb)", caption: "LB", rung: i + 1, rungs: plateLadder.count,
-                              rule: "\(p.lb) lb on a squat, deadlift or barbell press for at least one rep: \(i + 1) × 45 lb a side.",
-                              source: "Your logged barbell sets of squats, hinges and presses. Curls, rows and hip thrusts don't count, and nothing over 1,000 lb does.")
+                              numeral: kilos ? Units.number(p.lb, .kg) : "\(p.lb)", caption: kilos ? "KG" : "LB",
+                              rung: i + 1, rungs: plateLadder.count, rule: rule,
+                              source: "Your logged barbell sets of squats, hinges and presses. Curls, rows and hip thrusts don't count, and nothing over \(kilos ? "453 kg" : "1,000 lb") does.")
             if let s = sets.first(where: { $0.weight >= p.lb }) {
-                b.earned = "\(s.lift) \(s.weight) × \(s.reps), \(day(s.date))"
+                b.earned = "\(s.lift) \(Units.number(s.weight)) × \(s.reps), \(day(s.date))"
                 b.earnedOn = s.date
             } else if let best {
                 b.progress = min(1, Double(best.weight) / Double(p.lb))
-                b.toGo = "\(best.lift) \(best.weight) now. \(p.lb - best.weight) lb to go."
+                b.toGo = "\(best.lift) \(Units.number(best.weight)) now. \(Units.gap(p.lb, best.weight)) \(Units.current.symbol) to go."
             } else {
                 b.toGo = "No squat, deadlift or barbell press logged yet."
             }
@@ -322,16 +343,18 @@ enum LiftBadgeRules {
         }
         let best = sets.max { $0.weight < $1.weight }
         return dumbbellLadder.enumerated().map { i, lb in
-            var b = LiftBadge(id: "db-\(lb)", name: "The \(lb)s", family: .hex, section: .dumbbells, ladder: "dumbbells",
-                              numeral: "\(lb)", caption: "LB EACH", rung: i + 1, rungs: dumbbellLadder.count,
-                              rule: "Press, row, squat or lunge with \(lb) lb dumbbells: one in each hand, or one for a single-arm lift.",
+            let n = Units.number(lb)
+            var b = LiftBadge(id: "db-\(lb)", name: "The \(n)s", family: .hex, section: .dumbbells, ladder: "dumbbells",
+                              numeral: n, caption: kilos ? "KG EACH" : "LB EACH", rung: i + 1, rungs: dumbbellLadder.count,
+                              rule: kilos ? "Press, row, squat or lunge with \(n) kg (\(lb) lb) dumbbells: one in each hand, or one for a single-arm lift."
+                                  : "Press, row, squat or lunge with \(lb) lb dumbbells: one in each hand, or one for a single-arm lift.",
                               source: "Your logged dumbbell sets, by the weight of one dumbbell, the way you log them. Curls, raises and flyes don't count.")
             if let s = sets.first(where: { $0.weight >= lb }) {
-                b.earned = "\(s.lift) \(s.weight)s × \(s.reps), \(day(s.date))"
+                b.earned = "\(s.lift) \(Units.number(s.weight))s × \(s.reps), \(day(s.date))"
                 b.earnedOn = s.date
             } else if let best {
                 b.progress = min(1, Double(best.weight) / Double(lb))
-                b.toGo = "\(best.lift) with \(best.weight)s now. \(lb - best.weight) lb to go."
+                b.toGo = "\(best.lift) with \(Units.number(best.weight))s now. \(Units.gap(lb, best.weight)) \(Units.current.symbol) to go."
             } else {
                 b.toGo = "No dumbbell presses or rows logged yet."
             }
@@ -370,7 +393,7 @@ enum LiftBadgeRules {
                 guard let body = input.bodyWeight(s.date), (60...600).contains(body) else { continue }
                 let ratio = Double(s.weight) / body
                 if ratio >= r.times {
-                    b.earned = "\(s.lift) \(s.weight) × \(s.reps) at \(Int(body.rounded())) lb, \(day(s.date))"
+                    b.earned = "\(s.lift) \(Units.number(s.weight)) × \(s.reps) at \(Self.bodyText(body)), \(day(s.date))"
                     b.earnedOn = s.date
                     return b
                 }
@@ -379,7 +402,7 @@ enum LiftBadgeRules {
             if let s = bestSet {
                 b.progress = min(1, bestRatio / r.times)
                 let goal = Int((bestBody * r.times).rounded(.up))
-                b.toGo = "Best \(s.weight) at \(Int(bestBody.rounded())) lb body weight: \(String(format: "%.2f", bestRatio))×. \(goal) lb gets it."
+                b.toGo = "Best \(Units.number(s.weight)) at \(Self.bodyText(bestBody)) body weight: \(String(format: "%.2f", bestRatio))×. \(Units.text(goal)) gets it."
             } else if mine.isEmpty {
                 b.toGo = "No \(r.lift) logged yet."
             } else {
@@ -387,6 +410,11 @@ enum LiftBadgeRules {
             }
             return b
         }
+    }
+
+    /// A body weight in pounds as the unit shows it: "184 lb", "83 kg".
+    static func bodyText(_ lb: Double) -> String {
+        kilos ? "\(Int((lb * Units.kgPerLb).rounded())) kg" : "\(Int(lb.rounded())) lb"
     }
 
     // MARK: Weeks on target
@@ -474,16 +502,22 @@ enum LiftBadgeRules {
             for v in volumeLadder where crossed[v.lb] == nil && total >= v.lb { crossed[v.lb] = log.date }
         }
         return volumeLadder.enumerated().map { i, v in
-            var b = LiftBadge(id: v.id, name: v.name, family: .octagon, section: .totals, ladder: "volume",
-                              numeral: v.numeral, caption: "LB MOVED", rung: i + 1, rungs: volumeLadder.count,
-                              rule: "Move \(v.lb.formatted()) lb in all: every set's weight times its reps, added up.",
-                              source: "Each saved workout's volume, as the Done screen counts it (both dumbbells of a pair, your body weight on bodyweight lifts). A workout counts for 150,000 lb at most.")
+            let kgName = "About \(roundKilos(v.lb)) kg moved"
+            let kgNumeral = v.lb >= 2_000_000 ? "\(Units.trim((Double(v.lb) * Units.kgPerLb / 100_000).rounded() / 10))M"
+                : "\(Int((Double(v.lb) * Units.kgPerLb / 1000).rounded()))K"
+            var b = LiftBadge(id: v.id, name: kilos ? kgName : v.name, family: .octagon, section: .totals, ladder: "volume",
+                              numeral: kilos ? kgNumeral : v.numeral, caption: kilos ? "KG MOVED" : "LB MOVED",
+                              rung: i + 1, rungs: volumeLadder.count,
+                              rule: kilos ? "Move about \(roundKilos(v.lb)) kg (\(v.lb.formatted()) lb) in all: every set's weight times its reps, added up."
+                                  : "Move \(v.lb.formatted()) lb in all: every set's weight times its reps, added up.",
+                              source: "Each saved workout's volume, as the Done screen counts it (both dumbbells of a pair, your body weight on bodyweight lifts). A workout counts for \(kilos ? "68,000 kg" : "150,000 lb") at most.")
             if let d = crossed[v.lb] {
-                b.earned = "Passed \(v.lb.formatted()) lb, \(day(d))"
+                b.earned = kilos ? "Passed \(roundKilos(v.lb)) kg, \(day(d))" : "Passed \(v.lb.formatted()) lb, \(day(d))"
                 b.earnedOn = d
             } else {
                 b.progress = Double(total) / Double(v.lb)
-                b.toGo = "\(total.formatted()) of \(v.lb.formatted()) lb."
+                b.toGo = kilos ? "\(Units.total(total, .kg)) of \(roundKilos(v.lb)) kg."
+                    : "\(total.formatted()) of \(v.lb.formatted()) lb."
             }
             return b
         }

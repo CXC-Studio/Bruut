@@ -38,8 +38,8 @@ nonisolated struct SupplementEntry: Codable, Identifiable, Hashable, Sendable {
     var dose: String
     var slot: SupplementSlot
     var added: Date = .now
-    /// Days you ticked it, as "2026-12-02" in the phone's calendar. The
-    /// last 60 days are kept.
+    /// Days you ticked it, as "2026-12-02" in the phone's calendar. Every
+    /// day is kept.
     var takenDays: [String] = []
 }
 
@@ -160,11 +160,11 @@ final class SupplementStore {
         }
     }
 
+    /// Keeps the days in order, once each. Every day you ticked is kept
+    /// (until 9 Dec 2026 only the last 60 were).
     private func prune(_ i: Int) {
-        guard let cutoff = Calendar.current.date(byAdding: .day, value: -60, to: HomeDemo.now) else { return }
-        let floor = Self.dayKey(cutoff)
-        // Keys sort as dates, so a string compare is a date compare.
-        items[i].takenDays = items[i].takenDays.filter { $0 >= floor }.sorted()
+        // Keys sort as dates, so a string sort is a date sort.
+        items[i].takenDays = Array(Set(items[i].takenDays)).sorted()
     }
 
     private func write() {

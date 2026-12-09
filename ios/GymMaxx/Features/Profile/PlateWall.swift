@@ -300,7 +300,7 @@ struct EngravedPlate: View {
     var body: some View {
         let parts = set.components(separatedBy: " × ")
         let number = parts.first ?? set
-        let rest = parts.count > 1 ? "LB × \(parts[1])" : ""
+        let rest = parts.count > 1 ? "\(Units.current.caps) × \(parts[1])" : ""
         ZStack {
             GoldPlateView()
                 .frame(width: side, height: side)
@@ -678,6 +678,7 @@ extension PlateWall {
     static func spoken(_ plate: RecordPlate) -> String {
         let set = plate.fullText
             .replacingOccurrences(of: " lb", with: " pounds")
+            .replacingOccurrences(of: " kg", with: " kilograms")
             .replacingOccurrences(of: " × ", with: " for ")
         let day = plate.date.formatted(.dateTime.month(.wide).day())
         return "\(plate.lift), \(set), \(day), record. \(plate.kindTitle)."

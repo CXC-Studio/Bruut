@@ -106,7 +106,7 @@ struct LiftRow: View {
         switch weight {
         case "BW": "body weight"
         case "–": "no weight yet"
-        default: "\(weight) pounds\(unit.map { " \($0)" } ?? "")"
+        default: "\(weight) \(Units.current.spoken)\(unit.map { " \($0)" } ?? "")"
         }
     }
 }

@@ -58,6 +58,8 @@ struct OnboardingFlow: View {
     @AppStorage(HomeKit.key) private var homeKit = ""
     @AppStorage(OnboardingFlow.placeKey) private var place = 0
     @AppStorage(Loading.dumbbellRackKey) private var rackText = ""
+    /// The kilogram rack, for a phone on kilograms (the region's unit).
+    @AppStorage(Loading.dumbbellRackKgKey) private var rackKgText = ""
     @AppStorage(TodayWorkout.programKey) private var program = ""
     @State private var recovery = Recovery.shared
     @FocusState private var nameFocused: Bool
@@ -496,22 +498,25 @@ struct OnboardingFlow: View {
 
     private func dumbbellsAndBench(_ compact: Bool) -> some View {
         let _ = rackText
+        let _ = rackKgText
         let rack = Loading.dumbbellRack
+        let kilos = Units.current == .kg
         let have = HomeKit.have(homeKit)
         let bench = have.contains(.incline) ? 1 : (have.contains(.bench) ? 0 : 2)
         let chip: CGFloat = compact ? 30 : 32
         let size: CGFloat = compact ? 12.5 : 13
         return VStack(alignment: .leading, spacing: 0) {
-            ObGroupHead(title: "Your dumbbells", note: "Pounds per hand")
+            ObGroupHead(title: "Your dumbbells", note: kilos ? "Kilograms per hand" : "Pounds per hand")
                 .padding(.top, compact ? 10 : 14)
             ScrollView(.horizontal) {
                 HStack(spacing: 6) {
-                    ForEach(Self.racks, id: \.self) { id in
-                        if let preset = DumbbellRack.presets.first(where: { $0.id == id }) {
+                    ForEach(kilos ? DumbbellRack.kgPresets.map(\.id) : Self.racks, id: \.self) { id in
+                        if let preset = DumbbellRack.presets(for: kilos ? .kg : .lb).first(where: { $0.id == id }) {
                             ObWashChip(title: preset.name, on: rack.presetID == id, height: chip, size: size) {
                                 Feel.selection()
                                 Loading.storeDumbbellRack(DumbbellRack(preset: preset))
                                 rackText = UserDefaults.standard.string(forKey: Loading.dumbbellRackKey) ?? ""
+                                rackKgText = UserDefaults.standard.string(forKey: Loading.dumbbellRackKgKey) ?? ""
                             }
                             .accessibilityIdentifier("rack-\(id)")
                         }
@@ -522,6 +527,7 @@ struct OnboardingFlow: View {
                         mine.makeCustom()
                         Loading.storeDumbbellRack(mine)
                         rackText = UserDefaults.standard.string(forKey: Loading.dumbbellRackKey) ?? ""
+                        rackKgText = UserDefaults.standard.string(forKey: Loading.dumbbellRackKgKey) ?? ""
                     }
                 }
                 .padding(.vertical, 2)

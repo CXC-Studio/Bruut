@@ -676,7 +676,7 @@ struct HomeRecordStrip: View {
         .contentShape(.capsule)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(record.reps > 0
-            ? "New record, \(record.lift), \(record.weight > 0 ? "\(record.weight) pounds" : "body weight") for \(record.reps)"
+            ? "New record, \(record.lift), \(record.weight > 0 ? Units.spoken(record.weight) : "body weight") for \(record.reps)"
             : "New record, \(record.lift)")
     }
 

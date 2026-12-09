@@ -44,7 +44,9 @@ enum RecordWording {
         let when = best.when.isEmpty ? "" : " (\(best.when))"
         // The best as a set: "70 × 10", "+20 × 6", or just the weight when
         // history kept no reps with it.
-        let w: (Int) -> String = { lift.equipment == .weighted ? "+\($0)" : "\($0)" }
+        let n: (Int) -> String = { Units.number($0) }
+        let u = Units.current.symbol
+        let w: (Int) -> String = { lift.equipment == .weighted ? "+\(n($0))" : n($0) }
         let bestSet = best.reps > 0 ? "\(w(best.weight)) × \(best.reps)" : w(best.weight)
         switch lift.equipment {
         case .bodyweight:
@@ -53,41 +55,47 @@ enum RecordWording {
                         line: "\(reps) reps: \(d) more than your best of \(best.reps)\(when)", previous: best.reps,
                         kind: .mostReps, before: "\(best.reps) reps", was: "was \(best.reps) reps")
         case .assisted:
-            let before = best.reps > 0 ? "\(best.weight) assist × \(best.reps)" : "\(best.weight) assist"
+            let before = best.reps > 0 ? "\(n(best.weight)) assist × \(best.reps)" : "\(n(best.weight)) assist"
             let d = best.weight - set.weight
             if d > 0 {
-                return Beat(gain: "−\(d)", label: "lb less help",
-                            line: "\(set.weight) lb assist: \(d) lb less help than your best of \(best.weight)\(when)", previous: nil,
-                            kind: .lessAssist, before: before, was: "was \(best.weight) assist")
+                let gap = Units.gap(best.weight, set.weight)
+                return Beat(gain: "−\(gap)", label: "\(u) less help",
+                            line: "\(n(set.weight)) \(u) assist: \(gap) \(u) less help than your best of \(n(best.weight))\(when)", previous: nil,
+                            kind: .lessAssist, before: before, was: "was \(n(best.weight)) assist")
             }
             // The most reps done before with this much help or less.
             let prior = LiftHistory.mostReps(best, at: set.weight, rule: .assist)
             let was = prior == Int.max ? best.reps : prior
             let r = reps - was
             return Beat(gain: "+\(r)", label: r == 1 ? "rep at this assist" : "reps at this assist",
-                        line: "\(r) more \(r == 1 ? "rep" : "reps") at \(set.weight) lb assist than your best of \(was)\(when)", previous: nil,
+                        line: "\(r) more \(r == 1 ? "rep" : "reps") at \(n(set.weight)) \(u) assist than your best of \(was)\(when)", previous: nil,
                         kind: .moreReps, before: before, was: "was \(was) reps")
         default:
-            let unit = lift.isPair ? "lb each" : "lb"
+            let unit = lift.isPair ? "\(u) each" : u
+            let kilos = Units.current == .kg
             if set.weight > best.weight {
-                let d = set.weight - best.weight
-                return Beat(gain: "+\(d)", label: "lb heavier",
-                            line: "Heaviest yet: \(d) \(unit) over your best of \(best.weight) × \(best.reps)\(when)", previous: best.weight,
+                let d = Units.gap(set.weight, best.weight)
+                // The roll counts whole pounds up to the new weight; kilograms
+                // just show it.
+                return Beat(gain: "+\(d)", label: "\(u) heavier",
+                            line: "Heaviest yet: \(d) \(unit) over your best of \(n(best.weight)) × \(best.reps)\(when)",
+                            previous: kilos ? nil : best.weight,
                             kind: .heaviest, before: bestSet, was: "was \(bestSet)")
             }
             if set.weight == best.weight, reps > best.reps {
                 let d = reps - best.reps
-                return Beat(gain: "+\(d)", label: d == 1 ? "rep at \(set.weight)" : "reps at \(set.weight)",
-                            line: "\(d) more \(d == 1 ? "rep" : "reps") at \(set.weight) than your best of \(best.weight) × \(best.reps)\(when)",
+                return Beat(gain: "+\(d)", label: d == 1 ? "rep at \(n(set.weight))" : "reps at \(n(set.weight))",
+                            line: "\(d) more \(d == 1 ? "rep" : "reps") at \(n(set.weight)) than your best of \(n(best.weight)) × \(best.reps)\(when)",
                             previous: nil, kind: .moreReps, before: bestSet, was: "was \(bestSet)")
             }
             // The same estimate the record check uses: sets of 1 to 10 only.
             let e1 = SmartSets.estimatedMax(weight: set.weight, reps: reps) ?? 0
             let d = e1 - best.e1rm
             if d > 0 {
-                return Beat(gain: "+\(d)", label: "lb est. max",
-                            line: "Best estimated max: \(e1) lb, up \(d) from \(best.e1rm)\(when)", previous: nil,
-                            kind: .estimatedMax, before: "est. max \(best.e1rm)", was: "est. max \(e1), was \(best.e1rm)")
+                let gap = kilos ? Units.gap(e1, best.e1rm) : "\(d)"
+                return Beat(gain: "+\(gap)", label: "\(u) est. max",
+                            line: "Best estimated max: \(n(e1)) \(u), up \(gap) from \(n(best.e1rm))\(when)", previous: nil,
+                            kind: .estimatedMax, before: "est. max \(n(best.e1rm))", was: "est. max \(n(e1)), was \(n(best.e1rm))")
             }
             // More reps than ever at this weight or heavier, below the
             // heaviest weight: 135 × 12 when the most at 135 and up was 10.
@@ -95,8 +103,8 @@ enum RecordWording {
             if prior != Int.max, reps > prior {
                 let r = reps - prior
                 let was = "\(w(set.weight)) × \(prior)"
-                return Beat(gain: "+\(r)", label: r == 1 ? "rep at \(set.weight)" : "reps at \(set.weight)",
-                            line: "\(reps) reps at \(set.weight): \(r) more than you've done at that weight or heavier (\(prior))",
+                return Beat(gain: "+\(r)", label: r == 1 ? "rep at \(n(set.weight))" : "reps at \(n(set.weight))",
+                            line: "\(reps) reps at \(n(set.weight)): \(r) more than you've done at that weight or heavier (\(prior))",
                             previous: nil, kind: .moreReps, before: was, was: "was \(was)")
             }
             return Beat(gain: "", label: "", line: "Your best set yet", previous: nil, kind: .best, before: "", was: "")
@@ -138,9 +146,9 @@ struct RecordMoment: Identifiable, Equatable {
         let text: String
         switch lift.equipment {
         case .bodyweight: text = "\(reps) reps"
-        case .assisted: text = "\(set.weight) lb assist × \(reps)"
-        case .weighted: text = "+\(set.weight) lb × \(reps)"
-        default: text = "\(set.weight) \(lift.isPair ? "lb each" : "lb") × \(reps)"
+        case .assisted: text = "\(Units.text(set.weight)) assist × \(reps)"
+        case .weighted: text = "+\(Units.text(set.weight)) × \(reps)"
+        default: text = "\(Units.text(set.weight))\(lift.isPair ? " each" : "") × \(reps)"
         }
         setText = text
         bannerLine = beat.was.isEmpty ? text : "\(text) · \(beat.was)"

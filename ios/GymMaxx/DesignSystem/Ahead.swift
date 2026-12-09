@@ -311,12 +311,13 @@ struct AheadLiftRow: View {
 
     /// "4 × 8 · 185 lb", the weight wide and white.
     private var inlineLine: some View {
-        let unitWord = (unit ?? "lb").lowercased()
+        let symbol = Units.current.symbol
+        let unitWord = (unit ?? symbol).lowercased()
         let hasWeight = !(weight == "BW" || weight == "–" || weight.isEmpty)
         let number = Text(weight).font(.wide(.micro)).foregroundStyle(Color.white)
         return Group {
             if hasWeight {
-                Text("\(scheme) · \(number) \(unitWord == "each" ? "lb each" : unitWord)")
+                Text("\(scheme) · \(number) \(unitWord == "each" ? "\(symbol) each" : unitWord)")
             } else {
                 Text(scheme)
             }
@@ -331,7 +332,7 @@ struct AheadLiftRow: View {
         switch weight {
         case "BW": "body weight"
         case "–", "": "no weight yet"
-        default: "\(weight) pounds\(unit.map { " \($0)" } ?? "")"
+        default: "\(weight) \(Units.current.spoken)\(unit.map { " \($0)" } ?? "")"
         }
     }
 }

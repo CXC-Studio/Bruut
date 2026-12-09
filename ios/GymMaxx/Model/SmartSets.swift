@@ -17,7 +17,7 @@ nonisolated enum SmartSets {
 
     /// Fewest plates per side for a load, or nil if the plates can't make it.
     static func fewestPlates(perSide: Double, plates: [Double]) -> [Double]? {
-        let unit = 2.5
+        let unit = grain(plates)
         let target = Int((perSide / unit).rounded())
         guard target >= 0, abs(Double(target) * unit - perSide) < 0.01 else { return nil }
         if target == 0 { return [] }
@@ -36,6 +36,16 @@ nonisolated enum SmartSets {
         var a = target
         while a > 0, pick[a] >= 0 { out.append(plates[pick[a]]); a -= coins[pick[a]] }
         return out.sorted(by: >)
+    }
+
+    /// The step every plate size is a whole number of: 2.5 for pound
+    /// plates, 1.25 with kilogram change plates, smaller for fractional
+    /// plates.
+    static func grain(_ plates: [Double]) -> Double {
+        for g in [2.5, 1.25, 0.5, 0.25] where plates.allSatisfy({ p in abs((p / g).rounded() * g - p) < 0.001 }) {
+            return g
+        }
+        return 0.25
     }
 
     static func plateText(_ list: [Double]) -> String {
@@ -58,7 +68,10 @@ nonisolated enum SmartSets {
     /// With a dumbbell rack, warm-ups are pairs you own: the nearest to half
     /// and three quarters of the working pair, lighter than it, never twice.
     static func warmups(working: Int, reps: Int, kind: LiftKind, bar: Double = 45, plates: [Double] = Plates.standard,
-                        step: Int = 5, rack: DumbbellRack? = nil) -> [Warmup] {
+                        step: Int = 5, rack: DumbbellRack? = nil, unit: WeightUnit = .lb) -> [Warmup] {
+        if unit == .kg, kind == .floorPull || kind == .rackBarbell {
+            return kiloBarWarmups(working: working, reps: reps, kind: kind, bar: bar, plates: plates)
+        }
         let w = Double(working)
         switch kind {
         case .isolation: return []
@@ -130,6 +143,65 @@ nonisolated enum SmartSets {
                 }
             }
             if s.reps > 0 { filled.append(s) }
+        }
+        return filled
+    }
+
+    /// The barbell warm-ups in kilograms: the same bands, worked out on
+    /// a kilogram bar with kilogram plates (`bar` and `plates` in kg), and
+    /// stored as whole pounds. 60 kg (20 a side) stands where 135 lb does;
+    /// no jump over 40 kg or a quarter of the working weight.
+    private static func kiloBarWarmups(working: Int, reps: Int, kind: LiftKind, bar: Double, plates: [Double]) -> [Warmup] {
+        let w = Units.value(working, .kg)
+        let grain = 2 * SmartSets.grain(plates)
+        let lb: (Double) -> Int = { Units.pounds($0, .kg) }
+        var steps: [(load: Double, reps: Int, plates: String)] = []
+        if w - bar <= 10 { return w > bar ? [Warmup(weight: lb(bar), reps: 10, plates: "Bar")] : [] }
+
+        var bands: [(lo: Double, hi: Double, reps: Int)] = [(0.35, 0.45, 5), (0.55, 0.62, 3), (0.75, 0.83, 2)]
+        if w >= 135 || reps <= 3 { bands.append((0.88, 0.92, 1)) }
+        if reps >= 8 {
+            bands = Array(bands.prefix(3))
+            for i in bands.indices { bands[i].reps = [8, 5, 3][i] }
+        }
+        var startsAt60 = false
+        if kind == .floorPull, 60 <= 0.45 * w, let p = fewestPlates(perSide: (60 - bar) / 2, plates: plates) {
+            steps.append((60, reps >= 8 ? 8 : 5, plateText(p)))
+            startsAt60 = true
+        } else {
+            steps.append((bar, 10, "Bar"))
+        }
+        for (i, band) in bands.enumerated() {
+            if i == 0 && startsAt60 { continue }
+            let mid = w * (band.lo + band.hi) / 2
+            var choice: (load: Double, plates: [Double])?
+            var load = (w * band.lo / grain).rounded(.up) * grain
+            while load <= w * band.hi + 0.001 {
+                if let p = fewestPlates(perSide: (load - bar) / 2, plates: plates), load > bar {
+                    if let c = choice {
+                        if p.count < c.plates.count || (p.count == c.plates.count && abs(load - mid) < abs(c.load - mid)) { choice = (load, p) }
+                    } else { choice = (load, p) }
+                }
+                load += grain
+            }
+            guard let c = choice, c.load > (steps.last?.load ?? 0) + 0.001, c.load < w - 0.001 else { continue }
+            steps.append((c.load, band.reps, plateText(c.plates)))
+        }
+        // No jump bigger than 40 kg or a quarter of the working weight.
+        let limit = min(40, max(20, w * 0.25))
+        var filled: [Warmup] = []
+        let chain = steps + [(load: w, reps: 0, plates: "")]
+        for (i, s) in chain.enumerated() {
+            if i > 0 {
+                let prev = chain[i - 1].load
+                if s.load - prev > limit + 0.01 {
+                    let midLoad = ((prev + s.load) / 2 / KiloKit.barStep).rounded() * KiloKit.barStep
+                    if let p = fewestPlates(perSide: (midLoad - bar) / 2, plates: plates), midLoad > prev + 0.001 {
+                        filled.append(Warmup(weight: lb(midLoad), reps: max(1, chain[i - 1].reps - 1), plates: plateText(p)))
+                    }
+                }
+            }
+            if s.reps > 0 { filled.append(Warmup(weight: lb(s.load), reps: s.reps, plates: s.plates)) }
         }
         return filled
     }

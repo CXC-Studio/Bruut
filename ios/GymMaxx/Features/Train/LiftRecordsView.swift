@@ -217,15 +217,15 @@ struct LiftRecordsView: View {
                 // with the estimate.
                 if let e = board.estimate {
                     let from = e.set.map { "From \(series.compactSet($0)) · " } ?? ""
-                    bestRow("Best est. 1RM", kind: "Estimated", value: e.value.formatted(), unit: series.unit(.estimate),
+                    bestRow("Best est. 1RM", kind: "Estimated", value: Units.current == .kg ? Units.number(e.value) : e.value.formatted(), unit: series.unit(.estimate),
                             detail: from + estimateBeat(e))
                 }
                 if series.countsVolume, let v = board.setVolume, let set = v.set {
-                    bestRow("Best set volume", kind: "Lifted", value: v.value.grouped, unit: "lb",
+                    bestRow("Best set volume", kind: "Lifted", value: Units.whole(v.value).grouped, unit: Units.current.symbol,
                             detail: "\(series.compactSet(set)) · " + volumeBeat(v))
                 }
                 if series.countsVolume, let v = board.sessionVolume {
-                    bestRow("Best session volume", kind: "Lifted", value: v.value.grouped, unit: "lb",
+                    bestRow("Best session volume", kind: "Lifted", value: Units.whole(v.value).grouped, unit: Units.current.symbol,
                             detail: beatLine(v, set: { series.compactSet($0) }))
                 }
                 if let run = board.run, run.weeks >= 2 {
@@ -264,12 +264,13 @@ struct LiftRecordsView: View {
         guard let before = v.beat else { return "\(day) · your first workout's best" }
         let set = v.beatSet.map { " (\(series.compactSet($0)))" } ?? ""
         let when = v.beatDate.map { " from \(LiftSeries.shortDay($0))" } ?? ""
-        return "\(day) · beat \(before.grouped)\(set)\(when)"
+        return "\(day) · beat \(Units.whole(before).grouped)\(set)\(when)"
     }
 
     private func estimateBeat(_ e: BoardBest) -> String {
         let day = LiftSeries.shortDay(e.date)
         guard let before = e.beat else { return "\(day) · your first workout's best" }
+        if Units.current == .kg { return "\(day) · up \(Units.gap(e.value, before)) from \(Units.number(before))" }
         return "\(day) · up \((e.value - before).formatted()) from \(before.formatted())"
     }
 
@@ -300,7 +301,7 @@ struct LiftRecordsView: View {
         .frame(minHeight: 60)
         .overlay(alignment: .bottom) { if divider { BoardRule().padding(.leading, 14) } }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(title)\(kind.map { ", \($0.lowercased())" } ?? ""): \(value) \(unit.replacingOccurrences(of: "lb", with: "pounds")). \(detail)")
+        .accessibilityLabel("\(title)\(kind.map { ", \($0.lowercased())" } ?? ""): \(value) \(unit.replacingOccurrences(of: "lb", with: "pounds").replacingOccurrences(of: "kg", with: "kilograms")). \(detail)")
     }
 
     // MARK: Rep records
@@ -335,7 +336,7 @@ struct LiftRecordsView: View {
                     HStack(spacing: Space.g2) {
                         HStack(alignment: .firstTextBaseline, spacing: 3) {
                             Text(weightText(r.weight)).font(.numeral(22))
-                            Text(lift.equipment == .assisted ? "lb assist" : "lb").font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
+                            Text(lift.equipment == .assisted ? "\(Units.current.symbol) assist" : Units.current.symbol).font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         Text("\(r.reps)")
@@ -379,10 +380,10 @@ struct LiftRecordsView: View {
         .accessibilityIdentifier("repRecords")
     }
 
-    private func weightText(_ w: Int) -> String { lift.equipment == .weighted ? "+\(w)" : "\(w)" }
+    private func weightText(_ w: Int) -> String { lift.equipment == .weighted ? "+\(Units.number(w))" : Units.number(w) }
 
     private func repSpoken(_ r: RepRecord) -> String {
-        let w = lift.weightText(r.weight).replacingOccurrences(of: "lb", with: "pounds")
+        let w = lift.weightText(r.weight).replacingOccurrences(of: "lb", with: "pounds").replacingOccurrences(of: "kg", with: "kilograms")
         var s = "\(w): \(r.reps) \(r.reps == 1 ? "rep" : "reps")"
         if let e = r.estimate { s += ", estimated max \(e)" }
         if let d = r.date { s += ", first done \(LiftSeries.spokenDay(d))" }
@@ -529,8 +530,8 @@ struct StrengthLevelRow: View {
                     }
                 }
                 Text(level.index == SmartSets.levels.count - 1
-                     ? "At the top of the guide for \(bodyweight) lb body weight."
-                     : "\(Int((level.progress * 100).rounded()))% of the way to \(level.next), from your est. 1RM against \(bodyweight) lb body weight. A rough guide, not a ranking.")
+                     ? "At the top of the guide for \(Units.text(bodyweight)) body weight."
+                     : "\(Int((level.progress * 100).rounded()))% of the way to \(level.next), from your est. 1RM against \(Units.text(bodyweight)) body weight. A rough guide, not a ranking.")
                     .tSub()
                     .fixedSize(horizontal: false, vertical: true)
             }

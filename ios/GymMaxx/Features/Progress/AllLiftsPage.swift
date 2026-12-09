@@ -28,7 +28,7 @@ enum AllLifts {
                   let name = session.first?.lift else { continue }
             let even = session.allSatisfy { $0.weight == top.weight && $0.reps == top.reps }
             let scheme = even ? "\(session.count) × \(top.reps)" : "\(session.count) \(session.count == 1 ? "set" : "sets")"
-            let topText = top.weight > 0 ? "\(top.weight) × \(top.reps)" : "\(top.reps) reps"
+            let topText = top.weight > 0 ? "\(Units.number(top.weight)) × \(top.reps)" : "\(top.reps) reps"
             out.append(TrackedLift(name: name, last: newest, top: topText, scheme: scheme,
                                    record: session.contains(where: \.record), muscles: muscles(name)))
         }

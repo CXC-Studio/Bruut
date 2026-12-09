@@ -6,6 +6,16 @@ private func n0(_ v: Double) -> String { Int(v.rounded()).formatted(.number.grou
 private func n1(_ v: Double) -> String { v.formatted(.number.precision(.fractionLength(1))) }
 private func pct(_ v: Double) -> String { v.formatted(.number.precision(.fractionLength(0...2))) }
 
+/// Body weight in pounds as your unit shows it: "184.2 lb" or "83.5 kg".
+private func mass(_ lb: Double, whole: Bool = false) -> String {
+    let kilos = BodyUnits.app == .metric
+    let v = kilos ? lb * BodyUnits.kgPerLb : lb
+    return "\(whole ? n0(v) : n1(v)) \(kilos ? "kg" : "lb")"
+}
+
+/// A lifted weight in whole pounds as your unit shows it, no unit: "315", "143".
+private func lifted(_ lb: Int) -> String { Units.current == .kg ? Units.number(lb) : n0(Double(lb)) }
+
 /// Height as feet and inches, like 5′11″.
 private func feet(_ cm: Double) -> String {
     let inches = Int((cm / 2.54).rounded())
@@ -246,12 +256,13 @@ struct YourNumbersView: View {
             Tile(page: .target, title: "Daily target", value: (n.savedTarget.map { Double($0) } ?? t.map { Double($0.kcal) }).map(n0), unit: "kcal", sub: goalSub),
             Tile(page: .bodyFat, title: "Body fat", value: n.stats.bodyFat.map(n0), unit: "%", sub: n.stats.bodyFatSource ?? "Add it in Health"),
             Tile(page: .ffmi, title: "FFMI", value: ffmi.map(n1), unit: "", sub: bmi.map { "BMI says \(n1($0))" } ?? "Needs height"),
-            Tile(page: .max, title: "Bench max", value: bench.map { _ in n0(Double(n.estimatedMax("Bench"))) }, unit: "lb",
-                 sub: bench.map { "\($0.weight) × \($0.reps) · \($0.when)" } ?? "Log a bench set"),
+            Tile(page: .max, title: "Bench max", value: bench.map { _ in lifted(n.estimatedMax("Bench")) }, unit: Units.current.symbol,
+                 sub: bench.map { "\(Units.number($0.weight)) × \($0.reps) · \($0.when)" } ?? "Log a bench set"),
             Tile(page: .score, title: "DOTS", value: dots.map(n0), unit: "",
-                 sub: scoreGoal.isEmpty ? "Total \(n0(Double(n.totalLb))) lb" : "Goal: \(scoreGoal)"),
+                 sub: scoreGoal.isEmpty ? "Total \(lifted(n.totalLb)) \(Units.current.symbol)" : "Goal: \(scoreGoal)"),
             Tile(page: .protein, title: "Protein", value: t.map { n0(Double($0.protein)) }, unit: "g",
-                 sub: n.goal == .cut ? "1 g per lb on a cut" : "0.8 g per lb"),
+                 sub: BodyUnits.app == .metric ? (n.goal == .cut ? "2.2 g per kg on a cut" : "1.8 g per kg")
+                    : (n.goal == .cut ? "1 g per lb on a cut" : "0.8 g per lb")),
             Tile(page: .steps, title: "Steps burn", value: burn.map(n0), unit: "kcal",
                  sub: n.stats.stepsToday.map { "\(n0(Double($0))) steps today" } ?? "From your steps"),
         ]
@@ -445,7 +456,8 @@ struct MaintenanceCalc: View {
                 EmptyView()
             } content: {
                 MathRow(title: "You ate", sub: "\(n.stats.days)-day average", value: n0(eaten))
-                MathRow(title: "Trend weight", sub: "lb a week", value: (trend < 0 ? "−" : "+") + n1(abs(trend)))
+                MathRow(title: "Trend weight", sub: "\(BodyUnits.app.massSymbol) a week",
+                        value: (trend < 0 ? "−" : "+") + n1(abs(BodyUnits.app == .metric ? trend * BodyUnits.kgPerLb : trend)))
                 MathRow(title: "So you burn", value: n0(a), total: true)
                 note("From \(n.stats.days) days of food and weigh-ins. It sharpens every week you log.")
             }
@@ -466,7 +478,7 @@ struct MaintenanceCalc: View {
     @ViewBuilder private var inputs: some View {
         let n = numbers
         let candidates: [(String, String)?] = [
-            n.lb.map { ("Trend weight", "\(n1($0)) lb") },
+            n.lb.map { ("Trend weight", mass($0)) },
             n.stats.heightCm.map { ("Height", feet($0)) },
             n.stats.age.map { ("Age", "\($0) yrs") },
             n.stats.stepsToday.map { ("Steps today", n0(Double($0))) },
@@ -546,7 +558,7 @@ struct TargetsCalc: View {
             VStack(alignment: .leading, spacing: Space.g1) {
                 CalcNumber(text: n0(Double(t.kcal)), unit: "kcal a day")
                 Text(goal == .hold ? "Same as your maintenance"
-                     : "\(n0(Double(t.delta))) \(goal == .cut ? "under" : "over") maintenance, about \(n1(t.lbPerWeek)) lb a week")
+                     : "\(n0(Double(t.delta))) \(goal == .cut ? "under" : "over") maintenance, about \(mass(t.lbPerWeek)) a week")
                     .tSub()
                     .fixedSize(horizontal: false, vertical: true)
                 macroBar(t)
@@ -599,16 +611,17 @@ struct TargetsCalc: View {
             if lb > g, t.lbPerWeek > 0 {
                 let weeks = (lb - g) / t.lbPerWeek
                 let date = Date.now.addingTimeInterval(weeks * 7 * 86_400).formatted(.dateTime.month(.abbreviated).day())
-                title = Text("\(Text("\(n1(lb)) to \(n0(g)) lb").fontWeight(.bold)) around \(date), \(Int(weeks.rounded())) weeks")
+                title = Text("\(Text("\(mass(lb)) to \(mass(g, whole: true))").fontWeight(.bold)) around \(date), \(Int(weeks.rounded())) weeks")
             } else {
-                title = Text("\(Text("You're at \(n0(g)) lb").fontWeight(.bold)), your goal weight")
+                title = Text("\(Text("You're at \(mass(g, whole: true))").fontWeight(.bold)), your goal weight")
             }
-            sub = rate >= 1 ? "Faster than this tends to cost strength. Protein stays at 1 g per lb." : "Protein goes up to 1 g per lb to hold muscle while you lose."
+            let protein = BodyUnits.app == .metric ? "2.2 g per kg" : "1 g per lb"
+            sub = rate >= 1 ? "Faster than this tends to cost strength. Protein stays at \(protein)." : "Protein goes up to \(protein) to hold muscle while you lose."
         case .hold:
-            title = Text("\(Text("Hold about \(n0(lb)) lb").fontWeight(.bold)), within 2 lb either way")
+            title = Text("\(Text("Hold about \(mass(lb, whole: true))").fontWeight(.bold)), within \(BodyUnits.app == .metric ? "1 kg" : "2 lb") either way")
             sub = "A good place to push strength between a cut and a bulk."
         case .bulk:
-            title = Text("\(Text("About \(n1(t.lbPerWeek * 4.3)) lb a month").fontWeight(.bold)) of trend gain")
+            title = Text("\(Text("About \(mass(t.lbPerWeek * 4.3)) a month").fontWeight(.bold)) of trend gain")
             sub = rate > 0.25 ? "Faster bulks add more fat for the same muscle." : "Slow and steady keeps most of the gain as muscle."
         }
         return Board("Pace") {
@@ -808,7 +821,14 @@ struct MaxCalc: View {
 
     private var best: BodyNumbers.BestSet? { numbers.bestSets.first { $0.lift.hasPrefix(lift) } }
     private var max1: Double { BodyMath.epley(weight: Double(weight), reps: reps) }
-    private func at(_ p: Int) -> Int { Int(BodyMath.round(max1 * Double(p) / 100, to: 5)) }
+    /// A percent of the max, on 5 lb or on 2.5 kg.
+    private func at(_ p: Int) -> Int {
+        if kilos { return Units.pounds((max1 * Units.kgPerLb * Double(p) / 100 / KiloKit.barStep).rounded() * KiloKit.barStep, .kg) }
+        return Int(BodyMath.round(max1 * Double(p) / 100, to: 5))
+    }
+    private var kilos: Bool { Units.current == .kg }
+    /// The set's weight in whole units for the stepper: pounds, or kilograms.
+    private var shownWeight: Int { kilos ? Units.whole(weight, .kg) : weight }
 
     var body: some View {
         CalcScreen(title: "Your max") {
@@ -818,7 +838,9 @@ struct MaxCalc: View {
                 EmptyView()
             } content: {
                 HStack(spacing: 0) {
-                    stepper("Weight", value: weight, id: "weight", minus: { weight = Swift.max(45, weight - 5) }, plus: { weight = Swift.min(800, weight + 5) })
+                    stepper("Weight", value: shownWeight, id: "weight",
+                            minus: { weight = kilos ? Units.pounds(Double(Swift.max(20, shownWeight - 5)), .kg) : Swift.max(45, weight - 5) },
+                            plus: { weight = kilos ? Units.pounds(Double(Swift.min(360, shownWeight + 5)), .kg) : Swift.min(800, weight + 5) })
                     Rectangle().fill(BoardPalette.rule).frame(width: 0.5).accessibilityHidden(true)
                     stepper("Reps", value: reps, id: "reps", minus: { reps = Swift.max(1, reps - 1) }, plus: { reps = Swift.min(15, reps + 1) })
                 }
@@ -829,8 +851,9 @@ struct MaxCalc: View {
                 EmptyView()
             } content: {
                 VStack(alignment: .leading, spacing: Space.g2) {
-                    CalcNumber(text: n0(max1.rounded(.down)), unit: "lb est. max", rollIn: false)
-                    Text(reps == 1 ? "A single is your max" : "Epley: \(weight) × (1 + \(reps) ÷ 30)")
+                    CalcNumber(text: kilos ? n0((max1 * Units.kgPerLb).rounded(.down)) : n0(max1.rounded(.down)),
+                               unit: "\(Units.current.symbol) est. max", rollIn: false)
+                    Text(reps == 1 ? "A single is your max" : "Epley: \(shownWeight) × (1 + \(reps) ÷ 30)")
                         .tSub()
                         .monospacedDigit()
                     if reps > 10 {
@@ -857,7 +880,7 @@ struct MaxCalc: View {
                 plates
             }
 
-            UseButton(title: "Make \(goal) my goal", doneTitle: "Goal set: \(goal) lb", done: $done) {
+            UseButton(title: "Make \(lifted(goal)) my goal", doneTitle: "Goal set: \(Units.text(goal))", done: $done) {
                 UserDefaults.standard.set(goal, forKey: BodyKeys.maxGoal)
             }
             .accessibilityIdentifier("maxGoal")
@@ -921,7 +944,7 @@ struct MaxCalc: View {
             VStack(spacing: 2) {
                 Text("\(p)%").font(.caption2.weight(.bold))
                     .foregroundStyle(on ? Color.black : Sprint.muted)
-                RollNumber(at(p), font: .numeralStat, color: on ? Color.black : Color.white)
+                RollNumber(Units.whole(at(p)), font: .numeralStat, color: on ? Color.black : Color.white)
                     .padding(.trailing, 1)
                 Text("×\(BodyMath.reps(atPercent: Double(p)))").font(.caption2.weight(.semibold))
                     .foregroundStyle(on ? Color.black.opacity(0.6) : Sprint.faint)
@@ -931,16 +954,16 @@ struct MaxCalc: View {
             .background(on ? Color.white : Sprint.s2, in: .rect(cornerRadius: Radius.key, style: .continuous))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(p) percent, \(at(p)) pounds, about \(BodyMath.reps(atPercent: Double(p))) reps")
+        .accessibilityLabel("\(p) percent, \(Units.spoken(at(p))), about \(BodyMath.reps(atPercent: Double(p))) reps")
         .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityIdentifier("pct-\(p)")
     }
 
     private var plates: some View {
         let total = at(percent)
-        let side = Plates.perSide(Double(total), bar: Loading.bar, plates: Loading.plates)
+        let side = Loading.perSide(total)
         return VStack(alignment: .leading, spacing: Space.g3) {
-            Text("\(percent)% is \(total) lb. Each side").tCap()
+            Text("\(percent)% is \(Units.text(total)). Each side").tCap()
             HStack(spacing: Space.g4) {
                 BarSide(plates: side.list)
                     .frame(width: 120, alignment: .leading)
@@ -948,14 +971,14 @@ struct MaxCalc: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Plates.line(side.list)).font(.numeralStat)
                         .lineLimit(2).minimumScaleFactor(0.8)
-                    Text("on a \(Plates.text(Loading.bar)) lb bar").tCap()
+                    Text("on a \(Plates.text(Loading.bar)) \(Units.current.symbol) bar").tCap()
                 }
             }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(percent) percent is \(total) pounds. Each side: \(Plates.line(side.list))")
+        .accessibilityLabel("\(percent) percent is \(Units.spoken(total)). Each side: \(Plates.line(side.list))")
     }
 }
 
@@ -1001,11 +1024,12 @@ struct ScoreCalc: View {
                 Board("From your maxes") {
                     EmptyView()
                 } content: {
-                    MathRow(title: "Squat", value: "\(n0(Double(n.estimatedMax("Squat")))) lb")
-                    MathRow(title: "Bench", value: "\(n0(Double(n.estimatedMax("Bench")))) lb")
-                    MathRow(title: "Deadlift", value: "\(n0(Double(n.estimatedMax("Deadlift")))) lb")
-                    MathRow(title: "Total", value: "\(n0(Double(n.totalLb))) lb", total: true)
-                    MathRow(title: "Bodyweight, trend", value: "\(n1(n.lb ?? 0)) lb", divider: false)
+                    let u = Units.current.symbol
+                    MathRow(title: "Squat", value: "\(lifted(n.estimatedMax("Squat"))) \(u)")
+                    MathRow(title: "Bench", value: "\(lifted(n.estimatedMax("Bench"))) \(u)")
+                    MathRow(title: "Deadlift", value: "\(lifted(n.estimatedMax("Deadlift"))) \(u)")
+                    MathRow(title: "Total", value: "\(lifted(n.totalLb)) \(u)", total: true)
+                    MathRow(title: "Bodyweight, trend", value: mass(n.lb ?? 0), divider: false)
                 }
                 trend
                 ContextLine(text: "Built for meet totals. From gym maxes it's an estimate.")
@@ -1070,11 +1094,11 @@ struct PercentOfMax: View {
     var body: some View {
         let p = Int((Double(weight) / Double(Swift.max(1, max)) * 100).rounded())
         VStack(alignment: .leading, spacing: 2) {
-            Text("\(p)% of \(max)").font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
+            Text("\(p)% of \(Units.number(max))").font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
             HStack(alignment: .lastTextBaseline, spacing: 3) {
-                Text("\(weight)").font(.numeralTile).foregroundStyle(Color.white)
+                Text(Units.number(weight)).font(.numeralTile).foregroundStyle(Color.white)
                     .padding(.trailing, 2)
-                Text("lb").font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
+                Text(Units.current.symbol).font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
             }
             Text(p >= 100 ? "At or past your est. max" : "About \(BodyMath.reps(atPercent: Double(p))) reps in you").tCap()
         }

@@ -215,7 +215,7 @@ struct StrengthHistoryView: View {
 
     private func heroSpoken(_ best: (session: LiftSeries.Session, value: Double)?) -> String {
         guard let best else { return heroTag }
-        let unit = series.unit(heroMetric).replacingOccurrences(of: "lb", with: "pounds")
+        let unit = series.unit(heroMetric).replacingOccurrences(of: "lb", with: "pounds").replacingOccurrences(of: "kg", with: "kilograms")
         var parts = ["\(heroTag), all time: \(heroNumber(best.value)) \(unit)", heroSource(best.session)]
         for (days, word) in [(30, "30 days"), (90, "90 days")] {
             if let d = series.improvement(heroMetric, days: days) {
@@ -276,7 +276,7 @@ struct StrengthHistoryView: View {
             HStack(spacing: Space.tile) {
                 ForEach(keyWeights, id: \.self) { w in
                     Chip(title: series.lift.weightText(w), selected: weight == w, small: true) { weight = w }
-                        .accessibilityLabel("Reps at \(series.lift.weightText(w).replacingOccurrences(of: "lb", with: "pounds"))")
+                        .accessibilityLabel("Reps at \(series.lift.weightText(w).replacingOccurrences(of: "lb", with: "pounds").replacingOccurrences(of: "kg", with: "kilograms"))")
                         .accessibilityIdentifier("repsAt-\(w)")
                 }
             }
@@ -552,7 +552,7 @@ struct StrengthHistoryView: View {
     private func spoken(_ p: LiftSeries.Point) -> String {
         var parts = [LiftSeries.spokenDay(p.date), "top set \(series.spokenSet(p.session.top))"]
         if metric != .topSet {
-            let unit = series.unit(metric).replacingOccurrences(of: "lb", with: "pounds")
+            let unit = series.unit(metric).replacingOccurrences(of: "lb", with: "pounds").replacingOccurrences(of: "kg", with: "kilograms")
             parts.append("\(series.caption(metric, at: weight).lowercased()) \(LiftSeries.valueText(p.value)) \(unit)")
         }
         if let c = p.change {
@@ -564,7 +564,7 @@ struct StrengthHistoryView: View {
             parts.append(spokenDelta(p.sinceFirst, LiftSeries.shortDay(first.date)))
         }
         if series.lift.equipment == .barbell {
-            let side = Plates.perSide(Double(p.session.top.weight), bar: Loading.bar, plates: Loading.plates)
+            let side = Loading.perSide(p.session.top.weight)
             parts.append(side.list.isEmpty ? "just the bar" : "\(Plates.line(side.list)) a side")
         }
         if p.best { parts.append("new best") }
@@ -576,7 +576,7 @@ struct StrengthHistoryView: View {
     private func spokenDelta(_ d: Double, _ against: String) -> String {
         let n = Int(d.rounded())
         guard n != 0 else { return "same as \(against)" }
-        let unit = series.unit(metric).replacingOccurrences(of: "lb", with: "pounds")
+        let unit = series.unit(metric).replacingOccurrences(of: "lb", with: "pounds").replacingOccurrences(of: "kg", with: "kilograms")
         return "\(n > 0 ? "up" : "down") \(abs(n).formatted()) \(unit) on \(against)"
     }
 
@@ -690,7 +690,7 @@ struct SessionBoard: View {
                     change
                     Spacer(minLength: Space.g2)
                     if let e = session.estimate {
-                        Text("Est. 1RM \(e)").tCap()
+                        Text("Est. 1RM \(Units.number(e))").tCap()
                     }
                 }
                 .padding(.horizontal, 14)
@@ -719,14 +719,14 @@ struct SessionBoard: View {
 
     /// "185×8" as "185 × 8".
     private static func spaced(_ set: String) -> String {
-        set.replacingOccurrences(of: "×", with: " × ")
+        LiftHistory.shownSet(set).replacingOccurrences(of: "×", with: " × ")
     }
 
     /// "4 sets · 5,280 lb"
     private var summary: String {
         let sets = countLabel(session.setCount, "set")
         guard session.volume > 0, series.countsVolume else { return sets }
-        return "\(sets) · \(session.volume.grouped) lb"
+        return "\(sets) · \(Units.whole(session.volume).grouped) \(Units.current.symbol)"
     }
 
     private func chip(_ set: LoggedSet, top: Bool, record: Bool) -> some View {
@@ -772,7 +772,7 @@ struct SessionBoard: View {
         for drop in series.drops[session.date] ?? [] {
             parts.append("drop set after set \(drop.after + 1): \(drop.set.replacingOccurrences(of: "×", with: " by "))")
         }
-        if session.volume > 0, series.countsVolume { parts.append("volume \(session.volume.grouped) pounds") }
+        if session.volume > 0, series.countsVolume { parts.append("volume \(Units.whole(session.volume).grouped) \(Units.current.spoken)") }
         switch series.change(of: session) {
         case .first: parts.append("first time logged")
         case .same: parts.append("same top set as last time")
@@ -810,11 +810,11 @@ struct HistoryLoadVisual: View {
             switch lift.equipment {
             case .barbell:
                 // Exactly what the plate maths returns, leftover and all.
-                BarbellLoadView(perSide: Plates.perSide(Double(weight), bar: Loading.bar, plates: Loading.plates).list,
+                BarbellLoadView(perSide: Loading.perSide(weight).list,
                                 barWeight: Int(Loading.bar), animated: false)
             case .dumbbell:
                 // Per hand, as logged: one bell with its number, never doubled.
-                DumbbellArtView(weight: weight, pair: lift.isPair, compact: true)
+                DumbbellArtView(pounds: weight, pair: lift.isPair, compact: true)
             default:
                 Color.clear
             }

@@ -129,7 +129,7 @@ struct TrendChart: View {
         }
     }
 
-    private var unit: String { kind == .sleep ? "h" : "lb" }
+    private var unit: String { kind == .sleep ? "h" : Units.current.symbol }
 
     private func format(_ v: Double) -> String {
         switch kind {
@@ -258,9 +258,9 @@ struct TrendChart: View {
     private func spoken(_ p: TrendPoint) -> String {
         let v = format(p.value)
         switch kind {
-        case .strength: return "\(v) pounds estimated max\(p.record ? ", record" : "")"
-        case .volume: return "\(v) pounds\(p.partial ? ", so far this week" : "")"
-        case .bodyweight: return "\(v) pounds"
+        case .strength: return "\(v) \(Units.current.spoken) estimated max\(p.record ? ", record" : "")"
+        case .volume: return "\(v) \(Units.current.spoken)\(p.partial ? ", so far this week" : "")"
+        case .bodyweight: return "\(v) \(Units.current.spoken)"
         case .sleep: return "\(v) hours\(p.value < 6 ? ", short night" : "")"
         }
     }

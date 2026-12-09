@@ -178,7 +178,7 @@ struct LiftDetailSheet: View {
     }
 
     private var loadLabel: String {
-        lift.equipment == .barbell ? "Plates for \(lift.today) pounds" : "Dumbbells for \(lift.today) pounds"
+        lift.equipment == .barbell ? "Plates for \(Units.spoken(lift.today))" : "Dumbbells for \(Units.spoken(lift.today))"
     }
 
     // MARK: Tabs

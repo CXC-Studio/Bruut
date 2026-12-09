@@ -1392,8 +1392,8 @@ enum LiftKit {
         if let lift, (weights.count == 1), let w = weights.first {
             return "\(day): \(lift.weightText(w)) × \(reps.joined(separator: ", "))"
         }
-        let unit = lift.map { $0.weightHeader.lowercased() } ?? "lb"
-        let list = zip(session, reps).map { "\($0.0.weight)×\($0.1)" }.joined(separator: ", ")
+        let unit = lift.map { $0.weightHeader.lowercased() } ?? Units.current.symbol
+        let list = zip(session, reps).map { "\(Units.number($0.0.weight))×\($0.1)" }.joined(separator: ", ")
         return "\(day): \(list)\(unit.isEmpty ? "" : " " + unit)"
     }
 
@@ -1408,7 +1408,7 @@ enum LiftKit {
             total += lift.volume(of: e)
         }
         guard total > 0 else { return nil }
-        return "\(total.grouped) lb moved" + (lift.isPair ? ", both hands counted" : "")
+        return "\(Units.whole(total).grouped) \(Units.current.symbol) moved" + (lift.isPair ? ", both hands counted" : "")
     }
 }
 

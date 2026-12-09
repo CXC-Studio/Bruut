@@ -63,8 +63,8 @@ extension LiftRow {
     static func top(_ lift: Lift) -> String {
         switch lift.equipment {
         case .bodyweight: return "BW"
-        case .weighted: return lift.today > 0 ? "+\(lift.today)" : "BW"
-        default: return lift.today > 0 ? "\(lift.today)" : "–"
+        case .weighted: return lift.today > 0 ? "+\(Units.number(lift.today))" : "BW"
+        default: return lift.today > 0 ? Units.number(lift.today) : "–"
         }
     }
 

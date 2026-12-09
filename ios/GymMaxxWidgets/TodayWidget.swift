@@ -252,7 +252,7 @@ private struct TodayView: View {
         HStack(spacing: 16) {
             if let sec = t.seconds { InlineStat(glyph: "clock", value: "\(max(1, Int((Double(sec) / 60).rounded())))", unit: "min") }
             InlineStat(glyph: "stack", value: "\(t.sets)", unit: "sets")
-            if t.volume > 0 { InlineStat(glyph: "barbell", value: WidgetText.number(t.volume), unit: "lb") }
+            if t.volume > 0 { InlineStat(glyph: "barbell", value: WidgetText.number(Units.whole(t.volume)), unit: Units.current.symbol) }
         }
     }
 

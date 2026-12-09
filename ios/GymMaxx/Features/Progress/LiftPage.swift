@@ -139,7 +139,7 @@ struct LiftPage: View {
     private func metricTitle(_ m: LiftSeries.Metric) -> String {
         switch m {
         case .estimate: return "Est. max"
-        case .repsAt: return series.keyWeights().first.map { "Reps at \($0)" } ?? "Reps at"
+        case .repsAt: return series.keyWeights().first.map { "Reps at \(Units.number($0))" } ?? "Reps at"
         default: return m.title
         }
     }
@@ -170,10 +170,11 @@ struct LiftPage: View {
         let m = series.heroMetric
         let best = series.best(m)
         let value = best.map { LiftSeries.valueText($0.value) } ?? "–"
-        let d = series.improvement(m, days: 90, now: HomeDemo.now).map { Int($0.rounded()) }
+        let raw = series.improvement(m, days: 90, now: HomeDemo.now)
+        let d = raw.map { Int($0.rounded()) }
         let state: String
-        if let d, d > 0 {
-            state = "▲ \(d) in 90 days"
+        if let raw, raw >= 0.25, let up = LiftSeries.delta(raw) {
+            state = "▲ \(up.dropFirst()) in 90 days"
         } else if d != nil {
             state = "Held over 90 days"
         } else {
@@ -238,12 +239,14 @@ struct LiftPage: View {
     private func maths(_ i: Int) -> Text {
         let p = points[i]
         let unit = series.unit(metric)
-        let change = p.change.map { Int($0.rounded()) }
+        // Whole numbers, or halves in kilograms: "2.5 kg over Oct 26".
+        let change: Double? = p.change.map { Units.current == .kg ? ($0 * 2).rounded() / 2 : $0.rounded() }
+        let c2: (Double) -> String = { LiftSeries.valueText(abs($0)) }
         let before = i > 0 ? points[i - 1].session.date.formatted(.dateTime.month(.abbreviated).day()) : "the session before"
         if p.best {
             let lead = Text("Your best.").foregroundStyle(Sprint.gold).bold()
             if let c = change, c != 0 {
-                return Text("\(lead) \(abs(c)) \(unit) over \(before).")
+                return Text("\(lead) \(c2(c)) \(unit) over \(before).")
             }
             return Text("\(lead) The highest yet.")
         }
@@ -251,9 +254,9 @@ struct LiftPage: View {
         if c == 0 { return Text("Same as \(before).") }
         let up = series.higherIsBetter(metric) ? c > 0 : c < 0
         if up {
-            return Text("\(Text("▲ \(abs(c)) \(unit)").foregroundStyle(Sprint.green)) on \(before).")
+            return Text("\(Text("▲ \(c2(c)) \(unit)").foregroundStyle(Sprint.green)) on \(before).")
         }
-        return Text("\(abs(c)) \(unit) under \(before).")
+        return Text("\(c2(c)) \(unit) under \(before).")
     }
 
     // MARK: Records
@@ -268,7 +271,7 @@ struct LiftPage: View {
         if let top { out.append(ProgressStat(value: series.compactSet(top), word: "heaviest", gold: true)) }
         if let w = series.keyWeights().first, lift.equipment != .bodyweight {
             let most = series.allSets.filter { $0.weight == w }.map(\.reps).max() ?? 0
-            if most > 0 { out.append(ProgressStat(value: "\(most)", word: "reps at \(w)")) }
+            if most > 0 { out.append(ProgressStat(value: "\(most)", word: "reps at \(Units.number(w))")) }
         }
         if plates > 0 { out.append(ProgressStat(value: "\(plates)", word: plates == 1 ? "plate" : "plates", gold: true)) }
         return out
@@ -348,6 +351,10 @@ private struct SessionRow: View {
                     .font(ProgressLook.rowSub)
                     .foregroundStyle(ProgressLook.quiet)
                     .lineLimit(1)
+                // Notes written on its sets, each with its set number.
+                ForEach(notes, id: \.self) { note in
+                    NoteLine(text: note, lines: 2)
+                }
             }
             Spacer(minLength: Space.g2)
             change
@@ -371,11 +378,16 @@ private struct SessionRow: View {
         return Text("\(top)\(Text(" · " + rest.joined(separator: " · ")).font(ProgressLook.rowRest).foregroundStyle(ProgressLook.second))")
     }
 
+    /// "Set 2: felt fast", one per set with a note.
+    private var notes: [String] {
+        session.sets.compactMap { s in s.note.map { "Set \(s.position + 1): \($0)" } }
+    }
+
     /// "4 sets · 5,920 lb", or "↳ D1 135 × 10 · 7,110 lb".
     private var detail: String {
-        let volume = session.volume > 0 ? " · \(session.volume.formatted()) lb" : ""
+        let volume = session.volume > 0 ? " · \(Units.total(session.volume)) \(Units.current.symbol)" : ""
         if let drop = series.drops[session.date]?.first {
-            return "↳ D1 \(drop.set.replacingOccurrences(of: "×", with: " × "))\(volume)"
+            return "↳ D1 \(LiftHistory.shownSet(drop.set).replacingOccurrences(of: "×", with: " × "))\(volume)"
         }
         return "\(session.setCount) \(session.setCount == 1 ? "set" : "sets")\(volume)"
     }
@@ -562,6 +574,7 @@ struct LiftDots: View {
 
     nonisolated private static func axis(_ v: Double) -> String {
         if v >= 10_000 { return "\(Int(v / 1000))k" }
+        if abs(v - v.rounded()) >= 0.05 { return Units.trim(v) }
         return "\(Int(v.rounded()))"
     }
 }

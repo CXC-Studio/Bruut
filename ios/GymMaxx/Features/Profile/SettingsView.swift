@@ -8,6 +8,9 @@ import UserNotifications
 struct SettingsView: View {
     @Environment(WorkoutSession.self) private var session
     @AppStorage(Loading.barKey) private var bar = 45.0
+    @AppStorage(Loading.barKgKey) private var barKg = KiloKit.bar
+    /// Pounds or kilograms (`Units`). A new install starts on the region's.
+    @AppStorage(Units.key) private var unitRaw = WeightUnit.lb.rawValue
     @AppStorage("restMain") private var restMain = 150
     @AppStorage(CoachVoice.storageKey) private var voice = CoachVoice.plain.rawValue
     @AppStorage(Recovery.offKey) private var healthOff = false
@@ -73,14 +76,26 @@ struct SettingsView: View {
         }
     }
 
+    private var unit: WeightUnit { WeightUnit(rawValue: unitRaw) ?? .lb }
+
     // MARK: Boards
 
     private var training: some View {
         BoardGroup(title: "Training") {
-            // Kilograms aren't built yet, so there's nothing to pick.
-            BoardRow(title: "Units", detail: "Pounds everywhere for now", value: "lb")
-                .accessibilityIdentifier("settingsUnits")
-            link("Bar and plates", value: "\(Plates.text(bar)) lb bar", id: "settingsEquipment") { EquipmentSettingsView() }
+            BoardControlRow(title: "Units", sub: unit == .kg ? "Kilograms for every weight, plate and program" : "Pounds for every weight, plate and program") {
+                SegmentedTrack(options: WeightUnit.allCases, selected: unit, title: { $0.symbol },
+                               identifier: { "unit-\($0.rawValue)" }, label: "Units") { picked in
+                    guard picked != unit else { return }
+                    withAnimation(Motion.snap) { unitRaw = picked.rawValue }
+                    Units.set(picked)
+                    // The widgets and the Live Activity follow.
+                    WidgetSync.publish(session)
+                    HomeWidgets.refresh()
+                }
+                .frame(width: 120)
+            }
+            .accessibilityIdentifier("settingsUnits")
+            link("Bar and plates", value: "\(Plates.text(unit == .kg ? barKg : bar)) \(unit.symbol) bar", id: "settingsEquipment") { EquipmentSettingsView() }
             BoardControlRow(title: "Rest timer", sub: "Big lifts. Accessories keep their own.") {
                 Stepper(Duration.seconds(restMain).formatted(.time(pattern: .minuteSecond)), value: $restMain, in: 60...300, step: 15)
                     .font(.subheadline.weight(.semibold))
@@ -454,33 +469,53 @@ struct FeelSettingsView: View {
 }
 
 /// Every set you've logged, oldest first, as CSV. One workout's sets share
-/// its date and time, which is how rows group into workouts.
+/// its date and time, which is how rows group into workouts. Weights are in
+/// both units, named in the header: `weight_lb` as stored (whole pounds),
+/// `weight_kg` as the app shows kilograms (to the half). Then the set's note
+/// and the workout's note. Lifts you made yourself are there by name like
+/// any other, deleted ones included.
 enum WorkoutExport {
-    static let header = "workout_date,lift,set,weight_lb,reps,reps_right,rpe"
+    static let header = "workout_date,lift,set,weight_lb,reps,reps_right,rpe,weight_kg,set_note,workout_note"
 
     /// The file, or nil when nothing has been logged yet.
     static func file() -> URL? {
+        guard let text = csv(sets: LiftHistory.all, logs: TrainingLog.logs) else { return nil }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Bruut workouts.csv")
+        do {
+            try text.write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            return nil
+        }
+        return url
+    }
+
+    /// The CSV text for these sets, with each workout's note from the log;
+    /// nil when there are no sets.
+    static func csv(sets all: [LoggedSet], logs: [WorkoutLog]) -> String? {
         // By workout time; within a workout, in the order the sets were saved.
-        let sets = LiftHistory.all.enumerated()
+        let sets = all.enumerated()
             .sorted { a, b in a.element.date != b.element.date ? a.element.date < b.element.date : a.offset < b.offset }
             .map { $0.element }
         guard !sets.isEmpty else { return nil }
+        let notes = Dictionary(logs.compactMap { log in log.note.map { (log.date, $0) } }, uniquingKeysWith: { a, _ in a })
         let stamp = DateFormatter()
         stamp.locale = Locale(identifier: "en_US_POSIX")
         stamp.dateFormat = "yyyy-MM-dd HH:mm"
         var rows = [header]
         for s in sets {
-            let lift = "\"" + s.lift.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+            let lift = quoted(s.lift)
             let right = s.repsRight.map(String.init) ?? ""
             let rpe = s.rpe.map { String(format: "%g", $0) } ?? ""
-            rows.append("\(stamp.string(from: s.date)),\(lift),\(s.position + 1),\(s.weight),\(s.reps),\(right),\(rpe)")
+            let kg = Units.number(s.weight, .kg)
+            let setNote = s.note.map(quoted) ?? ""
+            let workoutNote = notes[s.date].map(quoted) ?? ""
+            rows.append("\(stamp.string(from: s.date)),\(lift),\(s.position + 1),\(s.weight),\(s.reps),\(right),\(rpe),\(kg),\(setNote),\(workoutNote)")
         }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Bruut workouts.csv")
-        do {
-            try rows.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
-        } catch {
-            return nil
-        }
-        return url
+        return rows.joined(separator: "\n")
+    }
+
+    /// A field in quotes, its own quotes doubled.
+    static func quoted(_ text: String) -> String {
+        "\"" + text.replacingOccurrences(of: "\"", with: "\"\"") + "\""
     }
 }

@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 // What Train reads beyond the session: the kit you can use, how long your
 // sets really take, the workouts you could repeat and the routines you saved.
@@ -173,17 +174,34 @@ struct PastWorkout: Identifiable {
 /// Routines you saved from Train, kept as plain plans in UserDefaults, newest
 /// first. Using one makes it today's plan, the same way a finished workout
 /// does. UI tests never write here.
+///
+/// There's no cap: every routine you save is kept until you delete it.
+/// (Until 9 Dec 2026 a 21st save silently deleted the oldest.) A free-tier
+/// limit, when there is one, must refuse the save with a message, never
+/// drop a routine. Saved through `HistoryStore`, so a list that doesn't
+/// read is kept aside rather than written over, and the list it replaces
+/// stays as the backup. Lists saved before that (a bare JSON array) read.
 @MainActor
 enum SavedRoutines {
     static let key = "savedRoutines"
-    static let limit = 20
+    static let version = 1
+    private static let log = Logger(subsystem: "com.skyhuddle.bruut", category: "history")
 
-    static func decode(_ data: Data) -> [SavedPlan] {
-        guard !data.isEmpty else { return [] }
-        return (try? JSONDecoder().decode([SavedPlan].self, from: data)) ?? []
+    /// Where the routines are kept. Unit tests point it at a suite of their own.
+    static var defaults: UserDefaults = .standard
+
+    private static var store: HistoryStore<SavedPlan> {
+        HistoryStore(key: key, version: version, defaults: defaults, log: log)
     }
 
-    static var all: [SavedPlan] { decode(UserDefaults.standard.data(forKey: key) ?? Data()) }
+    /// The routines in some saved bytes: the versioned list, or the bare
+    /// array older builds wrote. Empty when they don't read.
+    static func decode(_ data: Data) -> [SavedPlan] {
+        guard !data.isEmpty else { return [] }
+        return store.decode(data) ?? []
+    }
+
+    static var all: [SavedPlan] { store.load() }
 
     /// The plans the Plans page lists: yours, or under -uiTesting (which
     /// never saves any) two of the demo lifter's days, so the walk shows
@@ -200,22 +218,32 @@ enum SavedRoutines {
     }
 
     /// Saves the lifts under a name, replacing a routine of the same name.
+    /// Every other routine is kept, however many there are.
     static func save(name: String, lifts: [Lift]) {
         guard !Motion.uiTesting, !lifts.isEmpty else { return }
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let title = clean.isEmpty ? WorkoutSession.autoName(lifts.map(\.name)) : clean
         var list = all.filter { $0.name.lowercased() != title.lowercased() }
         list.insert(SavedPlan(name: title, lifts: lifts.map { $0.withoutHistory.saved }), at: 0)
-        write(Array(list.prefix(limit)))
+        store.save(list)
     }
 
     static func delete(_ name: String) {
-        write(all.filter { $0.name != name })
+        store.save(all.filter { $0.name != name })
     }
 
-    private static func write(_ list: [SavedPlan]) {
-        guard let data = try? JSONEncoder().encode(list) else { return }
-        UserDefaults.standard.set(data, forKey: key)
+    /// A lift you made was renamed: routines with it use the new name.
+    static func rename(_ old: String, to new: String) {
+        guard !Motion.uiTesting else { return }
+        var list = all
+        var changed = false
+        for i in list.indices {
+            for j in list[i].lifts.indices where list[i].lifts[j].name.lowercased() == old.lowercased() {
+                list[i].lifts[j].name = new
+                changed = true
+            }
+        }
+        if changed { store.save(list) }
     }
 }
 
@@ -276,13 +304,14 @@ extension Lift {
     /// The weight column on a Train board: "230", "BW", "+25", or a dash
     /// for a lift with no weight yet. The unit line says "each" for a pair.
     func boardWeight(_ w: Int) -> (value: String, unit: String?) {
+        let n = Units.number(w)
         switch equipment {
         case .bodyweight: return ("BW", nil)
-        case .weighted: return (w > 0 ? "+\(w)" : "BW", nil)
-        case .assisted: return (w > 0 ? "\(w)" : "–", "assist")
+        case .weighted: return (w > 0 ? "+\(n)" : "BW", nil)
+        case .assisted: return (w > 0 ? n : "–", "assist")
         default:
             guard w > 0 else { return ("–", nil) }
-            return ("\(w)", isPair ? "each" : nil)
+            return (n, isPair ? "each" : nil)
         }
     }
 

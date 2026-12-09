@@ -21,6 +21,23 @@ struct GymMaxxApp: App {
     /// nothing: no onboarding, Health, notifications or widgets.
     static let hostsUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
+    init() {
+        Self.settleUnit()
+    }
+
+    /// The weight unit, once per install: a phone that has already been
+    /// through onboarding stays on pounds (everything it showed was in
+    /// pounds); a new install starts on its region's unit (kilograms
+    /// outside the US). Settings › Units changes it any time. The unit
+    /// tests and the screenshot walk (-weightUnit) set their own.
+    private static func settleUnit() {
+        guard !hostsUnitTests else { return }
+        if !Motion.uiTesting, !Units.isSet {
+            Units.set(UserDefaults.standard.bool(forKey: "onboarded") ? .lb : WeightUnit.forRegion())
+        }
+        Units.mirror()
+    }
+
     var body: some Scene {
         WindowGroup {
             Group {
@@ -356,7 +373,9 @@ struct RootView: View {
         case "editor":
             // TrainView opens its Edit sheet when it sees this screen.
             tab = .train
-        case "library":
+        case "library", "libraryCustom", "customExercise":
+            // "libraryCustom": searching for your own lift (-customDemo);
+            // "customExercise": the sheet to make one, over the library.
             tab = .train
             trainPath.append(Route.library(dumbbells: false))
         case "plans":
@@ -380,7 +399,8 @@ struct RootView: View {
         // walk's log has the app's main thread when a stop is stuck. Each
         // stop notes when it's on screen (`ScreenStage.ready`) and
         // Scripts/screens.sh waits for it.
-        case "loggerEmpty", "loggerPad", "loggerMid", "record", "done", "logger", "share":
+        case "loggerEmpty", "loggerPad", "loggerMid", "record", "done", "logger", "share",
+             "loggerNotes", "loggerNoteSheet", "doneNotes":
             ScreenStage.inline = true
             // Once a process: a second appearance mustn't tick the sets again.
             guard !ScreenStage.workoutStaged else { break }
@@ -393,18 +413,24 @@ struct RootView: View {
             // "loggerPad": LoggerView opens the pad on set 1's weight when
             // it appears.
             session.start()
+            // The notes stops: a note on set 1 and on the workout (the
+            // logger opens set 1's note sheet on "loggerNoteSheet").
+            if ["loggerNotes", "loggerNoteSheet", "doneNotes"].contains(screen) {
+                session.setNote("Paused 1 s on the chest. Belt on from here.", lift: session.lift.id, set: 0)
+                session.setWorkoutNote("Gym was packed: benched in the far rack.")
+            }
             // "share": Done with its share sheet up (DoneView opens it).
-            guard ["loggerMid", "record", "done", "share"].contains(screen) else { break }
+            guard ["loggerMid", "record", "done", "share", "doneNotes", "loggerNotes"].contains(screen) else { break }
             // A record needs a best to beat: 5 lb over it on set 1
             // (the trained account's lifts have one).
-            if screen != "loggerMid", session.lift.best > 0 {
+            if screen != "loggerMid", screen != "loggerNotes", session.lift.best > 0 {
                 session.pickWeight(session.lift.best + 5)
             }
             _ = session.log(0)
             if screen != "record" {
                 _ = session.log(1)
             }
-            if screen == "done" || screen == "share" {
+            if screen == "done" || screen == "share" || screen == "doneNotes" {
                 // Three sets in, so it reads Trained, not a short session.
                 _ = session.log(2)
                 ScreenStage.note("staged sets")
@@ -489,9 +515,9 @@ enum ScreenStage {
     /// before the walk's screenshot is worth taking.
     private static func waitsFor(_ screen: String) -> String? {
         switch screen {
-        case "logger", "loggerMid", "record", "loggerEmpty": "logger"
+        case "logger", "loggerMid", "record", "loggerEmpty", "loggerNotes", "loggerNoteSheet": "logger"
         case "loggerPad": "pad"
-        case "done", "share": "done"
+        case "done", "share", "doneNotes": "done"
         case "editor": "editor"
         case "trainActive", "homeActive": "active"
         default: nil

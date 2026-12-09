@@ -108,8 +108,9 @@ nonisolated struct MonthRecap: Sendable {
             let prior = range(before)
             let mine = logs.filter { r.contains($0.date) }
             let previous = logs.filter { prior.contains($0.date) }
-            let volume = mine.reduce(0) { $0 + $1.volume }
-            let priorVolume = previous.reduce(0) { $0 + $1.volume }
+            // In your unit: the recap's "k"s are thousands of pounds or kilograms.
+            let volume = Units.whole(mine.reduce(0) { $0 + $1.volume })
+            let priorVolume = Units.whole(previous.reduce(0) { $0 + $1.volume })
             let records = mine.reduce(0) { $0 + $1.records.count }
             let priorRecords = previous.reduce(0) { $0 + $1.records.count }
             let top = sets.filter { r.contains($0.date) }
@@ -119,7 +120,7 @@ nonisolated struct MonthRecap: Sendable {
             // month's weeks, for the target and the scaled bars.
             let spans = Self.weeks(of: r, calendar: cal)
             let weeks: [Double] = spans.map { w in
-                Double(mine.filter { $0.date >= w.lowerBound && $0.date < w.upperBound }.reduce(0) { $0 + $1.volume })
+                Double(Units.whole(mine.filter { $0.date >= w.lowerBound && $0.date < w.upperBound }.reduce(0) { $0 + $1.volume }))
             }
             // Volume a week through the month for the board: every week the
             // month touches, so the bars add up to the total, the edge weeks
@@ -153,7 +154,7 @@ nonisolated struct MonthRecap: Sendable {
                               volumeChange: priorVolume > 0 ? Int((Double(volume - priorVolume) / Double(priorVolume) * 100).rounded()) : 0,
                               bodyweight: nil, bodyweightChange: nil,
                               records: records, recordsChange: records - priorRecords,
-                              best: top.map { "\($0.lift) \($0.weight) × \($0.reps)" } ?? "No sets logged",
+                              best: top.map { "\($0.lift) \(Units.number($0.weight)) × \($0.reps)" } ?? "No sets logged",
                               volumeBars: bars, bodyweightTrend: [],
                               year: start.formatted(.dateTime.year()), hours: hours, recordList: list,
                               weekVolumes: board.map { $0.volume },
@@ -195,7 +196,7 @@ nonisolated struct MonthRecap: Sendable {
                 return month.contains(d)
             }.count
             let from = max(start, month.lowerBound), to = min(end, month.upperBound)
-            let volume = logs.filter { $0.date >= from && $0.date < to }.reduce(0) { $0 + $1.volume }
+            let volume = Units.whole(logs.filter { $0.date >= from && $0.date < to }.reduce(0) { $0 + $1.volume })
             let partial = inside < 4
             if !partial || volume > 0 { out.append((start: from, volume: volume, partial: partial)) }
             start = end
@@ -426,7 +427,7 @@ struct MonthlyRecapView: View {
 
     /// "294k lb · 221 sets · 14h 10m".
     private var totals: [ProgressStat] {
-        var out: [ProgressStat] = [ProgressStat(value: "\(month.volume)k", word: "lb")]
+        var out: [ProgressStat] = [ProgressStat(value: "\(month.volume)k", word: Units.current.symbol)]
         if let sets = month.sets { out.append(ProgressStat(value: "\(sets)", word: sets == 1 ? "set" : "sets")) }
         if let h = month.hours {
             let minutes = Int((h * 60).rounded())
@@ -489,7 +490,7 @@ struct MonthlyRecapView: View {
         .padding(16)
         .aheadTile()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Volume by week. \(month.volume) thousand pounds in \(month.name).")
+        .accessibilityLabel("Volume by week. \(month.volume) thousand \(Units.current.spoken) in \(month.name).")
         .accessibilityIdentifier("recapVolume")
     }
 
@@ -567,7 +568,7 @@ struct MonthlyRecapView: View {
 
     private var shareText: String {
         let score = month.score.map { "strength score \($0), " } ?? ""
-        return "My \(month.name) on Bruut: \(score)\(month.workouts) workouts, \(month.volume)k lb moved, \(month.records) records."
+        return "My \(month.name) on Bruut: \(score)\(month.workouts) workouts, \(month.volume)k \(Units.current.symbol) moved, \(month.records) records."
     }
 }
 
@@ -588,7 +589,7 @@ private struct BodyweightBoard: View {
             VStack(alignment: .leading, spacing: Space.g3) {
                 if month.bodyweight != nil {
                     VStack(alignment: .leading, spacing: 2) {
-                        HeroNumber(value: month.bodyweightText, unit: "lb")
+                        HeroNumber(value: month.bodyweightText, unit: BodyUnits.app.massSymbol)
                         if let line = changeLine {
                             Text(line).tSub()
                         }
@@ -614,7 +615,7 @@ private struct BodyweightBoard: View {
     private var changeLine: String? {
         guard let c = month.bodyweightChange else { return nil }
         if abs(c) < 0.05 { return "Same as \(month.previous)" }
-        return "\(c > 0 ? "Up" : "Down") \(String(format: "%.1f", abs(c))) lb from \(month.previous)"
+        return "\(c > 0 ? "Up" : "Down") \(String(format: "%.1f", abs(c))) \(BodyUnits.app.massSymbol) from \(month.previous)"
     }
 }
 

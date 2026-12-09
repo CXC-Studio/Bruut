@@ -22,7 +22,7 @@ enum YearBookPage: Int, CaseIterable {
     var title: String {
         switch self {
         case .months: "Workouts by month"
-        case .pounds: "Pounds moved"
+        case .pounds: Units.current == .kg ? "Kilograms moved" : "Pounds moved"
         case .topLift: "Most-trained lift"
         case .records: "Records"
         case .streak: "Longest streak"
@@ -238,7 +238,7 @@ struct YearInIronPage: View {
     // MARK: Share
 
     private func shareText(_ recap: YearInIron) -> String {
-        "My \(String(recap.year)) on Bruut: \(countLabel(recap.workouts, "workout")), \(WorkoutText.number(recap.volume)) lb lifted, \(countLabel(recap.records, "record"))."
+        "My \(String(recap.year)) on Bruut: \(countLabel(recap.workouts, "workout")), \(WorkoutText.number(Units.whole(recap.volume))) \(Units.current.symbol) lifted, \(countLabel(recap.records, "record"))."
     }
 
     /// The one white button: the year as a story card.
@@ -381,7 +381,7 @@ private struct YearMonthsPage: View {
     }
 
     private var rows: [(page: YearBookPage, value: String)] {
-        var out: [(page: YearBookPage, value: String)] = [(.pounds, "\(ProgressTileRules.shortPounds(recap.volume)) lb")]
+        var out: [(page: YearBookPage, value: String)] = [(.pounds, "\(ProgressTileRules.shortPounds(Units.whole(recap.volume))) \(Units.current.symbol)")]
         if let top = recap.topLift { out.append((.topLift, top.name.split(separator: " ").first.map(String.init) ?? top.name)) }
         out.append((.records, "\(recap.plates.count)"))
         out.append((.streak, "\(streak) \(streak == 1 ? "wk" : "wks")"))
@@ -448,17 +448,19 @@ private struct YearPoundsPage: View {
     let recap: YearInIron
 
     var body: some View {
-        let vols = recap.monthVolumes
+        // In your unit: the book's totals are pounds or whole kilograms.
+        let vols = recap.monthVolumes.map { Units.whole($0) }
+        let u = Units.current.symbol
         let shown = vols.indices.filter { vols[$0] > 0 }
         let busiest = shown.max { vols[$0] < vols[$1] }
         VStack(alignment: .leading, spacing: 0) {
-            ProgressHero(number: WorkoutText.compact(recap.volume), noun: "lb", state: "moved in \(String(recap.year))", size: 72)
-                .accessibilityLabel("\(WorkoutText.number(recap.volume)) pounds moved")
+            ProgressHero(number: WorkoutText.compact(Units.whole(recap.volume)), noun: u, state: "moved in \(String(recap.year))", size: 72)
+                .accessibilityLabel("\(WorkoutText.number(Units.whole(recap.volume))) \(Units.current.spoken) moved")
             if let c = recap.comparison {
                 ProgressSentence(words: ProgressWords([.plain("About "), .bold(c.phrase), .plain(".")]))
                     .padding(.top, 22)
             }
-            BookTile(caps: "By month", trailing: "a dot is 10,000 lb") {
+            BookTile(caps: "By month", trailing: "a dot is 10,000 \(u)") {
                 VStack(spacing: 4) {
                     ForEach(shown.suffix(6), id: \.self) { m in
                         HStack(spacing: 10) {
@@ -477,7 +479,7 @@ private struct YearPoundsPage: View {
             .padding(.top, 18)
             if let b = busiest {
                 ProgressStats(stats: [ProgressStat(value: ProgressTileRules.shortPounds(vols[b]), word: "in \(recap.monthNames[b])"),
-                                      ProgressStat(value: WorkoutText.number(recap.volume / max(1, recap.workouts)), word: "lb a workout")])
+                                      ProgressStat(value: WorkoutText.number(Units.whole(recap.volume) / max(1, recap.workouts)), word: "\(u) a workout")])
                     .padding(.top, 18)
             }
             if !recap.liftVolumes.isEmpty {
@@ -495,7 +497,7 @@ private struct YearPoundsPage: View {
                                     }
                                 }
                                 .frame(height: 8)
-                                Text(ProgressTileRules.shortPounds(s.pounds)).font(TileType.number(13)).foregroundStyle(Color.white)
+                                Text(ProgressTileRules.shortPounds(Units.whole(s.pounds))).font(TileType.number(13)).foregroundStyle(Color.white)
                                     .frame(width: 46, alignment: .trailing)
                             }
                             .frame(height: 40)
@@ -583,14 +585,14 @@ private struct YearTopLiftPage: View {
     /// "Your most-trained lift: **19 sessions**. Its estimated max went from 205 to 241."
     private func sentence(_ top: YearInIron.TopLift, first: Int?, best: Int?) -> ProgressWords {
         var runs: [ProgressWords.Run] = [.plain("Your most-trained lift: "), .bold("\(top.workouts) sessions"), .plain(".")]
-        if let f = first, let b = best, b > f { runs.append(.plain(" Its estimated max went from \(f) to \(b).")) }
+        if let f = first, let b = best, b > f { runs.append(.plain(" Its estimated max went from \(Units.number(f)) to \(Units.number(b)).")) }
         return ProgressWords(runs)
     }
 
     private func stats(series: LiftSeries, volume: Int, first: Int?, best: Int?) -> [ProgressStat] {
         var out = [ProgressStat(value: "\(series.sessions.count)", word: "sessions")]
-        if volume > 0 { out.append(ProgressStat(value: WorkoutText.compact(volume), word: "lb")) }
-        if let f = first, let b = best, b > f { out.append(ProgressStat(value: "▲\(b - f)", word: "lb max")) }
+        if volume > 0 { out.append(ProgressStat(value: WorkoutText.compact(Units.whole(volume)), word: Units.current.symbol)) }
+        if let f = first, let b = best, b > f { out.append(ProgressStat(value: "▲\(Units.gap(b, f))", word: "\(Units.current.symbol) max")) }
         return out
     }
 
@@ -935,7 +937,7 @@ private struct YearFour: View {
 
     var body: some View {
         let items: [(String, String, Bool)] = [("\(recap.workouts)", "workouts", false),
-                                               (WorkoutText.compact(recap.volume), "lb moved", false),
+                                               (WorkoutText.compact(Units.whole(recap.volume)), "\(Units.current.symbol) moved", false),
                                                ("\(recap.plates.count)", "records", true),
                                                ("\(streak)", "weeks on target", false)]
         VStack(spacing: 0) {

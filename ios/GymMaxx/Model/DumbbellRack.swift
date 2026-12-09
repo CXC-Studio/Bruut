@@ -4,10 +4,11 @@ import Foundation
 /// and the ones your gym is missing. Weights are per hand.
 ///
 /// Sizes are stored in tenths of the rack's unit (525 is 52.5), so half
-/// sizes and kilogram racks fit later without a new format. Until weights
-/// stop being whole pounds, the app reads the rack only through the Int
-/// pound accessors below (`pounds`, `nearest`, `next(after:)` and so on),
-/// which see whole sizes only.
+/// sizes and kilogram racks fit without a new format. Weights are stored
+/// as whole pounds, so the app reads the rack through the Int pound
+/// accessors below (`pounds`, `nearest`, `next(after:)` and so on): a pound
+/// rack's whole sizes, or a kilogram rack's sizes (whole or .5) each as the
+/// nearest whole pound, which reads back as the same kilograms (`Units`).
 ///
 /// Saved as JSON in UserDefaults under `Loading.dumbbellRackKey`:
 /// `{"missing":[350],"preset":"fixed-50","slots":[50,100,…,500],"unit":"lb","version":1}`.
@@ -19,7 +20,7 @@ nonisolated struct DumbbellRack: Codable, Hashable, Sendable {
     static let fractionalSizes = false
     static let version = 1
 
-    /// The unit the sizes are in. Always lb for now.
+    /// The unit the sizes are in: lb, or kg for the kilogram rack.
     private(set) var unit: Unit
     /// Every size on the line, owned or missing, ascending, in tenths.
     private(set) var slots: [Int]
@@ -41,7 +42,7 @@ nonisolated struct DumbbellRack: Codable, Hashable, Sendable {
     }
 
     init(preset: Preset) {
-        self.init(slots: preset.slots.filter { Self.allowed($0) }, presetID: preset.id)
+        self.init(slots: preset.slots.filter { Self.allowed($0, preset.unit) }, presetID: preset.id, unit: preset.unit)
     }
 
     // MARK: Saving
@@ -85,8 +86,23 @@ nonisolated struct DumbbellRack: Codable, Hashable, Sendable {
     /// Sizes you have, ascending, in tenths.
     var owned: [Int] { slots.filter { !missing.contains($0) } }
 
-    /// Sizes you have in whole pounds, ascending. What the app reads today.
-    var pounds: [Int] { owned.filter { $0 % 10 == 0 }.map { $0 / 10 } }
+    /// Sizes you have as stored weights, whole pounds, ascending. What the
+    /// app reads. A kilogram size is the nearest whole pound to it.
+    var pounds: [Int] {
+        switch unit {
+        case .lb: return owned.filter { $0 % 10 == 0 }.map { $0 / 10 }
+        case .kg: return owned.filter { $0 % 5 == 0 }.map(Self.pounds(kiloTenths:))
+        }
+    }
+
+    /// A kilogram size in tenths as whole pounds: 25 (2.5 kg) is 6.
+    static func pounds(kiloTenths t: Int) -> Int { Units.pounds(Double(t) / 10, .kg) }
+
+    /// The size in tenths of the rack's unit for a stored weight, as its
+    /// keys are labelled: 6 lb on a kilogram rack is 25 (2.5 kg).
+    func tenths(forPounds w: Int) -> Int {
+        unit == .kg ? Int((Units.value(w, .kg) * 10).rounded()) : w * 10
+    }
 
     /// The lightest pair you have, in pounds. 0 only if you have no whole sizes.
     var lightest: Int { pounds.first ?? 0 }
@@ -146,33 +162,49 @@ nonisolated struct DumbbellRack: Codable, Hashable, Sendable {
 
     /// The usual gap between sizes on the line, like 5. Stands in for the
     /// rack where one number is needed (warm-up rounding, Adapt) until those
-    /// read the list.
+    /// read the list. In whole pounds; a kilogram rack's gap is in
+    /// `commonStepTenths`.
     var commonStep: Int {
-        let line = slots.filter { $0 % 10 == 0 }.map { $0 / 10 }
-        guard line.count > 1 else { return 5 }
+        guard unit == .kg else { return Self.mostCommonGap(slots.filter { $0 % 10 == 0 }.map { $0 / 10 }, fallback: 5) }
+        return max(1, Units.pounds(Double(commonStepTenths) / 10, .kg))
+    }
+
+    /// The usual gap in tenths of the rack's unit: 50 for every 5 lb, 25
+    /// for every 2.5 kg.
+    var commonStepTenths: Int {
+        guard unit == .kg else { return commonStep * 10 }
+        return Self.mostCommonGap(slots.filter { $0 % 5 == 0 }, fallback: 25)
+    }
+
+    private static func mostCommonGap(_ line: [Int], fallback: Int) -> Int {
+        guard line.count > 1 else { return fallback }
         var counts: [Int: Int] = [:]
         for (a, b) in zip(line, line.dropFirst()) { counts[b - a, default: 0] += 1 }
         let best = counts.max { x, y in x.value == y.value ? x.key > y.key : x.value < y.value }
-        return best?.key ?? 5
+        return best?.key ?? fallback
     }
 
     /// One line for Settings: "5 to 50 lb, every 5", "5 to 50 lb, every 5,
-    /// no 35s", or "5 to 52 lb, 11 sizes".
+    /// no 35s", "5 to 52 lb, 11 sizes", or "2.5 to 50 kg, every 2.5".
     var summary: String {
-        let p = pounds
+        // In tenths of the rack's unit: whole sizes for pounds, whole or .5
+        // for kilograms.
+        let p = unit == .kg ? owned.filter { $0 % 5 == 0 } : pounds.map { $0 * 10 }
+        let t: (Int) -> String = { Self.text($0) }
+        let u = unit.rawValue
         guard let low = p.first, let high = p.last else { return "No dumbbells yet" }
-        if p.count == 1 { return "Just the \(low)s" }
-        let step = max(1, commonStep)
+        if p.count == 1 { return "Just the \(t(low))s" }
+        let step = max(unit == .kg ? 5 : 10, commonStepTenths)
         let grid = Array(stride(from: low, through: high, by: step))
-        if p == grid { return "\(low) to \(high) lb, every \(step)" }
+        if p == grid { return "\(t(low)) to \(t(high)) \(u), every \(t(step))" }
         if p.allSatisfy({ ($0 - low) % step == 0 }) {
             let gaps = grid.filter { !p.contains($0) }
             let gapText = gaps.count <= 2
-                ? "no " + gaps.map { "\($0)s" }.joined(separator: " or ")
+                ? "no " + gaps.map { "\(t($0))s" }.joined(separator: " or ")
                 : "\(gaps.count) missing"
-            return "\(low) to \(high) lb, every \(step), \(gapText)"
+            return "\(t(low)) to \(t(high)) \(u), every \(t(step)), \(gapText)"
         }
-        return "\(low) to \(high) lb, \(p.count) sizes"
+        return "\(t(low)) to \(t(high)) \(u), \(p.count) sizes"
     }
 
     // MARK: Editing
@@ -196,7 +228,7 @@ nonisolated struct DumbbellRack: Codable, Hashable, Sendable {
     /// can't be added (already yours, out of range, or a half size for now).
     @discardableResult
     mutating func add(_ tenths: Int) -> Bool {
-        guard tenths > 0, tenths <= Self.largest, Self.allowed(tenths) else { return false }
+        guard tenths > 0, tenths <= Self.largest, Self.allowed(tenths, unit) else { return false }
         if slots.contains(tenths) {
             guard let i = missing.firstIndex(of: tenths) else { return false }
             missing.remove(at: i)
@@ -232,10 +264,15 @@ nonisolated struct DumbbellRack: Codable, Hashable, Sendable {
         let detail: String
         /// Every size, in tenths, including half sizes the app can't log yet.
         let slots: [Int]
+        /// The unit its sizes are in.
+        var unit: Unit = .lb
     }
 
     /// The preset the rack came from, if it still has that preset's line.
-    var preset: Preset? { Self.presets.first { $0.id == presetID } }
+    var preset: Preset? { Self.presets(for: unit).first { $0.id == presetID } }
+
+    /// The presets for a unit's rack.
+    static func presets(for unit: Unit) -> [Preset] { unit == .kg ? kgPresets : presets }
 
     /// "Fixed 5–50", or "Custom".
     var name: String { preset?.name ?? "Custom" }
@@ -243,7 +280,7 @@ nonisolated struct DumbbellRack: Codable, Hashable, Sendable {
     /// True when the preset has half sizes (7.5, 52.5) the rack leaves out
     /// until weights stop being whole pounds.
     var leavesOutHalfSizes: Bool {
-        preset?.slots.contains { !Self.allowed($0) } ?? false
+        preset?.slots.contains { !Self.allowed($0, unit) } ?? false
     }
 
     /// Kept short. The first is what a new install starts with, and what the
@@ -258,8 +295,18 @@ nonisolated struct DumbbellRack: Codable, Hashable, Sendable {
         Preset(id: "selector-90", name: "Adjustable 10–90", detail: "Selector set, every 10", slots: line(10, 90, every: 10)),
     ]
 
+    /// Kilogram racks: fixed pairs every 2.5 kg, every 2 kg, every kilo.
+    static let kgPresets: [Preset] = [
+        Preset(id: "kg-gym-50", name: "Gym rack 2.5–50 kg", detail: "Fixed pairs, every 2.5", slots: Array(stride(from: 25, through: 500, by: 25)), unit: .kg),
+        Preset(id: "kg-fixed-40", name: "Fixed 2–40 kg", detail: "Fixed pairs, every 2", slots: Array(stride(from: 20, through: 400, by: 20)), unit: .kg),
+        Preset(id: "kg-fixed-20", name: "Fixed 1–20 kg", detail: "Fixed pairs, every 1", slots: Array(stride(from: 10, through: 200, by: 10)), unit: .kg),
+    ]
+
     /// What a new install has, and the old default setting.
     static let standard = DumbbellRack(preset: presets[0])
+
+    /// What a kilogram install has.
+    static let standardKg = DumbbellRack(preset: kgPresets[0])
 
     /// The old setting was a jump between pairs and a heaviest pair: the rack
     /// started at one jump and went up by it, and the heaviest pair could sit
@@ -290,7 +337,11 @@ nonisolated struct DumbbellRack: Codable, Hashable, Sendable {
         tenths % 10 == 0 ? "\(tenths / 10)" : "\(tenths / 10).\(tenths % 10)"
     }
 
-    static func allowed(_ tenths: Int) -> Bool { fractionalSizes || tenths % 10 == 0 }
+    /// Whole pounds (half sizes come with half-pound logging), or whole and
+    /// half kilograms: a kilogram size stays the same kilograms once stored.
+    static func allowed(_ tenths: Int, _ unit: Unit = .lb) -> Bool {
+        unit == .kg ? tenths % 5 == 0 : (fractionalSizes || tenths % 10 == 0)
+    }
 
     private static func clean(_ list: [Int]) -> [Int] {
         Array(Set(list.filter { $0 > 0 && $0 <= largest })).sorted()
