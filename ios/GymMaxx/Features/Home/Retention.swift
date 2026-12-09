@@ -554,7 +554,7 @@ struct RecapShareCard: View {
         }
         .padding(Space.g6)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .bruutBackground()
+        .shareCardBackground()
         .environment(\.colorScheme, .dark)
         .dynamicTypeSize(.large)
     }

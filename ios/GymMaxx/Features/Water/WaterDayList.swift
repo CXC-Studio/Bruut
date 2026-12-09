@@ -127,7 +127,7 @@ struct WaterWeekBoard: View {
         let met = days.filter { WaterDayWords.met($0.milliliters, goal: goal) }.count
         VStack(spacing: 0) {
             BoardHeader {
-                Text("Last 7 days").boardTag().foregroundStyle(.white)
+                Text("Last 7 days").boardTag()
             } trailing: {
                 Text(readout(days, met: met))
                     .boardTag(14)

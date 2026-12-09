@@ -36,22 +36,38 @@ struct Chip: View {
 // MARK: - State tag
 
 /// A small tag that isn't tappable: steel for a lighter week, amber for a
-/// kit warning, white 14% for "Yours". Caps, 20 tall.
+/// kit warning, white 14% for "Yours". Caps, 20 tall. On a card's title
+/// line it is Home's chip: a white 10% capsule unless a tint is given.
 struct StateTag: View {
     let text: String
-    var tint: Color = BoardPalette.steel
+    /// Nil: steel, or white 10% on a title line.
+    var tint: Color? = nil
     var ink: Color = .white
 
+    @Environment(\.boardTitle) private var onTitle
+
     var body: some View {
-        Text(text)
-            .font(.caption2.weight(.bold))
-            .tracking(0.5)
-            .textCase(.uppercase)
-            .foregroundStyle(ink)
-            .padding(.horizontal, 7)
-            .frame(height: 20)
-            .background(tint, in: .rect(cornerRadius: Radius.micro, style: .continuous))
-            .lineLimit(1)
+        if onTitle {
+            Text(text)
+                .font(.caption2.weight(.bold))
+                .tracking(0.8)
+                .textCase(.uppercase)
+                .foregroundStyle(ink)
+                .padding(.horizontal, 8)
+                .frame(height: 20)
+                .background(tint ?? BoardPalette.titleTag, in: .capsule)
+                .lineLimit(1)
+        } else {
+            Text(text)
+                .font(.caption2.weight(.bold))
+                .tracking(0.5)
+                .textCase(.uppercase)
+                .foregroundStyle(ink)
+                .padding(.horizontal, 7)
+                .frame(height: 20)
+                .background(tint ?? BoardPalette.steel, in: .rect(cornerRadius: Radius.micro, style: .continuous))
+                .lineLimit(1)
+        }
     }
 }
 
@@ -269,16 +285,11 @@ struct FormSheetBar: View {
 }
 
 extension View {
-    /// The one sheet chrome: the grabber, black with the floor grain behind
-    /// the boards, and the detents asked for.
+    /// The one sheet chrome: the grabber, the page's plain black behind
+    /// the cards (no grain), and the detents asked for.
     func bruutSheet(_ detents: Set<PresentationDetent> = [.large]) -> some View {
         presentationDetents(detents)
             .presentationDragIndicator(.visible)
-            .presentationBackground {
-                ZStack {
-                    Sprint.bg
-                    GrainLayer()
-                }
-            }
+            .presentationBackground(Sprint.bg)
     }
 }

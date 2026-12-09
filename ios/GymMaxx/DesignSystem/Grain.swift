@@ -3,23 +3,24 @@ import CoreGraphics
 
 // MARK: - Rubber-floor grain
 //
-// A barely-there speckle over black, like a gym's rubber floor, in place of
-// perfect digital black. About 1.7% white on average, 5.5% at the brightest
-// fleck, and a fifth of the texels left pure black: invisible at a glance,
-// felt as a surface on an OLED screen.
+// A barely-there speckle over black, like a gym's rubber floor. About 1.7%
+// white on average, 5.5% at the brightest fleck, and a fifth of the texels
+// left pure black.
+//
+// The app's screens, cards and sheets no longer draw it (owner, 8 Dec
+// 2026: the flat F4 cards, "get rid of this grainy weird look"): the page
+// is the plain colour (`.bruutBackground()`). It stays for the share
+// images that had it, whose look the owner hasn't decided on, so they keep
+// today's picture pixel for pixel (`.shareCardBackground()`, the weekly
+// recap's card). The medals' metal grain is their own (Medals.swift).
 //
 // How it stays cheap and calm:
 // - One 256 x 256 tile of white noise, made once from a fixed seed (the
 //   same every launch, no asset to ship) and cached for the app's life.
 // - Drawn tiled at one texel per device pixel with no interpolation, so
-//   it is never resampled: no banding, and no shimmer when a card carrying
-//   it scrolls, since it only ever moves by whole pixels.
+//   it is never resampled.
 // - Static. Nothing animates and nothing redraws after the first frame.
-// - Off under Reduce Transparency and Increase Contrast, where the plain
-//   colour reads better.
-//
-// Where: screen backgrounds (`.bruutBackground()`), hero cards (built into
-// `.card(.hero)`), the Done screen and share cards. Not lists or the logger.
+// - Off under Reduce Transparency and Increase Contrast.
 
 /// The grain tile and its settings.
 enum Grain {
@@ -98,24 +99,21 @@ struct GrainLayer: View {
 }
 
 extension View {
-    /// The screen background: Sprint black with the faint grain, reaching
-    /// under the safe areas. Replaces `.background(Sprint.bg)` on a screen's
-    /// root (the ScrollView or List), where it stays still while content
-    /// scrolls over it.
+    /// The screen background: the page's plain colour, reaching under the
+    /// safe areas, no grain. On a screen's root (the ScrollView or List).
+    /// The name stays from when it carried the grain, so call sites keep it.
     func bruutBackground(_ color: Color = Sprint.bg) -> some View {
+        background(color)
+    }
+
+    /// A share image's background as it has always been drawn: the colour
+    /// with the grain over it. Only for the share cards that had it (the
+    /// weekly recap's), so their picture doesn't change with the app's.
+    func shareCardBackground(_ color: Color = Sprint.bg) -> some View {
         background {
             GrainLayer()
                 .ignoresSafeArea()
         }
         .background(color)
-    }
-
-    /// The grain behind this view's content, for the Done screen or a share
-    /// card drawn by hand. Put it before the surface's fill, so the fill
-    /// sits under the grain: `.grain().background(Sprint.s1, in: shape)`.
-    func grain(_ intensity: Double = 1) -> some View {
-        background {
-            GrainLayer(intensity: intensity)
-        }
     }
 }

@@ -757,14 +757,13 @@ struct DoneView: View {
     private static let washHeight: CGFloat = 640
 
     /// The page behind the scroll, from the top of the screen to the foot:
-    /// the grain and the red wash that comes back to close the workout.
-    /// The wash ends by the foot (shorter on an iPhone SE, where 640 would
-    /// reach the buttons), and both fade out over the foot's top, so the
-    /// translucent key bar never picks up red or grain.
+    /// the red wash that comes back to close the workout, on the plain
+    /// black (no grain). The wash ends by the foot (shorter on an iPhone SE,
+    /// where 640 would reach the buttons), and fades out over the foot's
+    /// top, so the translucent key bar never picks up red.
     private var backdrop: some View {
         GeometryReader { g in
             ZStack(alignment: .top) {
-                GrainLayer()
                 DayWash(rest: false, height: min(Self.washHeight, g.size.height))
             }
         }
