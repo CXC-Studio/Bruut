@@ -146,14 +146,18 @@ enum TrainingLog {
     /// New accounts start with an empty log.
     static func startFresh() { save([]) }
 
-    /// Remembers that readiness recommended rest today.
+    /// Remembers that readiness recommended rest today. Every one is kept:
+    /// each lowered its week's target, and the streak is counted again
+    /// from the first week, so dropping old ones (only the last 60 were
+    /// kept) could turn a week you hit into a miss and break the streak.
+    /// One number a day at most.
     static func noteRecommendedRest(on day: Date = .now) {
         guard !Motion.uiTesting else { return }
         var days = defaults.array(forKey: restDaysKey) as? [Double] ?? []
         let d = calendar.startOfDay(for: day).timeIntervalSince1970
         guard !days.contains(d) else { return }
         days.append(d)
-        defaults.set(Array(days.suffix(60)), forKey: restDaysKey)
+        defaults.set(days, forKey: restDaysKey)
     }
 
     // MARK: Weeks

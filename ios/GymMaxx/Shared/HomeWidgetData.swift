@@ -8,7 +8,10 @@ import Foundation
 
 /// Reads and writes Codable values in the App Group's UserDefaults.
 nonisolated enum AppGroupStore {
-    static var defaults: UserDefaults? { UserDefaults(suiteName: WidgetSnapshot.group) }
+    /// Unit tests point this at a suite of their own; nil everywhere else.
+    nonisolated(unsafe) static var override: UserDefaults?
+
+    static var defaults: UserDefaults? { override ?? UserDefaults(suiteName: WidgetSnapshot.group) }
 
     static func load<T: Decodable>(_ type: T.Type, key: String) -> T? {
         guard let data = defaults?.data(forKey: key) else { return nil }
@@ -429,14 +432,14 @@ nonisolated struct PendingWater: Codable, Hashable, Sendable, Identifiable {
 /// The App Group list of glasses waiting for the app.
 nonisolated enum WaterInbox {
     static let key = "waterInbox"
-    /// A week of steady tapping at most; older ones go first.
-    static let limit = 200
 
     static func load() -> [PendingWater] { AppGroupStore.load([PendingWater].self, key: key) ?? [] }
 
+    /// Every tap waits, however many, until the app takes them in: none is
+    /// ever dropped (the list used to keep only the newest 200). The app
+    /// empties it each time it runs, so it stays small.
     static func append(_ entry: PendingWater) {
-        let list = Array((load() + [entry]).suffix(limit))
-        AppGroupStore.save(list, key: key)
+        AppGroupStore.save(load() + [entry], key: key)
     }
 
     /// Takes out the entries the app has logged. Re-reads first, so a tap
