@@ -69,9 +69,12 @@ struct OptionalBodyWeightTests {
     }
 
     @Test func noWeightGivenMeansNoWeightAssumed() throws {
-        let pushUp = Lift.fresh(try #require(ExerciseLibrary.named("Push-Up")))
-        let weighted = Lift.fresh(try #require(ExerciseLibrary.named("Weighted Pull-Up")))
-        let assisted = Lift.fresh(try #require(ExerciseLibrary.named("Assisted Pull-Up")))
+        let pushUpLift = try #require(ExerciseLibrary.named("Push-Up"))
+        let weightedLift = try #require(ExerciseLibrary.named("Weighted Pull-Up"))
+        let assistedLift = try #require(ExerciseLibrary.named("Assisted Pull-Up"))
+        let pushUp = Lift.fresh(pushUpLift)
+        let weighted = Lift.fresh(weightedLift)
+        let assisted = Lift.fresh(assistedLift)
         try withWeight(nil) {
             // The unit tests' Body store is empty: no weigh-ins either.
             #expect(Loading.bodyweight == nil)
