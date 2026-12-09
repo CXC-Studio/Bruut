@@ -822,19 +822,20 @@ final class WorkoutSession {
         }
     }
 
-    /// The same first day onboarding builds, from the bench it was told.
+    /// A first day with nothing logged: from a bench you typed at setup
+    /// (an older onboarding asked), else every lift on the empty bar.
     private static func starterLifts() -> [Lift] {
-        let fiveRM = UserDefaults.standard.object(forKey: "start-bench") as? Int
+        let fiveRM = (UserDefaults.standard.object(forKey: "start-bench") as? Int).flatMap { $0 > 0 ? $0 : nil }
         let bench: Int? = fiveRM.map { Int((Double($0) * 0.85 / 5).rounded()) * 5 }
         var out: [Lift] = []
         if let e = ExerciseLibrary.named("Bench Press") {
-            out.append(Lift.planned(e, scheme: "5 × 5", weight: bench ?? e.startWeight))
+            out.append(Lift.planned(e, scheme: "5 × 5", weight: bench ?? Loading.start(e)))
         }
         if let e = ExerciseLibrary.named("Barbell Row") {
-            out.append(Lift.planned(e, scheme: "4 × 8", weight: bench.map { max(65, $0 - 40) } ?? e.startWeight))
+            out.append(Lift.planned(e, scheme: "4 × 8", weight: bench.map { max(65, $0 - 40) } ?? Loading.start(e)))
         }
         if let e = ExerciseLibrary.named("Standing OHP") {
-            out.append(Lift.planned(e, scheme: "3 × 8", weight: bench.map { max(45, $0 * 55 / 100 / 5 * 5) } ?? e.startWeight))
+            out.append(Lift.planned(e, scheme: "3 × 8", weight: bench.map { max(45, $0 * 55 / 100 / 5 * 5) } ?? Loading.start(e)))
         }
         if let e = ExerciseLibrary.named("Pull-Up") {
             out.append(Lift.planned(e, scheme: "3 × 8", weight: nil))

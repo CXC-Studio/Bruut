@@ -300,6 +300,10 @@ enum ProgramRules {
         let reps = ordered.map(\.reps)
         let made = ordered.count >= p.reps.count && zip(ordered, p.reps).allSatisfy { pair in pair.0.reps >= pair.1 }
         let hit = made && (top >= p.weight)
+        // Every rep made at more than was asked: that's where the lift is.
+        // A first day on the empty bar catches up in one session; a miss at
+        // a heavier weight proves nothing, so the asked weight stays.
+        let proven = hit ? max(p.weight, top) : p.weight
         switch p.kind {
         case .none:
             return nil
@@ -309,14 +313,19 @@ enum ProgramRules {
             let limit = p.kind == .linear ? 3 : 2
             let missed = before?.misses ?? 0
             let carried = missed >= limit ? 0 : missed
-            return SlotMemory(weight: p.weight, reps: reps, hit: hit, planned: p.reps.count, misses: hit ? 0 : carried + 1)
+            return SlotMemory(weight: proven, reps: reps, hit: hit, planned: p.reps.count, misses: hit ? 0 : carried + 1)
         case .tier:
-            return SlotMemory(weight: p.weight, reps: reps, hit: hit, planned: p.reps.count, stage: p.stage)
+            return SlotMemory(weight: proven, reps: reps, hit: hit, planned: p.reps.count, stage: p.stage)
         case .trainingMax:
             guard let tm = p.trainingMax, let test = p.testSet,
                   let set = ordered.first(where: { $0.position == test }) else { return nil }
-            return SlotMemory(weight: tm + trainingMaxBump(reps: set.reps, lower: p.lower), reps: reps, hit: true,
-                              planned: p.reps.count)
+            var next = tm + trainingMaxBump(reps: set.reps, lower: p.lower)
+            // The all-out set done heavier than asked: the max starts from
+            // that set (90% of its estimated max) when that's higher.
+            if set.weight > p.weight, let e = SmartSets.estimatedMax(weight: set.weight, reps: set.reps) {
+                next = max(next, ProgramMath.round(Double(e) * 0.9))
+            }
+            return SlotMemory(weight: next, reps: reps, hit: true, planned: p.reps.count)
         }
     }
 }
@@ -440,7 +449,8 @@ enum ProgramEngine {
     }
 
     /// Your estimated max for a lift: the best set logged on this phone,
-    /// else, for the four main lifts, the one the waves use.
+    /// else, for the four main lifts, one you gave at setup. Nil with
+    /// neither: the lift starts at the lightest the kit makes.
     static func estimate(_ name: String) -> Int? {
         let logged = LiftHistory.sets(for: name)
             .compactMap { SmartSets.estimatedMax(weight: $0.weight, reps: $0.reps) }
@@ -650,9 +660,11 @@ enum ProgramEngine {
 
     // MARK: Weights the kit can make
 
-    /// A first weight for a lift with no memory: from your estimated max,
-    /// set to leave a couple of reps in the tank at `reps`, else the
-    /// library's starting weight, on kit you own.
+    /// A first weight for a lift with no memory: from your estimated max
+    /// (your own log), set to leave a couple of reps in the tank at `reps`.
+    /// With none, the lightest the kit makes: the empty bar, the lightest
+    /// pair, two pins. Never a made-up number; a first session done
+    /// heavier is remembered (`ProgramRules.remember`).
     static func start(_ e: Exercise, reps: Int, _ inputs: Inputs) -> Int {
         guard e.equipment != .bodyweight else { return 0 }
         if let est = inputs.estimate(e.name), est > 0 {
@@ -662,11 +674,12 @@ enum ProgramEngine {
     }
 
     /// A training max to start a ladder from: 90% of your estimated max,
-    /// else about what the library's starting weight would make it.
+    /// else one that puts every set on the empty bar (the all-out set then
+    /// moves it up session by session).
     private static func startingMax(_ of: String, _ e: Exercise, _ inputs: Inputs) -> Int {
         if let est = inputs.estimate(of), est > 0 { return ProgramMath.round(Double(est) * 0.9) }
         let base = ExerciseLibrary.named(of) ?? e
-        return ProgramMath.round(Double(base.startWeight) / 0.75)
+        return ProgramMath.round(Double(base.startWeight))
     }
 
     /// The nearest weight the kit can make: a pair you own, a real bell, a

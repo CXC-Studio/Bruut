@@ -1014,7 +1014,7 @@ struct ScoreCalc: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     } else {
-                        Text("Needs your bodyweight in Apple Health.").tSub()
+                        Text(n.kg == nil ? "Needs your bodyweight in Apple Health." : "Needs a squat, bench and deadlift in your log.").tSub()
                     }
                 }
                 .padding(14)

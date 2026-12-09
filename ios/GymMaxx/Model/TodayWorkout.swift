@@ -60,6 +60,8 @@ struct TodayWorkout {
         var readiness: ProgramMath.Readiness
         /// Welcome back's percent for the first day after a break, 0 for none.
         var comeback: Int
+        /// The empty bar, in pounds: no set goes under it. 0 for none.
+        var bar: Int = 0
     }
 
     let source: Source
@@ -141,10 +143,10 @@ struct TodayWorkout {
         guard let b = base(lift) else { return mine }
         let week = min(3, max(0, wave.week))
         let scale = (1...99).contains(wave.comeback) ? Double(wave.comeback) / 100 : 1
-        let main = ProgramMath.day(ProgramMath.waveWeek(week), tm: wave.trainingMax, readiness: wave.readiness).map {
-            PlannedSet(weight: ProgramMath.round(Double($0.weight) * scale), reps: $0.reps, allOut: $0.allOut)
+        let main = ProgramMath.day(ProgramMath.waveWeek(week), tm: wave.trainingMax, readiness: wave.readiness, bar: wave.bar).map {
+            PlannedSet(weight: max(wave.bar, ProgramMath.round(Double($0.weight) * scale)), reps: $0.reps, allOut: $0.allOut)
         }
-        let extra = ProgramMath.bigVolume(tm: wave.trainingMax, readiness: wave.readiness)
+        let extra = ProgramMath.bigVolume(tm: wave.trainingMax, readiness: wave.readiness, bar: wave.bar)
         let mainLift = b.programmed(id: b.id, name: b.name, sets: main.count, reps: main.last?.reps ?? 5,
                                     today: main.last?.weight ?? 0, rest: 180)
         let volumeLift = b.programmed(id: "\(b.id)-volume", name: "\(b.name), volume", sets: extra.sets,
@@ -183,7 +185,8 @@ struct TodayWorkout {
         }
         let place = wavesAhead(week: ProgramState.week, day: ProgramState.day, by: k)
         let lift = MainLift.allCases[min(3, max(0, place.day))]
-        let wave = Wave(week: place.week, day: place.day, trainingMax: lift.trainingMax, readiness: .green, comeback: 0)
+        let wave = Wave(week: place.week, day: place.day, trainingMax: lift.trainingMax, readiness: .green, comeback: 0,
+                        bar: Loading.barPounds)
         return resolve(program: program, kitFits: true, wave: wave, base: { baseLift($0) }, planName: "", plan: [])
     }
 
@@ -218,7 +221,7 @@ struct TodayWorkout {
                         readiness: ProgramMath.Readiness? = nil, comeback: Int? = nil) -> TodayWorkout {
         let band = readiness ?? ProgramToday.readiness
         let wave = Wave(week: ProgramState.week, day: ProgramState.day, trainingMax: ProgramState.lift.trainingMax,
-                        readiness: band, comeback: comeback ?? ProgramToday.comeback)
+                        readiness: band, comeback: comeback ?? ProgramToday.comeback, bar: Loading.barPounds)
         let program = chosenProgram
         return resolve(program: program, kitFits: program.map { KitFit.fits($0) } ?? KitFit.barbellStation, wave: wave,
                        base: { baseLift($0) }, planName: planName, plan: plan,

@@ -385,33 +385,38 @@ final class BodyNumbers {
 
     struct BestSet: Hashable { let lift: String; let weight: Int; let reps: Int; let when: String }
 
-    /// Best recent set on the main lifts. The sample uses the mockup's lifter;
-    /// otherwise the five-rep weights from setup until the log has better.
+    /// Best recent set on the main lifts, only ones you lifted: the sample
+    /// uses the mockup's lifter; otherwise your log, or a five-rep weight
+    /// you typed at setup (an older onboarding asked). A lift with neither
+    /// is left out: never a made-up number.
     var bestSets: [BestSet] {
         if isSample {
             return [BestSet(lift: "Squat", weight: 315, reps: 5, when: "Nov 26"),
                     BestSet(lift: "Bench Press", weight: 225, reps: 6, when: "Nov 28"),
                     BestSet(lift: "Deadlift", weight: 405, reps: 4, when: "Nov 21")]
         }
-        func start(_ key: String, _ fallback: Int) -> Int { (defaults.object(forKey: key) as? Int) ?? fallback }
         // The logged set with the best estimated max, so this agrees with
         // Profile and the program; setup's answer until there is one.
-        func best(_ shown: String, _ logged: String, _ key: String, _ fallback: Int) -> BestSet {
+        func best(_ shown: String, _ logged: String, _ key: String) -> BestSet? {
             func e1(_ s: LoggedSet) -> Int { SmartSets.estimatedMax(weight: s.weight, reps: s.reps) ?? 0 }
             if let s = LiftHistory.sets(for: logged).filter({ e1($0) > 0 }).max(by: { e1($0) < e1($1) }) {
                 return BestSet(lift: shown, weight: s.weight, reps: s.reps, when: s.date.formatted(.dateTime.month(.abbreviated).day()))
             }
-            return BestSet(lift: shown, weight: start(key, fallback), reps: 5, when: "From setup")
+            guard let five = defaults.object(forKey: key) as? Int, five > 0 else { return nil }
+            return BestSet(lift: shown, weight: five, reps: 5, when: "From setup")
         }
-        return [best("Squat", MainLift.squat.exercise, "start-squat", 265),
-                best("Bench Press", MainLift.bench.exercise, "start-bench", 205),
-                best("Deadlift", MainLift.deadlift.exercise, "start-deadlift", 315)]
+        return [best("Squat", MainLift.squat.exercise, "start-squat"),
+                best("Bench Press", MainLift.bench.exercise, "start-bench"),
+                best("Deadlift", MainLift.deadlift.exercise, "start-deadlift")].compactMap { $0 }
     }
 
     func estimatedMax(_ lift: String) -> Int {
         guard let s = bestSets.first(where: { $0.lift.hasPrefix(lift) }) else { return 0 }
         return Int(BodyMath.epley(weight: Double(s.weight), reps: s.reps))
     }
+
+    /// Squat, bench and deadlift all have a best: a total means something.
+    var hasTotal: Bool { bestSets.count == 3 }
 
     var totalLb: Int { estimatedMax("Squat") + estimatedMax("Bench") + estimatedMax("Deadlift") }
 
@@ -428,8 +433,10 @@ final class BodyNumbers {
         var decimals: Bool { self == .gl }
     }
 
+    /// Nil without a body weight, or (for your own total) until squat,
+    /// bench and deadlift are all logged: a part total is no score.
     func score(_ s: Score, totalLb: Int? = nil) -> Double? {
-        guard let kg else { return nil }
+        guard let kg, totalLb != nil || hasTotal else { return nil }
         let t = Double(totalLb ?? self.totalLb) / BodyMath.lbPerKg
         switch s {
         case .dots: return BodyMath.dots(totalKg: t, bodyKg: kg, male: male)

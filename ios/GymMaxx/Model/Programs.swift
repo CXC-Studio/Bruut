@@ -229,27 +229,29 @@ nonisolated enum ProgramMath {
 
     /// Readiness protects, never pushes. Green runs the plan. Amber keeps the
     /// weights and caps the all-out set at the target plus 2. Red takes 10%
-    /// off and turns the all-out set into a fixed one.
-    static func day(_ sets: [WaveSet], tm: Int, readiness: Readiness) -> [DaySet] {
+    /// off and turns the all-out set into a fixed one. No set goes under
+    /// `bar`, the empty bar (a light max is still loaded on a bar).
+    static func day(_ sets: [WaveSet], tm: Int, readiness: Readiness, bar: Int = 0) -> [DaySet] {
         sets.map { s in
-            let planned = round(Double(tm) * Double(s.percent) / 100)
+            let planned = max(bar, round(Double(tm) * Double(s.percent) / 100))
             switch readiness {
             case .green: return DaySet(weight: planned, reps: s.reps, allOut: s.allOut, capped: false)
             case .amber: return DaySet(weight: planned, reps: s.allOut ? s.reps + 2 : s.reps, allOut: false, capped: s.allOut)
             case .red:
-                let light = round(Double(planned) * 0.9)
+                let light = max(bar, round(Double(planned) * 0.9))
                 return DaySet(weight: light, reps: s.allOut ? s.reps + 2 : s.reps, allOut: false, capped: false)
             }
         }
     }
 
-    /// The volume work after the main sets: 5 × 10 at 50%, trimmed by readiness.
-    static func bigVolume(tm: Int, readiness: Readiness) -> (sets: Int, reps: Int, weight: Int) {
-        let w = round(Double(tm) * 0.5)
+    /// The volume work after the main sets: 5 × 10 at 50%, trimmed by
+    /// readiness, never under the empty bar.
+    static func bigVolume(tm: Int, readiness: Readiness, bar: Int = 0) -> (sets: Int, reps: Int, weight: Int) {
+        let w = max(bar, round(Double(tm) * 0.5))
         switch readiness {
         case .green: return (5, 10, w)
         case .amber: return (3, 10, w)
-        case .red: return (3, 10, round(Double(w) * 0.9))
+        case .red: return (3, 10, max(bar, round(Double(w) * 0.9)))
         }
     }
 

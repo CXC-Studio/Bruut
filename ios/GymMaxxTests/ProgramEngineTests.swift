@@ -627,6 +627,159 @@ struct ProgramEngineTests {
         }
     }
 
+    // MARK: First weights
+
+    /// Runs `body` with these settings, then puts back what was there.
+    private func withDefaults(_ values: [String: Any?], _ body: () throws -> Void) rethrows {
+        let d = UserDefaults.standard
+        let before: [String: Any?] = Dictionary(uniqueKeysWithValues: values.keys.map { ($0, d.object(forKey: $0)) })
+        for (k, v) in values {
+            if let v { d.set(v, forKey: k) } else { d.removeObject(forKey: k) }
+        }
+        defer {
+            for (k, v) in before {
+                if let v { d.set(v, forKey: k) } else { d.removeObject(forKey: k) }
+            }
+        }
+        try body()
+    }
+
+    /// Nothing logged: the lightest the kit makes, never a guess. The
+    /// empty bar, the lightest pair you own, two pins on a stack.
+    @Test func aLiftWithNoHistoryStartsAtTheLightestTheKitMakes() throws {
+        let kit = inputs(.gym)
+        let lightest = try #require(rack.pounds.first)
+        for name in ["Back Squat", "Deadlift", "Bench Press", "Standing OHP", "Barbell Row"] {
+            let e = try #require(ExerciseLibrary.named(name))
+            #expect(ProgramEngine.start(e, reps: 9, kit) == 45, "\(name)")
+        }
+        for name in ["Goblet Squat", "DB Bench Press", "Single-Arm DB Row"] {
+            let e = try #require(ExerciseLibrary.named(name))
+            #expect(ProgramEngine.start(e, reps: 10, kit) == lightest, "\(name)")
+        }
+        let pulldown = try #require(ExerciseLibrary.named("Lat Pulldown"))
+        let legPress = try #require(ExerciseLibrary.named("Leg Press"))
+        #expect(ProgramEngine.start(pulldown, reps: 10, kit) == 10)
+        #expect(ProgramEngine.start(legPress, reps: 10, kit) == 20)
+    }
+
+    @Test func inKilogramsANewLiftStartsOnTheTwentyKiloBar() throws {
+        var kilos = inputs(.gym)
+        kilos.unit = .kg
+        kilos.rack = .standardKg
+        let squat = try #require(ExerciseLibrary.named("Back Squat"))
+        let bench = try #require(ExerciseLibrary.named("Bench Press"))
+        let pulldown = try #require(ExerciseLibrary.named("Lat Pulldown"))
+        let legPress = try #require(ExerciseLibrary.named("Leg Press"))
+        let goblet = try #require(ExerciseLibrary.named("Goblet Squat"))
+        #expect(Units.value(ProgramEngine.start(squat, reps: 9, kilos), .kg) == 20)
+        #expect(Units.value(ProgramEngine.start(bench, reps: 9, kilos), .kg) == 20)
+        // Two pins: 2.5 kg cable pins, 5 kg machine pins.
+        #expect(Units.value(ProgramEngine.start(pulldown, reps: 10, kilos), .kg) == 5)
+        #expect(Units.value(ProgramEngine.start(legPress, reps: 10, kilos), .kg) == 10)
+        // A pair from the kilogram rack, a light one.
+        let pair = ProgramEngine.start(goblet, reps: 10, kilos)
+        #expect(DumbbellRack.standardKg.owns(pair))
+        #expect(Units.value(pair, .kg) <= 2.5)
+    }
+
+    /// Every program's first days with nothing logged, at a gym: every
+    /// barbell set on the empty bar, every pair the lightest, no stack past
+    /// two pins. Before, a beginner's first squat was 240 lb.
+    @Test func everyProgramsFirstDaysStartLightWithNothingLogged() throws {
+        let lightest = try #require(rack.pounds.first)
+        for p in TrainingProgram.all where p.kind != .waves {
+            let plan = try self.plan(p.id)
+            for done in 0..<plan.rotation(perWeek: p.days.lowerBound).count {
+                let day = try #require(ProgramEngine.day(plan, run: fresh(p, done: done), inputs: inputs(.gym)))
+                for item in day.items {
+                    let e = try #require(ExerciseLibrary.named(item.lift.name))
+                    let weights: [Int] = item.sets.map(\.weight)
+                    switch e.equipment {
+                    case .barbell: #expect(weights.allSatisfy { $0 == 45 }, "\(p.name) · \(e.name): \(weights)")
+                    case .dumbbell: #expect(weights.allSatisfy { $0 == lightest }, "\(p.name) · \(e.name): \(weights)")
+                    case .cable: #expect(weights.allSatisfy { $0 <= 10 }, "\(p.name) · \(e.name): \(weights)")
+                    case .machine: #expect(weights.allSatisfy { $0 <= 20 }, "\(p.name) · \(e.name): \(weights)")
+                    default: break
+                    }
+                }
+            }
+        }
+    }
+
+    /// The waves with nothing logged and no max set: the empty bar, never a
+    /// made-up 265 lb squat. A logged set is where the estimate comes from.
+    @Test func theWavesHaveNoEstimateWithoutYourOwnNumbers() throws {
+        try withLiftHistory { _ in
+            try withDefaults(["start-squat": nil, "start-bench": nil, "start-deadlift": nil,
+                              "tm.squat": nil, "tm.bench": nil, "tm.press": nil]) {
+                let known: Int? = MainLift.squat.known.map { $0.value }
+                #expect(known == nil)
+                #expect(MainLift.squat.estimated == nil)
+                #expect(MainLift.press.estimated == nil)
+                #expect(ProgramEngine.estimate("Back Squat") == nil)
+                #expect(MainLift.squat.trainingMax == Loading.barPounds)
+                #expect(MainLift.press.trainingMax == Loading.barPounds)
+                LiftHistory.add([logged("Bench Press", TestDay.one, 0, 135, 5)])
+                let bench = try #require(SmartSets.estimatedMax(weight: 135, reps: 5))
+                #expect(MainLift.bench.estimated == bench)
+                #expect(ProgramEngine.estimate("Bench Press") == bench)
+                // Press, never logged, from two thirds of your bench.
+                #expect(MainLift.press.estimated == ProgramMath.round(Double(bench) * 0.65))
+            }
+        }
+    }
+
+    @Test func aWavesSetNeverGoesUnderTheBar() throws {
+        let waves = try program("waves")
+        for week in 0...3 {
+            let wave = TodayWorkout.Wave(week: week, day: 3, trainingMax: 45, readiness: .green, comeback: 0, bar: 45)
+            let t = TodayWorkout.resolve(program: waves, kitFits: true, wave: wave, base: { TodayWorkout.baseLift($0) },
+                                         planName: "", plan: [])
+            #expect(t.items.count == 2)
+            #expect(t.items.allSatisfy { $0.sets.allSatisfy { $0.weight == 45 } })
+        }
+        let red = ProgramMath.day(ProgramMath.waveWeek(0), tm: 50, readiness: .red, bar: 45)
+        #expect(red.allSatisfy { $0.weight == 45 })
+        #expect(ProgramMath.bigVolume(tm: 50, readiness: .red, bar: 45).weight == 45)
+    }
+
+    /// The first session done heavier than asked, every rep made: the next
+    /// one goes on from there, not from the empty bar.
+    @Test func aSessionDoneHeavierThanAskedIsWhereTheLiftIs() throws {
+        let asked = Prescribed(slot: 0, key: "fixed 5|Back Squat", kind: .linear, weight: 45, reps: [5, 5, 5])
+        let heavier: [DoneSet] = (0..<3).map { DoneSet(position: $0, weight: 135, reps: 5) }
+        let m = try #require(ProgramRules.remember(asked, done: heavier, before: nil))
+        #expect(m.weight == 135)
+        #expect(m.hit)
+        #expect(ProgramRules.linear(m, inc: 10, limit: 3) == 145)
+        // A miss at a heavier weight proves nothing: the asked weight stays.
+        let short: [DoneSet] = [DoneSet(position: 0, weight: 135, reps: 5), DoneSet(position: 1, weight: 135, reps: 5),
+                                DoneSet(position: 2, weight: 135, reps: 3)]
+        #expect(ProgramRules.remember(asked, done: short, before: nil)?.weight == 45)
+        // A tiered lift moves on from the weight it was done at.
+        let tier = Prescribed(slot: 0, key: "tier 1|Back Squat", kind: .tier, weight: 45, reps: [3, 3, 3, 3, 3])
+        let tierDone: [DoneSet] = (0..<5).map { DoneSet(position: $0, weight: 185, reps: 3) }
+        #expect(ProgramRules.remember(tier, done: tierDone, before: nil)?.weight == 185)
+        // A training max's all-out set done heavier: the max starts from it.
+        let ladder = Prescribed(slot: 0, key: "tm|Bench Press", kind: .trainingMax, weight: 45, reps: [5, 3, 1],
+                                trainingMax: 45, testSet: 2)
+        let ladderDone: [DoneSet] = [DoneSet(position: 0, weight: 45, reps: 5), DoneSet(position: 1, weight: 45, reps: 3),
+                                     DoneSet(position: 2, weight: 185, reps: 5)]
+        let e = try #require(SmartSets.estimatedMax(weight: 185, reps: 5))
+        #expect(ProgramRules.remember(ladder, done: ladderDone, before: nil)?.weight == ProgramMath.round(Double(e) * 0.9))
+    }
+
+    @Test func aNewLiftFromTheLibraryStartsLight() throws {
+        let squat = try #require(ExerciseLibrary.named("Back Squat"))
+        let curl = try #require(ExerciseLibrary.named("DB Curl"))
+        #expect(Lift.fresh(squat).today == Loading.barPounds)
+        #expect(Lift.fresh(curl).today == Loading.dumbbellRack.nearest(5))
+        for e in ExerciseLibrary.all where e.equipment == .barbell {
+            #expect(e.startWeight == 45, "\(e.name)")
+        }
+    }
+
     // MARK: The other rules
 
     @Test func linearAddsOnASuccessAndBacksOffAfterThreeMisses() {

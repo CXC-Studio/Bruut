@@ -301,14 +301,19 @@ enum Loading {
         return Int((Double(w) / Double(s)).rounded()) * s
     }
 
-    /// A first weight the kit can make for a lift new to you: the library's
-    /// starting weight, on a pair you own, a bell, a pin, or in kilograms a
-    /// bar loaded to 2.5 kg (135 lb becomes 60 kg, not 61).
+    /// A first weight for a lift new to you: the lightest your kit makes,
+    /// never a guess at what you can lift. The empty bar you set (45 lb, or
+    /// 20 kg), the pair on your rack nearest 5 lb, the lightest bell, two
+    /// pins on your stack. Your first sets move it up.
     static func start(_ e: Exercise) -> Int {
         switch e.equipment {
+        case .barbell: return barPounds
         case .dumbbell: return dumbbellRack.nearest(e.startWeight)
-        case .kettlebell, .cable, .machine: return unit == .kg ? snap(e.startWeight, e.equipment) : e.startWeight
-        case .barbell, .weighted, .assisted:
+        case .kettlebell: return kettlebells.first ?? e.startWeight
+        case .cable, .machine:
+            if unit == .kg { return Units.pounds(2 * max(0.5, stepValue(e.equipment)), .kg) }
+            return 2 * max(1, step(e.equipment))
+        case .weighted, .assisted:
             guard unit == .kg else { return e.startWeight }
             let s = KiloKit.barStep
             return Units.pounds((Units.value(e.startWeight, .kg) / s).rounded() * s, .kg)
@@ -443,15 +448,20 @@ struct Exercise: Identifiable, Hashable, Sendable {
         }
     }
 
+    /// The lightest sensible load for the kit, in pounds, for a lift with
+    /// no history: the empty bar, a 5 lb pair, the lightest bell, two pins,
+    /// one small plate on the belt. Never a guess at what you can lift;
+    /// `Loading.start` puts it on your own kit and your first sets move it
+    /// up. Assisted lifts start on a good amount of help.
     var startWeight: Int {
         switch equipment {
-        case .barbell: pattern == .hinge || pattern == .squat ? 135 : [.biceps, .triceps].contains(pattern) ? 55 : 95
-        case .dumbbell: [.biceps, .triceps, .shoulderIso, .rearDelt].contains(pattern) ? 20 : 40
-        case .kettlebell: 35
-        case .cable: 30
-        case .machine: 70
+        case .barbell: 45
+        case .dumbbell: 5
+        case .kettlebell: 9
+        case .cable: 10
+        case .machine: 20
         case .bodyweight: 0
-        case .weighted: 10
+        case .weighted: 5
         case .assisted: 50
         }
     }

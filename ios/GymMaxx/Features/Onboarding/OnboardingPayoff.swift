@@ -273,17 +273,19 @@ struct OnboardingPayoff: View {
     }
 
     /// "No weights yet. Your first sets find them." when the day has none
-    /// planned; otherwise where the weights come from.
+    /// planned; otherwise where the weights come from: with nothing logged,
+    /// the lightest the kit makes (the empty bar, the lightest pair).
     static func footer(_ day: TodayWorkout, dumbbells: Bool) -> String {
         let weighed = day.items.contains { $0.top > 0 }
         if dumbbells { return "Every lift fits your pair. Your first sets find the weights." }
-        return weighed ? "Weights from your estimates. Your first sets correct them." : "No weights yet. Your first sets find them."
+        return weighed ? "It starts light. Your first sets find the weights." : "No weights yet. Your first sets find them."
     }
 
     /// Day 1 of the program as the logger will open it.
     static func firstDay(_ p: TrainingProgram) -> TodayWorkout? {
         let readiness = ProgramToday.readiness
-        let wave = TodayWorkout.Wave(week: 0, day: 0, trainingMax: MainLift.squat.trainingMax, readiness: readiness, comeback: 0)
+        let wave = TodayWorkout.Wave(week: 0, day: 0, trainingMax: MainLift.squat.trainingMax, readiness: readiness, comeback: 0,
+                                     bar: Loading.barPounds)
         let inputs = ProgramEngine.Inputs(kit: KitFit.kit, readiness: readiness, estimate: { ProgramEngine.estimate($0) },
                                           rack: Loading.dumbbellRack, stack: { Loading.step($0) },
                                           unit: Loading.unit, kiloStack: { Loading.stepValue($0) })

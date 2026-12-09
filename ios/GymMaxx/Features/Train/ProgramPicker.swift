@@ -15,8 +15,8 @@ enum MainLift: String, CaseIterable, Identifiable {
     var lower: Bool { self == .squat || self == .deadlift }
 
     /// Your estimated max from your own numbers: the best set of this lift
-    /// logged on this phone, else the five-rep weight you gave at setup.
-    /// nil with neither (press has no setup question).
+    /// logged on this phone, else a five-rep weight you typed at setup (an
+    /// older onboarding asked). Nil with neither: Bruut never makes one up.
     var known: (value: Int, fromLog: Bool)? {
         let logged = LiftHistory.sets(for: exercise)
             .compactMap { SmartSets.estimatedMax(weight: $0.weight, reps: $0.reps) }
@@ -26,29 +26,28 @@ enum MainLift: String, CaseIterable, Identifiable {
         return (e, false)
     }
 
-    /// The five-rep weight from setup: what you set, or the starting value
-    /// you kept. nil before onboarding, and always for press.
+    /// The five-rep weight you typed at setup, where an older onboarding
+    /// asked. Nil when you never gave one, and always for press.
     private var setupFiveRep: Int? {
-        guard let start = setupStart else { return nil }
-        let defaults = UserDefaults.standard
-        if let v = defaults.object(forKey: start.key) as? Int, v > 0 { return v }
-        return defaults.bool(forKey: "onboarded") ? start.shown : nil
+        guard let key = setupKey, let v = UserDefaults.standard.object(forKey: key) as? Int, v > 0 else { return nil }
+        return v
     }
 
-    /// Setup's key and the value it starts on.
-    private var setupStart: (key: String, shown: Int)? {
+    /// Where setup kept the five-rep weight.
+    private var setupKey: String? {
         switch self {
-        case .squat: return ("start-squat", 265)
-        case .bench: return ("start-bench", 205)
-        case .deadlift: return ("start-deadlift", 315)
-        case .press: return nil
+        case .squat: "start-squat"
+        case .bench: "start-bench"
+        case .deadlift: "start-deadlift"
+        case .press: nil
         }
     }
 
     /// The estimate the program's maths starts from: yours where Bruut has
-    /// one. Press, with no setup question, starts at about two thirds of
-    /// the bench estimate until it's logged; Training maxes lets you change it.
-    var estimated: Int {
+    /// one. Press with none of its own starts at about two thirds of your
+    /// bench. Nil with nothing of yours: the lift starts on the empty bar
+    /// (`trainingMax`), and Training maxes lets you set it.
+    var estimated: Int? {
         if Motion.uiTesting {
             // The screenshot walk's lifter.
             if let l = Mock.lifts.first(where: { $0.name == exercise }) { return l.e1rm }
@@ -60,19 +59,26 @@ enum MainLift: String, CaseIterable, Identifiable {
             }
         }
         if let known { return known.value }
-        if self == .press { return ProgramMath.round(Double(MainLift.bench.estimated) * 0.65) }
-        return SmartSets.estimatedMax(weight: setupStart?.shown ?? 135, reps: 5) ?? 135
+        if self == .press, let bench = MainLift.bench.estimated { return ProgramMath.round(Double(bench) * 0.65) }
+        return nil
     }
 
     private var key: String { "tm.\(rawValue.lowercased())" }
 
-    /// The training max the program works from.
+    /// The training max the program works from: the one set (Training
+    /// maxes, or a wave's end), else 85 or 90% of your estimate, else the
+    /// empty bar, so with nothing of yours every set starts on the bar.
     var trainingMax: Int {
         let v = UserDefaults.standard.integer(forKey: key)
-        return v > 0 ? v : ProgramMath.trainingMax(estimated: estimated, percent: ProgramState.tmPercent)
+        if v > 0 { return v }
+        guard let est = estimated else { return Loading.barPounds }
+        return ProgramMath.trainingMax(estimated: est, percent: ProgramState.tmPercent)
     }
 
     func setTrainingMax(_ v: Int) { UserDefaults.standard.set(v, forKey: key) }
+
+    /// Back to working from your estimate (or the empty bar without one).
+    func clearTrainingMax() { UserDefaults.standard.removeObject(forKey: key) }
 }
 
 /// Where you are in the waves. Days are numbered, not dated, so a missed
@@ -713,7 +719,8 @@ struct ProgramDetailView: View {
 
     private var waveTable: some View {
         let tm = MainLift.bench.trainingMax
-        let sets = ProgramMath.day(ProgramMath.waveWeek(week), tm: tm, readiness: .green)
+        let bar = Loading.barPounds
+        let sets = ProgramMath.day(ProgramMath.waveWeek(week), tm: tm, readiness: .green, bar: bar)
         let plan = ProgramMath.waveWeek(week)
         return VStack(alignment: .leading, spacing: 0) {
             TileHead(title: "Bench at a \(Units.number(tm)) max", trailing: "Your weights")
@@ -738,7 +745,7 @@ struct ProgramDetailView: View {
                 .accessibilityElement(children: .combine)
             }
             Text(week == 3 ? "Lighter week. Then the training max goes up."
-                 : "Last set: as many good reps as you can. Then 5 × 10 at \(Units.number(ProgramMath.round(Double(tm) * 0.5))) as Big Volume.")
+                 : "Last set: as many good reps as you can. Then 5 × 10 at \(Units.number(max(bar, ProgramMath.round(Double(tm) * 0.5)))) as Big Volume.")
                 .tSub()
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -984,29 +991,37 @@ private struct ProgramTitle: View {
 
 // MARK: - Training max
 
-/// No max test on day one: Bruut already has an estimate for each lift, so
-/// this is a check, not a form.
+/// No max test on day one: each lift's estimate comes from your logged
+/// sets. A lift with none starts on the empty bar until you set it here,
+/// so this is a check, not a form.
 struct TrainingMaxView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let program: TrainingProgram
     var onFinish: () -> Void = {}
     @AppStorage(TodayWorkout.programKey) private var current = ""
     @AppStorage("tmPercent") private var percent = 90
-    @State private var estimates: [MainLift: Int] = Dictionary(uniqueKeysWithValues: MainLift.allCases.map { ($0, $0.estimated) })
+    /// Each lift's estimate: from your log, or the one you set here. A lift
+    /// with neither has none.
+    @State private var estimates: [MainLift: Int] = Dictionary(uniqueKeysWithValues: MainLift.allCases.compactMap { lift in
+        lift.estimated.map { (lift, $0) }
+    })
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.g5) {
             VStack(alignment: .leading, spacing: Space.g1) {
                 Text("Your maxes").tL()
-                Text("From your logged sets, or your setup answers until there are some. Change any you know better.").tSub()
+                Text("From your logged sets. A lift with none starts on the empty bar. Set any you know.").tSub()
             }
             VStack(spacing: 0) {
                 ForEach(Array(MainLift.allCases.enumerated()), id: \.element.id) { i, lift in
-                    let est = estimates[lift] ?? lift.estimated
+                    let est = estimates[lift]
+                    // Plus from no estimate starts at the empty bar.
+                    let from = est ?? Loading.barPounds
                     Row(divider: i < MainLift.allCases.count - 1) {
                         VStack(alignment: .leading, spacing: Space.g1) {
                             Text(lift.rawValue).tTitle()
-                            Text("Est. max \(Units.number(est)) · training max \(Units.number(ProgramMath.trainingMax(estimated: est, percent: percent)))").tSub()
+                            Text(est.map { "Est. max \(Units.number($0)) · training max \(Units.number(ProgramMath.trainingMax(estimated: $0, percent: percent)))" }
+                                 ?? "None yet: every set starts on the empty bar").tSub()
                                 .contentTransition(.numericText())
                         }
                     } trailing: {
@@ -1014,12 +1029,12 @@ struct TrainingMaxView: View {
                             // 5 lb a tap, or 2.5 kg on the kilogram grid.
                             if Units.current == .kg {
                                 stepButton("minus", "2.5 kg less on \(lift.rawValue)") {
-                                    estimates[lift] = max(Units.pounds(KiloKit.bar, .kg), Units.adding(-KiloKit.barStep, to: est, .kg))
+                                    estimates[lift] = est.map { max(Units.pounds(KiloKit.bar, .kg), Units.adding(-KiloKit.barStep, to: $0, .kg)) }
                                 }
-                                stepButton("plus", "2.5 kg more on \(lift.rawValue)") { estimates[lift] = Units.adding(KiloKit.barStep, to: est, .kg) }
+                                stepButton("plus", "2.5 kg more on \(lift.rawValue)") { estimates[lift] = Units.adding(KiloKit.barStep, to: from, .kg) }
                             } else {
-                                stepButton("minus", "5 lb less on \(lift.rawValue)") { estimates[lift] = max(45, est - 5) }
-                                stepButton("plus", "5 lb more on \(lift.rawValue)") { estimates[lift] = est + 5 }
+                                stepButton("minus", "5 lb less on \(lift.rawValue)") { estimates[lift] = est.map { max(45, $0 - 5) } }
+                                stepButton("plus", "5 lb more on \(lift.rawValue)") { estimates[lift] = from + 5 }
                             }
                         }
                     }
@@ -1037,7 +1052,12 @@ struct TrainingMaxView: View {
             Spacer(minLength: 0)
             Button("Looks right") {
                 for lift in MainLift.allCases {
-                    lift.setTrainingMax(ProgramMath.trainingMax(estimated: estimates[lift] ?? lift.estimated, percent: percent))
+                    if let est = estimates[lift] {
+                        lift.setTrainingMax(ProgramMath.trainingMax(estimated: est, percent: percent))
+                    } else {
+                        // No max of yours: the empty bar, then your log.
+                        lift.clearTrainingMax()
+                    }
                 }
                 // The maxes change; the place in the waves doesn't (a run
                 // you left resumes; Restart from day 1 is on the page).
@@ -1065,6 +1085,8 @@ struct TrainingMaxView: View {
                 .background(Sprint.s2, in: .circle)
         }
         .buttonStyle(.plain)
+        // Held down, it keeps stepping: a max set from the empty bar.
+        .buttonRepeatBehavior(.enabled)
         .accessibilityLabel(label)
     }
 }
@@ -1103,13 +1125,16 @@ enum ProgramToday {
     /// The main sets, with readiness and any comeback percent applied.
     static func sets(readiness: ProgramMath.Readiness, comeback: Int) -> [ProgramMath.DaySet] {
         let scale = (1...99).contains(comeback) ? Double(comeback) / 100 : 1
-        return ProgramMath.day(ProgramMath.waveWeek(ProgramState.week), tm: ProgramState.lift.trainingMax, readiness: readiness).map {
-            ProgramMath.DaySet(weight: ProgramMath.round(Double($0.weight) * scale), reps: $0.reps, allOut: $0.allOut, capped: $0.capped)
+        let bar = Loading.barPounds
+        return ProgramMath.day(ProgramMath.waveWeek(ProgramState.week), tm: ProgramState.lift.trainingMax, readiness: readiness,
+                               bar: bar).map {
+            ProgramMath.DaySet(weight: max(bar, ProgramMath.round(Double($0.weight) * scale)), reps: $0.reps, allOut: $0.allOut,
+                               capped: $0.capped)
         }
     }
 
     static func volume(readiness: ProgramMath.Readiness) -> (sets: Int, reps: Int, weight: Int) {
-        ProgramMath.bigVolume(tm: ProgramState.lift.trainingMax, readiness: readiness)
+        ProgramMath.bigVolume(tm: ProgramState.lift.trainingMax, readiness: readiness, bar: Loading.barPounds)
     }
 
     /// Starts today's lifts in the logger. A workout already under way just
@@ -1492,8 +1517,9 @@ struct WelcomeBackCard: View {
     var start: (Int) -> Void
 
     var body: some View {
-        let plan = ProgramMath.day(ProgramMath.waveWeek(ProgramState.week), tm: ProgramState.lift.trainingMax, readiness: .green)
-        let top = ProgramMath.round(Double(plan.last?.weight ?? 0) * Double(percent) / 100)
+        let bar = Loading.barPounds
+        let plan = ProgramMath.day(ProgramMath.waveWeek(ProgramState.week), tm: ProgramState.lift.trainingMax, readiness: .green, bar: bar)
+        let top = max(bar, ProgramMath.round(Double(plan.last?.weight ?? 0) * Double(percent) / 100))
         VStack(alignment: .leading, spacing: Space.g3) {
             Text("No problem. Your program waits on day \(ProgramState.day + 1), not on a calendar date.").tSub()
             SegmentedTrack(options: [100, 90, 80], selected: percent, title: { "\($0)%" },
