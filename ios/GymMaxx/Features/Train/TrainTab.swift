@@ -65,7 +65,7 @@ struct TrainView: View {
         .bruutRefresh { await reload() }
         .dayWash(rest: rest)
         .bruutBackground()
-        .statusFade(DayKind.top(rest: rest))
+        .statusFade(wash: rest)
         .sheet(isPresented: $editing) { PlanEditorSheet() }
         .sheet(item: $notice) { n in noticeSheet(n) }
         .onAppear {

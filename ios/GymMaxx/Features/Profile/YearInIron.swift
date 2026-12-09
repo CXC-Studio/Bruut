@@ -131,7 +131,7 @@ struct YearInIronPage: View {
         .padding(.bottom, Space.g2)
         .background { DayWash(rest: false, height: 1100) }
         .bruutBackground()
-        .statusFade(DayKind.top(rest: false))
+        .statusFade(wash: false, height: 1100)
         .toolbarVisibility(.hidden, for: .navigationBar)
         .navigationBarBackButtonHidden(true)
         .accessibilityIdentifier("yearInIronView")

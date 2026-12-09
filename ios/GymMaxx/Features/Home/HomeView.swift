@@ -152,7 +152,7 @@ struct HomeView: View {
         // The day's wash: red on a training day, violet on a rest day.
         .dayWash(rest: rest)
         .bruutBackground()
-        .statusFade(DayKind.top(rest: rest))
+        .statusFade(wash: rest)
         .fullScreenCover(isPresented: Binding(get: { session.showsRecap }, set: { session.showsRecap = $0 }), onDismiss: {
             recapSeen = TrainingLog.calendar.component(.weekOfYear, from: .now)
         }) {

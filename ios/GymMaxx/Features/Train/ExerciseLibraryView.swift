@@ -85,7 +85,7 @@ struct ExerciseLibraryView: View {
             page
                 .dayWash(rest: false)
                 .bruutBackground()
-                .statusFade(DayKind.top(rest: false))
+                .statusFade(wash: false)
                 .aheadPage()
         } else {
             NavigationStack {

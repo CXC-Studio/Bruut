@@ -89,7 +89,7 @@ struct ProgressTab: View {
         }
         .dayWash(rest: board.rest)
         .bruutBackground()
-        .statusFade(DayKind.top(rest: board.rest))
+        .statusFade(wash: board.rest)
         // A badge newly earned from the log lands here once (BadgeInbox).
         .badgeMoments(board.liftBadges)
         .task(id: steps.loaded) {

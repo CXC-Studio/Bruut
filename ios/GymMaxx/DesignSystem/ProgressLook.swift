@@ -448,7 +448,7 @@ extension View {
     func progressPage(rest: Bool = DayKind.isRest) -> some View {
         dayWash(rest: rest)
             .bruutBackground()
-            .statusFade(DayKind.top(rest: rest))
+            .statusFade(wash: rest)
             .aheadPage()
     }
 }

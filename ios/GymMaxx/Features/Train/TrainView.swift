@@ -85,7 +85,7 @@ struct WorkoutPreview: View {
         }
         .dayWash(rest: false)
         .bruutBackground()
-        .statusFade(DayKind.top(rest: false))
+        .statusFade(wash: false)
         .sheet(item: $detail) { lift in
             LiftDetailSheet(lift: lift, footer: "Close")
                 .navigationTransition(.zoom(sourceID: lift.id, in: zoom))

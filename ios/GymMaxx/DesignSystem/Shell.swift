@@ -268,26 +268,42 @@ extension View {
         background { DayWash(rest: rest) }
     }
 
-    /// Fades content out under the status bar in `color`, the colour behind
-    /// it there (the wash's top on a washed root, black otherwise).
+    /// Fades content out under the status bar into black: for a page with
+    /// no wash.
     func statusFade(_ color: Color = Sprint.bg) -> some View {
-        overlay { StatusFade(color: color) }
+        overlay { StatusFade { color } }
+    }
+
+    /// Fades content out under the status bar into the day's wash: for a
+    /// washed page (`dayWash`). It draws the wash itself, the same colours
+    /// at the same place, so content goes into exactly what's behind it.
+    func statusFade(wash rest: Bool, height: CGFloat = 580) -> some View {
+        overlay { StatusFade { DayWash(rest: rest, height: height) } }
     }
 }
 
-private struct StatusFade: View {
-    let color: Color
+/// What goes over content under the status bar: the page's own background,
+/// solid over the top of the status bar and gone by its bottom edge, so
+/// content scrolls up into it and nothing below the status bar is tinted.
+///
+/// It used to be one flat colour (the wash's top red) reaching 10 pt below
+/// the status bar and still 85% strong half way down. The wash under it
+/// darkens from that red, so the band read as a red smear over the cards
+/// and their words just under the status bar (owner, 9 Dec 2026).
+private struct StatusFade<Fill: View>: View {
+    @ViewBuilder var fill: Fill
 
     var body: some View {
         GeometryReader { g in
-            VStack(spacing: 0) {
-                LinearGradient(stops: [.init(color: color, location: 0), .init(color: color.opacity(0.85), location: 0.55),
-                                       .init(color: color.opacity(0), location: 1)],
-                               startPoint: .top, endPoint: .bottom)
-                    .frame(height: g.safeAreaInsets.top + 10)
-                Spacer(minLength: 0)
-            }
-            .ignoresSafeArea()
+            fill
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .mask(alignment: .top) {
+                    LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.6),
+                                           .init(color: .black.opacity(0), location: 1)],
+                                   startPoint: .top, endPoint: .bottom)
+                        .frame(height: max(1, g.safeAreaInsets.top))
+                }
+                .ignoresSafeArea()
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)

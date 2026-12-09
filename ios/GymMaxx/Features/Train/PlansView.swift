@@ -88,7 +88,7 @@ struct PlansView: View {
         }
         .dayWash(rest: false)
         .bruutBackground()
-        .statusFade(DayKind.top(rest: false))
+        .statusFade(wash: false)
         .sheet(isPresented: $creating) { PlanEditorSheet(newPlan: true) }
         .aheadPage()
     }

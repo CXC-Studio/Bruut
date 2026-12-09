@@ -334,7 +334,7 @@ struct ProgramsView: View {
         .scrollIndicators(.hidden)
         .dayWash(rest: false)
         .bruutBackground()
-        .statusFade(DayKind.top(rest: false))
+        .statusFade(wash: false)
         .aheadPage()
     }
 
@@ -622,7 +622,7 @@ struct ProgramDetailView: View {
         }
         .dayWash(rest: false)
         .bruutBackground()
-        .statusFade(DayKind.top(rest: false))
+        .statusFade(wash: false)
         .aheadPage()
         .confirmationDialog("Restart \(program.name) from day 1?", isPresented: $confirmRestart, titleVisibility: .visible) {
             Button("Restart from day 1", role: .destructive) { restart() }
