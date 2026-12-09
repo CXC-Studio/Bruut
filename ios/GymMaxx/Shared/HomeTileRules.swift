@@ -92,6 +92,67 @@ nonisolated struct TrackLoop: Sendable {
         length = segments.reduce(0) { $0 + Self.length(of: $1, radius: r) }
     }
 
+    /// The lane's centreline with the system's continuous ("squircle")
+    /// corners: `inset` in from each side of `size`, the corner `radius`
+    /// (the container's corner less the inset, so it runs concentric with
+    /// the widget's own shape: W2, steps-widget.html `cont`). The corners
+    /// are UIBezierPath's continuous-corner curves, walked as short chords,
+    /// so `point(at:)` and `path(to:)` work as on the round-cornered lane.
+    init(size: CGSize, inset: CGFloat, continuousRadius radius: CGFloat) {
+        let x = inset, y = inset
+        let w = max(0, size.width - 2 * inset), h = max(0, size.height - 2 * inset)
+        // A continuous corner reaches 1.53 r along each edge.
+        let r = min(max(0, radius), w / 2 / Self.reach, h / 2 / Self.reach)
+        self.radius = r
+        let right = x + w, bottom = y + h
+        // Each corner as (corner point, the way in, the way out).
+        let corners: [(CGPoint, CGPoint, CGPoint)] = [
+            (CGPoint(x: right, y: y), CGPoint(x: 1, y: 0), CGPoint(x: 0, y: 1)),
+            (CGPoint(x: right, y: bottom), CGPoint(x: 0, y: 1), CGPoint(x: -1, y: 0)),
+            (CGPoint(x: x, y: bottom), CGPoint(x: -1, y: 0), CGPoint(x: 0, y: -1)),
+            (CGPoint(x: x, y: y), CGPoint(x: 0, y: -1), CGPoint(x: 1, y: 0)),
+        ]
+        var points = [CGPoint(x: x + w / 2, y: y)]
+        for (c, din, dout) in corners {
+            // (p, q): p back along the way in, q on along the way out, in r.
+            func at(_ p: CGFloat, _ q: CGFloat) -> CGPoint {
+                CGPoint(x: c.x - p * r * din.x + q * r * dout.x, y: c.y - p * r * din.y + q * r * dout.y)
+            }
+            var from = at(Self.reach, 0)
+            points.append(from)
+            for curve in Self.cornerCurves {
+                let c1 = at(curve[0].x, curve[0].y), c2 = at(curve[1].x, curve[1].y), to = at(curve[2].x, curve[2].y)
+                for i in 1...Self.chords {
+                    let t = CGFloat(i) / CGFloat(Self.chords), u = 1 - t
+                    let a = u * u * u, b = 3 * u * u * t, cc = 3 * u * t * t, d = t * t * t
+                    points.append(CGPoint(x: a * from.x + b * c1.x + cc * c2.x + d * to.x,
+                                          y: a * from.y + b * c1.y + cc * c2.y + d * to.y))
+                }
+                from = to
+            }
+        }
+        points.append(CGPoint(x: x + w / 2, y: y))
+        var segs: [Segment] = []
+        for i in 1..<points.count where points[i] != points[i - 1] {
+            segs.append(.line(points[i - 1], points[i]))
+        }
+        segments = segs
+        length = segs.reduce(0) { $0 + Self.length(of: $1, radius: r) }
+    }
+
+    /// How far a continuous corner reaches along each edge, in radii.
+    private static let reach: CGFloat = 1.52866483
+    /// One continuous corner's three cubics (UIBezierPath's constants), as
+    /// (control 1, control 2, end) in (back along the way in, on along the
+    /// way out) radii, from (reach, 0).
+    private static let cornerCurves: [[CGPoint]] = [
+        [CGPoint(x: 1.08849323, y: 0), CGPoint(x: 0.86840689, y: 0), CGPoint(x: 0.63149399, y: 0.07491100)],
+        [CGPoint(x: 0.37282392, y: 0.16905380), CGPoint(x: 0.16905380, y: 0.37282392), CGPoint(x: 0.07491100, y: 0.63149399)],
+        [CGPoint(x: 0, y: 0.86840689), CGPoint(x: 0, y: 1.08849323), CGPoint(x: 0, y: Self.reach)],
+    ]
+    /// Chords per cubic: under 0.01 pt off the curve at a widget's corner.
+    private static let chords = 10
+
     /// The straight from the start (top centre) to the first corner.
     var lead: CGFloat {
         guard case let .line(a, b) = segments[0] else { return 0 }
@@ -156,10 +217,25 @@ nonisolated struct TrackLoop: Sendable {
     }
 }
 
-/// Track's lanes and sizes on the widget (158 x 158) and the in-app tile
-/// (150 x 132), in points at that size: the outer lane, lap 2's inner lane
-/// (`lane` further in), the walker's height and the type.
+/// Track's lanes and sizes on the widget (158 x 158 in the gallery) and the
+/// in-app tile (150 x 132), in points at that size: the outer lane's
+/// centreline (`inset`), lap 2's inner lane (`lane` further in), the
+/// walker's height and the type.
+///
+/// The widget's lanes (W2 "Even inset", owner's pick, 8 Dec 2026,
+/// mockups/steps-widget) follow the widget's own corner: one 4.5 pt gap
+/// used twice, rim to lane (7 - 5 / 2) and lane to lap 2 (15.8 - 3.6 / 2
+/// - 9.5), round the bend too, since every lane is the container's shape
+/// inset (`corners: .container`). The tile keeps its round, concentric
+/// corners at `radius`.
 nonisolated struct TrackMetrics: Sendable {
+    nonisolated enum Corners: Sendable {
+        /// TrackLoop's round corners at `radius` (the in-app tile).
+        case circular
+        /// The container's own corner, inset (the widget, W2).
+        case container
+    }
+
     let inset: CGFloat
     let radius: CGFloat
     let stroke: CGFloat
@@ -176,9 +252,19 @@ nonisolated struct TrackMetrics: Sendable {
     let miles: CGFloat
     /// The Loop's drop, round end across.
     let drop: CGFloat
+    var corners: Corners = .circular
+    /// How far inside the lane's centreline the walker rides: on the
+    /// widget's outer lane, 7 pt in, his head would touch the edge, so he
+    /// walks 0.75 pt in, still on the 5 pt lane.
+    var rider: CGFloat = 0
+    /// Where the words' box is measured from, when the lanes moved and the
+    /// words didn't: the widget's words keep the place they had (the inner
+    /// lane's inside edge before W2, 16.3).
+    var wordsEdge: CGFloat? = nil
 
-    static let widget = TrackMetrics(inset: 8, radius: 14, stroke: 5, lane: 6.5, laneStroke: 3.6, walker: 13, figure: 14,
-                                     number: 32, numberMin: 18, sentence: 12, miles: 11, drop: 9.6)
+    static let widget = TrackMetrics(inset: 7, radius: 14, stroke: 5, lane: 8.8, laneStroke: 3.6, walker: 13, figure: 14,
+                                     number: 32, numberMin: 18, sentence: 12, miles: 11, drop: 9.6,
+                                     corners: .container, rider: 0.75, wordsEdge: 16.3)
     static let tile = TrackMetrics(inset: 7, radius: 19, stroke: 4.5, lane: 6, laneStroke: 3.2, walker: 11, figure: 12,
                                    number: 24, numberMin: 15, sentence: 11, miles: 10, drop: 8.6)
 
@@ -186,14 +272,46 @@ nonisolated struct TrackMetrics: Sendable {
     func scaled(_ k: CGFloat) -> TrackMetrics {
         TrackMetrics(inset: inset * k, radius: radius * k, stroke: stroke * k, lane: lane * k,
                      laneStroke: laneStroke * k, walker: walker * k, figure: figure * k, number: number * k,
-                     numberMin: numberMin * k, sentence: sentence * k, miles: miles * k, drop: drop * k)
+                     numberMin: numberMin * k, sentence: sentence * k, miles: miles * k, drop: drop * k,
+                     corners: corners, rider: rider * k, wordsEdge: wordsEdge.map { $0 * k })
     }
+
+    /// The inner lane's inside edge, as the words are laid out from it.
+    var innerEdge: CGFloat { wordsEdge ?? (inset + lane + laneStroke / 2) }
 
     /// The box the words sit in: inside the inner lane, clear of the
     /// walker's band, plus 3 pt (`safe3`).
     func safeInsets(scale k: CGFloat = 1) -> (x: CGFloat, y: CGFloat) {
-        let inner = inset + lane + laneStroke / 2
+        let inner = innerEdge
         return (inner + 1.3 * k + walker * 0.5 + 3 * k, inner + 1.3 * k + walker + 2.5 * k)
+    }
+
+    /// The widget's corner when nothing says what it is: the system's small
+    /// widget corner is about 0.139 of its side (22 on the gallery's 158, 24
+    /// on a 170 pt widget). Only the walker and the walked lane's mask use
+    /// it; the lanes themselves are drawn in the container's own shape.
+    static func containerRadius(for size: CGSize) -> CGFloat {
+        min(size.width, size.height) * 0.139
+    }
+
+    /// A lap's centreline at `size`: lap 1 (the outer lane) or lap 2 (the
+    /// inner). On the widget, concentric with a container of corner
+    /// `container` (the estimate above when nil).
+    func loop(size: CGSize, inner: Bool = false, container: CGFloat? = nil) -> TrackLoop {
+        let i = inner ? inset + lane : inset
+        switch corners {
+        case .circular:
+            return TrackLoop(size: size, inset: i, radius: inner ? radius - lane : radius)
+        case .container:
+            let r = (container ?? Self.containerRadius(for: size)) - i
+            return TrackLoop(size: size, inset: i, continuousRadius: r)
+        }
+    }
+
+    /// Where the walker stands for a point on a lane: `rider` in from it,
+    /// toward the middle (the lane runs clockwise, so in is to its right).
+    func riding(_ point: CGPoint, heading angle: CGFloat) -> CGPoint {
+        CGPoint(x: point.x - sin(angle) * rider, y: point.y + cos(angle) * rider)
     }
 }
 

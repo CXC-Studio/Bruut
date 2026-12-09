@@ -1,6 +1,7 @@
 #if DEBUG
 import CoreGraphics
 import Foundation
+import SwiftUI
 import Testing
 @testable import GymMaxx
 
@@ -113,6 +114,46 @@ struct HomeTileRulesTests {
         #expect(nearPoint(loop.length, lap))
     }
 
+    @Test func theWidgetsLanesKeepOneGapUsedTwice() {
+        // W2: rim to lap 1 and lap 1 to lap 2 are the same 4.5 pt.
+        let m = TrackMetrics.widget
+        #expect(nearPoint(m.inset - m.stroke / 2, 4.5))
+        #expect(nearPoint((m.inset + m.lane - m.laneStroke / 2) - (m.inset + m.stroke / 2), 4.5))
+        // The words keep the box they had before the lanes moved.
+        let safe = m.safeInsets()
+        #expect(nearPoint(safe.y, 33.1))
+        // The widget's lanes follow its corner; the tile's stay round.
+        #expect(m.corners == .container)
+        #expect(TrackMetrics.tile.corners == .circular)
+    }
+
+    @Test func theContinuousLaneStartsAtTopCentreAndRunsClockwise() {
+        let size = CGSize(width: 158, height: 158)
+        let loop = TrackLoop(size: size, inset: 7, continuousRadius: 15)
+        let start = loop.point(at: 0)
+        #expect(nearPoint(start.point.x, 79))
+        #expect(nearPoint(start.point.y, 7))
+        #expect(nearPoint(start.angle, 0))
+        let half = loop.point(at: 0.5)
+        #expect(nearPoint(half.point.x, 79))
+        #expect(nearPoint(half.point.y, 151))
+        let quarter = loop.point(at: 0.25)
+        #expect(nearPoint(quarter.point.x, 151))
+        // The first straight ends where the continuous corner begins,
+        // 1.53 radii before the edge.
+        #expect(abs(loop.lead - (72 - 1.52866483 * 15)) < 0.01)
+        // Shorter than the square it rounds.
+        #expect(loop.length < 4 * 144)
+        #expect(loop.length > 4 * 144 - 8 * 1.52866483 * 15)
+        // Every point stays on the lane's box.
+        for i in 0...40 {
+            let p = loop.point(at: Double(i) / 40).point
+            #expect(p.x >= 7 - 0.01 && p.x <= 151 + 0.01 && p.y >= 7 - 0.01 && p.y <= 151 + 0.01)
+        }
+        // The walked lane closes into the whole lap.
+        #expect(abs(loop.path(to: 1).boundingRect.width - 144) < 0.05)
+    }
+
     @Test func lapTwoRunsInTheInnerLane() {
         let mid = TrackProgress(value: 0.7412)
         #expect(mid.lane == .outer)
@@ -135,10 +176,10 @@ struct HomeTileRulesTests {
     /// 10,000: where he stands, and his bones and head on the screen.
     private func walker(steps: Int, metrics m: TrackMetrics, size: CGSize)
         -> (tip: CGPoint, centre: CGPoint, head: CGPoint, bones: [CGPoint], scale: CGFloat) {
-        let loop = TrackLoop(size: size, inset: m.inset, radius: m.radius)
         let progress = TrackProgress(value: Double(steps) / 10_000)
+        let loop = m.loop(size: size, inner: progress.lane == .inner)
         let tip = loop.point(at: progress.tip)
-        let t = WalkerFigure.onTrack(point: tip.point, angle: tip.angle, height: m.figure)
+        let t = WalkerFigure.onTrack(point: m.riding(tip.point, heading: tip.angle), angle: tip.angle, height: m.figure)
         // The screenshot walk's still: mid-stride.
         let figure = WalkerFigure.points(phase: .pi / 2, pose: .walk)
         let bones = figure.limbs.flatMap { $0 }.map { $0.applying(t) }
@@ -152,9 +193,11 @@ struct HomeTileRulesTests {
     @Test func atNoStepsTheWalkerStandsUprightOnTheStart() {
         for (m, size) in sizes {
             let w = walker(steps: 0, metrics: m, size: size)
-            // Centred on the lane at top centre, over the start tick.
+            // Centred on the lane at top centre, over the start tick (on
+            // the widget `rider` in from the lane's centreline, so his head
+            // stays inside its edge).
             #expect(nearPoint(w.centre.x, size.width / 2))
-            #expect(nearPoint(w.centre.y, m.inset))
+            #expect(nearPoint(w.centre.y, m.inset + m.rider))
             // Head up, facing the way he walks (right), all of him inside.
             #expect(w.head.y < w.centre.y)
             #expect(w.head.x > w.centre.x)
@@ -187,7 +230,7 @@ struct HomeTileRulesTests {
 
     /// The walked lane and how much of it fades in, for `steps` of 10,000.
     private func trail(steps: Int, metrics m: TrackMetrics, size: CGSize) -> (walked: CGFloat, fade: CGFloat, lead: CGFloat) {
-        let loop = TrackLoop(size: size, inset: m.inset, radius: m.radius)
+        let loop = m.loop(size: size)
         let walked = CGFloat(Double(steps) / 10_000) * loop.length
         return (walked, TrackTrail.fade(walked: walked, figure: m.figure, lead: loop.lead), loop.lead)
     }

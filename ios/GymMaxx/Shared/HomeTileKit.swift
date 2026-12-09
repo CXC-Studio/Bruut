@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 
 // The Steps and Water tiles' drawing (steps-widget.html round 3 and 4,
 // water-widget.html "Water styles"): the lanes and walker A, Hourly's bars,
@@ -220,9 +221,11 @@ nonisolated enum WalkerDraw {
 // MARK: - Track
 
 /// Track's lanes (`track3`): the outer lane, the grey start tick and the
-/// white arc of lap 1; one unbroken emerald ring at the goal; laps 2 and on
-/// in the inner lane. Walker A rides the tip, or the runner dot with the
-/// walker off.
+/// white arc of lap 1; one unbroken emerald ring at the goal; past it the
+/// walked part of lap 2 in the inner lane, with no empty lane under it (a
+/// finished lap 2 is an emerald ring). Walker A rides the tip, or the
+/// runner dot with the walker off. The widget's lanes are its own corner
+/// inset (`TrackMetrics.corners`, W2); the tile's are round.
 struct StepsTrackArt: View {
     let progress: TrackProgress
     let metrics: TrackMetrics
@@ -237,47 +240,42 @@ struct StepsTrackArt: View {
     /// The empty lane: #303036 on the tile, #2E2E33 on the widget.
     var lane: Color = TileInk.lane
 
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    @Environment(\.faceCornerRadius) private var faceCorner
+
     var body: some View {
-        Canvas { ctx, size in
+        switch metrics.corners {
+        case .circular: canvas
+        case .container: concentric
+        }
+    }
+
+    private var painter: TrackPainter {
+        TrackPainter(progress: progress, metrics: metrics, k: k, walker: walker, phase: phase, pose: pose, turning: turning)
+    }
+
+    // MARK: The tile: round corners, one Canvas
+
+    private var canvas: some View {
+        let paint = painter
+        return Canvas { ctx, size in
             let m = metrics
-            let outer = TrackLoop(size: size, inset: m.inset, radius: m.radius)
-            let inner = TrackLoop(size: size, inset: m.inset + m.lane, radius: m.radius - m.lane)
+            let outer = m.loop(size: size)
+            let inner = m.loop(size: size, inner: true)
             ctx.stroke(outer.path(), with: .color(lane), lineWidth: m.stroke)
             let tip: (point: CGPoint, angle: CGFloat)
             var half = m.stroke / 2
             if progress.lane == .outer, !progress.atGoal {
-                let tick = CGRect(x: size.width / 2 - 1.1 * k, y: m.inset - m.stroke / 2 - 1.5 * k,
-                                  width: 2.2 * k, height: m.stroke + 3 * k)
-                ctx.fill(Path(roundedRect: tick, cornerRadius: 1.1 * k), with: .color(TileInk.quiet))
+                paint.drawTick(in: ctx, size: size, color: TileInk.quiet)
                 if progress.tip > 0 {
-                    // A short walk is his trail: it fades in from the tick
-                    // (`TrackTrail`), and only the end near him is solid.
                     let walked = CGFloat(progress.tip) * outer.length
-                    let fade = walker ? TrackTrail.fade(walked: walked, figure: m.figure, lead: outer.lead) : 0
+                    let fade = paint.fadeLength(walked: walked, loop: outer)
                     let path = outer.path(to: progress.tip)
                     if fade > 0.5 {
                         if walked - fade > 0.01 {
                             ctx.stroke(path.trimmedPath(from: fade / walked, to: 1), with: .color(.white), lineWidth: m.stroke)
                         }
-                        let start = outer.point(at: 0).point
-                        let end = TrackTrail.end(solid: walked - fade, figure: m.figure)
-                        let w0 = m.stroke * TrackTrail.startWidth / 2
-                        let w1 = m.stroke * end.width / 2
-                        // Half a point under the solid lane, so no seam shows where they meet.
-                        let x1 = start.x + fade + (walked - fade > 0.5 ? 0.5 * k : 0)
-                        var wedge = Path()
-                        wedge.move(to: CGPoint(x: start.x, y: start.y - w0))
-                        wedge.addLine(to: CGPoint(x: x1, y: start.y - w1))
-                        wedge.addLine(to: CGPoint(x: x1, y: start.y + w1))
-                        wedge.addLine(to: CGPoint(x: start.x, y: start.y + w0))
-                        wedge.closeSubpath()
-                        let trail = Gradient(stops: [
-                            .init(color: Color.white.opacity(TrackTrail.startOpacity), location: 0),
-                            .init(color: Color.white.opacity(0.5 * end.opacity), location: 0.6),
-                            .init(color: Color.white.opacity(end.opacity), location: 1),
-                        ])
-                        ctx.fill(wedge, with: .linearGradient(trail, startPoint: start,
-                                                              endPoint: CGPoint(x: start.x + fade, y: start.y)))
+                        paint.drawTrail(in: ctx, loop: outer, walked: walked, fade: fade)
                     } else {
                         ctx.stroke(path, with: .color(.white), lineWidth: m.stroke)
                     }
@@ -288,27 +286,168 @@ struct StepsTrackArt: View {
                 tip = outer.point(at: 0)
             } else {
                 ctx.stroke(outer.path(), with: .color(TileInk.done), lineWidth: m.stroke)
-                ctx.stroke(inner.path(), with: .color(progress.innerDone ? TileInk.done : lane), lineWidth: m.laneStroke)
+                // Lap 2: only what's walked; a finished lap 2 is emerald.
+                if progress.innerDone {
+                    ctx.stroke(inner.path(), with: .color(TileInk.done), lineWidth: m.laneStroke)
+                }
                 if progress.tip > 0 {
                     ctx.stroke(inner.path(to: progress.tip), with: .color(.white), lineWidth: m.laneStroke)
                 }
                 tip = inner.point(at: progress.tip)
                 half = m.laneStroke / 2
             }
-            if walker {
-                // Drawn last, over the start tick and the walked lane.
-                let shown: WalkerPose = progress.atGoal && pose != .stand ? .cheer : pose
-                let t = WalkerFigure.onTrack(point: tip.point, angle: tip.angle, height: m.figure, turning: turning)
-                WalkerDraw.draw(in: ctx, transform: t, phase: phase, pose: shown, color: .white, surface: surface)
-            } else if !progress.atGoal {
-                let r = half * 2 * 0.95
-                let dot = Path(ellipseIn: CGRect(x: tip.point.x - r, y: tip.point.y - r, width: r * 2, height: r * 2))
-                ctx.stroke(dot, with: .color(surface), lineWidth: 2 * k)
-                ctx.fill(dot, with: .color(.white))
+            paint.drawRunner(in: ctx, tip: tip, half: half, keyline: surface)
+        }
+        .accessibilityHidden(true)
+    }
+
+    // MARK: The widget: the container's corner, inset
+
+    /// The lanes are the widget's own shape inset (`ContainerRelativeShape`),
+    /// so the 4.5 pt gaps hold round the bend on any phone. The walked part
+    /// is that lane shown through a mask cut along `TrackLoop`'s continuous
+    /// lane (a few points wider than the lane, so a corner estimate a point
+    /// off still shows the whole lane); the tick, the trail's fade and the
+    /// walker ride that same loop. Tinted and clear Home Screens keep only
+    /// each colour's opacity, so there the empty lane is 28% and a finished
+    /// lap 55%, and the walker loses his keyline (it would print as ink).
+    private var concentric: some View {
+        let m = metrics
+        let tinted = renderingMode != .fullColor
+        let laneInk: Color = tinted ? Color.white.opacity(0.28) : lane
+        let doneInk: Color = tinted ? Color.white.opacity(0.55) : TileInk.done
+        let tickInk: Color = tinted ? Color.white.opacity(0.6) : TileInk.quiet
+        let keyline: Color? = tinted ? nil : surface
+        let lapOne = progress.lane == .outer && !progress.atGoal
+        let onInner = progress.lane == .inner
+        let corner = faceCorner
+        let paint = painter
+        return ZStack {
+            ContainerRelativeShape().inset(by: m.inset)
+                .stroke(lapOne ? laneInk : doneInk, lineWidth: m.stroke)
+            if onInner && progress.innerDone {
+                ContainerRelativeShape().inset(by: m.inset + m.lane)
+                    .stroke(doneInk, lineWidth: m.laneStroke)
+            }
+            if lapOne {
+                Canvas { ctx, size in paint.drawTick(in: ctx, size: size, color: tickInk) }
+            }
+            if (lapOne || onInner) && progress.tip > 0 {
+                ContainerRelativeShape().inset(by: onInner ? m.inset + m.lane : m.inset)
+                    .stroke(Color.white, lineWidth: onInner ? m.laneStroke : m.stroke)
+                    .mask {
+                        Canvas { ctx, size in
+                            let loop = m.loop(size: size, inner: onInner, container: corner)
+                            var path = loop.path(to: progress.tip)
+                            if lapOne {
+                                let walked = CGFloat(progress.tip) * loop.length
+                                let fade = paint.fadeLength(walked: walked, loop: loop)
+                                if fade > 0.5 {
+                                    guard walked - fade > 0.01 else { return }
+                                    path = path.trimmedPath(from: fade / walked, to: 1)
+                                }
+                            }
+                            let width = (onInner ? m.laneStroke : m.stroke) + 4 * k
+                            ctx.stroke(path, with: .color(.black), style: StrokeStyle(lineWidth: width, lineCap: .butt))
+                        }
+                    }
+            }
+            Canvas { ctx, size in
+                let outer = m.loop(size: size, container: corner)
+                let tip: (point: CGPoint, angle: CGFloat)
+                var half = m.stroke / 2
+                if lapOne {
+                    if progress.tip > 0 {
+                        let walked = CGFloat(progress.tip) * outer.length
+                        let fade = paint.fadeLength(walked: walked, loop: outer)
+                        if fade > 0.5 { paint.drawTrail(in: ctx, loop: outer, walked: walked, fade: fade) }
+                    }
+                    tip = outer.point(at: progress.tip)
+                } else if progress.atGoal {
+                    tip = outer.point(at: 0)
+                } else {
+                    tip = m.loop(size: size, inner: true, container: corner).point(at: progress.tip)
+                    half = m.laneStroke / 2
+                }
+                paint.drawRunner(in: ctx, tip: tip, half: half, keyline: keyline)
             }
         }
         .accessibilityHidden(true)
     }
+}
+
+/// Track's drawing steps, as plain values the Canvas closures can carry
+/// (they run outside the main actor).
+nonisolated struct TrackPainter: Sendable {
+    let progress: TrackProgress
+    let metrics: TrackMetrics
+    let k: CGFloat
+    let walker: Bool
+    let phase: Double
+    let pose: WalkerPose
+    let turning: Bool
+
+    /// The grey start tick across the outer lane at top centre.
+    func drawTick(in ctx: GraphicsContext, size: CGSize, color: Color) {
+        let m = metrics
+        let tick = CGRect(x: size.width / 2 - 1.1 * k, y: m.inset - m.stroke / 2 - 1.5 * k,
+                          width: 2.2 * k, height: m.stroke + 3 * k)
+        ctx.fill(Path(roundedRect: tick, cornerRadius: 1.1 * k), with: .color(color))
+    }
+
+    /// How much of a short walk fades in from the tick (`TrackTrail`).
+    func fadeLength(walked: CGFloat, loop: TrackLoop) -> CGFloat {
+        walker ? TrackTrail.fade(walked: walked, figure: metrics.figure, lead: loop.lead) : 0
+    }
+
+    /// A short walk is his trail: it fades in from the tick, a wedge
+    /// widening to the lane, and only the end near him is solid.
+    func drawTrail(in ctx: GraphicsContext, loop: TrackLoop, walked: CGFloat, fade: CGFloat) {
+        let m = metrics
+        let start = loop.point(at: 0).point
+        let end = TrackTrail.end(solid: walked - fade, figure: m.figure)
+        let w0 = m.stroke * TrackTrail.startWidth / 2
+        let w1 = m.stroke * end.width / 2
+        // Half a point under the solid lane, so no seam shows where they meet.
+        let x1 = start.x + fade + (walked - fade > 0.5 ? 0.5 * k : 0)
+        var wedge = Path()
+        wedge.move(to: CGPoint(x: start.x, y: start.y - w0))
+        wedge.addLine(to: CGPoint(x: x1, y: start.y - w1))
+        wedge.addLine(to: CGPoint(x: x1, y: start.y + w1))
+        wedge.addLine(to: CGPoint(x: start.x, y: start.y + w0))
+        wedge.closeSubpath()
+        let trail = Gradient(stops: [
+            .init(color: Color.white.opacity(TrackTrail.startOpacity), location: 0),
+            .init(color: Color.white.opacity(0.5 * end.opacity), location: 0.6),
+            .init(color: Color.white.opacity(end.opacity), location: 1),
+        ])
+        ctx.fill(wedge, with: .linearGradient(trail, startPoint: start,
+                                              endPoint: CGPoint(x: start.x + fade, y: start.y)))
+    }
+
+    /// Walker A on the tip, drawn last over the tick and the walked lane,
+    /// or the runner dot with the walker off.
+    func drawRunner(in ctx: GraphicsContext, tip: (point: CGPoint, angle: CGFloat), half: CGFloat, keyline: Color?) {
+        if walker {
+            let shown: WalkerPose = progress.atGoal && pose != .stand ? .cheer : pose
+            let at = metrics.riding(tip.point, heading: tip.angle)
+            let t = WalkerFigure.onTrack(point: at, angle: tip.angle, height: metrics.figure, turning: turning)
+            WalkerDraw.draw(in: ctx, transform: t, phase: phase, pose: shown, color: .white, surface: keyline)
+        } else if !progress.atGoal {
+            let r = half * 2 * 0.95
+            let dot = Path(ellipseIn: CGRect(x: tip.point.x - r, y: tip.point.y - r, width: r * 2, height: r * 2))
+            if let keyline { ctx.stroke(dot, with: .color(keyline), lineWidth: 2 * k) }
+            ctx.fill(dot, with: .color(.white))
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// The corner of the surface the app's widget gallery draws a face on
+    /// (`FaceSurface`), so the walker's lane matches the drawn one exactly.
+    /// Nil on a Home Screen, where the system's container is the corner and
+    /// `TrackMetrics.containerRadius(for:)` stands in for the walker.
+    @Entry var faceCornerRadius: CGFloat? = nil
 }
 
 // MARK: - Hourly
@@ -433,7 +572,9 @@ struct StrideArt: View {
 // MARK: - Loop
 
 /// Water's Loop (`waterTrack`): Track's lanes in water blue, a white drop
-/// riding the tip, round end first, emerald at the goal, lap 2 inside.
+/// riding the tip, round end first, emerald at the goal, past it the
+/// walked part of lap 2 inside with no empty lane under it. On the widget
+/// the lanes are its own corner inset, as Track's (W2).
 struct WaterLoopArt: View {
     let progress: TrackProgress
     let metrics: TrackMetrics
@@ -442,17 +583,26 @@ struct WaterLoopArt: View {
     /// The empty lane: #1F2A36 on the tile, #1D2733 on the widget.
     var lane: Color = TileInk.waterLane
 
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    @Environment(\.faceCornerRadius) private var faceCorner
+
     var body: some View {
-        Canvas { ctx, size in
+        switch metrics.corners {
+        case .circular: canvas
+        case .container: concentric
+        }
+    }
+
+    private var canvas: some View {
+        let paint = LoopPainter(metrics: metrics, k: k)
+        return Canvas { ctx, size in
             let m = metrics
-            let outer = TrackLoop(size: size, inset: m.inset, radius: m.radius)
-            let inner = TrackLoop(size: size, inset: m.inset + m.lane, radius: m.radius - m.lane)
+            let outer = m.loop(size: size)
+            let inner = m.loop(size: size, inner: true)
             ctx.stroke(outer.path(), with: .color(lane), lineWidth: m.stroke)
             let tip: (point: CGPoint, angle: CGFloat)
             if progress.lane == .outer, !progress.atGoal {
-                let tick = CGRect(x: size.width / 2 - 1.1 * k, y: m.inset - m.stroke / 2 - 1.5 * k,
-                                  width: 2.2 * k, height: m.stroke + 3 * k)
-                ctx.fill(Path(roundedRect: tick, cornerRadius: 1.1 * k), with: .color(TileInk.waterTick))
+                paint.drawTick(in: ctx, size: size, color: TileInk.waterTick)
                 if progress.tip > 0 {
                     ctx.stroke(outer.path(to: progress.tip), with: .color(TileInk.water), lineWidth: m.stroke)
                 }
@@ -462,25 +612,98 @@ struct WaterLoopArt: View {
                 tip = outer.point(at: 0)
             } else {
                 ctx.stroke(outer.path(), with: .color(TileInk.done), lineWidth: m.stroke)
-                ctx.stroke(inner.path(), with: .color(progress.innerDone ? TileInk.done : lane), lineWidth: m.laneStroke)
+                // Lap 2: only what's drunk; a finished lap 2 is emerald.
+                if progress.innerDone {
+                    ctx.stroke(inner.path(), with: .color(TileInk.done), lineWidth: m.laneStroke)
+                }
                 if progress.tip > 0 {
                     ctx.stroke(inner.path(to: progress.tip), with: .color(TileInk.water), lineWidth: m.laneStroke)
                 }
                 tip = inner.point(at: progress.tip)
             }
-            // The drop: round end on the lane and leading, the tail behind.
-            let s = m.drop / 13.2
-            var c = ctx
-            c.translateBy(x: tip.point.x, y: tip.point.y)
-            c.rotate(by: .radians(Double(tip.angle) - .pi / 2))
-            c.scaleBy(x: s, y: s)
-            c.translateBy(x: -12, y: -14.7)
-            let drop = TileGlyph.drop
-            c.fill(drop, with: .color(surface))
-            c.stroke(drop, with: .color(surface), style: StrokeStyle(lineWidth: 3.4 * k / s, lineJoin: .round))
-            c.fill(drop, with: .color(.white))
+            paint.drawDrop(in: ctx, tip: tip, keyline: surface)
         }
         .accessibilityHidden(true)
+    }
+
+    /// As `StepsTrackArt.concentric`: the container's own lanes, the drunk
+    /// part shown through a mask along the continuous loop, the tinted inks.
+    private var concentric: some View {
+        let m = metrics
+        let tinted = renderingMode != .fullColor
+        let laneInk: Color = tinted ? Color.white.opacity(0.28) : lane
+        let doneInk: Color = tinted ? Color.white.opacity(0.55) : TileInk.done
+        let tickInk: Color = tinted ? Color.white.opacity(0.6) : TileInk.waterTick
+        let drunk: Color = tinted ? Color.white : TileInk.water
+        let keyline: Color? = tinted ? nil : surface
+        let lapOne = progress.lane == .outer && !progress.atGoal
+        let onInner = progress.lane == .inner
+        let corner = faceCorner
+        let paint = LoopPainter(metrics: metrics, k: k)
+        return ZStack {
+            ContainerRelativeShape().inset(by: m.inset)
+                .stroke(lapOne ? laneInk : doneInk, lineWidth: m.stroke)
+            if onInner && progress.innerDone {
+                ContainerRelativeShape().inset(by: m.inset + m.lane)
+                    .stroke(doneInk, lineWidth: m.laneStroke)
+            }
+            if lapOne {
+                Canvas { ctx, size in paint.drawTick(in: ctx, size: size, color: tickInk) }
+            }
+            if (lapOne || onInner) && progress.tip > 0 {
+                ContainerRelativeShape().inset(by: onInner ? m.inset + m.lane : m.inset)
+                    .stroke(drunk, lineWidth: onInner ? m.laneStroke : m.stroke)
+                    .mask {
+                        Canvas { ctx, size in
+                            let path = m.loop(size: size, inner: onInner, container: corner).path(to: progress.tip)
+                            let width = (onInner ? m.laneStroke : m.stroke) + 4 * k
+                            ctx.stroke(path, with: .color(.black), style: StrokeStyle(lineWidth: width, lineCap: .butt))
+                        }
+                    }
+            }
+            Canvas { ctx, size in
+                let tip: (point: CGPoint, angle: CGFloat)
+                if lapOne {
+                    tip = m.loop(size: size, container: corner).point(at: progress.tip)
+                } else if progress.atGoal {
+                    tip = m.loop(size: size, container: corner).point(at: 0)
+                } else {
+                    tip = m.loop(size: size, inner: true, container: corner).point(at: progress.tip)
+                }
+                paint.drawDrop(in: ctx, tip: tip, keyline: keyline)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// The Loop's drawing steps, as plain values the Canvas closures can carry.
+nonisolated struct LoopPainter: Sendable {
+    let metrics: TrackMetrics
+    let k: CGFloat
+
+    func drawTick(in ctx: GraphicsContext, size: CGSize, color: Color) {
+        let m = metrics
+        let tick = CGRect(x: size.width / 2 - 1.1 * k, y: m.inset - m.stroke / 2 - 1.5 * k,
+                          width: 2.2 * k, height: m.stroke + 3 * k)
+        ctx.fill(Path(roundedRect: tick, cornerRadius: 1.1 * k), with: .color(color))
+    }
+
+    /// The drop: round end on the lane and leading, the tail behind, cut
+    /// out of the lanes by a keyline in the surface colour.
+    func drawDrop(in ctx: GraphicsContext, tip: (point: CGPoint, angle: CGFloat), keyline: Color?) {
+        let s = metrics.drop / 13.2
+        var c = ctx
+        c.translateBy(x: tip.point.x, y: tip.point.y)
+        c.rotate(by: .radians(Double(tip.angle) - .pi / 2))
+        c.scaleBy(x: s, y: s)
+        c.translateBy(x: -12, y: -14.7)
+        let drop = TileGlyph.drop
+        if let keyline {
+            c.fill(drop, with: .color(keyline))
+            c.stroke(drop, with: .color(keyline), style: StrokeStyle(lineWidth: 3.4 * k / s, lineJoin: .round))
+        }
+        c.fill(drop, with: .color(.white))
     }
 }
 

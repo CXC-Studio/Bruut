@@ -168,13 +168,18 @@ struct FaceAddPill: View {
 
 /// The surface the gallery draws a widget on: the widget's own black, its
 /// inner line, and the system's corner. On a Home Screen the system draws
-/// the container; the widget sets the same colour as its background.
+/// the container; the widget sets the same colour as its background. The
+/// corner is also the container shape, so the lanes drawn as the
+/// container's shape inset (`ContainerRelativeShape`) follow it here as
+/// they follow the system's on a phone.
 struct FaceSurface: ViewModifier {
     var radius: CGFloat = 22
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         content
+            .environment(\.faceCornerRadius, radius)
+            .containerShape(shape)
             .background(FaceInk.surface)
             .clipShape(shape)
             .overlay { shape.strokeBorder(FaceInk.line, lineWidth: 1) }
@@ -627,7 +632,7 @@ struct WaterSmallFace: View {
     // tip, the centred column with the button under the words.
     private func loop(_ size: CGSize) -> some View {
         let m = TrackMetrics.widget
-        let b = m.inset + m.lane + m.laneStroke / 2 + m.drop * 0.15 + 6 + 3
+        let b = m.innerEdge + m.drop * 0.15 + 6 + 3
         let w = max(0, size.width - 2 * b)
         let h = max(0, size.height - 2 * b)
         return ZStack(alignment: .topLeading) {
