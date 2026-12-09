@@ -33,38 +33,66 @@ struct StoryRender {
     /// Draws the card at 1080 × 1920 (the sticker at 1080 wide, as tall as
     /// its content). Nil if the renderer gives nothing back.
     static func make(_ style: StoryStyle, workout: StoryWorkout, showsWeights: Bool) -> StoryRender? {
-        let renderer = ImageRenderer(content: StoryCard(style: style, workout: workout, showsWeights: showsWeights))
-        renderer.scale = StoryCanvas.scale
-        renderer.isOpaque = style.isOpaque
-        guard let image = renderer.uiImage, let png = encodePNG(image) else { return nil }
+        let card = StoryCard(style: style, workout: workout, showsWeights: showsWeights)
+        guard let image = raster(card, opaque: style.isOpaque), let png = encodePNG(image) else { return nil }
         return StoryRender(style: style, image: image, file: StoryImage(png: png))
     }
 
-    /// The card's PNG. ImageIO's PNG writer has now and then given nothing
-    /// back for a card it encodes fine on the next try (the log says
-    /// "zlib error", "No IDATs written into file"), so a failed write is
-    /// tried again, then once through ImageIO directly, before the card
-    /// counts as not rendered. The picture itself is the same every try.
-    static func encodePNG(_ image: UIImage) -> Data? {
-        for _ in 0..<2 {
-            if let png = image.pngData(), !png.isEmpty { return png }
+    /// Draws the square card at 1080 × 1080. Nil if the renderer gives
+    /// nothing back.
+    static func square(workout: StoryWorkout, showsWeights: Bool) -> StoryRender? {
+        let card = StorySquareCard(workout: workout, showsWeights: showsWeights)
+        guard let image = raster(card, opaque: true), let png = encodePNG(image) else { return nil }
+        return StoryRender(style: .summary, image: image, file: StoryImage(png: png), square: true)
+    }
+
+    /// The card drawn into a bitmap this code owns, in ordinary memory.
+    ///
+    /// Why not `ImageRenderer.uiImage`: that image is rasterised on the GPU
+    /// and its pixels are only read back when something asks for them. The
+    /// PNG writer is the first to ask, and on a busy phone or a loaded CI
+    /// Simulator (two Simulators booted, a slow runner) that read-back now
+    /// and then comes up empty: ImageIO logs "zlib error" and "No IDATs
+    /// written into file" and `pngData()` returns nothing. Asking again
+    /// reads the same broken image, which is why retrying the encode never
+    /// helped. Drawing through `render(rasterizationScale:renderer:)` into
+    /// a CPU bitmap context leaves nothing to read back: the PNG is made
+    /// from bytes already in memory. The card is the same view at the same
+    /// 3x scale (`StoryCanvas.scale`).
+    static func raster<Card: View>(_ card: Card, opaque: Bool, scale: CGFloat = StoryCanvas.scale) -> UIImage? {
+        let renderer = ImageRenderer(content: card)
+        var made: CGImage?
+        renderer.render(rasterizationScale: scale) { size, draw in
+            let width = Int((size.width * scale).rounded())
+            let height = Int((size.height * scale).rounded())
+            let alpha: CGImageAlphaInfo = opaque ? .noneSkipLast : .premultipliedLast
+            guard width > 0, height > 0, let space = CGColorSpace(name: CGColorSpace.sRGB),
+                  let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                          bytesPerRow: 0, space: space, bitmapInfo: alpha.rawValue)
+            else { return }
+            if opaque {
+                // No stray transparency in an opaque card: black under it.
+                context.setFillColor(CGColor(gray: 0, alpha: 1))
+                context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+            }
+            context.scaleBy(x: scale, y: scale)
+            draw(context)
+            made = context.makeImage()
         }
+        guard let made else { return nil }
+        return UIImage(cgImage: made, scale: scale, orientation: .up)
+    }
+
+    /// The card's PNG, from the bitmap `raster` drew, through ImageIO's
+    /// writer if UIKit's gives nothing back.
+    static func encodePNG(_ image: UIImage) -> Data? {
+        if let png = image.pngData(), !png.isEmpty { return png }
         guard let cg = image.cgImage else { return nil }
         let out = NSMutableData()
         guard let dest = CGImageDestinationCreateWithData(out as CFMutableData, UTType.png.identifier as CFString, 1, nil) else { return nil }
         CGImageDestinationAddImage(dest, cg, nil)
         guard CGImageDestinationFinalize(dest), out.length > 0 else { return nil }
         return out as Data
-    }
-
-    /// Draws the square card at 1080 × 1080. Nil if the renderer gives
-    /// nothing back.
-    static func square(workout: StoryWorkout, showsWeights: Bool) -> StoryRender? {
-        let renderer = ImageRenderer(content: StorySquareCard(workout: workout, showsWeights: showsWeights))
-        renderer.scale = StoryCanvas.scale
-        renderer.isOpaque = true
-        guard let image = renderer.uiImage, let png = encodePNG(image) else { return nil }
-        return StoryRender(style: .summary, image: image, file: StoryImage(png: png), square: true)
     }
 }
 
