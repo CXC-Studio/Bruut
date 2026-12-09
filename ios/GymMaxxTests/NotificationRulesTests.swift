@@ -23,7 +23,7 @@ struct NotificationRulesTests {
     /// them. Settings lists only what Bruut sends.
     @Test func onlyWhatIsSentIsListed() {
         #expect(NotificationKind.allCases == [.rest, .reminder, .recap, .comeback])
-        #expect(NotificationKind.allCases.allSatisfy(\.onByDefault))
+        #expect(NotificationKind.allCases.allSatisfy { $0.onByDefault })
         #expect(NotificationPlanner.samples.count == 4)
         #expect(!NotificationPlanner.samples.contains { $0.title.hasPrefix("Readiness") })
     }
