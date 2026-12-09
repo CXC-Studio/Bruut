@@ -178,7 +178,7 @@ struct StepsView: View {
             VStack(alignment: .leading, spacing: Space.g3) {
                 HStack(alignment: .firstTextBaseline, spacing: Space.g2) {
                     Text("\(cut.percent)%").wide(.screen).foregroundStyle(Sprint.amber)
-                    Text("fewer steps since your cut started \(cut.since.formatted(.dateTime.month(.abbreviated).day()))")
+                    Text("fewer steps a day than eight weeks ago")
                         .font(.footnote.weight(.semibold)).foregroundStyle(Sprint.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }

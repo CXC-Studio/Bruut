@@ -14,9 +14,10 @@ import SwiftUI
 ///
 /// Not asked, and where it comes from instead: bar and plates (Loading's
 /// defaults, Profile > Equipment), session length (each program knows its
-/// minutes), the five-rep weights (the waves' estimates, then your logged
-/// sets), units (lb, in, oz; Profile), the steps and water goals (10,000
-/// and 100 oz; Profile), notifications (asked when a workout starts, by
+/// minutes), the five-rep weights (none: lifts start at the empty bar,
+/// then your logged sets), units (lb, in, oz; Profile), the step goal
+/// (from the goal: 10,000 to lose fat, else 8,000; TrainingGoal) and the
+/// water goal (100 oz; Profile), notifications (asked when a workout starts, by
 /// RestAlerts). The program is picked from the answers (ProgramChoice)
 /// and saved when the payoff's either button is tapped.
 struct OnboardingFlow: View {

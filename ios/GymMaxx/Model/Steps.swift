@@ -270,8 +270,11 @@ final class StepsStore {
 
     private var defaults: UserDefaults { .standard }
 
+    /// The phase you picked here, else the one your goal means
+    /// (`TrainingGoal`): a cut, and its 10,000 floor, only when you're
+    /// losing fat; 8,000 to maintain.
     var phase: StepPhase {
-        get { StepPhase(rawValue: defaults.string(forKey: Self.phaseKey) ?? "") ?? .cut }
+        get { StepPhase(rawValue: defaults.string(forKey: Self.phaseKey) ?? "") ?? TrainingGoal.stepPhase(TrainingGoal.bodyGoal(defaults)) }
         set { defaults.set(newValue.rawValue, forKey: Self.phaseKey) }
     }
 

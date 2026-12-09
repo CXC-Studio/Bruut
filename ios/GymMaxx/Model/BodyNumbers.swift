@@ -211,6 +211,33 @@ enum BodyGoal: String, CaseIterable, Identifiable {
     var rates: [Double] { self == .cut ? [0.5, 0.75, 1] : self == .bulk ? [0.25, 0.5] : [] }
 }
 
+/// The one goal: what you train for, onboarding's answer (`goal`: 0 get
+/// stronger, 1 build muscle, 2 lose fat, 3 just show up). The body goal
+/// (Your numbers) and the step phase (Steps) follow it until you pick your
+/// own there, instead of each defaulting to a cut for everyone.
+enum TrainingGoal {
+    static let key = "goal"
+
+    /// The body goal an answer means: a cut only for "Lose fat, keep
+    /// muscle"; anything else holds your weight. Never a bulk unasked.
+    static func bodyGoal(answer: Int) -> BodyGoal { answer == 2 ? .cut : .hold }
+
+    /// The body goal as it stands: the one you set in Your numbers, else
+    /// your answer's.
+    static func bodyGoal(_ defaults: UserDefaults) -> BodyGoal {
+        BodyGoal(rawValue: defaults.string(forKey: BodyKeys.goal) ?? "") ?? bodyGoal(answer: defaults.integer(forKey: key))
+    }
+
+    /// The step phase a body goal means.
+    static func stepPhase(_ goal: BodyGoal) -> StepPhase {
+        switch goal {
+        case .cut: .cut
+        case .hold: .maintain
+        case .bulk: .bulk
+        }
+    }
+}
+
 /// Calories and macros for a goal, from maintenance and trend weight.
 struct Targets: Hashable {
     let kcal: Int
@@ -324,7 +351,7 @@ final class BodyNumbers {
     // MARK: Goals
 
     var goal: BodyGoal {
-        get { BodyGoal(rawValue: defaults.string(forKey: BodyKeys.goal) ?? "") ?? .cut }
+        get { TrainingGoal.bodyGoal(defaults) }
         set { defaults.set(newValue.rawValue, forKey: BodyKeys.goal) }
     }
 
@@ -336,7 +363,9 @@ final class BodyNumbers {
     var goalWeight: Double {
         get {
             if let g = defaults.object(forKey: BodyKeys.goalWeight) as? Double { return g }
-            return BodyMath.round((lb ?? 180) - 10, to: 5)
+            // Only read where your weight is known (the pace needs it); never
+            // a weight made up for you.
+            return lb.map { BodyMath.round($0 - 10, to: 5) } ?? 0
         }
         set { defaults.set(newValue, forKey: BodyKeys.goalWeight) }
     }
