@@ -81,15 +81,15 @@ struct OptionalBodyWeightTests {
             #expect(pushUp.load(of: entry(0, 10)) == 0)
             #expect(weighted.load(of: entry(25, 5)) == 25)
             #expect(assisted.load(of: entry(40, 5)) == 0)
-            #expect(LoadDetailSheet.words(lift: weighted, weight: 25, unit: .lb).note == "On top of your body weight")
-            #expect(LoadDetailSheet.words(lift: assisted, weight: 40, unit: .lb).note == "Less assist is harder")
+            #expect(SimpleLoad.words(lift: weighted, weight: 25, unit: .lb).note == "On top of your body weight")
+            #expect(SimpleLoad.words(lift: assisted, weight: 40, unit: .lb).note == "Less assist is harder")
         }
         try withWeight(180) {
             #expect(Loading.bodyweight == 180)
             #expect(pushUp.load(of: entry(0, 10)) == 180)
             #expect(weighted.load(of: entry(25, 5)) == 205)
             #expect(assisted.load(of: entry(40, 5)) == 140)
-            #expect(LoadDetailSheet.words(lift: weighted, weight: 25, unit: .lb).note == "Moving 205 lb with your body weight")
+            #expect(SimpleLoad.words(lift: weighted, weight: 25, unit: .lb).note == "Moving 205 lb with your body weight")
         }
     }
 }
