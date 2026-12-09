@@ -151,7 +151,7 @@ struct LoggerView: View {
         // does (last time's numbers are still a tap on the row).
         let point = onWeight && unit == .kg
         let third: NumberPad.Key = point
-            ? .init(id: ".", label: ".", role: .fn, spoken: "Point")
+            ? .init(id: ".", label: ".", spoken: "Point")
             : .init(id: "last", label: "Previous", role: .fn, spoken: "Copy previous into set \(session.activeSet + 1)")
         let logs = onLastField
         let nextLabel: String = logs ? "Log" : "Next"

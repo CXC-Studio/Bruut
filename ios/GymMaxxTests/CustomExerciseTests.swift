@@ -54,8 +54,8 @@ struct CustomExerciseTests {
         }
     }
 
-    @Test func asManyAsYouLike() throws {
-        try withCustomExercises { _ in
+    @Test func asManyAsYouLike() {
+        withCustomExercises { _ in
             for i in 0..<60 {
                 var e = landmineRow()
                 e.name = "Lift \(i)"
@@ -65,8 +65,8 @@ struct CustomExerciseTests {
         }
     }
 
-    @Test func badLiftsAreRefused() throws {
-        try withCustomExercises { _ in
+    @Test func badLiftsAreRefused() {
+        withCustomExercises { _ in
             var noName = landmineRow()
             noName.name = "   "
             #expect(CustomExercises.problem(with: noName) == .noName)
@@ -151,8 +151,8 @@ struct SavedRoutineTests {
     }
 
     /// Until 9 Dec 2026 a 21st routine silently deleted the oldest.
-    @Test func manyRoutinesAreAllKept() throws {
-        try withCustomExercises { _ in
+    @Test func manyRoutinesAreAllKept() {
+        withCustomExercises { _ in
             for i in 1...45 { SavedRoutines.save(name: "Routine \(i)", lifts: lifts()) }
             let all = SavedRoutines.all
             #expect(all.count == 45)
@@ -178,8 +178,8 @@ struct SavedRoutineTests {
     }
 
     /// Bytes that don't read are kept aside, never written over.
-    @Test func anUnreadableListIsKept() throws {
-        try withCustomExercises { d in
+    @Test func anUnreadableListIsKept() {
+        withCustomExercises { d in
             let junk = Data("not json".utf8)
             d.set(junk, forKey: SavedRoutines.key)
             SavedRoutines.save(name: "Push", lifts: lifts())

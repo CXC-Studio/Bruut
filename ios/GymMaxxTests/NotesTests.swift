@@ -42,8 +42,8 @@ struct NotesTests {
 
     /// A whole saved history list in the old shape reads, and saving it
     /// again with a note added keeps everything else.
-    @Test func anOldHistoryListReadsAndKeepsItsSets() throws {
-        try withLiftHistory { d in
+    @Test func anOldHistoryListReadsAndKeepsItsSets() {
+        withLiftHistory { d in
             d.set(Data("[\(Self.oldSet)]".utf8), forKey: LiftHistory.key)
             LiftHistory.defaults = d
             let sets = LiftHistory.sets(for: "Bench Press")
@@ -102,9 +102,9 @@ struct NotesTests {
 
     /// Notes written in the logger are saved with the set and the workout
     /// when it's finished, and the next time the lift comes up it shows.
-    @Test func notesAreSavedWithTheWorkout() throws {
-        try withTrainingLog { _ in
-            try withLiftHistory { _ in
+    @Test func notesAreSavedWithTheWorkout() {
+        withTrainingLog { _ in
+            withLiftHistory { _ in
                 let s = session()
                 let bench = s.lifts[0].id
                 _ = s.log(0)

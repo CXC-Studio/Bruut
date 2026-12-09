@@ -173,8 +173,10 @@ struct LiftPage: View {
         let raw = series.improvement(m, days: 90, now: HomeDemo.now)
         let d = raw.map { Int($0.rounded()) }
         let state: String
-        if let raw, raw >= 0.25, let up = LiftSeries.delta(raw) {
+        if Units.current == .kg, let raw, raw >= 0.25, let up = LiftSeries.delta(raw) {
             state = "▲ \(up.dropFirst()) in 90 days"
+        } else if Units.current == .lb, let d, d > 0 {
+            state = "▲ \(d) in 90 days"
         } else if d != nil {
             state = "Held over 90 days"
         } else {
@@ -241,7 +243,7 @@ struct LiftPage: View {
         let unit = series.unit(metric)
         // Whole numbers, or halves in kilograms: "2.5 kg over Oct 26".
         let change: Double? = p.change.map { Units.current == .kg ? ($0 * 2).rounded() / 2 : $0.rounded() }
-        let c2: (Double) -> String = { LiftSeries.valueText(abs($0)) }
+        let c2: (Double) -> String = { Units.current == .kg ? LiftSeries.valueText(abs($0)) : "\(Int(abs($0)))" }
         let before = i > 0 ? points[i - 1].session.date.formatted(.dateTime.month(.abbreviated).day()) : "the session before"
         if p.best {
             let lead = Text("Your best.").foregroundStyle(Sprint.gold).bold()

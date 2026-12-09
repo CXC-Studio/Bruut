@@ -352,7 +352,7 @@ struct RecapView: View {
                     .padding(.bottom, Space.g1)
                 ForEach(Array(lifts.enumerated()), id: \.element.id) { i, lift in
                     LiftRow(name: lift.name, glyph: lift.glyph, scheme: lift.target,
-                            weight: "\(Loading.nudge(lift.today, up: true, lift.equipment))",
+                            weight: Units.number(Loading.nudge(lift.today, up: true, lift.equipment)),
                             divider: i < lifts.count - 1)
                 }
                 BoardRule()

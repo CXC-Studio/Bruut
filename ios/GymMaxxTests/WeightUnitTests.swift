@@ -158,8 +158,12 @@ struct WeightUnitTests {
         #expect(rack.summary == "2.5 to 50 kg, every 2.5")
         // A half size goes on; a quarter doesn't.
         var mine = rack
-        #expect(mine.add(525))
-        #expect(!mine.add(512))
+        let half = mine.add(525)
+        let quarter = mine.add(512)
+        #expect(half)
+        #expect(!quarter)
+        #expect(mine.owned.contains(525))
+        #expect(!mine.owned.contains(512))
         // The pound rack reads as it always did.
         #expect(DumbbellRack.standard.summary == "5 to 120 lb, every 5")
     }

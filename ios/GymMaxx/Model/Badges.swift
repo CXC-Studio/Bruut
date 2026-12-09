@@ -528,7 +528,7 @@ enum LiftBadgeRules {
     /// The screenshot walk's lifter, about two months in: 14 of 34 earned.
     /// Never shown outside -uiTesting.
     static func demo(now: Date = .now) -> [LiftBadge] {
-        let earned: [String: (days: Int, text: String)] = [
+        var earned: [String: (days: Int, text: String)] = [
             "first": (56, "Oct 7"), "workouts-10": (30, "Workout 10"),
             "one-plate": (50, "Bench Press 135 × 8"), "two-plates": (16, "Back Squat 225 × 3"),
             "three-plates": (8, "Deadlift 315 × 3"),
@@ -538,7 +538,7 @@ enum LiftBadgeRules {
             "volume-100k": (45, "Passed 100,000 lb"), "volume-500k": (14, "Passed 500,000 lb"),
             "bw-squat-15": (18, "Back Squat 285 × 2 at 184 lb"),
         ]
-        let progress: [String: (Double, String)] = [
+        var progress: [String: (Double, String)] = [
             "four-plates": (0.93, "Deadlift 375 now. 30 lb to go."),
             "bw-bench": (0.86, "Best 160 at 184 lb body weight: 0.87×. 184 lb gets it."),
             "workouts-25": (0.84, "21 of 25."), "rec-25": (0.56, "14 of 25 records."),
@@ -546,6 +546,24 @@ enum LiftBadgeRules {
             "weeks-26": (12.0 / 26, "12 of 26 weeks."), "volume-1m": (0.61, "612,400 of 1,000,000 lb."),
             "bw-dead-2": (0.86, "Best 315 at 184 lb body weight: 1.71×. 368 lb gets it."),
         ]
+        // The same lifter's words on a phone set to kilograms.
+        let earnedKg: [String: String] = [
+            "one-plate": "Bench Press 61 × 8", "two-plates": "Back Squat 102 × 3", "three-plates": "Deadlift 143 × 3",
+            "db-25": "Incline DB Press 11.5s × 10", "db-50": "Incline DB Press 25s × 8",
+            "volume-100k": "Passed 45,400 kg", "volume-500k": "Passed 227,000 kg",
+            "bw-squat-15": "Back Squat 129.5 × 2 at 83 kg",
+        ]
+        let progressKg: [String: String] = [
+            "four-plates": "Deadlift 170 now. 13.5 kg to go.",
+            "bw-bench": "Best 72.5 at 83 kg body weight: 0.87×. 83 kg gets it.",
+            "db-75": "Incline DB Press with 25s now. 9 kg to go.",
+            "volume-1m": "277,780 of 454,000 kg.",
+            "bw-dead-2": "Best 143 at 83 kg body weight: 1.71×. 167 kg gets it.",
+        ]
+        if kilos {
+            for (id, text) in earnedKg { if let e = earned[id] { earned[id] = (e.days, text) } }
+            for (id, text) in progressKg { if let p = progress[id] { progress[id] = (p.0, text) } }
+        }
         let blank = Input(logs: [], sets: [], kind: { _ in nil }, bodyWeight: { _ in nil }, weeks: [], streak: 0, records: [])
         return evaluate(blank).map { b in
             var b = b
