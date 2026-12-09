@@ -181,6 +181,10 @@ nonisolated struct Prescribed: Codable, Hashable, Sendable {
     /// For a training max lift: the max that day, and which set was the all-out test.
     var trainingMax: Int? = nil
     var testSet: Int? = nil
+    /// Eased only by a Hold (amber) day: same weights, fewer sets. Every
+    /// rep made still moves the lift on; a miss doesn't count. Nil in days
+    /// saved before this existed (they read as before: never counted).
+    var amber: Bool? = nil
 }
 
 /// A program workout started and not yet finished.
@@ -292,14 +296,21 @@ enum ProgramRules {
     }
 
     /// What a finished slot leaves in memory, or nil to leave it as it was:
-    /// nothing logged, a lightened day, or a slot that keeps no memory.
+    /// nothing logged, a lightened day, or a slot that keeps no memory. A
+    /// Hold day (amber: same weights, fewer sets) counts when every rep was
+    /// made, so a lifter often on Hold still moves on; its misses never
+    /// count. A lighter week or a Back off day never counts either way.
     static func remember(_ p: Prescribed, done: [DoneSet], before: SlotMemory?) -> SlotMemory? {
-        guard !done.isEmpty, !p.eased else { return nil }
+        guard !done.isEmpty else { return nil }
         let ordered = done.sorted { $0.position < $1.position }
         let top = ordered.map(\.weight).max() ?? 0
         let reps = ordered.map(\.reps)
         let made = ordered.count >= p.reps.count && zip(ordered, p.reps).allSatisfy { pair in pair.0.reps >= pair.1 }
         let hit = made && (top >= p.weight)
+        if p.eased {
+            // A training max moves only on its all-out set, which Hold drops.
+            guard p.amber == true, hit, p.kind != .trainingMax else { return nil }
+        }
         // Every rep made at more than was asked: that's where the lift is.
         // A first day on the empty bar catches up in one session; a miss at
         // a heavier weight proves nothing, so the asked weight stays.
@@ -631,7 +642,8 @@ enum ProgramEngine {
             lighterTenth(w, e, inputs)
         }
         let asked = Prescribed(slot: k, key: key, kind: kind, weight: sets.map(\.weight).max() ?? 0, reps: sets.map(\.reps),
-                               stage: stage, eased: eased, lower: lower, trainingMax: tm, testSet: test)
+                               stage: stage, eased: eased, lower: lower, trainingMax: tm, testSet: test,
+                               amber: !deload && inputs.readiness == .amber)
         return Made(sets: sets, asked: asked)
     }
 

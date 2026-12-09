@@ -189,11 +189,13 @@ struct HealthKitRecovery: RecoveryReader {
     }
 }
 
-/// The week from the mockups, for the simulator and UI tests only.
+/// The week from the mockups, for the simulator and UI tests only: three
+/// of them, so there are two weeks of normal before last night.
 struct MockRecovery: RecoveryReader {
     func requestAccess() async throws {}
     func nights(_ count: Int) async throws -> [Night] {
-        let data: [(Double, Double, Double)] = [(7.4, 62, 58), (6.1, 48, 61), (7.9, 66, 57), (8.2, 70, 56), (5.6, 41, 62), (7.0, 58, 59), (7.8, 64, 58)]
+        let week: [(Double, Double, Double)] = [(7.4, 62, 58), (6.1, 48, 61), (7.9, 66, 57), (8.2, 70, 56), (5.6, 41, 62), (7.0, 58, 59), (7.8, 64, 58)]
+        let data = week + week + week
         let today = Calendar.current.startOfDay(for: .now)
         return data.enumerated().map { i, d in
             Night(date: Calendar.current.date(byAdding: .day, value: i - data.count + 1, to: today) ?? today,
@@ -237,8 +239,9 @@ final class Recovery {
     static let askedKey = "healthAsked"
     /// Days of nights read, for your normal.
     static let window = 30
-    /// Nights needed before last night, so there's a normal to compare with.
-    static let baselineNeeded = 2
+    /// Nights needed before last night, so there's a normal to compare
+    /// with: two weeks, so one odd night or two can't be your normal.
+    static let baselineNeeded = 14
 
     /// Oldest first, only nights with sleep.
     private(set) var nights: [Night] = []
@@ -316,7 +319,10 @@ final class Recovery {
     }
 
     /// One night's score against the nights before it: HRV up is good,
-    /// resting heart rate up is not, and sleep counts either way. 20 to 99.
+    /// resting heart rate up is not, and sleep counts either way against
+    /// your own normal, not a fixed 7 hours, so someone who always sleeps
+    /// 6½ isn't held back every day. A night at your normal on all three
+    /// is 73, Ready. 20 to 99.
     static func score(_ night: Night, baseline: [Night]) -> Int {
         var score = 73.0
         if let h = night.hrv, let normal = mean(baseline.compactMap(\.hrv)), normal > 0 {
@@ -325,7 +331,7 @@ final class Recovery {
         if let r = night.restingHR, let normal = mean(baseline.compactMap(\.restingHR)), normal > 0 {
             score -= (r - normal) / normal * 50
         }
-        score += (night.sleep - 7) * 8
+        score += (night.sleep - (mean(baseline.map(\.sleep)) ?? 7)) * 8
         return Int(min(99, max(20, score)).rounded())
     }
 
@@ -333,11 +339,14 @@ final class Recovery {
     /// in the window, the way today's is: for "▲ 6 on yesterday", the
     /// 7-day average and the week's squares. Nights without enough before
     /// them are left out.
-    var history: [(date: Date, score: Int)] {
+    var history: [(date: Date, score: Int)] { Self.scores(nights) }
+
+    /// `history` for any nights, oldest first.
+    static func scores(_ nights: [Night]) -> [(date: Date, score: Int)] {
         var out: [(date: Date, score: Int)] = []
-        for i in nights.indices where i >= Self.baselineNeeded {
+        for i in nights.indices where i >= baselineNeeded {
             let n = nights[i]
-            out.append((date: Calendar.current.startOfDay(for: n.date), score: Self.score(n, baseline: Array(nights[..<i]))))
+            out.append((date: Calendar.current.startOfDay(for: n.date), score: score(n, baseline: Array(nights[..<i]))))
         }
         return out
     }
