@@ -1726,7 +1726,16 @@ final class WorkoutSession {
         } else {
             lockedWeek = nil
         }
-        if Self.persists { Task { await NotificationPlanner.scheduleComeback(lastWorkout: .now) } }
+        if Self.persists {
+            // The hour you train, learned from the log, then the nudges at it:
+            // the comeback, the reminder, and Monday's recap with this workout in.
+            let real = !Motion.uiTesting
+            if real { NotificationPlanner.learnUsualHour() }
+            Task {
+                await NotificationPlanner.scheduleComeback(lastWorkout: .now)
+                if real { await NotificationPlanner.refreshRecurring() }
+            }
+        }
         UserDefaults.standard.set(true, forKey: "firstWorkoutDone")
         if Self.persists { saveToHealth() }
         cancelRest()

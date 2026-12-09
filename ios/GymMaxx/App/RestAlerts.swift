@@ -23,11 +23,16 @@ final class RestAlerts {
     private var inBackground = false
     private var testing: Bool { Motion.uiTesting }
 
-    /// Ask for alarms and notifications once, ready the sound.
+    /// Ask for alarms and notifications once, ready the sound. Once
+    /// notifications are allowed, the reminder and the recap are set (asked
+    /// before, at onboarding's end, they had nowhere to go).
     func prepare() {
         guard !testing else { return }
         if Feel.alarmStyle { RestAlarm.shared.prepare() }
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        Task {
+            let allowed = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
+            if allowed { await NotificationPlanner.refreshRecurring() }
+        }
         Feel.installNotificationSounds()
     }
 

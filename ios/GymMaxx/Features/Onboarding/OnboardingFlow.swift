@@ -666,6 +666,10 @@ struct OnboardingFlow: View {
         }
         program = p.name
         ProOffer.arm(startAfter: start)
+        // The workout reminder and Monday's recap from day one, not only
+        // after a trip to Settings. Where notifications aren't allowed yet,
+        // they're set again once they are (RestAlerts.prepare).
+        if !Motion.uiTesting { Task { await NotificationPlanner.refreshRecurring() } }
         done(start)
     }
 }

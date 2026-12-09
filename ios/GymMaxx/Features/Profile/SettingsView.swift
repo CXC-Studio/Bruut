@@ -244,8 +244,8 @@ struct SettingsView: View {
     }
 }
 
-/// Six switches, the cap and quiet hours in one line, and a Lock Screen
-/// preview in whichever voice will actually show.
+/// A switch for each notification Bruut sends, quiet hours in one line, and
+/// a Lock Screen preview in whichever voice will actually show.
 struct NotificationSettingsView: View {
     @AppStorage(CoachVoice.storageKey) private var voice = CoachVoice.plain.rawValue
     @AppStorage(NotificationPlanner.rawKey) private var rawNotifications = false
@@ -255,7 +255,7 @@ struct NotificationSettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g3) {
-                Text("Never more than 2 a day outside a workout. Nothing before 7 AM or after 9 PM.")
+                Text("Nothing before 7 AM or after 9 PM, outside a workout.")
                     .tSub()
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, Space.g1)

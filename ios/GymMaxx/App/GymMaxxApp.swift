@@ -97,6 +97,9 @@ struct GymMaxxApp: App {
                 // nothing on screen needs them yet.
                 try? await Task.sleep(for: .seconds(1.2))
                 Feel.installNotificationSounds()
+                // The reminder and next Monday's recap, with this week's
+                // numbers, without a trip to Settings.
+                if onboarded, !Motion.uiTesting { await NotificationPlanner.refreshRecurring() }
                 WidgetSync.publish(session)
                 HomeWidgets.connect(session)
             }
@@ -140,7 +143,8 @@ struct GymMaxxApp: App {
         case "health": if onboarded || finishedFirstRun { AppNavigator.shared.request = .health }
         case "progress": if onboarded || finishedFirstRun { AppNavigator.shared.request = .progress }
         case "home": if onboarded || finishedFirstRun { AppNavigator.shared.request = .home }
-        case "comeback": break
+        // The comeback nudge: Home, where the comeback session waits.
+        case "comeback": if onboarded || finishedFirstRun { AppNavigator.shared.request = .home }
         default: received = SharedRoutine(url: url)
         }
     }
