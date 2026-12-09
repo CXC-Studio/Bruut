@@ -97,14 +97,17 @@ struct TodayWorkoutTests {
         #expect(t.lifts.map(\.id) == plan.map(\.lift.id))
     }
 
+    /// Changed on purpose (Phase 0): the heavy week's top set used to be
+    /// 95% × 1+, while the wave's end reset the max under 3 reps. It is
+    /// now 95% × 3+, the one rule both read.
     @Test func midWaveTheTopSetIsHeavierAndShorter() throws {
         let t = resolve(waves, wave: wave(week: 2, day: 0, tm: 300))
         #expect(t.name == "Squat day")
         let main = try #require(t.items.first)
         #expect(main.lift.name == "Back Squat")
         #expect(main.sets.map(\.weight) == [225, 255, 285])
-        #expect(main.sets.map(\.reps) == [5, 3, 1])
-        #expect(t.topSet == TodayWorkout.PlannedSet(weight: 285, reps: 1, allOut: true))
+        #expect(main.sets.map(\.reps) == [5, 3, 3])
+        #expect(t.topSet == TodayWorkout.PlannedSet(weight: 285, reps: 3, allOut: true))
         #expect(!t.deload)
     }
 

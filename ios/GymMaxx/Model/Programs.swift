@@ -176,12 +176,15 @@ nonisolated enum ProgramMath {
         let allOut: Bool
     }
 
-    /// Main sets for week 1 to 3 and the deload, as a percentage of the training max.
+    /// Main sets for week 1 to 3 and the deload, as a percentage of the
+    /// training max. The heavy week's last set is 95% × 3+: the one rule
+    /// the wave's end reads (`waveTest`, `endWave`), 3 reps or more and
+    /// the max goes up, under 3 and it resets.
     static func waveWeek(_ i: Int) -> [WaveSet] {
         switch i {
         case 0: [.init(percent: 65, reps: 5, allOut: false), .init(percent: 75, reps: 5, allOut: false), .init(percent: 85, reps: 5, allOut: true)]
         case 1: [.init(percent: 70, reps: 3, allOut: false), .init(percent: 80, reps: 3, allOut: false), .init(percent: 90, reps: 3, allOut: true)]
-        case 2: [.init(percent: 75, reps: 5, allOut: false), .init(percent: 85, reps: 3, allOut: false), .init(percent: 95, reps: 1, allOut: true)]
+        case 2: [.init(percent: 75, reps: 5, allOut: false), .init(percent: 85, reps: 3, allOut: false), .init(percent: 95, reps: 3, allOut: true)]
         default: [.init(percent: 40, reps: 5, allOut: false), .init(percent: 50, reps: 5, allOut: false), .init(percent: 60, reps: 5, allOut: false)]
         }
     }
@@ -264,13 +267,25 @@ nonisolated enum ProgramMath {
         var change: String { reset ? "Reset" : "+" + Units.gap(new, old) }
     }
 
-    /// End of a wave: +5 upper, +10 lower (+2.5 kg and +5 kg in
-    /// kilograms). Under 3 reps on the 95% set re-estimates the max from
-    /// that set and starts at 90% of it. A capped or lightened day never
-    /// counts against you.
+    /// The heavy week's test: the top set logged on the heavy week's day
+    /// of the lift, counted only when the day ran as written (`eased`
+    /// false: no readiness trim, no welcome-back percent) and the set was
+    /// at 95% of the max, 5 lb of grace. Its reps, or nil: no test, and
+    /// the max holds at the wave's end.
+    static func waveTest(sets: [(weight: Int, reps: Int)], tm: Int, eased: Bool) -> Int? {
+        guard !eased,
+              let top = sets.filter({ $0.reps > 0 }).max(by: { a, b in a.weight == b.weight ? a.reps < b.reps : a.weight < b.weight }),
+              top.weight >= round(Double(tm) * 0.95) - 5 else { return nil }
+        return top.reps
+    }
+
+    /// End of a wave, from the heavy week's counted 3+ set (`waveTest`):
+    /// 3 reps or more, +5 upper, +10 lower (+2.5 kg and +5 kg in
+    /// kilograms). Under 3 re-estimates the max from that set and starts
+    /// at 90% of it. A lift with no counted set keeps its max.
     static func endWave(lift: String, lower: Bool, tm: Int, topReps: Int, countsAsTest: Bool = true,
                         unit: WeightUnit = Units.current) -> WaveResult {
-        let top = "1+ set: \(topReps) reps"
+        let top = "3+ set: \(topReps) reps"
         guard countsAsTest, topReps < 3 else {
             let up = unit == .kg ? Units.adding(lower ? 5 : KiloKit.barStep, to: tm, .kg) : tm + (lower ? 10 : 5)
             return WaveResult(lift: lift, topSet: top, old: tm, new: up, reset: false)

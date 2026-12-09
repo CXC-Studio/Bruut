@@ -135,12 +135,46 @@ enum ProgramState {
     }
 
     /// Restart from day 1: wave 1, week 1, day 1. The training maxes and
-    /// the log stay as they are.
+    /// the log stay as they are; the heavy-week tests of the old run go.
     static func restart() {
         defaults.set(0, forKey: "waveWeek")
         defaults.set(0, forKey: "waveDay")
         defaults.set(1, forKey: "waveNumber")
         defaults.removeObject(forKey: "waveDonePending")
+        defaults.removeObject(forKey: testsKey)
+        defaults.removeObject(forKey: easedKey)
+    }
+
+    // MARK: The heavy week's tests
+
+    /// Each lift's counted 3+ set: the wave it was in and its reps.
+    static let testsKey = "waveTests"
+    /// Set when a waves day starts: readiness or a welcome-back percent
+    /// lightened it, so its top set can't count.
+    static let easedKey = "waveDayEased"
+
+    /// Keeps a lift's heavy-week test for the wave it was in.
+    static func recordTest(_ lift: MainLift, reps: Int, wave: Int) {
+        var all = defaults.dictionary(forKey: testsKey) as? [String: [Int]] ?? [:]
+        all[lift.rawValue] = [wave, reps]
+        defaults.set(all, forKey: testsKey)
+    }
+
+    /// A lift's counted 3+ set's reps in that wave, or nil: none counted.
+    static func test(_ lift: MainLift, wave: Int) -> Int? {
+        guard let kept = (defaults.dictionary(forKey: testsKey) as? [String: [Int]])?[lift.rawValue],
+              kept.count == 2, kept[0] == wave else { return nil }
+        return kept[1]
+    }
+
+    /// Finishing a waves day, before it moves on: on the heavy week, the
+    /// main lift's top set is kept as its test when it counts
+    /// (`ProgramMath.waveTest`). `sets` are the main lift's ticked sets.
+    static func finishDay(sets: [(weight: Int, reps: Int)]) {
+        let eased = defaults.bool(forKey: easedKey)
+        defaults.removeObject(forKey: easedKey)
+        guard week == 2, let reps = ProgramMath.waveTest(sets: sets, tm: lift.trainingMax, eased: eased) else { return }
+        recordTest(lift, reps: reps, wave: wave)
     }
 }
 
@@ -1387,11 +1421,11 @@ struct TrainBanner<Content: View>: View {
 struct WaveDoneCard: View {
     var dismiss: () -> Void
 
-    /// Each main lift's result from its 1+ set: the heaviest set of that
-    /// lift logged in the last five weeks, which is the 95% day. A lift with
-    /// none logged has no result and keeps its max. A set Bruut lightened
-    /// for readiness never counts against you. The screenshot walk shows
-    /// the demo wave.
+    /// Each main lift's result from its 3+ set: the set kept on the heavy
+    /// week's day of the wave just done (`ProgramState.finishDay`), only
+    /// when that day ran as written at 95% of the max. A lift without one
+    /// (not trained that day, lightened, or under 95%) has no result and
+    /// keeps its max. The screenshot walk shows the demo wave.
     static var results: [ProgramMath.WaveResult] {
         if Motion.uiTesting {
             return [ProgramMath.endWave(lift: "Squat", lower: true, tm: 285, topReps: 7),
@@ -1399,13 +1433,14 @@ struct WaveDoneCard: View {
                     ProgramMath.endWave(lift: "Deadlift", lower: true, tm: 340, topReps: 6),
                     ProgramMath.endWave(lift: "Press", lower: false, tm: 140, topReps: 2)]
         }
-        let since = Date.now.addingTimeInterval(-35 * 86_400)
-        return MainLift.allCases.compactMap { lift -> ProgramMath.WaveResult? in
-            let recent = LiftHistory.sets(for: lift.exercise).filter { $0.date >= since && $0.reps > 0 }
-            guard let top = recent.max(by: { a, b in a.weight == b.weight ? a.reps < b.reps : a.weight < b.weight }) else { return nil }
-            let tm = lift.trainingMax
-            let tested = top.weight >= ProgramMath.round(Double(tm) * 0.95) - 5
-            return ProgramMath.endWave(lift: lift.rawValue, lower: lift.lower, tm: tm, topReps: top.reps, countsAsTest: tested)
+        return counted(wave: ProgramState.wave - 1)
+    }
+
+    /// The results of one wave's kept tests.
+    static func counted(wave: Int) -> [ProgramMath.WaveResult] {
+        MainLift.allCases.compactMap { lift -> ProgramMath.WaveResult? in
+            guard let reps = ProgramState.test(lift, wave: wave) else { return nil }
+            return ProgramMath.endWave(lift: lift.rawValue, lower: lift.lower, tm: lift.trainingMax, topReps: reps)
         }
     }
 
@@ -1420,7 +1455,7 @@ struct WaveDoneCard: View {
     /// The banner's line, like "3 maxes up, press resets".
     static var summary: String {
         let r = results
-        guard !r.isEmpty else { return "No 1+ sets logged, maxes stay" }
+        guard !r.isEmpty else { return "No 3+ sets counted, maxes stay" }
         let up = r.filter { !$0.reset }.count
         let resets = r.filter(\.reset).map { $0.lift.lowercased() }
         let ups = up == 1 ? "1 max up" : "\(up) maxes up"
@@ -1451,8 +1486,8 @@ struct WaveDoneCard: View {
                 Text("\(reset.lift) resets to \(reset.new). Under 3 reps at 95% means the old max was too high, and starting a little lower is how it keeps climbing.").tSub()
             }
             if results.count < MainLift.allCases.count {
-                Text(results.isEmpty ? "No 1+ sets were logged this wave, so every training max stays where it was."
-                     : "Lifts without a logged 1+ set keep their training max.").tSub()
+                Text(results.isEmpty ? "No 3+ set counted this wave, so every training max stays where it was."
+                     : "Lifts without a counted 3+ set keep their training max. A heavy day lightened for readiness doesn't count.").tSub()
             }
             Button("Start wave \(ProgramState.wave)") {
                 Self.apply(results)

@@ -412,6 +412,75 @@ struct ProgramEngineTests {
         }
     }
 
+    // MARK: The waves' heavy week: one rule
+
+    @Test func theHeavyWeekAsksForThreeOrMore() {
+        let top = ProgramMath.waveWeek(2).last
+        #expect(top?.percent == 95)
+        #expect(top?.reps == 3)
+        #expect(top?.allOut == true)
+        // Under 3 resets, 3 or more raises: the same 3 the day asks for.
+        #expect(ProgramMath.endWave(lift: "Bench", lower: false, tm: 200, topReps: 3).reset == false)
+        #expect(ProgramMath.endWave(lift: "Bench", lower: false, tm: 200, topReps: 2).reset)
+    }
+
+    @Test func onlyTheHeavyDaysSetAsWrittenCounts() {
+        // 95% of 300 is 285.
+        let asWritten: [(weight: Int, reps: Int)] = [(weight: 225, reps: 5), (weight: 255, reps: 3), (weight: 285, reps: 4)]
+        #expect(ProgramMath.waveTest(sets: asWritten, tm: 300, eased: false) == 4)
+        // Five pounds of grace, no more: a lighter set proves nothing.
+        #expect(ProgramMath.waveTest(sets: [(weight: 280, reps: 2)], tm: 300, eased: false) == 2)
+        #expect(ProgramMath.waveTest(sets: [(weight: 275, reps: 6)], tm: 300, eased: false) == nil)
+        // A day readiness or Welcome back lightened never counts, either way.
+        #expect(ProgramMath.waveTest(sets: [(weight: 285, reps: 1)], tm: 300, eased: true) == nil)
+        #expect(ProgramMath.waveTest(sets: [], tm: 300, eased: false) == nil)
+    }
+
+    /// The wave's end reads only the tests kept on its heavy days; a lift
+    /// with none (not trained that day, lightened, or another wave's) keeps
+    /// its max instead of going up unearned.
+    @Test func aWaveEndsOnTheTestsItKept() {
+        withProgramState { _ in
+            ProgramState.recordTest(.squat, reps: 5, wave: 2)
+            ProgramState.recordTest(.press, reps: 2, wave: 2)
+            #expect(ProgramState.test(.squat, wave: 2) == 5)
+            #expect(ProgramState.test(.squat, wave: 1) == nil)
+            #expect(ProgramState.test(.bench, wave: 2) == nil)
+            let results = WaveDoneCard.counted(wave: 2)
+            #expect(results.map(\.lift) == ["Squat", "Press"])
+            #expect(results.first { $0.lift == "Squat" }?.reset == false)
+            #expect(results.first { $0.lift == "Press" }?.reset == true)
+            #expect(WaveDoneCard.counted(wave: 3).isEmpty)
+            // Restarting the waves drops the old run's tests.
+            ProgramState.restart()
+            #expect(ProgramState.test(.squat, wave: 2) == nil)
+        }
+    }
+
+    @Test func finishingTheHeavyDayKeepsItsTestOnlyWhenItRanAsWritten() {
+        withLiftHistory { _ in
+            withProgramState { d in
+                // Wave 1, the heavy week, bench day.
+                d.set(2, forKey: "waveWeek")
+                d.set(1, forKey: "waveDay")
+                d.set(1, forKey: "waveNumber")
+                let top = ProgramMath.round(Double(MainLift.bench.trainingMax) * 0.95)
+                ProgramState.finishDay(sets: [(weight: top, reps: 4)])
+                #expect(ProgramState.test(.bench, wave: 1) == 4)
+                // The same day lightened by readiness: nothing new is kept,
+                // and the flag is used up.
+                d.set(true, forKey: ProgramState.easedKey)
+                ProgramState.finishDay(sets: [(weight: top, reps: 1)])
+                #expect(ProgramState.test(.bench, wave: 1) == 4)
+                #expect(d.object(forKey: ProgramState.easedKey) == nil)
+                // Another week of the wave is never a test.
+                d.set(0, forKey: "waveWeek")
+                ProgramState.finishDay(sets: [(weight: top, reps: 1)])
+                #expect(ProgramState.test(.bench, wave: 1) == 4)
+            }
+        }
+    }
+
     // MARK: Dumbbell programs
 
     @Test func dumbbellProgramsUseOnlyDumbbellsBodyWeightAndABench() throws {

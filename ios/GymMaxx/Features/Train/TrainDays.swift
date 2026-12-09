@@ -282,14 +282,15 @@ nonisolated enum TrainTileRules {
     /// "tomorrow" or "on Mon"; `top` is that day's top set. The heavy week
     /// (the third) is the test: 3 reps or more on its 95% set raises the
     /// max at the end of the wave (+10 lower body, +5 upper:
-    /// `ProgramMath.endWave`), unless readiness eased the set.
+    /// `ProgramMath.endWave`). A set readiness eased doesn't count either
+    /// way: the max holds.
     static func wavesLine(week: Int, lift: String, trainingMax: Int, lower: Bool,
                           top: (weight: Int, reps: Int)?, eased: Bool, when: String) -> TileWords {
         let name = lift.lowercased()
         switch week {
         case 2:
             if eased {
-                return TileWords([.bold("Readiness eased the top set."), .plain(" It won't count against your \(name) max.")])
+                return TileWords([.bold("Readiness eased the top set."), .plain(" It won't count, so your \(name) max holds.")])
             }
             let weight = top?.weight ?? ProgramMath.round(Double(trainingMax) * 0.95)
             let up = ProgramMath.endWave(lift: lift, lower: lower, tm: trainingMax, topReps: 3).new

@@ -707,6 +707,12 @@ final class WorkoutSession {
     func start(_ workout: TodayWorkout) {
         guard !isActive else { showsLogger = true; return }
         guard workout.source == .programDay else { startPlan(); return }
+        // A waves day lightened by readiness or Welcome back: its top set
+        // can't be the heavy week's test (ProgramState.finishDay).
+        if workout.isWaves {
+            ProgramState.defaults.set(workout.readiness != .green || (1...99).contains(workout.comeback),
+                                      forKey: ProgramState.easedKey)
+        }
         // A comeback percent is used up by the day it shaped.
         UserDefaults.standard.removeObject(forKey: TodayWorkout.comebackKey)
         start(program: workout.items.map { item in
@@ -716,6 +722,14 @@ final class WorkoutSession {
         if let open = workout.open, let program = TodayWorkout.chosenProgram {
             ProgramRun.open(program, day: open)
         }
+    }
+
+    /// A waves day's main lift's ticked sets, not its volume work: for the
+    /// heavy week's test.
+    private func wavesMainSets() -> [(weight: Int, reps: Int)] {
+        let name = ProgramState.lift.exercise
+        guard let main = lifts.first(where: { $0.name == name }) else { return [] }
+        return (sets[main.id] ?? []).filter(\.done).map { (weight: $0.weight, reps: $0.reps) }
     }
 
     /// The program lifts' ticked sets, by the slot each came from, for
@@ -1667,8 +1681,10 @@ final class WorkoutSession {
         // Next time Start opens these lifts again. A program day isn't
         // the plan: the program picks its own next day.
         if fromProgram {
-            // A program run from its days moves itself; the waves move here.
+            // A program run from its days moves itself; the waves move here,
+            // keeping the heavy week's test first.
             if !ProgramRun.finish(TodayWorkout.chosenProgram, done: programSets()) {
+                ProgramState.finishDay(sets: wavesMainSets())
                 ProgramState.advance()
             }
             fromProgram = false
