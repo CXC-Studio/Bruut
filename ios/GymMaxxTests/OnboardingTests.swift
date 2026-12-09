@@ -44,14 +44,82 @@ struct OnboardingTests {
         #expect(veteran.id == "waves")
     }
 
-    @Test func muscleBeginnersFourDaysGetPowerUpperLower() {
+    /// Changed on purpose (Phase 0): this used to expect Power Upper Lower,
+    /// an intermediate program. A beginner wanting muscle at four days gets
+    /// Dumbbell Upper Lower, one of the three beginner programs.
+    @Test func muscleBeginnersFourDaysGetDumbbellUpperLower() {
         let p = ProgramChoice.pick(goal: 1, experience: 0, days: 4, fits: anyKit)
-        #expect(p.id == "powerUL")
+        #expect(p.id == "dbUL")
     }
 
     @Test func dumbbellsOnlyFourDaysIsDumbbellUpperLower() {
         let p = ProgramChoice.pick(goal: 0, experience: 1, days: 4, fits: dumbbellsOnly)
         #expect(p.id == "dbUL")
+    }
+
+    /// A beginner only ever gets Novice 5×5, Dumbbell Full Body or Dumbbell
+    /// Upper Lower: never an intermediate program, never one that needs
+    /// more than four days, whatever the goal, days or kit.
+    @Test func beginnersOnlyGetTheBeginnerPrograms() {
+        for goal in 0...3 {
+            for days in 2...6 {
+                for fits in [anyKit, dumbbellsOnly] {
+                    let p = ProgramChoice.pick(goal: goal, experience: 0, days: days, fits: fits)
+                    #expect(ProgramChoice.beginnerPrograms.contains(p.id), "\(goal) \(days): \(p.name)")
+                    #expect(p.level == "Beginner" || p.id == "dbUL", "\(p.name) is \(p.level)")
+                    #expect(p.days.lowerBound <= 4, "\(p.name)")
+                    #expect(fits(p), "\(p.name)")
+                }
+            }
+        }
+    }
+
+    @Test func aBeginnerWithABarbellWhoWantsStrengthGetsNovice() {
+        #expect(ProgramChoice.pick(goal: 0, experience: 0, days: 3, fits: anyKit).id == "novice")
+        #expect(ProgramChoice.pick(goal: 0, experience: 0, days: 5, fits: anyKit).id == "novice")
+        // Any other goal: the dumbbell plans, by days.
+        #expect(ProgramChoice.pick(goal: 2, experience: 0, days: 3, fits: anyKit).id == "dbFull")
+        #expect(ProgramChoice.pick(goal: 3, experience: 0, days: 6, fits: anyKit).id == "dbUL")
+        #expect(ProgramChoice.pick(goal: 0, experience: 0, days: 2, fits: dumbbellsOnly).id == "dbFull")
+    }
+
+    /// Nobody who trains two days a week is given a four- or six-day
+    /// program: the closest runs three.
+    @Test func aTwoDayWeekNeverGetsAFourOrSixDayProgram() {
+        for goal in 0...3 {
+            for experience in 0...2 {
+                for fits in [anyKit, dumbbellsOnly] {
+                    let p = ProgramChoice.pick(goal: goal, experience: experience, days: 2, fits: fits)
+                    #expect(p.days.lowerBound <= 3, "\(goal) \(experience): \(p.name)")
+                }
+            }
+        }
+    }
+
+    /// No program needs more days a week than you said (two days: three).
+    @Test func noProgramNeedsMoreDaysThanYouSaid() {
+        for goal in 0...3 {
+            for experience in 0...2 {
+                for days in 2...6 {
+                    for fits in [anyKit, dumbbellsOnly] {
+                        let p = ProgramChoice.pick(goal: goal, experience: experience, days: days, fits: fits)
+                        #expect(p.days.lowerBound <= max(3, days), "\(goal) \(experience) \(days): \(p.name)")
+                    }
+                }
+            }
+        }
+    }
+
+    /// Never answered "How long have you been lifting?": a beginner.
+    @Test func experienceDefaultsToABeginner() {
+        let d = UserDefaults.standard
+        let before = d.object(forKey: "experience")
+        d.removeObject(forKey: "experience")
+        defer { if let before { d.set(before, forKey: "experience") } }
+        let days = d.object(forKey: "daysPerWeek") == nil ? 4 : d.integer(forKey: "daysPerWeek")
+        let beginner = ProgramChoice.pick(goal: d.integer(forKey: "goal"), experience: 0, days: days, fits: { KitFit.fits($0) })
+        #expect(ProgramChoice.forYou == beginner)
+        #expect(ProgramChoice.beginnerPrograms.contains(ProgramChoice.forYou.id))
     }
 
     @Test func thePickAlwaysFitsTheKit() {
@@ -200,12 +268,15 @@ struct OnboardingTests {
         #expect(line.text == "Four days, about an hour each.")
     }
 
+    /// Changed on purpose (Phase 0): this used to expect four, because a
+    /// two-day lifter was given the four-day waves. No program runs two
+    /// days; the closest now runs three (Tiered LP with a barbell,
+    /// Dumbbell Full Body with dumbbells only).
     @Test func twoDaysSaysWhatTheClosestPlanRuns() {
-        // No program runs two days: the waves and Dumbbell Upper Lower run four.
         let line = OnboardingWords.daysLine(goal: 0, experience: 1, days: 2)
-        #expect(line.barbellRuns == 4)
-        #expect(line.dumbbellRuns == 4)
-        #expect(line.text == "Two days: the closest plan runs four, about an hour each.")
+        #expect(line.barbellRuns == 3)
+        #expect(line.dumbbellRuns == 3)
+        #expect(line.text == "Two days: the closest plan runs three, about an hour each.")
     }
 
     // MARK: The Apple Health step

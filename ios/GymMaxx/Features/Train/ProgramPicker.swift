@@ -165,11 +165,13 @@ struct ProgramsView: View {
     private let filters = ["All", "3 days", "4 days", "5+ days"]
 
     @AppStorage("goal") private var goal = 0
-    @AppStorage("experience") private var experience = 1
+    /// Unanswered reads as a beginner (`ProgramChoice`).
+    @AppStorage("experience") private var experience = 0
 
-    /// Muscle goals look at the hypertrophy plans first, everything else at
-    /// the strength ones, new lifters at the beginner plans, then the first
-    /// that fits your kit and your days (ProgramChoice, as onboarding picks).
+    /// New lifters get one of the three beginner plans; muscle goals look at
+    /// the hypertrophy plans first, everything else at the strength ones,
+    /// then the first that fits your kit and your days (ProgramChoice, as
+    /// onboarding picks).
     private var picked: TrainingProgram {
         ProgramChoice.pick(goal: goal, experience: experience, days: daysPerWeek, fits: { KitFit.fits($0) })
     }

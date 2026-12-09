@@ -52,7 +52,8 @@ struct OnboardingFlow: View {
     @State private var connecting = false
     @AppStorage("userName") private var name = ""
     @AppStorage("goal") private var goal = 0
-    @AppStorage("experience") private var experience = 1
+    /// Unanswered reads as a beginner (`ProgramChoice`).
+    @AppStorage("experience") private var experience = 0
     @AppStorage("daysPerWeek") private var days = 4
     @AppStorage(HomeKit.gymKey) private var gym = 0
     @AppStorage(HomeKit.key) private var homeKit = ""
