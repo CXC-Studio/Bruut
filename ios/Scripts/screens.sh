@@ -203,6 +203,8 @@ health_se_shots() {
   WAIT=12 shot "s143-$T-body"          $HDATA -screen body
   WAIT=14 shot "s144-$T-log-sheet"     $HDATA -screen logSheet
   WAIT=12 shot "s145-$T-profile"       $HDATA -screen profile
+  WAIT=14 shot "s148-$T-settings"      $HDATA -screen settings
+  WAIT=14 shot "s149-$T-equipment"     $HDATA -screen equipment
 }
 health_shots() {
   WAIT=10 shot s08-health              $HDATA -screen health
@@ -228,6 +230,8 @@ health_shots() {
   WAIT=12 shot s146-labs-no-data       $HDATA -labsNone -screen labs
   WAIT=12 shot s09-profile             $HDATA -screen profile
   WAIT=14 shot s37-icon-picker         $HDATA -screen iconPicker
+  WAIT=14 shot s148-settings           $HDATA -screen settings
+  WAIT=14 shot s149-equipment          $HDATA -screen equipment
 }
 
 # Pull to refresh (W1 · Walker, DESIGN.md "Pull to refresh") staged at
@@ -406,6 +410,8 @@ if [ "${SET:-all}" = "small" ]; then
   health_se_shots "$T"
   onboarding_se_shots "$T"
   refresh_shots "s160-$T-"
+  # Done with its share sheet up: last, as it finishes a workout.
+  WAIT=18 STAGED=1 shot "s157-$T-share" $LOGGER -screen share
   xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
   exit 0
 fi
@@ -535,5 +541,7 @@ onboarding_shots
 WAIT=10 shot s66-pro-sheet $NEW -userName Sam -proSheet YES -screen home
 splash_shots
 refresh_shots "s160-"
+# Done with its share sheet up and the cards drawn (StoryRender).
+WAIT=18 STAGED=1 shot s157-share $LOGGER -screen share
 # Last: finishing a workout moves the program on a day for later launches.
 xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true

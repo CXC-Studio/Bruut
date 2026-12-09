@@ -588,4 +588,8 @@ enum Route: Hashable {
     case labs
     /// Profile › App icon.
     case appIcon
+    /// Profile › Workout (settings) and › Equipment, as the screenshot walk
+    /// opens them (`-screen settings`, `-screen equipment`).
+    case settings
+    case equipment
 }

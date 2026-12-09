@@ -16,7 +16,9 @@ import SwiftUI
 struct DoneView: View {
     @Environment(WorkoutSession.self) private var session
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var sharing = false
+    /// The share sheet; up from the start on the screenshot walk's
+    /// `-screen share` stop.
+    @State private var sharing = ScreenStage.screen == "share"
     @State private var showsMuscles = false
     @State private var copied = false
     /// The summary worked out when the workout was finished

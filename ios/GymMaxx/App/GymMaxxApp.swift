@@ -380,7 +380,7 @@ struct RootView: View {
         // walk's log has the app's main thread when a stop is stuck. Each
         // stop notes when it's on screen (`ScreenStage.ready`) and
         // Scripts/screens.sh waits for it.
-        case "loggerEmpty", "loggerPad", "loggerMid", "record", "done", "logger":
+        case "loggerEmpty", "loggerPad", "loggerMid", "record", "done", "logger", "share":
             ScreenStage.inline = true
             // Once a process: a second appearance mustn't tick the sets again.
             guard !ScreenStage.workoutStaged else { break }
@@ -393,7 +393,8 @@ struct RootView: View {
             // "loggerPad": LoggerView opens the pad on set 1's weight when
             // it appears.
             session.start()
-            guard ["loggerMid", "record", "done"].contains(screen) else { break }
+            // "share": Done with its share sheet up (DoneView opens it).
+            guard ["loggerMid", "record", "done", "share"].contains(screen) else { break }
             // A record needs a best to beat: 5 lb over it on set 1
             // (the trained account's lifts have one).
             if screen != "loggerMid", session.lift.best > 0 {
@@ -403,7 +404,7 @@ struct RootView: View {
             if screen != "record" {
                 _ = session.log(1)
             }
-            if screen == "done" {
+            if screen == "done" || screen == "share" {
                 // Three sets in, so it reads Trained, not a short session.
                 _ = session.log(2)
                 ScreenStage.note("staged sets")
@@ -418,12 +419,14 @@ struct RootView: View {
                 _ = session.openRecordBanner()
                 session.recordSheetClosed()
             }
-        case "profile", "iconPicker":
+        case "profile", "iconPicker", "settings", "equipment":
             // Profile drawn over the tabs from the first frame, as its cover
             // shows it: a cover asked for during a busy launch was dropped
             // about one run in two.
             var path = NavigationPath()
             if screen == "iconPicker" { path.append(Route.appIcon) }
+            if screen == "settings" { path.append(Route.settings) }
+            if screen == "equipment" { path.append(Route.equipment) }
             profile.path = path
             profile.staged = true
         case "homeActive", "trainActive":
@@ -488,7 +491,7 @@ enum ScreenStage {
         switch screen {
         case "logger", "loggerMid", "record", "loggerEmpty": "logger"
         case "loggerPad": "pad"
-        case "done": "done"
+        case "done", "share": "done"
         case "editor": "editor"
         case "trainActive", "homeActive": "active"
         default: nil
@@ -623,6 +626,8 @@ private struct RouteScreen: View {
         case .supplements: SupplementsPage()
         case .labs: LabsPage()
         case .appIcon: AppIconPicker()
+        case .settings: SettingsView()
+        case .equipment: EquipmentSettingsView()
         }
     }
 }
