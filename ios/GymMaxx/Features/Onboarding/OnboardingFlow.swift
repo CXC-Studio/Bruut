@@ -368,14 +368,14 @@ struct OnboardingFlow: View {
 
     // MARK: 3. Experience
 
-    private static let levels: [(String, String)] = [("Under a year", "Form cues on every lift"),
+    private static let levels: [(String, String)] = [("Under a year", "Start light, build up"),
                                                      ("1 to 3 years", "Steady weekly jumps"),
                                                      ("3 years or more", "Waves and lighter weeks")]
 
     private func experienceStep(_ compact: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ask(["How long have you", "been lifting?"], compact: compact)
-            lead("Beginners get weight added every session.", compact: compact)
+            lead("Beginners start light and build up every session.", compact: compact)
             VStack(spacing: tileGap(compact)) {
                 ForEach(Array(Self.levels.enumerated()), id: \.offset) { i, l in
                     ObTile(title: l.0, detail: l.1, on: isOn(.experience, experience == i), height: tileHeight(compact)) {

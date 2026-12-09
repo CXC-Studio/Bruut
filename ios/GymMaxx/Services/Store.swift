@@ -5,10 +5,19 @@ import UserNotifications
 
 /// Bruut Pro through StoreKit 2. Runs against the local StoreKit config in
 /// StoreKit/Bruut.storekit until real products exist in App Store Connect.
-/// Logging is always free; Pro unlocks Adapt, every program and full history.
+///
+/// Pro gates nothing yet: everything it claimed (Adapt, every program,
+/// full history) is free for everyone. So it isn't offered (`offersPro`):
+/// no sheet after onboarding, no "Try Pro" row. The tiers replace it.
 @Observable
 final class Store {
     static let shared = Store()
+
+    /// Whether Bruut offers Pro anywhere. Off until a paid tier unlocks
+    /// something real; someone who already has Pro still sees it in
+    /// Settings, to manage or restore. The screenshot walk's staged sheet
+    /// (-proSheet) still shows.
+    static let offersPro = false
 
     enum Plan: String, CaseIterable, Identifiable {
         case yearly = "com.skyhuddle.bruut.pro.yearly"

@@ -291,9 +291,15 @@ struct RootView: View {
         }
         .task {
             // After the zoom into Home has landed.
-            guard ProOffer.pending else { return }
-            try? await Task.sleep(for: .milliseconds(ProOffer.staged ? 600 : 1300))
-            proShown = true
+            if ProOffer.pending {
+                try? await Task.sleep(for: .milliseconds(ProOffer.staged ? 600 : 1300))
+                proShown = true
+            } else if ProOffer.startAfter {
+                // Start on the payoff, with no Pro sheet to close first.
+                try? await Task.sleep(for: .milliseconds(1300))
+                ProOffer.clear()
+                if !session.isActive { session.start() }
+            }
         }
     }
 

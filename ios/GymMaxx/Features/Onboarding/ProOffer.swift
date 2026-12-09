@@ -9,9 +9,11 @@ enum ProOffer {
     static let pendingKey = "proOfferPending"
     static let startKey = "proOfferStart"
 
-    /// Called by the payoff as onboarding ends.
+    /// Called by the payoff as onboarding ends. With Pro not offered
+    /// (`Store.offersPro`), there's no sheet: Start goes on to the logger
+    /// once Home has landed (RootView).
     static func arm(startAfter: Bool) {
-        UserDefaults.standard.set(true, forKey: pendingKey)
+        if Store.offersPro { UserDefaults.standard.set(true, forKey: pendingKey) }
         UserDefaults.standard.set(startAfter, forKey: startKey)
     }
 

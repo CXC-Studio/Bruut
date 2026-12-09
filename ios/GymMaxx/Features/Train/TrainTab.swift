@@ -20,7 +20,7 @@ struct TrainView: View {
     /// opened from the program tile's line.
     @State private var notice: TrainNotice?
     @State private var waveDone = ProcessInfo.processInfo.arguments.contains("-waveDone") || UserDefaults.standard.bool(forKey: "waveDonePending")
-    @State private var deload = ProcessInfo.processInfo.arguments.contains("-deloadSuggested") || UserDefaults.standard.bool(forKey: "deloadSuggested")
+    @State private var deload = DeloadNotice.suggested
     @State private var welcomeDays: Int? = {
         guard let d = TrainingLog.daysSinceLast(), d >= 7 else { return nil }
         return d
@@ -109,9 +109,8 @@ struct TrainView: View {
         await recovery.refresh()
         let args = ProcessInfo.processInfo.arguments
         let wave: Bool = args.contains("-waveDone") || UserDefaults.standard.bool(forKey: "waveDonePending")
-        let lighter: Bool = args.contains("-deloadSuggested") || UserDefaults.standard.bool(forKey: "deloadSuggested")
         waveDone = wave
-        deload = lighter
+        deload = DeloadNotice.suggested
         reloads += 1
     }
 

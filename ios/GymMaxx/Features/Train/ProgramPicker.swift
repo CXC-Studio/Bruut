@@ -1500,8 +1500,19 @@ struct WaveDoneCard: View {
     }
 }
 
+/// Whether the "A lighter week?" notice shows. No rule in the app suggests
+/// a lighter week yet (nothing detects stalls), so a real account never
+/// sees it: only the screenshot walk does (-uiTesting -deloadSuggested YES).
+enum DeloadNotice {
+    static var suggested: Bool {
+        guard Motion.uiTesting else { return false }
+        return ProcessInfo.processInfo.arguments.contains("-deloadSuggested") || UserDefaults.standard.bool(forKey: "deloadSuggested")
+    }
+}
+
 /// A lighter week, suggested early when lifts stall and readiness is low.
-/// Always asks first. The content of a TrainBanner.
+/// Always asks first. The content of a TrainBanner. Demo only for now
+/// (`DeloadNotice`).
 struct DeloadCard: View {
     var take: () -> Void
     var notYet: () -> Void

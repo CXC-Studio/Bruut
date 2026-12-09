@@ -10,7 +10,7 @@ import SwiftUI
 /// hero, one grey line says why, and one pill connects Apple Health.
 struct HealthView: View {
     @Binding var path: NavigationPath
-    @State private var deload = ProcessInfo.processInfo.arguments.contains("-deloadSuggested") || UserDefaults.standard.bool(forKey: "deloadSuggested")
+    @State private var deload = DeloadNotice.suggested
     @State private var recovery = Recovery.shared
     @State private var logging = false
     @State private var toast: String?

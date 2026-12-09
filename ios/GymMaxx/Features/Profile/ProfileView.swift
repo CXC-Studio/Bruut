@@ -137,12 +137,12 @@ struct ProfileView: View {
             .pressFeel()
             .accessibilityIdentifier("profileAppleHealth")
             link("Your data", icon: "square.and.arrow.up", value: "Export · erase", id: "profileYourData") { SettingsView() }
-            if !store.isPro {
+            if Store.offersPro, !store.isPro {
                 Button { paywall = true } label: {
                     AheadSettingsRow(icon: "bolt.fill", title: "Bruut Pro", value: "\(Store.trialDays) days free")
                 }
                 .pressFeel()
-                .accessibilityLabel("Try Bruut Pro free for \(Store.trialDays) days. Adapt picks today's weight from your recovery.")
+                .accessibilityLabel("Try Bruut Pro free for \(Store.trialDays) days.")
                 .accessibilityIdentifier("profileTryPro")
             }
             link("About", icon: "info.circle.fill", value: Self.version, id: "profileAbout", divider: false) {

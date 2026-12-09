@@ -109,14 +109,14 @@ struct RecapCard: View {
                 .contentShape(.rect)
         }
         .pressFeel()
-        .accessibilityHint("Opens your week: sessions, sleep and next week's weights")
+        .accessibilityHint("Opens your week: sessions, sleep and your top sets")
         .accessibilityIdentifier("recapCard")
     }
 }
 
 /// Three pages of boards every Monday: what you did, how sleep lined up
-/// with your best sets, and next week's weights. Tap the right side or
-/// Next to go on, the left side to go back. Share is the one action.
+/// with your best sets, and your top sets. Tap the right side or Next to
+/// go on, the left side to go back. Share is the one action.
 struct RecapView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -307,10 +307,10 @@ struct RecapView: View {
         .accessibilityIdentifier("recapPage1")
     }
 
-    // MARK: Page 3: next week
+    // MARK: Page 3: top sets
 
     @ViewBuilder private var nextWeek: some View {
-        if Motion.uiTesting { sampleNextWeek } else { topSetsPage }
+        if Motion.uiTesting { sampleTopSets } else { topSetsPage }
     }
 
     /// Real accounts: last week's heaviest set of each lift, from the log.
@@ -339,24 +339,18 @@ struct RecapView: View {
         .accessibilityIdentifier("recapPage2")
     }
 
-    /// The screenshot walk's mockup page.
-    private var sampleNextWeek: some View {
+    /// The screenshot walk's page: the real page's words, with the demo
+    /// lifter's top sets. Nothing here promises next week's weights.
+    private var sampleTopSets: some View {
         let lifts = Array(Mock.lifts.prefix(3))
-        return RecapBoard(tag: "Next week", trailing: count(3)) {
+        return RecapBoard(tag: "Your top sets", trailing: count(3)) {
             VStack(spacing: 0) {
-                Text("Push, Legs, Pull at these weights")
-                    .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 14)
-                    .padding(.top, Space.g3)
-                    .padding(.bottom, Space.g1)
                 ForEach(Array(lifts.enumerated()), id: \.element.id) { i, lift in
-                    LiftRow(name: lift.name, glyph: lift.glyph, scheme: lift.target,
-                            weight: Units.number(Loading.nudge(lift.today, up: true, lift.equipment)),
-                            divider: i < lifts.count - 1)
+                    LiftRow(name: lift.name, glyph: lift.glyph, scheme: "× \(lift.reps)",
+                            weight: Units.number(lift.today), divider: i < lifts.count - 1)
                 }
                 BoardRule()
-                Text("Adapt adjusts each one on the day from your readiness.")
+                Text("The heaviest set of each lift you logged that week.")
                     .tSub()
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(14)

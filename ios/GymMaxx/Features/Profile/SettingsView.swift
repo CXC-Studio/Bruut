@@ -50,7 +50,8 @@ struct SettingsView: View {
 
                 connectedApps
 
-                pro
+                // Only once Pro is offered again, or for someone who has it.
+                if Store.offersPro || store.isPro { pro }
 
                 yourData
 
@@ -151,12 +152,12 @@ struct SettingsView: View {
         BoardGroup(title: "Bruut Pro", tag: store.isPro ? nil : "\(Store.trialDays) days free") {
             if store.isPro {
                 Button { manage = true } label: {
-                    BoardRow(title: "Manage subscription", detail: "Pro is on: Adapt, every program, full history", chevron: true)
+                    BoardRow(title: "Manage subscription", detail: "Pro is on", chevron: true)
                 }
                 .pressFeel()
             } else {
                 Button { paywall = true } label: {
-                    BoardRow(title: "Try Bruut Pro", detail: "Logging stays free. Pro adds Adapt and every program.", chevron: true)
+                    BoardRow(title: "Try Bruut Pro", detail: "Logging stays free.", chevron: true)
                 }
                 .pressFeel()
                 .accessibilityIdentifier("settingsTryPro")
