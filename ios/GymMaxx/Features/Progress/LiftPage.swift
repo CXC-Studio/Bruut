@@ -1,13 +1,14 @@
 import SwiftUI
 
-/// One lift's strength history as a page (design/bruut-ahead/DESIGN.md,
-/// "A lift"): on black, the estimated max huge (or the best top set for a
-/// lift that doesn't move a load), its change over 90 days with the span
-/// switch, what the chart shows, the chart (a dot per session, gold where
-/// it set a new best, nothing drawn between them), one sentence of maths
-/// for the session held, the records in three columns and the sessions.
-/// Drag along the chart: one tick per session, the session's dot ringed,
-/// a callout, the other dots dimmed. Letting go keeps that session.
+/// One lift as a page (design/bruut-ahead/DESIGN.md, "A lift"; option A,
+/// one lift as hero): on the day's wash, back top left, the estimated max
+/// as the tab's hero (or the best top set for a lift that doesn't move a
+/// load) with its 90-day line and How to at the right; what the chart
+/// shows as a switch on the wash; the chart (a dot per session, gold where
+/// the session set a record); one sentence for the session held with the
+/// span switch; the heaviest set, the most reps at the working weight and
+/// the plates as a stats row; the sessions on a tile. Drag along the
+/// chart: one tick per session, the session's dot ringed, a callout.
 /// Every number is from the sets logged on this phone (`LiftSeries`).
 struct LiftPage: View {
     let name: String
@@ -26,6 +27,7 @@ struct LiftPage: View {
 
     init(name: String) {
         self.name = name
+        let now = HomeDemo.now
         let base = LiftKit.lift(named: name) ?? PlateWall.fallback(name)
         let lift = LiftHistory.apply(base)
         var series = LiftSeries.forSheet(lift)
@@ -34,21 +36,22 @@ struct LiftPage: View {
             // Progress tab's maxes, the calendar and the wall read, so the
             // page and its cell agree, with the bench's drop sets.
             let key = lift.name.lowercased()
-            series = LiftSeries.build(PlateWall.currentSets().filter { $0.lift.lowercased() == key }, lift: lift)
-            let drops = PlateWall.currentDrops().filter { $0.lift.lowercased() == key }
+            series = LiftSeries.build(PlateWall.currentSets(now: now).filter { $0.lift.lowercased() == key && $0.date <= now },
+                                      lift: lift)
+            let drops = PlateWall.currentDrops(now: now).filter { $0.lift.lowercased() == key && $0.date <= now }
             series.drops = Dictionary(grouping: drops, by: { $0.date })
                 .mapValues { LiftHistory.dropLines($0) }
                 .filter { !$0.value.isEmpty }
         }
         let board = LiftRecordBoard.build(series)
         let metric = series.heroMetric
-        let span: LiftSeries.Span = series.sessions.count > 3 ? .threeMonths : series.defaultSpan()
+        let span: LiftSeries.Span = series.sessions.count > 3 ? .threeMonths : series.defaultSpan(now: now)
         _lift = State(initialValue: lift)
         _series = State(initialValue: series)
         _plates = State(initialValue: board.plates.count)
         _metric = State(initialValue: metric)
         _span = State(initialValue: span)
-        let pts = series.plot(metric, in: span).points
+        let pts = series.plot(metric, in: span, now: now).points
         _points = State(initialValue: pts)
         _held = State(initialValue: Self.scrubDemo(pts))
     }
@@ -56,7 +59,7 @@ struct LiftPage: View {
     /// The screenshot walk holds a record session a little back from the end.
     private static func scrubDemo(_ points: [LiftSeries.Point]) -> Int? {
         guard Motion.uiTesting, points.count > 2 else { return nil }
-        if let r = points.last(where: { $0.best && $0.id < points.count - 1 }) { return r.id }
+        if let r = points.last(where: { $0.session.record && $0.id < points.count - 1 }) { return r.id }
         return points.count - 3
     }
 
@@ -70,33 +73,21 @@ struct LiftPage: View {
         ScrollViewReader { scroller in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    BackHeader(title: lift.name) {
-                        NavigationLink(value: Route.howTo(lift.name)) {
-                            LiftThumb(name: lift.name, glyph: lift.glyph, size: 40)
-                                .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("How to do \(lift.name)")
-                        .accessibilityIdentifier("liftHowTo")
-                    }
-                    .padding(.bottom, Space.g4)
+                    ProgressPageHeader(title: lift.name)
                     if series.isEmpty {
-                        EmptyState(systemImage: "chart.dots.scatter", title: "No sets logged yet",
-                                   message: "Log \(lift.name) in a workout and its history starts here.")
-                            .padding(.top, Space.g6)
+                        empty
+                            .padding(.top, Space.g4)
                     } else {
                         hero
                             .id("liftTop")
-                            .padding(.bottom, Space.g2)
-                        changeRow
-                            .padding(.bottom, Space.g3)
+                            .padding(.top, 6)
                         if series.metrics.count > 1 {
-                            SegmentedTrack(options: Self.ordered(series.metrics), selected: metric, title: Self.title,
-                                           identifier: { "metric-\($0.rawValue)" }, label: "Chart shows") { m in
+                            WashSwitch(options: Self.ordered(series.metrics), selected: metric, title: metricTitle,
+                                       identifier: { "metric-\($0.rawValue)" }, label: "Chart shows") { m in
                                 metric = m
                                 reload()
                             }
-                            .padding(.bottom, Space.g4)
+                            .padding(.top, 22)
                         }
                         LiftDots(points: points, held: heldIndex, scrubbing: scrubbing, gold: Sprint.gold,
                                  callout: callout) { i, active in
@@ -106,34 +97,52 @@ struct LiftPage: View {
                             }
                             scrubbing = active
                         }
-                        .frame(height: 150)
+                        .frame(height: 168)
                         .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("\(Self.title(metric)) history, \(span.spoken.lowercased())")
+                        .accessibilityLabel("\(metricTitle(metric)) history, \(span.spoken.lowercased())")
                         .accessibilityValue(heldIndex.map { callout(points[$0]).joined(separator: ", ") } ?? "")
                         .accessibilityAdjustableAction { d in step(d == .increment ? 1 : -1) }
                         .accessibilityIdentifier("strengthScrub")
-                        .padding(.bottom, Space.g3)
-                        if let i = heldIndex {
-                            MathLine(text: maths(points[i]), size: .body.weight(.semibold))
-                                .padding(.bottom, Space.g5)
-                        }
-                        TileRule().padding(.bottom, Space.g4)
-                        recordsRow
-                            .padding(.bottom, Space.g6)
+                        .padding(.top, 14)
+                        mathsRow
+                            .padding(.top, 14)
+                        ProgressStats(stats: recordStats)
+                            .padding(.top, 20)
                         sessions(scroller)
+                            .padding(.top, 16)
                     }
                 }
                 .sprintScreen()
                 .padding(.top, Space.g1)
-                .padding(.bottom, Space.g8 * 2)
+                .padding(.bottom, Space.g8 * 3)
             }
             .scrollIndicators(.hidden)
         }
-        .aheadPage()
+        .progressPage()
         .accessibilityIdentifier("liftPage")
     }
 
-    private static func title(_ m: LiftSeries.Metric) -> String { m == .estimate ? "Est. max" : m.title }
+    /// A lift with nothing logged: one tile that says so.
+    private var empty: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            TrainCaps(text: "No sets logged yet")
+            Text("Log \(lift.name) in a workout and its history starts here.")
+                .font(ProgressLook.line)
+                .foregroundStyle(ProgressLook.quiet)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(16)
+        .aheadTile()
+    }
+
+    /// "Est. max", "Top set", "Volume", "Reps at 185".
+    private func metricTitle(_ m: LiftSeries.Metric) -> String {
+        switch m {
+        case .estimate: return "Est. max"
+        case .repsAt: return series.keyWeights().first.map { "Reps at \($0)" } ?? "Reps at"
+        default: return m.title
+        }
+    }
 
     /// The switch reads Est. max, Top set, Volume, Reps at, as drawn: the
     /// estimate first wherever a lift has one.
@@ -142,7 +151,7 @@ struct LiftPage: View {
     }
 
     private func reload() {
-        let pts = series.plot(metric, in: span, at: metric == .repsAt ? series.keyWeights().first : nil).points
+        let pts = series.plot(metric, in: span, at: metric == .repsAt ? series.keyWeights().first : nil, now: HomeDemo.now).points
         withAnimation(reduceMotion ? nil : Motion.fade) {
             points = pts
             held = nil
@@ -156,132 +165,113 @@ struct LiftPage: View {
 
     // MARK: Hero
 
+    /// "241 lb ▲ 13 in 90 days", the 90-day line and How to at the right.
     private var hero: some View {
         let m = series.heroMetric
         let best = series.best(m)
         let value = best.map { LiftSeries.valueText($0.value) } ?? "–"
-        let unit = series.unit(m).uppercased()
-        // "EST. MAX" sits on the number's baseline, "LB" over it.
-        return HStack(alignment: .lastTextBaseline, spacing: 8) {
-            Text(value)
-                .font(.wide(.number))
-                .tracking(-0.05 * Wide.number.rawValue)
-                .foregroundStyle(Color.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(unit)
-                Text(m == .estimate ? "EST. MAX" : "TOP SET")
-            }
-            .font(.caption2.weight(.bold))
-            .tracking(0.6)
-            .foregroundStyle(Sprint.muted)
+        let d = series.improvement(m, days: 90, now: HomeDemo.now).map { Int($0.rounded()) }
+        let state: String
+        if let d, d > 0 {
+            state = "▲ \(d) in 90 days"
+        } else if d != nil {
+            state = "Held over 90 days"
+        } else {
+            state = "\(series.sessions.count) \(series.sessions.count == 1 ? "session" : "sessions") so far"
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(value) \(series.unit(m)), \(m == .estimate ? "estimated max" : "best top set")")
-        .accessibilityIdentifier("liftHero")
-    }
-
-    /// "▲ 18 lb in 90 days." green when up, "Held" grey; the span switch right.
-    private var changeRow: some View {
-        let m = series.heroMetric
-        let d = series.improvement(m, days: 90).map { Int($0.rounded()) }
-        let unit = series.unit(m)
-        return HStack(spacing: Space.g2) {
-            Group {
-                if let d, d > 0 {
-                    Text("\(Text("▲ \(d) \(unit)").foregroundStyle(Sprint.green)) in 90 days.")
-                } else if d != nil {
-                    Text("\(Text("Held").foregroundStyle(Sprint.muted)) over 90 days.")
-                } else {
-                    Text("\(series.sessions.count) \(series.sessions.count == 1 ? "session" : "sessions") so far.")
-                }
-            }
-            .font(.callout.weight(.semibold))
-            .foregroundStyle(Color.white)
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
+        // The estimate as it stood after each session: a running best.
+        let line = series.plot(m, in: .threeMonths, now: HomeDemo.now).points.map(\.value)
+            .reduce(into: [Double]()) { out, v in out.append(max(v, out.last ?? v)) }
+        return HStack(alignment: .top, spacing: Space.g2) {
+            ProgressHero(number: value, noun: series.unit(m), state: state)
+                .layoutPriority(1)
+                .accessibilityIdentifier("liftHero")
             Spacer(minLength: 4)
-            MiniTrack(options: LiftSeries.Span.allCases, selected: span, title: { $0.short },
-                      identifier: { "span-\($0.rawValue)" }, label: "Span") { s in
-                span = s
-                reload()
+            VStack(alignment: .trailing, spacing: 14) {
+                if line.count > 1 {
+                    MaxSpark(values: line)
+                        .frame(width: 66, height: 34)
+                }
+                NavigationLink(value: Route.howTo(lift.name)) {
+                    WashPill(title: "How to", glyph: lift.glyph)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("How to do \(lift.name)")
+                .accessibilityIdentifier("liftHowTo")
             }
+            .fixedSize()
+            .padding(.top, 2)
         }
     }
 
     // MARK: The held session
 
-    /// The callout's two lines: "Fri, Nov 6 · 185 × 9" and "241 lb".
+    /// The callout's two lines: "Mon, Nov 9 · 185 × 9" and "241 lb".
     private func callout(_ p: LiftSeries.Point) -> [String] {
         let top = series.compactSet(p.session.top)
-        return ["\(p.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())) · \(top)",
+        return ["\(p.session.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())) · \(top)",
                 "\(LiftSeries.valueText(p.value)) \(series.unit(metric))"]
     }
 
-    /// "**Your best.** 7 lb over the session before." (gold), or the change
-    /// on the session before.
-    private func maths(_ p: LiftSeries.Point) -> Text {
+    /// The held session's sentence and the span switch beside it.
+    private var mathsRow: some View {
+        HStack(alignment: .center, spacing: Space.g2) {
+            if let i = heldIndex {
+                maths(i)
+                    .font(ProgressLook.sentence)
+                    .foregroundStyle(Color.white.opacity(0.8))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+            }
+            Spacer(minLength: 4)
+            WashSwitch(options: LiftSeries.Span.allCases, selected: span, title: { $0.short }, height: 30, small: true,
+                       identifier: { "span-\($0.rawValue)" }, label: "Span") { s in
+                span = s
+                reload()
+            }
+            .frame(width: 140)
+        }
+    }
+
+    /// "**Your best.** 6 lb over Oct 26." (gold), or the change on the
+    /// session before.
+    private func maths(_ i: Int) -> Text {
+        let p = points[i]
         let unit = series.unit(metric)
         let change = p.change.map { Int($0.rounded()) }
+        let before = i > 0 ? points[i - 1].session.date.formatted(.dateTime.month(.abbreviated).day()) : "the session before"
         if p.best {
             let lead = Text("Your best.").foregroundStyle(Sprint.gold).bold()
             if let c = change, c != 0 {
-                return Text("\(lead) \(abs(c)) \(unit) over the session before.")
+                return Text("\(lead) \(abs(c)) \(unit) over \(before).")
             }
             return Text("\(lead) The highest yet.")
         }
         guard let c = change else { return Text("Your first session with this lift.") }
-        if c == 0 { return Text("Same as the session before.") }
+        if c == 0 { return Text("Same as \(before).") }
         let up = series.higherIsBetter(metric) ? c > 0 : c < 0
         if up {
-            return Text("\(Text("▲ \(abs(c)) \(unit)").foregroundStyle(Sprint.green)) on the session before.")
+            return Text("\(Text("▲ \(abs(c)) \(unit)").foregroundStyle(Sprint.green)) on \(before).")
         }
-        return Text("\(abs(c)) \(unit) under the session before.")
+        return Text("\(abs(c)) \(unit) under \(before).")
     }
 
     // MARK: Records
 
-    /// Heaviest set (gold), most reps at the working weight, and the gold
-    /// plates with a way to the wall.
-    private var recordsRow: some View {
+    /// "190 × 5 heaviest" (gold), "9 reps at 185", "3 plates" (gold).
+    private var recordStats: [ProgressStat] {
         let top = series.sessions.map(\.top).reduce(nil as LiftSeries.SetLine?) { best, l in
             guard let b = best else { return l }
             return LiftSeries.isBetter(l, than: b, rule: series.rule) ? l : b
         }
-        let working = series.keyWeights().first
-        let mostReps = working.map { w in series.allSets.filter { $0.weight == w }.map(\.reps).max() ?? 0 } ?? 0
-        return HStack(alignment: .top, spacing: Space.g2) {
-            column(value: top.map { series.compactSet($0) } ?? "–", label: "Heaviest set", gold: top != nil)
-            column(value: mostReps > 0 ? "\(mostReps) reps" : "–", label: working.map { "Most at \($0)" } ?? "Most reps")
-            NavigationLink(value: Route.records) {
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        PlateMark(size: 20)
-                        Text("\(plates)").wide(.stat).foregroundStyle(plates > 0 ? Sprint.gold : Color.white)
-                    }
-                    Text("On the wall ›").font(.caption.weight(.medium)).foregroundStyle(Sprint.muted)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("\(plates) records on the wall")
-            .accessibilityIdentifier("liftOnTheWall")
+        var out: [ProgressStat] = []
+        if let top { out.append(ProgressStat(value: series.compactSet(top), word: "heaviest", gold: true)) }
+        if let w = series.keyWeights().first, lift.equipment != .bodyweight {
+            let most = series.allSets.filter { $0.weight == w }.map(\.reps).max() ?? 0
+            if most > 0 { out.append(ProgressStat(value: "\(most)", word: "reps at \(w)")) }
         }
-    }
-
-    private func column(value: String, label: String, gold: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(value)
-                .wide(.stat)
-                .foregroundStyle(gold ? Sprint.gold : Color.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-            Text(label).font(.caption.weight(.medium)).foregroundStyle(Sprint.muted).lineLimit(1)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
+        if plates > 0 { out.append(ProgressStat(value: "\(plates)", word: plates == 1 ? "plate" : "plates", gold: true)) }
+        return out
     }
 
     // MARK: Sessions
@@ -291,12 +281,12 @@ struct LiftPage: View {
         let all = Array(series.sessions.reversed())
         let shown = showAll ? all : Array(all.prefix(5))
         VStack(alignment: .leading, spacing: 0) {
-            ProgressCaps(text: "Sessions", trailing: sessionsTag(all))
-                .padding(.bottom, Space.g2)
-            ForEach(shown) { s in
+            ProgressTileHead(caps: "Sessions", trailing: sessionsTag(all))
+                .padding(.bottom, 4)
+            ForEach(Array(shown.enumerated()), id: \.element.id) { i, s in
                 Button {
-                    if let i = points.firstIndex(where: { $0.session.date == s.date }) {
-                        held = i
+                    if let k = points.firstIndex(where: { $0.session.date == s.date }) {
+                        held = k
                         Feel.selection()
                         withAnimation(reduceMotion ? nil : Motion.glide) { scroller.scrollTo("liftTop", anchor: .top) }
                     }
@@ -304,17 +294,23 @@ struct LiftPage: View {
                     SessionRow(series: series, session: s)
                 }
                 .buttonStyle(.plain)
+                .overlay(alignment: .top) { if i > 0 { TrainRule() } }
             }
             if all.count > 5 {
                 Button(showAll ? "Show fewer" : "Show all \(all.count)") {
                     withAnimation(reduceMotion ? nil : Motion.fade) { showAll.toggle() }
                 }
-                .font(.footnote.weight(.semibold))
+                .font(ProgressLook.tileAction)
                 .foregroundStyle(Color.white)
                 .frame(minHeight: Space.minHit)
+                .overlay(alignment: .top) { TrainRule() }
                 .accessibilityIdentifier("liftShowAll")
             }
         }
+        .padding(.horizontal, 16)
+        .padding(.top, 16)
+        .padding(.bottom, 8)
+        .aheadTile()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("liftSessions")
     }
@@ -322,57 +318,57 @@ struct LiftPage: View {
     /// "13 in 3 months".
     private func sessionsTag(_ all: [LiftSeries.Session]) -> String {
         guard let first = all.last?.date else { return "" }
-        let months = max(1, TrainingLog.calendar.dateComponents([.month], from: first, to: .now).month ?? 1)
+        let months = max(1, TrainingLog.calendar.dateComponents([.month], from: first, to: HomeDemo.now).month ?? 1)
         return "\(all.count) in \(months) \(months == 1 ? "month" : "months")"
     }
 }
 
-/// One session: the date stacked, the sets with the top set wide, the sets
-/// and volume (or the drop set) under it, and the top set against last time.
+/// One session: the date stacked, the top set wide with the rest beside
+/// it, the sets and volume (or the drop set) under it, and the top set
+/// against last time.
 private struct SessionRow: View {
     let series: LiftSeries
     let session: LiftSeries.Session
 
     var body: some View {
         HStack(alignment: .center, spacing: Space.g3) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(session.date.formatted(.dateTime.weekday(.abbreviated)).uppercased())
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(Sprint.muted)
+            VStack(alignment: .leading, spacing: 4) {
+                TrainCaps(text: session.date.formatted(.dateTime.weekday(.abbreviated)))
                 Text(session.date.formatted(.dateTime.day()))
-                    .wide(.stat)
+                    .font(ProgressLook.rowDay)
+                    .tracking(-0.04 * 18)
                     .foregroundStyle(Color.white)
             }
             .frame(width: 34, alignment: .leading)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 5) {
                 setsLine
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                 Text(detail)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(Sprint.muted)
+                    .font(ProgressLook.rowSub)
+                    .foregroundStyle(ProgressLook.quiet)
                     .lineLimit(1)
             }
             Spacer(minLength: Space.g2)
             change
         }
-        .frame(minHeight: 50)
+        .frame(minHeight: 48)
         .padding(.vertical, 4)
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
         .accessibilityHint("Holds this session on the chart.")
     }
 
-    /// "185 × 8 · 8 · 8 · 8", the top set wide.
+    /// "205 × 5 · 190 × 3 · 175 × 5", the top set wide.
     private var setsLine: Text {
-        let top = Text(series.compactSet(session.top)).font(.wide(.row)).foregroundStyle(Color.white)
+        let top = Text(series.compactSet(session.top)).font(ProgressLook.rowTop).foregroundStyle(Color.white)
         let topIndex = series.topIndex(in: session)
         let rest = session.sets.indices.filter { $0 != topIndex }.map { i -> String in
             let s = session.sets[i]
-            return s.weight == session.top.weight ? "\(s.reps)" : series.chipText(s)
+            return s.weight == session.top.weight ? "\(s.reps)" : series.chipText(s).replacingOccurrences(of: "×", with: " × ")
         }
         if rest.isEmpty { return top }
-        return Text("\(top) \(Text("· " + rest.joined(separator: " · ")).font(.subheadline.weight(.semibold)).foregroundStyle(Color.white.opacity(0.86)))")
+        return Text("\(top)\(Text(" · " + rest.joined(separator: " · ")).font(ProgressLook.rowRest).foregroundStyle(ProgressLook.second))")
     }
 
     /// "4 sets · 5,920 lb", or "↳ D1 135 × 10 · 7,110 lb".
@@ -386,20 +382,20 @@ private struct SessionRow: View {
 
     @ViewBuilder private var change: some View {
         if session.record {
-            HStack(spacing: 4) {
-                PlateMark(size: 16)
-                Text("Record").font(.caption.weight(.bold)).foregroundStyle(Sprint.gold)
+            HStack(spacing: 6) {
+                PlateMark(size: 14)
+                Text("Record").font(ProgressLook.rowRight).foregroundStyle(Sprint.gold)
             }
         } else {
             switch series.change(of: session) {
             case .up(let s):
-                Text("▲ \(s)").font(.caption.weight(.bold)).foregroundStyle(Sprint.green)
+                Text("▲ \(s)").font(ProgressLook.rowRight).foregroundStyle(Sprint.green)
             case .down(let s):
-                Text(s).font(.caption.weight(.bold)).foregroundStyle(Color.white)
+                Text(s).font(ProgressLook.rowRight).foregroundStyle(Color.white)
             case .same:
-                Text("Same").font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
+                Text("Same").font(ProgressLook.rowRight).foregroundStyle(ProgressLook.quiet)
             case .first:
-                Text("First").font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
+                Text("First").font(ProgressLook.rowRight).foregroundStyle(ProgressLook.quiet)
             }
         }
     }
@@ -407,11 +403,11 @@ private struct SessionRow: View {
 
 // MARK: - The chart
 
-/// A dot per session, white, gold where it set a new best, nothing drawn
+/// A dot per session, white, gold where the session set a record, nothing drawn
 /// between them; dashed guides at two round values labelled right; months
 /// under it. The held session gets a ring, a line up to its callout, and
 /// the other dots dim while scrubbing.
-private struct LiftDots: View {
+struct LiftDots: View {
     let points: [LiftSeries.Point]
     let held: Int?
     let scrubbing: Bool
@@ -437,17 +433,18 @@ private struct LiftDots: View {
                         p.move(to: CGPoint(x: plot.minX, y: y))
                         p.addLine(to: CGPoint(x: plot.maxX + 6, y: y))
                     }
-                    .stroke(Color.white.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
+                    .stroke(Color.white.opacity(0.24), style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
                     Text(Self.axis(v))
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Sprint.faint)
+                        .foregroundStyle(Color.white.opacity(0.6))
                         .position(x: plot.maxX + right / 2 + 4, y: y)
                 }
                 // Months.
                 ForEach(monthTicks(xs: xs), id: \.x) { t in
-                    Text(t.label)
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Sprint.faint)
+                    Text(t.label.uppercased())
+                        .font(.caption2.weight(.bold))
+                        .tracking(0.9)
+                        .foregroundStyle(Color.white.opacity(0.55))
                         .position(x: t.x, y: g.size.height - bottom / 2 + 2)
                 }
                 // The held session's line and callout.
@@ -470,15 +467,14 @@ private struct LiftDots: View {
                     ZStack {
                         if isHeld {
                             Circle()
-                                .strokeBorder(p.best ? gold : Color.white, lineWidth: 2)
-                                .frame(width: 20, height: 20)
-                                .background(Sprint.bg, in: .circle)
+                                .strokeBorder(p.session.record ? gold : Color.white, lineWidth: 2)
+                                .frame(width: 22, height: 22)
                         }
                         Circle()
-                            .fill(p.best ? gold : Color.white)
+                            .fill(p.session.record ? gold : Color.white)
                             .frame(width: 10, height: 10)
                     }
-                    .opacity(scrubbing && !isHeld ? 0.3 : 1)
+                    .opacity(isHeld || held == nil ? 1 : (scrubbing ? 0.3 : 0.55))
                     .position(x: x, y: y)
                 }
             }

@@ -1,16 +1,20 @@
 import Charts
 import SwiftUI
 
-/// Health › Body (DESIGN.md, "Body"): your trend weight as the one huge
-/// number, a sentence that works out the rate and how far to go (green only
-/// toward your goal, never red), the 30 and 90 day change, the one white
-/// "Log weight", the chart to scrub, the newest measurements as tiles, the
-/// five newest weigh-ins, Save to Apple Health, and the calculators.
+/// Health › Body, A, trend first (DESIGN.md, "Body: A, trend first"): the
+/// trend weight as the hero with the goal at the right, the rate in one
+/// sentence (green only toward your goal, never red), the goal track in
+/// the gauge's place, the 30 and 90 day change, the trend chart with its
+/// range switch, the measurements, the newest weigh-ins, Save to Apple
+/// Health and Your numbers; "Log weight", the one white button, in the
+/// slot 20 above the nav. With no weigh-ins it leads with "Step on the
+/// scale.", Log weight right under it, and what the trend will give you.
 struct BodyPage: View {
     @State private var store = BodyStore.shared
     @State private var recovery = Recovery.shared
     @State private var sheet: BodySheet? = BodyPage.staged
     @Environment(\.openURL) private var openURL
+    @Environment(WorkoutSession.self) private var session
 
     /// Everything the page opens.
     enum BodySheet: Identifiable {
@@ -47,19 +51,25 @@ struct BodyPage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                BackHeader(title: "Body") {
+                BackHeader(title: "Body", date: Day.header(HomeDemo.now)) {
                     HeaderCircle(systemName: "questionmark", label: "What trend weight means") { sheet = .trendInfo }
                         .accessibilityIdentifier("trendInfo")
                 }
-                .padding(.bottom, Space.g3)
+                .padding(.bottom, 8)
                 if store.hasWeights {
                     hero
-                        .padding(.bottom, Space.g5)
-                    BodyWeightChart(store: store)
-                        .padding(.bottom, Space.g6)
+                    VStack(alignment: .leading, spacing: 0) {
+                        BodyWeightChart(store: store)
+                    }
+                    .padding(16)
+                    .aheadTile()
+                    .padding(.top, 20)
+                    BodyMeasurementsCard(store: store, log: { sheet = .measure }, open: { sheet = .part($0) })
+                        .padding(.top, 10)
+                    recent
+                        .padding(.top, 10)
                 } else if store.loaded {
-                    empty
-                        .padding(.bottom, Space.g6)
+                    quiet
                 } else {
                     HStack(spacing: Space.g3) {
                         ProgressView().tint(Sprint.muted)
@@ -67,38 +77,43 @@ struct BodyPage: View {
                     }
                     .frame(minHeight: 160)
                 }
-                BodyMeasurementsCard(store: store,
-                                     log: { sheet = .measure },
-                                     open: { sheet = .part($0) })
-                    .padding(.bottom, Space.g6)
-                if store.hasWeights {
-                    recent
-                        .padding(.bottom, Space.g6)
-                }
                 if store.healthStatus != .unavailable {
                     BodyHealthToggle(store: store)
                         .padding(.horizontal, 16)
-                        .aheadTile(radius: 22)
-                        .padding(.bottom, Space.g3)
+                        .aheadTile()
+                        .padding(.top, 10)
                 }
                 NavigationLink { YourNumbersView() } label: {
-                    AheadSettingsRow(icon: "chart.bar.fill", title: "Your numbers", value: "Maintenance, body fat", divider: false)
-                        .aheadTile(radius: 22)
+                    HealthRow(icon: "chart.bar.fill", title: "Your numbers", sub: "Maintenance, body fat")
+                        .padding(.leading, 16)
+                        .padding(.trailing, 12)
+                        .padding(.vertical, 4)
+                        .aheadTile()
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("yourNumbers")
-                .padding(.bottom, Space.g5)
-                Label("Weigh-ins from Apple Health and Bruut · stays on this phone", systemImage: "lock.fill")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Sprint.faint)
-                    .frame(maxWidth: .infinity)
-                    .multilineTextAlignment(.center)
+                .padding(.top, 10)
+                HealthFootnote(text: "Weigh in the same way each morning for the steadiest trend. Weigh-ins from Apple Health and Bruut stay on this phone.")
+                    .padding(.top, 14)
             }
             .sprintScreen()
             .padding(.top, Space.g1)
-            .padding(.bottom, Space.g8 * 2)
+            .padding(.bottom, store.hasWeights ? Space.g6 : Space.g8 * 3)
         }
         .scrollIndicators(.hidden)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if store.hasWeights {
+                logButton
+                    .padding(.horizontal, Space.gutter)
+                    .padding(.top, 12)
+                    // Home's Start slot: 20 above the floating nav.
+                    .padding(.bottom, BottomNav.floating(workout: session.isActive) + 20)
+                    .background {
+                        LinearGradient(colors: [Sprint.bg.opacity(0), Sprint.bg], startPoint: .top, endPoint: .init(x: 0.5, y: 0.35))
+                            .ignoresSafeArea(edges: .bottom)
+                    }
+            }
+        }
         .aheadPage()
         .task { await store.refreshIfNeeded() }
         .sheet(item: $sheet) { s in
@@ -116,76 +131,51 @@ struct BodyPage: View {
         .accessibilityIdentifier("bodyPane")
     }
 
+    /// "Log weight", the one white button, with the scale glyph.
+    private var logButton: some View {
+        Button { sheet = .log } label: {
+            Label("Log weight", systemImage: "scalemass.fill")
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.sprint(.primary, .large))
+        .accessibilityIdentifier("logWeight")
+    }
+
     // MARK: Hero
 
     private var hero: some View {
         let trend = store.trend ?? 0
+        let rate = store.weeklyRate.map { units.mass($0) }
+        let line = HealthPageWords.bodyLine(rate: rate, unit: units.massSymbol,
+                                            towardGoal: store.weeklyRate.map { store.tone($0) == .toward } ?? false)
+        let lead = Text(line.lead).foregroundStyle(line.green ? Sprint.green : Color.white)
         return VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .lastTextBaseline, spacing: 6) {
-                Text(BodyFormat.one(units.mass(trend)))
-                    .wide(.hero)
-                    .foregroundStyle(Color.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                Text(units.massSymbol)
-                    .font(HealthLook.bigUnit)
-                    .foregroundStyle(Sprint.muted)
+            HealthHero(headline: HealthHeadline(text: BodyFormat.one(units.mass(trend)), unit: units.massSymbol),
+                       sentence: HealthSentence(Text("\(lead)\(line.rest)"))) {
+                Button { sheet = .goal } label: {
+                    if let goal = store.goal {
+                        HealthFigure(caps: "Goal", value: BodyFormat.trimmed(units.mass(goal)), unit: units.massSymbol)
+                    } else {
+                        HealthFigure(caps: "Goal", value: "Set")
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Sets your goal weight")
+                .accessibilityIdentifier("bodyGoal")
             }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Trend weight \(BodyFormat.one(units.mass(trend))) \(units.massSpoken)")
             .accessibilityIdentifier("bodyTrend")
-            Button { sheet = .goal } label: {
-                MathLine(text: sentence(trend), size: HealthLook.sentence)
-                    .multilineTextAlignment(.leading)
+            if let goal = store.goal, let start = store.goalStart {
+                BodyGoalTrack(start: units.mass(start), current: units.mass(trend), goal: units.mass(goal),
+                              toward: store.weeklyRate.map { store.tone($0) == .toward } ?? true)
+                    .padding(.top, 20)
             }
-            .buttonStyle(.plain)
-            .accessibilityHint("Sets your goal weight")
-            .accessibilityIdentifier("bodyGoal")
-            .padding(.top, Space.g1)
             let stats = changeStats
             if !stats.isEmpty {
                 StatsRow(stats: stats)
-                    .padding(.top, 10)
+                    .padding(.top, 14)
                     .accessibilityIdentifier("bodyChanges")
             }
-            Button { sheet = .log } label: {
-                Label("Log weight", systemImage: "scalemass")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.sprint(.primary, .large))
-            .accessibilityIdentifier("logWeight")
-            .padding(.top, Space.g4)
         }
-    }
-
-    /// "Down 0.6 lb a week. 6.2 lb to 178." The rate green only when it
-    /// heads toward your goal.
-    private func sentence(_ trend: Double) -> Text {
-        var out = Text("")
-        if let rate = store.weeklyRate {
-            let shown = units.mass(rate)
-            if abs(shown) < 0.05 {
-                out = Text("\(Text("Steady").foregroundStyle(Color.white).fontWeight(.heavy)) over 4 weeks.")
-            } else {
-                let tint: Color = store.tone(rate) == .toward ? Sprint.done : Color.white
-                let words = "\(shown < 0 ? "Down" : "Up") \(BodyFormat.one(abs(shown))) \(units.massSymbol)"
-                out = Text("\(Text(words).foregroundStyle(tint).fontWeight(.heavy)) a week.")
-            }
-        } else {
-            out = Text("A weekly rate shows after two weeks of weigh-ins.")
-        }
-        if let goal = store.goal, let start = store.goalStart {
-            if BodyGoalMath.reached(current: trend, goal: goal, start: start) {
-                out = Text("\(out) \(Text("Goal reached.").foregroundStyle(Sprint.done).fontWeight(.heavy))")
-            } else {
-                let left = BodyGoalMath.remaining(current: trend, goal: goal, start: start)
-                let bold = Text("\(BodyFormat.one(units.mass(left))) \(units.massSymbol)").foregroundStyle(Color.white).fontWeight(.heavy)
-                out = Text("\(out) \(bold) to \(BodyFormat.trimmed(units.mass(goal))).")
-            }
-        } else {
-            out = Text("\(out) Set a goal.")
-        }
-        return out
     }
 
     /// "−2.5 lb in 30 days · −6.8 lb in 90 days".
@@ -197,31 +187,59 @@ struct BodyPage: View {
         }
     }
 
-    // MARK: Empty
+    // MARK: No weigh-ins
 
-    private var empty: some View {
-        VStack(alignment: .leading, spacing: Space.g3) {
-            Text("No weigh-ins yet").wide(.screen).foregroundStyle(Sprint.muted)
-                .lineLimit(1).minimumScaleFactor(0.6)
-            Text("Log your weight here, or weigh in on a scale that saves to Apple Health. Your trend starts with the first one.")
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(Color.white.opacity(0.86))
-                .fixedSize(horizontal: false, vertical: true)
-            Button { sheet = .log } label: {
-                Label("Log weight", systemImage: "scalemass").frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.sprint(.primary, .large))
-            .accessibilityIdentifier("logWeight")
-            if recovery.needsAccess {
-                Button {
-                    Task {
-                        await recovery.connect()
-                        await store.refresh()
+    private var quiet: some View {
+        let goal = store.goal.map { "\(BodyFormat.trimmed(units.mass($0))) \(units.massSymbol)" }
+        let words = HealthPageWords.bodyQuiet(goal: goal)
+        return VStack(alignment: .leading, spacing: 0) {
+            HealthQuietHero(caps: words.caps, title: words.title, why: words.why)
+                .padding(.top, 10)
+            logButton
+                .padding(.top, 14)
+            VStack(spacing: 0) {
+                HealthTileHead(title: "What the trend gives you").padding(.bottom, 4)
+                HealthRow(icon: "waveform.path.ecg", title: "Trend weight", sub: "Smooths out water days", chevron: false) {
+                    HealthQuietValue(text: "2nd weigh-in")
+                }
+                .overlay(alignment: .bottom) { TileRule() }
+                HealthRow(icon: "clock.fill", title: "Pace to goal", sub: "Your weekly rate", chevron: false) {
+                    HealthQuietValue(text: "After a week")
+                }
+                .overlay(alignment: .bottom) { TileRule() }
+                Button { sheet = .measure } label: {
+                    HealthRow(icon: "ruler.fill", title: "Measurements", sub: "Waist, arms, chest, body fat") {
+                        Label("Tape", systemImage: "plus").font(HealthLook.rowQuiet).foregroundStyle(Color.white)
+                            .fixedSize()
                     }
-                } label: {
-                    GreyPill(title: "Connect Apple Health", icon: "heart.fill")
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("logMeasurements")
+            }
+            .padding(.leading, 16)
+            .padding(.trailing, 12)
+            .padding(.bottom, 6)
+            .aheadTile()
+            .padding(.top, 20)
+            Button { sheet = .goal } label: {
+                HealthRow(icon: "flag.fill", title: "Goal weight", sub: "Change it any time") {
+                    if let g = store.goal {
+                        HealthValue(value: BodyFormat.trimmed(units.mass(g)), unit: units.massSymbol, step: .row)
+                    } else {
+                        HealthQuietValue(text: "Set", color: Color.white)
+                    }
+                }
+                .padding(.leading, 16)
+                .padding(.trailing, 12)
+                .padding(.vertical, 4)
+                .aheadTile()
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("bodyGoal")
+            .padding(.top, 10)
+            if recovery.needsAccess {
+                HealthConnectPill(recovery: recovery, openURL: openURL)
+                    .padding(.top, 10)
             }
         }
         .accessibilityElement(children: .contain)
@@ -232,38 +250,38 @@ struct BodyPage: View {
 
     private var recent: some View {
         let rows = Array(store.readings.suffix(5).reversed())
-        return VStack(alignment: .leading, spacing: Space.g2) {
-            HealthCaps(title: "Weigh-ins", trailing: "\(store.readings.count)")
-            VStack(spacing: 0) {
-                ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
-                    WeighInRow(reading: r, previous: store.previous(before: r), units: units,
-                               calendar: store.calendar, divider: i < rows.count - 1 || store.readings.count > rows.count) { open(r) }
-                        .contextMenu {
-                            if let id = r.entryID {
-                                Button("Edit", systemImage: "pencil") { sheet = .edit(id) }
-                                Button("Delete", systemImage: "trash", role: .destructive) { store.deleteWeight(id) }
-                            } else {
-                                Button("Open the Health app", systemImage: "heart") { openHealth() }
-                            }
+        return VStack(alignment: .leading, spacing: 0) {
+            HealthTileHead(title: "Weigh-ins", trailing: Text("\(store.readings.count)"))
+                .padding(.horizontal, 16)
+                .padding(.bottom, 4)
+            ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
+                WeighInRow(reading: r, previous: store.previous(before: r), units: units,
+                           calendar: store.calendar, divider: i < rows.count - 1 || store.readings.count > rows.count) { open(r) }
+                    .contextMenu {
+                        if let id = r.entryID {
+                            Button("Edit", systemImage: "pencil") { sheet = .edit(id) }
+                            Button("Delete", systemImage: "trash", role: .destructive) { store.deleteWeight(id) }
+                        } else {
+                            Button("Open the Health app", systemImage: "heart") { openHealth() }
                         }
-                }
-                if store.readings.count > rows.count {
-                    Button { sheet = .allWeights } label: {
-                        HStack {
-                            Text("Show all \(store.readings.count)").font(.subheadline.weight(.semibold))
-                            Spacer()
-                            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Sprint.faint)
-                        }
-                        .padding(.horizontal, 16)
-                        .frame(minHeight: 48)
-                        .contentShape(.rect)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("showAllWeighIns")
-                }
             }
-            .aheadTile(radius: 22)
+            if store.readings.count > rows.count {
+                Button { sheet = .allWeights } label: {
+                    HStack {
+                        Text("Show all \(store.readings.count)").font(.subheadline.weight(.semibold))
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(HealthLook.chevron)
+                    }
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 48)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("showAllWeighIns")
+            }
         }
+        .aheadTile()
     }
 
     private func open(_ r: BodyReading) {
@@ -272,6 +290,70 @@ struct BodyPage: View {
 
     private func openHealth() {
         if let url = URL(string: "x-apple-health://") { openURL(url) }
+    }
+}
+
+/// The goal track in the gauge's place: the gauge's 32 segments from where
+/// you stood when you set the goal to the goal, the stretch behind you lit
+/// green while you head the right way (white 13% otherwise), the needle at
+/// now, the start's weight on the left, NOW, and the goal on the right.
+struct BodyGoalTrack: View {
+    let start: Double
+    let current: Double
+    let goal: Double
+    let toward: Bool
+
+    private static let count = 32
+
+    var body: some View {
+        let share = BodyGoalMath.progress(start: start, current: current, goal: goal)
+        let on: Color = toward ? Sprint.green.opacity(0.92) : Color.white.opacity(0.13)
+        let off: Color = Color.white.opacity(0.13)
+        let n = Self.count
+        let ring = Sprint.bg
+        VStack(alignment: .leading, spacing: 4) {
+            GeometryReader { geo in
+                let w = geo.size.width
+                ZStack(alignment: .topLeading) {
+                    Canvas { ctx, size in
+                        let seg: CGFloat = 5.2
+                        let gap = max(0, (size.width - seg * CGFloat(n)) / CGFloat(n - 1))
+                        for i in 0..<n {
+                            let lit = Double(i) / Double(n - 1) <= share
+                            let r = CGRect(x: CGFloat(i) * (seg + gap), y: (size.height - 12) / 2, width: seg, height: 12)
+                            ctx.fill(Path(roundedRect: r, cornerRadius: 2.5), with: .color(lit ? on : off))
+                        }
+                    }
+                    ZStack {
+                        Capsule().fill(ring).frame(width: 10, height: 28)
+                        Capsule().fill(Color.white).frame(width: 5, height: 23)
+                    }
+                    .position(x: min(max(5, w * share), w - 5), y: geo.size.height / 2)
+                }
+            }
+            .frame(height: 28)
+            GeometryReader { geo in
+                ZStack(alignment: .topLeading) {
+                    Text(BodyFormat.one(start)).foregroundStyle(HealthLook.footInk)
+                    if share > 0.12, share < 0.82 {
+                        Text("Now").foregroundStyle(toward ? Sprint.green : Color.white)
+                            .fixedSize()
+                            .position(x: geo.size.width * share, y: 6)
+                    }
+                    Text("Goal \(BodyFormat.trimmed(goal))").foregroundStyle(HealthLook.footInk)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+            }
+            .frame(height: 12)
+            .font(HealthLook.gaugeLabel)
+            .tracking(0.76)
+            .textCase(.uppercase)
+            .lineLimit(1)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Goal track")
+        .accessibilityValue("\(Int((share * 100).rounded())) percent of the way from \(BodyFormat.one(start)) to \(BodyFormat.trimmed(goal))")
+        .accessibilityIdentifier("bodyGoalTrack")
     }
 }
 
@@ -417,7 +499,10 @@ struct BodyWeightChart: View {
         let held = selected.flatMap { pts.indices.contains($0) ? pts[$0] : nil }
         VStack(alignment: .leading, spacing: Space.g3) {
             HStack(spacing: Space.g2) {
-                Caps(text: "Trend · \(range.spoken.replacingOccurrences(of: "Last ", with: ""))")
+                ViewThatFits(in: .horizontal) {
+                    Caps(text: "Trend · \(range.spoken.replacingOccurrences(of: "Last ", with: ""))").fixedSize()
+                    Caps(text: "Trend").fixedSize()
+                }
                 Spacer(minLength: Space.g2)
                 // The switch steps aside while a day is held.
                 MiniTrack(options: BodyRange.allCases, selected: range, title: { $0.short },

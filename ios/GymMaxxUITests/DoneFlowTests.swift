@@ -1,0 +1,82 @@
+import XCTest
+
+/// Finishing a workout the way a lifter does: Train's Start opens the
+/// logger in its full-screen cover, Log set ticks set 1, Finish and then
+/// "Finish and save", and the Done cover comes up with its Done button.
+/// Done closes it again. Every push runs this (ios.yml), on the regular
+/// iPhone and on the iPhone SE, so a Done that never draws fails the build.
+final class DoneFlowTests: XCTestCase {
+    @MainActor
+    func testFinishingAWorkoutShowsDone() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        // The walk's Sunday morning (Scripts/screens.sh, TRAIN_AM): Pull to
+        // do on push pull legs, whatever day the test runs on.
+        app.launchArguments = ["-uiTesting", "-onboarded", "YES", "-firstWorkoutDone", "YES", "-healthOff", "YES",
+                               "-waterOz", "0", "-userName", "Sam", "-stepsToday", "312",
+                               "-program", "6-Day Push Pull Legs", "-programDone", "1",
+                               "-homeNow", "2026-12-06T07:42", "-homeWeek", "x-x-x-p", "-demoAtHomeNow", "-untrainedToday"]
+        app.launch()
+
+        let train = app.buttons["tab.Train"].firstMatch
+        XCTAssertTrue(train.waitForExistence(timeout: 40), "The tabs never appeared")
+        train.tap()
+
+        // Start, or Train anyway on a day the program rests.
+        let starts = ["trainStart", "waveStart", "trainAnyway"].map { app.buttons[$0].firstMatch }
+        let until = Date().addingTimeInterval(15)
+        var start: XCUIElement?
+        while start == nil, Date() < until {
+            start = starts.first { $0.exists }
+            if start == nil { Thread.sleep(forTimeInterval: 0.5) }
+        }
+        let go = try XCTUnwrap(start, "Train has no Start")
+        tapCentre(go)
+
+        let log = app.buttons["logSet"].firstMatch
+        XCTAssertTrue(log.waitForExistence(timeout: 20), "The logger never opened")
+        let before = log.label
+        tapCentre(log)
+        // The set is in when the dock moves on: Log set 2, or the next lift
+        // when this one had a single set.
+        let logBy = Date().addingTimeInterval(10)
+        var logged = false
+        while !logged, Date() < logBy {
+            logged = !log.exists || log.label != before
+            if !logged { Thread.sleep(forTimeInterval: 0.3) }
+        }
+        XCTAssertTrue(logged, "Set 1 didn't log")
+
+        let finish = app.buttons["finishWorkout"].firstMatch
+        XCTAssertTrue(finish.waitForExistence(timeout: 5), "The logger has no Finish")
+        tapCentre(finish)
+        let save = app.buttons["Finish and save"].firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 10), "Finish didn't ask to save")
+        save.tap()
+
+        let asked = Date()
+        let done = app.buttons["saveWorkout"].firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 30), "Done never appeared after Finish and save")
+        print("DONE-FLOW Done appeared \(String(format: "%.1f", Date().timeIntervalSince(asked))) s after Finish and save")
+        XCTAssertTrue(app.descendants(matching: .any)["doneHeader"].firstMatch.exists, "Done has no header")
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Done"
+        shot.lifetime = .keepAlways
+        add(shot)
+
+        tapCentre(done)
+        XCTAssertTrue(done.waitForNonExistence(timeout: 15), "Done didn't close")
+        XCTAssertTrue(train.waitForExistence(timeout: 10), "The tabs didn't come back after Done")
+    }
+
+    /// Taps the middle of an element: the logger's record drop layer takes
+    /// no touches but can make a button read as not hittable.
+    @MainActor
+    private func tapCentre(_ e: XCUIElement) {
+        if e.isHittable {
+            e.tap()
+        } else {
+            e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+    }
+}

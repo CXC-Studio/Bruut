@@ -26,51 +26,36 @@ struct LiftHowToPage: View {
         let mainWords = guide?.main ?? lift.primary
         let helperWords = guide?.helpers ?? (lift.secondary == "nothing else" ? "" : lift.secondary)
         ScrollView {
-            VStack(alignment: .leading, spacing: Space.g4) {
-                BackHeader(title: "How to") {
+            VStack(alignment: .leading, spacing: 12) {
+                BackHeader(title: "How to", date: Day.header(HomeDemo.now)) {
                     Button { history = lift } label: {
                         GreyPill(title: "History", icon: "chart.line.uptrend.xyaxis")
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("howToHistory")
                 }
-                VStack(alignment: .leading, spacing: Space.g2) {
-                    Text(name)
-                        .wide(.screen)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.6)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityIdentifier("howToName")
-                    Text(musclesLine(main: mainWords, helpers: helperWords))
-                        .font(.subheadline)
-                        .foregroundStyle(Color.white.opacity(0.86))
-                        .fixedSize(horizontal: false, vertical: true)
+                liftCard(main: mainWords, helpers: helperWords)
+                section("Setup", trailing: kitLine(lift), lines: guide?.setup ?? [], id: "howToSetup")
+                if let guide, !guide.steps.isEmpty {
+                    section("How to do it", trailing: countLabel(guide.steps.count, "step"), lines: guide.steps, id: "howToSteps")
+                    section("Key cues", lines: guide.cues, id: "howToCues")
+                    section("Common mistakes", lines: guide.mistakes, id: "howToMistakes")
+                    if let safety = guide.safety {
+                        section("Safety", lines: [safety], numbered: false, id: "howToSafety")
+                    }
+                } else {
+                    section("How to do it",
+                            lines: ["Step-by-step coaching for \(name) isn't written yet. The muscles and kit come from the exercise library."],
+                            numbered: false, id: "howToNotWritten")
                 }
-                figure(main: mainWords, helpers: helperWords)
-
-                VStack(alignment: .leading, spacing: Space.g4) {
-                    section("Setup", trailing: kitLine(lift), lines: guide?.setup ?? [], id: "howToSetup")
-                    if let guide, !guide.steps.isEmpty {
-                        section("How to do it", trailing: countLabel(guide.steps.count, "step"), lines: guide.steps, id: "howToSteps")
-                        section("Key cues", lines: guide.cues, id: "howToCues")
-                        section("Common mistakes", lines: guide.mistakes, id: "howToMistakes")
-                        if let safety = guide.safety {
-                            section("Safety", lines: [safety], numbered: false, id: "howToSafety")
-                        }
-                    } else {
-                        section("How to do it",
-                                lines: ["Step-by-step coaching for \(name) isn't written yet. The muscles and kit come from the exercise library."],
-                                numbered: false, id: "howToNotWritten")
-                    }
-                    swaps
-                    if let guide {
-                        Text(guide.source == .plan
-                             ? "Steps from your plan. Technique cues, not medical advice."
-                             : "Coaching basics written for Bruut. Technique cues, not medical advice.")
-                            .font(.caption)
-                            .foregroundStyle(Sprint.faint)
-                    }
+                swaps
+                if let guide {
+                    Text(guide.source == .plan
+                         ? "Steps from your plan. Technique cues, not medical advice."
+                         : "Coaching basics written for Bruut. Technique cues, not medical advice.")
+                        .font(.caption)
+                        .foregroundStyle(Sprint.faint)
+                        .padding(.horizontal, 4)
                 }
             }
             .sprintScreen()
@@ -84,39 +69,82 @@ struct LiftHowToPage: View {
         .sheet(item: $swap) { l in LiftDetailSheet(lift: l, footer: "Close", startPane: .how) }
     }
 
-    /// "Chest, with front delts and triceps."
-    private func musclesLine(main: String, helpers: String) -> String {
-        let m = main.prefix(1).uppercased() + main.dropFirst()
-        return helpers.isEmpty ? "\(m)." : "\(m), with \(helpers.lowercased())."
-    }
-
-    /// The halftone figure, front and back: the main muscles full, the
-    /// helpers mid. A real demonstration, once filmed, sits above it.
-    private func figure(main: String, helpers: String) -> some View {
-        let mainMuscles = Muscle.named(in: main)
+    /// The lift as a card (train-pages.html, `?shot=howto`): its kit in
+    /// caps, the name, the muscles in a sentence (the main ones white), your
+    /// best and last top set, and the halftone figure on the right with the
+    /// main muscles lit. A real demonstration, once filmed, sits above it.
+    private func liftCard(main: String, helpers: String) -> some View {
+        let mainMuscles = Set(Muscle.named(in: main))
         let slug = ExerciseArt.slug(for: name)
         let demo = slug.map { DemonstrationProvider.demonstration(for: $0) != nil } ?? false
-        return VStack(spacing: 0) {
+        let sets = PlateWall.currentSets().filter { $0.lift.lowercased() == name.lowercased() && $0.dropOf == nil }
+        let best = sets.max { a, b in a.weight == b.weight ? a.reps < b.reps : a.weight < b.weight }
+        let lastDate = sets.map(\.date).max()
+        let last = sets.filter { $0.date == lastDate }.max { a, b in a.weight == b.weight ? a.reps < b.reps : a.weight < b.weight }
+        return VStack(alignment: .leading, spacing: 0) {
             if let slug, demo {
                 ExerciseArtLoop(slug: slug)
                     .frame(height: 200)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, Space.g3)
-                TileRule()
+                    .padding(.bottom, Space.g3)
             }
-            // The halftone figure, front and back: today's main muscles lit.
-            HStack(spacing: Space.g4) {
-                HalftoneBody(side: .front, lit: Set(mainMuscles), spacing: 3.0)
-                    .frame(width: 112, height: 170)
-                HalftoneBody(side: .back, lit: Set(mainMuscles), spacing: 3.0)
-                    .frame(width: 112, height: 170)
+            HStack(alignment: .top, spacing: 8) {
+                VStack(alignment: .leading, spacing: 0) {
+                    TrainCaps(text: kitLine(lift))
+                    Text(name)
+                        .font(TrainLook.title)
+                        .tracking(-0.045 * TrainLook.titleSize)
+                        .foregroundStyle(Color.white)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.55)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 6)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("howToName")
+                    TileType.text(musclesWords(main: main, helpers: helpers), size: 15, plain: TrainLook.second)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 12)
+                    if best != nil || last != nil {
+                        HStack(alignment: .top, spacing: 22) {
+                            if let best { stat("Your best", best) }
+                            if let last, last != best { stat("Last time", last) }
+                        }
+                        .padding(.top, 14)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                HalftoneBody(side: HalftonePick.side(for: mainMuscles), lit: mainMuscles, spacing: 3.0)
+                    .frame(width: 104, height: 190)
+                    .accessibilityHidden(true)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, Space.g4)
         }
-        .aheadTile()
-        .accessibilityElement(children: .ignore)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 18)
+        .background(TrainCardBackground())
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("Muscles worked: \(main)\(helpers.isEmpty ? "" : ", helped by \(helpers)").")
+    }
+
+    /// "YOUR BEST" caps over "405 × 2".
+    private func stat(_ label: String, _ s: LoggedSet) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            TrainCaps(text: label)
+            Text(s.weight > 0 ? "\(s.weight) × \(s.reps)" : "\(s.reps) reps")
+                .font(TrainLook.howToStat)
+                .tracking(-0.03 * 17)
+                .foregroundStyle(Color.white)
+                .lineLimit(1)
+                .fixedSize()
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    /// "Hamstrings, glutes and lower back, with quads ...": the main
+    /// muscles white, the helpers grey.
+    private func musclesWords(main: String, helpers: String) -> TileWords {
+        let m = main.prefix(1).uppercased() + main.dropFirst()
+        if helpers.isEmpty { return TileWords([.bold(m), .plain(".")]) }
+        return TileWords([.bold(m), .plain(", with \(helpers.lowercased()).")])
     }
 
     private func kitLine(_ lift: Lift) -> String {
@@ -125,31 +153,44 @@ struct LiftHowToPage: View {
         return bits.joined(separator: " · ")
     }
 
-    /// A small caps head, then short numbered lines.
+    /// A card per section: its caps and a grey note on the right, then
+    /// numbered rows (the number Unbounded, the line Inter 15) over hairlines.
     @ViewBuilder
     private func section(_ title: String, trailing: String? = nil, lines: [String], numbered: Bool = true, id: String) -> some View {
         if !lines.isEmpty {
-            VStack(alignment: .leading, spacing: Space.g2) {
+            VStack(alignment: .leading, spacing: 0) {
                 HStack {
-                    Caps(text: title)
+                    TrainCaps(text: title)
                     Spacer(minLength: Space.g2)
                     if let trailing {
-                        Text(trailing).font(.caption.weight(.medium)).foregroundStyle(Sprint.muted).lineLimit(1)
+                        TrainCaps(text: trailing, color: TrainLook.second)
                     }
                 }
+                .padding(.bottom, 8)
                 .accessibilityAddTraits(.isHeader)
                 ForEach(Array(lines.enumerated()), id: \.offset) { i, line in
-                    HStack(alignment: .firstTextBaseline, spacing: Space.g3) {
+                    HStack(alignment: .center, spacing: 14) {
                         if numbered {
-                            Text("\(i + 1)").font(.subheadline.weight(.bold)).frame(width: 14, alignment: .leading)
+                            Text("\(i + 1)")
+                                .font(TrainLook.howToNumber)
+                                .foregroundStyle(TrainLook.second)
+                                .frame(width: 18, alignment: .leading)
                         }
-                        Text(line).font(.subheadline)
+                        Text(line)
+                            .font(TrainLook.howToLine)
+                            .foregroundStyle(Color.white.opacity(0.9))
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
                     }
+                    .padding(.vertical, 11)
+                    .overlay(alignment: .top) { if i > 0 { TrainRule() } }
                     .accessibilityElement(children: .combine)
                 }
             }
+            .padding(.horizontal, 18)
+            .padding(.top, 18)
+            .padding(.bottom, 6)
+            .background(TrainCardBackground())
             .accessibilityIdentifier(id)
         }
     }
@@ -157,30 +198,37 @@ struct LiftHowToPage: View {
     @ViewBuilder private var swaps: some View {
         let alternatives = ExerciseLibrary.alternatives(to: name)
         if !alternatives.isEmpty {
-            VStack(spacing: 0) {
-                TileHead(title: "Swap for", trailing: "Same movement")
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    TrainCaps(text: "Swap for")
+                    Spacer()
+                    TrainCaps(text: "Same movement", color: TrainLook.second)
+                }
+                .padding(.bottom, 6)
                 ForEach(Array(alternatives.enumerated()), id: \.element.id) { i, e in
                     Button { swap = LiftHistory.apply(Lift.fresh(e)) } label: {
-                        HStack(spacing: Space.g3) {
+                        HStack(spacing: 11) {
                             LiftThumb(name: e.name, glyph: e.glyph, size: 30)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(e.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                                Text(e.detail).font(.caption.weight(.medium)).foregroundStyle(Sprint.muted).lineLimit(1)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(e.name).font(TrainLook.rowName).foregroundStyle(Color.white).lineLimit(1)
+                                Text(e.detail).font(TrainLook.rowScheme).foregroundStyle(TrainLook.quietInk).lineLimit(1)
                             }
                             Spacer(minLength: 0)
-                            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Sprint.faint)
+                            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(TrainLook.chevron)
                         }
-                        .padding(.horizontal, 16)
                         .frame(minHeight: 50)
                         .contentShape(.rect)
                     }
                     .pressFeel()
-                    .overlay(alignment: .bottom) { if i < alternatives.count - 1 { TileRule().padding(.leading, 58) } }
+                    .overlay(alignment: .top) { if i > 0 { TrainRule() } }
                     .accessibilityHint("Opens its history and how to")
                     .accessibilityIdentifier("swap-\(e.id)")
                 }
             }
-            .aheadTile()
+            .padding(.horizontal, 18)
+            .padding(.top, 18)
+            .padding(.bottom, 6)
+            .background(TrainCardBackground())
         }
     }
 }

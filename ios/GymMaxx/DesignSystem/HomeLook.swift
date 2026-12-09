@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // Home's own look (the Dec 2026 restyle): plain heavy type instead of the
 // condensed italic, a halftone body beside today's workout, and two
@@ -12,6 +13,10 @@ enum HomeLook {
 
     /// "Good afternoon, Sam".
     static var greeting: Font { .system(.title3, weight: .semibold) }
+    /// The greeting's line under the top row (L4), the greeting at the
+    /// left and the date at the right: SF Pro Medium 15, as the
+    /// subheadline, so it follows Dynamic Type.
+    static var greetingLine: Font { .subheadline.weight(.medium) }
     /// The day number in the top row.
     static var dayNumber: Font { .numeral(44) }
     /// "Dec" beside it.
@@ -63,8 +68,231 @@ enum HomeLook {
 
     /// Both tiles are this tall, so steps and water read as a pair.
     static let tileHeight: CGFloat = 136
-    /// The body preview beside today's workout.
-    static let bodySize = CGSize(width: 150, height: 196)
+
+    // MARK: The first screen
+
+    /// Dots per unit of the figure's height (the mockup's grain), so a
+    /// bigger body has bigger dots, not more of them.
+    static let bodyDensity: CGFloat = 84
+    /// Clear space between the Start button and the floating nav.
+    static let navGap: CGFloat = 20
+
+    // MARK: The header (L4)
+
+    /// The wordmark's height on Home's top row.
+    static let wordmarkHeight: CGFloat = 24
+    /// How far the wordmark's box sits in from the gutter: BrandWordmark's
+    /// 11° shear pushes the B's foot this far left of its box (half the
+    /// shear of its height), so the foot lands on the gutter, in line
+    /// with the greeting and the card's edge.
+    static var wordmarkFoot: CGFloat { wordmarkHeight * SplashScript.shear / 2 }
+    /// The greeting's white, and the quieter date's at the line's right.
+    static let greetingInk: Double = 0.86
+    static let dateInk: Double = 0.64
+    /// The least space between the greeting and the date on their line.
+    static let greetingDateGap: CGFloat = 12
+
+    // MARK: The workout card (home.html, CE2)
+
+    /// From the card to the tiles, and from the tiles to the button: the
+    /// mockup's 16 and 18, 12 each on a short phone (under 600 pt of room).
+    static func cardGap(room: CGFloat?) -> CGFloat { (room ?? 700) < 600 ? 12 : 16 }
+    static func slotGap(room: CGFloat?) -> CGFloat { (room ?? 700) < 600 ? 12 : 18 }
+    /// The card's corner, as every tile's.
+    static let cardRadius: CGFloat = 26
+    /// The eyebrow: Inter Bold 10.5, 9% tracking, caps, #8D8D94.
+    static var eyebrow: Font { .system(size: 10.5, weight: .bold) }
+    static let eyebrowTracking: CGFloat = 0.945
+    /// A row's word ("min", "exercises"), Inter Medium, #8D8D94.
+    static func rowWord(_ size: CGFloat) -> Font { .system(size: size, weight: .medium) }
+    /// "Trained", Inter Bold 14, green.
+    static func status(_ size: CGFloat) -> Font { .system(size: size, weight: .bold) }
+    /// A week square's letter.
+    static func squareLetter(_ size: CGFloat) -> Font { .system(size: size, weight: .bold) }
+    /// "this week" under the count.
+    static var weekWord: Font { .system(size: 11.5, weight: .medium) }
+    /// The record strip's words, Inter 15, and its "× 8", Inter 14.
+    static var stripWords: Font { .system(size: 15, weight: .semibold) }
+    static var stripLift: Font { .system(size: 15, weight: .medium) }
+    static var stripReps: Font { .system(size: 14, weight: .medium) }
+    /// The quiet button's words ("Train anyway", "Pick a program").
+    static var quietWords: Font { .system(size: 16, weight: .semibold) }
+    /// #232327: a planned day's square.
+    static let planned = Color(red: 0.137, green: 0.137, blue: 0.153)
+    /// #062614: the tick on a trained day.
+    static let tick = Color(red: 0.024, green: 0.149, blue: 0.078)
+    /// #E8E8EC: the quiet button's words.
+    static let quietInk = Color(red: 0.910, green: 0.910, blue: 0.925)
+
+    // MARK: The card's strip (onboarding R1, `HomeCardStrip`)
+
+    /// The strip's sizes are the mockup's at `k` 1 (128 pt tall) and 0.86
+    /// on an iPhone SE (104 pt). They don't follow Dynamic Type: the strip
+    /// is a fixed-height picture of Home, read whole by VoiceOver.
+    /// "Good morning, Sam": Inter Semibold 13.
+    static func stripGreeting(_ k: CGFloat) -> Font { .system(size: 13 * k, weight: .semibold) }
+    /// "DAY ONE", "READINESS": Inter Bold 9.5, 9% tracking.
+    static func stripEyebrow(_ k: CGFloat) -> Font { .system(size: 9.5 * k, weight: .bold) }
+    /// A stat's word ("years", "min"): Inter Medium 11.5, #8D8D94.
+    static func stripWord(_ k: CGFloat) -> Font { .system(size: 11.5 * k, weight: .medium) }
+    /// The dot between the stats, #55555B.
+    static let stripDot = Color(red: 0.333, green: 0.333, blue: 0.357)
+
+    /// A title line's width in the card's face (Unbounded Bold, -5%) at `size`.
+    static func titleWidth(_ text: String, size: CGFloat) -> CGFloat {
+        let font = UIFont(name: AheadFont.bold, size: size) ?? .systemFont(ofSize: size, weight: .heavy)
+        return (text as NSString).size(withAttributes: [.font: font, .kern: -0.05 * size]).width
+    }
+}
+
+/// The workout card's sizes at the height Home gives it (home.html, CE2,
+/// whose card is 353 x 366): the eyebrow at 22, the title's box at 46 (86
+/// pt, line height 0.8), the rows from 140, the hairline 74 from the foot,
+/// the week's squares 54 from it. When the card is shorter than that, the
+/// sizes give in this order: first the figure (it only ever takes what the
+/// rows leave, and the room under the rows goes first), then the title's
+/// size (86 down to 60), then the padding and the rows (rows 46 down to
+/// 30), then the title again (down to 44). Taller, the room under the rows
+/// grows, so the figure does.
+nonisolated struct HomeCardMetrics: Equatable, Sendable {
+    /// The side padding.
+    var pad: CGFloat = 20
+    /// The eyebrow's box top.
+    var top: CGFloat = 22
+    /// The eyebrow's top to the title's box top.
+    var eyebrowGap: CGFloat = 24
+    /// The title's largest size.
+    var title: CGFloat = 86
+    /// The title's box foot to the first row.
+    var titleGap: CGFloat = 25.2
+    /// The "Trained" line.
+    var status: CGFloat = 30
+    /// A row, hairline to hairline.
+    var row: CGFloat = 46
+    /// The last row to the week's hairline.
+    var slack: CGFloat = 14
+    /// The hairline to the squares, the squares, and below them.
+    var weekTop: CGFloat = 19
+    var square: CGFloat = 34
+    var weekBottom: CGFloat = 20
+
+    /// The mockup's card: rows 46 apart, or 38 under the "Trained" line.
+    static func natural(status: Bool) -> HomeCardMetrics {
+        var m = HomeCardMetrics()
+        if status {
+            m.row = 38
+            m.slack = 8
+        }
+        return m
+    }
+
+    /// The title's box: its first line's 0.8 em, and a full em for each line after.
+    static func titleBlock(size: CGFloat, lines: Int) -> CGFloat {
+        0.8 * size + CGFloat(max(0, lines - 1)) * size
+    }
+
+    /// The week band from the hairline down.
+    var weekBand: CGFloat { 1 + weekTop + square + weekBottom }
+
+    /// The card's height with `rows` rows. `titleBlock` is the title's box
+    /// when it may be as big as the size it's given.
+    func height(rows: Int, status hasStatus: Bool, titleBlock: (CGFloat) -> CGFloat) -> CGFloat {
+        top + eyebrowGap + titleBlock(title) + titleGap + (hasStatus ? status : 0) + CGFloat(rows) * row + slack + weekBand
+    }
+
+    /// The figure's room: from `top + 8` to 6 over the hairline.
+    var figureTop: CGFloat { top + 8 }
+
+    /// The sizes for a card `height` tall.
+    static func fit(height: CGFloat, rows: Int, status: Bool, titleBlock: (CGFloat) -> CGFloat) -> HomeCardMetrics {
+        let start = natural(status: status)
+        let startHeight = start.height(rows: rows, status: status, titleBlock: titleBlock)
+        if startHeight <= height {
+            var m = start
+            m.slack += min(extraRoom, height - startHeight)
+            return m
+        }
+        var m = start
+        for stage in stages(status: status) {
+            let from = m
+            let full = stage(from, 1)
+            if full.height(rows: rows, status: status, titleBlock: titleBlock) <= height {
+                var lo: CGFloat = 0, hi: CGFloat = 1
+                for _ in 0..<24 {
+                    let mid = (lo + hi) / 2
+                    if stage(from, mid).height(rows: rows, status: status, titleBlock: titleBlock) <= height {
+                        hi = mid
+                    } else {
+                        lo = mid
+                    }
+                }
+                return stage(from, hi)
+            }
+            m = full
+        }
+        return m
+    }
+
+    /// The most a card grows past the mockup's.
+    static let extraRoom: CGFloat = 80
+
+    /// The tightest card: every stage at its end.
+    static func tightest(status: Bool) -> HomeCardMetrics {
+        stages(status: status).reduce(natural(status: status)) { m, stage in stage(m, 1) }
+    }
+
+    private static func lerp(_ a: CGFloat, _ b: CGFloat, _ t: CGFloat) -> CGFloat { a + (b - a) * t }
+
+    /// The stages, in the order they give: the room under the rows, the
+    /// title, the padding and rows, the title again.
+    private static func stages(status: Bool) -> [(HomeCardMetrics, CGFloat) -> HomeCardMetrics] {
+        [
+            { m, t in
+                var o = m
+                o.slack = lerp(m.slack, 6, t)
+                return o
+            },
+            { m, t in
+                var o = m
+                o.title = lerp(m.title, 60, t)
+                o.titleGap = lerp(m.titleGap, 17.6, t)
+                return o
+            },
+            { m, t in
+                var o = m
+                o.pad = lerp(m.pad, 16, t)
+                o.top = lerp(m.top, 14, t)
+                o.eyebrowGap = lerp(m.eyebrowGap, 20, t)
+                o.titleGap = lerp(m.titleGap, 12, t)
+                o.status = lerp(m.status, 22, t)
+                o.row = lerp(m.row, status ? 26 : 30, t)
+                o.weekTop = lerp(m.weekTop, 12, t)
+                o.square = lerp(m.square, 30, t)
+                o.weekBottom = lerp(m.weekBottom, 12, t)
+                return o
+            },
+            { m, t in
+                var o = m
+                o.title = lerp(m.title, 44, t)
+                o.titleGap = lerp(m.titleGap, 10, t)
+                return o
+            },
+        ]
+    }
+
+    /// A row's number: 21 in rows 46 apart, 19 under the "Trained" line,
+    /// shrinking with the row, never under 14.
+    func number(status hasStatus: Bool) -> CGFloat {
+        let base: CGFloat = hasStatus ? 19 : 21
+        let natural: CGFloat = hasStatus ? 38 : 46
+        return max(14, min(base, base * row / natural))
+    }
+
+    /// A row's word: 14, never under 12.
+    func word(status hasStatus: Bool) -> CGFloat {
+        let natural: CGFloat = hasStatus ? 38 : 46
+        return max(12, min(14, 14 * row / natural))
+    }
 }
 
 // MARK: - The halftone body
@@ -85,10 +313,16 @@ struct HalftoneBody: View {
     /// Onboarding's dot body: every dot in the step's colour, lit muscles
     /// full, the rest at 20%. Nil is Home's white on the wash.
     var tint: Color? = nil
+    /// Dots per unit of the figure's height. Set, the spacing follows the
+    /// figure's size (2.4 to 5.2 pt) in place of `spacing`.
+    var density: CGFloat? = nil
 
     var body: some View {
         GeometryReader { geo in
-            let paint = HalftoneDots.paint(side: side, lit: lit, region: region, size: geo.size, spacing: spacing)
+            let gap: CGFloat = density.map { d in
+                min(5.2, max(2.4, HalftoneDots.scale(region: region, size: geo.size) / max(1, d)))
+            } ?? spacing
+            let paint = HalftoneDots.paint(side: side, lit: lit, region: region, size: geo.size, spacing: gap)
             let litInk = tint ?? HomeLook.lit
             let restInk = tint.map { $0.opacity(0.2) } ?? HomeLook.bodyDot
             let dimInk = tint.map { $0.opacity(0.14) } ?? HomeLook.bodyDim
@@ -123,8 +357,9 @@ nonisolated enum HalftoneRegion: Hashable, Sendable {
     case upper, lower, full
 }
 
-/// Which side and half of the body to show for a set of muscles: the side
-/// where more of them are, and the half where they sit.
+/// Which side and how much of the body to show for a set of muscles: the
+/// side where more of them are; the whole figure on a day that trains
+/// legs, the upper body (as the mockup draws it) on a day that doesn't.
 enum HalftonePick {
     static func side(for muscles: Set<Muscle>) -> MuscleSide {
         let front = MuscleShapes.boxes(.front).filter { muscles.contains($0.muscle) }.count
@@ -132,11 +367,11 @@ enum HalftonePick {
         return back > front ? .back : .front
     }
 
-    static func region(for muscles: Set<Muscle>, side: MuscleSide) -> HalftoneRegion {
-        let boxes = MuscleShapes.boxes(side).filter { muscles.contains($0.muscle) }
-        guard !boxes.isEmpty else { return .upper }
-        let middle = boxes.map(\.rect.midY).reduce(0, +) / CGFloat(boxes.count)
-        return middle < 0.5 ? .upper : .lower
+    /// The leg muscles: any of them lit keeps the whole figure.
+    nonisolated static let legs: Set<Muscle> = [.glutes, .adductors, .quads, .hamstrings, .calves]
+
+    nonisolated static func region(for muscles: Set<Muscle>) -> HalftoneRegion {
+        muscles.isDisjoint(with: legs) ? .upper : .full
     }
 }
 
@@ -180,10 +415,16 @@ enum HalftoneDots {
         return made
     }
 
+    /// Points per unit of the figure when `region` is drawn in `size`.
+    static func scale(region: HalftoneRegion, size: CGSize) -> CGFloat {
+        let range = span(region)
+        return min(size.height / (range.upperBound - range.lowerBound), size.width / CGFloat(MuscleArt.aspect))
+    }
+
     private static func make(side: MuscleSide, lit: Set<Muscle>, region: HalftoneRegion, size: CGSize, spacing: CGFloat) -> Paint {
         let range = span(region)
         let aspect = CGFloat(MuscleArt.aspect)
-        let scale = min(size.height / (range.upperBound - range.lowerBound), size.width / aspect)
+        let scale = Self.scale(region: region, size: size)
         let dx = (size.width - aspect * scale) / 2
         let dy = -range.lowerBound * scale
 
@@ -366,24 +607,348 @@ struct HalftoneHeat: View {
 
 // MARK: - Start
 
-/// Home's button under today's workout, full width and 56 tall: the one
-/// white button when training is the next step ("Start push day",
-/// "Resume"), black 30% on the wash otherwise ("Start another", "Train
-/// anyway").
+/// Home's button under the tiles, 56 tall: the one white button when
+/// training is the next step ("Start Pull", "Resume"), and otherwise the
+/// quiet grey of later-button-options.png's rule (b) button: #1D1D20 with
+/// a 1 pt white 8% ring and #E8E8EC words ("Train anyway", day one's "Pick
+/// a program"). Once today is trained Home has no button at all.
 struct HomePillStyle: ButtonStyle {
     var primary = true
+    /// Full width; off, as wide as its words (day one's "Pick a program").
+    var wide = true
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(.body, weight: .semibold))
+            .font(primary ? .system(.body, weight: .semibold) : HomeLook.quietWords)
             .lineLimit(1)
             .minimumScaleFactor(0.8)
             .padding(.horizontal, Space.g5)
-            .frame(maxWidth: .infinity, minHeight: 56)
-            .foregroundStyle(primary ? Sprint.onPrimary : Color.white)
-            .background(primary ? Sprint.primary : Color.black.opacity(0.3), in: .capsule)
+            .frame(maxWidth: wide ? .infinity : nil, minHeight: 56)
+            .foregroundStyle(primary ? Sprint.onPrimary : HomeLook.quietInk)
+            .background(primary ? Sprint.primary : Sprint.s2, in: .capsule)
+            .overlay {
+                if !primary { Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1) }
+            }
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(Motion.snap, value: configuration.isPressed)
             .contentShape(.capsule)
+    }
+}
+
+/// The gold record strip in the button's slot once today set a record
+/// (later-button-options.png, rule (a)): the gold plate, "New record ·
+/// Barbell Row", then "160 × 8" in gold, on the tile colour in a capsule
+/// with a 1 pt gold 24% ring. The lift takes its shorter forms
+/// (`HomeLiftName`) before the line shrinks.
+struct HomeRecordStrip: View {
+    let record: HomeRecordSet
+
+    var body: some View {
+        HStack(spacing: 12) {
+            HomeGoldPlate(size: 30)
+            let forms = HomeLiftName.forms(record.lift)
+            ViewThatFits(in: .horizontal) {
+                words(forms[0]).fixedSize()
+                words(forms[min(1, forms.count - 1)]).fixedSize()
+                words(forms[min(2, forms.count - 1)]).fixedSize()
+                words(forms[forms.count - 1]).minimumScaleFactor(0.7)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // A record with no set behind it (an old log) has no numbers.
+            if record.reps > 0 {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(record.weightText)
+                        .font(TileType.number(17))
+                        .tracking(-0.03 * 17)
+                        .foregroundStyle(Sprint.gold)
+                    Text(record.repsText)
+                        .font(HomeLook.stripReps)
+                        .foregroundStyle(Sprint.gold.opacity(0.8))
+                }
+                .fixedSize()
+            }
+        }
+        .padding(.leading, 13)
+        .padding(.trailing, 20)
+        .frame(maxWidth: .infinity, minHeight: 56)
+        .background(Sprint.s1, in: .capsule)
+        .overlay { Capsule().strokeBorder(Sprint.gold.opacity(0.24), lineWidth: 1) }
+        .contentShape(.capsule)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(record.reps > 0
+            ? "New record, \(record.lift), \(record.weight > 0 ? "\(record.weight) pounds" : "body weight") for \(record.reps)"
+            : "New record, \(record.lift)")
+    }
+
+    private func words(_ lift: String) -> some View {
+        var head = AttributedString("New record")
+        head.font = HomeLook.stripWords
+        head.foregroundColor = Color.white
+        var tail = AttributedString(" · \(lift)")
+        tail.font = HomeLook.stripLift
+        tail.foregroundColor = TileInk.quiet
+        return Text(head + tail).lineLimit(1)
+    }
+}
+
+/// A gold plate: a lit disc with a darker rim (home.html, `PLATE`).
+struct HomeGoldPlate: View {
+    var size: CGFloat = 30
+
+    var body: some View {
+        Circle()
+            .fill(RadialGradient(stops: [
+                .init(color: Color(red: 1.0, green: 0.945, blue: 0.769), location: 0),
+                .init(color: Color(red: 1.0, green: 0.788, blue: 0.302), location: 0.42),
+                .init(color: Color(red: 0.788, green: 0.557, blue: 0.078), location: 1),
+            ], center: UnitPoint(x: 0.34, y: 0.30), startRadius: 0, endRadius: size * 0.8))
+            .overlay { Circle().strokeBorder(Color(red: 0.43, green: 0.27, blue: 0).opacity(0.45), lineWidth: size * 0.11) }
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
+    }
+}
+
+/// The week along the workout card's foot: seven squares (30 x 34, r10, 6
+/// apart; narrower when the card is): green with a dark tick on a day
+/// trained, dark with its letter and a dot on a day the program trains
+/// still to come, faint with its letter otherwise, today ringed in white.
+/// Then "3 of 4" (green once the target is met) over "this week".
+struct HomeWeekStrip: View {
+    let week: HomeWeek
+    var height: CGFloat = 34
+    /// Home's strip: the launch splash's plates land on these squares
+    /// (SplashStage), and each arrives in its turn.
+    var splash = false
+
+    var body: some View {
+        let reports = splash
+        HStack(spacing: 0) {
+            HStack(spacing: 6) {
+                ForEach(week.days) { d in
+                    HomeWeekSquare(day: d)
+                        .frame(maxWidth: 30)
+                        .frame(height: height)
+                        .splashTarget { frame in
+                            if reports { SplashStage.shared.noteDay(d.index, frame) }
+                        }
+                        .splashArrival(reports ? .day(d.index) : nil)
+                }
+            }
+            Spacer(minLength: 8)
+            VStack(alignment: .trailing, spacing: 4) {
+                Text(week.count)
+                    .font(TileType.number(17))
+                    .tracking(-0.03 * 17)
+                    .foregroundStyle(week.met ? Sprint.done : Color.white)
+                Text("this week")
+                    .font(HomeLook.weekWord)
+                    .foregroundStyle(TileInk.quiet)
+            }
+            .lineLimit(1)
+            .fixedSize()
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("This week, \(week.done) of \(week.target)")
+        .accessibilityValue(spoken)
+    }
+
+    /// Each day as VoiceOver reads it: "Monday, today, planned; …".
+    private var spoken: String {
+        let names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+        return week.days.map { d in
+            let state = switch d.kind {
+            case .trained: "trained"
+            case .planned: "planned"
+            case .quiet: "no workout"
+            }
+            return "\(names[d.index])\(d.isToday ? ", today" : ""), \(state)"
+        }.joined(separator: "; ")
+    }
+}
+
+/// One day of the week strip, as Home's card draws it and onboarding's
+/// strip draws it smaller: green with a dark tick on a day trained, dark
+/// with its letter and a dot on a day the program trains still to come,
+/// faint with its letter otherwise, today ringed in white. The defaults are
+/// the card's (30 x 34, r10); the strip passes its own sizes.
+struct HomeWeekSquare: View {
+    let day: HomeWeek.Day
+    var radius: CGFloat = 10
+    var ring: CGFloat = 2
+    /// The letter's size as a share of the square's width.
+    var letter: CGFloat = 0.3
+    /// How far a planned day's letter sits over the middle, for its dot.
+    var lift: CGFloat = 4
+    var dot: CGFloat = 4
+    var dotBottom: CGFloat = 6
+    var tick: CGFloat = 2.5
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        GeometryReader { geo in
+            let side = min(geo.size.width, geo.size.height)
+            ZStack {
+                switch day.kind {
+                case .trained:
+                    shape.fill(Sprint.done)
+                    HomeTick()
+                        .stroke(HomeLook.tick, style: StrokeStyle(lineWidth: tick, lineCap: .round, lineJoin: .round))
+                        .frame(width: side * 0.52, height: side * 0.52)
+                case .planned:
+                    shape.fill(HomeLook.planned)
+                    Text(day.letter)
+                        .font(HomeLook.squareLetter(geo.size.width * letter))
+                        .foregroundStyle(Color.white)
+                        .offset(y: -lift)
+                    Circle().fill(Color.white)
+                        .frame(width: dot, height: dot)
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                        .padding(.bottom, dotBottom)
+                case .quiet:
+                    shape.fill(Color.white.opacity(0.05))
+                    Text(day.letter)
+                        .font(HomeLook.squareLetter(geo.size.width * letter))
+                        .foregroundStyle(Color.white.opacity(0.42))
+                }
+                if day.isToday { shape.strokeBorder(Color.white, lineWidth: ring) }
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
+    }
+}
+
+/// The tick on a trained day (home.html `CHECK`, on a 16 unit grid).
+nonisolated struct HomeTick: Shape {
+    func path(in rect: CGRect) -> Path {
+        let s = min(rect.width, rect.height) / 16
+        var p = Path()
+        p.move(to: CGPoint(x: rect.minX + 3.6 * s, y: rect.minY + 8.4 * s))
+        p.addLine(to: CGPoint(x: rect.minX + 6.5 * s, y: rect.minY + 11.3 * s))
+        p.addLine(to: CGPoint(x: rect.minX + 12.4 * s, y: rect.minY + 4.9 * s))
+        return p
+    }
+}
+
+// MARK: - The first screen
+
+/// The room Home's first screen has, from the window: its height, the
+/// status bar the content rests under, and what floats over the bottom
+/// (the home indicator, the nav and, during a workout, its bar).
+struct HomeFold: Equatable {
+    /// The top row and today's block fit in this, ending `HomeLook.navGap`
+    /// above the nav.
+    var fit: CGFloat
+    /// From the block's top to the bottom edge of the screen, under the
+    /// nav, when something follows the block; 0 when nothing does, so the
+    /// page doesn't scroll to empty space.
+    var full: CGFloat
+
+    /// `lead` is the space above the block in the scroll content; `more`
+    /// says whether anything comes after it.
+    init(height: CGFloat, top: CGFloat, bottom: CGFloat, lead: CGFloat, more: Bool) {
+        fit = max(0, height - top - bottom - lead - HomeLook.navGap)
+        full = more ? max(0, height - top - lead) : 0
+    }
+
+    /// The key window's, with `floating` over its bottom safe area; nil
+    /// before there is a window.
+    static func window(floating: CGFloat, lead: CGFloat, more: Bool) -> HomeFold? {
+        let scenes: [UIWindowScene] = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let window = scenes.compactMap(\.keyWindow).first ?? scenes.first?.windows.first,
+              window.bounds.height > 0 else { return nil }
+        let insets = window.safeAreaInsets
+        return HomeFold(height: window.bounds.height, top: insets.top, bottom: insets.bottom + floating,
+                        lead: lead, more: more)
+    }
+}
+
+/// Home's first screen, top to bottom: the top row, the workout card, the
+/// tiles, the button's slot. Every child keeps its own height (its spacing
+/// is its padding) except the card at `flexible`, which takes what's left
+/// of `fold.fit`, inside `bodyRange`: it is the part that gives on a small
+/// phone (inside it the figure, then the title, then the padding:
+/// `HomeCardMetrics`). The layout then holds `fold.full`, so whatever
+/// follows starts below the screen's bottom edge and the first screen ends
+/// on the slot, clear of the nav. Without a fold the card is as tall as it
+/// may be.
+struct HomeFirstScreen: Layout {
+    var fold: HomeFold?
+    var flexible: Int
+    var bodyRange: ClosedRange<CGFloat>
+
+    private func heights(width: CGFloat?, subviews: Subviews) -> [CGFloat] {
+        var out: [CGFloat] = subviews.indices.map { i in
+            i == flexible ? 0 : subviews[i].sizeThatFits(ProposedViewSize(width: width, height: nil)).height
+        }
+        if subviews.indices.contains(flexible) {
+            let others = out.reduce(0, +)
+            let room = fold.map { $0.fit - others } ?? bodyRange.upperBound
+            out[flexible] = min(bodyRange.upperBound, max(bodyRange.lowerBound, room))
+        }
+        return out
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let total = heights(width: proposal.width, subviews: subviews).reduce(0, +)
+        return CGSize(width: proposal.width ?? 0, height: max(total, fold?.full ?? 0))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for (i, h) in heights(width: bounds.width, subviews: subviews).enumerated() {
+            subviews[i].place(at: CGPoint(x: bounds.minX, y: y), anchor: .topLeading,
+                              proposal: ProposedViewSize(width: bounds.width, height: h))
+            y += h
+        }
+    }
+}
+
+// MARK: - The greeting's line (L4)
+
+/// Home's date: "Sun, Dec 6", as every other tab's header writes it
+/// (`Day.header`), in the phone's language.
+enum HomeDate {
+    static func line(_ date: Date, locale: Locale = .autoupdatingCurrent) -> String {
+        date.formatted(Date.FormatStyle(locale: locale).weekday(.abbreviated).month(.abbreviated).day())
+    }
+
+    /// The width the greeting may take on a line `width` wide (inside the
+    /// gutters) beside a date `date` wide: the date keeps its whole width,
+    /// the gap stays, and the greeting gives first.
+    static func greetingRoom(lineWidth width: CGFloat, date: CGFloat) -> CGFloat {
+        max(0, width - date - HomeLook.greetingDateGap)
+    }
+}
+
+/// The line under Home's top row (L4, design/bruut-ahead/home-header-L4.png):
+/// the greeting on the left gutter, white 86%, and the date on the right
+/// one, white 64%, both SF Pro Medium 15. The date keeps its whole width;
+/// a long greeting shrinks a little (to 80%), then truncates, so the two
+/// never touch, even on an iPhone SE.
+struct HomeGreetingLine: View {
+    let greeting: String
+    /// Nil: the greeting alone.
+    var date: Date?
+    var identifier: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: HomeLook.greetingDateGap) {
+            Text(greeting)
+                .foregroundStyle(Color.white.opacity(HomeLook.greetingInk))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier(identifier)
+            if let date {
+                Text(HomeDate.line(date))
+                    .foregroundStyle(Color.white.opacity(HomeLook.dateInk))
+                    .lineLimit(1)
+                    .fixedSize()
+                    .layoutPriority(1)
+                    .accessibilityLabel(date.formatted(.dateTime.weekday(.wide).month(.wide).day()))
+                    .accessibilityIdentifier("homeDate")
+            }
+        }
+        .font(HomeLook.greetingLine)
     }
 }

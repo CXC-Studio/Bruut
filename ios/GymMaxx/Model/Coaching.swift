@@ -65,9 +65,6 @@ enum CoachVoice: String, CaseIterable, Identifiable {
     func shortSleep(_ w: Int) -> String {
         self == .plain ? "Readiness is low, so Adapt picks \(w) today." : "Rough night. Lift like it. \(w)."
     }
-    func stalled(_ lift: String, weeks: Int) -> String {
-        self == .plain ? "\(lift) hasn't moved in \(weeks) weeks." : "\(lift) has been parked for \(weeks) weeks. Time to move it."
-    }
     func missedDay() -> String {
         self == .plain ? "Rest day used. Your streak is safe." : "Skipped a day. Your streak survived."
     }
@@ -80,29 +77,6 @@ enum CoachVoice: String, CaseIterable, Identifiable {
          ("Short sleep", v.shortSleep(215)),
          ("Missed a day", v.missedDay())]
     }
-}
-
-/// A lift that hasn't moved, and what to swap it for.
-struct Stall {
-    let liftID: String
-    let weeks: Int
-    let detail: String
-    let swaps: [(name: String, why: String)]
-    let retest: String
-
-    static let all: [String: Stall] = [
-        "ohp": Stall(
-            liftID: "ohp", weeks: 3,
-            detail: "135 × 8 four sessions running. A 4 week swap usually fixes it.",
-            swaps: [
-                ("Standing OHP", "Same press on your feet. Legs and core get you past the sticking point."),
-                ("Seated DB Press", "Each arm works alone, so the weaker side catches up."),
-                ("Arnold Press", "Dumbbells again, with a turn that adds front delt work."),
-                ("Landmine Press", "Easier on the shoulders, and you can still go heavy."),
-            ],
-            retest: "Mon, Dec 28"
-        ),
-    ]
 }
 
 /// Hard sets per muscle over the last 7 days, against a target range.

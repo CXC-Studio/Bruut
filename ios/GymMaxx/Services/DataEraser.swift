@@ -12,9 +12,8 @@ enum DataEraser {
 
         // Notifications. The trial reminder stays: deleting data doesn't
         // cancel a trial, and the paywall promises that reminder.
-        let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: ["rest-end", "comeback", "recap", "reminder"])
-        center.removeAllDeliveredNotifications()
+        NotificationQueue.removePendingSoon(["rest-end", "comeback", "recap", "reminder"])
+        NotificationQueue.removeAllDeliveredSoon()
 
         // Lab results, in memory and on disk.
         LabStore.shared.eraseAll()

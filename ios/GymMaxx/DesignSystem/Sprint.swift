@@ -566,18 +566,23 @@ enum Route: Hashable {
     /// The exercise library, pushed from Train's Exercises tile; on the
     /// dumbbell filter from a dumbbell link.
     case library(dumbbells: Bool)
+    /// Your saved plans and the workouts you could repeat, from Train's Plans pill.
+    case plans
     /// A lift's how-to, by the lift's name.
     case howTo(String)
     /// A program's page, by the program's name.
     case program(String)
     /// A lift's strength history page, by the lift's name.
     case lift(String)
+    /// Every lift you've logged, from Progress's maxes ("All lifts ›").
+    case allLifts
     /// Records, the Plate Wall.
     case records
     /// Every badge, a board per family.
     case badges
-    /// Health's pages: readiness, body, supplements and labs.
+    /// Health's pages: readiness, sleep, body, supplements and labs.
     case readiness
+    case sleep
     case body
     case supplements
     case labs

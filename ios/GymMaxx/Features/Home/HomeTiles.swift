@@ -28,12 +28,29 @@ struct HomeTilePair: View {
     let openWater: () -> Void
     /// Says what a one-tap add logged, for the screen's Undo.
     var added: (String) -> Void = { _ in }
+    /// Home's pair: each tile arrives as the launch splash ends.
+    var splash = false
 
     var body: some View {
         HStack(alignment: .top, spacing: Space.g2) {
             HomeStepsTile(identifier: stepsID, open: openSteps)
+                .splashArrival(splash ? .steps : nil)
             HomeWaterTile(added: added, open: openWater)
+                .splashArrival(splash ? .water : nil)
         }
+    }
+}
+
+/// The pair's room, drawn as nothing: two tiles of the pair's shape side
+/// by side, 8 apart. Onboarding's payoff lays out Home's first screen with
+/// it, so the card there is exactly as tall as on the first Home.
+struct HomeTilePairSpace: View {
+    var body: some View {
+        HStack(alignment: .top, spacing: Space.g2) {
+            Color.clear.aspectRatio(TileBox.width / TileBox.height, contentMode: .fit)
+            Color.clear.aspectRatio(TileBox.width / TileBox.height, contentMode: .fit)
+        }
+        .accessibilityHidden(true)
     }
 }
 
@@ -169,7 +186,7 @@ struct HomeStepsTile: View {
         let width = max(0, size.width - 2 * safe.x)
         return ZStack(alignment: .topLeading) {
             StepsTrackArt(progress: TrackProgress(value: frame.value), metrics: m, k: k, walker: styles.walker,
-                          phase: frame.phase, pose: frame.pose)
+                          phase: frame.phase, pose: frame.pose, turning: !frame.finished)
             VStack(spacing: 0) {
                 TileNameRow(icon: .shoe, title: "Steps", k: k, textSize: 12.5, gap: 5)
                     .frame(height: 13 * k)
@@ -357,18 +374,16 @@ struct HomeWaterTile: View {
                 .offset(x: size.width - 14 * k - bottleWidth, y: size.height - 10.4 * k - bottleHeight)
             TileNameRow(icon: .drop, title: "Water", k: k)
                 .offset(x: 16 * k, y: 16 * k)
+            // The number and "42 oz to go." (it says the goal, so no "of
+            // 100 oz" under it), centred between the name row's foot (30)
+            // and the tile's 16 pt foot margin.
             TileNumber(text: amountText(26 * k), size: 26 * k, width: 84 * k, minimum: 15 * k)
-                .offset(x: 16 * k, y: 45 * k)
+                .offset(x: 16 * k, y: 51 * k)
             TileType.text(WaterTileWords.sentence(amount: amount, goal: goalAmount, unit: unit), size: 11.5 * k)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .frame(maxWidth: 86 * k, alignment: .leading)
-                .offset(x: 16 * k, y: 77 * k)
-            Text("of \(goalAmount.formatted()) \(unit)")
-                .font(TileType.words(10.5 * k))
-                .foregroundStyle(TileInk.quiet)
-                .lineLimit(1)
-                .offset(x: 16 * k, y: 96 * k)
+                .offset(x: 16 * k, y: 83 * k)
             chip(k: k)
                 .frame(width: size.width - 12 * k, alignment: .trailing)
                 .offset(y: 12 * k - (Space.minHit - 26 * k) / 2)

@@ -195,9 +195,10 @@ struct TileNameRow: View {
 
 nonisolated enum WalkerDraw {
     /// Draws walker A (or the upright one) with `transform` from grid
-    /// units: the keyline in `surface` first, then the figure.
+    /// units: the keyline in `surface` first, then the figure. No surface,
+    /// no keyline (pull to refresh's walker, alone on his lane).
     static func draw(in ctx: GraphicsContext, transform: CGAffineTransform, phase: Double, pose: WalkerPose,
-                     color: Color, surface: Color, stroke: CGFloat = WalkerFigure.smallStroke) {
+                     color: Color, surface: Color?, stroke: CGFloat = WalkerFigure.smallStroke) {
         let figure = WalkerFigure.limbs(phase: phase, pose: pose)
         var c = ctx
         c.concatenate(transform)
@@ -206,9 +207,11 @@ nonisolated enum WalkerDraw {
         func head(_ radius: CGFloat) -> Path {
             Path(ellipseIn: CGRect(x: h.x - radius, y: h.y - radius, width: radius * 2, height: radius * 2))
         }
-        c.stroke(figure.path, with: .color(surface),
-                 style: StrokeStyle(lineWidth: stroke + WalkerFigure.haloStroke, lineCap: .round, lineJoin: .round))
-        c.fill(head(r + WalkerFigure.haloHead), with: .color(surface))
+        if let surface {
+            c.stroke(figure.path, with: .color(surface),
+                     style: StrokeStyle(lineWidth: stroke + WalkerFigure.haloStroke, lineCap: .round, lineJoin: .round))
+            c.fill(head(r + WalkerFigure.haloHead), with: .color(surface))
+        }
         c.stroke(figure.path, with: .color(color), style: StrokeStyle(lineWidth: stroke, lineCap: .round, lineJoin: .round))
         c.fill(head(r), with: .color(color))
     }
@@ -227,6 +230,9 @@ struct StepsTrackArt: View {
     var walker = true
     var phase: Double = .pi / 2
     var pose: WalkerPose = .walk
+    /// He walks the lap as the tile appears: through a corner he narrows
+    /// and turns instead of snapping to the mirror.
+    var turning = false
     var surface: Color = TileInk.tile
     /// The empty lane: #303036 on the tile, #2E2E33 on the widget.
     var lane: Color = TileInk.lane
@@ -244,7 +250,37 @@ struct StepsTrackArt: View {
                                   width: 2.2 * k, height: m.stroke + 3 * k)
                 ctx.fill(Path(roundedRect: tick, cornerRadius: 1.1 * k), with: .color(TileInk.quiet))
                 if progress.tip > 0 {
-                    ctx.stroke(outer.path(to: progress.tip), with: .color(.white), lineWidth: m.stroke)
+                    // A short walk is his trail: it fades in from the tick
+                    // (`TrackTrail`), and only the end near him is solid.
+                    let walked = CGFloat(progress.tip) * outer.length
+                    let fade = walker ? TrackTrail.fade(walked: walked, figure: m.figure, lead: outer.lead) : 0
+                    let path = outer.path(to: progress.tip)
+                    if fade > 0.5 {
+                        if walked - fade > 0.01 {
+                            ctx.stroke(path.trimmedPath(from: fade / walked, to: 1), with: .color(.white), lineWidth: m.stroke)
+                        }
+                        let start = outer.point(at: 0).point
+                        let end = TrackTrail.end(solid: walked - fade, figure: m.figure)
+                        let w0 = m.stroke * TrackTrail.startWidth / 2
+                        let w1 = m.stroke * end.width / 2
+                        // Half a point under the solid lane, so no seam shows where they meet.
+                        let x1 = start.x + fade + (walked - fade > 0.5 ? 0.5 * k : 0)
+                        var wedge = Path()
+                        wedge.move(to: CGPoint(x: start.x, y: start.y - w0))
+                        wedge.addLine(to: CGPoint(x: x1, y: start.y - w1))
+                        wedge.addLine(to: CGPoint(x: x1, y: start.y + w1))
+                        wedge.addLine(to: CGPoint(x: start.x, y: start.y + w0))
+                        wedge.closeSubpath()
+                        let trail = Gradient(stops: [
+                            .init(color: Color.white.opacity(TrackTrail.startOpacity), location: 0),
+                            .init(color: Color.white.opacity(0.5 * end.opacity), location: 0.6),
+                            .init(color: Color.white.opacity(end.opacity), location: 1),
+                        ])
+                        ctx.fill(wedge, with: .linearGradient(trail, startPoint: start,
+                                                              endPoint: CGPoint(x: start.x + fade, y: start.y)))
+                    } else {
+                        ctx.stroke(path, with: .color(.white), lineWidth: m.stroke)
+                    }
                 }
                 tip = outer.point(at: progress.tip)
             } else if progress.atGoal {
@@ -260,8 +296,9 @@ struct StepsTrackArt: View {
                 half = m.laneStroke / 2
             }
             if walker {
+                // Drawn last, over the start tick and the walked lane.
                 let shown: WalkerPose = progress.atGoal && pose != .stand ? .cheer : pose
-                let t = WalkerFigure.onLane(point: tip.point, angle: tip.angle, height: m.walker, laneStroke: half * 2)
+                let t = WalkerFigure.onTrack(point: tip.point, angle: tip.angle, height: m.figure, turning: turning)
                 WalkerDraw.draw(in: ctx, transform: t, phase: phase, pose: shown, color: .white, surface: surface)
             } else if !progress.atGoal {
                 let r = half * 2 * 0.95

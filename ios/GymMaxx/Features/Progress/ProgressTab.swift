@@ -1,213 +1,320 @@
 import SwiftUI
 
-/// Progress, a main tab (design/bruut-ahead/DESIGN.md, "Progress"): the
-/// streak as the hero on the day's wash, its twelve weeks, the totals, the
-/// four main lifts' estimated maxes, then the doors: Calendar; Records,
-/// Badges and Muscles; the monthly recap; Year in Iron. Nothing else lives
-/// on the tab. Every number is from this phone's log (the demo's under
-/// -uiTesting).
+/// Progress, a main tab: C, the Bento (design/bruut-ahead/DESIGN.md,
+/// "Progress: C, the Bento tab"). The streak as the hero on the day's
+/// wash, its twelve weeks, the stats line, then every door as a live tile
+/// with its own headline: the estimated maxes, the calendar's last five
+/// weeks, the records, the newest badge, this week's muscles, the last
+/// month; below the fold Year in Iron and this month so far. Every number
+/// is from this phone's log (the demo's under -uiTesting); a young log's
+/// tiles say what's true without a made-up number (`ProgressTileRules`).
 struct ProgressTab: View {
     @Binding var path: NavigationPath
     @Environment(WorkoutSession.self) private var session
-    /// Bumped by pull to refresh, so the log-based boards are read again.
+    @AppStorage(TodayWorkout.programKey) private var program = ""
+    @AppStorage("firstWorkoutDone") private var firstDone = true
+    /// Bumped by pull to refresh, so the log-based tiles are read again.
     @State private var reloads = 0
+    @State private var steps = StepsStore.shared
+    @State private var history = StepHistory.shared
+    @State private var inbox = BadgeInbox.shared
     /// The tab stack's namespace, for the screens pushed through `Route`.
     @Environment(\.zoomNamespace) private var stackZoom
+    /// Year in Iron, open as a book over the tabs.
+    @State private var book: YearInIronLink?
 
     var body: some View {
         let _ = reloads
-        let logs = TrainingLog.logs
-        let summary = TrainingLog.summary()
-        let plates = PlateWall.current()
-        let badges = LiftBadge.all
-        let rest = DayKind.isRest
+        let now = HomeDemo.now
+        let awards = StepAwards.all(store: steps, history: history, remembered: inbox.remembered).map(\.info)
+        let board = ProgressBoard.make(now: now, session: session, program: program, firstDone: firstDone, awards: awards)
         ScrollViewReader { scroller in
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                DayHeader(title: "Progress")
-                    .padding(.bottom, Space.g3)
-
-                hero(summary)
-                    .padding(.bottom, Space.g5)
-
-                TwelveWeeks(weeks: Self.columns(summary), firstLabel: Self.firstLabel(summary))
-                    .padding(.bottom, Space.g5)
-
-                StatsRow(stats: stats(logs: logs, plates: plates))
-                    .accessibilityIdentifier("progressStats")
-                    .padding(.bottom, Space.g4)
-
-                MaxesTile(maxes: ProgressMax.current())
-                    .padding(.bottom, 10)
-
-                doors(logs: logs, plates: plates, badges: badges)
-                    .id("doors")
+                DayHeader(title: "Progress", date: now)
+                hero(board)
+                    .padding(.top, 6)
+                WeekBars(weeks: board.weeks)
+                    .padding(.top, 26)
+                stats(board)
+                    .padding(.top, 20)
+                ProgressMaxesTile(maxes: board.maxes)
+                    .padding(.top, 18)
+                HStack(spacing: ProgressLook.gap) {
+                    NavigationLink(value: CalendarLink()) { CalendarTile(window: board.window) }
+                        .buttonStyle(.plain)
+                        .pressFeel()
+                        .accessibilityIdentifier("progressCalendar")
+                    NavigationLink(value: Route.records) { RecordsTile(words: board.records) }
+                        .buttonStyle(.plain)
+                        .pressFeel()
+                        .accessibilityIdentifier("plateWall")
+                }
+                .padding(.top, ProgressLook.gap)
+                HStack(spacing: ProgressLook.gap) {
+                    NavigationLink(value: Route.badges) { BadgesTile(words: board.badges, medal: board.medal) }
+                        .buttonStyle(.plain)
+                        .pressFeel()
+                        .accessibilityIdentifier("progressBadges")
+                    NavigationLink(value: Route.muscles) {
+                        ProgressMusclesTile(sets: board.muscleSets, lit: board.muscleLit, logged: board.muscleHistory)
+                            .zoomSource(ZoomID.muscles, in: stackZoom, cornerRadius: Ahead.tileRadius)
+                    }
+                    .buttonStyle(.plain)
+                    .pressFeel()
+                    .accessibilityIdentifier("progressMuscles")
+                    monthTile(board)
+                }
+                .padding(.top, ProgressLook.gap)
+                yearTile(board)
+                    .id("below")
+                    .padding(.top, 12)
+                NavigationLink(value: CalendarLink()) { MonthSoFarTile(words: board.monthSoFar) }
+                    .buttonStyle(.plain)
+                    .pressFeel()
+                    .accessibilityIdentifier("monthSoFar")
+                    .padding(.top, ProgressLook.gap)
             }
             .sprintScreen()
             .padding(.top, Space.g1)
-            .padding(.bottom, Space.g8 * 2)
+            .padding(.bottom, Space.g8 * 3)
         }
         .scrollIndicators(.hidden)
+        // The walk's second stop: scrolled down to Year in Iron and this month.
+        .defaultScrollAnchor(Motion.uiTesting && UserDefaults.standard.string(forKey: "screen") == "progressDoors" ? .bottom : .top)
         .bruutRefresh {
             await Recovery.shared.refresh()
             reloads += 1
         }
-        .task {
-            // The screenshot walk's second stop: scrolled to the doors.
-            guard Motion.uiTesting, UserDefaults.standard.string(forKey: "screen") == "progressDoors" else { return }
-            try? await Task.sleep(for: .milliseconds(900))
-            scroller.scrollTo("doors", anchor: .bottom)
         }
-        }
-        .dayWash(rest: rest)
+        .dayWash(rest: board.rest)
         .bruutBackground()
-        .statusFade(DayKind.top(rest: rest))
+        .statusFade(DayKind.top(rest: board.rest))
         // A badge newly earned from the log lands here once (BadgeInbox).
-        .badgeMoments(badges.map(\.info))
+        .badgeMoments(board.liftBadges)
+        .task(id: steps.loaded) {
+            if steps.loaded { await history.load() }
+        }
+        .fullScreenCover(item: $book) { link in
+            YearInIronPage(year: link.year)
+                .environment(session)
+        }
+        .task {
+            // The screenshot walk's book: opened over the tab once it's drawn,
+            // and asked again if a busy launch dropped it.
+            guard Motion.uiTesting, UserDefaults.standard.string(forKey: "screen") == "yearInIron",
+                  case .ready(let y) = YearInIron.currentStatus(now: HomeDemo.now) else { return }
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .milliseconds(1500))
+                if ScreenStage.coverUp { return }
+                book = nil
+                try? await Task.sleep(for: .milliseconds(250))
+                book = YearInIronLink(year: y)
+            }
+        }
     }
 
     // MARK: Hero
 
-    /// "11 weeks / on target" (white after the green tick, on the wash),
-    /// then the week's maths in one sentence.
-    private func hero(_ summary: TrainingLog.Summary) -> some View {
-        let streak = summary.streak
-        let week = summary.current
-        let done = week?.sessions ?? 0
-        let target = week?.target ?? TrainingLog.target
-        return VStack(alignment: .leading, spacing: Space.g3) {
-            BigCount(number: "\(streak)", noun: streak == 1 ? "week" : "weeks",
-                     state: streak > 0 ? "on target" : "to start", stateColor: .white, tick: streak > 0)
-            MathLine(text: Self.weekLine(done: done, target: target, streak: streak))
+    /// "11 weeks / on target" and the week's maths on the right.
+    private func hero(_ board: ProgressBoard) -> some View {
+        let h = board.hero
+        return HStack(alignment: .top, spacing: Space.g2) {
+            ProgressHero(number: h.number, noun: h.noun, state: h.state, tick: h.tick)
+                .fixedSize(horizontal: true, vertical: false)
+            Spacer(minLength: 4)
+            ProgressSideLines(first: h.first, second: h.second)
+                .padding(.top, 8)
+                .layoutPriority(-1)
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("progressHero")
     }
 
-    /// "**3 of 4** this week. One more by Sunday makes it 12."
-    static func weekLine(done: Int, target: Int, streak: Int) -> Text {
-        let lead = Text("\(min(done, target)) of \(target)").foregroundStyle(Color.white).bold()
-        if done >= target {
-            return Text("\(lead) this week. This one's on target.")
+    // MARK: Stats
+
+    @ViewBuilder
+    private func stats(_ board: ProgressBoard) -> some View {
+        if board.stats.isEmpty {
+            Text("Your numbers start with your first workout.")
+                .font(ProgressLook.statWord)
+                .foregroundStyle(ProgressLook.washWord)
+                .accessibilityIdentifier("progressStats")
+        } else {
+            ProgressStats(stats: board.stats)
+                .accessibilityIdentifier("progressStats")
         }
-        let left = target - done
-        let words = ["One", "Two", "Three", "Four", "Five", "Six", "Seven"]
-        let more = left <= words.count ? words[left - 1] : "\(left)"
-        return Text("\(lead) this week. \(more) more by Sunday makes it \(streak + 1).")
     }
 
-    /// The last twelve weeks as columns, oldest first.
-    static func columns(_ summary: TrainingLog.Summary) -> [WeekColumn] {
-        let weeks = summary.weeks.suffix(12)
-        var out = weeks.map { w in
+    // MARK: The month and the year
+
+    @ViewBuilder
+    private func monthTile(_ board: ProgressBoard) -> some View {
+        if let month = board.recap {
+            NavigationLink(value: Route.monthlyRecap) {
+                RecapTile(caps: month.name, bars: Array(month.weekBars.suffix(4)), workouts: month.workouts, quiet: nil)
+                    .zoomSource(ZoomID.monthlyRecap, in: stackZoom, cornerRadius: Ahead.tileRadius)
+            }
+            .buttonStyle(.plain)
+            .pressFeel()
+            .accessibilityIdentifier("monthlyRecap")
+        } else {
+            // No month behind you yet: this month, its first recap's day.
+            RecapTile(caps: board.monthSoFar.month, bars: [], workouts: 0, quiet: board.firstRecap)
+                .accessibilityIdentifier("monthlyRecap")
+        }
+    }
+
+    @ViewBuilder
+    private func yearTile(_ board: ProgressBoard) -> some View {
+        if case .ready(let y) = board.year {
+            Button { book = YearInIronLink(year: y) } label: { YearTile(year: y, line: ProgressTileRules.yearLine(board.year), opens: true) }
+                .buttonStyle(.plain)
+                .pressFeel()
+                .accessibilityIdentifier("yearInIron")
+        } else {
+            let december = TrainingLog.calendar.component(.month, from: board.now) == 12
+            YearTile(year: board.year.shownYear(now: board.now), line: ProgressTileRules.yearLine(board.year, december: december),
+                     opens: false)
+                .accessibilityIdentifier("yearInIron")
+        }
+    }
+}
+
+private extension YearInIronStatus {
+    /// The year the tile names while the book isn't ready.
+    func shownYear(now: Date) -> Int {
+        switch self {
+        case .ready(let y), .waiting(let y, _, _): y
+        case .nextYear, .hidden: TrainingLog.calendar.component(.year, from: now)
+        }
+    }
+}
+
+// MARK: - The board
+
+/// Everything the tab shows, read once a redraw from the log, the plates,
+/// the badges, the program and the session.
+struct ProgressBoard {
+    let now: Date
+    let rest: Bool
+    let hero: ProgressHeroWords
+    let weeks: [WeekColumn]
+    let stats: [ProgressStat]
+    let maxes: [ProgressMax]
+    let window: CalendarWindow
+    let records: RecordsTileWords
+    let badges: BadgesTileWords
+    /// The newest earned badge, for the medal.
+    let medal: BadgeInfo?
+    let liftBadges: [BadgeInfo]
+    let muscleSets: Int
+    let muscleLit: Set<Muscle>
+    let muscleHistory: Bool
+    let recap: MonthRecap?
+    /// "Recap Jan 1": the first recap's day, while no month is behind you.
+    let firstRecap: String
+    let year: YearInIronStatus
+    let monthSoFar: MonthSoFarWords
+
+    static func make(now: Date, session: WorkoutSession, program: String, firstDone: Bool, awards: [BadgeInfo]) -> ProgressBoard {
+        let cal = TrainingLog.calendar
+        let logs = TrainingLog.logs.filter { $0.date <= now }
+        let summary = TrainingLog.summary(now: now)
+        let plates = PlateWall.current(now: now).filter { $0.date <= now }
+        let restToday = DayKind.isRest
+        let train = TrainBoardState.make(now: now, session: session, program: program, firstDone: firstDone,
+                                         restRecommended: restToday)
+
+        // The hero.
+        let week = summary.current
+        let weekStart = cal.dateInterval(of: .weekOfYear, for: now)?.start ?? now
+        let dayIndex = cal.dateComponents([.day], from: weekStart, to: cal.startOfDay(for: now)).day ?? 0
+        let hero = ProgressTileRules.hero(streak: summary.streak, done: week?.sessions ?? 0,
+                                          target: week?.target ?? TrainingLog.target, workouts: logs.count,
+                                          todayPending: train.today == .toDo, todayName: train.todayName(session: session),
+                                          daysLeft: max(1, 7 - dayIndex))
+
+        // The stats.
+        let stronger = ProgressMax.stronger(now: now)
+        let stats = ProgressTileRules.stats(workouts: logs.count, records: plates.count, stronger: stronger)
+            .map { ProgressStat(value: $0.value, word: $0.word, gold: $0.gold) }
+
+        // The calendar's window: the program's days from Train's week.
+        let plan = train.plan ?? []
+        let planned = Set(plan.indices.filter { plan[$0] != "-" })
+        let window = ProgressTileRules.window(trained: logs.map(\.date), records: plates.map(\.date), planned: planned,
+                                              first: logs.map(\.date).min(), today: now, calendar: cal)
+
+        // Records and badges.
+        let records = ProgressTileRules.records(plates: plates.map { (date: $0.date, weight: $0.weight, setText: $0.setText, lift: $0.lift) },
+                                                now: now, calendar: cal)
+        let liftBadges = LiftBadge.all.map(\.info)
+        let all = liftBadges + awards
+        let badges = ProgressTileRules.badges(all, now: now)
+        let medal = badges.medal.flatMap { id in all.first { $0.id == id } }
+
+        // This week's muscles.
+        let muscles = MuscleActivity.summary(of: MuscleActivity.loggedSets(session: session, now: now), now: now)
+        let lit = Set(Muscle.allCases.filter { muscles.sets($0) >= 1 })
+
+        // The month behind you, or when the first one closes.
+        let monthStart = cal.dateInterval(of: .month, for: now)?.start ?? now
+        let next = cal.date(byAdding: .month, value: 1, to: monthStart) ?? now
+        let firstRecap = "Recap " + next.formatted(.dateTime.month(.abbreviated).day())
+
+        return ProgressBoard(
+            now: now, rest: restToday, hero: hero, weeks: Self.columns(summary, now: now), stats: stats,
+            maxes: ProgressMax.current(now: now), window: window, records: records, badges: badges, medal: medal,
+            liftBadges: liftBadges, muscleSets: muscles.hardSets, muscleLit: lit, muscleHistory: muscles.hasHistory,
+            recap: MonthRecap.latest, firstRecap: firstRecap, year: YearInIron.currentStatus(now: now),
+            monthSoFar: ProgressTileRules.monthSoFar(logs: logs, recordDates: plates.map(\.date), now: now, calendar: cal))
+    }
+
+    /// The last twelve weeks as columns, oldest first; a young log still
+    /// shows twelve, the weeks before it empty.
+    static func columns(_ summary: TrainingLog.Summary, now: Date) -> [WeekColumn] {
+        let cal = TrainingLog.calendar
+        var out = summary.weeks.suffix(12).map { w in
             WeekColumn(id: w.start, done: min(w.sessions, max(1, w.target)), target: max(1, w.target),
                        current: w.state == .current)
         }
-        // A new log still shows twelve columns: empty weeks before it.
-        let cal = TrainingLog.calendar
-        var start = out.first?.id ?? (cal.dateInterval(of: .weekOfYear, for: .now)?.start ?? .now)
+        var start = out.first?.id ?? (cal.dateInterval(of: .weekOfYear, for: now)?.start ?? now)
+        if out.isEmpty {
+            out = [WeekColumn(id: start, done: 0, target: TrainingLog.target, current: true)]
+        }
         while out.count < 12 {
             start = cal.date(byAdding: .day, value: -7, to: start) ?? start
             out.insert(WeekColumn(id: start, done: 0, target: TrainingLog.target, current: false), at: 0)
         }
         return out
     }
-
-    static func firstLabel(_ summary: TrainingLog.Summary) -> String {
-        guard let first = columns(summary).first else { return "" }
-        return first.id.formatted(.dateTime.month(.abbreviated).day())
-    }
-
-    // MARK: Stats
-
-    /// "44 workouts · 9 records · ▲6% stronger": records gold.
-    private func stats(logs: [WorkoutLog], plates: [RecordPlate]) -> [AheadStat] {
-        var out = [AheadStat(value: "\(logs.count)", word: logs.count == 1 ? "workout" : "workouts"),
-                   AheadStat(value: "\(plates.count)", word: plates.count == 1 ? "record" : "records", gold: !plates.isEmpty)]
-        if let stronger = ProgressMax.stronger(), stronger > 0 {
-            out.append(AheadStat(value: "▲\(stronger)%", word: "stronger"))
-        }
-        return out
-    }
-
-    // MARK: Doors
-
-    @ViewBuilder
-    private func doors(logs: [WorkoutLog], plates: [RecordPlate], badges: [LiftBadge]) -> some View {
-        let heat = WorkoutHeatmap.make(logs: logs, sets: PlateWall.currentSets(), calendar: TrainingLog.calendar, now: .now)
-        let logged = MuscleActivity.loggedSets(session: session)
-        let muscles = MuscleActivity.summary(of: logged)
-        VStack(spacing: 10) {
-            NavigationLink(value: CalendarLink()) {
-                CalendarDoor(heat: heat, plan: PlanWeek.days())
-            }
-            .pressFeel()
-            .accessibilityIdentifier("progressCalendar")
-
-            HStack(spacing: 8) {
-                NavigationLink(value: Route.records) {
-                    RecordsDoor(count: plates.count)
-                }
-                .pressFeel()
-                .accessibilityIdentifier("plateWall")
-
-                NavigationLink(value: Route.badges) {
-                    BadgesDoor(badges: badges)
-                }
-                .pressFeel()
-                .accessibilityIdentifier("progressBadges")
-
-                NavigationLink(value: Route.muscles) {
-                    MusclesDoor(sets: muscles.hardSets,
-                                lit: Set(Muscle.allCases.filter { muscles.sets($0) >= 1 }))
-                        .zoomSource(ZoomID.muscles, in: stackZoom, cornerRadius: Ahead.tileRadius)
-                }
-                .pressFeel()
-                .accessibilityIdentifier("progressMuscles")
-            }
-
-            if let month = MonthRecap.latest {
-                NavigationLink(value: Route.monthlyRecap) {
-                    RecapDoor(month: month)
-                        .zoomSource(ZoomID.monthlyRecap, in: stackZoom, cornerRadius: Ahead.tileRadius)
-                }
-                .pressFeel()
-                .accessibilityIdentifier("monthlyRecap")
-            }
-
-            let year = YearInIron.currentStatus()
-            if case .ready(let y) = year {
-                NavigationLink(value: YearInIronLink(year: y)) {
-                    YearDoor(status: year)
-                }
-                .pressFeel()
-                .accessibilityIdentifier("yearInIron")
-            } else {
-                YearDoor(status: year)
-                    .accessibilityIdentifier("yearInIron")
-            }
-        }
-    }
 }
 
 // MARK: - Estimated maxes
 
-/// One main lift's max over 90 days: the estimate now, its rise, and a
-/// line of the estimate as it stood each week.
+/// One main lift's max over 90 days: the estimate now, its rise, the
+/// sessions it was in, and a line of the estimate as it stood each week.
 struct ProgressMax: Identifiable {
     let lift: MainLift
     let value: Int?
     let gain: Int?
     let line: [Double]
+    var sessions: Int = 0
     var id: String { lift.rawValue }
 
     /// "Bench Press", "Overhead Press".
     var name: String { lift == .press ? "Overhead Press" : lift.exercise }
 
+    var words: MaxCellWords {
+        ProgressTileRules.maxCell(value: value, gain: gain, sessions: sessions, points: line.count)
+    }
+
     static func sets(_ lift: MainLift, now: Date) -> [LoggedSet] {
-        Motion.uiTesting
+        let all = Motion.uiTesting
             ? PlateWall.currentSets(now: now).filter { $0.lift.lowercased() == lift.exercise.lowercased() }
             : LiftHistory.sets(for: lift.exercise)
+        return all.filter { $0.date <= now }
     }
 
     /// The tile's order: Bench Press, Back Squat, Deadlift, Overhead Press.
@@ -226,7 +333,8 @@ struct ProgressMax: Identifiable {
             }
             if let b = best, line.last != Double(b.e1rm) { line.append(Double(b.e1rm)) }
             let gain = best.flatMap { b in baseline(sets, now: now).map { b.e1rm - $0 } }
-            return ProgressMax(lift: lift, value: best?.e1rm, gain: gain, line: line)
+            let sessions = Set(sets.map { cal.startOfDay(for: $0.date) }).count
+            return ProgressMax(lift: lift, value: best?.e1rm, gain: gain, line: line, sessions: sessions)
         }
     }
 
@@ -255,77 +363,99 @@ struct ProgressMax: Identifiable {
     }
 }
 
-/// The four main lifts in one tile, 2 × 2, split by hairlines: the name,
-/// the max with LB, the 90-day rise in green and its line. A cell opens
-/// the lift; "All lifts ›" opens the library.
-private struct MaxesTile: View {
+/// The four main lifts in one tile, 2 × 2, split by hairlines: the lift,
+/// the max with its 90-day rise in green, and its line at the top right. A
+/// cell opens the lift; "All lifts ›" opens All lifts. A log with none of
+/// the four says where they'll land.
+struct ProgressMaxesTile: View {
     let maxes: [ProgressMax]
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Caps(text: "Estimated maxes · 90 days")
+                TrainCaps(text: "Estimated maxes · 90 days")
                 Spacer(minLength: Space.g2)
-                NavigationLink(value: Route.library(dumbbells: false)) {
-                    HStack(spacing: 3) {
+                NavigationLink(value: Route.allLifts) {
+                    HStack(spacing: 5) {
                         Text("All lifts")
-                        Image(systemName: "chevron.right").font(.caption2.weight(.heavy))
+                        Image(systemName: "chevron.right").font(ProgressLook.actionChevron)
                     }
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Sprint.muted)
+                    .font(ProgressLook.tileAction)
+                    .foregroundStyle(ProgressLook.second)
                     .frame(minHeight: Space.minHit)
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("allLifts")
             }
-            .padding(.horizontal, 16)
-            TileRule()
-            ForEach(Array(stride(from: 0, to: maxes.count, by: 2)), id: \.self) { i in
-                if i > 0 { TileRule() }
-                HStack(spacing: 0) {
-                    cell(maxes[i])
-                    if (i + 1) < maxes.count {
-                        Rectangle().fill(Color.white.opacity(0.06)).frame(width: 1).accessibilityHidden(true)
-                        cell(maxes[i + 1])
-                    }
-                }
-                .fixedSize(horizontal: false, vertical: true)
+            .padding(.leading, 16)
+            .padding(.trailing, 14)
+            .frame(height: 40)
+            if maxes.allSatisfy({ $0.value == nil }) {
+                Text("Log a bench, squat, deadlift or overhead press and its max lands here.")
+                    .font(ProgressLook.line)
+                    .foregroundStyle(ProgressLook.quiet)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 6)
+            } else {
+                grid
             }
         }
+        .frame(height: ProgressLook.maxesHeight)
         .aheadTile()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("maxesBoard")
     }
 
-    private func cell(_ m: ProgressMax) -> some View {
-        NavigationLink(value: Route.lift(m.lift.exercise)) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(m.name)
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(Sprint.muted)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-                HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text(m.value.map { "\($0)" } ?? "–")
-                        .wide(.liftLong)
-                        .foregroundStyle(m.value == nil ? Sprint.faint : Color.white)
-                        .lineLimit(1)
-                    Text("LB")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(Sprint.muted)
-                }
-                HStack(alignment: .bottom) {
-                    gain(m)
-                    Spacer(minLength: 4)
-                    if m.line.count > 1 {
-                        MaxSpark(values: m.line).frame(width: 50, height: 22)
+    private var grid: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(stride(from: 0, to: maxes.count, by: 2)), id: \.self) { (i: Int) in
+                HStack(spacing: 0) {
+                    cell(maxes[i])
+                    if (i + 1) < maxes.count {
+                        Rectangle().fill(TrainLook.hairline).frame(width: 1).accessibilityHidden(true)
+                        cell(maxes[i + 1])
                     }
                 }
+                .overlay(alignment: .top) { TrainRule() }
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func cell(_ m: ProgressMax) -> some View {
+        let w = m.words
+        return NavigationLink(value: Route.lift(m.lift.exercise)) {
+            VStack(alignment: .leading, spacing: 7) {
+                Text(m.name)
+                    .font(ProgressLook.cellName)
+                    .foregroundStyle(ProgressLook.second)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                HStack(alignment: .firstTextBaseline, spacing: 7) {
+                    if let v = w.value {
+                        Text(v)
+                            .font(ProgressLook.cellValue)
+                            .tracking(-0.04 * 22)
+                            .foregroundStyle(Color.white)
+                    }
+                    change(w)
+                }
+                .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.leading, 16)
+            .padding(.top, 10)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .overlay(alignment: .topTrailing) {
+                if w.line {
+                    MaxSpark(values: m.line)
+                        .frame(width: 46, height: 22)
+                        .padding(.top, 20)
+                        .padding(.trailing, 16)
+                }
+            }
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -335,304 +465,316 @@ private struct MaxesTile: View {
         .accessibilityIdentifier("max-\(m.lift.rawValue.lowercased())")
     }
 
-    @ViewBuilder private func gain(_ m: ProgressMax) -> some View {
-        if let g = m.gain, g > 0 {
-            Text("▲ \(g) lb")
-                .font(.caption.weight(.bold))
-                .foregroundStyle(Sprint.green)
-        } else if m.value != nil {
-            Text("Held").font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
-        } else {
-            Text("Log a set").font(.caption.weight(.semibold)).foregroundStyle(Sprint.faint)
+    @ViewBuilder
+    private func change(_ w: MaxCellWords) -> some View {
+        switch w.change {
+        case .up(let g):
+            Text("▲ \(g)").font(ProgressLook.rise).foregroundStyle(Sprint.green)
+        case .held:
+            Text("Held").font(ProgressLook.rise).foregroundStyle(ProgressLook.quiet)
+        case .first:
+            Text("1 session").font(ProgressLook.rise).foregroundStyle(ProgressLook.quiet)
+        case .missing:
+            Text("Not logged").font(ProgressLook.notLogged).foregroundStyle(ProgressLook.quiet)
+                .padding(.top, 6)
         }
     }
 
     private func spoken(_ m: ProgressMax) -> String {
-        guard let v = m.value else { return "\(m.name), no estimate yet" }
-        let g = m.gain.map { $0 > 0 ? ", up \($0) pounds in 90 days" : ", held over 90 days" } ?? ""
-        return "\(m.name), \(v) pounds estimated max\(g)"
-    }
-}
-
-// MARK: - Doors
-
-/// The calendar door, 164 tall: the last five weeks' workouts, record
-/// days in gold, and those weeks as small squares on the right.
-private struct CalendarDoor: View {
-    let heat: WorkoutHeatmap
-    /// The program's training days, Monday 0, for the planned squares.
-    var plan: Set<Int> = []
-
-    var body: some View {
-        HStack(alignment: .top, spacing: Space.g3) {
-            VStack(alignment: .leading, spacing: 0) {
-                Caps(text: "Calendar")
-                Spacer(minLength: Space.g2)
-                Text("\(heat.workouts)")
-                    .wide(.door)
-                    .foregroundStyle(Color.white)
-                Text("workouts\nin \(heat.weeks.count) weeks")
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(Sprint.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-                if heat.recordDays > 0 {
-                    Text("\(heat.recordDays) record \(heat.recordDays == 1 ? "day" : "days")")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Sprint.gold)
-                        .padding(.top, 6)
-                }
-            }
-            Spacer(minLength: 0)
-            squares
-        }
-        .padding(16)
-        .frame(height: 164)
-        .aheadTile()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Calendar. \(heat.workouts) workouts in \(heat.weeks.count) weeks, \(heat.recordDays) record days.")
-    }
-
-    private var squares: some View {
-        let letters = ["M", "T", "W", "T", "F", "S", "S"]
-        return VStack(spacing: 4) {
-            HStack(spacing: 4) {
-                ForEach(0..<7, id: \.self) { i in
-                    Text(letters[i])
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Sprint.faint)
-                        .frame(width: 18)
-                }
-            }
-            ForEach(Array(heat.weeks.enumerated()), id: \.offset) { _, week in
-                HStack(spacing: 4) {
-                    ForEach(week) { day in
-                        square(day)
-                    }
-                }
-            }
-        }
-        .dynamicTypeSize(...DynamicTypeSize.large)
-    }
-
-    private func square(_ day: HeatmapDay) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 5, style: .continuous)
-        return ZStack {
-            if day.hasRecord {
-                shape.fill(Sprint.gold.opacity(0.95))
-            } else if day.trained {
-                shape.fill(Sprint.green.opacity(0.95))
-            } else if PlanWeek.isPlanned(day, in: plan, calendar: TrainingLog.calendar) {
-                shape.fill(Sprint.s2)
-                Circle().fill(Color.white).frame(width: 3, height: 3)
-            } else if day.isFuture {
-                shape.fill(Color.white.opacity(0.02))
-            } else {
-                shape.fill(Color.white.opacity(0.045))
-            }
-            if day.isToday {
-                shape.strokeBorder(Color.white, lineWidth: 2)
-            }
-        }
-        .frame(width: 18, height: 18)
-    }
-}
-
-/// The Records door: the gold plate and the count in gold.
-private struct RecordsDoor: View {
-    let count: Int
-
-    var body: some View {
-        DoorTile(title: "Records") {
-            PlateMark(size: 56)
-        } count: {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text("\(count)").wide(.stat).foregroundStyle(count > 0 ? Sprint.gold : Color.white)
-                Text(count == 1 ? "plate" : "plates").font(.caption.weight(.medium)).foregroundStyle(Sprint.muted)
-            }
-        }
-        .accessibilityLabel("Records, \(count) plates")
-    }
-}
-
-/// The Badges door: the newest medal in front at 48, two earned ones
-/// fanned behind it at 32, and how many are earned.
-private struct BadgesDoor: View {
-    let badges: [LiftBadge]
-    @State private var steps = StepsStore.shared
-    @State private var history = StepHistory.shared
-    @State private var inbox = BadgeInbox.shared
-
-    var body: some View {
-        let earned = badges.filter { !$0.locked }.sorted { ($0.earnedOn ?? .distantPast) > ($1.earnedOn ?? .distantPast) }
-        // The count is the Badges page's: lift badges and Steps awards.
-        let awards = StepAwards.all(store: steps, history: history, remembered: inbox.remembered).map(\.info)
-        let won = earned.count + awards.filter { !$0.locked }.count
-        let total = badges.count + awards.count
-        let front = earned.first(where: { $0.metal == .platinum }) ?? earned.first
-        let behind = earned.filter { $0.id != front?.id }.prefix(2)
-        DoorTile(title: "Badges") {
-            ZStack {
-                ForEach(Array(behind.enumerated()), id: \.element.id) { i, b in
-                    LiftMedal(badge: b, size: 32, showsProgress: false)
-                        .offset(x: i == 0 ? -22 : 22, y: 4)
-                }
-                if let front {
-                    LiftMedal(badge: front, size: 48, showsProgress: false)
-                } else if let first = badges.first {
-                    LiftMedal(badge: first, size: 48, showsProgress: false)
-                }
-            }
-        } count: {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text("\(won)").wide(.stat).foregroundStyle(Color.white)
-                Text("of \(total)").font(.caption.weight(.medium)).foregroundStyle(Sprint.muted)
-            }
-        }
-        .accessibilityLabel("Badges, \(won) of \(total) earned")
-        .task(id: steps.loaded) {
-            if steps.loaded { await history.load() }
+        guard let v = m.value else { return "\(m.name), not logged yet" }
+        switch m.words.change {
+        case .up(let g): return "\(m.name), \(v) pounds estimated max, up \(g) in 90 days"
+        case .first: return "\(m.name), \(v) pounds estimated max, one session so far"
+        default: return "\(m.name), \(v) pounds estimated max, held over 90 days"
         }
     }
 }
 
-/// The Muscles door: this week's dot body, chest up, and the week's sets.
-private struct MusclesDoor: View {
-    let sets: Int
-    let lit: Set<Muscle>
+// MARK: - Calendar and records
 
-    var body: some View {
-        DoorTile(title: "Muscles") {
-            HalftoneBody(side: .front, lit: lit, region: .upper, spacing: 2.8)
-                .frame(width: 84, height: 60)
-        } count: {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text("\(sets)").wide(.stat).foregroundStyle(Color.white)
-                Text(sets == 1 ? "set" : "sets").font(.caption.weight(.medium)).foregroundStyle(Sprint.muted)
-            }
-        }
-        .accessibilityLabel("Muscles, \(sets) sets this week")
-    }
-}
-
-/// One of the three small doors, 136 tall: the title and chevron, the
-/// picture of what is behind it, the count.
-private struct DoorTile<Art: View, Count: View>: View {
-    let title: String
-    @ViewBuilder let art: Art
-    @ViewBuilder let count: Count
+/// The last five weeks as rows of seven bars: green trained, gold a record
+/// day, dark otherwise, today ringed; at the foot the count of what's drawn.
+private struct CalendarTile: View {
+    let window: CalendarWindow
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            DoorTitle(title: title)
+            ProgressTileHead(caps: "Calendar", chevron: true)
+            VStack(spacing: 3) {
+                ForEach(Array(window.weeks.enumerated()), id: \.offset) { _, week in
+                    HStack(spacing: 3) {
+                        ForEach(week) { c in square(c) }
+                    }
+                }
+            }
+            .padding(.top, 8)
             Spacer(minLength: 4)
-            art.frame(maxWidth: .infinity)
-            Spacer(minLength: 4)
-            count.lineLimit(1).minimumScaleFactor(0.8)
+            if window.count > 0 {
+                TileFoot(number: "\(window.count)", word: window.span, size: 22)
+            } else {
+                Text(window.quiet)
+                    .font(ProgressLook.footWord)
+                    .foregroundStyle(ProgressLook.quiet)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 12)
-        .frame(height: 136)
+        .padding(16)
+        .frame(height: ProgressLook.pairHeight)
         .aheadTile()
         .accessibilityElement(children: .ignore)
+        .accessibilityLabel(window.count > 0 ? "Calendar. \(window.count) workouts \(window.span)." : "Calendar. \(window.quiet).")
+        .accessibilityAddTraits(.isButton)
+    }
+
+    private func square(_ c: CalendarCell) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 3, style: .continuous)
+        return ZStack {
+            switch c.kind {
+            case .record: shape.fill(Sprint.gold)
+            case .trained: shape.fill(Sprint.green)
+            default: shape.fill(c.isToday ? Color.clear : ProgressLook.off)
+            }
+            if c.isToday { shape.strokeBorder(Color.white, lineWidth: 1.5) }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 9)
+    }
+}
+
+/// The plates, gold, and the newest record with its own day.
+private struct RecordsTile: View {
+    let words: RecordsTileWords
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ProgressTileHead(caps: "Records", chevron: true)
+            if words.quiet {
+                Text("No plates yet")
+                    .font(ProgressLook.quietTitle)
+                    .foregroundStyle(Color.white)
+                    .padding(.top, 14)
+                Spacer(minLength: 4)
+                Text("Beat a best and it hangs here.")
+                    .font(ProgressLook.footWord)
+                    .foregroundStyle(ProgressLook.quiet)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Text("\(words.count)")
+                        .font(ProgressLook.recordCount)
+                        .tracking(-0.04 * 30)
+                        .foregroundStyle(Sprint.gold)
+                    Text(words.count == 1 ? "plate" : "plates")
+                        .font(ProgressLook.footWord)
+                        .foregroundStyle(ProgressLook.goldWord)
+                }
+                .padding(.top, 10)
+                Spacer(minLength: 4)
+                Text(words.caps)
+                    .font(ProgressLook.footCaps)
+                    .tracking(0.8)
+                    .foregroundStyle(ProgressLook.quiet)
+                    .lineLimit(1)
+                Text("\(Text(words.weight).font(ProgressLook.recordSet).foregroundStyle(Sprint.gold))\(Text(words.tail).font(ProgressLook.recordTail).foregroundStyle(ProgressLook.goldWord))")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .padding(.top, 5)
+            }
+        }
+        .padding(16)
+        .frame(height: ProgressLook.pairHeight)
+        .aheadTile()
+        .overlay(alignment: .topTrailing) {
+            PlateMark(size: 40)
+                .saturation(words.quiet ? 0 : 1)
+                .opacity(words.quiet ? 0.3 : 1)
+                .padding(.top, 40)
+                .padding(.trailing, 16)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(words.quiet ? "Records. No plates yet." : "Records, \(words.count) plates. Newest \(words.weight)\(words.tail).")
         .accessibilityAddTraits(.isButton)
     }
 }
 
-/// The monthly recap door: the month, its workouts against the month
-/// before, and its weeks as bars, the latest white.
-private struct RecapDoor: View {
-    let month: MonthRecap
+// MARK: - Badges, muscles and the month
+
+/// The newest earned medal inside the ring of earned of all, and the count.
+private struct BadgesTile: View {
+    let words: BadgesTileWords
+    let medal: BadgeInfo?
 
     var body: some View {
-        HStack(alignment: .center, spacing: Space.g3) {
-            VStack(alignment: .leading, spacing: 6) {
-                Caps(text: "Monthly recap")
-                Text(month.name).wide(.tile).foregroundStyle(Color.white).lineLimit(1).minimumScaleFactor(0.7)
-                change
+        VStack(alignment: .leading, spacing: 0) {
+            TrainCaps(text: "Badges")
+            MedalRing(fraction: words.fraction, size: 50) {
+                if let medal {
+                    Medal(spec: medal.spec, size: 36, showsProgress: false)
+                }
             }
-            Spacer(minLength: Space.g2)
-            bars
-            Image(systemName: "chevron.right")
-                .font(.caption.weight(.heavy))
-                .foregroundStyle(Sprint.faint)
-                .accessibilityHidden(true)
+            .frame(maxWidth: .infinity)
+            .padding(.top, 6)
+            Spacer(minLength: 2)
+            if words.quiet {
+                TileFoot(number: "\(words.total)", word: "to earn")
+            } else {
+                TileFoot(number: "\(words.earned)", word: "of \(words.total)")
+            }
         }
-        .padding(16)
+        .padding(14)
+        .frame(height: ProgressLook.trioHeight)
         .aheadTile()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Monthly recap, \(month.name): \(month.workouts) workouts. \(month.heroLine).")
+        .accessibilityLabel(words.quiet ? "Badges, \(words.total) to earn" :
+            "Badges, \(words.earned) of \(words.total) earned\(medal.map { ". Newest: \($0.name)" } ?? "")")
+        .accessibilityAddTraits(.isButton)
     }
+}
 
-    private var change: some View {
-        let c = month.workoutsChange
-        let lead = Text("\(month.workouts) workouts").foregroundStyle(Color.white).bold()
-        return Group {
-            if c > 0 {
-                Text("\(lead) · \(Text("▲ \(c)").foregroundStyle(Sprint.green)) on \(month.previous)")
-            } else if c < 0 {
-                Text("\(lead) · \(abs(c)) fewer than \(month.previous)")
+/// This week's dot body, chest up, and this week's sets.
+private struct ProgressMusclesTile: View {
+    let sets: Int
+    let lit: Set<Muscle>
+    let logged: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            TrainCaps(text: "Muscles")
+            HalftoneBody(side: .front, lit: lit, region: .upper, spacing: 2.2)
+                .frame(height: 56)
+                .padding(.top, 6)
+            Spacer(minLength: 2)
+            if sets > 0 {
+                TileFoot(number: "\(sets)", word: sets == 1 ? "set" : "sets")
             } else {
-                Text("\(lead) · same as \(month.previous)")
+                Text(logged ? "None this week" : "None yet")
+                    .font(ProgressLook.footWordSmall)
+                    .foregroundStyle(ProgressLook.quiet)
+                    .lineLimit(1)
             }
         }
-        .font(.caption.weight(.medium))
-        .foregroundStyle(Sprint.muted)
-        .lineLimit(1)
-        .minimumScaleFactor(0.8)
+        .padding(14)
+        .frame(height: ProgressLook.trioHeight)
+        .aheadTile()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(sets > 0 ? "Muscles, \(sets) sets this week" : "Muscles, no sets this week")
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// The last month by name: its weeks as bars, the latest white, and its
+/// workouts. With no month behind you: this month and its first recap's day.
+private struct RecapTile: View {
+    let caps: String
+    let bars: [Double]
+    let workouts: Int
+    let quiet: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            TrainCaps(text: caps)
+            barsView
+                .padding(.top, 13)
+            Spacer(minLength: 2)
+            if let quiet {
+                Text(quiet)
+                    .font(ProgressLook.footWordSmall)
+                    .foregroundStyle(ProgressLook.quiet)
+                    .lineLimit(1)
+            } else {
+                TileFoot(number: "\(workouts)", word: workouts == 1 ? "workout" : "workouts")
+            }
+        }
+        .padding(14)
+        .frame(height: ProgressLook.trioHeight)
+        .aheadTile()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(quiet.map { "\(caps). \($0)" } ?? "\(caps) recap, \(workouts) workouts")
+        .accessibilityAddTraits(quiet == nil ? .isButton : [])
     }
 
-    private var bars: some View {
-        let values = Array(month.weekBars.suffix(4))
+    private var barsView: some View {
+        let values = bars.isEmpty ? [0, 0, 0, 0] : bars
         let peak = max(values.max() ?? 1, 1)
-        return HStack(alignment: .bottom, spacing: 5) {
+        return HStack(alignment: .bottom, spacing: 4) {
             ForEach(Array(values.enumerated()), id: \.offset) { i, v in
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .fill(i == values.count - 1 ? Color.white : Color.white.opacity(0.42))
-                    .frame(width: 13, height: max(8, CGFloat(v / peak) * 46))
+                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                    .fill(bars.isEmpty ? ProgressLook.off : (i == values.count - 1 ? Sprint.primary : ProgressLook.chevron))
+                    .frame(width: 11, height: bars.isEmpty ? 6 : max(6, CGFloat(v / peak) * 44))
             }
         }
-        .frame(height: 46, alignment: .bottom)
+        .frame(height: 44, alignment: .bottom)
         .accessibilityHidden(true)
     }
 }
 
-/// Year in Iron, a 66 tall row: the year on a small tile and when it opens.
-private struct YearDoor: View {
-    let status: YearInIronStatus
+// MARK: - Below the fold
+
+/// Year in Iron: the year, a line on when it opens, and three pages.
+private struct YearTile: View {
+    let year: Int
+    let line: String
+    let opens: Bool
 
     var body: some View {
-        let ready: Bool = { if case .ready = status { return true } else { return false } }()
-        let year = Calendar.current.component(.year, from: .now)
-        HStack(spacing: Space.g3) {
-            Text(String(year))
-                .font(.wide(.micro))
-                .foregroundStyle(Sprint.muted)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 0) {
+                VStack(alignment: .leading, spacing: 0) {
+                    TrainCaps(text: "Year in Iron")
+                    Text(String(year))
+                        .font(ProgressLook.tileTitle(30))
+                        .tracking(-0.04 * 30)
+                        .foregroundStyle(Color.white)
+                        .padding(.top, 8)
+                }
+                Spacer(minLength: Space.g2)
+                VStack(alignment: .trailing, spacing: 2) {
+                    if opens { TileChevron() }
+                    YearPagesMark()
+                        .padding(.top, opens ? 2 : 16)
+                        .padding(.trailing, 4)
+                }
+            }
+            Spacer(minLength: 4)
+            Text(line)
+                .font(ProgressLook.line)
+                .foregroundStyle(ProgressLook.quiet)
                 .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .padding(.horizontal, 5)
-                .frame(width: 40, height: 40)
-                .background(Sprint.s2, in: .rect(cornerRadius: 12, style: .continuous))
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Year in Iron").font(.subheadline.weight(.semibold)).foregroundStyle(Color.white)
-                Text(ready ? "Your year, page by page. It's ready." : "Your year, page by page. Opens Dec 26.")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(Sprint.muted)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            Spacer(minLength: 0)
-            if ready {
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.heavy))
-                    .foregroundStyle(Sprint.faint)
-                    .accessibilityHidden(true)
-            }
+                .minimumScaleFactor(0.8)
         }
-        .padding(.horizontal, 14)
-        .frame(height: 66)
+        .padding(16)
+        .frame(height: ProgressLook.yearHeight)
         .aheadTile()
-        .contentShape(.rect)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(ready ? .isButton : [])
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Year in Iron \(year). \(line)")
+        .accessibilityAddTraits(opens ? .isButton : [])
+    }
+}
+
+/// This month so far: its name and what's in it.
+private struct MonthSoFarTile: View {
+    let words: MonthSoFarWords
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            TrainCaps(text: "This month so far")
+            Text(words.month)
+                .font(ProgressLook.tileTitle(24))
+                .tracking(-0.04 * 24)
+                .foregroundStyle(Color.white)
+                .padding(.top, 10)
+            ProgressLook.text(words.line, size: ProgressLook.lineSize, plain: ProgressLook.quiet)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .padding(.top, 10)
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .frame(height: ProgressLook.monthHeight)
+        .aheadTile()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("This month so far, \(words.month). \(words.line.string)")
+        .accessibilityAddTraits(.isButton)
     }
 }

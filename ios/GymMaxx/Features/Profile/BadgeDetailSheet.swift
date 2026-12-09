@@ -106,7 +106,7 @@ struct BadgeDetailSheet: View {
     /// The medal at 92, then the tier in caps, the name and the state.
     private var head: some View {
         HStack(alignment: .center, spacing: Space.g4) {
-            Medal(spec: info.spec, size: 92, showsProgress: true)
+            Medal(spec: info.spec, size: 96, showsProgress: true)
                 .scaleEffect(appeared || reduceMotion ? 1 : 0.86)
                 .opacity(appeared ? 1 : 0)
             VStack(alignment: .leading, spacing: 4) {
@@ -185,6 +185,8 @@ struct BadgeDetailSheet: View {
                 .accessibilityLabel("\(b.name), \(b.locked ? "not yet earned" : (b.earned ?? "earned"))")
             }
         }
+        .padding(6)
+        .background(Sprint.s2, in: .rect(cornerRadius: 20, style: .continuous))
     }
 }
 

@@ -40,7 +40,7 @@ struct HealthCall {
     /// there's no readiness today. Only UI tests (-uiTesting, with
     /// -verdict to pick one) see the demo calls below.
     static var today: HealthCall? {
-        guard Motion.uiTesting else { return real(Recovery.shared) }
+        guard Motion.uiTesting, !Recovery.walkOff else { return real(Recovery.shared) }
         let args = ProcessInfo.processInfo.arguments
         if let i = args.firstIndex(of: "-verdict"), args.indices.contains(i + 1), let v = Verdict(rawValue: args[i + 1]) {
             return demo(v)
@@ -70,8 +70,8 @@ struct HealthCall {
         return out
     }
 
-    private static func reading(_ name: String, _ value: Double?, _ history: [Double], unit: String,
-                                floor: Double, format: (Double) -> String) -> Reading? {
+    static func reading(_ name: String, _ value: Double?, _ history: [Double], unit: String,
+                        floor: Double, format: (Double) -> String) -> Reading? {
         guard let value, history.count >= 2, let mean = Recovery.mean(history) else { return nil }
         let variance = history.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Double(history.count)
         let spread = max(variance.squareRoot(), floor)
@@ -89,36 +89,33 @@ struct HealthCall {
         case .ready:
             return HealthCall(
                 verdict: .ready, readiness: Mock.readiness,
-                reason: "Sleep and HRV are inside your normal. Breathing is a touch high, but one reading never changes the plan.",
+                reason: "Sleep, HRV and resting heart rate all sit inside your normal.",
                 plan: "Run \(workout) as written.",
                 readings: [
                     Reading(name: "HRV", value: 64, display: "64", unit: "ms", normal: 52...70, normalText: "52 to 70", scale: 35...85),
                     Reading(name: "Resting heart rate", value: 58, display: "58", unit: "bpm", normal: 56...62, normalText: "56 to 62", scale: 48...70),
-                    Reading(name: "Sleep", value: 7.4, display: "7:24", unit: "h", normal: 6.83...7.67, normalText: "6:50 to 7:40", scale: 5...9),
-                    Reading(name: "Breathing rate", value: 15.9, display: "15.9", unit: "/min", normal: 14...15.5, normalText: "14 to 15.5", scale: 12.5...17),
+                    Reading(name: "Sleep", value: 7.4, display: "7:24", unit: "h", normal: 6.83...7.67, normalText: "6:50 to 7:40", scale: 5...9)
                 ])
         case .hold:
             return HealthCall(
                 verdict: .hold, readiness: 52,
-                reason: "HRV is low and breathing rate is up. Two readings agree, so today eases off a little. Your heart rate is high too, but that's normal the day after heavy legs.",
+                reason: "HRV is low, so today eases off a little. Your heart rate is high too, but that's normal the day after heavy legs.",
                 plan: "Keep the weights, drop one set from each lift.",
                 readings: [
                     Reading(name: "HRV", value: 47, display: "47", unit: "ms", normal: 52...70, normalText: "52 to 70", scale: 35...85),
                     Reading(name: "Resting heart rate", value: 63, display: "63", unit: "bpm", normal: 56...62, normalText: "56 to 62", scale: 48...70,
                             expected: "Expected the day after heavy legs"),
-                    Reading(name: "Sleep", value: 7.0, display: "7:02", unit: "h", normal: 6.83...7.67, normalText: "6:50 to 7:40", scale: 5...9),
-                    Reading(name: "Breathing rate", value: 16.1, display: "16.1", unit: "/min", normal: 14...15.5, normalText: "14 to 15.5", scale: 12.5...17),
+                    Reading(name: "Sleep", value: 7.0, display: "7:02", unit: "h", normal: 6.83...7.67, normalText: "6:50 to 7:40", scale: 5...9)
                 ])
         case .backOff:
             return HealthCall(
                 verdict: .backOff, readiness: 28,
-                reason: "Four readings are off your normal and you slept 5 hours. That's either a cold coming on or a hard week catching up. Either way, heavy work today costs more than it builds.",
+                reason: "Three readings are off your normal and you slept 5 hours. That's either a cold coming on or a hard week catching up. Either way, heavy work today costs more than it builds.",
                 plan: "Swap to a technique day: easy triples at 60%, then a walk.",
                 readings: [
                     Reading(name: "HRV", value: 41, display: "41", unit: "ms", normal: 52...70, normalText: "52 to 70", scale: 35...85),
                     Reading(name: "Resting heart rate", value: 66, display: "66", unit: "bpm", normal: 56...62, normalText: "56 to 62", scale: 48...70),
-                    Reading(name: "Sleep", value: 5.1, display: "5:06", unit: "h", normal: 6.83...7.67, normalText: "6:50 to 7:40", scale: 5...9),
-                    Reading(name: "Breathing rate", value: 16.6, display: "16.6", unit: "/min", normal: 14...15.5, normalText: "14 to 15.5", scale: 12.5...17),
+                    Reading(name: "Sleep", value: 5.1, display: "5:06", unit: "h", normal: 6.83...7.67, normalText: "6:50 to 7:40", scale: 5...9)
                 ])
         }
     }
@@ -133,8 +130,8 @@ enum ReadinessDays {
     /// Scores by day, oldest first, today last when there is one.
     static func scores(today: Int?) -> [(date: Date, score: Int)] {
         let cal = Calendar.current
-        let start = cal.startOfDay(for: .now)
-        if Motion.uiTesting {
+        let start = cal.startOfDay(for: HomeDemo.now)
+        if Motion.uiTesting, !Recovery.walkOff {
             let week = [74, 80, 76, 64, 69, 72, today ?? Mock.readiness]
             return week.enumerated().compactMap { i, s in
                 cal.date(byAdding: .day, value: i - (week.count - 1), to: start).map { (date: $0, score: s) }
@@ -146,15 +143,18 @@ enum ReadinessDays {
     /// Today's score less yesterday's, nil without both.
     static func change(_ days: [(date: Date, score: Int)]) -> Int? {
         let cal = Calendar.current
-        guard let today = days.last, cal.isDateInToday(today.date),
-              let yesterday = days.last(where: { cal.isDateInYesterday($0.date) }) else { return nil }
+        // "Today" is the walk's moment under UI tests (HomeDemo), else now.
+        let now = HomeDemo.now
+        guard let today = days.last, cal.isDate(today.date, inSameDayAs: now),
+              let before = cal.date(byAdding: .day, value: -1, to: now),
+              let yesterday = days.last(where: { cal.isDate($0.date, inSameDayAs: before) }) else { return nil }
         return today.score - yesterday.score
     }
 
     /// The mean of the last seven days' scores, nil with fewer than three.
     static func average(_ days: [(date: Date, score: Int)]) -> Int? {
         let cal = Calendar.current
-        guard let from = cal.date(byAdding: .day, value: -6, to: cal.startOfDay(for: .now)) else { return nil }
+        guard let from = cal.date(byAdding: .day, value: -6, to: cal.startOfDay(for: HomeDemo.now)) else { return nil }
         let week = days.filter { $0.date >= from }.map(\.score)
         guard (week.count >= 3) else { return nil }
         return Int((Double(week.reduce(0, +)) / Double(week.count)).rounded())
@@ -166,115 +166,34 @@ enum ReadinessDays {
     }
 }
 
-// MARK: - The hero
-
-/// Readiness as one number: the score in Unbounded 96, and beside it the
-/// band word in its colour (green Ready, amber Hold and Back off) with the
-/// change on yesterday. On the tab a READINESS › label sits over the word;
-/// on the page the 7-day average sits under it.
-struct ReadinessHero: View {
-    let call: HealthCall
-    var page = false
-
-    var body: some View {
-        let days = ReadinessDays.scores(today: call.readiness)
-        let change = ReadinessDays.change(days)
-        let average = ReadinessDays.average(days)
-        let band = call.verdict
-        HStack(alignment: .center, spacing: Space.g3) {
-            Text("\(call.readiness)")
-                .wide(.score)
-                .foregroundStyle(Color.white)
-                .lineLimit(1)
-                .fixedSize()
-                .contentTransition(.numericText())
-            VStack(alignment: .leading, spacing: 3) {
-                if !page {
-                    HStack(spacing: 3) {
-                        Text("Readiness")
-                        Image(systemName: "chevron.right").imageScale(.small)
-                    }
-                    .font(HealthLook.caps)
-                    .tracking(0.9)
-                    .textCase(.uppercase)
-                    .foregroundStyle(Sprint.muted)
-                }
-                Text(band.word)
-                    .font(HealthLook.bandWord)
-                    .foregroundStyle(band.tint)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                if let change {
-                    changeLine(change)
-                }
-                if page, let average {
-                    Text("7-day average \(Text("\(average)").foregroundStyle(Color.white))")
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(Sprint.muted)
-                        .lineLimit(1)
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Readiness \(call.readiness), \(band.word)")
-        .accessibilityValue([change.map(ReadinessDays.changeText), average.map { "7-day average \($0)" }]
-            .compactMap { $0 }.joined(separator: ", "))
-        .accessibilityIdentifier("readinessHero")
-    }
-
-    private func changeLine(_ d: Int) -> some View {
-        let arrow = d > 0 ? "▲" : d < 0 ? "▼" : "="
-        return Text("\(Text("\(arrow) \(abs(d))").foregroundStyle(Color.white)) on yesterday")
-            .font(.footnote.weight(.medium))
-            .foregroundStyle(Sprint.muted)
-            .lineLimit(1)
-    }
-}
-
-/// What readiness does to today's workout, one line in white with the
-/// workout's name bold: "Push Day runs as written."
-struct ReadinessSentence: View {
-    let band: ReadinessBand
-    let workout: String
-    var page = false
-
-    var body: some View {
-        MathLine(text: line, size: page ? HealthLook.sheetSentence : HealthLook.sentence)
-            .accessibilityIdentifier("readinessSentence")
-    }
-
-    private var line: Text {
-        let name = Text(workout).foregroundStyle(Color.white).fontWeight(.heavy)
-        switch band {
-        case .ready:
-            return page ? Text("\(Text("Run \(workout)").foregroundStyle(Color.white).fontWeight(.heavy)) as written.") : Text("\(name) runs as written.")
-        case .hold:
-            return Text("\(name) keeps its weights, one set lighter.")
-        case .backOff:
-            return Text("Swap to a technique day.").foregroundStyle(Color.white).fontWeight(.heavy)
-        }
-    }
-}
-
 // MARK: - Last night
 
 /// Last night's readings against your normal, in the order a night reads:
-/// sleep, then the heart, then breathing.
+/// sleep, then the heart.
 enum ReadingOrder {
     static func sorted(_ readings: [Reading]) -> [Reading] {
         let order = ["Sleep", "HRV", "Resting heart rate", "Breathing rate"]
         return readings.sorted { (order.firstIndex(of: $0.name) ?? order.count) < (order.firstIndex(of: $1.name) ?? order.count) }
     }
+
+    /// The readings as `ReadinessWhy` reads them: the name in a sentence
+    /// and the side of your normal it sat on.
+    static func why(_ readings: [Reading]) -> String {
+        let words = ["Sleep": "sleep", "HRV": "HRV", "Resting heart rate": "resting heart rate", "Breathing rate": "breathing"]
+        let items = sorted(readings).map { r in
+            ReadinessWhy.Item(name: words[r.name] ?? r.name.lowercased(),
+                              side: r.value > r.normal.upperBound ? 1 : (r.value < r.normal.lowerBound ? -1 : 0))
+        }
+        return ReadinessWhy.sentence(items)
+    }
 }
 
-/// One reading, 50 tall: its glyph tile (30), the name over your normal,
+/// One reading, 52 tall: its glyph tile (34), the name over your normal,
 /// a 52 pt range bar (a white dot inside your normal, amber outside), the
-/// value in Unbounded 16 with its unit in caps, and under it the change
-/// (green the better way) or "Above normal" in amber.
+/// value in Unbounded 17 with its unit in caps, and under it the change
+/// (green the better way, grey the other) or "Above normal" in amber.
 struct ReadingRow: View {
     let reading: Reading
-    var divider = true
 
     private var short: String {
         switch reading.name {
@@ -327,38 +246,15 @@ struct ReadingRow: View {
     }
 
     var body: some View {
-        HStack(spacing: Space.g3) {
-            GlyphTile(systemName: icon, size: 30)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(short)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color.white)
-                    .lineLimit(1)
-                Text(reading.expected ?? normalLine)
-                    .font(HealthLook.rowNote)
-                    .foregroundStyle(Sprint.muted)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-            }
-            .layoutPriority(1)
-            Spacer(minLength: Space.g2)
-            RangeDotBar(scale: reading.scale, range: reading.normal, value: reading.value, width: 52)
-            VStack(alignment: .trailing, spacing: 1) {
-                HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text(reading.display).wide(.row).foregroundStyle(Color.white)
-                    Text(reading.unit.uppercased())
-                        .font(HealthLook.rowUnit)
-                        .foregroundStyle(Sprint.muted)
+        HealthRow(icon: icon, title: short, sub: reading.expected ?? normalLine, chevron: false) {
+            HStack(spacing: 12) {
+                RangeDotBar(scale: reading.scale, range: reading.normal, value: reading.value, width: 52)
+                VStack(alignment: .trailing, spacing: 5) {
+                    HealthValue(value: reading.display, unit: reading.unit, step: .cell)
+                    changeText
                 }
-                .lineLimit(1)
-                .fixedSize()
-                changeText
+                .frame(minWidth: 76, alignment: .trailing)
             }
-            .frame(minWidth: 72, alignment: .trailing)
-        }
-        .frame(minHeight: 50)
-        .overlay(alignment: .bottom) {
-            if divider { TileRule().padding(.leading, 42) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(reading.name) \(reading.display) \(reading.unit). Your normal \(reading.normalText). \(reading.expected ?? (reading.off ? "Outside your normal" : "Inside your normal"))")
@@ -369,12 +265,12 @@ struct ReadingRow: View {
             if reading.counts {
                 Text(delta > 0 ? "Above normal" : "Below normal").foregroundStyle(Sprint.amber)
             } else if let change {
-                Text(change.text).foregroundStyle(change.better ? Sprint.done : Sprint.muted)
+                Text(change.text).foregroundStyle(change.better ? Sprint.green : Sprint.faint)
             } else {
-                Text("Normal").foregroundStyle(Sprint.muted)
+                Text("Normal").foregroundStyle(Sprint.faint)
             }
         }
-        .font(.caption2.weight(.bold))
+        .font(HealthLook.change)
         .monospacedDigit()
         .lineLimit(1)
     }
@@ -382,16 +278,16 @@ struct ReadingRow: View {
 
 // MARK: - This week
 
-/// This week, Monday first: a 36 pt square a day with its score in
-/// Unbounded 13, green or amber on a 14% fill of the same; today ringed
-/// white; days to come a faint weekday letter.
+/// This week, Monday first: a square a day, 40 tall, with its score in
+/// Unbounded 14, green or amber on a 14% fill of the same; today ringed
+/// white; a day without a score faint.
 struct ReadinessWeekRow: View {
     let days: [(date: Date, score: Int)]
 
     var body: some View {
         let cal = Calendar.current
         let week = Self.week(cal)
-        let today = cal.startOfDay(for: .now)
+        let today = cal.startOfDay(for: HomeDemo.now)
         HStack(spacing: 7) {
             ForEach(week, id: \.self) { d in
                 let s = days.first { cal.isDate($0.date, inSameDayAs: d) }?.score
@@ -409,44 +305,45 @@ struct ReadinessWeekRow: View {
 
     private func cell(_ d: Date, score: Int?, isToday: Bool, future: Bool) -> some View {
         let tint: Color = score.map { ReadinessBand(score: $0).tint } ?? Sprint.faint
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         return ZStack {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(score == nil ? Color.white.opacity(0.045) : tint.opacity(0.14))
+            shape.fill(score == nil ? Color.white.opacity(0.05) : tint.opacity(0.14))
             if let score {
-                Text("\(score)").wide(.chip).foregroundStyle(tint)
+                Text("\(score)").wide(.small).foregroundStyle(tint)
             } else {
-                Text(future ? String(d.formatted(.dateTime.weekday(.narrow))) : "–")
+                Text(String(d.formatted(.dateTime.weekday(.narrow))))
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(Sprint.faint)
+                    .foregroundStyle(Color.white.opacity(future ? 0.3 : 0.42))
             }
             if isToday {
-                RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white, lineWidth: 2)
+                shape.strokeBorder(Color.white, lineWidth: 2)
             }
         }
-        .frame(width: 36, height: 36)
+        .frame(maxWidth: .infinity)
+        .frame(height: 40)
     }
 
     /// Monday to Sunday of this week.
     static func week(_ cal: Calendar) -> [Date] {
         var c = cal
         c.firstWeekday = 2
-        let start = c.dateInterval(of: .weekOfYear, for: .now)?.start ?? c.startOfDay(for: .now)
+        let start = c.dateInterval(of: .weekOfYear, for: HomeDemo.now)?.start ?? c.startOfDay(for: HomeDemo.now)
         return (0..<7).compactMap { c.date(byAdding: .day, value: $0, to: start) }
     }
 
-    /// "3 ready · 2 hold" for the week so far.
-    static func summary(_ days: [(date: Date, score: Int)]) -> String {
+    /// "5 ready · 2 hold" for the week so far, the counts white.
+    static func summary(_ days: [(date: Date, score: Int)]) -> Text {
         let cal = Calendar.current
         let week = Set(Self.week(cal).map { cal.startOfDay(for: $0) })
         let scores = days.filter { week.contains(cal.startOfDay(for: $0.date)) }.map { ReadinessBand(score: $0.score) }
-        var parts: [String] = []
+        var parts: [(count: Int, word: String)] = []
         let ready = scores.filter { $0 == .ready }.count
         let hold = scores.filter { $0 == .hold }.count
         let off = scores.filter { $0 == .backOff }.count
-        if ready > 0 { parts.append("\(ready) ready") }
-        if hold > 0 { parts.append("\(hold) hold") }
-        if off > 0 { parts.append("\(off) back off") }
-        return parts.joined(separator: " · ")
+        if ready > 0 { parts.append((ready, "ready")) }
+        if hold > 0 { parts.append((hold, "hold")) }
+        if off > 0 { parts.append((off, "back off")) }
+        return HealthCounts.text(parts)
     }
 }
 

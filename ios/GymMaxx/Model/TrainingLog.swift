@@ -263,6 +263,8 @@ enum TrainingLog {
         let args = ProcessInfo.processInfo.arguments
         if args.contains("-firstWorkoutDone"), !defaults.bool(forKey: "firstWorkoutDone") { return [] }
         if args.contains("-firstSessions") { return demo(weeks: [3, 2], lapsed: false) }
+        // Progress's young log: one week, this one, and nothing before it.
+        if args.contains("-firstWeek") { return demo(weeks: [3], lapsed: false) }
         guard defaults.object(forKey: "firstWorkoutDone") as? Bool ?? true else { return nil }
         // Four short weeks that miss the target, then eleven on it and this
         // one: an 11-week streak, and over 90 days of history so every
@@ -275,15 +277,21 @@ enum TrainingLog {
     /// week, the last week the current one. Only days already started count.
     private static func demo(weeks: [Int], lapsed: Bool) -> [WorkoutLog] {
         let cal = calendar
-        let now = Date.now
+        // Train's walk (-demoAtHomeNow) pins the demo to Home's moment
+        // (-homeNow), this week's workouts on the days -homeWeek trained,
+        // so the day cards show the week the mockups draw. UI tests only.
+        let pinned = ProcessInfo.processInfo.arguments.contains("-demoAtHomeNow")
+        let now = pinned ? HomeDemo.now : Date.now
         var thisWeek = cal.dateInterval(of: .weekOfYear, for: now)?.start ?? now
         if lapsed { thisWeek = cal.date(byAdding: .day, value: -14, to: thisWeek) ?? thisWeek }
         let dayOffsets = [0, 2, 4, 5]
+        let pinnedWeek: [Int]? = pinned ? HomeDemo.week.map { $0.trained.sorted() } : nil
         var days: [Date] = []
         for (w, count) in weeks.enumerated() {
             guard let start = cal.date(byAdding: .day, value: (w - weeks.count + 1) * 7, to: thisWeek) else { continue }
-            for i in 0..<min(count, dayOffsets.count) {
-                if let day = cal.date(byAdding: .day, value: dayOffsets[i], to: start) { days.append(day) }
+            let offsets: [Int] = (w == weeks.count - 1) ? (pinnedWeek ?? Array(dayOffsets.prefix(count))) : Array(dayOffsets.prefix(count))
+            for offset in offsets {
+                if let day = cal.date(byAdding: .day, value: offset, to: start) { days.append(day) }
             }
         }
         // Newest first: each workout starts at its own day's time, and one

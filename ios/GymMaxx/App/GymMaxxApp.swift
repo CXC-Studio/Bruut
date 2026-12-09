@@ -14,11 +14,9 @@ struct GymMaxxApp: App {
     @State private var finishedFirstRun = false
     /// Cold start only (SplashPlan): a fresh process shows the splash once,
     /// a warm return, a deep link or a UI test skips it.
-    @State private var splash = SplashClock.showsOnLaunch()
-    /// Home's scale while the splash hands off into it (SplashView).
-    @State private var homeScale: CGFloat = 1
-    /// The splash after onboarding's payoff: the zoom only, no clacks.
-    @State private var handoff = false
+    @State private var splash = SplashStage.shared.live
+    /// The splash after onboarding's payoff into the first Home.
+    @State private var handoff = SplashClock.forcedHandoff
     /// The unit tests run inside the app. Then it shows nothing and starts
     /// nothing: no onboarding, Health, notifications or widgets.
     static let hostsUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
@@ -36,8 +34,9 @@ struct GymMaxxApp: App {
                         .transition(.opacity)
                 } else {
                     FirstRunView { _ in
-                        // The payoff plays the splash's zoom into the first
-                        // Home; Bruut Pro rises over it (ProOffer).
+                        // The payoff plays the splash into the first Home;
+                        // Bruut Pro rises over it (ProOffer).
+                        SplashStage.shared.live = true
                         handoff = true
                         splash = true
                         onboarded = true
@@ -46,13 +45,12 @@ struct GymMaxxApp: App {
                         .transition(.opacity)
                 }
             }
-            // Home is laid out under the splash from the first frame and
-            // settles from 112% to full size through the B.
-            .scaleEffect(homeScale, anchor: UnitPoint(x: 0.5, y: 0.45))
+            // Home is laid out and working under the splash from the first
+            // frame; its pieces arrive as the splash ends (splashArrival).
             .overlay {
                 if splash {
-                    // Fully clear by the time it calls back, so it just goes.
-                    SplashView(homeScale: $homeScale, handoff: handoff) {
+                    // Its last frame is Home, so it just goes.
+                    SplashView(handoff: handoff) {
                         splash = false
                         handoff = false
                     }
@@ -191,10 +189,10 @@ struct RootView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !keyboardUp {
-                VStack(spacing: Space.g2) {
+                VStack(spacing: BottomNav.accessoryGap) {
                     if session.isActive {
                         WorkoutAccessory()
-                            .frame(height: 50)
+                            .frame(height: BottomNav.accessory)
                             .background {
                                 ZStack {
                                     Capsule().fill(.ultraThinMaterial)
@@ -217,13 +215,15 @@ struct RootView: View {
                         }
                     }
                 }
-                .padding(.bottom, Space.g1)
+                .padding(.bottom, BottomNav.lift)
+                .splashArrival(.nav)
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
         .onChange(of: tab, initial: true) { _, now in _ = opened.insert(now) }
-        .fullScreenCover(isPresented: $session.showsLogger) {
+        // The walk draws the logger and Done over the tabs (below) instead.
+        .fullScreenCover(isPresented: ScreenStage.inline ? .constant(false) : $session.showsLogger) {
             // The zoom lets a swipe down or a pinch close the cover, and a
             // press on the top bar with a little travel could start one and
             // drop the logger. Only the minimise chevron closes it.
@@ -234,7 +234,17 @@ struct RootView: View {
         .overlay {
             if profile.staged { ProfileRoot() }
         }
-        .fullScreenCover(isPresented: $session.showsDone) { DoneView() }
+        // The screenshot walk's logger and Done, drawn over the tabs from the
+        // first frame as their covers show them: a cover asked for during a
+        // busy launch was dropped, every time on the smallest iPhone.
+        .overlay {
+            if ScreenStage.inline, session.showsDone {
+                DoneView()
+            } else if ScreenStage.inline, session.showsLogger {
+                LoggerView()
+            }
+        }
+        .fullScreenCover(isPresented: ScreenStage.inline ? .constant(false) : $session.showsDone) { DoneView() }
         .fullScreenCover(isPresented: $profile.isShown, onDismiss: { profile.path = NavigationPath() }) {
             ProfileRoot()
         }
@@ -288,15 +298,19 @@ struct RootView: View {
     /// UI-test taps. UI tests only.
     private func stageForScreens() {
         guard Motion.uiTesting, let screen = UserDefaults.standard.string(forKey: "screen") else { return }
+        ScreenStage.note("root \(screen)")
         switch screen {
         case "train": tab = .train
         case "progress", "progressDoors": tab = .progress
-        case "calendar":
+        case "calendar", "calendarScrolled":
             tab = .progress
             progressPath.append(CalendarLink())
         case "lift":
             tab = .progress
             progressPath.append(Route.lift("Bench Press"))
+        case "allLifts":
+            tab = .progress
+            progressPath.append(Route.allLifts)
         case "records":
             tab = .progress
             progressPath.append(Route.records)
@@ -307,18 +321,17 @@ struct RootView: View {
             tab = .progress
             progressPath.append(Route.muscles)
         case "yearInIron":
+            // The book is a cover over the tab (ProgressTab opens it).
             tab = .progress
-            if case .ready(let year) = YearInIron.currentStatus() {
-                progressPath.append(YearInIronLink(year: year))
-            }
         case "recap":
             tab = .progress
             progressPath.append(Route.monthlyRecap)
         case "health": tab = .health
-        case "readiness", "body", "logSheet", "supplements", "labs":
+        case "readiness", "sleep", "body", "logSheet", "supplements", "labs":
             tab = .health
             let route: Route = switch screen {
             case "readiness": .readiness
+            case "sleep": .sleep
             case "supplements": .supplements
             case "labs": .labs
             default: .body
@@ -346,36 +359,64 @@ struct RootView: View {
         case "library":
             tab = .train
             trainPath.append(Route.library(dumbbells: false))
+        case "plans":
+            tab = .train
+            trainPath.append(Route.plans)
         case "howto":
             tab = .train
             trainPath.append(Route.howTo("Bench Press"))
-        case "loggerPad":
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(600))
-                session.start()
+        case "howtoDeadlift":
+            tab = .train
+            trainPath.append(Route.howTo("Deadlift"))
+        case "programWaves":
+            tab = .train
+            trainPath.append(Route.programs)
+            trainPath.append(Route.program("Training Max Waves"))
+        // The workout's stops are staged here, in the first update, with no
+        // waits: the logger or Done is in the first frame. Work deferred past
+        // the first frames (a `Task.sleep`, a run loop timer) often never ran
+        // at all on a busy runner, so a stop staged that way came out as the
+        // plain tab in full walks and on the smallest iPhone every time; the
+        // walk's log has the app's main thread when a stop is stuck. Each
+        // stop notes when it's on screen (`ScreenStage.ready`) and
+        // Scripts/screens.sh waits for it.
+        case "loggerEmpty", "loggerPad", "loggerMid", "record", "done", "logger":
+            ScreenStage.inline = true
+            // Once a process: a second appearance mustn't tick the sets again.
+            guard !ScreenStage.workoutStaged else { break }
+            ScreenStage.workoutStaged = true
+            MainWatch.start()
+            if screen == "loggerEmpty" {
+                session.startEmpty()
+                break
             }
-        case "loggerMid", "record", "done":
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(600))
-                session.start()
-                try? await Task.sleep(for: .milliseconds(500))
-                // A record needs a best to beat: 5 lb over it on set 1
-                // (the trained account's lifts have one).
-                if screen != "loggerMid", session.lift.best > 0 {
-                    session.pickWeight(session.lift.best + 5)
-                }
-                _ = session.log(0)
-                if screen != "record" {
-                    try? await Task.sleep(for: .milliseconds(400))
-                    _ = session.log(1)
-                }
-                if screen == "done" {
-                    // Three sets in, so it reads Trained, not a short session.
-                    try? await Task.sleep(for: .milliseconds(400))
-                    _ = session.log(2)
-                    try? await Task.sleep(for: .milliseconds(400))
-                    session.finish()
-                }
+            // "loggerPad": LoggerView opens the pad on set 1's weight when
+            // it appears.
+            session.start()
+            guard ["loggerMid", "record", "done"].contains(screen) else { break }
+            // A record needs a best to beat: 5 lb over it on set 1
+            // (the trained account's lifts have one).
+            if screen != "loggerMid", session.lift.best > 0 {
+                session.pickWeight(session.lift.best + 5)
+            }
+            _ = session.log(0)
+            if screen != "record" {
+                _ = session.log(1)
+            }
+            if screen == "done" {
+                // Three sets in, so it reads Trained, not a short session.
+                _ = session.log(2)
+                ScreenStage.note("staged sets")
+                session.finish()
+                ScreenStage.note("staged finish")
+            }
+            if screen == "loggerMid" {
+                // The stop is rest running with set 1's record in the tile;
+                // the record's own drop is the "record" stop. Its 20 s hold
+                // in UI tests lasted to the screenshot on some runs and not
+                // others, so it's put away here as a tap on it would.
+                _ = session.openRecordBanner()
+                session.recordSheetClosed()
             }
         case "profile", "iconPicker":
             // Profile drawn over the tabs from the first frame, as its cover
@@ -385,12 +426,18 @@ struct RootView: View {
             if screen == "iconPicker" { path.append(Route.appIcon) }
             profile.path = path
             profile.staged = true
-        case "logger":
-            // A cover needs the root on screen and settled first.
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(1500))
-                session.start()
-            }
+        case "homeActive", "trainActive":
+            // Home (or Train) with a workout under way: two sets logged,
+            // the logger put away, the workout bar over the nav.
+            tab = screen == "trainActive" ? .train : .home
+            ScreenStage.inline = true
+            guard !ScreenStage.workoutStaged else { break }
+            ScreenStage.workoutStaged = true
+            session.start()
+            _ = session.log(0)
+            _ = session.log(1)
+            session.showsLogger = false
+            ScreenStage.ready("active")
         default: tab = .home
         }
     }
@@ -401,7 +448,17 @@ struct RootView: View {
             content()
                 .toolbarVisibility(.hidden, for: .navigationBar)
                 .navigationDestination(for: Route.self) { route in
-                    RouteScreen(route: route, zoom: zoom) { path.wrappedValue = NavigationPath() }
+                    RouteScreen(route: route, zoom: zoom, reset: { path.wrappedValue = NavigationPath() },
+                                switchTo: { next in
+                                    // Train's tool pills: the page on top gives
+                                    // way to the next, at once, as a switch.
+                                    var t = Transaction()
+                                    t.disablesAnimations = true
+                                    withTransaction(t) {
+                                        if !path.wrappedValue.isEmpty { path.wrappedValue.removeLast() }
+                                        path.wrappedValue.append(next)
+                                    }
+                                })
                 }
                 .navigationDestination(for: CalendarLink.self) { _ in WorkoutCalendarView() }
                 .navigationDestination(for: YearInIronLink.self) { link in YearInIronPage(year: link.year) }
@@ -411,17 +468,137 @@ struct RootView: View {
     }
 }
 
+/// The screenshot walk's covers: the logger or Done is on screen. UI tests
+/// read it to ask again for a cover a busy launch dropped.
+enum ScreenStage {
+    static var coverUp = false
+    /// The walk draws the logger and Done in place of their covers.
+    static var inline = false
+    /// The walk's workout is started (and its sets ticked) once a process.
+    static var workoutStaged = false
+
+    /// The stop the walk asked for (`-screen`), UI tests only.
+    static var screen: String? {
+        Motion.uiTesting ? UserDefaults.standard.string(forKey: "screen") : nil
+    }
+
+    /// What each staged stop waits for: the piece that has to be on screen
+    /// before the walk's screenshot is worth taking.
+    private static func waitsFor(_ screen: String) -> String? {
+        switch screen {
+        case "logger", "loggerMid", "record", "loggerEmpty": "logger"
+        case "loggerPad": "pad"
+        case "done": "done"
+        case "editor": "editor"
+        case "trainActive", "homeActive": "active"
+        default: nil
+        }
+    }
+
+    /// Notes `piece` (the logger, the pad, Done, the editor) as on screen,
+    /// and "ready" when it is the piece this stop waits for. UI tests only.
+    static func ready(_ piece: String) {
+        guard let screen, let wanted = waitsFor(screen) else { return }
+        note(piece == wanted ? "ready \(piece)" : "shown \(piece)")
+    }
+
+    static func note(_ line: String) {
+        guard Motion.uiTesting else { return }
+        write(line)
+    }
+
+    private static var timedRuns = 0
+
+    /// Runs `work`, and for the first few runs in a UI-test process notes
+    /// when it started and how long it took.
+    static func timed<T>(_ label: String, _ work: () -> T) -> T {
+        guard Motion.uiTesting, timedRuns < 8 else { return work() }
+        timedRuns += 1
+        let started = Date()
+        note("\(label) start")
+        let out = work()
+        note("\(label) \(Int(Date().timeIntervalSince(started) * 1000)) ms")
+        return out
+    }
+
+    /// Appends a line to the file Scripts/screens.sh reads in the app's
+    /// container (Caches/screen-stage.txt) to know a staged stop is on
+    /// screen, with the seconds since the process started, so the walk's log
+    /// shows how long it took. From any thread (MainWatch's too).
+    nonisolated static func write(_ line: String) {
+        guard let url = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("screen-stage.txt") else { return }
+        let seconds = Perf.processStart().map { Date().timeIntervalSince1970 - $0 } ?? -1
+        let text = Data("\(line) \(String(format: "%.1f", seconds))s\n".utf8)
+        if let handle = try? FileHandle(forWritingTo: url) {
+            handle.seekToEndOfFile()
+            handle.write(text)
+            try? handle.close()
+        } else {
+            try? text.write(to: url)
+        }
+    }
+}
+
+/// The screenshot walk's check on the main thread, for its workout stops
+/// (UI tests only): a thread of its own asks the main queue to answer every
+/// second for a minute. One that takes over 3 s puts "main blocked" in the
+/// note file, then how long it took when it does answer, so a stop that
+/// never draws says whether the main thread was stuck or idle.
+nonisolated enum MainWatch {
+    static func start() {
+        let thread = Thread {
+            for i in 0..<60 {
+                let answered = DispatchSemaphore(value: 0)
+                let asked = Date()
+                DispatchQueue.main.async { answered.signal() }
+                if answered.wait(timeout: .now() + 3) == .timedOut {
+                    ScreenStage.write("main blocked")
+                    answered.wait()
+                    ScreenStage.write("main answered after \(String(format: "%.1f", Date().timeIntervalSince(asked)))s")
+                } else if i % 10 == 0 {
+                    ScreenStage.write("main ok")
+                }
+                Thread.sleep(forTimeInterval: 1)
+            }
+        }
+        thread.name = "MainWatch"
+        thread.start()
+    }
+}
+
+/// Runs a step of the screenshot walk's staging later on the main run
+/// loop, with a plain timer: no `Task.sleep`, whose wake-up needs a free
+/// thread of Swift's shared pool and came too late on a busy runner.
+/// UI tests only.
+final class StageTimer: NSObject {
+    private let body: () -> Void
+
+    private init(_ body: @escaping () -> Void) {
+        self.body = body
+    }
+
+    @objc private func fire() { body() }
+
+    static func after(_ seconds: TimeInterval, _ body: @escaping () -> Void) {
+        let target = StageTimer(body)
+        Timer.scheduledTimer(timeInterval: seconds, target: target, selector: #selector(StageTimer.fire), userInfo: nil, repeats: false)
+    }
+}
+
 /// The screen a `Route` pushes, the same in every tab's stack and in
 /// Profile's. `reset` empties the stack it's in (Programs' finish).
 private struct RouteScreen: View {
     let route: Route
     let zoom: Namespace.ID
     let reset: () -> Void
+    /// Puts another page in place of this one (Train's tool pills).
+    var switchTo: ((Route) -> Void)? = nil
 
     var body: some View {
         switch route {
         case .workout: WorkoutPreview()
-        case .programs: ProgramsView { reset() }
+        case .programs: ProgramsView(onFinish: { reset() }, switchTo: switchTo)
             .zoomDestination(ZoomID.programs, in: zoom)
         case .programDay: ProgramDayView()
         case .muscles: MusclesView().zoomDestination(ZoomID.muscles, in: zoom)
@@ -429,16 +606,19 @@ private struct RouteScreen: View {
         case .steps: StepsView().zoomDestination(ZoomID.steps, in: zoom)
         case .monthlyRecap: MonthlyRecapView().zoomDestination(ZoomID.monthlyRecap, in: zoom)
         case .water: WaterTrackerView().zoomDestination(ZoomID.water, in: zoom)
-        case .library(let dumbbells): ExerciseLibraryView(startKit: dumbbells ? .dumbbell : nil, pushed: true)
+        case .library(let dumbbells): ExerciseLibraryView(startKit: dumbbells ? .dumbbell : nil, pushed: true, switchTo: switchTo)
+        case .plans: PlansView(switchTo: switchTo)
         case .howTo(let name): LiftHowToPage(name: name)
         case .program(let name):
             if let p = TrainingProgram.named(name) {
                 ProgramDetailView(program: p) { reset() }
             }
         case .lift(let name): LiftPage(name: name)
+        case .allLifts: AllLiftsPage()
         case .records: PlateWallView()
         case .badges: BadgesView()
         case .readiness: ReadinessPage()
+        case .sleep: SleepPage()
         case .body: BodyPage()
         case .supplements: SupplementsPage()
         case .labs: LabsPage()
@@ -483,7 +663,7 @@ private struct ProfileRoot: View {
         NavigationStack(path: $presenter.path) {
             ProfileView { presenter.close() }
                 .navigationDestination(for: Route.self) { route in
-                    RouteScreen(route: route, zoom: zoom) { presenter.path = NavigationPath() }
+                    RouteScreen(route: route, zoom: zoom, reset: { presenter.path = NavigationPath() })
                 }
                 .navigationDestination(for: CalendarLink.self) { _ in WorkoutCalendarView() }
         }

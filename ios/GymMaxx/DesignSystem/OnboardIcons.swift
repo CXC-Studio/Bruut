@@ -31,6 +31,11 @@ nonisolated struct ObTone: Equatable, Sendable {
     static let violet = ObTone(hi: hex(0x9B8CFF), lo: hex(0x7462F7), ink: hex(0x8C7BFF), dot: hex(0x8C7BFF))
     /// One ink, for the controls (check, play, back) and the Connect heart.
     static func plain(_ c: Color) -> ObTone { ObTone(hi: c, lo: c, ink: c, dot: c) }
+    /// R1's icons on the red wash: the part you load or hold #E8E8EC, the
+    /// structure #9A9AA1, no step colour (the wash carries the colour).
+    static let mono = ObTone(hi: hex(0xE8E8EC), lo: hex(0x9A9AA1), ink: hex(0xE8E8EC), dot: hex(0xE8E8EC))
+    /// The brand red of the Connect button's heart.
+    static let heart = plain(hex(0xFF2A14))
 }
 
 /// The onboarding greys from the mockup.
@@ -47,6 +52,10 @@ enum ObInk {
     static let steel = Color(red: 0.173, green: 0.180, blue: 0.200)
     /// #0B0B0C: the Pro sheet.
     static let sheet = Color(red: 0.043, green: 0.043, blue: 0.047)
+    /// #1F1F22: a picked answer's tile on the wash (R1).
+    static let picked = Color(red: 0.122, green: 0.122, blue: 0.133)
+    /// Black 26%: the back circle and the Skip pill on the wash.
+    static let onWash = Color.black.opacity(0.26)
 }
 
 // MARK: - The icons

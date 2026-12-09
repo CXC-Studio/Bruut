@@ -4,13 +4,80 @@ import Observation
 import SwiftUI
 
 /// One night: hours asleep, and that day's HRV and resting heart rate if the
-/// Watch took them.
+/// Watch took them. When Apple Health has them, when you fell asleep and
+/// woke, and the night's stages (a watch's Awake, REM, Core and Deep).
 struct Night: Identifiable, Hashable {
     let date: Date
     let sleep: Double
     let hrv: Double?
     var restingHR: Double? = nil
+    /// The start of the night's first asleep sample.
+    var bed: Date? = nil
+    /// The end of the night's last asleep sample.
+    var up: Date? = nil
+    /// Only when the samples carry stages; an "asleep" night has none.
+    var stages: SleepStages? = nil
     var id: Date { date }
+}
+
+/// A night's stages as Apple Health recorded them, in order.
+nonisolated struct SleepStages: Hashable, Sendable {
+    nonisolated enum Stage: Int, Hashable, Sendable, CaseIterable {
+        case awake, rem, core, deep
+    }
+
+    nonisolated struct Span: Hashable, Sendable {
+        let stage: Stage
+        let start: Date
+        let end: Date
+        var seconds: TimeInterval { max(0, end.timeIntervalSince(start)) }
+    }
+
+    /// Oldest first.
+    let spans: [Span]
+
+    /// Seconds in a stage, overlaps counted once per sample.
+    func seconds(_ stage: Stage) -> TimeInterval {
+        spans.filter { $0.stage == stage }.reduce(0) { $0 + $1.seconds }
+    }
+
+    var start: Date? { spans.map(\.start).min() }
+    var end: Date? { spans.map(\.end).max() }
+
+    /// Stages from samples: nil unless at least one is REM, Core or Deep
+    /// (a night recorded only as "asleep" has no stages to draw).
+    static func from(_ spans: [Span]) -> SleepStages? {
+        guard spans.contains(where: { $0.stage != .awake }) else { return nil }
+        return SleepStages(spans: spans.sorted { $0.start < $1.start })
+    }
+}
+
+/// What the one Apple Health request asks for (`HealthKitRecovery
+/// .requestAccess`): onboarding's Apple Health step lists exactly these
+/// (`OnboardingWords.healthRows`), and a test holds the two together.
+enum HealthAsk: String, CaseIterable {
+    case sleep, hrv, restingHeartRate, workouts, weight, bodyFat, waist, steps, distance, flights, activeEnergy
+
+    /// Read: every kind.
+    static let read: [HealthAsk] = allCases
+    /// Saved: Bruut's own workouts, so they count in Fitness and the rings.
+    static let save: [HealthAsk] = [.workouts]
+
+    var objectType: HKObjectType {
+        switch self {
+        case .sleep: return HKCategoryType(.sleepAnalysis)
+        case .hrv: return HKQuantityType(.heartRateVariabilitySDNN)
+        case .restingHeartRate: return HKQuantityType(.restingHeartRate)
+        case .workouts: return HKObjectType.workoutType()
+        case .weight: return HKQuantityType(.bodyMass)
+        case .bodyFat: return HKQuantityType(.bodyFatPercentage)
+        case .waist: return HKQuantityType(.waistCircumference)
+        case .steps: return HKQuantityType(.stepCount)
+        case .distance: return HKQuantityType(.distanceWalkingRunning)
+        case .flights: return HKQuantityType(.flightsClimbed)
+        case .activeEnergy: return HKQuantityType(.activeEnergyBurned)
+        }
+    }
 }
 
 /// Reads sleep, HRV and resting heart rate that the iPhone and Watch
@@ -35,12 +102,8 @@ struct HealthKitRecovery: RecoveryReader {
     /// you turn on "Save to Apple Health" there (HealthKitBodySync).
     func requestAccess() async throws {
         guard HKHealthStore.isHealthDataAvailable() else { return }
-        let read: Set<HKObjectType> = [sleep, hrv, resting, HKObjectType.workoutType(),
-                                       HKQuantityType(.bodyMass), HKQuantityType(.bodyFatPercentage),
-                                       HKQuantityType(.waistCircumference),
-                                       HKQuantityType(.stepCount), HKQuantityType(.distanceWalkingRunning),
-                                       HKQuantityType(.flightsClimbed), HKQuantityType(.activeEnergyBurned)]
-        let share: Set<HKSampleType> = [HKObjectType.workoutType()]
+        let read: Set<HKObjectType> = Set(HealthAsk.read.map { $0.objectType })
+        let share: Set<HKSampleType> = Set(HealthAsk.save.compactMap { $0.objectType as? HKSampleType })
         try await store.requestAuthorization(toShare: share, read: read)
     }
 
@@ -64,6 +127,22 @@ struct HealthKitRecovery: RecoveryReader {
         for s in sleepSamples where asleep.contains(s.value) {
             byNight[cal.startOfDay(for: s.endDate), default: []].append((s.startDate, s.endDate))
         }
+        // The stages, when a watch recorded them (the same samples, read
+        // by kind): awake, REM, core and deep.
+        var spansByNight: [Date: [SleepStages.Span]] = [:]
+        for s in sleepSamples {
+            let stage: SleepStages.Stage?
+            switch HKCategoryValueSleepAnalysis(rawValue: s.value) {
+            case .awake?: stage = .awake
+            case .asleepREM?: stage = .rem
+            case .asleepCore?: stage = .core
+            case .asleepDeep?: stage = .deep
+            default: stage = nil
+            }
+            guard let stage else { continue }
+            spansByNight[cal.startOfDay(for: s.endDate), default: []]
+                .append(SleepStages.Span(stage: stage, start: s.startDate, end: s.endDate))
+        }
         var hrvByDay: [Date: [Double]] = [:]
         for s in hrvSamples {
             hrvByDay[cal.startOfDay(for: s.startDate), default: []].append(s.quantity.doubleValue(for: .secondUnit(with: .milli)))
@@ -80,7 +159,15 @@ struct HealthKitRecovery: RecoveryReader {
             guard hours > 1 else { return nil }
             let h = hrvByDay[day].map { $0.reduce(0, +) / Double($0.count) }
             let r = restingByDay[day].map { $0.reduce(0, +) / Double($0.count) }
-            return Night(date: day, sleep: hours, hrv: h, restingHR: r)
+            let bed = spans.map { $0.0 }.min()
+            let up = spans.map { $0.1 }.max()
+            // Awake spans count only inside the night, between bed and up.
+            let stageSpans = (spansByNight[day] ?? []).filter { span in
+                guard span.stage == .awake, let bed, let up else { return true }
+                return span.end > bed && span.start < up
+            }
+            return Night(date: day, sleep: hours, hrv: h, restingHR: r, bed: bed, up: up,
+                         stages: SleepStages.from(stageSpans))
         }
     }
 
@@ -170,7 +257,18 @@ final class Recovery {
     /// Bruut hasn't asked Apple Health yet, so the next step is to ask.
     /// Apple never says whether reading was allowed, so after asking, no
     /// permission and no data look the same.
-    var needsAccess: Bool { !asked && !Motion.uiTesting && HKHealthStore.isHealthDataAvailable() }
+    var needsAccess: Bool {
+        // The walk's owner state (-healthAsk YES): Bruut hasn't asked yet.
+        if Motion.uiTesting { return ProcessInfo.processInfo.arguments.contains("-healthAsk") }
+        return !asked && HKHealthStore.isHealthDataAvailable()
+    }
+
+    /// The walk's phone with no readiness or sleep (-healthOff YES): the
+    /// demo calls and nights stay away too. UI tests only.
+    static var walkOff: Bool {
+        Motion.uiTesting && ProcessInfo.processInfo.arguments.contains("-healthOff")
+            && UserDefaults.standard.bool(forKey: offKey)
+    }
 
     func connect() async {
         try? await reader.requestAccess()

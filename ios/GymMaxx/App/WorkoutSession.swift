@@ -269,6 +269,9 @@ final class WorkoutSession {
     var title = Mock.workoutName
     /// The finished workout, set once by finish().
     var summary: WorkoutSummary?
+    /// Everything the Done screen shows, worked out once by finish() after
+    /// the workout is in the log, so Done's first frame does no log-wide work.
+    @ObservationIgnored var doneSummary: DoneSummary?
     var isActive = false
     var showsLogger = false
     var showsDone = false
@@ -677,6 +680,19 @@ final class WorkoutSession {
     /// kit fits, else today's plan. Home, Train, the Start tab and the
     /// widget show this, and Start opens it.
     var today: TodayWorkout { TodayWorkout.current(plan: planItems(), planName: title) }
+
+    /// Today's workout as Start opens it between workouts, whatever is under
+    /// way now: the empty workout's "Or start from" offers it.
+    var todayBetweenWorkouts: TodayWorkout {
+        let plan = Self.todaysPlan()
+        let band = readiness?.band
+        let items = plan.lifts.map { lift in
+            let ready = Self.preparedForPlan(lift)
+            let list = Self.planned(ready, readiness: band).sets
+            return TodayWorkout.Item(lift: ready, sets: list.map { TodayWorkout.PlannedSet(weight: $0.weight, reps: $0.reps) })
+        }
+        return TodayWorkout.current(plan: items, planName: plan.name)
+    }
 
     /// Starts a workout `TodayWorkout` worked out: a program day with its
     /// own sets, or today's plan. A workout already under way just opens.
@@ -1583,6 +1599,18 @@ final class WorkoutSession {
         saveSoon()
     }
 
+    /// Empty workout's "Or start from": before its first set, the empty
+    /// workout gives way to the one `open` starts, as if that had been
+    /// started instead. Nothing was logged, so nothing is saved for it.
+    func replaceEmpty(with open: () -> Void) {
+        guard isActive, isEmptyWorkout, setsDone == 0, finishedAt == nil else { return }
+        isActive = false
+        restEndsAt = nil
+        discardSaved()
+        usePlan(Self.todaysPlan())
+        open()
+    }
+
     /// Start from a routine or a recent workout (Train's Start from): those
     /// lifts, from last time's weights, without becoming today's plan before
     /// or after. Use as today's plan, on a routine, is what changes the plan.
@@ -1612,7 +1640,14 @@ final class WorkoutSession {
         guard isActive, finishedAt == nil else { return }
         guard setsDone > 0 else { discard(); return }
         if pausedAt != nil { togglePause() }
-        let stamp = Date.now
+        // HomeDemo.now is now, except in the screenshot walk (-homeNow, UI
+        // tests only), whose workouts finish at its staged moment, 32 min
+        // after they began as the logger's clock reads, not on the day the
+        // walk happens to run.
+        let stamp = HomeDemo.now
+        if Motion.uiTesting, let began = startedAt, began > stamp {
+            startedAt = stamp.addingTimeInterval(-(32 * 60 + 14))
+        }
         finishedAt = stamp
         // An ad-hoc workout still has the stand-in name: the log, calendar
         // and share card get one from what was trained instead. A name the
@@ -1677,6 +1712,8 @@ final class WorkoutSession {
         RestAlerts.shared.endActivity()
         // The Lock Screen says it's saved for a couple of minutes, then goes.
         WorkoutLiveActivity.shared.end(final: activityState(finished: true))
+        // Done's numbers, once, now that the workout is in the log.
+        doneSummary = DoneSummary.make(session: self)
         showsLogger = false
         showsDone = true
     }

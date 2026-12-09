@@ -148,8 +148,7 @@ enum NotificationPlanner {
     /// One nudge, 8 days after the last workout, at your usual time. Each
     /// workout moves it, so it only ever fires once per lapse.
     static func scheduleComeback(lastWorkout: Date) async {
-        let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: ["comeback"])
+        await NotificationQueue.removePending(["comeback"])
         guard NotificationKind.comeback.isOn else { return }
         let usual = UserDefaults.standard.object(forKey: "usualHour") as? Int ?? 18
         let cal = Calendar.current
@@ -161,7 +160,7 @@ enum NotificationPlanner {
     /// The weekly recap and the workout reminder, rebuilt whenever settings change.
     static func refreshRecurring() async {
         let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: ["recap", "reminder"])
+        await NotificationQueue.removePending(["recap", "reminder"])
         if NotificationKind.recap.isOn {
             let r = TrainingLog.recap()
             let t = recap(workouts: r.sessions, records: r.records.count, weakSpot: nil)
@@ -185,6 +184,54 @@ enum NotificationPlanner {
             content.body = t.body(raw: usesRaw)
             var when = DateComponents(); when.hour = max(quietEnd, usual - 1); when.minute = 30
             try? await center.add(UNNotificationRequest(identifier: "reminder", content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: true)))
+        }
+    }
+}
+
+/// UNUserNotificationCenter's remove calls wait on the calling thread for
+/// the notification daemon's reply. On the main thread a daemon that is slow
+/// to answer freezes the app: the screenshot walk's Done never drew on an
+/// iPhone SE because `finish()` sat in `removePendingNotificationRequests`
+/// (RestAlerts' rest alert) waiting for a reply that never came (AUDIT.md,
+/// finding 1). Every remove goes through this serial queue instead, in the
+/// order asked, and so does the rest alert that follows one.
+nonisolated enum NotificationQueue {
+    private static let queue = DispatchQueue(label: "com.skyhuddle.bruut.notifications", qos: .utility)
+
+    /// Removes pending requests off the main thread; returns at once.
+    static func removePendingSoon(_ ids: [String]) {
+        queue.async { UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ids) }
+    }
+
+    /// Removes pending requests off the main thread, and returns once they
+    /// are gone, so a request added after it can't be removed by it.
+    static func removePending(_ ids: [String]) async {
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            queue.async {
+                UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ids)
+                done.resume()
+            }
+        }
+    }
+
+    /// Clears delivered notifications off the main thread.
+    static func removeAllDeliveredSoon() {
+        queue.async { UNUserNotificationCenter.current().removeAllDeliveredNotifications() }
+    }
+
+    /// The rest alert: the one pending "rest-end" request replaced, off the
+    /// main thread and after any remove asked for before it.
+    static func replaceRest(id: String, title: String, body: String, sound: String, after seconds: TimeInterval) {
+        queue.async {
+            let center = UNUserNotificationCenter.current()
+            center.removePendingNotificationRequests(withIdentifiers: [id])
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.body = body
+            content.sound = UNNotificationSound(named: UNNotificationSoundName(sound))
+            content.interruptionLevel = .timeSensitive
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, seconds), repeats: false)
+            center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
         }
     }
 }

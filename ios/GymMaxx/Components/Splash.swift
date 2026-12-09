@@ -54,6 +54,11 @@ struct BrandWordmark: View {
 
     private static let letters: [BrandGlyph.Letter] = [.b, .r, .u, .u, .t]
 
+    /// The mark's laid-out width at `height`: its letters and the gaps.
+    static func width(height: CGFloat) -> CGFloat {
+        letters.reduce(0) { $0 + BrandGlyph.width($1) } * height / 100 + CGFloat(letters.count - 1) * height * 0.09
+    }
+
     var body: some View {
         let color = ink ?? Sprint.red
         let stagger = Motion.stagger
@@ -74,62 +79,96 @@ struct BrandWordmark: View {
     }
 }
 
+/// The wordmark as one path, as `BrandWordmark` lays it out and shears it,
+/// so the splash's word lands exactly on Home's.
+nonisolated enum WordmarkPath {
+    static let letters: [BrandGlyph.Letter] = [.b, .r, .u, .u, .t]
+
+    /// BrandWordmark's 11° shear at `height`, about its box's top-left.
+    static func shear(height h: CGFloat) -> CGAffineTransform {
+        CGAffineTransform(a: 1, b: 0, c: -SplashScript.shear, d: 1, tx: h * SplashScript.shear / 2, ty: 0)
+    }
+
+    /// The laid-out width at `height` (BrandWordmark.width).
+    static func width(height h: CGFloat) -> CGFloat {
+        letters.reduce(0) { $0 + BrandGlyph.width($1) } * h / 100 + CGFloat(letters.count - 1) * h * 0.09
+    }
+
+    /// The five letters at `height`, the box's top-left at the origin, sheared.
+    static func path(height h: CGFloat) -> Path {
+        var p = Path()
+        var x: CGFloat = 0
+        for l in letters {
+            let w = BrandGlyph.width(l) * h / 100
+            p.addPath(BrandGlyph(letter: l).path(in: CGRect(x: x, y: 0, width: w, height: h)))
+            x += w + h * 0.09
+        }
+        return p.applying(shear(height: h))
+    }
+}
+
 // MARK: - When the splash shows, and for how long
 
 /// The launch splash's rules as plain numbers, so the tests hold them
-/// (DESIGN.md "Splash": D, Through the B, with the icon field):
-/// - a cold launch shows it for `longest` (1.2 s), a warm return (back
-///   within `warmWindow` of leaving, even if iOS ended the process
-///   meanwhile) shows nothing;
+/// (DESIGN.md "Splash": S-AE · Split, with S-A2 · Stamp as its fallback):
+/// - a cold launch shows it, a warm return (back within `warmWindow` of
+///   leaving, even if iOS ended the process meanwhile) shows nothing;
 /// - it shows only once onboarding is done, never under UI tests (unless a
 ///   screenshot holds it), and a deep link skips it (GymMaxxApp);
-/// - the plates clack onto the B at `clacks`, the B opens at `zoomStart`
-///   and Home settles from `homeFrom` (112%) to full size by the end;
+/// - Split takes 1.05 s and the Stamp 1.00 (`SplashScript`), never longer
+///   than `longest`; it never holds the app: Home is laid out underneath
+///   from the first frame;
 /// - a tap plays out the rest in `tapFinish` (0.2 s);
-/// - Reduce Motion gets the still mark and field, a hold and a cross-fade:
-///   no clacks, no zoom, Home at full size underneath;
-/// - after onboarding's payoff the same zoom plays from the loaded mark,
-///   with no clacks (`handoff`).
+/// - Reduce Motion: the mark holds to 0.25 s and cross-fades into Home by 0.55;
+/// - after onboarding's payoff the same splash plays from the mark
+///   (`handoff`); the first Home is day one, so it is the Stamp.
 nonisolated struct SplashPlan: Equatable, Sendable {
     enum Launch: Equatable, Sendable { case cold, warm }
     enum Style: Equatable, Sendable { case none, fade, full }
 
     let style: Style
-    /// Where on the timeline it starts: 0 on a launch, after the last
-    /// clack when the mark is already loaded.
+    /// Where on the timeline it starts: 0, the mark, as the launch image.
     let from: Double
-    /// Where it ends: Home, full size.
-    let total: Double
-    /// Home's scale under the window; it settles to 1.
-    let homeFrom: Double
-    /// When each plate lands on the B, nearest first.
-    let clacks: [Double]
-
-    /// Seconds on screen.
-    var length: Double { total - from }
 
     /// The longest a splash may take.
-    static let longest = 1.2
+    static let longest = 1.05
     /// A tap plays out the rest in this long.
     static let tapFinish = 0.2
-    /// The B starts to open into Home.
-    static let zoomStart = 0.44
     /// Back within ten minutes of leaving is a warm return.
     static let warmWindow: TimeInterval = 10 * 60
 
-    static let skipped = SplashPlan(style: .none, from: 0, total: 0, homeFrom: 1, clacks: [])
+    static let skipped = SplashPlan(style: .none, from: 0)
 
     /// The plan for this launch.
     static func plan(_ launch: Launch, reduceMotion: Bool) -> SplashPlan {
         guard launch == .cold else { return .skipped }
-        if reduceMotion { return SplashPlan(style: .fade, from: 0, total: 0.85, homeFrom: 1, clacks: []) }
-        return SplashPlan(style: .full, from: 0, total: 1.2, homeFrom: 1.12, clacks: [0.12, 0.23, 0.34])
+        return SplashPlan(style: reduceMotion ? .fade : .full, from: 0)
     }
 
-    /// Onboarding's payoff into the first Home: the zoom only.
+    /// Onboarding's payoff into the first Home: the same splash from the
+    /// mark (the payoff's own mark is the icon's).
     static func handoff(reduceMotion: Bool) -> SplashPlan {
-        if reduceMotion { return SplashPlan(style: .fade, from: 0.2, total: 0.85, homeFrom: 1, clacks: []) }
-        return SplashPlan(style: .full, from: 0.34, total: 1.2, homeFrom: 1.12, clacks: [])
+        plan(.cold, reduceMotion: reduceMotion)
+    }
+
+    /// Where it ends for this landing: Home.
+    func total(_ landing: SplashLanding) -> Double {
+        switch style {
+        case .none: 0
+        case .fade: SplashScript.fadeEnd
+        case .full: SplashScript.times(landing).total
+        }
+    }
+
+    /// Seconds on screen.
+    func length(_ landing: SplashLanding) -> Double { max(0, total(landing) - from) }
+
+    /// After a tap at timeline time `at`, the timeline `elapsed` seconds
+    /// later: the rest plays out in `tapFinish`, at an even speed.
+    static func skipping(from at: Double, elapsed: Double, total: Double) -> Double {
+        guard total > at else { return total }
+        let rate = (total - at) / tapFinish
+        return min(total, at + max(0, elapsed) * rate)
     }
 
     /// Cold, unless the app was last left less than `warmWindow` ago. A
@@ -145,53 +184,17 @@ nonisolated struct SplashPlan: Equatable, Sendable {
         if held { return true }
         return (launch == .cold) && onboarded && !uiTesting
     }
-}
 
-/// The splash's timeline as pure maths (splash.html, `makeD`): where the
-/// plates are, how far the mark has zoomed, and Home's scale, at a time.
-nonisolated enum ThroughTheB {
-    static func seg(_ t: Double, _ a: Double, _ b: Double) -> Double { min(1, max(0, (t - a) / (b - a))) }
-    static func lerp(_ a: Double, _ b: Double, _ p: Double) -> Double { a + (b - a) * p }
-    static func inQ(_ p: Double) -> Double { p * p }
-    static func outQ(_ p: Double) -> Double { 1 - (1 - p) * (1 - p) }
-    static func outC(_ p: Double) -> Double { 1 - pow(1 - p, 3) }
-    static func ioQ(_ p: Double) -> Double { p < 0.5 ? 2 * p * p : 1 - pow(-2 * p + 2, 2) / 2 }
-    /// A damped wobble that starts at 0 the moment something lands.
-    static func ring(_ tau: Double, _ amp: Double, _ hz: Double, _ damp: Double) -> Double {
-        tau < 0 ? 0 : amp * exp(-damp * tau) * sin(2 * .pi * hz * tau)
-    }
-
-    /// When each plate (far, middle, near) starts and lands.
-    static let starts: [Double] = [0.14, 0.06, 0]
-    static let lands: [Double] = [0.34, 0.23, 0.12]
-
-    /// Each piece's sideways offset in tile units (far, middle, near plate,
-    /// the B): the plates slide in from the left and clack on, each clack
-    /// nudging the B (a damped 9 Hz ring). No nudges without clacks.
-    static func offsets(_ t: Double, clacks: Bool) -> [Double] {
-        var out: [Double] = (0..<3).map { i in
-            let q = seg(t, starts[i], lands[i])
-            let from = -Double(3 - i) * 95
-            return q >= 1 ? 0 : from * (1 - inQ(q))
-        }
-        var nudge = 0.0
-        if clacks { for l in lands { nudge += ring(t - l, 9, 9, 22) } }
-        for i in 0..<3 where t >= lands[i] { out[i] += nudge }
-        out.append(nudge)
-        return out
-    }
-
-    /// How many times bigger the mark is: a wind-up to 94%, then 60 times
-    /// over 0.44 to 0.98, slow and then a rush.
-    static func zoom(_ t: Double) -> Double {
-        let wind = 1 - 0.06 * outQ(seg(t, 0.34, 0.46))
-        let p = seg(t, SplashPlan.zoomStart, 0.98)
-        return exp(lerp(log(wind), log(60), pow(p, 2.4)))
-    }
-
-    /// Home's scale behind the window: 112% to full size, easing out.
-    static func homeScale(_ t: Double, from: Double) -> Double {
-        lerp(from, 1, outC(seg(t, SplashPlan.zoomStart, 1.2)))
+    /// What plays: the plan's style and where the plates land. With no
+    /// wordmark measured there's nowhere to fly the word to, so the mark
+    /// cross-fades; a split needs all three of its squares measured, or it
+    /// plays the Stamp.
+    static func resolve(style: Style, home: SplashHome?, wordmark: Bool, days: Set<Int>) -> (style: Style, landing: SplashLanding) {
+        guard style == .full else { return (style, .stamp) }
+        guard wordmark else { return (.fade, .stamp) }
+        let landing = SplashLanding.pick(home)
+        let measured = landing.days.allSatisfy { days.contains($0.index) }
+        return (.full, measured ? landing : .stamp)
     }
 }
 
@@ -200,14 +203,23 @@ nonisolated enum ThroughTheB {
 enum SplashClock {
     static let leftKey = "splash.leftAt"
 
-    /// Screenshots (-uiTesting): `-splashAt 0.7` holds the splash at that
-    /// moment; `-splashHold YES` holds it at 0.2 s, the field settled.
+    /// Screenshots (-uiTesting): `-splashAt 0.48` holds the splash at that
+    /// moment; `-splashHold YES` holds it on the mark.
     static let frozen: Double? = {
         let d = UserDefaults.standard
         guard ProcessInfo.processInfo.arguments.contains("-uiTesting") else { return nil }
         if d.object(forKey: "splashAt") != nil { return d.double(forKey: "splashAt") }
-        return d.bool(forKey: "splashHold") ? 0.2 : nil
+        return d.bool(forKey: "splashHold") ? 0 : nil
     }()
+
+    /// Screenshots: `-reduceMotion` plays the Reduce Motion splash.
+    static let forcedReduceMotion: Bool = ProcessInfo.processInfo.arguments.contains("-uiTesting")
+        && ProcessInfo.processInfo.arguments.contains("-reduceMotion")
+
+    /// Screenshots: `-splashHandoff YES` holds the splash as it plays
+    /// after onboarding's payoff (the card arrives without moving).
+    static let forcedHandoff: Bool = ProcessInfo.processInfo.arguments.contains("-uiTesting")
+        && ProcessInfo.processInfo.arguments.contains("-splashHandoff")
 
     static var held: Bool { frozen != nil }
 
@@ -229,42 +241,163 @@ enum SplashClock {
     }
 }
 
+// MARK: - The stage: what the splash and Home share
+
+/// The splash over this launch's Home. Home reports where its wordmark and
+/// week squares are and what its card shows; the splash's clock is read by
+/// the splash and by Home's pieces as they arrive (`splashArrival`), so the
+/// two never drift apart. Nothing here holds the app: Home is laid out and
+/// working underneath from the first frame.
+@MainActor @Observable
+final class SplashStage {
+    static let shared = SplashStage()
+
+    nonisolated struct Tap: Equatable, Sendable {
+        let at: Date
+        let t: Double
+    }
+
+    /// A splash shows (or will) over this launch's Home: Home reports to it.
+    var live: Bool
+    /// The splash is on screen: Home's pieces wait for their moment.
+    var onScreen = false
+    var plan = SplashPlan.plan(.cold, reduceMotion: false)
+    var started: Date?
+    var tap: Tap?
+    /// Home's state, its wordmark's frame and its week squares' (global points).
+    var home: SplashHome?
+    /// The splash after onboarding's payoff into the first Home.
+    var handoff = false
+    var wordmark: CGRect?
+    var days: [Int: CGRect] = [:]
+    /// The screenshot walk's held moment.
+    let frozen: Double? = SplashClock.frozen
+
+    init() {
+        live = SplashClock.showsOnLaunch()
+    }
+
+    /// What plays (`SplashPlan.resolve`).
+    var picture: (style: SplashPlan.Style, landing: SplashLanding) {
+        SplashPlan.resolve(style: plan.style, home: home, wordmark: wordmark != nil, days: Set(days.keys))
+    }
+
+    /// The moment on the timeline: from the start at real speed, or after a
+    /// tap, sped up to end `tapFinish` later.
+    func time(_ now: Date) -> Double {
+        if let frozen { return frozen }
+        guard let started else { return plan.from }
+        let total = plan.total(picture.landing)
+        if let tap { return SplashPlan.skipping(from: tap.t, elapsed: now.timeIntervalSince(tap.at), total: total) }
+        return min(total, plan.from + now.timeIntervalSince(started))
+    }
+
+    /// Whether anything moves by itself.
+    var ticking: Bool { onScreen && frozen == nil && started != nil }
+
+    /// How a piece of Home looks now.
+    func look(_ part: SplashPart, at now: Date) -> SplashScript.Look {
+        guard onScreen else { return .shown }
+        let p = picture
+        return SplashScript.look(part, t: time(now), fading: p.style != .full, landing: p.landing, handoff: handoff)
+    }
+
+    func noteWordmark(_ frame: CGRect) {
+        guard live, wordmark != frame else { return }
+        wordmark = frame
+    }
+
+    func noteDay(_ index: Int, _ frame: CGRect) {
+        guard live, days[index] != frame else { return }
+        days[index] = frame
+    }
+
+    func noteHome(_ state: SplashHome) {
+        guard live, home != state else { return }
+        home = state
+    }
+
+    /// The splash is up.
+    func show(_ plan: SplashPlan, handoff: Bool = false) {
+        self.plan = plan
+        self.handoff = handoff
+        live = true
+        onScreen = true
+    }
+
+    /// The splash has gone: everything of Home shows.
+    func end() {
+        live = false
+        onScreen = false
+        handoff = false
+        started = nil
+        tap = nil
+    }
+}
+
+/// A piece of Home that arrives as the splash ends (`SplashScript.look`):
+/// hidden under the splash until its moment, then up into place. Outside
+/// the splash it's the piece as it is.
+struct SplashArrival: ViewModifier {
+    /// Nil: never waits (the same view off Home).
+    let part: SplashPart?
+
+    func body(content: Content) -> some View {
+        let stage = SplashStage.shared
+        TimelineView(.animation(minimumInterval: nil, paused: part == nil || !stage.ticking)) { timeline in
+            let look = part.map { stage.look($0, at: timeline.date) } ?? SplashScript.Look.shown
+            content
+                .opacity(look.opacity)
+                .offset(y: look.lift)
+        }
+    }
+}
+
+extension View {
+    func splashArrival(_ part: SplashPart?) -> some View { modifier(SplashArrival(part: part)) }
+
+    /// Tells the splash where this is (global points), for a piece it lands on.
+    func splashTarget(_ note: @escaping (CGRect) -> Void) -> some View {
+        onGeometryChange(for: CGRect.self) { (proxy: GeometryProxy) -> CGRect in
+            proxy.frame(in: .global)
+        } action: { (frame: CGRect) in
+            note(frame)
+        }
+    }
+}
+
 // MARK: - The splash
 
-/// D, Through the B (DESIGN.md "Splash"), 1.2 s over Home. The app icon's
-/// mark in brand red on black over a faint field of Bruut's equipment
-/// glyphs; the field settles in from the centre, the plates clack onto
-/// the B one by one (each clack sends a shudder through the field), the
-/// mark winds up, then grows sixty times into a window onto Home while the
-/// icons stream out past you. The mark's red clears into the wash's red,
-/// so Home simply appears; Home settles from 112%. A tap plays out the
-/// rest in 0.2 s. Reduce Motion: the still mark and field, a hold, a
-/// cross-fade. `handoff` is onboarding's payoff into the first Home: the
-/// same zoom from the loaded mark, no clacks.
+/// S-AE · Split (DESIGN.md "Splash"), over Home. The icon's mark splits: the
+/// B rises and becomes BRUUT, which travels to its place in Home's top row,
+/// while the three plates fall into this week's squares and squash into
+/// them; the red rises behind, thins into the wash, and Home arrives round
+/// them. With nothing honest to land on, S-A2 · Stamp. A tap plays out the
+/// rest in 0.2 s. Reduce Motion: the mark holds, then cross-fades.
 struct SplashView: View {
-    /// Home's scale under the splash, owned by GymMaxxApp.
-    @Binding var homeScale: CGFloat
     var handoff = false
     var done: () -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var started: Date?
-    @State private var tapped: (at: Date, t: Double)?
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @State private var finished = false
 
     private var plan: SplashPlan {
-        handoff ? SplashPlan.handoff(reduceMotion: reduceMotion) : SplashPlan.plan(.cold, reduceMotion: reduceMotion)
+        let reduce = systemReduceMotion || SplashClock.forcedReduceMotion
+        return handoff ? SplashPlan.handoff(reduceMotion: reduce) : SplashPlan.plan(.cold, reduceMotion: reduce)
     }
 
     var body: some View {
-        let current = plan
+        let stage = SplashStage.shared
         GeometryReader { geo in
-            let size = geo.size
-            let mark = CGPoint(x: size.width / 2, y: size.height * 360 / 736)
-            let field = IconField.layout(size: size, mark: mark, top: size.height * 46 / 736)
-            TimelineView(.animation(paused: SplashClock.frozen != nil)) { tl in
-                let t = time(tl.date, current)
+            let origin = geo.frame(in: .global).origin
+            TimelineView(.animation(minimumInterval: nil, paused: !stage.ticking)) { timeline in
+                let picture = stage.picture
+                let input = SplashFrame.Input(t: stage.time(timeline.date), style: picture.style, landing: picture.landing,
+                                              wordmark: stage.wordmark?.offsetBy(dx: -origin.x, dy: -origin.y),
+                                              days: stage.days.mapValues { $0.offsetBy(dx: -origin.x, dy: -origin.y) },
+                                              rest: stage.home?.rest ?? false)
+                let colours = SplashFrame.Colours(rest: input.rest)
                 Canvas { ctx, canvas in
-                    SplashFrame.draw(&ctx, size: canvas, t: t, plan: current, mark: mark, field: field)
+                    SplashFrame.draw(&ctx, size: canvas, input: input, colours: colours)
                 }
             }
         }
@@ -273,41 +406,20 @@ struct SplashView: View {
         .onTapGesture { skip() }
         .accessibilityElement()
         .accessibilityLabel("Bruut")
+        .onAppear { stage.show(plan, handoff: handoff) }
         .task { await run() }
-        .onDisappear { homeScale = 1 }
-    }
-
-    /// The moment on the timeline: from the start at real speed, or after
-    /// a tap, sped up to end `tapFinish` later.
-    private func time(_ now: Date, _ plan: SplashPlan) -> Double {
-        if let frozen = SplashClock.frozen { return frozen }
-        guard let started else { return plan.from }
-        if let tapped {
-            let rate = (plan.total - tapped.t) / SplashPlan.tapFinish
-            return min(plan.total, tapped.t + now.timeIntervalSince(tapped.at) * rate)
-        }
-        return min(plan.total, plan.from + now.timeIntervalSince(started))
+        .onDisappear { stage.end() }
     }
 
     private func run() async {
-        let plan = self.plan
-        if let frozen = SplashClock.frozen {
-            homeScale = plan.style == .full ? ThroughTheB.homeScale(frozen, from: plan.homeFrom) : 1
-            return
-        }
-        guard plan.style != .none else { finish(); return }
-        homeScale = plan.homeFrom
-        started = .now
-        if plan.style == .full {
-            let wait = max(0, SplashPlan.zoomStart - plan.from)
-            try? await Task.sleep(for: .milliseconds(Int(wait * 1000)))
-            if !Task.isCancelled, tapped == nil {
-                // Out of the window's rush: ease out, as the timeline does.
-                withAnimation(.timingCurve(0.215, 0.61, 0.355, 1, duration: plan.total - SplashPlan.zoomStart)) { homeScale = 1 }
-            }
-        }
-        while !Task.isCancelled, time(.now, plan) < plan.total {
-            try? await Task.sleep(for: .milliseconds(30))
+        let stage = SplashStage.shared
+        guard stage.frozen == nil else { return }
+        guard stage.plan.style != .none else { finish(); return }
+        stage.started = .now
+        while !Task.isCancelled {
+            let total = stage.plan.total(stage.picture.landing)
+            if stage.time(.now) >= total { break }
+            try? await Task.sleep(for: .milliseconds(16))
         }
         guard !Task.isCancelled else { return }
         finish()
@@ -315,86 +427,213 @@ struct SplashView: View {
 
     /// A tap: the rest plays out in 0.2 s.
     private func skip() {
-        guard !finished, tapped == nil, started != nil, SplashClock.frozen == nil else { return }
+        let stage = SplashStage.shared
+        guard !finished, stage.tap == nil, stage.started != nil, stage.frozen == nil else { return }
         let now = Date.now
-        tapped = (at: now, t: time(now, self.plan))
-        withAnimation(.easeOut(duration: SplashPlan.tapFinish)) { homeScale = 1 }
+        stage.tap = SplashStage.Tap(at: now, t: stage.time(now))
     }
 
     private func finish() {
         guard !finished else { return }
         finished = true
-        homeScale = 1
+        SplashStage.shared.end()
         done()
     }
 }
 
-/// One frame of the splash, drawn over Home: black everywhere but the
-/// mark (even-odd), the field outside the mark, then the mark's red.
+/// One frame of the splash, drawn over Home in the window's points.
 enum SplashFrame {
-    static let markWidth: CGFloat = 180
-    private static let centre = CGPoint(x: LoadedMark.bounds.midX, y: LoadedMark.bounds.midY)
+    struct Input {
+        var t: Double
+        var style: SplashPlan.Style
+        var landing: SplashLanding
+        var wordmark: CGRect?
+        var days: [Int: CGRect]
+        var rest: Bool
+    }
 
-    static func draw(_ ctx: inout GraphicsContext, size: CGSize, t: Double, plan: SplashPlan, mark at: CGPoint,
-                     field: [FieldIcon]) {
-        typealias M = ThroughTheB
-        let red = Sprint.red
-        let k0 = markWidth / LoadedMark.bounds.width
+    /// The colours, read once a frame.
+    struct Colours {
+        /// The icon's red: the mark, the B, the falling plates and the word on black.
+        var brand: Color
+        /// The plane that rises: the wash's own top colour, so it thins into it.
+        var plane: Color
+        var black: Color
+        var ink: Color
+        var trained: Color
+        var planned: Color
+        var tick: Color
+
+        init(rest: Bool) {
+            brand = SplashFrame.brand
+            plane = DayKind.top(rest: rest)
+            black = Sprint.bg
+            ink = Sprint.onRed
+            trained = Sprint.done
+            planned = HomeLook.planned
+            tick = HomeLook.tick
+        }
+    }
+
+    private static let brand = Sprint.red
+
+    /// Tile units to the screen, for the mark where the launch image has it.
+    private static func markTransform(_ mark: CGPoint) -> CGAffineTransform {
+        let k = SplashScript.k
+        let m = SplashScript.markMiddle
+        return CGAffineTransform(a: k, b: 0, c: 0, d: k, tx: mark.x - m.x * k, ty: mark.y - m.y * k)
+    }
+
+    static func draw(_ ctx: inout GraphicsContext, size: CGSize, input: Input, colours c: Colours) {
+        let mark = SplashScript.markCentre(size)
         let screen = Path(CGRect(origin: .zero, size: size))
-        if plan.style == .fade {
-            // Reduce Motion: the loaded mark on the still field fades in,
-            // holds, and cross-fades into Home.
-            let inA = M.seg(t, 0, 0.2), out = M.ioQ(M.seg(t, 0.6, 0.85))
-            ctx.fill(screen, with: .color(Sprint.bg.opacity(1 - out)))
-            let a = inA * (1 - out)
-            for it in field {
-                IconField.draw(&ctx, kind: it.kind, at: CGPoint(x: it.x, y: it.y), size: 30, alpha: 0.07 * Double(it.clear) * a)
-            }
-            let still = LoadedMark.path(k: k0, anchor: centre, at: at, offsets: [0, 0, 0, 0])
-            ctx.fill(still, with: .color(red.opacity(a)))
+        let pieces = LoadedMark.pieces
+        let toMark = markTransform(mark)
+        if input.style == .fade {
+            // Reduce Motion (and anywhere with nowhere to fly): the mark
+            // holds, then cross-fades into Home.
+            let a = SplashScript.fade(input.t)
+            guard a > 0.001 else { return }
+            ctx.fill(screen, with: .color(c.black.opacity(a)))
+            for piece in pieces { ctx.fill(piece.applying(toMark), with: .color(c.brand.opacity(a))) }
             return
         }
-        guard t < 0.98 else { return }
-        let offs = M.offsets(t, clacks: !plan.clacks.isEmpty).map { CGFloat($0) }
-        let z = M.zoom(t)
-        let aim = LoadedMark.aim
-        let c0 = CGPoint(x: at.x + (aim.x - centre.x) * k0, y: at.y + (aim.y - centre.y) * k0)
-        let mp = M.ioQ(M.seg(t, SplashPlan.zoomStart, 0.98))
-        let zc = CGPoint(x: M.lerp(c0.x, size.width / 2, mp), y: M.lerp(c0.y, size.height * 368 / 736, mp))
-        let markPath = LoadedMark.path(k: k0 * z, anchor: aim, at: zc, offsets: offs)
-        var hole = screen
-        hole.addPath(markPath)
-        // The last black (the B's slot, near the top) melts away instead of cutting.
-        let black = 1 - M.ioQ(M.seg(t, 0.92, 0.97))
-        ctx.fill(hole, with: .color(Sprint.bg.opacity(black)), style: FillStyle(eoFill: true))
-        let fade = 1 - M.ioQ(M.seg(t, 0.6, 0.9))
-        if fade > 0 {
+        guard input.style == .full, let target = input.wordmark else { return }
+        let times = SplashScript.times(input.landing)
+        guard input.t < times.total else { return }
+        let t = input.t
+        let w = SplashScript.word(t: t, times: times, mark: mark, target: target, screen: size)
+
+        // The plane: black above its 11° edge, its colour below, thinning onto the wash.
+        let lean = SplashScript.lean
+        let yLeft = w.edge + size.width / 2 * lean
+        let yRight = w.edge - size.width / 2 * lean
+        var above = Path()
+        above.addLines([CGPoint(x: -20, y: -80), CGPoint(x: size.width + 20, y: -80),
+                        CGPoint(x: size.width + 20, y: yRight - 20 * lean), CGPoint(x: -20, y: yLeft + 20 * lean)])
+        above.closeSubpath()
+        var below = Path()
+        below.addLines([CGPoint(x: -20, y: yLeft + 20 * lean), CGPoint(x: size.width + 20, y: yRight - 20 * lean),
+                        CGPoint(x: size.width + 20, y: size.height + 80), CGPoint(x: -20, y: size.height + 80)])
+        below.closeSubpath()
+        ctx.fill(above, with: .color(c.black))
+        if w.plane > 0.001 { ctx.fill(below, with: .color(c.plane.opacity(w.plane))) }
+
+        // The B, from the mark onto the big word's B.
+        let bBox = SplashScript.bBox
+        let s = w.bScale
+        let toB = CGAffineTransform(a: s, b: 0, c: 0, d: s, tx: w.bOrigin.x - bBox.minX * s, ty: w.bOrigin.y - bBox.minY * s)
+
+        // The plates.
+        if input.landing.isSplit {
+            for (i, day) in input.landing.days.enumerated() where i < 3 {
+                guard t < SplashScript.swap, let box = input.days[day.index] else { continue }
+                let from = SplashScript.plate(i, mark: mark)
+                let p = SplashScript.plate(i, t: t, from: from, to: box)
+                switch p.stage {
+                case .held, .falling:
+                    let moved = pieces[i].applying(toMark).offsetBy(dx: p.centre.x - from.midX, dy: p.centre.y - from.midY)
+                    ctx.fill(moved, with: .color(c.brand))
+                case .squashing:
+                    let colour = c.brand.mix(with: day.trained ? c.trained : c.planned, by: p.tint, in: .device)
+                    ctx.fill(leaning(centre: p.centre, size: p.size, lean: lean * p.lean, radius: p.radius), with: .color(colour))
+                case .landed:
+                    landed(&ctx, box, trained: day.trained, pulse: p.pulse, tick: p.tick,
+                           letter: HomeWeek.letters[max(0, min(6, day.index))], colours: c)
+                }
+            }
+        } else {
+            // The Stamp: the plates slide in behind the B's leading edge.
+            let a = CGPoint(x: 542, y: 258).applying(toB)
+            let b = CGPoint(x: 449.5, y: 742.7).applying(toB)
+            let slope = (b.x - a.x) / (b.y - a.y)
+            let xTop = a.x + (-80 - a.y) * slope
+            let xBottom = a.x + (size.height + 80 - a.y) * slope
+            var behind = Path()
+            behind.addLines([CGPoint(x: -40, y: -80), CGPoint(x: xTop, y: -80), CGPoint(x: xBottom, y: size.height + 80),
+                             CGPoint(x: -40, y: size.height + 80)])
+            behind.closeSubpath()
             ctx.drawLayer { layer in
-                layer.clip(to: hole, style: FillStyle(eoFill: true))
-                let fz = pow(z, 0.6)
-                let zx = Double(zc.x), zy = Double(zc.y)
-                for it in field {
-                    var a = 0.07 * Double(it.clear) * fade
-                    guard a > 0.002 else { continue }
-                    var s = 1.0
-                    var x = Double(it.x), y = Double(it.y)
-                    // Settle in from the centre outward, then a shudder per clack.
-                    let delay = Double(it.dn) * 0.1
-                    let p = M.outC(M.seg(t, delay, delay + 0.12))
-                    a *= p
-                    s = M.lerp(0.86, 1, p)
-                    for c in plan.clacks { x += M.ring(t - c - Double(it.d) / 1500, 1.6, 11, 20) }
-                    // The zoom: out from the zoom point, slower than the mark.
-                    if z != 1 {
-                        x = zx + (x - zx) * fz
-                        y = zy + (y - zy) * fz
-                        s *= pow(fz, 0.7)
-                    }
-                    IconField.draw(&layer, kind: it.kind, at: CGPoint(x: x, y: y), size: 30 * s, alpha: a)
+                layer.clip(to: behind)
+                for i in (0..<3).reversed() {
+                    let u = SplashScript.slid(i, t: t)
+                    guard u < 1 else { continue }
+                    let plate = SplashScript.plate(i, mark: mark)
+                    let edge = a.x + (plate.midY - a.y) * slope
+                    let dx = (edge - plate.minX + 2) * CGFloat(u)
+                    layer.fill(pieces[i].applying(toMark).offsetBy(dx: dx, dy: 0), with: .color(c.brand))
                 }
             }
         }
-        let clearing = t >= SplashPlan.zoomStart ? 1 - M.ioQ(M.seg(t, 0.5, 0.74)) : 1
-        if clearing > 0 { ctx.fill(markPath, with: .color(red.opacity(clearing))) }
+
+        if w.bOpacity > 0.001 {
+            ctx.fill(pieces[3].applying(toB), with: .color(c.brand.opacity(w.bOpacity)), style: FillStyle(eoFill: true))
+        }
+
+        // The word: fades in over the B, RUUT wipes out from it; red on
+        // black above the plane's edge, Home's black ink below it.
+        if w.opacity > 0.001 {
+            let h = target.height * w.scale
+            let word = WordmarkPath.path(height: h).offsetBy(dx: w.origin.x, dy: w.origin.y)
+            let full = WordmarkPath.width(height: h)
+            let wipe = Path(CGRect(x: -h, y: -h, width: h + full * w.shown, height: 3 * h))
+                .applying(WordmarkPath.shear(height: h))
+                .offsetBy(dx: w.origin.x, dy: w.origin.y)
+            ctx.drawLayer { layer in
+                layer.opacity = w.opacity
+                layer.clip(to: wipe)
+                var red = layer
+                red.clip(to: above)
+                red.fill(word, with: .color(c.brand), style: FillStyle(eoFill: true))
+                var black = layer
+                black.clip(to: below)
+                black.fill(word, with: .color(c.ink), style: FillStyle(eoFill: true))
+            }
+        }
+    }
+
+    /// A rounded parallelogram: `lean` is the top edge's run per unit of height.
+    static func leaning(centre: CGPoint, size: CGSize, lean: CGFloat, radius: CGFloat) -> Path {
+        let top = centre.y - size.height / 2
+        let bottom = centre.y + size.height / 2
+        let o = lean * size.height / 2
+        let tl = CGPoint(x: centre.x - size.width / 2 + o, y: top)
+        let tr = CGPoint(x: centre.x + size.width / 2 + o, y: top)
+        let br = CGPoint(x: centre.x + size.width / 2 - o, y: bottom)
+        let bl = CGPoint(x: centre.x - size.width / 2 - o, y: bottom)
+        let r = min(radius, size.width / 2, size.height / 2)
+        var p = Path()
+        p.move(to: CGPoint(x: (tl.x + tr.x) / 2, y: top))
+        p.addArc(tangent1End: tr, tangent2End: br, radius: r)
+        p.addArc(tangent1End: br, tangent2End: bl, radius: r)
+        p.addArc(tangent1End: bl, tangent2End: tl, radius: r)
+        p.addArc(tangent1End: tl, tangent2End: tr, radius: r)
+        p.closeSubpath()
+        return p
+    }
+
+    /// A landed square, drawn as Home's week strip draws it (HomeWeekStrip).
+    private static func landed(_ ctx: inout GraphicsContext, _ rect: CGRect, trained: Bool, pulse: CGFloat, tick: Double,
+                               letter: String, colours c: Colours) {
+        let wide = rect.width * pulse
+        let box = CGRect(x: rect.midX - wide / 2, y: rect.minY, width: wide, height: rect.height)
+        let shape = Path(roundedRect: box, cornerRadius: 10, style: .continuous)
+        ctx.fill(shape, with: .color(trained ? c.trained : c.planned))
+        if trained {
+            guard tick > 0.001 else { return }
+            let side = min(rect.width, rect.height) * 0.52
+            let mark = CGRect(x: rect.midX - side / 2, y: rect.midY - side / 2, width: side, height: side)
+            var inked = ctx
+            inked.opacity = tick
+            inked.stroke(HomeTick().path(in: mark), with: .color(c.tick),
+                         style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+        } else {
+            let text = Text(letter)
+                .font(HomeLook.squareLetter(rect.width * 0.3))
+                .foregroundStyle(Color.white)
+            ctx.draw(text, at: CGPoint(x: rect.midX, y: rect.midY - 4))
+            let dot = CGRect(x: rect.midX - 2, y: rect.maxY - 6 - 4, width: 4, height: 4)
+            ctx.fill(Path(ellipseIn: dot), with: .color(Color.white))
+        }
     }
 }

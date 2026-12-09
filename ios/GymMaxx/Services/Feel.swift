@@ -68,6 +68,10 @@ enum Feel {
     /// The splash: one heavy hit as the B lands.
     static func slam() { impact(.heavy, 1) }
 
+    /// Pull to refresh armed: the walker reaches the finish tick. Soft, so
+    /// a pull feels like a nudge, not a hit.
+    static func refreshArmed() { impact(.soft, 0.9) }
+
     /// Equipment's mechanical clunk: one rigid tap at `intensity` (a plate
     /// on the bar, a dumbbell picked). Follows the Haptics setting.
     static func clunk(_ intensity: CGFloat) { impact(.rigid, intensity) }

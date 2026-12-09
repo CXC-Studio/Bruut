@@ -35,9 +35,10 @@ targets:
         # Unbounded Bold (SIL Open Font License, Resources/Fonts), the
         # titles and big numbers of the Bruut AHEAD design.
         UIAppFonts: [Unbounded-Bold.ttf]
-        # The splash's first frame (DESIGN.md "Splash"): the mark, plates
-        # apart, on the app's black (Resources/Launch.xcassets,
-        # Scripts/launch-mark.py), so the launch lands on the same picture.
+        # The splash's first frame (DESIGN.md "Splash"): the icon's mark,
+        # plates on, 26 pt over the middle, on the app's black
+        # (Resources/Launch.xcassets, Scripts/launch-mark.py), so the launch
+        # lands on the same picture.
         UILaunchScreen:
           UIColorName: LaunchBlack
           UIImageName: LaunchMark

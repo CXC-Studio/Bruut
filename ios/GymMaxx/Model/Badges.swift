@@ -187,9 +187,12 @@ enum LiftBadgeRules {
     static func fromPhone() -> [LiftBadge] {
         let store = BodyStore.shared
         let now = BodyNumbers.shared.lb
+        // Now, or the screenshot walk's moment (-homeNow), so the badges
+        // agree with the streak and the wall at that moment.
+        let at = HomeDemo.now
         let input = Input(
-            logs: TrainingLog.logs,
-            sets: PlateWall.currentSets(),
+            logs: TrainingLog.logs.filter { $0.date <= at },
+            sets: PlateWall.currentSets(now: at).filter { $0.date <= at },
             kind: { name in
                 ExerciseLibrary.named(name).map { Kind(equipment: $0.equipment, pattern: $0.pattern, unilateral: $0.unilateral) }
             },
@@ -203,9 +206,9 @@ enum LiftBadgeRules {
                 }
                 return store.trendDays.isEmpty ? now : nil
             },
-            weeks: TrainingLog.summary(weeksBack: 600).weeks,
-            streak: TrainingLog.summary().streak,
-            records: PlateWall.current().map(\.date))
+            weeks: TrainingLog.summary(now: at, weeksBack: 600).weeks,
+            streak: TrainingLog.summary(now: at).streak,
+            records: PlateWall.current(now: at).filter { $0.date <= at }.map(\.date))
         return evaluate(input)
     }
 

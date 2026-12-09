@@ -42,6 +42,20 @@ enum AppTab: String, Hashable, CaseIterable, Identifiable {
 /// (44 tall) with a black icon and its name; the others are grey icons
 /// only, 50 × 44. The pill slides between tabs.
 struct BottomNav: View {
+    /// The pill's height, and the space under it above the home indicator.
+    static let height: CGFloat = 58
+    static let lift: CGFloat = Space.g1
+    /// The workout bar over the nav while a workout is under way, and the
+    /// gap between them.
+    static let accessory: CGFloat = 50
+    static let accessoryGap: CGFloat = Space.g2
+
+    /// What floats over the bottom safe area: the nav, and the workout bar
+    /// when one is under way.
+    static func floating(workout: Bool) -> CGFloat {
+        height + lift + (workout ? accessory + accessoryGap : 0)
+    }
+
     @Binding var selection: AppTab
     /// The current tab tapped again: its stack goes back to the root.
     var reselect: (AppTab) -> Void = { _ in }
@@ -60,7 +74,7 @@ struct BottomNav: View {
             }
         }
         .padding(7)
-        .frame(height: 58)
+        .frame(height: Self.height)
         .background {
             ZStack {
                 Capsule().fill(.ultraThinMaterial)
@@ -162,10 +176,12 @@ nonisolated struct PulseLine: Shape {
 /// says what the screen is.
 struct DayHeader: View {
     let title: String
+    /// The day it says: today, or the screenshot walk's moment.
+    var date: Date = .now
 
     var body: some View {
         HStack(spacing: Space.g3) {
-            Text("\(Day.today) · \(title)")
+            Text("\(Day.header(date)) · \(title)")
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(Color.white.opacity(0.86))
                 .lineLimit(1)

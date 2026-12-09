@@ -104,6 +104,15 @@ enum TrainPace {
         })
     }
 
+    /// Today's workout with nothing logged yet: each set's work plus its
+    /// lift's rest, no measured pace. Onboarding's payoff reads it, as the
+    /// first Home will once onboarding has started the log afresh.
+    static func freshEstimate(_ t: TodayWorkout) -> Int? {
+        WorkoutEstimate.minutes(t.items.map { (item: TodayWorkout.Item) -> WorkoutEstimate.Block in
+            WorkoutEstimate.Block(sets: item.sets.count, rest: item.lift.restSeconds)
+        }, minutesPerSet: nil)
+    }
+
     /// A list of lifts at their planned sets (the comeback, a routine).
     static func estimate(_ lifts: [Lift]) -> Int? {
         estimate(lifts.map { (lift: Lift) -> WorkoutEstimate.Block in
@@ -139,8 +148,7 @@ struct PastWorkout: Identifiable {
 
     /// The newest workouts on this phone, one per start time, newest first.
     /// Lifts Bruut can't place (a program's volume sets) are left out.
-    static func recent(limit: Int = 3) -> [PastWorkout] {
-        let all = LiftHistory.all
+    static func recent(limit: Int = 3, sets all: [LoggedSet] = LiftHistory.all) -> [PastWorkout] {
         guard !all.isEmpty else { return [] }
         let byDate = Dictionary(grouping: all, by: \.date)
         let names = Dictionary(TrainingLog.logs.compactMap { log in log.name.map { (log.date, $0) } }, uniquingKeysWith: { a, _ in a })
@@ -176,6 +184,20 @@ enum SavedRoutines {
     }
 
     static var all: [SavedPlan] { decode(UserDefaults.standard.data(forKey: key) ?? Data()) }
+
+    /// The plans the Plans page lists: yours, or under -uiTesting (which
+    /// never saves any) two of the demo lifter's days, so the walk shows
+    /// the page filled. Real accounts only ever see what they saved.
+    static var shown: [SavedPlan] {
+        guard Motion.uiTesting else { return all }
+        return DemoLog.days.filter { $0.name == "Upper Day" || $0.name == "Leg Day" }.map { day in
+            let lifts: [Lift] = day.lifts.compactMap { l in
+                guard let e = ExerciseLibrary.named(l.name), let top = l.table.last else { return nil }
+                return Lift.planned(e, scheme: "\(l.sets) × \(top.reps)", weight: top.weight)
+            }
+            return SavedPlan(name: day.name, lifts: lifts.map { $0.withoutHistory.saved })
+        }
+    }
 
     /// Saves the lifts under a name, replacing a routine of the same name.
     static func save(name: String, lifts: [Lift]) {

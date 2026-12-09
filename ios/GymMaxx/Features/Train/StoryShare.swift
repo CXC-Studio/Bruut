@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import Photos
+import ImageIO
 import UniformTypeIdentifiers
 
 // Getting a card out of the app: rendered to a PNG on the phone, then
@@ -35,8 +36,25 @@ struct StoryRender {
         let renderer = ImageRenderer(content: StoryCard(style: style, workout: workout, showsWeights: showsWeights))
         renderer.scale = StoryCanvas.scale
         renderer.isOpaque = style.isOpaque
-        guard let image = renderer.uiImage, let png = image.pngData() else { return nil }
+        guard let image = renderer.uiImage, let png = encodePNG(image) else { return nil }
         return StoryRender(style: style, image: image, file: StoryImage(png: png))
+    }
+
+    /// The card's PNG. ImageIO's PNG writer has now and then given nothing
+    /// back for a card it encodes fine on the next try (the log says
+    /// "zlib error", "No IDATs written into file"), so a failed write is
+    /// tried again, then once through ImageIO directly, before the card
+    /// counts as not rendered. The picture itself is the same every try.
+    static func encodePNG(_ image: UIImage) -> Data? {
+        for _ in 0..<2 {
+            if let png = image.pngData(), !png.isEmpty { return png }
+        }
+        guard let cg = image.cgImage else { return nil }
+        let out = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(out as CFMutableData, UTType.png.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(dest, cg, nil)
+        guard CGImageDestinationFinalize(dest), out.length > 0 else { return nil }
+        return out as Data
     }
 
     /// Draws the square card at 1080 × 1080. Nil if the renderer gives
@@ -45,7 +63,7 @@ struct StoryRender {
         let renderer = ImageRenderer(content: StorySquareCard(workout: workout, showsWeights: showsWeights))
         renderer.scale = StoryCanvas.scale
         renderer.isOpaque = true
-        guard let image = renderer.uiImage, let png = image.pngData() else { return nil }
+        guard let image = renderer.uiImage, let png = encodePNG(image) else { return nil }
         return StoryRender(style: .summary, image: image, file: StoryImage(png: png), square: true)
     }
 }

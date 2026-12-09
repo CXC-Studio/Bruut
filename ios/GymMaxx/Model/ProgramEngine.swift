@@ -396,7 +396,30 @@ enum ProgramEngine {
         guard let plan = ProgramCatalog.plan(program.id) else { return nil }
         let inputs = Inputs(kit: KitFit.kit, readiness: readiness, estimate: { estimate($0) },
                             rack: Loading.dumbbellRack, stack: { Loading.step($0) })
-        return day(plan, run: ProgramRun.run(for: program), inputs: inputs)
+        var run = ProgramRun.run(for: program)
+        // The screenshot walk opens a given day (-programDone 1: one day
+        // done, so the second), whatever this Simulator's run holds. UI
+        // tests only.
+        if Motion.uiTesting, let done = Int(UserDefaults.standard.string(forKey: "programDone") ?? "") {
+            run.done = max(0, done)
+        }
+        return day(plan, run: run, inputs: inputs)
+    }
+
+    /// The day `k` workouts after today's, from your run as it stands:
+    /// the same memory and kit, readiness as written (it isn't known yet).
+    /// Train's cards for the days to come.
+    static func ahead(_ program: TrainingProgram, by k: Int) -> ProgramDayPlan? {
+        guard let plan = ProgramCatalog.plan(program.id) else { return nil }
+        let inputs = Inputs(kit: KitFit.kit, readiness: .green, estimate: { estimate($0) },
+                            rack: Loading.dumbbellRack, stack: { Loading.step($0) })
+        var run = ProgramRun.run(for: program)
+        // The screenshot walk's day, as `today` reads it. UI tests only.
+        if Motion.uiTesting, let done = Int(UserDefaults.standard.string(forKey: "programDone") ?? "") {
+            run.done = max(0, done)
+        }
+        run.done += max(0, k)
+        return day(plan, run: run, inputs: inputs)
     }
 
     /// Day 1 of a program with nothing logged, for the rule's tests and as

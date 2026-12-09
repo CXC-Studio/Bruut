@@ -530,6 +530,8 @@ struct ActionButtonLabel: View {
     var ring: Double? = nil
     /// The logger's dock: 6 in, so the dock keeps its edges.
     var dock = false
+    /// On its own in the slot (train-pages.html): no inset, a 38 pt ring.
+    var flush = false
     var look: ActionLook = ActionLook.current
 
     var body: some View {
@@ -540,8 +542,9 @@ struct ActionButtonLabel: View {
         .frame(maxWidth: .infinity, minHeight: 56)
         .background(Sprint.primary, in: .capsule)
         .contentShape(.capsule)
-        .padding(dock ? EdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6)
-                      : EdgeInsets(top: 4, leading: 12, bottom: 12, trailing: 12))
+        .padding(flush ? EdgeInsets()
+                 : dock ? EdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6)
+                 : EdgeInsets(top: 4, leading: 12, bottom: 12, trailing: 12))
     }
 
     private var face: some View {
@@ -563,28 +566,28 @@ struct ActionButtonLabel: View {
     private var dockFace: some View {
         HStack(spacing: Space.g3) {
             Text(note.map { "\(title) · \($0)" } ?? title)
-                .font(.body.weight(.semibold))
+                .font(.body.weight(flush ? .bold : .semibold))
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Spacer(minLength: Space.g2)
             if let ring {
                 ZStack {
-                    Circle().stroke(Sprint.onPrimary.opacity(0.18), lineWidth: 2)
+                    Circle().stroke(Sprint.onPrimary.opacity(0.18), lineWidth: flush ? 3 : 2)
                     Circle()
                         .trim(from: 0, to: min(1, max(0, ring)))
-                        .stroke(Sprint.onPrimary, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                        .stroke(Sprint.onPrimary, style: StrokeStyle(lineWidth: flush ? 3 : 2, lineCap: .round))
                         .rotationEffect(.degrees(-90))
-                    Image(systemName: "checkmark").font(.caption2.weight(.black))
+                    Image(systemName: "checkmark").font(flush ? Font.subheadline.weight(.black) : Font.caption2.weight(.black))
                 }
-                .frame(width: 26, height: 26)
+                .frame(width: flush ? 38 : 26, height: flush ? 38 : 26)
                 .accessibilityHidden(true)
             } else {
                 mark.font(.subheadline.weight(.black))
             }
         }
-        .padding(.leading, Space.g5)
-        .padding(.trailing, Space.g4)
+        .padding(.leading, flush ? 22 : Space.g5)
+        .padding(.trailing, flush ? 10 : Space.g4)
     }
 
     @ViewBuilder private var mark: some View {

@@ -107,22 +107,17 @@ final class RestAlerts {
 
     private func disarmBackgroundAlert() {
         RestAlarm.shared.cancel()
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [notificationID])
+        // Off the main thread: the remove waits for the notification
+        // daemon, and finishing a workout runs through here.
+        NotificationQueue.removePendingSoon([notificationID])
     }
 
     // MARK: Notification fallback
 
     private func scheduleNotification(at date: Date, next: String) {
         guard NotificationKind.rest.isOn else { return }
-        let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: [notificationID])
-        let content = UNMutableNotificationContent()
         let text = NotificationPlanner.rest(next: next)
-        content.title = text.title
-        content.body = text.body(raw: NotificationPlanner.usesRaw)
-        content.sound = NotificationPlanner.restSound
-        content.interruptionLevel = .timeSensitive
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, date.timeIntervalSinceNow), repeats: false)
-        center.add(UNNotificationRequest(identifier: notificationID, content: content, trigger: trigger))
+        NotificationQueue.replaceRest(id: notificationID, title: text.title, body: text.body(raw: NotificationPlanner.usesRaw),
+                                      sound: Feel.installNotificationSounds(), after: date.timeIntervalSinceNow)
     }
 }
