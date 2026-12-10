@@ -212,16 +212,20 @@ jobs:
       # The one UI test a push runs (GymMaxxUITests/DoneFlowTests): a
       # workout finished through the real logger and Done covers, on this
       # Simulator and on the iPhone SE booted above. Done must come up.
-      # On 10 Dec 2026 the SE's boot ended with "Status=4294967295,
-      # isTerminal=YES" and `simctl bootstatus` never returned, so the step
-      # sat until its 20-minute limit with no test run. Each boot now has a
-      # time limit, a phone that doesn't boot is wiped and booted once more,
-      # and one that still doesn't boot fails the step with an error. Each
-      # test run has its own time limit; a run stopped by it fails too.
+      # Timings from green runs (9-10 Dec 2026): the regular phone takes 2
+      # to 6 minutes; the SE boots in about 90 s (bootstatus then prints
+      # "Status=4294967295, isTerminal=YES", which is normal here), and its
+      # first test run on that runtime takes 8 to 13 minutes, 7 to 8 of
+      # them before the test starts. The whole step took 13 to 20 minutes,
+      # so a 20-minute limit cut off slower runs with no clear message.
+      # Each boot now has a 150-second limit, a phone that doesn't boot is
+      # wiped and booted once more, and one that still doesn't boot fails
+      # the step with an error. Each test run is stopped after 15 minutes
+      # and then fails with an error. The step has 35 minutes.
       - name: Finish a workout and see Done (UI test)
         id: doneflow
         if: always() && steps.build.outcome == 'success' && env.SPEED_ONLY != 'true'
-        timeout-minutes: 20
+        timeout-minutes: 35
         working-directory: ios
         run: |
           set -o pipefail
@@ -274,9 +278,9 @@ jobs:
               continue
             fi
             rc=0
-            limit 420 doneflow "$udid" "$label" || rc=$?
+            limit 900 doneflow "$udid" "$label" || rc=$?
             if [ "$rc" -eq 124 ]; then
-              echo "::error::The Done UI test on the $label phone was stopped after 7 minutes (it passes in under 2)."
+              echo "::error::The Done UI test run on the $label phone was stopped after 15 minutes (green runs take 2 to 13)."
             fi
             [ "$rc" -eq 0 ] || status=1
             grep -h "DONE-FLOW" "build/doneflow-$label.log" | sed "s/^/$label: /" || true
@@ -334,6 +338,13 @@ jobs:
             ios/build/perf-summary.txt
             ios/build/perf.log
           if-no-files-found: warn
+
+      # Nothing after this needs a Simulator. Two booted iPhones beside the
+      # Release archive leave it less memory; twice on 10 Dec 2026 the
+      # runner "lost communication with the server" during the archive.
+      - name: Shut down the Simulators
+        if: always() && env.SPEED_ONLY != 'true'
+        run: xcrun simctl shutdown all || true
 
       - name: Build the Watch app
         if: always() && env.SPEED_ONLY != 'true'
