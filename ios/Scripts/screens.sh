@@ -406,6 +406,27 @@ onboarding_shots() {
   shot s69b-ob-handoff-home         $HANDOFF -screen home
 }
 
+# Home (nav-30, mockups/nav-iter/nav-30-spec.md) in its states, with
+# the mockup's numbers: 2,310 steps and 58 oz, Sunday 7:42 AM on PPL's
+# Push day, Mon, Wed and Fri trained (the last one this week). Then done
+# with a record, the rest day after a full week, day one, under way, a long
+# name, and the glance under the first screen (-homeScrolled).
+HOME_A="-uiTesting -onboarded YES -firstWorkoutDone YES -healthOff YES -waterOz 58 -stepsToday 2310 -untrainedToday -userName Sam $PPL -programDone 0 $AM -demoAtHomeNow"
+HOME_C="-uiTesting -onboarded YES -firstWorkoutDone YES -healthOff YES -waterOz 58 -stepsToday 2310 -userName Sam $PPL -programDone 0 -trainedToday -trainedRecord $PM -demoAtHomeNow"
+HOME_D="-uiTesting -onboarded YES -firstWorkoutDone YES -healthOff YES -waterOz 58 -stepsToday 2310 -untrainedToday -userName Sam $WAVES -homeNow 2026-12-06T10:05 -homeWeek x-x-xx- -demoAtHomeNow"
+HOME_E="-uiTesting -onboarded YES -firstWorkoutDone NO -healthOff YES -waterOz 0 -stepsToday 0 -userName Sam $PPL -programDone 0 -homeNow 2026-12-06T07:42"
+HOME_F="-uiTesting -onboarded YES -firstWorkoutDone YES -healthOff YES -waterOz 58 -stepsToday 2310 -untrainedToday -userName Sam -program Tiered_LP -programDone 1 $AM -demoAtHomeNow"
+home_shots() {
+  local p="$1"
+  WAIT=10 shot "${p}a-push-day"        $HOME_A -screen home
+  shot "${p}a-glance"                  $HOME_A -homeScrolled -screen home
+  shot "${p}c-done-record"             $HOME_C -screen home
+  shot "${p}d-rest"                    $HOME_D -screen home
+  shot "${p}e-day-one"                 $HOME_E -screen home
+  shot "${p}f-long-name"               $HOME_F -screen home
+  WAIT=12 STAGED=1 shot "${p}b-under-way" $TRAINED $PPL -userName Sam -screen homeActive
+}
+
 # Warm up once: the first launch after install is slow.
 xcrun simctl launch "$UDID" "$BUNDLE" $TRAINED >/dev/null; sleep 15
 # A small iPhone the walk has just created and booted is busy for a while
@@ -437,6 +458,11 @@ if [ "${SET:-all}" = "small" ]; then
     xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
     exit 0
   fi
+  if [ "${ONLY:-all}" = "home" ]; then
+    home_shots "s200-$T-home-"
+    xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
+    exit 0
+  fi
   train_shots "s110-$T-"
   new_ui_se_shots "$T"
   # The program page's week card (s111 on the big phone) at SE width.
@@ -460,6 +486,13 @@ if [ "${SET:-all}" = "small" ]; then
   refresh_shots "s160-$T-"
   # Done with its share sheet up: last, as it finishes a workout.
   WAIT=18 STAGED=1 shot "s157-$T-share" $LOGGER -screen share
+  xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
+  exit 0
+fi
+
+# ONLY=home: Home in its states (nav-30), then stop.
+if [ "${ONLY:-all}" = "home" ]; then
+  home_shots "s200-home-"
   xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
   exit 0
 fi

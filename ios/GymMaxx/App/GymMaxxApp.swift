@@ -214,15 +214,11 @@ struct RootView: View {
             if !keyboardUp {
                 VStack(spacing: BottomNav.accessoryGap) {
                     if session.isActive {
+                        // In the nav's glass (nav-30): the two never
+                        // overlap, so no container joins them.
                         WorkoutAccessory()
-                            .frame(height: BottomNav.accessory)
-                            .background {
-                                ZStack {
-                                    Capsule().fill(.ultraThinMaterial)
-                                    Capsule().fill(BottomNav.fill)
-                                }
-                            }
-                            .overlay { Capsule().strokeBorder(Color.white.opacity(0.09), lineWidth: 1) }
+                            .frame(minHeight: BottomNav.accessory)
+                            .glassEffect(.regular.tint(BottomNav.tint), in: .capsule)
                             .padding(.horizontal, Space.gutter)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }

@@ -316,6 +316,10 @@ struct HalftoneBody: View {
     /// Dots per unit of the figure's height. Set, the spacing follows the
     /// figure's size (2.4 to 5.2 pt) in place of `spacing`.
     var density: CGFloat? = nil
+    /// The lit muscles' ink alone, the rest of the body as drawn: Home's
+    /// brand red on a training day, green once done, white 60% for
+    /// tomorrow's muscles on a rest day. Nil is `tint`, or white.
+    var litColor: Color? = nil
 
     var body: some View {
         GeometryReader { geo in
@@ -323,7 +327,7 @@ struct HalftoneBody: View {
                 min(5.2, max(2.4, HalftoneDots.scale(region: region, size: geo.size) / max(1, d)))
             } ?? spacing
             let paint = HalftoneDots.paint(side: side, lit: lit, region: region, size: geo.size, spacing: gap)
-            let litInk = tint ?? HomeLook.lit
+            let litInk = litColor ?? tint ?? HomeLook.lit
             let restInk = tint.map { $0.opacity(0.2) } ?? HomeLook.bodyDot
             let dimInk = tint.map { $0.opacity(0.14) } ?? HomeLook.bodyDim
             Canvas { ctx, _ in

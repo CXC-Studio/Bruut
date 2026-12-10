@@ -37,10 +37,11 @@ enum AppTab: String, Hashable, CaseIterable, Identifiable {
 
 // MARK: - Bottom nav
 
-/// The floating frosted pill: 58 tall, fully rounded, dark grey at 82% over
-/// a blur with a 1 pt white 9% stroke. The current tab is a brand red pill
-/// (44 tall) with a black icon and its name; the others are grey icons
-/// only, 50 × 44. The pill slides between tabs.
+/// The floating Liquid Glass pill (nav-30, GLASS11): 58 tall, fully
+/// rounded, the system's glass tinted dark (#1C1C20 at 46%). The current tab
+/// is a solid brand red pill (44 tall, never tinted glass) with a black icon
+/// and its name; the others are icons only in white 90%, 50 × 44. The pill
+/// slides between tabs. Reduce Transparency is the glass's own.
 struct BottomNav: View {
     /// The pill's height, and the space under it above the home indicator.
     static let height: CGFloat = 58
@@ -62,10 +63,15 @@ struct BottomNav: View {
     @Namespace private var pill
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// #7D7D84: a tab that isn't current.
-    static let idle = Color(red: 0.490, green: 0.490, blue: 0.518)
-    /// The nav's fill over the blur.
+    /// White 90%: a tab that isn't current.
+    static let idle = Color.white.opacity(0.9)
+    /// The frosted fill the logger's and Done's own floating pills keep.
     static let fill = Color(red: 0.106, green: 0.106, blue: 0.114).opacity(0.82)
+    /// #1C1C20: the glass's tint, solid. Health's idle heart cuts its pulse
+    /// in it.
+    static let glassInk = Color(red: 28 / 255, green: 28 / 255, blue: 32 / 255)
+    /// The glass's tint: #1C1C20 at 46%. The workout bar wears the same.
+    static let tint = glassInk.opacity(0.46)
 
     var body: some View {
         HStack(spacing: 2) {
@@ -75,14 +81,7 @@ struct BottomNav: View {
         }
         .padding(7)
         .frame(height: Self.height)
-        .background {
-            ZStack {
-                Capsule().fill(.ultraThinMaterial)
-                Capsule().fill(Self.fill)
-            }
-        }
-        .overlay { Capsule().strokeBorder(Color.white.opacity(0.09), lineWidth: 1) }
-        .shadow(color: .black.opacity(0.35), radius: 18, y: 8)
+        .glassEffect(.regular.tint(Self.tint), in: .capsule)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Tabs")
         .accessibilityIdentifier("bottomNav")
@@ -125,7 +124,7 @@ struct BottomNav: View {
 
     @ViewBuilder private func icon(_ tab: AppTab, on: Bool) -> some View {
         if tab == .health {
-            HeartPulseIcon(cut: on ? Sprint.red : Self.fill)
+            HeartPulseIcon(cut: on ? Sprint.red : Self.glassInk)
                 .frame(width: 20, height: 18)
         } else {
             Image(systemName: tab.symbol)

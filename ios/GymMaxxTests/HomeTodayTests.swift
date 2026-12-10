@@ -371,11 +371,17 @@ struct HomeCardTests {
     }
 
     @Test func todaysPlaceInTheWeek() {
-        #expect(HomeCardWords.position(done: 3, target: 4) == "4th of 4")
-        #expect(HomeCardWords.position(done: 0, target: 4) == "1st of 4")
-        // Past the target it counts on.
-        #expect(HomeCardWords.position(done: 4, target: 4) == "5th this week")
-        #expect(HomeCardWords.position(done: 2, target: 0) == nil)
+        // Plain words (owner, 10 Dec 2026): the one that meets the target
+        // is the last one, the first is the first, the rest count.
+        #expect(HomeCardWords.place(done: 3, target: 4) == "Last one this week")
+        #expect(HomeCardWords.place(done: 0, target: 4) == "First of the week")
+        #expect(HomeCardWords.place(done: 1, target: 4) == "2 of 4 this week")
+        #expect(HomeCardWords.place(done: 2, target: 4) == "3 of 4 this week")
+        // A one-a-week target: the first is also the last.
+        #expect(HomeCardWords.place(done: 0, target: 1) == "Last one this week")
+        // Past the target it says so.
+        #expect(HomeCardWords.place(done: 4, target: 4) == "Extra one this week")
+        #expect(HomeCardWords.place(done: 2, target: 0) == nil)
     }
 
     @Test func theEyebrowInEachState() {
@@ -383,17 +389,24 @@ struct HomeCardTests {
         func eyebrow(_ day: HomeDay, trained: Bool = false, at: String? = nil, off: Int? = nil) -> String {
             HomeCardWords.eyebrow(day, week: w, trainedToday: trained, doneAt: at, daysOff: off)
         }
-        #expect(eyebrow(.plan(deload: false)) == "Today · 4th of 4")
-        #expect(eyebrow(.plan(deload: true)) == "Lighter week · 4th of 4")
+        #expect(eyebrow(.plan(deload: false)) == "Today · Last one this week")
+        #expect(eyebrow(.plan(deload: true)) == "Lighter week · Last one this week")
         #expect(eyebrow(.trained(record: true), trained: true, at: "8:31 AM") == "Today · Done 8:31 AM")
         #expect(eyebrow(.trained(record: false), trained: true) == "Today · Done")
-        #expect(eyebrow(.underWay) == "Under way · 4th of 4")
+        #expect(eyebrow(.underWay) == "Under way · Last one this week")
         // A second workout under way on a trained day has no place to count.
         #expect(eyebrow(.underWay, trained: true) == "Under way")
         #expect(eyebrow(.rest) == "Today · Rest day")
         #expect(eyebrow(.dayOne) == "Day one")
         #expect(eyebrow(.comeback, off: 12) == "Welcome back · 12 days off")
         #expect(eyebrow(.comeback) == "Welcome back")
+        // Earlier in the week the count says where today is.
+        let wednesday = week("x-p-pp-", today: 2)
+        #expect(HomeCardWords.eyebrow(.plan(deload: false), week: wednesday, trainedToday: false, doneAt: nil, daysOff: nil)
+                == "Today · 2 of 4 this week")
+        let monday = week("p-p-pp-", today: 0)
+        #expect(HomeCardWords.eyebrow(.plan(deload: false), week: monday, trainedToday: false, doneAt: nil, daysOff: nil)
+                == "Today · First of the week")
     }
 
     @Test func aRestDaySaysWhenTheNextWorkoutIs() {

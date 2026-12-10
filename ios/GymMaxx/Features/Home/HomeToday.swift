@@ -350,12 +350,17 @@ nonisolated enum HomeCardWords {
         }
     }
 
-    /// Today's workout's place in the week, when today isn't trained yet:
-    /// "4th of 4", or past the target "5th this week".
-    static func position(done: Int, target: Int) -> String? {
+    /// Today's workout's place in the week, in plain words, when today
+    /// isn't trained yet (owner, 10 Dec 2026: "4th of 4" didn't read): "Last
+    /// one this week" when it meets the target, "First of the week", "2 of 4
+    /// this week", or past the target "Extra one this week".
+    static func place(done: Int, target: Int) -> String? {
         guard target > 0 else { return nil }
         let nth = max(0, done) + 1
-        return nth <= target ? "\(ordinal(nth)) of \(target)" : "\(ordinal(nth)) this week"
+        if nth == target { return "Last one this week" }
+        if nth > target { return "Extra one this week" }
+        if nth == 1 { return "First of the week" }
+        return "\(nth) of \(target) this week"
     }
 
     /// A rest day's line over the next workout: "Next · tomorrow",
@@ -367,15 +372,15 @@ nonisolated enum HomeCardWords {
     /// The eyebrow in each state. `doneAt` is the last finish time today
     /// ("8:31 AM"), `daysOff` the days since the last workout.
     static func eyebrow(_ day: HomeDay, week: HomeWeek, trainedToday: Bool, doneAt: String?, daysOff: Int?) -> String {
-        let place = trainedToday ? nil : position(done: week.done, target: week.target)
+        let spot = trainedToday ? nil : Self.place(done: week.done, target: week.target)
         switch day {
         case .plan(let deload):
             let head = deload ? "Lighter week" : "Today"
-            return place.map { "\(head) · \($0)" } ?? head
+            return spot.map { "\(head) · \($0)" } ?? head
         case .trained:
             return doneAt.map { "Today · Done \($0)" } ?? "Today · Done"
         case .underWay:
-            return place.map { "Under way · \($0)" } ?? "Under way"
+            return spot.map { "Under way · \($0)" } ?? "Under way"
         case .rest:
             return "Today · Rest day"
         case .dayOne:
