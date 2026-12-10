@@ -212,6 +212,12 @@ jobs:
       # The one UI test a push runs (GymMaxxUITests/DoneFlowTests): a
       # workout finished through the real logger and Done covers, on this
       # Simulator and on the iPhone SE booted above. Done must come up.
+      # On 10 Dec 2026 the SE's boot ended with "Status=4294967295,
+      # isTerminal=YES" and `simctl bootstatus` never returned, so the step
+      # sat until its 20-minute limit with no test run. Each boot now has a
+      # time limit, a phone that doesn't boot is wiped and booted once more,
+      # and one that still doesn't boot fails the step with an error. Each
+      # test run has its own time limit; a run stopped by it fails too.
       - name: Finish a workout and see Done (UI test)
         id: doneflow
         if: always() && steps.build.outcome == 'success' && env.SPEED_ONLY != 'true'
@@ -219,19 +225,60 @@ jobs:
         working-directory: ios
         run: |
           set -o pipefail
+          # Runs a command for at most $1 seconds. Returns 124 when it was
+          # stopped for running out of time.
+          limit() {
+            local secs=$1 pid dog rc=0 mark
+            shift
+            mark="$RUNNER_TEMP/time-up-$RANDOM-$$"
+            "$@" &
+            pid=$!
+            ( sleep "$secs"; touch "$mark"; pkill -TERM -P "$pid"; kill -TERM "$pid" ) >/dev/null 2>&1 &
+            dog=$!
+            wait "$pid" || rc=$?
+            kill "$dog" >/dev/null 2>&1 || true
+            wait "$dog" 2>/dev/null || true
+            if [ -e "$mark" ]; then rm -f "$mark"; return 124; fi
+            return $rc
+          }
+          # Boots a Simulator within 150 seconds. If it doesn't come up, it
+          # is shut down, wiped and booted once more.
+          boot() {
+            local udid=$1 label=$2 rc=0
+            limit 60 xcrun simctl boot "$udid" >/dev/null 2>&1 || true
+            limit 150 xcrun simctl bootstatus "$udid" -b || rc=$?
+            [ "$rc" -eq 0 ] && return 0
+            echo "::warning::The $label Simulator didn't boot (exit $rc, 124 is the 150-second limit). Wiping it and booting it once more."
+            limit 60 xcrun simctl shutdown "$udid" || true
+            limit 60 xcrun simctl erase "$udid" || true
+            limit 60 xcrun simctl boot "$udid" >/dev/null 2>&1 || true
+            limit 150 xcrun simctl bootstatus "$udid" -b
+          }
+          doneflow() {
+            xcodebuild test-without-building \
+              -project GymMaxx.xcodeproj \
+              -scheme GymMaxx \
+              -destination "id=$1" \
+              -derivedDataPath build/DerivedData \
+              -resultBundlePath "build/DoneFlow-$2.xcresult" \
+              -only-testing:GymMaxxUITests/DoneFlowTests \
+              2>&1 | tee "build/doneflow-$2.log" | xcbeautify --renderer github-actions
+          }
           status=0
           for pair in "regular:${{ steps.sim.outputs.udid }}" "se:${{ steps.sim.outputs.se }}"; do
             label="${pair%%:*}"; udid="${pair#*:}"
             [ -n "$udid" ] || { echo "::warning::No Simulator for the $label phone"; continue; }
-            xcrun simctl bootstatus "$udid" -b || { echo "::warning::The $label Simulator didn't boot"; continue; }
-            xcodebuild test-without-building \
-              -project GymMaxx.xcodeproj \
-              -scheme GymMaxx \
-              -destination "id=$udid" \
-              -derivedDataPath build/DerivedData \
-              -resultBundlePath "build/DoneFlow-$label.xcresult" \
-              -only-testing:GymMaxxUITests/DoneFlowTests \
-              2>&1 | tee "build/doneflow-$label.log" | xcbeautify --renderer github-actions || status=1
+            if ! boot "$udid" "$label"; then
+              echo "::error::The $label Simulator didn't boot, even after a wipe and a second try, so the Done UI test didn't run on it."
+              status=1
+              continue
+            fi
+            rc=0
+            limit 420 doneflow "$udid" "$label" || rc=$?
+            if [ "$rc" -eq 124 ]; then
+              echo "::error::The Done UI test on the $label phone was stopped after 7 minutes (it passes in under 2)."
+            fi
+            [ "$rc" -eq 0 ] || status=1
             grep -h "DONE-FLOW" "build/doneflow-$label.log" | sed "s/^/$label: /" || true
           done
           exit $status
