@@ -4,6 +4,8 @@ import Combine
 
 @main
 struct GymMaxxApp: App {
+    /// Health's step observer, set up as the app launches (StepsWake).
+    @UIApplicationDelegateAdaptor(BruutAppDelegate.self) private var appDelegate
     @State private var session = WorkoutSession()
     @AppStorage("onboarded") private var onboarded = false
     @Environment(\.scenePhase) private var scenePhase

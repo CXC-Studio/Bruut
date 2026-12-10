@@ -48,6 +48,10 @@ targets:
       properties:
         com.apple.developer.healthkit: true
         com.apple.developer.healthkit.access: []
+        # Health wakes the app when new steps are saved (StepsWake), so the
+        # Steps widgets move without opening it. Needs HealthKit's
+        # Background Delivery on the App ID.
+        com.apple.developer.healthkit.background-delivery: true
         com.apple.security.application-groups: [group.com.skyhuddle.bruut]
         com.apple.developer.usernotifications.time-sensitive: true
     settings:
@@ -86,11 +90,16 @@ targets:
       path: Support/GymMaxxWidgets.entitlements
       properties:
         com.apple.security.application-groups: [group.com.skyhuddle.bruut]
+        # The Steps widgets read today's steps from Health themselves
+        # (TodaySteps), with the access the app was given; never a prompt.
+        com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.access: []
     info:
       path: Support/GymMaxxWidgets-Info.plist
       properties:
         CFBundleDisplayName: Bruut
         UIAppFonts: [Unbounded-Bold.ttf]
+        NSHealthShareUsageDescription: Bruut's Steps widgets read today's steps from Apple Health, with the access you gave the app. It all stays on your phone.
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:

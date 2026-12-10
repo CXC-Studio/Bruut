@@ -649,6 +649,8 @@ struct OnboardingFlow: View {
         Task {
             await recovery.connect()
             await StepsStore.shared.refresh()
+            // Health has been asked: the Steps widgets can follow it now.
+            StepsWake.start()
             connecting = false
             go(.payoff)
         }

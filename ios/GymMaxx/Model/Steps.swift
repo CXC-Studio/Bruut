@@ -132,19 +132,13 @@ struct HealthKitSteps: StepsReader {
     }
 
     func today() async throws -> StepToday? {
-        guard HKHealthStore.isHealthDataAvailable() else { return nil }
-        let cal = Calendar.current
-        let start = cal.startOfDay(for: .now)
-        let range = HKQuery.predicateForSamples(withStart: start, end: .now)
-        let hourly = HKStatisticsCollectionQueryDescriptor(
-            predicate: .quantitySample(type: steps, predicate: range),
-            options: .cumulativeSum, anchorDate: start, intervalComponents: DateComponents(hour: 1))
-        let collection = try await hourly.result(for: store)
-        var hours = Array(repeating: 0, count: 24)
-        collection.enumerateStatistics(from: start, to: .now) { stats, _ in
-            let h = cal.component(.hour, from: stats.startDate)
-            hours[h] = Int(stats.sumQuantity()?.doubleValue(for: .count()) ?? 0)
-        }
+        // The hours and miles as the widgets and the background wake-ups
+        // read them (TodaySteps): one day boundary, one count. Nil when
+        // Health can't be read.
+        let now = Date.now
+        guard let reading = await TodaySteps.read(now: now, calendar: .current, store: store) else { return nil }
+        let hours = reading.hours
+        let range = HKQuery.predicateForSamples(withStart: reading.day, end: now)
 
         // Where it came from: the Watch share and the rest, after merging.
         let bySource = HKStatisticsQueryDescriptor(predicate: .quantitySample(type: steps, predicate: range),
@@ -155,12 +149,11 @@ struct HealthKitSteps: StepsReader {
                 watch += Int(stats.sumQuantity(for: source)?.doubleValue(for: .count()) ?? 0)
             }
         }
-        let total = hours.reduce(0, +)
-        let miles = try await sum(distance, range, .mile())
+        let total = reading.total
         let floors = try await sum(flights, range, .count())
         let kcal = try await sum(energy, range, .kilocalorie())
         return StepToday(hours: hours, watch: min(watch, total), phone: max(0, total - watch),
-                         miles: miles, floors: Int(floors), activeKcal: Int(kcal))
+                         miles: reading.miles, floors: Int(floors), activeKcal: Int(kcal))
     }
 
     func days(_ count: Int) async throws -> [(Date, Int)] {

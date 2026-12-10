@@ -9,8 +9,10 @@ import WidgetKit
 // insights. The Lock Screen's are the 20 segments as a ring, as a bar, and
 // one line. The faces are Shared/WidgetFaces.swift and LockFaces.swift, so
 // the app's screenshot gallery draws the same views. The app writes the
-// numbers (StepsSnapshot) after reading Apple Health; the extension never
-// queries Health itself.
+// numbers (StepsSnapshot) after reading Apple Health, also when Health
+// wakes it in the background (StepsWake); the extension reads today's
+// steps itself too when the phone is unlocked (TodaySteps), and falls back
+// to the snapshot when it can't. It never asks for Health access.
 
 /// The small widget's Style option: the same three names (and raw values)
 /// as the in-app tile's (StepsTileStyle).
@@ -65,8 +67,19 @@ enum StepsWidgetWalker {
     }
 }
 
-/// Re-reads what the app last saved every 30 minutes, and at midnight.
+/// What the Steps widgets show: the app's snapshot (goal, week, usual day)
+/// with today read fresh from Apple Health when the phone lets the widget
+/// read it (`TodaySteps`). Read again every 30 minutes in the day, hourly
+/// overnight, and at midnight (`TodaySteps.nextRefresh`).
 enum StepsTimeline {
+    /// The snapshot with a fresh read of today on it, or the snapshot as
+    /// it was when Health can't be read (a locked phone).
+    static func current(now: Date = .now) async -> StepsSnapshot? {
+        let cal = Calendar.autoupdatingCurrent
+        let fresh = await TodaySteps.read(now: now, calendar: cal)
+        return TodaySteps.merged(fresh, into: load(), now: now, calendar: cal)
+    }
+
     static func load() -> StepsSnapshot? {
         if let s = StepsSnapshot.load() { return s }
         // An earlier build's WidgetSnapshot fields: today only, no week.
@@ -77,16 +90,21 @@ enum StepsTimeline {
                              hours: w.stepHours ?? Array(repeating: 0, count: 24), week: [])
     }
 
-    static func entries(style: StepsTileStyle, walker: Bool) -> [StepsEntry] {
+    /// Now, with today read fresh, then midnight on the same numbers (so a
+    /// reload the system holds back past midnight still shows nothing walked
+    /// on the new day, never yesterday's count), reloaded at `nextRefresh`.
+    static func timeline(style: StepsTileStyle, walker: Bool) async -> Timeline<StepsEntry> {
         let now = Date.now
-        let snap = load()
+        let snap = await current(now: now)
         let cal = Calendar.autoupdatingCurrent
-        var dates = [now, now.addingTimeInterval(StepsSnapshot.freshFor)]
+        var dates = [now]
         if let midnight = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: now)) { dates.append(midnight) }
+        // Each refresh moves the walker on to his next pose.
         let first = Int(now.timeIntervalSince1970 / StepsSnapshot.freshFor)
-        return dates.sorted().enumerated().map { i, d in
+        let entries = dates.enumerated().map { i, d in
             StepsEntry(date: d, steps: snap, style: style, walker: walker, step: first + i)
         }
+        return Timeline(entries: entries, policy: .after(TodaySteps.nextRefresh(after: now, calendar: cal)))
     }
 }
 
@@ -94,13 +112,13 @@ struct StepsSmallProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> StepsEntry { StepsEntry(date: .now, steps: .sample(now: .now)) }
 
     func snapshot(for configuration: StepsWidgetIntent, in context: Context) async -> StepsEntry {
-        StepsEntry(date: .now, steps: context.isPreview ? .sample(now: .now) : StepsTimeline.load(),
-                   style: configuration.style.style, walker: configuration.walker)
+        let steps: StepsSnapshot?
+        if context.isPreview { steps = .sample(now: .now) } else { steps = await StepsTimeline.current() }
+        return StepsEntry(date: .now, steps: steps, style: configuration.style.style, walker: configuration.walker)
     }
 
     func timeline(for configuration: StepsWidgetIntent, in context: Context) async -> Timeline<StepsEntry> {
-        Timeline(entries: StepsTimeline.entries(style: configuration.style.style, walker: configuration.walker),
-                 policy: .atEnd)
+        await StepsTimeline.timeline(style: configuration.style.style, walker: configuration.walker)
     }
 }
 
@@ -108,11 +126,24 @@ struct StepsMoreProvider: TimelineProvider {
     func placeholder(in context: Context) -> StepsEntry { StepsEntry(date: .now, steps: .sample(now: .now)) }
 
     func getSnapshot(in context: Context, completion: @escaping (StepsEntry) -> Void) {
-        completion(StepsEntry(date: .now, steps: context.isPreview ? .sample(now: .now) : StepsTimeline.load()))
+        if context.isPreview {
+            completion(StepsEntry(date: .now, steps: .sample(now: .now)))
+            return
+        }
+        // WidgetKit's handler, called once from the read.
+        nonisolated(unsafe) let done = completion
+        Task {
+            let steps = await StepsTimeline.current()
+            done(StepsEntry(date: .now, steps: steps))
+        }
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<StepsEntry>) -> Void) {
-        completion(Timeline(entries: StepsTimeline.entries(style: .standard, walker: true), policy: .atEnd))
+        nonisolated(unsafe) let done = completion
+        Task {
+            let timeline = await StepsTimeline.timeline(style: .standard, walker: true)
+            done(timeline)
+        }
     }
 }
 
