@@ -53,6 +53,18 @@ struct TrainingGoalTests {
             #expect(StepsStore.shared.phase == .maintain)
         }
     }
+
+    /// The step floor's note states the floor only: nothing ties steps to
+    /// the scale or says to raise them.
+    @Test func theStepFloorNoteStatesTheFloorOnly() {
+        for floor in [StepPhase.cut.floor, StepPhase.maintain.floor, StepPhase.bulk.floor] {
+            for kind in [StepDayKind.normal, .save] {
+                let g = StepGoal.goal(floor: floor, kind: kind)
+                #expect(g.goal == floor)
+                #expect(g.reason == "Your floor for this phase.")
+            }
+        }
+    }
 }
 
 /// Body weight is optional everywhere: with none given, nothing assumes

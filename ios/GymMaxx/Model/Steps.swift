@@ -76,7 +76,7 @@ enum StepGoal {
     static func goal(floor: Int, kind: StepDayKind) -> (goal: Int, reason: String) {
         switch kind {
         case .normal, .save:
-            return (floor, "Your floor for this phase. Raise it 500 a week if the scale stalls.")
+            return (floor, "Your floor for this phase.")
         case .legDay:
             let g = rounded(Double(floor) * 0.7)
             return (g, "Legs recovering. \(g.formatted()) keeps blood moving and still counts as a full day.")

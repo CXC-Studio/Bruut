@@ -574,8 +574,20 @@ struct TargetsCalc: View {
                 macro("Fat", t.fat)
             }
             .fixedSize(horizontal: false, vertical: true)
+            BoardRule()
+            // The one kidney line, under the protein figure. No cap on the
+            // number itself: that waits on a dietitian.
+            Text(Self.kidneyLine)
+                .tCap()
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
+                .accessibilityIdentifier("proteinKidneyLine")
         }
     }
+
+    /// Said once, under the daily target's protein.
+    static let kidneyLine = "If a doctor is watching your kidneys, ask them before raising protein."
 
     /// Protein, carbs and fat by calories, in the grid's order: white, then
     /// two greys. Nothing here is the action, so nothing is primary.

@@ -558,7 +558,7 @@ struct StepGoalSheet: View {
                         .accessibilityIdentifier("stepPhase")
                     }
                     Row {
-                        TitleSub(title: "Step floor", sub: "Coaches raise it 500 a week on a cut")
+                        TitleSub(title: "Step floor")
                     } trailing: {
                         Stepper(store.floor.formatted(), value: Binding(get: { store.floor }, set: { store.floor = $0; Task { await store.refresh() } }),
                                 in: 4_000...20_000, step: 500)
