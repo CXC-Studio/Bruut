@@ -81,7 +81,7 @@ struct LabImportView: View {
 
     private var sources: some View {
         VStack(alignment: .leading, spacing: Space.boardGap) {
-            Text("Every marker gets its range, its trend and a word for what it means.").tSub()
+            Text("Every marker keeps its value, its unit and the range your report printed.").tSub()
                 .fixedSize(horizontal: false, vertical: true)
             Board("Apple Health") {
                 Text("Fastest, and exact").boardTag(14).foregroundStyle(Sprint.muted)

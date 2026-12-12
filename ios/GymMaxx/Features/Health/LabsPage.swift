@@ -3,10 +3,11 @@ import SwiftUI
 /// Health › Labs (DESIGN.md, "Labs"): what's out of range as the hero
 /// ("2 high." in amber) with how many sit in range at the right, the
 /// markers named in the sentence, a segment per marker in the gauge's
-/// place, one line of advice, then the panel as a tile, a row per marker
-/// with out of range first. Tap a marker for its history. With no panel it
-/// says how to add the first and what Bruut explains for lifters. Results
-/// stay on this phone.
+/// place, one neutral line (`HealthPageWords.labsNote`), then the panel as
+/// a tile, a row per marker with out of range first. Tap a marker for its
+/// history. With no panel it says how to add the first. Values, units and
+/// the report's own range only: Bruut never says what a result means.
+/// Results stay on this phone.
 struct LabsPage: View {
     @State private var store = LabStore.shared
     @State private var marker: Mock.Marker?
@@ -34,7 +35,6 @@ struct LabsPage: View {
                         }
                     }
                     HStack(spacing: Space.g2) {
-                        HealthFootnote(text: "Bruut explains. Your doctor interprets.")
                         Spacer(minLength: Space.g2)
                         Button { adding = true } label: { HealthPill(title: "Add a panel", icon: "plus") }
                             .buttonStyle(.plain)
@@ -96,23 +96,14 @@ struct LabsPage: View {
             MarkerStrip(rows: s.rows, high: high.count, low: low.count, inRange: inRange,
                         source: "\(s.dateText) · \(s.source)")
                 .padding(.top, 20)
-            Text(advice(s))
+            Text(HealthPageWords.labsNote)
                 .font(HealthLook.why)
                 .foregroundStyle(Sprint.faint)
                 .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 16)
+                .accessibilityIdentifier("labsNote")
         }
-    }
-
-    private func advice(_ s: LabSummary) -> String {
-        let ids = Set(s.outOfRange.compactMap { $0.marker?.id })
-        let names = Set(s.outOfRange.map { $0.name.lowercased() })
-        if ids.contains("ck") || ids.contains("cre") || names.contains("ck") || names.contains("creatinine") {
-            return "Hard training and creatine both raise them. Before your next draw, skip heavy work for 48 hours and tell the lab you take creatine."
-        }
-        if s.outOfRange.isEmpty { return "Steady. Keep the same draw routine so the next panel compares fairly." }
-        return "Bring the ones out of range up at your next checkup."
     }
 
     /// "Creatine kinase (CK)" says "CK"; "Creatinine" stays "Creatinine"
@@ -212,16 +203,6 @@ struct LabsPage: View {
 
     // MARK: None yet
 
-    /// What Bruut explains for lifters, marker by marker.
-    private static let explains: [(String, String)] = [
-        ("CK", "Rises for days after hard training"),
-        ("Creatinine", "Creatine and muscle both raise it"),
-        ("Testosterone", "Moves with sleep and body fat"),
-        ("Vitamin D", "Often low by winter"),
-        ("Ferritin", "Iron stores; low means tired"),
-        ("HbA1c", "Three months of blood sugar"),
-    ]
-
     private var empty: some View {
         let words = HealthPageWords.labsQuiet
         return VStack(alignment: .leading, spacing: 0) {
@@ -238,27 +219,6 @@ struct LabsPage: View {
                 .buttonStyle(.plain)
             }
             .padding(.top, 10)
-            VStack(spacing: 0) {
-                HealthTileHead(title: "What Bruut explains for lifters").padding(.bottom, 4)
-                ForEach(Array(Self.explains.enumerated()), id: \.offset) { i, e in
-                    HStack(spacing: 12) {
-                        Text(e.0).font(HealthLook.rowWord.weight(.semibold)).foregroundStyle(Color.white)
-                            .frame(width: 100, alignment: .leading)
-                        Text(e.1).font(HealthLook.rowSub).foregroundStyle(Sprint.faint)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                    }
-                    .frame(minHeight: 44)
-                    .overlay(alignment: .bottom) { if i < Self.explains.count - 1 { TileRule() } }
-                    .accessibilityElement(children: .combine)
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 6)
-            .aheadTile()
-            .padding(.top, 22)
-            HealthFootnote(text: "Bruut explains. Your doctor interprets.")
-                .padding(.top, 16)
         }
         .accessibilityIdentifier("labsEmpty")
     }

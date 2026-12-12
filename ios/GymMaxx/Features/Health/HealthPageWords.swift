@@ -27,6 +27,11 @@ nonisolated enum HealthPageWords {
     static let labsQuiet = Quiet(caps: "Labs · none yet", title: "Add your\nfirst panel.",
                                  why: "A photo of the report or its PDF. Bruut reads it on this phone and you check each value.")
 
+    /// Labs' one line about results, on the page and on a marker: Bruut
+    /// shows the values, units and the report's own range, and never says
+    /// what a result means, why it moved or how to prepare for a test.
+    static let labsNote = "Results outside your report's range are for your doctor."
+
     static let supplementsQuiet = Quiet(caps: "Supplements · none yet", title: "Add what\nyou take.",
                                         why: "Each one gets a check for today and Bruut's read of the research. Nothing is ever sold here.")
 

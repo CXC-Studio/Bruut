@@ -162,19 +162,6 @@ enum Mock {
         Measure(name: "Chest", value: "42.1", unit: "in", change: "+0.1"),
         Measure(name: "Arms", value: "15.6", unit: "in", change: "+0.2"),
     ]
-    struct Supplement: Identifiable { let name: String; let dose: String; var taken: Bool; var id: String { name } }
-    struct Slot: Identifiable { let name: String; var items: [Supplement]; var id: String { name } }
-    static let slots = [
-        Slot(name: "Morning", items: [Supplement(name: "Creatine", dose: "5 g", taken: true), Supplement(name: "Vitamin D3", dose: "5,000 IU", taken: true), Supplement(name: "Omega-3", dose: "2 g", taken: true), Supplement(name: "Magnesium glycinate", dose: "400 mg", taken: true)]),
-        Slot(name: "Before training", items: [Supplement(name: "Caffeine", dose: "200 mg", taken: true), Supplement(name: "Beta-alanine", dose: "3.2 g", taken: true)]),
-        Slot(name: "Night", items: [Supplement(name: "Zinc", dose: "25 mg", taken: true), Supplement(name: "Ashwagandha", dose: "600 mg", taken: false), Supplement(name: "L-theanine", dose: "200 mg", taken: false)]),
-    ]
-    struct Regimen: Identifiable { let name: String; let detail: String; let week: Int; let of: Int; var id: String { name } }
-    static let protocols = [
-        Regimen(name: "TRT · Test cyp", detail: "100 mg · Mon, Thu · next Thu", week: 14, of: 26),
-        Regimen(name: "GLP-1 microdose", detail: "0.25 mg · Sundays · next Sun", week: 6, of: 12),
-        Regimen(name: "Creatine loading", detail: "5 g · daily", week: 3, of: 4),
-    ]
     struct Marker: Identifiable, Hashable {
         let id: String; let name: String; let value: Double; let display: String; let unit: String
         let rangeText: String; let scale: ClosedRange<Double>; let ok: ClosedRange<Double>; let history: [(Double, String)]
@@ -184,7 +171,7 @@ enum Mock {
         func hash(into h: inout Hasher) { h.combine(id) }
     }
     /// The mockup's panel (health.html, Labs): Nov 18 from Quest, CK and
-    /// creatinine high after training, the rest in range.
+    /// creatinine above the report's range, the rest in range.
     static let markers = [
         Marker(id: "ck", name: "CK", value: 612, display: "612", unit: "U/L", rangeText: "30 to 220", scale: 0...800, ok: 30...220, history: [(240, "Mar 12"), (188, "Jul 8"), (612, "Nov 18")]),
         Marker(id: "cre", name: "Creatinine", value: 1.28, display: "1.28", unit: "mg/dL", rangeText: "0.7 to 1.2", scale: 0.4...1.8, ok: 0.7...1.2, history: [(1.12, "Mar 12"), (1.21, "Jul 8"), (1.28, "Nov 18")]),

@@ -2,7 +2,7 @@ import SwiftUI
 
 // Health, refined (section 31): one call for today tied to the workout,
 // readings against your own normal, a sleep score you can read, and labs
-// explained in lifting terms. Everything stays on the phone.
+// shown as the report printed them. Everything stays on the phone.
 
 // MARK: - The call
 
@@ -407,8 +407,6 @@ enum Evidence {
         var aliases: [String] = []
         let grade: Grade
         let outcome: String
-        /// The doses studies used, not a prescription.
-        let studied: String
         let note: String
         var id: String { name }
     }
@@ -416,52 +414,36 @@ enum Evidence {
     /// Common supplements for lifters, strongest evidence first.
     static let library: [Reference] = [
         Reference(name: "Creatine", aliases: ["creatine monohydrate"], grade: .strong, outcome: "strength and muscle",
-                  studied: "3 to 5 g a day, any time",
                   note: "The most studied supplement for lifting. Loading isn't needed: a daily dose fills your muscles in about four weeks. It raises creatinine on a blood test, so tell your doctor you take it."),
         Reference(name: "Caffeine", grade: .strong, outcome: "performance",
-                  studied: "3 to 6 mg per kg, 30 to 60 minutes before",
                   note: "Helps strength and endurance. A late dose costs sleep, and sleep is worth more than the caffeine."),
         Reference(name: "Protein powder", aliases: ["whey", "whey protein", "casein", "protein"], grade: .strong, outcome: "reaching your protein target",
-                  studied: "20 to 40 g a serving",
                   note: "Food in a tub. It helps because it gets you to your daily protein, not by itself."),
         Reference(name: "Vitamin D3", aliases: ["vitamin d", "d3"], grade: .some, outcome: "if your level is low",
-                  studied: "1,000 to 2,000 IU a day",
                   note: "Worth a blood test first. It helps when your level is low and shows little benefit when it isn't."),
         Reference(name: "Omega-3", aliases: ["fish oil", "omega 3"], grade: .some, outcome: "heart health",
-                  studied: "1 to 2 g of EPA and DHA a day",
                   note: "Good for heart health markers. Its effect on strength and muscle is small."),
         Reference(name: "Beta-alanine", aliases: ["beta alanine"], grade: .some, outcome: "sets of 1 to 4 minutes",
-                  studied: "3.2 to 6.4 g a day, split",
                   note: "Builds up over a few weeks and helps hard efforts that last 1 to 4 minutes. The tingle is harmless."),
         Reference(name: "Ashwagandha", grade: .some, outcome: "stress and sleep",
-                  studied: "300 to 600 mg a day",
                   note: "Some trials show lower stress and better sleep. Ask your doctor first if you take thyroid medicine."),
         Reference(name: "Melatonin", grade: .some, outcome: "falling asleep sooner",
-                  studied: "0.5 to 3 mg before bed",
                   note: "Helps with jet lag and shifting when you sleep. More isn't better."),
         Reference(name: "Electrolytes", aliases: ["sodium", "electrolyte"], grade: .some, outcome: "long, sweaty sessions",
-                  studied: "Sodium to match what you sweat",
                   note: "Helps when you sweat heavily for over an hour. For a normal session, food covers it."),
         Reference(name: "Iron", grade: .some, outcome: "only if a test shows you're low",
-                  studied: "As your doctor prescribes",
                   note: "Don't take it without a test: too much iron does harm."),
         Reference(name: "Magnesium glycinate", aliases: ["magnesium"], grade: .weak, outcome: "sleep",
-                  studied: "200 to 400 mg in the evening",
                   note: "Fixes a low level. For sleep in people who aren't low, the evidence is thin."),
         Reference(name: "Zinc", grade: .weak, outcome: "only if you're low",
-                  studied: "15 to 25 mg a day",
                   note: "Fixes a deficiency. Extra doesn't raise testosterone or strength when your level is fine."),
         Reference(name: "L-theanine", aliases: ["theanine", "l theanine"], grade: .weak, outcome: "calm focus",
-                  studied: "100 to 200 mg",
                   note: "Often paired with caffeine to take the edge off. The studies are small."),
         Reference(name: "Citrulline", aliases: ["citrulline malate", "l-citrulline"], grade: .weak, outcome: "reps and pump",
-                  studied: "6 to 8 g before training",
                   note: "Mixed results: some studies show a few more reps, many show nothing."),
         Reference(name: "Multivitamin", aliases: ["multi"], grade: .weak, outcome: "filling gaps in your diet",
-                  studied: "One a day",
                   note: "A safety net for a narrow diet. It doesn't add strength or muscle."),
         Reference(name: "Collagen", grade: .weak, outcome: "tendons and joints",
-                  studied: "10 to 15 g with vitamin C",
                   note: "Early research, mostly small studies, usually taken before rehab or loading work."),
     ]
 
@@ -501,23 +483,6 @@ struct EvidenceChip: View {
                 .background(Color.white.opacity(0.08), in: .capsule)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Evidence \(e.grade.rawValue.lowercased()) for \(e.outcome)")
-        }
-    }
-}
-
-// MARK: - Labs in lifting terms
-
-extension Mock {
-    /// What a marker means for someone who lifts, where training or the
-    /// stack moves it.
-    static func liftingContext(_ id: String) -> String? {
-        switch id {
-        case "ck": return "CK leaks from muscle after hard training. This draw was the morning after squats, so a high number is expected. Ask your doctor whether to retest after three rest days."
-        case "cre": return "Creatine from your stack, and extra muscle, both raise creatinine without your kidneys working harder. Tell your doctor you take it before they read this."
-        case "tes": return "Lower after short nights and long cuts. Yours climbed across three panels."
-        case "fer": return "Iron stores. Hard training and long cuts can pull it down over months."
-        case "vd": return "You take D3 daily, and it shows: up across three panels."
-        default: return nil
         }
     }
 }

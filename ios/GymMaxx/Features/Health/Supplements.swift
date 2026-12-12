@@ -174,16 +174,17 @@ final class SupplementStore {
 
     /// The mockup's stack (health.html, Supplements), for the screenshot
     /// walk only: five, three ticked today, every dose the days before but
-    /// magnesium two days back.
+    /// magnesium two days back. No doses: the screenshots never show a
+    /// dose figure.
     private static var demo: [SupplementEntry] {
         let cal = Calendar.current
         let added = cal.date(byAdding: .day, value: -30, to: HomeDemo.now) ?? HomeDemo.now
         let stack: [(name: String, dose: String, slot: SupplementSlot, today: Bool)] = [
-            ("Creatine", "5 g", .morning, true),
-            ("Vitamin D3", "2,000 IU", .morning, true),
-            ("Omega-3", "2 g", .morning, true),
-            ("Caffeine", "200 mg", .training, false),
-            ("Magnesium glycinate", "400 mg", .night, false),
+            ("Creatine", "", .morning, true),
+            ("Vitamin D3", "", .morning, true),
+            ("Omega-3", "", .morning, true),
+            ("Caffeine", "", .training, false),
+            ("Magnesium glycinate", "", .night, false),
         ]
         return stack.map { item in
             var days: [String] = []
@@ -627,7 +628,7 @@ struct SupplementEditor: View {
                     nameField
                     VStack(alignment: .leading, spacing: Space.g2) {
                         fieldLabel("Dose")
-                        TextField("5 g, 1 capsule…", text: $draft.dose)
+                        TextField("1 capsule…", text: $draft.dose)
                             .submitLabel(.done)
                             .focused($focus, equals: .dose)
                             .onSubmit { focus = nil }
@@ -639,13 +640,10 @@ struct SupplementEditor: View {
                         Board("What the research says") {
                             EvidenceChip(name: reference.name)
                         } content: {
-                            VStack(alignment: .leading, spacing: Space.g2) {
-                                Text(reference.note).font(.subheadline)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                Text("Doses studied: \(reference.studied).").tSub()
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                            .padding(14)
+                            Text(reference.note).font(.subheadline)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(14)
                         }
                     }
                     if !isNew {
@@ -819,8 +817,6 @@ struct EvidenceSheet: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(14)
-                    BoardRule()
-                    BoardRow(title: "Doses studied", detail: reference.studied, divider: false)
                 }
                 Text("Bruut's own read of the research. Not medical advice: check with your doctor first, especially if you take medicine.")
                     .tSub()

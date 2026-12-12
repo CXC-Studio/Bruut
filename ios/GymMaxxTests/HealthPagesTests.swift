@@ -102,6 +102,26 @@ struct HealthPagesTests {
         #expect(HealthPageWords.labsSentence([]) == "Every marker in range.")
     }
 
+    /// One neutral line where the advice was: no cause for a value, no
+    /// prediction, nothing on how to prepare for the next test.
+    @Test func labsSayOneNeutralLineAndNothingAboutWhatAResultMeans() {
+        #expect(HealthPageWords.labsNote == "Results outside your report's range are for your doctor.")
+        for word in ["creatine", "training", "raise", "draw", "48 hours", "retest", "expected", "kidney"] {
+            #expect(!HealthPageWords.labsNote.lowercased().contains(word))
+        }
+    }
+
+    /// The supplement guide keeps names, grades and plain notes, and shows
+    /// no dose figures anywhere.
+    @Test func theSupplementGuideShowsNoDoses() {
+        let dose = #"\d[\d.,]*\s*(mg|g|mcg|IU|kg)\b"#
+        for r in Evidence.library {
+            #expect(r.note.range(of: dose, options: .regularExpression) == nil, "\(r.name) note")
+            #expect(r.outcome.range(of: dose, options: .regularExpression) == nil, "\(r.name) outcome")
+        }
+        #expect(Evidence.reference("creatine")?.name == "Creatine")
+    }
+
     @Test func supplementsSaysTheNextOneAndWhatsDone() {
         #expect(HealthPageWords.supplementsHeadline(taken: 3, total: 5).text == "3 of 5")
         #expect(HealthPageWords.supplementsHeadline(taken: 5, total: 5).done)

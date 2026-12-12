@@ -553,7 +553,8 @@ struct MarkerChart: View {
     }
 }
 
-/// One lab marker across your last panels: an info sheet.
+/// One lab marker across your last panels: an info sheet. Its values and
+/// the report's range, and the one neutral line; no reading of what it means.
 struct MarkerSheet: View {
     let marker: Mock.Marker
     @Environment(\.dismiss) private var dismiss
@@ -588,20 +589,9 @@ struct MarkerSheet: View {
                     }
                     .padding(14)
                 }
-                if let context = Mock.liftingContext(marker.id) {
-                    Board("For a lifter") {
-                        EmptyView()
-                    } content: {
-                        Text(context).font(.subheadline)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(14)
-                    }
-                } else {
-                    Text(marker.inRange ? "Steady across your last three panels." : "Moving toward range across your last three panels. Bring it up at your next checkup.")
-                        .tSub()
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Text("Bruut explains. Your doctor interprets.").tCap()
+                Text(HealthPageWords.labsNote)
+                    .tSub()
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .sprintScreen()
             .padding(.top, Space.g4)
