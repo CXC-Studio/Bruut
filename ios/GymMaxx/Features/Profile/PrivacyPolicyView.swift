@@ -3,12 +3,21 @@ import SwiftUI
 /// The one place for legal links and the details the policy names. While a
 /// URL is nil the app shows its own copy instead of opening a page.
 enum Legal {
-    /// The hosted privacy policy, once there is one.
-    static let privacyURL: URL? = nil
+    /// TODO(owner): the address of the hosted privacy policy, starting with
+    /// "https://". The owner hosts it on their own site and hasn't given the
+    /// address yet, so this is a placeholder, not a link. While it is one,
+    /// `privacyURL` is nil and Settings and the paywall open the policy in
+    /// the app. The same address goes in App Store Connect (App Privacy,
+    /// Privacy Policy URL), which nothing in this repo can set.
+    static let privacyPolicyURLString = "PLACEHOLDER-privacy-policy-url-not-set-yet"
+    /// The hosted privacy policy, once there is one: nil until
+    /// `privacyPolicyURLString` is a real https address.
+    static let privacyURL: URL? = privacyPolicyURLString.hasPrefix("https://") ? URL(string: privacyPolicyURLString) : nil
     /// Apple's standard EULA until Bruut has its own terms.
     static let termsURL: URL? = URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")
 
-    static let entity = "Bruut"
+    /// Who publishes Bruut and answers for this policy.
+    static let entity = "CXC Studio"
     /// Added before public launch.
     static let contactEmail: String? = nil
     /// Added before public launch.
@@ -46,7 +55,7 @@ struct PrivacyPolicyView: View {
                 Text("Effective \(Legal.effective)").tSub()
                     .padding(.horizontal, Space.g1)
 
-                paragraph("\(Legal.entity) (\"we\", \"us\") makes Bruut, an iPhone and Apple Watch app for lifting and recovery. This policy explains what Bruut collects, why, where it's kept, and the choices you have.")
+                paragraph("\(Legal.entity) (\"we\", \"us\") makes Bruut, an iPhone app for lifting and recovery. This policy explains what Bruut collects, why, where it's kept, and the choices you have.")
                     .padding(.horizontal, Space.g1)
                     .padding(.bottom, Space.g1)
 
@@ -155,50 +164,52 @@ struct PrivacyPolicyView: View {
             PolicySection(title: "What Bruut uses and why", blocks: [
                 .sub("Things you enter"),
                 .bullets([
-                    "Profile and plan: your first name, goal, training experience, days per week, session length, the kind of gym you train in, your equipment and plates, and your starting lifts. Bruut uses these to build and adjust your program.",
-                    "Workouts: exercises, sets, reps, weights, rest times, effort ratings, records and streaks. Bruut uses these to pick your next weights and show your progress.",
+                    "Profile and plan: your first name, goal, training experience, days per week, the kind of gym you train in, and your equipment and plates. Bruut uses these to build and adjust your program.",
+                    "Workouts: exercises, sets, reps, weights, rest times, effort ratings, notes, records and streaks, and the routines and exercises you make. Bruut uses these to pick your next weights and show your progress. It also learns the hour you usually train, to time workout reminders.",
+                    "Body: the weigh-ins, body fat and tape measurements you log, your goal weight, and the body goal and calorie and macro targets you set. Bruut uses these for your trend and your body numbers.",
                     "Water: the water you log. Bruut uses it to show your daily total against your goal.",
-                    "Supplements: the supplements you choose to track.",
-                    "Settings: units, rest timer, sounds, haptics, coach voice and notification choices.",
+                    "Supplements: the supplements you track, with the dose and time of day you enter and the days you tick them.",
+                    "Settings: units, rest timer, sounds, haptics, coach voice, notification choices and step settings, such as your step floor and sick mode.",
                 ]),
                 .sub("Apple Health (only what you allow)"),
                 .text("Bruut asks for Apple Health access, and you choose each type on Apple's permission screen. Bruut works without it."),
-                .text("Bruut reads:"),
+                .text("Bruut reads, for the types you allow:"),
                 .bullets([
-                    "Body weight, height, body fat percentage, date of birth and sex, to work out your body numbers, calorie targets and strength scores.",
-                    "Steps, walking and running distance, flights climbed and active energy, to show your steps and daily activity.",
-                    "Dietary energy other apps saved to Health, to work out your maintenance calories.",
-                    "Sleep, heart rate variability, resting heart rate and past workouts, to estimate your recovery and suggest how hard to train.",
+                    "Sleep (with sleep stages when a watch records them), heart rate variability and resting heart rate, to show your sleep, to work out readiness, which can ease a workout or suggest rest, and to trim the step goal after a short night.",
+                    "Steps, walking and running distance, flights climbed and active energy, to show your steps and daily activity. The Steps widgets read today's steps and distance too.",
+                    "Body weight, body fat percentage and waist measurements, with the name of the app that saved them, for your trend on Body and your body numbers.",
+                    "Height, date of birth, sex and dietary energy other apps saved, to work out your maintenance calories, targets and strength scores.",
                 ]),
-                .text("Bruut writes: your finished workouts, so they count in Apple's Fitness app, and the water you log, only if you turn on Save water to Apple Health in Settings."),
+                .text("Bruut's request also lists workouts, but Bruut doesn't read workouts from Apple Health."),
+                .text("Bruut writes: each workout you finish, with its number of sets, volume and records, so it counts in Apple's Fitness app. Only if you turn them on: the water you log (Save water to Apple Health, in Settings), and the weight, body fat and waist you log (Save to Apple Health, on Body). If you change or delete one of those entries in Bruut, Bruut changes or removes its copy in Apple Health."),
                 .text("Health data Bruut reads is used only to run these features inside the app. It is never shared with anyone, never used for ads or marketing, and never stored in iCloud by Bruut."),
                 .sub("Photos"),
                 .bullets([
-                    "Lab reports: you can pick a photo or PDF of a lab report. Bruut reads the text on your phone (using Apple's on-device text recognition) and shows the values for you to confirm.",
+                    "Lab reports: you can pick a photo or a PDF of a lab report. Bruut reads the text on your phone (using Apple's on-device text recognition) and shows the values for you to confirm.",
                     "Profile photo: you can pick one from your library for your profile. It stays on your phone.",
                     "Photos are processed on your phone and are not uploaded.",
                 ]),
                 .sub("Lab results"),
-                .text("If you import a lab report, Bruut stores the marker names, values, units and reference ranges you confirm, so it can explain them in lifting terms. They are saved in a protected file on your phone that iOS keeps encrypted while your phone is locked, and that file is left out of iCloud and computer backups."),
+                .text("If you import a lab report, Bruut stores the marker names, values, units and reference ranges you confirm, the date you added it and, for a PDF, its file name, and shows them back to you. Bruut doesn't say what a result means. They are saved in a protected file on your phone that iOS keeps encrypted while your phone is locked, and that file is left out of iCloud and computer backups."),
                 .sub("Purchases"),
-                .text("Bruut Pro is sold through the App Store. Apple handles payment. We receive only whether your subscription is active, never your card or billing details."),
+                .text("Any subscription, such as Bruut Pro, is sold through the App Store, and Apple handles payment. Bruut checks on your phone whether a subscription is active. We never receive your card or billing details."),
                 .sub("Notifications and the Lock Screen"),
-                .text("Rest timer alarms, reminders and Live Activities are scheduled on your phone. The rest timer Live Activity and widgets can show things like your next set, readiness, streak and steps on your Lock Screen and Home Screen, where anyone holding your phone can see them. You can turn these off in iOS Settings."),
+                .text("Rest timer alarms, reminders and Live Activities are scheduled on your phone. Notifications, the rest timer Live Activity and widgets can show things like your next set, readiness, streak, steps and water on your Lock Screen and Home Screen, where anyone holding your phone can see them. You can turn these off in iOS Settings."),
             ]),
             PolicySection(title: "Where your data is stored", blocks: [
                 .bullets([
                     "On your iPhone, in Bruut's own storage. Bruut's widgets and Live Activity read a small summary from that storage on the same phone.",
-                    "On your Apple Watch, the Bruut Watch app keeps the workout you log there on the watch. It doesn't sync with the phone yet.",
-                    "In Apple Health, for workouts Bruut saves there, and water when you turn that on. That data is governed by Apple's privacy policy, and you manage it in the Health app.",
+                    "In Apple Health, for workouts Bruut saves there, and water, weight, body fat and waist when you turn that on. That data is governed by Apple's privacy policy, and you manage it in the Health app.",
                     "Bruut does not use iCloud to store or sync your data.",
+                    "If you back up your iPhone to iCloud or a computer, that backup includes what Bruut stores on the phone, except lab results, which are left out.",
                 ]),
             ]),
             PolicySection(title: "What leaves your phone", blocks: [
                 .text("Nothing leaves automatically. Data leaves only when you choose to send it:"),
                 .bullets([
-                    "Export: Settings, Your data, Export workouts creates a CSV file you can send or save wherever you pick.",
+                    "Export: Settings, Your data, Export workouts creates a CSV file of your sets, with effort ratings and notes, that you can send or save wherever you pick.",
                     "Shared routines: a routine link includes the routine's name, your first name as the sender, and the lifts, sets, reps and rest. Weights are included only if you turn them on.",
-                    "Share cards: images of a workout or record that you choose to share.",
+                    "Share cards: images of a workout, record or recap that you choose to share. They can show your weights and your first name.",
                 ]),
                 .text("Whatever you share goes to the people and apps you pick, under their own policies."),
                 .text("TestFlight: while Bruut is in beta, Apple's TestFlight may share with us the feedback, screenshots and crash reports you choose to send, basic device details, and your name and email if we invited you by email. We use these only to fix and improve Bruut."),
@@ -209,11 +220,11 @@ struct PrivacyPolicyView: View {
             PolicySection(title: "How long data is kept and how to delete it", blocks: [
                 .bullets([
                     "Bruut keeps your data on your phone until you delete it.",
-                    "Delete in the app: Settings, Erase all data erases your workouts, program, lab results and settings from the phone. This can't be undone.",
+                    "Delete in the app: Settings, Erase all data erases your workouts, program, body and water logs, supplements, lab results, profile photo and settings from the phone. This can't be undone.",
                     "Delete the app: removing Bruut from your phone removes everything Bruut stored on it.",
-                    "Apple Health: workouts and water Bruut saved to Health stay there until you delete them in the Health app.",
+                    "Apple Health: workouts, water, weight, body fat and waist Bruut saved to Health stay there until you delete them in the Health app.",
                     "Turn off access: you can stop Bruut reading Health data, or using photos or notifications, at any time in iOS Settings, under Privacy & Security and Notifications.",
-                    "Subscription: deleting your data doesn't cancel Bruut Pro. Cancel it in iOS Settings under your Apple Account, Subscriptions.",
+                    "Subscription: deleting your data doesn't cancel a subscription. Cancel it in iOS Settings under your Apple Account, Subscriptions.",
                 ]),
                 .text("Because we don't keep copies, we can't restore data you delete."),
             ]),
