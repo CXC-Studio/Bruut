@@ -34,8 +34,16 @@ struct HealthVerdictTests {
 
     @Test func aTrainingDaySaysWhatReadinessDoesToTheWorkout() {
         #expect(HealthVerdict.sentence(band: .ready, day: .toDo, name: "Pull") == "Pull runs as written.")
-        #expect(HealthVerdict.sentence(band: .hold, day: .toDo, name: "Pull") == "Pull keeps its weights, one set lighter.")
+        #expect(HealthVerdict.sentence(band: .hold, day: .toDo, name: "Pull") == "Pull keeps its weights and may trim sets.")
         #expect(HealthVerdict.sentence(band: .backOff, day: .toDo, name: "Pull") == "Rest, or a light technique day.")
+    }
+
+    /// Hold differs between programs (fewer sets) and routines (last time
+    /// again), so no sentence promises "one set lighter".
+    @Test func holdNeverPromisesOneSetLighter() {
+        for day in [TrainToday.toDo, .underWay] {
+            #expect(!HealthVerdict.sentence(band: .hold, day: day, name: "Pull").contains("one set"))
+        }
     }
 
     @Test func aRestDaySaysSo() {
@@ -52,7 +60,7 @@ struct HealthVerdictTests {
 
     @Test func aWorkoutUnderWaySaysSo() {
         #expect(HealthVerdict.sentence(band: .ready, day: .underWay, name: "Push") == "Push is under way.")
-        #expect(HealthVerdict.sentence(band: .hold, day: .underWay, name: "Push") == "Push is under way, one set lighter.")
+        #expect(HealthVerdict.sentence(band: .hold, day: .underWay, name: "Push") == "Push is under way, same weights.")
     }
 
     @Test func theChangeOnYesterdayHasItsArrow() {

@@ -590,7 +590,7 @@ struct OnboardingFlow: View {
         VStack(alignment: .leading, spacing: 0) {
             ask(["Readiness", "from day one"], compact: compact)
             if !compact {
-                lead("Your iPhone and Watch already keep your sleep and heart rate. Bruut turns them into a score that sets today's weights.",
+                lead("Your iPhone and Watch already keep your sleep and heart rate. Bruut turns them into a score that can ease today's workout.",
                      compact: compact)
             }
             healthList(compact)

@@ -79,7 +79,7 @@ struct ReadinessPage: View {
             .padding(.bottom, 16)
             .aheadTile()
             .padding(.top, 10)
-            HealthFootnote(text: "Guidance, not a diagnosis. Bruut changes your plan only when two readings agree.")
+            HealthFootnote(text: "Guidance, not a diagnosis. One reading from last night can change the call.")
                 .padding(.top, 14)
         }
     }
@@ -103,9 +103,9 @@ struct ReadinessPage: View {
                     .padding(.bottom, 4)
                 bandRow(.ready, range: "\(ReadinessBand.readyFrom) and up", does: "Runs as written.")
                     .overlay(alignment: .bottom) { TileRule() }
-                bandRow(.hold, range: "\(ReadinessBand.holdFrom) – \(ReadinessBand.readyFrom - 1)", does: "Same weights,\none set lighter.")
+                bandRow(.hold, range: "\(ReadinessBand.holdFrom) – \(ReadinessBand.readyFrom - 1)", does: "Same weights,\nmay trim sets.")
                     .overlay(alignment: .bottom) { TileRule() }
-                bandRow(.backOff, range: "Under \(ReadinessBand.holdFrom)", does: "Rest, or a\ntechnique day.")
+                bandRow(.backOff, range: "Under \(ReadinessBand.holdFrom)", does: "Rest, or go\nlighter.")
             }
             .padding(.leading, 16)
             .padding(.trailing, 16)
@@ -125,7 +125,7 @@ struct ReadinessPage: View {
             .padding(.bottom, 16)
             .aheadTile()
             .padding(.top, 10)
-            HealthFootnote(text: "Reads sleep, HRV and resting heart rate. Not a diagnosis. Bruut changes your plan only when two readings agree.")
+            HealthFootnote(text: "Reads sleep, HRV and resting heart rate. Not a diagnosis. One reading from last night can change the call.")
                 .padding(.top, 14)
         }
         .accessibilityIdentifier("readinessEmpty")

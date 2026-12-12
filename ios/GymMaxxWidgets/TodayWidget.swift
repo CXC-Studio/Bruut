@@ -424,8 +424,8 @@ struct StateCard: View {
             let kind: WidgetStateKind = band == .ready ? .ready : (band == .hold ? .hold : .backOff)
             let line: String = switch band {
             case .ready: "Train as planned"
-            case .hold: "Less volume today"
-            case .backOff: "10% lighter, or rest"
+            case .hold: "Same weights today"
+            case .backOff: "Lighter, or rest"
             }
             return Look(tag: "\(score)", kind: kind, words: [band.word], line: line, mark: .disc(kind),
                         url: URL(string: "bruut://health"))

@@ -41,8 +41,8 @@ enum ReadinessCopy {
     static func line(_ band: ReadinessBand) -> String {
         switch band {
         case .ready: "Train as planned"
-        case .hold: "Less volume today"
-        case .backOff: "10% lighter, or rest"
+        case .hold: "Same weights today"
+        case .backOff: "Lighter, or rest"
         }
     }
 }

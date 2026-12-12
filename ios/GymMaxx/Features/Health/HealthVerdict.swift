@@ -20,13 +20,13 @@ nonisolated enum HealthVerdict {
         case .toDo:
             switch band {
             case .ready: return "\(name) runs as written."
-            case .hold: return "\(name) keeps its weights, one set lighter."
+            case .hold: return "\(name) keeps its weights and may trim sets."
             case .backOff: return "Rest, or a light technique day."
             }
         case .underWay:
             switch band {
             case .ready: return "\(name) is under way."
-            case .hold: return "\(name) is under way, one set lighter."
+            case .hold: return "\(name) is under way, same weights."
             case .backOff: return "\(name) is under way. Keep it light."
             }
         case .done:
