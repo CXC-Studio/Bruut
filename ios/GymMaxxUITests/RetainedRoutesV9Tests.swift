@@ -12,7 +12,7 @@ final class RetainedRoutesV9Tests: XCTestCase {
         XCTAssertTrue(app.buttons["tab.Home"].waitForExistence(timeout: 35))
         XCTAssertTrue(app.buttons["tab.Progress"].exists)
         XCTAssertTrue(app.buttons["tab.Train"].exists)
-        XCTAssertFalse(app.buttons["tab.Health"].exists)
+        XCTAssertTrue(app.buttons["tab.Health"].exists)
         return app
     }
 
@@ -76,7 +76,12 @@ final class RetainedRoutesV9Tests: XCTestCase {
 
     @MainActor func testOldDestinationAndOtherLogs() {
         let old = launch(["-screen", "health", "-stepsToday", "7412"])
+        XCTAssertTrue(find("healthSteps", old).waitForExistence(timeout: 10))
+        open("healthSteps", old)
         XCTAssertTrue(find("stepDial", old).waitForExistence(timeout: 10))
+        open("tab.Health", old)
+        XCTAssertTrue(find("healthBody", old).waitForExistence(timeout: 10))
+        XCTAssertTrue(find("healthWater", old).exists)
         for retired in ["healthPlan", "healthReadiness", "healthSleep", "healthLabs"] {
             XCTAssertFalse(find(retired, old).exists)
         }

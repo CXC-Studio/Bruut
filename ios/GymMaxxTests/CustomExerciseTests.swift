@@ -158,11 +158,32 @@ struct SavedRoutineTests {
             #expect(all.count == 45)
             #expect(all.first?.name == "Routine 45")
             #expect(all.last?.name == "Routine 1")
-            // Saving one again replaces it, still keeping the rest.
-            SavedRoutines.save(name: "routine 1", lifts: lifts())
+            // A case variant cannot silently replace the original.
+            #expect(!SavedRoutines.save(name: "routine 1", lifts: lifts()))
             #expect(SavedRoutines.all.count == 45)
             SavedRoutines.delete("Routine 2")
             #expect(SavedRoutines.all.count == 44)
+        }
+    }
+
+    @Test func duplicateNeedsTheExactSavedSnapshot() throws {
+        try withCustomExercises { defaults in
+            let draft = lifts()
+            #expect(SavedRoutines.save(name: "Bench Press", lifts: draft))
+            let original = try #require(SavedRoutines.all.first)
+            let bytes = try #require(defaults.data(forKey: SavedRoutines.key))
+            #expect(!SavedRoutines.save(name: "", lifts: draft))
+            #expect(!SavedRoutines.save(name: " bench   PRESS ", lifts: draft))
+            #expect(defaults.data(forKey: SavedRoutines.key) == bytes)
+            let edited = original.liftList.map { $0.withSets(3) }
+            #expect(SavedRoutines.edit(original, name: original.name, lifts: edited))
+            let changed = try #require(SavedRoutines.all.first)
+            #expect(changed.routineID == original.routineID)
+            #expect(changed.liftList.map(\.id) == original.liftList.map(\.id))
+            #expect(!SavedRoutines.edit(original, name: original.name, lifts: draft))
+            #expect(SavedRoutines.all.first?.setCount == 3)
+            #expect(SavedRoutines.edit(changed, name: original.name, lifts: draft))
+            #expect(SavedRoutines.all.first?.routineID == original.routineID)
         }
     }
 

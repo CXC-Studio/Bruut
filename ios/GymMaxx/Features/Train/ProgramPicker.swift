@@ -227,6 +227,7 @@ enum ProgramState {
 /// filtered by days a week. Each says what kit it needs, and the ones your
 /// kit fits come first.
 struct ProgramsView: View {
+    @State private var scrolled = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(WorkoutSession.self) private var session
     @AppStorage("firstWorkoutDone") private var firstDone = true
@@ -278,11 +279,9 @@ struct ProgramsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g4) {
-                // train-pages.html, `?shot=programs`: on the wash, back top
-                // left, the tool pills with Programs lit.
-                VStack(alignment: .leading, spacing: 2) {
-                    BackHeader(title: "Programs", onWash: true, date: Day.header(HomeDemo.now))
-                    TrainTools(lit: .programs, switchTo: switchTo)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("\(TrainingProgram.all.count) programs").trainCaps()
+                    Text("Programs").font(TileType.number(28)).tracking(-1.12).accessibilityAddTraits(.isHeader)
                 }
 
                 if HomeKit.isHome && KitFit.barbellStation {
@@ -392,7 +391,7 @@ struct ProgramsView: View {
                         }
                         .pressFeel()
                         .matchedTransitionSource(id: p.id, in: zoom)
-                        .accessibilityIdentifier("program-\(i + 1)")
+                        .accessibilityIdentifier(p.id == "ppl" ? "program-ppl" : "program-\(i + 1)")
                     }
                 }
                 .padding(.bottom, 4)
@@ -404,9 +403,13 @@ struct ProgramsView: View {
             .padding(.bottom, 120)
         }
         .scrollIndicators(.hidden)
-        .dayWash(rest: false)
+        .trackScrolled($scrolled, threshold: 66)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            LibraryHeader(title: "Programs", scrolled: scrolled) {
+                NavigationLink("Routines", value: Route.plans).frame(minHeight: 44)
+            }
+        }
         .bruutBackground()
-        .statusFade(wash: false)
         .aheadPage()
     }
 
@@ -537,6 +540,7 @@ struct ProgramsView: View {
 /// What it is, what it needs, how it moves in three lines, what happens
 /// when you miss, and real weights at your max, not percentages to work out.
 struct ProgramDetailView: View {
+    @State private var scrolled = false
     let program: TrainingProgram
     var onFinish: () -> Void = {}
     @Environment(WorkoutSession.self) private var session
@@ -583,7 +587,6 @@ struct ProgramDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g4) {
                 // train-pages.html, `?shot=program`: on the wash, back top left.
-                BackHeader(title: "Program", onWash: true, date: Day.header(HomeDemo.now))
                 // Set tight enough that the card, THE WEEK and the pills
                 // sit above the slot on a 6.3" iPhone, as the mockup has them.
                 VStack(alignment: .leading, spacing: 10) {
@@ -715,9 +718,11 @@ struct ProgramDetailView: View {
                 .ignoresSafeArea()
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { screenHeight = $0 }
         }
-        .dayWash(rest: false)
+        .trackScrolled($scrolled, threshold: 122)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            LibraryHeader(title: program.name, scrolled: scrolled) { EmptyView() }
+        }
         .bruutBackground()
-        .statusFade(wash: false)
         .aheadPage()
         .alert("Change this lift’s starting point?", isPresented: $confirmWeight, presenting: pendingWeight) { change in
             Button("Use \(Units.text(change.weight, change.choice.unit))") { confirm(change) }

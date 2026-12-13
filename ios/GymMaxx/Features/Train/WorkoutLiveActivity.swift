@@ -63,7 +63,7 @@ final class WorkoutLiveActivity {
         activityID = nil
         last = nil
         let ending = Set(Activity<WorkoutActivityAttributes>.activities.map(\.id).filter { id == nil || $0 == id })
-        Self.dismiss(workouts: ending, rests: [], final: NotificationPlanner.isSuppressed ? nil : state)
+        Self.dismiss(workouts: ending, rests: [], final: ExternalAccess.adultConfirmed && id != nil && !NotificationPlanner.isSuppressed ? state : nil)
     }
 
     /// Transfer identifiers and the value snapshot only. Reacquire ActivityKit

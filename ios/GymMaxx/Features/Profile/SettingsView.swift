@@ -5,7 +5,7 @@ import UserNotifications
 
 /// One level under Profile: boards of rows under the inline title, no
 /// second title in the content. Switches are green, links white with a
-/// chevron, and Erase all data is red text behind a confirmation.
+/// chevron. Erasing always requires a separate confirmation.
 struct SettingsView: View {
     @Environment(WorkoutSession.self) private var session
     @AppStorage(Loading.barKey) private var bar = 45.0
@@ -15,102 +15,144 @@ struct SettingsView: View {
     @AppStorage("coachHintsV1") private var coachHints = true
     @AppStorage("restMain") private var restMain = 150
     @AppStorage(CoachVoice.storageKey) private var voice = CoachVoice.plain.rawValue
-    @AppStorage("onboarded") private var onboarded = true
     @AppStorage(WorkoutSession.warmupsKey) private var warmupsOn = false
     @AppStorage(WorkoutSession.effortKey) private var rpeOn = false
     @AppStorage("autoRest") private var autoRest = true
+    @AppStorage(NotificationKind.rest.key) private var restNotifications = NotificationKind.rest.onByDefault
     /// Read by the logger: a short count before a workout opens. Off by default.
     @AppStorage("startCountdown") private var startCountdown = false
     @State private var store = Store.shared
     @State private var access = HealthAccess.shared
     @State private var requestingWorkouts = false
+    @State private var confirmLocal = false
+    @State private var localFailed = false
     @State private var restoreResult: Store.RestoreResult?
-    @State private var deletionBlocked = false
-    @State private var confirmDelete = false
     @State private var manage = false
+    @AppStorage(TrainingMode.key, store: TrainingMode.store) private var accessChoice = ""
+    @AppStorage("hideStrengthLevels") private var hideLevels = false
+    enum Section: String {
+        case all = "Settings"
+        case access = "Optional access"
+        case data = "Your data"
+        case units = "Units"
+        case subscriptions = "Your plan"
+    }
+    var section = Section.all
+
+    private var connected: Bool {
+        _ = accessChoice
+        return ExternalAccess.adultConfirmed
+    }
     @Environment(\.openURL) private var openURL
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Space.g3) {
-                Button("Change training mode") { ExternalAccess.reset() }
-                    .buttonStyle(.bordered)
-                    .accessibilityIdentifier("changeTrainingMode")
-                    .disabled(session.isActive)
-                Text(session.isActive ? "Finish or discard this workout to change modes." : "Switching keeps your plans and manual log separate on this phone.")
-                    .font(.footnote).foregroundStyle(.secondary)
-                training
-
-                // The same rows as the water tracker's settings sheet. They
-                // draw their own hairlines; the board gives them the inset.
-                BoardGroup(title: "Water") {
-                    WaterSettingsRows()
-                        .padding(.horizontal, 14)
+            VStack(alignment: .leading, spacing: 16) {
+                if section == .units { BoardGroup(title: "Weight") { unitPicker } }
+                if section == .all {
+                    training
+                    BoardGroup(title: "Notifications and sound") {
+                        if connected {
+                            link("Notifications", value: "\(NotificationKind.allCases.filter(\.isOn).count) on", id: "settingsNotifications") { NotificationSettingsView() }
+                        } else {
+                            BoardToggleRow(title: "Rest timer alerts", sub: "Alert me when a rest ends while Bruut is in the background.", isOn: $restNotifications)
+                                .accessibilityIdentifier("localRestAlerts")
+                                .onChange(of: restNotifications) { _, enabled in
+                                    if !enabled { RestAlerts.shared.disableBackgroundAlerts() }
+                                }
+                        }
+                        link("Sounds and haptics", value: Feel.restSound.title, id: "settingsFeel", divider: false) { FeelSettingsView() }
+                    }
+                    BoardGroup(title: "Appearance") {
+                        BoardToggleRow(title: "Strength levels", sub: "Show on the lift page.", isOn: Binding(get: { !hideLevels }, set: { hideLevels = !$0 }))
+                            .accessibilityIdentifier("settingsStrengthLevels")
+                        link("App icon", value: AppIconStore.shared.current.title, id: "settingsAppIcon", divider: false) { AppIconPicker() }
+                    }
                 }
-
-                BoardGroup(title: "Notifications and sound") {
-                    link("Notifications", value: "\(NotificationKind.allCases.filter(\.isOn).count) on", id: "settingsNotifications") { NotificationSettingsView() }
-                    link("Sounds and haptics", value: Feel.restSound.title, id: "settingsFeel", divider: false) { FeelSettingsView() }
+                if section == .subscriptions {
+                    ProfilePanel(title: "Your plan") {
+                        Text(store.isPro ? "Pro" : "Free").font(ProfileStyle.title)
+                        Text("Workout logging and calculators are free. This version offers no new subscriptions.")
+                            .font(.subheadline).foregroundStyle(Sprint.muted)
+                            .padding(.top, 8)
+                    }
                 }
-
-                BoardGroup(title: "Home Screen") {
-                    link("App icon", value: AppIconStore.shared.current.title, id: "settingsAppIcon", divider: false) { AppIconPicker() }
+                if section != .units { OptionalTrainingAccess() }
+                if connected {
+                    if section == .all || section == .access {
+                        BoardGroup(title: "Water") {
+                            WaterSettingsRows().padding(.horizontal, 16)
+                        }
+                        connectedApps
+                        Button("Use local training only") { confirmLocal = true }
+                            .frame(minHeight: 44)
+                            .disabled(session.isActive || requestingWorkouts)
+                            .accessibilityIdentifier("localTrainingOnly")
+                            .confirmationDialog("Turn off connected features?", isPresented: $confirmLocal,
+                                                titleVisibility: .visible) {
+                                Button("Use local training only") {
+                                    guard !session.isActive, !requestingWorkouts else { return }
+                                    localFailed = !ExternalAccess.useLocalOnly()
+                                }
+                                Button("Cancel", role: .cancel) {}
+                            } message: {
+                                Text("Workouts and Quick log stay on this iPhone. This turns off connected coaching, Health sync, widget updates and reminders. Manage Apple Health permissions and subscriptions separately.")
+                            }
+                        if session.isActive { Text("Finish or close your workout before switching access.") }
+                        if localFailed { Text("Unable to change access. Unlock this iPhone and try again.") }
+                    }
+                    if section == .all || section == .subscriptions { subscriptions }
+                } else if section == .access {
+                    Text("You can log workouts without connecting Apple Health. Enabling optional features does not grant access to any Health data.")
+                        .font(.subheadline).foregroundStyle(Sprint.muted)
                 }
-
-                connectedApps
-
-                // Existing customers may have no cached state after a restore.
-                subscriptions
-
-                yourData
-                if ExternalAccess.adultConfirmed, !Motion.uiTesting {
-                    WorkoutRecoveryRows()
+                if section == .all || section == .data {
+                    yourData
+                    if TrainingMode.canTrain, !Motion.uiTesting { WorkoutRecoveryRows() }
+                    about
+                    EraseProfileData()
                 }
-
-                about
             }
             .sprintScreen()
             .padding(.top, Space.g1)
             .padding(.bottom, Space.g8)
         }
         .scrollIndicators(.hidden)
-        .bruutBackground()
-        .navigationTitle("Settings")
+        .background(ProfileStyle.page.ignoresSafeArea())
+        .navigationTitle(section.rawValue)
         .toolbarVisibility(.visible, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
         .manageSubscriptionsSheet(isPresented: $manage)
         .onChange(of: voice) { Task { await NotificationPlanner.refreshRecurring() } }
-        .alert("Local erase incomplete", isPresented: $deletionBlocked) {
-            Button("Close", role: .cancel) {}
-        } message: { Text("Some files may already be gone. Unlock your device and try again.") }
-        .confirmationDialog("Erase all data?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Erase everything", role: .destructive) { deleteEverything() }
-        } message: {
-            Text("This permanently deletes your Bruut data on this phone, including your separate manual log and any workout in progress.\n\nWorkouts, water, weight, body fat and waist measurements saved to Apple Health stay there. To delete them, open Health, choose the data type, tap Show All Data, then Edit.\n\nA Pro subscription keeps billing until you cancel it in Settings. A scheduled trial reminder may still appear.")
-        }
     }
 
     private var unit: WeightUnit { WeightUnit(rawValue: unitRaw) ?? .lb }
 
     // MARK: Boards
 
+    private var unitPicker: some View {
+        BoardControlRow(title: "Units", sub: session.isActive ? "Finish or discard this workout to change units." : unit == .kg ? "Kilograms for every weight, plate and program" : "Pounds for every weight, plate and program") {
+            SegmentedTrack(options: WeightUnit.allCases, selected: unit, title: { $0.symbol },
+                           identifier: { "unit-\($0.rawValue)" }, label: "Units") { picked in
+                guard !session.isActive, picked != unit else { return }
+                withAnimation(Motion.snap) { unitRaw = picked.rawValue }
+                Units.set(picked)
+                // The widgets and the Live Activity follow.
+                HomeWidgets.refresh(session: session)
+            }
+            .disabled(session.isActive)
+            .frame(width: 120)
+        }
+        .accessibilityIdentifier("settingsUnits")
+    }
+
     private var training: some View {
         BoardGroup(title: "Training") {
-            BoardControlRow(title: "Units", sub: session.isActive ? "Finish or discard this workout to change units." : unit == .kg ? "Kilograms for every weight, plate and program" : "Pounds for every weight, plate and program") {
-                SegmentedTrack(options: WeightUnit.allCases, selected: unit, title: { $0.symbol },
-                               identifier: { "unit-\($0.rawValue)" }, label: "Units") { picked in
-                    guard !session.isActive, picked != unit else { return }
-                    withAnimation(Motion.snap) { unitRaw = picked.rawValue }
-                    Units.set(picked)
-                    // The widgets and the Live Activity follow.
-                    HomeWidgets.refresh(session: session)
-                }
-                .disabled(session.isActive)
-                .frame(width: 120)
-            }
-            .accessibilityIdentifier("settingsUnits")
+            unitPicker
             link("Equipment", value: "\(Plates.text(unit == .kg ? barKg : bar)) \(unit.symbol) bar", id: "settingsEquipment") { EquipmentSettingsView() }
-            BoardToggleRow(title: "Coach hints", sub: "Includes optional rest trials and live hints. Timers still work when off.", isOn: $coachHints)
+            if connected {
+                BoardToggleRow(title: "Coach hints", sub: "Includes optional rest trials and live hints. Timers still work when off.", isOn: $coachHints)
+            }
             BoardControlRow(title: "Rest timer", sub: "Default for big lifts. A specific plan or a choice today takes priority.") {
                 Stepper(Duration.seconds(restMain).formatted(.time(pattern: .minuteSecond)), value: $restMain, in: 60...300, step: 15)
                     .font(.subheadline.weight(.semibold))
@@ -208,7 +250,7 @@ struct SettingsView: View {
         BoardGroup(title: "Your data") {
             if !LiftHistory.all.isEmpty || !LiftHistory.allDrops.isEmpty {
                 ShareLink(item: WorkoutCSV(), preview: SharePreview("Bruut workouts.csv")) {
-                    BoardRow(icon: "square.and.arrow.up", title: "Export workouts", value: "CSV", chevron: true)
+                    BoardRow(icon: "square.and.arrow.up", title: "Export workouts", detail: "Includes notes and effort ratings. Excludes Quick log and health records.", value: "CSV", chevron: true)
                 }
                 .pressFeel()
                 .accessibilityIdentifier("exportCSV")
@@ -219,21 +261,12 @@ struct SettingsView: View {
                     .opacity(0.6)
                     .accessibilityIdentifier("exportCSV")
             }
-            LegacyHealthControls()
-            privacyPolicyRow
-            // Red text only, last, and behind a confirmation.
-            Button(role: .destructive) { confirmDelete = true } label: {
-                HStack(spacing: Space.g3) {
-                    Text("Erase all data").tTitle()
-                    Spacer(minLength: 0)
-                }
-                .foregroundStyle(Sprint.destructive)
-                .padding(.horizontal, 14)
-                .frame(minHeight: 48)
-                .contentShape(.rect)
+            if connected {
+                LegacyHealthControls()
+            } else {
+                BoardRow(title: "Earlier health records", detail: "Optional access is required for private archive export and earlier lab file removal.")
             }
-            .pressFeel()
-            .accessibilityIdentifier("deleteAccount")
+            privacyPolicyRow
         }
     }
 
@@ -253,12 +286,6 @@ struct SettingsView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("about")
-    }
-
-    private func deleteEverything() {
-        guard DataEraser.eraseAll(session: session) else { deletionBlocked = true; return }
-        session.close()
-        onboarded = false
     }
 
     /// Opens the hosted policy once there is one; until then, the copy in the app.
@@ -571,7 +598,7 @@ nonisolated private struct WorkoutCSV: Transferable, Sendable {
     static var transferRepresentation: some TransferRepresentation {
         DataRepresentation(exportedContentType: .commaSeparatedText) { (_: WorkoutCSV) in
             try await MainActor.run {
-                guard ExternalAccess.adultConfirmed, HistoryCommit.readable(LiftHistory.store),
+                guard TrainingMode.canTrain, HistoryCommit.readable(LiftHistory.store),
                       HistoryCommit.readable(LiftHistory.dropStore), HistoryCommit.readable(TrainingLog.store),
                       let csv = WorkoutExport.csv(sets: LiftHistory.all + LiftHistory.allDrops, logs: TrainingLog.logs)
                 else { throw CocoaError(.fileReadNoSuchFile) }
@@ -609,8 +636,51 @@ private struct WorkoutRecoveryRows: View {
     }
 
     private func reload() {
+        guard TrainingMode.canTrain, !Motion.uiTesting else {
+            copies = []
+            unavailable = false
+            return
+        }
         let result = SavedWorkout.recoveryCopies()
         unavailable = result == nil
         copies = result ?? []
     }
+}
+
+
+struct EraseProfileData: View {
+    @Environment(WorkoutSession.self) private var session
+    @AppStorage("onboarded") private var onboarded = true
+    @State private var deletionBlocked = false
+    @State private var confirmDelete = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button { confirmDelete = true } label: {
+                Text("Erase all data")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .background(Sprint.s2, in: .rect(cornerRadius: 16))
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("deleteAccount")
+            Text("Removes local records, including Quick log. Apple Health, backups and subscriptions are separate.")
+                .font(.caption).foregroundStyle(Sprint.muted)
+        }
+        .alert("Local erase incomplete", isPresented: $deletionBlocked) {
+            Button("Close", role: .cancel) {}
+        } message: { Text("Some files may already be gone. Unlock your device and try again.") }
+        .confirmationDialog("Erase all data?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Erase everything", role: .destructive) { deleteEverything() }
+        } message: {
+            Text("This permanently deletes your Bruut data on this phone, including your separate manual log and any workout in progress.\n\nWorkouts, water, weight, body fat and waist measurements saved to Apple Health stay there. To delete them, open Health, choose the data type, tap Show All Data, then Edit.\n\nA Pro subscription keeps billing until you cancel it in Settings. A scheduled trial reminder may still appear.")
+        }
+    }
+
+    private func deleteEverything() {
+        guard DataEraser.eraseAll(session: session) else { deletionBlocked = true; return }
+        session.close()
+        onboarded = false
+    }
+
 }

@@ -239,6 +239,7 @@ HNONE="-stepsNone -uiTesting -onboarded YES -firstWorkoutDone YES -waterOz 58 -u
 HTRAINED="-uiTesting -onboarded YES -firstWorkoutDone YES -waterOz 58 -userName Sam $PPL -programDone 2 -homeNow 2026-12-06T19:40 -homeWeek x-x-x-x -demoAtHomeNow"
 health_se_shots() {
   local T="$1"
+  WAIT=10 shot "b17-$T-health" $HDATA -screen health
   WAIT=10 shot "s140-$T-progress"      $HDATA -screen progress
   WAIT=10 shot "s141-$T-steps-no-data" $HNONE -screen steps
   WAIT=12 shot "s142-$T-water"         $HDATA -screen water
@@ -249,6 +250,7 @@ health_se_shots() {
   WAIT=14 shot "s149-$T-equipment"     $HDATA -screen equipment
 }
 health_shots() {
+  WAIT=10 shot b17-health $HDATA -screen health
   WAIT=10 shot s08-progress-logs       $HDATA -screen progress
   WAIT=10 shot s130-steps-zero         $HDATA -stepsToday 0 -screen steps
   WAIT=10 shot s131-steps-paused       $HDATA -stepDay sick -screen steps
@@ -367,9 +369,8 @@ onboarding_se_shots() {
   shot "s176-$T-ob-kit-home-gym"    $OBA $OBHOME -obStep 5
   shot "s177-$T-ob-kit-dumbbells"   $OBA $OBDB -obStep 5
   shot "s178-$T-ob-kit-bands"       $OBA $OBBANDS -obStep 5
-  shot "s179-$T-ob-health"          $OBA $OBGYM -obStep 6
-  shot "s180-$T-ob-payoff"          $OBA $OBGYM -obStep 7 -obTomorrow NO
-  shot "s181-$T-ob-payoff-dumbbells" $OBA $OBDB -obStep 7 -obTomorrow NO
+  shot "s180-$T-ob-payoff"          $OBA $OBGYM -obStep 6 -obTomorrow NO
+  shot "s181-$T-ob-payoff-dumbbells" $OBA $OBDB -obStep 6 -obTomorrow NO
 }
 onboarding_shots() {
   shot s57-ob-name                  $OB -obStep 1 -userName Sam
@@ -386,10 +387,9 @@ onboarding_shots() {
   shot s72-ob-kit-home-gym          $OBA $OBHOME -obStep 5
   shot s62-ob-kit-dumbbells         $OBA $OBDB -obStep 5
   shot s67-ob-kit-bands             $OBA $OBBANDS -obStep 5
-  shot s63-ob-health                $OBA $OBGYM -obStep 6
-  shot s64-ob-payoff                $OBA $OBGYM -obStep 7 -obTomorrow NO
-  shot s65-ob-payoff-dumbbells      $OBA $OBDB -obStep 7 -obTomorrow NO
-  shot s68-ob-payoff-tomorrow       $OBPM -userName Sam -goal 0 -experience 1 -daysPerWeek 4 $OBGYM -obStep 7 -obTomorrow YES
+  shot s64-ob-payoff                $OBA $OBGYM -obStep 6 -obTomorrow NO
+  shot s65-ob-payoff-dumbbells      $OBA $OBDB -obStep 6 -obTomorrow NO
+  shot s68-ob-payoff-tomorrow       $OBPM -userName Sam -goal 0 -experience 1 -daysPerWeek 4 $OBGYM -obStep 6 -obTomorrow YES
   shot s69-ob-handoff               $HANDOFF -splashHandoff YES -splashAt 0.83
   shot s69b-ob-handoff-home         $HANDOFF -screen home
 }

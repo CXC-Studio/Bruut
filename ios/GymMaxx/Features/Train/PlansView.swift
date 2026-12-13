@@ -1,172 +1,72 @@
 import SwiftUI
 
-/// The tool pills on the pages Train's pills open (Programs, Plans,
-/// Exercises): the same row as the tab's, the page you're on lit white.
-/// The others switch to their page in its place (`switchTo`, from the tab's
-/// stack), so going between them never stacks pages and Back goes straight
-/// back to Train; with no stack to switch in, they push. Empty starts an
-/// empty workout.
-struct TrainTools: View {
-    enum Page { case programs, plans, exercises }
-    let lit: Page
-    /// Puts a page in place of this one, in the stack this page is on.
-    var switchTo: ((Route) -> Void)? = nil
-    @Environment(WorkoutSession.self) private var session
-
-    var body: some View {
-        HStack(spacing: 8) {
-            pill("Programs", page: .programs, route: .programs, id: "toolPrograms")
-            pill("Plans", page: .plans, route: .plans, id: "toolPlans")
-            pill("Exercises", page: .exercises, route: .library(dumbbells: KitFit.dumbbellFirst), id: "toolExercises")
-            Button { session.startEmpty() } label: { TrainToolPill(title: "Empty", icon: "plus") }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Empty workout")
-                .accessibilityIdentifier("toolEmpty")
-            Spacer(minLength: 0)
-        }
-    }
-
-    @ViewBuilder
-    private func pill(_ title: String, page: Page, route: Route, id: String) -> some View {
-        if page == lit {
-            TrainToolPill(title: title, lit: true)
-                .accessibilityAddTraits(.isSelected)
-                .accessibilityIdentifier(id)
-        } else if let switchTo {
-            Button { switchTo(route) } label: { TrainToolPill(title: title) }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier(id)
-        } else {
-            NavigationLink(value: route) { TrainToolPill(title: title) }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier(id)
-        }
-    }
-}
-
-/// Plans (train-pages.html, `?shot=plans`): your saved plans, each one tap
-/// from the logger, and the last workouts to repeat. A start here trains
-/// those lifts without changing today's plan. "New plan" builds one in the
-/// editor and saves it here.
 struct PlansView: View {
     /// The tool pills' switch (TrainTools).
     var switchTo: ((Route) -> Void)? = nil
     @Environment(WorkoutSession.self) private var session
     @AppStorage(SavedRoutines.key) private var routinesData = Data()
     @State private var creating = false
-    @State private var saveFailed = false
+    @State private var scrolled = false
+    @AppStorage(TodayWorkout.programKey) private var program = ""
 
     var body: some View {
         let _ = routinesData
         let plans = SavedRoutines.shown
+        let now = HomeDemo.now
+        let board = TrainBoardState.make(now: now, session: session, program: program, firstDone: true, restRecommended: false)
+        let logs = TrainingLog.verifiedVisits(TrainingLog.logs, now: now)
         let recent = PastWorkout.recent(limit: 3, sets: PlateWall.currentSets())
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                BackHeader(title: "Plans", onWash: true, date: Day.header(HomeDemo.now))
-                TrainTools(lit: .plans, switchTo: switchTo)
-                    .padding(.top, 2)
-                plansCard(plans)
-                    .padding(.top, 14)
-                if !recent.isEmpty {
-                    recentCard(recent)
-                        .padding(.top, 12)
-                }
+        VStack(spacing: 0) {
+            LibraryHeader(title: "Routines", scrolled: scrolled) {
+                Button("+ New routine") { creating = true }.frame(minHeight: 44).accessibilityIdentifier("newPlan")
             }
-            .sprintScreen()
-            .padding(.top, Space.g1)
-            .padding(.bottom, 180)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("\(plans.count) routines · \(TrainingProgram.all.count) programs").trainCaps()
+                        Text("Routines").font(TileType.number(28)).tracking(-1.12).accessibilityAddTraits(.isHeader)
+                    }
+                    let workout = board.todayWorkout
+                    if let name = workout.program {
+                        NavigationLink {
+                            LibraryWorkout(title: name)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(TrainKit.week(workout).map { "Your program · Week \($0)" } ?? "Your program").trainCaps()
+                                Text(name).font(TileType.number(22)).tracking(-0.88)
+                                TrainWeekStrip(board: board, logs: logs, name: workout.title, compact: true)
+                                    .allowsHitTesting(false).padding(.vertical, 8)
+                                Text("Today: \(workout.title)").font(TrainKit.row)
+                                Text(TrainKit.summary(workout.items.count, workout.setCount))
+                                    .font(.caption.weight(.semibold)).foregroundStyle(TrainKit.muted)
+                            }.trainPanel()
+                        }.buttonStyle(.plain)
+                    }
+                    RoutinesList(plans: plans, logs: logs)
+                    VStack(alignment: .leading, spacing: 0) {
+                        NavigationLink(value: Route.programs) {
+                            HStack { Text("Programs"); Spacer(); Text("All \(TrainingProgram.all.count)"); Image(systemName: "chevron.right") }
+                                .trainCaps().frame(minHeight: 44)
+                        }
+                        ForEach(KitFit.ordered(TrainingProgram.all).prefix(3), id: \.id) { p in
+                            NavigationLink(value: Route.program(p.name)) {
+                                HStack {
+                                    Text(p.name).font(.body.weight(.semibold))
+                                    Spacer()
+                                    Text("~\(p.minutes) min").foregroundStyle(TrainKit.muted)
+                                    Image(systemName: "chevron.right").font(.caption.bold())
+                                }.frame(minHeight: 54).overlay(alignment: .top) { TrainRule() }
+                            }
+                        }
+                    }.trainPanel().buttonStyle(.plain)
+                    if !recent.isEmpty && !session.isActive && !NotificationPlanner.isSuppressed { recentCard(recent) }
+                }.padding(.horizontal, 17).padding(.top, 16)
+                    .padding(.bottom, BottomNav.floating(workout: session.isActive) + 24)
+            }.trackScrolled($scrolled, threshold: 70)
         }
-        .scrollIndicators(.hidden)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            Button { creating = true } label: { TrainGoLabel(title: "New plan", primary: false, icon: "plus") }
-                .buttonStyle(.plain)
-                .pressFeel()
-                .padding(.horizontal, Space.gutter)
-                // The nav floats over the page: the slot ends 20 above it.
-                .padding(.bottom, BottomNav.floating(workout: session.isActive) + HomeLook.navGap)
-                .background { SlotBackdrop() }
-                .accessibilityIdentifier("newPlan")
-        }
-        .dayWash(rest: false)
         .bruutBackground()
-        .statusFade(wash: false)
-        .alert("Plan couldn’t be saved", isPresented: $saveFailed) {
-            Button("Close", role: .cancel) {}
-        } message: {
-            Text("Your current plan is unchanged. Check storage and try again.")
-        }
         .sheet(isPresented: $creating) { PlanEditorSheet(newPlan: true) }
         .aheadPage()
-    }
-
-    /// "YOUR PLANS · 3", a row each: kit tile, name over "6 lifts · 45 min
-    /// · last Nov 12", and Start.
-    private func plansCard(_ plans: [SavedPlan]) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                TrainCaps(text: "Your plans · \(plans.count)")
-                Spacer()
-                if !plans.isEmpty { TrainCaps(text: "Hold to edit", color: TrainLook.second) }
-            }
-            .padding(.bottom, 8)
-            if plans.isEmpty {
-                Text("No saved plans yet. Make one with New plan, or save today's from Edit as a routine.")
-                    .font(TrainLook.rowScheme)
-                    .foregroundStyle(TrainLook.quietInk)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.vertical, 8)
-            }
-            ForEach(Array(plans.enumerated()), id: \.element.name) { i, plan in
-                planRow(plan, index: i)
-                    .overlay(alignment: .top) { if i > 0 { TrainRule() } }
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 18)
-        .padding(.bottom, 8)
-        .background(TrainCardBackground())
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("yourPlans")
-    }
-
-    private func planRow(_ plan: SavedPlan, index: Int) -> some View {
-        let lifts = plan.liftList
-        var bits = ["\(lifts.count) \(lifts.count == 1 ? "lift" : "lifts")"]
-        if let m = TrainPace.estimate(lifts) { bits.append("\(m) min") }
-        if let last = TrainingLog.logs.last(where: { $0.name?.lowercased() == plan.name.lowercased() }) {
-            bits.append("last \(last.date.formatted(.dateTime.month(.abbreviated).day()))")
-        }
-        let glyph = lifts.first?.glyph ?? .barbell
-        return HStack(spacing: 11) {
-            LiftThumb(name: lifts.first?.name ?? plan.name, glyph: glyph, size: 30)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(plan.name).font(TrainLook.rowName).foregroundStyle(Color.white).lineLimit(1)
-                Text(bits.joined(separator: " · ")).font(TrainLook.rowScheme).foregroundStyle(TrainLook.quietInk).lineLimit(1)
-            }
-            Spacer(minLength: 8)
-            Button { session.start(lifts: lifts, name: plan.name) } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "play.fill").font(.caption2.weight(.bold))
-                    Text("Start")
-                }
-                .font(TrainLook.pill)
-                .foregroundStyle(Color.white)
-                .padding(.horizontal, 14)
-                .frame(height: 34)
-                .background(Sprint.s2, in: .capsule)
-                .overlay { Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1) }
-                .frame(minHeight: 44)
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Start \(plan.name)")
-            .accessibilityIdentifier("routine-\(index)")
-        }
-        .frame(minHeight: 52)
-        .contextMenu {
-            Button("Use as today's plan", systemImage: "calendar") { saveFailed = !session.makeTodaysPlan(lifts, name: plan.name) }
-            Button("Delete plan", systemImage: "trash", role: .destructive) { SavedRoutines.delete(plan.name) }
-        }
     }
 
     /// "REPEAT A RECENT WORKOUT": the disc, the day, the name (a gold plate
@@ -230,5 +130,212 @@ struct PlansView: View {
             .accessibilityIdentifier("recent-\(index)")
         }
         .frame(minHeight: 52)
+    }
+}
+
+struct RoutinesList: View {
+    let plans: [SavedPlan]
+    let logs: [WorkoutLog]
+    var create: (() -> Void)? = nil
+    @State private var failed = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("Your routines · \(plans.count)").trainCaps()
+                Spacer()
+                if let create {
+                    Button("+ New routine", action: create).font(TrainKit.chip).textCase(.uppercase)
+                        .frame(minHeight: 44).buttonStyle(.plain)
+                } else { Text("Last done").trainCaps() }
+            }
+            if plans.isEmpty {
+                Text("Routines you save show up here.").font(.subheadline).foregroundStyle(TrainKit.muted).padding(.top, 12)
+            }
+            ForEach(Array(plans.enumerated()), id: \.element.name) { i, plan in
+                let lifts = plan.liftList
+                let mins = TrainPace.estimate(lifts)
+                let last = TrainKit.last(plan.name, logs: logs)
+                NavigationLink {
+                    LibraryWorkout(title: plan.name, routine: plan)
+                } label: {
+                    HStack(spacing: 12) {
+                        LiftThumb(name: lifts.first?.name ?? plan.name, glyph: lifts.first?.glyph ?? .barbell, size: 40)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(plan.name).fixedSize(horizontal: false, vertical: true)
+                            Text("\(lifts.count) lifts" + (mins.map { " · \($0) min" } ?? ""))
+                                .font(.caption.weight(.semibold)).foregroundStyle(TrainKit.muted)
+                        }
+                        Spacer(minLength: 0)
+                        Text(last.map { TrainKit.date($0) } ?? "Not yet").font(.caption.weight(.semibold))
+                            .foregroundStyle(TrainKit.muted).fixedSize()
+                        Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(TrainKit.label)
+                    }.font(TrainKit.row).padding(.vertical, 10).frame(minHeight: 63).contentShape(.rect)
+                }.buttonStyle(.plain).accessibilityIdentifier("routine-\(i)")
+                    .overlay(alignment: .top) { if i > 0 { TrainRule() } }
+                    .contextMenu {
+                        if i > 0 { Button("Move up") { failed = !SavedRoutines.move(plan, by: -1) } }
+                        if i + 1 < plans.count { Button("Move down") { failed = !SavedRoutines.move(plan, by: 1) } }
+                    }
+            }
+        }.trainPanel().accessibilityIdentifier("yourPlans")
+            .alert("Couldn’t reorder routines", isPresented: $failed) { Button("Close", role: .cancel) {} }
+    }
+}
+
+struct LibraryWorkout: View {
+    let title: String
+    var routine: SavedPlan? = nil
+    @Environment(WorkoutSession.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var still
+    @AppStorage(SavedRoutines.key) private var routinesData = Data()
+    @State private var expanded = false
+    @State private var scrolled = false
+    @State private var editing = false
+    @State private var confirming = false
+    @State private var failed = false
+
+    var body: some View {
+        let _ = routinesData
+        let saved = routine.flatMap { SavedRoutines.resolve($0.reference) }
+        let workout = session.today
+        let items = saved.map { TrainKit.routineItems($0) } ?? workout.items
+        let name = saved?.name ?? title
+        let logs = TrainingLog.verifiedVisits(TrainingLog.logs, now: HomeDemo.now)
+        let matches = logs.filter { $0.name?.lowercased() == name.lowercased() }.sorted { $0.date > $1.date }
+        let count = TrainKit.summary(items.count, items.reduce(0) { $0 + $1.sets.count })
+        let isProgram = routine == nil
+        let available = isProgram ? workout.program == title : saved != nil
+        VStack(spacing: 0) {
+            LibraryHeader(title: name, scrolled: scrolled) {
+                if isProgram { NavigationLink("Switch", value: Route.programs) }
+                else {
+                    Button("Edit") {
+                        guard let saved, SavedRoutines.resolve(saved.reference) != nil else { failed = true; return }
+                        editing = true
+                    }.frame(minHeight: 44).disabled(!available)
+                }
+            }
+            GeometryReader { geo in
+                let extra = TrainKit.width(name, size: 28) > geo.size.width - 34 ? CGFloat(35) : 0
+                let room = geo.size.height - BottomNav.floating(workout: session.isActive) - 12 - 232 - extra
+                let visible = expanded ? items.count : TrainLayout.visible(total: items.count, available: room, pitch: 63)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 16) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(isProgram ? "Your program" : "Routine" + (matches.first.map { " · Last done " + TrainKit.date($0.date) } ?? "")).trainCaps()
+                                Text(name).font(TileType.number(28)).tracking(-1.12).accessibilityAddTraits(.isHeader)
+                                Text(isProgram ? workout.title : count).font(.subheadline).foregroundStyle(TrainKit.muted)
+                            }
+                            if available {
+                                preview(items, visible: visible, count: count, name: name, saved: saved)
+                            } else { Text("This workout has changed. Reopen it to see the current lifts.") }
+                            if isProgram {
+                                programInfo(workout, logs: logs)
+                            } else if let saved {
+                                history(matches)
+                                Button {
+                                    if confirming {
+                                        if SavedRoutines.remove(saved) { dismiss() } else { failed = true }
+                                    } else { confirming = true }
+                                } label: {
+                                    HStack { Text(confirming ? "Tap again to delete" : "Delete routine") }
+                                        .frame(maxWidth: .infinity, minHeight: 52)
+                                        .foregroundStyle(confirming ? Color.black : Color.white)
+                                        .background(confirming ? TrainKit.red : TrainKit.key, in: RoundedRectangle(cornerRadius: 14))
+                                }.buttonStyle(.plain)
+                                if confirming { Button("Cancel") { confirming = false }.frame(minHeight: 44) }
+                            }
+                        }.padding(.horizontal, 17).padding(.top, 16)
+                            .padding(.bottom, BottomNav.floating(workout: session.isActive) + 24)
+                    }.trackScrolled($scrolled, threshold: 70)
+                        .onChange(of: expanded) { _, value in
+                            if value { withAnimation(still ? nil : Motion.glide) { proxy.scrollTo("preview", anchor: .bottom) } }
+                        }
+                }
+            }
+        }.bruutBackground().aheadPage()
+            .sheet(isPresented: $editing) {
+                if let saved { PlanEditorSheet(newPlan: true, existing: saved) }
+            }
+            .onChange(of: routinesData) {
+                confirming = false
+                if let routine, SavedRoutines.resolve(routine.reference) == nil { editing = false }
+            }
+            .alert("Routine changed or unavailable", isPresented: $failed) { Button("Close", role: .cancel) {} }
+    }
+
+    private func preview(_ items: [TodayWorkout.Item], visible: Int, count: String, name: String,
+                         saved: SavedPlan?) -> some View {
+        let isProgram = routine == nil
+        return VStack(alignment: .leading, spacing: 0) {
+            Text(isProgram ? "Today · " + count : count).trainCaps().padding(.bottom, 4)
+            ForEach(Array(items.prefix(visible).enumerated()), id: \.offset) { _, item in
+                NavigationLink(value: Route.lift(item.lift.name)) {
+                    HStack(spacing: 6) {
+                        TrainTarget(item: item, library: true)
+                        Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(TrainKit.muted)
+                    }
+                }.buttonStyle(.plain)
+            }
+            if visible < items.count {
+                TrainFold(names: items.dropFirst(visible).map { $0.lift.name }, library: true) {
+                    withAnimation(still ? nil : Motion.glide) { expanded = true }
+                }
+            }
+            if !NotificationPlanner.isSuppressed && !session.hasStoppedWork {
+                Button {
+                    if session.isActive { session.showsLogger = true }
+                    else if let saved {
+                        guard let fresh = SavedRoutines.resolve(saved.reference) else { failed = true; return }
+                        session.start(lifts: fresh.liftList, name: fresh.name)
+                    } else if isProgram, session.today.program == title { session.start(session.today) }
+                } label: { TrainKey(title: session.isActive ? "Resume" : "Start") }
+                    .buttonStyle(.plain).accessibilityLabel(session.isActive ? "Resume workout" : "Start \(name)")
+                    .padding(.top, 16)
+            }
+        }.trainPanel().padding(.bottom, BottomNav.floating(workout: session.isActive) + 12)
+            .id("preview")
+            .padding(.bottom, -(BottomNav.floating(workout: session.isActive) + 12))
+    }
+
+    private func programInfo(_ workout: TodayWorkout, logs: [WorkoutLog]) -> some View {
+        let sessions = logs.filter { $0.programID == TodayWorkout.chosenProgram?.id && $0.programID != nil }
+        return VStack(alignment: .leading, spacing: 12) {
+            Text("Where you are").trainCaps()
+            Text(workout.weekText ?? workout.title).font(TileType.number(22))
+            Text("\(sessions.count) workouts").foregroundStyle(TrainKit.muted)
+            NavigationLink("All weeks") { TrainingWeeksPage(board: Dashboard(now: HomeDemo.now), time: false) }.frame(minHeight: 44)
+            NavigationLink("Program details", value: Route.program(title)).frame(minHeight: 44)
+            NavigationLink("Preview and edit", value: Route.workout).frame(minHeight: 44)
+        }.trainPanel()
+    }
+
+    @ViewBuilder private func history(_ matches: [WorkoutLog]) -> some View {
+        if !matches.isEmpty {
+            if matches.count >= 2 {
+                let recent = Array(matches.prefix(8).reversed())
+                let values = recent.map { Double(Units.whole($0.volume)) }
+                TrendChart(kind: .volume, points: TrendPoint.series(values, dates: recent.map(\.date)),
+                           caption: "Last \(recent.count) workouts", context: "Volume in \(Units.current.symbol)",
+                           contextTint: TrainKit.muted, height: 140, identifier: "routineVolume")
+                    .trainPanel()
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Last workouts").trainCaps()
+                ForEach(matches.prefix(4), id: \.date) { log in
+                    NavigationLink { TrainingVisitPage(date: log.date, exact: true) } label: {
+                        HStack {
+                            Text(TrainKit.date(log.date))
+                            Spacer()
+                            Text("\(Units.total(log.volume)) \(Units.current.symbol)")
+                            Image(systemName: "chevron.right")
+                        }.frame(minHeight: 48)
+                    }
+                }
+            }.buttonStyle(.plain).trainPanel()
+        }
     }
 }

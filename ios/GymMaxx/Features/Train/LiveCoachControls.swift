@@ -23,22 +23,22 @@ struct StopControl: View {
         }
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .foregroundStyle(.white)
-        .accessibilityLabel("Stop this exercise")
-        .accessibilityHint("Shows stop and save options, including pain or discomfort.")
+        .accessibilityLabel("Stop exercise")
+        .accessibilityHint("Choose whether to stop one exercise or the whole session.")
         .accessibilityIdentifier("stopExercise")
         .confirmationDialog(subject?.name ?? "Stop", isPresented: $showing, titleVisibility: .visible,
                             presenting: subject) { item in
-            Button("Stop this exercise") {
+            Button("Stop exercise") {
                 session.stopExercise(item.id)
                 onStop?()
             }
-            Button("Stop for pain or discomfort") {
+            Button("Stop workout") {
                 session.stopExercise(item.id, pain: true)
                 onStop?()
             }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
-            Text("Keep your completed sets. This exercise won’t earn an increase. For pain or discomfort, coaching stops for the whole workout.")
+            Text("Keep your completed sets. This exercise won’t earn an increase. Stopping the workout ends logging and coaching for this session.")
         }
     }
 }
@@ -54,7 +54,7 @@ struct StoppedWorkoutView: View {
                     .font(.title.bold())
                     .accessibilityAddTraits(.isHeader)
                 if session.pausedForSafety {
-                    Text("Don’t test the pain with another set. Workout cues and increases are off.")
+                    Text("Logging, workout cues and increases are off for this session.")
                 } else {
                     Text("No increase for this exercise. Your other exercises are unchanged.")
                 }
@@ -70,7 +70,7 @@ struct StoppedWorkoutView: View {
                         .buttonStyle(.sprint())
                 }
                 if !session.pausedForSafety {
-                    Button("Stop for pain or discomfort") {
+                    Button("Stop workout") {
                         session.stopExercise(session.lift.id, pain: true)
                     }
                     .frame(minHeight: 44)
@@ -105,10 +105,14 @@ struct LiveDecisionRow: View {
     let decision: LiveCoach.Decision
     @State private var why = false
 
+    private var message: String {
+        decision.advice == .rest ? "Rest timer · \(RestPolicy.duration(decision.restSeconds))" : decision.message
+    }
+
     var body: some View {
         HStack(spacing: Space.g2) {
             Button { why = true } label: {
-                Text(decision.message + " Why?")
+                Text(message + " Details")
                     .font(.subheadline.weight(.semibold))
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -123,10 +127,11 @@ struct LiveDecisionRow: View {
         .foregroundStyle(.white)
         .padding(.horizontal, Space.g3)
         .onAppear { session.markShown(decision) }
-        .sheet(isPresented: $why) {
+        .fullScreenCover(isPresented: $why) {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.g3) {
-                    Text(decision.message).font(.headline)
+                    HeaderCircle(systemName: "xmark", label: "Close") { why = false }
+                    Text(message).font(.headline)
                     Text(decision.at.formatted(date: .abbreviated, time: .shortened))
                     Text(decision.reason)
                     if decision.advice == .rest {
@@ -151,7 +156,7 @@ struct LiveDecisionRow: View {
                 }
                 .padding(Space.gutter)
             }
-            .bruutSheet([.medium, .large])
+            .bruutBackground()
         }
     }
 }

@@ -25,10 +25,12 @@ enum HomeWidgets {
         Self.session = session
         // From now on a "+ glass" run in the app goes straight into the store.
         WaterIntake.handler = {
+            guard TrainingMode.adultConfirmed else { return }
             WaterStore.shared.addQuick()
             publishWater()
         }
         WaterIntake.removeHandler = {
+            guard TrainingMode.adultConfirmed else { return }
             _ = WaterStore.shared.removeQuick()
             publishWater()
         }
@@ -400,6 +402,7 @@ enum HomeWidgets {
     /// Today's water as the widget shows it, glasses still waiting in the
     /// inbox included.
     static func publishWater() {
+        guard TrainingMode.adultConfirmed else { return }
         let store = WaterStore.shared
         guard !store.isDemo, !Motion.uiTesting else { return }
         store.refreshDay()
@@ -429,6 +432,7 @@ enum HomeWidgets {
     /// running, each dated when it was tapped. One the store won't take
     /// (older than the history it keeps) is dropped, not retried forever.
     static func drainWaterInbox() {
+        guard TrainingMode.adultConfirmed else { return }
         let waiting = WaterInbox.load()
         guard !waiting.isEmpty else { return }
         let store = WaterStore.shared
@@ -447,6 +451,7 @@ enum HomeWidgets {
 
     /// For Remove Water: the usual glass off today. Returns what Siri says.
     static func removeWater() -> String {
+        guard TrainingMode.adultConfirmed else { return "Open Optional access in Bruut Settings." }
         drainWaterInbox()
         let store = WaterStore.shared
         let removed = store.removeQuick()
@@ -458,6 +463,7 @@ enum HomeWidgets {
     /// For Log Water: `amount` in the display unit, or the usual glass.
     /// Returns what Siri says.
     static func logWater(_ amount: Double?) throws -> String {
+        guard TrainingMode.adultConfirmed else { return "Open Optional access in Bruut Settings." }
         drainWaterInbox()
         let store = WaterStore.shared
         let entry = if let amount { store.add(amount) } else { store.addQuick() }
@@ -499,6 +505,7 @@ final class AppNavigator {
         var home: NavigationPath
         var train: NavigationPath
         var progress: NavigationPath
+        var health = NavigationPath()
     }
 
     /// Shows the waiting request on RootView's tabs. Everything is on a
@@ -536,11 +543,14 @@ final class AppNavigator {
         case .progress:
             paths.progress = NavigationPath()
             tab = .progress
+        case .healthHub:
+            paths.health = NavigationPath()
+            tab = .health
         case .steps:
             var path = NavigationPath()
             path.append(Route.steps)
-            paths.progress = path
-            tab = .progress
+            paths.health = path
+            tab = .health
         case .workout:
             // The session opens the logger itself (GymMaxxApp.route).
             break

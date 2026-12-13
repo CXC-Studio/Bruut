@@ -12,7 +12,6 @@ import SwiftUI
 // MARK: - The screen
 
 struct PlateWallView: View {
-    @Environment(\.dismiss) private var dismiss
     @State private var selected: RecordPlate?
     /// A plate grows into its record.
     @Namespace private var zoom
@@ -27,107 +26,79 @@ struct PlateWallView: View {
         self.racks = PlateWall.racks(list)
     }
 
+    @State private var expanded: String?
+    @State private var showAll = false
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                ProgressPageHeader(title: "Records")
-                if racks.isEmpty {
-                    BarePegBoard()
-                        .padding(.top, Space.g4)
-                } else {
-                    PlateWallHero(plates: plates, racks: racks)
-                        .padding(.top, 6)
-                        .padding(.bottom, 18)
-                    VStack(spacing: ProgressLook.gap) {
-                        ForEach(racks) { rack in
-                            PlateRackBoard(rack: rack, zoom: zoom) { selected = $0 }
+        let first = plates.map(\.date).min()
+        let since = first.map { "Since " + ProgressInk.day($0) } ?? "Progress"
+        let facts = "\(countLabel(plates.count, "record")) on \(countLabel(racks.count, "lift"))"
+        ProgressDetailPage(title: "Records", eyebrow: since, facts: facts) {
+            if let lead = RecordPlate.lead(plates, calendar: TrainingLog.calendar) {
+                let count = plates.filter { TrainingLog.calendar.isDate($0.date, inSameDayAs: lead.date) }.count
+                Button { selected = lead } label: {
+                    VStack(spacing: 12) {
+                        ProgressHeading(text: "Newest day · " + ProgressInk.day(lead.date))
+                        HStack(spacing: 16) {
+                            HomeGoldPlate(size: 88)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(ProgressInk.name(lead.lift)).font(.headline)
+                                Text(lead.fullText).font(ProgressLook.rise).foregroundStyle(ProgressInk.gold)
+                                Text(lead.kindTitle + (count > 1 ? " · \(count - 1) more that day" : "")).progressCaption()
+                            }
+                            Spacer(minLength: 0)
+                            TileChevron()
+                        }
+                    }.progressCard()
+                }.accessibilityIdentifier("plateWallHero")
+                VStack(spacing: 0) {
+                    ProgressHeading(text: "By lift · \(racks.count)", detail: "Latest").padding(.top, 8)
+                    ForEach(showAll ? racks : Array(racks.prefix(6))) { rack in
+                        if rack.id != racks.first?.id { TileRule() }
+                        if let latest = rack.newest {
+                            Button {
+                                expanded = expanded == rack.id ? nil : rack.id
+                            } label: {
+                                HStack(spacing: 10) {
+                                    ProgressFigure(lift: rack.lift)
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(ProgressInk.name(rack.lift)).font(ProgressLook.sentence)
+                                        Text("\(countLabel(rack.plates.count, "record")) · \(ProgressInk.day(latest.date))").progressCaption()
+                                    }
+                                    Spacer(minLength: 0)
+                                    Text(latest.fullText).font(ProgressLook.rise).foregroundStyle(ProgressInk.gold)
+                                    Image(systemName: expanded == rack.id ? "chevron.up" : "chevron.down").font(.caption.bold())
+                                }.frame(minHeight: 62).contentShape(.rect)
+                            }
+                            .accessibilityValue(expanded == rack.id ? "Expanded" : "Collapsed")
+                            if expanded == rack.id {
+                                PlateRackBoard(rack: rack, zoom: zoom) { selected = $0 }
+                            }
                         }
                     }
-                }
+                    if racks.count > 6 {
+                        TileRule()
+                        Button(showAll ? "Show fewer" : "\(racks.count - 6) more lifts") { showAll.toggle() }
+                            .font(.subheadline.bold()).frame(minHeight: 44)
+                    }
+                }.progressCard(vertical: 8)
+            } else {
+                BarePegBoard()
             }
-            .sprintScreen()
-            .padding(.top, Space.g1)
-            .padding(.bottom, Space.g8 * 3)
+            VStack(alignment: .leading, spacing: 8) {
+                ProgressHeading(text: "What counts")
+                Text("Your first workout with a lift sets a baseline. Beat the weight or do more reps than you’ve done at that weight or heavier. One record per lift per workout.").progressCaption()
+            }.progressCard()
         }
-        .scrollIndicators(.hidden)
-        .scrollBounceBehavior(.basedOnSize)
-        .progressPage()
         .sheet(item: $selected) { plate in
             PlateDetailSheet(plate: plate)
-                .zoomDestination(plate.id, in: zoom)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("plateWallView")
     }
 }
 
-// MARK: - Hero
 
-/// "13 plates / on 7 lifts" in gold with the newest plate at the right,
-/// the newest record on its own day, and the records by month.
-private struct PlateWallHero: View {
-    let plates: [RecordPlate]
-    let racks: [PlateRack]
-
-    var body: some View {
-        let newest = plates.max { $0.date < $1.date }
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: Space.g2) {
-                ProgressHero(number: "\(plates.count)", noun: plates.count == 1 ? "plate" : "plates",
-                             state: "on \(countLabel(racks.count, "lift"))", numberColor: Sprint.gold, nounColor: Sprint.gold)
-                    .fixedSize(horizontal: true, vertical: false)
-                Spacer(minLength: 4)
-                if let newest {
-                    EngravedPlate(set: newest.setText, side: 78)
-                        .shadow(color: Color.black.opacity(0.45), radius: 8, x: 0, y: 6)
-                        .rotationEffect(.degrees(-8))
-                        .padding(.top, -4)
-                        .accessibilityHidden(true)
-                }
-            }
-            if let newest {
-                let words = ProgressTileRules.records(plates: [(date: newest.date, weight: newest.weight, setText: newest.setText, lift: newest.lift)],
-                                                      now: HomeDemo.now, calendar: TrainingLog.calendar)
-                Text(words.caps)
-                    .font(ProgressLook.footCaps)
-                    .tracking(0.9)
-                    .foregroundStyle(ProgressLook.washWord)
-                    .padding(.top, 20)
-                Text("\(Text(words.weight).font(ProgressLook.tileTitle(22)).foregroundStyle(Sprint.gold))\(Text(words.tail).font(ProgressLook.sentence).foregroundStyle(Sprint.gold.opacity(0.9)))")
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .padding(.top, 4)
-            }
-            ProgressStats(stats: Self.stats(plates, newest: newest))
-                .padding(.top, 18)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("plateWallHero")
-    }
-
-    /// "5 in Oct · 7 in Nov · 1 in Dec" (the last three months with a
-    /// record), then the newest one's gain ("+5 lb, newest").
-    static func stats(_ plates: [RecordPlate], newest: RecordPlate?) -> [ProgressStat] {
-        let cal = TrainingLog.calendar
-        let byMonth = Dictionary(grouping: plates, by: { cal.dateInterval(of: .month, for: $0.date)?.start ?? $0.date })
-        var out = byMonth.keys.sorted().suffix(3).map { start in
-            ProgressStat(value: "\(byMonth[start]?.count ?? 0)", word: "in \(start.formatted(.dateTime.month(.abbreviated)))", gold: true)
-        }
-        if let n = newest, !n.gain.isEmpty, let unit = n.gainLabel.split(separator: " ").first {
-            out.append(ProgressStat(value: n.gain, word: "\(unit), newest", gold: true))
-        }
-        return out
-    }
-}
-
-// MARK: - One lift's rack
-
-/// One lift's plates hung on a steel bar, under the lift's board header.
-/// The bar stays put; the pegs and plates scroll along it and snap plate
-/// by plate, with a selection tick as each settles at the front. A flick
-/// tilts the plates on their pegs against the motion; when the bar comes
-/// to rest they swing back and settle. Reduce Motion (and the screenshot
-/// walk) keeps them still.
 private struct PlateRackBoard: View {
     let rack: PlateRack
     let zoom: Namespace.ID

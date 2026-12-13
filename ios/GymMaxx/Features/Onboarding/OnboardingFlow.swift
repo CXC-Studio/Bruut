@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// First open to first Home in seven screens, R1 · "The question leads"
+/// First open to first Home in six screens, R1 · "The question leads"
 /// (design/bruut-ahead/DESIGN.md, "Onboarding"; onboarding.html): name,
-/// goal, experience, days, kit, Apple Health, then the payoff. Home's red
+/// goal, experience, days, kit, then the payoff. Home's red
 /// wash bleeds down from the top of every step. Under the controls sits a
 /// slim strip of Home's own card (`HomeCardStrip`, fed by
 /// `OnboardingStrip`) that fills in with each answer; the full question and
@@ -20,7 +20,7 @@ struct OnboardingFlow: View {
     let done: (_ startNow: Bool) -> Void
 
     enum Step: Int, CaseIterable {
-        case name = 1, goal, experience, days, kit, health, payoff
+        case name = 1, goal, experience, days, kit, payoff
     }
 
     /// Onboarding's own answer to "Where do you lift?" (0 gym, 1 home gym,
@@ -45,7 +45,6 @@ struct OnboardingFlow: View {
     @State private var step: Step = OnboardingFlow.stagedStep ?? .name
     @State private var forward = true
     @State private var answered: Set<Step> = OnboardingFlow.stagedAnswered
-    @State private var connecting = false
     @AppStorage("userName") private var name = ""
     @AppStorage("goal") private var goal = 0
     /// Unanswered reads as a beginner (`ProgramChoice`).
@@ -58,7 +57,6 @@ struct OnboardingFlow: View {
     /// The kilogram rack, for a phone on kilograms (the region's unit).
     @AppStorage(Loading.dumbbellRackKgKey) private var rackKgText = ""
     @AppStorage(TodayWorkout.programKey) private var program = ""
-    @State private var access = HealthAccess.shared
     @FocusState private var nameFocused: Bool
     /// The strip and the payoff's card share it: the strip grows into the card.
     @Namespace private var cardSpace
@@ -69,7 +67,7 @@ struct OnboardingFlow: View {
         ZStack(alignment: .top) {
             if step == .payoff {
                 OnboardingPayoff(compact: compact, grow: reduceMotion ? nil : cardSpace,
-                                 back: { go(.health) },
+                                 back: { go(.kit) },
                                  onStart: { finish(start: true) }, onHome: { finish(start: false) })
                     .transition(.opacity)
             } else {
@@ -156,13 +154,12 @@ struct OnboardingFlow: View {
         if seen(.kit), let p = ProgramChoice.onboardingDefault {
             if let day = OnboardingPayoff.firstDay(p) { a.dayOne = OnboardingPayoff.dayOneCard(p, day: day, now: now) }
         }
-        a.onHealth = step == .health
         return OnboardingStrip.make(a, now: now, today: HomeWeek.dayIndex(now, calendar: TrainingLog.calendar))
     }
 
     // MARK: The page
 
-    /// Steps 1 to 6: the top row with the controls and the bars under it,
+    /// Steps 1 to 5: the top row with the controls and the bars under it,
     /// the strip, the step's question and answers, the button at the foot.
     /// The header and the strip stay put between steps; the question and
     /// answers slide (cross-fade under Reduce Motion).
@@ -212,7 +209,7 @@ struct OnboardingFlow: View {
     }
 
     /// The top (O3, `ObTop`): on Name, BRUUT where Back will be and Skip;
-    /// after it Back, and Not now on Apple Health. The six bars run full
+    /// after it Back. The five bars run full
     /// width under the row and never move.
     private func header(_ compact: Bool) -> some View {
         ObTop(step: step.rawValue, compact: compact) {
@@ -227,9 +224,6 @@ struct OnboardingFlow: View {
                 } else {
                     ObBack(action: back)
                     Spacer(minLength: Space.g3)
-                    if step == .health {
-                        ObWashPill(title: "Not now") { go(.payoff) }
-                    }
                 }
             }
         }
@@ -262,31 +256,19 @@ struct OnboardingFlow: View {
         case .experience: experienceStep(compact)
         case .days: daysStep(compact)
         case .kit: kitStep(compact)
-        case .health: healthStep(compact)
         case .payoff: EmptyView()
         }
     }
 
     /// The step's one button: Continue, grey and inert until there's an
-    /// answer (a name on step 1); Connect Apple Health on step 6.
+    /// answer. A name is optional and can be skipped.
     @ViewBuilder private var foot: some View {
         switch step {
         case .name:
             ObGo("Continue", enabled: !trimmedName.isEmpty, action: advance)
                 .accessibilityIdentifier("obContinue")
-        case .health:
-            VStack(spacing: 10) {
-                Text(access.healthAvailable
-                     ? "Choose what to allow in Apple Health. Existing permissions may apply."
-                     : "Apple Health is unavailable. Choose Not now to continue.")
-                    .font(ObType.listLine)
-                    .foregroundStyle(Color.white.opacity(0.45))
-                    .multilineTextAlignment(.center)
-                ObGo("Connect steps", enabled: access.healthAvailable && !connecting, action: connect) {
-                    ObIconView(icon: .heart, size: 20, tone: .heart)
-                }
-                .accessibilityIdentifier("obConnectHealth")
-            }
+            QuickLogLink()
+                .font(.subheadline.weight(.semibold))
         default:
             ObGo("Continue", enabled: answered.contains(step), action: advance)
                 .accessibilityIdentifier("obContinue")
@@ -586,96 +568,24 @@ struct OnboardingFlow: View {
         }
     }
 
-    // MARK: 6. Apple Health
-
-    /// Everything the one request covers, row by row
-    /// (`OnboardingWords.healthRows`, held to `HealthAsk` by a test), and
-    /// what Not now means.
-    private func healthStep(_ compact: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ask(["Connect", "your steps"], compact: compact)
-            if !compact {
-                lead("Follow your daily steps on Home. Body measurements and workout sync have separate controls.",
-                     compact: compact)
-            }
-            healthList(compact)
-                .padding(.top, compact ? 12 : 20)
-            Text("\(Text("Not now?").font(ObType.noteBold(13.5)).foregroundStyle(Color.white)) Training works without Apple Health.")
-                .font(ObType.note(13.5))
-                .foregroundStyle(Color.white.opacity(0.62))
-                .lineSpacing(2)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 14)
-                .accessibilityIdentifier("obNotNowLine")
-        }
-    }
-
-    private func healthList(_ compact: Bool) -> some View {
-        let rows = OnboardingWords.healthRows
-        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
-        return VStack(spacing: 0) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
-                HStack(spacing: 12) {
-                    ObIconView(icon: row.icon, size: 20, tone: .mono)
-                        .frame(width: 20, height: 20)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(row.title)
-                            .font(ObType.listName)
-                            .foregroundStyle(Color.white)
-                        Text(row.detail)
-                            .font(ObType.listLine)
-                            .foregroundStyle(ObInk.grey)
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 8)
-                    ObReadTag(saves: row.saves)
-                }
-                .frame(minHeight: compact ? 44 : 48)
-                .overlay(alignment: .top) {
-                    if i > 0 { Rectangle().fill(Color.white.opacity(0.06)).frame(height: 1) }
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(row.title). \(row.detail). \(row.saves ? "Saved only" : "Read only")")
-            }
-        }
-        .padding(.leading, 14)
-        .padding(.trailing, 16)
-        .padding(.vertical, 6)
-        .background(Sprint.s1, in: shape)
-        .overlay { shape.strokeBorder(Color.white.opacity(0.06), lineWidth: 1) }
-    }
-
-    /// One Apple Health request for everything on the list, steps
-    /// included, so Home's Steps tile works on day one.
-    private func connect() {
-        guard !connecting else { return }
-        connecting = true
-        Task {
-            await StepsStore.shared.connect()
-            connecting = false
-            guard step == .health, ExternalAccess.adultConfirmed, !Task.isCancelled else { return }
-            go(.payoff)
-        }
-    }
-
     // MARK: Done
 
     /// Either payoff button saves the plan before opening Home.
     private func finish(start: Bool) {
-        guard ExternalAccess.adultConfirmed else { return }
+        guard TrainingMode.canTrain else { return }
         session.refreshStarter()
         if let p = TrainingProgram.named(program), KitFit.fits(p) {
             if p.kind == .waves {
                 ProgramState.restart()
             } else {
-                ProgramRun.start(p, perWeek: days)
+                ProgramRun.choose(p, perWeek: days)
             }
             program = p.name
         } else {
             program = ""
         }
         ProOffer.arm(startAfter: start)
-        // The adult root schedules reminders after setup completes.
+        // Connected features remain opt-in after setup.
         done(start)
     }
 }
@@ -728,11 +638,6 @@ struct FirstRunView: View {
             }
             done(startNow)
         }
-        .safeAreaInset(edge: .top) {
-            if !Motion.uiTesting {
-                Button("Change training mode") { ExternalAccess.reset() }
-                    .font(.footnote).frame(minHeight: 44)
-            }
-        }
+
     }
 }

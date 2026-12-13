@@ -3,7 +3,7 @@ import UIKit
 
 // The Bruut AHEAD kit (design/bruut-ahead/DESIGN.md, "Look" and "Type"):
 // wide titles and big numbers in Unbounded Bold at a tight -3.5%, flat
-// #151517 tiles at radius 26, the stats row ("48 min · 6 lifts · 20 sets"),
+// #101012 tiles at radius 22, the stats row ("48 min · 6 lifts · 20 sets"),
 // grey pills, the lift row, the one-line header with a back button, the
 // week's squares and the superset bracket. Screens name these steps and
 // pieces instead of writing sizes and colours of their own.
@@ -116,7 +116,7 @@ enum Ahead {
     /// #111113: a sheet that holds a keypad (the log sheet).
     static let sheet = Color(red: 0.067, green: 0.067, blue: 0.075)
     /// The radius of every tile.
-    static let tileRadius: CGFloat = 26
+    static let tileRadius: CGFloat = Radius.card
     /// The side inset of a screen's words (22 pt in the mockups).
     static let inset: CGFloat = 22
 }
@@ -124,7 +124,7 @@ enum Ahead {
 // MARK: - Tile
 
 extension View {
-    /// A flat tile: #151517, radius 26, 1 pt white 6% inner stroke.
+    /// A flat tile: #101012, radius 22, 1 pt shared inner stroke.
     func aheadTile(radius: CGFloat = Ahead.tileRadius) -> some View {
         frame(maxWidth: .infinity, alignment: .leading)
             .background(Sprint.s1, in: .rect(cornerRadius: radius, style: .continuous))

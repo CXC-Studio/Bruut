@@ -79,14 +79,16 @@ final class PerformanceTests: XCTestCase {
         _ = element("check-0").waitForExistence(timeout: 5)
         watch("logger taps") {
             // The pad comes up when a cell is tapped and goes away once a
-            // set is logged, from its row or the pad, so set 2's weight is
+            // set is logged from its row, so set 2's weight is
             // tapped to bring it back.
             tap("weight-0")
+            tap("loggerKeypad")
             for k in ["key-1", "key-8", "key-5", "key-2", "key-3", "key-0"] { tap(k) }
             tap("check-0")
             Thread.sleep(forTimeInterval: 0.4)
             // A record only adds a banner to the dock; nothing to dismiss.
             tap("weight-1")
+            tap("loggerKeypad")
             for k in ["key-2", "key-2", "key-5"] { tap(k) }
         }
     }
@@ -105,15 +107,6 @@ final class PerformanceTests: XCTestCase {
         demo.launch()
         defer { demo.terminate() }
         let train = demo.buttons["tab.Train"].firstMatch
-        if train.waitForExistence(timeout: 4) { return }
-        if demo.textFields["manualExercise"].exists {
-            demo.swipeUp()
-            demo.buttons["Change training mode"].tap()
-        }
-        let adult = demo.buttons["adultAccess"]
-        XCTAssertTrue(adult.waitForExistence(timeout: 10))
-        if !adult.isHittable { demo.swipeUp() }
-        adult.tap()
         XCTAssertTrue(train.waitForExistence(timeout: 20))
         #endif
     }

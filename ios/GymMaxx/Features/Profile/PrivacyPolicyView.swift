@@ -23,7 +23,6 @@ enum Legal {
     /// Added before public launch.
     static let mailingAddress: String? = nil
     static let effective = "December 2026"
-    static let minimumAge = 13
 }
 
 /// The privacy policy, in the app: one board per section under the inline
@@ -152,24 +151,6 @@ struct PrivacyPolicyView: View {
     // MARK: Text
 
     private var sections: [PolicySection] {
-        if !TrainingMode.plansAvailable {
-            return [
-                PolicySection(title: "Free log and stopwatch", blocks: [
-                    .text("The saved log is for ages 13 and up. If you’re 13–17, review it with a parent or guardian. Follow the age and permission rules where you live."),
-                    .text("This version lets you enter completed sets and use a stopwatch. Training plans, purchases and Apple Health imports and exports are unavailable. Bruut includes no advertising or tracking."),
-                    .text("Bruut remembers your mode in storage shared with its widget. Anyone with the unlocked phone may be able to open the log. We do not ask for your birth date."),
-                    .text("The log saves exercise, reps, optional load, unit and date in a protected file on your phone. Bruut marks its folder for exclusion from backups. The stopwatch keeps no history.")
-                ]),
-                PolicySection(title: "Keeping and deleting records", blocks: [
-                    .text("Entries stay on this phone until you delete them. Swipe to delete a set and enter a new set to correct it. The new entry gets the current date. Erase manual log removes the entire manual history."),
-                    .text("If you updated from an earlier version, earlier adult data may still be on this phone. Choose Change training mode, then Erase all local data to remove both histories, settings, photos and lab results. Old previews can remain on system screens."),
-                    .text("Earlier exports, backups and records saved in Apple Health can remain. Manage Health records in Health. Deleting local data does not cancel subscriptions or a pending trial reminder.")
-                ]),
-                PolicySection(title: "Beta testing", blocks: [
-                    .text("Apple’s TestFlight collects usage, device and crash information and shares beta information with developers. Email invitations can identify you. Feedback and screenshots may include private details. Use fictional entries and review Apple’s TestFlight terms.")
-                ])
-            ]
-        }
         return [
             PolicySection(title: "The short version", blocks: [
                 .bullets([
@@ -182,18 +163,18 @@ struct PrivacyPolicyView: View {
             PolicySection(title: "What Bruut uses and why", blocks: [
                 .sub("Things you enter"),
                 .bullets([
-                    "Mode selection is stored on this phone and shared with Bruut’s widgets. It is a preference for one person. Other people with your unlocked phone can change it. We don’t save your birth date.",
-                    "The free manual log keeps the exercise, reps, optional load, unit and date in a separate protected file in a folder marked for exclusion from backups. It does not request Health access or feed the training plans. Switching modes keeps both histories. The stopwatch does not save a history.",
-                    "The remaining features below apply to adult mode. Your first name, goal, experience, schedule and equipment help personalize the plan.",
+                    "Training and logging need no age or birth date. Optional access preferences are stored on this phone and shared with Bruut’s widgets. Anyone with the unlocked phone may see your entries.",
+                    "Quick log keeps the exercise, reps, optional load, unit and date in a separate protected file in a folder marked for exclusion from backups. It does not request Health access or feed the training plans. The stopwatch does not save a history.",
+                    "Your first name, goal, experience, schedule and equipment help personalize the plan.",
                     "If you choose a machine, its name, setup note and identifier are stored locally. The identifier links exercises and logged sets to that setup. Avoid personal details. Unassigning keeps saved profiles and history. Erase all data clears them.",
                     "Workouts: exercises, sets, reps, weights, rest times, effort ratings, notes, records and streaks, and the routines and exercises you make. Bruut uses these to pick your next weights and show your progress. It also learns the hour you usually train, to time workout reminders.",
-                    "Body uses weigh-ins, body fat and measurements for trends and estimates. For ages 19 through 100, an optional daily energy estimate uses age, weight, height, activity and a sex category entered in the calculator. An optional protein estimate for adults who lift uses only the height and weight typed into that calculator. Bruut does not save inputs or results from these two calculators, track food intake or set a calorie target. You can separately save strength goals.",
+                    "Body uses weigh-ins, body fat and measurements for trends and estimates. For ages 19 through 100, an optional daily energy estimate uses age, weight, height, activity and a sex category entered in the calculator. An optional protein estimate for adults who lift uses height and weight. You confirm eligibility in the calculator if needed. Bruut does not save inputs or results from these two calculators, track food intake or set a calorie target. You can separately save strength goals.",
                     "Water: the water you log. Bruut uses it to show your daily total against your goal.",
                     "Supplements: the supplements you track, with the dose and time of day you enter and the days you tick them.",
-                    "Settings: units, rest timer, sounds, haptics, coach voice, notification choices and step settings, such as your floor, paused goals, streak saves and optional goal adjustment after leg workouts.",
+                    "Settings: units, rest timer, sounds, haptics, coach voice, lessons marked as read, notification choices and step settings, such as your floor, paused goals, streak saves and optional goal adjustment after leg workouts.",
                 ]),
                 .sub("Apple Health (only what you allow)"),
-                .text("You can skip Apple Health. Choose each type on Apple’s permission screen. Missing readings can mean there is no data or that access is off. Switching modes does not revoke permissions. Earlier choices may apply again in adult mode."),
+                .text("You can skip Apple Health. Choose each type on Apple’s permission screen. Missing readings can mean there is no data or that access is off. Earlier permissions may apply again when you reconnect."),
                 .text("Bruut reads, for the types you allow:"),
                 .bullets([
                     "Steps, walking and running distance and flights climbed, to show your steps and daily activity. The Steps widgets read today's steps and distance too.",
@@ -208,11 +189,11 @@ struct PrivacyPolicyView: View {
                     "Photos are processed on your phone and are not uploaded.",
                 ]),
                 .sub("Earlier records"),
-                .text("Lab results and sleep entries saved by earlier versions can remain on this phone. Bruut no longer imports lab reports or reads sleep or heart measurements. Settings in adult mode includes controls to export earlier records and remove lab results. Shared copies, backups and Apple Health records are managed separately."),
+                .text("Lab results and sleep entries saved by earlier versions can remain on this phone. Bruut no longer imports lab reports or reads sleep or heart measurements. Settings includes controls to export earlier records and remove lab results. Shared copies, backups and Apple Health records are managed separately."),
                 .sub("Purchases"),
-                .text("This version does not offer new subscriptions. You can manage earlier subscriptions and request an App Store restore from Settings. Apple handles payment. Purchase checks use StoreKit and do not change your training mode. We never receive your card or billing details."),
+                .text("This version does not offer new subscriptions. You can manage earlier subscriptions and request an App Store restore from Settings. Apple handles payment. Purchase checks use StoreKit. We never receive your card or billing details."),
                 .sub("Notifications and the Lock Screen"),
-                .text("Reminders, timers, Live Activities and widgets can show sets, steps, streaks or water to anyone who sees the screen. Turn them off in iOS Settings. After a mode change, iOS may keep old previews. A previously scheduled trial reminder may still appear after switching modes or erasing data."),
+                .text("Reminders, timers, Live Activities and widgets can show sets, steps, streaks or water to anyone who sees the screen. Turn them off in iOS Settings. iOS may keep old previews. A previously scheduled trial reminder may still appear after erasing data."),
             ]),
             PolicySection(title: "Where your data is stored", blocks: [
                 .bullets([
@@ -239,19 +220,16 @@ struct PrivacyPolicyView: View {
             PolicySection(title: "How long data is kept and how to delete it", blocks: [
                 .bullets([
                     "Bruut keeps local records on this phone. Earlier versions of edited or deleted entries may remain in local recovery copies until you erase all data.",
-                    "Use Erase manual log to remove the separate set history. Settings in adult mode has Erase all data for both histories, program, body and water logs, supplements, lab results, profile photo and settings. This cannot be undone.",
+                    "You can remove the separate set history in Quick log. Erase all data in Settings removes both histories, program, body and water logs, supplements, lab results, profile photo and settings. This cannot be undone.",
                     "Exports, messages, backups and copies already shared may remain after removing the app.",
                     "Apple Health: workouts, water, weight, body fat and waist Bruut saved to Health stay there until you delete them in the Health app.",
                     "Turn off access: you can stop Bruut reading Health data, or using photos or notifications, at any time in iOS Settings, under Privacy & Security and Notifications.",
                     "Subscription: deleting your data doesn't cancel a subscription. Cancel it in iOS Settings under your Apple Account, Subscriptions.",
                 ]),
-                .text("Bruut cannot restore erased local logs. Previously authorized Apple Health readings may appear again when you use adult mode."),
+                .text("Bruut cannot restore erased local logs. Previously authorized Apple Health readings may appear again when you reconnect."),
             ]),
             PolicySection(title: "Your rights", blocks: [
-                .text("Depending on where you live, you may have the right to access, correct, delete or move your personal data, or to withdraw consent. You can delete local entries and manage permissions on your phone. CSV export covers adult workouts only. A contact for other requests is pending."),
-            ]),
-            PolicySection(title: "Children", blocks: [
-                .text("The saved workout log is for ages 13 and up. If you are 13–17, review use with a parent or guardian. Training plans and connected health features require adult confirmation. The stopwatch saves no workout data. Follow the age and permission rules where you live."),
+                .text("Depending on where you live, you may have the right to access, correct, delete or move your personal data, or to withdraw consent. You can delete local entries and manage permissions on your phone. Workout CSV excludes the separate Quick log. A contact for other requests is pending."),
             ]),
             PolicySection(title: "Security", blocks: [
                 .text("Use an iPhone passcode to help protect local data. No system is perfectly secure."),

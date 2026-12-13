@@ -7,7 +7,7 @@ import Testing
 
 /// Onboarding's rules: the program its answers pick (ProgramChoice), what
 /// R1's strip shows after each answer, the Days step's sentence, the Apple
-/// Health step's list against the request, the payoff's card against
+/// Steps disclosure against the request, the payoff's card against
 /// Home's day-one card, and the icons' path data read whole.
 @MainActor
 @Suite("Onboarding")
@@ -210,19 +210,19 @@ struct OnboardingTests {
         #expect(s.card.title == "First workout")
     }
 
-    @Test func appleHealthsStepDoesNotPromiseReadiness() {
-        let s = Self.strip(OnboardingStrip.Answers(name: "Sam", goal: 0, onHealth: true))
+    @Test func setupDoesNotAskForHealthOrPromiseReadiness() {
+        let s = Self.strip(OnboardingStrip.Answers(name: "Sam", goal: 0))
         let spoken = HomeCardStrip.spoken(s.card, greeting: s.greeting)
         #expect(!spoken.contains("Readiness"))
     }
 
-    @Test func declinedHealthLeavesNoReadinessOnTheCard() throws {
-        // Not now goes on to the payoff: off Health's step there is no
-        // slot, and the day-one card says only "Day one".
+    @Test func thePayoffNeedsNoHealthConnection() throws {
+        #expect(OnboardingFlow.Step.allCases == [.name, .goal, .experience, .days, .kit, .payoff])
+        #expect(ObBars.steps == 5)
         let p = try #require(TrainingProgram.all.first { $0.id == "waves" })
         let day = try #require(OnboardingPayoff.firstDay(p))
         let card = OnboardingPayoff.dayOneCard(p, day: day, now: Self.monday)
-        let s = Self.strip(OnboardingStrip.Answers(name: "Sam", goal: 0, experience: 1, days: 4, dayOne: card, onHealth: false))
+        let s = Self.strip(OnboardingStrip.Answers(name: "Sam", goal: 0, experience: 1, days: 4, dayOne: card))
         let spoken = HomeCardStrip.spoken(s.card, greeting: s.greeting)
         #expect(card.eyebrow == "Day one")
         #expect(spoken.contains("Readiness") == false)
@@ -285,7 +285,7 @@ struct OnboardingTests {
     // MARK: The Apple Health step
 
     @Test func theHealthListCoversEverythingTheRequestAsks() {
-        let rows = OnboardingWords.healthRows
+        let rows = StepPermissionCopy.healthRows
         let listed = rows.flatMap(\.asks)
         #expect(Set(listed) == Set(HealthAsk.read + HealthAsk.save))
         // Each kind on one row only.
@@ -293,7 +293,7 @@ struct OnboardingTests {
     }
 
     @Test func theHealthListMarksWhatIsSaved() {
-        let saved = Set(OnboardingWords.healthRows.filter(\.saves).flatMap(\.asks))
+        let saved = Set(StepPermissionCopy.healthRows.filter(\.saves).flatMap(\.asks))
         #expect(saved == Set(HealthAsk.save))
         #expect(HealthAsk.save.isEmpty)
         #expect(Set(HealthAsk.read) == [.steps, .distance, .flights])

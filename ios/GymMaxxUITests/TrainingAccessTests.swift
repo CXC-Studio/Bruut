@@ -1,7 +1,6 @@
 import XCTest
 
-/// Run on a fresh disposable simulator. Debug resets only the test choice.
-/// Release launches without overrides and uses the visible mode switch.
+/// Use a fresh disposable simulator. Release exercises the real entry path.
 final class TrainingAccessTests: XCTestCase {
     @MainActor
     func testManualEntrySurvivesRelaunchWithoutCoaching() throws {
@@ -11,32 +10,29 @@ final class TrainingAccessTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         #if DEBUG
-        app.launchArguments = ["-uiTesting", "-testAccess", "-chooseMode", "-healthOff", "YES"]
+        app.launchArguments = ["-uiTesting", "-testAccess", "-chooseMode", "-onboarded", "NO", "-healthOff", "YES"]
         #endif
         app.launch()
-        #if !DEBUG
-        // An earlier Debug run can leave this same simulator in manual mode.
-        // Never issue an erase command or enter adult onboarding.
-        if app.textFields["manualExercise"].waitForExistence(timeout: 5) {
-            let change = app.buttons["Change training mode"]
-            for _ in 0..<8 where !change.isHittable { app.swipeUp() }
-            XCTAssertTrue(change.isHittable)
-            change.tap()
+        func openQuickLog() {
+            #if !BRUUT_LOG_ONLY
+            XCTAssertTrue(app.textFields["obName"].waitForExistence(timeout: 30))
+            let quick = app.buttons["quickLog"]
+            XCTAssertTrue(quick.waitForExistence(timeout: 5))
+            XCTAssertFalse(app.buttons["adultAccess"].exists)
+            XCTAssertFalse(app.buttons["manualAccess"].exists)
+            XCTAssertFalse(app.buttons["obConnectHealth"].exists)
+            XCTAssertFalse(app.buttons["optionalAccess"].exists)
+            XCTAssertFalse(app.textFields["tdeeAge"].exists)
+            for words in ["injured", "pain or discomfort", "13 or older", "18 or older"] {
+                let match = NSPredicate(format: "label CONTAINS[c] %@", words)
+                XCTAssertFalse(app.descendants(matching: .any).matching(match).firstMatch.exists)
+            }
+            quick.tap()
+            #else
+            XCTAssertFalse(app.buttons["adultAccess"].exists)
+            #endif
         }
-        #endif
-        let manual = app.buttons["manualAccess"]
-        XCTAssertTrue(manual.waitForExistence(timeout: 30))
-        #if BRUUT_LOG_ONLY
-        app.swipeUp()
-        XCTAssertFalse(app.buttons["adultAccess"].exists)
-        app.swipeDown()
-        #else
-        let plans = app.buttons["adultAccess"]
-        XCTAssertTrue(plans.exists)
-        XCTAssertEqual(plans.label, "I’m 18 or older · Open training plans")
-        #endif
-        if !manual.isHittable { app.swipeUp() }
-        manual.tap()
+        openQuickLog()
         let name = app.textFields["manualExercise"]
         XCTAssertTrue(name.waitForExistence(timeout: 10))
         let label = "Cable row " + String(UUID().uuidString.prefix(6))
@@ -60,9 +56,10 @@ final class TrainingAccessTests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         app.terminate()
         #if DEBUG
-        app.launchArguments = ["-uiTesting", "-testAccess", "-healthOff", "YES"]
+        app.launchArguments = ["-uiTesting", "-testAccess", "-onboarded", "NO", "-healthOff", "YES"]
         #endif
         app.launch()
+        openQuickLog()
         XCTAssertTrue(name.waitForExistence(timeout: 15))
         if !row.exists { app.swipeUp() }
         XCTAssertTrue(row.waitForExistence(timeout: 5))

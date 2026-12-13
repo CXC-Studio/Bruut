@@ -1,11 +1,11 @@
 import SwiftUI
 import UIKit
 
-// The open Home's pieces (mockups/nav-iter/nav-30-spec.md, owner-approved
+// The open Home's pieces (mockups/nav-iter/nav-31-spec.md, owner-approved
 // 10 Dec 2026): the red B mark, the greeting, the week strip with today's
-// glass tile, the hero's eyebrow, name and figure, the red Start, the
+// white tile, the hero's eyebrow, name and figure, the red Start, the
 // Steps and Water rows, the Volume and This week tiles, the Last 5 weeks
-// card and the fade under the floating chrome. The rules behind them are
+// card. The rules behind them are
 // in Features/Home/HomeOpenRules.swift; HomeView puts them together.
 
 // MARK: - Tokens
@@ -20,9 +20,9 @@ enum HomeOpen {
     /// The page, flat: no wash.
     static let page = hex(0x0C0C0D)
     /// The cards (Volume, This week, Last 5 weeks, the record slot).
-    static let card = hex(0x141416)
+    static let card = hex(0x101012)
     static let cardLine = hex(0x2E2E32)
-    static let cardRadius: CGFloat = 26
+    static let cardRadius: CGFloat = 22
     /// Dates, units and sub-lines.
     static let grey = hex(0xB9B9BF)
     /// The eyebrow, the facts line, card labels, goal labels, letters.
@@ -33,9 +33,9 @@ enum HomeOpen {
     static let onRed = Sprint.onRed
     static let green = hex(0x2FD67B)
     static let onGreen = hex(0x05230F)
-    static let gold = hex(0xFFC94D)
+    static let gold = hex(0xC99A3E)
     /// A square with no workout.
-    static let square = hex(0x232327)
+    static let square = hex(0x18181B)
     /// A square still to come, or before the first workout.
     static let empty = hex(0x18181B)
     static let track = hex(0x2A2A2F)
@@ -49,8 +49,6 @@ enum HomeOpen {
     static let chevron = hex(0x8E8E95)
     /// The Volume line and today's ring.
     static let line = hex(0xF4F4F5)
-    /// Today's glass tile's tint.
-    static let todayTint = Color(red: 64 / 255, green: 66 / 255, blue: 78 / 255).opacity(0.40)
     /// White 50%: dates before the first workout.
     static let before = Color.white.opacity(0.5)
 }
@@ -136,36 +134,9 @@ struct HomeBMark: View {
     }
 }
 
-/// "Good morning, Sam" in white and "Sun, Dec 6" in grey at the right
-/// gutter, both 15 Medium. The date keeps its width; the greeting gives.
-struct HomeOpenGreeting: View {
-    let greeting: String
-    let date: Date
-    @Environment(\.dynamicTypeSize) private var type
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(greeting)
-                .foregroundStyle(Color.white)
-                .lineLimit(type.isAccessibilitySize ? 2 : 1)
-                .minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityIdentifier("homeGreeting")
-            Text(HomeDate.line(date))
-                .foregroundStyle(HomeOpen.grey)
-                .lineLimit(1)
-                .fixedSize()
-                .layoutPriority(1)
-                .accessibilityLabel(date.formatted(.dateTime.weekday(.wide).month(.wide).day()))
-                .accessibilityIdentifier("homeDate")
-        }
-        .font(HomeType.font(15, .medium, type))
-    }
-}
-
 // MARK: - Week strip
 
-/// What today's glass tile holds.
+/// What today's tile holds.
 enum HomeTodayMark {
     /// A training day: the dumbbell.
     case train
@@ -177,12 +148,13 @@ enum HomeTodayMark {
 
 /// This week, Monday first: seven columns with equal gaps, letters over
 /// 38 pt squares (green trained, grey none, nothing before the first
-/// workout) and today as a taller glass tile (44 x 66) whose right edge is
+/// workout) and today as a taller white tile (44 x 66) whose right edge is
 /// on the right margin. One button: it opens the calendar.
 struct HomeOpenStrip: View {
     let days: [HomeStripDay]
     let mark: HomeTodayMark
-    /// Read aloud: "3 of 4 workouts. Monday trained, ...".
+    let names: [Int: String]
+    /// Read aloud: "3 training days. Monday trained, ...".
     let summary: String
     let open: () -> Void
     @Environment(\.dynamicTypeSize) private var type
@@ -191,11 +163,19 @@ struct HomeOpenStrip: View {
         Button(action: open) {
             HStack(alignment: .top, spacing: 0) {
                 ForEach(days) { d in
-                    if d.index > 0 { Spacer(minLength: 2) }
-                    column(d)
+                    VStack(spacing: 4) {
+                        column(d)
+                        Text(names[d.index] ?? "")
+                            .font(HomeType.font(12, .semibold, type, cap: .xxxLarge))
+                            .foregroundStyle(d.isToday ? Color.white : HomeOpen.quiet)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.9)
+                            .frame(height: 15)
+                    }
+                    .frame(maxWidth: .infinity)
                 }
             }
-            .frame(height: 66, alignment: .top)
+            .padding(.horizontal, -8)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -207,8 +187,8 @@ struct HomeOpenStrip: View {
         .accessibilityIdentifier("homeWeek")
     }
 
-    private var letterFont: Font { HomeType.font(11.5, .bold, type, cap: .xxxLarge) }
-    private var dateFont: Font { HomeType.font(13, .semibold, type, cap: .xxxLarge) }
+    private var letterFont: Font { HomeType.font(11, .bold, type, cap: .xxxLarge) }
+    private var dateFont: Font { HomeType.font(15, .semibold, type, cap: .xxxLarge) }
 
     @ViewBuilder private func column(_ d: HomeStripDay) -> some View {
         if d.isToday {
@@ -252,38 +232,28 @@ struct HomeOpenStrip: View {
 
     private func today(_ d: HomeStripDay) -> some View {
         VStack(spacing: 0) {
-            Text(d.letter)
-                .font(letterFont)
-                .foregroundStyle(Color.white)
-                .frame(height: 16)
-                .padding(.top, 6)
-            Spacer(minLength: 0)
-            glyph
+            Text(d.letter).font(letterFont).frame(height: 16).padding(.top, 6)
+            glyph.frame(height: 38)
             Spacer(minLength: 0)
         }
+        .foregroundStyle(HomeOpen.onRed)
         .frame(width: 44, height: 66)
-        .glassEffect(.regular.tint(HomeOpen.todayTint), in: .rect(cornerRadius: 14, style: .continuous))
+        .background(.white, in: .rect(cornerRadius: 14, style: .continuous))
     }
 
     @ViewBuilder private var glyph: some View {
         switch mark {
         case .train:
-            Image(systemName: "dumbbell.fill")
-                .resizable()
-                .scaledToFit()
-                .foregroundStyle(Color.white)
-                .frame(width: 21, height: 16)
-                .padding(.bottom, 6)
+            let name = names[days.first(where: { $0.isToday })?.index ?? -1]?.lowercased() ?? ""
+            HomeWorkoutMark(name: name, color: HomeOpen.onRed)
         case .rest:
             Image(systemName: "moon.fill")
                 .resizable()
                 .scaledToFit()
-                .foregroundStyle(Color.white)
+                .foregroundStyle(HomeOpen.onRed)
                 .frame(width: 15, height: 15)
-                .padding(.bottom, 6)
         case .done:
             GreenTick(size: 20)
-                .padding(.bottom, 6)
         }
     }
 }
@@ -438,19 +408,21 @@ struct HomeAnywayStyle: ButtonStyle {
 /// "165 × 5" in gold on a card with a faint gold ring.
 struct HomeRecordSlot: View {
     let record: HomeRecordSet
+    var extra = 0
+    var fullText: String? = nil
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         HStack(spacing: 12) {
-            Text("New record · \(record.lift)")
-                .font(HomeType.font(14, .medium, type))
+            Text(extra > 0 ? "\(record.lift) · \(extra) more" : "New record · \(record.lift)")
+                .font(HomeType.font(15, .semibold, type))
                 .lineLimit(type.isAccessibilitySize ? 2 : 1)
                 .minimumScaleFactor(0.85)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Text("\(record.weightText) \(record.repsText)")
+            Text(fullText ?? "\(record.weightText) \(record.repsText)")
                 .font(HomeType.wide(16))
-                .fixedSize()
+                .lineLimit(1).minimumScaleFactor(0.75)
         }
         .foregroundStyle(HomeOpen.gold)
         .padding(.horizontal, 20)
@@ -479,8 +451,8 @@ struct HomeTrackPill<Badge: View>: View {
             let length = g.size.width
             let centre = HomeTrack.badgeCentre(progress: progress, length: length)
             let filled = HomeTrack.fillWidth(progress: progress, length: length)
-            let label = HomeTrack.goalLabel(goal, progress: progress, length: length) {
-                HomeMeasure.text($0, size: 11, weight: .semibold)
+            let label = HomeTrack.goalLabel(goal.map { $0.uppercased() }, progress: progress, length: length) {
+                HomeMeasure.text($0, size: 11, weight: .bold)
             }
             ZStack(alignment: .leading) {
                 Capsule().fill(HomeOpen.track)
@@ -489,7 +461,7 @@ struct HomeTrackPill<Badge: View>: View {
                 }
                 if let label {
                     Text(label)
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(HomeOpen.quiet)
                         .lineLimit(1)
                         .fixedSize()
@@ -636,7 +608,7 @@ struct HomeStepsRow: View {
                 }
             } trailing: {
                 Text(miles)
-                    .font(HomeType.font(13, .semibold, type))
+                    .font(HomeType.font(15, .semibold, type))
                     .foregroundStyle(Color.white)
                     .lineLimit(1)
                     .fixedSize()
@@ -729,7 +701,7 @@ struct HomeWaterRow: View {
             if let entry { added("Added " + water.unit.drinkLabel(entry.milliliters)) }
         } label: {
             Text(water.quickAddText)
-                .font(HomeType.font(13, .semibold, type))
+                .font(HomeType.font(15, .semibold, type))
                 .foregroundStyle(HomeOpen.chipInk)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -748,7 +720,7 @@ struct HomeWaterRow: View {
 // MARK: - The glance's cards
 
 extension View {
-    /// A glance card: #141416 with a 1 pt #2E2E32 inner line, radius 26.
+    /// A glance card: #101012 with a 1 pt #2E2E32 inner line, radius 22.
     func homeOpenSurface() -> some View {
         let shape = RoundedRectangle(cornerRadius: HomeOpen.cardRadius, style: .continuous)
         return background(HomeOpen.card, in: shape)
@@ -797,7 +769,7 @@ struct HomeNumberLine: View {
 }
 
 /// Volume · 8 weeks: the weeks' total and its line, scaled to its own
-/// range, the last week a dot. Day one: "No lifts yet" over a dashed line.
+/// zero baseline, with an open ring for this week. Day one: "No volume yet" over a dashed line.
 struct HomeVolumeTile: View {
     /// Each week's volume in the display unit, oldest first.
     let weeks: [Int]
@@ -808,18 +780,21 @@ struct HomeVolumeTile: View {
     var body: some View {
         let total = weeks.reduce(0, +)
         VStack(alignment: .leading, spacing: 0) {
-            HomeCapsLabel(text: "Volume · 8 weeks")
+            HomeCapsLabel(text: "Volume · 8 weeks").homeLine()
             if total > 0 {
-                HomeNumberLine(number: HomeGlance.shortVolume(total), unit: unit)
+                HomeNumberLine(number: HomeGlance.shortVolume(total), unit: unit).homeLine()
                     .padding(.top, 5)
+                HomeSubLine.make(amount: HomeGlance.shortVolume(weeks.last ?? 0), rest: " this week so far",
+                                 size: HomeType.size(12, type)).homeLine()
+                    .padding(.top, 1)
                 Spacer(minLength: 8)
                 chart(dashed: false)
             } else {
-                Text("No lifts yet")
+                Text("No volume yet").homeLine()
                     .font(HomeType.font(16, .semibold, type))
                     .foregroundStyle(Color.white)
                     .padding(.top, 7)
-                Text("Your first workout starts the line.")
+                Text("A weighted lift starts the line.").homeLine()
                     .font(HomeType.font(12, .semibold, type))
                     .foregroundStyle(HomeOpen.grey)
                     .fixedSize(horizontal: false, vertical: true)
@@ -835,12 +810,12 @@ struct HomeVolumeTile: View {
         .homeOpenSurface()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Volume, 8 weeks")
-        .accessibilityValue(total > 0 ? "\(total.formatted()) \(unit)" : "No lifts yet")
+        .accessibilityValue(total > 0 ? "\(total.formatted()) \(unit)" : "No volume yet")
     }
 
     /// The line over its baseline; the baseline is the frame's foot.
     private func chart(dashed: Bool) -> some View {
-        let height = tier.chartSpan + 8 + 4
+        let height = tier.chartSpan - 10
         return Canvas { ctx, size in
             let base = size.height
             var rule = Path()
@@ -852,14 +827,18 @@ struct HomeVolumeTile: View {
                 return
             }
             ctx.stroke(rule, with: .color(Color.white.opacity(0.09)), lineWidth: 1)
-            let ys = HomeGlance.chart(weeks, baseline: base, span: tier.chartSpan)
+            let ys = HomeGlance.chart(weeks, baseline: base, span: height - 6)
             guard ys.count > 1 else { return }
             let step = (size.width - 6) / CGFloat(ys.count - 1)
             let points = ys.enumerated().map { CGPoint(x: 3 + CGFloat($0.offset) * step, y: $0.element) }
             var line = Path()
-            line.addLines(points)
+            line.addLines(Array(points.dropLast()))
             ctx.stroke(line, with: .color(HomeOpen.line), style: StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round))
-            if let last = points.last {
+            if let current = points.last, weeks.last != 0 {
+                ctx.stroke(Path(ellipseIn: CGRect(x: current.x - 3, y: current.y - 3, width: 6, height: 6)),
+                           with: .color(HomeOpen.line), lineWidth: 1.5)
+            }
+            if let last = points.dropLast().last {
                 ctx.fill(Path(ellipseIn: CGRect(x: last.x - 3, y: last.y - 3, width: 6, height: 6)), with: .color(HomeOpen.line))
             }
         }
@@ -900,10 +879,10 @@ struct HomeSetsTile: View {
     var body: some View {
         let total = bars.filter { $0.kind == .trained }.reduce(0) { $0 + $1.sets }
         VStack(alignment: .leading, spacing: 0) {
-            HomeCapsLabel(text: "This week")
-            HomeNumberLine(number: "\(total)", unit: total == 1 ? "set" : "sets")
+            HomeCapsLabel(text: "This week").homeLine()
+            HomeNumberLine(number: "\(total)", unit: total == 1 ? "set" : "sets").homeLine()
                 .padding(.top, 5)
-            HomeSubLine.make(amount: line.amount, rest: line.rest, size: HomeType.size(12, type))
+            HomeSubLine.make(amount: line.amount, rest: line.rest, size: HomeType.size(12, type)).homeLine()
                 .lineLimit(type.isAccessibilitySize ? 2 : 1)
                 .minimumScaleFactor(0.8)
                 .padding(.top, 1)
@@ -931,7 +910,7 @@ struct HomeSetsTile: View {
                         Text(HomeGlance.letters[bar.index % 7])
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(bar.isToday ? Color.white : HomeOpen.quiet)
-                            .frame(height: 13)
+                            .frame(height: 13).homeLine()
                             .padding(.top, 9 - 2)
                     }
                     .frame(width: width)
@@ -951,7 +930,7 @@ struct HomeSetsTile: View {
                 .overlay { shape.strokeBorder(ring, lineWidth: 1.5) }
                 .frame(width: width, height: HomeGlance.barHeight(sets: bar.sets, width: width))
         case .planned:
-            shape.strokeBorder(Color.white.opacity(0.5), lineWidth: 1.5)
+            shape.strokeBorder(HomeOpen.line, lineWidth: 2)
                 .frame(width: width, height: HomeGlance.barHeight(sets: bar.sets, width: width))
         case .rest, .none:
             shape.fill(HomeOpen.square)
@@ -966,8 +945,6 @@ struct HomeSetsTile: View {
 /// the chevron is its cue.
 struct HomeMonthCard: View {
     let month: HomeMonth
-    /// The week's goal, for "Goal 4 a week".
-    let target: Int
     /// No workout yet: the card says what it will show.
     let empty: Bool
     let open: () -> Void
@@ -977,35 +954,34 @@ struct HomeMonthCard: View {
         Button(action: open) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .center, spacing: 10) {
-                    HomeCapsLabel(text: "Last 5 weeks")
+                    HomeCapsLabel(text: "Last 5 weeks").homeLine()
                     Spacer(minLength: 8)
-                    if target > 0 { HomeCapsLabel(text: "Goal \(target) a week", color: HomeOpen.grey) }
                     Image(systemName: "chevron.right")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(HomeOpen.chevron)
                         .frame(width: 8, height: 13)
                 }
                 if empty {
-                    Text("Your first workout fills this in.")
+                    Text("Your first workout fills this in.").homeLine()
                         .font(HomeType.font(16, .semibold, type))
                         .foregroundStyle(Color.white)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 12)
-                    Text("Each day you train turns green.")
+                    Text("Each day you train turns green.").homeLine()
                         .font(HomeType.font(12, .semibold, type))
                         .foregroundStyle(HomeOpen.grey)
                         .padding(.top, 5)
                         .padding(.bottom, 16)
                 } else {
-                    HomeNumberLine(number: "\(month.count)", unit: month.count == 1 ? "workout" : "workouts", size: 30)
+                    HomeNumberLine(number: "\(month.count)", unit: month.count == 1 ? "workout" : "workouts", size: 28).homeLine()
                         .padding(.top, 8)
                     let words = HomeGlance.monthLine(month)
-                    HomeSubLine.make(amount: words.amount, rest: words.rest, size: HomeType.size(12, type))
+                    HomeSubLine.make(amount: words.amount, rest: words.rest, size: HomeType.size(12, type)).homeLine()
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 4)
                         .padding(.bottom, 16)
                 }
-                letters
+                letters.homeLine()
                 grid.padding(.top, 6)
             }
             .padding(.top, 15)
@@ -1028,13 +1004,12 @@ struct HomeMonthCard: View {
     private var spoken: String {
         if empty { return "Your first workout fills this in." }
         let words = HomeGlance.monthLine(month)
-        var out = "\(month.count) \(month.count == 1 ? "workout" : "workouts"). \(words.amount)\(words.rest)."
-        if target > 0 { out += " Goal \(target) a week." }
+        let out = "\(month.count) \(month.count == 1 ? "workout" : "workouts"). \(words.amount)\(words.rest)."
         return out
     }
 
     private var letters: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 4) {
             ForEach(0..<7, id: \.self) { i in
                 Text(HomeGlance.letters[i])
                     .font(.system(size: 11, weight: .semibold))
@@ -1045,9 +1020,9 @@ struct HomeMonthCard: View {
     }
 
     private var grid: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 4) {
             ForEach(Array(month.weeks.enumerated()), id: \.offset) { _, week in
-                HStack(spacing: 6) {
+                HStack(spacing: 4) {
                     ForEach(week) { cell in
                         HomeMonthSquare(cell: cell)
                     }
@@ -1092,10 +1067,11 @@ struct HomeMonthSquare: View {
                             .foregroundStyle(ink)
                     }
                     Text("\(cell.day)")
-                        .font(HomeType.font(13, .semibold, type, cap: .xxxLarge))
+                        .font(HomeType.font(15, .semibold, type, cap: .xxxLarge))
                         .monospacedDigit()
                         .foregroundStyle(ink)
                 }
+                .homeLine()
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
             }
@@ -1109,50 +1085,96 @@ struct HomeMonthSquare: View {
     }
 }
 
-// MARK: - Under the floating chrome
+struct HomeLineBounds: PreferenceKey {
+    static var defaultValue: [Anchor<CGRect>] { [] }
 
-/// The page's colour over the content under the floating nav (and the
-/// workout bar): from nothing 24 pt above it to 90% at the nav's middle,
-/// held. On the SE, 90% at the nav's top and solid 12 pt lower. With the
-/// workout bar, solid from the bar's bottom edge. The chrome's top is the
-/// page's bottom safe area, so the fade follows the bar's real height.
-struct HomeChromeFade: View {
-    let tier: HomeTier
-    let workout: Bool
+    static func reduce(value: inout [Anchor<CGRect>], nextValue: () -> [Anchor<CGRect>]) {
+        value += nextValue()
+    }
+}
+
+private extension View {
+    func homeLine() -> some View {
+        anchorPreference(key: HomeLineBounds.self, value: .bounds) { [$0] }
+    }
+}
+
+struct HomeSessionCard: View {
+    @Environment(WorkoutSession.self) private var session
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        GeometryReader { g in
-            let inset = g.safeAreaInsets.bottom
-            let total = max(1, inset + 24)
-            VStack(spacing: 0) {
+        let flags = session.lifts.map { lift in
+            let rows = session.sets[lift.id] ?? []
+            return !rows.isEmpty && rows.allSatisfy(\.done)
+        }
+        let done = flags.filter { $0 }.count
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        Button {
+            guard session.isActive else { return }
+            Feel.selection()
+            session.showsLogger = true
+        } label: {
+            HStack(spacing: 12) {
+                Text(flags.isEmpty ? "Open workout" : "\(done) of \(flags.count) lifts done")
+                    .font(HomeType.font(15, .semibold, type))
+                    .foregroundStyle(.white)
+                    .layoutPriority(1)
                 Spacer(minLength: 0)
-                LinearGradient(stops: stops(total: total), startPoint: .top, endPoint: .bottom)
-                    .frame(height: total)
+                if !type.isAccessibilitySize, flags.count <= 12 {
+                    HStack(spacing: 4) {
+                        ForEach(flags.indices, id: \.self) { index in
+                            Capsule()
+                                .fill(flags[index] ? HomeOpen.green : HomeOpen.track)
+                                .overlay {
+                                    if !flags[index], session.lifts[index].id == session.lift.id {
+                                        Capsule().strokeBorder(HomeOpen.line, lineWidth: 1.5)
+                                    }
+                                }
+                                .frame(maxWidth: 20, maxHeight: 8)
+                        }
+                    }
+                    .accessibilityHidden(true)
+                }
             }
-            .ignoresSafeArea()
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .background(HomeOpen.card, in: shape)
+            .overlay { shape.strokeBorder(HomeOpen.cardLine) }
+            .contentShape(shape)
         }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        .buttonStyle(.plain)
+        .pressFeel()
+        .accessibilityIdentifier("homeSessionCard")
     }
+}
 
-    private func stops(total: CGFloat) -> [Gradient.Stop] {
-        let page = HomeOpen.page
-        func at(_ y: CGFloat) -> CGFloat { min(1, max(0, y / total)) }
-        if workout {
-            // Solid at the bar's bottom edge, so nothing shows between it
-            // and the nav.
-            return [.init(color: page.opacity(0), location: 0),
-                    .init(color: page, location: at(24 + BottomNav.accessory)),
-                    .init(color: page, location: 1)]
+/// Shared 18-point workout mark on the week strip and the live bar.
+struct HomeWorkoutMark: View {
+    let name: String
+    let color: Color
+
+    var body: some View {
+        Group {
+            if name.localizedCaseInsensitiveContains("push") {
+                Canvas { context, _ in
+                    context.fill(Path(ellipseIn: CGRect(x: 1, y: 2, width: 4.5, height: 4.5)), with: .color(color))
+                    var path = Path()
+                    path.move(to: CGPoint(x: 6.5, y: 12))
+                    path.addLine(to: CGPoint(x: 6.5, y: 6.5))
+                    path.addLine(to: CGPoint(x: 15.8, y: 12.2))
+                    context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 2.7, lineCap: .round, lineJoin: .round))
+                    var ground = Path()
+                    ground.move(to: CGPoint(x: 1.6, y: 15))
+                    ground.addLine(to: CGPoint(x: 16.2, y: 15))
+                    context.stroke(ground, with: .color(color), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                }
+            } else {
+                Image(systemName: name.localizedCaseInsensitiveContains("leg") ? "figure.strengthtraining.traditional" : "dumbbell.fill")
+                    .resizable().scaledToFit().foregroundStyle(color)
+            }
         }
-        if tier == .se {
-            return [.init(color: page.opacity(0), location: 0),
-                    .init(color: page.opacity(0.9), location: at(24)),
-                    .init(color: page, location: at(36)),
-                    .init(color: page, location: 1)]
-        }
-        return [.init(color: page.opacity(0), location: 0),
-                .init(color: page.opacity(0.9), location: at(24 + BottomNav.height / 2)),
-                .init(color: page.opacity(0.9), location: 1)]
+        .frame(width: 18, height: 18)
+        .accessibilityHidden(true)
     }
 }

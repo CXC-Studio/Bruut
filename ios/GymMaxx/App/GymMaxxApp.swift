@@ -38,7 +38,7 @@ struct GymMaxxApp: App {
         #endif
         // A pending Start belongs to the live payoff only. Never launch a
         // workout from a stale preference after a cold start or restore.
-        if !Self.hostsUnitTests, !Motion.uiTesting, ExternalAccess.adultConfirmed { ProOffer.clear() }
+        if !Self.hostsUnitTests, !Motion.uiTesting, TrainingMode.canTrain { ProOffer.clear() }
     }
 
     /// The weight unit, once per install: a phone that has already been
@@ -59,37 +59,100 @@ struct GymMaxxApp: App {
     }
 }
 
-/// The adult session restores saved plans and registers live controls at
-/// initialisation. Do not construct it while choosing or logging manually.
+/// A journal may coexist with an older training log. Don't load that log on
+/// a shared device until the user explicitly restores it. Fresh installs go
+/// straight into setup without connecting anything.
 private struct TrainingRouter: View {
     @AppStorage(TrainingMode.key, store: TrainingMode.store) private var mode = TrainingMode.choose.rawValue
+    @State private var unlocked = UIApplication.shared.isProtectedDataAvailable
+    @State private var retry = false
+    @State private var unavailable = false
+
+    private var launch: TrainingMode.Route {
+        guard unlocked, !unavailable, let db = TrainingMode.store else { return .wait }
+        if TrainingMode.canTrain { return .training }
+        let stored = db.object(forKey: TrainingMode.key)
+        if stored != nil && !(stored is String) { return .wait }
+        let existing = !Motion.uiTesting && (UserDefaults.standard.bool(forKey: "onboarded") ||
+            OnboardingRecovery.hasTraining(defaults: .standard, folder: .applicationSupportDirectory))
+        return TrainingMode.launch(saved: mode, protectedData: unlocked, plans: TrainingMode.plansAvailable,
+                                   existing: existing)
+    }
+
+    private func useLocalTraining() {
+        guard UIApplication.shared.isProtectedDataAvailable, let db = TrainingMode.store,
+              !TrainingMode.canTrain else { return }
+        ProOffer.clear()
+        // Older app-group previews must not surface again on a local install.
+        if !Motion.uiTesting { ExternalAccess.clearTrainingSurfaces() }
+        mode = TrainingMode.local.rawValue
+        unavailable = db.string(forKey: TrainingMode.key) != TrainingMode.local.rawValue
+    }
+
     var body: some View {
         Group {
             if GymMaxxApp.hostsUnitTests {
                 Color.clear
-            } else if mode == TrainingMode.manual.rawValue && !ExternalAccess.adultConfirmed {
-                ManualTrainingView(selection: $mode)
-            } else if ExternalAccess.adultConfirmed {
-                AdultTrainingRoot()
             } else {
-                TrainingAccessView(selection: $mode)
+                switch launch {
+                case .training:
+                    TrainingRoot()
+                case .initializeLocal:
+                    ProgressView().task { useLocalTraining() }
+                case .journal:
+                    ManualTrainingView(standalone: true)
+                case .reviewExisting:
+                    VStack(spacing: 20) {
+                        HomeWordmark()
+                        Text("Workouts already on this iPhone").font(.title.bold())
+                        Text("Open your saved training history if it belongs to you. Quick log keeps individual sets separate.")
+                            .foregroundStyle(.secondary)
+                        Button("Open my saved training", action: useLocalTraining)
+                            .accessibilityIdentifier("restoreTraining")
+                        QuickLogLink()
+                    }
+                    .padding(24)
+                    .buttonStyle(.bordered)
+                case .wait:
+                    VStack(spacing: 16) {
+                        Text("Training storage is unavailable. Unlock your iPhone and retry.")
+                        Button("Retry") {
+                            unlocked = UIApplication.shared.isProtectedDataAvailable
+                            unavailable = false
+                            retry.toggle()
+                        }
+                    }.padding().id(retry)
+                }
             }
         }
         .preferredColorScheme(.dark)
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
+            unlocked = true
+        }
     }
 }
 
-private struct AdultTrainingRoot: View {
-    @State private var session: WorkoutSession = {
-        // Establish the legacy unit and restore flag before the session
-        // attempts to recover a draft. The router already checked access.
+/// SwiftUI may recreate the view value during a mode change. Give the
+/// session one lifetime so draft recovery and remote-control registration
+/// happen only once, even while enabling optional features.
+@MainActor
+private final class TrainingLifetime: ObservableObject {
+    let session: WorkoutSession
+
+    init() {
         if !Motion.uiTesting {
-            OnboardingRecovery.prepare(adultConfirmed: ExternalAccess.adultConfirmed,
-                                        defaults: .standard, folder: .applicationSupportDirectory)
+            OnboardingRecovery.prepareTraining(allowed: TrainingMode.canTrain,
+                                               defaults: .standard, folder: .applicationSupportDirectory)
         }
         GymMaxxApp.settleUnit()
-        return WorkoutSession()
-    }()
+        session = WorkoutSession()
+    }
+}
+
+private struct TrainingRoot: View {
+    @AppStorage(TrainingMode.key, store: TrainingMode.store) private var access = TrainingMode.choose.rawValue
+    @StateObject private var lifetime = TrainingLifetime()
+    private var session: WorkoutSession { lifetime.session }
     @AppStorage("onboarded") private var onboarded = false
     @Environment(\.scenePhase) private var scenePhase
     @State private var received: SharedRoutine?
@@ -112,7 +175,7 @@ private struct AdultTrainingRoot: View {
 
     private var stepWindowDeadline: Date? {
         guard scenePhase == .active, onboarded || finishedFirstRun,
-              ExternalAccess.adultConfirmed, !Motion.uiTesting else { return nil }
+              TrainingMode.canTrain, !Motion.uiTesting else { return nil }
         let steps = StepsStore.shared
         guard steps.adjustAfterLegs, let finish = steps.legFinish else { return nil }
         return finish.addingTimeInterval(StepAdjustment.window)
@@ -160,9 +223,10 @@ private struct AdultTrainingRoot: View {
         // UI tests: nothing animates, so queries never wait on motion.
         .transaction { if Motion.uiTesting { $0.disablesAnimations = true } }
         .onOpenURL { splash = false; route($0) }
-        .task {
-            guard ExternalAccess.adultConfirmed else { return }
+        .task(id: access) {
+            guard TrainingMode.canTrain else { return }
             UNUserNotificationCenter.current().delegate = NotificationRouter.shared
+            guard ExternalAccess.adultConfirmed else { return }
             NotificationRouter.shared.open = { route($0) }
             // Start Workout and the other App Intents that open the app.
             AppLinks.connect { screen in
@@ -170,7 +234,12 @@ private struct AdultTrainingRoot: View {
                 if let url = screen.url { route(url) }
             }
         }
-        .task(id: onboarded || finishedFirstRun) {
+        .task(id: (onboarded || finishedFirstRun) && access == TrainingMode.local.rawValue) {
+            if !Motion.uiTesting, !ExternalAccess.adultConfirmed, onboarded || finishedFirstRun {
+                StepsStore.shared.updateLegGoal(publish: false)
+            }
+        }
+        .task(id: (onboarded || finishedFirstRun) && access == TrainingMode.coached.rawValue) {
             guard ExternalAccess.adultConfirmed, onboarded || finishedFirstRun else { return }
             await HealthAccess.shared.refresh()
             guard !Task.isCancelled, ExternalAccess.adultConfirmed else { return }
@@ -190,21 +259,23 @@ private struct AdultTrainingRoot: View {
         // A day can change while the user stays on this screen.
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             guard scenePhase == .active, onboarded || finishedFirstRun,
-                  ExternalAccess.adultConfirmed, !Motion.uiTesting else { return }
-            refreshAfterBackground()
+                  TrainingMode.canTrain, !Motion.uiTesting else { return }
+            WaterStore.shared.sceneDidBecomeActive()
+            if ExternalAccess.adultConfirmed { refreshAfterBackground() }
+            else { StepsStore.shared.updateLegGoal(publish: false) }
         }
         // A new reading is not required to expire a temporary goal.
         .task(id: deadline) {
             guard let deadline else { return }
             let delay = deadline.timeIntervalSinceNow
             if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
-            guard !Task.isCancelled, ExternalAccess.adultConfirmed, deadline == stepWindowDeadline else { return }
+            guard !Task.isCancelled, TrainingMode.canTrain, deadline == stepWindowDeadline else { return }
             StepsStore.shared.updateLegGoal()
         }
         .onDisappear { healthRefresh?.cancel() }
         .sheet(item: $received) { ReceivedRoutineView(routine: $0).environment(session) }
         .onChange(of: scenePhase) { _, phase in
-            guard ExternalAccess.adultConfirmed else { return }
+            guard TrainingMode.canTrain else { return }
             switch phase {
             // iOS can end the app from either; the workout in progress is on disk first.
             case .inactive: session.saveNow()
@@ -219,7 +290,10 @@ private struct AdultTrainingRoot: View {
             case .active:
                 RestAlerts.shared.appCameBack()
                 guard onboarded || finishedFirstRun else { return }
-                if returning, !Motion.uiTesting { refreshAfterBackground() }
+                if returning, !Motion.uiTesting {
+                    if ExternalAccess.adultConfirmed { refreshAfterBackground() }
+                    else { StepsStore.shared.updateLegGoal(publish: false) }
+                }
                 returning = false
                 // The day may have rolled over, and Health access may
                 // have changed in Settings, while the app was away.
@@ -288,7 +362,8 @@ private struct AdultTrainingRoot: View {
         case "calendar": AppNavigator.shared.request = .calendar
         case "water": AppNavigator.shared.request = .water
         case "muscles": AppNavigator.shared.request = .muscles
-        case "steps", "health", "sleep", "readiness", "labs":
+        case "health": AppNavigator.shared.request = .healthHub
+        case "steps", "sleep", "readiness", "labs":
             // Old Health shortcuts still have a destination. No permission prompt on open.
             AppNavigator.shared.request = .steps
         case "progress": AppNavigator.shared.request = .progress
@@ -315,14 +390,17 @@ final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
         let id = notification.request.identifier
         if ["rest-end", "comeback", "reminder", "recap"].contains(id) {
-            let quiet = await MainActor.run { !ExternalAccess.adultConfirmed || NotificationPlanner.isSuppressed }
+            let quiet = await MainActor.run {
+                let allowed = id == "rest-end" ? TrainingMode.canTrain : ExternalAccess.adultConfirmed
+                return !allowed || NotificationPlanner.isSuppressed
+            }
             if quiet { return [] }
         }
         return [.banner, .list, .sound]
     }
 }
 
-/// The three tabs (Home, Train, Progress) under the floating nav
+/// The four tabs (Home, Train, Progress, Health) under the floating nav
 /// (Shell.swift). Each tab keeps its own navigation stack, made the first
 /// time the tab is opened and kept while you switch, so a tab comes back
 /// where you left it. Pages pushed from a tab keep the nav with that tab lit;
@@ -337,6 +415,7 @@ struct RootView: View {
     @State private var homePath = NavigationPath()
     @State private var trainPath = NavigationPath()
     @State private var progressPath = NavigationPath()
+    @State private var healthPath = NavigationPath()
     /// The nav steps aside while the keyboard is up.
     @State private var keyboardUp = false
     /// Staged paywall for the debug screenshot walk.
@@ -348,6 +427,7 @@ struct RootView: View {
     @Namespace private var homeZoom
     @Namespace private var trainZoom
     @Namespace private var progressZoom
+    @Namespace private var healthZoom
 
     var body: some View {
         @Bindable var session = session
@@ -366,7 +446,7 @@ struct RootView: View {
             if !keyboardUp {
                 VStack(spacing: BottomNav.accessoryGap) {
                     if session.isActive {
-                        // In the nav's glass (nav-30): the two never
+                        // In the nav's glass (nav-31): the two never
                         // overlap, so no container joins them.
                         WorkoutAccessory()
                             .frame(minHeight: BottomNav.accessory)
@@ -381,6 +461,7 @@ struct RootView: View {
                             case .home: homePath = NavigationPath()
                             case .train: trainPath = NavigationPath()
                             case .progress: progressPath = NavigationPath()
+                            case .health: healthPath = NavigationPath()
                             }
                         }
                     }
@@ -424,11 +505,12 @@ struct RootView: View {
         .environment(\.workoutZoom, workoutZoom)
         // A screen an App Intent, a widget or a link asked for (AppNavigator).
         .onChange(of: AppNavigator.shared.request, initial: true) {
-            var paths = AppNavigator.Paths(home: homePath, train: trainPath, progress: progressPath)
+            var paths = AppNavigator.Paths(home: homePath, train: trainPath, progress: progressPath, health: healthPath)
             AppNavigator.shared.apply(tab: &tab, paths: &paths)
             homePath = paths.home
             trainPath = paths.train
             progressPath = paths.progress
+            healthPath = paths.health
         }
         .onAppear {
             Perf.rootAppeared()
@@ -439,14 +521,14 @@ struct RootView: View {
         }
         .task {
             // After the zoom into Home has landed.
-            if ProOffer.pending {
+            if ProOffer.pending && ExternalAccess.adultConfirmed {
                 try? await Task.sleep(for: .milliseconds(ProOffer.staged ? 600 : 1300))
                 guard !Task.isCancelled, ExternalAccess.adultConfirmed, ProOffer.pending else { return }
                 proShown = true
             } else if ProOffer.startAfter {
                 // Start on the payoff, with no Pro sheet to close first.
                 try? await Task.sleep(for: .milliseconds(1300))
-                guard !Task.isCancelled, ExternalAccess.adultConfirmed, ProOffer.startAfter else { return }
+                guard !Task.isCancelled, TrainingMode.canTrain, ProOffer.startAfter else { return }
                 ProOffer.clear()
                 if !session.isActive, !session.hasStoppedWork, !NotificationPlanner.isSuppressed { session.start() }
             }
@@ -458,7 +540,7 @@ struct RootView: View {
     private func proClosed() {
         let start = ProOffer.startAfter
         ProOffer.clear()
-        if start, ExternalAccess.adultConfirmed, !session.isActive,
+        if start, TrainingMode.canTrain, !session.isActive,
            !session.hasStoppedWork, !NotificationPlanner.isSuppressed { session.start() }
     }
 
@@ -466,6 +548,7 @@ struct RootView: View {
         switch t {
         case .home: stack($homePath, homeZoom) { HomeView(path: $homePath) }
         case .train: stack($trainPath, trainZoom) { TrainView(path: $trainPath) }
+        case .health: stack($healthPath, healthZoom) { HealthTab(path: $healthPath) }
         case .progress: stack($progressPath, progressZoom) { ProgressTab(path: $progressPath) }
         }
     }
@@ -509,9 +592,10 @@ struct RootView: View {
         case "water", "drink":
             tab = .home
             homePath.append(Route.water)
-        case "steps", "health":
-            tab = .progress
-            progressPath.append(Route.steps)
+        case "health": tab = .health
+        case "steps":
+            tab = .health
+            healthPath.append(Route.steps)
         case "preview":
             tab = .train
             trainPath.append(Route.workout)
@@ -645,7 +729,6 @@ struct RootView: View {
                 .navigationDestination(for: YearInIronLink.self) { link in YearInIronPage(year: link.year) }
         }
         .environment(\.zoomNamespace, zoom)
-        .overlay { EdgeFades() }
     }
 }
 
@@ -850,30 +933,6 @@ private struct ProfileRoot: View {
                 .navigationDestination(for: CalendarLink.self) { _ in WorkoutCalendarView() }
         }
         .environment(\.zoomNamespace, zoom)
-        .overlay { EdgeFades() }
-    }
-}
-
-/// Scrolling content dims a little under the floating nav and the workout
-/// bar. The fade under the status bar is each root's own (`statusFade`), so
-/// a washed root can fade into its wash. Sits in the stack's bottom safe
-/// area only, so it never dims content a screen shows.
-private struct EdgeFades: View {
-    var body: some View {
-        GeometryReader { g in
-            VStack(spacing: 0) {
-                Spacer(minLength: 0)
-                // Light on purpose: the frosted nav should sit over the
-                // content, not on a black band.
-                LinearGradient(stops: [.init(color: Sprint.bg.opacity(0), location: 0), .init(color: Sprint.bg.opacity(0.35), location: 0.5),
-                                       .init(color: Sprint.bg.opacity(0.55), location: 1)],
-                               startPoint: .top, endPoint: .bottom)
-                    .frame(height: min(g.safeAreaInsets.bottom, 90) + 20)
-            }
-            .ignoresSafeArea()
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }
 
@@ -905,13 +964,11 @@ private struct WorkoutAccessory: View {
         .accessibilityIdentifier("workoutAccessory")
     }
 
-    /// The lift glyph: white, in a 24 pt control-grey tile.
+    /// The lift glyph: white, in a 28 pt outlined tile.
     private var glyph: some View {
-        Image(systemName: "dumbbell.fill")
-            .font(.caption.weight(.bold))
-            .foregroundStyle(Color.white)
-            .frame(width: 24, height: 24)
-            .background(Sprint.s2, in: .rect(cornerRadius: Radius.micro, style: .continuous))
+        HomeWorkoutMark(name: session.title, color: .white)
+            .frame(width: 28, height: 28)
+            .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(.white.opacity(0.24)) }
             .accessibilityHidden(true)
     }
 

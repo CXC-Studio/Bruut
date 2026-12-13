@@ -10,7 +10,7 @@ fileGroups:
 settings:
   base:
     MARKETING_VERSION: "0.2.0"
-    CURRENT_PROJECT_VERSION: "1"
+    CURRENT_PROJECT_VERSION: "17"
     CODE_SIGN_STYLE: Automatic
 targets:
   GymMaxx:
@@ -27,8 +27,8 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: com.skyhuddle.bruut.routine
             CFBundleURLSchemes: [bruut]
-        NSHealthShareUsageDescription: In adult mode, Bruut shows your steps, walking and running distance and flights climbed. Weight, body fat and waist support your trends. Optional height and sex support body and strength estimates.
-        NSHealthUpdateUsageDescription: In adult mode, Bruut can save completed workouts to Apple Health. Turning on optional sync can also send earlier weight, body fat and waist entries and water logged today.
+        NSHealthShareUsageDescription: If you connect Steps, Bruut shows steps, walking and running distance and flights climbed. Weight, body fat and waist support your trends. Optional height and sex support body and strength estimates.
+        NSHealthUpdateUsageDescription: You can choose to save completed workouts to Apple Health. Turning on optional sync can also send earlier weight, body fat and waist entries and water logged today.
         NSPhotoLibraryAddUsageDescription: Bruut saves the workout card you made to your photos. Nothing else is read or changed.
         LSApplicationQueriesSchemes: [instagram-stories]
         # Unbounded Bold (SIL Open Font License, Resources/Fonts), the

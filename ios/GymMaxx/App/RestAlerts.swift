@@ -28,12 +28,12 @@ final class RestAlerts {
     /// notifications are allowed, the reminder and the recap are set (asked
     /// before, at onboarding's end, they had nowhere to go).
     func prepare() {
-        guard !testing else { return }
-        if Feel.alarmStyle { RestAlarm.shared.prepare() }
-        guard NotificationKind.allCases.contains(where: { $0.isOn }) else { return }
+        guard !testing, TrainingMode.canTrain else { return }
+        if NotificationKind.rest.isOn && Feel.alarmStyle { RestAlarm.shared.prepare() }
+        guard NotificationKind.rest.isOn || (ExternalAccess.adultConfirmed && NotificationKind.allCases.contains(where: { $0.isOn })) else { return }
         Task {
             let allowed = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
-            if allowed { await NotificationPlanner.refreshRecurring() }
+            if allowed && ExternalAccess.adultConfirmed { await NotificationPlanner.refreshRecurring() }
         }
         Feel.installNotificationSounds()
     }
@@ -107,16 +107,21 @@ final class RestAlerts {
     }
 
     private func armBackgroundAlert() {
-        guard ExternalAccess.adultConfirmed, !NotificationPlanner.isSuppressed, !testing, let end = pendingEnd, end > .now else { return }
+        guard TrainingMode.canTrain, NotificationKind.rest.isOn, !NotificationPlanner.isSuppressed, !testing, let end = pendingEnd, end > .now else { return }
         let next = pendingNext
         let generation = UUID()
         alertGeneration = generation
         Task {
-            guard generation == alertGeneration, inBackground, ExternalAccess.adultConfirmed, pendingEnd == end else { return }
+            guard generation == alertGeneration, inBackground, TrainingMode.canTrain, NotificationKind.rest.isOn, pendingEnd == end else { return }
             let alarmSet = Feel.alarmStyle ? await RestAlarm.shared.schedule(at: end, next: next) : false
-            guard generation == alertGeneration, inBackground, ExternalAccess.adultConfirmed, pendingEnd == end else { return }
+            guard generation == alertGeneration, inBackground, TrainingMode.canTrain, NotificationKind.rest.isOn, pendingEnd == end else { return }
             if !alarmSet { scheduleNotification(at: end, next: next) }
         }
+    }
+
+    func disableBackgroundAlerts() {
+        guard !testing else { return }
+        disarmBackgroundAlert()
     }
 
     private func disarmBackgroundAlert() {

@@ -4,12 +4,12 @@ import UIKit
 /// Sprint design tokens. Content sits on solid black; Liquid Glass is only used
 /// on the navigation layer (the bottom nav, workout accessory, sheets).
 enum Sprint {
-    /// #070708: the flat black every screen sits on.
-    static let bg = Color(red: 0.027, green: 0.027, blue: 0.031)
-    static let s1 = Color(red: 0.082, green: 0.082, blue: 0.090)   // #151517 card / tile
+    /// #0C0C0D: the flat black every screen sits on.
+    static let bg = Color(red: 12 / 255, green: 12 / 255, blue: 13 / 255)
+    static let s1 = Color(red: 16 / 255, green: 16 / 255, blue: 18 / 255) // #101012 card / tile
     static let s2 = Color(red: 0.114, green: 0.114, blue: 0.125)   // #1D1D20 control, grey pill
     static let s3 = Color(red: 0.165, green: 0.165, blue: 0.184)   // #2A2A2F
-    static let line = Color(red: 0.149, green: 0.149, blue: 0.157) // #262628 hairline
+    static let line = Color(red: 46 / 255, green: 46 / 255, blue: 50 / 255) // #2E2E32 hairline
     /// #B9B9BF: grey labels.
     static let muted = Color(red: 0.725, green: 0.725, blue: 0.749)
     /// #8D8D94: grey captions, the lowest-emphasis text. 6.0:1 on black,
@@ -19,8 +19,11 @@ enum Sprint {
     // MARK: The palette (Bruut AHEAD, design/bruut-ahead/DESIGN.md "Look")
 
     /// #FF2A14, the brand: the logo, the wordmark, the training day's wash
-    /// and the current tab's pill. Never a button.
+    /// the current tab's pill and the Start key.
     static let red = Color(red: 1.0, green: 0.165, blue: 0.078)
+    /// An active position and the workout's deliberate finish action.
+    static let currentPosition = red
+    static let finishAction = red
     /// #0A0A0B: ink on the brand red (5.2:1), like the wordmark on the wash.
     static let onRed = Color(red: 0.039, green: 0.039, blue: 0.043)
     /// #F4F4F5: the one primary button on a screen, and the pad's go key.
@@ -33,8 +36,8 @@ enum Sprint {
     static let water = Color(red: 0.290, green: 0.639, blue: 1.0)
     /// #1D2733: the track under water's blue.
     static let waterTrack = Color(red: 0.114, green: 0.153, blue: 0.200)
-    /// #FFC94D: records only.
-    static let gold = Color(red: 1.0, green: 0.79, blue: 0.30)
+    /// #C99A3E: records only.
+    static let gold = Color(red: 201 / 255, green: 154 / 255, blue: 62 / 255)
     static let goldSoft: Color = gold.opacity(0.16)
     /// #2FD67B emerald: done, goal met, Ready. No yellow-green.
     static let green = Color(red: 0.184, green: 0.839, blue: 0.482)
@@ -75,10 +78,10 @@ enum Sprint {
     /// Unfilled part of a progress bar or ring: white at `trackOpacity`.
     static let track: Color = Color.white.opacity(trackOpacity)
 
-    /// Card outline: white 6%. Under Increase Contrast use `strokeHigh`
+    /// Card outline: #2E2E32. Under Increase Contrast use `strokeHigh`
     /// (white 18%, 1.73:1 on s1). A Color can't read the environment, so
     /// draw outlines with `.sprintStroke(radius:)`, which picks for you.
-    static let stroke: Color = Color.white.opacity(0.06)
+    static let stroke: Color = line
     /// Card outline under Increase Contrast.
     static let strokeHigh: Color = Color.white.opacity(0.18)
 
@@ -106,13 +109,13 @@ enum Space {
     static let minHit: CGFloat = 44
 }
 
-/// Concentric radii: card 20 (same as panel), control 14, small 10, micro 6.
+/// Concentric radii: card 22, control 14, small 10, micro 6.
 enum Radius {
     static let panel: CGFloat = 20
     static let control: CGFloat = 14
     static let small: CGFloat = 10
     /// Every card and hero. Replaces the 24, 18 and 16 literals.
-    static let card: CGFloat = 20
+    static let card: CGFloat = 22
     /// Tiny marks: week-strip days, segments, badges.
     static let micro: CGFloat = 6
     /// A board, and the logger's dock (design-system.md §2.3).

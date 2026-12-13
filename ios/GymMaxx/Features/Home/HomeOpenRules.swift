@@ -1,7 +1,7 @@
 import Foundation
 import CoreGraphics
 
-// The rules behind the open Home (mockups/nav-iter/nav-30-spec.md): which
+// The rules behind the open Home (mockups/nav-iter/nav-31-spec.md): which
 // size a phone gets, how the day's name fits, what the hero's lines say,
 // where the walker and the jar sit on their tracks and which goal label
 // fits, and the glance's numbers (Volume, This week, the last five weeks).
@@ -41,14 +41,14 @@ nonisolated enum HomeTier: Equatable, Sendable {
     /// Under this the name takes the full width and the figure goes.
     var longBelow: CGFloat { self == .se ? 42.2 : 48 }
     /// From the week strip to the eyebrow, and from Start to the rows.
-    var stripGap: CGFloat { self == .short ? 12 : 16 }
+    var stripGap: CGFloat { 20 }
     var rowsGap: CGFloat { self == .short ? 12 : 16 }
     /// From the rows to the Volume and This week tiles.
     var tilesGap: CGFloat {
         switch self {
-        case .regular: 12
-        case .short: 8
-        case .se: 36
+        case .regular: 24
+        case .short: 16
+        case .se: 16
         }
     }
     var tileHeight: CGFloat { self == .short ? 132 : 136 }
@@ -295,9 +295,9 @@ nonisolated struct HomeMonthCell: Equatable, Sendable, Identifiable {
 
 nonisolated struct HomeMonth: Equatable, Sendable {
     let weeks: [[HomeMonthCell]]
-    /// Days trained in the five weeks, up to today.
+    /// Workouts in the five weeks, up to today.
     let count: Int
-    /// Days trained in the five weeks before them.
+    /// Workouts in the five weeks before them.
     let before: Int
     /// The first workout falls inside the window (or there is none).
     let young: Bool
@@ -360,14 +360,10 @@ nonisolated enum HomeGlance {
         return m == m.rounded() ? "\(Int(m))M" : "\(m)M"
     }
 
-    /// The line's points' heights in the tile, scaled to its own range: the
-    /// lowest week 8 above the baseline, the highest `span` over that. A
-    /// flat line sits in the middle of the span.
+    /// Compare every week with the same zero baseline, including the open week.
     static func chart(_ values: [Int], baseline: CGFloat, span: CGFloat) -> [CGFloat] {
-        guard let lo = values.min(), let hi = values.max() else { return [] }
-        let floor = baseline - 8
-        guard hi > lo else { return values.map { _ in floor - span / 2 } }
-        return values.map { floor - CGFloat($0 - lo) / CGFloat(hi - lo) * span }
+        let high = max(1, values.max() ?? 0)
+        return values.map { baseline - CGFloat(max(0, $0)) / CGFloat(high) * span }
     }
 
     // MARK: This week
@@ -445,8 +441,8 @@ nonisolated enum HomeGlance {
             }
             rows.append(row)
         }
-        let count = days.filter { $0 >= start && $0 <= today }.count
-        let before = days.filter { $0 >= earlier && $0 < start }.count
+        let count = trained.filter { $0 >= start && $0 <= now }.count
+        let before = trained.filter { $0 >= earlier && $0 < start }.count
         let young = first.map { $0 >= start } ?? true
         return HomeMonth(weeks: rows, count: count, before: before, young: young)
     }
@@ -455,6 +451,7 @@ nonisolated enum HomeGlance {
     /// 5 weeks before", "Same as the 5 weeks before", or "Since your first
     /// workout" for a log younger than the window.
     static func monthLine(_ m: HomeMonth, weeks: Int = 5) -> (amount: String, rest: String) {
+        if m.weeks.count == weeks && m.weeks.allSatisfy({ $0.contains { $0.kind == .trained } }) { return ("", "A workout in every week") }
         if m.young { return ("", "Since your first workout") }
         if m.count > m.before { return ("\(m.count - m.before)", " more than the \(weeks) weeks before") }
         if m.count < m.before { return ("\(m.before - m.count)", " fewer than the \(weeks) weeks before") }

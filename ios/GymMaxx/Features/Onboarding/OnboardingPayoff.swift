@@ -7,7 +7,7 @@ import SwiftUI
 /// so the card is the same view (`HomeWorkoutCard`) with the same model
 /// (`HomeCardContent.dayOne`) at the same place and size as on the first
 /// Home. Where Home's top row has the wordmark and the avatar, the
-/// payoff has Back, with the six bars under it, all done, where every
+/// payoff has Back, with the five bars under it, all done, where every
 /// step has them (`ObTop`); the greeting's line is Home's (L4), the
 /// greeting at the left and the date at the right. Under the card, where
 /// Home's tiles and button will be: PICKED FOR YOU with Change (opens
@@ -314,7 +314,7 @@ struct OnboardingPayoff: View {
         let wave = TodayWorkout.Wave(week: 0, day: 0, trainingMax: MainLift.squat.trainingMax, readiness: readiness, comeback: 0,
                                      bar: Loading.barPounds)
         let inputs = ProgramEngine.Inputs.live(readiness: readiness, comeback: 0)
-        let run = ProgramProgress(program: p.id, perWeek: ProgramRun.perWeek(p), started: .now)
+        let run = ProgramRun.run(for: p)
         let day = TodayWorkout.resolve(program: p, kitFits: KitFit.fits(p), wave: wave, base: { TodayWorkout.baseLift($0) },
                                        planName: "", plan: [],
                                        days: { prog in ProgramCatalog.plan(prog.id).flatMap { ProgramEngine.day($0, run: run, inputs: inputs) } })

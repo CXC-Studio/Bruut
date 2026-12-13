@@ -19,8 +19,9 @@ final class StopFlowTests: XCTestCase {
         let start = app.buttons.matching(predicate).firstMatch
         XCTAssertTrue(start.waitForExistence(timeout: 15))
         start.tap()
-        let log = app.buttons["logSet"].firstMatch
+        let log = app.buttons["check-0"].firstMatch
         XCTAssertTrue(log.waitForExistence(timeout: 20))
+        XCTAssertFalse(app.buttons["logSet"].exists)
         let first = log.label
         log.tap()
         let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label != %@", first), object: log)
@@ -28,9 +29,9 @@ final class StopFlowTests: XCTestCase {
         let stop = app.buttons["stopExercise"].firstMatch
         XCTAssertTrue(stop.waitForExistence(timeout: 5))
         stop.tap()
-        let pain = app.buttons["Stop for pain or discomfort"].firstMatch
-        XCTAssertTrue(pain.waitForExistence(timeout: 5))
-        pain.tap()
+        let stopSession = app.buttons["Stop workout"].firstMatch
+        XCTAssertTrue(stopSession.waitForExistence(timeout: 5))
+        stopSession.tap()
         let save = app.buttons["saveStoppedWorkout"].firstMatch
         XCTAssertTrue(save.waitForExistence(timeout: 5))
         XCTAssertFalse(log.exists)

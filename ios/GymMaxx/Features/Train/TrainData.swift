@@ -285,8 +285,18 @@ enum SavedRoutines {
         }
     }
 
-    /// Saves the lifts under a name, replacing a routine of the same name.
-    /// Every other routine is kept, however many there are.
+    static func resolve(_ ref: RoutineReference) -> SavedPlan? {
+        let list = shown
+        guard let i = ref.uniqueIndex(in: list.map(\.reference), fixtures: Motion.uiTesting) else { return nil }
+        return list[i]
+    }
+
+    static func title(_ typed: String, lifts: [Lift]) -> String {
+        RoutineReference.title(typed, generated: WorkoutSession.autoName(lifts.map(\.name)))
+    }
+
+    /// Insert only. A replacement requires an explicit editor action with
+    /// the saved routine snapshot, revalidated at the time of writing.
     @discardableResult static func save(name: String, lifts: [Lift]) -> Bool {
         guard !Motion.uiTesting, !lifts.isEmpty else { return false }
         let prior = defaults.data(forKey: key)
@@ -295,9 +305,9 @@ enum SavedRoutines {
             guard let list = checked(prior) else { return false }
             existing = list
         } else { existing = [] }
-        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let title = clean.isEmpty ? WorkoutSession.autoName(lifts.map(\.name)) : clean
-        var list = existing.filter { $0.name.lowercased() != title.lowercased() }
+        let title = Self.title(name, lifts: lifts)
+        guard !title.isEmpty, !existing.contains(where: { RoutineReference.conflicts(title, with: $0.name) }) else { return false }
+        var list = existing
         list.insert(SavedPlan(name: title, lifts: lifts.map { $0.withoutHistory.saved }), at: 0)
         return store.save(list, replacing: prior)
     }
@@ -325,6 +335,55 @@ enum SavedRoutines {
         return store.save(plans, replacing: data)
     }
 
+    /// Compare the saved snapshot before applying an editor or row action.
+    /// In particular, do not overwrite a logger style edit or resurrect a deleted routine.
+    private static func change(_ prior: SavedPlan, body: (inout [SavedPlan], Int) -> Bool) -> Bool {
+        guard !Motion.uiTesting, prior.routineID != nil,
+              let bytes = defaults.data(forKey: key), var list = checked(bytes),
+              let index = prior.reference.uniqueIndex(in: list.map(\.reference)) else { return false }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        guard let expected = try? encoder.encode(prior), (try? encoder.encode(list[index])) == expected,
+              body(&list, index) else { return false }
+        return store.save(list, replacing: bytes)
+    }
+
+    static func remove(_ prior: SavedPlan) -> Bool {
+        change(prior) { list, index in list.remove(at: index); return true }
+    }
+
+    static func move(_ prior: SavedPlan, by delta: Int) -> Bool {
+        change(prior) { list, index in
+            guard (-1...1).contains(delta), list.indices.contains(index + delta) else { return false }
+            list.swapAt(index, index + delta)
+            return true
+        }
+    }
+
+    static func edit(_ prior: SavedPlan, name: String, lifts: [Lift]) -> Bool {
+        let title = TrainLayout.normalized(name)
+        guard !title.isEmpty, !lifts.isEmpty else { return false }
+        return change(prior) { list, index in
+            guard let id = prior.routineID, !list.indices.contains(where: {
+                $0 != index && RoutineReference.conflicts(title, with: list[$0].name)
+            }) else { return false }
+            let previous = prior.liftList
+            var used = Set<String>()
+            let saved = lifts.map { lift -> SavedLift in
+                var stored = lift.withoutHistory.saved
+                let retained = previous.first {
+                    $0.id == lift.id && $0.exerciseID == lift.exerciseID && $0.name == lift.name && $0.kit == lift.kit
+                }
+                if retained == nil || !used.insert(lift.id).inserted {
+                    stored.id = "routine-\(id.uuidString)-\(UUID().uuidString)"
+                }
+                return stored
+            }
+            list[index] = SavedPlan(routineID: id, name: title, lifts: saved)
+            return true
+        }
+    }
+
     static func delete(_ name: String) {
         guard let data = defaults.data(forKey: key), let list = checked(data) else { return }
         store.save(list.filter { $0.name != name }, replacing: data)
@@ -348,11 +407,13 @@ enum SavedRoutines {
 
 @MainActor
 extension SavedPlan {
+    var reference: RoutineReference { RoutineReference(id: routineID, name: name) }
+
     var liftList: [Lift] {
-        let scope = routineID ?? UUID()
+        let ids = RoutineReference.slotIDs(scope: routineID ?? UUID(), stored: lifts.map(\.id))
         return lifts.enumerated().map { index, stored in
             var slot = stored
-            slot.id = "routine-\(scope.uuidString)-\(index)"
+            slot.id = ids[index]
             return Lift(saved: slot)
         }
     }

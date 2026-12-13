@@ -67,110 +67,122 @@ struct ProfileMonogram: View {
     }
 }
 
-// MARK: - Header
+enum ProfileStyle {
+    static let page = Sprint.bg
+    static let card = Sprint.s1
+    static let raised = Color(red: 18/255, green: 18/255, blue: 20/255)
+    static let edge = Sprint.line
+    static let gold = Sprint.gold
 
-/// Who you are, at the top of Profile (DESIGN.md, "Profile"): the hero
-/// pattern of the Health pages, your name where the verdict sits, the
-/// photo (66 pt, a white photo disc on its corner: tap to pick from your
-/// library, never the camera) where the score sits, "Lifting since Aug
-/// 2026." as the sentence, then the stats row with the records in gold.
-/// At accessibility sizes the photo sits over the name.
-struct ProfileHeader: View {
-    /// What you call yourself; empty before you've said.
-    let name: String
-    /// "Aug 2026"; nil before the first workout.
-    let since: String?
-    /// The three numbers; empty before the first workout.
-    let stats: [AheadStat]
-    let onEdit: () -> Void
-    @Environment(\.dynamicTypeSize) private var typeSize
+    static let metric = scaled(16)
+    static let heading = scaled(20)
+    static let title = scaled(22)
+    static let identity = scaled(28)
 
-    private var big: Bool { typeSize.isAccessibilitySize }
+    private static func scaled(_ size: CGFloat) -> Font {
+        .custom(AheadFont.bold, size: size, relativeTo: .headline)
+    }
+}
 
+extension View {
+    func profileLine() -> some View {
+        anchorPreference(key: HomeLineBounds.self, value: .bounds) { [$0] }
+    }
+}
+
+struct ProfilePanel<Content: View>: View {
+    let title: String
+    var raised = false
+    @ViewBuilder var content: Content
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            identity
-            if stats.isEmpty {
-                Text("Your workouts, records and streak show here after your first session.")
-                    .font(HealthLook.why)
-                    .foregroundStyle(Sprint.faint)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else {
-                StatsRow(stats: stats)
-                    .accessibilityIdentifier("profileStats")
-            }
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title.uppercased())
+                .font(.system(.caption2, weight: .bold)).tracking(1)
+                .foregroundStyle(Sprint.muted)
+                .accessibilityAddTraits(.isHeader)
+                .profileLine()
+                .padding(.bottom, 4)
+            content
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(raised ? ProfileStyle.raised : ProfileStyle.card, in: .rect(cornerRadius: 22))
+        .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(ProfileStyle.edge, lineWidth: 1) }
     }
+}
 
-    private var line: String {
-        if let since { return "Lifting since \(since)." }
-        return name.isEmpty ? "Add your name and photo." : "Lifting with Bruut."
-    }
-
-    @ViewBuilder private var identity: some View {
-        if big {
-            VStack(alignment: .leading, spacing: Space.g3) {
-                photoButton
-                nameButton
+struct ProfileRow: View {
+    let icon: String
+    let title: String
+    let detail: String
+    var value: String?
+    var divider = true
+    @Environment(\.dynamicTypeSize) private var size
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).font(.headline)
+                .frame(width: 40, height: 40)
+                .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(ProfileStyle.edge) }
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.subheadline.weight(.semibold)).profileLine()
+                if !detail.isEmpty { Text(detail).font(.caption.weight(.medium)).foregroundStyle(Sprint.muted).profileLine() }
+                if size.isAccessibilitySize, let value { Text(value).font(.subheadline.bold()) }
             }
-        } else {
-            HealthHero(headline: HealthHeadline(text: name.isEmpty ? "You" : name), sentence: HealthSentence(line)) {
-                photoButton
-                    .padding(.top, -2)
-            }
-            .overlay(alignment: .topLeading) {
-                // The name and the line edit them too.
-                Color.clear
-                    .contentShape(.rect)
-                    .frame(maxWidth: .infinity)
-                    .padding(.trailing, 84)
-                    .onTapGesture { onEdit() }
-                    .accessibilityHidden(true)
-            }
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("editProfile")
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if !size.isAccessibilitySize, let value { Text(value).font(ProfileStyle.metric) }
+            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Sprint.faint)
         }
+        .padding(.vertical, 8)
+        .frame(minHeight: 62)
+        .contentShape(.rect)
+        .overlay(alignment: .bottom) { if divider { Divider() } }
+        .accessibilityElement(children: .combine)
     }
+}
 
-    private var nameButton: some View {
-        Button(action: onEdit) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(name.isEmpty ? "You" : name)
-                    .wide(.profile)
-                    .foregroundStyle(Color.white)
-                    .accessibilityAddTraits(.isHeader)
-                Text(line)
-                    .font(HealthLook.why)
-                    .foregroundStyle(Sprint.faint)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint("Edits your name and photo")
-        .accessibilityIdentifier("editProfile")
-    }
-
-    /// The photo is the way in: tap it to change it.
-    private var photoButton: some View {
-        Button(action: onEdit) {
-            ProfileAvatar(size: 66)
-                .overlay(alignment: .bottomTrailing) {
-                    Image(systemName: "photo")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(Color.black)
-                        .frame(width: 26, height: 26)
-                        .background(Sprint.primary, in: .circle)
-                        .overlay { Circle().strokeBorder(Sprint.bg, lineWidth: 3) }
-                        .offset(x: 4, y: 4)
-                        .dynamicTypeSize(.large)
+struct ProfileHeader: View {
+    let name: String
+    let since: Date?
+    let workouts: Int
+    let records: Int
+    let onEdit: () -> Void
+    @Environment(\.dynamicTypeSize) private var size
+    var body: some View {
+        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+        layout {
+            Button(action: onEdit) { ProfileAvatar(size: 56) }
+                .accessibilityLabel("Edit profile photo")
+                .accessibilityIdentifier("profilePhoto")
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(name.isEmpty ? "You" : name)
+                        .font(ProfileStyle.identity)
+                        .accessibilityAddTraits(.isHeader)
+                    NavigationLink { SettingsView(section: .subscriptions) } label: {
+                        Text(Store.shared.isPro ? "PRO" : "FREE")
+                            .font(.caption2.bold()).tracking(1)
+                            .padding(.horizontal, 8).padding(.vertical, 4)
+                            .overlay { Capsule().strokeBorder(ProfileStyle.edge) }
+                            .frame(minHeight: 44)
+                    }
+                    .accessibilityHint("Opens plan settings")
                 }
-                .contentShape(.circle)
-        }
-        .pressFeel()
-        .accessibilityLabel("Profile photo")
-        .accessibilityHint("Double-tap to pick one from your library.")
-        .accessibilityIdentifier("profilePhoto")
+                if let since {
+                    let count = records == 1 ? "1 record" : "\(records) records"
+                    let sessions = workouts == 1 ? "1 workout" : "\(workouts) workouts"
+                    Text("\(sessions) · \(Text(count).bold().foregroundStyle(ProfileStyle.gold)) · since \(Day.header(since))")
+                        .font(.caption.weight(.medium)).foregroundStyle(Sprint.muted)
+                        .accessibilityIdentifier("profileStats")
+                } else {
+                    Text("Your first workout starts your history.").font(.caption).foregroundStyle(Sprint.muted)
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading)
+            Button("Edit", action: onEdit)
+                .font(.subheadline.weight(.semibold))
+                .frame(minWidth: 44, minHeight: 44)
+                .accessibilityIdentifier("editProfile")
+        }.buttonStyle(.plain)
     }
 }

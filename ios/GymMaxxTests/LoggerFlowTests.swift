@@ -26,6 +26,80 @@ struct LoggerFlowTests {
         return s
     }
 
+    @Test func pendingDropsKeepTheLiftOpen() {
+        let row = set(85, 8, done: true)
+        var drop = DropEntry(parent: row.id, weight: 65, reps: 6)
+        #expect(!LoggerLayout.finished([row], drops: [drop], skipped: false))
+        drop.done = true
+        #expect(LoggerLayout.finished([row], drops: [drop], skipped: false))
+        #expect(!LoggerLayout.finished([row], drops: [drop], skipped: true))
+        #expect(!LoggerLayout.finished([], drops: [], skipped: false))
+        #expect(!LoggerLayout.finished([row, set(75, 6)], drops: [drop], skipped: false))
+    }
+
+    @Test func finishedLiftCanReopenWithoutRevokingLoggedWork() {
+        let s = session()
+        let lift = s.lifts[0]
+        let original = set(95, 5, done: true)
+        s.sets[lift.id] = [original]
+        s.select(1)
+        let volume = s.volume
+        #expect(LoggerLayout.appendToFinished(lift.id, in: s))
+        #expect(s.lift.id == lift.id)
+        #expect(s.openSet == 1)
+        #expect(s.currentSets.first == original)
+        #expect(s.currentSets.last?.origin == .extra)
+        #expect(s.volume == volume)
+        #expect(!LoggerLayout.appendToFinished(lift.id, in: s))
+        #expect(s.currentSets.count == 2)
+    }
+
+    @Test func staleDoneActionCannotReopenStoppedWork() {
+        let s = session()
+        let lift = s.lifts[0]
+        let original = set(95, 5, done: true)
+        s.sets[lift.id] = [original]
+        s.stopExercise(lift.id)
+        #expect(!LoggerLayout.appendToFinished(lift.id, in: s))
+        #expect(s.sets[lift.id] == [original])
+    }
+
+    @Test func settlingClearsTheNearestCutLineAndBand() {
+        let target = CGRect(x: 0, y: 160, width: 375, height: 60)
+        let line = CGRect(x: 0, y: 292, width: 200, height: 16)
+        let y = LoggerScroll.offset(viewport: 300, total: 900, target: target, starts: [12, 120],
+                                     lines: [line], bands: [18], clearance: 10)
+        #expect(y == 18)
+        #expect(y + 300 - line.maxY >= 4)
+        #expect(y >= 0)
+    }
+
+    @Test func compactScreenPrioritizesHeadersAndNextSet() {
+        let target = CGRect(x: 0, y: 500, width: 375, height: 60)
+        let y = LoggerScroll.offset(viewport: 405, total: 900, target: target, starts: [12, 98, 198],
+                                     lines: [], bands: [], clearance: 10)
+        #expect(y == 186)
+        #expect(y + 405 - target.maxY >= 10)
+    }
+
+    @Test func receiptStreakCountsWeeksSeparatelyFromDaysAndVisits() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        func visit(_ day: Int, _ hour: Int = 10) -> WorkoutLog {
+            let when = calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour))!
+            return WorkoutLog(date: when, volume: 100, records: [])
+        }
+        let logs = [visit(2), visit(8), visit(8, 16), visit(9), visit(9), visit(13)]
+        let now = visit(10).date
+        let receipt = DoneSummary.week(logs: logs, now: now, calendar: calendar)
+        #expect(receipt.streak == 2)
+        #expect(receipt.done == 1)
+        #expect(receipt.detail == "2 workouts · 1 day")
+        #expect(receipt.squares.count == 7)
+        #expect(receipt.squares[1].kind == .trained)
+        #expect(receipt.squares[2].kind == .open)
+    }
+
     // MARK: Against last time
 
     @Test func overSameUnderAndFirst() {

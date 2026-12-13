@@ -335,9 +335,9 @@ final class StepsStore {
 
     /// Called after a completed workout and when re-reading history.
     func updateLegGoal(publish: Bool = true) {
-        guard ExternalAccess.adultConfirmed, !GymMaxxApp.hostsUnitTests else { return }
+        guard TrainingMode.canTrain, !GymMaxxApp.hostsUnitTests else { return }
         let enabled = adjustAfterLegs
-        if !Motion.uiTesting { StepAdjustment.setEnabled(enabled, in: TrainingMode.store) }
+        if ExternalAccess.adultConfirmed && !Motion.uiTesting { StepAdjustment.setEnabled(enabled, in: TrainingMode.store) }
         if enabled {
             legFinish = StepLegWork.latest(logs: TrainingLog.logs, rows: LiftHistory.all,
                                            legacy: defaults.object(forKey: Self.heavyLegsKey) as? Date, now: .now)
@@ -375,14 +375,14 @@ final class StepsStore {
                 history[index] = StepDay(date: history[index].date, steps: count,
                                          goal: target.goal, kind: target.effectiveKind)
             }
-            HomeWidgets.publishSteps()
+            if ExternalAccess.adultConfirmed { HomeWidgets.publishSteps() }
         }
     }
 
     private func goalWriteFailed(publish: Bool) {
         goalSaveFailed = true
         revision += 1
-        if publish { HomeWidgets.publishSteps() }
+        if publish && ExternalAccess.adultConfirmed { HomeWidgets.publishSteps() }
     }
 
     var savesLeft: Int { ledger.savesLeft(on: .now, calendar: .current) }
@@ -430,7 +430,12 @@ final class StepsStore {
     }
 
     func refresh() async {
-        guard ExternalAccess.adultConfirmed else { clearCachedReadings(); return }
+        guard ExternalAccess.adultConfirmed else {
+            clearCachedReadings()
+            // Preferences and the local ledger do not require a step reading.
+            updateLegGoal(publish: false)
+            return
+        }
         updateLegGoal(publish: false)
         guard Motion.uiTesting || HealthAccess.shared.asked else { return }
         let ticket = UUID()

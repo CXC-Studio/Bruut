@@ -1,12 +1,6 @@
 import SwiftUI
 
-/// Train (AD1, design/bruut-ahead/train-tab.html): the tool pills, a row of
-/// day initials, one day card that swipes between the days (this week's
-/// trained days, today, the program's days to come), the program tile, and
-/// the slot, which always matches the card in view (`TrainSlot`). Every
-/// number is from this phone's log, the program engine and the session;
-/// the screenshot walk gets its week from its seeded log (`-demoAtHomeNow`)
-/// and its launch arguments.
+/// A queue of program sessions, independent of the dates in the week strip.
 struct TrainView: View {
     @Binding var path: NavigationPath
     @Environment(WorkoutSession.self) private var session
@@ -27,339 +21,271 @@ struct TrainView: View {
         guard let d = TrainingLog.daysSinceLast(), d >= TrainingLog.returnDays else { return nil }
         return d
     }()
-    /// The card in view, by its day (`TrainDay.index`).
-    @State private var viewID: Int?
-    /// Bumped by pull to refresh, so the log and the program are read again.
+    @State private var offset = 0
+    @State private var expanded = false
+    @State private var calendarDate: Date?
+    @State private var selectedProgram: String?
+    @State private var selectedRoutine: RoutineReference?
+    @State private var creating = false
     @State private var reloads = 0
-    /// Bumped once on screen, so the first screen is fitted again with the
-    /// window's safe area as laid out.
-    @State private var placed = 0
+    @AppStorage(SavedRoutines.key) private var routinesData = Data()
 
     private var quiet: Bool { session.hasStoppedWork || NotificationPlanner.isSuppressed }
     private var still: Bool { reduceMotion || Motion.uiTesting }
 
-    private var restRecommended: Bool { DayKind.isRest }
-
     var body: some View {
         let _ = reloads
-        let _ = placed
-        let _ = program
+        let _ = routinesData
         let now = HomeDemo.now
-        let board = TrainBoardState.make(now: now, session: session, program: program, firstDone: firstDone,
-                                         restRecommended: restRecommended)
-        let rest = board.today == .rest
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                firstScreen(board, now: now)
-                if board.hasVolume {
-                    volumeChart(now: now)
-                        .padding(.top, Space.g6)
+        let board = TrainBoardState.make(now: now, session: session, program: program, firstDone: firstDone, restRecommended: DayKind.isRest)
+        let snapshot = TrainSnapshot(board: board, session: session, now: now, offset: quiet ? 0 : offset, firstDone: firstDone)
+        GeometryReader { geo in
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        BruutTabHeader(title: "", date: now).id("trainTop")
+                        headline(snapshot)
+                        TrainWeekStrip(board: board, logs: snapshot.logs, name: snapshot.todayName, selected: snapshot.index) { index in
+                            if let i = snapshot.days.firstIndex(of: index) { show(i - snapshot.days.count + 1, proxy) }
+                        }
+                        .padding(.bottom, 12)
+                        workout(snapshot, geo: geo, proxy: proxy)
+                        if !quiet, let n = currentNotice(board) {
+                            Button { notice = n } label: { Text(n.line.string).frame(minHeight: 44) }
+                                .accessibilityIdentifier(n.id)
+                        }
+                        if board.todayWorkout.program == nil {
+                            RoutinesList(plans: snapshot.plans, logs: snapshot.logs) { creating = true }.padding(.top, 24)
+                        }
+                        links(snapshot)
+                    }
+                    .padding(.horizontal, 17)
+                    .padding(.bottom, BottomNav.floating(workout: session.isActive) + 24)
                 }
+                .scrollIndicators(.hidden)
+                .bruutRefresh { await reload() }
+                .onChange(of: board.today) { show(0, proxy) }
+                .onChange(of: program) { show(0, proxy) }
+                .onChange(of: routinesData) { show(0, proxy) }
             }
-            .sprintScreen()
-            .padding(.top, Space.g1)
-            .padding(.bottom, 96)
         }
-        .scrollIndicators(.hidden)
-        .bruutRefresh { await reload() }
-        .dayWash(rest: rest)
         .bruutBackground()
-        .statusFade(wash: rest)
+        .navigationDestination(item: $calendarDate) { date in TrainingVisitPage(date: date) }
+        .navigationDestination(item: $selectedProgram) { name in LibraryWorkout(title: name) }
+        .navigationDestination(item: $selectedRoutine) { ref in
+            if let routine = SavedRoutines.resolve(ref) {
+                LibraryWorkout(title: routine.name, routine: routine)
+            } else { PlansView() }
+        }
+        .sheet(isPresented: $creating) { PlanEditorSheet(newPlan: true) }
         .sheet(isPresented: $editing) { PlanEditorSheet() }
         .sheet(item: $notice) { n in noticeSheet(n) }
         .onAppear {
-            placed += 1
-            if viewID == nil { viewID = Self.startCard(board) }
-            // Design-review renders (Scripts/screens.sh): the plan editor over Train.
-            // Asked for as the tab appears (work deferred past the first
-            // frames could wait the whole walk on a busy runner), and once
-            // more on a run loop timer if a busy launch dropped the sheet.
-            if ScreenStage.screen == "editor", !editing {
-                editing = true
-                StageTimer.after(3.5) {
-                    guard !ScreenStage.coverUp else { return }
-                    editing = false
-                    StageTimer.after(0.4) { editing = true }
-                }
-            }
-        }
-        .onChange(of: board.today) { _, _ in
-            // A workout saved or started: back to today's card.
-            withAnimation(still ? nil : Motion.glide) { viewID = board.days.first(where: \.isToday)?.index }
+            reloads += 1
+            if ScreenStage.screen == "editor" { editing = true }
         }
     }
 
-    /// The card the tab opens on: today's, or the walk's (`-trainCard 4`,
-    /// a day from Monday; UI tests only).
-    private static func startCard(_ board: TrainBoardState) -> Int? {
-        let todayIndex = board.days.first(where: \.isToday)?.index
-        guard Motion.uiTesting else { return todayIndex }
-        let args = ProcessInfo.processInfo.arguments
-        if let i = args.firstIndex(of: "-trainCard"), i + 1 < args.count, let n = Int(args[i + 1]),
-           board.days.contains(where: { $0.index == n }) {
-            return n
-        }
-        return todayIndex
-    }
-
-    /// Pull to refresh: the notices' saved flags, then the
-    /// log and the program.
     private func reload() async {
         waveDone = Self.hasFinishedWave
         reloads += 1
     }
 
-    // MARK: The first screen
-
-    /// The header, the pills, the initials, the card, the program tile and
-    /// the slot, fitted above the nav (`HomeFold`): the card takes what the
-    /// rest leave. What follows starts below the screen.
-    private func firstScreen(_ board: TrainBoardState, now: Date) -> some View {
-        let fold = HomeFold.window(floating: BottomNav.floating(workout: session.isActive), lead: Space.g1, more: board.hasVolume)
-        let small = (fold?.fit ?? 700) < 600
-        let view = board.days.first(where: { $0.index == viewID }) ?? board.days.first(where: \.isToday)
-        return HomeFirstScreen(fold: fold, flexible: 3, bodyRange: 230...420) {
-            header(now)
-            pills
-                .padding(.top, small ? 0 : 2)
-            TrainInitials(days: board.initials(now: now), selected: view?.index) { i in show(i) }
-                .padding(.top, small ? 2 : 6)
-            pager(board, now: now)
-                .padding(.top, small ? 8 : 12)
-            programTile(board, now: now, compact: small)
-                .padding(.top, small ? 10 : 16)
-            slot(board, view: view)
-                // Out while a pull to refresh is open (bruutRefresh).
-                .refreshSlot()
-                .padding(.top, small ? 12 : 22)
-        }
-    }
-
-    /// "Sun, Dec 6 · Train", the avatar on the right.
-    private func header(_ now: Date) -> some View {
-        HStack(spacing: Space.g3) {
-            Text("\(Day.header(now)) · Train")
-                .font(TrainLook.header)
-                .foregroundStyle(Color.white.opacity(0.88))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("dayHeader")
-            Spacer(minLength: Space.g2)
-            ProfileButton(size: 38)
-        }
-        .frame(minHeight: 44)
-    }
-
-    /// Programs, Plans, Exercises, + Empty.
-    private var pills: some View {
-        HStack(spacing: 8) {
-            Button { path.append(Route.programs) } label: { TrainToolPill(title: "Programs") }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("trainPrograms")
-            Button { path.append(Route.plans) } label: { TrainToolPill(title: "Plans") }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("trainPlans")
-            Button { path.append(Route.library(dumbbells: KitFit.dumbbellFirst)) } label: { TrainToolPill(title: "Exercises") }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("exerciseLibrary")
-            if !session.isActive {
-                Button { session.startEmpty() } label: { TrainToolPill(title: "Empty", icon: "plus") }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Empty workout")
-                    .accessibilityHint("Opens the logger with no lifts.")
-                    .accessibilityIdentifier("trainEmpty")
-            }
-            Spacer(minLength: 0)
-        }
-    }
-
-    private func show(_ index: Int?) {
-        guard let index else { return }
+    private func show(_ value: Int, _ proxy: ScrollViewProxy) {
         Feel.selection()
-        withAnimation(still ? nil : Motion.glide) { viewID = index }
+        withAnimation(still ? nil : Motion.glide) {
+            offset = value
+            expanded = false
+            proxy.scrollTo("trainTop", anchor: .top)
+        }
     }
 
-    // MARK: The cards
-
-    /// One card per day, paged: the card in view 30 in from each edge, its
-    /// neighbours peeking 20 at the edges, shorter and dimmed.
-    private func pager(_ board: TrainBoardState, now: Date) -> some View {
-        GeometryReader { geo in
-            let height = geo.size.height
-            let cardWidth = max(200, geo.size.width + 2 * Space.gutter - 2 * TrainLook.cardInset)
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal) {
-                    HStack(spacing: TrainLook.cardGap) {
-                        ForEach(board.days) { day in
-                            let model = board.cardModel(day, now: now, session: session, restRecommended: restRecommended)
-                            TrainDayCard(model: model, height: height, current: day.index == (viewID ?? board.days.first(where: \.isToday)?.index),
-                                         fills: true) { open(model) }
-                                .frame(width: cardWidth, height: height)
-                                .id(day.index)
-                        }
-                    }
-                    .scrollTargetLayout()
-                }
-                .contentMargins(.horizontal, TrainLook.cardInset, for: .scrollContent)
-                .scrollTargetBehavior(.viewAligned)
-                .scrollPosition(id: $viewID, anchor: .center)
-                .scrollIndicators(.hidden)
-                .frame(width: geo.size.width + 2 * Space.gutter, height: height)
-                .offset(x: -Space.gutter)
-                .task {
-                    // The card the tab opens on, once the cards are laid out.
-                    try? await Task.sleep(for: .milliseconds(120))
-                    if let id = viewID { proxy.scrollTo(id, anchor: .center) }
-                }
+    private func headline(_ s: TrainSnapshot) -> some View {
+        let program = s.board.todayWorkout.program
+        let calendar = TrainingCalendar(visits: s.logs.map(\.date), now: s.now, calendar: TrainingLog.calendar)
+        let streak = calendar.streak
+        return HStack(spacing: 6) {
+            Button { if let program { selectedProgram = program } else { path.append(Route.programs) } } label: {
+                HStack(spacing: 4) {
+                    Text(program ?? "No program")
+                    if let week = TrainKit.week(s.board.todayWorkout) { Text("· Week \(week)").foregroundStyle(TrainKit.muted) }
+                    Image(systemName: "chevron.right").foregroundStyle(TrainKit.muted)
+                }.frame(minHeight: 44)
+            }.accessibilityIdentifier("changeProgram")
+            Spacer(minLength: 0)
+            if s.offset != 0 {
+                Button { withAnimation(still ? nil : Motion.glide) { offset = 0; expanded = false } } label: {
+                    Text("Today").padding(.horizontal, 16).frame(height: 36).background(TrainKit.key, in: .capsule).frame(height: 44)
+                }.accessibilityIdentifier("trainBackToToday")
+            } else if streak > 0 {
+                if calendar.trainedThisWeek { Image(systemName: "checkmark").foregroundStyle(TrainKit.green) }
+                Text("\(streak)-week streak").foregroundStyle(calendar.trainedThisWeek ? Color.white : TrainKit.muted)
             }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("trainCards")
+        }.font(TrainKit.row).lineLimit(1).minimumScaleFactor(0.75).buttonStyle(.plain)
     }
 
-    /// A card was tapped: today's opens the preview, a trained day the
-    /// calendar.
-    private func open(_ model: TrainCardModel) {
-        switch model.opens {
-        case .preview:
-            if session.hasStoppedWork && session.isActive { session.showsLogger = true }
-            else { path.append(Route.workout) }
-        case .calendar: path.append(CalendarLink())
-        case .nothing: break
-        }
-    }
-
-    // MARK: The program tile
-
-    private func programTile(_ board: TrainBoardState, now: Date, compact: Bool) -> some View {
-        let tile = board.tile(now: now, session: session)
-        let n = quiet ? nil : currentNotice(board)
-        let text = quiet ? TileWords([.plain("View program")]) : tile.line
+    private func workout(_ s: TrainSnapshot, geo: GeometryProxy, proxy: ScrollViewProxy) -> some View {
+        let small = geo.size.height < 670
+        let width = geo.size.width - 66
+        let beside = width - 108
+        let sizes: [CGFloat] = [40, 34, 28]
+        let ordinary = s.names.filter { TrainKit.width($0, size: 28) <= beside }
+        let withBar = TrainKit.width(s.name, size: 28) <= beside
+        let size = withBar ? (sizes.first { size in ordinary.allSatisfy { TrainKit.width($0, size: size) <= beside } } ?? 28) : (small ? 24 : 26)
+        let lines = ceil(TrainKit.width(s.name, size: size) / max(1, width))
+        let titleHeight = max(40, lines * size * 1.25)
+        let budget = geo.size.height - BottomNav.floating(workout: session.isActive) - 12
+        let fixed: CGFloat = (small ? 189 : 197) + 16 + 14 + titleHeight + 28 + 40 + 84
+        let count = s.items.count
+        let visible = expanded || session.isActive || s.done != nil || quiet ? count : TrainLayout.visible(total: count, available: budget - fixed, pitch: 46)
+        let hidden = s.items.dropFirst(visible).map { $0.lift.name }
+        let pad = min(42, max(0, budget - fixed - CGFloat(visible + (hidden.isEmpty ? 0 : 1)) * 46))
         return VStack(alignment: .leading, spacing: 0) {
-            Button { path.append(Route.programs) } label: {
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack(alignment: .center, spacing: Space.g2) {
-                        TrainCaps(text: tile.caps)
-                        Spacer(minLength: Space.g2)
-                        HStack(spacing: 5) {
-                            Text(tile.action)
-                            Image(systemName: "chevron.right").font(.caption2.weight(.bold))
-                        }
-                        .font(TrainLook.change)
-                        .foregroundStyle(TrainLook.second)
-                    }
-                    .frame(height: 16)
-                    if compact {
-                        HStack(spacing: 6) {
-                            ForEach(Array(tile.bars.enumerated()), id: \.offset) { _, b in
-                                Capsule()
-                                    .fill(b.state == .done ? Sprint.done : b.state == .now ? Sprint.primary : Ahead.toCome)
-                                    .frame(height: 8)
-                            }
-                        }
-                        .padding(.top, 10)
-                        .accessibilityHidden(true)
-                    } else {
-                        TrainBars(bars: tile.bars.enumerated().map { TrainBar(id: $0.offset, label: $0.element.label, state: Self.barState($0.element.state)) })
-                            .padding(.top, 10)
-                    }
-                }
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(tile.caps). \(text.string)")
-            .accessibilityHint("Opens Programs")
-            .accessibilityIdentifier("changeProgram")
             Button {
-                if let n { notice = n } else { path.append(Route.programs) }
+                if quiet && session.isActive { session.showsLogger = true }
+                else if s.done != nil || quiet { calendarDate = s.board.date(s.index) }
+                else if let routine = s.routine { selectedRoutine = routine.reference }
+                else if s.offset == 0 && s.routine == nil { path.append(Route.workout) }
+                else { path.append(Route.plans) }
             } label: {
-                TileType.text(n?.line ?? text, size: TrainLook.tileLineSize, plain: TrainLook.quietInk)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-                    .frame(maxWidth: .infinity, minHeight: 20, alignment: .leading)
-                    .contentShape(.rect)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(s.eyebrow).trainCaps().frame(minHeight: 14)
+                    HStack(spacing: 12) {
+                        Text(s.name).font(TileType.number(size)).tracking(-0.04 * size).layoutPriority(1)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if withBar {
+                            TrainBarbell(progress: s.progress).frame(maxWidth: .infinity, alignment: .trailing)
+                        }
+                    }.frame(maxWidth: .infinity, minHeight: titleHeight, alignment: .leading)
+                    Text(s.muscles).font(TrainKit.muscle).padding(.top, 8)
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                }.frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+            }.buttonStyle(.plain).accessibilityIdentifier(quiet ? "trainStopped" : session.isActive ? "trainUnderWay" : "trainPlan")
+            if !quiet {
+                HStack {
+                    Text(s.counts)
+                    Spacer()
+                    Text(s.done != nil ? "Lifted" : s.offset > 0 ? "Planned" : "Target")
+                }.trainCaps().frame(height: 24).padding(.top, 16).overlay(alignment: .bottom) { TrainRule() }
+                workoutRows(s, visible: visible, hidden: hidden)
             }
-            .buttonStyle(.plain)
-            .padding(.top, compact ? 10 : 16)
-            .accessibilityIdentifier(n == nil ? "trainTileLine" : n?.id ?? "trainNotice")
+            key(s).padding(.top, 16)
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 15)
-        .padding(.bottom, compact ? 12 : 15)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(TrainCardBackground())
+        .padding(.top, hidden.isEmpty ? 0 : pad)
+        .trainPanel()
+        .padding(.bottom, BottomNav.floating(workout: session.isActive) + 12)
+        .id("trainPanel")
+        .padding(.bottom, -(BottomNav.floating(workout: session.isActive) + 12))
+        .onChange(of: expanded) { _, open in
+            if open { withAnimation(still ? nil : Motion.glide) { proxy.scrollTo("trainPanel", anchor: UnitPoint(x: 0.5, y: 1)) } }
+        }
+        .simultaneousGesture(DragGesture(minimumDistance: 28).onEnded { gesture in
+            let delta = gesture.translation
+            guard !quiet, abs(delta.width) > abs(delta.height) * 1.3 else { return }
+            let next = offset + (delta.width < 0 ? 1 : -1)
+            if s.range.contains(next) { show(next, proxy) }
+        })
+        .accessibilityAdjustableAction { direction in
+            let next = offset + (direction == .increment ? 1 : -1)
+            if !quiet, s.range.contains(next) { show(next, proxy) }
+        }
     }
 
-    private static func barState(_ s: TrainTile.BarState) -> TrainBar.State {
-        switch s {
-        case .done: .done
-        case .now: .now
-        case .toCome: .toCome
+    @ViewBuilder private func workoutRows(_ s: TrainSnapshot, visible: Int, hidden: [String]) -> some View {
+        if let done = s.done {
+            ForEach(done.done) { lift in
+                HStack {
+                    Image(systemName: "checkmark").foregroundStyle(TrainKit.green)
+                    VStack(alignment: .leading) {
+                        Text(lift.name).font(TrainKit.row)
+                        Text(lift.scheme).font(.caption).foregroundStyle(TrainKit.muted)
+                    }
+                    Spacer()
+                    Text(lift.value + " " + lift.tail).font(.subheadline.bold()).foregroundStyle(lift.record ? Sprint.gold : Color.white)
+                }.frame(minHeight: 46).overlay(alignment: .bottom) { TrainRule() }
+            }
+        } else if session.isActive {
+            ForEach(Array(s.live.enumerated()), id: \.offset) { _, line in
+                HStack {
+                    Image(systemName: line.done ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(line.done ? TrainKit.green : TrainKit.label)
+                    Text(line.name)
+                    Spacer()
+                    Text(line.scheme).foregroundStyle(TrainKit.muted)
+                }.font(.subheadline.weight(.semibold)).frame(minHeight: 46)
+            }
+        } else {
+            ForEach(Array(s.items.prefix(visible).enumerated()), id: \.offset) { _, item in
+                Button { path.append(Route.lift(item.lift.name)) } label: { TrainTarget(item: item) }.buttonStyle(.plain)
+            }
+            if !hidden.isEmpty {
+                TrainFold(names: hidden) {
+                    withAnimation(still ? nil : Motion.glide) { expanded = true }
+                }
+            }
         }
     }
 
-    // MARK: The slot
-
-    @ViewBuilder
-    private func slot(_ board: TrainBoardState, view: TrainDay?) -> some View {
+    @ViewBuilder private func key(_ s: TrainSnapshot) -> some View {
         if quiet {
             Button {
-                if session.isActive { session.showsLogger = true }
-                else { path.append(Route.workout) }
+                if session.isActive { session.showsLogger = true } else { path.append(CalendarLink()) }
+            } label: { TrainKey(title: session.isActive ? "Review log" : "History", primary: false) }
+                .buttonStyle(.plain).accessibilityIdentifier("trainReview")
+        } else if s.done != nil {
+            Button { calendarDate = s.board.date(s.index) } label: { TrainKey(title: "See workout", primary: false) }.buttonStyle(.plain)
+        } else if session.isActive {
+            Button { session.showsLogger = true } label: { TrainKey(title: "Resume") }
+                .buttonStyle(.plain).workoutZoomSource(workoutZoom).accessibilityIdentifier("trainResume")
+        } else if s.offset > 0 && s.ahead > 0 {
+            Button { path.append(Route.program(s.board.todayWorkout.program ?? "")) } label: {
+                TrainKey(title: "View program", primary: false)
+            }.buttonStyle(.plain)
+        } else {
+            Button {
+                if let routine = s.routine {
+                    guard let fresh = SavedRoutines.resolve(routine.reference) else { reloads += 1; return }
+                    session.start(lifts: fresh.liftList, name: fresh.name)
+                }
+                else if s.items.isEmpty { session.startEmpty() }
+                else { session.start(session.today) }
             } label: {
-                TrainGoLabel(title: session.isActive ? "Review log" : "View plan", primary: false, icon: "list.bullet")
-            }
-            .buttonStyle(.plain)
-            .pressFeel()
-            .accessibilityIdentifier("trainReview")
-        } else if let view {
-            let pick = TrainSlot.pick(view: view, today: board.today, days: board.days)
-            let todayName = board.todayName(session: session)
-            switch pick {
-            case .start:
-                Button { session.start(session.today) } label: { TrainGoLabel(title: "Start \(todayName)") }
-                    .buttonStyle(.plain)
-                    .pressFeel()
-                    .workoutZoomSource(workoutZoom)
-                    .accessibilityIdentifier(session.today.isWaves ? "waveStart" : "trainStart")
-            case .resume:
-                Button { session.showsLogger = true } label: { TrainGoLabel(title: "Resume") }
-                    .buttonStyle(.plain)
-                    .pressFeel()
-                    .workoutZoomSource(workoutZoom)
-                    .accessibilityLabel("Back to workout")
-                    .accessibilityIdentifier("trainResume")
-            case .trainAnyway:
-                Button { session.start(session.today) } label: {
-                    TrainGoLabel(title: "Train anyway · \(todayName)", primary: false)
-                }
-                .buttonStyle(.plain)
-                .pressFeel()
-                .workoutZoomSource(workoutZoom)
-                .accessibilityIdentifier("trainAnyway")
-            case .backToToday(let right):
-                Button { show(board.days.first(where: \.isToday)?.index) } label: {
-                    TrainStrip(label: "Today", words: todayName,
-                               detail: board.today == .underWay ? "under way" : "not started",
-                               chip: right ? "Today ›" : "‹ Today")
-                }
-                .buttonStyle(.plain)
-                .pressFeel()
-                .accessibilityHint("Back to today")
-                .accessibilityIdentifier("trainBackToToday")
-            case .next(let target):
-                let next = board.nextWords(now: HomeDemo.now, session: session)
-                Button { show(target) } label: {
-                    TrainStrip(label: "Next", words: next.name, detail: next.detail, chevron: target != nil)
-                }
-                .buttonStyle(.plain)
-                .pressFeel()
-                .disabled(target == nil)
-                .accessibilityIdentifier("trainNext")
-            }
+                TrainKey(title: s.offset > 0 ? "Train now" : "Start", primary: s.offset == 0)
+            }.buttonStyle(.plain).workoutZoomSource(workoutZoom)
+                .accessibilityLabel("Start \(s.name)")
+                .accessibilityIdentifier(s.board.todayWorkout.isWaves ? "waveStart" : "trainStart")
         }
+    }
+
+    private func links(_ s: TrainSnapshot) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("History").trainCaps().padding(.bottom, 8)
+            TrainRule()
+            if let last = s.logs.last {
+                link(last.name ?? "Workout", TrainKit.date(last.date)) { calendarDate = last.date }
+            }
+            link("Calendar", "\(s.board.trained.count) this week") { path.append(CalendarLink()) }
+            Text("More").trainCaps().padding(.top, 32).padding(.bottom, 8)
+            TrainRule()
+            link("Routines", "\(s.plans.count) saved") { path.append(Route.plans) }.accessibilityIdentifier("trainPlans")
+            link("Programs", "\(TrainingProgram.all.count) programs") { path.append(Route.programs) }.accessibilityIdentifier("trainPrograms")
+            link("Exercises", "\(ExerciseLibrary.everything.count) lifts") { path.append(Route.library(dumbbells: false)) }.accessibilityIdentifier("exerciseLibrary")
+            if !session.isActive && !quiet {
+                link("Empty workout", "", plus: true) { session.startEmpty() }.accessibilityIdentifier("trainEmpty")
+                QuickLogLink()
+            }
+        }.padding(.top, 32)
+    }
+
+    private func link(_ name: String, _ detail: String, plus: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Text(name)
+                Spacer()
+                Text(detail).foregroundStyle(TrainKit.label)
+                Image(systemName: plus ? "plus" : "chevron.right").font(.caption.bold())
+            }.font(TrainKit.row).frame(minHeight: 48).contentShape(.rect)
+        }.buttonStyle(.plain).overlay(alignment: .bottom) { TrainRule() }
     }
 
     // MARK: Notices
@@ -398,27 +324,6 @@ struct TrainView: View {
         .bruutSheet([.medium, .large])
     }
 
-    // MARK: Below the first screen
-
-    /// Weight moved each week for the last 8 weeks. This week's bar is pale
-    /// and marked "so far" until Sunday.
-    private func volumeChart(now: Date) -> some View {
-        let cal = TrainingLog.calendar
-        let thisWeek = cal.dateInterval(of: .weekOfYear, for: now)?.start ?? now
-        let starts = (0..<8).reversed().map { cal.date(byAdding: .weekOfYear, value: -$0, to: thisWeek) ?? thisWeek }
-        let logs = TrainingLog.logs.filter { TrainingLog.occurred($0, by: now) }
-        let totals = starts.map { start -> Double in
-            let end = cal.date(byAdding: .day, value: 7, to: start) ?? start
-            return Double(Units.whole(logs.filter { $0.date >= start && $0.date < end }.reduce(0) { $0 + $1.volume }))
-        }
-        let last = starts.count >= 2 ? starts[starts.count - 2] : thisWeek
-        return TrendChart(kind: .volume, points: TrendPoint.series(totals, dates: starts, partialLast: true),
-                          caption: "Weekly volume",
-                          context: "Last full week · \(last.formatted(.dateTime.month(.abbreviated).day()))",
-                          contextTint: Sprint.muted, height: 140, identifier: "volumeChart")
-            .padding(14)
-            .aheadTile()
-    }
 }
 
 /// The program's notices, opened from the program tile's line.
@@ -471,7 +376,7 @@ struct TrainBoardState {
         let cal = TrainingLog.calendar
         let start = cal.dateInterval(of: .weekOfYear, for: now)?.start ?? cal.startOfDay(for: now)
         let todayIndex = min(6, max(0, cal.dateComponents([.day], from: start, to: cal.startOfDay(for: now)).day ?? 0))
-        let logs = TrainingLog.logs.filter { TrainingLog.occurred($0, by: now) }
+        let logs = TrainingLog.verifiedVisits(TrainingLog.logs, now: now)
         var trained = Set(logs.filter { $0.date >= start && $0.date <= now }
             .compactMap { cal.dateComponents([.day], from: start, to: cal.startOfDay(for: $0.date)).day })
         // The walk's "not trained yet" leaves today's demo workout out.
@@ -686,7 +591,7 @@ struct TrainBoardState {
                                spoken: "\(eyebrow). Rest day")
         m.sentence = TrainTileRules.restLine(done: week.done, target: week.target, next: nextInfo)
         var lines: [TrainCardModel.WeekLine] = []
-        let logs = TrainingLog.logs.filter { TrainingLog.occurred($0, by: now) }
+        let logs = TrainingLog.verifiedVisits(TrainingLog.logs, now: now)
         let allSets = PlateWall.currentSets(now: now)
         for i in trained.sorted() where i < todayIndex {
             let dayStart = date(i)
@@ -839,7 +744,7 @@ extension TrainCardModel {
     /// is the same card.
     static func trained(on dayStart: Date, id: Int, now: Date, calendar cal: Calendar) -> TrainCardModel {
         // Select by calendar start day. A valid Finish can be after midnight.
-        let logs = TrainingLog.logs.filter { TrainingLog.occurred($0, by: now) }
+        let logs = TrainingLog.verifiedVisits(TrainingLog.logs, now: now)
         let allSets = PlateWall.currentSets(now: now)
         let summary = HomeTrained.today(logs: logs, sets: allSets, now: now, calendar: cal, day: dayStart)
         let starts = Set(logs.filter { cal.isDate($0.date, inSameDayAs: dayStart) }.map(\.date))

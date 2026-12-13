@@ -515,7 +515,7 @@ final class WorkoutSession {
     /// The set the optional effort row is asking about. Only with "Log
     /// effort" on in Settings, and the row goes by itself after a few seconds.
     var ratingFor: (lift: String, set: Int)?
-    private var ratingTask: Task<Void, Never>?
+    private var effortOffered: Set<String> = []
     /// Settings: the effort row after a set. Off unless the user turns it on.
     static let effortKey = "rpeOn"
     var effortOn: Bool { UserDefaults.standard.object(forKey: Self.effortKey) as? Bool ?? false }
@@ -761,7 +761,7 @@ final class WorkoutSession {
         drops = [:]; dropFocus = nil; skipped = []
         workoutNote = nil
         clearRestore()
-        ratingTask?.cancel(); ratingFor = nil
+        effortOffered.removeAll(); ratingFor = nil
         lockTask?.cancel(); logLocked = false; justLogged = nil; restFor = nil
         clearRecords()
         celebrated = []
@@ -1806,20 +1806,15 @@ final class WorkoutSession {
 
     /// Puts the effort row away without a rating.
     func dismissRating() {
-        ratingTask?.cancel()
         ratingFor = nil
     }
 
-    /// Shows the effort row for a set, and puts it away by itself after a
-    /// few seconds, so it never waits on an answer.
-    private func askRating(lift: String, set: Int) {
-        ratingFor = (lift, set)
-        ratingTask?.cancel()
-        ratingTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(8))
-            guard !Task.isCancelled else { return }
-            withAnimation(Motion.calm) { self?.ratingFor = nil }
-        }
+    /// Optional RPE remains attached to the set which completed the lift.
+    /// Keep the offer available through rest. A later tick clears it.
+    private func offerEffort(for id: String, set: Int, completed: Bool) {
+        dismissRating()
+        guard completed, effortOn, activeDecisionID == nil, effortOffered.insert(id).inserted else { return }
+        ratingFor = (id, set)
     }
 
     /// Starts a workout a program built, with each set's weight and reps.
@@ -2574,7 +2569,7 @@ final class WorkoutSession {
     }
 
     func saveToHealth() {
-        guard Motion.uiTesting || HealthAccess.shared.workoutsAsked else {
+        guard ExternalAccess.adultConfirmed, Motion.uiTesting || HealthAccess.shared.workoutsAsked else {
             healthSave = .localOnly
             return
         }
@@ -2584,8 +2579,8 @@ final class WorkoutSession {
         let id = sessionID
         Task {
             let status = await WorkoutSaver.save(id: id, start: start, end: end, export: export)
-            guard sessionID == id, finishedAt == end, ExternalAccess.adultConfirmed else { return }
-            healthSave = status
+            guard sessionID == id, finishedAt == end else { return }
+            healthSave = ExternalAccess.adultConfirmed ? status : .localOnly
         }
     }
 
@@ -2995,7 +2990,7 @@ final class WorkoutSession {
               current.open == day, (0..<Int.max).contains(current.done) else {
             return SavedWorkout.archivePending(bytes)
         }
-        guard TrainingMode.adultConfirmed else { return false }
+        guard TrainingMode.canTrain else { return false }
         let done = Self.programSets(lifts: s.lifts.map { Lift(saved: $0) }, sets: s.sets, prescriptions: prescriptions, day: day)
         guard ProgramRun.finish(program, done: done, sessionID: session, matching: day), let after = ProgramRun.saved else { return false }
         return after.program == program.id && after.open == nil && after.done == current.done + 1
@@ -4270,7 +4265,7 @@ final class WorkoutSession {
         lockLogging(lift: lift.id, set: n)
         restFor = (lift.id, n)
         if liftStarts[lift.id] == nil { liftStarts[lift.id] = .now }
-        if effortOn, activeDecisionID == nil { askRating(lift: lift.id, set: n) }
+        offerEffort(for: lift.id, set: n, completed: list.allSatisfy(\.done))
 
         if let p = partner(of: lift.id), let other = index(of: p.other) {
             let otherSets = sets[p.other] ?? []

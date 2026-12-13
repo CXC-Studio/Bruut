@@ -2,7 +2,7 @@
 import XCTest
 
 /// Finishing a workout the way a lifter does: Train's Start opens the
-/// logger in its full-screen cover, Log set ticks set 1, Finish and then
+/// logger in its full-screen cover, the row tick logs set 1, Finish and then
 /// "Finish and save", and the Done cover comes up with its Done button.
 /// Done closes it again. Every push runs this (ios.yml), on the regular
 /// iPhone and on the iPhone SE, so a Done that never draws fails the build.
@@ -34,12 +34,12 @@ final class DoneFlowTests: XCTestCase {
         let go = try XCTUnwrap(start, "Train has no Start")
         tapCentre(go)
 
-        let log = app.buttons["logSet"].firstMatch
+        let log = app.buttons["check-0"].firstMatch
         XCTAssertTrue(log.waitForExistence(timeout: 20), "The logger never opened")
+        XCTAssertFalse(app.buttons["logSet"].exists)
         let before = log.label
         tapCentre(log)
-        // The set is in when the dock moves on: Log set 2, or the next lift
-        // when this one had a single set.
+        // The tick changes to Undo, or the whole lift folds into Done.
         let logBy = Date().addingTimeInterval(10)
         var logged = false
         while !logged, Date() < logBy {
@@ -50,6 +50,8 @@ final class DoneFlowTests: XCTestCase {
 
         let finish = app.buttons["finishWorkout"].firstMatch
         XCTAssertTrue(finish.waitForExistence(timeout: 5), "The logger has no Finish")
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: finish)
+        wait(for: [ready], timeout: 5)
         tapCentre(finish)
         let save = app.buttons["Finish and save"].firstMatch
         XCTAssertTrue(save.waitForExistence(timeout: 10), "Finish didn't ask to save")
@@ -65,13 +67,12 @@ final class DoneFlowTests: XCTestCase {
         shot.lifetime = .keepAlways
         add(shot)
 
-        tapCentre(done)
+        done.tap()
         XCTAssertTrue(done.waitForNonExistence(timeout: 15), "Done didn't close")
         XCTAssertTrue(train.waitForExistence(timeout: 10), "The tabs didn't come back after Done")
     }
 
-    /// Taps the middle of an element: the logger's record drop layer takes
-    /// no touches but can make a button read as not hittable.
+    /// Tap a button even when XCTest reports a transition in progress.
     @MainActor
     private func tapCentre(_ e: XCUIElement) {
         if e.isHittable {

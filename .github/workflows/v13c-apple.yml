@@ -1,13 +1,13 @@
-name: BRUUT V13C Apple verification
-run-name: BRUUT · full simulator regressions
+name: BRUUT Build 17 Apple verification
+run-name: BRUUT 17 · simulator verification
 on:
   push:
-    branches: ['review/bruut-simulator-03']
+    branches: ['review/bruut-17']
 permissions:
   contents: read
 jobs:
   verify:
-    if: github.repository == 'CXC-Studio/Bruut' && github.event.repository.private == false && github.event.created == true
+    if: github.repository == 'CXC-Studio/Bruut' && github.event.repository.private == false
     strategy:
       fail-fast: false
       matrix:
@@ -35,4 +35,5 @@ jobs:
             ios/Scripts
             ios/StoreKit
       - name: Verify inputs and run regression checks
+        id: verify
         run: bash .github/v13c/run.sh

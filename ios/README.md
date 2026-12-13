@@ -2,6 +2,12 @@
 
 Bruut is a native SwiftUI workout app targeting iOS 26 and watchOS 26. The project and several targets retain their GymMaxx names. Generate the Xcode project from `project.yml` with XcodeGen. The app, widget extension and Watch use Swift 6. The hosted Swift Testing target and XCTest UI bundle use Swift 5 language mode.
 
+## Build 17 candidate
+
+The ordinary app opens local training. First run covers optional name, goal, experience, schedule, equipment and a preview. Quick log remains a separate journal. Existing connected users retain their setting. Optional Coach and Health access is in Settings and on the Health tab. Connecting an individual Health data type is a separate action. The restricted build remains journal only. Preserve both build modes in QA.
+
+The four tabs use native views. See the accompanying Build 17 review for mockup references and visual work still needing iPhone evidence. Keep the privacy URL and contact address on the public-release checklist.
+
 ## Open on a Mac
 
 Use Xcode 26 or later with the relevant platform SDKs, XcodeGen and Python 3.9 or later. Work in a clean disposable checkout. From its root, run the following commands.
@@ -27,7 +33,7 @@ The script copies its inputs, checks hashes before and after, generates a fresh 
 
 | Configuration | Selected simulator tests |
 | --- | --- |
-| Standard Debug | All hosted units, manual relaunch, Done, machine setup and three calculator checks |
+| Standard Debug | Hosted units, local setup, journal relaunch, Profile, navigation, Stop, Done, machine setup and three calculator checks |
 | Log-only Debug | ManualTrainingTests, ReleaseEvidenceTests, AccessPrivacyV8Tests and manual relaunch |
 | Both Release variants | Nine source lint checks and manual relaunch using visible controls |
 

@@ -11,6 +11,7 @@ import SwiftUI
 struct PlanEditorSheet: View {
     /// Plans' "New plan": an empty draft, saved to your plans, not today's.
     var newPlan = false
+    var existing: SavedPlan? = nil
     @Environment(WorkoutSession.self) private var session
     @Environment(\.dismiss) private var dismiss
     @State private var draft: [Lift] = []
@@ -20,6 +21,8 @@ struct PlanEditorSheet: View {
     @State private var pendingPace: RepPace?
     @State private var ranges: [String: ProgramRangeEdit] = [:]
     @State private var saveFailed = false
+    @State private var replacementRoutine: SavedPlan?
+    @State private var duplicate = false
     @State private var savedRoutine = false
     @State private var loaded = false
     /// Today is a program's day built from its days: edits go to that day.
@@ -50,8 +53,10 @@ struct PlanEditorSheet: View {
 
     private var sets: Int { draft.reduce(0) { $0 + $1.sets } }
 
+    private var routineTitle: String { SavedRoutines.title(name, lifts: draft) }
+
     private var canSave: Bool {
-        !draft.isEmpty && draft.allSatisfy { $0.repStyle?.isValid(count: $0.sets) ?? true }
+        (!newPlan || (TrainKit.valid(routineTitle) && (existing == nil || !TrainLayout.normalized(name).isEmpty))) && !draft.isEmpty && draft.allSatisfy { $0.repStyle?.isValid(count: $0.sets) ?? true }
     }
 
     private func canChooseStyle(_ lift: Lift) -> Bool {
@@ -107,6 +112,19 @@ struct PlanEditorSheet: View {
                 return true
             }
         }
+        .alert("Replace this routine?", isPresented: $duplicate, presenting: replacementRoutine) { original in
+            Button("Replace routine", role: .destructive) {
+                guard RoutineReference.conflicts(routineTitle, with: original.name),
+                      SavedRoutines.edit(original, name: routineTitle, lifts: draft) else {
+                    saveFailed = true
+                    return
+                }
+                finishRoutineSave()
+            }
+            Button("Choose another name", role: .cancel) { naming = true }
+        } message: { original in
+            Text("“\(original.name)” is already saved. Replacing it changes its lifts and targets. Your logged workouts stay in history.")
+        }
         .alert("Plan couldn’t be saved", isPresented: $saveFailed) {
             Button("Close", role: .cancel) {}
         } message: {
@@ -125,8 +143,8 @@ struct PlanEditorSheet: View {
             loaded = true
             let today = session.today
             if newPlan {
-                draft = []
-                name = ""
+                draft = existing?.liftList ?? []
+                name = existing?.name ?? ""
             } else if !session.isActive, today.ownDays {
                 programDay = today
                 draft = today.items.map(\.shown)
@@ -147,7 +165,7 @@ struct PlanEditorSheet: View {
     /// "Edit today" and the × top right of the sheet.
     private var top: some View {
         HStack {
-            Text(newPlan ? "New plan" : "Edit today")
+            Text(newPlan ? (existing == nil ? "New routine" : "Edit routine") : "Edit today")
                 .font(TrainLook.sheetTitle)
                 .foregroundStyle(Color.white)
                 .accessibilityAddTraits(.isHeader)
@@ -178,7 +196,7 @@ struct PlanEditorSheet: View {
         let now = HomeDemo.now
         let cal = TrainingLog.calendar
         let weekday = (cal.component(.weekday, from: now) + 5) % 7
-        let eyebrow = newPlan ? "New plan" : TrainCardWords.eyebrow(weekday: weekday, day: cal.component(.day, from: now), tail: "Today")
+        let eyebrow = newPlan ? (existing == nil ? "New routine" : "Edit routine") : TrainCardWords.eyebrow(weekday: weekday, day: cal.component(.day, from: now), tail: "Today")
         // The name at its width, the pencil after it, the numbers on the
         // same line when they fit, else under it.
         let inner = cardWidth - 32
@@ -345,7 +363,7 @@ struct PlanEditorSheet: View {
                 }
             }
             .frame(minHeight: 56)
-            if TrainingMode.adultConfirmed {
+            if TrainingMode.canTrain {
                 Button { editingStyle = lift } label: {
                     Label(lift.repStyle?.summary ?? "Reps and rest", systemImage: "slider.horizontal.3")
                         .font(.subheadline.weight(.medium))
@@ -415,12 +433,7 @@ struct PlanEditorSheet: View {
         VStack(spacing: Space.g2) {
             HStack(spacing: 10) {
                 if !newPlan && ranges.isEmpty {
-                    Button {
-                        guard SavedRoutines.save(name: name, lifts: draft) else { saveFailed = true; return }
-                        Feel.selection()
-                        if let pendingPace { UserDefaults.standard.set(pendingPace.rawValue, forKey: RepPace.preferenceKey) }
-                        savedRoutine = true
-                    } label: {
+                    Button { saveRoutine() } label: {
                         Text(savedRoutine ? "Saved" : "Routine")
                             .font(TrainLook.quiet)
                             .foregroundStyle(HomeLook.quietInk)
@@ -430,7 +443,7 @@ struct PlanEditorSheet: View {
                             .contentShape(.capsule)
                     }
                     .buttonStyle(.plain)
-                    .disabled(!canSave || savedRoutine)
+                    .disabled(!canSave || savedRoutine || !TrainKit.valid(routineTitle))
                     .accessibilityLabel(savedRoutine ? "Saved to your plans" : "Save as a plan")
                     .accessibilityHint("Your plans sit on Train under Plans, ready for another day.")
                     .accessibilityIdentifier("planSaveRoutine")
@@ -448,7 +461,10 @@ struct PlanEditorSheet: View {
                 .opacity(canSave ? 1 : 0.4)
                 .accessibilityIdentifier("planSave")
             }
-            Text(newPlan ? "Save to Plans to start any day." : programDay == nil ? "Start opens this plan, today and next time." : "Start opens this day, each time it comes round.")
+            if !TrainKit.valid(routineTitle) {
+                Text("Use a shorter routine name that fits three lines and 42 characters.").font(.footnote)
+            }
+            Text(newPlan ? "Save to Routines to start any day." : programDay == nil ? "Start opens this plan, today and next time." : "Start opens this day, each time it comes round.")
                 .font(TrainLook.statWord)
                 .foregroundStyle(TrainLook.quietInk)
         }
@@ -458,10 +474,37 @@ struct PlanEditorSheet: View {
         .background(Ahead.sheet)
     }
 
+    private func saveRoutine() {
+        let title = routineTitle
+        guard canSave, TrainKit.valid(title) else { return }
+        if let existing {
+            guard SavedRoutines.edit(existing, name: title, lifts: draft) else { saveFailed = true; return }
+        } else if let prior = SavedRoutines.all.first(where: { RoutineReference.conflicts(title, with: $0.name) }) {
+            replacementRoutine = prior
+            duplicate = true
+            return
+        } else {
+            guard SavedRoutines.save(name: title, lifts: draft) else { saveFailed = true; return }
+        }
+        finishRoutineSave()
+    }
+
+    private func finishRoutineSave() {
+        if let pendingPace { UserDefaults.standard.set(pendingPace.rawValue, forKey: RepPace.preferenceKey) }
+        if newPlan {
+            Feel.entered()
+            dismiss()
+        } else {
+            Feel.selection()
+            savedRoutine = true
+        }
+    }
+
     private func save() {
         guard canSave else { return }
         if newPlan {
-            guard SavedRoutines.save(name: name, lifts: draft) else { saveFailed = true; return }
+            saveRoutine()
+            return
         } else if programDay != nil {
             guard session.applyProgramEdits(draft, name: name, expected: programDay?.open, ranges: ranges) else {
                 saveFailed = true
@@ -733,7 +776,7 @@ private struct RepStyleSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(submit) {
-                        guard TrainingMode.adultConfirmed, let change = draft.result, commit(change, draft.programRange, draft.choice == .paced && draft.remember ? draft.pace : nil) else {
+                        guard TrainingMode.canTrain, let change = draft.result, commit(change, draft.programRange, draft.choice == .paced && draft.remember ? draft.pace : nil) else {
                             failed = true
                             return
                         }
@@ -757,8 +800,14 @@ private struct RepStyleSheet: View {
             }
             if draft.choice == .paced { paceControls(style) }
             if draft.choice == .together {
-                Stepper("Add \(draft.step) per set", value: $draft.step, in: 1...100)
-                    .accessibilityIdentifier("repStep")
+                let choices = TrainLayout.jumpSteps(low: draft.low, high: draft.high)
+                if !choices.isEmpty {
+                    let index = choices.firstIndex(where: { $0 <= draft.step }) ?? 0
+                    Stepper("\(style.rungs.count) jumps · \(style.rungs.map(String.init).joined(separator: " → "))",
+                            value: Binding(get: { index }, set: { draft.step = choices[$0] }),
+                            in: 0...(choices.count - 1))
+                        .accessibilityIdentifier("repStep")
+                }
                 if draft.step > 1, style.isValid(count: lift.sets), let next = style.rungs.dropFirst().first {
                     let added = lift.sets * (next - draft.low)
                     Text("The first step adds \(added) reps across \(lift.sets) sets at the same weight.")
@@ -901,7 +950,7 @@ struct RepStyleRoute: Identifiable {
     }
 
     func save(_ change: Lift, in session: WorkoutSession) -> Bool {
-        guard TrainingMode.adultConfirmed, session.isActive, session.canLog(lift.id), !session.isProgramSession,
+        guard TrainingMode.canTrain, session.isActive, session.canLog(lift.id), !session.isProgramSession,
               session.lifts.contains(where: { $0.id == lift.id && $0.exerciseID == lift.exerciseID }),
               change.id == lift.id, change.exerciseID == lift.exerciseID, change.sets == lift.sets else { return false }
         let today: Bool

@@ -833,75 +833,36 @@ struct MusclesView: View {
         let logged = MuscleActivity.loggedSets(session: session, now: now)
         let summary = MuscleActivity.summary(of: logged, now: now, window: window)
         let pick = selected ?? sorted(summary).first
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                ProgressPageHeader(title: "Muscles")
-                hero(summary)
-                    .padding(.top, 6)
-                    .padding(.bottom, 18)
+        let trained = Muscle.allCases.filter { summary.sets($0) > 0 }.count
+        let facts = countLabel(summary.hardSets, "set") + " · \(trained) of \(Muscle.allCases.count) groups"
+        ProgressDetailPage(title: "Muscles", eyebrow: window == .week ? "Last 7 days" : "Last 4 weeks", facts: facts) {
+            VStack(spacing: 12) {
                 controls
-                    .padding(.bottom, Space.g4)
                 figures(summary, pick: pick)
-                    .padding(.vertical, 14)
-                    .padding(.horizontal, 8)
-                    .aheadTile()
-                    .padding(.bottom, Space.g3)
                 if let m = pick, summary.hasHistory {
                     pickedRow(m, summary, logged: logged)
-                        .padding(.bottom, Space.g5)
                 }
-                if summary.hasHistory {
-                    VStack(alignment: .leading, spacing: 0) {
-                        ProgressTileHead(caps: "By muscle", trailing: "\(Muscle.allCases.count) groups")
-                            .padding(.bottom, 8)
-                        list(summary)
-                    }
-                    .padding(16)
-                    .aheadTile()
-                    .padding(.bottom, Space.g4)
-                } else {
-                    EmptyState(systemImage: "figure.strengthtraining.traditional", title: "No sets logged yet",
-                               message: "Finish a workout and the muscles it worked fill in here.")
-                }
-                Text("Each logged set counts once for a main muscle and half for each assisting muscle. The four-week view averages the weekly counts by muscle. A dot marks more than 20 sets a week.")
-                    .tCap()
-                    .fixedSize(horizontal: false, vertical: true)
+            }.progressCard()
+            if summary.hasHistory {
+                VStack(spacing: 8) {
+                    ProgressHeading(text: "By muscle", detail: window == .week ? "Sets" : "Sets per week")
+                    list(summary)
+                }.progressCard()
+            } else {
+                EmptyState(systemImage: "figure.strengthtraining.traditional", title: "No sets logged yet",
+                           message: "Finish a workout and the muscles it worked fill in here.")
             }
-            .sprintScreen()
-            .padding(.top, Space.g1)
-            .padding(.bottom, Space.g8 * 3)
+            VStack(spacing: 8) {
+                ProgressHeading(text: "How this works")
+                Text("Each logged set counts once for a main muscle and half for each assisting muscle. The four-week view averages weekly counts. A dot marks more than 20 sets a week.")
+                    .progressCaption()
+            }.progressCard()
         }
-        .scrollIndicators(.hidden)
-        .progressPage()
         .accessibilityIdentifier("musclesView")
         .sheet(item: $detail) { m in
             MuscleDetailSheet(muscle: m, summary: summary,
                               lines: MuscleActivity.lifts(for: m, in: logged, now: summary.now, days: window.days))
         }
-    }
-
-    // MARK: Hero
-
-    private func hero(_ s: MuscleSummary) -> some View {
-        let groups = Muscle.allCases.count
-        let lit = Set(Muscle.allCases.filter { s.sets($0) >= 1 })
-        return VStack(alignment: .leading, spacing: 20) {
-            HStack(alignment: .top, spacing: Space.g2) {
-                ProgressHero(number: "\(s.hardSets)", noun: s.hardSets == 1 ? "set" : "sets",
-                             state: window == .week ? "this week" : "in 4 weeks")
-                    .fixedSize(horizontal: true, vertical: false)
-                Spacer(minLength: 4)
-                // The tile's picture: this week's body, chest up.
-                HalftoneBody(side: .front, lit: lit, region: .upper, spacing: 2.6)
-                    .frame(width: 96, height: 84)
-                    .padding(.top, -6)
-            }
-            let trained = Muscle.allCases.filter { s.sets($0) > 0 }.count
-            ProgressSentence(words: ProgressWords([.bold("\(trained) of \(groups)"), .plain(" groups trained.")]))
-        }
-        .animation(still ? nil : Motion.settle, value: window)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("muscleHeadline")
     }
 
     private var controls: some View {

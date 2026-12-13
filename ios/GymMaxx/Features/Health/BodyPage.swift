@@ -4,6 +4,11 @@ import SwiftUI
 /// Observed weight trend and measurements. Historical weight goals are
 /// excluded from this screen, including the chart and empty state.
 struct BodyPage: View {
+    @AppStorage(TrainingMode.key, store: TrainingMode.store) private var eligibility = ""
+    private var canConnect: Bool {
+        _ = eligibility
+        return ExternalAccess.adultConfirmed
+    }
     @State private var store = BodyStore.shared
     @State private var access = HealthAccess.shared
     @State private var connecting = false
@@ -78,7 +83,7 @@ struct BodyPage: View {
                     // cancellation and with no Health access at all.
                     quiet
                 }
-                if store.healthStatus != .unavailable {
+                if canConnect && store.healthStatus != .unavailable {
                     if !access.bodyAsked {
                         Button {
                             connecting = true

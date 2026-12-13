@@ -118,7 +118,7 @@ enum ObTopLayout {
 }
 
 /// `ObTopLayout` drawn: the row (step 1: BRUUT where Back will be, and
-/// Skip; later Back, and Not now on Apple Health; the payoff Back), and
+/// Skip; later Back; the payoff Back), and
 /// the bars under it. Only the row's corner changes between steps; the
 /// bars never move.
 struct ObTop<Row: View>: View {
@@ -186,7 +186,7 @@ struct ObWashPill: View {
 /// black 24%.
 struct ObBars: View {
     let step: Int
-    static let steps = 6
+    static let steps = 5
 
     var body: some View {
         HStack(spacing: 5) {

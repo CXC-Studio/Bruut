@@ -64,15 +64,6 @@ struct CustomExerciseSheet: View {
         .onAppear {
             if isNew, draft.name.isEmpty, !Motion.uiTesting { naming = true }
         }
-        .confirmationDialog("Delete \(draft.name)?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Delete lift", role: .destructive) {
-                CustomExercises.delete(id: draft.id)
-                onDeleted?(draft.id)
-                dismiss()
-            }
-        } message: {
-            Text("It comes off the library and the add-a-lift list. Every set you logged with it stays in your history, under its name.")
-        }
         .bruutSheet([.large])
         .accessibilityIdentifier("customExerciseSheet")
     }
@@ -196,19 +187,24 @@ struct CustomExerciseSheet: View {
     }
 
     private var deleteRow: some View {
-        Button(role: .destructive) { confirmDelete = true } label: {
-            HStack {
-                Text("Delete lift").tTitle()
-                Spacer(minLength: 0)
+        VStack(spacing: 8) {
+            Button {
+                if confirmDelete {
+                    CustomExercises.delete(id: draft.id)
+                    onDeleted?(draft.id)
+                    dismiss()
+                } else { confirmDelete = true }
+            } label: {
+                Text(confirmDelete ? "Tap again to delete" : "Delete lift").font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .foregroundStyle(confirmDelete ? Color.black : Color.white)
+                    .background(confirmDelete ? TrainKit.red : TrainKit.key, in: RoundedRectangle(cornerRadius: 14))
+            }.buttonStyle(.plain).accessibilityIdentifier("customDelete")
+            if confirmDelete {
+                Text("Logged sets stay in your history.").font(.footnote)
+                Button("Cancel") { confirmDelete = false }.frame(minHeight: 44)
             }
-            .foregroundStyle(Sprint.destructive)
-            .padding(.horizontal, 14)
-            .frame(minHeight: 48)
-            .contentShape(.rect)
         }
-        .pressFeel()
-        .boardCard()
-        .accessibilityIdentifier("customDelete")
     }
 
     /// What's missing, then Save.

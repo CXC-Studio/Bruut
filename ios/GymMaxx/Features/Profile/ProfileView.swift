@@ -1,214 +1,383 @@
 import SwiftUI
 
-/// You, and how Bruut is set up for you. Opens from the avatar on any tab
-/// as one full screen over the tabs (design/bruut-ahead/DESIGN.md,
-/// "Profile"): flat black, no nav, the × where the avatar was. Your photo,
-/// name and three numbers, then three short groups of settings. Records,
-/// badges, the heatmap, maxes and recaps live on Progress, not here, and
-/// there's no white button.
+/// The profile is presented over the tabs and owns its close button.
 struct ProfileView: View {
     @AppStorage(CoachVoice.storageKey) private var voice = CoachVoice.plain.rawValue
-    @AppStorage("userName") private var name = ""
-    @AppStorage(Loading.barKey) private var bar = 45.0
     @AppStorage("daysPerWeek") private var days = 4
+    @AppStorage("goal") private var focus = 0
+    @AppStorage("experience") private var experience = 0
+    @AppStorage("hideStrengthLevels") private var hideLevels = false
+    @AppStorage("userName") private var name = ""
     @AppStorage("restMain") private var rest = 150
-    @AppStorage(Feel.hapticsKey) private var haptics = true
-    @State private var store = Store.shared
+    @AppStorage(LiftGoal.key) private var savedLift = Data()
+    @AppStorage(BodyKeys.maxGoal) private var goal = 0
+    @AppStorage(BodyKeys.scoreGoal) private var score = ""
+    @AppStorage(TodayWorkout.programKey) private var program = ""
+    @AppStorage(TrainingMode.key, store: TrainingMode.store) private var accessChoice = ""
+    @AppStorage(Units.key) private var units = WeightUnit.lb.rawValue
     @State private var icons = AppIconStore.shared
-    @State private var water = WaterStore.shared
     @State private var steps = StepsStore.shared
-    @State private var paywall = false
     @State private var editing = false
-    @Environment(\.openURL) private var openURL
+    @State private var pinned = false
+    @State private var scrolled = false
+    @State private var openingAdjustment: CGFloat?
+    private var halfAdjustment: CGFloat { (openingAdjustment ?? 0) / 2 }
     let close: () -> Void
 
     var body: some View {
-        // The same numbers as Progress, read at the same moment.
         let now = HomeDemo.now
-        let logs = TrainingLog.logs.filter { $0.date <= now }
-        let summary = TrainingLog.summary(now: now)
-        let plates = PlateWall.current(now: now).filter { $0.date <= now }
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                header
-                    .padding(.bottom, 8)
-                ProfileHeader(name: name, since: since(logs),
-                              stats: headerStats(logs: logs, plates: plates, summary: summary)) {
-                    editing = true
-                }
-                .padding(.bottom, 22)
-                VStack(spacing: 10) {
-                    training
+        let logs = TrainingLog.verifiedVisits(TrainingLog.logs, now: now)
+        let history = TrainingCalendar(visits: logs.map(\.date), now: now, calendar: TrainingLog.calendar)
+        VStack(spacing: 0) {
+            header
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    ProfileHeader(name: name, since: logs.map(\.date).min(), workouts: logs.count,
+                                  records: PlateWall.current(now: now).filter { $0.date <= now }.count) {
+                        editing = true
+                    }
+                    .padding(.bottom, halfAdjustment)
+                    .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).maxY <= 0 } action: { pinned = $0 }
+                    goals
+                    training(history)
+                    ProfileLessonTiles(streak: history.streak).padding(.top, 8)
+                    ProfilePanel(title: "Your plan") {
+                        Text(Store.shared.isPro ? "Pro" : "Free").font(ProfileStyle.heading)
+                        Text("Your workouts and routines stay on this phone.").font(.caption).foregroundStyle(Sprint.muted)
+                            .padding(.vertical, 8)
+                        QuickLogLink()
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .background(Sprint.s2, in: .rect(cornerRadius: 14))
+                        if connected {
+                            NavigationLink { SettingsView(section: .subscriptions) } label: {
+                                Text("Manage subscriptions").font(.subheadline.weight(.semibold))
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .background(Sprint.s2, in: .rect(cornerRadius: 14))
+                            }.buttonStyle(.plain).padding(.top, 8)
+                        }
+                    }
                     app
                     account
+                    EraseProfileData().padding(.top, 8)
                 }
+                .padding(.horizontal, 16)
+                .padding(.top, 16 + halfAdjustment)
+                .padding(.bottom, 32)
             }
-            .sprintScreen()
-            .padding(.top, Space.g1)
-            .padding(.bottom, Space.g8)
+            .scrollIndicators(.hidden)
+            .clipped()
+            .overlayPreferenceValue(HomeLineBounds.self) { anchors in
+                GeometryReader { proxy in
+                    let bottom = proxy.size.height
+                    let lines = openingAdjustment == nil ? anchors.map { proxy[$0] } : []
+                    Color.clear.onChange(of: lines, initial: true) { _, measured in
+                        guard !measured.isEmpty, !scrolled, openingAdjustment == nil, bottom > 0 else { return }
+                        // The scroll view ends at the bottom safe area. Split the
+                        // adjustment across both identity gaps and keep each ≥12.
+                        openingAdjustment = HomeGlance.adjustment(lines: measured, top: bottom,
+                            indicator: nil, bottom: bottom, gap: 16)
+                    }
+                }.allowsHitTesting(false)
+            }
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 0 } action: { _, value in scrolled = value }
         }
-        .scrollIndicators(.hidden)
-        .bruutBackground()
-        .statusFade()
+        .foregroundStyle(.white)
+        .background(ProfileStyle.page.ignoresSafeArea())
         .toolbarVisibility(.hidden, for: .navigationBar)
         .sheet(isPresented: $editing) { EditProfileSheet() }
-        .fullScreenCover(isPresented: $paywall) {
-            PaywallView(onClose: { paywall = false }, onBought: { paywall = false })
-        }
     }
 
-    /// The × top LEFT, the standard place (DESIGN.md, "Back, close and
-    /// minimise"), then "Sun, Dec 6 · Profile".
     private var header: some View {
-        HStack(spacing: Space.g3) {
+        HStack {
             Button(action: close) {
-                Image(systemName: "xmark")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(Color.white)
-                    .frame(width: 40, height: 40)
-                    .background(Sprint.s2, in: .circle)
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(.rect)
+                Image(systemName: "xmark").font(.subheadline.bold())
+                    .frame(width: 44, height: 44).background(Sprint.s2, in: .circle)
+                    .overlay { Circle().strokeBorder(ProfileStyle.edge) }
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Close Profile")
             .accessibilityIdentifier("profileClose")
-            Text("\(Day.header(HomeDemo.now)) · Profile")
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(Color.white.opacity(0.86))
-                .lineLimit(1)
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: Space.g2)
+            Spacer()
         }
-        .frame(minHeight: 44)
+        .padding(.horizontal, 16)
+        .frame(height: 60)
+        .overlay { if pinned { Text("Profile").font(.headline).accessibilityAddTraits(.isHeader) } }
+        .overlay(alignment: .bottom) { if scrolled { Divider() } }
     }
 
-    // MARK: Groups
+    private var connected: Bool {
+        _ = accessChoice
+        return ExternalAccess.adultConfirmed
+    }
 
-    /// How you train: your kit, units, goals and the logger's settings.
-    private var training: some View {
-        VStack(spacing: 0) {
-            link("Equipment", icon: "circle.circle.fill", value: equipmentText, id: "equipmentSettings") {
+    private var goals: some View {
+        let lift = connected ? LiftGoal.read(savedLift) : nil
+        return ProfilePanel(title: lift.map { "Your goal · set " + Day.header($0.date) } ?? "Your goal", raised: true) {
+            if let lift {
+                ProfileLiftGoal(goal: lift)
+            } else if goal > 0 {
+                let estimate = MaxTileModel.current(now: HomeDemo.now).first { $0.lift == .bench }
+                Text("Bench \(Units.text(goal))").font(ProfileStyle.identity)
+                if let estimate, let value = estimate.value {
+                    Text("\(Units.text(value)) estimated max · \(estimate.line)")
+                        .font(.subheadline).foregroundStyle(Sprint.muted)
+                    ProgressView(value: min(1, max(0, Double(value) / Double(goal))))
+                        .tint(value >= goal ? ProfileStyle.gold : Sprint.currentPosition)
+                        .padding(.vertical, 16)
+                        .accessibilityLabel("Bench goal")
+                }
+            } else {
+                Text("What are you after?").font(ProfileStyle.heading)
+                Text("Set an optional strength goal or change your weekly targets.")
+                    .font(.subheadline).foregroundStyle(Sprint.muted)
+                    .padding(.vertical, 4)
+            }
+            if lift == nil {
+                link(goal > 0 ? "Change goal" : "Lift a weight", "dumbbell", "Bench press · estimated max", "profileMax") { MaxCalc(lift: "Bench") }
+            }
+            if connected {
+                link("Stronger all round", "chart.line.uptrend.xyaxis", score.isEmpty ? "Your three main lifts together" : score, "profileScore") {
+                    ScoreCalc().task { await BodyNumbers.shared.refresh() }
+                }
+            }
+            link("Weekly goals", "flag", "\(min(6, max(2, days))) workouts · Steps \(ProfileGoalsPage.stepsText(steps.goal.goal))", "profileGoals", false) {
+                ProfileGoalsPage()
+            }
+        }
+    }
+
+    private func training(_ history: TrainingCalendar) -> some View {
+        ProfilePanel(title: "What Bruut knows") {
+            ProfileWeeks(snapshot: history)
+            if let selected = TrainingProgram.named(program), KitFit.fits(selected) {
+                Divider().padding(.vertical, 16)
+                ProfileProgram(program: selected)
+            }
+            Divider().padding(.vertical, 12)
+            let focuses = OnboardingFlow.goals.map { $0.0 }
+            let experienceBands = ["Under a year", "1 to 3 years", "3 years or more"]
+            link("Focus", "scope", focuses.indices.contains(focus) ? focuses[focus] : "Choose a focus", "profileFocus") {
+                ProfilePreference(title: "Focus", options: focuses, choice: $focus)
+            }
+            link("Experience", "clock", experienceBands.indices.contains(experience) ? experienceBands[experience] : "Choose experience", "profileExperience") {
+                ProfilePreference(title: "Experience", options: experienceBands, choice: $experience)
+            }
+            link("Equipment", "circle.circle", "\(Plates.text(Loading.bar)) \(Units.current.symbol) bar · \(Loading.plates.count) plate sizes", "equipmentSettings") {
                 EquipmentSettingsView()
             }
-            link("Units", icon: "ruler", value: "\(BodyUnits.app.massSymbol) · \(BodyUnits.app.lengthSymbol) · \(water.unit == .milliliters ? "ml" : "oz")",
-                 id: "profileUnits") { SettingsView() }
-            link("Goals", icon: "flag.fill", value: goalsText, id: "profileGoals") { ProfileGoalsPage() }
-            link("Workout", icon: "timer", value: workoutText, id: "openSettings", divider: false) {
-                SettingsView()
+            if connected {
+                link("Body weight", "scalemass", "Weigh-ins and measurements", "profileBody") { BodyPage() }
             }
+            link("Your numbers", "function", "Energy, protein and strength calculators", "yourNumbers", false) { YourNumbersView() }
         }
-        .padding(.vertical, 6)
-        .aheadTile(radius: 22)
     }
 
-    /// How Bruut talks to you and looks on your Home Screen.
     private var app: some View {
-        VStack(spacing: 0) {
-            link("Coach voice", icon: "waveform", value: voice, id: "coachVoice") { CoachVoiceView() }
-            NavigationLink(value: Route.appIcon) {
-                AheadSettingsRow(icon: "square.grid.2x2.fill", title: "App icon", value: icons.current.title) {
-                    Image(icons.current.preview)
-                        .resizable()
-                        .interpolation(.high)
-                        .frame(width: 22, height: 22)
-                        .clipShape(.rect(cornerRadius: 6, style: .continuous))
-                        .accessibilityHidden(true)
-                }
+        ProfilePanel(title: "Settings") {
+            link("Workout", "timer", "Rest \(Duration.seconds(rest).formatted(.time(pattern: .minuteSecond))) · sounds and haptics", "openSettings") { SettingsView() }
+            if connected {
+                link("Notifications", "bell", "\(NotificationKind.allCases.filter(\.isOn).count) on", "profileNotifications") { NotificationSettingsView() }
             }
-            .pressFeel()
-            .accessibilityIdentifier("profileAppIcon")
-            link("Notifications", icon: "bell.fill", value: "\(NotificationKind.allCases.filter(\.isOn).count) on",
-                 id: "profileNotifications", divider: false) { NotificationSettingsView() }
+            link("Units", "ruler", WeightUnit(rawValue: units)?.symbol ?? Units.current.symbol, "profileUnits") { SettingsView(section: .units) }
+            link("Coach voice", "waveform", voice, "coachVoice") { CoachVoiceView() }
+            link("Badges", "medal", "Training and steps", "profileBadges") { BadgesView() }
+            Toggle("Strength levels", isOn: Binding(get: { !hideLevels }, set: { hideLevels = !$0 }))
+                .font(.subheadline.weight(.semibold))
+                .frame(minHeight: 62)
+                .tint(Sprint.green)
+                .accessibilityIdentifier("profileStrengthLevels")
+            Divider()
+            link("App icon", "square.grid.2x2", icons.current.title, "profileAppIcon", false) { AppIconPicker() }
         }
-        .padding(.vertical, 6)
-        .aheadTile(radius: 22)
     }
 
-    /// Apple Health, your data, Pro and the small print.
     private var account: some View {
-        VStack(spacing: 0) {
-            if HealthAccess.shared.healthAvailable {
-                Button { if let url = URL(string: "x-apple-health://") { openURL(url) } } label: {
-                    AheadSettingsRow(icon: "heart.fill", title: "Apple Health", value: "Open",
-                                     iconColor: HealthLook.healthPink)
-                }
-                .pressFeel()
-                .accessibilityIdentifier("profileAppleHealth")
-            }
-            link("Your data", icon: "square.and.arrow.up", value: "Export · erase", id: "profileYourData") { SettingsView() }
-            if Store.offersPro, !store.isPro {
-                Button { paywall = true } label: {
-                    AheadSettingsRow(icon: "bolt.fill", title: "Bruut Pro", value: "\(Store.trialDays) days free")
-                }
-                .pressFeel()
-                .accessibilityLabel("Try Bruut Pro free for \(Store.trialDays) days.")
-                .accessibilityIdentifier("profileTryPro")
-            }
-            link("About", icon: "info.circle.fill", value: Self.version, id: "profileAbout", divider: false) {
-                PrivacyPolicyView()
-            }
+        ProfilePanel(title: "Your data and help") {
+            link("Optional access", "hand.raised", "Apple Health and connected features", "profileAppleHealth") { SettingsView(section: .access) }
+            link("Your data", "square.and.arrow.up", "Export and manage records", "profileYourData") { SettingsView(section: .data) }
+            link("Privacy policy", "info.circle", "How Bruut uses your data", "profileAbout", false) { PrivacyPolicyView() }
         }
-        .padding(.vertical, 6)
-        .aheadTile(radius: 22)
     }
 
-    // MARK: Values
-
-    /// "45 lb bar · 7 plates".
-    private var equipmentText: String {
-        let n = Loading.plates.count
-        return "\(Plates.text(Loading.bar)) \(Units.current.symbol) bar · \(n) plate\(n == 1 ? "" : "s")"
-    }
-
-    /// "4 a week · 10K · 100 oz".
-    private var goalsText: String {
-        "\(TrainingLog.target) a week · \(ProfileGoalsPage.stepsText(steps.goal.goal)) · \(water.goalText)"
-    }
-
-    /// "Rest 2:30 · haptics".
-    private var workoutText: String {
-        let r = "Rest \(Duration.seconds(rest).formatted(.time(pattern: .minuteSecond)))"
-        return haptics ? "\(r) · haptics" : r
-    }
-
-    /// "v1.0 · Privacy".
-    private static var version: String {
-        "v" + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0") + " · Privacy"
-    }
-
-    private func link<D: View>(_ title: String, icon: String, value: String, id: String, divider: Bool = true,
-                               @ViewBuilder _ destination: @escaping () -> D) -> some View {
+    private func link<D: View>(_ title: String, _ icon: String, _ detail: String, _ id: String, _ divider: Bool = true,
+                               @ViewBuilder destination: @escaping () -> D) -> some View {
         NavigationLink { destination() } label: {
-            AheadSettingsRow(icon: icon, title: title, value: value, divider: divider)
+            ProfileRow(icon: icon, title: title, detail: detail, divider: divider)
         }
-        .pressFeel()
+        .buttonStyle(.plain)
         .accessibilityIdentifier(id)
-    }
-
-    // MARK: Header numbers
-
-    /// "Oct 2026", from the first workout logged; nil before it.
-    private func since(_ logs: [WorkoutLog]) -> String? {
-        logs.map(\.date).min().map { $0.formatted(.dateTime.month(.abbreviated).year()) }
-    }
-
-    /// Workouts, records (gold) and the weekly streak. Records are the
-    /// Plate Wall's plates, so Profile and Progress always agree. Empty
-    /// before the first workout, so the header says what will fill it.
-    private func headerStats(logs: [WorkoutLog], plates: [RecordPlate], summary: TrainingLog.Summary) -> [AheadStat] {
-        guard !logs.isEmpty else { return [] }
-        return [
-            AheadStat(value: "\(logs.count)", word: logs.count == 1 ? "workout" : "workouts"),
-            AheadStat(value: "\(plates.count)", word: plates.count == 1 ? "record" : "records", gold: !plates.isEmpty),
-            AheadStat(value: "\(summary.streak)", word: "week streak"),
-        ]
     }
 }
 
-/// Profile › Goals: the three numbers Bruut aims you at, each where it's
-/// set. Workouts a week steps here; the step goal and the water goal open
-/// their own sheets, the same ones Steps and Water use.
+private struct ProfileLiftGoal: View {
+    let goal: LiftGoal
+    var body: some View {
+        let now = HomeDemo.now
+        let sets = PlateWall.currentSets(now: now).filter { $0.lift.lowercased() == goal.name.lowercased() && $0.dropOf == nil }
+        let current = StrengthTrend.best(sets, through: now)?.e1rm
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("\(ProgressInk.name(goal.name)) \(Units.text(goal.target))").font(ProfileStyle.title)
+                Spacer()
+                ProgressFigure(lift: goal.name)
+            }
+            if let current {
+                let reached = current >= goal.target
+                let detail = reached ? "Goal reached" : "\(Units.gap(goal.target, current)) \(Units.current.symbol) to go"
+                Text("\(Units.text(current)) estimated max · \(detail)").font(.subheadline)
+                ProgressView(value: goal.fraction(current))
+                    .tint(reached ? ProfileStyle.gold : Sprint.currentPosition)
+                    .accessibilityLabel("Estimated max progress")
+                HStack(alignment: .top) {
+                    stop("Start", goal.start)
+                    Spacer()
+                    stop("Now", current)
+                    if !reached, goal.next(current) < goal.target {
+                        Spacer()
+                        stop("Next", goal.next(current))
+                    }
+                    Spacer()
+                    stop("Goal", goal.target)
+                }
+            } else {
+                Text("Log a qualifying set to see your progress.").font(.subheadline)
+            }
+            NavigationLink(value: Route.lift(goal.name)) {
+                Text("View lift and goal")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(Sprint.s2, in: .rect(cornerRadius: 14))
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("profileLiftGoal")
+        }.padding(.bottom, 8)
+    }
+
+    private func stop(_ label: String, _ pounds: Int) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(Units.number(pounds)).font(ProfileStyle.metric)
+            Text(label).font(.caption).foregroundStyle(Sprint.muted)
+        }.accessibilityElement(children: .combine)
+    }
+}
+
+private struct ProfilePreference: View {
+    let title: String
+    let options: [String]
+    @Binding var choice: Int
+    @Environment(WorkoutSession.self) private var session
+
+    var body: some View {
+        ScrollView {
+            ProfilePanel(title: title) {
+                ForEach(options.indices, id: \.self) { index in
+                    Button {
+                        guard !session.isActive else { return }
+                        choice = index
+                    } label: {
+                        HStack {
+                            Text(options[index]).font(.subheadline.weight(.semibold))
+                            Spacer()
+                            if choice == index { Image(systemName: "checkmark") }
+                        }.frame(minHeight: 56).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(choice == index ? .isSelected : [])
+                    .disabled(session.isActive)
+                    Divider()
+                }
+                Text(session.isActive ? "Finish your workout before changing this." : "Used for program suggestions. Your current program and saved workouts stay in place.")
+                    .font(.footnote).foregroundStyle(Sprint.muted).padding(.top, 12)
+            }.padding(16)
+        }
+        .background(ProfileStyle.page.ignoresSafeArea())
+        .navigationTitle(title)
+        .toolbarVisibility(.visible, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct ProfileProgram: View {
+    let program: TrainingProgram
+    var body: some View {
+        let run = ProgramRun.run(for: program)
+        let cursor = ProgramCatalog.plan(program.id).flatMap { ProgramEngine.slots($0, run: run)?.cursor }
+        NavigationLink { ProgramDetailView(program: program) } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text(program.name).font(ProfileStyle.heading).profileLine()
+                    Spacer()
+                    if let cursor { Text(cursor.weekText).font(.subheadline.bold()) }
+                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Sprint.faint)
+                }
+                Text("About \(program.minutes) min · change it on Train").font(.caption).foregroundStyle(Sprint.muted).profileLine()
+                if let cursor {
+                    let start = max(0, cursor.week - 19)
+                    HStack(alignment: .bottom, spacing: 3) {
+                        ForEach(0..<min(20, cursor.weeks ?? 20), id: \.self) { n in
+                            let week = start + n
+                            RoundedRectangle(cornerRadius: 4)
+                                .fill(week < cursor.week ? Sprint.green : week == cursor.week ? Color.white : Color.clear)
+                                .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(ProfileStyle.edge) }
+                                .frame(height: week == cursor.week ? 46 : 24)
+                        }
+                    }.accessibilityHidden(true)
+                    HStack {
+                        Text("WEEK \(start + 1)")
+                        Spacer()
+                        Text(program.cycle.uppercased())
+                    }.font(.caption2.bold()).foregroundStyle(Sprint.muted).profileLine()
+                }
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct ProfileWeeks: View {
+    let snapshot: TrainingCalendar
+    var body: some View {
+        let weeks = snapshot.profileWeeks
+        let past = weeks.dropLast()
+        let average = Int((Double(past.reduce(0) { $0 + $1.sessions }) / Double(max(1, past.count))).rounded())
+        HStack {
+            Text(past.isEmpty ? "\(TrainingLog.target) a week" : "About \(average) a week").font(ProfileStyle.heading)
+            Spacer()
+            Text(past.isEmpty ? "Your target" : "Completed weeks shown").font(.caption).foregroundStyle(Sprint.muted)
+        }.profileLine().padding(.bottom, 12)
+        Grid(horizontalSpacing: 5, verticalSpacing: 6) {
+            GridRow {
+                Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
+                ForEach(0..<7, id: \.self) { day in
+                    Text(["M","T","W","T","F","S","S"][day]).font(.caption2.bold()).foregroundStyle(Sprint.muted).profileLine()
+                }
+                Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
+            }.accessibilityHidden(true)
+            ForEach(weeks) { week in
+                GridRow {
+                    Text(week.start == snapshot.week ? "THIS WEEK" : week.start.formatted(.dateTime.month(.abbreviated).day()).uppercased())
+                        .font(.caption2.bold()).profileLine().gridColumnAlignment(.leading)
+                    ForEach(week.dates, id: \.self) { day in
+                        let trained = snapshot.days.contains(day)
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(trained ? Sprint.green : Sprint.s3.opacity(day > snapshot.today ? 0.45 : 0.85))
+                            .frame(maxWidth: 26, minHeight: 23, maxHeight: 23)
+                            .overlay {
+                                if day == snapshot.today { RoundedRectangle(cornerRadius: 6).strokeBorder(.white, lineWidth: 2) }
+                            }
+                            .accessibilityLabel("\(Day.header(day)), \(trained ? "trained" : day > snapshot.today ? "upcoming" : "no workout")")
+                    }
+                    Text("\(week.sessions)").font(ProfileStyle.metric).profileLine().frame(minWidth: 28)
+                        .accessibilityLabel("\(week.sessions) training days")
+                }
+            }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+}
+
 struct ProfileGoalsPage: View {
     @AppStorage("daysPerWeek") private var days = 4
     @State private var steps = StepsStore.shared
@@ -232,7 +401,7 @@ struct ProfileGoalsPage: View {
                             Text("Workouts a week")
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(Color.white)
-                            Text("Your weekly target and streak count these.")
+                            Text("Your target for a typical week.")
                                 .font(.caption.weight(.medium))
                                 .foregroundStyle(Sprint.muted)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -254,14 +423,16 @@ struct ProfileGoalsPage: View {
                     }
                     .pressFeel()
                     .accessibilityIdentifier("goalSteps")
-                    Button { sheet = .water } label: {
-                        AheadSettingsRow(icon: "drop.fill", title: "Water a day", value: water.goalText, divider: false)
+                    if ExternalAccess.adultConfirmed {
+                        Button { sheet = .water } label: {
+                            AheadSettingsRow(icon: "drop.fill", title: "Water a day", value: water.goalText, divider: false)
+                        }
+                        .pressFeel()
+                        .accessibilityIdentifier("goalWater")
                     }
-                    .pressFeel()
-                    .accessibilityIdentifier("goalWater")
                 }
                 .aheadTile(radius: 22)
-                Text("Changing workouts per week can recalculate your streak for past weeks. Your current program keeps its schedule.")
+                Text("One training day keeps your weekly streak. Changing the target leaves your current program in place.")
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(Sprint.muted)
                     .fixedSize(horizontal: false, vertical: true)

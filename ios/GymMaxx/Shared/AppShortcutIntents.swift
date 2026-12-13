@@ -18,6 +18,7 @@ nonisolated enum BruutScreen: String, AppEnum, CaseIterable {
     case progress
     // Keep the serialized identifier used by existing shortcuts.
     case steps = "health"
+    case healthHub
 
     static var typeDisplayRepresentation: TypeDisplayRepresentation { "Bruut Screen" }
 
@@ -31,6 +32,7 @@ nonisolated enum BruutScreen: String, AppEnum, CaseIterable {
             .home: DisplayRepresentation(title: "Home"),
             .progress: DisplayRepresentation(title: "Progress"),
             .steps: DisplayRepresentation(title: "Steps"),
+            .healthHub: DisplayRepresentation(title: "Health"),
         ]
     }
 
@@ -44,6 +46,7 @@ nonisolated enum BruutScreen: String, AppEnum, CaseIterable {
         case .home: "home"
         case .progress: "progress"
         case .steps: "steps"
+        case .healthHub: "health"
         }
     }
 

@@ -93,9 +93,9 @@ struct LiftDetailSheet: View {
                 .padding(.horizontal, Space.gutter)
                 .padding(.top, Space.g2)
                 .padding(.bottom, Space.g2)
-                .background(Sprint.bg)
+                .background(ProgressInk.page)
         }
-        .background(Sprint.bg)
+        .background(ProgressInk.page)
         .onChange(of: lift.id) {
             let s = LiftSeries.forSheet(lift)
             series = s
@@ -117,11 +117,10 @@ struct LiftDetailSheet: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: Space.g3) {
             HStack(alignment: .top, spacing: Space.g3) {
-                LiftThumb(name: lift.name, glyph: lift.glyph, size: 56)
+                ProgressFigure(lift: lift.name)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(lift.name)
-                        .font(.display(30, .heavy))
-                        .textCase(.uppercase)
+                    Text(ProgressInk.name(lift.name))
+                        .font(TileType.number(24))
                         .lineLimit(2)
                         .minimumScaleFactor(0.75)
                         .fixedSize(horizontal: false, vertical: true)

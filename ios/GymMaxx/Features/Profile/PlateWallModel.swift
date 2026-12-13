@@ -22,6 +22,8 @@ struct RecordPlate: Identifiable, Hashable {
     /// The workout's time, shared by every set from it.
     let date: Date
     let weight: Int
+    /// Same scale as LiftBest.load, including the originally entered fractional mark.
+    let recordLoad: Int64
     /// Reps, or the left side's for a one-side lift.
     let reps: Int
     let repsRight: Int?
@@ -278,7 +280,7 @@ enum PlateWall {
         // A record always had a best to beat; a history that lost it still
         // shows the set, without a comparison it can't back up.
         guard !best.isEmpty else {
-            return RecordPlate(lift: name, date: date, weight: s.weight, reps: s.reps, repsRight: s.repsRight,
+            return RecordPlate(lift: name, date: date, weight: s.weight, recordLoad: s.recordLoad, reps: s.reps, repsRight: s.repsRight,
                                setText: engraved, fullText: full, kindTitle: RecordWording.Kind.best.title,
                                gain: "", gainLabel: "", line: "Your best set yet", before: "",
                                previousBest: best, previousDate: nil)
@@ -286,7 +288,7 @@ enum PlateWall {
         let beat = RecordWording.describe(set: s, lift: lift, over: best)
         let dated = beat.kind != .estimatedMax && beat.kind != .best &&
             (beat.kind != .moreReps || s.recordLoad == best.load)
-        return RecordPlate(lift: name, date: date, weight: s.weight, reps: s.reps, repsRight: s.repsRight,
+        return RecordPlate(lift: name, date: date, weight: s.weight, recordLoad: s.recordLoad, reps: s.reps, repsRight: s.repsRight,
                            setText: engraved, fullText: full, kindTitle: beat.kind.title,
                            gain: beat.gain, gainLabel: beat.label, line: beat.line, before: beat.before,
                            previousBest: best, previousDate: dated ? bestDate : nil)
@@ -308,5 +310,25 @@ enum PlateWall {
     /// The day with its year, in the phone's order: "Nov 14, 2026".
     static func tagText(_ date: Date) -> String {
         date.formatted(.dateTime.day().month(.abbreviated).year())
+    }
+}
+
+extension RecordPlate {
+    var isMainRecord: Bool { HomeGlance.isMainLift(lift) }
+
+    var newHeaviest: Bool {
+        isMainRecord && previousBest.load > 0 && recordLoad > previousBest.load
+    }
+
+    /// The newest day first. Prefer a main lift, then the heaviest, with a
+    /// stable tie break for multiple visits on the same day.
+    static func lead(_ plates: [RecordPlate], calendar: Calendar) -> RecordPlate? {
+        guard let newest = plates.map(\.date).max() else { return nil }
+        return plates.filter { calendar.isDate($0.date, inSameDayAs: newest) }.max {
+            if $0.isMainRecord != $1.isMainRecord { return $1.isMainRecord }
+            if $0.recordLoad != $1.recordLoad { return $0.recordLoad < $1.recordLoad }
+            if $0.date != $1.date { return $0.date < $1.date }
+            return $0.lift > $1.lift
+        }
     }
 }

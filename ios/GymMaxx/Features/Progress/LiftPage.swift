@@ -1,22 +1,12 @@
 import SwiftUI
 
-/// One lift as a page (design/bruut-ahead/DESIGN.md, "A lift"; option A,
-/// one lift as hero): on the day's wash, back top left, the estimated max
-/// as the tab's hero (or the best top set for a lift that doesn't move a
-/// load) with its 90-day line and How to at the right; what the chart
-/// shows as a switch on the wash; the chart (a dot per session, gold where
-/// the session set a record); one sentence for the session held with the
-/// span switch; the heaviest set, the most reps at the working weight and
-/// the plates as a stats row; the sessions on a tile. Drag along the
-/// chart: one tick per session, the session's dot ringed, a callout.
-/// Every number is from the sets logged on this phone (`LiftSeries`).
+/// Saved strength history, plan comparisons and optional display goals.
 struct LiftPage: View {
     let name: String
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var lift: Lift
     @State private var series: LiftSeries
-    @State private var plates: Int
     @State private var metric: LiftSeries.Metric
     @State private var span: LiftSeries.Span
     @State private var points: [LiftSeries.Point]
@@ -52,12 +42,10 @@ struct LiftPage: View {
                 .mapValues { LiftHistory.dropLines($0) }
                 .filter { !$0.value.isEmpty }
         }
-        let board = LiftRecordBoard.build(series)
         let metric = series.heroMetric
-        let span: LiftSeries.Span = series.sessions.count > 3 ? .threeMonths : series.defaultSpan(now: now)
+        let span: LiftSeries.Span = .all
         _lift = State(initialValue: lift)
         _series = State(initialValue: series)
-        _plates = State(initialValue: board.plates.count)
         _metric = State(initialValue: metric)
         _span = State(initialValue: span)
         let pts = series.plot(metric, in: span, now: now).points
@@ -78,60 +66,186 @@ struct LiftPage: View {
         return points.count - 1
     }
 
+    @AppStorage("hideStrengthLevels") private var hideLevels = false
+
     var body: some View {
-        ScrollViewReader { scroller in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    ProgressPageHeader(title: lift.name)
-                    if series.isEmpty {
-                        empty
-                            .padding(.top, Space.g4)
-                    } else {
-                        hero
-                            .id("liftTop")
-                            .padding(.top, 6)
-                        if series.metrics.count > 1 {
-                            WashSwitch(options: Self.ordered(series.metrics), selected: metric, title: metricTitle,
-                                       identifier: { "metric-\($0.rawValue)" }, label: "Chart shows") { m in
-                                metric = m
-                                reload()
-                            }
-                            .padding(.top, 22)
-                        }
-                        LiftDots(points: points, held: heldIndex, scrubbing: scrubbing, gold: Sprint.gold,
-                                 callout: callout) { i, active in
-                            if let i, i != held {
-                                held = i
-                                Feel.selection()
-                            }
-                            scrubbing = active
-                        }
-                        .frame(height: 168)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("\(metricTitle(metric)) history, \(span.spoken.lowercased())")
-                        .accessibilityValue(heldIndex.map { callout(points[$0]).joined(separator: ", ") } ?? "")
-                        .accessibilityAdjustableAction { d in step(d == .increment ? 1 : -1) }
-                        .accessibilityIdentifier("strengthScrub")
-                        .padding(.top, 14)
-                        mathsRow
-                            .padding(.top, 14)
-                        ProgressStats(stats: recordStats)
-                            .padding(.top, 20)
-                        PlanHistoryButton(lift: lift)
-                            .padding(.top, 16)
-                        sessions(scroller)
-                            .padding(.top, 16)
-                    }
+        let board = LiftRecordBoard.build(series)
+        let facts = countLabel(series.sessions.count, "session") + (series.sessions.first.map { " since " + $0.date.formatted(.dateTime.month(.abbreviated).day()) } ?? "")
+        ProgressDetailPage(title: ProgressInk.name(lift.name), eyebrow: [lift.primary, lift.kitLabel].filter { !$0.isEmpty }.joined(separator: " · "), facts: facts) {
+            if series.isEmpty {
+                empty
+            } else {
+                chart
+                if TrainingMode.adultConfirmed, let estimate = board.estimate, HomeGlance.isMainLift(lift.name) {
+                    LiftGoalControl(lift: lift.name, value: estimate.value)
                 }
-                .sprintScreen()
-                .padding(.top, Space.g1)
-                .padding(.bottom, Space.g8 * 3)
+                PlanHistoryButton(lift: lift)
+                sessionRows
+                if TrainingMode.adultConfirmed, !hideLevels, let estimate = board.estimate, HomeGlance.isMainLift(lift.name) {
+                    level(estimate.value)
+                }
+                if !board.reps.isEmpty { bests(board.reps) }
             }
-            .scrollIndicators(.hidden)
+            if !lift.primary.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    ProgressHeading(text: "Muscles")
+                    HStack(spacing: 16) {
+                        let targets = MuscleTargets.of(lift: lift.name)
+                        let marks = Dictionary((targets?.all ?? []).map { ($0, 1.0) }, uniquingKeysWith: max)
+                        HStack(spacing: 0) {
+                            StoryMuscleFigure(side: .front, sets: marks)
+                            StoryMuscleFigure(side: .back, sets: marks)
+                        }.frame(width: 96, height: 120)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Main").progressCaption()
+                            Text(lift.primary).font(.headline)
+                            if !lift.secondary.isEmpty {
+                                Text("Helping").progressCaption()
+                                Text(lift.secondary).font(.subheadline)
+                            }
+                            Text("Kit").progressCaption()
+                            Text(lift.kitLabel).font(.subheadline)
+                        }
+                    }
+                }.progressCard()
+            }
+            NavigationLink { LiftHowToPage(name: lift.name) } label: {
+                HealthRow(icon: "book", title: "How to do " + ProgressInk.name(lift.name), sub: "Setup, movement and common mistakes")
+                    .progressCard(vertical: 8)
+            }.accessibilityIdentifier("liftHowTo")
         }
-        .progressPage()
         .accessibilityIdentifier("liftPage")
     }
+
+    private var chart: some View {
+        let m = series.heroMetric
+        let best = series.best(m)
+        return VStack(spacing: 10) {
+            Text(metricTitle(m).uppercased()).font(.caption.bold()).foregroundStyle(Sprint.muted)
+            if let best {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(LiftSeries.valueText(best.value)).font(TileType.number(38))
+                    Text(series.unit(m)).progressCaption()
+                }.accessibilityIdentifier("liftHero")
+                if let base = series.sessions.first(where: { series.value(m, of: $0) != nil }),
+                   let value = series.value(m, of: base), best.value != value {
+                    let change = LiftSeries.valueText(abs(best.value - value))
+                    Text("\(best.value > value ? "+" : "−")\(change) \(series.unit(m)) since \(ProgressInk.day(base.date))")
+                        .font(.caption.bold()).foregroundStyle(Sprint.green)
+                }
+                if m == .estimate, let source = best.session.estimateFrom {
+                    Text("What you could lift once, estimated from \(series.setText(source))").progressCaption()
+                }
+            } else {
+                Text("An estimate needs a set of 1 to 10 reps.").progressCaption()
+            }
+            if series.metrics.count > 1 {
+                WashSwitch(options: Self.ordered(series.metrics), selected: metric, title: metricTitle,
+                           identifier: { "metric-\($0.rawValue)" }, label: "Chart shows") { m in
+                    metric = m
+                    reload()
+                }
+            }
+            WashSwitch(options: LiftSeries.Span.allCases, selected: span, title: { $0.short },
+                       identifier: { "span-\($0.rawValue)" }, label: "Span") { s in
+                span = s
+                reload()
+            }
+            ProgressHeading(text: "\(metricTitle(metric)) in \(series.unit(metric))", detail: "● Record")
+            if points.isEmpty {
+                Text("No matching sets in this period.").progressCaption()
+            } else {
+                LiftDots(points: points, held: held, scrubbing: scrubbing, gold: ProgressInk.gold,
+                         callout: callout) { i, active in
+                    if let i, i != held {
+                        held = i
+                        Feel.selection()
+                    }
+                    scrubbing = active
+                }
+                .frame(height: 188)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(metricTitle(metric)) history, \(span.spoken.lowercased())")
+                .accessibilityValue(heldIndex.map { callout(points[$0]).joined(separator: ", ") } ?? "")
+                .accessibilityAdjustableAction { d in step(d == .increment ? 1 : -1) }
+                .accessibilityIdentifier("strengthScrub")
+                if let i = heldIndex { maths(i).font(.subheadline) }
+            }
+        }.progressCard()
+    }
+
+    private var sessionRows: some View {
+        let all = Array(series.sessions.reversed())
+        let shown = showAll ? all : Array(all.prefix(4))
+        let logs = TrainingLog.verifiedVisits(TrainingLog.logs, now: HomeDemo.now)
+        let indexed = Dictionary(grouping: logs, by: \.date)
+        return VStack(alignment: .leading, spacing: 0) {
+            ProgressHeading(text: showAll ? "All sessions" : "Last \(shown.count) sessions", detail: "Top set").padding(.top, 8)
+            ForEach(shown) { visit in
+                if visit.id != shown.first?.id { TileRule() }
+                if let log = indexed[visit.date]?.first {
+                    NavigationLink {
+                        WorkoutDetailView(workout: CalendarWorkout(log: log, sets: PlateWall.currentSets(now: HomeDemo.now).filter { $0.date == log.date }))
+                    } label: {
+                        SessionRow(series: series, session: visit)
+                    }
+                } else {
+                    SessionRow(series: series, session: visit)
+                }
+            }
+            if all.count > 4 {
+                TileRule()
+                Button(showAll ? "Show fewer" : "Show all \(all.count)") { showAll.toggle() }
+                    .font(.subheadline.bold()).frame(minHeight: 44).accessibilityIdentifier("liftShowAll")
+            }
+        }.progressCard(vertical: 8).accessibilityElement(children: .contain).accessibilityIdentifier("liftSessions")
+    }
+
+    private func level(_ estimate: Int) -> some View {
+        let store = BodyStore.shared
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                ProgressHeading(text: "Strength level")
+                Button("Hide") { hideLevels = true }.font(.caption.bold()).frame(minWidth: 52, minHeight: 44)
+            }
+            if let kg = store.trend ?? store.latest?.value, kg.isFinite, kg > 0 {
+                let weight = kg / BodyUnits.kgPerLb
+                let ratio = Double(estimate) / weight
+                Text("\(String(format: "%.2f", ratio)) × body weight").font(TileType.number(19))
+                // The existing threshold table applies to men only.
+                if BodyNumbers.shared.stats.male == true,
+                   let main = MainLift.allCases.first(where: { $0.exercise == lift.name }),
+                   let level = SmartSets.level(lift: main.rawValue, estimated: estimate, bodyweight: weight) {
+                    ProgressView(value: Double(level.index) + level.progress, total: Double(SmartSets.levels.count))
+                        .tint(.white)
+                    Text(level.name).font(.headline)
+                }
+                Text("A rough guide using your estimated max and recorded body weight.").progressCaption()
+            } else {
+                NavigationLink { BodyPage() } label: {
+                    HealthRow(icon: "scalemass", title: "Add weight", sub: "See your estimated max relative to your body weight.")
+                }
+            }
+        }.progressCard()
+    }
+
+    private func bests(_ records: [RepRecord]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ProgressHeading(text: "Best by rep count").padding(.top, 8)
+            ForEach(records.sorted { $0.reps < $1.reps }) { record in
+                if record.id != records.min(by: { $0.reps < $1.reps })?.id { TileRule() }
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(countLabel(record.reps, "rep")).font(.headline)
+                        if let date = record.date { Text(ProgressInk.day(date)).progressCaption() }
+                    }
+                    Spacer()
+                    Text(lift.weightText(record.weight)).font(TileType.number(16)).foregroundStyle(ProgressInk.gold)
+                }.frame(minHeight: 58)
+            }
+        }.progressCard(vertical: 8)
+    }
+
 
     /// A lift with nothing logged: one tile that says so.
     private var empty: some View {
@@ -143,7 +257,7 @@ struct LiftPage: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(16)
-        .aheadTile()
+        .aheadTile(radius: 22)
     }
 
     /// "Est. max", "Top set", "Volume", "Reps at 185".
@@ -174,50 +288,6 @@ struct LiftPage: View {
         held = min(max(0, i + by), points.count - 1)
     }
 
-    // MARK: Hero
-
-    /// "241 lb ▲ 13 in 90 days", the 90-day line and How to at the right.
-    private var hero: some View {
-        let m = series.heroMetric
-        let best = series.best(m)
-        let value = best.map { LiftSeries.valueText($0.value) } ?? "–"
-        let raw = series.improvement(m, days: 90, now: HomeDemo.now)
-        let d = raw.map { Int($0.rounded()) }
-        let state: String
-        if Units.current == .kg, let raw, raw >= 0.25, let up = LiftSeries.delta(raw) {
-            state = "▲ \(up.dropFirst()) in 90 days"
-        } else if Units.current == .lb, let d, d > 0 {
-            state = "▲ \(d) in 90 days"
-        } else if d != nil {
-            state = "Held over 90 days"
-        } else {
-            state = "\(series.sessions.count) \(series.sessions.count == 1 ? "session" : "sessions") so far"
-        }
-        // The estimate as it stood after each session: a running best.
-        let line = series.plot(m, in: .threeMonths, now: HomeDemo.now).points.map(\.value)
-            .reduce(into: [Double]()) { out, v in out.append(max(v, out.last ?? v)) }
-        return HStack(alignment: .top, spacing: Space.g2) {
-            ProgressHero(number: value, noun: series.unit(m), state: state)
-                .layoutPriority(1)
-                .accessibilityIdentifier("liftHero")
-            Spacer(minLength: 4)
-            VStack(alignment: .trailing, spacing: 14) {
-                if line.count > 1 {
-                    MaxSpark(values: line)
-                        .frame(width: 66, height: 34)
-                }
-                NavigationLink(value: Route.howTo(lift.name)) {
-                    WashPill(title: "How to", glyph: lift.glyph)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("How to do \(lift.name)")
-                .accessibilityIdentifier("liftHowTo")
-            }
-            .fixedSize()
-            .padding(.top, 2)
-        }
-    }
-
     // MARK: The held session
 
     /// The callout's two lines: "Mon, Nov 9 · 185 × 9" and "241 lb".
@@ -225,26 +295,6 @@ struct LiftPage: View {
         let top = series.compactSet(p.session.top)
         return ["\(p.session.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())) · \(top)",
                 "\(LiftSeries.valueText(p.value)) \(series.unit(metric))"]
-    }
-
-    /// The held session's sentence and the span switch beside it.
-    private var mathsRow: some View {
-        HStack(alignment: .center, spacing: Space.g2) {
-            if let i = heldIndex {
-                maths(i)
-                    .font(ProgressLook.sentence)
-                    .foregroundStyle(Color.white.opacity(0.8))
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.8)
-            }
-            Spacer(minLength: 4)
-            WashSwitch(options: LiftSeries.Span.allCases, selected: span, title: { $0.short }, height: 30, small: true,
-                       identifier: { "span-\($0.rawValue)" }, label: "Span") { s in
-                span = s
-                reload()
-            }
-            .frame(width: 140)
-        }
     }
 
     /// "**Your best.** 6 lb over Oct 26." (gold), or the change on the
@@ -272,71 +322,6 @@ struct LiftPage: View {
         return Text("\(c2(c)) \(unit) under \(before).")
     }
 
-    // MARK: Records
-
-    /// "190 × 5 heaviest" (gold), "9 reps at 185", "3 plates" (gold).
-    private var recordStats: [ProgressStat] {
-        let top = series.sessions.map(\.top).reduce(nil as LiftSeries.SetLine?) { best, l in
-            guard let b = best else { return l }
-            return LiftSeries.isBetter(l, than: b, rule: series.rule) ? l : b
-        }
-        var out: [ProgressStat] = []
-        if let top { out.append(ProgressStat(value: series.compactSet(top), word: "heaviest", gold: true)) }
-        if let w = series.keyWeights().first, lift.equipment != .bodyweight {
-            let most = series.allSets.filter { $0.weight == w }.map(\.reps).max() ?? 0
-            if most > 0 { out.append(ProgressStat(value: "\(most)", word: "reps at \(Units.number(w))")) }
-        }
-        if plates > 0 { out.append(ProgressStat(value: "\(plates)", word: plates == 1 ? "plate" : "plates", gold: true)) }
-        return out
-    }
-
-    // MARK: Sessions
-
-    @ViewBuilder
-    private func sessions(_ scroller: ScrollViewProxy) -> some View {
-        let all = Array(series.sessions.reversed())
-        let shown = showAll ? all : Array(all.prefix(5))
-        VStack(alignment: .leading, spacing: 0) {
-            ProgressTileHead(caps: "Sessions", trailing: sessionsTag(all))
-                .padding(.bottom, 4)
-            ForEach(Array(shown.enumerated()), id: \.element.id) { i, s in
-                Button {
-                    if let k = points.firstIndex(where: { $0.session.date == s.date }) {
-                        held = k
-                        Feel.selection()
-                        withAnimation(reduceMotion ? nil : Motion.glide) { scroller.scrollTo("liftTop", anchor: .top) }
-                    }
-                } label: {
-                    SessionRow(series: series, session: s)
-                }
-                .buttonStyle(.plain)
-                .overlay(alignment: .top) { if i > 0 { TrainRule() } }
-            }
-            if all.count > 5 {
-                Button(showAll ? "Show fewer" : "Show all \(all.count)") {
-                    withAnimation(reduceMotion ? nil : Motion.fade) { showAll.toggle() }
-                }
-                .font(ProgressLook.tileAction)
-                .foregroundStyle(Color.white)
-                .frame(minHeight: Space.minHit)
-                .overlay(alignment: .top) { TrainRule() }
-                .accessibilityIdentifier("liftShowAll")
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 16)
-        .padding(.bottom, 8)
-        .aheadTile()
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("liftSessions")
-    }
-
-    /// "13 in 3 months".
-    private func sessionsTag(_ all: [LiftSeries.Session]) -> String {
-        guard let first = all.last?.date else { return "" }
-        let months = max(1, TrainingLog.calendar.dateComponents([.month], from: first, to: HomeDemo.now).month ?? 1)
-        return "\(all.count) in \(months) \(months == 1 ? "month" : "months")"
-    }
 }
 
 /// One session: the date stacked, the top set wide with the rest beside
@@ -428,8 +413,7 @@ private struct SessionRow: View {
 
 // MARK: - The chart
 
-/// A dot per session, white, gold where the session set a record, nothing drawn
-/// between them; dashed guides at two round values labelled right; months
+/// A dot per session, white, gold where the session set a record; dashed guides at two round values labelled right; months
 /// under it. The held session gets a ring, a line up to its callout, and
 /// the other dots dim while scrubbing.
 struct LiftDots: View {
@@ -484,6 +468,12 @@ struct LiftDots: View {
                     calloutView(points[h])
                         .position(x: min(max(x, 70), g.size.width - 70), y: 20)
                 }
+                Path { path in
+                    for point in points {
+                        let position = CGPoint(x: xs[point.id], y: yFor(point.value, scale, plot))
+                        if point.id == 0 { path.move(to: position) } else { path.addLine(to: position) }
+                    }
+                }.stroke(.white.opacity(0.8), lineWidth: 1.5)
                 // Dots.
                 ForEach(points) { p in
                     let isHeld = p.id == held

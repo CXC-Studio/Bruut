@@ -26,8 +26,6 @@ struct OnboardingStrip: Equatable {
         /// From Kit on: the real day-one card, as the payoff and the first
         /// Home show it (`OnboardingPayoff.dayOneCard`).
         var dayOne: HomeCardContent?
-        /// On Apple Health's step.
-        var onHealth = false
     }
 
     static func make(_ a: Answers, now: Date, today: Int) -> OnboardingStrip {
@@ -142,24 +140,4 @@ enum OnboardingWords {
                         dumbbellRuns: bells == nil ? 0 : days, minutes: lo...hi)
     }
 
-    // MARK: Apple Health
-
-    /// One row of the Apple Health step: what it reads (and saves), and
-    /// what Bruut does with it.
-    struct HealthRow: Equatable {
-        let icon: ObIcon
-        let title: String
-        let detail: String
-        let asks: [HealthAsk]
-        /// Bruut saves this kind too (`HealthAsk.save`).
-        var saves: Bool { asks.contains { HealthAsk.save.contains($0) } }
-    }
-
-    /// Everything the one request covers (`HealthAsk.read` and `.save`),
-    /// each kind on exactly one row.
-    static let healthRows: [HealthRow] = [
-        HealthRow(icon: .steps, title: "Steps", detail: "Daily counts and trends", asks: [.steps]),
-        HealthRow(icon: .steps, title: "Walking and running distance", detail: "Distance alongside steps", asks: [.distance]),
-        HealthRow(icon: .steps, title: "Flights climbed", detail: "Floors climbed today", asks: [.flights]),
-    ]
 }

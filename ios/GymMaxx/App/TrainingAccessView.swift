@@ -10,7 +10,7 @@ enum ExternalAccess {
         disconnect()
     }
 
-    static func disconnect() {
+    static func disconnect(preservingSession: Bool = false) {
         ProOffer.clear()
         StepHistory.shared.clearCachedReadings()
         StepsStore.shared.clearCachedReadings()
@@ -23,10 +23,27 @@ enum ExternalAccess {
         AppLinks.disconnect()
         HomeWidgets.disconnect()
         NotificationRouter.shared.open = nil
-        WorkoutControl.handler = nil
+        if !preservingSession { WorkoutControl.handler = nil }
         AppNavigator.shared.request = nil
         ProfilePresenter.shared.close()
         clearTrainingSurfaces()
+    }
+
+    /// Leave the workout store, legacy entries, billing and iOS grants intact.
+    /// External controls lose their tickets. A new workout can issue fresh ones
+    /// only after the user explicitly enables optional features again.
+    static func useLocalOnly() -> Bool {
+        guard UIApplication.shared.isProtectedDataAvailable,
+              let store = TrainingMode.store, adultConfirmed else { return false }
+        store.set(TrainingMode.local.rawValue, forKey: TrainingMode.key)
+        guard TrainingMode.canTrain, !adultConfirmed else { return false }
+        disconnect(preservingSession: true)
+        HealthAccess.shared.forgetHealthRequest()
+        BodyStore.shared.disableHealthSync()
+        WaterStore.shared.disableHealthSync()
+        UserDefaults.standard.removeObject(forKey: BodyNumbers.askedKey)
+        StepsStore.shared.updateLegGoal(publish: false)
+        return true
     }
 
     static func clearTrainingSurfaces() {
@@ -44,72 +61,60 @@ enum ExternalAccess {
     }
 }
 
-struct TrainingAccessView: View {
-    @Binding var selection: String
-    @State private var privacy = false
-    @State private var timer = false
-    @State private var unavailable = false
-    @State private var confirmErase = false
-    @State private var eraseStatus: String?
+/// Entry point for individual sets from setup, Train and Settings. Keep the
+/// original decimal journal intact. A single set is not a completed visit.
+struct QuickLogLink: View {
+    @State private var shown = false
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    Text("BRUUT").font(.displaySection)
-                    Text("How do you want to train?").font(.title.bold())
-                    Text("Free workout log · 13+").font(.headline)
-                    Text("Write down your own sets. No training suggestions, nutrition, Apple Health or purchases. If you’re 13–17, review this with a parent or guardian and train with qualified supervision.")
-                    Button("I’m 13 or older · Open my log") { choose(.manual) }
-                        .accessibilityIdentifier("manualAccess")
-                    Divider()
-                    if TrainingMode.plansAvailable {
-                        Text("Training plans · 18+").font(.headline)
-                        Text("Includes exercise suggestions and optional Apple Health features.")
-                        Button("I’m 18 or older · Open training plans") { choose(.coached) }
-                            .accessibilityIdentifier("adultAccess")
-                        Divider()
-                    }
-                    Button("Use a stopwatch without saving data") { timer = true }
-                    Button("Privacy policy") { privacy = true }
-                    if !TrainingMode.plansAvailable {
-                        Button("Erase all local data", role: .destructive) { confirmErase = true }
-                            .accessibilityIdentifier("eraseLegacyData")
-                        if let eraseStatus { Text(eraseStatus) }
-                    }
-                    if unavailable { Text("Storage is unavailable. Please try again after unlocking your device.") }
-                }
-                .frame(maxWidth: 560, alignment: .leading)
-                .padding(24)
-            }
-            .buttonStyle(.bordered)
-            .sheet(isPresented: $privacy) { PrivacyPolicyView { privacy = false } }
-            .sheet(isPresented: $timer) { SessionTimer() }
-            .confirmationDialog("Erase all local data?", isPresented: $confirmErase, titleVisibility: .visible) {
-                Button("Erase everything", role: .destructive) {
-                    eraseStatus = DataEraser.eraseAll()
-                        ? "Local erase finished. Check Apple Health separately."
-                        : "Erase incomplete. Some files may already be gone. Unlock your phone and try again."
-                }
-            } message: {
-                Text("This removes your manual log and data from earlier versions, including training plans, health logs, lab results, photos and settings. You cannot undo it. Apple Health records, exported files, backups, subscriptions and trial reminders are managed separately.")
-            }
-            .task {
-                // Disable reminders from older builds before any adult feature is enabled.
-                guard !ExternalAccess.adultConfirmed else { return }
-                if !TrainingMode.plansAvailable, selection == TrainingMode.coached.rawValue {
-                    selection = TrainingMode.choose.rawValue
-                }
-                ExternalAccess.clearTrainingSurfaces()
-            }
+        Button {
+            shown = true
+        } label: {
+            Label("Quick log", systemImage: "square.and.pencil")
+                .frame(minHeight: 44)
         }
+        .accessibilityIdentifier("quickLog")
+        .sheet(isPresented: $shown) { ManualTrainingView() }
     }
+}
 
-    private func choose(_ mode: TrainingMode) {
-        guard TrainingMode.plansAvailable || mode != .coached else { return }
-        guard TrainingMode.store != nil else { unavailable = true; return }
-        if mode == .coached { ProOffer.clear() }
-        selection = mode.rawValue
+/// Offered only inside Settings / the optional Health destination. This
+/// declaration alone never requests sharing or authorizes a purchase.
+struct OptionalTrainingAccess: View {
+    @AppStorage(TrainingMode.key, store: TrainingMode.store) private var mode = TrainingMode.choose.rawValue
+    @State private var confirming = false
+    @State private var failed = false
+
+    var body: some View {
+        if mode == TrainingMode.local.rawValue && !ExternalAccess.adultConfirmed {
+            Button {
+                confirming = true
+            } label: {
+                Label("Optional Coach and Health features", systemImage: "slider.horizontal.3")
+                    .frame(minHeight: 44)
+            }
+            .accessibilityIdentifier("optionalAccess")
+            .confirmationDialog("Adult features", isPresented: $confirming, titleVisibility: .visible) {
+                Button("I’m an adult · Enable features") {
+                    guard mode == TrainingMode.local.rawValue, TrainingMode.plansAvailable,
+                          UIApplication.shared.isProtectedDataAvailable, let db = TrainingMode.store else {
+                        failed = true
+                        return
+                    }
+                    // Never reactivate a prior user's connections on a shared device.
+                    HealthAccess.shared.forgetHealthRequest()
+                    BodyStore.shared.disableHealthSync()
+                    WaterStore.shared.disableHealthSync()
+                    UserDefaults.standard.removeObject(forKey: BodyNumbers.askedKey)
+                    mode = TrainingMode.coached.rawValue
+                    failed = db.string(forKey: TrainingMode.key) != TrainingMode.coached.rawValue
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Live coaching suggestions and connected features are for adults. Each Apple Health connection is optional and has its own controls. You can keep training without them.")
+            }
+            if failed { Text("Could not update access. Unlock your iPhone and retry.") }
+        }
     }
 }
 
@@ -141,7 +146,10 @@ private struct SessionTimer: View {
 }
 
 struct ManualTrainingView: View {
-    @Binding var selection: String
+    var standalone = false
+    @Environment(\.dismiss) private var dismiss
+    @State private var eraseEverything = false
+    @State private var eraseIssue = false
     @State private var opened: ManualJournal.Snapshot?
     private var entries: [ManualEntry] { opened?.entries ?? [] }
     @State private var exercise = ""
@@ -201,14 +209,21 @@ struct ManualTrainingView: View {
                 }
                 Section {
                     Button("Privacy policy") { privacy = true }
-                    Button("Change training mode") { selection = TrainingMode.choose.rawValue }
+                    if standalone {
+                        Button("Erase all local data", role: .destructive) { eraseEverything = true }
+                            .accessibilityIdentifier("eraseLegacyData")
+                        if eraseIssue { Text("Local erase was incomplete. Unlock the device and retry.") }
+                    }
                     Button("Erase manual log", role: .destructive) { confirmErase = true }
                 } footer: {
-                    Text("This log stays separate from training plans. Switching modes keeps the log on this phone.")
+                    Text("Quick sets stay on this phone. They do not change your training plan or records.")
                 }
             }
-            .navigationTitle("Workout log")
+            .navigationTitle("Quick log")
             .toolbar {
+                if !standalone {
+                    ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
+                }
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
                     Button("Done") { enteringSet = false }.accessibilityIdentifier("manualDone")
@@ -225,10 +240,16 @@ struct ManualTrainingView: View {
                     } catch { self.error = "Could not erase this log. Unlock the phone and retry." }
                 }
             }
-            .onAppear {
-                if !ExternalAccess.adultConfirmed { ExternalAccess.clearTrainingSurfaces() }
-                read()
+            .confirmationDialog("Erase all local data?", isPresented: $eraseEverything, titleVisibility: .visible) {
+                Button("Erase everything", role: .destructive) {
+                    eraseIssue = !DataEraser.eraseAll()
+                    read()
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This permanently removes local workouts, quick sets, photos, settings and saved logs. Apple Health records and backups are managed separately.")
             }
+            .onAppear { read() }
         }
     }
 

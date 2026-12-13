@@ -1,21 +1,25 @@
 import Foundation
 
-/// A missing setup flag can accompany a restored adult log or draft.
-/// Presence protects even newer or unreadable bytes. It grants no access.
 @MainActor
 enum OnboardingRecovery {
-    static func prepare(adultConfirmed: Bool, defaults: UserDefaults, folder: URL) {
-        guard adultConfirmed, TrainingMode.plansAvailable,
-              !defaults.bool(forKey: "onboarded") else { return }
+    /// Presence alone protects older, newer and unreadable data. Never decode or
+    /// replace a workout as part of choosing a first screen.
+    static func hasTraining(defaults: UserDefaults, folder: URL) -> Bool {
         let keys = [TrainingLog.logKey, LiftHistory.key, LiftHistory.dropsKey,
                     TodayPlan.key, SavedRoutines.key, ProgramRun.key, ProgramRun.shelfKey,
                     StationBook.key, "waveWeek"]
-        // Answers and a program preview can exist halfway through setup.
-        // Only committed training storage or a draft counts.
-        let stored = keys.contains { defaults.object(forKey: $0) != nil }
-        guard stored || FileManager.default.fileExists(
-            atPath: folder.appendingPathComponent("workout-in-progress.json").path
-        ) else { return }
+        return keys.contains { defaults.object(forKey: $0) != nil }
+            || FileManager.default.fileExists(atPath: folder.appendingPathComponent("workout-in-progress.json").path)
+    }
+
+    static func prepare(adultConfirmed: Bool, defaults: UserDefaults, folder: URL) {
+        guard adultConfirmed else { return }
+        prepareTraining(allowed: true, defaults: defaults, folder: folder)
+    }
+
+    static func prepareTraining(allowed: Bool, defaults: UserDefaults, folder: URL) {
+        guard allowed, TrainingMode.plansAvailable, !defaults.bool(forKey: "onboarded"),
+              hasTraining(defaults: defaults, folder: folder) else { return }
         defaults.set(true, forKey: "onboarded")
     }
 }

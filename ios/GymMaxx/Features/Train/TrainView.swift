@@ -17,6 +17,7 @@ struct WorkoutPreview: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(WorkoutSession.self) private var session
     @Environment(\.workoutZoom) private var workoutZoom
+    @State private var scrolled = false
     @State private var detail: Lift?
     @State private var pairing: Lift?
     @State private var sharing: RoutineShareSelection?
@@ -53,7 +54,6 @@ struct WorkoutPreview: View {
         let groups = Self.groups(lifts, pairs: day?.pairs ?? session.pairs, rest: day?.pairRest ?? session.pairRest)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                header(now, share: RoutineShareSelection(preview: preview, session: session))
                 if reviewing {
                     Text("\(session.setsDone) completed sets").tTitle()
                         .padding(.top, 10)
@@ -84,16 +84,20 @@ struct WorkoutPreview: View {
             .padding(.bottom, 110)
         }
         .scrollIndicators(.hidden)
+        .trackScrolled($scrolled, threshold: 100)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            header(now, share: RoutineShareSelection(preview: preview, session: session))
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             // Start right above the floating nav, as on Train.
             Button {
                 if session.isActive { session.showsLogger = true }
                 else { session.start() }
             } label: {
-                TrainGoLabel(title: reviewing ? "Review log" : session.isActive ? "Back to workout" : startWord,
-                             primary: !reviewing && !NotificationPlanner.isSuppressed,
-                             icon: reviewing ? "list.bullet" : session.isActive ? "arrow.uturn.forward" : "play.fill")
+                TrainKey(title: reviewing ? "Review log" : session.isActive ? "Resume" : "Start",
+                         primary: !reviewing && !NotificationPlanner.isSuppressed)
             }
+            .accessibilityLabel(reviewing ? "Review log" : session.isActive ? "Resume workout" : "Start " + (preview?.title ?? session.title))
             .buttonStyle(.plain)
             .pressFeel()
             .workoutZoomSource(workoutZoom)
@@ -103,9 +107,7 @@ struct WorkoutPreview: View {
             .background { SlotBackdrop() }
             .accessibilityIdentifier("previewStart")
         }
-        .dayWash(rest: false)
         .bruutBackground()
-        .statusFade(wash: false)
         .sheet(item: $detail) { lift in
             LiftDetailSheet(lift: lift, footer: "Close")
                 .navigationTransition(.zoom(sourceID: lift.id, in: zoom))
@@ -136,21 +138,14 @@ struct WorkoutPreview: View {
         .aheadPage()
     }
 
-    /// "Start Pull", from the day's short name.
-    private var startWord: String {
-        let name = programDay?.name ?? session.title
-        return "Start \(TrainBoardState.shortName(name))"
-    }
-
-    /// Back top left, "Sun, Dec 6 · Today", then Edit and Share as circles.
     private func header(_ now: Date, share: RoutineShareSelection) -> some View {
-        BackHeader(title: reviewing ? "Review" : session.isActive ? "Under way" : "Today", onWash: true, date: Day.header(now)) {
+        LibraryHeader(title: reviewing ? "Review" : session.isActive ? "Under way" : "Today", scrolled: scrolled) {
             HStack(spacing: Space.g2) {
                 if editable {
-                    HeaderCircle(systemName: "slider.horizontal.3", label: "Edit", onWash: true) { editing = true }
+                    HeaderCircle(systemName: "slider.horizontal.3", label: "Edit", onWash: false) { editing = true }
                         .accessibilityIdentifier("previewEdit")
                 }
-                HeaderCircle(systemName: "square.and.arrow.up", label: "Share routine", onWash: true) { sharing = share }
+                HeaderCircle(systemName: "square.and.arrow.up", label: "Share routine", onWash: false) { sharing = share }
                     .accessibilityIdentifier("shareRoutineButton")
             }
         }
@@ -165,7 +160,7 @@ struct WorkoutPreview: View {
         let weekday = (cal.component(.weekday, from: now) + 5) % 7
         let eyebrow = TrainCardWords.eyebrow(weekday: weekday, day: cal.component(.day, from: now),
                                              tail: session.isActive ? "Under way" : "Today")
-        let title = TrainBoardState.shortName(day?.name ?? session.title)
+        let title = day?.title ?? session.title
         let sets = day?.setCount ?? session.setsTotal
         var stats: [TrainStat] = []
         if let m = day.flatMap({ TrainPace.estimate($0) }) ?? TrainPace.estimate(lifts) {
@@ -183,11 +178,9 @@ struct WorkoutPreview: View {
             }
             .frame(height: 14)
             .padding(.horizontal, 2)
-            HStack(alignment: .lastTextBaseline, spacing: Space.g3) {
-                TrainTitle(text: title)
-                    .frame(height: 34, alignment: .leading)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(title).font(TileType.number(28)).tracking(-1.12)
                     .accessibilityIdentifier("previewTitle")
-                Spacer(minLength: Space.g2)
                 TrainStats(stats: stats)
             }
             .padding(.top, 8)
@@ -231,10 +224,7 @@ struct WorkoutPreview: View {
             }
             .padding(.top, 20)
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 18)
-        .padding(.bottom, 8)
-        .background(TrainCardBackground())
+        .trainPanel()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("previewCard")
     }
@@ -282,7 +272,7 @@ struct WorkoutPreview: View {
             .buttonStyle(.plain)
             .matchedTransitionSource(id: lift.id, in: zoom)
             .accessibilityHint("History, records and how to")
-            .accessibilityIdentifier("lift-\(lift.id)")
+            .accessibilityIdentifier(lift.id == "bb-bench-p0" ? "lift-bench" : "lift-\(lift.id)")
             if linkable {
                 Button { pairing = lift } label: {
                     Image(systemName: "link")

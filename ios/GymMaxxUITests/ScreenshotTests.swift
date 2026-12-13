@@ -59,9 +59,7 @@ final class ScreenshotTests: XCTestCase {
         app = XCUIApplication()
         relaunch(Self.ppl)
         openYourNumbers()
-        reveal("calcTile-protein")
-        tap("calcTile-protein")
-        XCTAssertTrue(waitFor("proteinIntroduction"))
+        openProteinCalculator()
         tap("proteinUnits-imperial")
         enter("72", into: "proteinHeight")
         enter("500", into: "proteinWeight")
@@ -76,9 +74,7 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertEqual(element("proteinRange").label, "110 to 145 grams per day")
         if app.keyboards.firstMatch.exists { app.buttons["Done"].firstMatch.tap() }
         back()
-        reveal("calcTile-protein")
-        tap("calcTile-protein")
-        XCTAssertTrue(waitFor("proteinIntroduction"))
+        openProteinCalculator()
         XCTAssertFalse(element("proteinRange").exists)
     }
 
@@ -89,6 +85,8 @@ final class ScreenshotTests: XCTestCase {
         openYourNumbers()
         tap("calcTile-maintenance")
         XCTAssertTrue(waitFor("tdeeIntroduction"))
+        XCTAssertTrue(waitFor("tdeeScope"))
+        reveal("tdeeAge")
         enter("30", into: "tdeeAge")
         enter("72", into: "tdeeHeight")
         enter("500", into: "tdeeWeight")
@@ -113,9 +111,7 @@ final class ScreenshotTests: XCTestCase {
         app = XCUIApplication()
         relaunch(Self.ppl + ["-AppleLocale", "en_US"])
         openYourNumbers()
-        reveal("calcTile-protein")
-        tap("calcTile-protein")
-        XCTAssertTrue(waitFor("proteinIntroduction"))
+        openProteinCalculator()
         tap("proteinUnits-metric")
         enter("180", into: "proteinHeight")
         enter("62.49", into: "proteinWeight")
@@ -139,8 +135,27 @@ final class ScreenshotTests: XCTestCase {
         dir = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"] ?? NSTemporaryDirectory()
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
 
-        // Onboarding: the seven steps, then the zoom into the first Home
-        // and Bruut Pro once over it.
+        // Capture the real tabs on a single seeded account. A label alone
+        // cannot prove that a tab is selected, so check a page-specific view.
+        for (title, marker) in [("Home", "homeWeek"), ("Train", "trainPlan"),
+                                ("Progress", "progressHero"), ("Health", "healthSteps")] {
+            section("Build 17 " + title)
+            relaunch(Self.ppl + ["-untrainedToday", "-stepsToday", "7412"])
+            if title != "Home" { tab(title) }
+            let page = "b17-" + title.lowercased()
+            snap(page + "-rest", expect: marker)
+            if title == "Health" {
+                XCTAssertFalse(element("healthReadiness").exists)
+                XCTAssertFalse(element("healthSleep").exists)
+                XCTAssertFalse(element("healthLabs").exists)
+            }
+            for _ in 0..<4 { app.swipeUp(velocity: .fast) }
+            // A short page may already be at its end.
+            snap(page + "-scroll", expect: "tab." + title, allowSame: true)
+        }
+        app.terminate()
+
+        // Five questions and the payoff lead to Home without any offer.
         section("Onboarding")
         app.launchArguments = ["-uiTesting", "-onboarded", "NO", "-waterOz", "58"]
         app.launch()
@@ -162,16 +177,12 @@ final class ScreenshotTests: XCTestCase {
         tap("gym-0")
         snap("01f-ob-kit", expect: "gym-0")
         tap("obContinue")
-        snap("01g-ob-health", expect: "obConnectHealth")
-        tap("obConnectHealth")
         waitFor("obChangeProgram", 5)
         snap("01h-ob-payoff", expect: "obChangeProgram")
         tap("obHome")
-        waitFor("paywallBuy", 5)
-        snap("01i-pro-sheet", expect: "paywallBuy")
-        tap("plan-monthly")
-        snap("01j-pro-sheet-monthly", expect: "paywallBuy")
-        tap("paywallClose")
+        XCTAssertTrue(waitFor("tab.Home", 10))
+        XCTAssertFalse(element("paywallBuy").exists)
+        XCTAssertFalse(element("obConnectHealth").exists)
 
         // Home on day one: no workout logged yet, so the hero is the day-one
         // card and its button is Start a workout (dayOneStart), not the
@@ -183,10 +194,12 @@ final class ScreenshotTests: XCTestCase {
         // Train, preview and lift details
         // Never having picked a program means My plan; this walk is on the
         // waves, as someone who picked them would be.
-        section("Programs") { launch(Self.newAccount + ["-program", "Training Max Waves"]) }
+        section("Programs")
+        launch(Self.newAccount + ["-program", "Training Max Waves"])
         tab("Train")
         snap("03-train", expect: "changeProgram")
-        tap("changeProgram")
+        reveal("trainPrograms")
+        tap("trainPrograms")
         snap("03b-program-picker", expect: "program-0")
         tap("program-0")
         snap("03c-program-detail", expect: "checkMaxes")
@@ -195,6 +208,7 @@ final class ScreenshotTests: XCTestCase {
         back()
         back()
         back()
+        top()
         tap("trainPlan")
         snap("03e-program-preview", expect: "previewStart")
         back()
@@ -208,9 +222,10 @@ final class ScreenshotTests: XCTestCase {
             launch(Self.newAccount)
             tab("Train")
         }
-        tap("changeProgram")
-        reveal("program-4")
-        tap("program-4")
+        reveal("trainPrograms")
+        tap("trainPrograms")
+        reveal("program-ppl")
+        tap("program-ppl")
         tap("startProgram")
         // Start program pops back to Train. Only a split like push pull legs
         // has Plan to the workout preview (trainPlan), so finding it proves
@@ -273,6 +288,7 @@ final class ScreenshotTests: XCTestCase {
         // The pad stays down until a cell is tapped: open it on set 1's weight.
         waitGone("backToLift")
         tap("weight-0")
+        tap("loggerKeypad")
         tap("key-8")
         tap("key-5")
         snap("10b-logger-dumbbell-pair", expect: "liftTitle", label: "Incline")
@@ -281,13 +297,15 @@ final class ScreenshotTests: XCTestCase {
         snap("10c-exercise-library", expect: "librarySearch")
         reveal("exercise-bb-trap")
         snap("10c2-library-back-icons", expect: "exercise-bb-trap")
-        // The station chips are back at the top, and Leg press is the last
-        // one along: tap() scrolls up to them and along the row first.
+        // The equipment menu includes both kit and station filters.
+        top()
+        tap("libraryEquipmentMenu")
         tap("station-legPress")
-        snap("10c3-library-station", expect: "station-legPress")
-        tap("station-legPress")
+        snap("10c3-library-station", expect: "exercise-m-legpress")
+        tap("libraryClearEquipment")
+        tap("libraryEquipmentMenu")
         tap("kit-Dumbbells")
-        snap("10d-library-dumbbells", expect: "kit-Dumbbells")
+        snap("10d-library-dumbbells", expect: "libraryClearEquipment")
         reveal("exercise-db-row")
         tap("exercise-db-row")
         waitFor("liftKit", 5)
@@ -296,9 +314,11 @@ final class ScreenshotTests: XCTestCase {
         snap("11-workout-accessory", expect: "workoutAccessory")
 
         // Home to Steps, one tap.
-        section("Steps") { launch(Self.newAccount + Self.ppl) }
-        reveal("homeSteps")
-        tap("homeSteps")
+        section("Steps")
+        relaunch(Self.ppl + ["-stepsToday", "7412"])
+        tab("Health")
+        reveal("healthSteps")
+        tap("healthSteps")
         waitFor("stepDial", 5)
         snap("34-steps", expect: "stepDial")
         reveal("stepHours")
@@ -313,10 +333,9 @@ final class ScreenshotTests: XCTestCase {
         top()
         back()
 
-        section("Progress logs") {
-            launch(Self.newAccount + Self.ppl)
-            tab("Progress")
-        }
+        section("Progress logs")
+        launch(Self.newAccount + Self.ppl)
+        tab("Progress")
         reveal("progressBody")
         tap("progressBody")
         snap("16-progress-body", expect: "bodyPane")
@@ -326,12 +345,14 @@ final class ScreenshotTests: XCTestCase {
         snap("17-progress-stack", expect: "supplementsPage")
         back()
 
-        // You
-        section("Profile") { launch(Self.newAccount + Self.ppl) }
-        tap("profileButton")
+        // Fresh profile, independent of the previous Progress scroll position.
+        section("Profile")
+        launch(Self.newAccount + Self.ppl)
+        tap("profileButton", timeout: 15)
         snap("20-profile", expect: "profileClose")
         closeProfile()
-        // Records, badges and recaps live on Progress now.
+        // Use a completed month for the recap and the seeded badges.
+        relaunch(Self.ppl)
         tab("Progress")
         snap("20p-progress", expect: "progressHero")
         reveal("monthlyRecap")
@@ -342,6 +363,8 @@ final class ScreenshotTests: XCTestCase {
         top()
         reveal("progressBadges")
         tap("progressBadges")
+        snap("20b-badge-kinds", expect: "badgeKind-plates")
+        tap("badgeKind-plates")
         reveal("allBadge-three-plates")
         snap("20b-badges", expect: "allBadge-three-plates")
         tap("allBadge-three-plates")
@@ -351,6 +374,9 @@ final class ScreenshotTests: XCTestCase {
         snap("21g-badge-locked")
         closeSheet(swipeIfNoButton: false)
 
+        back()
+        reveal("badgeKind-stepDays")
+        tap("badgeKind-stepDays")
         reveal("allBadge-steps-best")
         tap("allBadge-steps-best")
         snap("34h-steps-award", expect: "badgeSheet")
@@ -358,21 +384,74 @@ final class ScreenshotTests: XCTestCase {
         top()
         back()
 
-        // Settings, notifications and the paywall from Profile
+        back()
+
+        section("Progress and history")
+        relaunch(Self.ppl + ["-demoAtHomeNow", "-homeNow", "2026-12-10T16:00"])
+        tab("Progress")
+        tap("max-bench")
+        snap("progress-bench", expect: "liftHero")
+        reveal("liftSessions")
+        snap("progress-sessions", expect: "liftSessions")
+        reveal("liftHowTo")
+        tap("liftHowTo")
+        snap("progress-how", expect: "howToPage")
+        back()
+        back()
+        reveal("allLifts")
+        tap("allLifts")
+        snap("progress-all-lifts", expect: "allLiftsSearch")
+        back()
+        reveal("progressVolume")
+        tap("progressVolume")
+        snap("progress-volume", expect: "volumeWeeks")
+        back()
+        reveal("progressCalendar")
+        tap("progressCalendar")
+        snap("history-month", expect: "calendarGrid")
+        reveal("calendarDayCard")
+        tap("calendarDayCard")
+        snap("history-workout", expect: "sharePastWorkout")
+        let pastLift = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "pastLift-")).firstMatch
+        if pastLift.waitForExistence(timeout: 5) {
+            tap(pastLift.identifier)
+            reveal("pastSet-1")
+            snap("history-sets", expect: "pastSet-1")
+        } else {
+            XCTFail("The seeded workout needs an expandable lift")
+        }
+        reveal("pastWorkoutNote")
+        tap("pastWorkoutNote")
+        snap("history-note", expect: "noteField")
+        tap("noteCancel")
+        back()
+        back()
+        reveal("plateWall")
+        tap("plateWall")
+        snap("progress-records", expect: "plateWallHero")
+        back()
+        reveal("progressTime")
+        tap("progressTime")
+        snap("progress-time", expect: "timeWeeks")
+        back()
+        top()
+        tap("profileButton")
+
+        // Settings, notifications and data controls from Profile
         section("Settings") {
             launch(Self.newAccount + Self.ppl)
             tap("profileButton")
         }
-        swipeUp(.fast)
+        reveal("openSettings")
         tap("openSettings")
-        waitFor("settingsNotifications", 5)
-        snap("21b-settings", expect: "settingsNotifications")
+        snap("21b-settings", expect: "settingsUnits")
         reveal("privacyPolicy")
         tap("privacyPolicy")
         waitFor("privacyPolicyView", 5)
         snap("21c-privacy-policy", expect: "privacyPolicyView")
         back()
         top()
+        reveal("settingsNotifications")
         tap("settingsNotifications")
         snap("21c-notifications")
         swipeUp()
@@ -383,22 +462,20 @@ final class ScreenshotTests: XCTestCase {
         snap("21f-sounds-haptics", expect: "restSound-bell")
         back()
         back()
-        top()
-        tap("profileTryPro")
-        waitFor("paywallBuy", 5)
-        snap("21e-paywall-from-profile", expect: "paywallBuy")
-        tap("paywallClose")
+        reveal("profileYourData")
+        tap("profileYourData")
+        snap("21e-data-from-profile", expect: "exportCSV")
+        XCTAssertFalse(element("paywallBuy").exists)
+        back()
         // Profile is one screen over the tabs; close it to reach the workout.
         closeProfile()
 
-        // Back to the workout and finish. Started over, there's no workout
-        // running: start one from Train's preview, which opens the logger.
-        section("Finish") {
-            launch(Self.newAccount + Self.ppl)
-            tab("Train")
-            tap("trainPlan", timeout: 8)
-            tap("previewStart")
-        }
+        // Earlier sections may have relaunched the app with a different demo.
+        section("Finish")
+        relaunch(Self.ppl)
+        tab("Train")
+        tap("trainPlan", timeout: 8)
+        tap("previewStart")
         // Finishing with nothing ticked only offers Discard now, so log the
         // first set (230 × 6 is the demo bench's record) and the Done
         // screen shows that real set's numbers.
@@ -468,27 +545,24 @@ final class ScreenshotTests: XCTestCase {
         snap("28d-return-day", expect: "programStart")
         XCTAssertFalse(element("asWritten").exists)
 
-        // With both waiting, the lighter week comes first (it changes this
-        // week's weights); Not yet brings the finished wave up next.
+        // The retired automated deload suggestion must stay absent.
         section("Wave done")
         relaunch(["-waveDone", "YES", "-deloadSuggested", "YES", "-program", "Training Max Waves"])
         tab("Train")
-        waitFor("deloadCard", 10)
-        tap("deloadCard")
-        snap("30b-lighter-week", expect: "takeDeload")
-        tap("deloadNotYet")
+        reveal("waveDone")
+        XCTAssertFalse(element("deloadCard").exists)
         tap("waveDone")
         snap("30-wave-done", expect: "startWave")
 
         // Charts held mid-scrub: the header rewrites in place.
         section("Train charts")
         relaunch(["-chartScrub", "YES"])
+        tab("Progress")
+        reveal("progressVolume")
+        tap("progressVolume")
+        snap("33-volume-weeks", expect: "volumeWeeks")
+        back()
         tab("Train")
-        swipeUp()
-        swipeUp()
-        waitFor("volumeChart", 5)
-        snap("33-volume-scrub", expect: "volumeChart")
-        top()
         tap("trainPlan")
         tap("lift-bench")
         waitFor("strengthChart", 5)
@@ -528,7 +602,8 @@ final class ScreenshotTests: XCTestCase {
             section("Legacy " + fixture)
             relaunch(["-verdict", fixture])
             XCTAssertTrue(waitFor("tab.Progress"))
-            for id in ["tab.Health", "healthPlan", "readinessHero", "healthLabs", "healthSleep"] {
+            XCTAssertTrue(waitFor("tab.Health"))
+            for id in ["healthPlan", "readinessHero", "healthLabs", "healthSleep"] {
                 XCTAssertFalse(element(id).exists)
             }
         }
@@ -537,6 +612,7 @@ final class ScreenshotTests: XCTestCase {
         section("Coach voice and equipment")
         relaunch(Self.ppl)
         tap("profileButton")
+        reveal("coachVoice")
         tap("coachVoice")
         waitFor("voicePicker", 5)
         snap("38-coach-voice", expect: "voicePicker")
@@ -544,12 +620,15 @@ final class ScreenshotTests: XCTestCase {
         snap("38b-coach-voice-raw", expect: "voicePicker")
         tap("voice-Plain")
         back()
+        top()
+        reveal("equipmentSettings")
         tap("equipmentSettings")
         waitFor("barPicker", 5)
         snap("38c-equipment", expect: "barPicker")
         back()
 
-        section("Your numbers") { relaunch(Self.ppl) }
+        section("Your numbers")
+        relaunch(Self.ppl)
         openYourNumbers()
         snap("37-your-numbers", expect: "calcTile-maintenance", settle: 1.2)
         tap("calcTile-maintenance")
@@ -557,23 +636,19 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertFalse(app.buttons["useCalorieBase"].exists)
         back()
         XCTAssertFalse(app.buttons["calcTile-target"].exists)
-        reveal("calcTile-protein")
-        tap("calcTile-protein")
+        openProteinCalculator()
         snap("37c-protein", expect: "proteinIntroduction")
         XCTAssertFalse(element("proteinRange").exists)
         back()
 
-        // The tiles sit in lazy grids: one below the screen isn't built
-        // (so it can't be found) until it's scrolled to. reveal() first.
+        // Body composition reads measurements. It no longer has a tape picker.
         section("Body composition") {
             relaunch(Self.ppl)
             openYourNumbers()
         }
         reveal("calcTile-ffmi")
         tap("calcTile-ffmi")
-        snap("37d-bmi-ffmi", expect: "bf-1")
-        tap("bf-1")
-        snap("37d2-bmi-ffmi-tape", expect: "bf-1")
+        snap("37d-bmi-ffmi", expect: "bodyCompositionIntroduction")
         back()
 
         section("Max") {
@@ -593,12 +668,15 @@ final class ScreenshotTests: XCTestCase {
             relaunch(Self.ppl)
             openYourNumbers()
         }
+        top()
         reveal("calcTile-score")
         tap("calcTile-score")
         snap("37f-strength-score", expect: "scoreGoal")
         segment("IPF GL")
         snap("37f2-strength-score-gl", expect: "scoreGoal")
         back()
+        back()
+        closeProfile()
 
         section("Percent of max") { relaunch(Self.ppl) }
         tab("Train")
@@ -687,14 +765,19 @@ final class ScreenshotTests: XCTestCase {
         section("Trained")
         relaunch([])
         // Home on a normal trained day, top and bottom
-        waitFor("weeklyStreak", 10)
-        snap("26a-home-trained", expect: "weeklyStreak")
+        waitFor("homeWeek", 10)
+        snap("26a-home-trained", expect: "homeWeek")
         swipeUp()
         snap("26b-home-trained-lower")
         top()
         tap("profileButton")
-        waitFor("profileTryPro", 5)
-        snap("20c-profile-trained", expect: "profileTryPro")
+        snap("20c-profile-trained", expect: "profileStats")
+        reveal("profileLessons")
+        tap("profileLessons")
+        snap("20d-profile-lessons", expect: "lesson-0")
+        back()
+        reveal("profileYourData")
+        snap("20e-profile-data", expect: "profileYourData")
         endSection()
 
         var summary: [String] = []
@@ -754,15 +837,25 @@ final class ScreenshotTests: XCTestCase {
         launch(Self.trained + extra)
     }
 
-    /// Progress, Body, then Your numbers.
+    /// The Profile route works without connecting Apple Health.
     @MainActor
     private func openYourNumbers() {
-        tab("Progress")
-        reveal("progressBody")
-        tap("progressBody")
+        tap("profileButton", timeout: 15)
         reveal("yourNumbers")
         tap("yourNumbers")
-        waitFor("calcTile-maintenance", 5)
+        XCTAssertTrue(waitFor("calcTile-maintenance", 5))
+    }
+
+    @MainActor
+    private func openProteinCalculator() {
+        guard !skipping else { return }
+        reveal("calcTile-protein")
+        tap("calcTile-protein")
+        // These tests use synthetic adults. Local eligibility expires on leaving.
+        if !waitFor("proteinIntroduction", 1) {
+            tap("proteinEligibility")
+        }
+        XCTAssertTrue(waitFor("proteinIntroduction"))
     }
 
     // MARK: Checks

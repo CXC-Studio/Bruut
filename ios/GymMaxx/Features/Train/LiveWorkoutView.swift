@@ -16,10 +16,10 @@ struct LiveWorkoutView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.g3) {
             HStack {
-                IconButton(systemName: "chevron.down", label: "Back to the logger") { dismiss() }
+                IconButton(systemName: "xmark", label: "Back to the logger") { dismiss() }
                 Spacer()
                 if !session.isEmptyWorkout { StopControl(liftID: session.stopCandidate) { dismiss() } }
-                IconButton(systemName: "xmark", label: "End workout") { confirmEnd = true }
+                Button("Finish") { confirmEnd = true }.frame(minHeight: 44)
                     .accessibilityIdentifier("endFromLive")
             }
             .padding(.top, Space.g2)
@@ -27,7 +27,7 @@ struct LiveWorkoutView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.g4) {
                     VStack(alignment: .leading, spacing: Space.g1) {
-                        Text(Motion.uiTesting ? "Monday · week 4" : Day.today).tCap()
+                        Text(Day.header(session.startedAt ?? .now)).tCap()
                         Text(session.title)
                             .font(.displayScreen)
                             .textCase(.uppercase)
@@ -69,22 +69,15 @@ struct LiveWorkoutView: View {
         }
         .padding(.horizontal, Space.gutter)
         .bruutBackground()
-        .sheet(isPresented: $adding, onDismiss: { if picked { dismiss() } }) {
+        .fullScreenCover(isPresented: $adding, onDismiss: { if picked { dismiss() } }) {
             ExerciseLibraryView { e in
                 session.addLift(e)
                 picked = true
             }
         }
-        // The same choices as the logger's Finish: save what's ticked, throw
-        // the whole workout away, or carry on. Nothing ticked, nothing to save.
-        .confirmationDialog(session.finishTitle, isPresented: $confirmEnd, titleVisibility: .visible) {
-            if session.hasLoggedWork {
-                Button("Finish and save") { dismiss(); session.finish() }
-            }
-            Button("Discard workout", role: .destructive) { dismiss(); session.discard() }
-            Button("Keep going", role: .cancel) {}
-        } message: {
-            Text(session.finishMessage)
+        .fullScreenCover(isPresented: $confirmEnd) { LoggerFinishPage() }
+        .onChange(of: session.historySaveFailed) { _, failed in
+            if failed { dismiss() }
         }
     }
 
@@ -109,7 +102,6 @@ private struct LiveBoard: View {
     }
 
     var body: some View {
-        let anyRecord = !session.recoveryConflict && !session.newRecords.isEmpty
         VStack(alignment: .leading, spacing: 0) {
             BoardHeader {
                 Text(session.isPaused ? "Paused" : "Under way").boardTag()
@@ -145,7 +137,7 @@ private struct LiveBoard: View {
 
             ForEach(Array(session.lifts.enumerated()), id: \.element.id) { i, lift in
                 Button { pick(i) } label: {
-                    LiveLiftRow(lift: lift, index: i, markSlot: anyRecord)
+                    LiveLiftRow(lift: lift, index: i)
                 }
                 .pressFeel()
                 .accessibilityIdentifier("live-\(lift.id)")
@@ -196,25 +188,25 @@ private struct LiveLiftRow: View {
     @Environment(WorkoutSession.self) private var session
     let lift: Lift
     let index: Int
-    /// Some lift set a record: every row keeps room for the plate.
-    let markSlot: Bool
 
-    private var done: Bool { session.isLiftDone(lift.id) }
+    private var done: Bool { LoggerLayout.finished(sets, drops: session.drops[lift.id] ?? [], skipped: session.skipped.contains(lift.id)) }
     private var now: Bool { index == session.liftIndex && !done }
     private var sets: [SetEntry] { session.sets[lift.id] ?? [] }
     private var record: Bool { session.canLog(lift.id) && session.newRecords.contains(lift.name) }
 
     var body: some View {
-        LiftRow(name: lift.name, glyph: lift.glyph, scheme: scheme, weight: weight,
-                done: done, record: record, markSlot: markSlot,
-                divider: index < session.lifts.count - 1,
-                spoken: spoken)
+        LoggerLiftResult(name: lift.name, glyph: lift.glyph, scheme: scheme, weight: weight,
+                         unit: CompletionReport.unit(lift), done: done, record: record)
+            .overlay(alignment: .bottom) { if index < session.lifts.count - 1 { BoardRule() } }
+            .accessibilityLabel(spoken)
             .accessibilityValue(!session.canLog(lift.id) ? "Stopped" : done ? "Done" : now ? "Now" : "To do")
     }
 
     /// "Set 2 of 4 · now", or "4 × 10 · 12:40" with when it started.
     private var scheme: String {
         guard session.canLog(lift.id) else { return "Stopped" }
+        if session.skipped.contains(lift.id) { return "Skipped" }
+        if !done && sets.allSatisfy(\.done) { return "Drop set left" }
         if now {
             let next = (sets.firstIndex { !$0.done } ?? 0) + 1
             return "Set \(next) of \(sets.count) · now"
@@ -243,5 +235,167 @@ private struct LiveLiftRow: View {
     private var spoken: String {
         let tag = record ? ", Record" : ""
         return "\(lift.name)\(tag), \(scheme), \(lift.equipment.hasWeight ? lift.weightText(top) : "body weight")"
+    }
+}
+
+
+/// Shared by the live overview and the saved receipt. Keep units beside
+/// the number and enough height for a second line on compact phones.
+struct LoggerLiftResult: View {
+    let name: String
+    let glyph: EquipmentGlyph.Kind
+    let scheme: String
+    let weight: String
+    var unit: String?
+    var done = false
+    var record = false
+
+    private var detail: String {
+        guard let unit, !unit.isEmpty else { return scheme }
+        return scheme + " · " + (unit == "each" ? "each hand" : unit)
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            LiftThumb(name: name, glyph: glyph, size: 40)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                if !detail.isEmpty { Text(detail).font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted) }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if !weight.isEmpty {
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Text(weight).font(.custom(AheadFont.bold, size: 16, relativeTo: .callout))
+                        .foregroundStyle(record ? Sprint.gold : Color.white)
+                    if weight != "BW" && weight != "–" {
+                        Text(Units.current.symbol).font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
+                    }
+                }
+                .lineLimit(1).minimumScaleFactor(0.75)
+            }
+            if done { Image(systemName: "checkmark").foregroundStyle(Sprint.green) }
+        }
+        .multilineTextAlignment(.leading).padding(.horizontal, 14)
+        .frame(minHeight: 64).contentShape(.rect)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The confirmation uses the live session, including edits arriving from
+/// the lock screen while this page is open. Only the session commits data.
+struct LoggerFinishPage: View {
+    @Environment(WorkoutSession.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    @State private var discard = false
+
+    private var pendingDrops: Int {
+        session.lifts.filter { !session.skipped.contains($0.id) }.reduce(0) { count, lift in
+            count + (session.drops[lift.id] ?? []).filter { !$0.done }.count
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 16) {
+            HStack {
+                HeaderCircle(systemName: "xmark", label: "Back to the logger") { dismiss() }
+                Spacer()
+                if let end = session.restEndsAt {
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        Text("REST \(max(0, end.timeIntervalSince(context.date)).clock)")
+                            .font(.caption.bold()).monospacedDigit().foregroundStyle(Sprint.steelInk)
+                    }
+                }
+                if !session.isEmptyWorkout {
+                    StopControl(liftID: session.stopCandidate) { dismiss() }
+                }
+            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(session.title.uppercased()).font(LoggerStyle.caps).foregroundStyle(Sprint.muted)
+                    Text(session.finishTitle)
+                        .font(.custom(AheadFont.bold, size: 28, relativeTo: .title)).tracking(-1.12)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(session.finishMessage).font(.subheadline).foregroundStyle(Sprint.muted)
+                    HStack(spacing: 8) {
+                        stat("\(session.setsDone)", "Sets")
+                        stat(Units.total(session.volume), "Volume · \(Units.current.symbol)")
+                    }
+                    if session.setsOpen > 0 || pendingDrops > 0 {
+                        Text("LEFT OUT").font(LoggerStyle.caps).foregroundStyle(Sprint.muted)
+                        VStack(spacing: 0) {
+                            ForEach(session.lifts, id: \.id) { lift in
+                                let left = (session.sets[lift.id] ?? []).filter { !$0.done }.count
+                                let drops = (session.drops[lift.id] ?? []).filter { !$0.done }.count
+                                if !session.skipped.contains(lift.id), left > 0 || drops > 0 {
+                                    HStack {
+                                        Text(lift.name)
+                                        Spacer()
+                                        Text(WorkoutSession.countText(sets: left, drops: drops)).foregroundStyle(Sprint.muted)
+                                    }
+                                    .frame(minHeight: 52)
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .frame(maxWidth: .infinity)
+                        .background(LoggerStyle.card, in: .rect(cornerRadius: 22))
+                        .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(LoggerStyle.line) }
+                    }
+                    Button { discard = true } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Discard this workout")
+                                Text("Nothing will be saved.").font(.caption).foregroundStyle(Sprint.muted)
+                            }
+                            Spacer()
+                            Text("Discard")
+                            Image(systemName: "chevron.right")
+                        }
+                        .padding(16)
+                        .background(LoggerStyle.card, in: .rect(cornerRadius: 22))
+                        .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(LoggerStyle.line) }
+                    }
+                    .accessibilityIdentifier("discardWorkout")
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            VStack(spacing: 12) {
+                Button { dismiss() } label: {
+                    Text("Keep going").frame(maxWidth: .infinity, minHeight: 52)
+                        .background(Sprint.s2, in: .rect(cornerRadius: 14))
+                }
+                if session.hasLoggedWork {
+                    Button {
+                        dismiss()
+                        session.finish()
+                    } label: {
+                        Text("Finish and save").textCase(.uppercase).foregroundStyle(Sprint.onRed)
+                            .frame(maxWidth: .infinity, minHeight: 52)
+                            .background(Sprint.finishAction, in: .rect(cornerRadius: 14))
+                    }
+                    .accessibilityLabel("Finish and save")
+                    .disabled(session.logLocked)
+                }
+            }
+        }
+        .font(.subheadline.weight(.semibold)).foregroundStyle(Color.white)
+        .buttonStyle(.plain).padding(.horizontal, 16).padding(.bottom, 8).bruutBackground()
+        .confirmationDialog("Discard this workout permanently?", isPresented: $discard, titleVisibility: .visible) {
+            Button("Discard workout", role: .destructive) { dismiss(); session.discard() }
+            Button("Keep going", role: .cancel) {}
+        } message: { Text("All completed sets and notes in this workout will be deleted.") }
+        .onChange(of: session.stoppedHere) { _, stopped in if stopped { dismiss() } }
+    }
+
+    private func stat(_ value: String, _ label: String) -> some View {
+        VStack(spacing: 8) {
+            Text(value).font(LoggerStyle.number).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
+            Text(label).font(.caption.weight(.semibold)).foregroundStyle(Sprint.muted)
+        }
+        .padding(16).frame(maxWidth: .infinity)
+        .background(LoggerStyle.card, in: .rect(cornerRadius: 22))
+        .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(LoggerStyle.line) }
     }
 }

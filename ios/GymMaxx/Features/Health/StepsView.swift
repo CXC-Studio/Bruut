@@ -12,6 +12,11 @@ import SwiftUI
 /// days as bars; the goal. With no steps from Apple Health it says the
 /// phone counts them, the goal you already set, and the first awards.
 struct StepsView: View {
+    @AppStorage(TrainingMode.key, store: TrainingMode.store) private var eligibility = ""
+    private var canConnect: Bool {
+        _ = eligibility
+        return ExternalAccess.adultConfirmed
+    }
     @State private var store = StepsStore.shared
     @State private var history = StepHistory.shared
     @State private var chart = StepChartModel()
@@ -34,7 +39,7 @@ struct StepsView: View {
             VStack(alignment: .leading, spacing: 0) {
                 BackHeader(title: "Steps", date: Day.header(HomeDemo.now))
                     .padding(.bottom, 8)
-                if !access.healthAvailable || (!Motion.uiTesting && access.needsAccess)
+                if !canConnect || !access.healthAvailable || (!Motion.uiTesting && access.needsAccess)
                     || (store.loaded && !store.hasSteps && history.days.isEmpty) {
                     quiet
                 } else if !store.loaded {
@@ -113,7 +118,12 @@ struct StepsView: View {
         return VStack(alignment: .leading, spacing: 0) {
             HealthQuietHero(caps: HealthPageWords.stepsQuiet.caps, title: HealthPageWords.stepsQuiet.title,
                             why: why) {
-                if access.needsAccess && !Motion.uiTesting {
+                if !canConnect {
+                    OptionalTrainingAccess()
+                } else if access.needsAccess && !Motion.uiTesting {
+                    Text(StepPermissionCopy.healthRows.map(\.title).joined(separator: " · "))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                     Button {
                         requesting = true
                         Task {

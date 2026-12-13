@@ -85,6 +85,11 @@ enum NotificationPlanner {
 
     static func resumeAfterStop() { gate.resume() }
 
+    /// A timer started by the user is separate from recurring coaching.
+    static func permitsRest(_ ticket: UUID) -> Bool {
+        TrainingMode.canTrain && gate.permits(ticket)
+    }
+
     static func permits(_ ticket: UUID) -> Bool {
         ExternalAccess.adultConfirmed && gate.permits(ticket)
     }
@@ -332,7 +337,7 @@ nonisolated enum NotificationQueue {
             guard restGeneration == ticket else { return }
             await removePending([id])
             guard restGeneration == ticket, NotificationKind.rest.isOn,
-                  NotificationPlanner.permits(generation), deadline > .now else { return }
+                  NotificationPlanner.permitsRest(generation), deadline > .now else { return }
             let content = UNMutableNotificationContent()
             content.title = title
             content.body = body
@@ -341,7 +346,7 @@ nonisolated enum NotificationQueue {
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, deadline.timeIntervalSinceNow), repeats: false)
             let request = UNNotificationRequest(identifier: id, content: content, trigger: trigger)
             try? await UNUserNotificationCenter.current().add(request)
-            if !NotificationPlanner.permits(generation) || !NotificationKind.rest.isOn || restGeneration != ticket {
+            if !NotificationPlanner.permitsRest(generation) || !NotificationKind.rest.isOn || restGeneration != ticket {
                 clearPendingAndDelivered([id])
             }
         }

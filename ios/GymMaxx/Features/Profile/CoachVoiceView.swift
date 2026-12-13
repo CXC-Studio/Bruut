@@ -136,3 +136,78 @@ private struct VoiceCard: View {
         .accessibilityIdentifier("voice-\(voice.rawValue)")
     }
 }
+
+struct ProfileLessonTiles: View {
+    let streak: Int
+    @AppStorage(ProfileLessons.key) private var read = 0
+    @Environment(\.dynamicTypeSize) private var size
+
+    var body: some View {
+        let lessons = ProfileLessons.all
+        let count = lessons.filter { $0.read(in: read) }.count
+        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+        layout {
+            NavigationLink {
+                ProfileLessonLibrary()
+            } label: {
+                ProfilePanel(title: "Lessons") {
+                    Text("\(count) of \(lessons.count)").font(ProfileStyle.metric)
+                    HStack(spacing: 3) {
+                        ForEach(lessons) { item in Circle().fill(item.read(in: read) ? Sprint.green : Sprint.s3) }
+                    }.frame(height: 10).padding(.vertical, 8).accessibilityHidden(true)
+                    Text(count == lessons.count ? "Read again" : "\(lessons.count - count) left to read").font(.caption).foregroundStyle(Sprint.muted)
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("profileLessons")
+            ProfilePanel(title: "Streak") {
+                Text(streak == 1 ? "1 week" : "\(streak) weeks").font(ProfileStyle.metric)
+                HStack(spacing: 3) {
+                    ForEach(0..<14, id: \.self) { n in
+                        RoundedRectangle(cornerRadius: 2).fill(n < streak ? Sprint.green : Sprint.s3)
+                    }
+                }.frame(height: 10).padding(.vertical, 8).accessibilityHidden(true)
+                Text("Weekly training").font(.caption).foregroundStyle(Sprint.muted)
+            }
+        }
+    }
+}
+
+private struct ProfileLessonLibrary: View {
+    @AppStorage(ProfileLessons.key) private var read = 0
+    @State private var open: Int?
+
+    var body: some View {
+        ScrollView {
+            ProfilePanel(title: "Training basics") {
+                ForEach(ProfileLessons.all) { lesson in
+                    DisclosureGroup(isExpanded: Binding(get: { open == lesson.id }, set: { open = $0 ? lesson.id : nil })) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text(lesson.explanation).font(.subheadline).foregroundStyle(Sprint.muted)
+                            Button(lesson.read(in: read) ? "Close" : "Got it") {
+                                read |= 1 << lesson.id
+                                open = nil
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(Sprint.s2, in: .rect(cornerRadius: 14))
+                            .accessibilityIdentifier("lessonRead-\(lesson.id)")
+                        }.padding(.bottom, 12)
+                    } label: {
+                        HStack {
+                            Text(lesson.title).font(.subheadline.weight(.semibold))
+                            if lesson.read(in: read) {
+                                Image(systemName: "checkmark").foregroundStyle(Sprint.green).accessibilityLabel("Read")
+                            }
+                        }.frame(minHeight: 52)
+                    }.accessibilityIdentifier("lesson-\(lesson.id)")
+                    Divider()
+                }
+            }.padding(16)
+        }
+        .tint(.white)
+        .background(ProfileStyle.page.ignoresSafeArea())
+        .navigationTitle("Lessons")
+        .toolbarVisibility(.visible, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}

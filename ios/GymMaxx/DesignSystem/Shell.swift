@@ -1,16 +1,16 @@
 import SwiftUI
 
 // The app's shell (design/bruut-ahead/DESIGN.md, "Bottom nav" and "Look"):
-// the three tabs, the floating nav with the red pill on the current one,
+// the four tabs, the floating nav with the red pill on the current one,
 // the one-line day header with the avatar, and the day's wash behind
 // Home, Train and Progress.
 
 // MARK: - Tabs
 
-/// The three tabs, in the nav's order. Profile isn't one: it opens from the
+/// The four tabs, in the nav's order. Profile isn't one: it opens from the
 /// avatar (`ProfilePresenter`).
 enum AppTab: String, Hashable, CaseIterable, Identifiable {
-    case home, train, progress
+    case home, train, progress, health
 
     var id: Self { self }
 
@@ -19,6 +19,7 @@ enum AppTab: String, Hashable, CaseIterable, Identifiable {
         case .home: "Home"
         case .train: "Train"
         case .progress: "Progress"
+        case .health: "Health"
         }
     }
 
@@ -27,13 +28,14 @@ enum AppTab: String, Hashable, CaseIterable, Identifiable {
         case .home: "house.fill"
         case .train: "dumbbell.fill"
         case .progress: "chart.bar.fill"
+        case .health: "heart.fill"
         }
     }
 }
 
 // MARK: - Bottom nav
 
-/// The floating Liquid Glass pill (nav-30, GLASS11): 58 tall, fully
+/// The floating Liquid Glass pill (nav-31, GLASS11): 58 tall, fully
 /// rounded, the system's glass tinted dark (#1C1C20 at 46%). The current tab
 /// is a solid brand red pill (44 tall, never tinted glass) with a black icon
 /// and its name; the others are icons only in white 90%, 50 × 44. The pill
@@ -76,6 +78,7 @@ struct BottomNav: View {
         .padding(7)
         .frame(height: Self.height)
         .glassEffect(.regular.tint(Self.tint), in: .capsule)
+        .shadow(color: .black.opacity(0.45), radius: 6, y: 2)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Tabs")
         .accessibilityIdentifier("bottomNav")
@@ -92,6 +95,14 @@ struct BottomNav: View {
                 Image(systemName: tab.symbol)
                     .font(.system(size: 17, weight: .bold))
                     .frame(height: 20)
+                    .overlay {
+                        if tab == .health {
+                            Image(systemName: "waveform.path.ecg")
+                                .font(.system(size: 10, weight: .black))
+                                .blendMode(.destinationOut)
+                        }
+                    }
+                    .compositingGroup()
                 if on {
                     Text(tab.title)
                         .font(.system(size: 14, weight: .bold))
@@ -220,44 +231,74 @@ extension View {
         background { DayWash(rest: rest) }
     }
 
-    /// Fades content out under the status bar into black: for a page with
-    /// no wash.
-    func statusFade(_ color: Color = Sprint.bg) -> some View {
-        overlay { StatusFade { color } }
+    /// Scroll behind solid page black right up to the status boundary.
+    func statusFade(_ color: Color = HomeOpen.page) -> some View {
+        overlay {
+            GeometryReader { g in
+                color.frame(height: g.safeAreaInsets.top)
+                    .ignoresSafeArea(edges: .top)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
     }
 
-    /// Fades content out under the status bar into the day's wash: for a
-    /// washed page (`dayWash`). It draws the wash itself, the same colours
-    /// at the same place, so content goes into exactly what's behind it.
     func statusFade(wash rest: Bool, height: CGFloat = 580) -> some View {
-        overlay { StatusFade { DayWash(rest: rest, height: height) } }
+        statusFade(HomeOpen.page)
     }
 }
 
-/// What goes over content under the status bar: the page's own background,
-/// solid over the top of the status bar and gone by its bottom edge, so
-/// content scrolls up into it and nothing below the status bar is tinted.
-///
-/// It used to be one flat colour (the wash's top red) reaching 10 pt below
-/// the status bar and still 85% strong half way down. The wash under it
-/// darkens from that red, so the band read as a red smear over the cards
-/// and their words just under the status bar (owner, 9 Dec 2026).
-private struct StatusFade<Fill: View>: View {
-    @ViewBuilder var fill: Fill
+struct BruutTabHeader: View {
+    let title: String
+    var date: Date = .now
+    var home = false
+    var streak = 0
+    var trained = false
+    @Environment(\.verticalSizeClass) private var verticalSize
+    @Environment(\.dynamicTypeSize) private var type
+    @State private var compact = false
 
     var body: some View {
-        GeometryReader { g in
-            fill
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .mask(alignment: .top) {
-                    LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.6),
-                                           .init(color: .black.opacity(0), location: 1)],
-                                   startPoint: .top, endPoint: .bottom)
-                        .frame(height: max(1, g.safeAreaInsets.top))
+        VStack(spacing: 5) {
+            HStack {
+                HomeBMark()
+                Spacer()
+                ProfileButton(size: 36).splashArrival(home ? .avatar : nil)
+            }
+            .frame(minHeight: 44)
+            if !title.isEmpty {
+                let layout = type.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                    : AnyLayout(HStackLayout(spacing: 8))
+                layout {
+                    Text(title)
+                        .lineLimit(type.isAccessibilitySize ? nil : 1)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier(home ? "homeGreeting" : "dayHeader")
+                    if streak > 0 {
+                        HStack(spacing: 6) {
+                            if trained {
+                                Image(systemName: "checkmark").font(.system(size: 13, weight: .bold))
+                                    .foregroundStyle(HomeOpen.green)
+                                    .accessibilityLabel("Trained this week")
+                            }
+                            Text("\(streak)-week streak").foregroundStyle(trained ? Color.white : HomeOpen.grey)
+                        }.fixedSize(horizontal: !type.isAccessibilitySize, vertical: false)
+                    } else {
+                        Text(HomeDate.line(date)).foregroundStyle(HomeOpen.grey)
+                            .accessibilityIdentifier("homeDate")
+                    }
                 }
-                .ignoresSafeArea()
+                .font(HomeType.font(15, .medium, type))
+                .foregroundStyle(.white)
+                .frame(minHeight: 20)
+                .splashArrival(home ? .greeting : nil)
+            }
         }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        .padding(.top, compact || verticalSize == .compact ? 4 : 12)
+        .onGeometryChange(for: Bool.self) { proxy in
+            proxy.size.width <= 343
+        } action: { compact = $0 }
     }
 }

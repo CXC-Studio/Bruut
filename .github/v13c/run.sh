@@ -8,8 +8,7 @@ out="$RUNNER_TEMP/apple-results"
 mkdir -p "$out"
 exec > >(tee "$out/session.log") 2>&1
 test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
-test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD:ios)" = 6c6b550d54160ef6063a32554464e517c7cf97b6
-test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD^:ios)" = 6c6b550d54160ef6063a32554464e517c7cf97b6
+test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD:ios)" = 2dd1da074db6e787dafd399bc90a5fc9c6a416ad
 echo "$GITHUB_SHA" > "$out/verification-commit"
 python3 "$kit/stage.py" "$GITHUB_WORKSPACE" "$out"
 cd "$out/ios"
@@ -41,7 +40,7 @@ xcodegen --version
 xcodegen generate
 plutil -convert json -o "$out/project.json" GymMaxx.xcodeproj/project.pbxproj
 python3 Scripts/verify-build.py sources "$out/project.json"
-id=$(xcrun simctl create "BRUUT-V13C-$GITHUB_RUN_ID" "$(cat "$out/type")" "$(cat "$out/runtime")")
+id=$(xcrun simctl create "BRUUT-17-$GITHUB_RUN_ID" "$(cat "$out/type")" "$(cat "$out/runtime")")
 [[ "$id" =~ ^[0-9A-Fa-f-]{36}$ ]] || exit 2
 echo "$id" | tee "$out/new-device.txt"
 trap 'xcrun simctl shutdown "$id" >/dev/null 2>&1 || true; xcrun simctl delete "$id" >/dev/null 2>&1 || true' EXIT
@@ -75,6 +74,7 @@ if ! xcodebuild build-for-testing "${args[@]}" -resultBundlePath "$out/build.xcr
   exit 1
 fi
 tail -5 "$out/build.log"
+echo 'build_ok=yes' >> "$GITHUB_OUTPUT"
 
 wait "$bootpid" || { tail -30 "$out/simulator.log"; exit 1; }
         suites=(-only-testing:GymMaxxUITests/TrainingAccessTests)
@@ -86,7 +86,7 @@ wait "$bootpid" || { tail -30 "$out/simulator.log"; exit 1; }
                          -only-testing:GymMaxxTests/AccessPrivacyV8Tests)
             else
                 suites+=(-only-testing:GymMaxxTests -only-testing:GymMaxxUITests/DoneFlowTests -only-testing:GymMaxxUITests/MachineSetupTests
-                         -only-testing:GymMaxxUITests/StopFlowTests -only-testing:GymMaxxUITests/RetainedRoutesV9Tests
+                         -only-testing:GymMaxxUITests/StopFlowTests -only-testing:GymMaxxUITests/RetainedRoutesV9Tests -only-testing:GymMaxxUITests/ProfileB17UITests -only-testing:GymMaxxUITests/LocalSetup17Tests
                          -only-testing:GymMaxxUITests/ScreenshotTests/testProteinReferenceIsTransient
                          -only-testing:GymMaxxUITests/ScreenshotTests/testProteinPreservesEnteredPrecision
                          -only-testing:GymMaxxUITests/ScreenshotTests/testEnergyExtrapolationIsTransient)
@@ -97,7 +97,7 @@ wc -l "$out/discovered.txt"
 rc=0
 xcodebuild test-without-building "${args[@]}" "${suites[@]}" -resultBundlePath "$out/test.xcresult" > "$out/test.log" 2>&1 || rc=$?
 echo "$rc" > "$out/test.exit"
-grep -E 'error:|recorded an issue|failed after|Test run with|TEST (FAILED|SUCCEEDED)|Test Case .* failed' "$out/test.log" | cut -c1-400 | tail -100 || true
+grep -E 'error:|recorded an issue|failed after|Test run with|TEST (FAILED|SUCCEEDED)|Test Case .* failed' "$out/test.log" | cut -c1-400 | tail -130 || true
 for kind in tests summary; do
   xcrun xcresulttool get test-results "$kind" --path "$out/test.xcresult" > "$out/$kind.json"
 done

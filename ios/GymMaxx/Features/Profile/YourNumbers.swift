@@ -157,8 +157,6 @@ struct YourNumbersView: View {
 
     enum Page: String { case maintenance, protein, bodyFat, ffmi, max, score }
 
-    /// The calculators under the hero, in this order.
-    private static let rows: [Page] = [.protein, .max, .score, .bodyFat, .ffmi]
 
     private struct Tile: Identifiable {
         let page: Page
@@ -170,7 +168,7 @@ struct YourNumbersView: View {
 
         /// The value as the row shows it, like "2,450 kcal".
         var valueText: String {
-            guard let value else { return "–" }
+            guard let value else { return "" }
             return unit.isEmpty ? value : unit == "%" ? "\(value)%" : "\(value) \(unit)"
         }
     }
@@ -190,38 +188,68 @@ struct YourNumbersView: View {
         let total = sets?.reduce(0) { $0 + $1.estimatedMax } ?? 0
         let dots = sets?.count == 3 ? n.score(.dots, totalLb: total) : nil
         return [
-            Tile(page: .maintenance, title: "Daily energy use", value: nil, unit: "", sub: "Estimate your TDEE"),
-            Tile(page: .protein, title: "Daily protein", value: nil, unit: "", sub: "Estimate a range for lifting"),
+            Tile(page: .maintenance, title: "Maintenance", value: nil, unit: "", sub: "Daily energy expenditure · ages 19–100"),
+            Tile(page: .protein, title: "Protein", value: nil, unit: "", sub: "Daily range for adults who lift"),
             Tile(page: .bodyFat, title: "Body fat", value: n.stats.bodyFat.map(n0), unit: "%", sub: n.stats.bodyFatSource ?? "Add it in Body"),
             Tile(page: .ffmi, title: "Adjusted FFMI", value: ffmi.map(n1), unit: "", sub: bmi.map { "BMI says \(n1($0))" } ?? "Needs height"),
             Tile(page: .max, title: "Estimated bench max", value: bench.map { lifted($0.estimatedMax) }, unit: Units.current.symbol,
                  sub: bench.map { "\(Units.number($0.weight)) × \($0.reps) · \($0.when)" } ?? changed ?? "No recent matched set"),
             Tile(page: .score, title: "DOTS", value: dots.map(n0), unit: "",
-                 sub: changed ?? (scoreGoal.isEmpty ? "Total \(lifted(total)) \(Units.current.symbol)" : "Goal: \(scoreGoal)")),
+                 sub: changed ?? (scoreGoal.isEmpty ? (sets?.count == 3 ? "Total \(lifted(total)) \(Units.current.symbol)" : "Squat, bench and deadlift") : "Goal: \(scoreGoal)")),
         ]
     }
 
     var body: some View {
         let all = tiles
-        CalcScreen(title: "Your numbers") {
-            link(.maintenance, in: all, radius: Radius.card) { hero($0) }
-
-            BodyRefreshNotice()
-            Board("Calculators") {
-                EmptyView()
-            } content: {
-                ForEach(Array(Self.rows.enumerated()), id: \.element) { k, p in
-                    link(p, in: all, radius: 0) { row($0, symbol: symbol(p), divider: k < Self.rows.count - 1) }
+        let connected = ExternalAccess.adultConfirmed
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("CALCULATORS").font(.caption2.bold()).tracking(1).foregroundStyle(Sprint.muted)
+                    Text("Your numbers").font(ProfileStyle.identity).accessibilityAddTraits(.isHeader)
+                    Text("Estimates · they stay on your phone").font(.subheadline)
+                }
+                calculatorPanel("Daily estimates", pages: [.maintenance, .protein], all: all)
+                calculatorPanel("Strength", pages: connected ? [.max, .score] : [.max], all: all)
+                if connected {
+                    BodyRefreshNotice()
+                    calculatorPanel("Body", pages: [.bodyFat, .ffmi], all: all)
+                }
+                ProfilePanel(title: "How these are worked out") {
+                    Text("Energy uses your age, weight, height, sex category and typical activity. Protein uses your height and weight. Both give ranges and discard your entries when you leave.")
+                        .font(.subheadline).foregroundStyle(Sprint.muted)
+                }
+                if connected, numbers.canConnect {
+                    ContextLine(text: "Apple Health can supply height, weight, body fat and sex for body composition and strength scores. Energy and protein estimates use only the details you enter in each calculator.")
+                    Button("Connect Apple Health") { Task { await numbers.connect() } }
+                        .buttonStyle(.sprint(.secondary, .medium))
                 }
             }
+            .padding(16).padding(.bottom, 24)
+        }
+        .background(ProfileStyle.page.ignoresSafeArea())
+        .navigationTitle("")
+        .toolbarVisibility(.visible, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.inline)
+        .task { if connected { await numbers.refresh() } }
+    }
 
-            if numbers.canConnect {
-                ContextLine(text: "Apple Health can supply height, weight, body fat and sex for body composition and strength scores. Energy and protein estimates use only the details you enter in each calculator.")
-                Button("Connect Apple Health") { Task { await numbers.connect() } }
-                    .buttonStyle(.sprint(.secondary, .medium))
+    private func calculatorPanel(_ title: String, pages: [Page], all: [Tile]) -> some View {
+        ProfilePanel(title: title) {
+            ForEach(pages, id: \.self) { p in
+                if let t = all.first(where: { $0.page == p }) {
+                    NavigationLink {
+                        page(p).zoomDestination(p, in: zoom)
+                    } label: {
+                        ProfileRow(icon: symbol(p), title: t.title, detail: t.sub,
+                                   value: t.value == nil ? nil : t.valueText, divider: p != pages.last)
+                            .zoomSource(p, in: zoom, cornerRadius: 12)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("calcTile-\(p.rawValue)")
+                }
             }
         }
-        .task { await numbers.refresh() }
     }
 
     private func symbol(_ p: Page) -> String {
@@ -233,44 +261,6 @@ struct YourNumbersView: View {
         case .bodyFat: "percent"
         case .ffmi: "figure.strengthtraining.traditional"
         }
-    }
-
-    private func link<L: View>(_ p: Page, in all: [Tile], radius: CGFloat, @ViewBuilder label: (Tile) -> L) -> some View {
-        NavigationLink {
-            page(p).zoomDestination(p, in: zoom)
-        } label: {
-            label(all.first { $0.page == p } ?? all[0]).zoomSource(p, in: zoom, cornerRadius: radius)
-        }
-        .pressFeel()
-        .accessibilityIdentifier("calcTile-\(p.rawValue)")
-    }
-
-    private func hero(_ t: Tile) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            BoardHeader {
-                Text(t.title).boardTag()
-            } trailing: {
-                Image(systemName: "chevron.right").foregroundStyle(Sprint.faint)
-            }
-            VStack(alignment: .leading, spacing: Space.g1) {
-                Text(t.sub).font(.title2.bold())
-                Text("See a range for the energy you use each day, including training. For ages 19–100.").tSub()
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(14)
-        }
-        .boardCard()
-        .contentShape(.rect)
-        .accessibilityElement(children: .combine)
-        .accessibilityHint("Opens the calculator")
-    }
-
-    private func row(_ t: Tile, symbol: String, divider: Bool) -> some View {
-        BoardRow(icon: symbol, title: t.title, detail: t.sub.isEmpty ? nil : t.sub, value: t.page == .protein ? nil : t.valueText,
-                 chevron: true, divider: divider)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(t.page == .protein ? "\(t.title). \(t.sub)" : "\(t.title), \(t.value ?? "not set") \(t.unit). \(t.sub)")
-            .accessibilityHint("Opens the calculator")
     }
 
     @ViewBuilder private func page(_ p: Page) -> some View {
@@ -288,6 +278,7 @@ struct YourNumbersView: View {
 
 /// Transient input only. Neither the profile nor Apple Health supplies a measurement.
 private struct ProteinCalc: View {
+    @State private var localAdult = false
     @State private var units = BodyUnits.app
     @State private var height = ""
     @State private var weight = ""
@@ -295,7 +286,13 @@ private struct ProteinCalc: View {
 
     var body: some View {
         CalcScreen(title: "Daily protein") {
-            if ExternalAccess.adultConfirmed {
+            if !ExternalAccess.adultConfirmed {
+                Toggle("I’m 18 or older", isOn: $localAdult)
+                    .accessibilityIdentifier("proteinEligibility")
+                    .tint(Sprint.green)
+                ContextLine(text: "This adult reference is optional. Your answer stays in this calculator.")
+            }
+            if ExternalAccess.adultConfirmed || localAdult {
                 ContextLine(text: "A general range for adults who lift and eat about as much energy as they use. It includes protein from all food and drinks. Supplements are optional.")
                     .accessibilityIdentifier("proteinIntroduction")
                 Board("Your measurements") {
@@ -314,7 +311,7 @@ private struct ProteinCalc: View {
                     }
                     .padding(14)
                 }
-                if let estimate = ProteinEstimate(adultConfirmed: ExternalAccess.adultConfirmed,
+                if let estimate = ProteinEstimate(adultConfirmed: ExternalAccess.adultConfirmed || localAdult,
                                                    height: height, weight: weight, imperial: units == .imperial) {
                     result(estimate)
                 } else if height.isEmpty || weight.isEmpty {
@@ -342,8 +339,6 @@ private struct ProteinCalc: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, Space.g2)
                 }
-            } else {
-                ContextLine(text: "This calculator requires adult access.")
             }
         }
         .scrollDismissesKeyboard(.interactively)
@@ -413,7 +408,7 @@ struct MaintenanceCalc: View {
     @FocusState private var editing: Bool
 
     private var estimate: TDEE? {
-        TDEE(adultConfirmed: ExternalAccess.adultConfirmed,
+        TDEE(adultConfirmed: (Int(age) ?? 0) >= 19,
              age: Int(age), sex: sex, activity: activity,
              heightCm: TDEE.measurement(height).map(units.centimetres),
              weightKg: TDEE.measurement(weight).map(units.kilograms), imperial: units == .imperial)
@@ -424,15 +419,11 @@ struct MaintenanceCalc: View {
             ContextLine(text: "Total daily energy expenditure (TDEE) estimates how much energy your body uses in a typical day, including exercise. It doesn’t tell you how much to eat.")
                 .accessibilityIdentifier("tdeeIntroduction")
 
-            if ExternalAccess.adultConfirmed {
-                ContextLine(text: "For adults aged 19–100 at a stable weight. The equation doesn’t account for pregnancy or breastfeeding.")
-                    .accessibilityIdentifier("tdeeScope")
-                measurements
-                activityPicker
-                result
-            } else {
-                ContextLine(text: "This calculator requires adult access and supports ages 19–100.")
-            }
+            ContextLine(text: "For adults aged 19–100 at a stable weight. The equation doesn’t account for pregnancy or breastfeeding.")
+                .accessibilityIdentifier("tdeeScope")
+            measurements
+            activityPicker
+            result
             ContextLine(text: "Your entries stay in this calculator and are discarded when you close it.")
         }
         .scrollDismissesKeyboard(.interactively)
@@ -577,6 +568,7 @@ struct BodyCompCalc: View {
         CalcScreen(title: "Body measurements") {
             BodyRefreshNotice()
             ContextLine(text: "BMI uses total weight. FFMI uses fat-free mass, including bone and water as well as muscle. Neither number diagnoses health or measures strength.")
+                .accessibilityIdentifier("bodyCompositionIntroduction")
             if let kg = numbers.kg, let m = numbers.meters, kg > 0, kg.isFinite, m > 0, m.isFinite {
                 let bmi = BodyMath.bmi(kg: kg, m: m)
                 ContextLine(text: "BMI · \(n1(bmi)) kg/m²")
@@ -857,7 +849,7 @@ struct ScoreCalc: View {
                             Circle().fill(Color.white).frame(width: 8, height: 8).offset(x: 4, y: -4)
                         }
                         .accessibilityHidden(true)
-                    Text("Up \(Int(last - first)) points since September").tSub()
+                    Text("\(Int(last - first)) points over this period").tSub()
                 } else {
                     Text("Your estimate uses matching recent sets or saved setup values.").tSub()
                 }

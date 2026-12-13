@@ -5,6 +5,11 @@ import SwiftUI
 /// one), the unit, your drink, and saving to Apple Health. The caller
 /// draws the card around them.
 struct WaterSettingsRows: View {
+    @AppStorage(TrainingMode.key, store: TrainingMode.store) private var eligibility = ""
+    private var canConnect: Bool {
+        _ = eligibility
+        return ExternalAccess.adultConfirmed
+    }
     @State private var water = WaterStore.shared
     @State private var typingGoal = false
     @State private var goalDraft = ""
@@ -141,25 +146,27 @@ struct WaterSettingsRows: View {
                 .accessibilityIdentifier("waterTileStyle")
             }
 
-            Toggle(isOn: healthBinding) {
-                VStack(alignment: .leading, spacing: Space.g1) {
-                    Text("Save water to Apple Health").tTitle()
-                    HStack(alignment: .firstTextBaseline, spacing: Space.g1) {
-                        if water.healthStatus == .denied {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(Sprint.warning)
-                                .accessibilityHidden(true)
+            if canConnect {
+                Toggle(isOn: healthBinding) {
+                    VStack(alignment: .leading, spacing: Space.g1) {
+                        Text("Save water to Apple Health").tTitle()
+                        HStack(alignment: .firstTextBaseline, spacing: Space.g1) {
+                            if water.healthStatus == .denied {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(Sprint.warning)
+                                    .accessibilityHidden(true)
+                            }
+                            Text(healthSub).tSub()
+                                .fixedSize(horizontal: false, vertical: true)
                         }
-                        Text(healthSub).tSub()
-                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
+                .tint(Sprint.done)
+                .disabled(water.healthStatus == .unavailable || enabling)
+                .padding(.vertical, Space.g3)
+                .accessibilityIdentifier("waterHealth")
             }
-            .tint(Sprint.done)
-            .disabled(water.healthStatus == .unavailable || enabling)
-            .padding(.vertical, Space.g3)
-            .accessibilityIdentifier("waterHealth")
         }
         .sheet(isPresented: $choosingDrink) { YourDrinkSheet() }
         .alert("Daily goal", isPresented: $typingGoal) {
