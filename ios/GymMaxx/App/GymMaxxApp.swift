@@ -1,0 +1,1034 @@
+import SwiftUI
+import UserNotifications
+import Combine
+
+@main
+struct GymMaxxApp: App {
+    /// Health's step observer, set up as the app launches (StepsWake).
+    @UIApplicationDelegateAdaptor(BruutAppDelegate.self) private var appDelegate
+    /// The unit tests run inside the app. Then it shows nothing and starts
+    /// nothing: no onboarding, Health, notifications or widgets.
+    #if DEBUG || targetEnvironment(simulator)
+    static let hostsUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+    #else
+    static let hostsUnitTests = false
+    #endif
+
+    init() {
+        #if DEBUG
+        // Dedicated UI simulator only. Do not change anyone's workout data.
+        let args = ProcessInfo.processInfo.arguments
+        #if targetEnvironment(simulator)
+        // The preview's -programDone must match the stored cursor checked by
+        // Start. Seed only the two explicit UI walks in a private test suite.
+        if args.contains("-uiTesting"), args.contains("-seedProgramRun"),
+           let program = TodayWorkout.chosenProgram,
+           let done = Int(UserDefaults.standard.string(forKey: "programDone") ?? ""), done == 1,
+           let scratch = UserDefaults(suiteName: "bruut.ui.program." + UUID().uuidString) {
+            ProgramRun.defaults = scratch
+            scratch.set(program.name, forKey: ProgramRun.selectionKey)
+            let run = ProgramProgress(program: program.id, done: done, perWeek: ProgramRun.perWeek(program),
+                                      started: Date.now.addingTimeInterval(-86_400))
+            ProgramRun.save(run)
+        }
+        #endif
+        if args.contains("-uiTesting") && args.contains("-testAccess") && args.contains("-chooseMode") {
+            TrainingMode.store?.removeObject(forKey: TrainingMode.key)
+        }
+        #endif
+        // A pending Start belongs to the live payoff only. Never launch a
+        // workout from a stale preference after a cold start or restore.
+        if !Self.hostsUnitTests, !Motion.uiTesting, ExternalAccess.adultConfirmed { ProOffer.clear() }
+    }
+
+    /// The weight unit, once per install: a phone that has already been
+    /// through onboarding stays on pounds (everything it showed was in
+    /// pounds); a new install starts on its region's unit (kilograms
+    /// outside the US). Settings › Units changes it any time. The unit
+    /// tests and the screenshot walk (-weightUnit) set their own.
+    fileprivate static func settleUnit() {
+        guard !hostsUnitTests else { return }
+        if !Motion.uiTesting, !Units.isSet {
+            Units.set(UserDefaults.standard.bool(forKey: "onboarded") ? .lb : WeightUnit.forRegion())
+        }
+        Units.mirror()
+    }
+
+    var body: some Scene {
+        WindowGroup { TrainingRouter() }
+    }
+}
+
+/// The adult session restores saved plans and registers live controls at
+/// initialisation. Do not construct it while choosing or logging manually.
+private struct TrainingRouter: View {
+    @AppStorage(TrainingMode.key, store: TrainingMode.store) private var mode = TrainingMode.choose.rawValue
+    var body: some View {
+        Group {
+            if GymMaxxApp.hostsUnitTests {
+                Color.clear
+            } else if mode == TrainingMode.manual.rawValue && !ExternalAccess.adultConfirmed {
+                ManualTrainingView(selection: $mode)
+            } else if ExternalAccess.adultConfirmed {
+                AdultTrainingRoot()
+            } else {
+                TrainingAccessView(selection: $mode)
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+}
+
+private struct AdultTrainingRoot: View {
+    @State private var session: WorkoutSession = {
+        // Establish the legacy unit and restore flag before the session
+        // attempts to recover a draft. The router already checked access.
+        if !Motion.uiTesting {
+            OnboardingRecovery.prepare(adultConfirmed: ExternalAccess.adultConfirmed,
+                                        defaults: .standard, folder: .applicationSupportDirectory)
+        }
+        GymMaxxApp.settleUnit()
+        return WorkoutSession()
+    }()
+    @AppStorage("onboarded") private var onboarded = false
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var received: SharedRoutine?
+    @State private var returning = false
+    @State private var healthRefresh: Task<Void, Never>?
+    // Remember which data was open across two rapid returns. A previous
+    // refresh may have invalidated the old values but not finished reading.
+    @State private var reloadBody = false
+    @State private var reloadProfile = false
+    @State private var reloadStepHistory = false
+    /// Set when onboarding finishes. A launch argument like -onboarded NO
+    /// outranks anything written to UserDefaults, so the stored flag alone
+    /// can't end a UI test's first run.
+    @State private var finishedFirstRun = false
+    /// Cold start only (SplashPlan): a fresh process shows the splash once,
+    /// a warm return, a deep link or a UI test skips it.
+    @State private var splash = SplashStage.shared.live
+    /// The splash after onboarding's payoff into the first Home.
+    @State private var handoff = SplashClock.forcedHandoff
+
+    private var stepWindowDeadline: Date? {
+        guard scenePhase == .active, onboarded || finishedFirstRun,
+              ExternalAccess.adultConfirmed, !Motion.uiTesting else { return nil }
+        let steps = StepsStore.shared
+        guard steps.adjustAfterLegs, let finish = steps.legFinish else { return nil }
+        return finish.addingTimeInterval(StepAdjustment.window)
+    }
+
+    var body: some View {
+        let deadline = stepWindowDeadline
+        Group {
+            if let page = WidgetGallery.page {
+                // The screenshot walk's widget gallery (-uiTesting only).
+                WidgetGalleryView(page: page)
+            } else if onboarded || finishedFirstRun {
+                RootView()
+                    .transition(.opacity)
+            } else {
+                FirstRunView { _ in
+                    // The payoff plays the splash into the first Home.
+                    SplashStage.shared.live = true
+                    handoff = true
+                    splash = true
+                    onboarded = true
+                    finishedFirstRun = true
+                }
+                    .transition(.opacity)
+            }
+        }
+        // Home is laid out and working under the splash from the first
+        // frame; its pieces arrive as the splash ends (splashArrival).
+        .overlay {
+            if splash {
+                // Its last frame is Home, so it just goes.
+                SplashView(handoff: handoff) {
+                    splash = false
+                    handoff = false
+                }
+            }
+        }
+        .environment(session)
+        .preferredColorScheme(.dark)
+        // Selection is white, never red (red is the brand and the nav's
+        // pill): back chevrons, ProgressView and alert buttons.
+        // Toggles are the one exception: on reads green (BruutToggleStyle).
+        .tint(.white)
+        .toggleStyle(.bruut)
+        // UI tests: nothing animates, so queries never wait on motion.
+        .transaction { if Motion.uiTesting { $0.disablesAnimations = true } }
+        .onOpenURL { splash = false; route($0) }
+        .task {
+            guard ExternalAccess.adultConfirmed else { return }
+            UNUserNotificationCenter.current().delegate = NotificationRouter.shared
+            NotificationRouter.shared.open = { route($0) }
+            // Start Workout and the other App Intents that open the app.
+            AppLinks.connect { screen in
+                splash = false
+                if let url = screen.url { route(url) }
+            }
+        }
+        .task(id: onboarded || finishedFirstRun) {
+            guard ExternalAccess.adultConfirmed, onboarded || finishedFirstRun else { return }
+            await HealthAccess.shared.refresh()
+            guard !Task.isCancelled, ExternalAccess.adultConfirmed else { return }
+            StepsWake.start()
+            if !StepsStore.shared.loaded { await StepsStore.shared.refresh() }
+            // Chores wait until the splash and first frames have run:
+            // nothing on screen needs them yet.
+            try? await Task.sleep(for: .seconds(1.2))
+            guard !Task.isCancelled, ExternalAccess.adultConfirmed else { return }
+            Feel.installNotificationSounds()
+            // The reminder and next Monday's recap, with this week's
+            // numbers, without a trip to Settings.
+            if onboarded, !Motion.uiTesting { await NotificationPlanner.refreshRecurring() }
+            guard !Task.isCancelled, ExternalAccess.adultConfirmed else { return }
+            HomeWidgets.connect(session)
+        }
+        // A day can change while the user stays on this screen.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            guard scenePhase == .active, onboarded || finishedFirstRun,
+                  ExternalAccess.adultConfirmed, !Motion.uiTesting else { return }
+            refreshAfterBackground()
+        }
+        // A new reading is not required to expire a temporary goal.
+        .task(id: deadline) {
+            guard let deadline else { return }
+            let delay = deadline.timeIntervalSinceNow
+            if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+            guard !Task.isCancelled, ExternalAccess.adultConfirmed, deadline == stepWindowDeadline else { return }
+            StepsStore.shared.updateLegGoal()
+        }
+        .onDisappear { healthRefresh?.cancel() }
+        .sheet(item: $received) { ReceivedRoutineView(routine: $0).environment(session) }
+        .onChange(of: scenePhase) { _, phase in
+            guard ExternalAccess.adultConfirmed else { return }
+            switch phase {
+            // iOS can end the app from either; the workout in progress is on disk first.
+            case .inactive: session.saveNow()
+            case .background:
+                session.saveNow()
+                healthRefresh?.cancel()
+                returning = true
+                // A return soon after is warm: no splash (SplashPlan).
+                SplashClock.noteLeft()
+                RestAlerts.shared.appMovedToBackground()
+                if onboarded || finishedFirstRun { HomeWidgets.refresh(session: session) }
+            case .active:
+                RestAlerts.shared.appCameBack()
+                guard onboarded || finishedFirstRun else { return }
+                if returning, !Motion.uiTesting { refreshAfterBackground() }
+                returning = false
+                // The day may have rolled over, and Health access may
+                // have changed in Settings, while the app was away.
+                WaterStore.shared.sceneDidBecomeActive()
+                HomeWidgets.refresh(session: session)
+            default: break
+            }
+        }
+    }
+
+    /// Drop cached readings before publishing on a return from Settings.
+    /// Recheck previously opened data without making permission requests.
+    private func refreshAfterBackground() {
+        reloadStepHistory = reloadStepHistory || StepHistory.shared.loaded
+        reloadBody = reloadBody || BodyStore.shared.loaded
+        reloadProfile = reloadProfile || BodyNumbers.shared.loaded
+        StepHistory.shared.clearCachedReadings()
+        StepsStore.shared.clearCachedReadings()
+        BodyNumbers.shared.clearCachedReadings()
+        BodyStore.shared.invalidateHealthReadings()
+        BodyStore.shared.refreshHealthStatus()
+        HealthAccess.shared.clearCachedReadings()
+        healthRefresh = Task {
+            await HealthAccess.shared.refresh()
+            guard !Task.isCancelled, ExternalAccess.adultConfirmed else { return }
+            await StepsStore.shared.refresh()
+            guard !Task.isCancelled, ExternalAccess.adultConfirmed else { return }
+            if reloadBody { await BodyStore.shared.refresh() }
+            guard !Task.isCancelled, ExternalAccess.adultConfirmed else { return }
+            if reloadProfile { await BodyNumbers.shared.refresh() }
+            guard !Task.isCancelled, ExternalAccess.adultConfirmed else { return }
+            if reloadStepHistory { await StepHistory.shared.load() }
+            guard !Task.isCancelled, ExternalAccess.adultConfirmed else { return }
+            reloadBody = false
+            reloadProfile = false
+            reloadStepHistory = false
+        }
+    }
+
+    /// bruut://start from the Today widget and Start Workout, bruut://recap
+    /// from the Monday notification, bruut://plan, calendar and water from
+    /// the App Intents and widgets, and bruut://routine for a shared routine.
+    private func route(_ url: URL) {
+        guard ExternalAccess.adultConfirmed, onboarded || finishedFirstRun,
+              url.scheme == "bruut" else { return }
+        switch url.host {
+        case "resume":
+            // A stale surface can reveal only the currently open workout.
+            // It cannot open a fresh session or clear a stop.
+            if session.isActive, session.finishedAt == nil,
+               !session.hasStoppedWork, !NotificationPlanner.isSuppressed {
+                session.showsLogger = true
+            } else {
+                AppNavigator.shared.request = .home
+            }
+        case "start":
+            if session.hasStoppedWork || NotificationPlanner.isSuppressed {
+                AppNavigator.shared.request = .home
+            } else {
+                session.start()
+            }
+        case "recap":
+            if !session.hasStoppedWork && !NotificationPlanner.isSuppressed { session.showsRecap = true }
+        case "plan":
+            AppNavigator.shared.request = session.hasStoppedWork || NotificationPlanner.isSuppressed ? .home : .plan
+        case "calendar": AppNavigator.shared.request = .calendar
+        case "water": AppNavigator.shared.request = .water
+        case "muscles": AppNavigator.shared.request = .muscles
+        case "steps", "health", "sleep", "readiness", "labs":
+            // Old Health shortcuts still have a destination. No permission prompt on open.
+            AppNavigator.shared.request = .steps
+        case "progress": AppNavigator.shared.request = .progress
+        case "home": AppNavigator.shared.request = .home
+        // The comeback nudge: Home, where the comeback session waits.
+        case "comeback": AppNavigator.shared.request = .home
+        case "routine": if let routine = SharedRoutine(url: url) { received = routine }
+        default: break
+        }
+    }
+}
+
+/// Opens what a tapped notification points to, and lets banners show
+/// while the app is open.
+final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = NotificationRouter()
+    var open: ((URL) -> Void)?
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        guard let link = response.notification.request.content.userInfo["url"] as? String, let url = URL(string: link) else { return }
+        await MainActor.run { NotificationRouter.shared.open?(url) }
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        let id = notification.request.identifier
+        if ["rest-end", "comeback", "reminder", "recap"].contains(id) {
+            let quiet = await MainActor.run { !ExternalAccess.adultConfirmed || NotificationPlanner.isSuppressed }
+            if quiet { return [] }
+        }
+        return [.banner, .list, .sound]
+    }
+}
+
+/// The three tabs (Home, Train, Progress) under the floating nav
+/// (Shell.swift). Each tab keeps its own navigation stack, made the first
+/// time the tab is opened and kept while you switch, so a tab comes back
+/// where you left it. Pages pushed from a tab keep the nav with that tab lit;
+/// the logger, Done and Profile cover it.
+struct RootView: View {
+    @Environment(WorkoutSession.self) private var session
+    @State private var tab: AppTab = .home
+    /// Tabs opened so far: their stacks stay alive.
+    @State private var opened: Set<AppTab> = [.home]
+    /// The one Profile, over whichever tab is showing.
+    @State private var profile = ProfilePresenter.shared
+    @State private var homePath = NavigationPath()
+    @State private var trainPath = NavigationPath()
+    @State private var progressPath = NavigationPath()
+    /// The nav steps aside while the keyboard is up.
+    @State private var keyboardUp = false
+    /// Staged paywall for the debug screenshot walk.
+    @State private var proShown = false
+    /// Home's workout card zooms open into the live workout.
+    @Namespace private var workoutZoom
+    /// One zoom namespace per tab's stack (`zoomNamespace`), so a screen
+    /// open in two tabs at once never finds the other tab's source.
+    @Namespace private var homeZoom
+    @Namespace private var trainZoom
+    @Namespace private var progressZoom
+
+    var body: some View {
+        @Bindable var session = session
+        ZStack {
+            ForEach(AppTab.allCases) { t in
+                if opened.contains(t) {
+                    page(t)
+                        .opacity(tab == t ? 1 : 0)
+                        .allowsHitTesting(tab == t)
+                        .accessibilityHidden(tab != t)
+                        .zIndex(tab == t ? 1 : 0)
+                }
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !keyboardUp {
+                VStack(spacing: BottomNav.accessoryGap) {
+                    if session.isActive {
+                        // In the nav's glass (nav-30): the two never
+                        // overlap, so no container joins them.
+                        WorkoutAccessory()
+                            .frame(minHeight: BottomNav.accessory)
+                            .glassEffect(.regular.tint(BottomNav.tint), in: .capsule)
+                            .padding(.horizontal, Space.gutter)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                    BottomNav(selection: $tab) { again in
+                        // The current tab tapped again goes back to its root.
+                        withAnimation(Motion.snap) {
+                            switch again {
+                            case .home: homePath = NavigationPath()
+                            case .train: trainPath = NavigationPath()
+                            case .progress: progressPath = NavigationPath()
+                            }
+                        }
+                    }
+                }
+                .padding(.bottom, BottomNav.lift)
+                .splashArrival(.nav)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
+        .onChange(of: tab, initial: true) { _, now in _ = opened.insert(now) }
+        // The walk draws the logger and Done over the tabs (below) instead.
+        .fullScreenCover(isPresented: ScreenStage.inline ? .constant(false) : $session.showsLogger) {
+            // The zoom lets a swipe down or a pinch close the cover, and a
+            // press on the top bar with a little travel could start one and
+            // drop the logger. Only the minimise chevron closes it.
+            LoggerView()
+                .navigationTransition(.zoom(sourceID: WorkoutZoom.id, in: workoutZoom))
+                .interactiveDismissDisabled()
+        }
+        .overlay {
+            if profile.staged { ProfileRoot() }
+        }
+        // The screenshot walk's logger and Done, drawn over the tabs from the
+        // first frame as their covers show them: a cover asked for during a
+        // busy launch was dropped, every time on the smallest iPhone.
+        .overlay {
+            if ScreenStage.inline, session.showsDone {
+                DoneView()
+            } else if ScreenStage.inline, session.showsLogger {
+                LoggerView()
+            }
+        }
+        .fullScreenCover(isPresented: ScreenStage.inline ? .constant(false) : $session.showsDone) { DoneView() }
+        .fullScreenCover(isPresented: $profile.isShown, onDismiss: { profile.path = NavigationPath() }) {
+            ProfileRoot()
+        }
+        // The logger and Done cover everything: Profile steps aside for them.
+        .onChange(of: session.showsLogger) { _, shown in if shown { profile.close() } }
+        .onChange(of: session.showsDone) { _, shown in if shown { profile.close() } }
+        .environment(\.workoutZoom, workoutZoom)
+        // A screen an App Intent, a widget or a link asked for (AppNavigator).
+        .onChange(of: AppNavigator.shared.request, initial: true) {
+            var paths = AppNavigator.Paths(home: homePath, train: trainPath, progress: progressPath)
+            AppNavigator.shared.apply(tab: &tab, paths: &paths)
+            homePath = paths.home
+            trainPath = paths.train
+            progressPath = paths.progress
+        }
+        .onAppear {
+            Perf.rootAppeared()
+            stageForScreens()
+        }
+        .sheet(isPresented: $proShown, onDismiss: proClosed) {
+            ProOfferSheet { proShown = false }
+        }
+        .task {
+            // After the zoom into Home has landed.
+            if ProOffer.pending {
+                try? await Task.sleep(for: .milliseconds(ProOffer.staged ? 600 : 1300))
+                guard !Task.isCancelled, ExternalAccess.adultConfirmed, ProOffer.pending else { return }
+                proShown = true
+            } else if ProOffer.startAfter {
+                // Start on the payoff, with no Pro sheet to close first.
+                try? await Task.sleep(for: .milliseconds(1300))
+                guard !Task.isCancelled, ExternalAccess.adultConfirmed, ProOffer.startAfter else { return }
+                ProOffer.clear()
+                if !session.isActive, !session.hasStoppedWork, !NotificationPlanner.isSuppressed { session.start() }
+            }
+        }
+    }
+
+    /// The Pro sheet closed: it never comes back, and Start on the payoff
+    /// goes on to the logger.
+    private func proClosed() {
+        let start = ProOffer.startAfter
+        ProOffer.clear()
+        if start, ExternalAccess.adultConfirmed, !session.isActive,
+           !session.hasStoppedWork, !NotificationPlanner.isSuppressed { session.start() }
+    }
+
+    @ViewBuilder private func page(_ t: AppTab) -> some View {
+        switch t {
+        case .home: stack($homePath, homeZoom) { HomeView(path: $homePath) }
+        case .train: stack($trainPath, trainZoom) { TrainView(path: $trainPath) }
+        case .progress: stack($progressPath, progressZoom) { ProgressTab(path: $progressPath) }
+        }
+    }
+
+    /// Design-review renders (Scripts/screens.sh): `-screen train` and the
+    /// like open that screen at launch, so a Simulator screenshot needs no
+    /// UI-test taps. UI tests only.
+    private func stageForScreens() {
+        guard Motion.uiTesting, let screen = UserDefaults.standard.string(forKey: "screen") else { return }
+        ScreenStage.note("root \(screen)")
+        switch screen {
+        case "train": tab = .train
+        case "progress", "progressDoors": tab = .progress
+        case "calendar", "calendarScrolled":
+            tab = .progress
+            progressPath.append(CalendarLink())
+        case "lift":
+            tab = .progress
+            progressPath.append(Route.lift("Bench Press"))
+        case "allLifts":
+            tab = .progress
+            progressPath.append(Route.allLifts)
+        case "records":
+            tab = .progress
+            progressPath.append(Route.records)
+        case "badges", "badgeDetail":
+            tab = .progress
+            progressPath.append(Route.badges)
+        case "muscles", "muscleCallout":
+            tab = .progress
+            progressPath.append(Route.muscles)
+        case "yearInIron":
+            // The book is a cover over the tab (ProgressTab opens it).
+            tab = .progress
+        case "recap":
+            tab = .progress
+            progressPath.append(Route.monthlyRecap)
+        case "body", "logSheet", "supplements":
+            tab = .progress
+            progressPath.append(screen == "supplements" ? Route.supplements : Route.body)
+        case "water", "drink":
+            tab = .home
+            homePath.append(Route.water)
+        case "steps", "health":
+            tab = .progress
+            progressPath.append(Route.steps)
+        case "preview":
+            tab = .train
+            trainPath.append(Route.workout)
+        case "programs":
+            tab = .train
+            trainPath.append(Route.programs)
+        case "program":
+            tab = .train
+            trainPath.append(Route.programs)
+            trainPath.append(Route.program("Power Upper Lower"))
+        case "editor":
+            // TrainView opens its Edit sheet when it sees this screen.
+            tab = .train
+        case "library", "libraryCustom", "customExercise":
+            // "libraryCustom": searching for your own lift (-customDemo);
+            // "customExercise": the sheet to make one, over the library.
+            tab = .train
+            trainPath.append(Route.library(dumbbells: false))
+        case "plans":
+            tab = .train
+            trainPath.append(Route.plans)
+        case "howto":
+            tab = .train
+            trainPath.append(Route.howTo("Bench Press"))
+        case "howtoDeadlift":
+            tab = .train
+            trainPath.append(Route.howTo("Deadlift"))
+        case "programWaves":
+            tab = .train
+            trainPath.append(Route.programs)
+            trainPath.append(Route.program("Training Max Waves"))
+        // The workout's stops are staged here, in the first update, with no
+        // waits: the logger or Done is in the first frame. Work deferred past
+        // the first frames (a `Task.sleep`, a run loop timer) often never ran
+        // at all on a busy runner, so a stop staged that way came out as the
+        // plain tab in full walks and on the smallest iPhone every time; the
+        // walk's log has the app's main thread when a stop is stuck. Each
+        // stop notes when it's on screen (`ScreenStage.ready`) and
+        // Scripts/screens.sh waits for it.
+        case "loggerEmpty", "loggerPad", "loggerMid", "record", "done", "logger", "share",
+             "loggerNotes", "loggerNoteSheet", "doneNotes":
+            ScreenStage.inline = true
+            // Once a process: a second appearance mustn't tick the sets again.
+            guard !ScreenStage.workoutStaged else { break }
+            ScreenStage.workoutStaged = true
+            MainWatch.start()
+            if screen == "loggerEmpty" {
+                session.startEmpty()
+                break
+            }
+            // "loggerPad": LoggerView opens the pad on set 1's weight when
+            // it appears.
+            session.start()
+            // The notes stops: a note on set 1 and on the workout (the
+            // logger opens set 1's note sheet on "loggerNoteSheet").
+            if ["loggerNotes", "loggerNoteSheet", "doneNotes"].contains(screen) {
+                session.setNote("Paused 1 s on the chest. Belt on from here.", lift: session.lift.id, set: 0)
+                session.setWorkoutNote("Gym was packed: benched in the far rack.")
+            }
+            // "share": Done with its share sheet up (DoneView opens it).
+            guard ["loggerMid", "record", "done", "share", "doneNotes", "loggerNotes"].contains(screen) else { break }
+            // A record needs a best to beat: 5 lb over it on set 1
+            // (the trained account's lifts have one).
+            if screen != "loggerMid", screen != "loggerNotes", session.lift.best > 0 {
+                session.pickWeight(session.lift.best + 5)
+            }
+            _ = session.log(0)
+            if screen != "record" {
+                _ = session.log(1)
+            }
+            if screen == "done" || screen == "share" || screen == "doneNotes" {
+                // Three sets in, so it reads Trained, not a short session.
+                _ = session.log(2)
+                ScreenStage.note("staged sets")
+                session.finish()
+                ScreenStage.note("staged finish")
+            }
+            if screen == "loggerMid" {
+                // The stop is rest running with set 1's record in the tile;
+                // the record's own drop is the "record" stop. Its 20 s hold
+                // in UI tests lasted to the screenshot on some runs and not
+                // others, so it's put away here as a tap on it would.
+                _ = session.openRecordBanner()
+                session.recordSheetClosed()
+            }
+        case "profile", "iconPicker", "settings", "equipment":
+            // Profile drawn over the tabs from the first frame, as its cover
+            // shows it: a cover asked for during a busy launch was dropped
+            // about one run in two.
+            var path = NavigationPath()
+            if screen == "iconPicker" { path.append(Route.appIcon) }
+            if screen == "settings" { path.append(Route.settings) }
+            if screen == "equipment" { path.append(Route.equipment) }
+            profile.path = path
+            profile.staged = true
+        case "homeActive", "trainActive":
+            // Home (or Train) with a workout under way: two sets logged,
+            // the logger put away, the workout bar over the nav.
+            tab = screen == "trainActive" ? .train : .home
+            ScreenStage.inline = true
+            guard !ScreenStage.workoutStaged else { break }
+            ScreenStage.workoutStaged = true
+            session.start()
+            _ = session.log(0)
+            _ = session.log(1)
+            session.showsLogger = false
+            ScreenStage.ready("active")
+        default: tab = .home
+        }
+    }
+
+    private func stack<Content: View>(_ path: Binding<NavigationPath>, _ zoom: Namespace.ID,
+                                      @ViewBuilder _ content: () -> Content) -> some View {
+        NavigationStack(path: path) {
+            content()
+                .toolbarVisibility(.hidden, for: .navigationBar)
+                .navigationDestination(for: Route.self) { route in
+                    RouteScreen(route: route, zoom: zoom, reset: { path.wrappedValue = NavigationPath() },
+                                switchTo: { next in
+                                    // Train's tool pills: the page on top gives
+                                    // way to the next, at once, as a switch.
+                                    var t = Transaction()
+                                    t.disablesAnimations = true
+                                    withTransaction(t) {
+                                        if !path.wrappedValue.isEmpty { path.wrappedValue.removeLast() }
+                                        path.wrappedValue.append(next)
+                                    }
+                                })
+                }
+                .navigationDestination(for: CalendarLink.self) { _ in WorkoutCalendarView() }
+                .navigationDestination(for: YearInIronLink.self) { link in YearInIronPage(year: link.year) }
+        }
+        .environment(\.zoomNamespace, zoom)
+        .overlay { EdgeFades() }
+    }
+}
+
+/// The screenshot walk's covers: the logger or Done is on screen. UI tests
+/// read it to ask again for a cover a busy launch dropped.
+enum ScreenStage {
+    static var coverUp = false
+    /// The walk draws the logger and Done in place of their covers.
+    static var inline = false
+    /// The walk's workout is started (and its sets ticked) once a process.
+    static var workoutStaged = false
+
+    /// The stop the walk asked for (`-screen`), UI tests only.
+    static var screen: String? {
+        Motion.uiTesting ? UserDefaults.standard.string(forKey: "screen") : nil
+    }
+
+    /// What each staged stop waits for: the piece that has to be on screen
+    /// before the walk's screenshot is worth taking.
+    private static func waitsFor(_ screen: String) -> String? {
+        switch screen {
+        case "logger", "loggerMid", "record", "loggerEmpty", "loggerNotes", "loggerNoteSheet": "logger"
+        case "loggerPad": "pad"
+        case "done", "share", "doneNotes": "done"
+        case "editor": "editor"
+        case "trainActive", "homeActive": "active"
+        default: nil
+        }
+    }
+
+    /// Notes `piece` (the logger, the pad, Done, the editor) as on screen,
+    /// and "ready" when it is the piece this stop waits for. UI tests only.
+    static func ready(_ piece: String) {
+        guard let screen, let wanted = waitsFor(screen) else { return }
+        note(piece == wanted ? "ready \(piece)" : "shown \(piece)")
+    }
+
+    static func note(_ line: String) {
+        guard Motion.uiTesting else { return }
+        write(line)
+    }
+
+    private static var timedRuns = 0
+
+    /// Runs `work`, and for the first few runs in a UI-test process notes
+    /// when it started and how long it took.
+    static func timed<T>(_ label: String, _ work: () -> T) -> T {
+        guard Motion.uiTesting, timedRuns < 8 else { return work() }
+        timedRuns += 1
+        let started = Date()
+        note("\(label) start")
+        let out = work()
+        note("\(label) \(Int(Date().timeIntervalSince(started) * 1000)) ms")
+        return out
+    }
+
+    /// Appends a line to the file Scripts/screens.sh reads in the app's
+    /// container (Caches/screen-stage.txt) to know a staged stop is on
+    /// screen, with the seconds since the process started, so the walk's log
+    /// shows how long it took. From any thread (MainWatch's too).
+    nonisolated static func write(_ line: String) {
+        guard let url = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("screen-stage.txt") else { return }
+        let seconds = Perf.processStart().map { Date().timeIntervalSince1970 - $0 } ?? -1
+        let text = Data("\(line) \(String(format: "%.1f", seconds))s\n".utf8)
+        if let handle = try? FileHandle(forWritingTo: url) {
+            handle.seekToEndOfFile()
+            handle.write(text)
+            try? handle.close()
+        } else {
+            try? text.write(to: url)
+        }
+    }
+}
+
+/// The screenshot walk's check on the main thread, for its workout stops
+/// (UI tests only): a thread of its own asks the main queue to answer every
+/// second for a minute. One that takes over 3 s puts "main blocked" in the
+/// note file, then how long it took when it does answer, so a stop that
+/// never draws says whether the main thread was stuck or idle.
+nonisolated enum MainWatch {
+    static func start() {
+        let thread = Thread {
+            for i in 0..<60 {
+                let answered = DispatchSemaphore(value: 0)
+                let asked = Date()
+                DispatchQueue.main.async { answered.signal() }
+                if answered.wait(timeout: .now() + 3) == .timedOut {
+                    ScreenStage.write("main blocked")
+                    answered.wait()
+                    ScreenStage.write("main answered after \(String(format: "%.1f", Date().timeIntervalSince(asked)))s")
+                } else if i % 10 == 0 {
+                    ScreenStage.write("main ok")
+                }
+                Thread.sleep(forTimeInterval: 1)
+            }
+        }
+        thread.name = "MainWatch"
+        thread.start()
+    }
+}
+
+/// Runs a step of the screenshot walk's staging later on the main run
+/// loop, with a plain timer: no `Task.sleep`, whose wake-up needs a free
+/// thread of Swift's shared pool and came too late on a busy runner.
+/// UI tests only.
+final class StageTimer: NSObject {
+    private let body: () -> Void
+
+    private init(_ body: @escaping () -> Void) {
+        self.body = body
+    }
+
+    @objc private func fire() { body() }
+
+    static func after(_ seconds: TimeInterval, _ body: @escaping () -> Void) {
+        let target = StageTimer(body)
+        Timer.scheduledTimer(timeInterval: seconds, target: target, selector: #selector(StageTimer.fire), userInfo: nil, repeats: false)
+    }
+}
+
+/// The screen a `Route` pushes, the same in every tab's stack and in
+/// Profile's. `reset` empties the stack it's in (Programs' finish).
+private struct RouteScreen: View {
+    let route: Route
+    let zoom: Namespace.ID
+    let reset: () -> Void
+    /// Puts another page in place of this one (Train's tool pills).
+    var switchTo: ((Route) -> Void)? = nil
+
+    var body: some View {
+        switch route {
+        case .workout: WorkoutPreview()
+        case .programs: ProgramsView(onFinish: { reset() }, switchTo: switchTo)
+            .zoomDestination(ZoomID.programs, in: zoom)
+        case .programDay: ProgramDayView()
+        case .muscles: MusclesView().zoomDestination(ZoomID.muscles, in: zoom)
+        case .together: TrainTogetherView()
+        case .steps: StepsView().zoomDestination(ZoomID.steps, in: zoom)
+        case .monthlyRecap: MonthlyRecapView().zoomDestination(ZoomID.monthlyRecap, in: zoom)
+        case .water: WaterTrackerView().zoomDestination(ZoomID.water, in: zoom)
+        case .library(let dumbbells): ExerciseLibraryView(startKit: dumbbells ? .dumbbell : nil, pushed: true, switchTo: switchTo)
+        case .plans: PlansView(switchTo: switchTo)
+        case .howTo(let name): LiftHowToPage(name: name)
+        case .program(let name):
+            if let p = TrainingProgram.named(name) {
+                ProgramDetailView(program: p) { reset() }
+            } else {
+                ProgramsView(onFinish: { reset() }, switchTo: switchTo)
+            }
+        case .lift(let name): LiftPage(name: name)
+        case .allLifts: AllLiftsPage()
+        case .records: PlateWallView()
+        case .badges: BadgesView()
+        case .body: BodyPage()
+        case .supplements: SupplementsPage()
+        case .appIcon: AppIconPicker()
+        case .settings: SettingsView()
+        case .equipment: EquipmentSettingsView()
+        }
+    }
+}
+
+// MARK: - Profile, one screen over every tab
+
+/// Profile is one screen over the tabs, not a page each tab pushes: the
+/// avatar on any tab opens it and its × puts it away.
+@Observable
+final class ProfilePresenter {
+    static let shared = ProfilePresenter()
+    var isShown = false
+    /// The screenshot walk's Profile, drawn over the tabs without the cover
+    /// (RootView.stageForScreens).
+    var staged = false
+    /// Profile's own stack: Equipment, Settings and the rest.
+    var path = NavigationPath()
+
+    /// Opens Profile at its top, or at `path` (a deep link).
+    func show(_ path: NavigationPath = NavigationPath()) {
+        self.path = path
+        isShown = true
+    }
+
+    func close() {
+        isShown = false
+        staged = false
+    }
+}
+
+/// Profile with its own navigation stack and zoom namespace, as RootView
+/// presents it.
+private struct ProfileRoot: View {
+    @State private var presenter = ProfilePresenter.shared
+    @Namespace private var zoom
+
+    var body: some View {
+        NavigationStack(path: $presenter.path) {
+            ProfileView { presenter.close() }
+                .navigationDestination(for: Route.self) { route in
+                    RouteScreen(route: route, zoom: zoom, reset: { presenter.path = NavigationPath() })
+                }
+                .navigationDestination(for: CalendarLink.self) { _ in WorkoutCalendarView() }
+        }
+        .environment(\.zoomNamespace, zoom)
+        .overlay { EdgeFades() }
+    }
+}
+
+/// Scrolling content dims a little under the floating nav and the workout
+/// bar. The fade under the status bar is each root's own (`statusFade`), so
+/// a washed root can fade into its wash. Sits in the stack's bottom safe
+/// area only, so it never dims content a screen shows.
+private struct EdgeFades: View {
+    var body: some View {
+        GeometryReader { g in
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
+                // Light on purpose: the frosted nav should sit over the
+                // content, not on a black band.
+                LinearGradient(stops: [.init(color: Sprint.bg.opacity(0), location: 0), .init(color: Sprint.bg.opacity(0.35), location: 0.5),
+                                       .init(color: Sprint.bg.opacity(0.55), location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: min(g.safeAreaInsets.bottom, 90) + 20)
+            }
+            .ignoresSafeArea()
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Rides above the nav while a workout is in progress: one tap away
+/// from every tab, with the rest countdown showing. No primary fill and nothing
+/// pulses (design-system.md §6.10): a white lift glyph in a small tile, and
+/// while resting the rest in steel words with white digits, never a fill.
+private struct WorkoutAccessory: View {
+    @Environment(WorkoutSession.self) private var session
+    @Environment(\.tabViewBottomAccessoryPlacement) private var placement
+
+    var body: some View {
+        HStack(spacing: Space.g3) {
+            glyph
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                if placement != .inline { subtitle.font(.caption).foregroundStyle(Sprint.muted).lineLimit(1) }
+            }
+            Spacer(minLength: 0)
+            if session.isActive, !session.hasStoppedWork, let end = session.restEndsAt, end > .now {
+                rest(until: end)
+            }
+        }
+        .padding(.horizontal, Space.g4)
+        .contentShape(.rect)
+        .onTapGesture { if session.isActive { session.showsLogger = true } }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("workoutAccessory")
+    }
+
+    /// The lift glyph: white, in a 24 pt control-grey tile.
+    private var glyph: some View {
+        Image(systemName: "dumbbell.fill")
+            .font(.caption.weight(.bold))
+            .foregroundStyle(Color.white)
+            .frame(width: 24, height: 24)
+            .background(Sprint.s2, in: .rect(cornerRadius: Radius.micro, style: .continuous))
+            .accessibilityHidden(true)
+    }
+
+    /// Resting: the timer glyph and the word in steel ink, the countdown in
+    /// white upright digits. No capsule, no fill: rest is waiting, not an
+    /// action. The word steps aside when the bar shrinks to inline.
+    private func rest(until end: Date) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Image(systemName: "timer")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(Sprint.steelInk)
+            if placement != .inline {
+                Text("Rest")
+                    .font(.caption.weight(.bold))
+                    .textCase(.uppercase)
+                    .tracking(0.5)
+                    .foregroundStyle(Sprint.steelInk)
+            }
+            Countdown(start: .now, end: end)
+                .font(.numeralStat)
+                .foregroundStyle(Color.white)
+                .frame(minWidth: 44, alignment: .trailing)
+        }
+        .lineLimit(1)
+    }
+
+    private var title: String {
+        if session.pausedForSafety { return "Workout stopped" }
+        if session.hasStoppedWork { return "Review workout" }
+        guard session.isActive else { return session.title }
+        guard !session.isEmptyWorkout else { return "Add your first lift" }
+        let sets = session.currentSets
+        let next = min((sets.firstIndex { !$0.done } ?? sets.count - 1) + 1, sets.count)
+        return "\(session.lift.name) · set \(next) of \(sets.count)"
+    }
+
+    @ViewBuilder private var subtitle: some View {
+        if session.hasStoppedWork {
+            Text("Review and save completed sets")
+        } else if session.isActive, session.startedAt != nil {
+            HStack(spacing: 4) { Text(session.title); Text("·"); WorkoutClock(); if session.isPaused { Text("· paused") } }
+        } else if Motion.uiTesting {
+            Text("6 lifts · about 58 min")
+        } else {
+            // Today's plan, from its own lifts: about 2.5 min a set, rest included.
+            let lifts = session.lifts.count
+            let minutes = Int((Double(session.setsTotal) * 2.5).rounded())
+            Text("\(lifts) \(lifts == 1 ? "lift" : "lifts") · about \(minutes) min")
+        }
+    }
+}
+
+/// The zoom from Home's workout card into the live workout.
+enum WorkoutZoom { static let id = "todayWorkout" }
+
+extension EnvironmentValues {
+    @Entry var workoutZoom: Namespace.ID? = nil
+}
+
+extension View {
+    /// Marks the view the live workout zooms out of, when a zoom is set up.
+    @ViewBuilder func workoutZoomSource(_ ns: Namespace.ID?) -> some View {
+        if let ns {
+            matchedTransitionSource(id: WorkoutZoom.id, in: ns) { $0.clipShape(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous)) }
+        } else {
+            self
+        }
+    }
+}
+
+// MARK: - Zoom transitions (F4)
+//
+// A screen grows out of the tile that opened it. RootView gives each tab's
+// navigation stack its own namespace as `\.zoomNamespace`; a source reads it
+// from the environment and marks itself with `.zoomSource(id, in:)`, and
+// the destination says the same id with `.zoomDestination(id, in:)`, in its
+// own file for a NavigationLink, a sheet or a cover, or in `stack(_:_:_:)`
+// above for a `Route`. A view that opens its own detail (a sheet, a cover,
+// a NavigationLink with a closure) can use a local `@Namespace` instead.
+// With no namespace both are no-ops, so previews and sheets outside a stack
+// keep the plain transition.
+
+/// Zoom ids for destinations declared in `RootView.stack`.
+enum ZoomID {
+    /// Profile's monthly recap card into the recap.
+    static let monthlyRecap = "zoom.monthlyRecap"
+    /// Home’s water row into the tracker.
+    static let water = "zoom.water"
+    /// Home's muscles tile into the muscle map.
+    static let muscles = "zoom.muscles"
+    /// Home’s steps row and Progress into Steps.
+    static let steps = "zoom.steps"
+    /// Train's program tile into Programs.
+    static let programs = "zoom.programs"
+}
+
+extension EnvironmentValues {
+    /// The zoom namespace of the tab stack a view is in. Nil outside one.
+    @Entry var zoomNamespace: Namespace.ID? = nil
+}
+
+extension View {
+    /// Marks the view a screen zooms out of, clipped to a card's corners.
+    @ViewBuilder func zoomSource(_ id: some Hashable, in ns: Namespace.ID?, cornerRadius: CGFloat = Radius.card) -> some View {
+        if let ns {
+            matchedTransitionSource(id: id, in: ns) { $0.clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)) }
+        } else {
+            self
+        }
+    }
+
+    /// Makes this pushed or presented screen zoom out of the source with `id`.
+    @ViewBuilder func zoomDestination(_ id: some Hashable, in ns: Namespace.ID?) -> some View {
+        if let ns {
+            navigationTransition(.zoom(sourceID: id, in: ns))
+        } else {
+            self
+        }
+    }
+}

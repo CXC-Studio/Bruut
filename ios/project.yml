@@ -1,0 +1,177 @@
+name: GymMaxx
+options:
+  bundleIdPrefix: com.skyhuddle
+  deploymentTarget:
+    iOS: "26.0"
+    watchOS: "26.0"
+  createIntermediateGroups: true
+fileGroups:
+  - StoreKit/Bruut.storekit
+settings:
+  base:
+    MARKETING_VERSION: "0.2.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Automatic
+targets:
+  GymMaxx:
+    type: application
+    platform: iOS
+    sources: [GymMaxx]
+    dependencies:
+      - target: GymMaxxWidgets
+    info:
+      path: Support/GymMaxx-Info.plist
+      properties:
+        NSSupportsLiveActivities: true
+        NSAlarmKitUsageDescription: Bruut sounds an alarm when your rest is over, even with your phone on silent.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.skyhuddle.bruut.routine
+            CFBundleURLSchemes: [bruut]
+        NSHealthShareUsageDescription: In adult mode, Bruut shows your steps, walking and running distance and flights climbed. Weight, body fat and waist support your trends. Optional height and sex support body and strength estimates.
+        NSHealthUpdateUsageDescription: In adult mode, Bruut can save completed workouts to Apple Health. Turning on optional sync can also send earlier weight, body fat and waist entries and water logged today.
+        NSPhotoLibraryAddUsageDescription: Bruut saves the workout card you made to your photos. Nothing else is read or changed.
+        LSApplicationQueriesSchemes: [instagram-stories]
+        # Unbounded Bold (SIL Open Font License, Resources/Fonts), the
+        # titles and big numbers of the Bruut AHEAD design.
+        UIAppFonts: [Unbounded-Bold.ttf]
+        # The splash's first frame (DESIGN.md "Splash"): the icon's mark,
+        # plates on, 26 pt over the middle, on the app's black
+        # (Resources/Launch.xcassets, Scripts/launch-mark.py), so the launch
+        # lands on the same picture.
+        UILaunchScreen:
+          UIColorName: LaunchBlack
+          UIImageName: LaunchMark
+          UIImageRespectsSafeAreaInsets: false
+    entitlements:
+      path: Support/GymMaxx.entitlements
+      properties:
+        com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.access: []
+        # Health wakes the app when new steps are saved (StepsWake), so the
+        # Steps widgets move without opening it. Needs HealthKit's
+        # Background Delivery on the App ID.
+        com.apple.developer.healthkit.background-delivery: true
+        com.apple.security.application-groups: [group.com.skyhuddle.bruut]
+        com.apple.developer.usernotifications.time-sensitive: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.skyhuddle.bruut
+        # The icon and the alternates you earn (Settings > App icon) live in
+        # Resources/AppIcons.xcassets, copied from design/bruut-ahead/icon-export.
+        # The names must match AppIconChoice.iconName in Model/AppIconStore.swift.
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIconBlackout AppIconInverse AppIconGold AppIconIron AppIconEmerald AppIconChalk AppIconHalftone AppIconPlatinum"
+        ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: "NO"
+        SWIFT_VERSION: "6.0"
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        SWIFT_APPROACHABLE_CONCURRENCY: "YES"
+        GENERATE_INFOPLIST_FILE: "YES"
+        INFOPLIST_KEY_CFBundleDisplayName: Bruut
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: "YES"
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+        TARGETED_DEVICE_FAMILY: "1"
+      configs:
+        # The unit tests use @testable import, which needs this. Release
+        # stays without it, so speed runs measure the shipping build.
+        Debug:
+          ENABLE_TESTABILITY: "YES"
+  GymMaxxWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - GymMaxxWidgets
+      - GymMaxx/Shared
+      # Unbounded Bold for the widgets' numbers, as in the app (UIAppFonts).
+      - path: GymMaxx/Resources/Fonts/Unbounded-Bold.ttf
+        buildPhase: resources
+    entitlements:
+      path: Support/GymMaxxWidgets.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.skyhuddle.bruut]
+        # The Steps widgets read today's steps from Health themselves
+        # (TodaySteps), with the access the app was given; never a prompt.
+        com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.access: []
+    info:
+      path: Support/GymMaxxWidgets-Info.plist
+      properties:
+        CFBundleDisplayName: Bruut
+        UIAppFonts: [Unbounded-Bold.ttf]
+        NSHealthShareUsageDescription: Bruut's Steps widgets read today's steps and distance from Apple Health, with the access you gave the app. It all stays on your phone.
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.skyhuddle.bruut.widgets
+        SWIFT_VERSION: "6.0"
+        SWIFT_APPROACHABLE_CONCURRENCY: "YES"
+        GENERATE_INFOPLIST_FILE: "YES"
+        SKIP_INSTALL: "YES"
+        TARGETED_DEVICE_FAMILY: "1"
+  BruutWatch:
+    type: application
+    platform: watchOS
+    sources: [BruutWatch]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.skyhuddle.bruut.watchkitapp
+        # BruutWatch/Assets.xcassets, the main icon on watchOS's circle.
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_VERSION: "6.0"
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        SWIFT_APPROACHABLE_CONCURRENCY: "YES"
+        GENERATE_INFOPLIST_FILE: "YES"
+        INFOPLIST_KEY_CFBundleDisplayName: Bruut
+        INFOPLIST_KEY_WKCompanionAppBundleIdentifier: com.skyhuddle.bruut
+        INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp: "NO"
+        TARGETED_DEVICE_FAMILY: "4"
+  GymMaxxUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [GymMaxxUITests]
+    dependencies:
+      - target: GymMaxx
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.skyhuddle.bruut.uitests
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: "YES"
+        TEST_TARGET_NAME: GymMaxx
+  # Hosted Swift Testing. @testable imports need Debug. DesignLintTests
+  # checks source files directly and also runs in the Release simulator gate.
+  GymMaxxTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [GymMaxxTests]
+    dependencies:
+      - target: GymMaxx
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.skyhuddle.bruut.tests
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: "YES"
+        TARGETED_DEVICE_FAMILY: "1"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/GymMaxx.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/GymMaxx"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+      configs:
+        # Swift tests importing app internals require DEBUG.
+        Debug:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) DEBUG"
+schemes:
+  GymMaxx:
+    build:
+      targets:
+        GymMaxx: all
+        GymMaxxUITests: [test]
+        GymMaxxTests: [test]
+    run:
+      storeKitConfiguration: StoreKit/Bruut.storekit
+    test:
+      targets: [GymMaxxUITests, GymMaxxTests]
+  BruutWatch:
+    build:
+      targets:
+        BruutWatch: all

@@ -1,0 +1,524 @@
+import SwiftUI
+
+// The Stories cards: 9:16 pictures of a finished workout, drawn at 360 × 640
+// points and rendered at 3× (1080 × 1920), plus a 1080 × 1080 square. They
+// speak the widget language: the BRUUT wordmark over a hairline, the state
+// as a word in its colour (TRAINED in green with the closed ring, never a
+// fill), one hero numeral, lift rows in upright numerals, and records as
+// gold words beside the plate. Flat black: no gradient, blur or glow.
+// Instagram lays its own controls over the top 14% and the bottom 20% of a
+// story, so everything that matters sits between them. Colour follows the
+// app: gold only for records, green for "done", the muscle figure's own
+// ramp; no primary fill, which is for the primary button.
+
+// MARK: - Canvas
+
+/// The card's size and the bands Instagram covers.
+enum StoryCanvas {
+    /// Points; `scale` times this is the exported image.
+    static let size = CGSize(width: 360, height: 640)
+    /// 1080 × 1920 pixels.
+    static let scale: CGFloat = 3
+    /// Instagram's top bar (progress, name) covers about this much.
+    static let topBand: CGFloat = 0.14
+    /// Its reply field and buttons cover about this much.
+    static let bottomBand: CGFloat = 0.20
+    /// Side margin.
+    static let side: CGFloat = 28
+    /// The square card's side in points: 1080 pixels at `scale`.
+    static let square: CGFloat = 360
+
+    /// Where key content may start and must end, in points.
+    static var contentTop: CGFloat { size.height * topBand + 8 }
+    static var contentBottom: CGFloat { size.height * (1 - bottomBand) - 8 }
+
+    static var pixels: CGSize { CGSize(width: size.width * scale, height: size.height * scale) }
+}
+
+/// The card faces at fixed sizes. A card is a picture, so it doesn't
+/// follow Dynamic Type: the same workout always makes the same card.
+/// Words slant (`display`); numbers stand (`numeral`), as in the app.
+enum StoryType {
+    /// The condensed display face, for words: TRAINED, NEW RECORD, a name.
+    static func display(_ size: CGFloat, _ weight: Font.Weight = .black) -> Font {
+        Font.system(size: size, weight: weight).width(.condensed).italic()
+    }
+
+    /// Compressed, upright, fixed-width figures: the app's numeral face.
+    static func numeral(_ size: CGFloat, _ weight: Font.Weight = .heavy) -> Font {
+        Font.system(size: size, weight: weight).width(.compressed).monospacedDigit()
+    }
+
+    static func text(_ size: CGFloat, _ weight: Font.Weight = .semibold) -> Font {
+        Font.system(size: size, weight: weight)
+    }
+}
+
+// MARK: - Card
+
+/// One card, the same on screen and in the exported image.
+struct StoryCard: View {
+    let style: StoryStyle
+    let workout: StoryWorkout
+    let showsWeights: Bool
+
+    var body: some View {
+        Group {
+            switch style {
+            case .summary:
+                StoryPage { StorySummary(workout: workout, showsWeights: showsWeights, sticker: false) }
+            case .record:
+                StoryPage { StoryRecord(workout: workout, showsWeights: showsWeights) }
+            case .muscles:
+                StoryPage { StoryMuscles(workout: workout) }
+            case .minimal:
+                StoryPage { StoryMinimal(workout: workout) }
+            case .sticker:
+                StorySummary(workout: workout, showsWeights: showsWeights, sticker: true)
+                    .padding(20)
+                    .frame(width: StoryCanvas.size.width)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .foregroundStyle(Color.white)
+        .environment(\.colorScheme, .dark)
+    }
+}
+
+/// The square card (1080 × 1080 at 3×): the summary in a square, for a post
+/// or a chat.
+struct StorySquareCard: View {
+    let workout: StoryWorkout
+    let showsWeights: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            StoryBoardHeader(tag: workout.title)
+            StoryState(workout: workout, soft: Sprint.muted, titleSize: 32, ring: .row)
+            StoryHero(workout: workout, size: 52, soft: Sprint.muted)
+            StoryLiftRows(lifts: workout.lifts, limit: 3, showsWeights: showsWeights,
+                          soft: Sprint.muted, rule: Sprint.line, rowHeight: 24)
+            Spacer(minLength: 0)
+            StoryRecordsLine(count: workout.records.count, size: 20)
+        }
+        .padding(24)
+        .frame(width: StoryCanvas.square, height: StoryCanvas.square, alignment: .topLeading)
+        .background(Sprint.bg)
+        .foregroundStyle(Color.white)
+        .environment(\.colorScheme, .dark)
+    }
+}
+
+/// A full 9:16 card: black, with its content kept clear of Instagram's
+/// top and bottom bands.
+private struct StoryPage<Content: View>: View {
+    let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            content
+        }
+        .padding(.horizontal, StoryCanvas.side)
+        .padding(.top, StoryCanvas.contentTop)
+        .padding(.bottom, StoryCanvas.size.height - StoryCanvas.contentBottom)
+        .frame(width: StoryCanvas.size.width, height: StoryCanvas.size.height, alignment: .topLeading)
+        .background(Sprint.bg)
+    }
+}
+
+// MARK: - Parts
+
+/// The small wordmark: the brand's own drawing, all red; white only
+/// over a photo or a coloured surface (`ink`).
+struct StoryMark: View {
+    var size: CGFloat = 14
+    var ink: Color? = nil
+
+    var body: some View {
+        BrandWordmark(height: size * 0.72, ink: ink)
+            .fixedSize()
+    }
+}
+
+/// A card's header, like a widget's: the wordmark on the left, a tag on the
+/// right, a hairline under them.
+private struct StoryBoardHeader: View {
+    let tag: String
+    var soft: Color = Sprint.muted
+    var rule: Color = Sprint.line
+    /// Over a photo (the sticker): the wordmark in white.
+    var onPhoto = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 8) {
+                StoryMark(size: 14, ink: onPhoto ? .white : nil)
+                Spacer(minLength: 8)
+                Text(tag)
+                    .font(StoryType.display(14, .heavy))
+                    .tracking(0.5)
+                    .textCase(.uppercase)
+                    .foregroundStyle(soft)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+            }
+            Rectangle().fill(rule).frame(height: 1)
+        }
+    }
+}
+
+/// The state as a word in its colour: TRAINED in green with the closed
+/// ring, or SAVED in steel for a session of one or two sets. No fill.
+private struct StoryState: View {
+    let workout: StoryWorkout
+    let soft: Color
+    var titleSize: CGFloat = 44
+    var ring: MarkSize = .hero
+
+    private var short: Bool { workout.sets <= 2 }
+
+    /// "Wed, Dec 2 · 54 min · 18 sets"
+    private var line: String {
+        var parts = [Day.header(workout.date)]
+        if let t = workout.durationText { parts.append(t) }
+        parts.append(countLabel(workout.sets, "set"))
+        return parts.joined(separator: " · ")
+    }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(short ? "Saved" : "Trained")
+                    .font(StoryType.display(titleSize))
+                    .textCase(.uppercase)
+                    .foregroundStyle(short ? Sprint.steelInk : Sprint.done)
+                    .lineLimit(1)
+                Text(line)
+                    .font(StoryType.text(12, .semibold))
+                    .foregroundStyle(soft)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            Spacer(minLength: 8)
+            if !short {
+                ProgressRing(progress: 1, size: ring)
+            }
+        }
+    }
+}
+
+/// The card's one big number: the volume, or the sets with no weight.
+private struct StoryHero: View {
+    let workout: StoryWorkout
+    let size: CGFloat
+    let soft: Color
+
+    var body: some View {
+        let h = workout.headline
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(h.value)
+                .font(StoryType.numeral(size))
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+            Text(h.unit)
+                .font(StoryType.text(12, .bold))
+                .tracking(1)
+                .textCase(.uppercase)
+                .foregroundStyle(soft)
+                .lineLimit(1)
+        }
+    }
+}
+
+/// The lifts as rows: the name, then its sets and weight in numerals, gold
+/// with the plate for a record.
+private struct StoryLiftRows: View {
+    let lifts: [StoryWorkout.LiftLine]
+    let limit: Int
+    let showsWeights: Bool
+    let soft: Color
+    let rule: Color
+    var rowHeight: CGFloat = 30
+
+    var body: some View {
+        let shown = Array(lifts.prefix(limit))
+        let more = lifts.count - shown.count
+        if !shown.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(shown.enumerated()), id: \.offset) { pair in
+                    row(pair.element)
+                        .overlay(alignment: .bottom) {
+                            if pair.offset < shown.count - 1 || more > 0 {
+                                Rectangle().fill(rule).frame(height: 1)
+                            }
+                        }
+                }
+                if more > 0 {
+                    Text("+ \(countLabel(more, "more lift"))")
+                        .font(StoryType.text(11, .semibold))
+                        .foregroundStyle(soft)
+                        .padding(.top, 6)
+                }
+            }
+        }
+    }
+
+    private func row(_ l: StoryWorkout.LiftLine) -> some View {
+        HStack(alignment: .center, spacing: 8) {
+            Text(l.name)
+                .font(StoryType.text(13, .semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Spacer(minLength: 8)
+            if l.record {
+                BoardPlate(size: 12, color: Sprint.gold)
+            }
+            Text(showsWeights ? l.detail : countLabel(l.sets, "set"))
+                .font(StoryType.numeral(17))
+                .foregroundStyle(l.record ? Sprint.gold : Color.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .layoutPriority(1)
+        }
+        .frame(minHeight: rowHeight)
+    }
+}
+
+/// "2 new records" as gold words with the plate. Nothing without a record.
+private struct StoryRecordsLine: View {
+    let count: Int
+    var size: CGFloat = 22
+
+    var body: some View {
+        if count > 0 {
+            HStack(alignment: .center, spacing: 8) {
+                Text(count == 1 ? "New record" : "\(count) new records")
+                    .font(StoryType.display(size))
+                    .textCase(.uppercase)
+                    .foregroundStyle(Sprint.gold)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Spacer(minLength: 8)
+                BoardPlate(size: size, color: Sprint.gold)
+            }
+        }
+    }
+}
+
+// MARK: - Summary
+
+/// The header, TRAINED with the closed ring, the hero number, the lifts,
+/// and the records. The sticker is the same with no background and room
+/// for every lift.
+private struct StorySummary: View {
+    let workout: StoryWorkout
+    let showsWeights: Bool
+    let sticker: Bool
+
+    /// Secondary text: grey on black, near-white over someone's photo.
+    private var soft: Color { sticker ? Color.white.opacity(0.85) : Sprint.muted }
+    private var rule: Color { sticker ? Color.white.opacity(0.25) : Sprint.line }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            StoryBoardHeader(tag: workout.title, soft: soft, rule: rule, onPhoto: sticker)
+            StoryState(workout: workout, soft: soft)
+            StoryHero(workout: workout, size: 64, soft: soft)
+            StoryLiftRows(lifts: workout.lifts, limit: sticker ? 8 : 4, showsWeights: showsWeights,
+                          soft: soft, rule: rule)
+            Spacer(minLength: 0)
+            StoryRecordsLine(count: workout.records.count)
+        }
+    }
+}
+
+// MARK: - Record
+
+/// The gold plate with the record lift engraved, what it beat, and the
+/// workout. Only offered when the workout set a real record.
+private struct StoryRecord: View {
+    let workout: StoryWorkout
+    let showsWeights: Bool
+
+    var body: some View {
+        let r = workout.record
+        VStack(alignment: .center, spacing: 12) {
+            StoryBoardHeader(tag: Day.header(workout.date))
+            Text(workout.records.count > 1 ? "New records" : "New record")
+                .font(StoryType.display(46))
+                .textCase(.uppercase)
+                .foregroundStyle(Sprint.gold)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if let r {
+                GoldPlateView(title: r.lift, detail: showsWeights ? r.set : nil)
+                    .frame(width: 228)
+                    .frame(maxWidth: .infinity)
+                if showsWeights, let was = r.was {
+                    Text(was)
+                        .font(StoryType.text(14, .semibold))
+                        .foregroundStyle(Sprint.muted)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+            }
+            Text("\(workout.title) · \(Day.header(workout.date))")
+                .font(StoryType.text(13, .semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            if workout.records.count > 1 {
+                Text("+ \(countLabel(workout.records.count - 1, "more record")) this workout")
+                    .font(StoryType.text(12, .semibold))
+                    .foregroundStyle(Sprint.gold)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+// MARK: - Muscles
+
+/// The muscle figure, front and back, painted with this workout's hard
+/// sets on the map's own scale, and the muscles worked most.
+private struct StoryMuscles: View {
+    let workout: StoryWorkout
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            StoryBoardHeader(tag: "Muscles trained · \(Day.header(workout.date))")
+            Text(workout.title)
+                .font(StoryType.display(38))
+                .textCase(.uppercase)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+            HStack(spacing: 18) {
+                StoryMuscleFigure(side: .front, sets: workout.muscles)
+                StoryMuscleFigure(side: .back, sets: workout.muscles)
+            }
+            .frame(height: 196)
+            .frame(maxWidth: .infinity)
+            VStack(alignment: .leading, spacing: 0) {
+                let top = Array(workout.trainedMuscles.prefix(3))
+                ForEach(Array(top.enumerated()), id: \.offset) { pair in
+                    HStack(spacing: 10) {
+                        Circle()
+                            .fill(MuscleShade.color(MuscleShade.tone(sets: pair.element.sets)))
+                            .frame(width: 10, height: 10)
+                        Text(pair.element.muscle.name)
+                            .font(StoryType.text(14, .semibold))
+                            .lineLimit(1)
+                        Spacer(minLength: 8)
+                        Text(MuscleShade.setsText(pair.element.sets))
+                            .font(StoryType.numeral(18))
+                        Text(pair.element.sets == 1 ? "set" : "sets")
+                            .font(StoryType.text(10, .bold))
+                            .tracking(0.8)
+                            .textCase(.uppercase)
+                            .foregroundStyle(Sprint.muted)
+                    }
+                    .padding(.vertical, 5)
+                    .overlay(alignment: .bottom) {
+                        if pair.offset < top.count - 1 {
+                            Rectangle().fill(Sprint.line).frame(height: 1)
+                        }
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+/// One side of the muscle map's figure, drawn from the same anatomy and
+/// paint as Home's, coloured by one workout's sets.
+struct StoryMuscleFigure: View {
+    let side: MuscleSide
+    let sets: [Muscle: Double]
+
+    var body: some View {
+        // Built here, outside the Canvas: its closure can't read main-actor state.
+        let paint = makePaint()
+        Canvas { ctx, size in
+            paint.draw(&ctx, size: size)
+        }
+        .aspectRatio(CGFloat(MuscleArt.aspect), contentMode: .fit)
+        .accessibilityHidden(true)
+    }
+
+    private func makePaint() -> MusclePaint {
+        let shapes = MuscleShapes.shapes(side)
+        var colours: [Color] = []
+        for p in shapes {
+            if let m = p.muscle {
+                colours.append(MuscleShade.color(MuscleShade.tone(sets: sets[m] ?? 0)))
+            } else {
+                colours.append(MuscleShade.neutral)
+            }
+        }
+        return MusclePaint(body: MuscleShapes.body(side), shapes: shapes, fills: colours, markers: [],
+                           picked: Array(repeating: false, count: shapes.count),
+                           bodyColour: MuscleShade.body, markerColour: MuscleShade.marker)
+    }
+}
+
+// MARK: - Minimal
+
+/// One big number on black, the workout under it, and the wordmark.
+private struct StoryMinimal: View {
+    let workout: StoryWorkout
+
+    var body: some View {
+        let h = workout.headline
+        VStack(alignment: .leading, spacing: 10) {
+            Spacer(minLength: 0)
+            Text(h.value)
+                .font(StoryType.numeral(112))
+                .lineLimit(1)
+                .minimumScaleFactor(0.4)
+            Text(h.unit)
+                .font(StoryType.text(14, .bold))
+                .tracking(1.6)
+                .textCase(.uppercase)
+                .foregroundStyle(Sprint.muted)
+            Text(line)
+                .font(StoryType.text(13, .semibold))
+                .foregroundStyle(Color.white.opacity(0.85))
+                .lineLimit(2)
+                .padding(.top, 6)
+            Spacer(minLength: 0)
+            StoryMark(size: 22)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// "Push Day · Wed, Dec 2 · 52 min"
+    private var line: String {
+        var parts = [workout.title, Day.header(workout.date)]
+        if let t = workout.durationText { parts.append(t) }
+        return parts.joined(separator: " · ")
+    }
+}
+
+// MARK: - Equipment
+
+/// The rendered 3D bar or dumbbells, loaded with the real top set. Still:
+/// a card is a picture.
+struct StoryGearArt: View {
+    let gear: StoryWorkout.Gear
+
+    var body: some View {
+        switch gear {
+        case .barbell(let perSide, let bar):
+            BarbellLoadView(perSide: perSide, barWeight: bar, animated: false)
+        case .dumbbells(let weight, let pair):
+            DumbbellArtView(pounds: weight, pair: pair)
+        }
+    }
+}
