@@ -8,6 +8,9 @@ on:
       - '.github/v13c/reconcile.py'
       - '.github/v13c/stage.py'
       - '.github/v13c/candidate.sha256'
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:

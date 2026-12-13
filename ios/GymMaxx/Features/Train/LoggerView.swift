@@ -210,7 +210,7 @@ struct LoggerView: View {
         }
     }
 
-    var body: some View {
+    private var workoutSurface: some View {
         Group {
             if session.stoppedHere {
                 stoppedWorkout
@@ -238,6 +238,10 @@ struct LoggerView: View {
             }
         }
         .animation(still ? nil : Motion.glide, value: network.online)
+    }
+
+    private var workoutCovers: some View {
+        workoutSurface
         .fullScreenCover(isPresented: $showsLive) { LiveWorkoutView().bruutSheet() }
         .fullScreenCover(isPresented: $showsLibrary, onDismiss: { librarySwap = nil }) {
             ExerciseLibraryView(onPick: { e in pickFromLibrary(e) }, title: libraryTitle, swapping: librarySwap != nil, startKit: libraryKit)
@@ -262,6 +266,10 @@ struct LoggerView: View {
                 session.pickWeight(picked)
             }
         }
+    }
+
+    private var workoutLifecycle: some View {
+        workoutCovers
         .onDisappear { ScreenStage.coverUp = false }
         .onAppear {
             ScreenStage.coverUp = true
@@ -303,6 +311,10 @@ struct LoggerView: View {
                 session.endDropEdit()
             }
         }
+    }
+
+    private var workoutEdits: some View {
+        workoutLifecycle
         // Back from the Lock Screen: a record logged there drops now.
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { session.resumeRecords() }
@@ -321,7 +333,11 @@ struct LoggerView: View {
             }
         }
         .onChange(of: session.restEndsAt) { old, new in
-            expiredRest = new == nil && (old ?? .distantFuture) <= .now ? old : nil
+            if new == nil, let old, old <= Date.now {
+                expiredRest = old
+            } else {
+                expiredRest = nil
+            }
         }
         .onChange(of: session.dropsDone) { _, _ in
             hidePad()
@@ -342,10 +358,14 @@ struct LoggerView: View {
             hidePad()
             swiped = nil
         }
+    }
+
+    private var workoutSaveAlert: some View {
+        workoutEdits
         // Finish sits at the end of the bar, so a stray tap shouldn't end a
         // workout with sets still to do. Nothing ticked means nothing to
         // save: the only way out is Discard. Discard keeps nothing.
-        .alert("Couldn’t confirm the save", isPresented: Binding(
+        .alert("Couldn’t confirm the save", isPresented: Binding<Bool>(
             get: { session.historySaveFailed },
             set: { session.historySaveFailed = $0 }
         )) {
@@ -360,7 +380,11 @@ struct LoggerView: View {
                 Text((session.saveWarning ?? "Your workout is still open.") + " Check your phone’s date and time, storage and workout history before retrying. Discard removes the open copy.")
             }
         }
-        .alert("Check the weight and unit", isPresented: Binding(
+    }
+
+    var body: some View {
+        workoutSaveAlert
+        .alert("Check the weight and unit", isPresented: Binding<Bool>(
             get: { session.pendingLoadCheck != nil },
             set: { if !$0 { session.pendingLoadCheck = nil } }
         ), presenting: session.pendingLoadCheck) { check in

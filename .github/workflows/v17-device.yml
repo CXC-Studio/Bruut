@@ -3,6 +3,9 @@ run-name: BRUUT 17 · device archive and UI checks
 on:
   push:
     branches: ['review/bruut-17']
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
