@@ -1,0 +1,61 @@
+name: BRUUT Build 17 screens, performance and device archive
+run-name: BRUUT 17 · device archive and UI checks
+on:
+  push:
+    branches: ['review/bruut-17']
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'CXC-Studio/Bruut' && github.event.repository.private == false
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [screens-Debug, compact-Debug, performance-Debug]
+    name: ${{ matrix.suite }}
+    runs-on: macos-26
+    timeout-minutes: 33
+    env:
+      SUITE: ${{ matrix.suite }}
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - name: Check out reviewed source and test tools
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          sparse-checkout: |
+            .github/v13c
+            ios/BruutWatch
+            ios/GymMaxx
+            ios/GymMaxxTests
+            ios/GymMaxxUITests
+            ios/GymMaxxWidgets
+            ios/Scripts
+            ios/StoreKit
+      - name: Verify inputs and run regression checks
+        id: verify
+        run: bash .github/v13c/run.sh
+
+      - name: Save synthetic simulator screens
+        if: success() && (matrix.suite == 'screens-Debug' || matrix.suite == 'compact-Debug')
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: bruut-17-${{ matrix.suite }}
+          path: ${{ runner.temp }}/screens/*.png
+          retention-days: 7
+          if-no-files-found: error
+  archive:
+    if: github.repository == 'CXC-Studio/Bruut' && github.event.repository.private == false
+    runs-on: xcode-27
+    timeout-minutes: 33
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check unsigned iPhone app and widget
+        run: bash .github/v13c/archive.sh

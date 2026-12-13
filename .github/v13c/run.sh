@@ -18,7 +18,7 @@ xcrun --sdk iphonesimulator --show-sdk-version > "$out/sdk.txt"
 xcrun simctl list runtimes -j > "$out/runtimes.json"
 xcrun simctl list devicetypes -j > "$out/types.json"
 python3 - "$out" <<'PY'
-import json,sys,re
+import json,sys,re,os
 from pathlib import Path
 d=Path(sys.argv[1])
 if int(re.search(r'Xcode (\d+)',(d/'xcode.txt').read_text())[1])<26 or int((d/'sdk.txt').read_text().split('.')[0])<26:sys.exit('Xcode and iOS Simulator SDK 26+ required')
@@ -30,6 +30,9 @@ for r in sorted(rs,key=lambda r:tuple(map(int,r['version'].split('.'))),reverse=
     choices=[p for p in phones if p['name'].startswith('iPhone ') and (not allowed or p['identifier'] in allowed)]
     if not choices:continue
     p=next((x for x in choices if x['name']=='iPhone 16 Pro'),choices[0])
+    if os.environ['SUITE']=='compact-Debug':
+        p=next((x for x in choices if x['name']=='iPhone SE (3rd generation)'),None)
+        if p is None:continue
     print('Selected',r['identifier'],p['name'])
     (d/'runtime').write_text(r['identifier']);(d/'type').write_text(p['identifier'])
     break
@@ -77,6 +80,25 @@ tail -5 "$out/build.log"
 echo 'build_ok=yes' >> "$GITHUB_OUTPUT"
 
 wait "$bootpid" || { tail -30 "$out/simulator.log"; exit 1; }
+case "$variant" in
+    screens|compact)
+        bash "$kit/screens.sh" "$id"
+        exit 0
+        ;;
+    performance)
+        rc=0
+        xcodebuild test-without-building "${args[@]}" -only-testing:GymMaxxUITests/PerformanceTests -resultBundlePath "$out/perf.xcresult" > "$out/perf.log" 2>&1 || rc=$?
+        grep -E 'PERF |error:|Test Case .* (passed|failed)|TEST (FAILED|SUCCEEDED)' "$out/perf.log" | cut -c1-400 | tail -60 || true
+        xcrun xcresulttool get test-results summary --path "$out/perf.xcresult" > "$out/metrics.json"
+        python3 - "$out/metrics.json" <<'PYFIN'
+import sys,json
+s=json.load(open(sys.argv[1]))
+assert s['passedTests']==3 and s['failedTests']==s['skippedTests']==0
+print('Verified three simulator performance checks')
+PYFIN
+        exit "$rc"
+        ;;
+esac
         suites=(-only-testing:GymMaxxUITests/TrainingAccessTests)
         if [[ $config == Release ]]; then
             suites+=(-only-testing:GymMaxxTests/DesignLintTests)

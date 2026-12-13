@@ -3,6 +3,11 @@ run-name: BRUUT 17 · simulator verification
 on:
   push:
     branches: ['review/bruut-17']
+    paths:
+      - 'ios/**'
+      - '.github/v13c/reconcile.py'
+      - '.github/v13c/stage.py'
+      - '.github/v13c/candidate.sha256'
 permissions:
   contents: read
 jobs:
