@@ -1,0 +1,424 @@
+name: Internal TestFlight
+
+# Signs one pinned, already tested source snapshot of the iPhone app and
+# uploads it to internal TestFlight. It runs only when someone presses
+# "Run workflow" on main in the Actions tab and types the confirmation
+# phrase; nothing here runs on a push.
+#
+# What gets built is fixed by the env lines below, not by anything typed at
+# run time: the source commit, its ios/ tree, the hash of its candidate file
+# list, the build number and the version. Uploading a later build means a
+# reviewed edit to those lines (and the confirmation phrase follows
+# BUILD_NUMBER). There are no free-text branch, version or build inputs.
+#
+# Secrets it needs (repository secrets, Settings > Secrets and variables >
+# Actions): ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (the .p8 text, or base64
+# of it) and APPLE_TEAM_ID.
+#
+# The repo is public, so anyone can read the run log. Nothing here prints
+# the key, the IDs above, the app's record ID, certificate names or people's
+# names: build output goes through .github/testflight/redact.pl first, Apple
+# answers are reduced to counts and HTTP codes, and no logs or products are
+# kept as downloadable artifacts.
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type exactly: upload build 16 (the BUILD_NUMBER pinned in this file)'
+        required: true
+        type: string
+
+env:
+  # The source snapshot that passed the simulator regression tests and the
+  # unsigned Release device archive. Only this commit may be uploaded.
+  SOURCE_SHA: cc6042a2c9581350e7fa717dc758326521cde6cc
+  IOS_TREE: 6c6b550d54160ef6063a32554464e517c7cf97b6
+  CANDIDATE_SHA256: c7e37f6ea40ff178049d64136468bfa7247c7023645c8150c804a3bb8fe4f37b
+  BUILD_NUMBER: '16'
+  MARKETING_VERSION: 0.2.0
+
+concurrency:
+  group: testflight
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    if: github.repository == 'CXC-Studio/Bruut' && github.ref == 'refs/heads/main'
+    environment: bruut-internal-testflight
+    # Xcode 27 image (Apple Silicon), the runner build 15 and the unsigned
+    # device archive of this snapshot used.
+    runs-on: xcode-27
+    timeout-minutes: 90
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      CHECKS: ${{ github.workspace }}/ci/.github/testflight
+      REDACT: ${{ github.workspace }}/ci/.github/testflight/redact.pl
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - name: Check the confirmation
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          [[ "$BUILD_NUMBER" =~ ^[0-9]+$ ]] || { echo "::error::BUILD_NUMBER in this file must be digits."; exit 1; }
+          [[ "$MARKETING_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::MARKETING_VERSION in this file must look like 0.2.0."; exit 1; }
+          # The typed text is compared, never printed or run.
+          if [ "$CONFIRM" != "upload build $BUILD_NUMBER" ]; then
+            echo "::error::The confirmation must be exactly: upload build $BUILD_NUMBER"
+            exit 1
+          fi
+          echo "Confirmed: build $BUILD_NUMBER, version $MARKETING_VERSION, source $SOURCE_SHA"
+
+      - name: Check the secrets are set
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          missing=""
+          [ -n "$ASC_KEY_ID" ] || missing="$missing ASC_KEY_ID"
+          [ -n "$ASC_ISSUER_ID" ] || missing="$missing ASC_ISSUER_ID"
+          [ -n "$ASC_KEY_P8" ] || missing="$missing ASC_KEY_P8"
+          [ -n "$APPLE_TEAM_ID" ] || missing="$missing APPLE_TEAM_ID"
+          if [ -n "$missing" ]; then
+            echo "::error::Add these repository secrets first:$missing"
+            exit 1
+          fi
+
+      - name: Check out this workflow's helpers
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: ci
+          sparse-checkout: .github/testflight
+          persist-credentials: false
+
+      - name: Check out the app at the pinned commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          path: app
+          persist-credentials: false
+
+      - name: Verify the pinned source
+        working-directory: app
+        run: |
+          set -euo pipefail
+          [ "$(git rev-parse HEAD)" = "$SOURCE_SHA" ] || { echo "::error::Checked-out commit is not SOURCE_SHA."; exit 1; }
+          [ "$(git rev-parse HEAD:ios)" = "$IOS_TREE" ] || { echo "::error::ios/ tree is not IOS_TREE."; exit 1; }
+          [ "$(shasum -a 256 .github/v13c/candidate.sha256 | awk '{print $1}')" = "$CANDIDATE_SHA256" ] \
+            || { echo "::error::candidate.sha256 is not the pinned file."; exit 1; }
+          shasum -a 256 --check --status .github/v13c/candidate.sha256 \
+            || { echo "::error::A file listed in candidate.sha256 does not match."; exit 1; }
+          echo "Verified iOS source snapshot."
+
+      - name: Toolchain
+        run: |
+          set -euo pipefail
+          XCODE=$(ls -d /Applications/Xcode_27*.app | grep -vi beta | sort -V | tail -n 1)
+          [ -n "$XCODE" ] || { echo "::error::No release Xcode 27 on this runner."; exit 1; }
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          if ! command -v xcodegen >/dev/null; then brew install xcodegen; fi
+          xcodegen --version
+
+      # No prepare.sh here: that script only added a placeholder app icon to
+      # sources without one. This snapshot has its own icon set
+      # (GymMaxx/Resources/AppIcons.xcassets, AppIcon plus alternates), and
+      # product.py checks the archive's icons against it.
+      - name: Generate Xcode project
+        working-directory: app/ios
+        run: xcodegen generate
+
+      - name: Check the generated project's sources
+        working-directory: app/ios
+        run: |
+          set -euo pipefail
+          plutil -convert json -o "$RUNNER_TEMP/project.json" GymMaxx.xcodeproj/project.pbxproj
+          python3 Scripts/verify-build.py sources "$RUNNER_TEMP/project.json"
+
+      - name: Export compliance
+        working-directory: app/ios
+        run: |
+          # The app makes no network calls of its own, so it uses no
+          # non-exempt encryption. This answers App Store Connect's export
+          # question on every build instead of asking it each upload.
+          # xcodegen writes this file from project.yml (info.path); Support/
+          # is ignored by git and not in candidate.sha256.
+          PLIST=Support/GymMaxx-Info.plist
+          [ -f "$PLIST" ] || { echo "::error::$PLIST not found after xcodegen."; exit 1; }
+          plutil -replace ITSAppUsesNonExemptEncryption -bool NO "$PLIST"
+
+      - name: Check Release build settings
+        working-directory: app/ios
+        run: |
+          set -euo pipefail
+          # Same project settings the signed archive below uses, without the
+          # API key (listing settings needs no signing).
+          if ! xcodebuild -project GymMaxx.xcodeproj -configuration Release -alltargets \
+              -showBuildSettings -json \
+              DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+              CODE_SIGN_STYLE=Automatic \
+              CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+              MARKETING_VERSION="$MARKETING_VERSION" \
+              > "$RUNNER_TEMP/settings.json" 2> "$RUNNER_TEMP/settings.err"; then
+            tail -n 25 "$RUNNER_TEMP/settings.err" | perl "$REDACT"
+            echo "::error::xcodebuild could not list the Release build settings."
+            exit 1
+          fi
+          python3 "$CHECKS/product.py" settings "$RUNNER_TEMP/settings.json"
+          rm -f "$RUNNER_TEMP/settings.json" "$RUNNER_TEMP/settings.err"
+
+      - name: Install the API key
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          # A plain file name, so the path printed in later steps says nothing
+          # about the key.
+          KEY="$RUNNER_TEMP/asc_api_key.p8"
+          umask 077
+          if printf '%s' "$ASC_KEY_P8" | grep -q 'BEGIN PRIVATE KEY'; then
+            printf '%s\n' "$ASC_KEY_P8" > "$KEY"
+          else
+            printf '%s' "$ASC_KEY_P8" | base64 --decode > "$KEY"
+          fi
+          chmod 600 "$KEY"
+          grep -q 'BEGIN PRIVATE KEY' "$KEY" || { echo "::error::ASC_KEY_P8 isn't a .p8 key or base64 of one."; exit 1; }
+          # The secret is masked as given; if it was base64, mask the decoded
+          # key's lines too in case anything ever echoes them.
+          grep -v -- '-----' "$KEY" | while IFS= read -r l; do if [ -n "$l" ]; then echo "::add-mask::$l"; fi; done
+          echo "ASC_KEY_PATH=$KEY" >> "$GITHUB_ENV"
+          # Makes a short-lived (10 minute) App Store Connect token. Each step
+          # that talks to Apple makes its own, so no token is kept on disk.
+          cat > "$RUNNER_TEMP/asc_token.rb" <<'RUBY'
+          require "openssl"; require "base64"; require "json"
+          key = OpenSSL::PKey.read(File.read(ENV["ASC_KEY_PATH"]))
+          b = ->(s) { Base64.urlsafe_encode64(s, padding: false) }
+          h = b.(JSON.generate({ alg: "ES256", kid: ENV["ASC_KEY_ID"], typ: "JWT" }))
+          now = Time.now.to_i
+          p = b.(JSON.generate({ iss: ENV["ASC_ISSUER_ID"], iat: now, exp: now + 600, aud: "appstoreconnect-v1" }))
+          der = key.sign(OpenSSL::Digest.new("SHA256"), "#{h}.#{p}")
+          r, s = OpenSSL::ASN1.decode(der).value.map { |i| i.value.to_s(2).rjust(32, 0.chr) }
+          puts "#{h}.#{p}.#{b.(r + s)}"
+          RUBY
+          echo "ASC_TOKEN_RB=$RUNNER_TEMP/asc_token.rb" >> "$GITHUB_ENV"
+
+      # Asks App Store Connect directly, so a wrong key, Key ID or Issuer ID
+      # is named here instead of surfacing as a signing error later.
+      # Prints shapes and Apple's answer only, never the values.
+      - name: Check the API key and the app record with Apple
+        run: |
+          bad=""
+          [[ "$ASC_KEY_ID" =~ ^[A-Z0-9]{10}$ ]] || bad="$bad\n  ASC_KEY_ID should be 10 capital letters and digits (it is in the file name AuthKey_XXXXXXXXXX.p8); yours is ${#ASC_KEY_ID} characters."
+          [[ "$ASC_ISSUER_ID" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]] || bad="$bad\n  ASC_ISSUER_ID should be 36 characters in five groups with dashes (shown above the Team Keys list); yours is ${#ASC_ISSUER_ID} characters."
+          [[ "$APPLE_TEAM_ID" =~ ^[A-Z0-9]{10}$ ]] || bad="$bad\n  APPLE_TEAM_ID should be 10 capital letters and digits; yours is ${#APPLE_TEAM_ID} characters."
+          if [ -n "$bad" ]; then
+            printf "These secrets have the wrong shape (check for spaces or a swapped value):$bad\n"
+            echo "::error::One or more App Store Connect secrets have the wrong shape. See this step's log."
+            exit 1
+          fi
+          TOKEN=$(ruby "$ASC_TOKEN_RB") || { echo "::error::ASC_KEY_P8 could not be read as a private key."; exit 1; }
+          echo "::add-mask::$TOKEN"
+          CODE=$(curl -sS -g -o "$RUNNER_TEMP/asc.json" -w '%{http_code}' -H "Authorization: Bearer $TOKEN" \
+            'https://api.appstoreconnect.apple.com/v1/apps?filter[bundleId]=com.skyhuddle.bruut&fields[apps]=bundleId,name')
+          echo "App Store Connect answered: HTTP $CODE"
+          if [ "$CODE" != "200" ]; then
+            jq -r '.errors[]? | "  \(.status) \(.code): \(.title). \(.detail)"' "$RUNNER_TEMP/asc.json" | perl "$REDACT" || true
+            rm -f "$RUNNER_TEMP/asc.json"
+            echo "::error::Apple refused the API key (HTTP $CODE). The Key ID, Issuer ID and .p8 must all come from the same active Team key."
+            exit 1
+          fi
+          COUNT=$(jq '[.data[]? | select(.attributes.bundleId == "com.skyhuddle.bruut")] | length' "$RUNNER_TEMP/asc.json")
+          echo "The key works. App records with bundle ID com.skyhuddle.bruut: $COUNT"
+          if [ "$COUNT" != "1" ]; then
+            rm -f "$RUNNER_TEMP/asc.json"
+            echo "::error::Expected exactly one App Store Connect app record for com.skyhuddle.bruut, found $COUNT."
+            exit 1
+          fi
+          APP_ID=$(jq -r '.data[] | select(.attributes.bundleId == "com.skyhuddle.bruut") | .id' "$RUNNER_TEMP/asc.json")
+          rm -f "$RUNNER_TEMP/asc.json"
+          echo "::add-mask::$APP_ID"
+          echo "ASC_APP_ID=$APP_ID" >> "$GITHUB_ENV"
+
+      # Stops before any signing if this build number is already on App Store
+      # Connect, or if a higher one is (the upload would be refused or would
+      # sort below an existing build). Prints counts and build numbers only.
+      - name: Check the build number is unused
+        run: |
+          set -euo pipefail
+          TOKEN=$(ruby "$ASC_TOKEN_RB")
+          echo "::add-mask::$TOKEN"
+          API=https://api.appstoreconnect.apple.com/v1
+          CODE=$(curl -sS -g -o "$RUNNER_TEMP/builds.json" -w '%{http_code}' -H "Authorization: Bearer $TOKEN" \
+            "$API/builds?filter[app]=$ASC_APP_ID&filter[version]=$BUILD_NUMBER&fields[builds]=version&limit=200")
+          if [ "$CODE" != "200" ]; then
+            jq -r '.errors[]? | "  \(.status) \(.code): \(.title). \(.detail)"' "$RUNNER_TEMP/builds.json" | perl "$REDACT" || true
+            echo "::error::App Store Connect did not list builds (HTTP $CODE)."
+            exit 1
+          fi
+          SAME=$(jq '[.data[]?] | length' "$RUNNER_TEMP/builds.json")
+          echo "Builds with build number $BUILD_NUMBER already on App Store Connect: $SAME"
+          [ "$SAME" = "0" ] || { echo "::error::Build $BUILD_NUMBER is already on App Store Connect. Raise BUILD_NUMBER in this file in a reviewed change."; exit 1; }
+
+          # Every build of the app, all pages, to find the highest number.
+          url="$API/builds?filter[app]=$ASC_APP_ID&fields[builds]=version&limit=200"
+          total=0; highest=0; pages=0
+          while [ -n "$url" ]; do
+            pages=$((pages + 1))
+            [ "$pages" -le 20 ] || { echo "::error::Too many pages of builds."; exit 1; }
+            CODE=$(curl -sS -g -o "$RUNNER_TEMP/builds.json" -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "$url")
+            [ "$CODE" = "200" ] || { echo "::error::App Store Connect did not list builds (HTTP $CODE)."; exit 1; }
+            n=$(jq '[.data[]?] | length' "$RUNNER_TEMP/builds.json")
+            # Build numbers look like 15 or 15.1; the first part is compared.
+            m=$(jq '[.data[]? | (.attributes.version // "") | select(test("^[0-9]+(\\.[0-9]+)*$")) | split(".")[0] | tonumber] | max // 0' "$RUNNER_TEMP/builds.json")
+            odd=$(jq '[.data[]? | (.attributes.version // "") | select(test("^[0-9]+(\\.[0-9]+)*$") | not)] | length' "$RUNNER_TEMP/builds.json")
+            [ "$odd" = "0" ] || { echo "::error::$odd build(s) have a build number this check cannot read."; exit 1; }
+            total=$((total + n))
+            if [ "$m" -gt "$highest" ]; then highest=$m; fi
+            url=$(jq -r '.links.next // empty' "$RUNNER_TEMP/builds.json")
+          done
+          rm -f "$RUNNER_TEMP/builds.json"
+          echo "Builds on App Store Connect: $total; highest build number: $highest"
+          if [ "$highest" -ge "$BUILD_NUMBER" ]; then
+            echo "::error::App Store Connect already has build $highest, which is not below $BUILD_NUMBER. Raise BUILD_NUMBER in this file in a reviewed change."
+            exit 1
+          fi
+
+      # Each run is a fresh machine. A development certificate that an
+      # earlier run's Xcode created through the API key has its private key
+      # only on that earlier, wiped runner, so Xcode's automatic signing here
+      # cannot use it and refuses to sign until it is revoked.
+      #
+      # What this touches: only certificates of type DEVELOPMENT or
+      # IOS_DEVELOPMENT whose name says "Created via API" (the name Apple
+      # gives certificates made through an API key). It revokes those.
+      # What it does not touch: distribution certificates, development
+      # certificates made in Xcode or the developer website, provisioning
+      # profiles, and builds already on TestFlight (revoking a development
+      # certificate does not affect them).
+      # Prints counts only: certificate names carry people's names.
+      - name: Revoke development certificates left by earlier CI runs
+        run: |
+          set -euo pipefail
+          TOKEN=$(ruby "$ASC_TOKEN_RB")
+          echo "::add-mask::$TOKEN"
+          CODE=$(curl -sS -g -o "$RUNNER_TEMP/certs.json" -w '%{http_code}' -H "Authorization: Bearer $TOKEN" \
+            'https://api.appstoreconnect.apple.com/v1/certificates?filter[certificateType]=DEVELOPMENT,IOS_DEVELOPMENT&limit=200')
+          if [ "$CODE" != "200" ]; then
+            rm -f "$RUNNER_TEMP/certs.json"
+            echo "::warning::Could not list development certificates (HTTP $CODE); none revoked."
+            exit 0
+          fi
+          SEL='.data[]? | select((.attributes.certificateType == "DEVELOPMENT" or .attributes.certificateType == "IOS_DEVELOPMENT") and (((.attributes.name // "") + " " + (.attributes.displayName // "")) | test("Created via API")))'
+          echo "Development certificates on the account: $(jq '[.data[]?] | length' "$RUNNER_TEMP/certs.json")"
+          jq -r '.data[]? | .attributes.certificateType' "$RUNNER_TEMP/certs.json" | sort | uniq -c | awk '{print "  " $2 ": " $1}'
+          echo "Of those, named \"Created via API\" (made by earlier runs): $(jq "[$SEL] | length" "$RUNNER_TEMP/certs.json")"
+          revoked=0; failed=0
+          for id in $(jq -r "$SEL | .id" "$RUNNER_TEMP/certs.json"); do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' -X DELETE -H "Authorization: Bearer $TOKEN" \
+              "https://api.appstoreconnect.apple.com/v1/certificates/$id") || code=000
+            if [ "$code" = "204" ]; then revoked=$((revoked + 1)); else failed=$((failed + 1)); fi
+          done
+          rm -f "$RUNNER_TEMP/certs.json"
+          echo "Revoked: $revoked; could not revoke: $failed"
+          [ "$failed" = "0" ] || echo "::warning::$failed development certificate(s) from earlier runs could not be revoked; signing may fail."
+
+      - name: Archive (Release, signed)
+        working-directory: app/ios
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild archive \
+            -project GymMaxx.xcodeproj \
+            -scheme GymMaxx \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath "$RUNNER_TEMP/Bruut.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CODE_SIGN_STYLE=Automatic \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            MARKETING_VERSION="$MARKETING_VERSION" \
+            2>&1 | tee build/archive.log | perl "$REDACT" | xcbeautify --renderer github-actions
+
+      - name: Check the signed archive
+        working-directory: app/ios
+        run: |
+          set -euo pipefail
+          python3 "$CHECKS/product.py" archive "$RUNNER_TEMP/Bruut.xcarchive"
+          ENC=$(plutil -extract ITSAppUsesNonExemptEncryption raw -o - "$RUNNER_TEMP/Bruut.xcarchive/Products/Applications/GymMaxx.app/Info.plist")
+          [ "$ENC" = "false" ] || { echo "::error::The archived app does not answer the export compliance question."; exit 1; }
+          echo "PASS export compliance answer in the archived app"
+          # Nothing the build did changed the tested files.
+          (cd .. && shasum -a 256 --check --status .github/v13c/candidate.sha256) \
+            || { echo "::error::A file listed in candidate.sha256 changed during the build."; exit 1; }
+          echo "PASS source files unchanged after the build"
+
+      - name: Sign for App Store and upload to TestFlight
+        working-directory: app/ios
+        run: |
+          set -o pipefail
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>${APPLE_TEAM_ID}</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/Bruut.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            2>&1 | tee build/export.log | perl "$REDACT"
+
+      - name: Summary
+        run: |
+          {
+            echo "### Uploaded to internal TestFlight"
+            echo "Build $BUILD_NUMBER, version $MARKETING_VERSION, from source commit $SOURCE_SHA."
+            echo "App Store Connect processes it for a few minutes, then it shows in the TestFlight app."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The full logs stay on the runner, which is wiped after the job. Only
+      # error lines and each log's last lines are printed, with account
+      # details replaced by placeholders.
+      - name: Show why it failed
+        if: failure()
+        working-directory: app/ios
+        run: |
+          shopt -s nullglob
+          logs=(build/*.log "$RUNNER_TEMP"/export/*.log)
+          [ ${#logs[@]} -gt 0 ] || { echo "No build logs (it failed before the build)."; exit 0; }
+          echo "Errors:"
+          grep -hE "error:|Error Domain|ITMS-|requires a provisioning profile|No profiles|Cloud signing" "${logs[@]}" | sort -u | head -60 | perl "$REDACT" || true
+          for f in "${logs[@]}"; do
+            echo "Last lines of $(basename "$f"):"
+            tail -n 25 "$f" | perl "$REDACT"
+          done
+
+      - name: Remove the API key and signing files
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/asc_api_key.p8" "$RUNNER_TEMP"/AuthKey_*.p8 "$RUNNER_TEMP/asc_token.rb" \
+            "$RUNNER_TEMP/ExportOptions.plist" "$RUNNER_TEMP/asc.json" "$RUNNER_TEMP/certs.json" \
+            "$RUNNER_TEMP/builds.json" "$RUNNER_TEMP/settings.json" "$RUNNER_TEMP/settings.err" \
+            "$RUNNER_TEMP/project.json"
+          rm -rf "$RUNNER_TEMP/export" "$RUNNER_TEMP/Bruut.xcarchive" app/ios/build
