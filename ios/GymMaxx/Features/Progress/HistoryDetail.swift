@@ -173,27 +173,36 @@ struct WorkoutDetailView: View {
                 Image(systemName: "checkmark").frame(width: 44)
             }.font(ProgressLook.actionChevron).foregroundStyle(Sprint.muted)
             ForEach(lift.rows) { row in
-                let saved = AllLifts.savedLine(lift.sets[row.number - 1], style: lift.style)
-                let color = row.record ? ProgressInk.gold : Sprint.green
-                HStack {
-                    Text(String(row.number)).frame(width: 30)
-                    VStack(spacing: 3) {
-                        Text(saved).font(.subheadline.bold())
-                        if let rpe = row.rpe { Text("RPE \(rpe)").progressCaption() }
-                    }.frame(maxWidth: .infinity)
-                    Image(systemName: "checkmark").bold().foregroundStyle(.black)
-                        .frame(width: 44, height: 48).background(color, in: .rect(cornerRadius: 12))
-                }
-                .background(color.opacity(row.record ? 0.3 : 0.2), in: .rect(cornerRadius: 12))
-                .accessibilityElement(children: .ignore)
-                .accessibilityIdentifier("pastSet-\(row.number)")
-                .accessibilityLabel("Set \(row.number), \(saved)" + (row.rpe.map { ", RPE " + $0 } ?? "") + (row.record ? ", record" : ""))
+                savedRow(row, lift: lift)
             }
             NavigationLink { LiftPage(name: lift.name) } label: {
                 HStack { Text("Lift history").font(.subheadline.bold()); Spacer(); TileChevron() }
                     .frame(minHeight: 44).contentShape(.rect)
             }
         }.padding(.bottom, 8)
+    }
+
+    private func savedRow(_ row: WorkoutSetRow, lift: LiftSummary) -> some View {
+        let saved: String = AllLifts.savedLine(lift.sets[row.number - 1], style: lift.style)
+        let tint: Color = row.record ? ProgressInk.gold : Sprint.green
+        let fill: Color = tint.opacity(row.record ? 0.3 : 0.2)
+        let shape = RoundedRectangle(cornerRadius: 12)
+        let effort: String = row.rpe.map { ", RPE " + $0 } ?? ""
+        let record: String = row.record ? ", record" : ""
+        let spoken: String = "Set \(row.number), \(saved)\(effort)\(record)"
+        return HStack {
+            Text(String(row.number)).frame(width: 30)
+            VStack(spacing: 3) {
+                Text(saved).font(Font.subheadline.bold())
+                if let rpe = row.rpe { Text("RPE \(rpe)").progressCaption() }
+            }.frame(maxWidth: .infinity)
+            Image(systemName: "checkmark").fontWeight(.bold).foregroundStyle(Color.black)
+                .frame(width: 44, height: 48).background(tint, in: shape)
+        }
+        .background(fill, in: shape)
+        .accessibilityElement(children: .ignore)
+        .accessibilityIdentifier("pastSet-\(row.number)")
+        .accessibilityLabel(Text(spoken))
     }
 
     private func breakdown(visits: [CalendarWorkout], muscles: [Muscle: Double]) -> some View {
