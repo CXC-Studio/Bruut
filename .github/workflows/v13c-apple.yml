@@ -1,0 +1,38 @@
+name: BRUUT V13C Apple verification
+run-name: BRUUT · full simulator regressions
+on:
+  push:
+    branches: ['review/bruut-simulator-03']
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'CXC-Studio/Bruut' && github.event.repository.private == false && github.event.created == true
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [standard-Debug, manual-Debug, standard-Release, manual-Release]
+    name: ${{ matrix.suite }}
+    runs-on: macos-26
+    timeout-minutes: 33
+    env:
+      SUITE: ${{ matrix.suite }}
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - name: Check out reviewed source and test tools
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          sparse-checkout: |
+            .github/v13c
+            ios/BruutWatch
+            ios/GymMaxx
+            ios/GymMaxxTests
+            ios/GymMaxxUITests
+            ios/GymMaxxWidgets
+            ios/Scripts
+            ios/StoreKit
+      - name: Verify inputs and run regression checks
+        run: bash .github/v13c/run.sh
