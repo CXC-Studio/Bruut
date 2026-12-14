@@ -20,17 +20,17 @@ enum HomeWidgets {
 
     /// Once, when the app's views are up.
     static func connect(_ session: WorkoutSession) {
-        guard ExternalAccess.adultConfirmed, Self.session !== session else { return }
+        guard ExternalAccess.featuresOn, Self.session !== session else { return }
         generation = UUID()
         Self.session = session
         // From now on a "+ glass" run in the app goes straight into the store.
         WaterIntake.handler = {
-            guard TrainingMode.adultConfirmed else { return }
+            guard TrainingMode.featuresOn else { return }
             WaterStore.shared.addQuick()
             publishWater()
         }
         WaterIntake.removeHandler = {
-            guard TrainingMode.adultConfirmed else { return }
+            guard TrainingMode.featuresOn else { return }
             _ = WaterStore.shared.removeQuick()
             publishWater()
         }
@@ -44,7 +44,7 @@ enum HomeWidgets {
     /// Takes in waiting glasses and rewrites both snapshots where they
     /// changed. For launch, coming back and going to the background.
     static func refresh(session: WorkoutSession? = nil) {
-        guard ExternalAccess.adultConfirmed else { return }
+        guard ExternalAccess.featuresOn else { return }
         drainWaterInbox()
         publishWater()
         publishSteps()
@@ -61,7 +61,7 @@ enum HomeWidgets {
     }
 
     static func publishTraining(_ session: WorkoutSession, now: Date = .now) {
-        guard ExternalAccess.adultConfirmed, !Motion.uiTesting else { return }
+        guard ExternalAccess.featuresOn, !Motion.uiTesting else { return }
         let captured: [Training] = LiftHistory.withSnapshot {
             let logs = TrainingLog.verifiedVisits(TrainingLog.logs, now: now)
             let allowed = Set(logs.map(\.date))
@@ -69,7 +69,7 @@ enum HomeWidgets {
             return [Training(plan: session.today, logs: logs, sets: sets,
                              summary: TrainingLog.summary(verifiedLogs: logs, now: now))]
         }
-        guard ExternalAccess.adultConfirmed else { return }
+        guard ExternalAccess.featuresOn else { return }
         guard let read = captured.first, !session.isActive || session.startedAt != nil else {
             // A torn read or an incomplete session. Keep the history, withdraw only untrustworthy previews.
             for key in [WidgetSnapshot.key, TodaySnapshot.key, ProgressSnapshot.key, HeatmapSnapshot.key] {
@@ -97,7 +97,7 @@ enum HomeWidgets {
     /// The workout log as the heatmap widget draws it.
     private static func publishHeatmap(_ logs: [WorkoutLog], now: Date) {
         // UI tests run on a demo log: never put it on a Home Screen.
-        guard ExternalAccess.adultConfirmed, !Motion.uiTesting else { return }
+        guard ExternalAccess.featuresOn, !Motion.uiTesting else { return }
         let list = logs.map {
             HeatmapSnapshot.Workout(date: $0.date, volume: $0.volume, hasRecord: !$0.records.isEmpty)
         }
@@ -118,7 +118,7 @@ enum HomeWidgets {
             _ = session.pausedForSafety
         } onChange: { [weak session] in
             Task { @MainActor in
-                guard let session, Self.session === session, ExternalAccess.adultConfirmed else { return }
+                guard let session, Self.session === session, ExternalAccess.featuresOn else { return }
                 publishTraining(session)
                 watchWorkouts(session)
             }
@@ -130,7 +130,7 @@ enum HomeWidgets {
     /// Today's plan, and whether today was trained, set a record, is a
     /// recommended rest day or a deload week, for Today's Workout and State.
     private static func publishToday(_ session: WorkoutSession, read: Training, now: Date) {
-        guard ExternalAccess.adultConfirmed, !Motion.uiTesting else { return }
+        guard ExternalAccess.featuresOn, !Motion.uiTesting else { return }
         let cal = TrainingLog.calendar
         let day = cal.startOfDay(for: now)
         // The app's one source for today's workout (what Home's board and
@@ -241,7 +241,7 @@ enum HomeWidgets {
     /// The record board, battle, next record, week and month, from the
     /// set log and the workout log. Real sets only: nothing when there are none.
     private static func publishProgress(_ read: Training, now: Date) {
-        guard ExternalAccess.adultConfirmed, !Motion.uiTesting else { return }
+        guard ExternalAccess.featuresOn, !Motion.uiTesting else { return }
         let cal = TrainingLog.calendar
         let today = cal.startOfDay(for: now)
         guard let month = cal.dateInterval(of: .month, for: today), let week = cal.dateInterval(of: .weekOfYear, for: today),
@@ -316,7 +316,7 @@ enum HomeWidgets {
     /// launch; never a sample.
     static func publishSteps(now: Date = .now) {
         let steps = StepsStore.shared
-        guard ExternalAccess.adultConfirmed, !Motion.uiTesting else { return }
+        guard ExternalAccess.featuresOn, !Motion.uiTesting else { return }
         guard steps.loaded, steps.hasTodayReading else {
             if AppGroupStore.defaults?.object(forKey: StepsSnapshot.key) != nil {
                 AppGroupStore.defaults?.removeObject(forKey: StepsSnapshot.key)
@@ -368,7 +368,7 @@ enum HomeWidgets {
     private static func loadUsualDayForWidgets() {
         Task { @MainActor in
             guard !Motion.uiTesting, let configs = try? await WidgetCenter.shared.currentConfigurations(),
-                  ExternalAccess.adultConfirmed, configs.contains(where: { StepsSnapshot.widgetKinds.contains($0.kind) }) else { return }
+                  ExternalAccess.featuresOn, configs.contains(where: { StepsSnapshot.widgetKinds.contains($0.kind) }) else { return }
             await StepHistory.shared.load()
             publishSteps()
         }
@@ -390,7 +390,7 @@ enum HomeWidgets {
             _ = StepHistory.shared.version
         } onChange: {
             Task { @MainActor in
-                guard current == generation, ExternalAccess.adultConfirmed else { return }
+                guard current == generation, ExternalAccess.featuresOn else { return }
                 publishSteps()
                 watchSteps()
             }
@@ -402,7 +402,7 @@ enum HomeWidgets {
     /// Today's water as the widget shows it, glasses still waiting in the
     /// inbox included.
     static func publishWater() {
-        guard TrainingMode.adultConfirmed else { return }
+        guard TrainingMode.featuresOn else { return }
         let store = WaterStore.shared
         guard !store.isDemo, !Motion.uiTesting else { return }
         store.refreshDay()
@@ -432,7 +432,7 @@ enum HomeWidgets {
     /// running, each dated when it was tapped. One the store won't take
     /// (older than the history it keeps) is dropped, not retried forever.
     static func drainWaterInbox() {
-        guard TrainingMode.adultConfirmed else { return }
+        guard TrainingMode.featuresOn else { return }
         let waiting = WaterInbox.load()
         guard !waiting.isEmpty else { return }
         let store = WaterStore.shared
@@ -451,7 +451,7 @@ enum HomeWidgets {
 
     /// For Remove Water: the usual glass off today. Returns what Siri says.
     static func removeWater() -> String {
-        guard TrainingMode.adultConfirmed else { return "Open Optional access in Bruut Settings." }
+        guard TrainingMode.featuresOn else { return "Open Bruut and finish setup first." }
         drainWaterInbox()
         let store = WaterStore.shared
         let removed = store.removeQuick()
@@ -463,7 +463,7 @@ enum HomeWidgets {
     /// For Log Water: `amount` in the display unit, or the usual glass.
     /// Returns what Siri says.
     static func logWater(_ amount: Double?) throws -> String {
-        guard TrainingMode.adultConfirmed else { return "Open Optional access in Bruut Settings." }
+        guard TrainingMode.featuresOn else { return "Open Bruut and finish setup first." }
         drainWaterInbox()
         let store = WaterStore.shared
         let entry = if let amount { store.add(amount) } else { store.addQuick() }
@@ -485,7 +485,7 @@ enum HomeWidgets {
             _ = store.unit
         } onChange: {
             Task { @MainActor in
-                guard current == generation, ExternalAccess.adultConfirmed else { return }
+                guard current == generation, ExternalAccess.featuresOn else { return }
                 publishWater()
                 watchWater()
             }

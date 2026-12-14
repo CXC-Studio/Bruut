@@ -30,10 +30,10 @@ final class RestAlerts {
     func prepare() {
         guard !testing, TrainingMode.canTrain else { return }
         if NotificationKind.rest.isOn && Feel.alarmStyle { RestAlarm.shared.prepare() }
-        guard NotificationKind.rest.isOn || (ExternalAccess.adultConfirmed && NotificationKind.allCases.contains(where: { $0.isOn })) else { return }
+        guard NotificationKind.rest.isOn || (ExternalAccess.featuresOn && NotificationKind.allCases.contains(where: { $0.isOn })) else { return }
         Task {
             let allowed = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
-            if allowed && ExternalAccess.adultConfirmed { await NotificationPlanner.refreshRecurring() }
+            if allowed && ExternalAccess.featuresOn { await NotificationPlanner.refreshRecurring() }
         }
         Feel.installNotificationSounds()
     }

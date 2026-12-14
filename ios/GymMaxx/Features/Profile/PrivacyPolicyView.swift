@@ -163,7 +163,7 @@ struct PrivacyPolicyView: View {
             PolicySection(title: "What Bruut uses and why", blocks: [
                 .sub("Things you enter"),
                 .bullets([
-                    "Training and logging need no age or birth date. Optional access preferences are stored on this phone and shared with Bruut’s widgets. Anyone with the unlocked phone may see your entries.",
+                    "Training and logging need no age or birth date. Your preferences are stored on this phone and shared with Bruut’s widgets. Anyone with the unlocked phone may see your entries.",
                     "Quick log keeps the exercise, reps, optional load, unit and date in a separate protected file in a folder marked for exclusion from backups. It does not request Health access or feed the training plans. The stopwatch does not save a history.",
                     "Your first name, goal, experience, schedule and equipment help personalize the plan.",
                     "If you choose a machine, its name, setup note and identifier are stored locally. The identifier links exercises and logged sets to that setup. Avoid personal details. Unassigning keeps saved profiles and history. Erase all data clears them.",

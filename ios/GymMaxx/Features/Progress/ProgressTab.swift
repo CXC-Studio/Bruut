@@ -27,7 +27,7 @@ struct ProgressTab: View {
                     .padding(.bottom, 8 + (rest ?? 0))
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("progressHero")
-                if TrainingMode.adultConfirmed, let goal = LiftGoal.read(goalData),
+                if TrainingMode.featuresOn, let goal = LiftGoal.read(goalData),
                    let main = board.main.first(where: { $0.name == goal.name }),
                    let value = main.best?.e1rm {
                     NavigationLink(value: Route.lift(goal.name)) {
@@ -96,7 +96,10 @@ struct ProgressTab: View {
                     HStack(spacing: 10) {
                         ProgressFigure(lift: main.name)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(ProgressInk.name(main.name)).font(ProgressLook.sentence).progressLine()
+                            // One line each on every phone (round 07's SE): the name and
+                            // the detail shrink a little before anything wraps.
+                            Text(ProgressInk.name(main.name)).font(ProgressLook.sentence)
+                                .lineLimit(1).minimumScaleFactor(0.8).progressLine()
                             if let best = main.best {
                                 HStack(spacing: 3) {
                                     Text("\(Units.text(best.weight)) × \(best.reps)")
@@ -105,13 +108,16 @@ struct ProgressTab: View {
                                             .foregroundStyle(Sprint.green)
                                     }
                                 }
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
                                 .progressCaption()
                             }
                         }
+                        .layoutPriority(1)
                         Spacer(minLength: 0)
                         if let best = main.best {
                             if main.line.count > 1 {
-                                MaxSpark(values: main.line).frame(maxWidth: 62).frame(height: 20)
+                                MaxSpark(values: main.line).frame(minWidth: 28, maxWidth: 62).frame(height: 20)
                                     .accessibilityHidden(true)
                             }
                             Text(Units.text(best.e1rm)).font(TileType.number(15)).fixedSize()

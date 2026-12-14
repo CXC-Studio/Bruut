@@ -51,7 +51,7 @@ struct Dashboard {
     var since: String { log.visits.first.map { " · since " + $0.formatted(.dateTime.month(.abbreviated).day()) } ?? "" }
     var title: String { logs.isEmpty ? "No workouts yet" : countLabel(logs.count, "workout") + since }
     var bodySummary: String {
-        guard TrainingMode.adultConfirmed, let kg = BodyStore.shared.trend, kg.isFinite, kg > 0 else {
+        guard TrainingMode.featuresOn, let kg = BodyStore.shared.trend, kg.isFinite, kg > 0 else {
             return "Measurements and calculators"
         }
         let lb = kg / BodyUnits.kgPerLb

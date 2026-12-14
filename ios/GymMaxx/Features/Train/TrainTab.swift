@@ -28,6 +28,8 @@ struct TrainView: View {
     @State private var selectedRoutine: RoutineReference?
     @State private var creating = false
     @State private var reloads = 0
+    /// Where the page rests when it appears (shared rules §7): chosen once.
+    @State private var rest: CGFloat?
     @AppStorage(SavedRoutines.key) private var routinesData = Data()
 
     private var quiet: Bool { session.hasStoppedWork || NotificationPlanner.isSuppressed }
@@ -60,9 +62,11 @@ struct TrainView: View {
                         links(snapshot)
                     }
                     .padding(.horizontal, 17)
+                    .padding(.top, rest ?? 0)
                     .padding(.bottom, BottomNav.floating(workout: session.isActive) + 24)
                 }
                 .scrollIndicators(.hidden)
+                .progressRest($rest, gap: 20)
                 .bruutRefresh { await reload() }
                 .onChange(of: board.today) { show(0, proxy) }
                 .onChange(of: program) { show(0, proxy) }
@@ -127,11 +131,10 @@ struct TrainView: View {
     private func workout(_ s: TrainSnapshot, geo: GeometryProxy, proxy: ScrollViewProxy) -> some View {
         let small = geo.size.height < 670
         let width = geo.size.width - 66
-        let beside = width - 108
-        let sizes: [CGFloat] = [40, 34, 28]
-        let ordinary = s.names.filter { TrainKit.width($0, size: 28) <= beside }
-        let withBar = TrainKit.width(s.name, size: 28) <= beside
-        let size = withBar ? (sizes.first { size in ordinary.allSatisfy { TrainKit.width($0, size: size) <= beside } } ?? 28) : (small ? 24 : 26)
+        let beside = width - 116 // barbell 96, gap 12, 8 spare for the estimate
+        let fit = TrainKit.heroFit(name: s.name, names: s.names, beside: beside, small: small)
+        let withBar = fit.withBar
+        let size = fit.size
         let lines = ceil(TrainKit.width(s.name, size: size) / max(1, width))
         let titleHeight = max(40, lines * size * 1.25)
         let budget = geo.size.height - BottomNav.floating(workout: session.isActive) - 12
@@ -151,8 +154,13 @@ struct TrainView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(s.eyebrow).trainCaps().frame(minHeight: 14)
                     HStack(spacing: 12) {
+                        // Beside the barbell the name stays on one line (owner, option b):
+                        // the ladder picks 40/34/28 and the scale factor only covers the
+                        // estimate's last few points, so it never wraps there.
                         Text(s.name).font(TileType.number(size)).tracking(-0.04 * size).layoutPriority(1)
-                            .fixedSize(horizontal: false, vertical: true)
+                            .lineLimit(withBar ? 1 : 3)
+                            .minimumScaleFactor(withBar ? 0.8 : 1)
+                            .fixedSize(horizontal: false, vertical: !withBar)
                         if withBar {
                             TrainBarbell(progress: s.progress).frame(maxWidth: .infinity, alignment: .trailing)
                         }

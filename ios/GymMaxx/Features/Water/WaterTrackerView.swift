@@ -23,6 +23,7 @@ struct WaterTrackerView: View {
     @State private var toastToken = 0
     @State private var hour: Int?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var type
 
     private var fade: Animation? {
         if Motion.uiTesting { return nil }
@@ -33,7 +34,9 @@ struct WaterTrackerView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 BackHeader(title: "Water", date: Day.header(HomeDemo.now))
-                    .padding(.bottom, 8)
+                // Health round 06's pattern: the title block, then one card.
+                HealthTitleBlock(eyebrow: "Today", title: "Water",
+                                 facts: water.hasGoal ? "Goal \(water.goalText) · \(water.unit.drinkLabel(water.quickAddMilliliters)) a tap" : "No goal set")
                 VStack(alignment: .leading, spacing: 0) {
                     hero
                     hourStrip
@@ -41,6 +44,10 @@ struct WaterTrackerView: View {
                     StatsRow(stats: stats)
                         .padding(.top, 12)
                 }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .homeOpenSurface()
+                .padding(.top, 16)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("waterTracker")
                 grid
@@ -92,12 +99,19 @@ struct WaterTrackerView: View {
 
     /// "58oz" with the small bottle at the right, then "42 oz to go."
     private var hero: some View {
-        HealthHero(headline: HealthHeadline(text: water.todayText, unit: water.unit.label),
-                   sentence: HealthSentence(sentence)) {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                HomeNumberLine(number: water.todayText, unit: water.unit.label, size: 34)
+                    .progressLine()
+                sentence
+                    .font(HomeType.font(15, .semibold, type))
+                    .foregroundStyle(Color.white)
+                    .progressLine()
+            }
+            Spacer(minLength: 0)
             WaterBottleView(fill: water.progress, style: .compact, disturbance: water.changeCount,
                             celebrate: moments.celebrations, tiltEnabled: false)
-                .frame(width: 38, height: 38 / WaterBottleGeometry.aspect)
-                .padding(.top, -2)
+                .frame(width: 34, height: 34 / WaterBottleGeometry.aspect)
                 .accessibilityHidden(true)
         }
         .animation(fade, value: water.todayMilliliters)

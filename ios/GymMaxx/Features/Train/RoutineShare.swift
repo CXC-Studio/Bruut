@@ -92,7 +92,7 @@ struct RoutineShareSelection: Identifiable {
     }
 
     @MainActor private static func capture(_ preview: TodayWorkout?, session: WorkoutSession) -> SharedRoutine? {
-        guard ExternalAccess.adultConfirmed, !session.hasStoppedWork, !session.shorterToday else { return nil }
+        guard ExternalAccess.featuresOn, !session.hasStoppedWork, !session.shorterToday else { return nil }
         // The preview groups supersets and hides duplicate occurrence IDs.
         // A link has only one independent rest per lift.
         let day = preview?.isProgramDay == true ? preview : nil
@@ -143,7 +143,7 @@ struct RoutineShareSelection: Identifiable {
     }
 
     @MainActor func routine(weights: Bool) -> SharedRoutine? {
-        guard ExternalAccess.adultConfirmed, var result = snapshot, result.from == SharedRoutine.sender else { return nil }
+        guard ExternalAccess.featuresOn, var result = snapshot, result.from == SharedRoutine.sender else { return nil }
         if weights {
             guard canIncludeWeights else { return nil }
         } else {

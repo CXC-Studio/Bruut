@@ -2569,7 +2569,7 @@ final class WorkoutSession {
     }
 
     func saveToHealth() {
-        guard ExternalAccess.adultConfirmed, Motion.uiTesting || HealthAccess.shared.workoutsAsked else {
+        guard ExternalAccess.featuresOn, Motion.uiTesting || HealthAccess.shared.workoutsAsked else {
             healthSave = .localOnly
             return
         }
@@ -2580,7 +2580,7 @@ final class WorkoutSession {
         Task {
             let status = await WorkoutSaver.save(id: id, start: start, end: end, export: export)
             guard sessionID == id, finishedAt == end else { return }
-            healthSave = ExternalAccess.adultConfirmed ? status : .localOnly
+            healthSave = ExternalAccess.featuresOn ? status : .localOnly
         }
     }
 
@@ -3855,7 +3855,7 @@ final class WorkoutSession {
     /// Keep a complete, directly restorable final row. Only an unchanged
     /// series can be shortened. Never alter a fixed program or a paired lift.
     var shorterCandidates: [Lift] {
-        guard TrainingMode.adultConfirmed, isActive, finishedAt == nil, !hasStoppedWork, !hasLoggedWork,
+        guard TrainingMode.featuresOn, isActive, finishedAt == nil, !hasStoppedWork, !hasLoggedWork,
               !isProgramSession, !shorterToday else { return [] }
         return lifts.filter { item in
             guard !skipped.contains(item.id), !rampedLifts.contains(item.id), partner(of: item.id) == nil,
@@ -3923,10 +3923,10 @@ final class WorkoutSession {
         return lift.id
     }
 
-    func stopExercise(_ id: String, pain: Bool = false) {
+    func stopExercise(_ id: String, wholeWorkout: Bool = false) {
         guard isActive, finishedAt == nil, let i = index(of: id),
-              !pausedForSafety, pain || liveState.canCue(id) else { return }
-        liveState.stop(id, pain: pain)
+              !pausedForSafety, wholeWorkout || liveState.canCue(id) else { return }
+        liveState.stop(id, wholeWorkout: wholeWorkout)
         liftIndex = i
         breakSuperset(id)
         applyStops()
@@ -3988,7 +3988,7 @@ final class WorkoutSession {
     }
 
     var liveDecision: LiveCoach.Decision? {
-        guard RestPolicy.hints, declineAdviceEnabled, TrainingMode.adultConfirmed, canLog(lift.id), pendingLoadCheck == nil,
+        guard RestPolicy.hints, declineAdviceEnabled, TrainingMode.featuresOn, canLog(lift.id), pendingLoadCheck == nil,
               !isPaused, !inSuperset, let request = prescriptions[lift.id],
               !request.temporary, request.technique != .changedTechnique, request.hasCurrentStation,
               request.targets.map(\.id) == currentSets.map(\.id),
@@ -4056,7 +4056,7 @@ final class WorkoutSession {
     }
 
     private func assessDecline(in list: [SetEntry], at n: Int) {
-        guard RestPolicy.hints, declineAdviceEnabled, TrainingMode.adultConfirmed, !isPaused,
+        guard RestPolicy.hints, declineAdviceEnabled, TrainingMode.featuresOn, !isPaused,
               n >= 2, n + 1 < list.count, !lift.unilateral, !inSuperset,
               !rampedLifts.contains(lift.id), (drops[lift.id] ?? []).isEmpty,
               let request = prescriptions[lift.id], !request.temporary, request.role == "working",

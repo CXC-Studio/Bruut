@@ -851,10 +851,6 @@ final class ScreenshotTests: XCTestCase {
         guard !skipping else { return }
         reveal("calcTile-protein")
         tap("calcTile-protein")
-        // These tests use synthetic adults. Local eligibility expires on leaving.
-        if !waitFor("proteinIntroduction", 1) {
-            tap("proteinEligibility")
-        }
         XCTAssertTrue(waitFor("proteinIntroduction"))
     }
 

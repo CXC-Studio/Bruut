@@ -61,12 +61,12 @@ struct HealthKitBodySync: BodyHealthSync {
     }
 
     func canSave(_ kind: BodyHealthKind) -> Bool {
-        guard ExternalAccess.adultConfirmed, isAvailable else { return false }
+        guard ExternalAccess.featuresOn, isAvailable else { return false }
         return store.authorizationStatus(for: Self.type(kind)) == .sharingAuthorized
     }
 
     func requestAuthorization() async -> Bool {
-        guard ExternalAccess.adultConfirmed, isAvailable else { return false }
+        guard ExternalAccess.featuresOn, isAvailable else { return false }
         let types: Set<HKQuantityType> = Set(BodyHealthKind.allCases.map(Self.type))
         let share: Set<HKSampleType> = Set(types.map { $0 as HKSampleType })
         let read: Set<HKObjectType> = Set(types.map { $0 as HKObjectType })
@@ -110,7 +110,7 @@ struct HealthKitBodySync: BodyHealthSync {
         do {
             let found = try await query.result(for: store)
             if found.isEmpty { return true }
-            guard ExternalAccess.adultConfirmed, !Task.isCancelled else { return false }
+            guard ExternalAccess.featuresOn, !Task.isCancelled else { return false }
             try await store.delete(found)
             return true
         } catch {
@@ -123,7 +123,7 @@ struct HealthKitBodySync: BodyHealthSync {
         guard isAvailable else { return [] }
         var out: [HealthBodySample] = []
         for kind in BodyHealthKind.allCases {
-            guard ExternalAccess.adultConfirmed, !Task.isCancelled, HealthAccess.shared.bodyAsked
+            guard ExternalAccess.featuresOn, !Task.isCancelled, HealthAccess.shared.bodyAsked
                     || UserDefaults.standard.bool(forKey: BodyStore.healthSyncKey) else { return nil }
             let query = HKSampleQueryDescriptor(predicates: [.quantitySample(type: Self.type(kind), predicate: nil)],
                                                 sortDescriptors: [SortDescriptor(\.startDate)])

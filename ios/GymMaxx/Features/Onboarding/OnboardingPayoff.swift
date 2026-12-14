@@ -305,7 +305,7 @@ struct OnboardingPayoff: View {
     static func footer(_ day: TodayWorkout, dumbbells: Bool) -> String {
         let weighed = day.items.contains { $0.top > 0 }
         if dumbbells { return "Try an easy pair first. Go lighter or skip if needed." }
-        return weighed ? "Try an easy set first. Go lighter or skip if needed." : "Stop early or skip any set as needed."
+        return weighed ? "Try an easy set first. Go lighter or skip if needed." : "Skip any set you like."
     }
 
     /// Day 1 of the program as the logger will open it.

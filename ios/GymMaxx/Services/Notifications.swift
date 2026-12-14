@@ -91,7 +91,7 @@ enum NotificationPlanner {
     }
 
     static func permits(_ ticket: UUID) -> Bool {
-        ExternalAccess.adultConfirmed && gate.permits(ticket)
+        ExternalAccess.featuresOn && gate.permits(ticket)
     }
 
     static let quietStart = 21   // 9 PM

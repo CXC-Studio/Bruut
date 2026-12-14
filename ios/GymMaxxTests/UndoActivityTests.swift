@@ -374,12 +374,12 @@ struct UndoActivityTests {
     }
 
     @Test func stoppedOpenNoteIsDraftOnlyEvenWithNoSetsLeft() throws {
-        for pain in [false, true] {
+        for whole in [false, true] {
             try withUndoSession { s in
                 _ = s.log(0)
                 let row = s.currentSets[1].id
                 s.skipLift("bench")
-                s.stopExercise("dead", pain: pain)
+                s.stopExercise("dead", wholeWorkout: whole)
                 #expect(s.setNote("draft", lift: "dead", row: row))
                 #expect(s.setsOpen == 0)
                 #expect(s.finishNeedsConfirm)
@@ -409,7 +409,7 @@ struct UndoActivityTests {
     }
 
     @Test func improvementCueIsOwnedByItsSourceAndClearedByEitherStop() throws {
-        for action in ["undo", "other", "exercise", "pain"] {
+        for action in ["undo", "other", "exercise", "workout"] {
             try withUndoSession { s in
                 LiftHistory.add([logged("Deadlift", Date(timeIntervalSince1970: 1_700_200_000), 0, 305, 3)])
                 s.reset()
@@ -428,7 +428,7 @@ struct UndoActivityTests {
                     s.undoLast()
                     #expect(s.upNote == nil)
                 default:
-                    s.stopExercise("dead", pain: action == "pain")
+                    s.stopExercise("dead", wholeWorkout: action == "workout")
                     #expect(s.upNote == nil)
                     #expect(s.recordsWaiting.isEmpty)
                 }

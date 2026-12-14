@@ -10,10 +10,10 @@ struct SnapshotEntry: TimelineEntry {
 
 /// Clear time-sensitive data at the local day boundary.
 struct SnapshotProvider: TimelineProvider {
-    func placeholder(in context: Context) -> SnapshotEntry { SnapshotEntry(date: .now, snap: TrainingMode.adultConfirmed ? .sample : .empty) }
+    func placeholder(in context: Context) -> SnapshotEntry { SnapshotEntry(date: .now, snap: TrainingMode.featuresOn ? .sample : .empty) }
 
     func getSnapshot(in context: Context, completion: @escaping (SnapshotEntry) -> Void) {
-        completion(SnapshotEntry(date: .now, snap: context.isPreview && TrainingMode.adultConfirmed ? .sample : WidgetSnapshot.load()))
+        completion(SnapshotEntry(date: .now, snap: context.isPreview && TrainingMode.featuresOn ? .sample : WidgetSnapshot.load()))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<SnapshotEntry>) -> Void) {

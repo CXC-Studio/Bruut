@@ -46,11 +46,11 @@ struct LiveCoachV9Tests {
 
     @Test func immediateStopSurvivesCoding() throws {
         var state = LiveCoach.State()
-        state.stop("first", pain: false)
+        state.stop("first", wholeWorkout: false)
         #expect(!state.canCue("first"))
         #expect(state.canCue("second"))
-        state.stop("first", pain: true)
-        state.stop("second", pain: false)
+        state.stop("first", wholeWorkout: true)
+        state.stop("second", wholeWorkout: false)
         let bytes = try JSONEncoder().encode(state)
         let copy = try JSONDecoder().decode(LiveCoach.State.self, from: bytes)
         #expect(copy == state)

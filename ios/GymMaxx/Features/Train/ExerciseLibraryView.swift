@@ -14,6 +14,8 @@ struct ExerciseLibraryView: View {
     /// The tool pills' switch (TrainTools), on that page.
     var switchTo: ((Route) -> Void)?
     @State private var scrolled = false
+    /// Where the page rests when it appears (shared rules §7): chosen once.
+    @State private var rest: CGFloat?
     @State private var last: [String: LoggedSet] = [:]
     @State private var query = ""
     @State private var kit: Equipment?
@@ -118,10 +120,11 @@ struct ExerciseLibraryView: View {
                 }
             }
             .sprintScreen()
-            .padding(.top, pushed ? 12 : 4)
+            .padding(.top, max(0, (pushed ? 12 : 4) + (pushed ? rest ?? 0 : 0)))
             .padding(.bottom, pushed ? 120 : Space.g8)
         }
         .scrollIndicators(.hidden)
+        .progressRest($rest, gap: 20)
         .scrollDismissesKeyboard(.immediately)
         .onAppear { if onPick == nil { last = Self.latest() } }
         .onChange(of: customData) { if onPick == nil { last = Self.latest() } }

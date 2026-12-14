@@ -537,7 +537,11 @@ struct HomeMeasureRow<Track: View, Trailing: View>: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 5) {
                     numberLine
-                    sub.lineLimit(1).minimumScaleFactor(0.8)
+                    // No scale factor: a scaled, mixed-colour line lost its
+                    // first glyph's left half in build 17 ("588 to go").
+                    sub.lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.leading, 0.5)
                 }
                 .frame(width: 126, alignment: .leading)
                 track
@@ -588,6 +592,8 @@ struct HomeRule: View {
 /// miles at the right. The row opens Steps.
 struct HomeStepsRow: View {
     let open: () -> Void
+    /// Health shows the same row under its own name.
+    var identifier = "homeSteps"
     @State private var steps = StepsStore.shared
     @Environment(\.dynamicTypeSize) private var type
 
@@ -621,7 +627,7 @@ struct HomeStepsRow: View {
         .accessibilityValue(spoken(count: count, goal: goal, miles: miles))
         .accessibilityHint("Opens steps")
         .accessibilityAddTraits(.isButton)
-        .accessibilityIdentifier("homeSteps")
+        .accessibilityIdentifier(identifier)
         .task {
             // Reads only: Home never asks for Health access.
             if !steps.hasTodayReading { await steps.refresh() }
@@ -655,6 +661,8 @@ struct HomeStepsRow: View {
 struct HomeWaterRow: View {
     let open: () -> Void
     var added: (String) -> Void = { _ in }
+    /// Health shows the same row under its own name.
+    var identifier = "homeWater"
     @State private var water = WaterStore.shared
     @State private var moments = WaterMoments.shared
     @Environment(\.dynamicTypeSize) private var type
@@ -686,7 +694,7 @@ struct HomeWaterRow: View {
         .accessibilityLabel("Water")
         .accessibilityValue(water.accessibilitySummary)
         .accessibilityAction(named: "Open water") { open() }
-        .accessibilityIdentifier("homeWater")
+        .accessibilityIdentifier(identifier)
     }
 
     private func subLine(amount: Int, goal: Int, unit: String, met: Bool, size: CGFloat) -> Text {
@@ -742,6 +750,7 @@ struct HomeCapsLabel: View {
             .textCase(.uppercase)
             .foregroundStyle(color)
             .lineLimit(type.isAccessibilitySize ? 2 : 1)
+            .progressLine()
     }
 }
 

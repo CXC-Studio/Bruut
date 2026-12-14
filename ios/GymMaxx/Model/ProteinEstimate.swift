@@ -1,6 +1,6 @@
 import Foundation
 
-/// A transient total daily reference for adults who lift. No intake or goal state.
+/// A transient total daily reference for people who lift. No intake or goal state.
 /// The 1.4–1.8 band is a product choice around the ~1.6 g/kg research estimate
 /// (Morton et al., doi:10.1136/bjsports-2017-097608). The height adjustment
 /// is an unvalidated display heuristic, not a body-composition measurement.
@@ -9,9 +9,8 @@ struct ProteinEstimate: Equatable, Sendable {
     let usesReference: Bool
     let range: ClosedRange<Int>
 
-    init?(adultConfirmed: Bool, height: String, weight: String, imperial: Bool) {
-        guard adultConfirmed,
-              let h = TDEE.measurement(height), let w = TDEE.measurement(weight),
+    init?(height: String, weight: String, imperial: Bool) {
+        guard let h = TDEE.measurement(height), let w = TDEE.measurement(weight),
               h <= 230, w <= 552 else { return nil }
 
         // Parse up to six decimal places. Keep conversions exact through the

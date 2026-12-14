@@ -920,7 +920,7 @@ private struct CoachDetail: View {
                     }
                 }
             }
-            if facts.canCompareRatio && ExternalAccess.adultConfirmed {
+            if facts.canCompareRatio && ExternalAccess.featuresOn {
                 Button(showRatio ? "Hide body-weight comparison" : "Compare with logged body weight") {
                     showRatio.toggle()
                 }

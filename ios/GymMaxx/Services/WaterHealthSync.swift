@@ -31,12 +31,12 @@ struct HealthKitWaterSync: WaterHealthSync {
     var isAvailable: Bool { HKHealthStore.isHealthDataAvailable() }
 
     func isAuthorized() -> Bool {
-        guard ExternalAccess.adultConfirmed, isAvailable else { return false }
+        guard ExternalAccess.featuresOn, isAvailable else { return false }
         return store.authorizationStatus(for: water) == .sharingAuthorized
     }
 
     func requestAuthorization() async -> Bool {
-        guard ExternalAccess.adultConfirmed, isAvailable else { return false }
+        guard ExternalAccess.featuresOn, isAvailable else { return false }
         let share: Set<HKSampleType> = [water]
         do {
             try await store.requestAuthorization(toShare: share, read: [])
@@ -77,7 +77,7 @@ struct HealthKitWaterSync: WaterHealthSync {
         do {
             let found = try await query.result(for: store)
             if found.isEmpty { return true }
-            guard ExternalAccess.adultConfirmed, !Task.isCancelled else { return false }
+            guard ExternalAccess.featuresOn, !Task.isCancelled else { return false }
             try await store.delete(found)
             return true
         } catch {

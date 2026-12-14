@@ -20,10 +20,10 @@ struct ProgressEntry: TimelineEntry {
 }
 
 struct ProgressProvider: TimelineProvider {
-    func placeholder(in context: Context) -> ProgressEntry { TrainingMode.adultConfirmed ? Self.sample(.now) : Self.load(.now) }
+    func placeholder(in context: Context) -> ProgressEntry { TrainingMode.featuresOn ? Self.sample(.now) : Self.load(.now) }
 
     func getSnapshot(in context: Context, completion: @escaping (ProgressEntry) -> Void) {
-        completion(context.isPreview && TrainingMode.adultConfirmed ? Self.sample(.now) : Self.load(.now))
+        completion(context.isPreview && TrainingMode.featuresOn ? Self.sample(.now) : Self.load(.now))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<ProgressEntry>) -> Void) {

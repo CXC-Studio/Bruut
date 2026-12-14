@@ -13,6 +13,18 @@ enum TrainKit {
     static let red = Color(red: 1, green: 42/255, blue: 20/255)
     static let green = Color(red: 47/255, green: 214/255, blue: 123/255)
     static let key = Color(white: 0.13)
+    /// Train's hero name (owner, 2026-12-11, option ii and "long names"):
+    /// one size per program, the largest of 40 / 34 / 28 at which every name
+    /// that fits beside the barbell at 28 fits on one line; a name too long
+    /// for that drops the barbell and runs full width at 26 (24 on the SE),
+    /// without changing the other days' size.
+    static func heroFit(name: String, names: [String], beside: CGFloat, small: Bool,
+                        measure: (String, CGFloat) -> CGFloat = { TrainKit.width($0, size: $1) }) -> (size: CGFloat, withBar: Bool) {
+        let ordinary = names.filter { measure($0, 28) <= beside }
+        guard measure(name, 28) <= beside else { return (small ? 24 : 26, false) }
+        let size = [CGFloat(40), 34, 28].first { size in ordinary.allSatisfy { measure($0, size) <= beside } } ?? 28
+        return (size, true)
+    }
     static func width(_ name: String, size: CGFloat) -> CGFloat {
         let face = UIFont(name: AheadFont.bold, size: size) ?? .systemFont(ofSize: size, weight: .heavy)
         return (name as NSString).size(withAttributes: [.font: face, .kern: -size * 0.04]).width
@@ -58,6 +70,7 @@ extension View {
     }
     func trainCaps() -> some View {
         self.font(TrainKit.caps).tracking(0.95).textCase(.uppercase).foregroundStyle(TrainKit.label)
+            .progressLine()
     }
 }
 

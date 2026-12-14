@@ -16,7 +16,7 @@ for screen in setup home train library plans programs preview logger loggerPad l
   args=(-uiTesting -onboarded YES -firstWorkoutDone YES -waterOz 58 -userName Sam -untrainedToday -stepsToday 7412 -homeNow "$stamp" -homeWeek x-x-x-p -demoAtHomeNow -screen "$screen")
   case "$screen" in
     setup) args=(-uiTesting -testAccess -chooseMode -onboarded NO -firstWorkoutDone NO -healthOff YES);;
-    home|train) args+=(-program "6-Day Push Pull Legs" -programDone 1);;
+    home|train|plans|preview|library|health) args+=(-program "6-Day Push Pull Legs" -programDone 1);;
   esac
   xcrun simctl terminate "$id" "$bundle" >/dev/null 2>&1 || true
   if [[ -f "$note" ]]; then : > "$note"; fi

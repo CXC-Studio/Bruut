@@ -21,7 +21,7 @@ final class WorkoutLiveActivity {
     /// Starts the activity, or updates the one running. `renew` sends an
     /// unchanged state again, for its new stale date ("Keep going").
     func publish(_ state: State, workoutName: String, workoutStart: Date, renew: Bool = false, codes: [String]? = nil) {
-        guard ExternalAccess.adultConfirmed, !Motion.uiTesting else { return }
+        guard ExternalAccess.featuresOn, !Motion.uiTesting else { return }
         guard !NotificationPlanner.isSuppressed else { stop(); return }
         if state.total > 0 && state.controlToken == nil {
             if SessionSnapshot.load() != nil { clearSession() }
@@ -39,7 +39,7 @@ final class WorkoutLiveActivity {
             // notification/alarm, never to both and never to another alert.
             last = state
             Task {
-                guard ExternalAccess.adultConfirmed, !NotificationPlanner.isSuppressed, self.activityID == id, self.last == state else { return }
+                guard ExternalAccess.featuresOn, !NotificationPlanner.isSuppressed, self.activityID == id, self.last == state else { return }
                 for a in Activity<WorkoutActivityAttributes>.activities where a.id == id {
                     await a.update(content, alertConfiguration: nil)
                 }
@@ -63,7 +63,7 @@ final class WorkoutLiveActivity {
         activityID = nil
         last = nil
         let ending = Set(Activity<WorkoutActivityAttributes>.activities.map(\.id).filter { id == nil || $0 == id })
-        Self.dismiss(workouts: ending, rests: [], final: ExternalAccess.adultConfirmed && id != nil && !NotificationPlanner.isSuppressed ? state : nil)
+        Self.dismiss(workouts: ending, rests: [], final: ExternalAccess.featuresOn && id != nil && !NotificationPlanner.isSuppressed ? state : nil)
     }
 
     /// Transfer identifiers and the value snapshot only. Reacquire ActivityKit
@@ -132,7 +132,7 @@ final class WorkoutLiveActivity {
     /// picked back up (same start), so updates go to it, and ends the rest,
     /// along with any rest-only activity an older build left.
     func reattach(workoutStart: Date?) {
-        guard ExternalAccess.adultConfirmed, !Motion.uiTesting else { return }
+        guard ExternalAccess.featuresOn, !Motion.uiTesting else { return }
         guard !NotificationPlanner.isSuppressed else { stop(); return }
         WorkoutControl.invalidate()
         // A crash after draft removal can leave a valid-looking live preview.

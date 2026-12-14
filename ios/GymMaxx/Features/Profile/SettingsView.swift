@@ -18,31 +18,23 @@ struct SettingsView: View {
     @AppStorage(WorkoutSession.warmupsKey) private var warmupsOn = false
     @AppStorage(WorkoutSession.effortKey) private var rpeOn = false
     @AppStorage("autoRest") private var autoRest = true
-    @AppStorage(NotificationKind.rest.key) private var restNotifications = NotificationKind.rest.onByDefault
     /// Read by the logger: a short count before a workout opens. Off by default.
     @AppStorage("startCountdown") private var startCountdown = false
     @State private var store = Store.shared
     @State private var access = HealthAccess.shared
     @State private var requestingWorkouts = false
-    @State private var confirmLocal = false
-    @State private var localFailed = false
     @State private var restoreResult: Store.RestoreResult?
     @State private var manage = false
-    @AppStorage(TrainingMode.key, store: TrainingMode.store) private var accessChoice = ""
     @AppStorage("hideStrengthLevels") private var hideLevels = false
     enum Section: String {
         case all = "Settings"
-        case access = "Optional access"
+        case access = "Apple Health"
         case data = "Your data"
         case units = "Units"
         case subscriptions = "Your plan"
     }
     var section = Section.all
 
-    private var connected: Bool {
-        _ = accessChoice
-        return ExternalAccess.adultConfirmed
-    }
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -52,15 +44,7 @@ struct SettingsView: View {
                 if section == .all {
                     training
                     BoardGroup(title: "Notifications and sound") {
-                        if connected {
-                            link("Notifications", value: "\(NotificationKind.allCases.filter(\.isOn).count) on", id: "settingsNotifications") { NotificationSettingsView() }
-                        } else {
-                            BoardToggleRow(title: "Rest timer alerts", sub: "Alert me when a rest ends while Bruut is in the background.", isOn: $restNotifications)
-                                .accessibilityIdentifier("localRestAlerts")
-                                .onChange(of: restNotifications) { _, enabled in
-                                    if !enabled { RestAlerts.shared.disableBackgroundAlerts() }
-                                }
-                        }
+                        link("Notifications", value: "\(NotificationKind.allCases.filter(\.isOn).count) on", id: "settingsNotifications") { NotificationSettingsView() }
                         link("Sounds and haptics", value: Feel.restSound.title, id: "settingsFeel", divider: false) { FeelSettingsView() }
                     }
                     BoardGroup(title: "Appearance") {
@@ -77,35 +61,13 @@ struct SettingsView: View {
                             .padding(.top, 8)
                     }
                 }
-                if section != .units { OptionalTrainingAccess() }
-                if connected {
-                    if section == .all || section == .access {
-                        BoardGroup(title: "Water") {
-                            WaterSettingsRows().padding(.horizontal, 16)
-                        }
-                        connectedApps
-                        Button("Use local training only") { confirmLocal = true }
-                            .frame(minHeight: 44)
-                            .disabled(session.isActive || requestingWorkouts)
-                            .accessibilityIdentifier("localTrainingOnly")
-                            .confirmationDialog("Turn off connected features?", isPresented: $confirmLocal,
-                                                titleVisibility: .visible) {
-                                Button("Use local training only") {
-                                    guard !session.isActive, !requestingWorkouts else { return }
-                                    localFailed = !ExternalAccess.useLocalOnly()
-                                }
-                                Button("Cancel", role: .cancel) {}
-                            } message: {
-                                Text("Workouts and Quick log stay on this iPhone. This turns off connected coaching, Health sync, widget updates and reminders. Manage Apple Health permissions and subscriptions separately.")
-                            }
-                        if session.isActive { Text("Finish or close your workout before switching access.") }
-                        if localFailed { Text("Unable to change access. Unlock this iPhone and try again.") }
+                if section == .all || section == .access {
+                    BoardGroup(title: "Water") {
+                        WaterSettingsRows().padding(.horizontal, 16)
                     }
-                    if section == .all || section == .subscriptions { subscriptions }
-                } else if section == .access {
-                    Text("You can log workouts without connecting Apple Health. Enabling optional features does not grant access to any Health data.")
-                        .font(.subheadline).foregroundStyle(Sprint.muted)
+                    connectedApps
                 }
+                if section == .all || section == .subscriptions { subscriptions }
                 if section == .all || section == .data {
                     yourData
                     if TrainingMode.canTrain, !Motion.uiTesting { WorkoutRecoveryRows() }
@@ -150,9 +112,7 @@ struct SettingsView: View {
         BoardGroup(title: "Training") {
             unitPicker
             link("Equipment", value: "\(Plates.text(unit == .kg ? barKg : bar)) \(unit.symbol) bar", id: "settingsEquipment") { EquipmentSettingsView() }
-            if connected {
-                BoardToggleRow(title: "Coach hints", sub: "Includes optional rest trials and live hints. Timers still work when off.", isOn: $coachHints)
-            }
+            BoardToggleRow(title: "Coach hints", sub: "Includes optional rest trials and live hints. Timers still work when off.", isOn: $coachHints)
             BoardControlRow(title: "Rest timer", sub: "Default for big lifts. A specific plan or a choice today takes priority.") {
                 Stepper(Duration.seconds(restMain).formatted(.time(pattern: .minuteSecond)), value: $restMain, in: 60...300, step: 15)
                     .font(.subheadline.weight(.semibold))
@@ -261,11 +221,7 @@ struct SettingsView: View {
                     .opacity(0.6)
                     .accessibilityIdentifier("exportCSV")
             }
-            if connected {
-                LegacyHealthControls()
-            } else {
-                BoardRow(title: "Earlier health records", detail: "Optional access is required for private archive export and earlier lab file removal.")
-            }
+            LegacyHealthControls()
             privacyPolicyRow
         }
     }
@@ -273,12 +229,6 @@ struct SettingsView: View {
     private var about: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text("About").tCap()
-            Text("BRUUT provides fitness tracking, training guidance and informational estimates. It does not provide medical advice, diagnosis or treatment. Exercise within your abilities and consult a qualified professional if you have health concerns.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.vertical, Space.g1)
-                .accessibilityIdentifier("fitnessNotice")
             Text("Bruut \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")").tSub()
         }
         .padding(.horizontal, Space.g1)

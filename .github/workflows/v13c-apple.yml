@@ -1,8 +1,8 @@
-name: BRUUT Build 17 Apple verification
-run-name: BRUUT 17 · simulator verification
+name: BRUUT Build 18 Apple verification
+run-name: BRUUT 18 · simulator verification
 on:
   push:
-    branches: ['review/bruut-17']
+    branches: ['review/bruut-18']
     paths:
       - 'ios/**'
       - '.github/v13c/reconcile.py'

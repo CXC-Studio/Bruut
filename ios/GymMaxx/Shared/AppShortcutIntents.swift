@@ -62,7 +62,7 @@ enum AppLinks {
     private static var pending: BruutScreen?
 
     static func open(_ screen: BruutScreen) {
-        guard TrainingMode.adultConfirmed else { return }
+        guard TrainingMode.featuresOn else { return }
         if let handler {
             handler(screen)
         } else {
@@ -122,7 +122,7 @@ nonisolated struct AddGlassIntent: AppIntent {
     init() {}
 
     func perform() async throws -> some IntentResult {
-        if TrainingMode.adultConfirmed { await WaterIntake.addGlass() }
+        if TrainingMode.featuresOn { await WaterIntake.addGlass() }
         return .result()
     }
 }
@@ -137,7 +137,7 @@ nonisolated struct RemoveGlassIntent: AppIntent {
     init() {}
 
     func perform() async throws -> some IntentResult {
-        if TrainingMode.adultConfirmed { await WaterIntake.removeGlass() }
+        if TrainingMode.featuresOn { await WaterIntake.removeGlass() }
         return .result()
     }
 }
@@ -151,7 +151,7 @@ enum WaterIntake {
     static var removeHandler: (@MainActor () -> Void)?
 
     static func removeGlass(now: Date = .now) {
-        guard TrainingMode.adultConfirmed else { return }
+        guard TrainingMode.featuresOn else { return }
         if let removeHandler {
             removeHandler()
             return
@@ -166,7 +166,7 @@ enum WaterIntake {
     }
 
     static func addGlass(now: Date = .now) {
-        guard TrainingMode.adultConfirmed else { return }
+        guard TrainingMode.featuresOn else { return }
         if let handler {
             handler()
             return

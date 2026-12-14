@@ -1,7 +1,8 @@
 import Foundation
 
-/// V1 "manual" is a legacy journal preference. "local" grants no permission
-/// to contact Health, expose widgets, buy products or infer adult eligibility.
+/// V1 "manual" is a legacy journal preference. "local" and "coached" (written by
+/// builds up to 17, when an adult declaration split them) both mean training
+/// with every feature available. Each Apple Health connection keeps its own request.
 enum TrainingMode: String {
     case choose, manual, coached, local
 
@@ -9,7 +10,7 @@ enum TrainingMode: String {
     nonisolated(unsafe) static let store = UserDefaults(suiteName: WidgetSnapshot.group)
     nonisolated static var stepsRequestKey: String { "stepsRequestedV1" }
     nonisolated static var stepsRequested: Bool {
-        adultConfirmed && store?.bool(forKey: stepsRequestKey) == true
+        featuresOn && store?.bool(forKey: stepsRequestKey) == true
     }
     nonisolated static var plansAvailable: Bool {
         #if BRUUT_LOG_ONLY
@@ -33,11 +34,12 @@ enum TrainingMode: String {
         }
     }
 
-    nonisolated static func permissions(saved: String?, plans: Bool) -> (train: Bool, adult: Bool) {
-        (plans && (saved == "local" || saved == "coached"), plans && saved == "coached")
+    /// Whether this saved preference trains. Features are available whenever it does.
+    nonisolated static func permissions(saved: String?, plans: Bool) -> Bool {
+        plans && (saved == "local" || saved == "coached")
     }
 
-    nonisolated private static var current: (train: Bool, adult: Bool) {
+    nonisolated private static var current: Bool {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-uiTesting"),
            !ProcessInfo.processInfo.arguments.contains("-testAccess") {
@@ -47,6 +49,7 @@ enum TrainingMode: String {
         return permissions(saved: store?.string(forKey: key), plans: plansAvailable)
     }
 
-    nonisolated static var canTrain: Bool { current.train }
-    nonisolated static var adultConfirmed: Bool { current.adult }
+    nonisolated static var canTrain: Bool { current }
+    /// Coach, Health, widgets and shortcuts. Same as `canTrain` since the adult declaration was removed.
+    nonisolated static var featuresOn: Bool { current }
 }

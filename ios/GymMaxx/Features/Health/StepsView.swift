@@ -15,7 +15,7 @@ struct StepsView: View {
     @AppStorage(TrainingMode.key, store: TrainingMode.store) private var eligibility = ""
     private var canConnect: Bool {
         _ = eligibility
-        return ExternalAccess.adultConfirmed
+        return ExternalAccess.featuresOn
     }
     @State private var store = StepsStore.shared
     @State private var history = StepHistory.shared
@@ -118,9 +118,7 @@ struct StepsView: View {
         return VStack(alignment: .leading, spacing: 0) {
             HealthQuietHero(caps: HealthPageWords.stepsQuiet.caps, title: HealthPageWords.stepsQuiet.title,
                             why: why) {
-                if !canConnect {
-                    OptionalTrainingAccess()
-                } else if access.needsAccess && !Motion.uiTesting {
+                if canConnect, access.needsAccess && !Motion.uiTesting {
                     Text(StepPermissionCopy.healthRows.map(\.title).joined(separator: " · "))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -254,26 +252,51 @@ struct StepsHero: View {
     private var met: Bool { comparing && count >= goal }
     private var best: Bool { comparing && store.isNewBest }
 
+    @Environment(\.dynamicTypeSize) private var type
+
+    /// Health round 06's page pattern: a title block (eyebrow, title, facts;
+    /// 8 between them, 16 under), then one card with today's number, the
+    /// sentence, the lane and the stats.
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HealthHero(headline: HealthHeadline(text: store.hasTodayReading ? count.formatted() : "–",
-                                                color: best ? Sprint.gold : met ? Sprint.green : Color.white),
-                       sentence: HealthSentence(sentence)) {
-                HealthFigure(caps: "Goal", value: goal > 0 ? goal.formatted() : "Paused")
+            HealthTitleBlock(eyebrow: "Today · from Apple Health", title: "Steps", facts: facts)
+            VStack(alignment: .leading, spacing: 0) {
+                HomeNumberLine(number: store.hasTodayReading ? count.formatted() : "–", unit: "steps", size: 34)
+                    .progressLine()
+                sentence
+                    .font(HomeType.font(15, .semibold, type))
+                    .foregroundStyle(Color.white)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 6)
+                    .progressLine()
+                StepLane(share: goal > 0 ? Double(count) / Double(goal) : 0,
+                         usual: comparing ? usual.map { Double($0) / Double(goal) } : nil,
+                         goal: goal, met: met)
+                    .padding(.top, 14)
+                let stats = self.stats
+                if !stats.isEmpty {
+                    StatsRow(stats: stats)
+                        .padding(.top, 12)
+                }
             }
-            StepLane(share: goal > 0 ? Double(count) / Double(goal) : 0,
-                     usual: comparing ? usual.map { Double($0) / Double(goal) } : nil,
-                     goal: goal, met: met)
-                .padding(.top, 14)
-            let stats = self.stats
-            if !stats.isEmpty {
-                StatsRow(stats: stats)
-                    .padding(.top, 12)
-            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .homeOpenSurface()
+            .padding(.top, 16)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(spoken)
+            .accessibilityIdentifier("stepDial")
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(spoken)
-        .accessibilityIdentifier("stepDial")
+    }
+
+    /// "7,412 of 8,000 · 3.4 mi".
+    private var facts: String {
+        guard store.hasTodayReading else { return "No reading yet today" }
+        var parts = [goal > 0 && comparing ? "\(count.formatted()) of \(goal.formatted())" : "\(count.formatted()) steps"]
+        if let miles = store.today.miles, miles > 0 {
+            parts.append("\(miles.formatted(.number.precision(.fractionLength(1)))) mi")
+        }
+        return parts.joined(separator: " · ")
     }
 
     private var sentence: Text {

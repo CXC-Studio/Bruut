@@ -8,7 +8,7 @@ struct WaterSettingsRows: View {
     @AppStorage(TrainingMode.key, store: TrainingMode.store) private var eligibility = ""
     private var canConnect: Bool {
         _ = eligibility
-        return ExternalAccess.adultConfirmed
+        return ExternalAccess.featuresOn
     }
     @State private var water = WaterStore.shared
     @State private var typingGoal = false

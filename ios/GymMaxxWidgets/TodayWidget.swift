@@ -21,12 +21,12 @@ struct TodayEntry: TimelineEntry {
 /// Now, then at the next midnight (today's states end) and 7 AM.
 struct TodayProvider: TimelineProvider {
     func placeholder(in context: Context) -> TodayEntry {
-        TodayEntry(date: .now, today: TrainingMode.adultConfirmed ? .sample(now: .now) : nil, widget: TrainingMode.adultConfirmed ? .sample : .empty, session: nil)
+        TodayEntry(date: .now, today: TrainingMode.featuresOn ? .sample(now: .now) : nil, widget: TrainingMode.featuresOn ? .sample : .empty, session: nil)
     }
 
     func getSnapshot(in context: Context, completion: @escaping (TodayEntry) -> Void) {
         let now = Date.now
-        if context.isPreview && TrainingMode.adultConfirmed {
+        if context.isPreview && TrainingMode.featuresOn {
             completion(TodayEntry(date: now, today: .sample(now: now), widget: .sample, session: nil))
         } else {
             let value = SessionSnapshot.entry(at: now, today: TodaySnapshot.load(now: now),

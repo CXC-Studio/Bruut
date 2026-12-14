@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// The same stop control works above the keypad, during rest and inside
-/// modal sheets. Pin the subject when tapped, even if a timer expires.
+/// The same end control works above the keypad, during rest and inside
+/// modal sheets: end one exercise early, or end the workout. Pin the subject
+/// when tapped, even if a timer expires.
 struct StopControl: View {
     @Environment(WorkoutSession.self) private var session
     let liftID: String
@@ -14,7 +15,7 @@ struct StopControl: View {
             subject = session.lifts.first { $0.id == liftID }
             showing = subject != nil
         } label: {
-            Text("Stop")
+            Text("End")
                 .font(.subheadline.bold())
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
@@ -23,22 +24,22 @@ struct StopControl: View {
         }
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .foregroundStyle(.white)
-        .accessibilityLabel("Stop exercise")
-        .accessibilityHint("Choose whether to stop one exercise or the whole session.")
+        .accessibilityLabel("End exercise")
+        .accessibilityHint("Choose whether to end one exercise or the whole workout.")
         .accessibilityIdentifier("stopExercise")
-        .confirmationDialog(subject?.name ?? "Stop", isPresented: $showing, titleVisibility: .visible,
+        .confirmationDialog(subject?.name ?? "End", isPresented: $showing, titleVisibility: .visible,
                             presenting: subject) { item in
-            Button("Stop exercise") {
+            Button("End exercise") {
                 session.stopExercise(item.id)
                 onStop?()
             }
-            Button("Stop workout") {
-                session.stopExercise(item.id, pain: true)
+            Button("End workout") {
+                session.stopExercise(item.id, wholeWorkout: true)
                 onStop?()
             }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
-            Text("Keep your completed sets. This exercise won’t earn an increase. Stopping the workout ends logging and coaching for this session.")
+            Text("Your completed sets stay. An exercise you end early won’t earn an increase.")
         }
     }
 }
@@ -50,13 +51,13 @@ struct StoppedWorkoutView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.g4) {
-                Text(session.pausedForSafety ? "Stop here" : "\(session.lift.name) stopped")
+                Text(session.pausedForSafety ? "Workout ended" : "\(session.lift.name) ended")
                     .font(.title.bold())
                     .accessibilityAddTraits(.isHeader)
                 if session.pausedForSafety {
-                    Text("Logging, workout cues and increases are off for this session.")
+                    Text("Save what you did, or discard it.")
                 } else {
-                    Text("No increase for this exercise. Your other exercises are unchanged.")
+                    Text("No increase for this exercise this time. Your other exercises are unchanged.")
                 }
                 Text("\(WorkoutSession.countText(sets: session.setsDone, drops: session.dropsDone)) logged")
                 if session.hasLoggedWork {
@@ -70,8 +71,8 @@ struct StoppedWorkoutView: View {
                         .buttonStyle(.sprint())
                 }
                 if !session.pausedForSafety {
-                    Button("Stop workout") {
-                        session.stopExercise(session.lift.id, pain: true)
+                    Button("End workout") {
+                        session.stopExercise(session.lift.id, wholeWorkout: true)
                     }
                     .frame(minHeight: 44)
                     if session.lifts.contains(where: { session.canLog($0.id) }) {

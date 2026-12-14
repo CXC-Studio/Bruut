@@ -36,7 +36,7 @@ enum WidgetSync {
 
     /// The same immutable plan and day as the detailed widget.
     static func publishSummary(_ session: WorkoutSession, plan: TodayWorkout, streak: TrainingLog.Summary, now: Date) {
-        guard ExternalAccess.adultConfirmed, !Motion.uiTesting else { return }
+        guard ExternalAccess.featuresOn, !Motion.uiTesting else { return }
         guard !session.hasStoppedWork, !NotificationPlanner.isSuppressed else { clearTrainingSummary(); return }
         let detail: String
         let name: String

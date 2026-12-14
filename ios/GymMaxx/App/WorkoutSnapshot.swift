@@ -277,7 +277,7 @@ enum SavedWorkout {
               let marker = try? JSONDecoder().decode(StopMarker.self, from: data),
               marker.sessionID == sessionID else { return state }
         var recovered = state
-        for id in marker.affected { recovered.stop(id, pain: marker.all) }
+        for id in marker.affected { recovered.stop(id, wholeWorkout: marker.all) }
         return recovered
     }
 

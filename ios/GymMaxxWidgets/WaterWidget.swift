@@ -61,12 +61,12 @@ enum WaterTimeline {
 
 struct WaterSmallProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> WaterWidgetEntry {
-        WaterWidgetEntry(date: .now, snap: TrainingMode.adultConfirmed ? WaterSnapshot.sample(now: .now) : nil)
+        WaterWidgetEntry(date: .now, snap: TrainingMode.featuresOn ? WaterSnapshot.sample(now: .now) : nil)
     }
 
     func snapshot(for configuration: WaterWidgetIntent, in context: Context) async -> WaterWidgetEntry {
         let now = Date.now
-        return WaterWidgetEntry(date: now, snap: context.isPreview && TrainingMode.adultConfirmed ? WaterSnapshot.sample(now: now) : WaterSnapshot.load(),
+        return WaterWidgetEntry(date: now, snap: context.isPreview && TrainingMode.featuresOn ? WaterSnapshot.sample(now: now) : WaterSnapshot.load(),
                                 style: configuration.style.style)
     }
 
@@ -77,12 +77,12 @@ struct WaterSmallProvider: AppIntentTimelineProvider {
 
 struct WaterMoreProvider: TimelineProvider {
     func placeholder(in context: Context) -> WaterWidgetEntry {
-        WaterWidgetEntry(date: .now, snap: TrainingMode.adultConfirmed ? WaterSnapshot.sample(now: .now) : nil)
+        WaterWidgetEntry(date: .now, snap: TrainingMode.featuresOn ? WaterSnapshot.sample(now: .now) : nil)
     }
 
     func getSnapshot(in context: Context, completion: @escaping (WaterWidgetEntry) -> Void) {
         let now = Date.now
-        completion(WaterWidgetEntry(date: now, snap: context.isPreview && TrainingMode.adultConfirmed ? WaterSnapshot.sample(now: now) : WaterSnapshot.load()))
+        completion(WaterWidgetEntry(date: now, snap: context.isPreview && TrainingMode.featuresOn ? WaterSnapshot.sample(now: now) : WaterSnapshot.load()))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<WaterWidgetEntry>) -> Void) {

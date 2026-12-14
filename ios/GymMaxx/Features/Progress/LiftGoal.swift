@@ -113,7 +113,7 @@ struct LiftGoalControl: View {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { editing = false } }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Save") {
-                            guard TrainingMode.adultConfirmed, let proposed else { return }
+                            guard TrainingMode.featuresOn, let proposed else { return }
                             let goal = LiftGoal(name: lift, start: value, target: proposed, date: .now)
                             guard let data = try? JSONEncoder().encode(goal) else { return }
                             saved = data

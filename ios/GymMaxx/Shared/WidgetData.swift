@@ -42,13 +42,13 @@ nonisolated struct WidgetSnapshot: Codable, Hashable, Sendable {
     }
 
     static func load(now: Date = .now) -> WidgetSnapshot {
-        guard TrainingMode.adultConfirmed, let data = defaults?.data(forKey: key),
+        guard TrainingMode.featuresOn, let data = defaults?.data(forKey: key),
               let snap = try? JSONDecoder().decode(WidgetSnapshot.self, from: data) else { return .empty }
         return snap.current(on: now)
     }
 
     func save() {
-        guard TrainingMode.adultConfirmed, let data = try? JSONEncoder().encode(self) else { return }
+        guard TrainingMode.featuresOn, let data = try? JSONEncoder().encode(self) else { return }
         Self.defaults?.set(data, forKey: Self.key)
     }
 

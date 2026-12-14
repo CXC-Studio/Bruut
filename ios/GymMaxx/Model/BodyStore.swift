@@ -156,11 +156,11 @@ final class BodyStore {
     @ObservationIgnored private var readTicket = UUID()
 
     private var mayAccessHealth: Bool {
-        !(health is HealthKitBodySync) || ExternalAccess.adultConfirmed
+        !(health is HealthKitBodySync) || ExternalAccess.featuresOn
     }
     private var mayReadHealth: Bool {
         guard health is HealthKitBodySync else { return true }
-        return ExternalAccess.adultConfirmed && (HealthAccess.shared.bodyAsked
+        return ExternalAccess.featuresOn && (HealthAccess.shared.bodyAsked
             || defaults.bool(forKey: Self.healthSyncKey))
     }
 

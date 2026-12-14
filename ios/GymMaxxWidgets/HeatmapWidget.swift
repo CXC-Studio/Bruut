@@ -28,12 +28,12 @@ struct HeatmapEntry: TimelineEntry {
 /// today's ring moves on without the app.
 struct HeatmapProvider: TimelineProvider {
     func placeholder(in context: Context) -> HeatmapEntry {
-        HeatmapEntry(date: .now, snap: TrainingMode.adultConfirmed ? HeatmapSnapshot.sample(now: .now) : nil)
+        HeatmapEntry(date: .now, snap: TrainingMode.featuresOn ? HeatmapSnapshot.sample(now: .now) : nil)
     }
 
     func getSnapshot(in context: Context, completion: @escaping (HeatmapEntry) -> Void) {
         let now = Date.now
-        completion(HeatmapEntry(date: now, snap: context.isPreview && TrainingMode.adultConfirmed ? HeatmapSnapshot.sample(now: now) : HeatmapSnapshot.load()))
+        completion(HeatmapEntry(date: now, snap: context.isPreview && TrainingMode.featuresOn ? HeatmapSnapshot.sample(now: now) : HeatmapSnapshot.load()))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<HeatmapEntry>) -> Void) {

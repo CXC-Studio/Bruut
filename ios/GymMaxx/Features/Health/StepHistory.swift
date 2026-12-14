@@ -32,7 +32,7 @@ final class StepHistory {
 
     @ObservationIgnored private var generation = UUID()
     private var mayRead: Bool {
-        ExternalAccess.adultConfirmed && (Motion.uiTesting || HealthAccess.shared.asked)
+        ExternalAccess.featuresOn && (Motion.uiTesting || HealthAccess.shared.asked)
     }
 
     func clearCachedReadings() {

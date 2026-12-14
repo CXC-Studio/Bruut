@@ -29,7 +29,7 @@ final class StopFlowTests: XCTestCase {
         let stop = app.buttons["stopExercise"].firstMatch
         XCTAssertTrue(stop.waitForExistence(timeout: 5))
         stop.tap()
-        let stopSession = app.buttons["Stop workout"].firstMatch
+        let stopSession = app.buttons["End workout"].firstMatch
         XCTAssertTrue(stopSession.waitForExistence(timeout: 5))
         stopSession.tap()
         let save = app.buttons["saveStoppedWorkout"].firstMatch

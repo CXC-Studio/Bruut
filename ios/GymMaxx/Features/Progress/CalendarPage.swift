@@ -109,44 +109,25 @@ struct WorkoutCalendarView: View {
         }
     }
 
+    /// The month as plain rows, so the card always holds every week (the
+    /// lazy grid measured short in build 17 and the last week ran out of it).
     private func grid(_ log: TrainingCalendar, start: Date, day: Date, gold: Set<Date>) -> some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 0) {
-            ForEach(0..<7, id: \.self) { i in
-                Text(HomeGlance.letters[i]).font(.caption.bold()).foregroundStyle(Sprint.muted)
-                    .padding(.bottom, 4).accessibilityHidden(true)
-            }
-            ForEach(log.grid(start), id: \.self) { date in
-                let here = log.month(date) == start
-                let trained = log.days.contains(date)
-                let today = date == log.today
-                let record = gold.contains(date)
-                let before = date < (log.visits.first.map { log.calendar.startOfDay(for: $0) } ?? log.today)
-                let ink = trained && here ? BoardPalette.greenInk : today ? Color.white : Sprint.muted
-                let shape = RoundedRectangle(cornerRadius: 11)
-                Button {
-                    picked = date
-                    month = start
-                    Feel.selection()
-                } label: {
-                    ZStack {
-                        shape.fill(!here || before ? Color.clear : trained ? Sprint.green : .white.opacity(date > log.today ? 0.035 : 0.08))
-                        Text(String(log.calendar.component(.day, from: date))).font(ProgressLook.sentence).foregroundStyle(ink).progressLine()
-                        if today || (here && date == day && trained) {
-                            shape.strokeBorder(.white, lineWidth: 2).padding(today ? 0 : -3)
-                        }
-                    }
-                    .overlay(alignment: .topTrailing) {
-                        if here && record { Circle().fill(ProgressInk.gold).frame(width: 7, height: 7).padding(4) }
-                    }
-                    .overlay(alignment: .bottom) {
-                        if !here && trained { Circle().fill(Sprint.green).frame(width: 4, height: 4).padding(4) }
-                    }
-                    .aspectRatio(1, contentMode: .fit).padding(2)
-                    .frame(minHeight: 44).contentShape(.rect)
+        let dates = log.grid(start)
+        let weeks = (dates.count + 6) / 7
+        return VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                ForEach(0..<7, id: \.self) { i in
+                    Text(HomeGlance.letters[i]).font(.caption.bold()).foregroundStyle(Sprint.muted)
+                        .frame(maxWidth: .infinity)
+                        .padding(.bottom, 4).accessibilityHidden(true)
                 }
-                .disabled(!here || date > log.today || before)
-                .accessibilityLabel(ProgressInk.day(date) + (trained ? ", trained" : "") + (record ? ", new heaviest" : "") + (today ? ", today" : ""))
-                .accessibilityAddTraits(here && date == day ? .isSelected : [])
+            }
+            ForEach(0..<weeks, id: \.self) { week in
+                HStack(spacing: 0) {
+                    ForEach(Array(dates[(week * 7)..<min(dates.count, week * 7 + 7)]), id: \.self) { date in
+                        cell(log, date: date, start: start, day: day, gold: gold)
+                    }
+                }
             }
         }
         .progressCard()
@@ -157,6 +138,43 @@ struct WorkoutCalendarView: View {
         })
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("calendarGrid")
+    }
+
+    private func cell(_ log: TrainingCalendar, date: Date, start: Date, day: Date, gold: Set<Date>) -> some View {
+        let here = log.month(date) == start
+        let trained = log.days.contains(date)
+        let today = date == log.today
+        let record = gold.contains(date)
+        let before = date < (log.visits.first.map { log.calendar.startOfDay(for: $0) } ?? log.today)
+        let ink = trained && here ? BoardPalette.greenInk : today ? Color.white : Sprint.muted
+        let shape = RoundedRectangle(cornerRadius: 11)
+        return Button {
+            picked = date
+            month = start
+            Feel.selection()
+        } label: {
+            ZStack {
+                shape.fill(!here || before ? Color.clear : trained ? Sprint.green : .white.opacity(date > log.today ? 0.035 : 0.08))
+                Text(String(log.calendar.component(.day, from: date))).font(ProgressLook.sentence).foregroundStyle(ink).progressLine()
+                if today || (here && date == day && trained) {
+                    shape.strokeBorder(.white, lineWidth: 2).padding(today ? 0 : -3)
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if here && record { Circle().fill(ProgressInk.gold).frame(width: 7, height: 7).padding(4) }
+            }
+            .overlay(alignment: .bottom) {
+                if !here && trained { Circle().fill(Sprint.green).frame(width: 4, height: 4).padding(4) }
+            }
+            .frame(height: 42)
+            .padding(2)
+            .frame(maxWidth: .infinity, minHeight: 46)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(!here || date > log.today || before)
+        .accessibilityLabel(ProgressInk.day(date) + (trained ? ", trained" : "") + (record ? ", new heaviest" : "") + (today ? ", today" : ""))
+        .accessibilityAddTraits(here && date == day ? .isSelected : [])
     }
 
     private func visit(_ w: CalendarWorkout, plates: [RecordPlate], cal: Calendar) -> some View {

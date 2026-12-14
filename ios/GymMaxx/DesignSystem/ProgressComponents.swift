@@ -89,7 +89,6 @@ struct ProgressFigure: View {
     var record = false
     var body: some View {
         LiftThumb(name: lift, glyph: ExerciseLibrary.named(lift)?.glyph ?? .barbell, size: 40)
-            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(0.18)) }
             .overlay(alignment: .topTrailing) {
                 if record {
                     Circle().fill(ProgressInk.gold).frame(width: 12, height: 12)

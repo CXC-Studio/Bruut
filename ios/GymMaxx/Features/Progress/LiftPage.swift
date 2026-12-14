@@ -76,12 +76,12 @@ struct LiftPage: View {
                 empty
             } else {
                 chart
-                if TrainingMode.adultConfirmed, let estimate = board.estimate, HomeGlance.isMainLift(lift.name) {
+                if TrainingMode.featuresOn, let estimate = board.estimate, HomeGlance.isMainLift(lift.name) {
                     LiftGoalControl(lift: lift.name, value: estimate.value)
                 }
                 PlanHistoryButton(lift: lift)
                 sessionRows
-                if TrainingMode.adultConfirmed, !hideLevels, let estimate = board.estimate, HomeGlance.isMainLift(lift.name) {
+                if TrainingMode.featuresOn, !hideLevels, let estimate = board.estimate, HomeGlance.isMainLift(lift.name) {
                     level(estimate.value)
                 }
                 if !board.reps.isEmpty { bests(board.reps) }

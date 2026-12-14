@@ -88,6 +88,7 @@ nonisolated enum LiveCoach {
 
     nonisolated struct State: Codable, Equatable, Sendable {
         private(set) var stopped: Set<String> = []
+        /// The whole workout was stopped. The stored name is kept so saved sessions still decode.
         private(set) var pausedForSafety = false
         var decisions: [Decision] = []
         var todayRest: [String: Int]?
@@ -97,9 +98,9 @@ nonisolated enum LiveCoach {
             !pausedForSafety && !stopped.contains(liftID)
         }
 
-        mutating func stop(_ liftID: String, pain: Bool) {
+        mutating func stop(_ liftID: String, wholeWorkout: Bool) {
             stopped.insert(liftID)
-            pausedForSafety = pausedForSafety || pain
+            pausedForSafety = pausedForSafety || wholeWorkout
             for i in decisions.indices where (pausedForSafety || decisions[i].liftID == liftID) && decisions[i].response == nil {
                 decisions[i].response = .stopped
             }

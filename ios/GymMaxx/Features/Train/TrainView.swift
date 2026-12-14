@@ -24,6 +24,9 @@ struct WorkoutPreview: View {
     @State private var editing = false
     @State private var adding = false
     @State private var saveFailed = false
+    /// Where the list rests under Start when the page appears (shared rules
+    /// §3): Start may cut a row's box, never its letters. Chosen once.
+    @State private var rest: CGFloat?
     /// A lift's sheet zooms out of the row that opened it.
     @Namespace private var zoom
 
@@ -80,10 +83,11 @@ struct WorkoutPreview: View {
                 }
             }
             .sprintScreen()
-            .padding(.top, Space.g1)
+            .padding(.top, max(0, Space.g1 + (rest ?? 0)))
             .padding(.bottom, 110)
         }
         .scrollIndicators(.hidden)
+        .progressRest($rest, gap: 20)
         .trackScrolled($scrolled, threshold: 100)
         .safeAreaInset(edge: .top, spacing: 0) {
             header(now, share: RoutineShareSelection(preview: preview, session: session))

@@ -181,36 +181,25 @@ struct DemonstrationPlaceholder: View {
     }
 }
 
-/// A lift's thumbnail for lists: its demonstration's poster frame on a small
-/// tile, or, until it has one, its equipment glyph, bold and solid.
+/// A lift's tile (shared rules §2): its own figure from the shared set in
+/// a bordered tile with no fill, the same on every surface. `glyph` is kept
+/// for callers; the figure comes from the lift's name.
 struct LiftThumb: View {
     let name: String
     let glyph: EquipmentGlyph.Kind
     var size: CGFloat = 40
 
-    private var demo: ExerciseDemonstration? {
-        ExerciseArt.slug(for: name).flatMap { DemonstrationProvider.demonstration(for: $0) }
-    }
-
     var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).fill(Sprint.s2)
-            if let demo, let poster = demo.poster {
-                Image(poster)
-                    .resizable()
-                    .renderingMode(demo.template ? .template : .original)
-                    .interpolation(.high)
-                    .scaledToFit()
-                    .foregroundStyle(Color.white.opacity(0.92))
-                    .padding(size * 0.1)
-            } else {
-                // The tile is a fixed size, so the glyph doesn't follow Dynamic Type.
-                EquipmentIcon(kind: glyph, filled: true, size: size * 0.52, weight: .bold)
-                    .foregroundStyle(Color.white.opacity(0.92))
-                    .environment(\.dynamicTypeSize, .large)
-            }
-        }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
+        let shape = RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+        LiftFigureView(name: name, color: Color.white.opacity(0.94))
+            .padding(size * 0.19)
+            .frame(width: size, height: size)
+            .overlay { shape.strokeBorder(LiftTile.edge, lineWidth: 1) }
+            .accessibilityHidden(true)
     }
+}
+
+enum LiftTile {
+    /// The tile's 1 pt edge, the cards' #2E2E32.
+    static let edge = Color(red: 46 / 255, green: 46 / 255, blue: 50 / 255)
 }

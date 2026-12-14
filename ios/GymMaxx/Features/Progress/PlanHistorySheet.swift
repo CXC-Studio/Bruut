@@ -7,9 +7,9 @@ struct PlanHistoryButton: View {
     @State private var report: PlanReport?
 
     var body: some View {
-        if TrainingMode.adultConfirmed, let exercise = lift.exerciseID, !exercise.isEmpty {
+        if TrainingMode.featuresOn, let exercise = lift.exerciseID, !exercise.isEmpty {
             Button {
-                guard TrainingMode.adultConfirmed else { return }
+                guard TrainingMode.featuresOn else { return }
                 let scope = PlanHistory.Scope(
                     exercise: exercise, equipment: lift.kit, hands: lift.hands, unilateral: lift.unilateral,
                     gym: LiftPrescription.currentGym(for: lift.kit),
@@ -72,7 +72,7 @@ private struct PlanHistorySheet: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 18) {
-                    if TrainingMode.adultConfirmed, sameSetup {
+                    if TrainingMode.featuresOn, sameSetup {
                         Text(report.name)
                             .font(.title2.bold())
                             .accessibilityAddTraits(.isHeader)

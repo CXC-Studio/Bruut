@@ -61,7 +61,7 @@ struct LegacyHealthControls: View {
         .confirmationDialog("Permanently erase earlier lab files on this phone?", isPresented: $confirm,
                             titleVisibility: .visible) {
             Button("Erase files", role: .destructive) {
-                guard ExternalAccess.adultConfirmed, !Motion.uiTesting else { return }
+                guard ExternalAccess.featuresOn, !Motion.uiTesting else { return }
                 status = LegacyHealthArchive().eraseAll() ? "No local lab files remain." : "Erase incomplete. Unlock your phone and try again."
             }
         } message: {

@@ -207,7 +207,7 @@ nonisolated enum Plateau {
         var reviewed = request
         reviewed.rangeKey = slot.key
         reviewed.rangeProgram = program
-        guard RestPolicy.hints, TrainingMode.adultConfirmed, !request.temporary, slot.recheck != true, slot.reviewLoad != true, slot.contextReview == nil,
+        guard RestPolicy.hints, TrainingMode.featuresOn, !request.temporary, slot.recheck != true, slot.reviewLoad != true, slot.contextReview == nil,
               request.hasCurrentStation, !slot.eased, !lift.unilateral, (2...100).contains(request.targets.count),
               lift.repStyle?.maintaining != true, lift.repStyle?.paused != true else { return (reviewed, nil) }
         let rest = WorkoutSession.baseRest(for: lift).seconds
@@ -273,7 +273,7 @@ nonisolated enum Plateau {
     @MainActor static func offer(for lift: Lift, request: LiftPrescription, order: Int, rest: Int,
                                  now: Date, manual: Bool = false) -> Trial? {
         let base = WorkoutSession.baseRest(for: lift)
-        guard RestPolicy.hints, TrainingMode.adultConfirmed, !request.temporary, request.stopped != true,
+        guard RestPolicy.hints, TrainingMode.featuresOn, !request.temporary, request.stopped != true,
               request.hasCurrentStation, request.rackVerified != false, !lift.unilateral, lift.keepsRecords,
               (30...3600).contains(rest), base.seconds == rest,
               (2...100).contains(request.targets.count), let first = request.targets.first?.numbers,
@@ -330,7 +330,7 @@ nonisolated enum Plateau {
     }
 
     @MainActor static func result(for lift: Lift, request: LiftPrescription, now: Date, contextOnly: Bool = false) -> String? {
-        guard RestPolicy.hints, TrainingMode.adultConfirmed, let trial = request.plateau,
+        guard RestPolicy.hints, TrainingMode.featuresOn, let trial = request.plateau,
               trial.choice == .accepted, trial.outcome != .undone, request.stopped != true,
               !request.temporary else { return nil }
         guard request.order == trial.order else { return nil }
@@ -390,7 +390,7 @@ extension WorkoutSession {
     }
 
     private func checkedPlateau(for exercise: Lift, offer: Plateau.Trial) -> Plateau.Trial? {
-        guard RestPolicy.hints, TrainingMode.adultConfirmed, isActive, canLog(exercise.id),
+        guard RestPolicy.hints, TrainingMode.featuresOn, isActive, canLog(exercise.id),
               liveState.todayRest?[exercise.id] == nil, let request = prescriptions[exercise.id],
               offer.originalSource == Self.baseRest(for: exercise).source, lifts.indices.contains(offer.order), offer.choice == nil, !request.temporary, request.technique != .changedTechnique,
               offer.originalRest == Self.baseRest(for: exercise).seconds,

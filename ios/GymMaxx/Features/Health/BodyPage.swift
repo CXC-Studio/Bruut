@@ -7,7 +7,7 @@ struct BodyPage: View {
     @AppStorage(TrainingMode.key, store: TrainingMode.store) private var eligibility = ""
     private var canConnect: Bool {
         _ = eligibility
-        return ExternalAccess.adultConfirmed
+        return ExternalAccess.featuresOn
     }
     @State private var store = BodyStore.shared
     @State private var access = HealthAccess.shared
@@ -15,6 +15,7 @@ struct BodyPage: View {
     @State private var sheet: BodySheet? = BodyPage.staged
     @Environment(\.openURL) private var openURL
     @Environment(WorkoutSession.self) private var session
+    @Environment(\.dynamicTypeSize) private var type
 
     /// Everything the page opens.
     enum BodySheet: Identifiable {
@@ -55,7 +56,6 @@ struct BodyPage: View {
                     HeaderCircle(systemName: "questionmark", label: "What trend weight means") { sheet = .trendInfo }
                         .accessibilityIdentifier("trendInfo")
                 }
-                .padding(.bottom, 8)
                 if store.healthRetryNeeded {
                     HealthFootnote(text: "Saved in Bruut. Some Apple Health changes failed.")
                     Button("Retry Apple Health changes") { store.retryHealthSync() }
@@ -67,7 +67,10 @@ struct BodyPage: View {
                         .padding(.bottom, 10)
                 }
                 if store.hasWeights {
+                    HealthTitleBlock(eyebrow: "Trend · from your weigh-ins", title: "Body weight",
+                                     facts: "\(store.readings.count) weigh-ins" + (store.readings.first.map { " since " + HomeDate.line($0.date) } ?? ""))
                     hero
+                        .padding(.top, 16)
                     VStack(alignment: .leading, spacing: 0) {
                         BodyWeightChart(store: store)
                     }
@@ -118,27 +121,14 @@ struct BodyPage: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("yourNumbers")
                 .padding(.top, 10)
-                HealthFootnote(text: "Only log weights when you choose. Measurement conditions can affect comparisons.")
+                HealthFootnote(text: "Only log weights when you choose.")
                     .padding(.top, 14)
             }
             .sprintScreen()
             .padding(.top, Space.g1)
-            .padding(.bottom, store.hasWeights ? Space.g6 : Space.g8 * 3)
+            .padding(.bottom, Space.g8 * 3)
         }
         .scrollIndicators(.hidden)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if store.hasWeights {
-                logButton
-                    .padding(.horizontal, Space.gutter)
-                    .padding(.top, 12)
-                    // Home's Start slot: 20 above the floating nav.
-                    .padding(.bottom, BottomNav.floating(workout: session.isActive) + 20)
-                    .background {
-                        LinearGradient(colors: [Sprint.bg.opacity(0), Sprint.bg], startPoint: .top, endPoint: .init(x: 0.5, y: 0.35))
-                            .ignoresSafeArea(edges: .bottom)
-                    }
-            }
-        }
         .bruutRefresh(on: .black) { await store.refresh() }
         .aheadPage()
         .task { await store.refreshIfNeeded() }
@@ -172,12 +162,37 @@ struct BodyPage: View {
 
     // MARK: Hero
 
+    /// One card (Health round 06): the trend and its weekly change, Log
+    /// weight beside it (it floated over the page in build 17 and covered
+    /// the measurement labels), then the 30 and 90 day changes.
     private var hero: some View {
         let trend = store.trend ?? 0
         return VStack(alignment: .leading, spacing: 0) {
-            HealthHero(headline: HealthHeadline(text: BodyFormat.one(units.mass(trend)), unit: units.massSymbol),
-                       sentence: HealthSentence(Text(HealthPageWords.bodyLine)))
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    HomeNumberLine(number: BodyFormat.one(units.mass(trend)), unit: units.massSymbol, size: 34)
+                        .progressLine()
+                    Text(HealthPageWords.bodyLine)
+                        .font(HomeType.font(15, .semibold, type))
+                        .foregroundStyle(Color.white)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .progressLine()
+                }
+                .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("bodyTrend")
+                Spacer(minLength: 0)
+                Button { sheet = .log } label: {
+                    Label("Log weight", systemImage: "plus")
+                        .font(HomeType.font(15, .semibold, type))
+                        .foregroundStyle(Color.white)
+                        .lineLimit(1)
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 44)
+                        .background(HealthLookKeys.key, in: .capsule)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("logWeight")
+            }
             let stats = changeStats
             if !stats.isEmpty {
                 StatsRow(stats: stats)
@@ -185,6 +200,9 @@ struct BodyPage: View {
                     .accessibilityIdentifier("bodyChanges")
             }
         }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .homeOpenSurface()
     }
 
     /// "−2.5 lb in 30 days · −6.8 lb in 90 days".

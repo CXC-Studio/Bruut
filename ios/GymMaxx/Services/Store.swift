@@ -39,7 +39,7 @@ final class Store {
         guard !Motion.uiTesting else { return }
         updates = Task { [weak self] in
             for await result in Transaction.updates {
-                guard ExternalAccess.adultConfirmed else { continue }
+                guard ExternalAccess.featuresOn else { continue }
                 if case .verified(let t) = result, Plan(rawValue: t.productID) != nil { await t.finish() }
                 await self?.refresh()
             }
@@ -47,7 +47,7 @@ final class Store {
     }
 
     func load() async {
-        guard ExternalAccess.adultConfirmed, !Motion.uiTesting, products.isEmpty else { return }
+        guard ExternalAccess.featuresOn, !Motion.uiTesting, products.isEmpty else { return }
         let found = (try? await Product.products(for: Plan.allCases.map(\.rawValue))) ?? []
         for p in found { if let plan = Plan(rawValue: p.id) { products[plan] = p } }
         if let sub = products[.yearly]?.subscription { trialEligible = await sub.isEligibleForIntroOffer }
@@ -55,20 +55,20 @@ final class Store {
     }
 
     func refresh() async {
-        guard ExternalAccess.adultConfirmed, !Motion.uiTesting else { return }
+        guard ExternalAccess.featuresOn, !Motion.uiTesting else { return }
         var pro = false
         for await result in Transaction.currentEntitlements {
             if case .verified(let t) = result, t.revocationDate == nil, !t.isUpgraded, Plan(rawValue: t.productID) != nil { pro = true }
         }
-        guard ExternalAccess.adultConfirmed, !Task.isCancelled else { return }
+        guard ExternalAccess.featuresOn, !Task.isCancelled else { return }
         isPro = pro
     }
 
     func buy(_ plan: Plan) async -> Outcome {
         #if DEBUG
-        if ExternalAccess.adultConfirmed, Motion.uiTesting { isPro = true; return .bought }
+        if ExternalAccess.featuresOn, Motion.uiTesting { isPro = true; return .bought }
         #endif
-        guard Self.offersPro, ExternalAccess.adultConfirmed else { return .failed }
+        guard Self.offersPro, ExternalAccess.featuresOn else { return .failed }
         guard let product = products[plan] else { return .failed }
         busy = true
         defer { busy = false }
@@ -102,13 +102,13 @@ final class Store {
     }
 
     func restore() async -> RestoreResult {
-        guard ExternalAccess.adultConfirmed, !Motion.uiTesting, !busy else { return .unavailable }
+        guard ExternalAccess.featuresOn, !Motion.uiTesting, !busy else { return .unavailable }
         busy = true
         defer { busy = false }
         do { try await AppStore.sync() } catch { return .unavailable }
-        guard ExternalAccess.adultConfirmed, !Task.isCancelled else { return .unavailable }
+        guard ExternalAccess.featuresOn, !Task.isCancelled else { return .unavailable }
         await refresh()
-        guard ExternalAccess.adultConfirmed, !Task.isCancelled else { return .unavailable }
+        guard ExternalAccess.featuresOn, !Task.isCancelled else { return .unavailable }
         return isPro ? .verified : .noVerifiedPurchase
     }
 

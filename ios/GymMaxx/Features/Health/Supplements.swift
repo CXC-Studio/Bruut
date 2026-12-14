@@ -238,7 +238,7 @@ struct SupplementsPage: View {
                     stack
                         .padding(.top, 18)
                 }
-                HealthFootnote(text: "Use this list to record your own supplements. Check with a healthcare professional before taking one, especially if you use medication.")
+                HealthFootnote(text: "A plain list of what you take. It stays on this phone.")
                     .padding(.top, 14)
             }
             .sprintScreen()

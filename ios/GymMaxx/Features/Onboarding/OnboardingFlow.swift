@@ -168,10 +168,14 @@ struct OnboardingFlow: View {
         return VStack(spacing: 0) {
             header(compact)
                 .padding(.top, Space.g1)
-            HomeCardStrip(content: s.card, greeting: s.greeting, compact: compact)
-                .modifier(ObCardGrow(space: reduceMotion ? nil : cardSpace))
-                .sprintAnimation(Motion.settle, value: s)
-                .padding(.top, ObTopLayout.stripGap(compact: compact))
+            // The strip starts once there is an answer to show: on the name
+            // step it was an empty skeleton with a dashed box (build 17).
+            if step != .name {
+                HomeCardStrip(content: s.card, greeting: s.greeting, compact: compact)
+                    .modifier(ObCardGrow(space: reduceMotion ? nil : cardSpace))
+                    .sprintAnimation(Motion.settle, value: s)
+                    .padding(.top, ObTopLayout.stripGap(compact: compact))
+            }
             ZStack(alignment: .top) {
                 ScrollView {
                     stepBody(compact)
@@ -287,7 +291,7 @@ struct OnboardingFlow: View {
             HStack(alignment: .top, spacing: 9) {
                 ObIconView(icon: .lock, size: 16, tone: .plain(.white))
                     .frame(width: 16, height: 16)
-                Text("Optional. Your name can appear on cards and routine links you share.")
+                Text("No account. It stays on this phone unless you share a card.")
                     .font(ObType.note(13))
                     .foregroundStyle(Color.white.opacity(0.72))
                     .fixedSize(horizontal: false, vertical: true)

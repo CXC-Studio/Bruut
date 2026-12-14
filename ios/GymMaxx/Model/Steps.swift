@@ -118,7 +118,7 @@ struct HealthKitSteps: StepsReader {
     private let flights = HKQuantityType(.flightsClimbed)
 
     func requestAccess() async throws {
-        guard ExternalAccess.adultConfirmed, HKHealthStore.isHealthDataAvailable() else { return }
+        guard ExternalAccess.featuresOn, HKHealthStore.isHealthDataAvailable() else { return }
         try await store.requestAuthorization(toShare: [], read: Set(HealthAsk.read.map { $0.objectType }))
     }
 
@@ -128,7 +128,7 @@ struct HealthKitSteps: StepsReader {
         // Health can't be read.
         let now = Date.now
         guard let reading = await TodaySteps.read(now: now, calendar: .current, store: store) else { return nil }
-        guard ExternalAccess.adultConfirmed, HealthAccess.shared.asked, !Task.isCancelled else { return nil }
+        guard ExternalAccess.featuresOn, HealthAccess.shared.asked, !Task.isCancelled else { return nil }
         let hours = reading.hours
         let range = HKQuery.predicateForSamples(withStart: reading.day, end: now)
 
@@ -136,13 +136,13 @@ struct HealthKitSteps: StepsReader {
         // An unavailable optional metric must not suppress valid steps.
         let raw = (try? await sum(flights, range, .count())) ?? 0
         let floors = raw > 0 && raw < Double(Int.max) ? Int(raw) : 0
-        guard ExternalAccess.adultConfirmed, HealthAccess.shared.asked, !Task.isCancelled else { return nil }
+        guard ExternalAccess.featuresOn, HealthAccess.shared.asked, !Task.isCancelled else { return nil }
         return StepToday(hours: hours, watch: 0, phone: 0,
                          miles: reading.miles, floors: floors, hourMask: reading.hourMask)
     }
 
     func days(_ count: Int) async throws -> [(Date, Int)] {
-        guard ExternalAccess.adultConfirmed, HealthAccess.shared.asked, HKHealthStore.isHealthDataAvailable() else { return [] }
+        guard ExternalAccess.featuresOn, HealthAccess.shared.asked, HKHealthStore.isHealthDataAvailable() else { return [] }
         let cal = Calendar.current
         let today = cal.startOfDay(for: .now)
         guard let from = cal.date(byAdding: .day, value: -(count - 1), to: today) else { return [] }
@@ -162,7 +162,7 @@ struct HealthKitSteps: StepsReader {
     }
 
     func yesterdaySoFar() async throws -> Int? {
-        guard ExternalAccess.adultConfirmed, HealthAccess.shared.asked, HKHealthStore.isHealthDataAvailable() else { return nil }
+        guard ExternalAccess.featuresOn, HealthAccess.shared.asked, HKHealthStore.isHealthDataAvailable() else { return nil }
         let cal = Calendar.current
         let now = Date.now
         guard let start = cal.date(byAdding: .day, value: -1, to: cal.startOfDay(for: now)),
@@ -252,7 +252,7 @@ final class StepsStore {
 
     /// A completed query without a sample is not a measured zero.
     var hasTodayReading: Bool {
-        guard loaded, let readingDay, ExternalAccess.adultConfirmed,
+        guard loaded, let readingDay, ExternalAccess.featuresOn,
               Motion.uiTesting || HealthAccess.shared.asked else { return false }
         return readingDay == Calendar.current.startOfDay(for: .now)
     }
@@ -337,7 +337,7 @@ final class StepsStore {
     func updateLegGoal(publish: Bool = true) {
         guard TrainingMode.canTrain, !GymMaxxApp.hostsUnitTests else { return }
         let enabled = adjustAfterLegs
-        if ExternalAccess.adultConfirmed && !Motion.uiTesting { StepAdjustment.setEnabled(enabled, in: TrainingMode.store) }
+        if ExternalAccess.featuresOn && !Motion.uiTesting { StepAdjustment.setEnabled(enabled, in: TrainingMode.store) }
         if enabled {
             legFinish = StepLegWork.latest(logs: TrainingLog.logs, rows: LiftHistory.all,
                                            legacy: defaults.object(forKey: Self.heavyLegsKey) as? Date, now: .now)
@@ -375,14 +375,14 @@ final class StepsStore {
                 history[index] = StepDay(date: history[index].date, steps: count,
                                          goal: target.goal, kind: target.effectiveKind)
             }
-            if ExternalAccess.adultConfirmed { HomeWidgets.publishSteps() }
+            if ExternalAccess.featuresOn { HomeWidgets.publishSteps() }
         }
     }
 
     private func goalWriteFailed(publish: Bool) {
         goalSaveFailed = true
         revision += 1
-        if publish && ExternalAccess.adultConfirmed { HomeWidgets.publishSteps() }
+        if publish && ExternalAccess.featuresOn { HomeWidgets.publishSteps() }
     }
 
     var savesLeft: Int { ledger.savesLeft(on: .now, calendar: .current) }
@@ -410,7 +410,7 @@ final class StepsStore {
     }
 
     func connect() async {
-        guard ExternalAccess.adultConfirmed else { return }
+        guard ExternalAccess.featuresOn else { return }
         await HealthAccess.shared.connect()
         await refresh()
     }
@@ -430,7 +430,7 @@ final class StepsStore {
     }
 
     func refresh() async {
-        guard ExternalAccess.adultConfirmed else {
+        guard ExternalAccess.featuresOn else {
             clearCachedReadings()
             // Preferences and the local ledger do not require a step reading.
             updateLegGoal(publish: false)
@@ -443,11 +443,11 @@ final class StepsStore {
         let source = reader
         let began = Calendar.current.startOfDay(for: .now)
         let nextToday = try? await source.today()
-        guard ticket == refreshID, ExternalAccess.adultConfirmed, !Task.isCancelled else { return }
+        guard ticket == refreshID, ExternalAccess.featuresOn, !Task.isCancelled else { return }
         let previous = try? await source.yesterdaySoFar()
-        guard ticket == refreshID, ExternalAccess.adultConfirmed, !Task.isCancelled else { return }
+        guard ticket == refreshID, ExternalAccess.featuresOn, !Task.isCancelled else { return }
         let days = (try? await source.days(70)) ?? []
-        guard ticket == refreshID, ExternalAccess.adultConfirmed, !Task.isCancelled else { return }
+        guard ticket == refreshID, ExternalAccess.featuresOn, !Task.isCancelled else { return }
         guard began == Calendar.current.startOfDay(for: .now) else { clearCachedReadings(); return }
         // A missing reading must never re-publish an earlier day's count.
         readingDay = nextToday == nil ? nil : began

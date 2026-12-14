@@ -13,7 +13,6 @@ struct LoggerView: View {
     @State private var confirmFinish = false
     @State private var staged = false
     @State private var announcedRecord: UUID?
-    @State private var showStopHelp = false
     @State private var showsLive = false
     @State private var network = Connectivity.shared
     /// The number pad is up: a weight or reps cell was tapped.
@@ -137,25 +136,25 @@ struct LoggerView: View {
         let unit = Units.current
         let downSpoken = onWeight ? "\(down) \(unit.spoken)" : "One rep fewer"
         let upSpoken = onWeight ? "\(up) \(unit.spoken)" : "One rep more"
-        // Kilograms take a half: on a weight, the point sits where Previous
-        // does (last time's numbers are still a tap on the row).
+        // Logger round 14's pad: ⌫ top right, +5 over −5, the point bottom
+        // left on a weight that can take one (kilograms; pounds are stored
+        // whole, so a pound weight keeps Previous there).
         let third: NumberPad.Key
-        if onWeight && unit == .kg {
-            third = .init(id: ".", label: ".", spoken: "Point")
-        } else if canCopyPrevious {
+        if canCopyPrevious {
             third = .init(id: "last", label: "Previous", role: .fn, spoken: "Copy previous into set \(session.activeSet + 1)")
         } else {
             third = .init(id: "steps", role: .fn, symbol: "plusminus", spoken: "Switch to steppers")
         }
+        let hide = NumberPad.Key(id: "hide", role: .fn, symbol: "keyboard.chevron.compact.down", spoken: "Hide number pad")
+        let point = onWeight && unit == .kg
         let nextLabel = onLastField ? "Done" : "Next"
         return [
-            .init(id: "1"), .init(id: "2"), .init(id: "3"), .init(id: "−5", label: down, role: .fn, spoken: downSpoken),
+            .init(id: "1"), .init(id: "2"), .init(id: "3"), .init(id: "⌫", role: .fn, spoken: "Delete"),
             .init(id: "4"), .init(id: "5"), .init(id: "6"), .init(id: "+5", label: up, role: .fn, spoken: upSpoken),
-            .init(id: "7"), .init(id: "8"), .init(id: "9"),
-            third,
-            .init(id: "hide", role: .fn, symbol: "keyboard.chevron.compact.down", spoken: "Hide number pad"),
+            .init(id: "7"), .init(id: "8"), .init(id: "9"), .init(id: "−5", label: down, role: .fn, spoken: downSpoken),
+            point ? .init(id: ".", label: ".", spoken: "Point") : third,
             .init(id: "0"),
-            .init(id: "⌫", role: .fn),
+            point ? third : hide,
             .init(id: "next", label: nextLabel, role: .go, spoken: nextLabel),
         ]
     }
@@ -182,16 +181,6 @@ struct LoggerView: View {
                 }
             }
             .padding(.horizontal, Space.gutter)
-            .safeAreaInset(edge: .bottom) {
-                Button("Help after stopping") { showStopHelp = true }
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("stopHelp")
-            }
-            .alert("After stopping", isPresented: $showStopHelp) {
-                Button("Close", role: .cancel) {}
-            } message: {
-                Text("Finish and save keeps completed sets on this phone, even offline. Unticked entries stay out of history. No one monitors your notes. Bruut can’t call for help. In an emergency, contact local emergency services.")
-            }
     }
 
     @ViewBuilder private var saveWarning: some View {
@@ -390,8 +379,8 @@ struct LoggerView: View {
             set: { if !$0 { session.pendingLoadCheck = nil } }
         ), presenting: session.pendingLoadCheck) { check in
             Button("Log this weight") { session.confirmLoad(check) }
-            Button("Stop exercise") { session.stopExercise(check.liftID) }
-            Button("Stop workout") { session.stopExercise(check.liftID, pain: true) }
+            Button("End exercise") { session.stopExercise(check.liftID) }
+            Button("End workout") { session.stopExercise(check.liftID, wholeWorkout: true) }
             Button("Go back", role: .cancel) {}
         } message: { check in
             Text("You entered \(Units.text(check.row.weight)). The reference was \(Units.text(check.reference)). Only log work you actually completed.")
@@ -1447,7 +1436,7 @@ private struct LiftSection: View {
                     .accessibilityIdentifier(tagged("practiceTargets", lift, current))
                 }
             }
-            if current, TrainingMode.adultConfirmed {
+            if current, TrainingMode.featuresOn {
                 if session.prescriptions[lift.id]?.shortenedBy != nil {
                     Text("One fewer set today. Your original targets are saved.")
                         .font(.footnote).fixedSize(horizontal: false, vertical: true)
@@ -1543,7 +1532,7 @@ private struct LiftSection: View {
     /// The lift's options. Targets sets where its open sets start.
     private var liftMenu: some View {
         Menu {
-            if TrainingMode.adultConfirmed {
+            if TrainingMode.featuresOn {
                 if session.canUndoShorter {
                     Button("Undo shorter day") { session.undoShorterToday() }
                 } else if !session.shorterToday, !session.isProgramSession, !session.hasLoggedWork, !session.hasStoppedWork {
@@ -1575,8 +1564,8 @@ private struct LiftSection: View {
                 ))
                 .accessibilityHint("Optional across workouts. Your targets stay the same.")
             }
-            Button("Stop exercise") { session.stopExercise(lift.id) }
-            Button("Stop workout") { session.stopExercise(lift.id, pain: true) }
+            Button("End exercise") { session.stopExercise(lift.id) }
+            Button("End workout") { session.stopExercise(lift.id, wholeWorkout: true) }
             Button {
                 openTargets()
             } label: {
@@ -2716,6 +2705,9 @@ private struct UpOnLastTime: View {
         }
         .padding(.horizontal, 14)
         .frame(maxWidth: .infinity, minHeight: 36)
+        // Solid, like the rest band under it: the list never shows through
+        // this row (build 17 drew it over the next lift's name).
+        .background(LoggerStyle.raised)
         .overlay(alignment: .bottom) { BoardRule() }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(live == nil ? "upOnLastTime" : "lastTimeLine")

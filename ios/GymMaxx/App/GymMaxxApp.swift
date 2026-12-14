@@ -226,7 +226,7 @@ private struct TrainingRoot: View {
         .task(id: access) {
             guard TrainingMode.canTrain else { return }
             UNUserNotificationCenter.current().delegate = NotificationRouter.shared
-            guard ExternalAccess.adultConfirmed else { return }
+            guard ExternalAccess.featuresOn else { return }
             NotificationRouter.shared.open = { route($0) }
             // Start Workout and the other App Intents that open the app.
             AppLinks.connect { screen in
@@ -235,25 +235,25 @@ private struct TrainingRoot: View {
             }
         }
         .task(id: (onboarded || finishedFirstRun) && access == TrainingMode.local.rawValue) {
-            if !Motion.uiTesting, !ExternalAccess.adultConfirmed, onboarded || finishedFirstRun {
+            if !Motion.uiTesting, !ExternalAccess.featuresOn, onboarded || finishedFirstRun {
                 StepsStore.shared.updateLegGoal(publish: false)
             }
         }
         .task(id: (onboarded || finishedFirstRun) && access == TrainingMode.coached.rawValue) {
-            guard ExternalAccess.adultConfirmed, onboarded || finishedFirstRun else { return }
+            guard ExternalAccess.featuresOn, onboarded || finishedFirstRun else { return }
             await HealthAccess.shared.refresh()
-            guard !Task.isCancelled, ExternalAccess.adultConfirmed else { return }
+            guard !Task.isCancelled, ExternalAccess.featuresOn else { return }
             StepsWake.start()
             if !StepsStore.shared.loaded { await StepsStore.shared.refresh() }
             // Chores wait until the splash and first frames have run:
             // nothing on screen needs them yet.
             try? await Task.sleep(for: .seconds(1.2))
-            guard !Task.isCancelled, ExternalAccess.adultConfirmed else { return }
+            guard !Task.isCancelled, ExternalAccess.featuresOn else { return }
             Feel.installNotificationSounds()
             // The reminder and next Monday's recap, with this week's
             // numbers, without a trip to Settings.
             if onboarded, !Motion.uiTesting { await NotificationPlanner.refreshRecurring() }
-            guard !Task.isCancelled, ExternalAccess.adultConfirmed else { return }
+            guard !Task.isCancelled, ExternalAccess.featuresOn else { return }
             HomeWidgets.connect(session)
         }
         // A day can change while the user stays on this screen.
@@ -261,7 +261,7 @@ private struct TrainingRoot: View {
             guard scenePhase == .active, onboarded || finishedFirstRun,
                   TrainingMode.canTrain, !Motion.uiTesting else { return }
             WaterStore.shared.sceneDidBecomeActive()
-            if ExternalAccess.adultConfirmed { refreshAfterBackground() }
+            if ExternalAccess.featuresOn { refreshAfterBackground() }
             else { StepsStore.shared.updateLegGoal(publish: false) }
         }
         // A new reading is not required to expire a temporary goal.
@@ -291,7 +291,7 @@ private struct TrainingRoot: View {
                 RestAlerts.shared.appCameBack()
                 guard onboarded || finishedFirstRun else { return }
                 if returning, !Motion.uiTesting {
-                    if ExternalAccess.adultConfirmed { refreshAfterBackground() }
+                    if ExternalAccess.featuresOn { refreshAfterBackground() }
                     else { StepsStore.shared.updateLegGoal(publish: false) }
                 }
                 returning = false
@@ -318,15 +318,15 @@ private struct TrainingRoot: View {
         HealthAccess.shared.clearCachedReadings()
         healthRefresh = Task {
             await HealthAccess.shared.refresh()
-            guard !Task.isCancelled, ExternalAccess.adultConfirmed else { return }
+            guard !Task.isCancelled, ExternalAccess.featuresOn else { return }
             await StepsStore.shared.refresh()
-            guard !Task.isCancelled, ExternalAccess.adultConfirmed else { return }
+            guard !Task.isCancelled, ExternalAccess.featuresOn else { return }
             if reloadBody { await BodyStore.shared.refresh() }
-            guard !Task.isCancelled, ExternalAccess.adultConfirmed else { return }
+            guard !Task.isCancelled, ExternalAccess.featuresOn else { return }
             if reloadProfile { await BodyNumbers.shared.refresh() }
-            guard !Task.isCancelled, ExternalAccess.adultConfirmed else { return }
+            guard !Task.isCancelled, ExternalAccess.featuresOn else { return }
             if reloadStepHistory { await StepHistory.shared.load() }
-            guard !Task.isCancelled, ExternalAccess.adultConfirmed else { return }
+            guard !Task.isCancelled, ExternalAccess.featuresOn else { return }
             reloadBody = false
             reloadProfile = false
             reloadStepHistory = false
@@ -337,7 +337,7 @@ private struct TrainingRoot: View {
     /// from the Monday notification, bruut://plan, calendar and water from
     /// the App Intents and widgets, and bruut://routine for a shared routine.
     private func route(_ url: URL) {
-        guard ExternalAccess.adultConfirmed, onboarded || finishedFirstRun,
+        guard ExternalAccess.featuresOn, onboarded || finishedFirstRun,
               url.scheme == "bruut" else { return }
         switch url.host {
         case "resume":
@@ -391,7 +391,7 @@ final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate {
         let id = notification.request.identifier
         if ["rest-end", "comeback", "reminder", "recap"].contains(id) {
             let quiet = await MainActor.run {
-                let allowed = id == "rest-end" ? TrainingMode.canTrain : ExternalAccess.adultConfirmed
+                let allowed = id == "rest-end" ? TrainingMode.canTrain : ExternalAccess.featuresOn
                 return !allowed || NotificationPlanner.isSuppressed
             }
             if quiet { return [] }
@@ -521,9 +521,9 @@ struct RootView: View {
         }
         .task {
             // After the zoom into Home has landed.
-            if ProOffer.pending && ExternalAccess.adultConfirmed {
+            if ProOffer.pending && ExternalAccess.featuresOn {
                 try? await Task.sleep(for: .milliseconds(ProOffer.staged ? 600 : 1300))
-                guard !Task.isCancelled, ExternalAccess.adultConfirmed, ProOffer.pending else { return }
+                guard !Task.isCancelled, ExternalAccess.featuresOn, ProOffer.pending else { return }
                 proShown = true
             } else if ProOffer.startAfter {
                 // Start on the payoff, with no Pro sheet to close first.

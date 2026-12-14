@@ -22,7 +22,7 @@ struct LogWaterIntent: AppIntent {
     init() {}
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        guard TrainingMode.adultConfirmed else { return .result(dialog: "Open Optional access in Bruut Settings.") }
+        guard TrainingMode.featuresOn else { return .result(dialog: "Open Bruut and finish setup first.") }
         let amount = self.amount
         let line = try await HomeWidgets.logWater(amount)
         return .result(dialog: "\(line)")
@@ -40,7 +40,7 @@ struct RemoveWaterIntent: AppIntent {
     init() {}
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        guard TrainingMode.adultConfirmed else { return .result(dialog: "Open Optional access in Bruut Settings.") }
+        guard TrainingMode.featuresOn else { return .result(dialog: "Open Bruut and finish setup first.") }
         let line = await HomeWidgets.removeWater()
         return .result(dialog: "\(line)")
     }

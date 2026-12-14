@@ -66,8 +66,12 @@ struct BottomNav: View {
     /// The frosted fill the logger's and Done's own floating pills keep.
     static let fill = Color(red: 0.106, green: 0.106, blue: 0.114).opacity(0.82)
     static let glassInk = Color(red: 28 / 255, green: 28 / 255, blue: 32 / 255)
-    /// The glass's tint: #1C1C20 at 46%. The workout bar wears the same.
-    static let tint = glassInk.opacity(0.46)
+    /// The glass's tint. The mockups' 46% sits on a 12 pt CSS blur; the
+    /// system glass blurs less and lifts colour from what passes under it,
+    /// so the tint is denser here to keep the page behind it from glowing
+    /// (green calendar, red wash) without adding any backing. The workout
+    /// bar wears the same.
+    static let tint = glassInk.opacity(0.68)
 
     var body: some View {
         HStack(spacing: 2) {
@@ -92,17 +96,7 @@ struct BottomNav: View {
             Motion.perform(Motion.snap, reduceMotion: reduceMotion) { selection = tab }
         } label: {
             HStack(spacing: 7) {
-                Image(systemName: tab.symbol)
-                    .font(.system(size: 17, weight: .bold))
-                    .frame(height: 20)
-                    .overlay {
-                        if tab == .health {
-                            Image(systemName: "waveform.path.ecg")
-                                .font(.system(size: 10, weight: .black))
-                                .blendMode(.destinationOut)
-                        }
-                    }
-                    .compositingGroup()
+                NavGlyph(tab: tab, ink: on ? Sprint.onRed : Self.idle)
                 if on {
                     Text(tab.title)
                         .font(.system(size: 14, weight: .bold))
@@ -127,6 +121,69 @@ struct BottomNav: View {
         .accessibilityLabel(tab.title)
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("tab.\(tab.title)")
+    }
+}
+
+/// The nav's four icons as drawn in the mockups (nav-glass kit.js `IC`):
+/// a house, a horizontal barbell, rising bars, a heart with a pulse cut out.
+struct NavGlyph: View {
+    let tab: AppTab
+    let ink: Color
+
+    var body: some View {
+        switch tab {
+        case .home:
+            Image(systemName: tab.symbol)
+                .font(.system(size: 17, weight: .bold))
+                .foregroundStyle(ink)
+                .frame(width: 22, height: 20)
+        case .train:
+            Canvas { c, size in
+                // 22 × 14 grid: plates 4 × 8 at each end, bar 14 × 3.
+                let s = min(size.width / 22, size.height / 14)
+                let ox = (size.width - 22 * s) / 2, oy = (size.height - 14 * s) / 2
+                func r(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ k: CGFloat) -> Path {
+                    Path(roundedRect: CGRect(x: ox + x * s, y: oy + y * s, width: w * s, height: h * s), cornerRadius: k * s)
+                }
+                c.fill(r(0, 3, 4, 8, 1.5), with: .color(ink))
+                c.fill(r(18, 3, 4, 8, 1.5), with: .color(ink))
+                c.fill(r(4, 5.5, 14, 3, 0), with: .color(ink))
+            }
+            .frame(width: 25, height: 16)
+        case .progress:
+            Canvas { c, size in
+                // 18 × 16 grid: three bars rising left to right.
+                let s = min(size.width / 18, size.height / 16)
+                let ox = (size.width - 18 * s) / 2, oy = (size.height - 16 * s) / 2
+                for (x, y, h) in [(CGFloat(1), CGFloat(8), CGFloat(7)), (7, 4, 11), (13, 1, 14)] {
+                    c.fill(Path(roundedRect: CGRect(x: ox + x * s, y: oy + y * s, width: 4 * s, height: h * s),
+                                cornerRadius: 1.5 * s), with: .color(ink))
+                }
+            }
+            .frame(width: 20, height: 18)
+        case .health:
+            Canvas { c, size in
+                // 19 × 17 grid: the heart, then the pulse cut out of it.
+                let s = min(size.width / 19, size.height / 17)
+                let ox = (size.width - 19 * s) / 2, oy = (size.height - 17 * s) / 2
+                func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: ox + x * s, y: oy + y * s) }
+                var heart = Path()
+                heart.move(to: p(9.5, 16.2))
+                heart.addCurve(to: p(1, 5.3), control1: p(9.5, 16.2), control2: p(1, 11.1))
+                heart.addArc(center: p(5.3, 5.3), radius: 4.3 * s, startAngle: .degrees(180), endAngle: .degrees(-23), clockwise: false)
+                heart.addArc(center: p(13.7, 5.3), radius: 4.3 * s, startAngle: .degrees(203), endAngle: .degrees(0), clockwise: false)
+                heart.addCurve(to: p(9.5, 16.2), control1: p(18, 11.1), control2: p(9.5, 16.2))
+                heart.closeSubpath()
+                c.fill(heart, with: .color(ink))
+                var pulse = Path()
+                pulse.move(to: p(3.2, 8.6))
+                for (x, y) in [(CGFloat(6.8), CGFloat(8.6)), (8.2, 6.2), (10.4, 10.8), (12, 8.6), (15.8, 8.6)] { pulse.addLine(to: p(x, y)) }
+                c.blendMode = .destinationOut
+                c.stroke(pulse, with: .color(.black), style: StrokeStyle(lineWidth: 1.5 * s, lineCap: .round, lineJoin: .round))
+            }
+            .frame(width: 21, height: 19)
+            .compositingGroup()
+        }
     }
 }
 

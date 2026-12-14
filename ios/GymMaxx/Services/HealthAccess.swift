@@ -63,18 +63,18 @@ final class HealthAccess {
     }
 
     func refresh() async {
-        guard ExternalAccess.adultConfirmed else { clearCachedReadings(); return }
+        guard ExternalAccess.featuresOn else { clearCachedReadings(); return }
         if asked { TrainingMode.store?.set(true, forKey: TrainingMode.stepsRequestKey) }
         workoutsAllowed = canWriteWorkout
     }
 
     var canWriteWorkout: Bool {
-        guard ExternalAccess.adultConfirmed, workoutsAsked, healthAvailable, !Motion.uiTesting else { return false }
+        guard ExternalAccess.featuresOn, workoutsAsked, healthAvailable, !Motion.uiTesting else { return false }
         return HKHealthStore().authorizationStatus(for: HKObjectType.workoutType()) == .sharingAuthorized
     }
 
     func connect() async {
-        guard ExternalAccess.adultConfirmed, healthAvailable else { return }
+        guard ExternalAccess.featuresOn, healthAvailable else { return }
         let ticket = epoch
         do {
             if !Motion.uiTesting { try await HealthKitSteps().requestAccess() }
@@ -82,7 +82,7 @@ final class HealthAccess {
             if ticket == epoch { readFailed = true }
             return
         }
-        guard ticket == epoch, ExternalAccess.adultConfirmed, !Task.isCancelled else { return }
+        guard ticket == epoch, ExternalAccess.featuresOn, !Task.isCancelled else { return }
         readFailed = false
         asked = true
         UserDefaults.standard.set(true, forKey: HealthRequest.steps.key)
@@ -91,23 +91,23 @@ final class HealthAccess {
     }
 
     func connectBody() async {
-        guard ExternalAccess.adultConfirmed, healthAvailable, !Motion.uiTesting else { return }
+        guard ExternalAccess.featuresOn, healthAvailable, !Motion.uiTesting else { return }
         let ticket = epoch
         let read: Set<HKObjectType> = [HKQuantityType(.bodyMass), HKQuantityType(.bodyFatPercentage),
                                        HKQuantityType(.waistCircumference)]
         do { try await HKHealthStore().requestAuthorization(toShare: [], read: read) }
         catch { return }
-        guard ticket == epoch, ExternalAccess.adultConfirmed, !Task.isCancelled else { return }
+        guard ticket == epoch, ExternalAccess.featuresOn, !Task.isCancelled else { return }
         bodyAsked = true
         UserDefaults.standard.set(true, forKey: HealthRequest.body.key)
     }
 
     func connectWorkouts() async {
-        guard ExternalAccess.adultConfirmed, healthAvailable, !Motion.uiTesting else { return }
+        guard ExternalAccess.featuresOn, healthAvailable, !Motion.uiTesting else { return }
         let ticket = epoch
         do { try await HKHealthStore().requestAuthorization(toShare: [HKObjectType.workoutType()], read: []) }
         catch { return }
-        guard ticket == epoch, ExternalAccess.adultConfirmed, !Task.isCancelled else { return }
+        guard ticket == epoch, ExternalAccess.featuresOn, !Task.isCancelled else { return }
         workoutsAsked = true
         UserDefaults.standard.set(true, forKey: HealthRequest.workouts.key)
         workoutsAllowed = canWriteWorkout
@@ -135,7 +135,7 @@ enum WorkoutSaver {
     private static var pending: [UUID: Task<Status, Never>] = [:]
 
     static func save(id: UUID, start: Date, end: Date, export: WorkoutHealthExport? = nil) async -> Status {
-        guard TrainingMode.adultConfirmed, !Task.isCancelled else { return .localOnly }
+        guard TrainingMode.featuresOn, !Task.isCancelled else { return .localOnly }
         if Motion.uiTesting { return ProcessInfo.processInfo.arguments.contains("-forceSyncFail") ? .failed : .saved }
         guard HealthAccess.shared.workoutsAsked else { return .localOnly }
         guard end > start, HealthAccess.shared.canWriteWorkout else { return .failed }

@@ -3,7 +3,7 @@ import UserNotifications
 import WidgetKit
 
 enum ExternalAccess {
-    static var adultConfirmed: Bool { TrainingMode.adultConfirmed }
+    static var featuresOn: Bool { TrainingMode.featuresOn }
 
     static func reset() {
         TrainingMode.store?.removeObject(forKey: TrainingMode.key)
@@ -27,23 +27,6 @@ enum ExternalAccess {
         AppNavigator.shared.request = nil
         ProfilePresenter.shared.close()
         clearTrainingSurfaces()
-    }
-
-    /// Leave the workout store, legacy entries, billing and iOS grants intact.
-    /// External controls lose their tickets. A new workout can issue fresh ones
-    /// only after the user explicitly enables optional features again.
-    static func useLocalOnly() -> Bool {
-        guard UIApplication.shared.isProtectedDataAvailable,
-              let store = TrainingMode.store, adultConfirmed else { return false }
-        store.set(TrainingMode.local.rawValue, forKey: TrainingMode.key)
-        guard TrainingMode.canTrain, !adultConfirmed else { return false }
-        disconnect(preservingSession: true)
-        HealthAccess.shared.forgetHealthRequest()
-        BodyStore.shared.disableHealthSync()
-        WaterStore.shared.disableHealthSync()
-        UserDefaults.standard.removeObject(forKey: BodyNumbers.askedKey)
-        StepsStore.shared.updateLegGoal(publish: false)
-        return true
     }
 
     static func clearTrainingSurfaces() {
@@ -75,46 +58,6 @@ struct QuickLogLink: View {
         }
         .accessibilityIdentifier("quickLog")
         .sheet(isPresented: $shown) { ManualTrainingView() }
-    }
-}
-
-/// Offered only inside Settings / the optional Health destination. This
-/// declaration alone never requests sharing or authorizes a purchase.
-struct OptionalTrainingAccess: View {
-    @AppStorage(TrainingMode.key, store: TrainingMode.store) private var mode = TrainingMode.choose.rawValue
-    @State private var confirming = false
-    @State private var failed = false
-
-    var body: some View {
-        if mode == TrainingMode.local.rawValue && !ExternalAccess.adultConfirmed {
-            Button {
-                confirming = true
-            } label: {
-                Label("Optional Coach and Health features", systemImage: "slider.horizontal.3")
-                    .frame(minHeight: 44)
-            }
-            .accessibilityIdentifier("optionalAccess")
-            .confirmationDialog("Adult features", isPresented: $confirming, titleVisibility: .visible) {
-                Button("I’m an adult · Enable features") {
-                    guard mode == TrainingMode.local.rawValue, TrainingMode.plansAvailable,
-                          UIApplication.shared.isProtectedDataAvailable, let db = TrainingMode.store else {
-                        failed = true
-                        return
-                    }
-                    // Never reactivate a prior user's connections on a shared device.
-                    HealthAccess.shared.forgetHealthRequest()
-                    BodyStore.shared.disableHealthSync()
-                    WaterStore.shared.disableHealthSync()
-                    UserDefaults.standard.removeObject(forKey: BodyNumbers.askedKey)
-                    mode = TrainingMode.coached.rawValue
-                    failed = db.string(forKey: TrainingMode.key) != TrainingMode.coached.rawValue
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("Live coaching suggestions and connected features are for adults. Each Apple Health connection is optional and has its own controls. You can keep training without them.")
-            }
-            if failed { Text("Could not update access. Unlock your iPhone and retry.") }
-        }
     }
 }
 

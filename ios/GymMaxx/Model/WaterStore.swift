@@ -770,7 +770,7 @@ final class WaterStore {
 
     // Unit tests drive isolated stores with a fake Health adapter.
     private var mayAccessHealth: Bool {
-        !(health is HealthKitWaterSync) || ExternalAccess.adultConfirmed
+        !(health is HealthKitWaterSync) || ExternalAccess.featuresOn
     }
 
     /// Cancel local work. An operation already accepted by Health can remain.

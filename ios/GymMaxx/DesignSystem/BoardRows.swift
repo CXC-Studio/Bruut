@@ -137,10 +137,11 @@ struct BoardRow: View {
                     .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.white)
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.white).progressLine()
                 if let detail {
                     Text(detail).font(.caption.weight(.medium)).foregroundStyle(Sprint.muted)
                         .fixedSize(horizontal: false, vertical: true)
+                        .progressLine()
                 }
             }
             Spacer(minLength: Space.g2)

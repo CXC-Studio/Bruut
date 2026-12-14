@@ -28,31 +28,29 @@ final class ProfileB17UITests: XCTestCase {
         return app
     }
 
-    @MainActor func testProteinEligibilityEndsOnLeavingCalculator() {
+    @MainActor func testProteinCalculatorAsksNoAge() {
         let app = openProfile()
         tap("yourNumbers", in: app)
         tap("calcTile-protein", in: app)
-        XCTAssertTrue(find("proteinEligibility", in: app).waitForExistence(timeout: 5))
-        XCTAssertFalse(find("proteinHeight", in: app).exists)
-        tap("proteinEligibility", in: app)
         XCTAssertTrue(find("proteinHeight", in: app).waitForExistence(timeout: 5))
-        app.navigationBars.buttons.firstMatch.tap()
-        tap("calcTile-protein", in: app)
-        XCTAssertTrue(find("proteinEligibility", in: app).waitForExistence(timeout: 5))
-        XCTAssertFalse(find("proteinHeight", in: app).exists)
+        XCTAssertFalse(find("proteinEligibility", in: app).exists)
+        for words in ["18 or older", "I’m an adult"] {
+            XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", words)).firstMatch.exists)
+        }
     }
 
-    @MainActor func testLocalSettingsWithoutConnectedAccess() {
+    @MainActor func testSettingsHaveNoAdultGateOrMedicalNotice() {
         let app = openProfile()
         tap("openSettings", in: app)
         XCTAssertTrue(find("settingsUnits", in: app).waitForExistence(timeout: 5))
-        XCTAssertTrue(find("localRestAlerts", in: app).exists)
-        XCTAssertFalse(find("changeTrainingMode", in: app).exists)
-        XCTAssertFalse(find("workoutHealthSync", in: app).exists)
-        XCTAssertFalse(find("archiveHealthExport", in: app).exists)
-        XCTAssertTrue(find("fitnessNotice", in: app).exists)
+        XCTAssertFalse(find("optionalAccess", in: app).exists)
+        XCTAssertFalse(find("localTrainingOnly", in: app).exists)
+        XCTAssertFalse(find("fitnessNotice", in: app).exists)
         XCTAssertTrue(find("exportCSV", in: app).exists)
         XCTAssertTrue(find("deleteAccount", in: app).exists)
+        for words in ["medical advice", "qualified professional", "Adult features"] {
+            XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", words)).firstMatch.exists)
+        }
     }
 }
 #endif

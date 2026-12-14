@@ -189,7 +189,7 @@ struct YourNumbersView: View {
         let dots = sets?.count == 3 ? n.score(.dots, totalLb: total) : nil
         return [
             Tile(page: .maintenance, title: "Maintenance", value: nil, unit: "", sub: "Daily energy expenditure · ages 19–100"),
-            Tile(page: .protein, title: "Protein", value: nil, unit: "", sub: "Daily range for adults who lift"),
+            Tile(page: .protein, title: "Protein", value: nil, unit: "", sub: "Daily range for people who lift"),
             Tile(page: .bodyFat, title: "Body fat", value: n.stats.bodyFat.map(n0), unit: "%", sub: n.stats.bodyFatSource ?? "Add it in Body"),
             Tile(page: .ffmi, title: "Adjusted FFMI", value: ffmi.map(n1), unit: "", sub: bmi.map { "BMI says \(n1($0))" } ?? "Needs height"),
             Tile(page: .max, title: "Estimated bench max", value: bench.map { lifted($0.estimatedMax) }, unit: Units.current.symbol,
@@ -201,7 +201,6 @@ struct YourNumbersView: View {
 
     var body: some View {
         let all = tiles
-        let connected = ExternalAccess.adultConfirmed
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 8) {
@@ -210,16 +209,14 @@ struct YourNumbersView: View {
                     Text("Estimates · they stay on your phone").font(.subheadline)
                 }
                 calculatorPanel("Daily estimates", pages: [.maintenance, .protein], all: all)
-                calculatorPanel("Strength", pages: connected ? [.max, .score] : [.max], all: all)
-                if connected {
-                    BodyRefreshNotice()
-                    calculatorPanel("Body", pages: [.bodyFat, .ffmi], all: all)
-                }
+                calculatorPanel("Strength", pages: [.max, .score], all: all)
+                BodyRefreshNotice()
+                calculatorPanel("Body", pages: [.bodyFat, .ffmi], all: all)
                 ProfilePanel(title: "How these are worked out") {
                     Text("Energy uses your age, weight, height, sex category and typical activity. Protein uses your height and weight. Both give ranges and discard your entries when you leave.")
                         .font(.subheadline).foregroundStyle(Sprint.muted)
                 }
-                if connected, numbers.canConnect {
+                if numbers.canConnect {
                     ContextLine(text: "Apple Health can supply height, weight, body fat and sex for body composition and strength scores. Energy and protein estimates use only the details you enter in each calculator.")
                     Button("Connect Apple Health") { Task { await numbers.connect() } }
                         .buttonStyle(.sprint(.secondary, .medium))
@@ -231,7 +228,7 @@ struct YourNumbersView: View {
         .navigationTitle("")
         .toolbarVisibility(.visible, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
-        .task { if connected { await numbers.refresh() } }
+        .task { await numbers.refresh() }
     }
 
     private func calculatorPanel(_ title: String, pages: [Page], all: [Tile]) -> some View {
@@ -278,7 +275,6 @@ struct YourNumbersView: View {
 
 /// Transient input only. Neither the profile nor Apple Health supplies a measurement.
 private struct ProteinCalc: View {
-    @State private var localAdult = false
     @State private var units = BodyUnits.app
     @State private var height = ""
     @State private var weight = ""
@@ -286,14 +282,8 @@ private struct ProteinCalc: View {
 
     var body: some View {
         CalcScreen(title: "Daily protein") {
-            if !ExternalAccess.adultConfirmed {
-                Toggle("I’m 18 or older", isOn: $localAdult)
-                    .accessibilityIdentifier("proteinEligibility")
-                    .tint(Sprint.green)
-                ContextLine(text: "This adult reference is optional. Your answer stays in this calculator.")
-            }
-            if ExternalAccess.adultConfirmed || localAdult {
-                ContextLine(text: "A general range for adults who lift and eat about as much energy as they use. It includes protein from all food and drinks. Supplements are optional.")
+            Group {
+                ContextLine(text: "A general range for people who lift and eat about as much energy as they use. It includes protein from all food and drinks. Supplements are optional.")
                     .accessibilityIdentifier("proteinIntroduction")
                 Board("Your measurements") {
                     EmptyView()
@@ -311,8 +301,7 @@ private struct ProteinCalc: View {
                     }
                     .padding(14)
                 }
-                if let estimate = ProteinEstimate(adultConfirmed: ExternalAccess.adultConfirmed || localAdult,
-                                                   height: height, weight: weight, imperial: units == .imperial) {
+                if let estimate = ProteinEstimate(height: height, weight: weight, imperial: units == .imperial) {
                     result(estimate)
                 } else if height.isEmpty || weight.isEmpty {
                     ContextLine(text: units == .metric

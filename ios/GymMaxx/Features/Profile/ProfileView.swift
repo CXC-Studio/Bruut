@@ -66,17 +66,20 @@ struct ProfileView: View {
                 .padding(.bottom, 32)
             }
             .scrollIndicators(.hidden)
-            .clipped()
+            // The list runs on under the home indicator (build 17 clipped it at
+            // the safe area, a hard black band that cut the last row's letters).
             .overlayPreferenceValue(HomeLineBounds.self) { anchors in
                 GeometryReader { proxy in
                     let bottom = proxy.size.height
+                    let inset = proxy.safeAreaInsets.bottom
+                    // The home indicator's top, or the screen's bottom without one.
+                    let edge = inset > 8 ? bottom + inset - 13 : bottom
                     let lines = openingAdjustment == nil ? anchors.map { proxy[$0] } : []
                     Color.clear.onChange(of: lines, initial: true) { _, measured in
                         guard !measured.isEmpty, !scrolled, openingAdjustment == nil, bottom > 0 else { return }
-                        // The scroll view ends at the bottom safe area. Split the
-                        // adjustment across both identity gaps and keep each ≥12.
-                        openingAdjustment = HomeGlance.adjustment(lines: measured, top: bottom,
-                            indicator: nil, bottom: bottom, gap: 16)
+                        // Split the adjustment across both identity gaps and keep each ≥12.
+                        openingAdjustment = HomeGlance.adjustment(lines: measured, top: edge,
+                            indicator: nil, bottom: edge, gap: 16)
                     }
                 }.allowsHitTesting(false)
             }
@@ -108,7 +111,7 @@ struct ProfileView: View {
 
     private var connected: Bool {
         _ = accessChoice
-        return ExternalAccess.adultConfirmed
+        return ExternalAccess.featuresOn
     }
 
     private var goals: some View {
@@ -194,7 +197,7 @@ struct ProfileView: View {
 
     private var account: some View {
         ProfilePanel(title: "Your data and help") {
-            link("Optional access", "hand.raised", "Apple Health and connected features", "profileAppleHealth") { SettingsView(section: .access) }
+            link("Apple Health", "heart", "Health and water connections", "profileAppleHealth") { SettingsView(section: .access) }
             link("Your data", "square.and.arrow.up", "Export and manage records", "profileYourData") { SettingsView(section: .data) }
             link("Privacy policy", "info.circle", "How Bruut uses your data", "profileAbout", false) { PrivacyPolicyView() }
         }
@@ -423,7 +426,7 @@ struct ProfileGoalsPage: View {
                     }
                     .pressFeel()
                     .accessibilityIdentifier("goalSteps")
-                    if ExternalAccess.adultConfirmed {
+                    if ExternalAccess.featuresOn {
                         Button { sheet = .water } label: {
                             AheadSettingsRow(icon: "drop.fill", title: "Water a day", value: water.goalText, divider: false)
                         }

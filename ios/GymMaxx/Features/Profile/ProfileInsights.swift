@@ -43,7 +43,7 @@ enum ProfileLessons {
         .init(id: 9, title: "More warm-up sets", explanation: "For heavier lifts, build up in smaller steps. Keep those sets short so you have energy for the working sets."),
         .init(id: 10, title: "When a lift stops going up", explanation: "Look at several sessions together. More reps at the same weight can be progress, even if the weight hasn’t changed."),
         .init(id: 11, title: "A missed week", explanation: "Resume with a manageable session. There’s no need to fit two weeks of work into one."),
-        .init(id: 12, title: "Training with control", explanation: "End a set when you can no longer control the movement. Stop if it hurts."),
+        .init(id: 12, title: "Training with control", explanation: "End a set when the reps stop looking like the first ones. Good reps count more than extra ones."),
         .init(id: 13, title: "Your strength goal", explanation: "The goal in Your max is an optional reference. Setting it leaves your workout weights unchanged.")
     ]
 }

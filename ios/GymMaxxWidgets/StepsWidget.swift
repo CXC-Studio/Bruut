@@ -74,10 +74,10 @@ enum StepsWidgetWalker {
 enum StepsTimeline {
     /// Require current access and a dated snapshot with a fresh reading.
     static func current(now: Date = .now) async -> StepsSnapshot? {
-        guard TrainingMode.adultConfirmed, TrainingMode.stepsRequested else { return nil }
+        guard TrainingMode.featuresOn, TrainingMode.stepsRequested else { return nil }
         let cal = Calendar.autoupdatingCurrent
         let fresh = await TodaySteps.read(now: now, calendar: cal)
-        guard TrainingMode.adultConfirmed, TrainingMode.stepsRequested, !Task.isCancelled, cal.isDateInToday(now) else { return nil }
+        guard TrainingMode.featuresOn, TrainingMode.stepsRequested, !Task.isCancelled, cal.isDateInToday(now) else { return nil }
         return TodaySteps.merged(fresh, into: StepsSnapshot.load(), now: now, calendar: cal)
     }
 
@@ -104,11 +104,11 @@ enum StepsTimeline {
 }
 
 struct StepsSmallProvider: AppIntentTimelineProvider {
-    func placeholder(in context: Context) -> StepsEntry { StepsEntry(date: .now, steps: TrainingMode.adultConfirmed ? .sample(now: .now) : nil) }
+    func placeholder(in context: Context) -> StepsEntry { StepsEntry(date: .now, steps: TrainingMode.featuresOn ? .sample(now: .now) : nil) }
 
     func snapshot(for configuration: StepsWidgetIntent, in context: Context) async -> StepsEntry {
         let steps: StepsSnapshot?
-        if context.isPreview { steps = TrainingMode.adultConfirmed ? .sample(now: .now) : nil } else { steps = await StepsTimeline.current() }
+        if context.isPreview { steps = TrainingMode.featuresOn ? .sample(now: .now) : nil } else { steps = await StepsTimeline.current() }
         return StepsEntry(date: .now, steps: steps, style: configuration.style.style, walker: configuration.walker)
     }
 
@@ -118,11 +118,11 @@ struct StepsSmallProvider: AppIntentTimelineProvider {
 }
 
 struct StepsMoreProvider: TimelineProvider {
-    func placeholder(in context: Context) -> StepsEntry { StepsEntry(date: .now, steps: TrainingMode.adultConfirmed ? .sample(now: .now) : nil) }
+    func placeholder(in context: Context) -> StepsEntry { StepsEntry(date: .now, steps: TrainingMode.featuresOn ? .sample(now: .now) : nil) }
 
     func getSnapshot(in context: Context, completion: @escaping (StepsEntry) -> Void) {
         if context.isPreview {
-            completion(StepsEntry(date: .now, steps: TrainingMode.adultConfirmed ? .sample(now: .now) : nil))
+            completion(StepsEntry(date: .now, steps: TrainingMode.featuresOn ? .sample(now: .now) : nil))
             return
         }
         // WidgetKit's handler, called once from the read.
@@ -185,7 +185,7 @@ private struct StepsWidgetView: View {
             StepAdjustment.active(finish: entry.steps?.legFinish, at: entry.date)
         let eligible = !reduced || (StepAdjustment.enabled(in: TrainingMode.store) &&
             StepAdjustment.active(finish: entry.steps?.legFinish, at: .now))
-        let current = TrainingMode.adultConfirmed && TrainingMode.stepsRequested && eligible &&
+        let current = TrainingMode.featuresOn && TrainingMode.stepsRequested && eligible &&
             Calendar.autoupdatingCurrent.isDateInToday(entry.date)
         let face = StepsFace.make(current ? entry.steps : nil, now: entry.date, calendar: .autoupdatingCurrent)
         switch family {

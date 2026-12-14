@@ -62,7 +62,7 @@ nonisolated struct LegacyHealthArchive {
 
     /// No active dashboard, preview or HealthKit query opens this archive.
     @MainActor func snapshot() throws -> Data {
-        guard ExternalAccess.adultConfirmed, !Motion.uiTesting else { throw CocoaError(.fileReadNoPermission) }
+        guard ExternalAccess.featuresOn, !Motion.uiTesting else { throw CocoaError(.fileReadNoPermission) }
         let logs: [WorkoutLog]
         switch TrainingLog.store.read() {
         case .unreadable: throw CocoaError(.fileReadCorruptFile)

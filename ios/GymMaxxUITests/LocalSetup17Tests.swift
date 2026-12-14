@@ -47,8 +47,8 @@ final class LocalSetup17Tests: XCTestCase {
         tap("check-0")
         checkEntry("stopExercise")
         tap("stopExercise")
-        XCTAssertTrue(app.buttons["Stop workout"].firstMatch.waitForExistence(timeout: 5))
-        let retired = NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@", "pain", "injur")
+        XCTAssertTrue(app.buttons["End workout"].firstMatch.waitForExistence(timeout: 5))
+        let retired = NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@ OR label CONTAINS[c] %@", "pain", "injur", "emergency")
         XCTAssertFalse(app.descendants(matching: .any).matching(retired).firstMatch.exists)
     }
 }

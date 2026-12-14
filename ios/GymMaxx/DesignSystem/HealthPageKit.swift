@@ -464,3 +464,36 @@ enum HealthCounts {
         return out
     }
 }
+
+/// A page's title block (owner, 2026-12-11; Health 06 and Library 17): the
+/// eyebrow, the big title and the facts line, 8 apart ink to ink, with 16
+/// above it from the back button and 16 under it to the first card.
+struct HealthTitleBlock: View {
+    let eyebrow: String
+    let title: String
+    var facts: String? = nil
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HomeCapsLabel(text: eyebrow)
+            Text(title)
+                .font(HomeType.wide(34))
+                .tracking(-0.04 * 34)
+                .foregroundStyle(Color.white)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+                .accessibilityAddTraits(.isHeader)
+                .progressLine()
+            if let facts, !facts.isEmpty {
+                Text(facts)
+                    .font(HomeType.font(15, .medium, type))
+                    .foregroundStyle(HomeOpen.grey)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .progressLine()
+            }
+        }
+        .padding(.top, 16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}

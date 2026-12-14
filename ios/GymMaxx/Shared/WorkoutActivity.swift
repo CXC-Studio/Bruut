@@ -239,7 +239,7 @@ enum WorkoutControl {
     static func invalidate() { ticket = nil }
 
     static func issue(_ request: Request, now: Date = .now) -> String? {
-        guard TrainingMode.adultConfirmed, handler != nil, request.startedAt <= now,
+        guard TrainingMode.featuresOn, handler != nil, request.startedAt <= now,
               request.hasTarget else {
             invalidate()
             return nil
@@ -253,7 +253,7 @@ enum WorkoutControl {
     }
 
     static func run(_ action: Action, token: String?, now: Date = .now) async {
-        guard TrainingMode.adultConfirmed else { invalidate(); return }
+        guard TrainingMode.featuresOn else { invalidate(); return }
         guard !Task.isCancelled, let token, let ticket, ticket.token == token,
               ticket.issued <= now, let expiry, now < expiry,
               ticket.request.allows(action, at: now), let handler else { return }

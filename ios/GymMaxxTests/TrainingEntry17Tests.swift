@@ -9,16 +9,16 @@ struct TrainingEntry17Tests {
         let marks: [String?] = [nil, "manual", "choose", "coached", "local", "future", ""]
         for mark in marks {
             for plans in [false, true] {
-                let privileges = TrainingMode.permissions(saved: mark, plans: plans)
-                #expect(privileges.train == (plans && (mark == "local" || mark == "coached")))
-                #expect(privileges.adult == (plans && mark == "coached"))
+                let trains = TrainingMode.permissions(saved: mark, plans: plans)
+                // Builds up to 17 wrote "local" or "coached"; both now train with every feature.
+                #expect(trains == (plans && (mark == "local" || mark == "coached")))
                 for existing in [false, true] {
                     let locked = TrainingMode.launch(saved: mark, protectedData: false, plans: plans, existing: existing)
                     #expect(locked == .wait)
                     let ready = TrainingMode.launch(saved: mark, protectedData: true, plans: plans, existing: existing)
                     if !plans { #expect(ready == .journal) }
                     else if mark == "future" || mark == "" { #expect(ready == .wait) }
-                    else if privileges.train { #expect(ready == .training) }
+                    else if trains { #expect(ready == .training) }
                     else if existing { #expect(ready == .reviewExisting) }
                     else { #expect(ready == .initializeLocal) }
                 }

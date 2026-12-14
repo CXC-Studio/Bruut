@@ -44,14 +44,13 @@ struct NutritionLimitsTests {
     }
 
     @Test func proteinAndEnergyRemainIndependent() {
-        let first = ProteinEstimate(adultConfirmed: true, height: "175", weight: "62,49", imperial: false)
-        let next = ProteinEstimate(adultConfirmed: true, height: "175", weight: "62.5", imperial: false)
+        let first = ProteinEstimate(height: "175", weight: "62,49", imperial: false)
+        let next = ProteinEstimate(height: "175", weight: "62.5", imperial: false)
         #expect(first?.range == 85...110)
         #expect(next?.range == 90...115)
         #expect(TDEE(adultConfirmed: true, age: 18, sex: .female, activity: .active,
                      heightCm: 175, weightKg: 62.49) == nil)
-        #expect(ProteinEstimate(adultConfirmed: false, height: "175", weight: "62,49", imperial: false) == nil)
-        #expect(ProteinEstimate(adultConfirmed: true, height: "175", weight: "62,", imperial: false) == nil)
+        #expect(ProteinEstimate(height: "175", weight: "62,", imperial: false) == nil)
     }
 }
 #endif

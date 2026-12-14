@@ -36,13 +36,13 @@ struct HealthKitBody: BodyReader {
     private let fat = HKQuantityType(.bodyFatPercentage)
 
     func requestAccess() async throws {
-        guard ExternalAccess.adultConfirmed, HKHealthStore.isHealthDataAvailable() else { return }
+        guard ExternalAccess.featuresOn, HKHealthStore.isHealthDataAvailable() else { return }
         let read: Set<HKObjectType> = [mass, height, fat, HKCharacteristicType(.biologicalSex)]
         try await store.requestAuthorization(toShare: [], read: read)
     }
 
     func read() async throws -> BodyStats {
-        guard ExternalAccess.adultConfirmed, HKHealthStore.isHealthDataAvailable() else { return .empty }
+        guard ExternalAccess.featuresOn, HKHealthStore.isHealthDataAvailable() else { return .empty }
         var s = BodyStats()
         let cal = Calendar.current
         let today = cal.startOfDay(for: .now)
@@ -66,7 +66,7 @@ struct HealthKitBody: BodyReader {
             s.bodyFat = f.quantity.doubleValue(for: .percent()) * 100
             s.bodyFatSource = f.sourceRevision.source.name
         }
-        guard ExternalAccess.adultConfirmed, UserDefaults.standard.bool(forKey: BodyNumbers.askedKey) else { return .empty }
+        guard ExternalAccess.featuresOn, UserDefaults.standard.bool(forKey: BodyNumbers.askedKey) else { return .empty }
         if let sex = try? store.biologicalSex().biologicalSex {
             s.male = sex == .male ? true : sex == .female ? false : nil
         }
@@ -74,7 +74,7 @@ struct HealthKitBody: BodyReader {
     }
 
     private func latest(_ type: HKQuantityType) async throws -> HKQuantitySample? {
-        guard ExternalAccess.adultConfirmed, UserDefaults.standard.bool(forKey: BodyNumbers.askedKey) else { return nil }
+        guard ExternalAccess.featuresOn, UserDefaults.standard.bool(forKey: BodyNumbers.askedKey) else { return nil }
         let window = HKQuery.predicateForSamples(withStart: nil, end: .now, options: .strictEndDate)
         return try await HKSampleQueryDescriptor(predicates: [.quantitySample(type: type, predicate: window)],
                                           sortDescriptors: [SortDescriptor(\.startDate, order: .reverse)],
@@ -226,16 +226,16 @@ final class BodyNumbers {
     }
 
     func connect() async {
-        guard ExternalAccess.adultConfirmed else { return }
+        guard ExternalAccess.featuresOn else { return }
         let ticket = accessEpoch
         do { try await reader.requestAccess() } catch { return }
-        guard ticket == accessEpoch, ExternalAccess.adultConfirmed, !Task.isCancelled else { return }
+        guard ticket == accessEpoch, ExternalAccess.featuresOn, !Task.isCancelled else { return }
         defaults.set(true, forKey: Self.askedKey)
         await refresh()
     }
 
     func refresh() async {
-        guard ExternalAccess.adultConfirmed else { clearCachedReadings(); return }
+        guard ExternalAccess.featuresOn else { clearCachedReadings(); return }
         generation = UUID()
         let ticket = generation
         // Without a profile request, keep Bruut entries and the separate
@@ -246,9 +246,9 @@ final class BodyNumbers {
         } else {
             next = .empty
         }
-        guard ticket == generation, ExternalAccess.adultConfirmed else { return }
+        guard ticket == generation, ExternalAccess.featuresOn else { return }
         if !isSample { await BodyStore.shared.refreshIfNeeded() }
-        guard ticket == generation, ExternalAccess.adultConfirmed, !Task.isCancelled else { return }
+        guard ticket == generation, ExternalAccess.featuresOn, !Task.isCancelled else { return }
         healthStats = next
         restack()
         loaded = true

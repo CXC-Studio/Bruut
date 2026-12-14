@@ -414,9 +414,9 @@ struct TrainLiftRow: View {
     var body: some View {
         HStack(spacing: 11) {
             if done {
-                GreenTick(size: 20).frame(width: 30)
+                GreenTick(size: 20).frame(width: height >= 50 ? 40 : 30)
             } else {
-                LiftThumb(name: name, glyph: glyph, size: 30)
+                LiftThumb(name: name, glyph: glyph, size: height >= 50 ? 40 : 30)
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(HomeLiftName.shown(name))
@@ -424,11 +424,13 @@ struct TrainLiftRow: View {
                     .foregroundStyle(Color.white)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
+                    .progressLine()
                 if height >= 38 {
                     Text(scheme)
                         .font(TrainLook.rowScheme)
                         .foregroundStyle(TrainLook.quietInk)
                         .lineLimit(1)
+                        .progressLine()
                 }
                 if height >= TrainLook.rowSets, let sets {
                     Text(sets)

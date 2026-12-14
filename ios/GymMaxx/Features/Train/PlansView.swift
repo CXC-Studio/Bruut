@@ -7,6 +7,8 @@ struct PlansView: View {
     @AppStorage(SavedRoutines.key) private var routinesData = Data()
     @State private var creating = false
     @State private var scrolled = false
+    /// Where the page rests when it appears (shared rules §7): chosen once.
+    @State private var rest: CGFloat?
     @AppStorage(TodayWorkout.programKey) private var program = ""
 
     var body: some View {
@@ -60,9 +62,11 @@ struct PlansView: View {
                         }
                     }.trainPanel().buttonStyle(.plain)
                     if !recent.isEmpty && !session.isActive && !NotificationPlanner.isSuppressed { recentCard(recent) }
-                }.padding(.horizontal, 17).padding(.top, 16)
+                }.padding(.horizontal, 17).padding(.top, max(4, 16 + (rest ?? 0)))
                     .padding(.bottom, BottomNav.floating(workout: session.isActive) + 24)
-            }.trackScrolled($scrolled, threshold: 70)
+            }
+            .progressRest($rest, gap: 20)
+            .trackScrolled($scrolled, threshold: 70)
         }
         .bruutBackground()
         .sheet(isPresented: $creating) { PlanEditorSheet(newPlan: true) }

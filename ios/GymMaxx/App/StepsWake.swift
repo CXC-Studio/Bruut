@@ -29,7 +29,7 @@ enum StepsWake {
             await previous?.value
             guard HKHealthStore.isHealthDataAvailable(), !Motion.uiTesting else { return }
             let steps = HKQuantityType(.stepCount)
-            if enabled && ExternalAccess.adultConfirmed && HealthAccess.shared.asked && query != nil {
+            if enabled && ExternalAccess.featuresOn && HealthAccess.shared.asked && query != nil {
                 try? await store.enableBackgroundDelivery(for: steps, frequency: .hourly)
             } else {
                 try? await store.disableBackgroundDelivery(for: steps)
@@ -45,13 +45,13 @@ enum StepsWake {
     }
 
     static func start() {
-        guard ExternalAccess.adultConfirmed, HealthAccess.shared.asked, !GymMaxxApp.hostsUnitTests, !Motion.uiTesting, query == nil, HKHealthStore.isHealthDataAvailable() else { return }
+        guard ExternalAccess.featuresOn, HealthAccess.shared.asked, !GymMaxxApp.hostsUnitTests, !Motion.uiTesting, query == nil, HKHealthStore.isHealthDataAvailable() else { return }
         let steps = HKQuantityType(.stepCount)
         let ticket = epoch
         Task {
             // Only once Bruut has asked for Health: never a prompt from here.
             guard ticket == epoch, HealthAccess.shared.asked, query == nil,
-                  (try? await store.statusForAuthorizationRequest(toShare: [], read: [steps])) == .unnecessary, query == nil, ExternalAccess.adultConfirmed,
+                  (try? await store.statusForAuthorizationRequest(toShare: [], read: [steps])) == .unnecessary, query == nil, ExternalAccess.featuresOn,
                   ticket == epoch, HealthAccess.shared.asked else { return }
             let q = makeQuery(steps)
             query = q
@@ -79,9 +79,9 @@ enum StepsWake {
     /// Locked, or Health unreadable: nothing changes.
     static func update() async {
         let ticket = epoch
-        guard ExternalAccess.adultConfirmed, HealthAccess.shared.asked, UIApplication.shared.isProtectedDataAvailable else { return }
+        guard ExternalAccess.featuresOn, HealthAccess.shared.asked, UIApplication.shared.isProtectedDataAvailable else { return }
         await StepsStore.shared.refresh()
-        guard ticket == epoch, ExternalAccess.adultConfirmed, HealthAccess.shared.asked, UIApplication.shared.isProtectedDataAvailable else { return }
+        guard ticket == epoch, ExternalAccess.featuresOn, HealthAccess.shared.asked, UIApplication.shared.isProtectedDataAvailable else { return }
         HomeWidgets.publishSteps()
     }
 }
