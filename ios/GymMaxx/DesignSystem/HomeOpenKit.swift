@@ -573,9 +573,14 @@ enum HomeSubLine {
     static func make(amount: String, rest: String, size: CGFloat) -> Text {
         let font = Font.system(size: size, weight: .semibold)
         guard !amount.isEmpty else { return Text(rest).font(font).foregroundStyle(HomeOpen.grey) }
-        // A hair space leads the white run: the system drew a mixed-colour
-        // line's first digit with its left side cut off (build 17, "588 to go").
-        return Text("\(Text("\u{200A}" + amount).foregroundStyle(Color.white))\(Text(rest).foregroundStyle(HomeOpen.grey))").font(font)
+        // Plain colour attributes, not shape-style runs: a styled run is drawn
+        // through a mask the size of its text, which cut the first digit's
+        // overhang ("588 to go", "42 oz to go" in build 17).
+        var lead = AttributedString(amount)
+        lead.foregroundColor = Color.white
+        var tail = AttributedString(rest)
+        tail.foregroundColor = HomeOpen.grey
+        return Text(lead + tail).font(font)
     }
 
     static func reached(size: CGFloat) -> Text {
