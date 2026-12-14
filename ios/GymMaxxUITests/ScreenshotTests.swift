@@ -1050,7 +1050,7 @@ final class ScreenshotTests: XCTestCase {
     @MainActor
     private func confirmFinish() {
         if skipping { skipStep(); return }
-        let yes = app.buttons["Finish and save"]
+        let yes = app.buttons["confirmFinishAndSave"].firstMatch
         if yes.waitForExistence(timeout: 2) { yes.tap() }
     }
 

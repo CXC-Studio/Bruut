@@ -217,10 +217,11 @@ struct LoggerView: View {
             } else {
                 VStack(spacing: 0) {
                     topBar
+                    // Constrain the actual scroll viewport above the dock.
+                    // On a short screen the inset could cover the edited row.
                     content
-                }
-                .safeAreaInset(edge: .bottom, spacing: 0) {
                     dock
+                        .layoutPriority(1)
                         .overlay(alignment: .top) { undoToast }
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { panelHeight = $0 }
                 }
@@ -437,6 +438,7 @@ struct LoggerView: View {
                 headerStat("Duration") { WorkoutClock() }
                 headerStat("Volume") { Text(Units.total(session.volume)) + Text(" \(Units.current.symbol)").font(.caption).foregroundColor(Sprint.muted) }
                 headerStat("Sets") { Text("\(session.setsDone) of \(session.setsTotal)") }
+                    .accessibilityIdentifier("loggedSetCount")
                 Spacer(minLength: 0)
                 if !session.lifts.isEmpty {
                     HStack(spacing: 2) {
@@ -543,7 +545,12 @@ struct LoggerView: View {
         .scrollBounceBehavior(.basedOnSize)
         .scrollPosition($listPosition)
         .onPreferenceChange(LoggerFrames.self) { frames in
+            // A newly opened editor can be measured after the first settle.
+            // Ordinary scrolling does not change the row in list coordinates.
+            let target = focusTarget
+            let needsSettle = target.map { measured[$0] != frames[$0] && frames[$0] != nil } ?? false
             measured = frames
+            if needsSettle { settleSequence += 1 }
         }
         .onScrollGeometryChange(for: CGFloat.self) { geometry in
             max(0, geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom)

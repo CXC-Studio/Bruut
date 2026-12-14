@@ -279,11 +279,10 @@ struct TrainSnapshot {
             progress = 0
             liftNames = items.map { $0.lift.name }
         }
-        var groups = [String]()
-        for lift in liftNames {
-            if let muscle = ExerciseLibrary.named(lift)?.muscle, !groups.contains(muscle) { groups.append(muscle) }
-        }
-        muscles = quiet ? "View your log" : groups.isEmpty ? "Add lifts as you go" : groups.prefix(3).joined(separator: " · ")
+        // Use the primary targets in lift order, as Home and the muscle
+        // map do. A library filter category can omit a compound lift's targets.
+        let groups = HomeHeroWords.muscles(liftNames.map { MuscleTargets.of(lift: $0)?.primary ?? [] })
+        muscles = quiet ? "View your log" : liftNames.isEmpty ? "Add lifts as you go" : HomeHeroWords.line(groups)
     }
 }
 

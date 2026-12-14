@@ -52,41 +52,64 @@ final class PerformanceTests: XCTestCase {
 
         tab("Train")
         tap("exerciseLibrary")
-        _ = element("librarySearch").waitForExistence(timeout: 5)
+        XCTAssertTrue(element("librarySearch").waitForExistence(timeout: 12))
         watch("library") { fling(5) }
         // The library is a page in Train's stack now, with its own back.
         tap("back")
 
         tab("Progress")
         watch("progress") { fling() }
-        for _ in 0..<5 {
-            if element("progressSteps").isHittable { break }
+        // A partially visible link can report hittable behind the floating tabs.
+        // Move it clear, then prove we reached Steps before recording any frames.
+        let steps = element("progressSteps")
+        for _ in 0..<9 {
+            if steps.exists && steps.isHittable && steps.frame.midY < app.frame.maxY - 106 { break }
             app.swipeUp()
         }
-        tap("progressSteps")
-        _ = app.staticTexts.firstMatch.waitForExistence(timeout: 3)
+        XCTAssertTrue(steps.isHittable, "Progress must expose Step history")
+        steps.tap()
+        // The local account has no Health permission. Require a real
+        // Steps destination rather than accepting text on the previous page.
+        XCTAssertTrue(element("stepsEmpty").waitForExistence(timeout: 15), "Local Steps did not open")
+        let stepsBack = app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", "back", "Back")).firstMatch
+        XCTAssertTrue(stepsBack.waitForExistence(timeout: 10), "Steps needs a Back button")
         watch("steps") { fling() }
-        app.swipeDown(velocity: .fast)
-        tap("back")
+        for _ in 0..<5 {
+            if stepsBack.exists && stepsBack.isHittable { break }
+            app.swipeDown(velocity: .fast)
+        }
+        XCTAssertTrue(stepsBack.isHittable)
+        stepsBack.tap()
+        XCTAssertTrue(stepsBack.waitForNonExistence(timeout: 10))
 
         tab("Train")
         tap("trainPlan")
         tap("lift-bench")
-        watch("lift history") { fling(3) }
-        tap("close")
+        XCTAssertTrue(element("liftPane").waitForExistence(timeout: 12))
+        // Pulling down from the top of a sheet dismisses it. Scroll the
+        // history upward, then close it with the pinned footer action.
+        watch("lift history") {
+            for _ in 0..<3 { app.swipeUp(velocity: .fast) }
+        }
+        let close = app.buttons.matching(NSPredicate(format: "label == %@", "Close")).allElementsBoundByIndex.last(where: { $0.isHittable })
+        try XCTUnwrap(close, "Lift history close action").tap()
+        XCTAssertTrue(element("liftPane").waitForNonExistence(timeout: 12))
 
         tap("previewStart")
-        _ = element("check-0").waitForExistence(timeout: 5)
+        XCTAssertTrue(element("check-0").waitForExistence(timeout: 12))
         watch("logger taps") {
             // The pad comes up when a cell is tapped and goes away once a
             // set is logged from its row, so set 2's weight is
             // tapped to bring it back.
             tap("weight-0")
             tap("loggerKeypad")
-            for k in ["key-1", "key-8", "key-5", "key-2", "key-3", "key-0"] { tap(k) }
+            // Enter a real set, 135 × 8. Six digits in the same weight
+            // cell would trip the independent load confirmation.
+            for k in ["key-1", "key-3", "key-5", "key-next", "key-8", "key-next"] { tap(k) }
             tap("check-0")
             Thread.sleep(forTimeInterval: 0.4)
-            // A record only adds a banner to the dock; nothing to dismiss.
+            XCTAssertTrue(element("loggedSetCount").label.contains("1 of "), "Expected one completed set")
+            // A record only adds a banner to the dock.
             tap("weight-1")
             tap("loggerKeypad")
             for k in ["key-2", "key-2", "key-5"] { tap(k) }
@@ -114,7 +137,7 @@ final class PerformanceTests: XCTestCase {
     @MainActor
     private func launch() {
         app = XCUIApplication()
-        app.launchArguments = ["-uiTesting", "-testAccess", "-onboarded", "YES", "-program", "6-Day Push Pull Legs", "-measure"]
+        app.launchArguments = ["-uiTesting", "-testAccess", "-onboarded", "YES", "-program", "6-Day Push Pull Legs", "-programDone", "0", "-untrainedToday", "-homeNow", "2026-12-06T07:42", "-demoAtHomeNow", "-homeWeek", "x-x-x-p", "-stepsNone", "-measure"]
         app.launch()
         XCTAssertTrue(app.staticTexts["perfMeter"].waitForExistence(timeout: 15))
         Thread.sleep(forTimeInterval: 1.5)
@@ -160,14 +183,22 @@ final class PerformanceTests: XCTestCase {
 
     @MainActor
     private func element(_ id: String) -> XCUIElement {
-        app.descendants(matching: .any)[id].firstMatch
+        app.descendants(matching: .any).matching(identifier: id).firstMatch
     }
 
     @MainActor
     private func tap(_ id: String) {
         let e = element(id)
-        guard e.waitForExistence(timeout: 5) else { XCTFail("PERF missed \(id)"); return }
-        if !e.isHittable { app.swipeDown(velocity: .fast) }
+        guard e.waitForExistence(timeout: 12) else {
+            print("PERF buttons " + app.buttons.allElementsBoundByIndex.prefix(20).map { $0.identifier }.joined(separator: ", "))
+            XCTFail("PERF missed \(id)")
+            return
+        }
+        for _ in 0..<5 {
+            if e.isHittable { break }
+            if e.frame.midY < app.frame.midY { app.swipeDown() } else { app.swipeUp() }
+        }
+        XCTAssertTrue(e.isHittable, "PERF inaccessible control " + id)
         e.tap()
     }
 

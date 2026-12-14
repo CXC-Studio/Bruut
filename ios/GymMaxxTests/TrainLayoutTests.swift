@@ -4,6 +4,7 @@ import Testing
 @testable import GymMaxx
 
 @Suite("Train 17 layout and routine selection")
+@MainActor
 struct TrainLayoutTests {
     @Test func foldReservesOneRowAndNeverHidesJustOne() {
         #expect(TrainLayout.visible(total: 6, available: 276, pitch: 46) == 6)

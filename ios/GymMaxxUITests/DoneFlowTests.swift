@@ -37,24 +37,25 @@ final class DoneFlowTests: XCTestCase {
         let log = app.buttons["check-0"].firstMatch
         XCTAssertTrue(log.waitForExistence(timeout: 20), "The logger never opened")
         XCTAssertFalse(app.buttons["logSet"].exists)
-        let before = log.label
+        // A single-set deadlift folds as soon as it is logged. Check the
+        // workout total instead of following the reused check-0 identifier.
+        let total = app.descendants(matching: .any).matching(identifier: "loggedSetCount").firstMatch
+        XCTAssertTrue(total.waitForExistence(timeout: 10))
+        XCTAssertTrue(total.label.contains("0 of "))
         tapCentre(log)
-        // The tick changes to Undo, or the whole lift folds into Done.
-        let logBy = Date().addingTimeInterval(10)
-        var logged = false
-        while !logged, Date() < logBy {
-            logged = !log.exists || log.label != before
-            if !logged { Thread.sleep(forTimeInterval: 0.3) }
-        }
-        XCTAssertTrue(logged, "Set 1 didn't log")
+        let logged = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "1 of "), object: total)
+        wait(for: [logged], timeout: 12)
 
         let finish = app.buttons["finishWorkout"].firstMatch
         XCTAssertTrue(finish.waitForExistence(timeout: 5), "The logger has no Finish")
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: finish)
         wait(for: [ready], timeout: 5)
         tapCentre(finish)
-        let save = app.buttons["Finish and save"].firstMatch
-        XCTAssertTrue(save.waitForExistence(timeout: 10), "Finish didn't ask to save")
+        let save = app.buttons["confirmFinishAndSave"].firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 15), "Expected confirmation. Visible buttons: " + app.buttons.allElementsBoundByIndex.prefix(15).map { $0.identifier + "/" + $0.label }.joined(separator: ", "))
+        XCTAssertEqual(save.label.lowercased(), "finish and save")
+        XCTAssertTrue(app.buttons["Keep going"].exists)
+        XCTAssertTrue(save.isHittable)
         save.tap()
 
         let asked = Date()

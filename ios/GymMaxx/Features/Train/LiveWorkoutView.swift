@@ -376,6 +376,7 @@ struct LoggerFinishPage: View {
                             .background(Sprint.finishAction, in: .rect(cornerRadius: 14))
                     }
                     .accessibilityLabel("Finish and save")
+                    .accessibilityIdentifier("confirmFinishAndSave")
                     .disabled(session.logLocked)
                 }
             }

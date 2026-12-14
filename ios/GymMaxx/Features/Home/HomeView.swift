@@ -188,7 +188,9 @@ struct HomeView: View {
         let _ = routines
         let _ = program
         let now = HomeDemo.now
-        let sets = Motion.uiTesting ? LiftHistory.all : LiftHistory.committedSets(now: now)
+        // Use the same verified history as Progress. The simulator fixture
+        // has workout receipts but LiftHistory.all is intentionally empty.
+        let sets = PlateWall.currentSets(now: now)
         let done = trained(now: now, sets: sets)
         // Today's workout, the one Start opens: Train shows the same.
         let base = session.today

@@ -49,7 +49,7 @@ nonisolated enum TrainLayout {
 extension TrainLayout {
     /// Inverse of RepStyle.rungs. Multiple integer steps can produce the
     /// same number of sessions. Offer only achievable counts.
-    static func jumpSteps(low: Int, high: Int) -> [Int] {
+    nonisolated static func jumpSteps(low: Int, high: Int) -> [Int] {
         guard (1...100).contains(low), (1...100).contains(high), high > low else { return [] }
         let span = high - low
         var seen = Set<Int>()
@@ -85,7 +85,7 @@ extension RoutineReference {
 
     /// Existing builds derived a slot's identity from its original position.
     /// Retain that identity across moves. New slots get a separate UUID.
-    static func slotIDs(scope: UUID, stored: [String]) -> [String] {
+    nonisolated static func slotIDs(scope: UUID, stored: [String]) -> [String] {
         let prefix = "routine-\(scope.uuidString)-"
         guard Set(stored).count == stored.count, stored.allSatisfy({ value in
             guard value.hasPrefix(prefix) else { return false }

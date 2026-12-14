@@ -9,7 +9,11 @@ xcrun simctl install "$id" "$RUNNER_TEMP/derived/Build/Products/Debug-iphonesimu
 xcrun simctl status_bar "$id" override --time 9:41 --dataNetwork wifi --wifiBars 3 --cellularBars 4 --batteryState charged --batteryLevel 100 || true
 note="$(xcrun simctl get_app_container "$id" "$bundle" data)/Library/Caches/screen-stage.txt"
 for screen in setup home train library plans programs preview logger loggerPad loggerMid done progress calendar lift records health steps body water profile settings; do
-  args=(-uiTesting -onboarded YES -firstWorkoutDone YES -waterOz 58 -userName Sam -untrainedToday -stepsToday 7412 -homeNow 2026-12-06T07:42 -homeWeek x-x-x-p -demoAtHomeNow -screen "$screen")
+  # The body-weight and drink samples are relative to the simulator clock.
+  # Match those headers to that clock, not to Sunday's training fixture.
+  stamp=2026-12-06T07:42
+  case "$screen" in health|body|water) stamp=$(date '+%Y-%m-%dT%H:%M');; esac
+  args=(-uiTesting -onboarded YES -firstWorkoutDone YES -waterOz 58 -userName Sam -untrainedToday -stepsToday 7412 -homeNow "$stamp" -homeWeek x-x-x-p -demoAtHomeNow -screen "$screen")
   case "$screen" in
     setup) args=(-uiTesting -testAccess -chooseMode -onboarded NO -firstWorkoutDone NO -healthOff YES);;
     home|train) args+=(-program "6-Day Push Pull Legs" -programDone 1);;
