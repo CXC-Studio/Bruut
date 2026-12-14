@@ -64,14 +64,23 @@ jobs:
             jq -r '.data[0].attributes | "Processing: \(.processingState) expired: \(.expired) encryption answered: \(.usesNonExemptEncryption!=null)"' "$temp/build"
             fetch "builds/$id/buildBetaDetail" detail
             jq -r '.data.attributes | "Internal: \(.internalBuildState) external: \(.externalBuildState)"' "$temp/detail"
-            fetch "builds/$id/betaGroups?limit=200" "g$number"
-            jq -e '(.data|type)=="array" and .links.next==null' "$temp/g$number" >/dev/null
-            jq -r '"Internal groups on build: \([.data[]|select(.attributes.isInternalGroup==true)]|length) external groups: \([.data[]|select(.attributes.isInternalGroup==false)]|length)"' "$temp/g$number"
+            printf '%s' "$id" >"$temp/id$number"
           done
-          fetch "apps/$APP/betaGroups?limit=200" groups
+          fetch "betaGroups?filter[app]=$APP&filter[isInternalGroup]=true&limit=200" groups
           jq -e '(.data|type)=="array" and .links.next==null' "$temp/groups" >/dev/null
           jq -r '"Internal groups on app: \([.data[]|select(.attributes.isInternalGroup==true)]|length)"' "$temp/groups"
-          jq -rs 'def internal: [.data[] | select(.attributes.isInternalGroup==true) | .id] | sort; "Same internal groups: \((.[0]|internal)==(.[1]|internal))"' "$temp/g16" "$temp/g17"
+          n=0
+          for group in $(jq -r '.data[]|select(.attributes.isInternalGroup==true)|.id' "$temp/groups"); do
+            echo "::add-mask::$group"
+            n=$((n+1))
+            fetch "betaGroups/$group/builds?limit=200&fields[builds]=version" builds
+            jq -e '(.data|type)=="array" and .links.next==null' "$temp/builds" >/dev/null
+            for number in 16 17; do
+              id=$(cat "$temp/id$number")
+              found=$(jq -r --arg id "$id" 'any(.data[]; .id==$id)' "$temp/builds")
+              echo "Internal group $n has build $number: $found"
+            done
+          done
 
       - name: Remove the API key
         if: always()
