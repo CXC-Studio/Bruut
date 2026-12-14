@@ -34,13 +34,38 @@ def validate(info, signed, profile, target, team, now, distribution=False):
 def check_leaf(profile,der):
     check(bool(der) and der in profile.get('DeveloperCertificates',[]),'signer not authorized by profile')
 
+def read_entitlements(data):
+    # Some codesign versions emit a big-endian CS_EntitlementsBlob header.
+    # Require its declared length to agree before reading the plist.
+    if data.startswith(bytes.fromhex('fade7171')):
+        check(len(data)>=8 and int.from_bytes(data[4:8],'big')==len(data),'invalid signature blob length')
+        data=data[8:]
+    if not data.startswith(b'bplist00'):
+        data=data.strip()
+    value=plistlib.loads(data)
+    check(isinstance(value,dict) and bool(value),'missing signed entitlements')
+    return value
+
+def signed_entitlements(bundle):
+    # Request machine-readable data. Never interpret the pretty-printed
+    # display, or substitute the profile or requested app permissions.
+    for args in (['--entitlements','-','--xml'],['--entitlements',':-'],['--entitlements','-']):
+        output=subprocess.run(['codesign','--display',*args,str(bundle)],capture_output=True)
+        if output.returncode!=0:
+            continue
+        try:
+            return read_entitlements(output.stdout)
+        except (plistlib.InvalidFileException,ValueError):
+            continue
+    raise ValueError('No machine-readable entitlements in the device signature')
+
 def verify(root,distribution):
     def capture(cmd):
         return subprocess.run(cmd,check=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE).stdout
     team=os.environ['APPLE_TEAM_ID']
     for name,bundle in [('GymMaxx',root),('GymMaxxWidgets',root/'PlugIns/GymMaxxWidgets.appex')]:
         capture(['codesign','--verify','--strict',str(bundle)])
-        signed=plistlib.loads(capture(['codesign','--display','--entitlements','-',str(bundle)]))
+        signed=signed_entitlements(bundle)
         profile=plistlib.loads(capture(['security','cms','-D','-i',str(bundle/'embedded.mobileprovision')]))
         with tempfile.TemporaryDirectory() as folder:
             prefix=str(Path(folder)/'cert')
