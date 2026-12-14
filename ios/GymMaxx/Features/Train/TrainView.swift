@@ -96,7 +96,11 @@ struct WorkoutPreview: View {
             } label: {
                 TrainKey(title: reviewing ? "Review log" : session.isActive ? "Resume" : "Start",
                          primary: !reviewing && !NotificationPlanner.isSuppressed)
+                    .contentShape(.rect)
             }
+            // Keep the accessibility target on the visible button. The
+            // backdrop and the space for the floating tabs are outside it.
+            .accessibilityIdentifier("previewStart")
             .accessibilityLabel(reviewing ? "Review log" : session.isActive ? "Resume workout" : "Start " + (preview?.title ?? session.title))
             .buttonStyle(.plain)
             .pressFeel()
@@ -105,7 +109,6 @@ struct WorkoutPreview: View {
             // The nav floats over the page: Start ends 20 above it.
             .padding(.bottom, BottomNav.floating(workout: session.isActive) + HomeLook.navGap)
             .background { SlotBackdrop() }
-            .accessibilityIdentifier("previewStart")
         }
         .bruutBackground()
         .sheet(item: $detail) { lift in

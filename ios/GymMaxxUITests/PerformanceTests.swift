@@ -115,8 +115,22 @@ final class PerformanceTests: XCTestCase {
         try XCTUnwrap(close, "Lift history close action").tap()
         XCTAssertTrue(element("liftPane").waitForNonExistence(timeout: 12))
 
-        tap("previewStart")
-        XCTAssertTrue(element("check-0").waitForExistence(timeout: 12))
+        // The Start button is pinned. Swiping the list cannot reveal it.
+        // Wait for the zoom sheet to finish dismissing and test the actual
+        // button, not a background carrying the same identifier.
+        let start = app.buttons.matching(identifier: "previewStart").firstMatch
+        XCTAssertTrue(start.waitForExistence(timeout: 15), "Missing preview Start button")
+        let deadline = Date().addingTimeInterval(12)
+        while !start.isHittable && Date() < deadline { Thread.sleep(forTimeInterval: 0.3) }
+        let tabs = app.buttons["tab.Train"].firstMatch
+        let bounds = start.frame
+        print("PERF preview Start frame " + String(describing: bounds) + " hittable " + String(start.isHittable))
+        XCTAssertTrue(start.isEnabled && app.frame.contains(bounds), "Preview Start offscreen or disabled")
+        if tabs.exists { XCTAssertLessThan(bounds.midY, tabs.frame.minY, "Start covered by tabs") }
+        XCTAssertTrue(start.isHittable, "Preview Start inaccessible after sheet dismissal")
+        start.tap()
+        XCTAssertTrue(element("check-0").waitForExistence(timeout: 20), "Start did not open the first set")
+        print("PERF preview Start opened the logger")
         watch("logger taps") {
             // The pad comes up when a cell is tapped and goes away once a
             // set is logged from its row, so set 2's weight is
@@ -128,7 +142,8 @@ final class PerformanceTests: XCTestCase {
             for k in ["key-4", "key-5", "key-next", "key-8", "key-next"] { tap(k) }
             tap("check-0")
             Thread.sleep(forTimeInterval: 0.4)
-            XCTAssertTrue(element("loggedSetCount").label.contains("1 of "), "Expected one completed set")
+            let completed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "1 of "), object: element("loggedSetCount"))
+            wait(for: [completed], timeout: 10)
             // A record only adds a banner to the dock.
             tap("weight-1")
             tap("loggerKeypad")
@@ -214,6 +229,8 @@ final class PerformanceTests: XCTestCase {
             XCTFail("PERF missed \(id)")
             return
         }
+        let ready = Date().addingTimeInterval(3)
+        while !e.isHittable && Date() < ready { Thread.sleep(forTimeInterval: 0.2) }
         for _ in 0..<5 {
             if e.isHittable { break }
             if e.frame.midY < app.frame.midY { app.swipeDown() } else { app.swipeUp() }
