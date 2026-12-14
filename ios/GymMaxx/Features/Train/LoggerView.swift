@@ -1496,19 +1496,9 @@ private struct LiftSection: View {
     /// others hold the middle pose. Lifts without a drawing show their kit.
     private var artTile: some View {
         Button { openDetail(.how) } label: {
-            Group {
-                if current, let slug = ExerciseArt.slug(for: lift.name) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 40 * 0.28, style: .continuous).fill(Sprint.s2)
-                        ExerciseArtLoop(slug: slug, tint: Color.white.opacity(0.92), posesSideBySide: false)
-                            .padding(3)
-                    }
-                    .frame(width: 40, height: 40)
-                } else {
-                    LiftThumb(name: lift.name, glyph: lift.glyph, size: 40)
-                }
-            }
-            .contentShape(.rect)
+            // The lift's own figure, as on every other surface (shared rules §2).
+            LiftThumb(name: lift.name, glyph: lift.glyph, size: 40)
+                .contentShape(.rect)
         }
         .pressFeel()
         .matchedTransitionSource(id: Self.zoomID(lift, .how), in: detailZoom)

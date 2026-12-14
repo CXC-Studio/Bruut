@@ -1,5 +1,29 @@
 import SwiftUI
 
+/// The edges no line of text may sit on at rest (shared rules §7 and the
+/// home-indicator rule), in window points.
+enum NavEdge {
+    struct Edges {
+        /// The nav's level top edge, or the solid key above it.
+        let top: CGFloat
+        /// The home indicator's top, on phones that have one.
+        let indicator: CGFloat?
+        /// Below this a line is off the screen.
+        let bottom: CGFloat
+    }
+
+    static func current(nav: Bool = true, above: CGFloat = 0) -> Edges? {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        guard let window = windows.first(where: { $0.isKeyWindow }) ?? windows.first else { return nil }
+        let height = window.bounds.height
+        let inset = window.safeAreaInsets.bottom
+        let indicator: CGFloat? = inset > 8 ? height - 13 : nil
+        guard nav else { return Edges(top: indicator ?? height, indicator: nil, bottom: indicator ?? height) }
+        return Edges(top: height - inset - BottomNav.lift - BottomNav.height - above,
+                     indicator: indicator, bottom: height - 8)
+    }
+}
+
 enum ProgressInk {
     static let page = Color(red: 12/255, green: 12/255, blue: 13/255)
     static let card = Color(red: 16/255, green: 16/255, blue: 18/255)
@@ -20,19 +44,24 @@ extension View {
         anchorPreference(key: HomeLineBounds.self, value: .bounds) { [$0] }
     }
 
-    /// Inspect text anchors once. Never move the content under a tap.
-    func progressRest(_ offset: Binding<CGFloat?>, gap: CGFloat) -> some View {
+    /// Inspect text anchors once, after the layout has settled (async data
+    /// can still move lines in the first moments), and pick the rest within
+    /// the gap's window. Lines and edges are both in window points: the nav's
+    /// top (raised by `above` for a solid key over it) and the home indicator.
+    /// Never move the content under a tap.
+    func progressRest(_ offset: Binding<CGFloat?>, gap: CGFloat, above: CGFloat = 0) -> some View {
         overlayPreferenceValue(HomeLineBounds.self) { anchors in
             GeometryReader { proxy in
-                let inset = proxy.safeAreaInsets.bottom
-                let bottom = proxy.size.height
-                let accessory = inset >= BottomNav.floating(workout: true)
-                let safe = inset - BottomNav.floating(workout: accessory)
-                let lines = offset.wrappedValue == nil ? anchors.map { proxy[$0] } : []
-                Color.clear.onChange(of: lines, initial: true) { _, measured in
-                    guard !measured.isEmpty, offset.wrappedValue == nil else { return }
-                    offset.wrappedValue = HomeGlance.adjustment(lines: measured, top: bottom - inset,
-                        indicator: safe > 8 ? bottom - 13 : nil, bottom: bottom - 8, gap: gap)
+                let origin = proxy.frame(in: .global).origin
+                let lines = offset.wrappedValue == nil
+                    ? anchors.map { proxy[$0].offsetBy(dx: origin.x, dy: origin.y) } : []
+                Color.clear.task(id: lines) {
+                    guard !lines.isEmpty, offset.wrappedValue == nil else { return }
+                    try? await Task.sleep(for: .milliseconds(450))
+                    guard !Task.isCancelled, offset.wrappedValue == nil,
+                          let edge = NavEdge.current(above: above) else { return }
+                    offset.wrappedValue = HomeGlance.adjustment(lines: lines, top: edge.top,
+                        indicator: edge.indicator, bottom: edge.bottom, gap: gap)
                 }
             }.allowsHitTesting(false)
         }

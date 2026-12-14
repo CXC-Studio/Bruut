@@ -87,7 +87,7 @@ struct WorkoutPreview: View {
             .padding(.bottom, 110)
         }
         .scrollIndicators(.hidden)
-        .progressRest($rest, gap: 20)
+        .progressRest($rest, gap: 20, above: HomeLook.navGap + 52)
         .trackScrolled($scrolled, threshold: 100)
         .safeAreaInset(edge: .top, spacing: 0) {
             header(now, share: RoutineShareSelection(preview: preview, session: session))

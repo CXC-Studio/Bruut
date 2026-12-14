@@ -299,19 +299,9 @@ struct HomeView: View {
         } action: { size in
             screen = size
         }
-        .overlayPreferenceValue(HomeLineBounds.self) { anchors in
-            GeometryReader { proxy in
-                let inset = proxy.safeAreaInsets.bottom
-                let bottom = proxy.size.height
-                let safe = inset - BottomNav.floating(workout: session.isActive)
-                let lines = restOffset == nil ? anchors.map { proxy[$0] } : []
-                Color.clear.onChange(of: lines, initial: true) { _, measured in
-                    guard !measured.isEmpty, restOffset == nil, !HomeDemo.scrolled else { return }
-                    restOffset = HomeGlance.adjustment(lines: measured, top: bottom - inset,
-                        indicator: safe > 8 ? bottom - 13 : nil, bottom: bottom - 8, gap: gap)
-                }
-            }.allowsHitTesting(false)
-        }
+        // The rest is chosen once, in window points, after the layout settles.
+        .progressRest($restOffset, gap: gap,
+                      above: session.isActive ? BottomNav.accessory + BottomNav.accessoryGap : 0)
         .statusFade(HomeOpen.page)
         .bruutBackground(HomeOpen.page)
         .fullScreenCover(isPresented: Binding(get: { session.showsRecap }, set: { session.showsRecap = $0 }), onDismiss: {

@@ -71,7 +71,7 @@ struct BottomNav: View {
     /// so the tint is denser here to keep the page behind it from glowing
     /// (green calendar, red wash) without adding any backing. The workout
     /// bar wears the same.
-    static let tint = glassInk.opacity(0.68)
+    static let tint = glassInk.opacity(0.82)
 
     var body: some View {
         HStack(spacing: 2) {

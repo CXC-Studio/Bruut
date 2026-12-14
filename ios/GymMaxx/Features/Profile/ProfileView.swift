@@ -70,16 +70,18 @@ struct ProfileView: View {
             // the safe area, a hard black band that cut the last row's letters).
             .overlayPreferenceValue(HomeLineBounds.self) { anchors in
                 GeometryReader { proxy in
-                    let bottom = proxy.size.height
-                    let inset = proxy.safeAreaInsets.bottom
-                    // The home indicator's top, or the screen's bottom without one.
-                    let edge = inset > 8 ? bottom + inset - 13 : bottom
-                    let lines = openingAdjustment == nil ? anchors.map { proxy[$0] } : []
-                    Color.clear.onChange(of: lines, initial: true) { _, measured in
-                        guard !measured.isEmpty, !scrolled, openingAdjustment == nil, bottom > 0 else { return }
+                    let origin = proxy.frame(in: .global).origin
+                    let lines = openingAdjustment == nil
+                        ? anchors.map { proxy[$0].offsetBy(dx: origin.x, dy: origin.y) } : []
+                    Color.clear.task(id: lines) {
+                        guard !lines.isEmpty, !scrolled, openingAdjustment == nil else { return }
+                        try? await Task.sleep(for: .milliseconds(450))
+                        // The home indicator's top, or the screen's bottom without one.
+                        guard !Task.isCancelled, !scrolled, openingAdjustment == nil,
+                              let edge = NavEdge.current(nav: false) else { return }
                         // Split the adjustment across both identity gaps and keep each ≥12.
-                        openingAdjustment = HomeGlance.adjustment(lines: measured, top: edge,
-                            indicator: nil, bottom: edge, gap: 16)
+                        openingAdjustment = HomeGlance.adjustment(lines: lines, top: edge.top,
+                            indicator: nil, bottom: edge.bottom, gap: 16)
                     }
                 }.allowsHitTesting(false)
             }

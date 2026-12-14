@@ -20,6 +20,14 @@ struct LiftFiguresTests {
         #expect(Set(names.map { LiftFigures.key(for: $0) }).count == names.count)
     }
 
+    @Test func aWorkoutTakesItsShortNamesEarliestKeyword() {
+        #expect(LiftFigures.dayKey(for: "Pull · deadlift") == "@pull")
+        #expect(LiftFigures.dayKey(for: "Push Day") == "@push")
+        #expect(LiftFigures.dayKey(for: "Leg Day") == "@legs")
+        #expect(LiftFigures.dayKey(for: "Upper Body Strength") == "@upper")
+        #expect(LiftFigures.dayKey(for: "Today's workout") == "@generic")
+    }
+
     @Test func unknownNamesFallBackByWordsThenArmsOut() {
         #expect(LiftFigures.key(for: "My Hammer Curl Variation") == "hammer")
         #expect(LiftFigures.key(for: "Zzz") == "@generic")

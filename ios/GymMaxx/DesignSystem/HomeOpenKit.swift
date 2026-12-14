@@ -573,7 +573,9 @@ enum HomeSubLine {
     static func make(amount: String, rest: String, size: CGFloat) -> Text {
         let font = Font.system(size: size, weight: .semibold)
         guard !amount.isEmpty else { return Text(rest).font(font).foregroundStyle(HomeOpen.grey) }
-        return Text("\(Text(amount).foregroundStyle(Color.white))\(Text(rest).foregroundStyle(HomeOpen.grey))").font(font)
+        // A hair space leads the white run: the system drew a mixed-colour
+        // line's first digit with its left side cut off (build 17, "588 to go").
+        return Text("\(Text("\u{200A}" + amount).foregroundStyle(Color.white))\(Text(rest).foregroundStyle(HomeOpen.grey))").font(font)
     }
 
     static func reached(size: CGFloat) -> Text {
@@ -1163,27 +1165,11 @@ struct HomeWorkoutMark: View {
     let name: String
     let color: Color
 
+    /// The day's figure from the shared set (nav-31 change 5): Push the
+    /// push-up with arms locked, Pull the hang, Legs the squat, and so on.
     var body: some View {
-        Group {
-            if name.localizedCaseInsensitiveContains("push") {
-                Canvas { context, _ in
-                    context.fill(Path(ellipseIn: CGRect(x: 1, y: 2, width: 4.5, height: 4.5)), with: .color(color))
-                    var path = Path()
-                    path.move(to: CGPoint(x: 6.5, y: 12))
-                    path.addLine(to: CGPoint(x: 6.5, y: 6.5))
-                    path.addLine(to: CGPoint(x: 15.8, y: 12.2))
-                    context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 2.7, lineCap: .round, lineJoin: .round))
-                    var ground = Path()
-                    ground.move(to: CGPoint(x: 1.6, y: 15))
-                    ground.addLine(to: CGPoint(x: 16.2, y: 15))
-                    context.stroke(ground, with: .color(color), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
-                }
-            } else {
-                Image(systemName: name.localizedCaseInsensitiveContains("leg") ? "figure.strengthtraining.traditional" : "dumbbell.fill")
-                    .resizable().scaledToFit().foregroundStyle(color)
-            }
-        }
-        .frame(width: 18, height: 18)
-        .accessibilityHidden(true)
+        LiftFigureView(name: name, color: color, key: LiftFigures.dayKey(for: name))
+            .frame(width: 18, height: 18)
+            .accessibilityHidden(true)
     }
 }

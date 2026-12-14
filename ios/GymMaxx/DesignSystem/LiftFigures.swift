@@ -31,6 +31,22 @@ extension LiftFigures {
         return "@generic"
     }
 
+    /// A workout's figure (icons.js `typeOf`): the earliest keyword in its
+    /// short name (before " · "), then in the whole name, else arms out.
+    static func dayKey(for name: String) -> String {
+        let words: [(String, String)] = [("push", "@push"), ("pull", "@pull"), ("leg", "@legs"), ("squat", "@squat"),
+                                         ("bench", "@bench"), ("deadlift", "@deadlift"), ("press", "@press"),
+                                         ("upper", "@upper"), ("lower", "@lower"), ("full", "@full"), ("arm", "@arms"),
+                                         ("core", "@core"), ("abs", "@core")]
+        func earliest(_ text: String) -> String? {
+            let t = text.lowercased()
+            return words.compactMap { w in t.range(of: w.0).map { (t.distance(from: t.startIndex, to: $0.lowerBound), w.1) } }
+                .min { $0.0 < $1.0 }?.1
+        }
+        let short = name.components(separatedBy: " · ").first ?? name
+        return earliest(short) ?? earliest(name) ?? "@generic"
+    }
+
     /// The parsed ops for a key, unknown keys as the arms-out figure.
     static func ops(_ key: String) -> [Op] {
         if let cached = cache.value(key) { return cached }
@@ -76,9 +92,11 @@ extension LiftFigures {
 struct LiftFigureView: View {
     let name: String
     var color: Color = .white
+    /// A figure by key instead of by lift (a workout's figure).
+    var key: String? = nil
 
     var body: some View {
-        let ops = LiftFigures.ops(forLift: name)
+        let ops = key.map { LiftFigures.ops($0) } ?? LiftFigures.ops(forLift: name)
         Canvas { context, size in
             let s = min(size.width, size.height) / 24
             let dx = (size.width - 24 * s) / 2
