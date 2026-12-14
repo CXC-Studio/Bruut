@@ -59,28 +59,48 @@ final class PerformanceTests: XCTestCase {
 
         tab("Progress")
         watch("progress") { fling() }
-        // A partially visible link can report hittable behind the floating tabs.
-        // Move it clear, then prove we reached Steps before recording any frames.
+        // Test Back while it is visible. On a zoom destination an extra
+        // downward drag at the top can dismiss the page on its own.
         let steps = element("progressSteps")
-        for _ in 0..<9 {
-            if steps.exists && steps.isHittable && steps.frame.midY < app.frame.maxY - 106 { break }
-            app.swipeUp()
+        let quietSteps = element("stepsEmpty")
+        func openSteps() {
+            for _ in 0..<9 {
+                if steps.exists && steps.isHittable && steps.frame.midY < app.frame.maxY - 106 { break }
+                if steps.exists && steps.frame.midY < app.frame.minY + 70 { app.swipeDown() }
+                else { app.swipeUp() }
+            }
+            XCTAssertTrue(steps.isHittable, "Progress must expose Step history")
+            steps.tap()
+            XCTAssertTrue(quietSteps.waitForExistence(timeout: 15), "Local Steps did not open")
         }
-        XCTAssertTrue(steps.isHittable, "Progress must expose Step history")
-        steps.tap()
-        // The local account has no Health permission. Require a real
-        // Steps destination rather than accepting text on the previous page.
-        XCTAssertTrue(element("stepsEmpty").waitForExistence(timeout: 15), "Local Steps did not open")
-        let stepsBack = app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", "back", "Back")).firstMatch
+        openSteps()
+        let stepsBack = app.buttons["back"].firstMatch
         XCTAssertTrue(stepsBack.waitForExistence(timeout: 10), "Steps needs a Back button")
-        watch("steps") { fling() }
-        for _ in 0..<5 {
-            if stepsBack.exists && stepsBack.isHittable { break }
-            app.swipeDown(velocity: .fast)
-        }
-        XCTAssertTrue(stepsBack.isHittable)
+        XCTAssertTrue(stepsBack.isHittable, "Back was unreachable upon opening Steps")
         stepsBack.tap()
-        XCTAssertTrue(stepsBack.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(quietSteps.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(steps.waitForExistence(timeout: 10), "Back should return to Progress")
+        print("PERF Steps Back returned to Progress")
+        openSteps()
+        watch("steps") {
+            for _ in 0..<4 { app.swipeUp(velocity: .fast) }
+            for _ in 0..<4 {
+                if stepsBack.exists && stepsBack.isHittable { break }
+                if steps.exists && steps.isHittable { break }
+                app.swipeDown(velocity: .fast)
+            }
+        }
+        if stepsBack.exists && stepsBack.isHittable {
+            stepsBack.tap()
+        } else if !steps.exists {
+            // The selected tab returns to its root even from a scrolled page.
+            print("PERF returning via Progress tab after scrolling")
+            tab("Progress")
+        } else {
+            print("PERF Progress already visible after swipe")
+        }
+        XCTAssertTrue(quietSteps.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(steps.waitForExistence(timeout: 10), "Expected Progress after Steps")
 
         tab("Train")
         tap("trainPlan")
@@ -103,9 +123,9 @@ final class PerformanceTests: XCTestCase {
             // tapped to bring it back.
             tap("weight-0")
             tap("loggerKeypad")
-            // Enter a real set, 135 × 8. Six digits in the same weight
+            // Enter a real set, 45 × 8. Six digits in the same weight
             // cell would trip the independent load confirmation.
-            for k in ["key-1", "key-3", "key-5", "key-next", "key-8", "key-next"] { tap(k) }
+            for k in ["key-4", "key-5", "key-next", "key-8", "key-next"] { tap(k) }
             tap("check-0")
             Thread.sleep(forTimeInterval: 0.4)
             XCTAssertTrue(element("loggedSetCount").label.contains("1 of "), "Expected one completed set")
