@@ -441,14 +441,16 @@ enum ProgramRules {
     /// A single miss holds. Only repeated complete misses can reduce load.
     /// Otherwise the same weight and one more rep a set, inside the range.
     static func doubleProgression(weight: Int, reps: [Int], planned: Int, sets: Int, low: Int, high: Int,
-                                  heavier: Int?, lighter: Int?, misses: Int = 0, unit: WeightUnit = .lb) -> (weight: Int, reps: [Int]) {
+                                  heavier: Int?, lighter: Int?, misses: Int = 0, unit: WeightUnit = .lb,
+                                  firstStep: Int? = nil) -> (weight: Int, reps: [Int]) {
         let n = max(1, sets)
         let bottom = Array(repeating: low, count: n)
         guard !reps.isEmpty else { return (weight, bottom) }
         let needed = max(1, planned > 0 ? planned : reps.count)
         guard reps.count == needed else { return (weight, Array(repeating: min(high, max(low, reps.min() ?? low)), count: n)) }
         if reps.allSatisfy({ $0 >= high }) {
-            if let heavier, heavier > weight, Progression.withinCap(from: weight, to: heavier, unit: unit) { return (heavier, bottom) }
+            if let heavier, heavier > weight,
+               Progression.withinCap(from: weight, to: heavier, unit: unit, firstStep: firstStep) { return (heavier, bottom) }
             return (weight, Array(repeating: high, count: n))
         }
         if reps.allSatisfy({ $0 < low }) {
@@ -463,17 +465,19 @@ enum ProgramRules {
 
     /// Linear: up by `inc` after a session that made every rep; the same
     /// weight after a miss; after `limit` misses in a row, 10% lighter.
-    static func linear(_ m: SlotMemory, inc: Int, limit: Int) -> Int {
+    /// `firstStep`: the kit's next weight above `m.weight`, which the 10%
+    /// cap always allows (nil when the caller has no kit to ask).
+    static func linear(_ m: SlotMemory, inc: Int, limit: Int, firstStep: Int? = nil) -> Int {
         guard m.scoreVersion == 1 else { return m.weight }
-        if m.hit { return increased(m.weight, by: inc, unit: m.loadUnit) }
+        if m.hit { return increased(m.weight, by: inc, unit: m.loadUnit, firstStep: firstStep) }
         if m.misses >= limit { return ProgramMath.round(Double(m.weight) * 0.9, step: 5, unit: m.loadUnit ?? .lb) }
         return m.weight
     }
 
-    private static func increased(_ weight: Int, by increment: Int, unit: WeightUnit? = .lb) -> Int {
+    private static func increased(_ weight: Int, by increment: Int, unit: WeightUnit? = .lb, firstStep: Int? = nil) -> Int {
         guard let unit else { return weight }
         let (next, overflow) = weight.addingReportingOverflow(increment)
-        return !overflow && Progression.withinCap(from: weight, to: next, unit: unit) ? next : weight
+        return !overflow && Progression.withinCap(from: weight, to: next, unit: unit, firstStep: firstStep) ? next : weight
     }
 
     nonisolated struct Stage: Hashable, Sendable {
@@ -490,10 +494,10 @@ enum ProgramRules {
     /// Tiered: a session that made every rep adds `inc` on the same stage;
     /// repeated misses move to the next stage at the same weight. Failure on the
     /// last stage starts again on the first at 85%.
-    static func tier(_ m: SlotMemory, count: Int, inc: Int) -> (stage: Int, weight: Int) {
+    static func tier(_ m: SlotMemory, count: Int, inc: Int, firstStep: Int? = nil) -> (stage: Int, weight: Int) {
         let current = min(max(0, m.stage), max(0, count - 1))
         guard m.scoreVersion == 1 else { return (current, m.weight) }
-        if m.hit { return (current, increased(m.weight, by: inc, unit: m.loadUnit)) }
+        if m.hit { return (current, increased(m.weight, by: inc, unit: m.loadUnit, firstStep: firstStep)) }
         guard m.misses >= 3 else { return (current, m.weight) }
         if current + 1 < count { return (current + 1, m.weight) }
         return (0, ProgramMath.round(Double(m.weight) * 0.85, step: 5, unit: m.loadUnit ?? .lb))
@@ -1269,9 +1273,9 @@ enum ProgramEngine {
     /// Check the final selectable mark. A legal heavy-day increase can round
     /// to more than ten percent on a volume or light day. Earlier same-role
     /// requests can only constrain the result, never authorize an increase.
-    static func weeklyLoad(previous: Int, candidate: Int, unit: WeightUnit) -> Int {
+    static func weeklyLoad(previous: Int, candidate: Int, unit: WeightUnit, firstStep: Int? = nil) -> Int {
         if candidate <= previous { return candidate }
-        return Progression.withinCap(from: previous, to: candidate, unit: unit) ? candidate : previous
+        return Progression.withinCap(from: previous, to: candidate, unit: unit, firstStep: firstStep) ? candidate : previous
     }
 
     private static func weeklyLimit(_ role: ProgramScheme.WeekDay, key: String, exercise e: Exercise,
@@ -1293,7 +1297,8 @@ enum ProgramEngine {
               request.displayUnit == inputs.unit.rawValue, request.hasCurrentStation,
               let prior = request.targets.first?.numbers.weight, (1...100_000).contains(prior),
               request.targets.allSatisfy({ $0.numbers.weight == prior }) else { return nil }
-        let limit = weeklyLoad(previous: prior, candidate: candidate, unit: inputs.unit)
+        let limit = weeklyLoad(previous: prior, candidate: candidate, unit: inputs.unit,
+                               firstStep: firstStep(prior, e, inputs))
         guard candidate > prior else { return candidate }
         let lift = Lift.planned(e, scheme: "\(request.targets.count) × 5", weight: prior, occurrenceID: occurrence)
         if !hold, limit == candidate, request.stopped != true,
@@ -1418,7 +1423,7 @@ enum ProgramEngine {
             for delta in [incrementSize, increment(5, inputs)] {
                 let next = snap(m.weight + delta, e, inputs)
                 if e.equipment == .barbell && !inputs.barCanLoad(next) { continue }
-                if permitted(from: m.weight, to: next, inputs) { return next - m.weight }
+                if permitted(from: m.weight, to: next, e, inputs) { return next - m.weight }
             }
             return 0
         } ?? 0
@@ -1459,7 +1464,8 @@ enum ProgramEngine {
                 let r = ProgramRules.doubleProgression(weight: m.weight, reps: m.reps, planned: m.planned, sets: n,
                                                        low: low, high: high, heavier: repeatTarget || !m.hit ? nil : heavier(m.weight, e, inc: 0, inputs),
                                                        lighter: repeatTarget || e.equipment == .assisted ? nil : lighterStep(m.weight, e, inputs),
-                                                       misses: m.belowRange ?? m.misses, unit: inputs.unit)
+                                                       misses: m.belowRange ?? m.misses, unit: inputs.unit,
+                                                       firstStep: firstStep(m.weight, e, inputs))
                 weight = r.weight
                 if let retry = m.retry, (m.belowRange ?? m.misses) < 3 || weight == m.weight {
                     reps = (0..<n).map { retry.indices.contains($0) ? retry[$0] : low }
@@ -1480,12 +1486,14 @@ enum ProgramEngine {
             sets = reps.map { TodayWorkout.PlannedSet(weight: weight, reps: $0) }
         case .fixed(let reps):
             kind = .linear
-            let weight = memory.map { snap(ProgramRules.linear($0, inc: inc, limit: 3), e, inputs) } ?? start(e, reps: reps + 4, inputs)
+            let weight = memory.map {
+                snap(ProgramRules.linear($0, inc: inc, limit: 3, firstStep: $0.loadUnit == inputs.unit ? firstStep($0.weight, e, inputs) : nil), e, inputs)
+            } ?? start(e, reps: reps + 4, inputs)
             sets = Array(repeating: TodayWorkout.PlannedSet(weight: weight, reps: reps), count: max(1, slot.sets))
         case .tier(let t):
             kind = .tier
             let stages = ProgramRules.stages(t)
-            let next = memory.map { ProgramRules.tier($0, count: stages.count, inc: inc) }
+            let next = memory.map { ProgramRules.tier($0, count: stages.count, inc: inc, firstStep: $0.loadUnit == inputs.unit ? firstStep($0.weight, e, inputs) : nil) }
                 ?? (stage: 0, weight: start(e, reps: t == 1 ? 7 : 14, inputs))
             guard next.weight > 0 else {
                 return Made(sets: [], asked: Prescribed(slot: k, key: key, kind: .none, weight: 0, reps: []))
@@ -1507,7 +1515,9 @@ enum ProgramEngine {
             switch d {
             case .record:
                 kind = .record
-                weight = memory.map { snap(ProgramRules.linear($0, inc: inc, limit: 2), e, inputs) } ?? best
+                weight = memory.map {
+                    snap(ProgramRules.linear($0, inc: inc, limit: 2, firstStep: $0.loadUnit == inputs.unit ? firstStep($0.weight, e, inputs) : nil), e, inputs)
+                } ?? best
             case .volume:
                 weight = snap(ProgramMath.round(Double(best) * 0.9, step: 5, unit: inputs.unit), e, inputs)
             case .light:
@@ -1604,7 +1614,7 @@ enum ProgramEngine {
            let gap = rotationGap(since: date, occurrence: source.occurrence, now: inputs.now) {
             for delta in [incrementSize, increment(5, inputs)] {
                 let next = snap(m.weight + delta, e, inputs)
-                guard inputs.barCanLoad(next), permitted(from: m.weight, to: next, inputs) else { continue }
+                guard inputs.barCanLoad(next), permitted(from: m.weight, to: next, e, inputs) else { continue }
                 asked.rotationReview = "You earned \(Units.text(next, inputs.unit)) last time. \(gap) days since this lift. Review before increasing."
                 break
             }
@@ -1789,8 +1799,18 @@ enum ProgramEngine {
         }
     }
 
-    private static func permitted(from: Int, to: Int, _ inputs: Inputs) -> Bool {
-        to > from && Progression.withinCap(from: from, to: to, unit: inputs.unit)
+    private static func permitted(from: Int, to: Int, _ e: Exercise, _ inputs: Inputs) -> Bool {
+        to > from && Progression.withinCap(from: from, to: to, unit: inputs.unit, firstStep: firstStep(from, e, inputs))
+    }
+
+    /// The kit's next weight above `w`, which the 10% cap always allows:
+    /// one bar or belt step, one pin, the next bell, or the next pair when
+    /// it is the rack's usual gap (a missing size is not one step).
+    static func firstStep(_ w: Int, _ e: Exercise, _ inputs: Inputs) -> Int? {
+        guard e.equipment != .assisted, e.equipment != .bodyweight, (1...100_000).contains(w),
+              let next = kitStep(w, e, inc: 0, inputs), next > w else { return nil }
+        if e.equipment == .dumbbell, !Progression.usualPairStep(from: w, to: next, rack: inputs.rack) { return nil }
+        return next
     }
 
     /// The next weight up: the next pair you own, the next bell, a heavier
@@ -1798,7 +1818,7 @@ enum ProgramEngine {
     static func heavier(_ w: Int, _ e: Exercise, inc: Int, _ inputs: Inputs) -> Int? {
         guard e.equipment != .assisted, let next = kitStep(w, e, inc: inc, inputs) else { return nil }
         if e.equipment == .barbell && !inputs.barCanLoad(next) { return nil }
-        return permitted(from: w, to: next, inputs) ? next : nil
+        return permitted(from: w, to: next, e, inputs) ? next : nil
     }
 
     /// Explicit manual choices only. Automatic progression uses the capped

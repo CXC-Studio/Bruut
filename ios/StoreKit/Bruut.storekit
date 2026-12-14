@@ -23,7 +23,7 @@
       "localizations" : [
 
       ],
-      "name" : "Bruut Pro",
+      "name" : "Bruut Plus",
       "subscriptions" : [
         {
           "adHocOffers" : [
@@ -45,7 +45,7 @@
           "localizations" : [
             {
               "description" : "Adapt, every program and full history. 7 days free.",
-              "displayName" : "Bruut Pro Yearly",
+              "displayName" : "Bruut Plus Yearly",
               "locale" : "en_US"
             }
           ],
@@ -72,7 +72,7 @@
           "localizations" : [
             {
               "description" : "Adapt, every program and full history.",
-              "displayName" : "Bruut Pro Monthly",
+              "displayName" : "Bruut Plus Monthly",
               "locale" : "en_US"
             }
           ],

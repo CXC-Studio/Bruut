@@ -42,7 +42,7 @@ struct ProfileView: View {
                     training(history)
                     ProfileLessonTiles(streak: history.streak).padding(.top, 8)
                     ProfilePanel(title: "Your plan") {
-                        Text(Store.shared.isPro ? "Pro" : "Free").font(ProfileStyle.heading)
+                        Text(Store.shared.isPro ? "Plus" : "Free").font(ProfileStyle.heading)
                         Text("Your workouts and routines stay on this phone.").font(.caption).foregroundStyle(Sprint.muted)
                             .padding(.vertical, 8)
                         QuickLogLink()

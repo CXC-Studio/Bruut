@@ -1183,12 +1183,14 @@ struct ProgramEngineTests {
             #expect(run.open == nil)
             #expect(run.memory["range 8-12|Goblet Squat"]?.reps == [12, 12, 12])
 
-            // Day A again: the next pair exceeds the cap.
+            // Day A again: the next pair is the rack's usual 5 lb gap. Over
+            // 10%, but the first equipment step is always allowed (build 19).
             run.done = 3
             let again = try #require(ProgramEngine.day(plan, run: run, inputs: inputs(.dumbbellsOnly)))
             #expect(again.name == "Full body · A")
-            #expect(again.items.first?.sets.map(\.weight) == Array(repeating: w, count: 3))
-            #expect(again.items.first?.sets.map(\.reps) == [12, 12, 12])
+            let pair = try #require(rack.next(after: w))
+            #expect(again.items.first?.sets.map(\.weight) == Array(repeating: pair, count: 3))
+            #expect(again.items.first?.sets.map(\.reps) == [8, 8, 8])
 
             // An amber day: a third of the sets off, and it never counts.
             let amber = try #require(ProgramEngine.day(plan, run: ProgramRun.run(for: p), inputs: inputs(.dumbbellsOnly, readiness: .amber)))
@@ -1367,8 +1369,12 @@ struct ProgramEngineTests {
         #expect(held.open.slots.first?.weight == 85)
         #expect(held.open.slots.first?.eased == true)
         #expect(ProgramRules.linear(SlotMemory(weight: 45, reps: [5], hit: true), inc: 5, limit: 3) == 45)
+        // With the kit's first step the empty bar moves; a wider jump does not.
+        #expect(ProgramRules.linear(SlotMemory(weight: 45, reps: [5], hit: true), inc: 5, limit: 3, firstStep: 50) == 50)
+        #expect(ProgramRules.linear(SlotMemory(weight: 45, reps: [5], hit: true), inc: 10, limit: 3, firstStep: 50) == 45)
         let machine = try #require(ExerciseLibrary.named("Leg Press"))
-        #expect(ProgramEngine.heavier(20, machine, inc: 0, inputs(.gym)) == nil)
+        // One 10 lb pin from 20 is the stack's first step (build 19).
+        #expect(ProgramEngine.heavier(20, machine, inc: 0, inputs(.gym)) == 30)
     }
 
     @Test func aNewLiftFromTheLibraryStartsLight() throws {

@@ -1332,6 +1332,8 @@ private struct LiftSection: View {
     @State private var dropOver: UUID?
     @State private var showShorter = false
     @State private var noTrialAvailable = false
+    /// Reps and rest from the ••• menu: the same sheet as its button.
+    @State private var progressionRoute: RepStyleRoute?
 
     private var still: Bool { reduceMotion || Motion.uiTesting }
     private var current: Bool { index == session.liftIndex }
@@ -1370,6 +1372,9 @@ private struct LiftSection: View {
         }
         .fullScreenCover(isPresented: $showShorter) {
             ShorterTodaySheet().bruutSheet([.medium, .large])
+        }
+        .sheet(item: $progressionRoute) { edit in
+            RepStyleRouteSheet(edit: edit, lift: lift) { progressionRoute = nil }
         }
         .accessibilityElement(children: .contain)
     }
@@ -1563,6 +1568,14 @@ private struct LiftSection: View {
             }
             .disabled(!session.canSetTargets(lift))
             .accessibilityIdentifier(tagged("liftTargets", lift, current))
+            if TrainingMode.canTrain, !session.isProgramSession {
+                Button { progressionRoute = RepStyleRoute(lift, in: session) } label: {
+                    Label("Reps and rest", systemImage: "slider.horizontal.3")
+                }
+                .disabled(!session.canLog(lift.id))
+                .accessibilityHint("Set the rep range, reps to add and weight to add for next time.")
+                .accessibilityIdentifier(tagged("liftProgression", lift, current))
+            }
             Button {
                 openDetail(.how)
             } label: {

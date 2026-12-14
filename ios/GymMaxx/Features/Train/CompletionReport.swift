@@ -486,7 +486,8 @@ struct CompletionReport {
                     return .init(weight: row.weight, reps: row.reps, repsRight: row.repsRight)
                 }
                 guard let made = Progression.styled(style, kit: kit, requested: last, actual: actual,
-                                                     eligible: review?.qualified == true) else { return nil }
+                                                     eligible: review?.qualified == true,
+                                                     name: style.isSetup ? lift.name : nil) else { return nil }
                 plan = made
             }
         } else {
@@ -539,6 +540,9 @@ struct CompletionReport {
                 verdict = "By set"
             } else if kit.equipment.hasWeight && first.weight != base.weight {
                 verdict = kit.equipment == .assisted ? "Less help" : "Go up"
+            } else if lift.repStyle?.isSetup == true {
+                let change = first.reps - base.reps
+                verdict = change == 1 ? (lift.unilateral ? "One more per side" : "One more rep") : "\(change) more reps"
             } else if lift.repStyle?.kind == .paced {
                 let increase = zip(plan.sets, last).reduce(0) { $0 + $1.0.reps - $1.1.reps }
                 verdict = increase == 1 ? (lift.unilateral ? "One more per side" : "One more rep") : "By set"

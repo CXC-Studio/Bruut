@@ -863,7 +863,7 @@ struct ProgramDetailView: View {
         if !choices.isEmpty {
             VStack(alignment: .leading, spacing: Space.g2) {
                 TileHead(title: "Working weights", trailing: "Next workout")
-                Text("Automatic increases stop at 10%. Choose a familiar weight or review a temporary weight after changing units.").tSub()
+                Text("Automatic increases stop at 10%, after one equipment step. Choose a familiar weight or review a temporary weight after changing units.").tSub()
                     .padding(.horizontal, 16)
                 ForEach(choices) { choice in
                     let adopting = choice.prescription.eased

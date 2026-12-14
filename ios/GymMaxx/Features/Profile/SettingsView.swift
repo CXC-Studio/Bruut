@@ -55,7 +55,7 @@ struct SettingsView: View {
                 }
                 if section == .subscriptions {
                     ProfilePanel(title: "Your plan") {
-                        Text(store.isPro ? "Pro" : "Free").font(ProfileStyle.title)
+                        Text(store.isPro ? "Plus" : "Free").font(ProfileStyle.title)
                         Text("Workout logging and calculators are free. This version offers no new subscriptions.")
                             .font(.subheadline).foregroundStyle(Sprint.muted)
                             .padding(.top, 8)

@@ -25,13 +25,16 @@ struct ProgramLoadV51Tests {
             #expect(next(50, from: .kg, to: .lb, scheme: scheme)?.weight == 50)
             #expect(next(50, from: .lb, to: .lb, scheme: scheme)?.weight == 55)
             #expect(next(55, from: .kg, to: .kg, scheme: scheme)?.weight == 61)
-            #expect(next(50, from: .kg, to: .kg, scheme: scheme)?.weight == 50)
+            // 22.5 to 25 kg is one 2.5 kg bar step: over 10%, allowed (build 19).
+            #expect(next(50, from: .kg, to: .kg, scheme: scheme)?.weight == 55)
             #expect(next(100, from: nil, to: .lb, scheme: scheme)?.reviewLoad == true)
             #expect(next(100, from: nil, to: .lb, scheme: scheme)?.weight == 100)
         }
         #expect(Progression.withinCap(from: 55, to: 61, unit: .kg))
         #expect(!Progression.withinCap(from: 55, to: 61, unit: .lb))
         #expect(!Progression.withinCap(from: 50, to: 55, unit: .kg))
+        #expect(Progression.withinCap(from: 50, to: 55, unit: .kg, firstStep: 55))
+        #expect(!Progression.withinCap(from: 50, to: 61, unit: .kg, firstStep: 55))
     }
 
     @Test func onlyAnAssignedStationOwnsItsHistory() throws {

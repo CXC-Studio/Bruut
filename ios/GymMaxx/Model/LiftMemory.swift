@@ -13,6 +13,15 @@ extension LiftHistory {
         return assisted ? next < last.scaledKilograms : next * 10 > last.scaledKilograms * 11
     }
 
+    /// The ten percent review above, less the first equipment step: 45 to
+    /// 50 on the empty bar or the next usual pair needs no review. The
+    /// marks must already be in the kit's unit (the callers check).
+    static func firstStepAllowed(from logged: Int, to proposed: Int, kit: Progression.Kit) -> Bool {
+        guard kit.equipment != .assisted, proposed > logged,
+              let step = Progression.firstStep(from: logged, kit: kit) else { return false }
+        return proposed <= step
+    }
+
     /// Separate from the larger manual transcription warning. A restored
     /// amount is not a safe reference for checking that very same amount.
     nonisolated static func restoredLoadNeedsConfirmation(_ row: SetEntry, target: Int, unit: WeightUnit,
@@ -95,8 +104,10 @@ extension LiftHistory {
               let unit = last.compactMap(\.prescription).first?.displayUnit.flatMap(WeightUnit.init(rawValue:))
                 ?? row.enteredLoad?.unit else { return nil }
         let mark = row.enteredLoad ?? EnteredLoad(Units.number(pin, unit), unit: unit)
-        guard proposed.contains(where: { reviewLoad($0.weight, unit: kit.unit, last: mark, assisted: assistance) })
-        else { return nil }
+        guard proposed.contains(where: {
+            reviewLoad($0.weight, unit: kit.unit, last: mark, assisted: assistance) &&
+                !(unit == kit.unit && firstStepAllowed(from: pin, to: $0.weight, kit: kit))
+        }) else { return nil }
         let held = proposed.map { goal -> Progression.Numbers in
             var next = goal
             next.weight = assistance ? max(goal.weight, pin) : min(goal.weight, pin)
@@ -217,7 +228,8 @@ extension LiftHistory {
             guard proposed.indices.contains(index), lift.equipment.hasWeight else { continue }
             let value = proposed[index].weight
             let mark = row.enteredLoad ?? EnteredLoad(Units.number(row.weight, unit), unit: unit)
-            if reviewLoad(value, unit: Units.current, last: mark, assisted: lift.equipment == .assisted) {
+            if reviewLoad(value, unit: Units.current, last: mark, assisted: lift.equipment == .assisted),
+               !firstStepAllowed(from: row.weight, to: value, kit: Progression.kit(for: lift.equipment)) {
                 let place = scoped ? " here" : ""
                 return .hold("You logged \(lift.weightText(row.weight, unit: unit))\(place) on \(date). Check \(lift.weightText(value)) before using it.\(earlier)")
             }

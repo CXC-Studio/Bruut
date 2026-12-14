@@ -299,6 +299,38 @@ enum Progression {
         return withinCap(from: before, to: after)
     }
 
+    /// The 10% cap with one exception (approved 14 Dec 2026): the first
+    /// equipment step is always allowed. `firstStep` is the next weight
+    /// the kit makes above `from` (see `firstStep(from:kit:)`), nil when
+    /// there is no single step to allow. Anything past it keeps the cap.
+    /// So 45 to 50 on the empty bar, 25 to 30 dumbbells and 20 to 22.5 kg
+    /// pass; a 10 lb jump from the empty bar or a skipped pair does not.
+    nonisolated static func withinCap(from: Int, to: Int, unit: WeightUnit, firstStep: Int?) -> Bool {
+        if withinCap(from: from, to: to, unit: unit) { return true }
+        guard let firstStep, (1...100_000).contains(from), (1...100_000).contains(firstStep),
+              firstStep > from, to > from else { return false }
+        return to <= firstStep
+    }
+
+    /// True when the next pair is the rack's usual gap (5 lb, 2.5 kg, the
+    /// rack's own spacing). A missing size makes a larger gap: that is not
+    /// one equipment step, and the cap still holds it.
+    nonisolated static func usualPairStep(from: Int, to: Int, rack: DumbbellRack) -> Bool {
+        guard to > from else { return false }
+        return rack.tenths(forPounds: to) - rack.tenths(forPounds: from) <= rack.commonStepTenths
+    }
+
+    /// The smallest increase the kit makes from `weight`: one bar, belt or
+    /// stack step, the next bell, or the next pair when it is the usual
+    /// gap. Nil for assistance, body weight, the top of the rack or a gap.
+    static func firstStep(from weight: Int, kit: Kit) -> Int? {
+        guard kit.equipment != .assisted, kit.equipment != .bodyweight, (1...100_000).contains(weight) else { return nil }
+        let next = candidate(Numbers(weight: weight, reps: 1), kit: kit).weight
+        guard next > weight else { return nil }
+        if kit.equipment == .dumbbell, !usualPairStep(from: weight, to: next, rack: kit.rack) { return nil }
+        return next
+    }
+
     /// A changed bar may shift the whole grid. Never round up to fit it.
     private static func supportedBar(_ weight: Int, kit: Kit) -> Int {
         guard let plates = kit.plates, weight >= kit.barPounds else { return weight }
@@ -329,7 +361,9 @@ enum Progression {
         guard next.weight > n.weight else { return next }
         // A gym without change plates may still have a buildable next load.
         // Check each grid point against the original request, never the last trial.
-        while withinCap(from: n.weight, to: next.weight, unit: kit.unit) {
+        // The first equipment step passes the cap; a wider trial must not.
+        let first = firstStep(from: n.weight, kit: kit)
+        while withinCap(from: n.weight, to: next.weight, unit: kit.unit, firstStep: first) {
             guard kit.equipment == .barbell, let plates = kit.plates else { return next }
             guard n.weight >= kit.barPounds else { break }
             if loadable(next.weight, kit: kit, plates: plates) { return next }
@@ -355,7 +389,7 @@ enum Progression {
         guard target > first.weight else { return "No heavier weight is listed. Stay at \(current)." }
         guard target <= 100_000 else { return "Check the next weight. Stay at \(current)." }
         let mark = Units.text(target, kit.unit)
-        if !withinCap(from: first.weight, to: target, unit: kit.unit) {
+        if !withinCap(from: first.weight, to: target, unit: kit.unit, firstStep: firstStep(from: first.weight, kit: kit)) {
             return "The step to \(mark) exceeds 10%. Stay at \(current)."
         }
         if kit.equipment == .barbell {
@@ -558,8 +592,20 @@ nonisolated struct RepStyle: Codable, Hashable, Sendable {
     // Only an explicit paced edit can introduce an unequal starting vector.
     var pace: RepPace? = nil
     var initialReps: [Int]? = nil
+    // Build 19's one setup (`ProgressionSetup`). Absent in every style saved
+    // before it, which therefore decodes and scores exactly as it did.
+    /// Reps added to every set after a session that met every target.
+    var addReps: Int? = nil
+    /// Weight added at the top of the range, in `addWeightUnit`. Nil: the
+    /// next step the equipment makes.
+    var addWeight: Double? = nil
+    var addWeightUnit: WeightUnit? = nil
 
     var maintaining: Bool { kind == .maintain || (kind == .paced && pace == .maintain) }
+
+    /// Written by the build 19 setup sheet: a range (or one target), reps
+    /// to add and weight to add.
+    var isSetup: Bool { addReps != nil }
 
     func accepts(_ reps: [Int]) -> Bool {
         guard isValid(count: reps.count), let first = reps.first else { return false }
@@ -594,7 +640,8 @@ nonisolated struct RepStyle: Codable, Hashable, Sendable {
             next[index] += 1
             return next
         }
-        return reps.map { min(high, $0 + (pace == .standard ? 1 : 2)) }
+        let added = addReps ?? (pace == .standard ? 1 : 2)
+        return reps.map { min(high, $0 + added) }
     }
 
     /// A pause changes what to offer, without erasing the last target.
@@ -618,9 +665,19 @@ nonisolated struct RepStyle: Codable, Hashable, Sendable {
         let bounds = 1...100
         guard bounds.contains(count), bounds.contains(low), bounds.contains(high), bounds.contains(step) else { return false }
         if kind != .paced && (pace != nil || initialReps != nil) { return false }
+        if let addReps {
+            // The setup is a standard pace with its own increment, or one target.
+            guard (1...20).contains(addReps), kind == .fixed || (kind == .paced && pace == .standard && initialReps == nil)
+            else { return false }
+        }
+        if addWeight != nil || addWeightUnit != nil {
+            guard addReps != nil, let addWeight, addWeightUnit != nil, addWeight.isFinite,
+                  addWeight > 0, addWeight <= 1000 else { return false }
+        }
         switch kind {
         case .paced:
-            guard low < high, high <= 20, step == 1, goal == nil, pace != nil else { return false }
+            // A setup range may run past 20 (calf raises); older paces stay within 20.
+            guard low < high, high <= (addReps == nil ? 20 : 100), step == 1, goal == nil, pace != nil else { return false }
             guard let initialReps else { return true }
             return initialReps.count == count && initialReps.allSatisfy { (low...high).contains($0) }
         case .together: return low < high && goal == nil
@@ -638,6 +695,7 @@ nonisolated struct RepStyle: Codable, Hashable, Sendable {
     }
 
     var summary: String {
+        if isSetup { return ProgressionSetup(self).summary }
         switch kind {
         case .paced: "\(pace?.title ?? kind.title) · \(low)–\(high)"
         case .together: "\(kind.title) · \(rungs.map(String.init).joined(separator: " → "))"
@@ -652,6 +710,9 @@ nonisolated struct RepStyle: Codable, Hashable, Sendable {
         let side = perSide ? " on each side" : ""
         let effect = permitsLoad ? "Then use one available weight step within 10% and return to \(low)."
             : "At the top, repeat. No automatic load change."
+        if isSetup {
+            return ProgressionSetup(self).explain(perSide: perSide, permitsLoad: permitsLoad)
+        }
         switch kind {
         case .paced:
             if maintaining { return "Keep your current targets\(side). No automatic increases." }
@@ -676,12 +737,146 @@ nonisolated enum RepPace: String, CaseIterable, Codable, Hashable, Sendable {
     static let preferenceKey = "preferredRepPace"
 }
 
+/// Build 19's one progression setup for a personal routine, replacing the
+/// six styles in Reps and rest. After each finished workout:
+/// - every set met its target: next time each target goes up by `addReps`,
+///   never past `high`;
+/// - every set reached `high`: weight goes up by `addWeight` (the next
+///   equipment step when nil) and every target returns to `low`;
+/// - any set short: the same targets again.
+/// `low == high` is one fixed target that only ever adds weight.
+///
+/// It is stored on the lift as a `RepStyle` (`.paced` at the standard pace,
+/// or `.fixed`) with `addReps` set, so the scoring, safeguards and history
+/// the older styles use apply unchanged.
+nonisolated struct ProgressionSetup: Codable, Hashable, Sendable {
+    var low: Int
+    var high: Int
+    var addReps: Int = 1
+    /// In `unit`. Nil: the next step the equipment makes.
+    var addWeight: Double? = nil
+    var unit: WeightUnit? = nil
+
+    /// Where a new setup starts in the sheet.
+    static let starter = ProgressionSetup(low: 8, high: 12)
+    /// The routine default for new routines (Settings key).
+    static let appDefaultKey = "routineProgressionDefault"
+
+    init(low: Int, high: Int, addReps: Int = 1, addWeight: Double? = nil, unit: WeightUnit? = nil) {
+        self.low = low
+        self.high = high
+        self.addReps = addReps
+        self.addWeight = addWeight
+        self.unit = addWeight == nil ? nil : unit
+    }
+
+    /// The setup a stored style holds. Only meaningful when `isSetup`; use
+    /// `migrated` for the six older styles.
+    init(_ style: RepStyle) {
+        self.init(low: style.low, high: style.kind == .fixed ? style.low : style.high,
+                  addReps: style.addReps ?? 1, addWeight: style.addWeight, unit: style.addWeightUnit)
+    }
+
+    var isFixed: Bool { low == high }
+
+    var isValid: Bool {
+        (1...100).contains(low) && (low...100).contains(high) && (1...20).contains(addReps) &&
+            (addWeight.map { $0.isFinite && $0 > 0 && $0 <= 1000 && unit != nil } ?? true)
+    }
+
+    var style: RepStyle {
+        if isFixed {
+            return RepStyle(kind: .fixed, low: low, high: low, addReps: addReps, addWeight: addWeight,
+                            addWeightUnit: addWeight == nil ? nil : unit)
+        }
+        return RepStyle(kind: .paced, low: low, high: high, pace: .standard, addReps: addReps,
+                        addWeight: addWeight, addWeightUnit: addWeight == nil ? nil : unit)
+    }
+
+    /// "10–12 reps · +1 rep · +5 lb", "5 reps · +2.5 kg", "8–12 reps · +2 reps · next step".
+    var summary: String {
+        let reps = isFixed ? "\(low) reps" : "\(low)–\(high) reps · +\(addReps) \(addReps == 1 ? "rep" : "reps")"
+        return "\(reps) · \(weightWords)"
+    }
+
+    /// "+5 lb" or "next step".
+    var weightWords: String {
+        guard let addWeight, let unit else { return "next step" }
+        return "+\(Units.trim(addWeight)) \(unit.symbol)"
+    }
+
+    func explain(perSide: Bool, permitsLoad: Bool) -> String {
+        let side = perSide ? " on each side" : ""
+        let load = !permitsLoad ? "At the top, repeat. No automatic load change."
+            : addWeight == nil ? "Then add one equipment step and go back to \(low)."
+            : "Then add \(weightWords.dropFirst()) (snapped to what your equipment loads) and go back to \(low)."
+        if isFixed {
+            return "Hit \(low) on every set\(side). \(load) Miss a set: same targets next time."
+        }
+        let lowered = load.prefix(1).lowercased() + String(load.dropFirst())
+        let added = "\(addReps) \(addReps == 1 ? "rep" : "reps")"
+        return "Hit every target\(side): next time add \(added) a set, up to \(high). " +
+            "Reach \(high) on every set: \(lowered) Miss a set: same targets next time."
+    }
+
+    /// How an older style maps onto the setup. `exact` means the next
+    /// session's targets are the same under either rule. The stored style is
+    /// never rewritten: it keeps running until the lifter saves a setup.
+    static func migrated(_ style: RepStyle) -> (setup: ProgressionSetup, exact: Bool, paused: Bool) {
+        if style.isSetup { return (ProgressionSetup(style), true, style.paused == true) }
+        let paused = style.paused == true
+        switch style.kind {
+        case .paced:
+            switch style.pace {
+            case .standard?, .accelerated?:
+                let add = style.pace == .standard ? 1 : 2
+                return (ProgressionSetup(low: style.low, high: style.high, addReps: add), style.initialReps == nil, paused)
+            case .maintain?:
+                return (ProgressionSetup(low: style.low, high: style.high), false, true)
+            case .gradual?, nil:
+                return (ProgressionSetup(low: style.low, high: style.high), false, paused)
+            }
+        case .together:
+            return (ProgressionSetup(low: style.low, high: style.high, addReps: min(20, max(1, style.step))),
+                    style.step <= 20, paused)
+        case .fixed:
+            return (ProgressionSetup(low: style.low, high: style.low), true, paused)
+        case .maintain:
+            return (ProgressionSetup(low: style.low, high: style.low), false, true)
+        case .flexible, .total:
+            return (ProgressionSetup(low: style.low, high: style.high), false, paused)
+        }
+    }
+
+    /// The default for new routines, if the lifter chose one.
+    static var appDefault: ProgressionSetup? {
+        get {
+            guard let data = UserDefaults.standard.data(forKey: appDefaultKey),
+                  let value = try? JSONDecoder().decode(ProgressionSetup.self, from: data), value.isValid else { return nil }
+            return value
+        }
+        set {
+            guard let newValue, newValue.isValid, let data = try? JSONEncoder().encode(newValue) else {
+                UserDefaults.standard.removeObject(forKey: appDefaultKey)
+                return
+            }
+            UserDefaults.standard.set(data, forKey: appDefaultKey)
+        }
+    }
+
+    /// Choices for "Add weight" in the lifter's unit. Whole pounds only:
+    /// stored weights are whole pounds. Kilograms on the half-kilo grid.
+    static func weightChoices(_ unit: WeightUnit) -> [Double] {
+        unit == .kg ? [1, 2, 2.5, 5, 10] : [5, 10, 15, 20]
+    }
+}
+
 extension Progression {
     /// Only matched, completed working rows, in target order. The caller
     /// verifies identity, role, exact entered marks and workout provenance.
     /// A wrong count, changed load or missing side cannot pass this layer.
     static func styled(_ style: RepStyle, kit: Kit, requested: [Numbers], actual: [Numbers],
-                       eligible: Bool = true, hold: Bool = false) -> Plan? {
+                       eligible: Bool = true, hold: Bool = false, name: String? = nil) -> Plan? {
         guard style.isValid(count: requested.count), let first = requested.first,
               style.accepts(requested.map(\.reps)), (0...100_000).contains(first.weight),
               requested.allSatisfy({
@@ -696,12 +891,22 @@ extension Progression {
             let row = Numbers(weight: weight, reps: reps, repsRight: first.repsRight == nil ? nil : reps)
             return Plan(sets: Array(repeating: row, count: requested.count), reason: reason, choice: .progress)
         }
+        /// The setup's one line: "Bench Press 105 lb × 10: you hit 12 on all three sets".
+        func line(weight: Int, reps: [Int], _ why: String, again: Bool = false, plates: Bool = false) -> String {
+            let lead = name.map { "\($0) " } ?? ""
+            let fits = plates ? " if your plates fit" : ""
+            return "\(lead)\(setupNumbers(weight: weight, reps: reps, kit: kit))\(again ? " again" : "")\(fits): \(why)"
+        }
         guard eligible else { return repeatPlan("Review this visit before moving up.") }
         guard !hold, style.paused != true, !style.maintaining else { return repeatPlan(nil) }
         guard actual.count == requested.count, zip(actual, requested).allSatisfy({ row, target in
             row.weight == first.weight && (row.repsRight == nil) == (first.repsRight == nil) &&
                 (1...9999).contains(row.reps) && (1...9999).contains(row.repsRight ?? 1) && hit(row, target.reps)
-        }) else { return repeatPlan(nil) }
+        }) else {
+            guard style.isSetup else { return repeatPlan(nil) }
+            return repeatPlan(line(weight: first.weight, reps: requested.map(\.reps),
+                                   missText(requested: requested, actual: actual, weight: first.weight, kit: kit), again: true))
+        }
         guard startIfUnavailable([first], kit: kit) == nil,
               kit.equipment != .dumbbell || kit.rack.unit.rawValue == kit.unit.rawValue,
               kit.equipment == .bodyweight ? first.weight == 0 :
@@ -716,6 +921,13 @@ extension Progression {
             guard let next = style.afterHit(requested.map(\.reps)) else { return nil }
             let rows = next.map { Numbers(weight: first.weight, reps: $0, repsRight: first.repsRight == nil ? nil : $0) }
             let side = first.repsRight == nil ? "" : " on both sides"
+            if style.isSetup {
+                let target = requested.map(\.reps).min() ?? style.low
+                let each = first.repsRight == nil ? "" : " a side"
+                return Plan(sets: rows, reason: line(weight: first.weight, reps: next,
+                                                     "you hit \(target)\(each) \(setsPhrase(requested.count))"),
+                            choice: .progress)
+            }
             return Plan(sets: rows, reason: "Keep this weight. Aim for \(next.map(String.init).joined(separator: "/"))\(side).",
                         choice: .progress)
         case .paced:
@@ -743,8 +955,9 @@ extension Progression {
 
         if kit.equipment == .assisted { return repeatPlan("Keep the same assistance. Check the machine before changing it.") }
         if kit.equipment == .bodyweight { return repeatPlan("Keep this rep limit or edit your plan.") }
-        let next = up(first, kit: kit)
-        guard next.weight > first.weight, withinCap(from: first.weight, to: next.weight, unit: kit.unit),
+        let next = style.isSetup ? setupUp(first, style: style, kit: kit) : up(first, kit: kit)
+        guard next.weight > first.weight,
+              withinCap(from: first.weight, to: next.weight, unit: kit.unit, firstStep: firstStep(from: first.weight, kit: kit)),
               startIfUnavailable([next], kit: kit) == nil else {
             if style.kind == .paced, kit.equipment == .dumbbell, let pair = kit.rack.next(after: first.weight) {
                 let percent = 100 * (Units.value(pair, kit.unit) / Units.value(first.weight, kit.unit) - 1)
@@ -756,12 +969,77 @@ extension Progression {
             }
             return repeatPlan(stepHold(first, kit: kit))
         }
+        if style.isSetup {
+            let top = style.kind == .fixed ? first.reps : style.high
+            let each = first.repsRight == nil ? "" : " a side"
+            let reps = Array(repeating: style.low, count: requested.count)
+            return advance(weight: next.weight, reps: style.low,
+                           reason: line(weight: next.weight, reps: reps, "you hit \(top)\(each) \(setsPhrase(requested.count))",
+                                        plates: kit.equipment == .barbell && !kit.hasPlateList))
+        }
         if kit.equipment == .barbell && !kit.hasPlateList {
             return advance(weight: next.weight, reps: style.low,
                            reason: "\(earned) If your plates fit, try \(Units.text(next.weight, kit.unit)) for \(style.low) each.")
         }
         return advance(weight: next.weight, reps: style.low,
                        reason: "\(earned) Try \(Units.text(next.weight, kit.unit)) for \(style.low) each.")
+    }
+
+    /// The setup's weight step: one equipment step, or the setup's own
+    /// amount snapped down to the heaviest weight the kit makes under it.
+    /// The cap still holds a larger amount (one equipment step always
+    /// passes), and an amount smaller than one step becomes one step.
+    static func setupUp(_ first: Numbers, style: RepStyle, kit: Kit) -> Numbers {
+        let one = up(first, kit: kit)
+        guard let amount = style.addWeight, let unit = style.addWeightUnit, amount.isFinite, amount > 0,
+              kit.equipment != .assisted, kit.equipment != .bodyweight, (1...100_000).contains(first.weight) else { return one }
+        let inKit = unit == kit.unit ? amount : (unit == .lb ? amount * Units.kgPerLb : amount / Units.kgPerLb)
+        let target = Units.adding(inKit, to: first.weight, kit.unit)
+        let limit = firstStep(from: first.weight, kit: kit)
+        var walked = first
+        var best: Numbers?
+        for _ in 0..<400 {
+            let next = candidate(walked, kit: kit)
+            guard next.weight > walked.weight, next.weight <= target,
+                  withinCap(from: first.weight, to: next.weight, unit: kit.unit, firstStep: limit) else { break }
+            walked = next
+            if kit.equipment == .barbell, let plates = kit.plates, !loadable(next.weight, kit: kit, plates: plates) { continue }
+            best = next
+        }
+        guard let best else { return one }
+        return Numbers(weight: best.weight, reps: first.reps, repsRight: first.repsRight)
+    }
+
+    /// "105 lb × 10", "105 lb × 10/10/9", "12 reps" without weight.
+    static func setupNumbers(weight: Int, reps: [Int], kit: Kit) -> String {
+        let shown = Set(reps).count <= 1 ? "\(reps.first ?? 0)" : reps.map(String.init).joined(separator: "/")
+        guard kit.equipment != .bodyweight else { return "\(shown) reps" }
+        return "\(Units.text(weight, kit.unit)) × \(shown)"
+    }
+
+    /// "on all three sets", "on both sets", "on your one set".
+    nonisolated static func setsPhrase(_ count: Int) -> String {
+        let words = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+                     "eleven", "twelve"]
+        switch count {
+        case 1: return "on your one set"
+        case 2: return "on both sets"
+        default: return "on all \(words.indices.contains(count) ? words[count] : String(count)) sets"
+        }
+    }
+
+    /// Which set fell short, for the setup's repeat line.
+    static func missText(requested: [Numbers], actual: [Numbers], weight: Int, kit: Kit) -> String {
+        guard actual.count >= requested.count else {
+            return "you logged \(actual.count) of \(requested.count) sets"
+        }
+        for (i, pair) in zip(actual, requested).enumerated() {
+            let (row, target) = pair
+            if row.weight != weight { return "set \(i + 1) was at \(Units.text(row.weight, kit.unit))" }
+            let got = min(row.reps, row.repsRight ?? row.reps)
+            if got < target.reps { return "set \(i + 1) got \(got) of \(target.reps)" }
+        }
+        return "not every set met its target"
     }
 
     /// An optional experiment must be a distinct, feasible alternative to
@@ -813,7 +1091,11 @@ extension Progression {
         if let adjustment = startIfUnavailable(base, kit: kit) { return adjustment }
         guard eligible, let baseline, let prior, prior.repStyle?.scoring == style.scoring,
               prior.occurrence == lift.id, prior.exerciseID == lift.exerciseID, !prior.program, !prior.temporary else {
-            let why = prior == nil ? "\(reason) \(style.summary)" : reason
+            var why = prior == nil ? "\(reason) \(style.summary)" : reason
+            // Same targets again, and why, on one line.
+            if style.isSetup, prior != nil, !reason.isEmpty, let first = base.first {
+                why = "\(lift.name) \(setupNumbers(weight: first.weight, reps: base.map(\.reps), kit: kit)) again. \(reason)"
+            }
             return Plan(sets: base, reason: why.isEmpty ? nil : why, choice: .repeatLast)
         }
         let rows = LiftHistory.sets(for: lift.name).filter {
@@ -824,7 +1106,8 @@ extension Progression {
             guard matches.count == 1, let row = matches.first else { return nil }
             return Numbers(weight: row.weight, reps: row.reps, repsRight: row.repsRight)
         }
-        guard var result = styled(style, kit: kit, requested: base, actual: actual) else {
+        guard var result = styled(style, kit: kit, requested: base, actual: actual,
+                                  name: style.isSetup ? lift.name : nil) else {
             return Plan(sets: original, reason: "Check the rep style in Edit before increasing.", choice: nil)
         }
         // Meeting the floor does not imply meeting a capped total.
@@ -833,7 +1116,8 @@ extension Progression {
             let gap = CoachFacts.Gap(actual.map(\.reps), targets: targets, style: style, high: style.high)
             if gap.additions > 0 { result.reason = gap.explanation(targets: targets) }
         }
-        if let why = result.reason {
+        // The setup's line already names the lift and the numbers.
+        if let why = result.reason, !style.isSetup {
             result.reason = "\(baseline.date.formatted(date: .abbreviated, time: .omitted)) · \(why)"
         }
         return result

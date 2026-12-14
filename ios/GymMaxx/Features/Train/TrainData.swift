@@ -297,7 +297,7 @@ enum SavedRoutines {
 
     /// Insert only. A replacement requires an explicit editor action with
     /// the saved routine snapshot, revalidated at the time of writing.
-    @discardableResult static func save(name: String, lifts: [Lift]) -> Bool {
+    @discardableResult static func save(name: String, lifts: [Lift], progression: ProgressionSetup? = nil) -> Bool {
         guard !Motion.uiTesting, !lifts.isEmpty else { return false }
         let prior = defaults.data(forKey: key)
         let existing: [SavedPlan]
@@ -308,7 +308,7 @@ enum SavedRoutines {
         let title = Self.title(name, lifts: lifts)
         guard !title.isEmpty, !existing.contains(where: { RoutineReference.conflicts(title, with: $0.name) }) else { return false }
         var list = existing
-        list.insert(SavedPlan(name: title, lifts: lifts.map { $0.withoutHistory.saved }), at: 0)
+        list.insert(SavedPlan(name: title, lifts: lifts.map { $0.withoutHistory.saved }, progression: progression), at: 0)
         return store.save(list, replacing: prior)
     }
 
@@ -361,6 +361,11 @@ enum SavedRoutines {
     }
 
     static func edit(_ prior: SavedPlan, name: String, lifts: [Lift]) -> Bool {
+        edit(prior, name: name, lifts: lifts, progression: prior.progression)
+    }
+
+    /// The same, with the routine's progression default as the editor left it.
+    static func edit(_ prior: SavedPlan, name: String, lifts: [Lift], progression: ProgressionSetup?) -> Bool {
         let title = TrainLayout.normalized(name)
         guard !title.isEmpty, !lifts.isEmpty else { return false }
         return change(prior) { list, index in
@@ -379,7 +384,7 @@ enum SavedRoutines {
                 }
                 return stored
             }
-            list[index] = SavedPlan(routineID: id, name: title, lifts: saved)
+            list[index] = SavedPlan(routineID: id, name: title, lifts: saved, progression: progression)
             return true
         }
     }

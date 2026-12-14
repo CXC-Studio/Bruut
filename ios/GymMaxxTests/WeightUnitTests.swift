@@ -181,7 +181,8 @@ struct WeightUnitTests {
         let fromOld = Progression.up(.init(weight: 225, reps: 5), kit: kit)
         #expect(Units.value(fromOld.weight, .kg) == 102.5)
         let machine = Progression.Kit(equipment: .machine, step: 11, rack: .standardKg, bells: [], unit: .kg, kiloStep: 5)
-        #expect(Units.value(Progression.up(.init(weight: Units.pounds(40, .kg), reps: 10), kit: machine).weight, .kg) == 40)
+        // One 5 kg pin from 40 is 12.5%, and the stack's first step (build 19).
+        #expect(Units.value(Progression.up(.init(weight: Units.pounds(40, .kg), reps: 10), kit: machine).weight, .kg) == 45)
     }
 
     @Test func programsJumpInKilograms() {

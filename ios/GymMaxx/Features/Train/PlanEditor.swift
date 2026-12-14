@@ -19,6 +19,11 @@ struct PlanEditorSheet: View {
     @State private var picking: Pick?
     @State private var editingStyle: Lift?
     @State private var pendingPace: RepPace?
+    /// The routine's progression setup (routines only), and the one last
+    /// written onto the lifts that follow it.
+    @State private var progression: ProgressionSetup?
+    @State private var appliedProgression: ProgressionSetup?
+    @State private var editingRoutineSetup = false
     @State private var ranges: [String: ProgramRangeEdit] = [:]
     @State private var saveFailed = false
     @State private var replacementRoutine: SavedPlan?
@@ -88,11 +93,12 @@ struct PlanEditorSheet: View {
             ExerciseLibraryView(onPick: { e in
                 switch pick {
                 case .add:
-                    draft.append(Lift.fresh(e))
+                    draft.append(newPlan ? Lift.fresh(e).following(progression, previous: nil) : Lift.fresh(e))
                 case .replace(let id):
                     guard let i = draft.firstIndex(where: { $0.id == id }) else { return }
                     let old = draft[i]
-                    let fresh = replacement(e, for: old)
+                    var fresh = replacement(e, for: old)
+                    if newPlan { fresh = fresh.following(progression, previous: nil) }
                     draft[i] = fresh
                     ranges[old.id] = nil
                     renamePair(old.id, to: fresh.id)
@@ -101,21 +107,36 @@ struct PlanEditorSheet: View {
             }, swapping: pick.isSwap)
         }
         .sheet(item: $editingStyle) { lift in
-            RepStyleSheet(lift: lift, editable: canChooseStyle(lift), editRest: partner(of: lift.id) == nil,
-                          program: programDay != nil, scope: "This change stays in the draft until you save the plan.",
-                          submit: "Apply", range: ranges[lift.id], preferred: pendingPace) { revised, range, preference in
-                guard let i = draft.firstIndex(where: { $0.id == lift.id }) else { return false }
-                if let preference { pendingPace = preference }
-                draft[i] = revised
-                ranges[lift.id] = range
-                savedRoutine = false
-                return true
+            if programDay != nil {
+                // A program's day keeps the program's own range rule.
+                RepStyleSheet(lift: lift, editable: canChooseStyle(lift), editRest: partner(of: lift.id) == nil,
+                              program: true, scope: "This change stays in the draft until you save the plan.",
+                              submit: "Apply", range: ranges[lift.id], preferred: pendingPace) { revised, range, preference in
+                    guard let i = draft.firstIndex(where: { $0.id == lift.id }) else { return false }
+                    if let preference { pendingPace = preference }
+                    draft[i] = revised
+                    ranges[lift.id] = range
+                    savedRoutine = false
+                    return true
+                }
+            } else {
+                ProgressionSheet(lift: lift, routineDefault: newPlan ? progression : nil,
+                                 editRest: partner(of: lift.id) == nil,
+                                 scope: "This change stays in the draft until you save the plan.", submit: "Apply") { revised in
+                    guard let i = draft.firstIndex(where: { $0.id == lift.id }) else { return false }
+                    draft[i] = revised
+                    savedRoutine = false
+                    return true
+                }
             }
+        }
+        .sheet(isPresented: $editingRoutineSetup) {
+            RoutineProgressionSheet(initial: progression) { value in applyRoutineSetup(value) }
         }
         .alert("Replace this routine?", isPresented: $duplicate, presenting: replacementRoutine) { original in
             Button("Replace routine", role: .destructive) {
                 guard RoutineReference.conflicts(routineTitle, with: original.name),
-                      SavedRoutines.edit(original, name: routineTitle, lifts: draft) else {
+                      SavedRoutines.edit(original, name: routineTitle, lifts: draft, progression: progression) else {
                     saveFailed = true
                     return
                 }
@@ -145,6 +166,9 @@ struct PlanEditorSheet: View {
             if newPlan {
                 draft = existing?.liftList ?? []
                 name = existing?.name ?? ""
+                // A new routine starts with the setup chosen for new routines.
+                progression = existing == nil ? ProgressionSetup.appDefault : existing?.progression
+                appliedProgression = progression
             } else if !session.isActive, today.ownDays {
                 programDay = today
                 draft = today.items.map(\.shown)
@@ -242,6 +266,7 @@ struct PlanEditorSheet: View {
                     .padding(.horizontal, 18)
                     .padding(.top, 2)
             }
+            if newPlan { routineSetupRow }
             List {
                 ForEach(draft) { lift in
                     row(lift)
@@ -286,6 +311,56 @@ struct PlanEditorSheet: View {
         .background(TrainCardBackground())
         .clipShape(.rect(cornerRadius: HomeLook.cardRadius, style: .continuous))
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { cardWidth = $0 }
+    }
+
+    /// Progression for the whole routine: one setup every exercise follows
+    /// unless it has its own.
+    private var routineSetupRow: some View {
+        Button { editingRoutineSetup = true } label: {
+            HStack(spacing: 11) {
+                Image(systemName: "chart.line.uptrend.xyaxis")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(TrainLook.second)
+                    .frame(width: 22)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Progression").font(TrainLook.rowName).foregroundStyle(Color.white)
+                    Text(progression?.summary ?? "Each exercise sets its own")
+                        .font(TrainLook.rowScheme).foregroundStyle(TrainLook.quietInk).monospacedDigit()
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                }
+                Spacer(minLength: Space.g1)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(TrainLook.quietInk)
+            }
+            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 16)
+        .padding(.top, 10)
+        .accessibilityLabel("Progression for this routine")
+        .accessibilityValue(progression?.summary ?? "Each exercise sets its own")
+        .accessibilityIdentifier("routineProgression")
+    }
+
+    /// The routine's setup changed: lifts that follow it take the new one.
+    private func applyRoutineSetup(_ value: ProgressionSetup?) {
+        progression = value
+        if let value {
+            draft = draft.map { $0.following(value, previous: appliedProgression) }
+        }
+        appliedProgression = value
+        savedRoutine = false
+    }
+
+    /// "10–12 reps · +1 rep · next step · routine", an older style's
+    /// summary, or "Reps and rest".
+    private func styleLabel(_ lift: Lift) -> String {
+        guard let style = lift.repStyle else { return "Reps and rest" }
+        let paused = style.paused == true ? " · paused" : ""
+        if newPlan, lift.follows(progression) { return "\(style.summary) · routine\(paused)" }
+        return style.summary + paused
     }
 
     /// A superset's rows sit on white 3.5%.
@@ -365,7 +440,7 @@ struct PlanEditorSheet: View {
             .frame(minHeight: 56)
             if TrainingMode.canTrain {
                 Button { editingStyle = lift } label: {
-                    Label(lift.repStyle?.summary ?? "Reps and rest", systemImage: "slider.horizontal.3")
+                    Label(styleLabel(lift), systemImage: "slider.horizontal.3")
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(TrainLook.second)
                         .fixedSize(horizontal: false, vertical: true)
@@ -478,13 +553,13 @@ struct PlanEditorSheet: View {
         let title = routineTitle
         guard canSave, TrainKit.valid(title) else { return }
         if let existing {
-            guard SavedRoutines.edit(existing, name: title, lifts: draft) else { saveFailed = true; return }
+            guard SavedRoutines.edit(existing, name: title, lifts: draft, progression: progression) else { saveFailed = true; return }
         } else if let prior = SavedRoutines.all.first(where: { RoutineReference.conflicts(title, with: $0.name) }) {
             replacementRoutine = prior
             duplicate = true
             return
         } else {
-            guard SavedRoutines.save(name: title, lifts: draft) else { saveFailed = true; return }
+            guard SavedRoutines.save(name: title, lifts: draft, progression: progression) else { saveFailed = true; return }
         }
         finishRoutineSave()
     }
@@ -914,6 +989,8 @@ struct RepStyleRoute: Identifiable {
     }
 
     let target: Target
+    /// The saved routine's setup, so the sheet can offer to follow it.
+    private(set) var routineDefault: ProgressionSetup? = nil
 
     init(_ active: Lift, in session: WorkoutSession) {
         id = active.id
@@ -941,6 +1018,7 @@ struct RepStyleRoute: Identifiable {
                 if let current = routine.liftList.first(where: { $0.id == active.id && $0.exerciseID == active.exerciseID }) {
                     lift = current
                     target = .routine(name: routine.name)
+                    routineDefault = routine.progression
                     return
                 }
             }
@@ -990,21 +1068,7 @@ struct RepStyleButton: View {
         .accessibilityHint("Review the rep style for \(lift.name). Today’s scoring targets stay unchanged.")
         .accessibilityIdentifier("loggerStyle-\(lift.id)")
         .sheet(item: $route) { edit in
-            switch edit.target {
-            case .today(let name, _, _), .routine(let name):
-                RepStyleSheet(lift: edit.lift, editable: true, editRest: session.partner(of: lift.id) == nil,
-                              program: false,
-                              scope: "Save to \(name) for next time, even if you discard this workout. Today’s sets stay unchanged.",
-                              submit: "Save") { change, _, preference in
-                    guard edit.save(change, in: session) else { return false }
-                    if let preference { UserDefaults.standard.set(preference.rawValue, forKey: RepPace.preferenceKey) }
-                    return true
-                }
-            case .program:
-                guidance("To change a range, choose Edit on this program day between workouts. For a fixed program, create a separate routine in Plans.")
-            case .unsaved:
-                guidance("This workout has no matching saved plan. To choose a progression style, create a routine in Plans.")
-            }
+            RepStyleRouteSheet(edit: edit, lift: lift) { route = nil }
         }
     }
 
@@ -1015,6 +1079,29 @@ struct RepStyleButton: View {
             return "Review smaller rep steps"
         }
         return "Reps and rest"
+    }
+}
+
+/// What Reps and rest opens from the logger (its button and the lift's
+/// menu): the setup sheet for a routine or today's plan, else a note.
+struct RepStyleRouteSheet: View {
+    let edit: RepStyleRoute
+    let lift: Lift
+    let close: () -> Void
+    @Environment(WorkoutSession.self) private var session
+
+    var body: some View {
+        switch edit.target {
+        case .today(let name, _, _), .routine(let name):
+            ProgressionSheet(lift: edit.lift, routineDefault: edit.routineDefault,
+                             editRest: session.partner(of: lift.id) == nil,
+                             scope: "Saves to \(name) for next time, even if you discard this workout. Today’s sets stay unchanged.",
+                             submit: "Save") { change in edit.save(change, in: session) }
+        case .program:
+            guidance("To change a range, choose Edit on this program day between workouts. For a fixed program, create a separate routine in Plans.")
+        case .unsaved:
+            guidance("This workout has no matching saved plan. To set up progression, create a routine in Plans.")
+        }
     }
 
     private func guidance(_ text: String) -> some View {
@@ -1031,7 +1118,7 @@ struct RepStyleButton: View {
             .navigationTitle("Reps and rest")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Close") { route = nil } }
+                ToolbarItem(placement: .confirmationAction) { Button("Close") { close() } }
             }
         }
         .bruutSheet([.medium, .large])

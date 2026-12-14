@@ -21,7 +21,13 @@ struct RoutineCoachingTests {
         let limit = Progression.Numbers(weight: Units.pounds(25, .kg), reps: 10)
         let small = Progression.Numbers(weight: Units.pounds(22.5, .kg), reps: 10)
         #expect(Progression.up(limit, kit: k) == .init(weight: Units.pounds(27.5, .kg), reps: 10))
-        #expect(Progression.up(small, kit: k) == .init(weight: small.weight, reps: 11))
+        // 22.5 to 25 kg is 11%, but it is the rack's usual 2.5 kg gap: the
+        // first equipment step passes the cap (build 19; a rep until build 18).
+        #expect(Progression.up(small, kit: k) == .init(weight: Units.pounds(25, .kg), reps: 10))
+        // Past a missing size the cap still holds, on the kilogram marks.
+        var gap = k
+        gap.rack = DumbbellRack(slots: Array(stride(from: 25, through: 500, by: 25)), missing: [250], unit: .kg)
+        #expect(Progression.up(small, kit: gap) == .init(weight: small.weight, reps: 11))
     }
 
     @Test func reportTheOriginalPositionAndSide() throws {

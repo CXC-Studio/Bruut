@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Bruut Pro. Closable, and logging stays free either way. Yearly is
+/// Bruut Plus (named Pro until build 19). Closable, and logging stays free either way. Yearly is
 /// picked by default and is the only plan with the free week. The billed
 /// price is always the biggest price on screen.
 ///
@@ -86,13 +86,13 @@ struct PaywallView: View {
 
     private var heading: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ObCaps(text: lead ?? "Bruut Pro")
+            ObCaps(text: lead ?? "Bruut Plus")
                 .padding(.horizontal, 22)
             Group {
                 if store.trialEligible {
                     ObQuestion(lines: [("Try it free", ""), ("for ", "\(Store.trialDays) days")], tone: tone)
                 } else {
-                    ObQuestion(lines: [("Get Bruut Pro", "")], tone: tone)
+                    ObQuestion(lines: [("Get Bruut Plus", "")], tone: tone)
                 }
             }
             .padding(.horizontal, 20)

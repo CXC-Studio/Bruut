@@ -3,7 +3,8 @@ import Observation
 import StoreKit
 import UserNotifications
 
-/// Bruut Pro through StoreKit 2. Runs against the local StoreKit config in
+/// Bruut Plus (called Pro until build 19; the code names `isPro`, `offersPro`
+/// and the `.pro.` product ids keep the old name) through StoreKit 2. Runs against the local StoreKit config in
 /// StoreKit/Bruut.storekit until real products exist in App Store Connect.
 ///
 /// Existing subscriptions can be managed or restored in adult Settings.
@@ -94,8 +95,8 @@ final class Store {
 
         var message: String {
             switch self {
-            case .verified: "The App Store confirmed a Bruut Pro subscription."
-            case .noVerifiedPurchase: "No active Bruut Pro purchase was verified. Check subscriptions in your Apple Account."
+            case .verified: "The App Store confirmed a Bruut Plus subscription."
+            case .noVerifiedPurchase: "No active Bruut Plus purchase was verified. Check subscriptions in your Apple Account."
             case .unavailable: "Couldn’t check purchases. Check your connection and try again."
             }
         }

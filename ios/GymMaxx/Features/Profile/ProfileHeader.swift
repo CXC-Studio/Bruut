@@ -161,7 +161,7 @@ struct ProfileHeader: View {
                         .font(ProfileStyle.identity)
                         .accessibilityAddTraits(.isHeader)
                     NavigationLink { SettingsView(section: .subscriptions) } label: {
-                        Text(Store.shared.isPro ? "PRO" : "FREE")
+                        Text(Store.shared.isPro ? "PLUS" : "FREE")
                             .font(.caption2.bold()).tracking(1)
                             .padding(.horizontal, 8).padding(.vertical, 4)
                             .overlay { Capsule().strokeBorder(ProfileStyle.edge) }

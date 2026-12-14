@@ -167,6 +167,10 @@ nonisolated struct SavedPlan: Codable, Sendable {
     var version = SavedPlan.currentVersion
     var name: String
     var lifts: [SavedLift]
+    /// The routine's progression default (build 19). Absent in every plan
+    /// saved before it. Each lift still carries its own rule: the editor
+    /// writes this default onto lifts that follow it.
+    var progression: ProgressionSetup? = nil
 }
 
 /// Today's plan between workouts, so a finished workout comes back as

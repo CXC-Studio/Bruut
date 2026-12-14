@@ -57,7 +57,7 @@ nonisolated struct SharedRoutine: Codable, Identifiable, Equatable {
                   (1...100).contains(item.sets) && (1...1_000).contains(item.reps) &&
                   (0...3_600).contains(item.rest) && (0...100_000).contains(item.weight ?? 0) &&
                   (item.repStyle?.isValid(count: item.sets) ?? true) &&
-                  item.repStyle?.kind != .paced && item.repStyle == item.repStyle?.shared &&
+                  (item.repStyle?.kind != .paced || item.repStyle?.isSetup == true) && item.repStyle == item.repStyle?.shared &&
                   (item.repStyle.map { item.reps >= $0.low && item.reps <= $0.high } ?? true)
               })
         else { return nil }
@@ -82,6 +82,12 @@ struct RoutineShareSelection: Identifiable {
     @MainActor init(preview: TodayWorkout?, session: WorkoutSession) {
         source = preview.map { $0.isProgramDay ? "Program day" : "My plan" } ?? "Workout in progress"
         snapshot = Self.capture(preview, session: session)
+    }
+
+    /// A personal pace stays on this phone; a build 19 setup travels.
+    private static func shareable(_ style: RepStyle?) -> RepStyle? {
+        guard let style, style.kind != .paced || style.isSetup else { return nil }
+        return style.shared
     }
 
     /// Keep exercise names intact. The receiving sheet cannot distinguish
@@ -117,7 +123,7 @@ struct RoutineShareSelection: Identifiable {
                 let uniform = canDescribeLoad(item.lift) && item.sets.allSatisfy { $0.weight == first.weight }
                 rows.append(.init(id: "slot-\(rows.count)", name: item.lift.name, sets: item.sets.count,
                                   reps: first.reps, rest: WorkoutSession.baseRest(for: item.lift).seconds, weight: uniform ? first.weight : nil,
-                                  repStyle: item.lift.repStyle?.kind == .paced ? nil : item.lift.repStyle?.shared))
+                                  repStyle: Self.shareable(item.lift.repStyle)))
             }
         } else {
             guard session.isActive, session.hasShareableProgramTargets else { return nil }
@@ -131,7 +137,7 @@ struct RoutineShareSelection: Identifiable {
                 }
                 rows.append(.init(id: "slot-\(rows.count)", name: lift.name, sets: sets.count,
                                   reps: lift.reps, rest: WorkoutSession.baseRest(for: lift).seconds, weight: exact ? first.weight : nil,
-                                  repStyle: lift.repStyle?.kind == .paced ? nil : lift.repStyle?.shared))
+                                  repStyle: Self.shareable(lift.repStyle)))
             }
         }
         return SharedRoutine(name: preview?.name ?? session.title, from: SharedRoutine.sender, items: rows)

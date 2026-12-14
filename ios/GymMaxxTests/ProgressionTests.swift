@@ -63,12 +63,14 @@ struct ProgressionTests {
         #expect(plan.sets.map(\.reps) == [10, 10])
     }
 
-    @Test func lightDumbbellsAddARepWhenTheNextPairIsABigJump() throws {
-        // 20 to 25 is 25%: one more rep at 20 instead.
+    @Test func lightDumbbellsTakeTheNextPairAsTheFirstStep() throws {
+        // 20 to 25 is 25%, but it is the rack's usual 5 lb gap: the first
+        // equipment step always passes the cap (build 19). Until build 18
+        // this added a rep at 20 instead.
         let last = [N(weight: 20, reps: 12), N(weight: 20, reps: 12)]
         let plan = try #require(Progression.plan(kit: kit(.dumbbell), targetReps: 12, count: 2, last: last, readiness: nil))
-        #expect(plan.sets == [N(weight: 20, reps: 13), N(weight: 20, reps: 13)])
-        #expect(plan.reason == "One more rep: the next pair is a big jump")
+        #expect(plan.sets == [N(weight: 25, reps: 12), N(weight: 25, reps: 12)])
+        #expect(plan.reason == "Up 5 lb: all sets hit last time")
     }
 
     @Test func dumbbellsNeverGoPastYourHeaviestPair() throws {
@@ -178,10 +180,13 @@ struct ProgressionTests {
         #expect(easier.sets == [N(weight: 45, reps: 8)])
     }
 
-    @Test func aLargeKettlebellGapAddsARep() throws {
+    @Test func theNextKettlebellIsOneEquipmentStep() throws {
+        // 26 to 35 lb (12 to 16 kg) is the next bell that exists: one step,
+        // allowed past 10% (build 19). Until build 18 this added a rep.
         let last = [N(weight: 26, reps: 10)]
         let plan = try #require(Progression.plan(kit: kit(.kettlebell), targetReps: 10, count: 1, last: last, readiness: nil))
-        #expect(plan.sets == [N(weight: 26, reps: 11)])
+        let bell = try #require(Loading.kettlebells.first { $0 > 26 })
+        #expect(plan.sets == [N(weight: bell, reps: 10)])
     }
 
     @Test func aTargetsChoiceOverridesTheRule() throws {
@@ -205,12 +210,16 @@ struct ProgressionTests {
 
     @Test func automaticStepsRespectTheCapAndKit() {
         let press = N(weight: 45, reps: 8)
-        #expect(Progression.up(press, kit: kit(.barbell)) == N(weight: 45, reps: 9))
+        // The empty bar's first step passes the cap (build 19).
+        #expect(Progression.up(press, kit: kit(.barbell)) == N(weight: 50, reps: 8))
         #expect(Progression.down(press, kit: kit(.barbell)) == press)
         #expect(Progression.up(N(weight: 50, reps: 8), kit: kit(.barbell)).weight == 55)
         let machine = kit(.machine, step: 10)
         let ceiling = N(weight: 20, reps: 20)
-        #expect(Progression.up(ceiling, kit: machine) == ceiling)
+        // One 10 lb pin from 20 is the stack's first step.
+        #expect(Progression.up(ceiling, kit: machine) == N(weight: 30, reps: 20))
+        // A wider step than the kit's first is still capped.
+        #expect(!Progression.withinCap(from: 45, to: 55, unit: .lb, firstStep: 50))
         var limited = kit(.barbell)
         limited.plates = [45]
         #expect(Progression.up(N(weight: 135, reps: 5), kit: limited).weight == 135)
