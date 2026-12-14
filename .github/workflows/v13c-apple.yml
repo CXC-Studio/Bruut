@@ -22,7 +22,8 @@ jobs:
         suite: [standard-Debug, manual-Debug, standard-Release, manual-Release]
     name: ${{ matrix.suite }}
     runs-on: macos-26
-    timeout-minutes: 33
+    # Build 17's Release jobs used 29 and 32 of 33 minutes; leave room on a slow runner.
+    timeout-minutes: 45
     env:
       SUITE: ${{ matrix.suite }}
       HOMEBREW_NO_AUTO_UPDATE: '1'
