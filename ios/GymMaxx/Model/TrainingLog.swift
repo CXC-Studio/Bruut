@@ -253,6 +253,12 @@ enum TrainingLog {
         return calendar.dateComponents([.day], from: calendar.startOfDay(for: last), to: calendar.startOfDay(for: now)).day
     }
 
+    /// Build 21: the last workout of any kind by `now` (the date behind
+    /// `daysSinceLast`), nil with no history. Breaks are counted from it.
+    static func lastVisit(now: Date = .now) -> Date? {
+        verifiedVisits(logs, now: now).lazy.map(\.date).max()
+    }
+
     /// One date per visit and one visit per supplied session ID. Count
     /// conflicts before filtering by time so a future duplicate cannot
     /// make the remaining copy look trustworthy.

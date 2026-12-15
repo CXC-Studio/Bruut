@@ -129,8 +129,11 @@ struct ProgramEngineTests {
             let squat = try #require(choices.first)
             #expect(squat.current == 45)
             #expect(squat.options == [50])
-            let arbitrary = ProgramRun.setWorkingWeight(135, for: squat, program: p, inputs: kit)
+            // Build 21 takes a typed weight the kit makes (135 now passes:
+            // LogicV21Tests). One the kit can't make, or a typo, still fails.
+            let arbitrary = ProgramRun.setWorkingWeight(137, for: squat, program: p, inputs: kit)
             #expect(!arbitrary)
+            #expect(!ProgramRun.setWorkingWeight(1005, for: squat, program: p, inputs: kit))
             var changed = kit
             changed.barCanLoad = { $0 != 50 }
             let invalid = ProgramRun.setWorkingWeight(50, for: squat, program: p, inputs: changed)

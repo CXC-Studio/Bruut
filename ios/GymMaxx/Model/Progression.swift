@@ -1204,8 +1204,10 @@ extension Progression {
 
     /// Post-eligibility adapter for both the routine preview and Start.
     /// Never score the editable prefill or guess the other side.
+    /// `stall` (build 21): no break, unit change or other hold applies, so the
+    /// routine's recent visits may answer a stall (`RoutineStall`).
     static func routineStyle(_ style: RepStyle, lift: Lift, kit: Kit, baseline: LoggedSet?,
-                             original: [Numbers], eligible: Bool, reason: String) -> Plan {
+                             original: [Numbers], eligible: Bool, reason: String, stall: Bool = false) -> Plan {
         guard style.isValid(count: lift.sets) else {
             return Plan(sets: original, reason: "Check the rep style in Edit before increasing.", choice: nil)
         }
@@ -1217,6 +1219,20 @@ extension Progression {
             } : original
         let base = prior?.targets.map(\.numbers) ?? authored
         if let adjustment = startIfUnavailable(base, kit: kit) { return adjustment }
+        // Build 21: a way back after a big step, the stall answer, and the
+        // higher top a retry builds to. Only from the same plan's visits.
+        var effective = style
+        if stall, style.isSetup, let prior, !prior.program, !prior.temporary, prior.repStyle?.scoring == style.scoring {
+            let visits = LiftHistory.routineVisits(for: lift)
+            if visits.first?.requested == base {
+                if let answer = RoutineStall.stepBack(style: style, kit: kit, routineWeight: lift.today, visits: visits)
+                    ?? RoutineStall.drop(kit: kit, visits: visits) {
+                    return answer
+                }
+                let top = RoutineStall.top(style: style, kit: kit, visits: visits)
+                if top > style.high { effective.high = top }
+            }
+        }
         guard eligible, let baseline, let prior, prior.repStyle?.scoring == style.scoring,
               prior.occurrence == lift.id, prior.exerciseID == lift.exerciseID, !prior.program, !prior.temporary else {
             var why = prior == nil ? "\(reason) \(style.summary)" : reason
@@ -1234,7 +1250,7 @@ extension Progression {
             guard matches.count == 1, let row = matches.first else { return nil }
             return Numbers(weight: row.weight, reps: row.reps, repsRight: row.repsRight)
         }
-        guard var result = styled(style, kit: kit, requested: base, actual: actual,
+        guard var result = styled(effective, kit: kit, requested: base, actual: actual,
                                   name: style.isSetup ? lift.name : nil) else {
             return Plan(sets: original, reason: "Check the rep style in Edit before increasing.", choice: nil)
         }

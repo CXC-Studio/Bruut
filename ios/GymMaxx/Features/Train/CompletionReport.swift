@@ -479,7 +479,7 @@ struct CompletionReport {
             if let baseline {
                 plan = Progression.routineStyle(style, lift: lift, kit: kit, baseline: baseline,
                                                 original: last, eligible: baseline.qualified == true,
-                                                reason: "Repeat the planned sets before increasing.")
+                                                reason: "Repeat the planned sets before increasing.", stall: true)
             } else {
                 let actual = request.targets.compactMap { target -> Progression.Numbers? in
                     guard let row = done.first(where: { $0.done && $0.id == target.id }) else { return nil }
@@ -491,8 +491,13 @@ struct CompletionReport {
                 plan = made
             }
         } else {
-            guard let made = Progression.plan(kit: kit, targetReps: lift.reps, count: max(planned, last.count),
+            guard var made = Progression.plan(kit: kit, targetReps: lift.reps, count: max(planned, last.count),
                                               last: last, readiness: nil, qualified: review?.qualified) else { return nil }
+            // Build 21: the same stall answer Start will give next time.
+            if baseline != nil, review?.qualified == false, made.choice == .repeatLast {
+                let visits = LiftHistory.routineVisits(for: lift)
+                if visits.first?.requested == last, let drop = RoutineStall.drop(kit: kit, visits: visits) { made = drop }
+            }
             plan = made
         }
         guard let firstLast = last.first, let first = plan.sets.first,
@@ -515,6 +520,10 @@ struct CompletionReport {
            let check = LiftHistory.reviewContext(for: lift, baseline: baseline, proposed: plan.sets, now: .now) {
             return NextPlan(text: check, verdict: "Review", scheme: "Check load",
                             weight: firstLast.weight, showDetail: true)
+        }
+        // Build 21: a step back or a stall answer says why on its own line.
+        if plan.choice == .lighter, let why = plan.reason {
+            return NextPlan(text: why, verdict: "Lighter", scheme: scheme, weight: first.weight, showDetail: true)
         }
         // Describe only the already selected plan. Preserve holds and review
         // warnings verbatim, including an unavailable authorized plate step.

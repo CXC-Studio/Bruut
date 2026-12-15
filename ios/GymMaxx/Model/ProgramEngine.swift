@@ -247,6 +247,12 @@ nonisolated struct SlotMemory: Codable, Hashable, Sendable {
     var repStyle: RepStyle? = nil
     /// Keep both sides only where an aggregate per side needs them.
     var sideRows: [Progression.Numbers]? = nil
+    /// Build 21: visits that wrote this memory, for `StartingWeights.window`.
+    /// Absent in older runs, which count as past the window.
+    var visits: Int? = nil
+    /// Build 21: the weight the lifter logged when it became this working
+    /// weight (or set this training max), for the reason line.
+    var adoptedFrom: Int? = nil
 
     var comparable: SlotMemory {
         let metTargets = targets.map { requested in
@@ -586,7 +592,8 @@ enum ProgramRules {
             }
             return SlotMemory(weight: next, reps: reps, hit: true, planned: reps.count, loadUnit: unit,
                               stationID: p.stationID, scoredAt: scoredAt, targets: p.reps, baseSets: p.baseSets,
-                              testedMax: tm, bar: p.ladderBar, plates: p.ladderPlates)
+                              testedMax: tm, bar: p.ladderBar, plates: p.ladderPlates,
+                              visits: StartingWeights.nextVisits(after: before))
         }
         let limit = p.kind == .record ? 2 : 3
         let same = p.recheck != true && before?.scoreVersion == 1 && before?.weight == p.weight &&
@@ -602,7 +609,8 @@ enum ProgramRules {
         return SlotMemory(weight: p.weight, reps: reps, hit: hit, planned: reps.count, misses: misses,
                           retry: hit ? nil : p.reps, stage: p.stage, loadUnit: unit, stationID: p.stationID,
                           scoredAt: scoredAt, targets: p.reps, baseSets: p.baseSets, bar: p.ladderBar, plates: p.ladderPlates,
-                          belowRange: belowRange, repStyle: p.repStyle, sideRows: sideRows)
+                          belowRange: belowRange, repStyle: p.repStyle, sideRows: sideRows,
+                          visits: StartingWeights.nextVisits(after: before))
     }
 }
 
@@ -707,6 +715,9 @@ enum ProgramEngine {
             set { evaluationDate = newValue }
         }
         var liveKit = false
+        /// Build 21: the lifter's last workout of any kind at an instant, for
+        /// `BreakRule`. Nil when unknown: then each lift's own gap decides.
+        var lastWorkout: (Date) -> Date? = { _ in nil }
 
         // The legacy argument cannot change a live prescription.
         static func live(readiness _: ProgramMath.Readiness, comeback: Int) -> Inputs {
@@ -715,7 +726,7 @@ enum ProgramEngine {
                    unit: Loading.unit, kiloStack: { Loading.stepValue($0) }, comeback: comeback,
                    returnCeiling: { ProgramEngine.returnCeiling($0) },
                    configuredBar: Loading.barPounds, barPlates: Loading.plates, barCanLoad: { $0 >= Loading.barPounds && Loading.perSide($0).left == 0 },
-                   liveKit: true)
+                   liveKit: true, lastWorkout: { TrainingLog.lastVisit(now: $0) })
         }
 
         /// No log, a full gym, the standard rack, as written.
@@ -1203,6 +1214,12 @@ enum ProgramEngine {
 
     private static func progressReason(_ old: SlotMemory?, request p: Prescribed, block: Bool) -> String? {
         guard p.recheck != true, !p.eased, let old else { return nil }
+        // Build 21: a weight taken from the lifter's own sets says so.
+        if let from = old.adoptedFrom, old.reps.isEmpty, let unit = p.loadUnit {
+            let start = "Starting from the \(Units.text(from, unit)) you lifted last time"
+            if let tm = p.trainingMax { return "\(start): training max \(Units.text(tm, unit))." }
+            return start + "."
+        }
         if block && old.planned > 0 && p.reps.count > old.planned {
             return "The block adds sets · \(old.planned) → \(p.reps.count). Keep the same weight."
         }
@@ -1263,6 +1280,21 @@ enum ProgramEngine {
         let cal = TrainingLog.calendar
         let days = cal.dateComponents([.day], from: cal.startOfDay(for: date), to: cal.startOfDay(for: now)).day
         return !(0..<TrainingLog.returnDays).contains(days ?? TrainingLog.returnDays)
+    }
+
+    /// Build 21: a scored lift repeats before increasing after a break counted
+    /// from the last workout of any kind (`BreakRule`). With no last workout
+    /// this is the lift's own gap, as `needsRecheck(since:now:)`.
+    static func needsRecheck(since date: Date?, now: Date, lastWorkout: Date?) -> Bool {
+        guard let date else { return false }
+        guard date <= now else { return true }
+        let cal = TrainingLog.calendar
+        func days(_ from: Date) -> Int? {
+            cal.dateComponents([.day], from: cal.startOfDay(for: from), to: cal.startOfDay(for: now)).day
+        }
+        guard let lift = days(date) else { return true }
+        let latest = lastWorkout.flatMap { $0 <= now ? max($0, date) : nil }
+        return BreakRule.holds(liftGap: lift, sinceAnyWorkout: latest.flatMap(days))
     }
 
     /// A block's sets for a week: about 1.3, 1.6 then 2 times the first
@@ -1376,7 +1408,7 @@ enum ProgramEngine {
         // Before dated scores, a saved baseline could outlive a break.
         // Undated hits and misses hold until a new comparable visit.
         let undated = memory.map { $0.scoredAt == nil && ($0.hit || $0.misses > 0) } ?? false
-        let expired = needsRecheck(since: memory?.scoredAt, now: inputs.now)
+        let expired = needsRecheck(since: memory?.scoredAt, now: inputs.now, lastWorkout: inputs.lastWorkout(inputs.now))
         let unsupported = inputs.liveKit && !reviewLoad && !undated && memory.map {
             ($0.hit || $0.misses > 0) && !scoreIsSupported($0, exercise: e, program: run.program, now: inputs.now)
         } == true
@@ -1597,7 +1629,8 @@ enum ProgramEngine {
                                loadUnit: inputs.unit, stationKit: scoped ? kit : nil,
                                stationExerciseID: scoped ? e.id : nil, stationID: station,
                                reviewLoad: (reviewLoad || missingPair || changedBar) ? true : nil,
-                               baseSets: slot.sets, provisional: memory == nil || memory?.reps.isEmpty == true ? true : nil,
+                               baseSets: slot.sets,
+                               provisional: memory == nil || (memory?.reps.isEmpty == true && memory?.adoptedFrom == nil) ? true : nil,
                                recheck: recheck ? true : nil, previousMiss: previousMiss,
                                replaces: e.name == slot.lift ? nil : slot.lift, weeklyBase: weeklyBase,
                                livePair: inputs.liveKit && e.equipment == .dumbbell ? sets.first?.weight : nil,
@@ -1887,6 +1920,32 @@ enum ProgramEngine {
                                 prescription: request,
                                 lift: e.name, unit: inputs.unit, options: options)
         }
+    }
+
+    /// Build 21: Working weights takes a typed number. A working weight snaps
+    /// to the nearest weight the kit makes; a training max to the program's
+    /// 5 lb (2.5 kg) grid, never under the bar. Nil above
+    /// `StartingWeights.ceiling`, for a temporary choice, or when nothing fits.
+    static func typedWeight(_ pounds: Int, for choice: WeightChoice, inputs: Inputs) -> Int? {
+        guard (1...StartingWeights.ceiling).contains(pounds), !choice.prescription.eased,
+              let e = ExerciseLibrary.named(choice.lift),
+              e.equipment != .bodyweight, e.equipment != .assisted else { return nil }
+        if choice.prescription.trainingMax != nil {
+            let tm = ProgramMath.round(Double(pounds), step: 5, unit: inputs.unit)
+            return tm >= max(1, inputs.configuredBar ?? 45) && tm <= StartingWeights.ceiling ? tm : nil
+        }
+        let snapped = snap(pounds, e, inputs)
+        guard (1...StartingWeights.ceiling).contains(snapped), loads(snapped, e, inputs) else { return nil }
+        return snapped
+    }
+
+    /// Build 21: the kit makes exactly this weight (a bar loaded to it, a
+    /// pair you own, a bell, a pin).
+    static func loads(_ w: Int, _ e: Exercise, _ inputs: Inputs) -> Bool {
+        guard w > 0, snap(w, e, inputs) == w else { return false }
+        if e.equipment == .barbell && !inputs.barCanLoad(w) { return false }
+        if e.equipment == .dumbbell && !inputs.rack.owns(w) { return false }
+        return true
     }
 
     private static func kitStep(_ w: Int, _ e: Exercise, inc: Int, _ inputs: Inputs) -> Int? {
@@ -2197,12 +2256,16 @@ enum ProgramRun {
     /// at confirmation. Set a baseline without fabricating a successful set.
     static func setWorkingWeight(_ weight: Int, for choice: ProgramEngine.WeightChoice,
                                  program: TrainingProgram, inputs: ProgramEngine.Inputs) -> Bool {
-        guard selected(program.id) != nil, choice.options.contains(weight), choice.prescription.matchesCurrentEquipment,
+        guard selected(program.id) != nil, choice.prescription.matchesCurrentEquipment,
               saved == nil || saved?.program == program.id else { return false }
         var current = run(for: program)
         // A program chosen before runs were saved still has a valid day 1.
         if progress(for: program) == nil { current.started = choice.preview.started }
         let kit = inputs.liveKit ? ProgramEngine.Inputs.live(readiness: .green, comeback: ProgramToday.comeback) : inputs
+        // One step either way, or (build 21) a typed weight the kit makes.
+        guard choice.options.contains(weight) ||
+                (!choice.prescription.eased && ProgramEngine.typedWeight(weight, for: choice, inputs: kit) == weight)
+        else { return false }
         guard inputs.comeback == 0, inputs.readiness == .green,
               ProgramEngine.weightChoices(program, run: current, inputs: kit).contains(choice) else { return false }
         let p = choice.prescription
@@ -2233,8 +2296,10 @@ enum ProgramRun {
                       ProgramEngine.scoreIsSupported(score, exercise: exercise, program: current.program, now: now)
                 else { return nil }
             }
-            guard ProgramEngine.needsRecheck(since: date, now: preview.evaluatedAt) ==
-                    ProgramEngine.needsRecheck(since: date, now: now) else { return nil }
+            guard ProgramEngine.needsRecheck(since: date, now: preview.evaluatedAt,
+                                             lastWorkout: TrainingLog.lastVisit(now: preview.evaluatedAt)) ==
+                    ProgramEngine.needsRecheck(since: date, now: now, lastWorkout: TrainingLog.lastVisit(now: now))
+            else { return nil }
         }
         // A new Start replaces an orphaned open from a previous interruption.
         // WorkoutSession compares the returned token before Finish or discard.
@@ -2289,8 +2354,15 @@ enum ProgramRun {
                                                        baseSets: p.baseSets, bar: p.ladderBar, plates: p.ladderPlates)
                 }
             }
-            guard var m = ProgramRules.remember(p, done: rows, before: current.memory[p.key],
-                                               scoredAt: open.startedAt) else { continue }
+            var scored = ProgramRules.remember(p, done: rows, before: current.memory[p.key], scoredAt: open.startedAt)
+            // Build 21: a lift's first visits can adopt the lifter's own weight.
+            if scored == nil, let name = p.liveLift, let e = ExerciseLibrary.named(name), e.id == p.liveExerciseID {
+                let inputs = ProgramEngine.Inputs.live(readiness: .green, comeback: 0)
+                scored = ProgramRules.adoption(p, done: rows, before: current.memory[p.key], scoredAt: open.startedAt,
+                                               equipment: e.equipment, bar: p.ladderBar ?? Loading.barPounds,
+                                               loads: { ProgramEngine.loads($0, e, inputs) })
+            }
+            guard var m = scored else { continue }
             if let sessionID {
                 guard let token = open.startID, let exercise = p.liveExerciseID else { continue }
                 m.source = .init(session: sessionID, start: token, occurrence: "\(exercise)-p\(p.slot)",

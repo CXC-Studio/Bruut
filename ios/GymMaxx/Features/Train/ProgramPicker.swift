@@ -209,15 +209,44 @@ enum ProgramState {
     /// Finishing a waves day, before it moves on: on the heavy week, the
     /// main lift's top set is kept as its test when it counts
     /// (`ProgramMath.waveTest`). `sets` are the main lift's ticked sets.
-    static func finishDay(sets: [(weight: Int, reps: Int)], now: Date = .now) {
+    static func finishDay(sets: [(weight: Int, reps: Int)], logged: [(weight: Int, reps: Int)] = [], now: Date = .now) {
         let eased = defaults.bool(forKey: easedKey)
         let frozen = matchingStart(now: now)
         defaults.removeObject(forKey: easedKey)
         defaults.removeObject(forKey: startMaxKey)
+        if !eased, let frozen { adoptStart(tm: frozen.max, logged: logged) }
         guard week == 2, let frozen,
               let reps = ProgramMath.waveTest(sets: sets, tm: frozen.max, eased: eased, bar: Loading.barPounds,
                                                 plates: Loading.plates) else { return }
         recordTest(lift, reps: reps, wave: wave, testedMax: frozen.max, now: frozen.date)
+    }
+
+    // MARK: Starting from your own weights (build 21)
+
+    static let startKey = "waveStartFrom"
+
+    /// While today's lift is still on the empty bar, a main set logged
+    /// heavier than asked and fully completed sets its training max
+    /// (`ProgramMath.startingMax`), so a new install leaves the bar.
+    private static func adoptStart(tm: Int, logged: [(weight: Int, reps: Int)]) {
+        let bar = Loading.barPounds
+        let asked = ProgramMath.day(ProgramMath.waveWeek(week), tm: tm, readiness: .green, bar: bar, plates: Loading.plates)
+            .map { (weight: $0.weight, reps: $0.reps) }
+        guard asked.count == logged.count,
+              let start = ProgramMath.startingMax(tm: tm, bar: bar, asked: asked, logged: logged,
+                                                  percent: tmPercent, unit: Units.current) else { return }
+        let main = lift
+        main.setTrainingMax(start.max)
+        var all = defaults.dictionary(forKey: startKey) as? [String: [Int]] ?? [:]
+        all[main.rawValue] = [start.from, start.max]
+        defaults.set(all, forKey: startKey)
+    }
+
+    /// The day's reason line after a start from your own weight.
+    static func startNote(_ lift: MainLift) -> String? {
+        guard let kept = (defaults.dictionary(forKey: startKey) as? [String: [Int]])?[lift.rawValue],
+              kept.count == 2, kept[1] == lift.trainingMax else { return nil }
+        return "Starting from the \(Units.text(kept[0])) you lifted last time: training max \(Units.text(kept[1]))."
     }
 }
 
@@ -556,6 +585,10 @@ struct ProgramDetailView: View {
     @State private var pendingWeight: WeightChange?
     @State private var confirmWeight = false
     @State private var weightMessage: String?
+    /// Build 21: the lift whose weight is being typed in Working weights.
+    @State private var typing: ProgramEngine.WeightChoice?
+    @State private var showTyping = false
+    @State private var typedWeight = ""
     private struct SetChange {
         let run: ProgramProgress
         let lift: String
@@ -863,7 +896,7 @@ struct ProgramDetailView: View {
         if !choices.isEmpty {
             VStack(alignment: .leading, spacing: Space.g2) {
                 TileHead(title: "Working weights", trailing: "Next workout")
-                Text("Automatic increases stop at 10%, after one equipment step. Choose a familiar weight or review a temporary weight after changing units.").tSub()
+                Text("Type the weight you already lift, or pick one step up or down. Automatic increases stop at 10%, after one equipment step. Review a temporary weight after changing units.").tSub()
                     .padding(.horizontal, 16)
                 ForEach(choices) { choice in
                     let adopting = choice.prescription.eased
@@ -883,6 +916,14 @@ struct ProgramDetailView: View {
                                     confirmWeight = true
                                 }
                             }
+                            if !adopting {
+                                Button(choice.prescription.trainingMax != nil ? "Type a training max" : "Type a weight") {
+                                    typing = choice
+                                    typedWeight = ""
+                                    showTyping = true
+                                }
+                                .accessibilityIdentifier("typeWorkingWeight-\(choice.id)")
+                            }
                         } label: {
                             Label(adopting ? "Review" : "Change", systemImage: "chevron.up.chevron.down").font(.subheadline.weight(.medium))
                                 .frame(minHeight: 44)
@@ -896,7 +937,28 @@ struct ProgramDetailView: View {
             }
             .padding(.bottom, Space.g3)
             .aheadTile()
+            .alert(typing?.prescription.trainingMax != nil ? "Your training max" : "Your working weight",
+                   isPresented: $showTyping, presenting: typing) { choice in
+                TextField("Weight in \(choice.unit.spoken)", text: $typedWeight)
+                    .keyboardType(choice.unit == .kg ? .decimalPad : .numberPad)
+                Button("Use this weight") { useTyped(choice) }
+                Button("Cancel", role: .cancel) {}
+            } message: { choice in
+                Text("Type the weight you use for \(choice.lift) now. It snaps to the nearest weight your equipment loads and replaces this lift’s progression target. Your log stays unchanged.")
+            }
         }
+    }
+
+    /// Build 21: a typed working weight, snapped to the kit, saved at once
+    /// (the lifter typed it and pressed Use).
+    private func useTyped(_ choice: ProgramEngine.WeightChoice) {
+        guard let value = Units.typed(typedWeight.trimmingCharacters(in: .whitespaces), choice.unit),
+              let weight = ProgramEngine.typedWeight(Units.pounds(value, choice.unit), for: choice, inputs: weightInputs)
+        else {
+            weightMessage = "Type a weight your equipment loads, up to \(Units.text(StartingWeights.ceiling, choice.unit))."
+            return
+        }
+        confirm(WeightChange(choice: choice, weight: weight))
     }
 
     private func confirm(_ change: WeightChange) {
@@ -1474,6 +1536,7 @@ struct ProgramDayView: View {
 
     private var line: String {
         if comeback > 0 { return "First day back. Check the weights below. No all-out test today." }
+        if let start = ProgramState.startNote(lift) { return start }
         return "Your program sets today’s weights."
     }
 

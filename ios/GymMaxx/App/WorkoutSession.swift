@@ -830,13 +830,17 @@ final class WorkoutSession {
         // before automatic progression. An explicit Targets choice is separate.
         let unitChanged = baseline?.prescription?.displayUnit != Units.current.rawValue
             && prior?.contains(where: { $0.weight > 0 }) == true
-        let qualified = !unitChanged && gap >= 0 && gap < TrainingLog.returnDays && baseline?.qualified == true
+        // Build 21: a break is counted from the last workout of any kind
+        // (`BreakRule`); a lift away for more than four weeks still repeats.
+        let held = gap >= 0 && BreakRule.holds(liftGap: gap, sinceAnyWorkout: TrainingLog.daysSinceLast(now: now))
+        let qualified = !unitChanged && gap >= 0 && !held && baseline?.qualified == true
+        let stall = baseline != nil && !unitChanged && gap >= 0 && !held
         let reason: String
         if unitChanged {
             reason = "Check the weight unit before increasing."
         } else if gap < 0 {
             reason = "Check the last workout date. Targets stay the same."
-        } else if gap >= TrainingLog.returnDays {
+        } else if held {
             if let review = rotationReview(lift, now: now), let next = review.plan.sets.first {
                 reason = review.gap <= 17
                     ? "You earned \(Units.text(next.weight)) last time. Review in Targets or repeat today."
@@ -855,17 +859,24 @@ final class WorkoutSession {
         }
         if let style = lift.repStyle {
             let proposed = Progression.routineStyle(style, lift: lift, kit: kit, baseline: baseline, original: original,
-                                                     eligible: qualified, reason: reason)
+                                                     eligible: qualified, reason: reason, stall: stall)
             let plan = LiftHistory.reviewed(proposed, for: lift, baseline: baseline, original: original, kit: kit, now: now)
             Self.apply(plan, to: &list, lift: lift)
             return (list, plan)
         }
         let past = prior ?? Self.pastSets(for: lift, demoFallback: false)
-        let proposed = Progression.plan(kit: kit, targetReps: lift.reps, count: list.count,
+        var proposed = Progression.plan(kit: kit, targetReps: lift.reps, count: list.count,
                                           last: past, readiness: nil, qualified: qualified,
                                           holdReason: reason) ?? Progression.startIfUnavailable(
                                             list.map { .init(weight: $0.weight, reps: $0.reps, repsRight: $0.repsRight) },
                                             kit: kit)
+        // Build 21: three scored visits short of the same target, about 10% lighter.
+        if stall, baseline?.qualified != true, let prior, proposed?.choice == .repeatLast {
+            let visits = LiftHistory.routineVisits(for: lift, now: now)
+            if visits.first?.requested == prior, let drop = RoutineStall.drop(kit: kit, visits: visits) {
+                proposed = drop
+            }
+        }
         guard !list.isEmpty, proposed != nil || !Motion.uiTesting else { return (list, nil) }
         let plan = LiftHistory.reviewed(proposed ?? .init(sets: original, reason: reason, choice: nil),
                                         for: lift, baseline: baseline, original: original, kit: kit, now: now)
@@ -1108,6 +1119,21 @@ final class WorkoutSession {
               request.qualifies(rows) else { return [] }
         return request.targets.compactMap { target in
             rows.first { $0.id == target.id }.map { (weight: $0.weight, reps: $0.reps) }
+        }
+    }
+
+    /// Build 21: the waves main lift's sets as logged, one per planned set in
+    /// order (0 × 0 where a set was not done), whatever their weight, so a
+    /// lift still on the empty bar can start from the lifter's own weight.
+    private func wavesLoggedSets() -> [(weight: Int, reps: Int)] {
+        let name = ProgramState.lift.exercise
+        guard let main = lifts.first(where: { $0.name == name && programLifts.contains($0.id) }) else { return [] }
+        let rows = sets[main.id] ?? []
+        guard let request = prescriptions[main.id], request.program, !request.temporary, request.occurrence == main.id,
+              request.exerciseID == main.exerciseID, request.equipment == main.kit,
+              request.displayUnit == Units.current.rawValue, request.hasCurrentStation else { return [] }
+        return request.targets.map { target in
+            rows.first { $0.id == target.id && $0.done }.map { (weight: $0.weight, reps: $0.reps) } ?? (weight: 0, reps: 0)
         }
     }
 
@@ -2515,7 +2541,7 @@ final class WorkoutSession {
             } else if !pausedForSafety, setsDone > 0, let program = TodayWorkout.chosenProgram, program.id == programID {
                 if program.kind == .waves {
                     if !hasStoppedWork, wavePosition == [ProgramState.wave, ProgramState.week, ProgramState.day] {
-                        ProgramState.finishDay(sets: wavesMainSets())
+                        ProgramState.finishDay(sets: wavesMainSets(), logged: wavesLoggedSets())
                         ProgramState.advance()
                     }
                 } else if finishToken != nil, let programDay {
