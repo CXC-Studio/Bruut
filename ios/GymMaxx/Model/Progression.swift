@@ -696,7 +696,7 @@ nonisolated struct RepStyle: Codable, Hashable, Sendable {
 
     var summary: String {
         if isSetup { return ProgressionSetup(self).summary }
-        switch kind {
+        return switch kind {
         case .paced: "\(pace?.title ?? kind.title) · \(low)–\(high)"
         case .together: "\(kind.title) · \(rungs.map(String.init).joined(separator: " → "))"
         case .flexible: "\(low)–\(high) each · flexible"
