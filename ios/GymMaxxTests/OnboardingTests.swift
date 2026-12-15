@@ -88,6 +88,38 @@ struct OnboardingTests {
         #expect(ProgramChoice.pick(goal: 0, experience: 0, days: 2, fits: dumbbellsOnly)?.id == "dbFull")
     }
 
+    /// Build 20. Fat loss and "just show up" used to share the strength
+    /// list: three years' training, five days and "just show up" gave
+    /// High-Volume TM. They get balanced plans by days, never a
+    /// training-max or record program. And a barbell kit at six days gets
+    /// the barbell push, pull, legs, which the strength lists left out.
+    @Test func fatLossAndShowingUpGetBalancedPlans() {
+        let maxPrograms: Set<String> = ["waves", "volumeTM", "weeklyVI", "tiered"]
+        for goal in 2...3 {
+            for experience in 1...2 {
+                for days in 2...6 {
+                    let p = ProgramChoice.pick(goal: goal, experience: experience, days: days, fits: anyKit)
+                    #expect(p != nil, "\(goal) \(experience) \(days)")
+                    if let p { #expect(!maxPrograms.contains(p.id), "\(goal) \(experience) \(days): \(p.name)") }
+                }
+                #expect(ProgramChoice.pick(goal: goal, experience: experience, days: 3, fits: anyKit)?.id == "dbFull")
+                #expect(ProgramChoice.pick(goal: goal, experience: experience, days: 4, fits: anyKit)?.id == "powerUL")
+                #expect(ProgramChoice.pick(goal: goal, experience: experience, days: 5, fits: anyKit)?.id == "meso")
+                #expect(ProgramChoice.pick(goal: goal, experience: experience, days: 4, fits: dumbbellsOnly)?.id == "dbUL")
+            }
+        }
+        for goal in [0, 2, 3] {
+            for experience in 1...2 {
+                #expect(ProgramChoice.pick(goal: goal, experience: experience, days: 6, fits: anyKit)?.id == "ppl")
+                #expect(ProgramChoice.pick(goal: goal, experience: experience, days: 6, fits: dumbbellsOnly)?.id == "dbPPL")
+            }
+        }
+        // Strength keeps its other picks.
+        #expect(ProgramChoice.pick(goal: 0, experience: 2, days: 5, fits: anyKit)?.id == "volumeTM")
+        #expect(ProgramChoice.pick(goal: 0, experience: 2, days: 3, fits: anyKit)?.id == "weeklyVI")
+        #expect(ProgramChoice.pick(goal: 0, experience: 1, days: 3, fits: anyKit)?.id == "tiered")
+    }
+
     /// Two-day schedules now rotate through full-body workouts.
     @Test func aTwoDayWeekGetsATwoDaySchedule() {
         for goal in 0...3 {

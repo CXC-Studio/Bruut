@@ -8,14 +8,27 @@ enum ProgramChoice {
 
     /// Goal 0 strength, 1 muscle, 2 fat loss, 3 attendance. Unknown
     /// experience uses the beginner list, with at most four sessions.
+    ///
+    /// Build 20: fat loss and "just show up" have a list of their own.
+    /// They used to share the strength list, so a busy lifter with three
+    /// years' training and five days was given High-Volume TM (nine main
+    /// sets, 75 minutes). And a strength lifter with a barbell and six
+    /// days was given the dumbbell push, pull, legs: the barbell one was
+    /// missing from the strength lists.
     static func order(goal: Int, experience: Int) -> [String] {
         guard (1...2).contains(experience) else {
             return goal == 0 ? ["novice", "dbUL", "dbFull"] : ["dbUL", "dbFull", "novice"]
         }
-        switch (goal == 1, experience) {
-        case (true, _): return ["meso", "ppl", "powerUL", "dbPPL", "dbUL", "dbFull", "novice"]
-        case (false, 2): return ["waves", "volumeTM", "weeklyVI", "powerUL", "tiered", "dbUL", "dbPPL", "novice", "dbFull"]
-        default: return ["waves", "powerUL", "tiered", "weeklyVI", "dbUL", "novice", "dbFull", "dbPPL", "meso"]
+        switch goal {
+        case 1:
+            return ["meso", "ppl", "powerUL", "dbPPL", "dbUL", "dbFull", "novice"]
+        case 0:
+            return experience == 2
+                ? ["waves", "volumeTM", "weeklyVI", "powerUL", "tiered", "dbUL", "ppl", "dbPPL", "novice", "dbFull"]
+                : ["waves", "powerUL", "tiered", "weeklyVI", "dbUL", "novice", "dbFull", "ppl", "dbPPL", "meso"]
+        default:
+            // Balanced plans by days: never a training-max or record program.
+            return ["powerUL", "dbUL", "dbFull", "novice", "meso", "ppl", "dbPPL"]
         }
     }
 

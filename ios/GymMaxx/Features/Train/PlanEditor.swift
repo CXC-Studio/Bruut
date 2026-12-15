@@ -131,7 +131,11 @@ struct PlanEditorSheet: View {
             }
         }
         .sheet(isPresented: $editingRoutineSetup) {
-            RoutineProgressionSheet(initial: progression) { value in applyRoutineSetup(value) }
+            RoutineProgressionSheet(initial: progression, lifts: draft, useSuggestions: {
+                // Only exercises with no rule of their own; nothing is saved until the plan is.
+                draft = draft.map { $0.takingSuggestion() }
+                savedRoutine = false
+            }) { value in applyRoutineSetup(value) }
         }
         .alert("Replace this routine?", isPresented: $duplicate, presenting: replacementRoutine) { original in
             Button("Replace routine", role: .destructive) {

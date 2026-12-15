@@ -311,6 +311,106 @@ struct ProgressionSetupTests {
         }
     }
 
+    // MARK: Build 20: the suggested setup
+
+    @Test func suggestionsFollowTheLiftAndTheRepsWritten() {
+        // 5 × 5 on a heavy barbell lift: one target, weight each time.
+        let five = SetupSuggestion.suggest(kind: .heavyBarbell, sets: 5, reps: 5, jump: 3.7)
+        #expect(five.setup == ProgressionSetup(low: 5, high: 5))
+        #expect(five.reason == "Written as 5 × 5: keep 5 reps and add weight each time every set hits.")
+        // The empty bar's own 5 lb step (11%) is not a coarse one.
+        #expect(SetupSuggestion.suggest(kind: .heavyBarbell, sets: 3, reps: 5, jump: 100.0 * 5 / 45).setup.isFixed)
+        // 3 × 10 on a compound lift: 8 to 12.
+        let ten = SetupSuggestion.suggest(kind: .compound, sets: 3, reps: 10, jump: 5)
+        #expect(ten.setup == ProgressionSetup(low: 8, high: 12))
+        #expect(ten.reason == "A compound lift: build 8 to 12 reps, then add weight.")
+        // An accessory at 12: 12 to 15.
+        #expect(SetupSuggestion.suggest(kind: .accessory, sets: 3, reps: 12, jump: 8).setup == ProgressionSetup(low: 12, high: 15))
+        // The same accessory on 10 lb dumbbells, where the next pair is 50% heavier: 12 to 20.
+        let light = SetupSuggestion.suggest(kind: .accessory, sets: 3, reps: 12, jump: 50)
+        #expect(light.setup == ProgressionSetup(low: 12, high: 20))
+        #expect(light.reason == "An accessory lift: build 12 to 20 reps, then add weight. The next weight up is 50% heavier, so the range runs to 20.")
+        // A coarse step never gets one fixed target.
+        let coarse = SetupSuggestion.suggest(kind: .compound, sets: 3, reps: 5, jump: 25)
+        #expect(coarse.setup == ProgressionSetup(low: 5, high: 13))
+        #expect(SetupSuggestion.repsToBridge(low: 12, jump: 50) == 33)
+        #expect(SetupSuggestion.repsToBridge(low: 8, jump: 10) == 12)
+        // Body weight and assisted lifts: reps first.
+        let body = SetupSuggestion.suggest(kind: .bodyweight, sets: 3, reps: 8, jump: nil)
+        #expect(body.setup == ProgressionSetup(low: 8, high: 12))
+        #expect(body.reason.hasPrefix("No weight to add: build 8 to 12 reps"))
+        #expect(SetupSuggestion.suggest(kind: .assisted, sets: 3, reps: 5, jump: nil).setup == ProgressionSetup(low: 5, high: 8))
+        // For any reps and any step: a valid setup whose range holds the reps written.
+        let jumps: [Double?] = [nil, 4, 12.5, 20, 100, 900]
+        for kind in SetupSuggestion.Kind.allCases {
+            for reps in [1, 5, 6, 7, 8, 12, 13, 15, 16, 20, 21, 60, 100] {
+                for jump in jumps {
+                    let made = SetupSuggestion.suggest(kind: kind, sets: 3, reps: reps, jump: jump)
+                    #expect(made.setup.isValid && made.setup.style.isValid(count: 3), "\(kind) \(reps)")
+                    #expect(made.setup.low <= reps && reps <= made.setup.high, "\(kind) \(reps)")
+                    #expect(!made.reason.isEmpty)
+                }
+            }
+        }
+    }
+
+    @Test func suggestionKindsComeFromTheLibrary() throws {
+        let expected: [(String, SetupSuggestion.Kind)] = [
+            ("Back Squat", .heavyBarbell), ("Deadlift", .heavyBarbell), ("Barbell Row", .heavyBarbell),
+            ("Barbell Curl", .accessory), ("Hip Thrust", .accessory), ("DB Bench Press", .compound),
+            ("Lat Pulldown", .compound), ("Leg Press", .compound), ("DB Walking Lunge", .compound),
+            ("Lateral Raise", .accessory), ("Leg Extension", .accessory), ("Suitcase Carry", .accessory),
+            ("Push-Up", .bodyweight), ("Assisted Pull-Up", .assisted), ("Weighted Dip", .compound),
+        ]
+        for (name, kind) in expected {
+            let e = try #require(ExerciseLibrary.named(name))
+            #expect(SetupSuggestion.kind(pattern: e.pattern, equipment: e.equipment) == kind, "\(name)")
+        }
+        // A lift the library does not know goes by its equipment.
+        #expect(SetupSuggestion.kind(pattern: nil, equipment: .barbell) == .heavyBarbell)
+        #expect(SetupSuggestion.kind(pattern: nil, equipment: .machine) == .compound)
+        #expect(SetupSuggestion.kind(pattern: nil, equipment: .bodyweight) == .bodyweight)
+        // Every library lift gets a valid suggestion at its own default reps.
+        for e in ExerciseLibrary.all {
+            let kind = SetupSuggestion.kind(pattern: e.pattern, equipment: e.equipment)
+            let made = SetupSuggestion.suggest(kind: kind, sets: e.defaultSets, reps: e.defaultReps, jump: nil)
+            #expect(made.setup.isValid, "\(e.name)")
+        }
+    }
+
+    @Test func theSheetOffersTheSuggestionAndOnlyWritesItWhenTaken() throws {
+        try withPlainSettings {
+            let bench = try #require(ExerciseLibrary.named("Bench Press"))
+            let lift = Lift.planned(bench, scheme: "3 × 10", weight: 100)
+            var draft = ProgressionDraft(lift, routineDefault: nil)
+            #expect(draft.suggestion.setup == ProgressionSetup(low: 8, high: 12))
+            // Opening the sheet and saving without taking it writes no rule.
+            let untouched = try #require(draft.result)
+            #expect(untouched.repStyle == nil)
+            #expect(untouched.reps == 10)
+            draft.useSuggestion()
+            let taken = try #require(draft.result)
+            #expect(taken.follows(ProgressionSetup(low: 8, high: 12)))
+            #expect(taken.reps == 8)
+            #expect(taken.today == 100)
+            // 5 × 5 opens on one target at 5, which is also its suggestion:
+            // still nothing is written until the suggestion is taken.
+            let five = Lift.planned(bench, scheme: "5 × 5", weight: 135)
+            var fixed = ProgressionDraft(five, routineDefault: nil)
+            #expect(fixed.setup == fixed.suggestion.setup)
+            let plain = try #require(fixed.result)
+            #expect(plain.repStyle == nil)
+            fixed.useSuggestion()
+            #expect(fixed.result?.follows(ProgressionSetup(low: 5, high: 5)) == true)
+            // The routine sheet's one tap: only a lift with no rule takes its suggestion.
+            var own = lift
+            own.repStyle = RepStyle(kind: .together, low: 8, high: 12, step: 2)
+            #expect(own.takingSuggestion().repStyle == own.repStyle)
+            #expect(lift.takingSuggestion().follows(ProgressionSetup(low: 8, high: 12)))
+            #expect(five.takingSuggestion().follows(ProgressionSetup(low: 5, high: 5)))
+        }
+    }
+
     @Test func setupSummariesAndSharing() throws {
         #expect(ProgressionSetup(low: 10, high: 12).summary == "10–12 reps · +1 rep · next step")
         #expect(ProgressionSetup(low: 8, high: 12, addReps: 2, addWeight: 5, unit: .lb).summary == "8–12 reps · +2 reps · +5 lb")

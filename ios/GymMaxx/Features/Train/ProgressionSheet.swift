@@ -169,6 +169,10 @@ struct ProgressionDraft {
     var weight: String
     var rest: Int
     var restOrigin: RestPolicy.Origin?
+    /// The lifter tapped "Use this suggestion" (build 20). A lift with no
+    /// rule opens on one target at its own reps, which can equal the
+    /// suggestion: the tap is what makes saving write it.
+    var acceptedSuggestion = false
 
     init(_ lift: Lift, routineDefault: ProgressionSetup?) {
         source = lift
@@ -204,6 +208,25 @@ struct ProgressionDraft {
     /// or none: opening the sheet to change rest changes nothing else.
     private var untouched: Bool {
         setup == startSetup && paused == startPaused && follows == startFollows && weight == startWeight
+            && !acceptedSuggestion
+    }
+
+    /// The suggested setup for this lift at the weight typed so far.
+    var suggestion: SetupSuggestion.Result {
+        SetupSuggestion.make(for: source, weight: source.equipment.hasWeight ? typedWeight : nil)
+    }
+
+    /// The setup the lift has saved now, when it is a build 19 setup.
+    var savedSetup: ProgressionSetup? {
+        guard let style = source.repStyle, style.isSetup else { return nil }
+        return ProgressionSetup(style)
+    }
+
+    /// Takes the suggestion into the draft. Nothing is saved until Apply.
+    mutating func useSuggestion() {
+        setup = suggestion.setup
+        follows = false
+        acceptedSuggestion = true
     }
 
     var restPreview: RestPolicy.Selection {
@@ -277,6 +300,7 @@ struct ProgressionSheet: View {
                     }
                 }
                 if !draft.follows {
+                    suggested
                     ProgressionControls(setup: $draft.setup, stepWords: ProgressionSetup.stepWords(for: lift),
                                         hasWeight: lift.equipment.hasWeight && lift.equipment != .assisted, unit: draft.unit)
                 }
@@ -334,6 +358,27 @@ struct ProgressionSheet: View {
         .bruutSheet([.large])
     }
 
+    /// The suggested setup for this exercise, its one-line reason, and a
+    /// button to take it. Only ever an offer: Apply still has to be tapped.
+    private var suggested: some View {
+        Section {
+            let offer = draft.suggestion
+            Text(offer.setup.summary).monospacedDigit()
+                .accessibilityIdentifier("suggestedSetup")
+            Text(offer.reason)
+            if draft.setup == offer.setup, draft.acceptedSuggestion || draft.savedSetup == offer.setup {
+                Text(draft.acceptedSuggestion ? "Chosen. \(submit) to keep it." : "This exercise already uses it.")
+            } else {
+                Button("Use this suggestion") { draft.useSuggestion() }
+                    .accessibilityIdentifier("useSuggestedSetup")
+            }
+        } header: {
+            Text("Suggested for this exercise")
+        } footer: {
+            Text("A suggestion only. Change any number below, or leave the exercise as it is.")
+        }
+    }
+
     private var startingWeight: some View {
         Section {
             let label = lift.equipment == .assisted ? "Assistance" : (lift.isPair ? "Weight per hand" : "Weight")
@@ -355,14 +400,21 @@ struct ProgressionSheet: View {
 /// The routine-wide setup: every exercise without its own follows it.
 struct RoutineProgressionSheet: View {
     let commit: (ProgressionSetup?) -> Void
+    /// The routine's exercises that have no rule of their own yet, and
+    /// what taking each one's suggestion does (build 20).
+    let pending: [Lift]
+    let useSuggestions: (() -> Void)?
     @State private var on: Bool
     @State private var setup: ProgressionSetup
     @State private var remember: Bool
     private let wasRemembered: Bool
     @Environment(\.dismiss) private var dismiss
 
-    init(initial: ProgressionSetup?, commit: @escaping (ProgressionSetup?) -> Void) {
+    init(initial: ProgressionSetup?, lifts: [Lift] = [], useSuggestions: (() -> Void)? = nil,
+         commit: @escaping (ProgressionSetup?) -> Void) {
         self.commit = commit
+        pending = lifts.filter { $0.repStyle == nil }
+        self.useSuggestions = useSuggestions
         let saved = ProgressionSetup.appDefault
         _on = State(initialValue: initial != nil)
         _setup = State(initialValue: initial ?? saved ?? .starter)
@@ -388,6 +440,26 @@ struct RoutineProgressionSheet: View {
                             .accessibilityIdentifier("routineSetupRemember")
                     } footer: {
                         Text("New routines start with this setup. Routines you already have stay as they are.")
+                    }
+                } else if let useSuggestions, !pending.isEmpty {
+                    Section {
+                        ForEach(pending) { lift in
+                            let offer = SetupSuggestion.make(for: lift)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(lift.name).font(.subheadline.weight(.semibold))
+                                Text(offer.setup.summary).monospacedDigit()
+                                Text(offer.reason).font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                        Button("Use these suggestions") {
+                            useSuggestions()
+                            dismiss()
+                        }
+                        .accessibilityIdentifier("routineUseSuggestions")
+                    } header: {
+                        Text("Suggested for each exercise")
+                    } footer: {
+                        Text("Each exercise without a setup takes its own suggestion. You can change any of them in its Reps and rest.")
                     }
                 }
             }
@@ -434,6 +506,16 @@ extension Lift {
         var style = setup.style
         if repStyle?.paused == true { style.paused = true }
         return choosingStyle(style, weight: today, unit: Units.current) ?? self
+    }
+
+    /// The suggested setup written onto a lift that has no rule of its own
+    /// (build 20). A lift with a rule keeps it, and so does one the
+    /// suggestion cannot apply to (an unowned pair, say).
+    func takingSuggestion() -> Lift {
+        guard repStyle == nil, (1...100).contains(sets) else { return self }
+        let offer = SetupSuggestion.make(for: self)
+        guard offer.setup.isValid else { return self }
+        return choosingStyle(offer.setup.style, weight: today, unit: Units.current) ?? self
     }
 
     /// True when the lift's rule is the routine's setup.

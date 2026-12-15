@@ -64,7 +64,7 @@ nonisolated struct TrainingProgram: Identifiable, Hashable, Sendable {
               daysText: "4 days", days: 4...4, cycle: "Ongoing", level: "Intermediate", minutes: 65,
               rules: ["Power days stay at 3 to 5 reps on the big lifts.",
                       "Muscle days run 8 to 15 reps. Stop before you need to force a rep.",
-                      "Reach the top on every set to try an available step within 10%."],
+                      "Reach the top on every set to take the next weight step."],
               miss: "One miss holds. Repeated misses can lower the weight if every set falls below the range.",
               week: "UL-UL--", kind: .powerUL),
         .init(id: "tiered", name: "Tiered LP", words: ["Tiered", "LP"],
@@ -73,7 +73,7 @@ nonisolated struct TrainingProgram: Identifiable, Hashable, Sendable {
               daysText: "3 to 4 days", days: 3...4, cycle: "Ongoing", level: "Beginner", minutes: 55,
               rules: ["Main lift: 5 × 3, then 6 × 2, then 10 × 1 as it gets heavy.",
                       "Second lift: 3 × 10, then 3 × 8, then 3 × 6.",
-                      "After every set hits its target, take an available step up to 10%."],
+                      "After every set hits its target, take the next weight step."],
               miss: "One miss holds the stage. Three misses move it on or restart the first stage lighter.",
               week: "A-B-C--", kind: .tiered),
         .init(id: "novice", name: "Barbell Foundations", words: ["Barbell", "Foundations"],
@@ -81,7 +81,7 @@ nonisolated struct TrainingProgram: Identifiable, Hashable, Sendable {
               blurb: "Practise five barbell lifts. New plans split 12 sets across two or three days.",
               daysText: "2 to 3 days", days: 2...3, cycle: "Ongoing", level: "Beginner", minutes: 45,
               rules: ["New plans start with 2 sets of 5 per lift each workout. Extra sets are optional.",
-                      "Finish every set to earn a step of up to 10%. If the jump is larger, repeat.",
+                      "Finish every set to earn the next weight step.",
                       "After three missed targets at the same weight, try about 10% less."],
               miss: "One miss keeps the weight. An unfinished lift does not count as a miss.",
               week: "A-B-C--", kind: .novice),
@@ -145,7 +145,7 @@ nonisolated struct TrainingProgram: Identifiable, Hashable, Sendable {
     private static let dumbbellRules: [String] = [
         "Every lift has a rep range, like 8 to 12.",
         "Build reps within the range. Keep the same weight until every set reaches the top.",
-        "Move up only if the next weight is within 10%, then restart the range. Bodyweight work holds at the top.",
+        "At the top, move to the next pair you own and restart the range. Bodyweight work holds at the top.",
     ]
     private static let dumbbellMiss: String = "Repeat after a miss. Three full sessions below the range can mean a lighter pair."
 
@@ -286,13 +286,18 @@ nonisolated enum ProgramMath {
         return sets.last?.reps
     }
 
-    /// Check each corresponding load after rounding. A compliant change of
-    /// training max alone can still make a working set jump from 45 to 50.
+    /// Check each corresponding load after rounding. One bar step on a set
+    /// (45 to 50, 20 to 22.5 kg) is the first equipment step, which the cap
+    /// always allows (build 19); before build 20 this check still refused
+    /// it, so a max could never pass the point where a set left the bar.
+    /// Two bar steps on one set still have to fit ten percent.
     static func allowsMaxStep(from old: Int, to new: Int, percentages: [Int],
                               unit: WeightUnit, bar: Int? = nil, plates: [Double]? = nil) -> Bool {
         let floor = bar ?? (unit == .kg ? Units.pounds(KiloKit.bar, .kg) : 45)
         func within(_ a: Int, _ b: Int) -> Bool {
-            Progression.withinCap(from: a, to: b, unit: unit)
+            guard (1...100_000).contains(a) else { return false }
+            let oneStep = Units.adding(unit == .kg ? KiloKit.barStep : 5, to: a, unit)
+            return Progression.withinCap(from: a, to: b, unit: unit, firstStep: oneStep)
         }
         guard new > old, within(old, new) else { return false }
         return percentages.allSatisfy { percent in
@@ -309,10 +314,20 @@ nonisolated enum ProgramMath {
     static func endWave(lift: String, lower: Bool, tm: Int, topReps: Int, countsAsTest: Bool = true,
                         unit: WeightUnit = Units.current, bar: Int? = nil, plates: [Double]? = nil) -> WaveResult {
         let top = "3+ set: \(topReps) reps"
-        let up = unit == .kg ? Units.adding(lower ? 5 : KiloKit.barStep, to: tm, .kg) : tm + (lower ? 10 : 5)
+        guard countsAsTest, topReps >= 3, (1...100_000).contains(tm) else {
+            return WaveResult(lift: lift, topSet: top, old: tm, new: tm, reset: false)
+        }
+        let large = unit == .kg ? Units.adding(lower ? 5 : KiloKit.barStep, to: tm, .kg) : tm + (lower ? 10 : 5)
+        let small = unit == .kg ? Units.adding(KiloKit.barStep, to: tm, .kg) : tm + 5
         let percentages = (0...3).flatMap { waveWeek($0).map(\.percent) } + [50]
-        let earned = countsAsTest && topReps >= 3 &&
-            allowsMaxStep(from: tm, to: up, percentages: percentages, unit: unit, bar: bar, plates: plates)
-        return WaveResult(lift: lift, topSet: top, old: tm, new: earned ? up : tm, reset: false)
+        // A lower-body lift that cannot take its larger step takes the
+        // smaller one: an earned test never leaves a light max where it is.
+        var new = tm
+        for step in [large, small] where new == tm {
+            if allowsMaxStep(from: tm, to: step, percentages: percentages, unit: unit, bar: bar, plates: plates) {
+                new = step
+            }
+        }
+        return WaveResult(lift: lift, topSet: top, old: tm, new: new, reset: false)
     }
 }

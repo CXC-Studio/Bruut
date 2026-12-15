@@ -871,6 +871,134 @@ nonisolated struct ProgressionSetup: Codable, Hashable, Sendable {
     }
 }
 
+/// Build 20: a suggested setup for one exercise in a personal routine,
+/// from the kind of lift, the reps the routine already has and how big the
+/// equipment's next weight step is. It is only ever offered: the lifter
+/// accepts it, changes it or leaves it. Nothing here writes a rule.
+///
+/// - Written at 6 reps or fewer (5 × 5, 3 × 5): one target, weight added
+///   each time every set hits.
+/// - A compound lift at 8 to 12: build 8 to 12, then add weight.
+/// - An accessory: 12 to 15 (or the band its own reps sit in).
+/// - Body weight and assisted lifts: reps first, to a top of range.
+/// - A next step more than 12.5% heavier (light dumbbells, kettlebells, a
+///   coarse stack): never one fixed target, and the range is widened so
+///   the top of it predicts the fewest reps at the next weight.
+enum SetupSuggestion {
+    enum Kind: String, CaseIterable {
+        case heavyBarbell, compound, accessory, bodyweight, assisted
+    }
+
+    struct Result: Hashable {
+        let setup: ProgressionSetup
+        let reason: String
+        let kind: Kind
+    }
+
+    /// The kind of lift, from the library's movement pattern and the
+    /// equipment. A lift the library does not know goes by its equipment.
+    static func kind(pattern: Exercise.Pattern?, equipment: Equipment) -> Kind {
+        if equipment == .bodyweight { return .bodyweight }
+        if equipment == .assisted { return .assisted }
+        guard let pattern else { return equipment == .barbell ? .heavyBarbell : .compound }
+        switch pattern {
+        case .horizontalPush, .verticalPush, .horizontalPull, .verticalPull, .squat, .hinge:
+            return equipment == .barbell ? .heavyBarbell : .compound
+        case .lunge, .power:
+            return .compound
+        case .chestIso, .shoulderIso, .rearDelt, .biceps, .triceps, .legIso, .calves, .glutes, .traps, .core, .carry:
+            return .accessory
+        }
+    }
+
+    /// A next step heavier than this, in percent, is a coarse one. One bar
+    /// step from the empty bar (45 to 50, 20 to 22.5 kg) is not.
+    static let coarseJump = 12.5
+
+    /// The reps at the lighter weight that predict `low` reps at a weight
+    /// `jump` percent heavier, by the Epley estimate the app already uses.
+    static func repsToBridge(low: Int, jump: Double) -> Int {
+        let needed = (30 + Double(low)) * (1 + jump / 100) - 30
+        guard needed.isFinite else { return low }
+        return Int(min(1000, max(1, needed.rounded(.up))))
+    }
+
+    /// The pure rule. `jump` is how much heavier the equipment's next
+    /// weight is, in percent; nil for no weight or nothing heavier.
+    static func suggest(kind: Kind, sets: Int, reps: Int, jump: Double?) -> Result {
+        let r = min(100, max(1, reps))
+        var low = r
+        var high = r
+        switch kind {
+        case .bodyweight, .assisted:
+            if r <= 5 { high = 8 } else if r <= 9 { high = 12 } else if r <= 14 { high = 15 } else { high = r + 5 }
+        case .heavyBarbell, .compound:
+            if r <= 6 { high = r }
+            else if r == 7 { low = 6; high = 10 }
+            else if r <= 12 { low = 8; high = 12 }
+            else if r <= 15 { low = 12; high = 15 }
+            else if r <= 20 { low = 15; high = 20 }
+            else { high = r + 5 }
+        case .accessory:
+            if r <= 7 { high = r + 4 }
+            else if r <= 9 { low = 8; high = 12 }
+            else if r <= 11 { low = 10; high = 15 }
+            else if r <= 14 { low = 12; high = 15 }
+            else if r <= 20 { low = 15; high = 20 }
+            else { high = r + 5 }
+        }
+        high = min(100, max(low, high))
+        let loaded = kind != .bodyweight && kind != .assisted
+        var widened: String? = nil
+        if loaded, let jump, jump.isFinite, jump > coarseJump {
+            if low == high { high = min(100, low + 3) }
+            let ceiling = max(high, min(20, low + 8))
+            let wider = min(ceiling, repsToBridge(low: low, jump: jump))
+            if wider > high { high = wider }
+            let percent = Units.trim(min(999, jump).rounded())
+            widened = " The next weight up is \(percent)% heavier, so the range runs to \(high)."
+        }
+        let setup = ProgressionSetup(low: low, high: high)
+        let reason: String
+        switch kind {
+        case .bodyweight:
+            reason = "No weight to add: build \(low) to \(high) reps, then make it harder (a harder variation or added weight)."
+        case .assisted:
+            reason = "Assistance stays where you set it: build \(low) to \(high) reps, then lower the assistance yourself."
+        case .heavyBarbell, .compound, .accessory:
+            if setup.isFixed {
+                reason = "Written as \(min(100, max(1, sets))) × \(r): keep \(r) reps and add weight each time every set hits."
+            } else if widened != nil && low == r && kind != .accessory && r <= 6 {
+                reason = "Written at \(r) reps: build \(low) to \(high), then add weight."
+            } else if kind == .accessory {
+                reason = "An accessory lift: build \(low) to \(high) reps, then add weight."
+            } else {
+                reason = "A compound lift: build \(low) to \(high) reps, then add weight."
+            }
+        }
+        return Result(setup: setup, reason: reason + (widened ?? ""), kind: kind)
+    }
+
+    /// The suggestion for a routine lift on the kit as Settings has it.
+    /// `weight` is the starting weight being typed, else the lift's own.
+    static func make(for lift: Lift, weight: Int? = nil) -> Result {
+        let equipment = lift.equipment
+        let liftKind = Self.kind(pattern: ExerciseLibrary.named(lift.name)?.pattern, equipment: equipment)
+        var jump: Double? = nil
+        let from = weight ?? lift.today
+        // A belt's step is a share of the added weight only, not of the lift.
+        if equipment.hasWeight, equipment != .assisted, equipment != .weighted, (1...100_000).contains(from) {
+            let kit = Progression.kit(for: equipment)
+            let next = Progression.up(Progression.Numbers(weight: from, reps: 1), kit: kit).weight
+            let before = Units.value(from, kit.unit)
+            if next > from, before > 0 {
+                jump = 100 * (Units.value(next, kit.unit) / before - 1)
+            }
+        }
+        return suggest(kind: liftKind, sets: lift.sets, reps: lift.reps, jump: jump)
+    }
+}
+
 extension Progression {
     /// Only matched, completed working rows, in target order. The caller
     /// verifies identity, role, exact entered marks and workout provenance.

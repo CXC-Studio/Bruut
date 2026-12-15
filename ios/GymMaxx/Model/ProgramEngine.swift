@@ -570,12 +570,20 @@ enum ProgramRules {
             let testable = p.recheck != true && p.provisional != true && scoredAt != nil &&
                 weights[i] > (p.ladderBar ?? Loading.barPounds)
             let increment = testable ? trainingMaxBump(reps: reps[i], lower: p.lower) : 0
-            let candidate = Units.current == .kg ? Units.adding(Double(increment) / 2, to: tm, .kg)
-                : increased(tm, by: increment)
-            let allowed = ProgramMath.allowsMaxStep(from: tm, to: candidate,
-                                                    percentages: ProgramCatalog.ladderPercentages,
-                                                    unit: Units.current, bar: Loading.barPounds, plates: Loading.plates)
-            let next = allowed ? candidate : tm
+            // The step the reps earned, then the smaller ones. Before build
+            // 20 a step over the limit held the max, so 8 reps could earn
+            // nothing where 3 reps earned 5 lb.
+            var next = tm
+            if (1...100_000).contains(tm) {
+                for bump in [increment, 10, 5] where next == tm && bump > 0 && bump <= increment {
+                    let candidate = Units.current == .kg ? Units.adding(Double(bump) / 2, to: tm, .kg) : tm + bump
+                    if ProgramMath.allowsMaxStep(from: tm, to: candidate,
+                                                 percentages: ProgramCatalog.ladderPercentages,
+                                                 unit: Units.current, bar: Loading.barPounds, plates: Loading.plates) {
+                        next = candidate
+                    }
+                }
+            }
             return SlotMemory(weight: next, reps: reps, hit: true, planned: reps.count, loadUnit: unit,
                               stationID: p.stationID, scoredAt: scoredAt, targets: p.reps, baseSets: p.baseSets,
                               testedMax: tm, bar: p.ladderBar, plates: p.ladderPlates)

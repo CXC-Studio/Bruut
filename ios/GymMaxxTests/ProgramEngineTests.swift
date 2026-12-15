@@ -948,10 +948,63 @@ struct ProgramEngineTests {
     }
 
     @Test func capsApplyToRoundedWaveLoads() {
-        #expect(ProgramMath.endWave(lift: "Squat", lower: true, tm: 100, topReps: 4, unit: .lb).new == 100)
+        // 100 to 110 would move the 95% set from 95 to 105: two bar steps,
+        // over 10%. The lower lift takes 5 lb instead (build 20; before, a
+        // passed test left this max at 100).
+        #expect(!ProgramMath.allowsMaxStep(from: 100, to: 110, percentages: [95], unit: .lb))
+        #expect(ProgramMath.endWave(lift: "Squat", lower: true, tm: 100, topReps: 4, unit: .lb).new == 105)
         #expect(ProgramMath.endWave(lift: "Squat", lower: true, tm: 300, topReps: 4, unit: .lb).new == 310)
-        #expect(!ProgramMath.allowsMaxStep(from: 50, to: 55, percentages: [90], unit: .lb))
-        #expect(!ProgramMath.allowsMaxStep(from: 50, to: 55, percentages: [90], unit: .kg))
+        // One bar step on a set (45 to 50) is the first equipment step,
+        // which the cap has allowed everywhere else since build 19.
+        #expect(ProgramMath.allowsMaxStep(from: 50, to: 55, percentages: [90], unit: .lb))
+        #expect(ProgramMath.allowsMaxStep(from: 50, to: 55, percentages: [90], unit: .kg))
+    }
+
+    /// Build 20. Before it a passed test could never move a max across the
+    /// point where one of the wave's sets left the empty bar (a press max
+    /// of 115 held for good), and a lower lift under 100 lb never moved.
+    @Test func aPassedTestMovesALightTrainingMax() {
+        let plates = Loading.allPlates
+        #expect(ProgramMath.endWave(lift: "Press", lower: false, tm: 115, topReps: 5, unit: .lb, bar: 45, plates: plates).new == 120)
+        #expect(ProgramMath.endWave(lift: "Press", lower: false, tm: 90, topReps: 3, unit: .lb, bar: 45, plates: plates).new == 95)
+        #expect(ProgramMath.endWave(lift: "Squat", lower: true, tm: 95, topReps: 5, unit: .lb).new == 100)
+        // Under three reps still holds.
+        #expect(ProgramMath.endWave(lift: "Squat", lower: true, tm: 95, topReps: 2, unit: .lb).new == 95)
+        let forty = Units.pounds(40, .kg)
+        let kilo = ProgramMath.endWave(lift: "Squat", lower: true, tm: forty, topReps: 5, unit: .kg)
+        #expect(Units.value(kilo.new, .kg) == 42.5)
+        // Every max from the bar up moves on a passed test, by 10 lb at most.
+        for tm in stride(from: 45, through: 300, by: 5) {
+            for lower in [false, true] {
+                let next = ProgramMath.endWave(lift: "Lift", lower: lower, tm: tm, topReps: 5, unit: .lb, bar: 45, plates: plates).new
+                #expect(next > tm && next - tm <= 10, "\(tm) \(lower)")
+            }
+        }
+    }
+
+    /// Build 20. More reps on the test never earn less: a 10 lb step over
+    /// the limit used to hold the max where three reps earned 5 lb.
+    @Test func moreTestRepsNeverEarnASmallerStep() {
+        withDefaults([Units.key: WeightUnit.lb.rawValue, Loading.barKey: 45, Loading.platesKey: nil]) {
+            func after(_ tm: Int, _ weights: [Int], reps: Int, lower: Bool, key: String) -> Int? {
+                let asked = Prescribed(slot: 0, key: key, kind: .trainingMax, weight: weights[2], reps: [5, 3, 1],
+                                       lower: lower, trainingMax: tm, testSet: 2, weights: weights)
+                let done: [DoneSet] = [DoneSet(position: 0, weight: weights[0], reps: 5),
+                                       DoneSet(position: 1, weight: weights[1], reps: 3),
+                                       DoneSet(position: 2, weight: weights[2], reps: reps)]
+                return ProgramRules.remember(asked, done: done, before: nil)?.weight
+            }
+            let bench = "tm|Bench Press", squat = "tm|Back Squat"
+            #expect(after(120, [90, 100, 115], reps: 1, lower: false, key: bench) == 120)
+            #expect(after(120, [90, 100, 115], reps: 3, lower: false, key: bench) == 125)
+            #expect(after(120, [90, 100, 115], reps: 8, lower: false, key: bench) == 125)
+            #expect(after(140, [105, 120, 135], reps: 3, lower: true, key: squat) == 145)
+            #expect(after(140, [105, 120, 135], reps: 5, lower: true, key: squat) == 145)
+            #expect(after(140, [105, 120, 135], reps: 8, lower: true, key: squat) == 145)
+            // A max with room keeps its full step.
+            #expect(after(200, [150, 170, 190], reps: 8, lower: false, key: bench) == 210)
+            #expect(after(200, [150, 170, 190], reps: 5, lower: false, key: bench) == 205)
+        }
     }
 
     @Test func implicitMaxDoesNotChangeAfterTheFirstWaveDay() {
