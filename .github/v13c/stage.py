@@ -6,7 +6,7 @@ source=Path(sys.argv[1]).resolve()
 out=Path(sys.argv[2]).resolve()
 def digest(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 manifest=base/'candidate.sha256'
-assert digest(manifest)=='b2a386a6d56b7a029cb068001095ab525c8409a07fcc77fa4c1763e041868e77'
+assert digest(manifest)=='a7c8e0e6af5b0551e2e1caaae680cfabcf4aa7caf22bd558704e8591ba41b0dc'
 assert not (out/'ios').exists()
 for line in manifest.read_text().splitlines():
  h,k=line.split('  ',1)
@@ -17,6 +17,6 @@ for line in manifest.read_text().splitlines():
  dest.parent.mkdir(parents=True,exist_ok=True)
  shutil.copyfile(f,dest)
  assert digest(dest)==h
-assert len([p for p in (out/'ios').rglob('*') if p.is_file()])==573
+assert len([p for p in (out/'ios').rglob('*') if p.is_file()])==574
 shutil.copyfile(manifest,out/'inputs.sha256')
 print('Build 17 source manifest verified.')
