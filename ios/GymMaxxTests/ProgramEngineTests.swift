@@ -986,25 +986,28 @@ struct ProgramEngineTests {
     /// the limit used to hold the max where three reps earned 5 lb.
     @Test func moreTestRepsNeverEarnASmallerStep() {
         withDefaults([Units.key: WeightUnit.lb.rawValue, Loading.barKey: 45, Loading.platesKey: nil]) {
-            func after(_ tm: Int, _ weights: [Int], reps: Int, lower: Bool, key: String) -> Int? {
-                let asked = Prescribed(slot: 0, key: key, kind: .trainingMax, weight: weights[2], reps: [5, 3, 1],
-                                       lower: lower, trainingMax: tm, testSet: 2, weights: weights)
-                let done: [DoneSet] = [DoneSet(position: 0, weight: weights[0], reps: 5),
-                                       DoneSet(position: 1, weight: weights[1], reps: 3),
-                                       DoneSet(position: 2, weight: weights[2], reps: reps)]
-                return ProgramRules.remember(asked, done: done, before: nil)?.weight
-            }
             let bench = "tm|Bench Press", squat = "tm|Back Squat"
-            #expect(after(120, [90, 100, 115], reps: 1, lower: false, key: bench) == 120)
-            #expect(after(120, [90, 100, 115], reps: 3, lower: false, key: bench) == 125)
-            #expect(after(120, [90, 100, 115], reps: 8, lower: false, key: bench) == 125)
-            #expect(after(140, [105, 120, 135], reps: 3, lower: true, key: squat) == 145)
-            #expect(after(140, [105, 120, 135], reps: 5, lower: true, key: squat) == 145)
-            #expect(after(140, [105, 120, 135], reps: 8, lower: true, key: squat) == 145)
+            #expect(self.maxAfterTest(120, [90, 100, 115], reps: 1, lower: false, key: bench) == 120)
+            #expect(self.maxAfterTest(120, [90, 100, 115], reps: 3, lower: false, key: bench) == 125)
+            #expect(self.maxAfterTest(120, [90, 100, 115], reps: 8, lower: false, key: bench) == 125)
+            #expect(self.maxAfterTest(140, [105, 120, 135], reps: 3, lower: true, key: squat) == 145)
+            #expect(self.maxAfterTest(140, [105, 120, 135], reps: 5, lower: true, key: squat) == 145)
+            #expect(self.maxAfterTest(140, [105, 120, 135], reps: 8, lower: true, key: squat) == 145)
             // A max with room keeps its full step.
-            #expect(after(200, [150, 170, 190], reps: 8, lower: false, key: bench) == 210)
-            #expect(after(200, [150, 170, 190], reps: 5, lower: false, key: bench) == 205)
+            #expect(self.maxAfterTest(200, [150, 170, 190], reps: 8, lower: false, key: bench) == 210)
+            #expect(self.maxAfterTest(200, [150, 170, 190], reps: 5, lower: false, key: bench) == 205)
         }
+    }
+
+    /// The training max a High-Volume TM heavy day leaves: sets one and two
+    /// as written, `reps` on the test set.
+    private func maxAfterTest(_ tm: Int, _ weights: [Int], reps: Int, lower: Bool, key: String) -> Int? {
+        let asked = Prescribed(slot: 0, key: key, kind: .trainingMax, weight: weights[2], reps: [5, 3, 1],
+                               lower: lower, trainingMax: tm, testSet: 2, weights: weights)
+        let done: [DoneSet] = [DoneSet(position: 0, weight: weights[0], reps: 5),
+                               DoneSet(position: 1, weight: weights[1], reps: 3),
+                               DoneSet(position: 2, weight: weights[2], reps: reps)]
+        return ProgramRules.remember(asked, done: done, before: nil)?.weight
     }
 
     @Test func implicitMaxDoesNotChangeAfterTheFirstWaveDay() {
