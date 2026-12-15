@@ -1,8 +1,8 @@
-name: BRUUT Build 20 screens, performance and device archive
-run-name: BRUUT 20 · device archive and UI checks
+name: BRUUT Build 21 screens, performance and device archive
+run-name: BRUUT 21 · device archive and UI checks
 on:
   push:
-    branches: ['review/bruut-20']
+    branches: ['review/bruut-21']
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -45,7 +45,7 @@ jobs:
         if: success() && (matrix.suite == 'screens-Debug' || matrix.suite == 'compact-Debug')
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: bruut-20-${{ matrix.suite }}
+          name: bruut-21-${{ matrix.suite }}
           path: ${{ runner.temp }}/screens/*.png
           retention-days: 7
           if-no-files-found: error
