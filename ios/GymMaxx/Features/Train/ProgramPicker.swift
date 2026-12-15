@@ -758,12 +758,12 @@ struct ProgramDetailView: View {
         .bruutBackground()
         .aheadPage()
         .alert("Change this lift’s starting point?", isPresented: $confirmWeight, presenting: pendingWeight) { change in
-            Button("Use \(Units.text(change.weight, change.choice.unit))") { confirm(change) }
+            Button("Use \(shown(change.weight, change.choice))") { confirm(change) }
             Button("Cancel", role: .cancel) {}
         } message: { change in
             let choice = change.choice
-            let from = Units.text(choice.current, choice.unit)
-            let to = Units.text(change.weight, choice.unit)
+            let from = shown(choice.current, choice)
+            let to = shown(change.weight, choice)
             let label = choice.prescription.trainingMax != nil ? "training max" : "working weight"
             if choice.prescription.eased, let previous = choice.preview.memory[choice.prescription.key],
                let unit = previous.loadUnit {
@@ -815,6 +815,7 @@ struct ProgramDetailView: View {
                 foundationOptions(ProgramRun.run(for: program), planned: snapshot.total)
             } else {
                 Text("Try an easy set first. Use a lighter weight or skip if needed. Extra reps marked + are optional.").tSub()
+                if program.kind == .fullBody { gentleOption(ProgramRun.run(for: program)) }
             }
         }
         .padding(16)
@@ -878,6 +879,27 @@ struct ProgramDetailView: View {
         }
     }
 
+    /// Build 22: Full Body's gentle start, the lifter's choice (not an age gate).
+    @ViewBuilder
+    private func gentleOption(_ run: ProgramProgress) -> some View {
+        if program.id == TrainingProgram.named(current)?.id, !session.isActive, run.open == nil {
+            Toggle(isOn: Binding(get: { run.gentle == true }, set: { on in
+                if ProgramRun.setGentle(on, for: program) { resets += 1 }
+            })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Gentle start").font(.subheadline.weight(.semibold))
+                    Text("2 sets of 10 to 15 reps on every lift for the first six weeks.").tSub()
+                }
+            }
+            .accessibilityIdentifier("gentleStart")
+        }
+    }
+
+    /// Build 22: a band's level reads as its level, never as pounds.
+    private func shown(_ weight: Int, _ choice: ProgramEngine.WeightChoice) -> String {
+        ExerciseLibrary.named(choice.lift)?.equipment == .band ? BandLevel.text(weight) : Units.text(weight, choice.unit)
+    }
+
     private func setButton(_ change: SetChange) -> some View {
         Button {
             pendingSets = change
@@ -900,7 +922,8 @@ struct ProgramDetailView: View {
                     .padding(.horizontal, 16)
                 ForEach(choices) { choice in
                     let adopting = choice.prescription.eased
-                    let weight = Units.text(choice.current, choice.unit)
+                    let band = ExerciseLibrary.named(choice.lift)?.equipment == .band
+                    let weight = shown(choice.current, choice)
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(choice.lift).font(.subheadline.weight(.semibold))
@@ -910,13 +933,13 @@ struct ProgramDetailView: View {
                         Spacer()
                         Menu {
                             ForEach(choice.options, id: \.self) { value in
-                                let target = Units.text(value, choice.unit)
+                                let target = shown(value, choice)
                                 Button(adopting ? "Use \(target) as starting weight" : "Set \(target)") {
                                     pendingWeight = WeightChange(choice: choice, weight: value)
                                     confirmWeight = true
                                 }
                             }
-                            if !adopting {
+                            if !adopting && !band {
                                 Button(choice.prescription.trainingMax != nil ? "Type a training max" : "Type a weight") {
                                     typing = choice
                                     typedWeight = ""

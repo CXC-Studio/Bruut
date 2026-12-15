@@ -72,6 +72,18 @@ nonisolated struct ProgramSlot: Codable, Hashable, Sendable {
     var repStyle: RepStyle? = nil
     var restoredRule: UUID? = nil
     var restOrigin: RestPolicy.Origin? = nil
+    /// Build 22: the lift by kit (Full Body). Nil: `lift`, else `alt`.
+    var kits: ProgramKitLifts? = nil
+    /// Build 22: a main lift, whose rep range follows the goal.
+    var profile: ProgramSlotProfile? = nil
+
+    /// Build 22: the slot names this lift: its own, its stand-in, one of its
+    /// kit columns or a rung on the ladder of one of them.
+    func names(_ name: String) -> Bool {
+        if name == lift || name == alt { return true }
+        guard let kits else { return false }
+        return kits.all.contains(name) || kits.all.contains { ProgramLadders.ladder(containing: $0)?.contains(name) == true }
+    }
 
     /// Persisted edits can bypass the editor. Check before allocating
     /// repeated rows, converting percentages or doing arithmetic on reps.
@@ -118,6 +130,46 @@ nonisolated struct ProgramSlot: Codable, Hashable, Sendable {
         case .week: "week|\(name)"
         case .ladder: "tm|\(name)"
         }
+    }
+}
+
+/// Build 22: a slot's lift for each kit, each a ranked list: the first lift
+/// the kit allows wins. A gym (cables and machines) reads `gym`, then the
+/// other two; a kit with dumbbells reads `dumbbells`, then `bands`; a kit
+/// with neither reads `bands` (bands and body weight).
+nonisolated struct ProgramKitLifts: Codable, Hashable, Sendable {
+    var gym: [String]
+    var dumbbells: [String]
+    var bands: [String]
+
+    var all: [String] { gym + dumbbells + bands }
+}
+
+/// Build 22: what a slot is in its program.
+nonisolated enum ProgramSlotProfile: String, Codable, Hashable, Sendable {
+    /// A main lift: the goal sets its rep range (`FullBodyRules.mainRange`).
+    case main
+}
+
+/// Build 22: body-weight progressions, easiest first. A slot on a rung
+/// builds reps to the top of its range on every set, then moves to the
+/// next rung; two visits in a row with every set under the range on the
+/// next rung send it back one (`ProgramEngine.rung`).
+nonisolated enum ProgramLadders {
+    static let ladders: [[String]] = [
+        ["Incline Push-Up", "Push-Up", "Decline Push-Up"],
+        ["Bodyweight Squat", "Split Squat"],
+        ["Glute Bridge", "Couch Hip Thrust", "Single-Leg Glute Bridge"],
+        ["Assisted Pull-Up", "Negative Pull-Up", "Pull-Up"],
+    ]
+    /// Visits in a row with every set under the range on a new rung before going back.
+    static let backAfter = 2
+
+    static func ladder(containing name: String) -> [String]? { ladders.first { $0.contains(name) } }
+
+    static func next(after name: String) -> String? {
+        guard let ladder = ladder(containing: name), let i = ladder.firstIndex(of: name), i + 1 < ladder.count else { return nil }
+        return ladder[i + 1]
     }
 }
 
@@ -328,6 +380,12 @@ nonisolated struct Prescribed: Codable, Hashable, Sendable {
     var livePin: Double? = nil
     var repStyle: RepStyle? = nil
     var contextReview: String? = nil
+    /// Build 22: the band level for a band lift.
+    var band: Int? = nil
+    /// Build 22: a timed hold, logged as seconds in the reps.
+    var timed: Bool? = nil
+    /// Build 22: a body-weight slot moved to another rung, and why.
+    var ladder: String? = nil
 
     @MainActor var matchesCurrentEquipment: Bool {
         guard loadUnit == Units.current else { return false }
@@ -357,6 +415,7 @@ nonisolated struct ProgramPreview: Hashable, Sendable {
     let foundations: Bool?
     let volume: FoundationVolume?
     let live: Bool
+    let gentle: Bool?
 
     init(_ run: ProgramProgress, live: Bool) {
         program = run.program
@@ -367,6 +426,7 @@ nonisolated struct ProgramPreview: Hashable, Sendable {
         foundations = run.foundations
         volume = run.foundationVolume
         self.live = live
+        gentle = run.gentle
     }
 }
 
@@ -428,6 +488,8 @@ nonisolated struct ProgramProgress: Codable, Hashable, Sendable {
     var foundations: Bool? = true
     /// Missing on saved A/B plans, including the two-set version.
     var foundationVolume: FoundationVolume?
+    /// Build 22: the gentle start (Full Body), chosen by the lifter. Nil: off.
+    var gentle: Bool? = nil
 
     init(program: String, done: Int = 0, perWeek: Int, started: Date) {
         self.program = program
@@ -631,6 +693,8 @@ struct ProgramKit: Hashable {
     var machines: Bool
     var dumbbells = true
     var pullUpBar = false
+    /// Build 22: resistance bands (the bands-and-body-weight place; a gym has them too).
+    var bands = false
 
     /// A commercial gym: everything.
     static let gym = ProgramKit(barbell: true, stations: Set(Station.allCases), machines: true)
@@ -647,9 +711,10 @@ struct ProgramKit: Hashable {
         case .dumbbell: return dumbbells
         case .bodyweight:
             // Only use hanging movements with a confirmed station.
-            if ["bw-pullup", "bw-chinup", "bw-legraise"].contains(e.id) { return pullUpBar || machines }
+            if ["bw-pullup", "bw-chinup", "bw-legraise", "bw-negative-pullup"].contains(e.id) { return pullUpBar || machines }
             return machines || !["bw-dip", "bw-inverted"].contains(e.id)
         case .kettlebell, .cable, .machine, .weighted, .assisted: return machines
+        case .band: return bands || machines
         }
     }
 
@@ -724,6 +789,9 @@ enum ProgramEngine {
         /// Build 21: the lifter's last workout of any kind at an instant, for
         /// `BreakRule`. Nil when unknown: then each lift's own gap decides.
         var lastWorkout: (Date) -> Date? = { _ in nil }
+        /// Build 22: the goal from setup (0 strength, 1 muscle, 2 fat loss,
+        /// 3 showing up), for a main lift's rep range. Nil: as written.
+        var goal: Int? = nil
 
         // The legacy argument cannot change a live prescription.
         static func live(readiness _: ProgramMath.Readiness, comeback: Int) -> Inputs {
@@ -732,7 +800,8 @@ enum ProgramEngine {
                    unit: Loading.unit, kiloStack: { Loading.stepValue($0) }, comeback: comeback,
                    returnCeiling: { ProgramEngine.returnCeiling($0) },
                    configuredBar: Loading.barPounds, barPlates: Loading.plates, barCanLoad: { $0 >= Loading.barPounds && Loading.perSide($0).left == 0 },
-                   liveKit: true, lastWorkout: { TrainingLog.lastVisit(now: $0) })
+                   liveKit: true, lastWorkout: { TrainingLog.lastVisit(now: $0) },
+                   goal: UserDefaults.standard.object(forKey: "goal") as? Int)
         }
 
         /// No log, a full gym, the standard rack, as written.
@@ -817,7 +886,7 @@ enum ProgramEngine {
     static func representativeSet(_ name: String, now: Date = .now) -> (value: Int, row: LoggedSet)? {
         // An assistance label or added weight alone is not a total load.
         guard let exercise = ExerciseLibrary.named(name), exercise.equipment != .assisted,
-              exercise.equipment != .weighted, exercise.equipment != .bodyweight else { return nil }
+              exercise.equipment != .weighted, exercise.equipment != .bodyweight, exercise.equipment != .band else { return nil }
         // A legacy flag alone cannot establish a comparable set. Require
         // the corresponding Finish and the original exercise and unit.
         let named = LiftHistory.sets(for: name)
@@ -1008,6 +1077,15 @@ enum ProgramEngine {
     /// The library lift a slot runs on with this kit: its own, else its
     /// stand-in, else none (the slot is left out).
     static func exercise(for slot: ProgramSlot, kit: ProgramKit) -> Exercise? {
+        // Build 22: a slot that names its lift by kit.
+        if let kits = slot.kits, slot.customID == nil {
+            let columns: [[String]] = kit.machines ? [kits.gym, kits.dumbbells, kits.bands]
+                : kit.dumbbells ? [kits.dumbbells, kits.bands] : [kits.bands]
+            for name in columns.joined() {
+                if let e = ExerciseLibrary.builtIn(name), kit.allows(e) { return e }
+            }
+            return nil
+        }
         if let e = ExerciseLibrary.named(slot.lift), kit.allows(e),
            slot.customID == nil || slot.customID == e.id { return e }
         if let alt = slot.alt, let e = ExerciseLibrary.named(alt), kit.allows(e) { return e }
@@ -1091,8 +1169,16 @@ enum ProgramEngine {
         var ids: [Int: String] = [:]
         var omitted: [String] = []
         let counts = plan.block ? blockDaySets(day.slots, week: cursor.week, deload: deload) : []
-        for (k, slot) in day.slots.enumerated() {
-            guard slot.usableCounts, let e = exercise(for: slot, kit: inputs.kit) else { omitted.append(slot.lift); continue }
+        let gentle = run.gentle == true && cursor.totalWeek < FullBodyRules.gentleWeeks
+        for (k, written) in day.slots.enumerated() {
+            guard written.usableCounts, let first = exercise(for: written, kit: inputs.kit) else {
+                omitted.append(written.lift)
+                continue
+            }
+            // Build 22: a body-weight slot's rung, then its sets and reps for this lifter.
+            let step = rung(written, start: first, run: run, kit: inputs.kit, goal: inputs.goal, gentle: gentle)
+            let e = step.exercise
+            let slot = resolved(written, exercise: e, goal: inputs.goal, gentle: gentle)
             let count = counts.indices.contains(k) ? counts[k] : nil
             var made = prescribe(slot, index: k, e, run: run, cursor: cursor, block: plan.block, deload: deload, inputs: inputs,
                                  count: count)
@@ -1127,6 +1213,7 @@ enum ProgramEngine {
                     }
                 }
             }
+            made.asked.ladder = step.note
             guard !made.sets.isEmpty else { omitted.append(e.name); continue }
             let id = liftID(e, slot: k)
             guard !ids.values.contains(id) else { continue }
@@ -1197,6 +1284,15 @@ enum ProgramEngine {
     }
 
     static func coachingLine(_ p: Prescribed) -> String? {
+        // Build 22: a rung change, the band to use and how to log a hold come first.
+        let lead = [p.ladder, p.band.map { BandLevel.instruction($0) }, p.timed == true ? FullBodyRules.holdNote : nil]
+            .compactMap { $0 }
+        let line = baseLine(p)
+        guard !lead.isEmpty else { return line }
+        return (lead + [line].compactMap { $0 }).joined(separator: " ")
+    }
+
+    private static func baseLine(_ p: Prescribed) -> String? {
         if p.stationKit != nil && p.stationID == nil { return "Unassigned machine. Log only." }
         if let review = p.contextReview { return review }
         if p.reviewLoad == true { return "Setup changed. Check the load or skip." }
@@ -1208,6 +1304,71 @@ enum ProgramEngine {
         if let reason = p.progressReason { return reason }
         if let replaced = p.replaces { return "In place of \(replaced). Check this lift’s own target." }
         if p.testSet != nil { return "Extra reps are optional. Stop before forcing a rep." }
+        return nil
+    }
+
+    /// Build 22: a slot's sets and rep range for this lifter, for a slot that
+    /// names its lift by kit or follows the goal (Full Body). A body-weight
+    /// lift runs `FullBodyRules.bodyweightLower` (legs and hips) or
+    /// `bodyweightUpper`, a timed hold `holdSeconds`, a main lift the goal's
+    /// range; the gentle start runs `gentleSets` sets of `gentleRange`. A
+    /// rule the lifter edited keeps its own.
+    static func resolved(_ slot: ProgramSlot, exercise e: Exercise, goal: Int?, gentle: Bool) -> ProgramSlot {
+        guard slot.kits != nil || slot.profile != nil, slot.repStyle == nil, slot.restoredRule == nil,
+              case .range(let low, let high) = slot.scheme else { return slot }
+        var range = (low: low, high: high)
+        var s = slot
+        let timed = FullBodyRules.timedLifts.contains(e.name)
+        if timed {
+            range = FullBodyRules.holdSeconds
+        } else if e.equipment == .bodyweight {
+            range = isLower(e) ? FullBodyRules.bodyweightLower : FullBodyRules.bodyweightUpper
+        } else if slot.profile == .main, let goal {
+            range = FullBodyRules.mainRange(goal: goal)
+        }
+        if gentle && !timed {
+            range = FullBodyRules.gentleRange
+            s.sets = min(s.sets, FullBodyRules.gentleSets)
+        }
+        s.scheme = .range(low: range.low, high: range.high)
+        return s
+    }
+
+    /// Build 22: the rung a kit-column slot is on. A body-weight lift on a
+    /// ladder (`ProgramLadders`) moves to the next rung once every set of a
+    /// scored visit reached the top of its range, unless the next rung has
+    /// since had `ProgramLadders.backAfter` visits in a row with every set
+    /// under its range: then the slot stays on (goes back to) this rung.
+    /// `note` says why, on the first visit after a change.
+    static func rung(_ slot: ProgramSlot, start e: Exercise, run: ProgramProgress, kit: ProgramKit,
+                     goal: Int?, gentle: Bool) -> (exercise: Exercise, note: String?) {
+        guard slot.kits != nil, slot.repStyle == nil, slot.restoredRule == nil else { return (e, nil) }
+        var current = e
+        var note: String?
+        for _ in 0..<8 {
+            guard let name = ProgramLadders.next(after: current.name), let next = ExerciseLibrary.builtIn(name),
+                  kit.allows(next), let earned = graduated(slot, exercise: current, run: run, goal: goal) else { break }
+            let ahead = resolved(slot, exercise: next, goal: goal, gentle: gentle)
+            let there = run.memory[ahead.key(next.name)]?.comparable
+            if let there, (there.belowRange ?? 0) >= ProgramLadders.backAfter, let failed = there.scoredAt, failed >= earned {
+                note = "Back to \(current.name): \(ProgramLadders.backAfter) visits under the range on \(next.name)."
+                break
+            }
+            note = there == nil ? "Every set reached the top on \(current.name). Now \(next.name)." : nil
+            current = next
+        }
+        return (current, note)
+    }
+
+    /// When a rung was finished: a scored visit with every set at the top of
+    /// its range, at the usual or the gentle-start range. Nil when not yet.
+    private static func graduated(_ slot: ProgramSlot, exercise e: Exercise, run: ProgramProgress, goal: Int?) -> Date? {
+        for gentle in [false, true] {
+            let s = resolved(slot, exercise: e, goal: goal, gentle: gentle)
+            guard case .range(_, let high) = s.scheme, let m = run.memory[s.key(e.name)]?.comparable,
+                  m.hit, !m.reps.isEmpty, m.reps.allSatisfy({ $0 >= high }), let date = m.scoredAt else { continue }
+            return date
+        }
         return nil
     }
 
@@ -1233,8 +1394,10 @@ enum ProgramEngine {
             return "The block adds sets · \(old.planned) → \(p.reps.count). Keep the same weight."
         }
         guard let unit = p.loadUnit else { return nil }
+        // Build 22: a band reads as its level, never as pounds.
+        func shown(_ w: Int) -> String { p.band != nil ? BandLevel.text(w) : Units.text(w, unit) }
         if old.misses > 0 {
-            let change = "\(Units.text(old.weight, unit)) → \(Units.text(p.weight, unit))"
+            let change = "\(shown(old.weight)) → \(shown(p.weight))"
             if p.kind == .tier, old.stage != p.stage {
                 let load = old.weight == p.weight ? "Keep the same weight." : change + "."
                 return "After \(old.misses) misses, try stage \(p.stage + 1). \(load)"
@@ -1250,7 +1413,7 @@ enum ProgramEngine {
         }
         guard p.kind != .none, p.kind != .trainingMax else { return nil }
         if p.weight > old.weight {
-            return "All targets met · \(Units.text(old.weight, unit)) → \(Units.text(p.weight, unit))."
+            return "All targets met · \(shown(old.weight)) → \(shown(p.weight))."
         }
         if let targets = old.targets, zip(p.reps, targets).contains(where: { $0 > $1 }) {
             return "All targets met. Build reps at the same weight."
@@ -1472,7 +1635,10 @@ enum ProgramEngine {
             default: countMatters = false
             }
             // An edited set count cannot inherit a hit or a pending cut.
-            if countMatters && old.planned > 0 && (old.baseSets ?? old.planned) != slot.sets {
+            // Build 22: a kit-column slot (Full Body) shares a lift's memory
+            // with another slot of a different set count (a rung on one day
+            // is the main lift on another); it keeps it.
+            if countMatters && old.planned > 0 && (old.baseSets ?? old.planned) != slot.sets && slot.kits == nil {
                 memory = SlotMemory(weight: old.weight, reps: [], hit: false, loadUnit: inputs.unit, stationID: station)
             }
             if e.equipment == .cable || e.equipment == .machine {
@@ -1684,7 +1850,8 @@ enum ProgramEngine {
                                baseSets: slot.sets,
                                provisional: memory == nil || (memory?.reps.isEmpty == true && memory?.adoptedFrom == nil) ? true : nil,
                                recheck: recheck ? true : nil, previousMiss: previousMiss,
-                               replaces: e.name == slot.lift ? nil : slot.lift, weeklyBase: weeklyBase,
+                               replaces: e.name == slot.lift || (slot.kits != nil && slot.names(e.name)) ? nil : slot.lift,
+                               weeklyBase: weeklyBase,
                                livePair: inputs.liveKit && e.equipment == .dumbbell ? sets.first?.weight : nil,
                                rangeLow: rangeLow)
         if inputs.liveKit {
@@ -1695,6 +1862,8 @@ enum ProgramEngine {
             }
         }
         if case .range(_, let high) = slot.scheme { asked.rangeHigh = high }
+        if e.equipment == .band { asked.band = asked.weight }
+        if slot.kits != nil, FullBodyRules.timedLifts.contains(e.name) { asked.timed = true }
         asked.repStyle = slot.repStyle
         if case .week(let role) = slot.scheme { asked.weeklyRole = role }
         asked.contextReview = contextReview ?? weeklyReview
@@ -1815,6 +1984,8 @@ enum ProgramEngine {
     /// projection and the recent same-lift load, without a new percentage.
     static func start(_ e: Exercise, reps: Int, _ inputs: Inputs) -> Int {
         guard e.equipment != .bodyweight else { return 0 }
+        // Build 22: a band starts on the lightest band; reps come first.
+        if e.equipment == .band { return BandLevel.lightest }
         if e.equipment == .assisted, let previous = inputs.returnCeiling(e.name), previous > 0 { return previous }
         if e.equipment != .assisted, e.equipment != .weighted,
            let est = inputs.estimate(e.name), est > 0 {
@@ -1865,6 +2036,7 @@ enum ProgramEngine {
     /// The nearest weight the kit can make: a pair you own, a real bell, a
     /// pin on the stack, a bar loaded to 5 lb (never under the bar).
     static func snap(_ w: Int, _ e: Exercise, _ inputs: Inputs) -> Int {
+        if e.equipment == .band { return BandLevel.clamp(w) }
         if e.equipment == .barbell, let bar = inputs.configuredBar {
             // Align to the selected bar, then walk down to an available
             // plate combination. The bar itself always terminates the loop.
@@ -1889,6 +2061,7 @@ enum ProgramEngine {
             return max(s, Int((Double(w) / Double(s)).rounded()) * s)
         case .weighted, .assisted: return max(0, ProgramMath.round(Double(w)))
         case .bodyweight: return 0
+        case .band: return BandLevel.clamp(w)
         }
     }
 
@@ -2001,6 +2174,8 @@ enum ProgramEngine {
     }
 
     private static func kitStep(_ w: Int, _ e: Exercise, inc: Int, _ inputs: Inputs) -> Int? {
+        // Build 22: the next band, in either unit.
+        if e.equipment == .band { return w < BandLevel.heaviest ? max(BandLevel.lightest, w + 1) : nil }
         if inputs.unit == .kg {
             switch e.equipment {
             case .barbell, .weighted:
@@ -2013,7 +2188,7 @@ enum ProgramEngine {
                 return w > 0 ? max(0, kilos(w, plus: -KiloKit.barStep, grid: KiloKit.barStep)) : nil
             case .kettlebell:
                 return kiloBells.first { $0 > w }
-            case .dumbbell, .bodyweight:
+            case .dumbbell, .bodyweight, .band:
                 break
             }
         }
@@ -2023,12 +2198,13 @@ enum ProgramEngine {
         case .barbell, .weighted: return w + (inc > 0 ? inc : 5)
         case .cable, .machine: return w + max(1, inputs.stack(e.equipment))
         case .assisted: return w > 0 ? max(0, w - 5) : nil
-        case .bodyweight: return nil
+        case .bodyweight, .band: return nil
         }
     }
 
     /// One weight down, or nil where there's none.
     static func lighterStep(_ w: Int, _ e: Exercise, _ inputs: Inputs) -> Int? {
+        if e.equipment == .band { return w > BandLevel.lightest ? min(BandLevel.heaviest, w - 1) : nil }
         if e.equipment == .barbell, let bar = inputs.configuredBar {
             let down = Units.adding(inputs.unit == .kg ? -KiloKit.barStep : -5, to: w, inputs.unit)
             return down >= bar ? snap(down, e, inputs) : nil
@@ -2047,7 +2223,7 @@ enum ProgramEngine {
                 return kilos(w, plus: KiloKit.barStep, grid: KiloKit.barStep)
             case .kettlebell:
                 return kiloBells.last { $0 < w }
-            case .dumbbell, .bodyweight:
+            case .dumbbell, .bodyweight, .band:
                 break
             }
         }
@@ -2060,7 +2236,7 @@ enum ProgramEngine {
             let s = max(1, inputs.stack(e.equipment))
             return w - s >= s ? w - s : nil
         case .assisted: return w + 5
-        case .bodyweight: return nil
+        case .bodyweight, .band: return nil
         }
     }
 
@@ -2070,7 +2246,7 @@ enum ProgramEngine {
         switch e.equipment {
         case .dumbbell: return inputs.rack.atOrBelow(aim) ?? inputs.rack.lightest
         case .assisted: return inputs.unit == .kg ? kilos(w, plus: KiloKit.barStep, grid: KiloKit.barStep) : w + 5
-        case .bodyweight: return w
+        case .bodyweight, .band: return w
         default: return min(w, snap(aim, e, inputs))
         }
     }
@@ -2092,7 +2268,7 @@ enum ProgramEngine {
             return max(0, kilos(w, grid: KiloKit.barStep))
         case .kettlebell:
             return kiloBells.min { abs($0 - w) < abs($1 - w) } ?? w
-        case .dumbbell, .bodyweight:
+        case .dumbbell, .bodyweight, .band:
             return nil
         }
     }
@@ -2304,6 +2480,19 @@ enum ProgramRun {
         return saved == updated
     }
 
+    /// Build 22: Full Body's gentle start (2 sets of 10 to 15 for the first
+    /// six weeks), switched on or off by the lifter for the program they are
+    /// on, between workouts. Nothing else in the run changes.
+    @discardableResult
+    static func setGentle(_ on: Bool, for program: TrainingProgram) -> Bool {
+        guard program.kind == .fullBody, saved == nil || saved?.program == program.id else { return false }
+        var current = run(for: program)
+        guard current.open == nil else { return false }
+        current.gentle = on ? true : nil
+        save(current)
+        return saved?.gentle == current.gentle && saved?.program == program.id
+    }
+
     /// Revalidate the exact program, session, prescription and available kit
     /// at confirmation. Set a baseline without fabricating a successful set.
     static func setWorkingWeight(_ weight: Int, for choice: ProgramEngine.WeightChoice,
@@ -2454,10 +2643,12 @@ enum ProgramRun {
         for lift in lifts {
             if let k = ProgramEngine.slotIndex(lift.id), day.slots.indices.contains(k) {
                 var s = day.slots[k]
-                // Swapped: not the lift this slot shows on your kit.
-                if lift.name != ProgramEngine.exercise(for: s, kit: kit)?.name {
+                // Swapped: not the lift this slot shows on your kit (build 22:
+                // nor another lift a kit-column slot names, such as its next rung).
+                if lift.name != ProgramEngine.exercise(for: s, kit: kit)?.name, !(s.kits != nil && s.names(lift.name)) {
                     s.lift = lift.name
                     s.alt = nil
+                    s.kits = nil
                     if case .range = s.scheme {} else { s.scheme = Self.range(for: lift) }
                 }
                 if case .range = s.scheme {

@@ -1002,7 +1002,7 @@ struct ProgramEngineTests {
         }
     }
 
-    /// The training max a High-Volume TM heavy day leaves: sets one and two
+    /// The training max a heavy ladder day leaves: sets one and two
     /// as written, `reps` on the test set.
     private func maxAfterTest(_ tm: Int, _ weights: [Int], reps: Int, lower: Bool, key: String) -> Int? {
         let asked = Prescribed(slot: 0, key: key, kind: .trainingMax, weight: weights[2], reps: [5, 3, 1],

@@ -40,7 +40,8 @@ struct ProgramV6Tests {
         #expect(starter.map(\.name) == ["Push-Up"])
         #expect(starter.first?.today == 0)
         let home = ProgramKit(barbell: true, stations: [.rack, .bench], machines: false)
-        let plan = try program("weeklyVI")
+        // Build 22: Volume and Intensity Week is retired; Hypertrophy Block also has chin-ups.
+        let plan = try program("meso")
         #expect(!home.fits(plan))
         var hanging = home
         hanging.pullUpBar = true
@@ -91,8 +92,28 @@ struct ProgramV6Tests {
         inputs.estimate = { _ in 20 }
         inputs.returnCeiling = { _ in 135 }
         #expect(ProgramEngine.start(e, reps: 6, inputs) == 0)
-        let plan = try #require(ProgramCatalog.plan("volumeTM"))
-        var run = ProgramProgress(program: "volumeTM", perWeek: 5, started: .now)
+        // Build 22: High-Volume TM is retired. Its heavy and second ladders,
+        // as a run's edited days can still hold them.
+        func steps(_ list: [(Int, Int)], allOut: Set<Int> = []) -> [LadderSet] {
+            list.enumerated().map { i, s in LadderSet(percent: s.0, reps: s.1, allOut: allOut.contains(i)) }
+        }
+        let heavy = steps([(75, 5), (85, 3), (95, 1), (90, 3), (85, 3), (80, 3), (75, 5), (70, 5), (65, 5)], allOut: [2, 8])
+        let second70 = steps([(50, 6), (60, 5), (70, 3), (70, 5), (70, 7), (70, 4), (70, 6), (70, 8)])
+        let second60 = steps([(40, 6), (50, 5), (60, 3), (60, 5), (60, 7), (60, 4), (60, 6), (60, 8)])
+        let plan = ProgramPlan(days: [
+            ProgramDay(name: "Bench · heavy", slots: [
+                ProgramSlot(lift: "Bench Press", sets: heavy.count, scheme: .ladder(of: "Bench Press", sets: heavy), rest: 150),
+                ProgramSlot(lift: "Standing OHP", sets: second70.count, scheme: .ladder(of: "Standing OHP", sets: second70), rest: 90),
+            ]),
+            ProgramDay(name: "Squat · heavy", slots: [
+                ProgramSlot(lift: "Back Squat", sets: heavy.count, scheme: .ladder(of: "Back Squat", sets: heavy), rest: 180),
+            ]),
+            ProgramDay(name: "Press · heavy", slots: [
+                ProgramSlot(lift: "Standing OHP", sets: heavy.count, scheme: .ladder(of: "Standing OHP", sets: heavy), rest: 150),
+                ProgramSlot(lift: "Close-Grip Bench", sets: second60.count, scheme: .ladder(of: "Bench Press", sets: second60), rest: 90),
+            ]),
+        ], trims: true)
+        var run = ProgramProgress(program: "custom", perWeek: 3, started: .now)
         let day = try #require(ProgramEngine.day(plan, run: run, inputs: .fresh))
         #expect(day.items.first?.topRow?.reps == 1)
         #expect(day.items.first?.sets.contains(where: \.allOut) == false)

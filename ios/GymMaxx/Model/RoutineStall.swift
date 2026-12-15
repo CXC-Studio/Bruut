@@ -75,7 +75,7 @@ enum RoutineStall {
     }
 
     private static func loaded(_ kit: Progression.Kit) -> Bool {
-        kit.equipment != .bodyweight && kit.equipment != .assisted && kit.equipment != .weighted
+        kit.equipment != .bodyweight && kit.equipment != .assisted && kit.equipment != .weighted && kit.equipment != .band
     }
 
     /// The setup with a range is the only style that steps back.
@@ -116,7 +116,7 @@ enum RoutineStall {
                 return candidate
             }
             return nil
-        case .bodyweight, .assisted:
+        case .bodyweight, .assisted, .band:
             return nil
         }
     }

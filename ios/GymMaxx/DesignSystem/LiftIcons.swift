@@ -174,6 +174,7 @@ extension Equipment {
         case .cable: .cable
         case .machine: .machine
         case .bodyweight, .weighted, .assisted: .bodyweight
+        case .band: .bands
         }
     }
 }

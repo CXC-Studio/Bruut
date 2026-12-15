@@ -13,15 +13,13 @@ nonisolated enum ProgramCatalog {
 
     static let plans: [String: ProgramPlan] = [
         "powerUL": powerUpperLower,
-        "tiered": tiered,
         "novice": novice,
         "ppl": pushPullLegs,
         "meso": hypertrophyBlock,
-        "volumeTM": volumeTM,
-        "weeklyVI": weeklyVI,
         "dbFull": dumbbellFullBody,
         "dbUL": dumbbellUpperLower,
         "dbPPL": dumbbellPushPullLegs,
+        "fullBody": fullBody,
     ]
 
     // MARK: Slot shorthand
@@ -37,16 +35,16 @@ nonisolated enum ProgramCatalog {
         ProgramSlot(lift: lift, sets: sets, scheme: .fixed(reps: reps), rest: rest, inc: inc)
     }
 
-    private static func tier(_ t: Int, _ lift: String, rest: Int, inc: Int) -> ProgramSlot {
-        ProgramSlot(lift: lift, sets: t == 1 ? 5 : 3, scheme: .tier(t), rest: rest, inc: inc)
-    }
-
-    private static func week(_ lift: String, _ day: ProgramScheme.WeekDay, sets: Int, rest: Int, inc: Int = 5) -> ProgramSlot {
-        ProgramSlot(lift: lift, sets: sets, scheme: .week(day), rest: rest, inc: inc)
-    }
-
-    private static func ladder(_ lift: String, of: String, _ sets: [LadderSet], rest: Int) -> ProgramSlot {
-        ProgramSlot(lift: lift, sets: sets.count, scheme: .ladder(of: of, sets: sets), rest: rest)
+    /// Build 22: a slot that names its lift by kit (`ProgramKitLifts`): the
+    /// gym's, a dumbbell kit's, and bands with body weight. `main`: the goal
+    /// sets its rep range (`FullBodyRules`). `lift` is the gym's first.
+    private static func k(_ gym: [String], _ dumbbells: [String], _ bands: [String], _ sets: Int, _ low: Int, _ high: Int,
+                          rest: Int, main: Bool = false, pair: Int? = nil) -> ProgramSlot {
+        var slot = ProgramSlot(lift: gym.first ?? dumbbells.first ?? bands.first ?? "", sets: sets,
+                               scheme: .range(low: low, high: high), rest: rest, pair: pair)
+        slot.kits = ProgramKitLifts(gym: gym, dumbbells: dumbbells, bands: bands)
+        slot.profile = main ? .main : nil
+        return slot
     }
 
     private static func steps(_ list: [(Int, Int)], allOut: Set<Int> = []) -> [LadderSet] {
@@ -86,29 +84,6 @@ nonisolated enum ProgramCatalog {
             r("Bulgarian Split Squat", 3, 8, 12, rest: 90),
             r("DB Hip Thrust", 3, 10, 15, rest: 90),
             r("Single-Leg DB Calf Raise", 3, 10, 15, rest: 60),
-        ]),
-    ])
-
-    static let tiered = ProgramPlan(days: [
-        ProgramDay(name: "Squat and bench", slots: [
-            tier(1, "Back Squat", rest: 180, inc: 10),
-            tier(2, "Bench Press", rest: 120, inc: 5),
-            r("Single-Arm DB Row", 3, 15, 20, rest: 60),
-        ]),
-        ProgramDay(name: "Press and deadlift", slots: [
-            tier(1, "Standing OHP", rest: 180, inc: 5),
-            tier(2, "Deadlift", rest: 120, inc: 10),
-            r("Bent-Over DB Row", 3, 15, 20, rest: 60),
-        ]),
-        ProgramDay(name: "Bench and squat", slots: [
-            tier(1, "Bench Press", rest: 180, inc: 5),
-            tier(2, "Back Squat", rest: 120, inc: 10),
-            r("Single-Arm DB Row", 3, 15, 20, rest: 60),
-        ]),
-        ProgramDay(name: "Deadlift and press", slots: [
-            tier(1, "Deadlift", rest: 180, inc: 10),
-            tier(2, "Standing OHP", rest: 120, inc: 5),
-            r("Bent-Over DB Row", 3, 15, 20, rest: 60),
         ]),
     ])
 
@@ -225,55 +200,47 @@ nonisolated enum ProgramCatalog {
     private static let second60 = steps([(40, 6), (50, 5), (60, 3), (60, 5), (60, 7), (60, 4), (60, 6), (60, 8)])
     private static let second55 = steps([(35, 5), (45, 5), (55, 3), (55, 5), (55, 7), (55, 4), (55, 6), (55, 8)])
 
+    /// The percentages of the training-max ladders (High-Volume TM, retired
+    /// in build 22). A ladder kept in an edited day still checks its steps.
     static let ladderPercentages = Array(Set((heavy + benchVolume + second70 + second60 + second55).map(\.percent)))
 
-    /// Four heavy days and, on a 5-day week, a bench volume day.
-    static let volumeTM = ProgramPlan(days: [
-        ProgramDay(name: "Bench · heavy", slots: [
-            ladder("Bench Press", of: "Bench Press", heavy, rest: 150),
-            ladder("Standing OHP", of: "Standing OHP", second70, rest: 90),
-            r("Barbell Row", 3, 8, 12, rest: 90),
+    // MARK: Full Body (build 22)
+
+    /// The beginner program for every kit, two or three days (A and B, or A,
+    /// B and C). Each slot names its lift for a gym, a dumbbell kit, and
+    /// bands with body weight; a body-weight lift climbs its ladder
+    /// (`ProgramLadders`). Main lifts take the goal's reps (`FullBodyRules`).
+    static let fullBody = ProgramPlan(days: [
+        ProgramDay(name: "Full body · A", slots: [
+            k(["Leg Press", "Goblet Squat"], ["Goblet Squat"], ["Bodyweight Squat"], 3, 8, 12, rest: 120, main: true),
+            k(["Machine Chest Press", "DB Bench Press"], ["DB Bench Press", "DB Floor Press"], ["Incline Push-Up"],
+              3, 8, 12, rest: 120, main: true),
+            k(["Seated Cable Row", "Single-Arm DB Row"], ["Single-Arm DB Row", "Bent-Over DB Row"], ["Band Row"],
+              3, 8, 12, rest: 90, main: true),
+            k(["DB Romanian Deadlift"], ["DB Romanian Deadlift"], ["Glute Bridge"], 2, 10, 12, rest: 90),
+            k(["Cable Curl", "DB Curl"], ["DB Curl"], ["Band Curl"], 2, 12, 15, rest: 60, pair: 1),
+            k(["Tricep Pushdown", "Overhead DB Extension"], ["Overhead DB Extension"], ["Close-Grip Push-Up"],
+              2, 12, 15, rest: 60, pair: 1),
         ]),
-        ProgramDay(name: "Squat · heavy", slots: [
-            ladder("Back Squat", of: "Back Squat", heavy, rest: 180),
-            ladder("Deadlift", of: "Deadlift", second70, rest: 120),
-            r("Hanging Leg Raise", 3, 10, 15, rest: 60),
+        ProgramDay(name: "Full body · B", slots: [
+            k(["DB Romanian Deadlift"], ["DB Romanian Deadlift"], ["Single-Leg Glute Bridge"], 3, 8, 12, rest: 120, main: true),
+            k(["Machine Shoulder Press", "Seated DB Press"], ["Seated DB Press", "Standing DB Press"],
+              ["Band Overhead Press", "Pike Push-Up"], 3, 8, 12, rest: 120, main: true),
+            k(["Lat Pulldown"], ["Chest-Supported DB Row", "Bent-Over DB Row"], ["Negative Pull-Up", "Band Pulldown"],
+              3, 8, 12, rest: 90, main: true),
+            k(["DB Reverse Lunge"], ["DB Reverse Lunge"], ["Reverse Lunge"], 2, 8, 12, rest: 90),
+            k(["Lateral Raise"], ["Lateral Raise"], ["Band Lateral Raise"], 2, 12, 20, rest: 60, pair: 1),
+            k(["Face Pull", "Rear Delt Fly"], ["Rear Delt Fly"], ["Band Pull-Apart"], 2, 12, 20, rest: 60, pair: 1),
         ]),
-        ProgramDay(name: "Press · heavy", slots: [
-            ladder("Standing OHP", of: "Standing OHP", heavy, rest: 150),
-            ladder("Close-Grip Bench", of: "Bench Press", second60, rest: 90),
-            r("Pull-Up", 3, 6, 10, rest: 90),
-        ]),
-        ProgramDay(name: "Deadlift · heavy", slots: [
-            ladder("Deadlift", of: "Deadlift", heavy, rest: 180),
-            ladder("Front Squat", of: "Back Squat", second55, rest: 120),
-            r("Barbell Row", 3, 8, 12, rest: 90),
-        ]),
-        ProgramDay(name: "Bench · volume", slots: [
-            ladder("Bench Press", of: "Bench Press", benchVolume, rest: 120),
-            ladder("Close-Grip Bench", of: "Bench Press", second60, rest: 90),
-            r("Chin-Up", 3, 6, 10, rest: 90),
+        ProgramDay(name: "Full body · C", slots: [
+            k(["Goblet Squat"], ["Bulgarian Split Squat", "Goblet Squat"], ["Split Squat"], 3, 10, 15, rest: 90),
+            k(["Incline DB Press"], ["Incline DB Press", "Incline Push-Up"], ["Incline Push-Up"], 3, 8, 12, rest: 90),
+            k(["Machine Row"], ["Bent-Over DB Row"], ["Band Row"], 3, 10, 15, rest: 90),
+            k(["DB Hip Thrust"], ["DB Hip Thrust", "Single-Leg DB RDL"], ["Couch Hip Thrust"], 2, 10, 15, rest: 90),
+            k(["Machine Calf Raise"], ["DB Calf Raise"], ["Calf Raise"], 2, 12, 20, rest: 45, pair: 1),
+            k(["Cable Crunch", "Plank"], ["Plank"], ["Plank"], 2, 12, 20, rest: 45, pair: 1),
         ]),
     ], trims: true)
-
-    /// Monday's volume and Wednesday's light day both work from Friday's record.
-    static let weeklyVI = ProgramPlan(days: [
-        ProgramDay(name: "Volume day", slots: [
-            week("Back Squat", .volume, sets: 5, rest: 180),
-            week("Bench Press", .volume, sets: 5, rest: 180),
-            week("Deadlift", .record, sets: 1, rest: 180, inc: 10),
-        ]),
-        ProgramDay(name: "Light day", slots: [
-            week("Back Squat", .light, sets: 2, rest: 150),
-            week("Standing OHP", .volume, sets: 3, rest: 150),
-            r("Chin-Up", 3, 6, 10, rest: 120),
-        ]),
-        ProgramDay(name: "Record day", slots: [
-            week("Back Squat", .record, sets: 1, rest: 240),
-            week("Bench Press", .record, sets: 1, rest: 240),
-            week("Standing OHP", .record, sets: 1, rest: 180),
-        ]),
-    ])
 
     // MARK: Dumbbells
 
@@ -387,4 +354,31 @@ nonisolated enum ProgramCatalog {
             r("Single-Leg DB Calf Raise", 3, 12, 15, rest: 60),
         ]),
     ])
+}
+
+/// Build 22: Full Body's rules for sets and reps (`ProgramEngine.resolved`).
+nonisolated enum FullBodyRules {
+    /// Body-weight legs and hips: light loads, so more reps.
+    static let bodyweightLower = (low: 10, high: 20)
+    /// Body-weight upper body: the ladder's range before the next rung.
+    static let bodyweightUpper = (low: 6, high: 12)
+    /// A timed hold, in seconds, logged in the reps.
+    static let holdSeconds = (low: 20, high: 40)
+    static let timedLifts: Set<String> = ["Plank"]
+    static let holdNote = "Hold for the seconds shown and log the seconds as reps."
+    /// The gentle start, chosen by the lifter (not an age gate): this many
+    /// sets of this range for the first `gentleWeeks` weeks.
+    static let gentleRange = (low: 10, high: 15)
+    static let gentleSets = 2
+    static let gentleWeeks = 6
+
+    /// A main lift's reps by goal (0 strength, 1 muscle, 2 fat loss,
+    /// 3 showing up). Strength 5 to 8, muscle 6 to 12, otherwise 8 to 12.
+    static func mainRange(goal: Int) -> (low: Int, high: Int) {
+        switch goal {
+        case 0: (low: 5, high: 8)
+        case 1: (low: 6, high: 12)
+        default: (low: 8, high: 12)
+        }
+    }
 }

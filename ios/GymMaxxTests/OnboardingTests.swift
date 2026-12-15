@@ -82,8 +82,8 @@ struct OnboardingTests {
     @Test func aBeginnerWithABarbellWhoWantsStrengthGetsNovice() {
         #expect(ProgramChoice.pick(goal: 0, experience: 0, days: 3, fits: anyKit)?.id == "novice")
         #expect(ProgramChoice.pick(goal: 0, experience: 0, days: 5, fits: anyKit) == nil)
-        // Any other goal: the dumbbell plans, by days.
-        #expect(ProgramChoice.pick(goal: 2, experience: 0, days: 3, fits: anyKit)?.id == "dbFull")
+        // Any other goal: Full Body at two or three days (build 22; was Dumbbell Full Body).
+        #expect(ProgramChoice.pick(goal: 2, experience: 0, days: 3, fits: anyKit)?.id == "fullBody")
         #expect(ProgramChoice.pick(goal: 3, experience: 0, days: 6, fits: anyKit) == nil)
         #expect(ProgramChoice.pick(goal: 0, experience: 0, days: 2, fits: dumbbellsOnly)?.id == "dbFull")
     }
@@ -94,7 +94,8 @@ struct OnboardingTests {
     /// training-max or record program. And a barbell kit at six days gets
     /// the barbell push, pull, legs, which the strength lists left out.
     @Test func fatLossAndShowingUpGetBalancedPlans() {
-        let maxPrograms: Set<String> = ["waves", "volumeTM", "weeklyVI", "tiered"]
+        // Build 22: High-Volume TM, Volume and Intensity Week and Tiered LP are retired.
+        let maxPrograms: Set<String> = ["waves"]
         for goal in 2...3 {
             for experience in 1...2 {
                 for days in 2...6 {
@@ -102,7 +103,7 @@ struct OnboardingTests {
                     #expect(p != nil, "\(goal) \(experience) \(days)")
                     if let p { #expect(!maxPrograms.contains(p.id), "\(goal) \(experience) \(days): \(p.name)") }
                 }
-                #expect(ProgramChoice.pick(goal: goal, experience: experience, days: 3, fits: anyKit)?.id == "dbFull")
+                #expect(ProgramChoice.pick(goal: goal, experience: experience, days: 3, fits: anyKit)?.id == "fullBody")
                 #expect(ProgramChoice.pick(goal: goal, experience: experience, days: 4, fits: anyKit)?.id == "powerUL")
                 #expect(ProgramChoice.pick(goal: goal, experience: experience, days: 5, fits: anyKit)?.id == "meso")
                 #expect(ProgramChoice.pick(goal: goal, experience: experience, days: 4, fits: dumbbellsOnly)?.id == "dbUL")
@@ -114,10 +115,12 @@ struct OnboardingTests {
                 #expect(ProgramChoice.pick(goal: goal, experience: experience, days: 6, fits: dumbbellsOnly)?.id == "dbPPL")
             }
         }
-        // Strength keeps its other picks.
-        #expect(ProgramChoice.pick(goal: 0, experience: 2, days: 5, fits: anyKit)?.id == "volumeTM")
-        #expect(ProgramChoice.pick(goal: 0, experience: 2, days: 3, fits: anyKit)?.id == "weeklyVI")
-        #expect(ProgramChoice.pick(goal: 0, experience: 1, days: 3, fits: anyKit)?.id == "tiered")
+        // Strength: the retired programs' picks (build 22). High-Volume TM's
+        // becomes Hypertrophy Block; Volume and Intensity Week's and Tiered
+        // LP's become Barbell Foundations.
+        #expect(ProgramChoice.pick(goal: 0, experience: 2, days: 5, fits: anyKit)?.id == "meso")
+        #expect(ProgramChoice.pick(goal: 0, experience: 2, days: 3, fits: anyKit)?.id == "novice")
+        #expect(ProgramChoice.pick(goal: 0, experience: 1, days: 3, fits: anyKit)?.id == "novice")
     }
 
     /// Two-day schedules now rotate through full-body workouts.

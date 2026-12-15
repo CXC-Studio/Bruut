@@ -367,6 +367,8 @@ enum SimpleLoad {
                     Loading.bodyweight.map { "Less assist is harder. You lift \(n(max(0, $0 - w)))" } ?? "Less assist is harder")
         case .bodyweight:
             return ("Body weight only", "Nothing to load. Log your reps.")
+        case .band:
+            return (BandLevel.text(w), "Bands are logged by level, 1 your lightest. Log your reps.")
         case .barbell, .dumbbell:
             return ("\(n(w)) \(u)", "")
         }

@@ -63,7 +63,7 @@ extension ProgramRules {
                          equipment: Equipment, bar: Int, loads: (Int) -> Bool) -> SlotMemory? {
         guard let unit = p.loadUnit, !p.eased, p.amber != true, p.recheck != true, p.repStyle == nil,
               !p.reps.isEmpty, p.reps.allSatisfy({ $0 > 0 }), p.kind != .none || p.trainingMax != nil,
-              equipment != .bodyweight, equipment != .assisted, equipment != .weighted,
+              equipment != .bodyweight, equipment != .assisted, equipment != .weighted, equipment != .band,
               StartingWeights.visits(before) < StartingWeights.window else { return nil }
         let weights = p.weights ?? Array(repeating: p.weight, count: p.reps.count)
         guard weights.count == p.reps.count else { return nil }

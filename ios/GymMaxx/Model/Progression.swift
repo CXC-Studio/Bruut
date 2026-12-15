@@ -102,7 +102,10 @@ enum Progression {
 
     /// A saved lift can outlive the gym it was written for. A confirmed
     /// home machine is usable even when commercial equipment is off.
+    /// Build 22: a band lift has no routine progression yet (its level comes
+    /// from a program); in a routine it repeats its targets.
     static func supportsRoutine(_ lift: Lift) -> Bool {
+        guard lift.equipment != .band else { return false }
         guard lift.equipment != .dumbbell || Loading.hasValidRack(Units.current) else { return false }
         let gym = UserDefaults.standard.integer(forKey: "gymKind")
         if gym == 0 { return true }
@@ -324,7 +327,8 @@ enum Progression {
     /// stack step, the next bell, or the next pair when it is the usual
     /// gap. Nil for assistance, body weight, the top of the rack or a gap.
     static func firstStep(from weight: Int, kit: Kit) -> Int? {
-        guard kit.equipment != .assisted, kit.equipment != .bodyweight, (1...100_000).contains(weight) else { return nil }
+        guard kit.equipment != .assisted, kit.equipment != .bodyweight, kit.equipment != .band,
+              (1...100_000).contains(weight) else { return nil }
         let next = candidate(Numbers(weight: weight, reps: 1), kit: kit).weight
         guard next > weight else { return nil }
         if kit.equipment == .dumbbell, !usualPairStep(from: weight, to: next, rack: kit.rack) { return nil }
@@ -357,7 +361,7 @@ enum Progression {
         #else
         let next = candidate(n, kit: kit)
         #endif
-        guard kit.equipment != .assisted, kit.equipment != .bodyweight else { return next }
+        guard kit.equipment != .assisted, kit.equipment != .bodyweight, kit.equipment != .band else { return next }
         guard next.weight > n.weight else { return next }
         // A gym without change plates may still have a buildable next load.
         // Check each grid point against the original request, never the last trial.
@@ -415,7 +419,7 @@ enum Progression {
         let s = max(1, kit.step)
         let snapped = (n.weight / s) * s
         switch kit.equipment {
-        case .bodyweight:
+        case .bodyweight, .band:
             return oneMoreRep(n)
         case .dumbbell:
             // up() checks the displayed marks against the cap once. Using
@@ -465,7 +469,7 @@ enum Progression {
         let snapped = (n.weight / s) * s
         var out = n
         switch kit.equipment {
-        case .bodyweight:
+        case .bodyweight, .band:
             out.reps = max(1, n.reps - 2)
             if let r = n.repsRight { out.repsRight = max(1, r - 2) }
         case .barbell:

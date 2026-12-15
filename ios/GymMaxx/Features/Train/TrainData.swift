@@ -44,8 +44,9 @@ enum KitFit {
         let barbell = barbellStation
         if barbell { stations.formUnion([.rack, .bench]) }
         let pairs = (gym == 0 || gym == 1) && Loading.dumbbellRack.lightest > 0
+        // Build 22: the bands-and-body-weight place has bands (a gym does too).
         return ProgramKit(barbell: barbell, stations: stations, machines: gym == 0, dumbbells: pairs,
-                          pullUpBar: gym == 1 && UserDefaults.standard.bool(forKey: pullUpKey))
+                          pullUpBar: gym == 1 && UserDefaults.standard.bool(forKey: pullUpKey), bands: gym == 2)
     }
 
     /// Use the same station and substitution checks as the day builder.
@@ -53,6 +54,7 @@ enum KitFit {
 
     /// What a program needs, as its card says it.
     static func needs(_ program: TrainingProgram) -> String {
+        if program.needs == .anyKit { return "A gym, dumbbells or bands" }
         guard program.needs == .dumbbells else {
             if barbellStation && !fits(program) {
                 return kit.dumbbells ? "Pull-up station" : "Dumbbells or a pull-up station"

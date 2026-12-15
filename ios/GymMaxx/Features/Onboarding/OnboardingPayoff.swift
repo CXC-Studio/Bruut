@@ -204,7 +204,7 @@ struct OnboardingPayoff: View {
         let dumbbell = item.lift.kit.lowercased().contains("dumbbell")
         let sub = dumbbell ? (item.lift.hands == 1 ? "Dumbbell · one" : "Dumbbells · a pair") : item.lift.kit
         return HStack(spacing: 11) {
-            ObIconView(icon: dumbbell ? .dumbbell : (item.lift.kit == Equipment.bodyweight.rawValue ? .workouts : .barbell), size: 20, tone: .mono)
+            ObIconView(icon: dumbbell ? .dumbbell : ([Equipment.bodyweight.rawValue, Equipment.band.rawValue].contains(item.lift.kit) ? .workouts : .barbell), size: 20, tone: .mono)
                 .frame(width: 28, height: 28)
                 .background(Sprint.s2, in: .rect(cornerRadius: 8.4, style: .continuous))
             VStack(alignment: .leading, spacing: 3) {

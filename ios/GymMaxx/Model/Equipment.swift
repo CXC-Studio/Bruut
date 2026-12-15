@@ -11,6 +11,9 @@ enum Equipment: String, CaseIterable, Identifiable, Sendable {
     case bodyweight = "Bodyweight"
     case weighted = "Weighted"
     case assisted = "Assisted"
+    /// Build 22: a resistance band, logged by level (`BandLevel`), never
+    /// in pounds. Its sets log reps; the level is the plan's.
+    case band = "Band"
 
     var id: String { rawValue }
 
@@ -23,16 +26,17 @@ enum Equipment: String, CaseIterable, Identifiable, Sendable {
         else if k.hasPrefix("machine") || k.hasPrefix("smith") { self = .machine }
         else if k.hasPrefix("weighted") { self = .weighted }
         else if k.hasPrefix("assisted") { self = .assisted }
+        else if k.hasPrefix("band") { self = .band }
         else if k.hasPrefix("bodyweight") { self = .bodyweight }
         else { self = .barbell }
     }
 
-    /// Filter chips in the library. Weighted and assisted sit under Bodyweight.
+    /// Filter chips in the library. Weighted, assisted and band lifts sit under Bodyweight.
     static let filters: [Equipment] = [.barbell, .dumbbell, .kettlebell, .cable, .machine, .bodyweight]
 
     var filterGroup: Equipment {
         switch self {
-        case .weighted, .assisted: .bodyweight
+        case .weighted, .assisted, .band: .bodyweight
         default: self
         }
     }
@@ -41,6 +45,7 @@ enum Equipment: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .weighted: "Weighted bodyweight"
         case .assisted: "Assisted bodyweight"
+        case .band: "Resistance band"
         default: rawValue
         }
     }
@@ -52,12 +57,13 @@ enum Equipment: String, CaseIterable, Identifiable, Sendable {
         case .kettlebell: "figure.strengthtraining.functional"
         case .cable: "cable.connector"
         case .machine: "gearshape.2.fill"
-        case .bodyweight, .weighted, .assisted: "figure.core.training"
+        case .bodyweight, .weighted, .assisted, .band: "figure.core.training"
         }
     }
 
-    /// Plain bodyweight has no weight to enter, only reps.
-    var hasWeight: Bool { self != .bodyweight }
+    /// Plain bodyweight has no weight to enter, only reps. A band's level
+    /// comes from the plan; its sets log reps (build 22).
+    var hasWeight: Bool { self != .bodyweight && self != .band }
     /// Only barbells get the plate loader.
     var usesPlates: Bool { self == .barbell }
 }
@@ -234,6 +240,7 @@ enum Loading {
     /// kilograms, the nearest whole pounds to `stepValue` (only for maths
     /// that needs a whole number; words use `stepText`).
     static func step(_ e: Equipment) -> Int {
+        if e == .band { return 1 }
         if unit == .kg { return max(1, Units.pounds(stepValue(e), .kg)) }
         switch e {
         case .barbell, .weighted, .assisted: return 5
@@ -242,6 +249,7 @@ enum Loading {
         case .cable: return cableStep
         case .machine: return machineStep
         case .bodyweight: return 0
+        case .band: return 1
         }
     }
 
@@ -256,6 +264,7 @@ enum Loading {
         case .cable: return cableStepKg
         case .machine: return machineStepKg
         case .bodyweight: return 0
+        case .band: return 1
         }
     }
 
@@ -274,6 +283,8 @@ enum Loading {
             return dumbbellRack.step(from: w, up: up)
         case .bodyweight:
             return w
+        case .band:
+            return BandLevel.clamp(w + (up ? 1 : -1))
         case .barbell:
             let offset = Units.value(w) - bar
             let step = stepValue(e)
@@ -362,8 +373,31 @@ enum Loading {
             let s = KiloKit.barStep
             return Units.pounds((Units.value(e.startWeight, .kg) / s).rounded() * s, .kg)
         case .bodyweight: return 0
+        case .band: return BandLevel.lightest
         }
     }
+}
+
+/// Build 22: resistance bands are logged by level, never in pounds. Level 1
+/// is the lifter's lightest band, 5 the heaviest. Brands colour and rate
+/// bands differently (a band's tension also rises as it stretches), so the
+/// level is the lifter's own order of the bands they have. A band lift
+/// builds reps to the top of its range, then moves to the next band.
+nonisolated enum BandLevel {
+    static let lightest = 1
+    static let heaviest = 5
+    private static let names = ["extra light", "light", "medium", "heavy", "extra heavy"]
+
+    static func clamp(_ level: Int) -> Int { min(heaviest, max(lightest, level)) }
+
+    /// "light".
+    static func name(_ level: Int) -> String { names[clamp(level) - lightest] }
+
+    /// "Band 2 · light".
+    static func text(_ level: Int) -> String { "Band \(clamp(level)) · \(name(level))" }
+
+    /// "Use band 2 (light)."
+    static func instruction(_ level: Int) -> String { "Use band \(clamp(level)) (\(name(level)))." }
 }
 
 /// A station or special bar a lift needs beyond its kit: the rack, a bench,
@@ -519,6 +553,7 @@ struct Exercise: Identifiable, Hashable, Sendable {
         case .bodyweight: 0
         case .weighted: 5
         case .assisted: 50
+        case .band: BandLevel.lightest
         }
     }
 }
@@ -527,7 +562,7 @@ struct Exercise: Identifiable, Hashable, Sendable {
 enum ExerciseLibrary {
     private typealias E = Exercise
 
-    static let all: [Exercise] = barbell + dumbbell + kettlebell + cable + machine + bodyweight
+    static let all: [Exercise] = barbell + dumbbell + kettlebell + cable + machine + bodyweight + band
 
     static let barbell: [Exercise] = [
         E(id: "bb-bench", name: "Bench Press", equipment: .barbell, muscle: "Chest", pattern: .horizontalPush),
@@ -658,6 +693,30 @@ enum ExerciseLibrary {
         E(id: "w-pushup", name: "Weighted Push-Up", equipment: .weighted, muscle: "Chest", pattern: .horizontalPush),
         E(id: "a-pullup", name: "Assisted Pull-Up", equipment: .assisted, muscle: "Back", pattern: .verticalPull),
         E(id: "a-dip", name: "Assisted Dip", equipment: .assisted, muscle: "Triceps", pattern: .verticalPush),
+        // Build 22: the bodyweight rungs Full Body needs without weights.
+        E(id: "bw-squat", name: "Bodyweight Squat", equipment: .bodyweight, muscle: "Quads", pattern: .squat),
+        E(id: "bw-split", name: "Split Squat", equipment: .bodyweight, muscle: "Quads", pattern: .lunge, unilateral: true),
+        E(id: "bw-reverse-lunge", name: "Reverse Lunge", equipment: .bodyweight, muscle: "Glutes", pattern: .lunge, unilateral: true),
+        E(id: "bw-bridge", name: "Glute Bridge", equipment: .bodyweight, muscle: "Glutes", pattern: .glutes),
+        E(id: "bw-couch-thrust", name: "Couch Hip Thrust", equipment: .bodyweight, muscle: "Glutes", pattern: .glutes),
+        E(id: "bw-1leg-bridge", name: "Single-Leg Glute Bridge", equipment: .bodyweight, muscle: "Glutes", pattern: .glutes, unilateral: true),
+        E(id: "bw-incline-pushup", name: "Incline Push-Up", equipment: .bodyweight, muscle: "Chest", pattern: .horizontalPush),
+        E(id: "bw-decline-pushup", name: "Decline Push-Up", equipment: .bodyweight, muscle: "Chest", pattern: .horizontalPush),
+        E(id: "bw-close-pushup", name: "Close-Grip Push-Up", equipment: .bodyweight, muscle: "Triceps", pattern: .horizontalPush),
+        E(id: "bw-pike-pushup", name: "Pike Push-Up", equipment: .bodyweight, muscle: "Shoulders", pattern: .verticalPush),
+        E(id: "bw-negative-pullup", name: "Negative Pull-Up", equipment: .bodyweight, muscle: "Back", pattern: .verticalPull),
+        E(id: "bw-plank", name: "Plank", equipment: .bodyweight, muscle: "Core", pattern: .core),
+        E(id: "bw-calf", name: "Calf Raise", equipment: .bodyweight, muscle: "Calves", pattern: .calves),
+    ]
+
+    /// Build 22: band lifts, logged by band level (`BandLevel`).
+    static let band: [Exercise] = [
+        E(id: "band-row", name: "Band Row", equipment: .band, muscle: "Back", pattern: .horizontalPull),
+        E(id: "band-pulldown", name: "Band Pulldown", equipment: .band, muscle: "Back", pattern: .verticalPull),
+        E(id: "band-press", name: "Band Overhead Press", equipment: .band, muscle: "Shoulders", pattern: .verticalPush),
+        E(id: "band-curl", name: "Band Curl", equipment: .band, muscle: "Biceps", pattern: .biceps),
+        E(id: "band-lateral", name: "Band Lateral Raise", equipment: .band, muscle: "Shoulders", pattern: .shoulderIso),
+        E(id: "band-pull-apart", name: "Band Pull-Apart", equipment: .band, muscle: "Shoulders", pattern: .rearDelt),
     ]
 
     /// Looked up on every logger and list row, so it's a dictionary, not a
@@ -703,6 +762,8 @@ extension Lift {
         switch equipment {
         case .dumbbell, .kettlebell: set.weight * (hands == 2 && !unilateral ? 2 : 1)
         case .bodyweight: Loading.bodyweight ?? 0
+        // A band level is not a load: band sets add no volume.
+        case .band: 0
         case .weighted: (Loading.bodyweight ?? 0) + set.weight
         case .assisted: Loading.bodyweight.map { max(0, $0 - set.weight) } ?? 0
         default: set.weight
@@ -721,6 +782,7 @@ extension Lift {
         let u = unit.symbol
         switch equipment {
         case .bodyweight: return "Body weight"
+        case .band: return BandLevel.text(w)
         case .weighted: return "+\(n) \(u)"
         case .assisted: return "\(n) \(u) assist"
         default: return isPair ? "\(n) \(u) each" : "\(n) \(u)"
@@ -737,6 +799,7 @@ extension Lift {
         let u = unit.caps
         switch equipment {
         case .bodyweight: return ""
+        case .band: return "BAND"
         case .weighted: return "+\(u)"
         case .assisted: return "\(u) ASSIST"
         case .dumbbell, .kettlebell: return hands == 2 ? "\(u) EACH" : u
@@ -749,7 +812,7 @@ extension Lift {
         let b = Units.number(best)
         switch equipment {
         case _ where best == 0 && bestReps == 0: return "New lift"
-        case .bodyweight: return "Best \(bestReps) reps"
+        case .bodyweight, .band: return "Best \(bestReps) reps"
         case .assisted: return "Best \(b) assist"
         case .weighted: return "Best +\(b)"
         default: return isPair ? "Best \(b)s" : "Best \(b)"

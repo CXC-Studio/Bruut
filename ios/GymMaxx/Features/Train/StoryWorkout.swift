@@ -210,7 +210,7 @@ extension StoryWorkout {
     /// `SetStyle.of`, for a lift the workout already knows.
     static func setStyle(_ e: Equipment, hands: Int, unilateral: Bool) -> SetStyle {
         switch e {
-        case .bodyweight: return .bodyweight
+        case .bodyweight, .band: return .bodyweight
         case .weighted: return .weighted
         case .assisted: return .assisted
         case .dumbbell, .kettlebell: return (hands == 2) && !unilateral ? .pair : .load
@@ -224,7 +224,7 @@ extension StoryWorkout {
     /// dips; a card's leaves it out). Weighted lifts count the added weight.
     static func externalLoad(_ e: Equipment?, pair: Bool, weight: Int) -> Int {
         switch e {
-        case .bodyweight?, .assisted?: return 0
+        case .bodyweight?, .assisted?, .band?: return 0
         case .dumbbell?, .kettlebell?: return pair ? weight * 2 : weight
         default: return max(0, weight)
         }

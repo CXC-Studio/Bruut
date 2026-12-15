@@ -140,6 +140,11 @@ extension MuscleTargets {
         "a-dip": T(primary: [.triceps, .chest], secondary: [.frontdelts]),
         "bw-pistol": T(primary: [.quads, .glutes]),
         "bw-legraise": T(primary: [.abs], secondary: [.obliques]),
+        // Build 22
+        "bw-close-pushup": T(primary: [.triceps], secondary: [.chest, .frontdelts]),
+        "bw-reverse-lunge": T(primary: [.glutes, .quads], secondary: [.adductors]),
+        "bw-split": T(primary: [.quads, .glutes], secondary: [.adductors]),
+        "bw-pike-pushup": T(primary: [.frontdelts], secondary: [.triceps, .sidedelts]),
     ]
 }
 

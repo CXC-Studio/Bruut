@@ -74,21 +74,31 @@ Arnold Press|arnold
 Assisted Dip|@upper
 Assisted Pull-Up|@pull
 Back Squat|@squat
+Band Curl|@arms
+Band Lateral Raise|@generic
+Band Overhead Press|@press
+Band Pull-Apart|facepull
+Band Pulldown|pulldown
+Band Row|row
 Barbell Curl|bbcurl
 Barbell Row|row
 Bench Press|@bench
 Bent-Over DB Row|row
+Bodyweight Squat|@legs
 Bulgarian Split Squat|@legs
 Cable Crunch|@core
 Cable Curl|@arms
 Cable Fly|cablefly
 Cable Glute Kickback|@lower
 Cable Lateral Raise|@generic
+Calf Raise|@lower
 Chest-Supported DB Row|row
 Chin-Up|@pull
 Close-Grip Bench|closegrip
 Close-Grip Bench Press|closegrip
+Close-Grip Push-Up|@push
 Concentration Curl|hammer
+Couch Hip Thrust|@lower
 DB Bench Press|dbbench
 DB Calf Raise|@lower
 DB Clean and Press|pushpress
@@ -114,6 +124,7 @@ DB Wrist Curl|@arms
 DB Y Raise|@full
 Deadlift|@deadlift
 Decline Bench Press|decline
+Decline Push-Up|@push
 Dip|@upper
 EZ-Bar Curl|bbcurl
 EZ-Bar Skull Crusher|skull
@@ -121,6 +132,7 @@ Face Pull|facepull
 Farmer's Carry|@generic
 Front Raise|@upper
 Front Squat|@squat
+Glute Bridge|@lower
 Goblet Squat|goblet
 Hack Squat|legpress
 Hammer Curl|hammer
@@ -130,6 +142,7 @@ Incline Bench Press|incbb
 Incline DB Curl|@arms
 Incline DB Fly|incfly
 Incline DB Press|incdb
+Incline Push-Up|@push
 Inverted Row|row
 KB Clean|@full
 KB Goblet Squat|goblet
@@ -148,17 +161,21 @@ Machine Calf Raise|@lower
 Machine Chest Press|machchest
 Machine Row|row
 Machine Shoulder Press|machshoulder
+Negative Pull-Up|@pull
 Overhead Cable Extension|ohtri
 Overhead DB Extension|ohtri
 Overhead Press|@press
 Overhead Triceps Press|ohtri
 Pec Deck|pecdeck
+Pike Push-Up|@push
 Pistol Squat|@legs
+Plank|@core
 Pull-Up|@pull
 Push Press|pushpress
 Push-Up|@push
 Rear Delt Fly|@full
 Renegade Row|@push
+Reverse Lunge|@legs
 Romanian Deadlift|@lower
 Seated Cable Row|row
 Seated DB Press|seateddb
@@ -169,8 +186,10 @@ Single-Arm DB Press|onearm
 Single-Arm DB Row|row
 Single-Leg DB Calf Raise|@lower
 Single-Leg DB RDL|@lower
+Single-Leg Glute Bridge|@lower
 Smith Machine Squat|@squat
 Spider Curl|@arms
+Split Squat|@legs
 Standing DB Press|@upper
 Standing OHP|@press
 Suitcase Carry|@generic

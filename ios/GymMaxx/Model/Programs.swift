@@ -3,15 +3,19 @@ import Foundation
 /// A training plan. Methods can't be owned, but names and authors' text
 /// can, so every program ships under Bruut's own name and wording.
 nonisolated struct TrainingProgram: Identifiable, Hashable, Sendable {
+    /// Build 22: Tiered LP, High-Volume TM and Volume and Intensity Week are
+    /// retired (`retired`); Full Body is new.
     enum Kind: Hashable, Sendable {
-        case waves, tiered, novice, ppl, powerUL, mesocycle, volumeTM, weeklyVI
+        case waves, novice, ppl, powerUL, mesocycle
         case dumbbellFullBody, dumbbellUpperLower, dumbbellPPL
+        case fullBody
     }
 
     /// The kit a program is built on. Barbell programs need a bar, a rack
     /// and a bench; dumbbell ones run on dumbbells and the floor, with a
-    /// bench used where you have one.
-    enum Needs: Hashable, Sendable { case barbell, dumbbells }
+    /// bench used where you have one. Build 22: `anyKit` names a lift for a
+    /// gym, a dumbbell kit and bands with body weight (Full Body).
+    enum Needs: Hashable, Sendable { case barbell, dumbbells, anyKit }
 
     let id: String
     let name: String
@@ -40,10 +44,8 @@ nonisolated struct TrainingProgram: Identifiable, Hashable, Sendable {
     func calendar(perWeek: Int) -> [Character] {
         let count = min(days.upperBound, max(days.lowerBound, perWeek))
         switch (kind, count) {
-        case (.novice, 2), (.dumbbellFullBody, 2): return Array("A--B---")
-        case (.tiered, 4): return Array("AB-CD--")
+        case (.novice, 2), (.dumbbellFullBody, 2), (.fullBody, 2): return Array("A--B---")
         case (.mesocycle, 4): return Array("UL-UL--")
-        case (.volumeTM, 4): return Array("AB-CD--")
         default: return Array(week)
         }
     }
@@ -67,15 +69,6 @@ nonisolated struct TrainingProgram: Identifiable, Hashable, Sendable {
                       "Reach the top on every set to take the next weight step."],
               miss: "One miss holds. Repeated misses can lower the weight if every set falls below the range.",
               week: "UL-UL--", kind: .powerUL),
-        .init(id: "tiered", name: "Tiered LP", words: ["Tiered", "LP"],
-              who: "New lifters practising the main lifts",
-              blurb: "A heavy main lift, a second lift and a finisher. Progress depends on your sets and available weights.",
-              daysText: "3 to 4 days", days: 3...4, cycle: "Ongoing", level: "Beginner", minutes: 55,
-              rules: ["Main lift: 5 × 3, then 6 × 2, then 10 × 1 as it gets heavy.",
-                      "Second lift: 3 × 10, then 3 × 8, then 3 × 6.",
-                      "After every set hits its target, take the next weight step."],
-              miss: "One miss holds the stage. Three misses move it on or restart the first stage lighter.",
-              week: "A-B-C--", kind: .tiered),
         .init(id: "novice", name: "Barbell Foundations", words: ["Barbell", "Foundations"],
               who: "Your first months under a bar",
               blurb: "Practise five barbell lifts. New plans split 12 sets across two or three days.",
@@ -97,30 +90,14 @@ nonisolated struct TrainingProgram: Identifiable, Hashable, Sendable {
         .init(id: "meso", name: "Hypertrophy Block", words: ["Hypertrophy", "Block"],
               who: "Building muscle in five-week blocks",
               blurb: "Four weeks that get harder, then a lighter week.",
-              daysText: "4 to 5 days", days: 4...5, cycle: "5 weeks", level: "Intermediate", minutes: 60,
+              // Build 22: the computed estimate with warm-ups (`ProgramMinutes`): weeks 1 and 5
+              // run about 30 to 40 minutes, week 4 about 55 to 65.
+              daysText: "4 to 5 days", days: 4...5, cycle: "5 weeks", level: "Intermediate", minutes: 45,
               rules: ["Choose a manageable effort. The block adds sets, at most 20 a day, and you can stop early.",
                       "Each unedited lift starts at 2 sets, then 3, 3 and 4. A new set starts at your current reps.",
                       "Week 5 is lighter. Every set at the top of the range takes the next weight, also into the next block."],
               miss: "Check the planned reps and weights before each set.",
               week: "UL-UL-F", kind: .mesocycle),
-        .init(id: "volumeTM", name: "High-Volume TM", words: ["High", "Volume", "TM"],
-              who: "Intermediate lifters with time for nine main sets",
-              blurb: "Nine main sets on heavy days. Set 3 can test your training max. The optional bench volume day has no test.",
-              daysText: "4 to 5 days", days: 4...5, cycle: "Ongoing", level: "Intermediate", minutes: 75,
-              rules: ["After calibration, heavy days can offer extra reps on sets 3 and 9. Only set 3 can raise your max.",
-                      "2 to 3 reps on it adds 5 lb, 4 to 5 adds 5 to 10, 6 or more adds 10 to 15.",
-                      "Complete every planned set. Unavailable or oversized jumps can hold the max."],
-              miss: "0 or 1 rep on the test set holds your max.",
-              week: "ABCD-E-", kind: .volumeTM),
-        .init(id: "weeklyVI", name: "Volume and Intensity Week", words: ["Volume", "Intensity"],
-              who: "Stuck on adding weight every session",
-              blurb: "A hard volume day, a light day and a record day, so progress moves to once a week.",
-              daysText: "3 days", days: 3...3, cycle: "Weekly", level: "Intermediate", minutes: 55,
-              rules: ["Volume day has 5 × 5 squats and bench presses, plus a deadlift record set.",
-                      "Light day has 2 × 5 squats, 3 × 5 overhead presses and chin-ups.",
-                      "Record day has one set of 5 each for squat, bench and overhead press."],
-              miss: "One missed record set holds the weight. Two complete misses can lower it.",
-              week: "V-L-R--", kind: .weeklyVI),
         .init(id: "dbFull", name: "Dumbbell Full Body", words: ["Dumbbell", "Full", "Body"],
               who: "Dumbbells at home, two or three days a week",
               blurb: "Rotate through three full-body workouts. Build reps before trying an available heavier pair.",
@@ -139,7 +116,24 @@ nonisolated struct TrainingProgram: Identifiable, Hashable, Sendable {
               daysText: "6 days", days: 6...6, cycle: "Ongoing", level: "Intermediate", minutes: 60,
               rules: dumbbellRules, miss: dumbbellMiss,
               week: "PPLPPL-", kind: .dumbbellPPL, needs: .dumbbells),
+        // Build 22: the beginner program for every kit. Minutes: the computed
+        // estimate with warm-ups (`ProgramMinutes`), checked by the tests.
+        .init(id: "fullBody", name: "Full Body", words: ["Full", "Body"],
+              who: "New lifters, and anyone with two or three days",
+              blurb: "A squat, a push, a pull and a hinge each workout, with a gym, dumbbells, or bands and body weight.",
+              daysText: "2 to 3 days", days: 2...3, cycle: "Ongoing", level: "Beginner", minutes: 45,
+              rules: ["Every lift has a rep range. Build reps, then take the next weight or band.",
+                      "Body-weight lifts build reps to the top, then move to a harder version.",
+                      "Your goal sets the reps on the main lifts. Gentle start: 2 sets of 10 to 15 for six weeks."],
+              miss: "A miss repeats. Three visits under the range go one step lighter; two on a harder version go back one.",
+              week: "A-B-C--", kind: .fullBody, needs: .anyKit),
     ]
+
+    /// Build 22: programs no longer offered. A run or selection saved under
+    /// one still decodes; the selection reads as no program (your own plan),
+    /// so `named` returns nil for them, and the run stays on the shelf.
+    static let retired: [String: String] = ["tiered": "Tiered LP", "volumeTM": "High-Volume TM",
+                                            "weeklyVI": "Volume and Intensity Week"]
 
     /// Double progression, said once for the three dumbbell programs.
     private static let dumbbellRules: [String] = [

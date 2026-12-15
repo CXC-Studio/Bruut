@@ -118,6 +118,8 @@ extension Lift {
             guard Loading.pin(for: original, equipment) == original else { return nil }
             weight = original
         case .bodyweight: return original == 0 ? 0 : nil
+        // A band level stays the same band.
+        case .band: return (BandLevel.lightest...BandLevel.heaviest).contains(original) ? original : nil
         case .barbell:
             let bar = Loading.barPounds
             guard original >= bar else { return nil }

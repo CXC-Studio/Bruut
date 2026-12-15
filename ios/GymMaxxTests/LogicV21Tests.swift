@@ -230,10 +230,14 @@ struct LogicV21Tests {
                 #expect(run.memory[squat.prescription.key]?.weight == 135)
                 #expect(ProgramEngine.day(ProgramCatalog.novice, run: run, inputs: kit)?.open.slots.first?.weight == 135)
 
-                let waves = try program("volumeTM")
-                defaults.set(waves.name, forKey: ProgramRun.selectionKey)
-                ProgramRun.start(waves)
-                let choices = ProgramEngine.weightChoices(waves, run: ProgramRun.run(for: waves), inputs: kit)
+                // Build 22: High-Volume TM is retired; a training-max ladder kept in
+                // an edited day still takes a typed max.
+                let ladder = ProgramSlot(lift: "Bench Press", sets: 3, scheme: .ladder(of: "Bench Press", sets: [
+                    LadderSet(percent: 75, reps: 5), LadderSet(percent: 85, reps: 3), LadderSet(percent: 95, reps: 1, allOut: true),
+                ]), rest: 180)
+                var edited = ProgramProgress(program: p.id, perWeek: 2, started: TestDay.one)
+                edited.edits["0"] = ProgramDay(name: "TM", slots: [ladder])
+                let choices = ProgramEngine.weightChoices(p, run: edited, inputs: kit)
                 let trainingMax = try #require(choices.first { $0.prescription.trainingMax != nil })
                 #expect(trainingMax.current == 45)
                 let maxes = [212, 40, 45, 1003].map { ProgramEngine.typedWeight($0, for: trainingMax, inputs: kit) }

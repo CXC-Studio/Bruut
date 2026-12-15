@@ -403,7 +403,7 @@ HOME_A="-uiTesting -onboarded YES -firstWorkoutDone YES -waterOz 58 -stepsToday 
 HOME_C="-uiTesting -onboarded YES -firstWorkoutDone YES -waterOz 58 -stepsToday 2310 -userName Sam $PPL -programDone 0 -trainedToday -trainedRecord $PM -demoAtHomeNow"
 HOME_D="-uiTesting -onboarded YES -firstWorkoutDone YES -waterOz 58 -stepsToday 2310 -untrainedToday -userName Sam $WAVES -homeNow 2026-12-06T10:05 -homeWeek x-x-xx- -demoAtHomeNow"
 HOME_E="-uiTesting -onboarded YES -firstWorkoutDone NO -waterOz 0 -stepsToday 0 -userName Sam $PPL -programDone 0 -homeNow 2026-12-06T07:42"
-HOME_F="-uiTesting -onboarded YES -firstWorkoutDone YES -waterOz 58 -stepsToday 2310 -untrainedToday -userName Sam -program Tiered_LP -programDone 1 $AM -demoAtHomeNow"
+HOME_F="-uiTesting -onboarded YES -firstWorkoutDone YES -waterOz 58 -stepsToday 2310 -untrainedToday -userName Sam -program Dumbbell_Push_Pull_Legs -programDone 1 $AM -demoAtHomeNow"
 home_shots() {
   local p="$1"
   WAIT=10 shot "${p}a-push-day"        $HOME_A -screen home
@@ -467,7 +467,7 @@ if [ "${SET:-all}" = "small" ]; then
   shot "s84-$T-home-rest"           $TRAINED -restDay YES -screen home
   shot "s98-$T-home-rest-planned"   $OWNERX -stepsToday 150 $WAVES -homeNow 2026-12-01T09:10 -homeWeek x-p-pp- -screen home
   shot "s85-$T-home-long-lift"      $OWNER -program Dumbbell_Full_Body -programDone 1 $AM -screen home
-  shot "s97-$T-home-long-title"     $OWNERX -stepsToday 1000 -program Tiered_LP -programDone 1 $AM -screen home
+  shot "s97-$T-home-long-title"     $OWNERX -stepsToday 1000 -program Dumbbell_Push_Pull_Legs -programDone 1 $AM -screen home
   progress_se_shots "$T"
   health_se_shots "$T"
   onboarding_se_shots "$T"
@@ -581,7 +581,7 @@ shot s90-home-early-week         $OWNER $WAVES -homeNow 2026-11-30T07:42 -homeWe
 shot s91-home-extra-session      $OWNER $PPL -programDone 1 -homeNow 2026-12-05T07:42 -homeWeek xx-xxp- -screen home
 shot s92-home-no-program         $OWNER $AM -screen home
 shot s93-home-comeback           $TRAINED -lapsed -userName Sam -screen home
-shot s94-home-long-title         $OWNERX -stepsToday 1000 -program Tiered_LP -programDone 1 $AM -screen home
+shot s94-home-long-title         $OWNERX -stepsToday 1000 -program Dumbbell_Push_Pull_Legs -programDone 1 $AM -screen home
 # The widgets (phase 6): a Home Screen widget can't be opened by a launch
 # argument, so the app's gallery (WidgetGalleryView, -uiTesting only) draws
 # the extension's own faces at the widgets' sizes with the mockups' demo

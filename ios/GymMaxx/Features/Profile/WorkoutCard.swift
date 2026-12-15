@@ -16,7 +16,7 @@ extension SetStyle {
     static func of(_ lift: String) -> SetStyle {
         guard let e = ExerciseLibrary.named(lift) else { return .load }
         switch e.equipment {
-        case .bodyweight: return .bodyweight
+        case .bodyweight, .band: return .bodyweight
         case .weighted: return .weighted
         case .assisted: return .assisted
         case .dumbbell, .kettlebell: return e.hands == 2 && !e.unilateral ? .pair : .load
