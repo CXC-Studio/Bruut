@@ -16,11 +16,26 @@ import Foundation
 ///   kit makes, at least one step) with the same reps. Repeat in Targets keeps
 ///   the weight for that day. The progression setup and the plain rule only;
 ///   the older saved styles behave as before.
+/// - Build 22, a floor under the stall answer: after `cutLimit` cuts on the
+///   same lift with no visit in between that met every target, the weight
+///   holds and the reason line suggests a lower rep target or another
+///   exercise instead of a third cut. Repeated cuts never slide to the bar.
+///
+/// Build 22: a scored visit includes a set that was tried and got no reps.
+/// A visit is scored when every planned set is ticked at the asked weight,
+/// whatever its reps (0 included). A lift that is skipped, has a planned set
+/// left unticked, or sits in a stopped or temporary workout is not scored,
+/// and ends the run of visits these rules read.
 enum RoutineStall {
     /// The owner can switch the stall answer off here (approved tentatively).
     static let dropAfterMisses = true
     /// Scored visits in a row that miss the same target before the drop.
     static let misses = 3
+    /// Build 22: cuts since the last visit that met every target, after which
+    /// the weight holds and a change is suggested instead.
+    static let cutLimit = 2
+    /// Build 22: the suggested lower rep target is this many under the one missed.
+    static let fewerReps = 2
     /// Visits in a row with every set under the fewest reps before going back.
     static let stepBackVisits = 2
     /// Reps added to the top of the range before the step is retried.
@@ -161,14 +176,39 @@ enum RoutineStall {
         return widened(style)
     }
 
+    /// Build 22: cuts (a lighter weight than the visit before) among the
+    /// newest visits that each missed a target, that is since the newest
+    /// visit that met every target.
+    static func cuts(in visits: [Visit]) -> Int {
+        let run = Array(visits.prefix { $0.missed })
+        guard run.count > 1 else { return 0 }
+        return zip(run, run.dropFirst()).filter { newer, older in
+            guard let now = newer.requested.first?.weight, let before = older.requested.first?.weight else { return false }
+            return now < before
+        }.count
+    }
+
     /// The stall answer: nil unless it applies.
     static func drop(kit: Progression.Kit, visits: [Visit]) -> Progression.Plan? {
         guard dropAfterMisses, loaded(kit), visits.count >= misses else { return nil }
         let run = Array(visits.prefix(misses))
         let asked = run[0].requested
         guard uniform(asked), run.allSatisfy({ $0.requested == asked && $0.missed }),
-              let weight = asked.first?.weight,
-              let lighter = tenPercentOff(weight, kit: kit), lighter < weight else { return nil }
+              let weight = asked.first?.weight else { return nil }
+        // Build 22: two cuts without a full visit between them. Hold the
+        // weight and suggest a change; never cut a third time. A whole
+        // history window of misses holds too, so the floor cannot lapse once
+        // the earlier cuts are out of reach.
+        let twice = cuts(in: visits) >= cutLimit
+        let longRun = visits.count >= historyLimit && visits.allSatisfy(\.missed)
+        if twice || longRun, let fewest = asked.map(\.reps).min() {
+            let lower = max(1, fewest - fewerReps)
+            let lead = twice ? "Cut twice since your last full visit" : "\(historyLimit) visits short of the targets"
+            let reason = "\(lead): staying at \(Units.text(weight, kit.unit)). " +
+                "Try \(asked.count) × \(lower), or swap the exercise in Edit."
+            return Progression.Plan(sets: asked, reason: reason, choice: .repeatLast)
+        }
+        guard let lighter = tenPercentOff(weight, kit: kit), lighter < weight else { return nil }
         let percent = Int((100 * (1 - Units.value(lighter, kit.unit) / Units.value(weight, kit.unit))).rounded())
         let rows = asked.map { Progression.Numbers(weight: lighter, reps: $0.reps, repsRight: $0.repsRight) }
         let reason = "Three visits short of \(Progression.setupNumbers(weight: weight, reps: asked.map(\.reps), kit: kit)): " +
@@ -180,7 +220,8 @@ enum RoutineStall {
 extension LiftHistory {
     /// Build 21: a routine slot's newest complete, ordinary visits, newest
     /// first. Stops at the first visit that is temporary, stopped, missing a
-    /// planned set, at another weight, or under an edited plan.
+    /// planned set, at another weight, or under an edited plan. Build 22: a
+    /// ticked set with no reps (tried, none done) is part of a complete visit.
     static func routineVisits(for lift: Lift, now: Date = .now) -> [RoutineStall.Visit] {
         let visits = TrainingLog.logs.compactMap { log -> (Date, LiftPrescription)? in
             guard let attempt = log.attempts?.first(where: { $0.request.occurrence == lift.id }) else { return nil }
@@ -193,7 +234,7 @@ extension LiftHistory {
                   request.displayUnit == Units.current.rawValue, request.targets.count == lift.sets,
                   request.routineWeight == lift.today, request.routineReps == lift.reps,
                   request.repStyle?.scoring == lift.repStyle?.scoring,
-                  let review = verifiedReview(request, on: date, for: lift, exactSetCount: true, now: now),
+                  let review = verifiedReview(request, on: date, for: lift, exactSetCount: true, zeroReps: true, now: now),
                   review.complete else { break }
             let rows = named.filter { $0.date == date && $0.occurrence == lift.id && $0.dropOf == nil }
             let actual = request.targets.compactMap { target -> Progression.Numbers? in

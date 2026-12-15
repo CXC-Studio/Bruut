@@ -173,12 +173,15 @@ nonisolated enum ProgramCatalog {
     ])
 
     /// Five-week blocks: every lift starts at two sets and climbs (see
-    /// `ProgramEngine.blockSets`). A 4-day week leaves out the full-body day.
+    /// `ProgramEngine.blockSets`), at most 20 sets a day
+    /// (`ProgramEngine.blockDaySets`). A 4-day week leaves out the full-body
+    /// day. Build 22: Upper · A's second shoulder press is an incline press,
+    /// so chest and shoulders get about the same work.
     static let hypertrophyBlock = ProgramPlan(days: [
         ProgramDay(name: "Upper · A", slots: [
             r("Bench Press", 2, 6, 10, rest: 150),
             r("Barbell Row", 2, 6, 10, rest: 150),
-            r("Seated DB Press", 2, 8, 12, rest: 120),
+            r("Incline DB Press", 2, 8, 12, rest: 120, alt: "DB Bench Press"),
             r("Pull-Up", 2, 6, 10, rest: 120),
             r("Lateral Raise", 2, 12, 20, rest: 60, pair: 1),
             r("DB Curl", 2, 10, 15, rest: 60, pair: 1),

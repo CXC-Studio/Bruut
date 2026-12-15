@@ -542,6 +542,12 @@ enum ProgramRules {
 
     /// Only complete, comparable work can change a prescription. Extra
     /// sets never replace a missing set. Edited loads remain in the raw log.
+    ///
+    /// Build 22: a planned set ticked with no reps was tried and failed, so
+    /// a visit with every planned set ticked at the asked weight scores even
+    /// when some (or all) sets have 0 reps: it is a miss for the miss and
+    /// stall rules. A lift skipped, or with a planned set left unticked, is
+    /// not scored, as before.
     static func remember(_ p: Prescribed, done: [DoneSet], before: SlotMemory?, scoredAt: Date? = .now) -> SlotMemory? {
         guard let unit = p.loadUnit, p.stationKit == nil || p.stationID != nil,
               !p.eased, p.amber != true, !p.reps.isEmpty, p.reps.allSatisfy({ $0 > 0 }),
@@ -550,7 +556,7 @@ enum ProgramRules {
         let weights = p.weights ?? Array(repeating: p.weight, count: p.reps.count)
         guard weights.count == p.reps.count, weights.max() == p.weight, ordered.count == p.reps.count,
               ordered.enumerated().allSatisfy({ index, set in
-                  set.position == index && set.weight == weights[index] && set.weight >= 0 && set.reps > 0
+                  set.position == index && set.weight == weights[index] && set.weight >= 0 && set.reps >= 0
               }) else { return nil }
         let reps = ordered.map(\.reps)
         var sideRows: [Progression.Numbers]?
@@ -560,7 +566,7 @@ enum ProgramRules {
             if style.kind == .total || style.kind == .paced, ordered.contains(where: { $0.left != nil || $0.right != nil }) {
                 guard ordered.allSatisfy({ row in
                     guard let left = row.left, let right = row.right else { return false }
-                    return (1...9999).contains(left) && (1...9999).contains(right) && min(left, right) == row.reps
+                    return (0...9999).contains(left) && (0...9999).contains(right) && min(left, right) == row.reps
                 }) else { return nil }
                 sideRows = ordered.map { .init(weight: $0.weight, reps: $0.left ?? 0, repsRight: $0.right) }
             }
@@ -1084,9 +1090,12 @@ enum ProgramEngine {
         var asked: [Prescribed] = []
         var ids: [Int: String] = [:]
         var omitted: [String] = []
+        let counts = plan.block ? blockDaySets(day.slots, week: cursor.week, deload: deload) : []
         for (k, slot) in day.slots.enumerated() {
             guard slot.usableCounts, let e = exercise(for: slot, kit: inputs.kit) else { omitted.append(slot.lift); continue }
-            var made = prescribe(slot, index: k, e, run: run, cursor: cursor, block: plan.block, deload: deload, inputs: inputs)
+            let count = counts.indices.contains(k) ? counts[k] : nil
+            var made = prescribe(slot, index: k, e, run: run, cursor: cursor, block: plan.block, deload: deload, inputs: inputs,
+                                 count: count)
             if inputs.liveKit, let first = made.sets.first, !made.asked.eased {
                 var context = Lift.planned(e, scheme: "\(made.sets.count) × \(first.reps)", weight: first.weight,
                                            occurrenceID: liftID(e, slot: k))
@@ -1108,11 +1117,11 @@ enum ProgramEngine {
                     // Rebuild with increases suspended. Preserve the saved score
                     // and show the recent actual separately from the request.
                     made = prescribe(slot, index: k, e, run: run, cursor: cursor, block: plan.block, deload: deload,
-                                     inputs: inputs, contextReview: review)
+                                     inputs: inputs, contextReview: review, count: count)
                 } else if let visit = interveningVisit(made.asked, lift: context, run: run) {
                     if visit.hold {
                         made = prescribe(slot, index: k, e, run: run, cursor: cursor, block: plan.block, deload: deload,
-                                         inputs: inputs, contextReview: visit.note)
+                                         inputs: inputs, contextReview: visit.note, count: count)
                     } else {
                         made.asked.progressReason = visit.note
                     }
@@ -1305,6 +1314,34 @@ enum ProgramEngine {
         return max(1, Int((Double(base) * scale[min(3, max(0, week))]).rounded()))
     }
 
+    /// Build 22: the most sets a block day asks for (Hypertrophy Block's
+    /// fourth week was 24 sets on its upper and full-body days).
+    static let blockDayCap = 20
+    /// Build 22: the block always counts a lighter week of seven days.
+    static let lighterWeekDays = 7
+
+    /// Build 22: each slot's sets on a block day, `blockSets` capped at
+    /// `blockDayCap` for the day. Over the cap, one set comes off at a time
+    /// from the last slot backwards, never under a slot's first-week sets;
+    /// a set count the lifter chose (`fixedVolume`) is never changed.
+    static func blockDaySets(_ slots: [ProgramSlot], week: Int, deload: Bool) -> [Int] {
+        var counts = slots.map { $0.fixedVolume == true ? $0.sets : blockSets($0.sets, week: week, deload: deload) }
+        guard !deload, !counts.isEmpty else { return counts }
+        let floors = slots.map { $0.fixedVolume == true ? $0.sets : max(1, $0.sets) }
+        var i = counts.count - 1
+        var unchanged = 0
+        while counts.reduce(0, +) > blockDayCap, unchanged < counts.count {
+            if counts[i] > floors[i] {
+                counts[i] -= 1
+                unchanged = 0
+            } else {
+                unchanged += 1
+            }
+            i = i == 0 ? counts.count - 1 : i - 1
+        }
+        return counts
+    }
+
     private struct Made {
         let sets: [TodayWorkout.PlannedSet]
         var asked: Prescribed
@@ -1350,8 +1387,10 @@ enum ProgramEngine {
     }
 
     // swiftlint:disable:next function_body_length
+    /// `count`: a block day's set count for this slot (`blockDaySets`).
     private static func prescribe(_ slot: ProgramSlot, index k: Int, _ e: Exercise, run: ProgramProgress, cursor: ProgramCursor,
-                                  block: Bool, deload: Bool, inputs: Inputs, contextReview: String? = nil) -> Made {
+                                  block: Bool, deload: Bool, inputs: Inputs, contextReview: String? = nil,
+                                  count: Int? = nil) -> Made {
         // A custom name can be reused after deletion. Old unscoped memory
         // remains on disk, but cannot authorize a step for a new definition.
         // Assistance is not added load. Unsupported edited schemes cannot
@@ -1387,7 +1426,9 @@ enum ProgramEngine {
                   !inputs.liveKit || !contradictsLegacyScore(raw, exercise: e, program: run.program),
                   loads.contains(raw.weight), raw.testedMax.map(loads.contains) ?? true,
                   ladder || raw.testedMax == nil,
-                  [raw.reps, raw.retry ?? [], raw.targets ?? []].allSatisfy({ list in
+                  // Build 22: a failed set is scored with 0 reps.
+                  raw.reps.allSatisfy({ (0...9999).contains($0) }),
+                  [raw.retry ?? [], raw.targets ?? []].allSatisfy({ list in
                       list.allSatisfy { (1...9999).contains($0) }
                   }) else {
                 return Made(sets: [], asked: Prescribed(slot: k, key: key, kind: .none, weight: 0, reps: []))
@@ -1408,7 +1449,14 @@ enum ProgramEngine {
         // Before dated scores, a saved baseline could outlive a break.
         // Undated hits and misses hold until a new comparable visit.
         let undated = memory.map { $0.scoredAt == nil && ($0.hit || $0.misses > 0) } ?? false
-        let expired = needsRecheck(since: memory?.scoredAt, now: inputs.now, lastWorkout: inputs.lastWorkout(inputs.now))
+        // Build 22: a block's lighter week is not a break. On the first week of
+        // a later block its seven days come off the gap before the break rule.
+        let since: Date? = memory?.scoredAt.map { (date: Date) -> Date in
+            guard block, cursor.week == 0, cursor.cycle > 1,
+                  let shifted = TrainingLog.calendar.date(byAdding: .day, value: Self.lighterWeekDays, to: date) else { return date }
+            return min(shifted, max(date, inputs.now))
+        }
+        let expired = needsRecheck(since: since, now: inputs.now, lastWorkout: inputs.lastWorkout(inputs.now))
         let unsupported = inputs.liveKit && !reviewLoad && !undated && memory.map {
             ($0.hit || $0.misses > 0) && !scoreIsSupported($0, exercise: e, program: run.program, now: inputs.now)
         } == true
@@ -1481,7 +1529,8 @@ enum ProgramEngine {
             kind = .range
             let low = slot.repStyle?.low ?? low
             rangeLow = low
-            let n = block && slot.fixedVolume != true ? blockSets(slot.sets, week: cursor.week, deload: deload) : slot.sets
+            let n = block && slot.fixedVolume != true
+                ? (count ?? blockSets(slot.sets, week: cursor.week, deload: deload)) : slot.sets
             var weight: Int
             var reps: [Int]
             if let m = memory, let style = slot.repStyle {
@@ -1507,11 +1556,14 @@ enum ProgramEngine {
                                                        misses: m.belowRange ?? m.misses, unit: inputs.unit,
                                                        firstStep: firstStep(m.weight, e, inputs))
                 weight = r.weight
+                // Build 22: a set the block adds starts at the current rep
+                // target (the last set's), not at the bottom of the range.
+                func added(_ list: [Int]) -> Int { moreSets ? min(high, max(low, list.last ?? low)) : low }
                 if let retry = m.retry, (m.belowRange ?? m.misses) < 3 || weight == m.weight {
-                    reps = (0..<n).map { retry.indices.contains($0) ? retry[$0] : low }
+                    reps = (0..<n).map { retry.indices.contains($0) ? retry[$0] : added(retry) }
                 } else if repeatTarget || !m.hit {
                     let last = m.targets ?? (m.hit ? m.reps : [])
-                    reps = (0..<n).map { last.indices.contains($0) ? min(high, max(low, last[$0])) : low }
+                    reps = (0..<n).map { last.indices.contains($0) ? min(high, max(low, last[$0])) : added(last) }
                 } else {
                     reps = r.reps
                 }
@@ -2410,8 +2462,10 @@ enum ProgramRun {
                 }
                 if case .range = s.scheme {
                     let deload = plan.block && found.cursor.week == (plan.weeks ?? 0) - 1
+                    let capped = ProgramEngine.blockDaySets(day.slots, week: found.cursor.week, deload: deload)
                     let displayed = plan.block && s.fixedVolume != true
-                        ? ProgramEngine.blockSets(s.sets, week: found.cursor.week, deload: deload) : s.sets
+                        ? (capped.indices.contains(k) ? capped[k] : ProgramEngine.blockSets(s.sets, week: found.cursor.week, deload: deload))
+                        : s.sets
                     if lift.sets != displayed {
                         s.sets = max(1, lift.sets)
                         if plan.block { s.fixedVolume = true }

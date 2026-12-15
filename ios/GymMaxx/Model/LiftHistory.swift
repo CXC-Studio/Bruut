@@ -745,8 +745,10 @@ enum LiftHistory {
     /// The set list and workout receipt live under distinct keys. Require
     /// one unambiguous, consistent pair before assigning credit or inferring
     /// a repeated shortfall. Raw rows remain available in the full history.
+    /// `zeroReps` (build 22): with `exactSetCount`, a ticked row with no reps
+    /// still counts as a planned set done (tried, none completed).
     static func verifiedReview(_ request: LiftPrescription, on date: Date, for lift: Lift,
-                               exactSetCount: Bool = false, allowProgram: Bool = false,
+                               exactSetCount: Bool = false, zeroReps: Bool = false, allowProgram: Bool = false,
                                now: Date = .now) -> LiftPrescription.Review? {
         guard !request.temporary, request.stopped != true, allowProgram || !request.program, request.occurrence == lift.id,
               validLabel(lift.name, id: lift.exerciseID, kit: lift.kit, occurrence: lift.id),
@@ -826,7 +828,7 @@ enum LiftHistory {
             let matched = index.map { request.targets[$0].numbers.weight == row.weight } ?? false
             guard row.targetPosition == index, row.matchedTarget == matched,
                   row.replacementFor == nil || (index != nil && row.replacementFor == id),
-                  !exactSetCount || (row.reps > 0 && (row.repsRight ?? 1) > 0) else { return nil }
+                  !exactSetCount || zeroReps || (row.reps > 0 && (row.repsRight ?? 1) > 0) else { return nil }
             evidence.append(SetEntry(id: id, weight: row.weight, reps: row.reps, prevWeight: 0, prevReps: 0,
                                      done: true, repsRight: row.repsRight, enteredLoad: row.enteredLoad))
         }
