@@ -2,7 +2,7 @@ import sys,json,plistlib,subprocess
 from pathlib import Path
 app='com.skyhuddle.bruut'
 ids={'GymMaxx':app,'GymMaxxWidgets':app+'.widgets'}
-keys=['NSHealthUpdateUsageDescription','NSAlarmKitUsageDescription','NSPhotoLibraryAddUsageDescription','NSSupportsLiveActivities']
+keys=['NSHealthUpdateUsageDescription','NSAlarmKitUsageDescription','NSPhotoLibraryAddUsageDescription','NSCameraUsageDescription','NSSupportsLiveActivities']
 load=lambda path:plistlib.loads(path.read_bytes())
 def check(c,m):
  if not c:raise ValueError(m)

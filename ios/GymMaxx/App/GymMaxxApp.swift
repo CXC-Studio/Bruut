@@ -654,9 +654,10 @@ struct RootView: View {
         case "measurements":
             tab = .health
             healthPath.append(Route.measurements)
-        case "measureLog":
+        case "measureLog", "measurePad", "measureFilled":
+            // The page reads the last two itself: the pad open, the list filled in.
             tab = .health
-            healthPath.append(Route.measure(.leftArm))
+            healthPath.append(Route.measure(nil))
         case "bodyPart":
             tab = .health
             healthPath.append(Route.bodyPart(.waist))

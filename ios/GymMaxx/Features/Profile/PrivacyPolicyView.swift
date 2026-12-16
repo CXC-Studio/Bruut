@@ -186,6 +186,7 @@ struct PrivacyPolicyView: View {
                 .sub("Photos"),
                 .bullets([
                     "Profile photo: you can pick one from your library for your profile. It stays on your phone.",
+                    "Progress photos: you can take or choose one when you log measurements. They stay in Bruut on your phone and are left out of device backups.",
                     "Photos are processed on your phone and are not uploaded.",
                 ]),
                 .sub("Earlier records"),
@@ -220,10 +221,10 @@ struct PrivacyPolicyView: View {
             PolicySection(title: "How long data is kept and how to delete it", blocks: [
                 .bullets([
                     "Bruut keeps local records on this phone. Earlier versions of edited or deleted entries may remain in local recovery copies until you erase all data.",
-                    "You can remove the separate set history in Quick log. Erase all data in Settings removes both histories, program, body and water logs, supplements, lab results, profile photo and settings. This cannot be undone.",
+                    "You can remove the separate set history in Quick log. Erase all data in Settings removes both histories, program, body and water logs, supplements, lab results, profile and progress photos and settings. This cannot be undone.",
                     "Exports, messages, backups and copies already shared may remain after removing the app.",
                     "Apple Health: workouts, water, weight, body fat and waist Bruut saved to Health stay there until you delete them in the Health app.",
-                    "Turn off access: you can stop Bruut reading Health data, or using photos or notifications, at any time in iOS Settings, under Privacy & Security and Notifications.",
+                    "Turn off access: you can stop Bruut reading Health data, or using the camera, photos or notifications, at any time in iOS Settings, under Privacy & Security and Notifications.",
                     "Subscription: deleting your data doesn't cancel a subscription. Cancel it in iOS Settings under your Apple Account, Subscriptions.",
                 ]),
                 .text("Bruut cannot restore erased local logs. Previously authorized Apple Health readings may appear again when you reconnect."),

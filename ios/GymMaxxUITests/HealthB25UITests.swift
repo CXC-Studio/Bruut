@@ -2,7 +2,7 @@
 import XCTest
 
 /// Build 25: your weight is the weigh-in you typed, supplements tick from
-/// Health, measurements go part to part, and every calculator opens on a
+/// Health, measurements are one list, and every calculator opens on a
 /// result. Demo data only; nothing is saved.
 final class HealthB25UITests: XCTestCase {
     @MainActor private func launch(_ args: [String] = []) -> XCUIApplication {
@@ -67,30 +67,45 @@ final class HealthB25UITests: XCTestCase {
         XCTAssertEqual(find("healthSupplements", app).value as? String, "3 of 5 taken")
     }
 
-    @MainActor func testMeasuringGoesPartToPart() {
+    @MainActor func testMeasuringFillsOneList() {
         let app = launch()
         tap("healthMeasure", app)
-        let value = find("measureValue", app)
-        XCTAssertTrue(value.waitForExistence(timeout: 5))
-        // The neck opens on its last number; half an inch more.
-        XCTAssertEqual(value.value as? String, "15.7 inches")
-        press("measureNudge+0.5", app)
-        XCTAssertEqual(value.value as? String, "16.2 inches")
+        XCTAssertTrue(find("measurePhoto", app).waitForExistence(timeout: 5))
+        XCTAssertEqual(find("measurePhoto", app).label, "Add photo")
+        // Nothing typed, nothing to save; the last number is only a hint.
+        XCTAssertFalse(app.buttons["measureSave"].firstMatch.isEnabled)
+        XCTAssertEqual(find("measureRow-neck", app).value as? String, "Empty, last 15.7 inches")
+        tap("measureRow-weight", app)
+        for key in ["1", "8", "3", ".", "8"] { press("key-\(key)", app) }
+        XCTAssertEqual(find("measureRow-weight", app).value as? String, "183.8 pounds")
         press("measureNext", app)
-        XCTAssertEqual(value.label, "Shoulders value")
-        XCTAssertTrue(app.buttons["measureSite-neck"].firstMatch.label.contains("saved"))
-        for key in ["5", "0"] { press("key-\(key)", app) }
-        XCTAssertEqual(value.value as? String, "50 inches")
+        for key in ["3", "3", ".", "2"] { press("key-\(key)", app) }
+        XCTAssertEqual(find("measureRow-waist", app).value as? String, "33.2 inches")
+        // Past body fat, left empty, to the neck.
+        press("measureNext", app)
+        press("measureNext", app)
+        for key in ["1", "6", ".", "2"] { press("key-\(key)", app) }
+        press("measureDone", app)
         press("measureSave", app)
-        // Back on Health, then the page has both.
-        XCTAssertTrue(find("healthTab", app).waitForExistence(timeout: 5))
+
+        // The weigh-in is the headline, as typed.
+        let card = find("healthBody", app)
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        expectation(for: NSPredicate(format: "value BEGINSWITH %@", "183.8 pounds"), evaluatedWith: card)
+        waitForExpectations(timeout: 5)
         tap("healthMeasurements", app)
-        XCTAssertTrue(find("bodyPart-neck", app).waitForExistence(timeout: 5))
-        XCTAssertTrue((find("bodyPart-neck", app).value as? String ?? "").hasPrefix("16.2 inches"))
-        XCTAssertTrue((find("bodyPart-shoulders", app).value as? String ?? "").hasPrefix("50.0 inches"))
-        tap("partHistory-neck", app)
+        XCTAssertTrue(find("bodyPart-waist", app).waitForExistence(timeout: 5))
+        XCTAssertTrue((find("bodyPart-waist", app).value as? String ?? "").hasPrefix("33.2 inches"))
+        // The row left empty kept its own last number.
+        XCTAssertTrue((find("bodyPart-bodyFat", app).value as? String ?? "").hasPrefix("17.8 percent"))
+        tap("bodyPart-neck", app)
         XCTAssertTrue(find("partLatest", app).waitForExistence(timeout: 5))
         XCTAssertTrue((find("partLatest", app).value as? String ?? "").hasPrefix("16.2 inches"))
+        press("back", app)
+        // A part with nothing yet opens the list on its row.
+        tap("bodyPart-abdomen", app)
+        XCTAssertTrue(find("measurePad", app).waitForExistence(timeout: 5))
+        XCTAssertEqual(find("measureLast", app).label, "First time")
     }
 
     @MainActor func testEveryCalculatorOpensOnAResult() {

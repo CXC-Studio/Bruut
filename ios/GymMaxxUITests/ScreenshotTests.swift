@@ -681,10 +681,19 @@ final class ScreenshotTests: XCTestCase {
         reveal("healthMeasurements")
         tap("healthMeasurements")
         snap("37g2-measurements", expect: "measurementsPage")
-        tap("bodyPart-arm")
-        snap("37g3-measure", expect: "measureValue")
+        tap("measureAll")
+        // The photo placeholder: no picture is ever added in a walk.
+        snap("37g3-measure", expect: "measurePhoto")
+        tap("measureRow-weight")
+        snap("37g3b-measure-pad", expect: "measurePad")
+        for number in ["183.8", "33.2", "17.6", "15.7", "49.5", "42.1", "15.4", "15.5", "12.1", "12.3", "34.6", "39", "23.4", "23.5", "15.1", "15.2"] {
+            keys(number)
+            if number != "15.2" { tap("measureNext") }
+        }
+        tap("measureDone")
+        snap("37g3c-measure-filled", expect: "measureRow-rightCalf")
         back()
-        tap("partHistory-waist")
+        tap("bodyPart-waist")
         snap("37g4-waist", expect: "partLatest")
         back()
         back()
@@ -1045,6 +1054,17 @@ final class ScreenshotTests: XCTestCase {
         guard bringIntoClear(field, id) else { miss("\(id): gone after scrolling to it", file: file, line: line); return }
         field.tap()
         field.typeText(text)
+    }
+
+    /// Taps a number out on the pad that is already open.
+    @MainActor
+    private func keys(_ digits: String, file: StaticString = #filePath, line: UInt = #line) {
+        if skipping { skipStep(); return }
+        for key in digits.map(String.init) {
+            let button = app.buttons["key-\(key)"].firstMatch
+            guard button.waitForExistence(timeout: 2) else { miss("no \(key) on the pad", file: file, line: line); return }
+            button.tap()
+        }
     }
 
     /// Types a number on a calculator's docked pad; nothing to type clears

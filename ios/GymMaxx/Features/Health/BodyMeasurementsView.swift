@@ -26,6 +26,7 @@ nonisolated enum BodyFigureMarks {
         case .arm: [Mark(y: 0.322, x0: 0.068, x1: 0.163), Mark(y: 0.322, x0: 0.357, x1: 0.453)]
         case .forearm: [Mark(y: 0.392, x0: 0.042, x1: 0.128), Mark(y: 0.392, x0: 0.392, x1: 0.478)]
         case .waist: [Mark(y: 0.392, x0: 0.178, x1: 0.342)]
+        case .abdomen: [Mark(y: 0.435, x0: 0.172, x1: 0.348)]
         case .hips: [Mark(y: 0.505, x0: 0.154, x1: 0.366)]
         case .thigh: [Mark(y: 0.565, x0: 0.156, x1: 0.258), Mark(y: 0.565, x0: 0.262, x1: 0.365)]
         case .calf: [Mark(y: 0.770, x0: 0.159, x1: 0.247), Mark(y: 0.770, x0: 0.273, x1: 0.361)]

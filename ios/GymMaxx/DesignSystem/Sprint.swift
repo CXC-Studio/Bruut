@@ -567,8 +567,8 @@ enum Route: Hashable {
     /// Health › Calculators, and one of them.
     case calculators
     case calculator(CalcKind)
-    /// Health › Measurements, the page that logs them (from a part, or the
-    /// first), and a part's history.
+    /// Health › Measurements, the page that logs them (its pad open on a
+    /// part, or closed), and a part's history.
     case measurements
     case measure(BodySite?)
     case bodyPart(BodyPart)

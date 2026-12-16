@@ -29,6 +29,7 @@ targets:
             CFBundleURLSchemes: [bruut]
         NSHealthShareUsageDescription: If you connect Steps, Bruut shows steps, walking and running distance and flights climbed. Weight, body fat and waist support your trends. Optional height and sex support body and strength estimates.
         NSHealthUpdateUsageDescription: You can choose to save completed workouts to Apple Health. Turning on optional sync can also send earlier weight, body fat and waist entries and water logged today.
+        NSCameraUsageDescription: Take a progress photo to keep with your measurements. It stays on this phone.
         NSPhotoLibraryAddUsageDescription: Bruut saves the workout card you made to your photos. Nothing else is read or changed.
         LSApplicationQueriesSchemes: [instagram-stories]
         # Unbounded Bold (SIL Open Font License, Resources/Fonts), the

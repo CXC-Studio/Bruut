@@ -8,8 +8,8 @@ import SwiftUI
 
 /// What a part is called on the measurement pages: "Biceps", "Left thigh".
 nonisolated enum MsrWords {
-    /// The parts head to toe, then body fat.
-    static let order: [BodyPart] = [.neck, .shoulders, .chest, .arm, .forearm, .waist, .hips, .thigh, .calf, .bodyFat]
+    /// The order of the list you fill in, and of the tiles.
+    static let order: [BodyPart] = [.waist, .bodyFat, .neck, .shoulders, .chest, .arm, .forearm, .abdomen, .hips, .thigh, .calf]
     static let sites: [BodySite] = order.flatMap { $0.sites }
 
     static func title(_ part: BodyPart) -> String {
@@ -24,7 +24,7 @@ nonisolated enum MsrWords {
 
     static func title(_ site: BodySite) -> String {
         guard let side = site.side else { return title(site.part) }
-        let name = site.part == .arm ? "biceps" : site.part.title.lowercased()
+        let name = site.part == .arm ? "bicep" : site.part.title.lowercased()
         return (side == .left ? "Left " : "Right ") + name
     }
 

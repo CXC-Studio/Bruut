@@ -1,7 +1,8 @@
 import SwiftUI
 
-// Measurements: the card on Health, the page with a tile per part, the
-// page that logs them one after the other, and a part's own history.
+// Measurements: the card on Health, the page with a tile per part, and a
+// part's own history. MsrLogPage.swift logs them, MsrPhotos.swift keeps
+// the photos.
 
 // MARK: - Health's card
 
@@ -71,9 +72,10 @@ struct MsrHealthCard: View {
 
 // MARK: - The page
 
-/// Every part as a tile: tap one to log it, its corner key for its history.
+/// Measure, your photos, and every part as a tile that opens its history.
 struct MsrPage: View {
     @State private var store = BodyStore.shared
+    @State private var photos = BodyPhotoStore.shared
     @State private var m = BruutMetrics.phone
     @Environment(\.dynamicTypeSize) private var type
 
@@ -97,6 +99,10 @@ struct MsrPage: View {
             .accessibilityIdentifier("measureAll")
             .padding(.horizontal, m.gutter)
             .padding(.top, m.small ? 14 : 18)
+            if !photos.days.isEmpty {
+                MsrPhotoStrip(m: m)
+                    .padding(.top, m.small ? 14 : 18)
+            }
             LazyVGrid(columns: columns, spacing: m.gap) {
                 ForEach(MsrWords.order) { part in
                     MsrTile(part: part, store: store, m: m)
@@ -110,6 +116,22 @@ struct MsrPage: View {
     }
 }
 
+/// Where a tile goes, settled when it opens: the first measurement saved
+/// there doesn't swap the page under you.
+private struct MsrTileDestination: View {
+    let part: BodyPart
+    @State private var logs: Bool
+
+    init(part: BodyPart, logs: Bool) {
+        self.part = part
+        _logs = State(initialValue: logs)
+    }
+
+    var body: some View {
+        if logs { MsrLogPage(start: part.sites[0]) } else { MsrPartPage(part: part) }
+    }
+}
+
 /// One part: its name, the latest number (left and right for a pair), how
 /// far it moved and its line; the figure until it has been measured.
 struct MsrTile: View {
@@ -120,11 +142,14 @@ struct MsrTile: View {
 
     var body: some View {
         let facts = part.sites.compactMap { MsrFacts.fact($0, store) }
-        NavigationLink { MsrLogPage(start: part.sites[0]) } label: {
+        NavigationLink { MsrTileDestination(part: part, logs: facts.isEmpty) } label: {
             VStack(alignment: .leading, spacing: 0) {
-                BruutEyebrow(text: MsrWords.title(part))
-                    .frame(minHeight: 16)
-                    .padding(.trailing, facts.isEmpty ? 0 : 30)
+                HStack(spacing: 6) {
+                    BruutEyebrow(text: MsrWords.title(part))
+                    Spacer(minLength: 2)
+                    if !facts.isEmpty { BruutGlyphView(glyph: .chevron, size: 9, color: BruutColor.grey3) }
+                }
+                .frame(minHeight: 16)
                 if facts.isEmpty {
                     HStack(alignment: .center, spacing: 8) {
                         Text("Add")
@@ -156,25 +181,9 @@ struct MsrTile: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(MsrWords.title(part))
         .accessibilityValue(spoken(facts))
-        .accessibilityHint("Logs it")
+        .accessibilityHint(facts.isEmpty ? "Logs it" : "Opens its history")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("bodyPart-\(part.rawValue)")
-        .overlay(alignment: .topTrailing) {
-            if !facts.isEmpty {
-                NavigationLink { MsrPartPage(part: part) } label: {
-                    Image(systemName: "chart.line.uptrend.xyaxis")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(BruutColor.grey1)
-                        .frame(width: 28, height: 28)
-                        .background(Circle().fill(BruutColor.raised))
-                        .frame(width: 44, height: 44)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(PrgRowButtonStyle())
-                .accessibilityLabel("\(MsrWords.title(part)) history")
-                .accessibilityIdentifier("partHistory-\(part.rawValue)")
-            }
-        }
     }
 
     @ViewBuilder private func numbers(_ facts: [MsrFact]) -> some View {
@@ -203,280 +212,6 @@ struct MsrTile: View {
         return facts.map { f in
             (part.isPair ? (f.site.side == .left ? "Left " : "Right ") : "") + f.spoken(store.calendar)
         }.joined(separator: ". ")
-    }
-}
-
-// MARK: - Logging
-
-/// Log measurements one after the other without leaving the page: the part
-/// on the figure, the number it opened on, and the pad. Save & next goes
-/// to the next part; the chips go to any, with a green tick once saved.
-struct MsrLogPage: View {
-    private let store: BodyStore
-    @State private var site: BodySite
-    @State private var draft: BodyDraft
-    @State private var units: BodyUnits
-    /// What this visit saved, so saving a part again corrects it.
-    @State private var saved: [BodySite: UUID] = [:]
-    @State private var failedSave = false
-    @State private var m = BruutMetrics.phone
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.navRoom) private var navRoom
-    @Environment(\.dynamicTypeSize) private var type
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    init(start: BodySite? = nil) {
-        let store = BodyStore.shared
-        self.store = store
-        let first = start ?? MsrWords.sites[0]
-        let units = store.units
-        _units = State(initialValue: units)
-        _site = State(initialValue: first)
-        _draft = State(initialValue: Self.opening(first, store, units))
-    }
-
-    /// The pad opens on the last number for the part.
-    private static func opening(_ site: BodySite, _ store: BodyStore, _ units: BodyUnits) -> BodyDraft {
-        BodyDraft(store.latest(site).map { units.shown($0.value, site: site) })
-    }
-
-    private var stored: Double? {
-        guard let v = draft.value else { return nil }
-        let s = units.stored(v, site: site)
-        return BodyLimits.isValid(s, site: site) ? s : nil
-    }
-
-    private var next: BodySite? {
-        guard let i = MsrWords.sites.firstIndex(of: site), i + 1 < MsrWords.sites.count else { return nil }
-        return MsrWords.sites[i + 1]
-    }
-
-    var body: some View {
-        PrgPage(title: MsrWords.title(site), identifier: "measureLogPage", action: {
-            NavigationLink { MsrPartPage(part: site.part) } label: {
-                Text("History")
-                    .font(BruutFont.text(15, .semibold, type))
-                    .foregroundStyle(BruutColor.text)
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(PrgRowButtonStyle())
-            .accessibilityIdentifier("measureHistory")
-        }, content: {
-            chips
-            hero
-                .padding(.horizontal, m.gutter)
-                .padding(.top, m.small ? 8 : 16)
-        })
-        // The docked pad leaves the nav's room itself.
-        .environment(\.navRoom, 0)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            dock.environment(\.navRoom, navRoom)
-        }
-        .prgMetrics($m)
-        .onAppear { Feel.prepareLogger() }
-    }
-
-    // MARK: Parts
-
-    private var chips: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal) {
-                HStack(spacing: 8) {
-                    ForEach(MsrWords.sites) { s in
-                        chip(s).id(s)
-                    }
-                }
-                .padding(.horizontal, m.gutter)
-            }
-            .scrollIndicators(.hidden)
-            .onAppear { proxy.scrollTo(site, anchor: .center) }
-            .onChange(of: site) { _, now in
-                withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) {
-                    proxy.scrollTo(now, anchor: .center)
-                }
-            }
-        }
-    }
-
-    private func chip(_ s: BodySite) -> some View {
-        let on = s == site
-        let done = saved[s] != nil
-        return Button {
-            guard !on else { return }
-            Feel.play(.tick)
-            go(to: s)
-        } label: {
-            HStack(spacing: 6) {
-                if done { BruutDoneDisc(size: 16) }
-                Text(MsrWords.title(s))
-            }
-        }
-        .buttonStyle(BruutPillStyle(ink: on ? BruutColor.ink : BruutColor.grey1, fill: on ? BruutColor.text : BruutColor.raised,
-                                    outline: on ? nil : BruutColor.rim2))
-        .accessibilityLabel(MsrWords.title(s) + (done ? ", saved" : ""))
-        .accessibilityAddTraits(on ? .isSelected : [])
-        .accessibilityIdentifier("measureSite-\(s.rawValue)")
-    }
-
-    // MARK: The number
-
-    private var hero: some View {
-        let size: CGFloat = m.small ? 40 : 48
-        let bad = draft.value != nil && stored == nil && !draft.fresh
-        return HStack(alignment: .center, spacing: m.small ? 16 : 24) {
-            if !type.isAccessibilitySize {
-                MsrFigure(site: site)
-                    .frame(width: m.small ? 68 : 94, height: m.small ? 130 : 180)
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                Text(MsrWords.title(site))
-                    .font(BruutFont.text(17, .semibold, type))
-                    .foregroundStyle(BruutColor.text)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .accessibilityAddTraits(.isHeader)
-                number(size: size, bad: bad)
-                PrgCaption(bad ? rangeText : lastText, color: bad ? BruutColor.redText : BruutColor.grey1)
-                    .accessibilityIdentifier("measureLast")
-                PrgNote(text: MsrWords.tip(site.part))
-                    .padding(.top, 6)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func number(size: CGFloat, bad: Bool) -> some View {
-        let ink: Color = bad ? BruutColor.redText : (draft.fresh ? BruutColor.grey1 : BruutColor.text)
-        return HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(draft.text.isEmpty ? "–" : draft.text)
-                .font(BruutFont.wide(size, type))
-                .tracking(-0.04 * size)
-                .foregroundStyle(ink)
-                .contentTransition(.numericText())
-                .minimumScaleFactor(0.5)
-            Text(units.symbol(for: site))
-                .font(BruutFont.text(17, .semibold, type))
-                .foregroundStyle(BruutColor.grey2)
-        }
-        .lineLimit(1)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(MsrWords.title(site)) value")
-        .accessibilityValue(draft.text.isEmpty ? "empty" : "\(draft.text) \(MsrWords.spokenUnit(site, units))")
-        .accessibilityAdjustableAction { d in nudge(d == .increment ? 0.1 : -0.1) }
-        .accessibilityIdentifier("measureValue")
-    }
-
-    /// "Last 15.3 · Dec 2".
-    private var lastText: String {
-        guard let last = store.latest(site) else { return "First time" }
-        return "Last \(BodyFormat.one(units.shown(last.value, site: site))) · \(BodyDates.relative(last.date, calendar: store.calendar))"
-    }
-
-    private var rangeText: String {
-        let r = site.validRange
-        let low = BodyFormat.trimmed(units.shown(r.lowerBound, site: site))
-        let high = BodyFormat.trimmed(units.shown(r.upperBound, site: site))
-        return "\(low)–\(high) \(units.symbol(for: site))"
-    }
-
-    // MARK: The pad
-
-    private var dock: some View {
-        VStack(spacing: m.small ? 8 : 10) {
-            if failedSave { BodySaveWarning(changedUnits: units != store.units) }
-            HStack(spacing: 6) {
-                ForEach([-0.5, -0.1, 0.1, 0.5], id: \.self) { step in
-                    nudgeKey(step)
-                }
-            }
-            NumberPad(keys: WeightEntrySheet.keys, columns: 3, height: m.small ? 42 : 48) { press($0) }
-            saveKeys
-        }
-        .padding(.horizontal, m.gutter)
-        .padding(.top, m.small ? 8 : 12)
-        .clearsNav(else: 12)
-        .background {
-            BruutColor.surface
-                .overlay(alignment: .top) { BruutColor.rim.frame(height: 1) }
-                .ignoresSafeArea(edges: .bottom)
-        }
-    }
-
-    private func nudgeKey(_ step: Double) -> some View {
-        let off = draft.value == nil
-        let size = BodyFormat.one(abs(step))
-        return Button(BodyFormat.signed(step)) { nudge(step) }
-            .buttonStyle(BruutKeyStyle(height: 44))
-            .buttonRepeatBehavior(.enabled)
-            .disabled(off)
-            .opacity(off ? 0.38 : 1)
-            .accessibilityLabel("\(step > 0 ? "Add" : "Take off") \(size) \(MsrWords.spokenUnit(site, units))")
-            .accessibilityIdentifier("measureNudge\(step > 0 ? "+" : "-")\(size)")
-    }
-
-    private var saveKeys: some View {
-        let off = stored == nil
-        let skips = draft.text.isEmpty
-        let lead = next == nil
-        return HStack(spacing: 8) {
-            Button("Save") { if save() { dismiss() } }
-                .buttonStyle(BruutKeyStyle(height: m.key, ink: lead ? BruutColor.ink : BruutColor.text,
-                                           fill: lead ? BruutColor.text : BruutColor.raised))
-                .disabled(off)
-                .opacity(off ? 0.38 : 1)
-                .accessibilityIdentifier("measureSave")
-            if let next {
-                Button(skips ? "Skip" : "Save & next") {
-                    if skips {
-                        Feel.play(.tick)
-                        go(to: next)
-                    } else if save() {
-                        go(to: next)
-                    }
-                }
-                .buttonStyle(BruutKeyStyle(height: m.key, ink: BruutColor.ink, fill: BruutColor.text))
-                .disabled(!skips && off)
-                .opacity(!skips && off ? 0.38 : 1)
-                .accessibilityIdentifier("measureNext")
-            }
-        }
-    }
-
-    private func press(_ key: String) {
-        guard draft.press(key) else { Feel.error(); return }
-        if key == "⌫" { Feel.backspace() } else { Feel.key() }
-    }
-
-    private func nudge(_ step: Double) {
-        guard draft.value != nil else { return }
-        draft.nudge(step)
-        Feel.play(.tick)
-    }
-
-    private func go(to s: BodySite) {
-        failedSave = false
-        units = store.units
-        withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) {
-            site = s
-            draft = Self.opening(s, store, units)
-        }
-    }
-
-    /// Saves the number on screen: a new entry, or a correction of the one
-    /// this visit already saved for the part.
-    private func save() -> Bool {
-        guard let value = stored else { Feel.error(); return false }
-        var ok = false
-        if let id = saved[site], store.measurement(id) != nil {
-            ok = store.updateMeasurement(id, value: value, screenUnits: units)
-        } else if let made = store.addMeasurements([site: value], screenUnits: units).first {
-            saved[site] = made.id
-            ok = true
-        }
-        failedSave = !ok
-        if ok { Feel.entered() } else { Feel.error() }
-        return ok
     }
 }
 
@@ -561,6 +296,8 @@ struct MsrPartPage: View {
                 BruutNumber(value: fact?.number ?? "–", unit: units.symbol(for: site), size: m.small ? 34 : 40,
                             color: fact == nil ? BruutColor.grey2 : BruutColor.text, unitSize: 15)
                 PrgCaption(fact?.changeText(store.calendar) ?? "Not measured yet")
+                PrgNote(text: MsrWords.tip(part))
+                    .padding(.top, 2)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(MsrWords.title(site)), latest")

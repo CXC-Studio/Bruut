@@ -13,7 +13,7 @@ note="$(xcrun simctl get_app_container "$id" "$bundle" data)/Library/Caches/scre
 for screen in setup home train library plans programs preview logger loggerPad loggerMid done progress calendar lift records health steps body water profile settings \
   program programWaves editor howto customExercise loggerEmpty record progressDoors allLifts muscles volume supplements weighIns \
   calculators calcMaintenance calcPad calcProtein calcMacros calcBmi calcBodyFat calcFfmi calcMax calcScore \
-  measurements measureLog bodyPart \
+  measurements measureLog measurePad measureFilled bodyPart \
   equipment iconPicker prfBody prfHealth prfNotifications prfFeel prfPrivacy prfTerms prfEdit prfData prfExport prfErase prfVoice prfLessons; do
   # The body-weight and drink samples are relative to the simulator clock.
   # Match those headers to that clock, not to Sunday's training fixture.
@@ -83,10 +83,12 @@ large=(-UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityL
 shoot health-mid "^root health" "${fresh[@]}" -homeMiddle -screen health
 shoot health-empty "^root health" "${fresh[@]}" -bodyNone -supplementsNone -homeScrolled -screen health
 shoot measurements-empty "^root measurements" "${fresh[@]}" -bodyNone -screen measurements
+shoot measure-kg "^root measureLog" "${fresh[@]}" -weightUnit kg -screen measureLog
 shoot calc-kg "^root calcMaintenance" "${fresh[@]}" -weightUnit kg -screen calcMaintenance
 shoot health-large "^root health" "${fresh[@]}" "${large[@]}" -homeMiddle -screen health
 shoot calculators-large "^root calculators" "${fresh[@]}" "${large[@]}" -screen calculators
 shoot measurements-large "^root measurements" "${fresh[@]}" "${large[@]}" -screen measurements
+shoot measure-large "^root measureLog" "${fresh[@]}" "${large[@]}" -screen measureLog
 shoot profile-large "^root profile" "${fresh[@]}" "${large[@]}" -screen profile
 shoot train-done "^root train" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -trainedToday -trainedRecord -screen train
 shoot train-live "^ready" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -seedProgramRun -screen trainActive

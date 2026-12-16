@@ -1,0 +1,532 @@
+import AVFoundation
+import PhotosUI
+import SwiftUI
+
+// Logging measurements: one page with a photo on top, then a plain list to
+// fill in. Save writes what was typed as one dated entry.
+
+// MARK: - What is typed
+
+/// A row of the list: body weight, or a place the tape goes.
+nonisolated enum MsrRow: Hashable, Identifiable, Sendable {
+    case weight
+    case site(BodySite)
+
+    /// Top to bottom, as on the page.
+    static let all: [MsrRow] = [.weight] + MsrWords.sites.map { .site($0) }
+
+    var id: String {
+        switch self {
+        case .weight: "weight"
+        case .site(let s): s.rawValue
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .weight: "Body weight"
+        case .site(let s): MsrWords.title(s)
+        }
+    }
+
+    func symbol(_ units: BodyUnits) -> String {
+        switch self {
+        case .weight: units.massSymbol
+        case .site(let s): units.symbol(for: s)
+        }
+    }
+
+    func spokenUnit(_ units: BodyUnits) -> String {
+        switch self {
+        case .weight: units.massSpoken
+        case .site(let s): MsrWords.spokenUnit(s, units)
+        }
+    }
+
+    /// The row under this one; nil on the last.
+    var next: MsrRow? {
+        guard let i = Self.all.firstIndex(of: self), i + 1 < Self.all.count else { return nil }
+        return Self.all[i + 1]
+    }
+}
+
+/// The numbers typed so far, in the unit on screen. A row nobody typed in
+/// stays empty and is never saved.
+nonisolated struct MsrForm: Equatable, Sendable {
+    let units: BodyUnits
+    private var drafts: [MsrRow: BodyDraft] = [:]
+
+    init(units: BodyUnits) { self.units = units }
+
+    func text(_ row: MsrRow) -> String { drafts[row]?.text ?? "" }
+    func isEmpty(_ row: MsrRow) -> Bool { text(row).isEmpty }
+
+    /// A key on the pad. False when it did nothing.
+    @discardableResult
+    mutating func press(_ key: String, in row: MsrRow) -> Bool {
+        var draft = drafts[row] ?? BodyDraft(nil)
+        if key == "⌫", draft.text.isEmpty { return false }
+        let took = draft.press(key)
+        drafts[row] = draft.text.isEmpty ? nil : draft
+        return took
+    }
+
+    /// Kilograms, centimetres or percent; nil when empty or out of range.
+    func stored(_ row: MsrRow) -> Double? {
+        guard let v = drafts[row]?.value else { return nil }
+        switch row {
+        case .weight:
+            let kg = units.kilograms(v)
+            return BodyLimits.isValidWeight(kg) ? kg : nil
+        case .site(let s):
+            let value = units.stored(v, site: s)
+            return BodyLimits.isValid(value, site: s) ? value : nil
+        }
+    }
+
+    /// Typed, but not a number this row can hold.
+    func isBad(_ row: MsrRow) -> Bool { !isEmpty(row) && stored(row) == nil }
+
+    var hasNumbers: Bool { !drafts.isEmpty }
+    var firstBad: MsrRow? { MsrRow.all.first { isBad($0) } }
+    var weightKg: Double? { stored(.weight) }
+
+    var measurements: [BodySite: Double] {
+        var out: [BodySite: Double] = [:]
+        for site in MsrWords.sites { out[site] = stored(.site(site)) }
+        return out
+    }
+
+    /// "45–881 lb".
+    func rangeText(_ row: MsrRow) -> String {
+        switch row {
+        case .weight: return BodyLimits.weightRangeText(units)
+        case .site(let s):
+            let r = s.validRange
+            let low = BodyFormat.trimmed(units.shown(r.lowerBound, site: s))
+            let high = BodyFormat.trimmed(units.shown(r.upperBound, site: s))
+            return "\(low)–\(high) \(units.symbol(for: s))"
+        }
+    }
+
+    /// The screenshot walk's list, filled in (-screen measureFilled).
+    static func sample(_ units: BodyUnits) -> MsrForm {
+        var form = MsrForm(units: units)
+        let typed: [(MsrRow, String)] = [
+            (.weight, "183.8"), (.site(.waist), "33.2"), (.site(.bodyFat), "17.6"), (.site(.neck), "15.7"),
+            (.site(.shoulders), "49.5"), (.site(.chest), "42.1"), (.site(.leftArm), "15.4"), (.site(.rightArm), "15.5"),
+            (.site(.leftForearm), "12.1"), (.site(.rightForearm), "12.3"), (.site(.abdomen), "34.6"), (.site(.hips), "39"),
+            (.site(.leftThigh), "23.4"), (.site(.rightThigh), "23.5"), (.site(.leftCalf), "15.1"), (.site(.rightCalf), "15.2"),
+        ]
+        for (row, text) in typed {
+            for key in text { form.press(String(key), in: row) }
+        }
+        return form
+    }
+}
+
+// MARK: - The page
+
+/// Add photo, then every measurement on its own row. Tap a row to type;
+/// Next goes to the row under it. Save keeps what was typed, under today.
+struct MsrLogPage: View {
+    private let store: BodyStore
+    @State private var photos = BodyPhotoStore.shared
+    @State private var form: MsrForm
+    @State private var editing: MsrRow?
+    /// The weigh-in a failed save already wrote, so trying again corrects it.
+    @State private var weightID: UUID?
+    @State private var failedSave = false
+
+    /// Today's photo as shown, and what Save does with it.
+    @State private var photo: UIImage?
+    @State private var newPhoto: Data?
+    @State private var removesPhoto = false
+    @State private var photoProblem: String?
+    @State private var choosing = false
+    @State private var picking = false
+    @State private var shooting = false
+    @State private var cameraOff = false
+    @State private var picked: PhotosPickerItem?
+
+    @State private var m = BruutMetrics.phone
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @Environment(\.navRoom) private var navRoom
+    @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// `start` opens the pad on that row.
+    init(start: BodySite? = nil) {
+        let store = BodyStore.shared
+        self.store = store
+        let units = store.units
+        let screen = Motion.uiTesting ? UserDefaults.standard.string(forKey: "screen") : nil
+        _form = State(initialValue: screen == "measureFilled" ? MsrForm.sample(units) : MsrForm(units: units))
+        var row: MsrRow? = start.map { MsrRow.site($0) }
+        if screen == "measurePad" { row = .weight }
+        _editing = State(initialValue: row)
+    }
+
+    private var day: String { BodyPhotoStore.key(Date.now) }
+    private var changesPhoto: Bool { newPhoto != nil || removesPhoto }
+    private var canSave: Bool { form.hasNumbers || changesPhoto }
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            PrgPage(title: "Measure", identifier: "measureLogPage", action: { saveKey }, content: {
+                PrgTitleBlock(label: "Today", title: "Measure", m: m)
+                    .padding(.horizontal, m.gutter)
+                photoCard
+                    .padding(.horizontal, m.gutter)
+                    .padding(.top, m.small ? 12 : 16)
+                if let photoProblem {
+                    PrgNote(text: photoProblem, color: BruutColor.redText)
+                        .padding(.horizontal, m.gutter)
+                        .padding(.top, 8)
+                }
+                if failedSave {
+                    BodySaveWarning(changedUnits: form.units != store.units)
+                        .padding(.horizontal, m.gutter)
+                        .padding(.top, 8)
+                }
+                VStack(spacing: 0) {
+                    ForEach(MsrRow.all) { row in
+                        listRow(row).id(row)
+                    }
+                }
+                .padding(.horizontal, m.gutter)
+                .padding(.top, m.small ? 8 : 12)
+            })
+            // The docked pad leaves the nav's room itself.
+            .environment(\.navRoom, editing == nil ? navRoom : 0)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if let editing {
+                    dock(editing)
+                        .environment(\.navRoom, navRoom)
+                        .transition(.move(edge: .bottom))
+                }
+            }
+            .onChange(of: editing) { _, now in
+                guard let now else { return }
+                withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) {
+                    proxy.scrollTo(now, anchor: .center)
+                }
+            }
+            .task {
+                if let editing { proxy.scrollTo(editing, anchor: .center) }
+            }
+        }
+        .prgMetrics($m)
+        .confirmationDialog("Photo", isPresented: $choosing, titleVisibility: .hidden) {
+            if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                Button("Take photo") { openCamera() }
+            }
+            Button("Choose from Photos") { picking = true }
+            if photo != nil {
+                Button("Remove photo", role: .destructive) { removePhoto() }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .photosPicker(isPresented: $picking, selection: $picked, matching: .images)
+        .fullScreenCover(isPresented: $shooting) {
+            MsrCamera { taken in use(taken) }
+                .ignoresSafeArea()
+        }
+        .alert("Camera is off for Bruut", isPresented: $cameraOff) {
+            Button("Open Settings") {
+                if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .onChange(of: picked) { _, item in
+            if let item { open(item) }
+        }
+        .task {
+            // Today's photo, when there is one already.
+            guard photo == nil, !changesPhoto, let found = await photos.image(day, maxSide: 600) else { return }
+            if !changesPhoto { photo = found }
+        }
+        .onAppear { Feel.prepareLogger() }
+    }
+
+    private var saveKey: some View {
+        let on = canSave
+        return Button("Save") { save() }
+            .buttonStyle(BruutPillStyle(ink: on ? BruutColor.ink : BruutColor.grey2, fill: on ? BruutColor.text : BruutColor.raised,
+                                        outline: on ? nil : BruutColor.rim2))
+            .disabled(!on)
+            .accessibilityIdentifier("measureSave")
+    }
+
+    // MARK: Photo
+
+    private var photoCard: some View {
+        Button {
+            Feel.play(.tick)
+            editing = nil
+            choosing = true
+        } label: {
+            HStack(spacing: 12) {
+                if let photo {
+                    Image(uiImage: photo)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 60, height: 80)
+                        .clipShape(.rect(cornerRadius: 10, style: .continuous))
+                    Text("Photo added")
+                        .font(BruutFont.text(15, .semibold, type))
+                        .foregroundStyle(BruutColor.text)
+                    Spacer(minLength: 4)
+                    BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey3)
+                } else {
+                    VStack(spacing: 6) {
+                        Image(systemName: "camera.fill")
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(BruutColor.grey1)
+                        Text("Add photo")
+                            .font(BruutFont.text(15, .semibold, type))
+                            .foregroundStyle(BruutColor.text)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, minHeight: 104)
+            .bruutSurface()
+            .contentShape(.rect)
+        }
+        .buttonStyle(PrgRowButtonStyle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(photo == nil ? "Add photo" : "Progress photo added")
+        .accessibilityHint(photo == nil ? "Takes or chooses a photo" : "Replaces or removes it")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("measurePhoto")
+    }
+
+    private func openCamera() {
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized:
+            shooting = true
+        case .notDetermined:
+            Task {
+                if await AVCaptureDevice.requestAccess(for: .video) { shooting = true }
+            }
+        default:
+            cameraOff = true
+        }
+    }
+
+    private func open(_ item: PhotosPickerItem) {
+        photoProblem = nil
+        Task {
+            defer { picked = nil }
+            guard let data = try? await item.loadTransferable(type: Data.self),
+                  let found = try? await ProfilePhotoCodec.decodeInBackground(data) else {
+                photoProblem = "That photo couldn’t be opened"
+                Feel.error()
+                return
+            }
+            use(found)
+        }
+    }
+
+    private func use(_ image: UIImage) {
+        guard let made = BodyPhotoStore.prepare(image) else {
+            photoProblem = "That photo couldn’t be opened"
+            Feel.error()
+            return
+        }
+        photoProblem = nil
+        photo = made.image
+        newPhoto = made.jpeg
+        removesPhoto = false
+        Feel.selection()
+    }
+
+    private func removePhoto() {
+        photo = nil
+        newPhoto = nil
+        removesPhoto = photos.has(day)
+        Feel.selection()
+    }
+
+    // MARK: Rows
+
+    private func listRow(_ row: MsrRow) -> some View {
+        let on = editing == row
+        let typed = form.text(row)
+        let hint = last(row)?.text
+        let bad = form.isBad(row) && !on
+        let ink: Color = typed.isEmpty ? BruutColor.grey3 : (bad ? BruutColor.redText : BruutColor.text)
+        return Button {
+            Feel.play(.tick)
+            show(on ? nil : row)
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(row.title)
+                    .font(BruutFont.text(15, .semibold, type))
+                    .foregroundStyle(BruutColor.text)
+                Spacer(minLength: 12)
+                Text(typed.isEmpty ? (hint ?? "–") : typed)
+                    .font(BruutFont.text(17, .semibold, type))
+                    .foregroundStyle(ink)
+                    .monospacedDigit()
+                if !typed.isEmpty || hint != nil {
+                    Text(row.symbol(form.units))
+                        .font(BruutFont.text(13, .semibold, type))
+                        .foregroundStyle(typed.isEmpty ? BruutColor.grey3 : BruutColor.grey2)
+                }
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .frame(maxWidth: .infinity, minHeight: m.prgRow1)
+            .background {
+                if on { RoundedRectangle(cornerRadius: 10, style: .continuous).fill(BruutColor.raised).padding(.horizontal, -10) }
+            }
+            .overlay {
+                if on { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(BruutColor.text, lineWidth: 1.5).padding(.horizontal, -10) }
+            }
+            .overlay(alignment: .bottom) {
+                if row.next != nil, !on { BruutColor.hair.frame(height: 1) }
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(PrgRowButtonStyle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(row.title)
+        .accessibilityValue(spoken(row))
+        .accessibilityHint("Opens the number pad")
+        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+        .accessibilityIdentifier("measureRow-\(row.id)")
+    }
+
+    /// The last number kept for a row, as you see it, and its day.
+    private func last(_ row: MsrRow) -> (text: String, date: Date)? {
+        switch row {
+        case .weight:
+            return store.latest.map { (BodyFormat.one(form.units.mass($0.value)), $0.date) }
+        case .site(let s):
+            return store.latest(s).map { (BodyFormat.one(form.units.shown($0.value, site: s)), $0.date) }
+        }
+    }
+
+    private func spoken(_ row: MsrRow) -> String {
+        let unit = row.spokenUnit(form.units)
+        let typed = form.text(row)
+        if !typed.isEmpty { return "\(typed) \(unit)" }
+        return last(row).map { "Empty, last \($0.text) \(unit)" } ?? "Empty"
+    }
+
+    private func show(_ row: MsrRow?) {
+        withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) { editing = row }
+    }
+
+    // MARK: The pad
+
+    private func dock(_ row: MsrRow) -> some View {
+        let bad = form.isBad(row)
+        return VStack(spacing: m.small ? 8 : 12) {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(row.title)
+                        .font(BruutFont.text(15, .semibold, type))
+                        .foregroundStyle(BruutColor.text)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    PrgCaption(bad ? form.rangeText(row) : lastText(row), color: bad ? BruutColor.redText : BruutColor.grey1)
+                        .accessibilityIdentifier("measureLast")
+                }
+                Spacer(minLength: 8)
+                if let next = row.next {
+                    Button("Next") {
+                        Feel.play(.tick)
+                        show(next)
+                    }
+                    .buttonStyle(BruutPillStyle())
+                    .accessibilityIdentifier("measureNext")
+                }
+                Button("Done") {
+                    Feel.play(.tick)
+                    show(nil)
+                }
+                .buttonStyle(BruutPillStyle(ink: BruutColor.ink, fill: BruutColor.text, outline: nil))
+                .accessibilityIdentifier("measureDone")
+            }
+            .frame(minHeight: 44)
+            NumberPad(keys: WeightEntrySheet.keys, columns: 3, height: m.small ? 42 : 48) { press($0, row) }
+        }
+        .padding(.horizontal, m.gutter)
+        .padding(.top, m.small ? 8 : 12)
+        .clearsNav(else: 12)
+        .background {
+            BruutColor.surface
+                .overlay(alignment: .top) { BruutColor.rim.frame(height: 1) }
+                .ignoresSafeArea(edges: .bottom)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("measurePad")
+    }
+
+    /// "Last 15.7 · Dec 2".
+    private func lastText(_ row: MsrRow) -> String {
+        guard let last = last(row) else { return "First time" }
+        return "Last \(last.text) · \(BodyDates.relative(last.date, calendar: store.calendar))"
+    }
+
+    private func press(_ key: String, _ row: MsrRow) {
+        guard form.press(key, in: row) else { Feel.error(); return }
+        if key == "⌫" { Feel.backspace() } else { Feel.key() }
+    }
+
+    // MARK: Save
+
+    /// One entry: everything typed, at the same moment. The photo and the
+    /// weigh-in can be written again safely, so a failed save can be
+    /// tried again without doubling anything.
+    private func save() {
+        if let bad = form.firstBad {
+            Feel.error()
+            show(bad)
+            return
+        }
+        let now = Date.now
+        let units = form.units
+        failedSave = false
+        do {
+            if let newPhoto {
+                try photos.save(newPhoto, day: BodyPhotoStore.key(now))
+            } else if removesPhoto {
+                try photos.delete(day)
+            }
+        } catch {
+            photoProblem = "The photo couldn’t be saved"
+            Feel.error()
+            return
+        }
+        var ok = units == store.units
+        if ok, let kg = form.weightKg {
+            if let weightID {
+                ok = store.updateWeight(weightID, kilograms: kg, screenUnits: units)
+            } else {
+                weightID = store.addWeight(kilograms: kg, at: now, screenUnits: units)?.id
+                ok = weightID != nil
+            }
+        } else if ok, let id = weightID {
+            ok = store.deleteWeight(id, screenUnits: units)
+            if ok { weightID = nil }
+        }
+        let sizes = form.measurements
+        if ok, !sizes.isEmpty {
+            ok = store.addMeasurements(sizes, at: now, screenUnits: units).count == sizes.count
+        }
+        guard ok else {
+            failedSave = true
+            show(nil)
+            Feel.error()
+            return
+        }
+        Feel.entered()
+        dismiss()
+    }
+}

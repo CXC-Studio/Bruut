@@ -75,7 +75,7 @@ nonisolated enum BodyFormat {
 nonisolated enum BodySite: String, Codable, CaseIterable, Identifiable, Sendable {
     case bodyFat, neck, shoulders, chest
     case leftArm, rightArm, leftForearm, rightForearm
-    case waist, hips
+    case waist, abdomen, hips
     case leftThigh, rightThigh, leftCalf, rightCalf
 
     var id: String { rawValue }
@@ -90,6 +90,7 @@ nonisolated enum BodySite: String, Codable, CaseIterable, Identifiable, Sendable
         case .leftArm, .rightArm: .arm
         case .leftForearm, .rightForearm: .forearm
         case .waist: .waist
+        case .abdomen: .abdomen
         case .hips: .hips
         case .leftThigh, .rightThigh: .thigh
         case .leftCalf, .rightCalf: .calf
@@ -125,7 +126,7 @@ nonisolated enum BodySite: String, Codable, CaseIterable, Identifiable, Sendable
         case .chest: 50...200
         case .arm: 15...80
         case .forearm: 12...60
-        case .waist: 40...200
+        case .waist, .abdomen: 40...200
         case .hips: 50...200
         case .thigh: 25...120
         case .calf: 18...70
@@ -144,7 +145,7 @@ nonisolated enum BodySite: String, Codable, CaseIterable, Identifiable, Sendable
 
 /// A site with its left and right together, for rows and the diagram.
 nonisolated enum BodyPart: String, CaseIterable, Identifiable, Sendable {
-    case bodyFat, neck, shoulders, chest, arm, forearm, waist, hips, thigh, calf
+    case bodyFat, neck, shoulders, chest, arm, forearm, waist, abdomen, hips, thigh, calf
 
     var id: String { rawValue }
 
@@ -157,6 +158,7 @@ nonisolated enum BodyPart: String, CaseIterable, Identifiable, Sendable {
         case .arm: [.leftArm, .rightArm]
         case .forearm: [.leftForearm, .rightForearm]
         case .waist: [.waist]
+        case .abdomen: [.abdomen]
         case .hips: [.hips]
         case .thigh: [.leftThigh, .rightThigh]
         case .calf: [.leftCalf, .rightCalf]
@@ -174,6 +176,7 @@ nonisolated enum BodyPart: String, CaseIterable, Identifiable, Sendable {
         case .arm: "Upper arm"
         case .forearm: "Forearm"
         case .waist: "Waist"
+        case .abdomen: "Abdomen"
         case .hips: "Hips"
         case .thigh: "Thigh"
         case .calf: "Calf"
@@ -190,6 +193,7 @@ nonisolated enum BodyPart: String, CaseIterable, Identifiable, Sendable {
         case .arm: "Midway between shoulder and elbow, arm relaxed at your side."
         case .forearm: "The widest part below the elbow, hand open and relaxed."
         case .waist: "At your navel, relaxed, after a normal breath out. Don't suck in."
+        case .abdomen: "The fullest part of your belly, relaxed, tape level."
         case .hips: "Around the widest part of your glutes, feet together."
         case .thigh: "The widest part, just below the glutes, standing."
         case .calf: "The widest part, standing with weight on both feet."

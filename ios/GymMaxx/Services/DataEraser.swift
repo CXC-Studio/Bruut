@@ -19,11 +19,13 @@ enum DataEraser {
         session?.discard()
         SavedWorkout.eraseAll()
         ProfilePhotoStore.shared.eraseAll()
+        BodyPhotoStore.shared.eraseAll()
         do {
             let files = try fm.contentsOfDirectory(at: URL.applicationSupportDirectory, includingPropertiesForKeys: nil)
             guard !files.contains(where: { file in
                 let name = file.lastPathComponent
-                if name == ProfilePhotoStore.folder.lastPathComponent || name == "workout-in-progress.json" { return true }
+                if name == ProfilePhotoStore.folder.lastPathComponent || name == BodyPhotoStore.folderName
+                    || name == "workout-in-progress.json" { return true }
                 let prefix = "workout-in-progress-unreadable-"
                 return name.hasPrefix(prefix) && file.pathExtension == "json"
                     && Int(file.deletingPathExtension().lastPathComponent.dropFirst(prefix.count)) != nil

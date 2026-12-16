@@ -133,7 +133,7 @@ def archives(phone, watch):
                     'widget extension')
         if target == APP:
             for key in ('NSHealthUpdateUsageDescription', 'NSAlarmKitUsageDescription',
-                        'NSPhotoLibraryAddUsageDescription',
+                        'NSPhotoLibraryAddUsageDescription', 'NSCameraUsageDescription',
                         'NSSupportsLiveActivities'):
                 require(info.get(key), 'missing ' + key)
             require('NSPhotoLibraryUsageDescription' not in info, 'unneeded photo library read access')

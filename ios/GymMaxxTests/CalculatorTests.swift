@@ -313,7 +313,7 @@ struct BodyCardTests {
         // A newer part takes the card, even with nothing to compare.
         #expect(body.addMeasurements([.leftArm: 38], at: ago(0)).count == 1)
         let arm = try #require(MsrFacts.newest(body))
-        #expect(arm.title == "Left biceps")
+        #expect(arm.title == "Left bicep")
         #expect(arm.change == nil)
         #expect(arm.changeText() == "Today")
     }
