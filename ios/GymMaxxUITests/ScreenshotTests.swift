@@ -832,10 +832,49 @@ final class ScreenshotTests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
         tap("profileBody")
         if !waitFor("bodySettings", 3) { tap("profileBody") }
-        XCTAssertTrue(waitFor("bodySettings", 5), "The profile's Body page didn't open")
+        guard waitFor("bodySettings", 5) else {
+            reportBodyPageMiss()
+            return
+        }
         reveal("yourNumbers")
         tap("yourNumbers")
         XCTAssertTrue(waitFor("calcTile-maintenance", 5))
+    }
+
+    /// Fails with what the screen held when Height and weight didn't open
+    /// its page: CI keeps only the failure lines, not the result bundle.
+    @MainActor
+    private func reportBodyPageMiss() {
+        let row = element("profileBody")
+        var facts = ["state \(app.state.rawValue)"]
+        for id in ["profilePage", "profileBody", "bodySettings", "bodyHeight", "bodyWeight", "yourNumbers", "restStepper"] {
+            facts.append("\(id) \(element(id).exists ? "yes" : "no")")
+        }
+        if let f = frameOf(row) { facts.append("row \(Int(f.minY))-\(Int(f.maxY)) hittable \(row.isHittable)") }
+        facts.append("screen \(Int(screen.height))")
+        XCTFail("The profile's Body page didn't open: " + facts.joined(separator: ", "))
+        XCTFail("On screen: " + onScreenIdentifiers().prefix(40).joined(separator: " "))
+        // Whether any row of the profile opens its page.
+        top()
+        reveal("openSettings")
+        tap("openSettings")
+        XCTFail("Workout from the profile: " + (waitFor("restStepper", 5) ? "opened" : "didn't open")
+                + "; " + onScreenIdentifiers().prefix(20).joined(separator: " "))
+    }
+
+    /// The accessibility identifiers in the app's tree, in order, once each.
+    @MainActor
+    private func onScreenIdentifiers() -> [String] {
+        let text = app.debugDescription
+        let pattern = try! NSRegularExpression(pattern: "identifier: '([^']+)'")
+        var seen = Set<String>()
+        var ids: [String] = []
+        for m in pattern.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+            guard let r = Range(m.range(at: 1), in: text) else { continue }
+            let id = String(text[r])
+            if seen.insert(id).inserted { ids.append(id) }
+        }
+        return ids
     }
 
     @MainActor
