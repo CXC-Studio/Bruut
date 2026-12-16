@@ -179,6 +179,28 @@ struct TrnTrainTests {
         #expect(!TrnPenChange.takeTurn(routine: "test-routine", signature: ""))
     }
 
+    // MARK: Icons
+
+    @Test func everyLibraryLiftHasItsOwnDrawing() {
+        for e in ExerciseLibrary.all {
+            if let named = BruutIconData.names[e.name] {
+                #expect(BruutIconData.drawings[named] != nil, "\(e.name) names \(named), which is not drawn")
+            }
+            #expect(BruutIconData.drawings[BruutIcons.key(lift: e.name)] != nil, "\(e.name)")
+        }
+    }
+
+    @Test func theThirteenNewIconsAreUsed() {
+        let used = Set(ExerciseLibrary.all.map { BruutIcons.key(lift: $0.name) })
+        for key in ["bw_squat", "bw_bridge", "bw_1leg_bridge", "bw_plank", "bw_incline_pushup", "bw_decline_pushup",
+                    "bw_pike_pushup", "band_row", "band_pulldown", "band_press", "band_curl", "band_lateral",
+                    "band_pull_apart"] {
+            #expect(used.contains(key), "\(key) has no lift")
+        }
+        // A body-weight lift never draws the barbell hip thrust.
+        #expect(BruutIcons.key(lift: "Couch Hip Thrust") == "bw_bridge")
+    }
+
     @Test func everyLibraryMuscleHasAChip() {
         let chipped = ExerciseLibraryView.chips.reduce(into: Set<String>()) { $0.formUnion($1.muscles) }
         for e in ExerciseLibrary.all where !e.muscle.isEmpty {
