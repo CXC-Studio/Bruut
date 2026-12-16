@@ -1,387 +1,522 @@
+import StoreKit
 import SwiftUI
 
-/// The profile is presented over the tabs and owns its close button.
+/// The profile (mockups/app-v1 p-profile.js): what the avatar on every tab
+/// opens. One page of compact rows (a glyph, a short label, the current
+/// value) under section heads; each group opens its own full page with
+/// back. Who you are and three numbers from your log at the top; the
+/// destructive rows last, each behind a confirmation. Nothing here needs an
+/// account: everything stays on the phone.
+///
+/// Plans and prices stay hidden while `Store.offersPro` is off.
 struct ProfileView: View {
-    @AppStorage(CoachVoice.storageKey) private var voice = CoachVoice.plain.rawValue
-    @AppStorage("daysPerWeek") private var days = 4
-    @AppStorage("goal") private var focus = 0
-    @AppStorage("experience") private var experience = 0
-    @AppStorage("hideStrengthLevels") private var hideLevels = false
+    @Environment(WorkoutSession.self) private var session
     @AppStorage("userName") private var name = ""
+    @AppStorage("daysPerWeek") private var days = 4
     @AppStorage("restMain") private var rest = 150
-    @AppStorage(LiftGoal.key) private var savedLift = Data()
-    @AppStorage(BodyKeys.maxGoal) private var goal = 0
-    @AppStorage(BodyKeys.scoreGoal) private var score = ""
-    @AppStorage(TodayWorkout.programKey) private var program = ""
+    @AppStorage(Units.key) private var unitRaw = WeightUnit.lb.rawValue
+    @AppStorage(Loading.barKey) private var bar = 45.0
+    @AppStorage(Loading.barKgKey) private var barKg = KiloKit.bar
     @AppStorage(TrainingMode.key, store: TrainingMode.store) private var accessChoice = ""
-    @AppStorage(Units.key) private var units = WeightUnit.lb.rawValue
+    @AppStorage(Feel.soundsKey) private var sounds = true
+    @AppStorage(Feel.restSoundKey) private var restSound = Feel.RestSound.bell.rawValue
+    // Read here so the Notifications row's count follows its page.
+    @AppStorage(NotificationKind.rest.key) private var notifyRest = true
+    @AppStorage(NotificationKind.reminder.key) private var notifyReminder = true
+    @AppStorage(NotificationKind.recap.key) private var notifyRecap = true
+    @AppStorage(NotificationKind.comeback.key) private var notifyComeback = true
     @State private var icons = AppIconStore.shared
-    @State private var steps = StepsStore.shared
+    @State private var store = Store.shared
+    @State private var access = HealthAccess.shared
+    @State private var numbers = BodyNumbers.shared
     @State private var editing = false
-    @State private var pinned = false
-    @State private var scrolled = false
-    @State private var openingAdjustment: CGFloat?
-    private var halfAdjustment: CGFloat { (openingAdjustment ?? 0) / 2 }
+    @State private var editingHome = false
+    @State private var exporting = false
+    @State private var manage = false
+    @State private var restoreResult: Store.RestoreResult?
     let close: () -> Void
 
     var body: some View {
-        let now = HomeDemo.now
-        let logs = TrainingLog.verifiedVisits(TrainingLog.logs, now: now)
-        let history = TrainingCalendar(visits: logs.map(\.date), now: now, calendar: TrainingLog.calendar)
-        VStack(spacing: 0) {
-            header
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    ProfileHeader(name: name, since: logs.map(\.date).min(), workouts: logs.count,
-                                  records: PlateWall.current(now: now).filter { $0.date <= now }.count) {
-                        editing = true
-                    }
-                    .padding(.bottom, halfAdjustment)
-                    .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).maxY <= 0 } action: { pinned = $0 }
-                    goals
-                    training(history)
-                    ProfileLessonTiles(streak: history.streak).padding(.top, 8)
-                    ProfilePanel(title: "Your plan") {
-                        Text(Store.shared.isPro ? "Plus" : "Free").font(ProfileStyle.heading)
-                        Text("Your workouts and routines stay on this phone.").font(.caption).foregroundStyle(Sprint.muted)
-                            .padding(.vertical, 8)
-                        QuickLogLink()
-                            .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity)
-                            .background(Sprint.s2, in: .rect(cornerRadius: 14))
-                        if connected {
-                            NavigationLink { SettingsView(section: .subscriptions) } label: {
-                                Text("Manage subscriptions").font(.subheadline.weight(.semibold))
-                                    .frame(maxWidth: .infinity, minHeight: 44)
-                                    .background(Sprint.s2, in: .rect(cornerRadius: 14))
-                            }.buttonStyle(.plain).padding(.top, 8)
-                        }
-                    }
-                    app
-                    account
-                    EraseProfileData().padding(.top, 8)
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 16 + halfAdjustment)
-                .padding(.bottom, 32)
-            }
-            .scrollIndicators(.hidden)
-            // The list runs on under the home indicator (build 17 clipped it at
-            // the safe area, a hard black band that cut the last row's letters).
-            .overlayPreferenceValue(HomeLineBounds.self) { anchors in
-                GeometryReader { proxy in
-                    let origin = proxy.frame(in: .global).origin
-                    let lines = openingAdjustment == nil
-                        ? anchors.map { proxy[$0].offsetBy(dx: origin.x, dy: origin.y) } : []
-                    Color.clear.task(id: lines) {
-                        guard !lines.isEmpty, !scrolled, openingAdjustment == nil else { return }
-                        try? await Task.sleep(for: .milliseconds(450))
-                        // The home indicator's top, or the screen's bottom without one.
-                        guard !Task.isCancelled, !scrolled, openingAdjustment == nil,
-                              let edge = NavEdge.current(nav: false) else { return }
-                        // Split the adjustment across both identity gaps and keep each ≥12.
-                        openingAdjustment = HomeGlance.adjustment(lines: lines, top: edge.top,
-                            indicator: nil, bottom: edge.bottom, gap: 16)
-                    }
-                }.allowsHitTesting(false)
-            }
-            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 0 } action: { _, value in scrolled = value }
+        let facts = PrfFacts.current()
+        PrfPage(title: "Profile", id: "profilePage", backID: "profileClose", backLabel: "Close profile", onBack: close) {
+            PrfTextAction(title: "Edit") { editing = true }
+                .accessibilityIdentifier("editProfile")
+        } content: {
+            PrfWho(name: name, since: facts.since) { editing = true }
+            PrfStats(facts: facts)
+            if Store.offersPro { PrfPlanCard(isPro: store.isPro) }
+            training
+            bodyGroup
+            appGroup
+            dataGroup
+            aboutGroup
+            EraseProfileData()
+                .padding(.top, 24)
+            version
         }
-        .foregroundStyle(.white)
-        .background(ProfileStyle.page.ignoresSafeArea())
-        .toolbarVisibility(.hidden, for: .navigationBar)
-        .sheet(isPresented: $editing) { EditProfileSheet() }
+        .navigationDestination(isPresented: $editing) { PrfEditProfilePage() }
+        .sheet(isPresented: $editingHome) { HomeEditSheet() }
+        .sheet(isPresented: $exporting) { PrfExportSheet() }
+        .manageSubscriptionsSheet(isPresented: $manage)
+        .task {
+            guard connected else { return }
+            await numbers.refresh()
+        }
     }
 
-    private var header: some View {
-        HStack {
-            Button(action: close) {
-                Image(systemName: "xmark").font(.subheadline.bold())
-                    .frame(width: 44, height: 44).background(Sprint.s2, in: .circle)
-                    .overlay { Circle().strokeBorder(ProfileStyle.edge) }
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Close Profile")
-            .accessibilityIdentifier("profileClose")
-            Spacer()
-        }
-        .padding(.horizontal, 16)
-        .frame(height: 60)
-        .overlay { if pinned { Text("Profile").font(.headline).accessibilityAddTraits(.isHeader) } }
-        .overlay(alignment: .bottom) { if scrolled { Divider() } }
-    }
+    // MARK: Values
 
+    private var unit: WeightUnit { WeightUnit(rawValue: unitRaw) ?? .lb }
+
+    /// The features behind the access choice (Notifications, body weight).
     private var connected: Bool {
         _ = accessChoice
         return ExternalAccess.featuresOn
     }
 
-    private var goals: some View {
-        let lift = connected ? LiftGoal.read(savedLift) : nil
-        return ProfilePanel(title: lift.map { "Your goal · set " + Day.header($0.date) } ?? "Your goal", raised: true) {
-            if let lift {
-                ProfileLiftGoal(goal: lift)
-            } else if goal > 0 {
-                let estimate = MaxTileModel.current(now: HomeDemo.now).first { $0.lift == .bench }
-                Text("Bench \(Units.text(goal))").font(ProfileStyle.identity)
-                if let estimate, let value = estimate.value {
-                    Text("\(Units.text(value)) estimated max · \(estimate.line)")
-                        .font(.subheadline).foregroundStyle(Sprint.muted)
-                    ProgressView(value: min(1, max(0, Double(value) / Double(goal))))
-                        .tint(value >= goal ? ProfileStyle.gold : Sprint.currentPosition)
-                        .padding(.vertical, 16)
-                        .accessibilityLabel("Bench goal")
-                }
-            } else {
-                Text("What are you after?").font(ProfileStyle.heading)
-                Text("Set an optional strength goal or change your weekly targets.")
-                    .font(.subheadline).foregroundStyle(Sprint.muted)
-                    .padding(.vertical, 4)
-            }
-            if lift == nil {
-                link(goal > 0 ? "Change goal" : "Lift a weight", "dumbbell", "Bench press · estimated max", "profileMax") { MaxCalc(lift: "Bench") }
-            }
-            if connected {
-                link("Stronger all round", "chart.line.uptrend.xyaxis", score.isEmpty ? "Your three main lifts together" : score, "profileScore") {
-                    ScoreCalc().task { await BodyNumbers.shared.refresh() }
-                }
-            }
-            link("Weekly goals", "flag", "\(min(6, max(2, days))) workouts · Steps \(ProfileGoalsPage.stepsText(steps.goal.goal))", "profileGoals", false) {
-                ProfileGoalsPage()
-            }
-        }
+    private var target: Int { min(6, max(2, days)) }
+
+    private var notificationsOn: Int {
+        [notifyRest, notifyReminder, notifyRecap, notifyComeback].filter { $0 }.count
     }
 
-    private func training(_ history: TrainingCalendar) -> some View {
-        ProfilePanel(title: "What Bruut knows") {
-            ProfileWeeks(snapshot: history)
-            if let selected = TrainingProgram.named(program), KitFit.fits(selected) {
-                Divider().padding(.vertical, 16)
-                ProfileProgram(program: selected)
+    private var feelValue: String {
+        sounds ? (Feel.RestSound(rawValue: restSound) ?? .bell).title : "Off"
+    }
+
+    private var healthOn: Bool { access.asked || access.workoutsAsked || access.bodyAsked }
+
+    /// "5′11″ · 181 lb", from Apple Health and your weigh-ins; nil when
+    /// neither is known.
+    private var bodyValue: String? {
+        PrfBodyText.summary(heightCm: numbers.stats.heightCm, weightLb: numbers.stats.weightLb, unit: unit)
+    }
+
+    // MARK: Groups
+
+    private var training: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PrfSection(title: "Training")
+            PrfControlRow(glyph: .weight, title: "Units", tall: false) {
+                PrfSegmented(options: WeightUnit.allCases, selected: unit, title: { $0.symbol }, label: "Units",
+                             width: 112, enabled: !session.isActive, ident: { "unit-\($0.rawValue)" }) { picked in
+                    unitRaw = picked.rawValue
+                    Units.set(picked)
+                    // The widgets and the Live Activity follow.
+                    HomeWidgets.refresh(session: session)
+                }
             }
-            Divider().padding(.vertical, 12)
-            let focuses = OnboardingFlow.goals.map { $0.0 }
-            let experienceBands = ["Under a year", "1 to 3 years", "3 years or more"]
-            link("Focus", "scope", focuses.indices.contains(focus) ? focuses[focus] : "Choose a focus", "profileFocus") {
-                ProfilePreference(title: "Focus", options: focuses, choice: $focus)
+            .accessibilityElement(children: .contain)
+            .accessibilityHint(session.isActive ? "Finish the workout to change units" : "")
+            .accessibilityIdentifier("settingsUnits")
+            PrfControlRow(glyph: .target, title: "Weekly target", tall: false) {
+                PrfStepper(value: "\(target)", label: "Weekly target, workouts", canDown: target > 2, canUp: target < 6,
+                           width: 44, id: "weeklyTarget", down: { days = target - 1 }, up: { days = target + 1 })
             }
-            link("Experience", "clock", experienceBands.indices.contains(experience) ? experienceBands[experience] : "Choose experience", "profileExperience") {
-                ProfilePreference(title: "Experience", options: experienceBands, choice: $experience)
+            PrfLinkRow(glyph: .timer, title: "Workout", value: "Rest \(PrfTime.minSec(rest))", id: "openSettings") {
+                PrfWorkoutPage()
             }
-            link("Equipment", "circle.circle", "\(Plates.text(Loading.bar)) \(Units.current.symbol) bar · \(Loading.plates.count) plate sizes", "equipmentSettings") {
+            PrfLinkRow(glyph: .barbell, title: "Equipment",
+                       value: "\(Plates.text(unit == .kg ? barKg : bar)) \(unit.symbol) bar", last: true, id: "equipmentSettings") {
                 EquipmentSettingsView()
             }
-            if connected {
-                link("Body weight", "scalemass", "Weigh-ins and measurements", "profileBody") { BodyPage() }
+            if session.isActive {
+                PrfNote(text: "Units change after this workout")
             }
-            link("Your numbers", "function", "Energy, protein and strength calculators", "yourNumbers", false) { YourNumbersView() }
         }
     }
 
-    private var app: some View {
-        ProfilePanel(title: "Settings") {
-            link("Workout", "timer", "Rest \(Duration.seconds(rest).formatted(.time(pattern: .minuteSecond))) · sounds and haptics", "openSettings") { SettingsView() }
-            if connected {
-                link("Notifications", "bell", "\(NotificationKind.allCases.filter(\.isOn).count) on", "profileNotifications") { NotificationSettingsView() }
+    private var bodyGroup: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PrfSection(title: "Body")
+            PrfLinkRow(glyph: .person, title: "Height and weight", value: bodyValue, last: true, id: "profileBody") {
+                PrfBodyPage()
             }
-            link("Units", "ruler", WeightUnit(rawValue: units)?.symbol ?? Units.current.symbol, "profileUnits") { SettingsView(section: .units) }
-            link("Coach voice", "waveform", voice, "coachVoice") { CoachVoiceView() }
-            link("Badges", "medal", "Training and steps", "profileBadges") { BadgesView() }
-            Toggle("Strength levels", isOn: Binding(get: { !hideLevels }, set: { hideLevels = !$0 }))
-                .font(.subheadline.weight(.semibold))
-                .frame(minHeight: 62)
-                .tint(Sprint.green)
-                .accessibilityIdentifier("profileStrengthLevels")
-            Divider()
-            link("App icon", "square.grid.2x2", icons.current.title, "profileAppIcon", false) { AppIconPicker() }
         }
     }
 
-    private var account: some View {
-        ProfilePanel(title: "Your data and help") {
-            link("Apple Health", "heart", "Health and water connections", "profileAppleHealth") { SettingsView(section: .access) }
-            link("Your data", "square.and.arrow.up", "Export and manage records", "profileYourData") { SettingsView(section: .data) }
-            link("Privacy policy", "info.circle", "How Bruut uses your data", "profileAbout", false) { PrivacyPolicyView() }
+    private var appGroup: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PrfSection(title: "App")
+            PrfLinkRow(glyph: .heart, glyphColor: healthOn ? BruutColor.red : BruutColor.grey1, title: "Apple Health",
+                       value: healthOn ? "On" : "Off", id: "profileAppleHealth") {
+                PrfHealthPage()
+            }
+            if connected {
+                PrfLinkRow(glyph: .bell, title: "Notifications", value: "\(notificationsOn) on", id: "settingsNotifications") {
+                    NotificationSettingsView()
+                }
+            }
+            PrfLinkRow(glyph: .speaker, title: "Sounds and haptics", value: feelValue, id: "settingsFeel") {
+                FeelSettingsView()
+            }
+            PrfLinkRow(glyph: .appIcon, title: "Appearance", value: icons.current.title, id: "profileAppIcon") {
+                AppIconPicker()
+            }
+            PrfActionRow(glyph: .home, title: "Edit Home", last: true, id: "profileEditHome") { editingHome = true }
         }
     }
 
-    private func link<D: View>(_ title: String, _ icon: String, _ detail: String, _ id: String, _ divider: Bool = true,
-                               @ViewBuilder destination: @escaping () -> D) -> some View {
-        NavigationLink { destination() } label: {
-            ProfileRow(icon: icon, title: title, detail: detail, divider: divider)
+    private var dataGroup: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PrfSection(title: "Your data")
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("profileYourData")
+            PrfActionRow(glyph: .export, title: "Export workouts", value: "CSV", last: true, id: "exportCSV") {
+                exporting = true
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(id)
+    }
+
+    private var aboutGroup: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PrfSection(title: "About")
+            PrfLinkRow(glyph: .shield, title: "Privacy", value: "On this phone", id: "privacyPolicy") {
+                PrfLegalPage(kind: .privacy)
+            }
+            if Legal.termsURL != nil {
+                PrfLinkRow(glyph: .doc, title: "Terms of use", id: "termsOfUse") {
+                    PrfLegalPage(kind: .terms)
+                }
+            }
+            if store.isPro {
+                PrfActionRow(glyph: .star, title: "Manage subscription", id: "manageSubscriptions") { manage = true }
+            }
+            PrfActionRow(glyph: .restore, title: store.busy ? "Checking purchases…" : "Restore purchases",
+                         sub: restoreResult.map(PrfRestoreText.short), chevron: false, last: true, id: "restorePurchases") {
+                guard !store.busy else { return }
+                restoreResult = nil
+                Task { restoreResult = await store.restore() }
+            }
+            .disabled(store.busy)
+        }
+    }
+
+    private var version: some View {
+        let info = Bundle.main.infoDictionary
+        let short = info?["CFBundleShortVersionString"] as? String ?? ""
+        let build = info?["CFBundleVersion"] as? String ?? ""
+        return PrfVersionLine(text: build.isEmpty ? "BRUUT \(short)" : "BRUUT \(short) (\(build))")
     }
 }
 
-private struct ProfileLiftGoal: View {
-    let goal: LiftGoal
-    var body: some View {
+// MARK: - Facts
+
+/// The numbers at the top of the profile, from this phone's log.
+struct PrfFacts {
+    let workouts: Int
+    /// Weeks in a row with a workout (Progress's rule).
+    let streak: Int
+    let records: Int
+    /// The first workout's day.
+    let since: Date?
+
+    static func current() -> PrfFacts {
         let now = HomeDemo.now
-        let sets = PlateWall.currentSets(now: now).filter { $0.lift.lowercased() == goal.name.lowercased() && $0.dropOf == nil }
-        let current = StrengthTrend.best(sets, through: now)?.e1rm
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("\(ProgressInk.name(goal.name)) \(Units.text(goal.target))").font(ProfileStyle.title)
-                Spacer()
-                ProgressFigure(lift: goal.name)
-            }
-            if let current {
-                let reached = current >= goal.target
-                let detail = reached ? "Goal reached" : "\(Units.gap(goal.target, current)) \(Units.current.symbol) to go"
-                Text("\(Units.text(current)) estimated max · \(detail)").font(.subheadline)
-                ProgressView(value: goal.fraction(current))
-                    .tint(reached ? ProfileStyle.gold : Sprint.currentPosition)
-                    .accessibilityLabel("Estimated max progress")
-                HStack(alignment: .top) {
-                    stop("Start", goal.start)
-                    Spacer()
-                    stop("Now", current)
-                    if !reached, goal.next(current) < goal.target {
-                        Spacer()
-                        stop("Next", goal.next(current))
-                    }
-                    Spacer()
-                    stop("Goal", goal.target)
-                }
-            } else {
-                Text("Log a qualifying set to see your progress.").font(.subheadline)
-            }
-            NavigationLink(value: Route.lift(goal.name)) {
-                Text("View lift and goal")
-                    .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(Sprint.s2, in: .rect(cornerRadius: 14))
+        let logs = TrainingLog.verifiedVisits(TrainingLog.logs, now: now)
+        let history = TrainingCalendar(visits: logs.map(\.date), now: now, calendar: TrainingLog.calendar)
+        let records = PlateWall.current(now: now).filter { $0.date <= now }.count
+        return PrfFacts(workouts: logs.count, streak: history.streak, records: records, since: logs.map(\.date).min())
+    }
+
+    /// "Since Sep 1"; "Since Sep 2025" before this year; "No workouts yet".
+    static func sinceText(_ since: Date?, now: Date = HomeDemo.now, calendar: Calendar = .current) -> String {
+        guard let since else { return "No workouts yet" }
+        let sameYear = calendar.component(.year, from: since) == calendar.component(.year, from: now)
+        let style = sameYear ? Date.FormatStyle.dateTime.month(.abbreviated).day() : Date.FormatStyle.dateTime.month(.abbreviated).year()
+        return "Since " + since.formatted(style)
+    }
+}
+
+/// Words for times and body numbers on the profile's rows.
+enum PrfTime {
+    /// 150 → "2:30".
+    static func minSec(_ seconds: Int) -> String {
+        let s = max(0, seconds)
+        return "\(s / 60):" + String(format: "%02d", s % 60)
+    }
+}
+
+enum PrfBodyText {
+    /// 180.3 cm → "5′11″" in pounds, "180 cm" in kilograms.
+    static func height(_ cm: Double, unit: WeightUnit) -> String {
+        if unit == .kg { return "\(Int(cm.rounded())) cm" }
+        let inches = Int((cm / 2.54).rounded())
+        return "\(inches / 12)′\(inches % 12)″"
+    }
+
+    /// 181.4 lb → "181 lb" or "82 kg".
+    static func weight(_ lb: Double, unit: WeightUnit) -> String {
+        unit == .kg ? "\(Int((lb * Units.kgPerLb).rounded())) kg" : "\(Int(lb.rounded())) lb"
+    }
+
+    static func summary(heightCm: Double?, weightLb: Double?, unit: WeightUnit) -> String? {
+        let parts = [heightCm.map { height($0, unit: unit) }, weightLb.map { weight($0, unit: unit) }].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+}
+
+enum PrfRestoreText {
+    static func short(_ r: Store.RestoreResult) -> String {
+        switch r {
+        case .verified: "Plus is active"
+        case .noVerifiedPurchase: "No purchases to restore"
+        case .unavailable: "Couldn’t check. Try again."
+        }
+    }
+}
+
+// MARK: - Who you are
+
+/// The avatar (tap: Edit profile), your name in Unbounded, and since when.
+struct PrfWho: View {
+    let name: String
+    let since: Date?
+    let edit: () -> Void
+    @Environment(\.prfMetrics) private var m
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        let large = type.isAccessibilitySize
+        let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                           : AnyLayout(HStackLayout(alignment: .center, spacing: m.small ? 14 : 16))
+        let size: CGFloat = m.small ? 26 : 30
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        layout {
+            Button(action: edit) {
+                ProfileAvatar(size: m.avatar)
+                    .contentShape(.circle)
             }
             .buttonStyle(.plain)
-            .accessibilityIdentifier("profileLiftGoal")
-        }.padding(.bottom, 8)
-    }
-
-    private func stop(_ label: String, _ pounds: Int) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(Units.number(pounds)).font(ProfileStyle.metric)
-            Text(label).font(.caption).foregroundStyle(Sprint.muted)
-        }.accessibilityElement(children: .combine)
+            .accessibilityLabel("Edit photo and name")
+            .accessibilityIdentifier("profilePhoto")
+            VStack(alignment: .leading, spacing: 6) {
+                Text(trimmed.isEmpty ? "You" : trimmed)
+                    .font(BruutFont.wide(size, type))
+                    .tracking(-0.04 * size)
+                    .foregroundStyle(BruutColor.text)
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.6)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("profileName")
+                Text(PrfFacts.sinceText(since))
+                    .font(BruutFont.text(13, .medium, type))
+                    .foregroundStyle(BruutColor.grey2)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, m.gutter)
+        .padding(.top, m.small ? 0 : 6)
     }
 }
 
-private struct ProfilePreference: View {
+/// Workouts › the calendar, the week streak, records › the records, in
+/// one card. On first use the zeros are grey and nothing opens.
+struct PrfStats: View {
+    let facts: PrfFacts
+    @Environment(\.prfMetrics) private var m
+    @Environment(\.dynamicTypeSize) private var type
+
+    private enum Link { case calendar, records }
+
+    var body: some View {
+        let first = facts.workouts == 0
+        let large = type.isAccessibilitySize
+        let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 0))
+        layout {
+            cell(facts.workouts, facts.workouts == 1 ? "workout" : "workouts", link: first ? nil : .calendar,
+                 id: "statWorkouts", grey: first)
+            if !large { separator }
+            cell(facts.streak, "week streak", link: nil, id: "statStreak", grey: first)
+            if !large { separator }
+            cell(facts.records, facts.records == 1 ? "record" : "records", medal: facts.records > 0,
+                 link: first || facts.records == 0 ? nil : .records, id: "statRecords", grey: first)
+        }
+        .padding(.vertical, m.small ? 8 : 10)
+        .padding(.horizontal, m.pad)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .bruutSurface()
+        .padding(.horizontal, m.gutter)
+        .padding(.top, m.small ? 10 : 18)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("profileStats")
+    }
+
+    private var separator: some View {
+        Rectangle().fill(BruutColor.hair)
+            .frame(width: 1)
+            .padding(.vertical, 6)
+            .padding(.horizontal, m.small ? 10 : 14)
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private func cell(_ value: Int, _ label: String, medal: Bool = false, link: Link?, id: String, grey: Bool) -> some View {
+        let face = PrfStatFace(value: value, label: label, medal: medal, grey: grey)
+        switch link {
+        case .calendar?:
+            NavigationLink(value: CalendarLink()) { face }
+                .buttonStyle(PrfPress())
+                .accessibilityIdentifier(id)
+        case .records?:
+            NavigationLink(value: Route.records) { face }
+                .buttonStyle(PrfPress())
+                .accessibilityIdentifier(id)
+        case nil:
+            face.accessibilityIdentifier(id)
+        }
+    }
+}
+
+private struct PrfStatFace: View {
+    let value: Int
+    let label: String
+    let medal: Bool
+    let grey: Bool
+    @Environment(\.prfMetrics) private var m
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        let size: CGFloat = m.small ? 20 : 22
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6) {
+                if medal { BruutMedal(size: m.small ? 15 : 16) }
+                Text(value.formatted())
+                    .font(BruutFont.wide(size, type))
+                    .tracking(-0.03 * size)
+                    .foregroundStyle(grey ? BruutColor.grey2 : BruutColor.text)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .frame(minHeight: 28)
+            Text(label)
+                .font(BruutFont.text(13, .medium, type))
+                .foregroundStyle(BruutColor.grey2)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+        .contentShape(.rect)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(value) \(label)")
+    }
+}
+
+/// Your plan: shown only once plans are on sale (`Store.offersPro`).
+private struct PrfPlanCard: View {
+    let isPro: Bool
+    @State private var paywall = false
+    @Environment(\.prfMetrics) private var m
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            BruutEyebrow(text: "Your plan")
+            Text(isPro ? "Plus" : "Free")
+                .font(BruutFont.wide(m.small ? 24 : 26, type))
+                .foregroundStyle(BruutColor.text)
+            if !isPro {
+                Button("See Plus") { paywall = true }
+                    .buttonStyle(BruutKeyStyle(height: m.small ? 44 : 48))
+                    .padding(.top, 8)
+                    .accessibilityIdentifier("profileUpgrade")
+            }
+        }
+        .padding(m.pad)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .bruutSurface()
+        .padding(.horizontal, m.gutter)
+        .padding(.top, m.small ? 8 : 12)
+        .fullScreenCover(isPresented: $paywall) {
+            PaywallView(onClose: { paywall = false }, onBought: { paywall = false })
+        }
+    }
+}
+
+/// The mark and the version, last on the profile.
+private struct PrfVersionLine: View {
+    let text: String
+    @Environment(\.prfMetrics) private var m
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        HStack(spacing: 8) {
+            BruutLogoMark(width: 22, color: BruutColor.grey3)
+            Text(text)
+                .font(BruutFont.text(13, .medium, type))
+                .foregroundStyle(BruutColor.grey2)
+                .monospacedDigit()
+        }
+        .padding(.horizontal, m.gutter)
+        .padding(.top, m.small ? 14 : 16)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("about")
+    }
+}
+
+// MARK: - A choice of a few (focus, experience)
+
+/// Pick one of a few, a check on the picked one. Locked while a workout
+/// runs. Used for program suggestions only.
+struct PrfChoicePage: View {
     let title: String
     let options: [String]
     @Binding var choice: Int
     @Environment(WorkoutSession.self) private var session
 
     var body: some View {
-        ScrollView {
-            ProfilePanel(title: title) {
+        PrfPage(title: title) {
+            PrfTitle(label: "Settings", title: title)
+            VStack(spacing: 0) {
                 ForEach(options.indices, id: \.self) { index in
                     Button {
-                        guard !session.isActive else { return }
+                        guard !session.isActive, choice != index else { return }
+                        Feel.selection()
                         choice = index
                     } label: {
-                        HStack {
-                            Text(options[index]).font(.subheadline.weight(.semibold))
-                            Spacer()
-                            if choice == index { Image(systemName: "checkmark") }
-                        }.frame(minHeight: 56).contentShape(.rect)
+                        PrfChoiceRow(title: options[index], on: choice == index, last: index == options.count - 1)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(choice == index ? .isSelected : [])
+                    .buttonStyle(PrfPress())
                     .disabled(session.isActive)
-                    Divider()
+                    .accessibilityAddTraits(choice == index ? .isSelected : [])
                 }
-                Text(session.isActive ? "Finish your workout before changing this." : "Used for program suggestions. Your current program and saved workouts stay in place.")
-                    .font(.footnote).foregroundStyle(Sprint.muted).padding(.top, 12)
-            }.padding(16)
+            }
+            .padding(.top, 12)
+            PrfNote(text: session.isActive ? "Finish your workout to change this" : "For program suggestions only", top: 12)
         }
-        .background(ProfileStyle.page.ignoresSafeArea())
-        .navigationTitle(title)
-        .toolbarVisibility(.visible, for: .navigationBar)
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
-private struct ProfileProgram: View {
-    let program: TrainingProgram
+/// A row with a check on the right when it's the pick.
+struct PrfChoiceRow: View {
+    let title: String
+    let on: Bool
+    var last = false
+    @Environment(\.prfMetrics) private var m
+    @Environment(\.dynamicTypeSize) private var type
+
     var body: some View {
-        let run = ProgramRun.run(for: program)
-        let cursor = ProgramCatalog.plan(program.id).flatMap { ProgramEngine.slots($0, run: run)?.cursor }
-        NavigationLink { ProgramDetailView(program: program) } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text(program.name).font(ProfileStyle.heading).profileLine()
-                    Spacer()
-                    if let cursor { Text(cursor.weekText).font(.subheadline.bold()) }
-                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Sprint.faint)
-                }
-                Text("About \(program.minutes) min · change it on Train").font(.caption).foregroundStyle(Sprint.muted).profileLine()
-                if let cursor {
-                    let start = max(0, cursor.week - 19)
-                    HStack(alignment: .bottom, spacing: 3) {
-                        ForEach(0..<min(20, cursor.weeks ?? 20), id: \.self) { n in
-                            let week = start + n
-                            RoundedRectangle(cornerRadius: 4)
-                                .fill(week < cursor.week ? Sprint.green : week == cursor.week ? Color.white : Color.clear)
-                                .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(ProfileStyle.edge) }
-                                .frame(height: week == cursor.week ? 46 : 24)
-                        }
-                    }.accessibilityHidden(true)
-                    HStack {
-                        Text("WEEK \(start + 1)")
-                        Spacer()
-                        Text(program.cycle.uppercased())
-                    }.font(.caption2.bold()).foregroundStyle(Sprint.muted).profileLine()
-                }
-            }
-            .contentShape(.rect)
+        HStack(spacing: 12) {
+            Text(title)
+                .font(BruutFont.text(15, .semibold, type))
+                .foregroundStyle(BruutColor.text)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            BruutGlyphView(glyph: .check, size: 18, color: BruutColor.text)
+                .opacity(on ? 1 : 0)
         }
-        .buttonStyle(.plain)
+        .padding(.vertical, 4)
+        .frame(minHeight: m.row1)
+        .contentShape(.rect)
+        .overlay(alignment: .bottom) { if !last { PrfHair() } }
+        .padding(.horizontal, m.gutter)
     }
 }
 
-private struct ProfileWeeks: View {
-    let snapshot: TrainingCalendar
-    var body: some View {
-        let weeks = snapshot.profileWeeks
-        let past = weeks.dropLast()
-        let average = Int((Double(past.reduce(0) { $0 + $1.sessions }) / Double(max(1, past.count))).rounded())
-        HStack {
-            Text(past.isEmpty ? "\(TrainingLog.target) a week" : "About \(average) a week").font(ProfileStyle.heading)
-            Spacer()
-            Text(past.isEmpty ? "Your target" : "Completed weeks shown").font(.caption).foregroundStyle(Sprint.muted)
-        }.profileLine().padding(.bottom, 12)
-        Grid(horizontalSpacing: 5, verticalSpacing: 6) {
-            GridRow {
-                Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
-                ForEach(0..<7, id: \.self) { day in
-                    Text(["M","T","W","T","F","S","S"][day]).font(.caption2.bold()).foregroundStyle(Sprint.muted).profileLine()
-                }
-                Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
-            }.accessibilityHidden(true)
-            ForEach(weeks) { week in
-                GridRow {
-                    Text(week.start == snapshot.week ? "THIS WEEK" : week.start.formatted(.dateTime.month(.abbreviated).day()).uppercased())
-                        .font(.caption2.bold()).profileLine().gridColumnAlignment(.leading)
-                    ForEach(week.dates, id: \.self) { day in
-                        let trained = snapshot.days.contains(day)
-                        RoundedRectangle(cornerRadius: 6)
-                            .fill(trained ? Sprint.green : Sprint.s3.opacity(day > snapshot.today ? 0.45 : 0.85))
-                            .frame(maxWidth: 26, minHeight: 23, maxHeight: 23)
-                            .overlay {
-                                if day == snapshot.today { RoundedRectangle(cornerRadius: 6).strokeBorder(.white, lineWidth: 2) }
-                            }
-                            .accessibilityLabel("\(Day.header(day)), \(trained ? "trained" : day > snapshot.today ? "upcoming" : "no workout")")
-                    }
-                    Text("\(week.sessions)").font(ProfileStyle.metric).profileLine().frame(minWidth: 28)
-                        .accessibilityLabel("\(week.sessions) training days")
-                }
-            }
-        }
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-    }
-}
+// MARK: - Goals (Steps opens it)
 
 struct ProfileGoalsPage: View {
     @AppStorage("daysPerWeek") private var days = 4

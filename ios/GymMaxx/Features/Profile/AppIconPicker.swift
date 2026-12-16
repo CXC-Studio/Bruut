@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// App icon, from Profile (DESIGN.md, "App icon"): the picked icon as the
+/// Appearance (p-look): the app icon, then Strength levels and
+/// Celebrations. The icon part (DESIGN.md, "App icon"): the picked icon as the
 /// hero, its name where the verdict sits and the icon where the score
 /// sits, its rule as the sentence ("1 more record and it's yours.", "In
 /// use." in green), its progress as segments in the gauge's place, its
@@ -19,6 +20,8 @@ struct AppIconPicker: View {
     /// view on every redraw) or `body` (it walks the log, the sets and the
     /// badges, too much to redo on every tap).
     @State private var counted: IconProgress?
+    @AppStorage("hideStrengthLevels") private var hideLevels = false
+    @AppStorage(Feel.celebrationsKey) private var celebrations = true
 
     private let all = AppIconChoice.allCases
 
@@ -37,29 +40,23 @@ struct AppIconPicker: View {
     var body: some View {
         let progress = counted ?? IconProgress(workouts: 0, records: 0)
         let shown = focus ?? store.current
-        ScrollView {
+        PrfPage(title: "Appearance", id: "appearancePage") {
+            PrfTitle(label: "Dark, always", title: "Appearance")
+            PrfSection(title: "App icon", top: 18)
             VStack(alignment: .leading, spacing: 0) {
-                BackHeader(title: "App icon", date: Day.header(HomeDemo.now))
-                    .padding(.bottom, 8)
                 IconHero(choice: shown, progress: progress, current: store.current == shown)
                     .sprintAnimation(Motion.fade, value: shown)
                 IconGrid(all: all, progress: progress, current: store.current, picked: shown) { pick($0) }
                     .padding(.top, 20)
                 action(shown, progress: progress)
-                Text("Earn new icons by training. They're never for sale.")
-                    .font(HealthLook.footnote)
-                    .foregroundStyle(HealthLook.footInk)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 16)
             }
-            .sprintScreen()
-            .padding(.top, Space.g1)
-            .padding(.bottom, Space.g8)
+            .padding(.horizontal, 20)
+            PrfNote(text: "Earned by training, never sold", top: 16)
+            PrfSection(title: "Show")
+            PrfSwitchRow(title: "Strength levels", isOn: Binding(get: { !hideLevels }, set: { hideLevels = !$0 }),
+                         id: "settingsStrengthLevels")
+            PrfSwitchRow(title: "Celebrations", isOn: $celebrations, last: true, id: "settingsCelebrations")
         }
-        .scrollIndicators(.hidden)
-        .aheadPage()
         .onAppear {
             let progress = store.progress
             counted = progress

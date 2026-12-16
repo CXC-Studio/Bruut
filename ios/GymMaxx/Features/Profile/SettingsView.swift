@@ -3,31 +3,13 @@ import UniformTypeIdentifiers
 import SwiftUI
 import UserNotifications
 
-/// One level under Profile: boards of rows under the inline title, no
-/// second title in the content. Switches are green, links white with a
-/// chevron. Erasing always requires a separate confirmation.
+/// The pages under the profile that used to be one Settings screen. The
+/// profile holds every setting as a row now (mockups/app-v1 p-profile.js);
+/// `SettingsView` stays as the way the app's routes open them: Workout by
+/// default (`Route.settings`), Apple Health, and Your data.
 struct SettingsView: View {
-    @Environment(WorkoutSession.self) private var session
-    @AppStorage(Loading.barKey) private var bar = 45.0
-    @AppStorage(Loading.barKgKey) private var barKg = KiloKit.bar
-    /// Pounds or kilograms (`Units`). A new install starts on the region's.
-    @AppStorage(Units.key) private var unitRaw = WeightUnit.lb.rawValue
-    @AppStorage("coachHintsV1") private var coachHints = true
-    @AppStorage("restMain") private var restMain = 150
-    @AppStorage(CoachVoice.storageKey) private var voice = CoachVoice.plain.rawValue
-    @AppStorage(WorkoutSession.warmupsKey) private var warmupsOn = false
-    @AppStorage(WorkoutSession.effortKey) private var rpeOn = false
-    @AppStorage("autoRest") private var autoRest = true
-    /// Read by the logger: a short count before a workout opens. Off by default.
-    @AppStorage("startCountdown") private var startCountdown = false
-    @State private var store = Store.shared
-    @State private var access = HealthAccess.shared
-    @State private var requestingWorkouts = false
-    @State private var restoreResult: Store.RestoreResult?
-    @State private var manage = false
-    @AppStorage("hideStrengthLevels") private var hideLevels = false
     enum Section: String {
-        case all = "Settings"
+        case all = "Workout"
         case access = "Apple Health"
         case data = "Your data"
         case units = "Units"
@@ -35,369 +17,165 @@ struct SettingsView: View {
     }
     var section = Section.all
 
-    @Environment(\.openURL) private var openURL
-
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                if section == .units { BoardGroup(title: "Weight") { unitPicker } }
-                if section == .all {
-                    training
-                    BoardGroup(title: "Notifications and sound") {
-                        link("Notifications", value: "\(NotificationKind.allCases.filter(\.isOn).count) on", id: "settingsNotifications") { NotificationSettingsView() }
-                        link("Sounds and haptics", value: Feel.restSound.title, id: "settingsFeel", divider: false) { FeelSettingsView() }
-                    }
-                    BoardGroup(title: "Appearance") {
-                        BoardToggleRow(title: "Strength levels", sub: "Show on the lift page.", isOn: Binding(get: { !hideLevels }, set: { hideLevels = !$0 }))
-                            .accessibilityIdentifier("settingsStrengthLevels")
-                        link("App icon", value: AppIconStore.shared.current.title, id: "settingsAppIcon", divider: false) { AppIconPicker() }
-                    }
-                }
-                if section == .subscriptions {
-                    ProfilePanel(title: "Your plan") {
-                        Text(store.isPro ? "Plus" : "Free").font(ProfileStyle.title)
-                        Text("Workout logging and calculators are free. This version offers no new subscriptions.")
-                            .font(.subheadline).foregroundStyle(Sprint.muted)
-                            .padding(.top, 8)
-                    }
-                }
-                if section == .all || section == .access {
-                    BoardGroup(title: "Water") {
-                        WaterSettingsRows().padding(.horizontal, 16)
-                    }
-                    connectedApps
-                }
-                if section == .all || section == .subscriptions { subscriptions }
-                if section == .all || section == .data {
-                    yourData
-                    if TrainingMode.canTrain, !Motion.uiTesting { WorkoutRecoveryRows() }
-                    about
-                    EraseProfileData()
-                }
-            }
-            .sprintScreen()
-            .padding(.top, Space.g1)
-            .padding(.bottom, Space.g8)
+        switch section {
+        case .all, .units: PrfWorkoutPage()
+        case .access: PrfHealthPage()
+        case .data, .subscriptions: PrfDataPage()
         }
-        .scrollIndicators(.hidden)
-        .background(ProfileStyle.page.ignoresSafeArea())
-        .navigationTitle(section.rawValue)
-        .toolbarVisibility(.visible, for: .navigationBar)
-        .navigationBarTitleDisplayMode(.inline)
-        .manageSubscriptionsSheet(isPresented: $manage)
-        .onChange(of: voice) { Task { await NotificationPlanner.refreshRecurring() } }
-    }
-
-    private var unit: WeightUnit { WeightUnit(rawValue: unitRaw) ?? .lb }
-
-    // MARK: Boards
-
-    private var unitPicker: some View {
-        BoardControlRow(title: "Units", sub: session.isActive ? "Finish or discard this workout to change units." : unit == .kg ? "Kilograms for every weight, plate and program" : "Pounds for every weight, plate and program") {
-            SegmentedTrack(options: WeightUnit.allCases, selected: unit, title: { $0.symbol },
-                           identifier: { "unit-\($0.rawValue)" }, label: "Units") { picked in
-                guard !session.isActive, picked != unit else { return }
-                withAnimation(Motion.snap) { unitRaw = picked.rawValue }
-                Units.set(picked)
-                // The widgets and the Live Activity follow.
-                HomeWidgets.refresh(session: session)
-            }
-            .disabled(session.isActive)
-            .frame(width: 120)
-        }
-        .accessibilityIdentifier("settingsUnits")
-    }
-
-    private var training: some View {
-        BoardGroup(title: "Training") {
-            unitPicker
-            link("Equipment", value: "\(Plates.text(unit == .kg ? barKg : bar)) \(unit.symbol) bar", id: "settingsEquipment") { EquipmentSettingsView() }
-            BoardToggleRow(title: "Coach hints", sub: "Includes optional rest trials and live hints. Timers still work when off.", isOn: $coachHints)
-            BoardControlRow(title: "Rest timer", sub: "Default for big lifts. A specific plan or a choice today takes priority.") {
-                Stepper(Duration.seconds(restMain).formatted(.time(pattern: .minuteSecond)), value: $restMain, in: 60...300, step: 15)
-                    .font(.subheadline.weight(.semibold))
-                    .monospacedDigit()
-                    .fixedSize()
-                    .accessibilityIdentifier("restStepper")
-            }
-            BoardToggleRow(title: "Auto-start rest",
-                           sub: autoRest ? "Starts the timer when you tick a set" : "Tap Start rest when you're ready",
-                           isOn: $autoRest)
-                .accessibilityIdentifier("settingsAutoRest")
-            BoardToggleRow(title: "Countdown before a workout",
-                           sub: startCountdown ? "A short count, then the first set" : "The logger opens straight on the first set",
-                           isOn: $startCountdown)
-                .accessibilityIdentifier("settingsStartCountdown")
-            BoardToggleRow(title: "Suggest warm-up sets",
-                           sub: "Off by default. When on, supported lifts can offer warm-ups based on your working weight and equipment.",
-                           isOn: $warmupsOn)
-                .accessibilityIdentifier("settingsWarmups")
-            BoardToggleRow(title: "Log effort (RPE)",
-                           sub: "Off by default. When on, you can record how hard a set felt. This rating is optional and is saved with the set.",
-                           isOn: $rpeOn)
-                .accessibilityIdentifier("settingsRPE")
-            BoardControlRow(title: "Coach voice") {
-                SegmentedTrack(options: CoachVoice.allCases,
-                               selected: CoachVoice(rawValue: voice) ?? .plain,
-                               title: { $0.rawValue },
-                               label: "Coach voice") { picked in
-                    withAnimation(Motion.snap) { voice = picked.rawValue }
-                }
-                .frame(width: 150)
-            }
-            NavigationLink { CoachVoiceView() } label: {
-                BoardRow(title: "Hear both voices", chevron: true, divider: false)
-            }
-            .pressFeel()
-        }
-    }
-
-    private var connectedApps: some View {
-        BoardGroup(title: "Health permissions") {
-            if access.healthAvailable {
-                BoardToggleRow(title: "Save workouts to Apple Health", sub: workoutExplanation,
-                               isOn: Binding(get: { requestingWorkouts || access.workoutsAsked }, set: { enabled in
-                    if enabled {
-                        requestingWorkouts = true
-                        Task {
-                            await access.connectWorkouts()
-                            requestingWorkouts = false
-                        }
-                    } else {
-                        access.disconnectWorkouts()
-                    }
-                }))
-                .disabled(requestingWorkouts)
-                .accessibilityIdentifier("workoutHealthSync")
-                Button { if let url = URL(string: "x-apple-health://") { openURL(url) } } label: {
-                    BoardRow(icon: "heart.fill", title: "Apple Health", detail: "Review access in the Health app on your iPhone.", value: "Open", chevron: true, divider: false)
-                }
-                .pressFeel()
-            } else {
-                BoardRow(title: "Apple Health", detail: "Unavailable on this device.", divider: false)
-            }
-        }
-    }
-
-    private var workoutExplanation: String {
-        if requestingWorkouts { return "Waiting for Apple Health." }
-        if access.workoutsAsked && !access.workoutsAllowed {
-            return "Sync requested. Apple Health isn’t accepting workouts. Review workout access in Apple Health or turn off this request."
-        }
-        return "Save new completed workouts. Turning this off leaves previous records in Apple Health."
-    }
-
-    private var subscriptions: some View {
-        BoardGroup(title: "Subscriptions") {
-            Button { manage = true } label: {
-                BoardRow(title: "Manage subscriptions", chevron: true)
-            }
-            .pressFeel()
-            Button {
-                restoreResult = nil
-                Task { restoreResult = await store.restore() }
-            } label: {
-                BoardRow(title: store.busy ? "Checking purchases…" : "Restore purchases",
-                         detail: restoreResult?.message, divider: false)
-            }
-            .pressFeel()
-            .disabled(store.busy)
-            .accessibilityIdentifier("restorePurchases")
-        }
-    }
-
-    private var yourData: some View {
-        BoardGroup(title: "Your data") {
-            if !LiftHistory.all.isEmpty || !LiftHistory.allDrops.isEmpty {
-                ShareLink(item: WorkoutCSV(), preview: SharePreview("Bruut workouts.csv")) {
-                    BoardRow(icon: "square.and.arrow.up", title: "Export workouts", detail: "Includes notes and effort ratings. Excludes Quick log and health records.", value: "CSV", chevron: true)
-                }
-                .pressFeel()
-                .accessibilityIdentifier("exportCSV")
-            } else {
-                // Nothing logged yet: say so instead of exporting an empty file.
-                BoardRow(icon: "square.and.arrow.up", title: "Export workouts",
-                         detail: "Finish a workout first. The CSV holds saved working and drop sets from training plans.", value: "CSV")
-                    .opacity(0.6)
-                    .accessibilityIdentifier("exportCSV")
-            }
-            LegacyHealthControls()
-            privacyPolicyRow
-        }
-    }
-
-    private var about: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text("About").tCap()
-            Text("Bruut \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")").tSub()
-        }
-        .padding(.horizontal, Space.g1)
-        .padding(.top, Space.g2)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("about")
-    }
-
-    /// Opens the hosted policy once there is one; until then, the copy in the app.
-    @ViewBuilder private var privacyPolicyRow: some View {
-        if let url = Legal.privacyURL {
-            Button { openURL(url) } label: { privacyPolicyLabel }
-                .pressFeel()
-                .accessibilityIdentifier("privacyPolicy")
-        } else {
-            NavigationLink { PrivacyPolicyView() } label: { privacyPolicyLabel }
-                .pressFeel()
-                .accessibilityIdentifier("privacyPolicy")
-        }
-    }
-
-    private var privacyPolicyLabel: some View {
-        BoardRow(icon: "hand.raised.fill", title: "Privacy Policy", chevron: true)
-    }
-
-    private func link<D: View>(_ title: String, value: String, id: String, divider: Bool = true, @ViewBuilder _ destination: @escaping () -> D) -> some View {
-        NavigationLink { destination() } label: {
-            BoardRow(title: title, value: value, chevron: true, divider: divider)
-        }
-        .pressFeel()
-        .accessibilityIdentifier(id)
     }
 }
 
-/// A switch for each notification Bruut sends, quiet hours in one line, and
-/// a Lock Screen preview in whichever voice will actually show.
+// MARK: - Workout
+
+/// Rest, logging and the coach (p-workout): the rest timer, start rest on
+/// a tick, the countdown, warm-ups, effort, coach hints and the voice. Then
+/// the coach's lessons and the two answers program suggestions use.
+struct PrfWorkoutPage: View {
+    @AppStorage("restMain") private var restMain = 150
+    @AppStorage("autoRest") private var autoRest = true
+    /// Read by the logger: a short count before a workout opens. Off by default.
+    @AppStorage("startCountdown") private var startCountdown = false
+    @AppStorage(WorkoutSession.warmupsKey) private var warmupsOn = false
+    @AppStorage(WorkoutSession.effortKey) private var rpeOn = false
+    @AppStorage("coachHintsV1") private var coachHints = true
+    @AppStorage(CoachVoice.storageKey) private var voice = CoachVoice.plain.rawValue
+    @AppStorage(ProfileLessons.key) private var lessonsRead = 0
+    @AppStorage("goal") private var focus = 0
+    @AppStorage("experience") private var experience = 0
+
+    private static let experienceBands = ["Under a year", "1 to 3 years", "3 years or more"]
+
+    var body: some View {
+        PrfPage(title: "Workout", id: "workoutSettings") {
+            PrfTitle(label: "Settings", title: "Workout")
+            rest
+            logging
+            coach
+            about
+        }
+        .onChange(of: voice) { Task { await NotificationPlanner.refreshRecurring() } }
+    }
+
+    private var rest: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PrfSection(title: "Rest", top: 18)
+            PrfControlRow(title: "Rest timer") {
+                PrfStepper(value: PrfTime.minSec(restMain), label: "Rest timer", canDown: restMain > 60, canUp: restMain < 300,
+                           width: 56, id: "restStepper",
+                           down: { restMain = max(60, restMain - 15) }, up: { restMain = min(300, restMain + 15) })
+            }
+            PrfSwitchRow(title: "Start rest on tick", isOn: $autoRest, last: true, id: "settingsAutoRest")
+            PrfNote(text: "A routine’s own rest comes first")
+        }
+    }
+
+    private var logging: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PrfSection(title: "Logging")
+            PrfSwitchRow(title: "Countdown at Start", isOn: $startCountdown, id: "settingsStartCountdown")
+            PrfSwitchRow(title: "Offer warm-up sets", isOn: $warmupsOn, id: "settingsWarmups")
+            PrfSwitchRow(title: "Log effort (RPE)", isOn: $rpeOn, last: true, id: "settingsRPE")
+        }
+    }
+
+    private var coach: some View {
+        let read = ProfileLessons.all.filter { $0.read(in: lessonsRead) }.count
+        return VStack(alignment: .leading, spacing: 0) {
+            PrfSection(title: "Coach")
+            PrfSwitchRow(title: "Coach hints", isOn: $coachHints, id: "coachHints")
+            PrfControlRow(title: "Voice") {
+                PrfSegmented(options: CoachVoice.allCases, selected: CoachVoice(rawValue: voice) ?? .plain,
+                             title: { $0.rawValue }, label: "Coach voice", width: 120,
+                             ident: { "voiceSeg-\($0.rawValue)" }) { picked in
+                    voice = picked.rawValue
+                }
+            }
+            PrfLinkRow(title: "Hear both voices", id: "coachVoice") { CoachVoiceView() }
+            PrfLinkRow(title: "Lessons", value: "\(read) of \(ProfileLessons.all.count)", last: true, id: "profileLessons") {
+                ProfileLessonLibrary()
+            }
+        }
+    }
+
+    /// Used for program suggestions only (programs are on hold).
+    private var about: some View {
+        let focuses = OnboardingFlow.goals.map { $0.0 }
+        let bands = Self.experienceBands
+        return VStack(alignment: .leading, spacing: 0) {
+            PrfSection(title: "You")
+            PrfLinkRow(title: "Focus", value: focuses.indices.contains(focus) ? focuses[focus] : "Choose", id: "profileFocus") {
+                PrfChoicePage(title: "Focus", options: focuses, choice: $focus)
+            }
+            PrfLinkRow(title: "Experience", value: bands.indices.contains(experience) ? bands[experience] : "Choose",
+                       last: true, id: "profileExperience") {
+                PrfChoicePage(title: "Experience", options: bands, choice: $experience)
+            }
+        }
+    }
+}
+
+// MARK: - Notifications
+
+/// A switch for each notification Bruut sends (p-notify), Raw on the Lock
+/// Screen when the voice is Raw, and the quiet hours in one line. When iOS
+/// has notifications off, one row says so and opens Settings.
 struct NotificationSettingsView: View {
     @AppStorage(CoachVoice.storageKey) private var voice = CoachVoice.plain.rawValue
     @AppStorage(NotificationPlanner.rawKey) private var rawNotifications = false
-    @State private var toggles: [NotificationKind: Bool] = Dictionary(uniqueKeysWithValues: NotificationKind.allCases.map { ($0, $0.isOn) })
+    @AppStorage(NotificationKind.rest.key) private var rest = true
+    @AppStorage(NotificationKind.reminder.key) private var reminder = true
+    @AppStorage(NotificationKind.recap.key) private var recap = true
+    @AppStorage(NotificationKind.comeback.key) private var comeback = true
     @State private var denied = false
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Space.g3) {
-                Text("Workout reminders and recaps run between 7 AM and 9 PM. Rest timers, alarms and any existing subscription reminders are separate.")
-                    .tSub()
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, Space.g1)
-
-                if denied { deniedBoard }
-
-                BoardGroup(title: "Send me") {
-                    ForEach(NotificationKind.allCases) { kind in
-                        BoardToggleRow(title: kind.title, sub: kind.when, isOn: binding(kind))
-                            .accessibilityIdentifier("notify-\(kind.rawValue)")
-                    }
-                    BoardToggleRow(title: "Raw in notifications",
-                                   sub: voice == CoachVoice.raw.rawValue ? "Off keeps your lock screen plain" : "Turn on Raw in Coach voice first",
-                                   isOn: $rawNotifications,
-                                   divider: false)
-                        .disabled(voice != CoachVoice.raw.rawValue)
-                        .accessibilityIdentifier("rawNotifications")
+        let on = [reminder, rest, recap, comeback].filter { $0 }.count
+        PrfPage(title: "Notifications", id: "notificationSettings") {
+            PrfTitle(label: "\(on) of 4 on", title: "Notifications")
+            if denied {
+                PrfActionRow(glyph: .bell, title: "Off in iOS Settings", value: "Open", id: "notificationsDenied") {
+                    if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
                 }
-
-                preview
+                .padding(.top, 10)
             }
-            .sprintScreen()
-            .padding(.top, Space.g1)
-            .padding(.bottom, Space.g8)
+            VStack(spacing: 0) {
+                PrfSwitchRow(title: "Workout reminder", isOn: $reminder, id: "notify-\(NotificationKind.reminder.rawValue)")
+                PrfSwitchRow(title: "Rest timer ends", isOn: $rest, id: "notify-\(NotificationKind.rest.rawValue)")
+                PrfSwitchRow(title: "Monday recap", isOn: $recap, id: "notify-\(NotificationKind.recap.rawValue)")
+                PrfSwitchRow(title: "Comeback nudge", isOn: $comeback, last: true, id: "notify-\(NotificationKind.comeback.rawValue)")
+            }
+            .padding(.top, 12)
+            if voice == CoachVoice.raw.rawValue {
+                PrfSection(title: "Voice")
+                PrfSwitchRow(title: "Raw on the Lock Screen", isOn: $rawNotifications, last: true, id: "rawNotifications")
+            }
+            PrfNote(text: "Only between 7 AM and 9 PM", top: 12)
         }
-        .scrollIndicators(.hidden)
-        .bruutBackground()
-        .navigationTitle("Notifications")
-        .toolbarVisibility(.visible, for: .navigationBar)
-        .navigationBarTitleDisplayMode(.inline)
         .task {
             guard !Motion.uiTesting else { return }
             let settings = await UNUserNotificationCenter.current().notificationSettings()
             denied = settings.authorizationStatus == .denied
         }
-        .onChange(of: toggles) { Task { await NotificationPlanner.refreshRecurring() } }
-        .onChange(of: rawNotifications) { Task { await NotificationPlanner.refreshRecurring() } }
-    }
-
-    /// Notifications are off in iOS: amber icon and words, and a way there.
-    private var deniedBoard: some View {
-        HStack(spacing: Space.g3) {
-            Image(systemName: "bell.slash.fill")
-                .foregroundStyle(Sprint.amber)
-                .accessibilityHidden(true)
-            Text("Notifications are off for Bruut in iOS Settings, so none of these will show.")
-                .tSub()
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            Button("Open") {
-                if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
-            }
-            .buttonStyle(.sprint(.quiet, .small))
-        }
-        .padding(14)
-        .boardCard()
-    }
-
-    /// The samples as they'd land: the app's own icon over a dark lock
-    /// screen, in the voice that would actually show.
-    private var preview: some View {
-        let icon = AppIconStore.shared.current.preview
-        return VStack(alignment: .leading, spacing: 0) {
-            BoardHeader {
-                Text("On your Lock Screen").boardTag().accessibilityAddTraits(.isHeader)
-            } trailing: {
-                Text(NotificationPlanner.usesRaw ? "Raw" : "Plain").boardTag(14).foregroundStyle(Sprint.muted)
-            }
-            VStack(spacing: Space.g2) {
-                ForEach(NotificationPlanner.samples, id: \.self) { n in
-                    HStack(alignment: .top, spacing: Space.g3) {
-                        Image(icon)
-                            .resizable()
-                            .interpolation(.high)
-                            .frame(width: 30, height: 30)
-                            .clipShape(.rect(cornerRadius: 7, style: .continuous))
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack {
-                                Text(n.title).font(.subheadline.weight(.semibold))
-                                Spacer()
-                                Text(n.time).font(.caption2).foregroundStyle(Sprint.muted)
-                            }
-                            Text(n.body(raw: NotificationPlanner.usesRaw)).font(.subheadline)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .contentTransition(.opacity)
-                        }
-                    }
-                    .padding(Space.g3)
-                    .glassEffect(.regular, in: .rect(cornerRadius: 18, style: .continuous))
-                    .accessibilityElement(children: .combine)
-                }
-            }
-            .padding(Space.g3)
-            .background(
-                LinearGradient(colors: [Color(red: 0.16, green: 0.14, blue: 0.13), Color(red: 0.06, green: 0.06, blue: 0.09)], startPoint: .top, endPoint: .bottom),
-                in: .rect(cornerRadius: Radius.control, style: .continuous)
-            )
-            .padding(14)
-        }
-        .boardCard()
-        .animation(Motion.glide, value: rawNotifications)
-        .animation(Motion.glide, value: voice)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("notificationPreview")
-    }
-
-    private func binding(_ kind: NotificationKind) -> Binding<Bool> {
-        Binding {
-            toggles[kind] ?? kind.onByDefault
-        } set: { on in
-            toggles[kind] = on
-            UserDefaults.standard.set(on, forKey: kind.key)
+        .onChange(of: [reminder, rest, recap, comeback, rawNotifications]) {
+            Task { await NotificationPlanner.refreshRecurring() }
         }
     }
 }
 
-/// Sounds and Haptics switches, the rest sound with volume, and the honest
-/// opt-in for ringing through Silent. Picking a sound plays it.
+// MARK: - Sounds and haptics
+
+/// Sounds, haptics and gym mode; the moments that can make a sound; the
+/// rest timer's sound and volume; and ringing on Silent (p-feel, motion
+/// spec section 4). Each switch takes effect at once: the keys are Feel's.
+/// Picking a sound plays it.
 struct FeelSettingsView: View {
     @AppStorage(Feel.soundsKey) private var sounds = true
     @AppStorage(Feel.hapticsKey) private var haptics = true
+    @AppStorage(Feel.gymModeKey) private var gymMode = true
+    @AppStorage(Feel.restKnocksKey) private var knocks = true
+    @AppStorage(Feel.recordClinkKey) private var clink = false
+    @AppStorage(Feel.finishSoundKey) private var finishSound = false
     @AppStorage(Feel.restSoundKey) private var restSound = Feel.RestSound.bell.rawValue
     @AppStorage(Feel.restVolumeKey) private var volume = 1
     @AppStorage(Feel.alarmKey) private var alarm = false
@@ -405,86 +183,188 @@ struct FeelSettingsView: View {
     private static let volumes = ["Low", "Normal", "High"]
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Space.g3) {
-                Text("Sounds mix with your music and follow the Silent switch.")
-                    .tSub()
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, Space.g1)
-
-                BoardGroup {
-                    BoardToggleRow(title: "Sounds", icon: "speaker.wave.2.fill", isOn: $sounds)
-                        .accessibilityIdentifier("feelSounds")
-                    BoardToggleRow(title: "Haptics", icon: "waveform", isOn: $haptics, divider: false)
-                        .accessibilityIdentifier("feelHaptics")
-                }
-
-                BoardGroup(title: "Rest timer sound") {
-                    ForEach(Feel.RestSound.allCases) { sound in soundRow(sound) }
-                    BoardControlRow(title: "Volume", divider: false) {
-                        SegmentedTrack(options: [0, 1, 2],
-                                       selected: volume,
-                                       title: { Self.volumes[$0] },
-                                       label: "Volume") { volume = $0 }
-                            .frame(width: 210)
-                            .accessibilityIdentifier("restVolume")
-                    }
-                }
-                .onChange(of: volume) { Feel.preview(Feel.restSound) }
-
-                BoardGroup(title: "When your phone is on Silent",
-                           foot: "Rings through Silent and Focus, and on your Watch. Apple shows it like an alarm, with a Stop button.") {
-                    BoardToggleRow(title: "Alarm-style rest timer", icon: "alarm.fill", isOn: $alarm, divider: false)
-                        .accessibilityIdentifier("alarmRest")
-                }
-                .onChange(of: alarm) { _, on in if on { RestAlarm.shared.prepare() } }
-
-                BoardGroup(foot: "A Fitness Focus can mute rest alerts. Allow Bruut there so the timer always reaches you.") {
-                    Button {
-                        if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
-                    } label: {
-                        BoardRow(icon: "moon.fill", title: "Let Bruut through Focus", chevron: true, divider: false)
-                    }
-                    .pressFeel()
-                    .accessibilityIdentifier("focusSettings")
-                }
+        PrfPage(title: "Sounds and haptics", id: "feelSettings") {
+            PrfTitle(label: "Follows the Silent switch", title: "Sounds and haptics")
+            VStack(spacing: 0) {
+                PrfSwitchRow(title: "Sounds", isOn: $sounds, id: "feelSounds")
+                PrfSwitchRow(title: "Haptics", isOn: $haptics, id: "feelHaptics")
+                PrfSwitchRow(title: "Gym mode", isOn: $gymMode, last: true, id: "feelGymMode")
             }
-            .sprintScreen()
-            .padding(.top, Space.g1)
-            .padding(.bottom, Space.g8)
+            .padding(.top, 12)
+            PrfNote(text: "Gym mode taps harder while you train")
+            moments
+            restSounds
+            silent
         }
-        .scrollIndicators(.hidden)
-        .bruutBackground()
-        .navigationTitle("Sounds and haptics")
-        .toolbarVisibility(.visible, for: .navigationBar)
-        .navigationBarTitleDisplayMode(.inline)
-        .accessibilityIdentifier("feelSettings")
     }
 
-    /// One sound: its name, and a white check on the picked one.
-    private func soundRow(_ sound: Feel.RestSound) -> some View {
-        let on = restSound == sound.rawValue
-        return Button {
-            restSound = sound.rawValue
-            Feel.preview(sound)
-        } label: {
-            HStack(spacing: Space.g3) {
-                Text(sound.title).tTitle().foregroundStyle(Color.white)
-                Spacer(minLength: Space.g2)
-                Image(systemName: "checkmark")
-                    .font(.footnote.weight(.heavy))
-                    .foregroundStyle(Color.white)
-                    .opacity(on ? 1 : 0)
-                    .accessibilityHidden(true)
-            }
-            .padding(.horizontal, 14)
-            .frame(minHeight: 48)
-            .overlay(alignment: .bottom) { BoardRule().padding(.leading, 14) }
-            .contentShape(.rect)
+    private var moments: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PrfSection(title: "Moments")
+            PrfSwitchRow(title: "Rest-over knocks", isOn: $knocks, id: "feelKnocks")
+            PrfSwitchRow(title: "Record clink", isOn: $clink, id: "feelClink")
+            PrfSwitchRow(title: "Finish sound", isOn: $finishSound, last: true, id: "feelFinishSound")
         }
-        .pressFeel()
-        .accessibilityAddTraits(on ? .isSelected : [])
-        .accessibilityIdentifier("restSound-\(sound.rawValue)")
+    }
+
+    private var restSounds: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PrfSection(title: "Rest timer sound")
+            ForEach(Feel.RestSound.allCases) { sound in
+                let on = restSound == sound.rawValue
+                Button {
+                    restSound = sound.rawValue
+                    Feel.selection()
+                    Feel.preview(sound)
+                } label: {
+                    PrfChoiceRow(title: sound.title, on: on)
+                }
+                .buttonStyle(PrfPress())
+                .accessibilityAddTraits(on ? .isSelected : [])
+                .accessibilityIdentifier("restSound-\(sound.rawValue)")
+            }
+            PrfControlRow(title: "Volume", last: true) {
+                PrfSegmented(options: [0, 1, 2], selected: min(2, max(0, volume)), title: { Self.volumes[$0] },
+                             label: "Volume", width: 204, ident: { "restVolume-\($0)" }) { picked in
+                    volume = picked
+                }
+                .accessibilityIdentifier("restVolume")
+            }
+        }
+        .onChange(of: volume) { Feel.preview(Feel.restSound) }
+    }
+
+    private var silent: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PrfSection(title: "On Silent")
+            PrfSwitchRow(title: "Ring like an alarm", isOn: $alarm, id: "alarmRest")
+            PrfActionRow(title: "Let Bruut through Focus", last: true, id: "focusSettings") {
+                if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
+            }
+            PrfNote(text: "Rings through Silent and Focus, with a Stop button")
+        }
+        .onChange(of: alarm) { _, on in if on { RestAlarm.shared.prepare() } }
+    }
+}
+
+// MARK: - Your data
+
+/// Export workouts as a short confirmation (p-export): what the file holds,
+/// then the share sheet. Older private data and read-only workout drafts,
+/// when there are any, come under it.
+struct PrfExportSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 12) {
+                    Text("Export workouts")
+                        .font(BruutFont.text(17, .semibold, type))
+                        .foregroundStyle(BruutColor.text)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 8)
+                    PrfTextAction(title: "Cancel") { dismiss() }
+                        .accessibilityIdentifier("exportCancel")
+                }
+                .padding(.top, 18)
+                .padding(.horizontal, 20)
+                PrfExportContent()
+            }
+            .padding(.bottom, 24)
+        }
+        .scrollIndicators(.hidden)
+        .environment(\.prfMetrics, PrfMetrics(small: false))
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(BruutColor.surface)
+    }
+}
+
+/// The same as a page, where a route asks for Your data.
+struct PrfDataPage: View {
+    var body: some View {
+        PrfPage(title: "Your data", id: "dataPage") {
+            PrfTitle(label: "On this phone", title: "Your data")
+            PrfExportContent()
+        }
+    }
+}
+
+/// The counts in the file, the export key, then the older data and the
+/// workout drafts when there are any.
+private struct PrfExportContent: View {
+    @Environment(\.prfMetrics) private var m
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        let sets = LiftHistory.all + LiftHistory.allDrops
+        let workouts = Set(sets.map(\.date)).count
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 12) {
+                figure(workouts.formatted(), workouts == 1 ? "workout" : "workouts")
+                figure(sets.count.formatted(), sets.count == 1 ? "set" : "sets")
+                figure("CSV", "file")
+            }
+            .padding(.horizontal, m.gutter)
+            .padding(.top, 12)
+            PrfNote(text: "With notes, in lb and kg", top: 12)
+            Group {
+                if sets.isEmpty {
+                    Text("Nothing to export yet")
+                        .frame(maxWidth: .infinity)
+                        .modifier(PrfGreyKeyFace(height: m.key))
+                        .accessibilityIdentifier("exportShare")
+                } else {
+                    ShareLink(item: WorkoutCSV(), preview: SharePreview("Bruut workouts.csv")) {
+                        Text("EXPORT").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(BruutRedKeyStyle(height: m.key))
+                    .accessibilityIdentifier("exportShare")
+                }
+            }
+            .padding(.horizontal, m.gutter)
+            .padding(.top, 16)
+            LegacyHealthControls()
+                .padding(.top, 20)
+            WorkoutRecoveryRows()
+                .padding(.horizontal, m.gutter)
+        }
+    }
+
+    private func figure(_ value: String, _ label: String) -> some View {
+        let size: CGFloat = m.small ? 20 : 22
+        return VStack(alignment: .leading, spacing: 0) {
+            Text(value)
+                .font(BruutFont.wide(size, type))
+                .tracking(-0.03 * size)
+                .foregroundStyle(BruutColor.text)
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Text(label)
+                .font(BruutFont.text(13, .medium, type))
+                .foregroundStyle(BruutColor.grey2)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A neutral key's face for a label that isn't a button (nothing to do).
+struct PrfGreyKeyFace: ViewModifier {
+    var height: CGFloat = 54
+    @Environment(\.dynamicTypeSize) private var type
+
+    func body(content: Content) -> some View {
+        content
+            .font(BruutFont.text(15, .semibold, type))
+            .foregroundStyle(BruutColor.grey2)
+            .lineLimit(1)
+            .frame(minHeight: height)
+            .background(Capsule().fill(BruutColor.raised))
+            .overlay { Capsule().strokeBorder(BruutColor.rim2, lineWidth: 1) }
     }
 }
 
@@ -559,26 +439,49 @@ nonisolated private struct WorkoutCSV: Transferable, Sendable {
     }
 }
 
+
 /// Private inspection only. No merge, resume, export or program transition.
 private struct WorkoutRecoveryRows: View {
     @State private var copies: [SavedWorkout.RecoveryCopy] = []
     @State private var unavailable = false
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        VStack(alignment: .leading) {
+        VStack(alignment: .leading, spacing: 0) {
             if unavailable {
-                Button("Couldn’t check workout recovery. Retry", action: reload)
-            } else if !copies.isEmpty {
-                DisclosureGroup("Workout recovery") {
-                    Text("Read-only drafts. These workouts are excluded from coaching and records. You can’t resume or count them here.")
-                        .font(.footnote)
-                    ForEach(copies) { copy in
-                        Text(verbatim: copy.detail)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .privacySensitive()
-                            .padding(.vertical, 8)
-                    }
+                Button(action: reload) {
+                    Text("Couldn’t check workout drafts. Retry")
+                        .font(BruutFont.text(15, .semibold, type))
+                        .foregroundStyle(BruutColor.text)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(.rect)
                 }
+                .buttonStyle(PrfPress())
+                .padding(.top, 20)
+            } else if !copies.isEmpty {
+                DisclosureGroup {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("Read-only drafts. Not in coaching or records.")
+                            .font(BruutFont.text(13, .medium, type))
+                            .foregroundStyle(BruutColor.grey2)
+                            .fixedSize(horizontal: false, vertical: true)
+                        ForEach(copies) { copy in
+                            Text(verbatim: copy.detail)
+                                .font(BruutFont.text(15, .medium, type))
+                                .foregroundStyle(BruutColor.grey1)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .privacySensitive()
+                                .padding(.vertical, 8)
+                        }
+                    }
+                } label: {
+                    Text("Workout drafts")
+                        .font(BruutFont.text(15, .semibold, type))
+                        .foregroundStyle(BruutColor.text)
+                        .frame(minHeight: 44)
+                }
+                .tint(BruutColor.grey1)
+                .padding(.top, 20)
                 .accessibilityIdentifier("workoutRecovery")
             }
         }
@@ -597,34 +500,33 @@ private struct WorkoutRecoveryRows: View {
     }
 }
 
-
+/// Erase all data: the red row last on the profile, behind a short sheet
+/// whose key has to be tapped twice (p-erase).
 struct EraseProfileData: View {
     @Environment(WorkoutSession.self) private var session
     @AppStorage("onboarded") private var onboarded = true
+    @State private var store = Store.shared
     @State private var deletionBlocked = false
     @State private var confirmDelete = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button { confirmDelete = true } label: {
-                Text("Erase all data")
-                    .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity, minHeight: 52)
-                    .background(Sprint.s2, in: .rect(cornerRadius: 16))
+        PrfRedRow(glyph: .trash, title: "Erase all data", last: true, id: "deleteAccount") {
+            confirmDelete = true
+        }
+        .sheet(isPresented: $confirmDelete) {
+            PrfConfirmSheet(title: "Erase all data?",
+                            line: "Everything on this phone",
+                            sub: store.isPro
+                                ? "A workout in progress too · Apple Health keeps its copy · Your subscription bills until you cancel it in Settings"
+                                : "A workout in progress too · Apple Health keeps its copy",
+                            key: "Erase", armedKey: "Tap again to erase", id: "eraseConfirm") {
+                confirmDelete = false
+                deleteEverything()
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("deleteAccount")
-            Text("Removes local records, including Quick log. Apple Health, backups and subscriptions are separate.")
-                .font(.caption).foregroundStyle(Sprint.muted)
         }
-        .alert("Local erase incomplete", isPresented: $deletionBlocked) {
+        .alert("Erase didn’t finish", isPresented: $deletionBlocked) {
             Button("Close", role: .cancel) {}
-        } message: { Text("Some files may already be gone. Unlock your device and try again.") }
-        .confirmationDialog("Erase all data?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Erase everything", role: .destructive) { deleteEverything() }
-        } message: {
-            Text("This permanently deletes your Bruut data on this phone, including your separate manual log and any workout in progress.\n\nWorkouts, water, weight, body fat and waist measurements saved to Apple Health stay there. To delete them, open Health, choose the data type, tap Show All Data, then Edit.\n\nA Pro subscription keeps billing until you cancel it in Settings. A scheduled trial reminder may still appear.")
-        }
+        } message: { Text("Some data may be gone already. Unlock your iPhone and try again.") }
     }
 
     private func deleteEverything() {
@@ -632,5 +534,4 @@ struct EraseProfileData: View {
         session.close()
         onboarded = false
     }
-
 }

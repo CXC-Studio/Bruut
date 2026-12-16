@@ -44,18 +44,17 @@ struct ProfileMonogram: View {
     var body: some View {
         let initials = ProfilePhotoMath.initials(name)
         ZStack {
-            Circle().fill(BoardPalette.steel)
-            Circle()
-                .strokeBorder(Color.white.opacity(0.09), lineWidth: max(1, size * 0.035))
-                .padding(size * 0.085)
+            // The raised fill with a hairline ring (p-profile.js avatar).
+            Circle().fill(BruutColor.raised)
+            Circle().strokeBorder(BruutColor.rim2, lineWidth: 1)
             if initials.isEmpty {
-                BoardPlate(size: size * 0.46, color: Sprint.muted)
+                BoardPlate(size: size * 0.46, color: BruutColor.grey2)
             } else {
                 // Unbounded, like every name in the AHEAD style.
                 Text(initials)
                     .font(.custom(AheadFont.bold, fixedSize: size * (initials.count > 1 ? 0.32 : 0.4)))
                     .tracking(-size * 0.016)
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(BruutColor.text)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
                     .padding(.horizontal, size * 0.16)

@@ -1,139 +1,131 @@
 import SwiftUI
 
-/// Plain or Raw, with the same five moments in each voice. Pushed from
-/// Profile's tools and from Settings. The picked voice's board gets a white
-/// outline and a white check: picking is a state, never the primary.
+/// Plain or Raw, with the same moments in each voice (Workout, Coach, Hear
+/// both voices). The picked voice's card gets a white outline and a check:
+/// picking is a state, never the primary.
 struct CoachVoiceView: View {
     @AppStorage(CoachVoice.storageKey) private var voice = CoachVoice.plain.rawValue
-    @AppStorage("coachVoiceNotifications") private var rawNotifications = false
+    @AppStorage(NotificationPlanner.rawKey) private var rawNotifications = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var current: CoachVoice { CoachVoice(rawValue: voice) ?? .plain }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Space.g3) {
-                Text("How Bruut talks to you").tSub()
-                    .padding(.horizontal, Space.g1)
-
-                HStack(alignment: .top, spacing: Space.g3) {
-                    ForEach(CoachVoice.allCases) { v in VoiceCard(voice: v, on: current == v) { pick(v) } }
-                }
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("voicePicker")
-
-                samples
-
-                VStack(spacing: 0) {
-                    Toggle(isOn: $rawNotifications) {
-                        TitleSub(title: "Raw in notifications", sub: current == .plain ? "Pick Raw first" : "Off keeps your lock screen plain")
-                    }
-                    .tint(Sprint.done)
-                    .disabled(current == .plain)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, Space.g3)
-                }
-                .boardCard()
-
-                Label("Nothing Raw ever goes on a share card.", systemImage: "square.and.arrow.up")
-                    .font(.caption).foregroundStyle(Sprint.faint)
-                    .padding(.horizontal, Space.g1)
-            }
-            .sprintScreen()
-            .padding(.top, Space.g1)
-            .padding(.bottom, Space.g8)
+        PrfPage(title: "Coach voice", id: "coachVoicePage") {
+            PrfTitle(label: "How Bruut talks to you", title: "Coach voice")
+            PrfVoiceCards(current: current, pick: pick)
+                .padding(.top, 16)
+            PrfVoiceSamples(voice: current)
+            PrfSection(title: "Notifications")
+            PrfSwitchRow(title: "Raw on the Lock Screen", isOn: $rawNotifications,
+                         enabled: current == .raw, last: true, id: "voiceRawNotifications")
+            PrfNote(text: current == .raw ? "Nothing Raw goes on a share card" : "Pick Raw first")
         }
-        .scrollIndicators(.hidden)
-        .bruutBackground()
-        .navigationTitle("Coach voice")
-        .toolbarVisibility(.visible, for: .navigationBar)
-        .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: rawNotifications) { Task { await NotificationPlanner.refreshRecurring() } }
     }
 
     private func pick(_ v: CoachVoice) {
         guard current != v else { return }
-        withAnimation(Motion.settle) { voice = v.rawValue }
         Feel.selection()
-    }
-
-    /// The five moments in the picked voice, one row each.
-    private var samples: some View {
-        let lines = CoachVoice.samples(current)
-        return VStack(alignment: .leading, spacing: 0) {
-            BoardHeader {
-                Text("What you'll hear").boardTag().accessibilityAddTraits(.isHeader)
-            } trailing: {
-                Text(current.rawValue).boardTag(14).foregroundStyle(Sprint.muted)
-            }
-            ForEach(Array(lines.enumerated()), id: \.offset) { i, m in
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(m.0).tCap()
-                    if current == .raw {
-                        Text(m.1).font(.displaySection).textCase(.uppercase)
-                    } else {
-                        Text(m.1).font(.subheadline.weight(.semibold))
-                    }
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 14)
-                .padding(.vertical, Space.g3)
-                .overlay(alignment: .bottom) {
-                    if i < lines.count - 1 { BoardRule().padding(.leading, 14) }
-                }
-                .accessibilityElement(children: .combine)
-            }
-        }
-        .boardCard()
-        .animation(Motion.glide, value: voice)
+        withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) { voice = v.rawValue }
+        Task { await NotificationPlanner.refreshRecurring() }
     }
 }
 
-/// A whole board per voice, with one line in that voice, so you pick by
-/// hearing it. The picked one: white outline, white check.
-private struct VoiceCard: View {
+/// The two voices side by side, each with one line in that voice, so you
+/// pick by hearing it. Stacked at the accessibility sizes.
+private struct PrfVoiceCards: View {
+    let current: CoachVoice
+    let pick: (CoachVoice) -> Void
+    @Environment(\.prfMetrics) private var m
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12))
+                                              : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+        layout {
+            ForEach(CoachVoice.allCases) { v in
+                PrfVoiceCard(voice: v, on: current == v) { pick(v) }
+            }
+        }
+        .padding(.horizontal, m.gutter)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("voicePicker")
+    }
+}
+
+private struct PrfVoiceCard: View {
     let voice: CoachVoice
     let on: Bool
     let pick: () -> Void
+    @Environment(\.prfMetrics) private var m
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         let line = CoachVoice.samples(voice).first?.1 ?? ""
-        let shape = RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
         Button(action: pick) {
-            VStack(alignment: .leading, spacing: Space.g3) {
+            VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .center) {
                     Text(voice.rawValue)
-                        .font(.displaySection)
-                        .textCase(.uppercase)
-                        .foregroundStyle(on ? Color.white : Sprint.muted)
+                        .font(BruutFont.wide(17, type))
+                        .foregroundStyle(on ? BruutColor.text : BruutColor.grey1)
                     Spacer(minLength: 0)
-                    Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(on ? Color.white : Sprint.faint)
-                        .contentTransition(.symbolEffect(.replace))
-                        .accessibilityHidden(true)
+                    BruutGlyphView(glyph: .check, size: 16, color: BruutColor.text)
+                        .opacity(on ? 1 : 0)
                 }
                 Text(voice == .raw ? line.uppercased() : line)
-                    .font(voice == .raw ? .display(15, .heavy) : .footnote.weight(.semibold))
-                    .foregroundStyle(on ? Color.white : Sprint.muted)
-                    .lineLimit(4)
+                    .font(voice == .raw ? BruutFont.wide(13, type) : BruutFont.text(15, .semibold, type))
+                    .foregroundStyle(on ? BruutColor.text : BruutColor.grey1)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                Text(voice == .raw ? "Jokes, never at you" : "Just what's next")
-                    .tCap()
-                    .foregroundStyle(on ? Color.white : Sprint.faint)
+                Text(voice == .raw ? "Jokes, never at you" : "Just what’s next")
+                    .font(BruutFont.text(13, .medium, type))
+                    .foregroundStyle(BruutColor.grey2)
             }
-            .padding(14)
-            .frame(maxWidth: .infinity, minHeight: 172, alignment: .topLeading)
-            .boardCard()
-            .overlay {
-                if on { shape.strokeBorder(Color.white, lineWidth: 1.5).allowsHitTesting(false) }
-            }
+            .padding(m.pad)
+            .frame(maxWidth: .infinity, minHeight: 164, alignment: .topLeading)
+            .background(shape.fill(BruutColor.surface))
+            .overlay { shape.strokeBorder(on ? BruutColor.text : BruutColor.rim, lineWidth: on ? 1.5 : 1) }
             .contentShape(shape)
         }
-        .pressFeel()
+        .buttonStyle(PrfPress())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("voice-\(voice.rawValue)")
+    }
+}
+
+/// The moments in the picked voice, one row each.
+private struct PrfVoiceSamples: View {
+    let voice: CoachVoice
+    @Environment(\.prfMetrics) private var m
+    @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let lines = CoachVoice.samples(voice)
+        VStack(alignment: .leading, spacing: 0) {
+            PrfSection(title: "What you’ll hear", note: voice.rawValue)
+            ForEach(Array(lines.enumerated()), id: \.offset) { i, line in
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(line.0)
+                        .font(BruutFont.text(13, .medium, type))
+                        .foregroundStyle(BruutColor.grey2)
+                    Text(voice == .raw ? line.1.uppercased() : line.1)
+                        .font(voice == .raw ? BruutFont.wide(15, type) : BruutFont.text(15, .semibold, type))
+                        .foregroundStyle(BruutColor.text)
+                        .contentTransition(.opacity)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 10)
+                .overlay(alignment: .bottom) { if i < lines.count - 1 { PrfHair() } }
+                .padding(.horizontal, m.gutter)
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .animation(BruutSpring.pick(BruutSpring.fade, reduceMotion: reduceMotion), value: voice)
     }
 }
 
@@ -173,41 +165,94 @@ struct ProfileLessonTiles: View {
     }
 }
 
-private struct ProfileLessonLibrary: View {
+/// The coach's lessons (Workout, Coach, Lessons): each opens in place; only
+/// "Got it" counts it as read.
+struct ProfileLessonLibrary: View {
     @AppStorage(ProfileLessons.key) private var read = 0
     @State private var open: Int?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        ScrollView {
-            ProfilePanel(title: "Training basics") {
-                ForEach(ProfileLessons.all) { lesson in
-                    DisclosureGroup(isExpanded: Binding(get: { open == lesson.id }, set: { open = $0 ? lesson.id : nil })) {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text(lesson.explanation).font(.subheadline).foregroundStyle(Sprint.muted)
-                            Button(lesson.read(in: read) ? "Close" : "Got it") {
-                                read |= 1 << lesson.id
-                                open = nil
-                            }
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(Sprint.s2, in: .rect(cornerRadius: 14))
-                            .accessibilityIdentifier("lessonRead-\(lesson.id)")
-                        }.padding(.bottom, 12)
-                    } label: {
-                        HStack {
-                            Text(lesson.title).font(.subheadline.weight(.semibold))
-                            if lesson.read(in: read) {
-                                Image(systemName: "checkmark").foregroundStyle(Sprint.green).accessibilityLabel("Read")
-                            }
-                        }.frame(minHeight: 52)
-                    }.accessibilityIdentifier("lesson-\(lesson.id)")
-                    Divider()
+        let lessons = ProfileLessons.all
+        let count = lessons.filter { $0.read(in: read) }.count
+        PrfPage(title: "Lessons", id: "lessonsPage") {
+            PrfTitle(label: "\(count) of \(lessons.count) read", title: "Lessons")
+            VStack(spacing: 0) {
+                ForEach(lessons) { lesson in
+                    PrfLessonRow(lesson: lesson, done: lesson.read(in: read), open: open == lesson.id,
+                                 last: lesson.id == lessons.last?.id) {
+                        withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) {
+                            open = open == lesson.id ? nil : lesson.id
+                        }
+                    } gotIt: {
+                        if !lesson.read(in: read) { Feel.success() }
+                        read |= 1 << lesson.id
+                        withAnimation(BruutSpring.pick(BruutSpring.settle, reduceMotion: reduceMotion)) { open = nil }
+                    }
                 }
-            }.padding(16)
+            }
+            .padding(.top, 12)
         }
-        .tint(.white)
-        .background(ProfileStyle.page.ignoresSafeArea())
-        .navigationTitle("Lessons")
-        .toolbarVisibility(.visible, for: .navigationBar)
-        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct PrfLessonRow: View {
+    let lesson: ProfileLessons.Lesson
+    let done: Bool
+    let open: Bool
+    let last: Bool
+    let toggle: () -> Void
+    let gotIt: () -> Void
+    @Environment(\.prfMetrics) private var m
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button(action: toggle) {
+                HStack(spacing: 12) {
+                    Text(lesson.title)
+                        .font(BruutFont.text(15, .semibold, type))
+                        .foregroundStyle(BruutColor.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    if done {
+                        BruutGlyphView(glyph: .check, size: 16, color: BruutColor.grey1)
+                            .accessibilityHidden(true)
+                    }
+                    BruutGlyphView(glyph: .chevron, size: 11, color: BruutColor.grey3)
+                        .rotationEffect(.degrees(open ? 90 : 0))
+                }
+                .padding(.vertical, 6)
+                .frame(minHeight: m.row1)
+                .contentShape(.rect)
+            }
+            .buttonStyle(PrfPress())
+            .accessibilityValue(done ? "Read" : "")
+            .accessibilityAddTraits(open ? .isSelected : [])
+            .accessibilityIdentifier("lesson-\(lesson.id)")
+            if open {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(lesson.explanation)
+                        .font(BruutFont.text(15, .medium, type))
+                        .foregroundStyle(BruutColor.grey1)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button(action: gotIt) {
+                        Text(done ? "Close" : "Got it")
+                            .font(BruutFont.text(15, .semibold, type))
+                            .foregroundStyle(BruutColor.text)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(Capsule().fill(BruutColor.raised))
+                            .overlay { Capsule().strokeBorder(BruutColor.rim2, lineWidth: 1) }
+                            .contentShape(.capsule)
+                    }
+                    .buttonStyle(PrfPress())
+                    .accessibilityIdentifier("lessonRead-\(lesson.id)")
+                }
+                .padding(.bottom, 14)
+                .transition(.opacity)
+            }
+        }
+        .overlay(alignment: .bottom) { if !last { PrfHair() } }
+        .padding(.horizontal, m.gutter)
     }
 }
