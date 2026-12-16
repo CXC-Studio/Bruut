@@ -135,7 +135,7 @@ struct WorkoutPreview: View {
         } message: {
             Text("This edit is only on screen. Check storage and save again in Edit.")
         }
-        .sheet(isPresented: $editing) { PlanEditorSheet() }
+        .navigationDestination(isPresented: $editing) { PlanEditorSheet() }
         .sheet(item: $pairing) { lift in
             PairSheet(lift: lift)
         }

@@ -58,8 +58,6 @@ struct TrnPage<Content: View, Foot: View>: View {
     @ViewBuilder var content: Content
     @ViewBuilder var foot: Foot
 
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var scrolled = false
     @State private var height: CGFloat = 874
@@ -104,6 +102,28 @@ struct TrnPage<Content: View, Foot: View>: View {
     }
 
     private func header(_ k: TrnMetrics) -> some View {
+        TrnHeaderBar(title: title, scrolled: scrolled, action: action, actionEnabled: actionEnabled,
+                     actionID: actionID, onAction: onAction, backID: backID, k: k)
+    }
+}
+
+/// A pushed page's header: the back circle, the title once the page's own
+/// title has scrolled under it, and an optional word on the right. Pages
+/// built on a List (the routine editor) use it on their own.
+struct TrnHeaderBar: View {
+    let title: String
+    let scrolled: Bool
+    var action: String? = nil
+    var actionEnabled = true
+    var actionID: String? = nil
+    var onAction: (() -> Void)? = nil
+    var backID = "back"
+    var onBack: (() -> Void)? = nil
+    let k: TrnMetrics
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
         ZStack {
             Text(title)
                 .font(BruutFont.text(17, .semibold, type))
@@ -116,7 +136,7 @@ struct TrnPage<Content: View, Foot: View>: View {
             HStack {
                 Button {
                     Feel.play(.tick)
-                    dismiss()
+                    if let onBack { onBack() } else { dismiss() }
                 } label: {
                     Circle().fill(BruutColor.raised)
                         .overlay { Circle().strokeBorder(BruutColor.rim2, lineWidth: 1) }

@@ -41,7 +41,7 @@ struct PlanEditorSheet: View {
     @State private var cardWidth: CGFloat = 340
 
     /// What the library is open for: a new lift, or a swap for one.
-    private enum Pick: Identifiable {
+    private enum Pick: Identifiable, Hashable {
         case add
         case replace(String)
         var isSwap: Bool {
@@ -75,21 +75,97 @@ struct PlanEditorSheet: View {
     /// the program's.
     private var pairsEditable: Bool { programDay == nil }
 
+    @State private var scrolled = false
+    @State private var height: CGFloat = 874
+    /// Delete routine was tapped once: the next tap deletes.
+    @State private var deleting = false
+    /// A program day's lift open in the program's own rule sheet.
+    @State private var editingProgramStyle: Lift?
+    @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var pageTitle: String { newPlan ? (existing == nil ? "New routine" : "Edit routine") : "Edit today" }
+
+    private var label: String {
+        if newPlan { return existing == nil ? "New routine" : "Your routine" }
+        return programDay == nil ? "Today" : "Program day · today"
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            top
-            card
-                .padding(.horizontal, Space.gutter)
-            Text("Swipe a lift left to swap or remove it.")
-                .font(TrainLook.statWord)
-                .foregroundStyle(TrainLook.quietInk)
-                .frame(maxWidth: .infinity)
-                .padding(.top, 14)
-                .padding(.bottom, 6)
+        let k = TrnMetrics.pick(height: height)
+        List {
+            Group {
+                TrnTitle(label: label, note: draft.isEmpty ? "" : TrnWords.liftsAndMinutes(draft),
+                         title: name.isEmpty ? pageTitle : name)
+                    .padding(.top, 4)
+                nameField(k)
+                    .padding(.top, k.m.small ? 12 : 16)
+                if newPlan { routineSetupRow.padding(.top, 8) }
+                TrnSection(title: "Lifts", note: draft.isEmpty ? "" : "\(draft.count)", top: k.m.small ? 20 : 24)
+                    .padding(.bottom, 8)
+                if draft.isEmpty {
+                    TrnNote(text: "No lifts yet")
+                        .padding(.bottom, 6)
+                }
+            }
+            .trnPlainRow()
+            ForEach(draft) { lift in
+                row(lift, k)
+                    .listRowInsets(EdgeInsets(top: 0, leading: k.gutter, bottom: 0, trailing: k.gutter))
+                    .listRowBackground(slice(lift, k))
+                    .listRowSeparator(.hidden)
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        if draft.count > 1 || newPlan {
+                            Button(role: .destructive) { remove(lift) } label: { Label("Remove", systemImage: "trash") }
+                        }
+                        Button { picking = .replace(lift.id) } label: { Label("Swap", systemImage: "arrow.left.arrow.right") }
+                            .tint(BruutColor.raised)
+                    }
+            }
+            .onMove { from, to in
+                draft.move(fromOffsets: from, toOffset: to)
+                prunePairs()
+            }
+            Group {
+                Button {
+                    Feel.play(.tick)
+                    picking = .add
+                } label: {
+                    TrnRow(title: draft.isEmpty ? "Add lifts" : "Add a lift", value: "\(ExerciseLibrary.everything.count)",
+                           valueColor: BruutColor.grey2, last: true) { TrnGlyph(kind: .plus) }
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 6)
+                .accessibilityIdentifier("planAddLift")
+                foot(k)
+            }
+            .trnPlainRow()
+            .moveDisabled(true)
         }
-        .background(Ahead.sheet)
-        .safeAreaInset(edge: .bottom, spacing: 0) { saveFoot }
-        .sheet(item: $picking) { pick in
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .scrollIndicators(.hidden)
+        .environment(\.defaultMinListRowHeight, 1)
+        .scrollDismissesKeyboard(.immediately)
+        .onScrollGeometryChange(for: Bool.self) { geo in
+            geo.contentOffset.y + geo.contentInsets.top > (k.m.small ? 52 : 60)
+        } action: { _, now in
+            guard now != scrolled else { return }
+            withAnimation(BruutSpring.pick(BruutSpring.fade, reduceMotion: reduceMotion)) { scrolled = now }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            TrnHeaderBar(title: pageTitle, scrolled: scrolled, action: "Save", actionEnabled: canSave, actionID: "planSave",
+                         onAction: { save() }, backID: "planCancel", k: k)
+        }
+        .environment(\.trnMetrics, k)
+        .background {
+            BruutColor.page
+                .ignoresSafeArea()
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        }
+        .aheadPage()
+        .background(BruutColor.page.ignoresSafeArea())
+        .navigationDestination(item: $picking) { pick in
             ExerciseLibraryView(onPick: { e in
                 switch pick {
                 case .add:
@@ -104,33 +180,32 @@ struct PlanEditorSheet: View {
                     renamePair(old.id, to: fresh.id)
                 }
                 savedRoutine = false
-            }, swapping: pick.isSwap)
+            }, title: pick.isSwap ? "Swap a lift" : "Add a lift", swapping: pick.isSwap, pushed: true)
         }
-        .sheet(item: $editingStyle) { lift in
-            if programDay != nil {
-                // A program's day keeps the program's own range rule.
-                RepStyleSheet(lift: lift, editable: canChooseStyle(lift), editRest: partner(of: lift.id) == nil,
-                              program: true, scope: "This change stays in the draft until you save the plan.",
-                              submit: "Apply", range: ranges[lift.id], preferred: pendingPace) { revised, range, preference in
-                    guard let i = draft.firstIndex(where: { $0.id == lift.id }) else { return false }
-                    if let preference { pendingPace = preference }
-                    draft[i] = revised
-                    ranges[lift.id] = range
-                    savedRoutine = false
-                    return true
-                }
-            } else {
-                ProgressionSheet(lift: lift, routineDefault: newPlan ? progression : nil,
-                                 editRest: partner(of: lift.id) == nil,
-                                 scope: "This change stays in the draft until you save the plan.", submit: "Apply") { revised in
-                    guard let i = draft.firstIndex(where: { $0.id == lift.id }) else { return false }
-                    draft[i] = revised
-                    savedRoutine = false
-                    return true
-                }
+        .navigationDestination(item: $editingStyle) { lift in
+            ProgressionSheet(lift: lift, routineDefault: newPlan ? progression : nil,
+                             editRest: partner(of: lift.id) == nil,
+                             scope: "Kept when you save.", submit: "Done") { revised in
+                guard let i = draft.firstIndex(where: { $0.id == lift.id }) else { return false }
+                draft[i] = revised
+                savedRoutine = false
+                return true
             }
         }
-        .sheet(isPresented: $editingRoutineSetup) {
+        .sheet(item: $editingProgramStyle) { lift in
+            // A program's day keeps the program's own range rule.
+            RepStyleSheet(lift: lift, editable: canChooseStyle(lift), editRest: partner(of: lift.id) == nil,
+                          program: true, scope: "This change stays in the draft until you save the plan.",
+                          submit: "Apply", range: ranges[lift.id], preferred: pendingPace) { revised, range, preference in
+                guard let i = draft.firstIndex(where: { $0.id == lift.id }) else { return false }
+                if let preference { pendingPace = preference }
+                draft[i] = revised
+                ranges[lift.id] = range
+                savedRoutine = false
+                return true
+            }
+        }
+        .navigationDestination(isPresented: $editingRoutineSetup) {
             RoutineProgressionSheet(initial: progression, lifts: draft, useSuggestions: {
                 // Only exercises with no rule of their own; nothing is saved until the plan is.
                 draft = draft.map { $0.takingSuggestion() }
@@ -156,7 +231,10 @@ struct PlanEditorSheet: View {
             Text(programDay == nil ? "Your draft stays open. Check storage and try again." : "Check the selected program, equipment and workout day. Reopen Edit before trying again.")
         }
         .onChange(of: name) { savedRoutine = false }
-        .onChange(of: draft.map(\.id)) { savedRoutine = false }
+        .onChange(of: draft.map(\.id)) {
+            savedRoutine = false
+            deleting = false
+        }
         .onAppear {
             // The screenshot walk's editor stop is up (StageTimer asks again
             // until it is).
@@ -187,189 +265,65 @@ struct PlanEditorSheet: View {
             }
             prunePairs()
         }
-        .bruutSheet([.large])
     }
 
-    /// "Edit today" and the × top right of the sheet.
-    private var top: some View {
-        HStack {
-            Text(newPlan ? (existing == nil ? "New routine" : "Edit routine") : "Edit today")
-                .font(TrainLook.sheetTitle)
-                .foregroundStyle(Color.white)
-                .accessibilityAddTraits(.isHeader)
-            Spacer()
-            Button { dismiss() } label: {
-                Image(systemName: "xmark")
-                    .font(.footnote.weight(.bold))
-                    .foregroundStyle(Color.white)
-                    .frame(width: 36, height: 36)
-                    .background(Sprint.s2, in: .circle)
-                    .frame(width: 44, height: 44)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Cancel")
-            .accessibilityIdentifier("planCancel")
-        }
-        .padding(.horizontal, Space.gutter + 4)
-        .padding(.top, Space.g4)
-        .padding(.bottom, Space.g3)
-    }
+    // MARK: Pieces
 
-    // MARK: The card
-
-    /// The day card: its eyebrow and "Hold to drag", the name with a pencil,
-    /// the lifts and sets, then every lift and Add a lift.
-    private var card: some View {
-        let now = HomeDemo.now
-        let cal = TrainingLog.calendar
-        let weekday = (cal.component(.weekday, from: now) + 5) % 7
-        let eyebrow = newPlan ? (existing == nil ? "New routine" : "Edit routine") : TrainCardWords.eyebrow(weekday: weekday, day: cal.component(.day, from: now), tail: "Today")
-        // The name at its width, the pencil after it, the numbers on the
-        // same line when they fit, else under it.
-        let inner = cardWidth - 32
-        let titleWidth = min(max(80, inner - 34), HomeLook.titleWidth(name.isEmpty ? "Name it" : name, size: TrainLook.titleSize) + 12)
-        let inline = titleWidth + 34 + 150 <= inner
-        let stats = TrainStats(stats: [TrainStat(value: "\(draft.count)", word: draft.count == 1 ? "lift" : "lifts"),
-                                       TrainStat(value: "\(sets)", word: sets == 1 ? "set" : "sets")])
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                TrainCaps(text: eyebrow)
-                Spacer()
-                TrainCaps(text: "Hold to drag", color: TrainLook.second)
-            }
-            .frame(height: 14)
-            .padding(.horizontal, 18)
-            .padding(.top, 18)
-            HStack(alignment: .lastTextBaseline, spacing: Space.g2) {
-                TextField("Name it", text: $name)
-                    .font(TrainLook.title)
-                    .tracking(-0.045 * TrainLook.titleSize)
-                    .foregroundStyle(Color.white)
-                    .textInputAutocapitalization(.words)
-                    .submitLabel(.done)
-                    .focused($naming)
-                    .frame(width: titleWidth, height: 40)
-                    .accessibilityIdentifier("planName")
-                Button { naming = true } label: {
-                    Image(systemName: "pencil")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(TrainLook.quietInk)
-                        .frame(width: 30, height: 40)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Rename")
-                Spacer(minLength: 0)
-                if inline { stats }
-            }
+    /// The name in its field (planName).
+    private func nameField(_ k: TrnMetrics) -> some View {
+        TextField("Name it, like “Arms and abs”", text: $name)
+            .font(BruutFont.text(17, .semibold, type))
+            .foregroundStyle(BruutColor.text)
+            .tint(BruutColor.red)
+            .textInputAutocapitalization(.words)
+            .submitLabel(.done)
+            .focused($naming)
             .padding(.horizontal, 16)
-            .padding(.top, 6)
-            if !inline {
-                stats
-                    .padding(.horizontal, 18)
-                    .padding(.top, 2)
-            }
-            if newPlan { routineSetupRow }
-            List {
-                ForEach(draft) { lift in
-                    row(lift)
-                        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
-                        .listRowBackground(pairBackground(lift))
-                        .listRowSeparatorTint(TrainLook.hairline)
-                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                            if draft.count > 1 {
-                                Button(role: .destructive) { remove(lift) } label: { Label("Remove", systemImage: "trash") }
-                            }
-                            Button { picking = .replace(lift.id) } label: { Label("Swap", systemImage: "arrow.left.arrow.right") }
-                                .tint(Sprint.s3)
-                        }
-                }
-                .onMove { from, to in
-                    draft.move(fromOffsets: from, toOffset: to)
-                    prunePairs()
-                }
-                Button { picking = .add } label: {
-                    HStack(spacing: 11) {
-                        Image(systemName: "plus").font(.subheadline.weight(.bold)).frame(width: 22)
-                        Text("Add a lift").font(TrainLook.rowName)
-                        Spacer()
-                        Text("from \(ExerciseLibrary.all.count)").font(TrainLook.statWord).foregroundStyle(Ahead.columnInk)
-                    }
-                    .foregroundStyle(TrainLook.second)
-                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden, edges: .bottom)
-                .moveDisabled(true)
-                .accessibilityIdentifier("planAddLift")
-            }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .environment(\.defaultMinListRowHeight, 44)
-            .padding(.top, 10)
-        }
-        .background(TrainCardBackground())
-        .clipShape(.rect(cornerRadius: HomeLook.cardRadius, style: .continuous))
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { cardWidth = $0 }
+            .frame(minHeight: 48)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(BruutColor.surface))
+            .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(BruutColor.rim, lineWidth: 1) }
+            .padding(.horizontal, k.gutter)
+            .accessibilityLabel("Routine name")
+            .accessibilityIdentifier("planName")
     }
 
     /// Progression for the whole routine: one setup every exercise follows
     /// unless it has its own.
     private var routineSetupRow: some View {
-        Button { editingRoutineSetup = true } label: {
-            HStack(spacing: 11) {
-                Image(systemName: "chart.line.uptrend.xyaxis")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(TrainLook.second)
-                    .frame(width: 22)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Progression").font(TrainLook.rowName).foregroundStyle(Color.white)
-                    Text(progression?.summary ?? "Each exercise sets its own")
-                        .font(TrainLook.rowScheme).foregroundStyle(TrainLook.quietInk).monospacedDigit()
-                        .lineLimit(1).minimumScaleFactor(0.8)
-                }
-                Spacer(minLength: Space.g1)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(TrainLook.quietInk)
+        Button {
+            Feel.play(.tick)
+            editingRoutineSetup = true
+        } label: {
+            TrnRow(title: "Progression", sub: progression.map { TrnWords.rule($0) } ?? "Each lift sets its own", last: true) {
+                TrnGlyph(kind: .ramp)
             }
-            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-            .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 16)
-        .padding(.top, 10)
         .accessibilityLabel("Progression for this routine")
         .accessibilityValue(progression?.summary ?? "Each exercise sets its own")
         .accessibilityIdentifier("routineProgression")
     }
 
-    /// The routine's setup changed: lifts that follow it take the new one.
-    private func applyRoutineSetup(_ value: ProgressionSetup?) {
-        progression = value
-        if let value {
-            draft = draft.map { $0.following(value, previous: appliedProgression) }
-        }
-        appliedProgression = value
-        savedRoutine = false
+    /// The routine's lifts sit on one card: each row's slice of it.
+    private func slice(_ lift: Lift, _ k: TrnMetrics) -> some View {
+        let first = draft.first?.id == lift.id
+        let last = draft.last?.id == lift.id
+        return UnevenRoundedRectangle(topLeadingRadius: first ? 20 : 0, bottomLeadingRadius: last ? 20 : 0,
+                                      bottomTrailingRadius: last ? 20 : 0, topTrailingRadius: first ? 20 : 0,
+                                      style: .continuous)
+            .fill(BruutColor.surface)
+            .padding(.horizontal, k.gutter)
+            .padding(.top, first ? 0 : -1)
     }
 
     /// "10–12 reps · +1 rep · next step · routine", an older style's
-    /// summary, or "Reps and rest".
-    private func styleLabel(_ lift: Lift) -> String {
-        guard let style = lift.repStyle else { return "Reps and rest" }
-        let paused = style.paused == true ? " · paused" : ""
-        if newPlan, lift.follows(progression) { return "\(style.summary) · routine\(paused)" }
-        return style.summary + paused
-    }
-
-    /// A superset's rows sit on white 3.5%.
-    private func pairBackground(_ lift: Lift) -> Color {
-        partner(of: lift.id) == nil ? Color.clear : Color.white.opacity(0.035)
+    /// summary, or nil.
+    private func styleLabel(_ lift: Lift) -> String? {
+        guard let style = lift.repStyle else { return nil }
+        let paused = style.paused == true ? " · held" : ""
+        let words = TrnWords.rule(style) ?? style.summary
+        if newPlan, lift.follows(progression) { return "\(words) · routine\(paused)" }
+        return words + paused
     }
 
     private func partner(of id: String) -> (other: String, isFirst: Bool)? {
@@ -378,92 +332,119 @@ struct PlanEditorSheet: View {
         return nil
     }
 
-    /// Grip, the lift (A1 or A2 in a superset) over "sets of 8 · 155 lb",
-    /// the sets stepper and the link circle; a superset's first row carries
-    /// its caps and Break.
-    private func row(_ lift: Lift) -> some View {
+    /// A lift: its figure, name (A1 or A2 in a superset) over its sets and
+    /// rule (a tap opens its progression), the sets stepper and the remove
+    /// key. A superset's first row carries its label and Break.
+    private func row(_ lift: Lift, _ k: TrnMetrics) -> some View {
         let p = partner(of: lift.id)
         let index = draft.firstIndex(where: { $0.id == lift.id }) ?? 0
         let canLink = pairsEditable && p == nil && index + 1 < draft.count && partner(of: draft[index + 1].id) == nil
+        let large = type.isAccessibilitySize
+        let line = [detail(lift), styleLabel(lift)].compactMap { $0 }.joined(separator: " · ")
         return VStack(alignment: .leading, spacing: 0) {
             if let p, p.isFirst {
                 HStack {
-                    TrainCaps(text: "Superset · rest \(TimeInterval(pairRest[lift.id] ?? 90).clock) after both")
-                    Spacer()
+                    BruutEyebrow(text: "Superset · rest \(TimeInterval(pairRest[lift.id] ?? 90).clock) after both")
+                    Spacer(minLength: 8)
                     if pairsEditable {
                         Button("Break") {
+                            Feel.play(.tick)
                             pairs[lift.id] = nil
                             pairRest[lift.id] = nil
                         }
-                        .font(TrainLook.chip)
-                        .foregroundStyle(TrainLook.second)
+                        .font(BruutFont.text(13, .semibold, type))
+                        .foregroundStyle(BruutColor.grey1)
+                        .frame(minHeight: 44)
                         .buttonStyle(.borderless)
                         .accessibilityIdentifier("planBreak-\(lift.id)")
                     }
                 }
-                .padding(.leading, 30)
-                .frame(minHeight: 34)
+                .padding(.top, 6)
             }
-            HStack(spacing: 10) {
-                Image(systemName: "line.3.horizontal")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(TrainLook.quietInk)
-                    .frame(width: 20)
-                    .accessibilityHidden(true)
-                if let p {
-                    Text(p.isFirst ? "A1" : "A2")
-                        .font(TrainLook.rowCaps)
-                        .foregroundStyle(TrainLook.quietInk)
-                        .frame(width: 22, alignment: .leading)
-                }
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(lift.name).font(TrainLook.rowName).foregroundStyle(Color.white).lineLimit(1).minimumScaleFactor(0.8)
-                    Text(detail(lift)).font(TrainLook.rowScheme).foregroundStyle(TrainLook.quietInk).monospacedDigit()
-                        .lineLimit(1).minimumScaleFactor(0.8)
-                }
-                Spacer(minLength: Space.g1)
-                stepper(lift)
-                if pairsEditable {
-                    Button { link(lift, at: index) } label: {
-                        Image(systemName: "link")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(TrainLook.second)
-                            .frame(width: 30, height: 30)
-                            .background(Sprint.s2, in: .circle)
-                            .frame(width: 34, height: 44)
-                            .contentShape(.rect)
+            HStack(spacing: 8) {
+                Button {
+                    guard TrainingMode.canTrain else { return }
+                    Feel.play(.tick)
+                    if programDay != nil { editingProgramStyle = lift } else { editingStyle = lift }
+                } label: {
+                    HStack(spacing: 12) {
+                        BruutLiftIcon(key: BruutIcons.key(lift: lift.name), size: 22, color: BruutColor.grey1)
+                            .frame(width: 24)
+                        VStack(alignment: .leading, spacing: 1) {
+                            HStack(spacing: 6) {
+                                if let p {
+                                    Text(p.isFirst ? "A1" : "A2")
+                                        .font(BruutFont.text(11, .bold, type))
+                                        .foregroundStyle(BruutColor.grey2)
+                                }
+                                Text(lift.name)
+                                    .font(BruutFont.text(15, .semibold, type))
+                                    .foregroundStyle(BruutColor.text)
+                                    .lineLimit(large ? 3 : 1)
+                            }
+                            Text(line)
+                                .font(BruutFont.text(13, .medium, type))
+                                .foregroundStyle(BruutColor.grey2)
+                                .monospacedDigit()
+                                .lineLimit(large ? 4 : 2)
+                            if lift.repStyle?.isValid(count: lift.sets) == false {
+                                Text("Check the rep goal for this many sets.")
+                                    .font(BruutFont.text(13, .semibold, type))
+                                    .foregroundStyle(BruutColor.redText)
+                            }
+                        }
+                        Spacer(minLength: 0)
                     }
-                    .buttonStyle(.borderless)
-                    .opacity(canLink ? 1 : 0)
-                    .disabled(!canLink)
-                    .accessibilityHidden(!canLink)
-                    .accessibilityLabel("Superset \(lift.name) with the next lift")
-                    .accessibilityIdentifier("planLink-\(lift.id)")
-                }
-            }
-            .frame(minHeight: 56)
-            if TrainingMode.canTrain {
-                Button { editingStyle = lift } label: {
-                    Label(styleLabel(lift), systemImage: "slider.horizontal.3")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(TrainLook.second)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        .contentShape(.rect)
+                    .padding(.vertical, k.m.small ? 7 : 9)
+                    .contentShape(.rect)
                 }
                 .buttonStyle(.borderless)
-                .accessibilityLabel("Edit reps and rest for \(lift.name)")
-                .accessibilityValue(lift.repStyle?.summary ?? "Plan rule")
+                .accessibilityLabel(lift.name)
+                .accessibilityValue(line)
+                .accessibilityHint(TrainingMode.canTrain ? "Reps and progression" : "")
                 .accessibilityIdentifier("planStyle-\(lift.id)")
-                if lift.repStyle?.isValid(count: lift.sets) == false {
-                    Text("Review the rep goal for this set count before saving.").tSub()
+                setsStepper(lift)
+                if draft.count > 1 || newPlan {
+                    TrnRemoveKey(label: "Remove \(lift.name)") {
+                        Feel.play(.tick)
+                        remove(lift)
+                    }
+                    .buttonStyle(.borderless)
+                    .padding(.trailing, -8)
                 }
+            }
+            .frame(minHeight: k.m.small ? 52 : 56)
+        }
+        .padding(.horizontal, k.pad)
+        .overlay(alignment: .bottom) {
+            if draft.last?.id != lift.id {
+                Rectangle().fill(BruutColor.hair).frame(height: 1).padding(.leading, k.pad + 36).padding(.trailing, k.pad)
+            }
+        }
+        .contextMenu {
+            Button("Swap", systemImage: "arrow.left.arrow.right") { picking = .replace(lift.id) }
+            if canLink {
+                Button("Superset with the next lift", systemImage: "link") { link(lift, at: index) }
+            }
+            if pairsEditable, p != nil {
+                Button("Break the superset", systemImage: "link") {
+                    let first = (p?.isFirst ?? false) ? lift.id : (p?.other ?? "")
+                    pairs[first] = nil
+                    pairRest[first] = nil
+                }
+            }
+            if draft.count > 1 || newPlan {
+                Button("Remove", systemImage: "minus.circle", role: .destructive) { remove(lift) }
             }
         }
         .accessibilityElement(children: .contain)
+        .accessibilityActions {
+            if canLink { Button("Superset with the next lift") { link(lift, at: index) } }
+            Button("Swap") { picking = .replace(lift.id) }
+        }
     }
 
-    /// "sets of 8 · 185 lb", "sets of 10 · 70 lb each", "sets of 12".
+    /// "sets of 8 · 185 lb", "8–12 reps · 70 lb each", "sets of 12".
     private func detail(_ lift: Lift) -> String {
         let reps: String
         if let range = ranges[lift.id] {
@@ -479,79 +460,115 @@ struct PlanEditorSheet: View {
         return "\(reps) · \(lift.weightText(lift.today))"
     }
 
-    /// − 3 +: the sets, 1 to 12, on #232327.
-    private func stepper(_ lift: Lift) -> some View {
+    /// − 3 +: the sets, 1 to 12.
+    private func setsStepper(_ lift: Lift) -> some View {
         HStack(spacing: 0) {
             Button { change(lift, by: -1) } label: {
-                Image(systemName: "minus").font(.caption.weight(.bold)).frame(width: 30, height: 44)
+                BruutGlyphShape(d: "M2.5 7h9")
+                    .stroke(lift.sets > 1 ? BruutColor.text : BruutColor.grey3, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    .frame(width: 11, height: 11)
+                    .frame(width: 30, height: 44)
+                    .contentShape(.rect)
             }
             .buttonStyle(.borderless)
             .disabled(lift.sets <= 1)
-            .accessibilityLabel("One set fewer of \(lift.name)")
             Text("\(lift.sets)")
-                .font(TrainLook.stepper)
+                .font(BruutFont.wide(15, type))
+                .foregroundStyle(BruutColor.text)
                 .frame(minWidth: 18)
                 .contentTransition(.numericText(value: Double(lift.sets)))
-                .accessibilityLabel("\(lift.sets) sets")
             Button { change(lift, by: 1) } label: {
-                Image(systemName: "plus").font(.caption.weight(.bold)).frame(width: 30, height: 44)
+                BruutGlyphShape(d: "M2.5 7h9M7 2.5v9")
+                    .stroke(lift.sets < 12 ? BruutColor.text : BruutColor.grey3, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    .frame(width: 11, height: 11)
+                    .frame(width: 30, height: 44)
+                    .contentShape(.rect)
             }
             .buttonStyle(.borderless)
             .disabled(lift.sets >= 12)
-            .accessibilityLabel("One more set of \(lift.name)")
         }
-        .foregroundStyle(.white)
         .frame(height: 34)
-        .background(HomeLook.planned, in: .capsule)
+        .background(Capsule().fill(BruutColor.raised))
+        .overlay { Capsule().strokeBorder(BruutColor.rim2, lineWidth: 1).allowsHitTesting(false) }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Sets of \(lift.name)")
+        .accessibilityValue("\(lift.sets)")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: if lift.sets < 12 { change(lift, by: 1) }
+            case .decrement: if lift.sets > 1 { change(lift, by: -1) }
+            @unknown default: break
+            }
+        }
+    }
+
+    // MARK: The foot
+
+    /// What Save does, save as a routine (today's edit), and delete (a
+    /// saved routine).
+    @ViewBuilder
+    private func foot(_ k: TrnMetrics) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !TrainKit.valid(routineTitle) {
+                TrnNote(text: "Use a shorter name: three lines and 42 characters at most.", color: BruutColor.redText)
+                    .padding(.top, 12)
+            }
+            TrnNote(text: newPlan ? "Save keeps it in Your routines." : programDay == nil
+                    ? "Save makes it what Start opens, today and next time." : "Save keeps it for this day, each time it comes round.")
+                .padding(.top, 12)
+            if !newPlan && ranges.isEmpty {
+                Button { saveRoutine() } label: {
+                    TrnRow(title: savedRoutine ? "Saved to your routines" : "Also save as a routine", chevron: false, last: true,
+                           dim: savedRoutine) { TrnGlyph(kind: .plus) }
+                }
+                .buttonStyle(.plain)
+                .disabled(!canSave || savedRoutine || !TrainKit.valid(routineTitle))
+                .accessibilityHint("Your routines sit on Train, ready for another day.")
+                .accessibilityIdentifier("planSaveRoutine")
+                .padding(.top, 8)
+            }
+            if let existing {
+                Group {
+                    if deleting {
+                        Button {
+                            Feel.play(.nope)
+                            deleting = false
+                            // The routine's page closes itself (and this one) once it is gone.
+                            if !SavedRoutines.remove(existing) { saveFailed = true }
+                        } label: { Text("Delete this routine") }
+                            .buttonStyle(BruutRedKeyStyle(height: 48))
+                            .accessibilityIdentifier("deleteRoutineConfirm")
+                    } else {
+                        Button {
+                            Feel.play(.tick)
+                            deleting = true
+                        } label: { Text("Delete routine") }
+                            .buttonStyle(BruutKeyStyle(height: 48, ink: BruutColor.grey1))
+                            .accessibilityIdentifier("deleteRoutine")
+                    }
+                }
+                .padding(.horizontal, k.gutter)
+                .padding(.top, k.m.small ? 20 : 28)
+                if deleting {
+                    TrnNote(text: "Tap again · past workouts stay")
+                        .padding(.top, 8)
+                }
+            }
+            Color.clear.frame(height: 24)
+        }
+    }
+
+    /// The routine's setup changed: lifts that follow it take the new one.
+    private func applyRoutineSetup(_ value: ProgressionSetup?) {
+        progression = value
+        if let value {
+            draft = draft.map { $0.following(value, previous: appliedProgression) }
+        }
+        appliedProgression = value
+        savedRoutine = false
     }
 
     // MARK: Save
-
-    /// Routine (grey) and Save (the one white button), and what Save does.
-    private var saveFoot: some View {
-        VStack(spacing: Space.g2) {
-            HStack(spacing: 10) {
-                if !newPlan && ranges.isEmpty {
-                    Button { saveRoutine() } label: {
-                        Text(savedRoutine ? "Saved" : "Routine")
-                            .font(TrainLook.quiet)
-                            .foregroundStyle(HomeLook.quietInk)
-                            .frame(width: 132, height: 56)
-                            .background(Sprint.s2, in: .capsule)
-                            .overlay { Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1) }
-                            .contentShape(.capsule)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(!canSave || savedRoutine || !TrainKit.valid(routineTitle))
-                    .accessibilityLabel(savedRoutine ? "Saved to your plans" : "Save as a plan")
-                    .accessibilityHint("Your plans sit on Train under Plans, ready for another day.")
-                    .accessibilityIdentifier("planSaveRoutine")
-                }
-                Button { save() } label: {
-                    Text("Save \(draft.count) \(draft.count == 1 ? "lift" : "lifts")")
-                        .font(TrainLook.go)
-                        .foregroundStyle(Sprint.onPrimary)
-                        .frame(maxWidth: .infinity, minHeight: 56)
-                        .background(Sprint.primary, in: .capsule)
-                        .contentShape(.capsule)
-                }
-                .pressFeel()
-                .disabled(!canSave)
-                .opacity(canSave ? 1 : 0.4)
-                .accessibilityIdentifier("planSave")
-            }
-            if !TrainKit.valid(routineTitle) {
-                Text("Use a shorter routine name that fits three lines and 42 characters.").font(.footnote)
-            }
-            Text(newPlan ? "Save to Routines to start any day." : programDay == nil ? "Start opens this plan, today and next time." : "Start opens this day, each time it comes round.")
-                .font(TrainLook.statWord)
-                .foregroundStyle(TrainLook.quietInk)
-        }
-        .padding(.horizontal, Space.gutter)
-        .padding(.top, Space.g2)
-        .padding(.bottom, Space.g2)
-        .background(Ahead.sheet)
-    }
 
     private func saveRoutine() {
         let title = routineTitle
@@ -611,7 +628,7 @@ struct PlanEditorSheet: View {
     }
 
     private func remove(_ lift: Lift) {
-        guard draft.count > 1 else { return }
+        guard draft.count > 1 || newPlan else { return }
         draft.removeAll { $0.id == lift.id }
         ranges[lift.id] = nil
         prunePairs()
@@ -1126,5 +1143,15 @@ struct RepStyleRouteSheet: View {
             }
         }
         .bruutSheet([.medium, .large])
+    }
+}
+
+private extension View {
+    /// A List row with no inset, background or separator: the page draws
+    /// its own.
+    func trnPlainRow() -> some View {
+        listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
     }
 }
