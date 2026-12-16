@@ -194,7 +194,7 @@ struct PlanEditorSheet: View {
                 return true
             }
         }
-        .sheet(item: $editingProgramStyle) { lift in
+        .navigationDestination(item: $editingProgramStyle) { lift in
             // A program's day keeps the program's own range rule.
             RepStyleSheet(lift: lift, editable: canChooseStyle(lift), editRest: partner(of: lift.id) == nil,
                           program: true, scope: "This change stays in the draft until you save the plan.",
@@ -836,6 +836,7 @@ private struct RepStyleSheet: View {
     @State private var draft: RepStyleDraft
     @State private var failed = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var type
 
     init(lift: Lift, editable: Bool, editRest: Bool, program: Bool, scope: String,
          submit: String, range: ProgramRangeEdit? = nil, preferred: RepPace? = nil,
@@ -853,206 +854,349 @@ private struct RepStyleSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    Text(lift.name).font(.headline)
-                    Text(scope)
-                    if editable {
-                        Picker("Progression", selection: $draft.choice) {
-                            Text(program ? "Use the program rule" : "Use the routine rule").tag(RepStyle.Kind?.none)
-                            ForEach(RepStyle.Kind.allCases, id: \.self) { kind in
-                                Text(kind.title).tag(Optional(kind))
-                            }
-                        }
-                        .accessibilityIdentifier("repStyle")
-                    } else {
-                        Text("The program controls this lift. Edit a range on a regular training day or create a separate routine.")
+        TrnPage(title: "Reps and rest", action: submit,
+                actionEnabled: draft.result != nil && (editable || editRest), actionID: "saveRepStyle",
+                onAction: save) {
+            TrnTitle(label: "Reps and rest", title: lift.name)
+            TrnNote(text: scope, size: 15, color: BruutColor.grey1)
+                .padding(.top, 8)
+            if editable {
+                TrnSection(title: "Progression")
+                ObFlow(spacing: 8) {
+                    TrnChip(text: program ? "Use the program rule" : "Use the routine rule", on: draft.choice == nil,
+                            id: "repStyle-rule") { draft.choice = nil }
+                    ForEach(RepStyle.Kind.allCases, id: \.self) { kind in
+                        TrnChip(text: kind.title, on: draft.choice == kind, id: "repStyle-\(kind.rawValue)") { draft.choice = kind }
                     }
                 }
-                if program && editable && draft.choice == nil {
-                    Section("Program rule") {
-                        Toggle("Set a new program range", isOn: $draft.editRange)
-                            .accessibilityIdentifier("customProgramRange")
-                        if draft.editRange {
-                            Stepper("Minimum \(draft.low)", value: $draft.low, in: 1...99)
-                                .accessibilityIdentifier("programMinimum")
-                            Stepper("Maximum \(draft.high)", value: $draft.high, in: 2...100)
-                                .accessibilityIdentifier("programMaximum")
-                            if draft.high <= draft.low { Text("Choose a maximum above the minimum.") }
-                            Text("Restart this slot at the minimum. After a hit, build each set from the reps you logged. All sets at the top can earn one weight step.")
-                            Text("This program-specific rule applies to this exercise on this day. It stays separate from saved routines.")
-                        }
-                    }
-                    if draft.editRange && lift.equipment.hasWeight { startingWeight }
-                }
-                if editable, let style = draft.style {
-                    repControls(style)
-                    if lift.equipment.hasWeight { startingWeight }
-                    Section {
-                        if !style.maintaining {
-                            Toggle("Repeat the current target until I resume", isOn: $draft.paused)
-                                .accessibilityIdentifier("pauseProgression")
-                        }
-                        Text(style.explain(count: lift.sets, perSide: lift.unilateral,
-                                           permitsLoad: lift.equipment.hasWeight && lift.equipment != .assisted))
-                        if style.kind != .paced {
-                            Text("A new rule or starting weight begins at \(style.low) reps. Earlier workouts stay in your history.")
-                        }
-                        if program {
-                            Text("This change applies to this exercise on this day of the program. A total goal or personal pace keeps the selected number of sets.")
-                        }
-                    }
-                }
-                if editRest {
-                    Section("Rest after each set") {
-                        let preview = draft.restPreview
-                        Text("\(preview.source.rawValue) · \(preview.seconds) seconds")
-                        Stepper("\(draft.rest) seconds", value: Binding(get: { draft.rest }, set: {
-                            draft.rest = $0
-                            draft.restOrigin = .plan
-                        }), in: 0...3600, step: 15)
-                        .accessibilityIdentifier("liftRestSeconds")
-                        if draft.restOrigin != .plan {
-                            Button("Use exactly \(draft.rest) seconds") { draft.restOrigin = .plan }
-                        } else {
-                            Button("Use the suggested timer") { draft.restOrigin = .suggested }
-                        }
-                    }
-                } else if editable {
-                    Text("Superset rest follows the pair.")
-                }
-                if failed { Text("The plan changed. Close and reopen this sheet to check it.") }
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("repStyle")
+                .trnGutter()
+            } else {
+                TrnNote(text: "The program controls this lift. Edit a range on a regular training day or create a separate routine.")
+                    .padding(.top, 12)
             }
-            .navigationTitle("Reps and rest")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+            if program && editable && draft.choice == nil { programRule }
+            if editable, let style = draft.style {
+                repControls(style)
+                if draft.choice == .paced { paceControls(style) }
+                if lift.equipment.hasWeight {
+                    TrnSection(title: "Starting weight")
+                    startingWeight
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(submit) {
-                        guard TrainingMode.canTrain, let change = draft.result, commit(change, draft.programRange, draft.choice == .paced && draft.remember ? draft.pace : nil) else {
-                            failed = true
-                            return
-                        }
-                        dismiss()
+                VStack(alignment: .leading, spacing: 6) {
+                    if !style.maintaining {
+                        TrnToggleRow(title: "Hold", sub: "Repeat the current target until I resume.",
+                                     isOn: $draft.paused, id: "pauseProgression", last: true)
                     }
-                    .disabled(draft.result == nil || (!editable && !editRest))
-                    .accessibilityIdentifier("saveRepStyle")
+                    TrnNote(text: style.explain(count: lift.sets, perSide: lift.unilateral,
+                                                permitsLoad: lift.equipment.hasWeight && lift.equipment != .assisted))
+                    if style.kind != .paced {
+                        TrnNote(text: "A new rule or starting weight begins at \(style.low) reps. Earlier workouts stay in your history.")
+                    }
+                    if program {
+                        TrnNote(text: "This change applies to this exercise on this day of the program. A total goal or personal pace keeps the selected number of sets.")
+                    }
+                }
+                .padding(.top, 12)
+            }
+            if editRest {
+                TrnSection(title: "Rest after each set")
+                rest
+            } else if editable {
+                TrnNote(text: "Superset rest follows the pair.")
+                    .padding(.top, 12)
+            }
+            if failed {
+                TrnNote(text: "The plan changed. Go back and open this again.", color: BruutColor.redText)
+                    .padding(.top, 8)
+            }
+        }
+    }
+
+    private func save() {
+        guard TrainingMode.canTrain, let change = draft.result,
+              commit(change, draft.programRange, draft.choice == .paced && draft.remember ? draft.pace : nil) else {
+            Feel.play(.nope)
+            failed = true
+            return
+        }
+        Feel.play(.done)
+        dismiss()
+    }
+
+    /// A program day's own range for this lift.
+    @ViewBuilder
+    private var programRule: some View {
+        TrnSection(title: "Program rule")
+        VStack(spacing: 0) {
+            TrnToggleRow(title: "Set a new program range", isOn: $draft.editRange, id: "customProgramRange",
+                         last: !draft.editRange)
+            if draft.editRange {
+                line("Minimum") {
+                    count(draft.low, in: 1...99, label: "Minimum reps", id: "programMinimum") { draft.low = $0 }
+                }
+                line("Maximum", last: true) {
+                    count(draft.high, in: 2...100, label: "Maximum reps", id: "programMaximum") { draft.high = $0 }
                 }
             }
         }
-        .bruutSheet([.large])
-    }
-
-    private func repControls(_ style: RepStyle) -> some View {
-        Section("Targets for \(lift.sets) sets") {
-            Stepper(draft.isRange ? "Minimum \(draft.low)" : "\(draft.low) reps", value: $draft.low, in: 1...100)
-                .accessibilityIdentifier("repMinimum")
-            if draft.isRange {
-                Stepper("Maximum \(draft.high)", value: $draft.high, in: 2...100)
-                    .accessibilityIdentifier("repMaximum")
-            }
-            if draft.choice == .paced { paceControls(style) }
-            if draft.choice == .together {
-                let choices = TrainLayout.jumpSteps(low: draft.low, high: draft.high)
-                if !choices.isEmpty {
-                    let index = choices.firstIndex(where: { $0 <= draft.step }) ?? 0
-                    Stepper("\(style.rungs.count) jumps · \(style.rungs.map(String.init).joined(separator: " → "))",
-                            value: Binding(get: { index }, set: { draft.step = choices[$0] }),
-                            in: 0...(choices.count - 1))
-                        .accessibilityIdentifier("repStep")
+        if draft.editRange {
+            VStack(alignment: .leading, spacing: 6) {
+                if draft.high <= draft.low {
+                    TrnNote(text: "Choose a maximum above the minimum.", color: BruutColor.redText)
                 }
-                if draft.step > 1, style.isValid(count: lift.sets), let next = style.rungs.dropFirst().first {
-                    let added = lift.sets * (next - draft.low)
-                    Text("The first step adds \(added) reps across \(lift.sets) sets at the same weight.")
-                    Button("Build one rep at a time") { draft.step = 1 }
-                        .accessibilityIdentifier("repSmallerStep")
-                }
+                TrnNote(text: "Restart this slot at the minimum. After a hit, build each set from the reps you logged. All sets at the top can earn one weight step.")
+                TrnNote(text: "This program-specific rule applies to this exercise on this day. It stays separate from saved routines.")
             }
-            if draft.choice == .total {
-                Stepper("Goal \(draft.goal) reps", value: $draft.goal, in: 1...10_000)
-                    .accessibilityIdentifier("repGoal")
-            }
-            if style.isValid(count: lift.sets) {
-                Text(style.summary).font(.headline).monospacedDigit()
-            } else if draft.choice == .paced {
-                Text("Choose a maximum above the minimum, up to 20, and one starting target in range per set.")
-            } else if draft.low >= draft.high {
-                Text("Choose a maximum above the minimum.")
-            } else {
-                let count = min(100, max(1, lift.sets))
-                Text("Choose a total from \(draft.low * count) to \(draft.high * count).")
+            .padding(.top, 8)
+            if lift.equipment.hasWeight {
+                TrnSection(title: "Starting weight")
+                startingWeight
             }
         }
     }
 
     @ViewBuilder
-    private func paceControls(_ style: RepStyle) -> some View {
-        Menu("Range presets") {
-            ForEach([8, 10, 12], id: \.self) { low in
-                let high = low == 8 ? 12 : 15
-                Button("\(low)–\(high) reps") {
-                    draft.low = low
-                    draft.high = high
+    private func repControls(_ style: RepStyle) -> some View {
+        TrnSection(title: "Targets", note: "\(lift.sets) sets")
+        VStack(spacing: 0) {
+            line(draft.isRange ? "Minimum" : "Reps", last: !draft.isRange && draft.choice != .together && draft.choice != .total) {
+                count(draft.low, in: 1...100, label: draft.isRange ? "Minimum reps" : "Reps", id: "repMinimum") { draft.low = $0 }
+            }
+            if draft.isRange {
+                line("Maximum", last: draft.choice != .together && draft.choice != .total) {
+                    count(draft.high, in: 2...100, label: "Maximum reps", id: "repMaximum") { draft.high = $0 }
+                }
+            }
+            if draft.choice == .together {
+                let choices = TrainLayout.jumpSteps(low: draft.low, high: draft.high)
+                if !choices.isEmpty {
+                    let index = choices.firstIndex(where: { $0 <= draft.step }) ?? 0
+                    line("\(style.rungs.count) jumps", sub: style.rungs.map(String.init).joined(separator: " → "), last: true) {
+                        TrnStepper(value: "\(style.rungs.count)", canDown: index > 0, canUp: index < choices.count - 1,
+                                   label: "Jumps", id: "repStep",
+                                   down: { draft.step = choices[max(0, index - 1)] },
+                                   up: { draft.step = choices[min(choices.count - 1, index + 1)] })
+                    }
+                }
+            }
+            if draft.choice == .total {
+                line("Goal", last: true) {
+                    count(draft.goal, in: 1...10_000, label: "Goal reps", id: "repGoal") { draft.goal = $0 }
                 }
             }
         }
-        Picker("Pace for this lift", selection: $draft.pace) {
-            ForEach(RepPace.allCases, id: \.self) { pace in Text(pace.title).tag(pace) }
+        VStack(alignment: .leading, spacing: 6) {
+            if draft.choice == .together, draft.step > 1, style.isValid(count: lift.sets),
+               let next = style.rungs.dropFirst().first {
+                let added = lift.sets * (next - draft.low)
+                TrnNote(text: "The first step adds \(added) reps across \(lift.sets) sets at the same weight.")
+                quiet("Build one rep at a time", id: "repSmallerStep") { draft.step = 1 }
+            }
+            if style.isValid(count: lift.sets) {
+                Text(style.summary)
+                    .font(BruutFont.text(15, .semibold, type))
+                    .foregroundStyle(BruutColor.text)
+                    .monospacedDigit()
+                    .fixedSize(horizontal: false, vertical: true)
+                    .trnGutter()
+            } else if draft.choice == .paced {
+                TrnNote(text: "Choose a maximum above the minimum, up to 20, and one starting target in range per set.", color: BruutColor.redText)
+            } else if draft.low >= draft.high {
+                TrnNote(text: "Choose a maximum above the minimum.", color: BruutColor.redText)
+            } else {
+                let n = min(100, max(1, lift.sets))
+                TrnNote(text: "Choose a total from \(draft.low * n) to \(draft.high * n).", color: BruutColor.redText)
+            }
         }
-        .accessibilityIdentifier("repPace")
-        if UserDefaults.standard.integer(forKey: "experience") >= 2 {
-            Text("If gains come less often, Gradual asks for one more rep across all sets.")
-        } else {
-            Text("Standard adds one per set. Accelerated adds up to two per set.")
+        .padding(.top, 8)
+    }
+
+    @ViewBuilder
+    private func paceControls(_ style: RepStyle) -> some View {
+        TrnSection(title: "Pace")
+        VStack(alignment: .leading, spacing: 10) {
+            ObFlow(spacing: 8) {
+                ForEach([8, 10, 12], id: \.self) { low in
+                    let high = low == 8 ? 12 : 15
+                    TrnChip(text: "\(low)–\(high) reps", on: draft.low == low && draft.high == high, id: "repRange-\(low)") {
+                        draft.low = low
+                        draft.high = high
+                    }
+                }
+            }
+            ObFlow(spacing: 8) {
+                ForEach(RepPace.allCases, id: \.self) { pace in
+                    TrnChip(text: pace.title, on: draft.pace == pace, id: "repPace-\(pace.rawValue)") { draft.pace = pace }
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("repPace")
         }
-        Toggle("Remember this pace for new paced ranges", isOn: $draft.remember)
-        Text("Only saved when you save the plan. Existing lifts keep their own pace.")
+        .trnGutter()
+        VStack(alignment: .leading, spacing: 6) {
+            TrnNote(text: UserDefaults.standard.integer(forKey: "experience") >= 2
+                    ? "If gains come less often, Gradual asks for one more rep across all sets."
+                    : "Standard adds one per set. Accelerated adds up to two per set.")
+            TrnToggleRow(title: "Remember this pace", sub: "For new paced ranges. Only saved when you save the plan. Existing lifts keep their own pace.",
+                         isOn: $draft.remember, id: "rememberPace", last: true)
+        }
+        .padding(.top, 8)
         if let custom = draft.custom {
             if custom.count == lift.sets {
-                ForEach(custom.indices, id: \.self) { index in
-                    Stepper("Set \(index + 1) · \(custom[index]) reps", value: Binding(
-                        get: { custom[index] },
-                        set: { value in
-                            guard draft.custom?.indices.contains(index) == true else { return }
-                            draft.custom?[index] = value
-                        }), in: 1...100)
+                VStack(spacing: 0) {
+                    ForEach(custom.indices, id: \.self) { index in
+                        line("Set \(index + 1)", last: index == custom.count - 1) {
+                            count(custom[index], in: 1...100, label: "Set \(index + 1) starting reps", id: "setStart-\(index)") { value in
+                                guard draft.custom?.indices.contains(index) == true else { return }
+                                draft.custom?[index] = value
+                            }
+                        }
+                    }
                 }
             }
-            Button("Start every set at the minimum") { draft.custom = nil }
+            quiet("Start every set at the minimum", id: "repEveryMinimum") { draft.custom = nil }
         } else if (1...100).contains(lift.sets) {
-            Button("Set different starting reps") { draft.custom = Array(repeating: draft.low, count: lift.sets) }
+            quiet("Set different starting reps", id: "repDifferentStart") {
+                draft.custom = Array(repeating: draft.low, count: lift.sets)
+            }
         }
         if style.isValid(count: lift.sets) {
             let start = style.startReps(count: lift.sets)
             let side = lift.unilateral ? " per side" : ""
-            Text("New rule or weight · \(start.map(String.init).joined(separator: "/"))\(side)")
-            if let next = style.afterHit(start) {
-                let extra = next.reduce(0, +) - start.reduce(0, +)
-                Text("After matching · \(next.map(String.init).joined(separator: "/")) · +\(extra) \(extra == 1 ? "rep" : "reps")\(side)")
+            VStack(alignment: .leading, spacing: 6) {
+                TrnNote(text: "New rule or weight · \(start.map(String.init).joined(separator: "/"))\(side)", color: BruutColor.grey1)
+                if let next = style.afterHit(start) {
+                    let extra = next.reduce(0, +) - start.reduce(0, +)
+                    TrnNote(text: "After matching · \(next.map(String.init).joined(separator: "/")) · +\(extra) \(extra == 1 ? "rep" : "reps")\(side)",
+                            color: BruutColor.grey1)
+                }
+                if style.high == 15 {
+                    TrnNote(text: "For a longer range, set the maximum to 18 or 20. Review the starting reps before saving.")
+                }
             }
-            if style.high == 15 {
-                Text("For a longer range, set the maximum to 18 or 20. Review the starting reps before saving.")
-            }
+            .padding(.top, 8)
         }
     }
 
     private var startingWeight: some View {
-        Section {
-            let label = lift.equipment == .assisted ? "Assistance" : (lift.isPair ? "Weight per hand" : "Weight")
-            TextField("\(label) in \(draft.unit.spoken)", text: $draft.weight)
-                .keyboardType(.decimalPad)
-                .accessibilityLabel("\(label) in \(draft.unit.spoken)")
-                .accessibilityIdentifier("repStyleWeight")
-            Text("\(label) · \(draft.unit.symbol). Only set a familiar starting weight. Check the equipment before lifting.")
-            if draft.style?.isValid(count: lift.sets) == true || draft.programRange != nil, draft.result == nil {
-                Text("Check the unit, weight and available equipment.")
+        let label = lift.equipment == .assisted ? "Assistance" : (lift.isPair ? "Weight per hand" : "Weight")
+        let unchecked = draft.style?.isValid(count: lift.sets) == true || draft.programRange != nil
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 12) {
+                Text(label)
+                    .font(BruutFont.text(15, .semibold, type))
+                    .foregroundStyle(BruutColor.text)
+                Spacer(minLength: 8)
+                TextField("0", text: $draft.weight)
+                    .keyboardType(.decimalPad)
+                    .multilineTextAlignment(.trailing)
+                    .font(BruutFont.wide(17, type))
+                    .foregroundStyle(unchecked && draft.result == nil ? BruutColor.redText : BruutColor.text)
+                    .tint(BruutColor.red)
+                    .frame(maxWidth: 110, minHeight: 44)
+                    .accessibilityLabel("\(label) in \(draft.unit.spoken)")
+                    .accessibilityIdentifier("repStyleWeight")
+                Text(draft.unit.symbol)
+                    .font(BruutFont.text(13, .semibold, type))
+                    .foregroundStyle(BruutColor.grey2)
             }
-        } header: {
-            Text("Starting weight")
+            .frame(minHeight: 52)
+            .overlay(alignment: .bottom) { Rectangle().fill(BruutColor.hair).frame(height: 1) }
+            .trnGutter()
+            TrnNote(text: "Only set a familiar starting weight. Check the equipment before lifting.")
+            if unchecked, draft.result == nil {
+                TrnNote(text: "Check the unit, weight and available equipment.", color: BruutColor.redText)
+            }
         }
+    }
+
+    private var rest: some View {
+        let preview = draft.restPreview
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Rest")
+                        .font(BruutFont.text(15, .semibold, type))
+                        .foregroundStyle(BruutColor.text)
+                    Text(draft.restOrigin == .plan ? "Exactly this" : "\(preview.source.rawValue) · \(preview.seconds) s")
+                        .font(BruutFont.text(13, .medium, type))
+                        .foregroundStyle(BruutColor.grey2)
+                }
+                Spacer(minLength: 8)
+                TrnStepper(value: TimeInterval(draft.rest).clock, canDown: draft.rest > 0, canUp: draft.rest < 3600,
+                           label: "Rest after each set", id: "liftRestSeconds",
+                           down: { draft.rest = max(0, draft.rest - 15); draft.restOrigin = .plan },
+                           up: { draft.rest = min(3600, draft.rest + 15); draft.restOrigin = .plan })
+                    .buttonRepeatBehavior(.enabled)
+            }
+            .frame(minHeight: 60)
+            Button {
+                Feel.play(.tick)
+                draft.restOrigin = draft.restOrigin == .plan ? .suggested : .plan
+            } label: {
+                Text(draft.restOrigin == .plan ? "Use the suggested timer" : "Use exactly \(TimeInterval(draft.rest).clock)")
+                    .font(BruutFont.text(13, .semibold, type))
+                    .foregroundStyle(BruutColor.grey1)
+                    .frame(minHeight: 44)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+        }
+        .trnGutter()
+    }
+
+    /// A control row: its name (and a quiet line) at the left.
+    private func line<C: View>(_ title: String, sub: String = "", last: Bool = false,
+                               @ViewBuilder control: () -> C) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(BruutFont.text(15, .semibold, type))
+                    .foregroundStyle(BruutColor.text)
+                    .lineLimit(2)
+                if !sub.isEmpty {
+                    Text(sub)
+                        .font(BruutFont.text(13, .medium, type))
+                        .foregroundStyle(BruutColor.grey2)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
+                }
+            }
+            Spacer(minLength: 8)
+            control()
+        }
+        .frame(minHeight: 60)
+        .overlay(alignment: .bottom) { if !last { Rectangle().fill(BruutColor.hair).frame(height: 1) } }
+        .trnGutter()
+    }
+
+    /// − n + within a range; held down, it keeps stepping.
+    private func count(_ value: Int, in range: ClosedRange<Int>, label: String, id: String,
+                       set: @escaping (Int) -> Void) -> some View {
+        TrnStepper(value: "\(value)", canDown: value > range.lowerBound, canUp: value < range.upperBound,
+                   label: label, id: id,
+                   down: { set(max(range.lowerBound, value - 1)) },
+                   up: { set(min(range.upperBound, value + 1)) })
+            .buttonRepeatBehavior(.enabled)
+    }
+
+    /// A quiet text button under a card.
+    private func quiet(_ title: String, id: String, action: @escaping () -> Void) -> some View {
+        Button {
+            Feel.play(.tick)
+            action()
+        } label: {
+            Text(title)
+                .font(BruutFont.text(13, .semibold, type))
+                .foregroundStyle(BruutColor.grey1)
+                .frame(minHeight: 44)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(id)
+        .trnGutter()
     }
 }
 
@@ -1170,6 +1314,7 @@ struct RepStyleRouteSheet: View {
     let lift: Lift
     let close: () -> Void
     @Environment(WorkoutSession.self) private var session
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         switch edit.target {
@@ -1187,19 +1332,23 @@ struct RepStyleRouteSheet: View {
 
     private func guidance(_ text: String) -> some View {
         NavigationStack {
-            Form {
-                Text(lift.name).font(.headline)
+            TrnPage(title: "Reps and rest", backID: "close") {
+                TrnTitle(label: "Reps and rest", title: lift.name)
                 if let style = lift.repStyle {
-                    Text(style.summary)
-                    Text(style.explain(count: lift.sets, perSide: lift.unilateral,
-                                       permitsLoad: lift.equipment.hasWeight && lift.equipment != .assisted))
+                    TrnSection(title: "Now")
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(style.summary)
+                            .font(BruutFont.text(15, .semibold, type))
+                            .foregroundStyle(BruutColor.text)
+                            .monospacedDigit()
+                            .fixedSize(horizontal: false, vertical: true)
+                        TrnSub(text: style.explain(count: lift.sets, perSide: lift.unilateral,
+                                                   permitsLoad: lift.equipment.hasWeight && lift.equipment != .assisted))
+                    }
+                    .trnCard()
                 }
-                Text(text)
-            }
-            .navigationTitle("Reps and rest")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Close") { close() } }
+                TrnNote(text: text, size: 15, color: BruutColor.grey1)
+                    .padding(.top, 12)
             }
         }
         .bruutSheet([.medium, .large])
