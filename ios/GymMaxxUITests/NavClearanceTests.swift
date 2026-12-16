@@ -86,7 +86,9 @@ final class NavClearanceTests: XCTestCase {
         XCTAssertTrue(find("homeResume", app).waitForExistence(timeout: 15), "No workout under way")
         tab("Train", app)
         XCTAssertTrue(find("workoutAccessory", app).waitForExistence(timeout: 10))
-        checkEnd("quickLog", on: "Train, workout under way", app)
+        // Empty workout and Quick log step aside while one is under way.
+        XCTAssertFalse(find("quickLog", app).exists)
+        checkEnd("exerciseLibrary", on: "Train, workout under way", app)
     }
 
     @MainActor func testTrainListsHomesWorkoutAndStartIsClearAtRest() {

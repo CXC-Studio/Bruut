@@ -80,6 +80,7 @@ struct TrainView: View {
         // The screenshot walk's look at the tab's foot (-homeScrolled).
         .defaultScrollAnchor(HomeDemo.scrolled ? .bottom : nil)
         .bruutRefresh { await reload() }
+        .statusFade(BruutColor.page)
         .bruutBackground(BruutColor.page)
         .navigationDestination(item: $visit) { date in TrainingVisitPage(date: date) }
         .navigationDestination(item: $preview) { ref in
