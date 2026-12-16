@@ -54,28 +54,33 @@ final class ScreenshotTests: XCTestCase {
     private static let ppl = ["-program", "6-Day Push Pull Legs"]
     private static let largeText = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
 
+    /// A calculator opens on what the app knows. What you change there stays
+    /// on the page: opened again, it is back to your own numbers.
     @MainActor
     func testProteinReferenceIsTransient() {
         app = XCUIApplication()
-        relaunch(Self.ppl)
+        relaunch(Self.ppl + ["-AppleLocale", "en_US", "-weightUnit", "lb"])
         openYourNumbers()
         openProteinCalculator()
-        tap("proteinUnits-imperial")
-        enter("72", into: "proteinHeight")
-        enter("500", into: "proteinWeight")
-        XCTAssertTrue(waitFor("proteinAdjusted"))
-        XCTAssertEqual(element("proteinRange").label, "Height-based example. 130 to 165 grams per day. The adjustment hasn’t been validated and may give a low estimate for muscular builds.")
-        if app.keyboards.firstMatch.exists { app.buttons["Done"].firstMatch.tap() }
-        tap("proteinUnits-metric")
-        XCTAssertTrue(element("proteinRange").waitForNonExistence(timeout: 3))
-        enter("180", into: "proteinHeight")
-        enter("80", into: "proteinWeight")
-        XCTAssertTrue(waitFor("proteinActual"))
-        XCTAssertEqual(element("proteinRange").label, "110 to 145 grams per day")
-        if app.keyboards.firstMatch.exists { app.buttons["Done"].firstMatch.tap() }
+        pad("60", into: "calc-height")
+        pad("500", into: "calc-weight")
+        XCTAssertEqual(element("proteinRange").label, "Rough estimate: 160 to 220 grams a day")
+        XCTAssertTrue(waitFor("proteinCapped"))
+
+        relaunch(Self.ppl + ["-AppleLocale", "en_US", "-weightUnit", "kg"])
+        openYourNumbers()
+        openProteinCalculator()
+        // The demo's latest weigh-in, 83.7 kg.
+        let own = "Rough estimate: 135 to 185 grams a day"
+        XCTAssertEqual(element("proteinRange").label, own)
+        pad("180", into: "calc-height")
+        pad("80", into: "calc-weight")
+        XCTAssertEqual(element("proteinRange").label, "Rough estimate: 130 to 175 grams a day")
+        XCTAssertFalse(element("proteinCapped").exists)
         back()
         openProteinCalculator()
-        XCTAssertFalse(element("proteinRange").exists)
+        XCTAssertEqual(element("proteinRange").label, own)
+        XCTAssertEqual(element("calc-weight").value as? String, "83.7 kilograms")
     }
 
     @MainActor
@@ -84,48 +89,45 @@ final class ScreenshotTests: XCTestCase {
         relaunch(Self.ppl + ["-AppleLocale", "en_US", "-weightUnit", "lb"])
         openYourNumbers()
         tap("calcTile-maintenance")
-        XCTAssertTrue(waitFor("tdeeIntroduction"))
-        XCTAssertTrue(waitFor("tdeeScope"))
-        reveal("tdeeAge")
-        enter("30", into: "tdeeAge")
-        enter("72", into: "tdeeHeight")
-        enter("500", into: "tdeeWeight")
-        if app.keyboards.firstMatch.exists { app.buttons["Done"].firstMatch.tap() }
-        tap("tdeeSex")
-        let male = app.buttons["Male"].firstMatch
-        XCTAssertTrue(male.waitForExistence(timeout: 4))
-        male.tap()
-        XCTAssertFalse(element("tdeeRange").exists)
-        reveal("tdeeActivity-Active")
-        tap("tdeeActivity-Active")
-        reveal("tdeeRange")
-        XCTAssertEqual(element("tdeeRange").label, "5,100 to 5,850 kilocalories per day. Your inputs go beyond the published data for this group. Treat this range as a rough example.")
+        XCTAssertTrue(waitFor("energyResult"))
+        // Age 30, 184.6 lb, 17.8% body fat, training 3–5 days.
+        let own = "Rough estimate: 2,880 kcal a day"
+        XCTAssertEqual(element("energyResult").label, own)
+        pad("30", into: "tdeeAge")
+        pad("60", into: "calc-height")
+        pad("500", into: "calc-weight")
+        pad("", into: "calc-bodyFat")
+        reveal("calcSex-male")
+        tap("calcSex-male")
+        reveal("calcActivity-2")
+        tap("calcActivity-2")
+        XCTAssertEqual(element("energyResult").label, "Rough estimate: 5,060 kcal a day")
         back()
         tap("calcTile-maintenance")
-        XCTAssertTrue(waitFor("tdeeIntroduction"))
-        XCTAssertFalse(element("tdeeRange").exists)
+        XCTAssertTrue(waitFor("energyResult"))
+        XCTAssertEqual(element("energyResult").label, own)
     }
 
     @MainActor
     func testProteinPreservesEnteredPrecision() {
         app = XCUIApplication()
-        relaunch(Self.ppl + ["-AppleLocale", "en_US"])
+        relaunch(Self.ppl + ["-AppleLocale", "en_US", "-weightUnit", "kg"])
         openYourNumbers()
         openProteinCalculator()
-        tap("proteinUnits-metric")
-        enter("180", into: "proteinHeight")
-        enter("62.49", into: "proteinWeight")
-        XCTAssertTrue(waitFor("proteinActual"))
-        XCTAssertTrue(element("proteinActual").label.contains("62.49 kg"))
-        XCTAssertEqual(element("proteinRange").label, "85 to 110 grams per day")
-        if app.keyboards.firstMatch.exists { app.buttons["Done"].firstMatch.tap() }
-        tap("proteinUnits-imperial")
-        XCTAssertTrue(element("proteinRange").waitForNonExistence(timeout: 3))
-        enter("72", into: "proteinHeight")
-        enter("137.78", into: "proteinWeight")
-        XCTAssertTrue(waitFor("proteinActual"))
-        XCTAssertTrue(element("proteinActual").label.contains("137.78 lb"))
-        XCTAssertEqual(element("proteinRange").label, "85 to 110 grams per day")
+        pad("180", into: "calc-height")
+        pad("62.49", into: "calc-weight")
+        XCTAssertEqual(element("calc-weight").value as? String, "62.49 kilograms")
+        XCTAssertEqual(element("proteinRange").label, "Rough estimate: 100 to 135 grams a day")
+        pad("62.5", into: "calc-weight")
+        XCTAssertEqual(element("proteinRange").label, "Rough estimate: 100 to 140 grams a day")
+
+        relaunch(Self.ppl + ["-AppleLocale", "en_US", "-weightUnit", "lb"])
+        openYourNumbers()
+        openProteinCalculator()
+        pad("60", into: "calc-height")
+        pad("137.78", into: "calc-weight")
+        XCTAssertEqual(element("calc-weight").value as? String, "137.78 pounds")
+        XCTAssertEqual(element("proteinRange").label, "Rough estimate: 100 to 135 grams a day")
     }
 
     @MainActor
@@ -613,23 +615,35 @@ final class ScreenshotTests: XCTestCase {
         openYourNumbers()
         snap("37-your-numbers", expect: "calcTile-maintenance", settle: 1.2)
         tap("calcTile-maintenance")
-        snap("37b-maintenance", expect: "tdeeIntroduction")
+        snap("37b-maintenance", expect: "energyResult")
         XCTAssertFalse(app.buttons["useCalorieBase"].exists)
+        tap("calc-weight")
+        snap("37b2-maintenance-pad", expect: "calcPad")
+        tap("calcPadDone")
         back()
         XCTAssertFalse(app.buttons["calcTile-target"].exists)
         openProteinCalculator()
-        snap("37c-protein", expect: "proteinIntroduction")
-        XCTAssertFalse(element("proteinRange").exists)
+        snap("37c-protein", expect: "proteinRange")
+        back()
+        tap("calcTile-macros")
+        snap("37c2-macros", expect: "macroResult")
+        back()
+        reveal("calcTile-bmi")
+        tap("calcTile-bmi")
+        snap("37c3-bmi", expect: "bmiResult")
+        back()
+        reveal("calcTile-bodyFat")
+        tap("calcTile-bodyFat")
+        snap("37c4-body-fat", expect: "bodyFatResult")
         back()
 
-        // Body composition reads measurements. It no longer has a tape picker.
         section("Body composition") {
             relaunch(Self.ppl)
             openYourNumbers()
         }
         reveal("calcTile-ffmi")
         tap("calcTile-ffmi")
-        snap("37d-bmi-ffmi", expect: "bodyCompositionIntroduction")
+        snap("37d-ffmi", expect: "ffmiResult")
         back()
 
         section("Max") {
@@ -639,8 +653,9 @@ final class ScreenshotTests: XCTestCase {
         top()
         reveal("calcTile-max")
         tap("calcTile-max")
-        snap("37e-max", expect: "repsUp")
-        for _ in 0..<7 { tap("repsUp") }
+        snap("37e-max", expect: "maxResult")
+        for _ in 0..<7 { tap("more-reps") }
+        reveal("pct-70")
         tap("pct-70")
         snap("37e2-max-high-reps", expect: "pct-70")
         back()
@@ -658,6 +673,21 @@ final class ScreenshotTests: XCTestCase {
         back()
         back()
         closeProfile()
+
+        section("Measurements") { relaunch(Self.ppl) }
+        tab("Health")
+        reveal("healthSupplements")
+        snap("37g-health-cards", expect: "healthSupplements")
+        reveal("healthMeasurements")
+        tap("healthMeasurements")
+        snap("37g2-measurements", expect: "measurementsPage")
+        tap("bodyPart-arm")
+        snap("37g3-measure", expect: "measureValue")
+        back()
+        tap("partHistory-waist")
+        snap("37g4-waist", expect: "partLatest")
+        back()
+        back()
 
         section("Percent of max") { relaunch(Self.ppl) }
         tab("Train")
@@ -682,7 +712,7 @@ final class ScreenshotTests: XCTestCase {
         snap("37i-your-numbers-ax-xl", expect: "calcTile-maintenance", settle: 1.2)
         reveal("calcTile-max")
         tap("calcTile-max")
-        snap("37j-max-ax-xl", expect: "repsUp")
+        snap("37j-max-ax-xl", expect: "maxResult")
         back()
 
         section("Large text score") {
@@ -872,7 +902,7 @@ final class ScreenshotTests: XCTestCase {
         guard !skipping else { return }
         reveal("calcTile-protein")
         tap("calcTile-protein")
-        XCTAssertTrue(waitFor("proteinIntroduction"))
+        XCTAssertTrue(waitFor("proteinRange"))
     }
 
     // MARK: Checks
@@ -1015,6 +1045,22 @@ final class ScreenshotTests: XCTestCase {
         guard bringIntoClear(field, id) else { miss("\(id): gone after scrolling to it", file: file, line: line); return }
         field.tap()
         field.typeText(text)
+    }
+
+    /// Types a number on a calculator's docked pad; nothing to type clears
+    /// the field. The first key replaces the number it opened on.
+    @MainActor
+    private func pad(_ digits: String, into id: String, file: StaticString = #filePath, line: UInt = #line) {
+        if skipping { skipStep(); return }
+        guard tap(id, file: file, line: line) else { return }
+        guard element("calcPad").waitForExistence(timeout: 4) else { miss("\(id): the pad didn't open", file: file, line: line); return }
+        for key in digits.isEmpty ? ["⌫"] : digits.map(String.init) {
+            let button = app.buttons["key-\(key)"].firstMatch
+            guard button.waitForExistence(timeout: 2) else { miss("\(id): no \(key) on the pad", file: file, line: line); return }
+            button.tap()
+        }
+        app.buttons["calcPadDone"].firstMatch.tap()
+        _ = element("calcPad").waitForNonExistence(timeout: 3)
     }
 
     /// Closes a sheet by its Close button, or swipes it down when it has none.

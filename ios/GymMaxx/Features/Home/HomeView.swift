@@ -674,6 +674,12 @@ enum HomeDemo {
         Motion.uiTesting && ProcessInfo.processInfo.arguments.contains("-homeScrolled")
     }
 
+    /// Opens Health halfway down (-homeMiddle), for the walk's look at the
+    /// cards between its ends.
+    static var middle: Bool {
+        Motion.uiTesting && ProcessInfo.processInfo.arguments.contains("-homeMiddle")
+    }
+
     /// The walk's week: the days trained and the plan.
     static var week: (trained: Set<Int>, plan: [Character])? {
         guard let text = argument("-homeWeek"), text.count == 7 else { return nil }

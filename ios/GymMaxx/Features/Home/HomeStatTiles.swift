@@ -304,14 +304,13 @@ struct HomeBodyGlance: View {
 
     var body: some View {
         let units = store.units
-        let trend = store.trend.map { units.mass($0) }
+        let latest = store.latest.map { BodyFormat.one(units.mass($0.value)) }
         let points = store.trendDays.suffix(42).map { units.mass($0.trend) }
         BruutTile(label: "Body weight", height: m.mediumTile, pad: m.pad, caption: caption(units), axis: points.count >= 2) {
             BruutGlyphView(glyph: .chevron, size: 10, color: BruutColor.grey2)
         } number: {
-            if let trend {
-                BruutNumber(value: trend.formatted(.number.precision(.fractionLength(1))), unit: units.massSymbol + " avg",
-                            size: m.tileNumber)
+            if let latest {
+                BruutNumber(value: latest, unit: units.massSymbol, size: m.tileNumber)
             } else {
                 BruutNumber(value: "–", size: m.tileNumber, color: BruutColor.grey2)
             }
@@ -327,16 +326,16 @@ struct HomeBodyGlance: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Body weight")
-        .accessibilityValue(trend.map { "\($0.formatted(.number.precision(.fractionLength(1)))) \(units.massSymbol) trend" } ?? "No weigh-ins yet")
+        .accessibilityValue(latest.map { "\($0) \(units.massSpoken)" } ?? "No weigh-ins yet")
     }
 
     private func caption(_ units: BodyUnits) -> Text {
-        guard store.trend != nil else { return Text("No weigh-ins yet") }
-        guard let rate = store.weeklyRate else { return Text("Trend after 2 weeks") }
+        guard let latest = store.latest else { return Text("No weigh-ins yet") }
+        // The trend's pace once there is one, else when you weighed in.
+        guard let rate = store.weeklyRate else { return Text(BodyDates.relative(latest.date, calendar: store.calendar)) }
         let shown = units.mass(rate)
         if abs(shown) < 0.05 { return Text("Steady") }
-        let sign = shown > 0 ? "+" : "−"
-        return Text("\(sign)\(abs(shown).formatted(.number.precision(.fractionLength(1)))) \(units.massSymbol) a week")
+        return Text("\(BodyFormat.signed(shown)) \(units.massSymbol) a week")
     }
 }
 

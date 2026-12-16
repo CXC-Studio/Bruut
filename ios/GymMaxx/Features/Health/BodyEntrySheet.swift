@@ -16,9 +16,6 @@ struct WeightEntrySheet: View {
 
     let store: BodyStore
     let mode: Mode
-    /// Switches the sheet to measurements (the Weight · Measurements
-    /// switch); nil hides the switch.
-    var measure: (() -> Void)? = nil
 
     @State private var failedDelete: BodyDeleteAttempt?
     @State private var failedSave = false
@@ -32,11 +29,10 @@ struct WeightEntrySheet: View {
     /// What it opened with, as shown, to tell a real edit from none.
     private let original: String?
 
-    init(store: BodyStore, mode: Mode, measure: (() -> Void)? = nil) {
+    init(store: BodyStore, mode: Mode) {
         _units = State(initialValue: store.units)
         self.store = store
         self.mode = mode
-        self.measure = measure
         let u = store.units
         var start: Double?
         var when = Date.now
@@ -116,14 +112,7 @@ struct WeightEntrySheet: View {
 
     private func content(compact: Bool) -> some View {
         VStack(alignment: .leading, spacing: compact ? Space.g2 : Space.g4) {
-            SheetTopRow(title: mode == .new ? "Log" : title, close: { dismiss() }) {
-                if mode == .new, let measure {
-                    MiniTrack(options: ["Weight", "Measurements"], selected: "Weight", title: { $0 },
-                              identifier: { "logKind-\($0)" }, label: "Log") { kind in
-                        if kind == "Measurements" { measure() }
-                    }
-                }
-            }
+            SheetTopRow(title: title) { dismiss() }
             numberBlock
                 .padding(.top, Space.g2)
             nudges
@@ -151,9 +140,8 @@ struct WeightEntrySheet: View {
     // MARK: Number
 
     /// The hero pattern (health-pages.html, Log sheet): the number in
-    /// Unbounded 56 with the caret and the unit where the verdict sits, the
-    /// trend at the right where the score sits, then the change as the
-    /// sentence and what it opened on in grey.
+    /// Unbounded 56 with the caret and the unit where the verdict sits, then
+    /// the change as the sentence and what it opened on in grey.
     private var numberBlock: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: Space.g2) {
@@ -184,9 +172,6 @@ struct WeightEntrySheet: View {
                 .accessibilityAdjustableAction { d in nudge(d == .increment ? 0.1 : -0.1) }
                 .accessibilityIdentifier("weightValue")
                 Spacer(minLength: 0)
-                if let trend = store.trend {
-                    HealthFigure(caps: "Trend", value: BodyFormat.one(units.mass(trend)), unit: units.massSymbol)
-                }
             }
             if let maths {
                 HealthSentence(maths)

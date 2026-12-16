@@ -108,7 +108,7 @@ esac
                          -only-testing:GymMaxxTests/AccessPrivacyV8Tests)
             else
                 suites+=(-only-testing:GymMaxxTests -only-testing:GymMaxxUITests/DoneFlowTests -only-testing:GymMaxxUITests/MachineSetupTests
-                         -only-testing:GymMaxxUITests/StopFlowTests -only-testing:GymMaxxUITests/RetainedRoutesV9Tests -only-testing:GymMaxxUITests/NavClearanceTests -only-testing:GymMaxxUITests/ProfileB17UITests -only-testing:GymMaxxUITests/LocalSetup17Tests
+                         -only-testing:GymMaxxUITests/StopFlowTests -only-testing:GymMaxxUITests/RetainedRoutesV9Tests -only-testing:GymMaxxUITests/NavClearanceTests -only-testing:GymMaxxUITests/HealthB25UITests -only-testing:GymMaxxUITests/ProfileB17UITests -only-testing:GymMaxxUITests/LocalSetup17Tests
                          -only-testing:GymMaxxUITests/ScreenshotTests/testProteinReferenceIsTransient
                          -only-testing:GymMaxxUITests/ScreenshotTests/testProteinPreservesEnteredPrecision
                          -only-testing:GymMaxxUITests/ScreenshotTests/testEnergyExtrapolationIsTransient)

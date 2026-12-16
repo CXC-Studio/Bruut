@@ -94,7 +94,12 @@ struct ProfileView: View {
     /// "5′11″ · 181 lb", from Apple Health and your weigh-ins; nil when
     /// neither is known.
     private var bodyValue: String? {
-        PrfBodyText.summary(heightCm: numbers.stats.heightCm, weightLb: numbers.stats.weightLb, unit: unit)
+        PrfBodyText.summary(heightCm: PrfBodyText.heightCm(numbers), weightLb: PrfBodyText.weightLb(numbers), unit: unit)
+    }
+
+    /// "Waist 33.5 in", the newest of your tape measurements.
+    private var measured: String? {
+        MsrFacts.newest(BodyStore.shared).map { "\($0.title) \($0.text)" }
     }
 
     // MARK: Groups
@@ -134,8 +139,14 @@ struct ProfileView: View {
     private var bodyGroup: some View {
         VStack(alignment: .leading, spacing: 0) {
             PrfSection(title: "Body")
-            PrfLinkRow(glyph: .person, title: "Height and weight", value: bodyValue, last: true, id: "profileBody") {
+            PrfLinkRow(glyph: .person, title: "Height and weight", value: bodyValue, id: "profileBody") {
                 PrfBodyPage()
+            }
+            PrfLinkRow(glyph: .tape, title: "Measurements", value: measured, id: "profileMeasurements") {
+                MsrPage()
+            }
+            PrfLinkRow(glyph: .calculator, title: "Calculators", last: true, id: "profileCalculators") {
+                YourNumbersView()
             }
         }
     }
@@ -288,9 +299,20 @@ enum PrfBodyText {
         return "\(inches / 12)′\(inches % 12)″"
     }
 
-    /// 181.4 lb → "181 lb" or "82 kg".
+    /// 181.4 lb → "181.4 lb" or "82.3 kg": as you entered it.
     static func weight(_ lb: Double, unit: WeightUnit) -> String {
-        unit == .kg ? "\(Int((lb * Units.kgPerLb).rounded())) kg" : "\(Int(lb.rounded())) lb"
+        "\(BodyFormat.trimmed(unit == .kg ? lb * Units.kgPerLb : lb)) \(unit.symbol)"
+    }
+
+    /// Your latest weigh-in, else Apple Health's weight (never the demo's).
+    static func weightLb(_ numbers: BodyNumbers) -> Double? {
+        if let kg = BodyStore.shared.latest?.value { return kg / BodyUnits.kgPerLb }
+        return numbers.isSample ? nil : numbers.stats.weightLb
+    }
+
+    /// The height you asked the calculators to remember, else Apple Health's.
+    static func heightCm(_ numbers: BodyNumbers) -> Double? {
+        CalcDetails.shared.saved?.heightCm ?? numbers.stats.heightCm
     }
 
     static func summary(heightCm: Double?, weightLb: Double?, unit: WeightUnit) -> String? {
@@ -367,7 +389,7 @@ struct PrfStats: View {
     var body: some View {
         let first = facts.workouts == 0
         let large = type.isAccessibilitySize
-        let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 0))
+        let layout = large ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 0))
         layout {
             cell(facts.workouts, facts.workouts == 1 ? "workout" : "workouts", link: first ? nil : .calendar,
                  id: "statWorkouts", grey: first)
@@ -378,8 +400,7 @@ struct PrfStats: View {
                  link: first || facts.records == 0 ? nil : .records, id: "statRecords", grey: first)
         }
         .padding(.vertical, m.small ? 8 : 10)
-        .padding(.horizontal, m.pad)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity)
         .bruutSurface()
         .padding(.horizontal, m.gutter)
         .padding(.top, m.small ? 10 : 18)
@@ -391,7 +412,6 @@ struct PrfStats: View {
         Rectangle().fill(BruutColor.hair)
             .frame(width: 1)
             .padding(.vertical, 6)
-            .padding(.horizontal, m.small ? 10 : 14)
             .accessibilityHidden(true)
     }
 
@@ -423,7 +443,8 @@ private struct PrfStatFace: View {
 
     var body: some View {
         let size: CGFloat = m.small ? 20 : 22
-        VStack(alignment: .leading, spacing: 0) {
+        // Centred in its third, the medal and its number as one group.
+        VStack(spacing: 0) {
             HStack(spacing: 6) {
                 if medal { BruutMedal(size: m.small ? 15 : 16) }
                 Text(value.formatted())
@@ -441,7 +462,8 @@ private struct PrfStatFace: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }
-        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+        .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity, minHeight: 52)
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(value) \(label)")

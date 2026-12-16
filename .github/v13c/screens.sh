@@ -8,14 +8,17 @@ mkdir "$dir"
 xcrun simctl install "$id" "$RUNNER_TEMP/derived/Build/Products/Debug-iphonesimulator/GymMaxx.app"
 xcrun simctl status_bar "$id" override --time 9:41 --dataNetwork wifi --wifiBars 3 --cellularBars 4 --batteryState charged --batteryLevel 100 || true
 note="$(xcrun simctl get_app_container "$id" "$bundle" data)/Library/Caches/screen-stage.txt"
-# Build 24: every main screen and each rebuilt page (Train, the logger, Progress, Health and the profile's pages).
+# Every main screen and each rebuilt page: Train, the logger, Progress, Health with its calculators and
+# measurements (build 25), and the profile's pages.
 for screen in setup home train library plans programs preview logger loggerPad loggerMid done progress calendar lift records health steps body water profile settings \
-  program programWaves editor howto customExercise loggerEmpty record progressDoors allLifts muscles volume supplements energy healthNumbers weighIns \
+  program programWaves editor howto customExercise loggerEmpty record progressDoors allLifts muscles volume supplements weighIns \
+  calculators calcMaintenance calcPad calcProtein calcMacros calcBmi calcBodyFat calcFfmi calcMax calcScore \
+  measurements measureLog bodyPart \
   equipment iconPicker prfBody prfHealth prfNotifications prfFeel prfPrivacy prfTerms prfEdit prfData prfExport prfErase prfVoice prfLessons; do
   # The body-weight and drink samples are relative to the simulator clock.
   # Match those headers to that clock, not to Sunday's training fixture.
   stamp=2026-12-06T07:42
-  case "$screen" in health|body|water|weighIns|energy|healthNumbers|supplements) stamp=$(date '+%Y-%m-%dT%H:%M');; esac
+  case "$screen" in health|body|water|weighIns|supplements|calc*|measure*|bodyPart) stamp=$(date '+%Y-%m-%dT%H:%M');; esac
   args=(-uiTesting -onboarded YES -firstWorkoutDone YES -waterOz 58 -userName Sam -untrainedToday -stepsToday 7412 -homeNow "$stamp" -homeWeek x-x-x-p -demoAtHomeNow -screen "$screen")
   case "$screen" in
     setup) args=(-uiTesting -testAccess -chooseMode -onboarded NO -firstWorkoutDone NO -healthOff YES);;
@@ -72,6 +75,19 @@ shoot home-scroll "^root home" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES 
 # progressDoors, above), and Train on a lift day already done.
 shoot train-scroll "^root train" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -homeScrolled -screen train
 shoot health-scroll "^root health" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -homeScrolled -screen health
+# Build 25's cards between Health's ends, with nothing logged yet, in
+# kilograms, and at a large text size.
+now="$(date '+%Y-%m-%dT%H:%M')"
+fresh=(-uiTesting -onboarded YES -firstWorkoutDone YES -waterOz 58 -userName Sam -untrainedToday -stepsToday 7412 -homeNow "$now" -demoAtHomeNow)
+large=(-UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityL)
+shoot health-mid "^root health" "${fresh[@]}" -homeMiddle -screen health
+shoot health-empty "^root health" "${fresh[@]}" -bodyNone -supplementsNone -homeScrolled -screen health
+shoot measurements-empty "^root measurements" "${fresh[@]}" -bodyNone -screen measurements
+shoot calc-kg "^root calcMaintenance" "${fresh[@]}" -weightUnit kg -screen calcMaintenance
+shoot health-large "^root health" "${fresh[@]}" "${large[@]}" -homeMiddle -screen health
+shoot calculators-large "^root calculators" "${fresh[@]}" "${large[@]}" -screen calculators
+shoot measurements-large "^root measurements" "${fresh[@]}" "${large[@]}" -screen measurements
+shoot profile-large "^root profile" "${fresh[@]}" "${large[@]}" -screen profile
 shoot train-done "^root train" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -trainedToday -trainedRecord -screen train
 shoot train-live "^ready" "${lifter[@]}" "${ppl[@]}" -firstWorkoutDone YES -untrainedToday -seedProgramRun -screen trainActive
 # Small, inspectable previews of the same demo screens for reviewers without artifact access.

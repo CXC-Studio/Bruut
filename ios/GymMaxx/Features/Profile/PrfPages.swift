@@ -61,8 +61,8 @@ struct PrfHealthPage: View {
 
 // MARK: - Body
 
-/// Height and weight for the calculators. Weight opens Body; height comes
-/// from Apple Health, which the calculators read too.
+/// Height, weight and measurements, and the calculators that use them.
+/// Weight opens Body; height comes from Apple Health or the calculators.
 struct PrfBodyPage: View {
     @AppStorage(Units.key) private var unitRaw = WeightUnit.lb.rawValue
     @AppStorage(TrainingMode.key, store: TrainingMode.store) private var accessChoice = ""
@@ -71,24 +71,26 @@ struct PrfBodyPage: View {
     var body: some View {
         let unit = WeightUnit(rawValue: unitRaw) ?? .lb
         PrfPage(title: "Body", id: "bodySettings") {
-            PrfTitle(label: "For the calculators", title: "Body")
+            PrfTitle(label: "Profile", title: "Body")
             VStack(spacing: 0) {
                 if connected {
-                    PrfLinkRow(title: "Weight", value: numbers.stats.weightLb.map { PrfBodyText.weight($0, unit: unit) } ?? "Add",
+                    PrfLinkRow(title: "Weight", value: PrfBodyText.weightLb(numbers).map { PrfBodyText.weight($0, unit: unit) } ?? "Add",
                                id: "bodyWeight") {
                         BodyPage()
                     }
                 }
-                PrfRowLabel(title: "Height", sub: "From Apple Health",
-                            value: numbers.stats.heightCm.map { PrfBodyText.height($0, unit: unit) } ?? "Not set",
-                            chevron: false, last: true)
+                PrfRowLabel(title: "Height", value: PrfBodyText.heightCm(numbers).map { PrfBodyText.height($0, unit: unit) } ?? "Not set",
+                            chevron: false)
                     .accessibilityIdentifier("bodyHeight")
+                PrfLinkRow(title: "Measurements", value: MsrFacts.newest(BodyStore.shared).map { "\($0.title) \($0.text)" } ?? "Add",
+                           id: "bodyMeasurements") {
+                    MsrPage()
+                }
+                PrfLinkRow(title: "Calculators", last: true, id: "yourNumbers") {
+                    YourNumbersView()
+                }
             }
             .padding(.top, 12)
-            PrfSection(title: "Calculators")
-            PrfLinkRow(title: "Your numbers", value: "Protein, BMI", last: true, id: "yourNumbers") {
-                YourNumbersView()
-            }
         }
         .task {
             guard connected else { return }

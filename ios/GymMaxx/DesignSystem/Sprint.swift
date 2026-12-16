@@ -560,10 +560,16 @@ enum Route: Hashable {
     /// opens them (`-screen settings`, `-screen equipment`).
     case settings
     case equipment
-    /// Progress › Volume, Health › Maintenance and Your numbers, and Body ›
-    /// Weigh-ins, as the screenshot walk opens them.
+    /// Progress › Volume and Body › Weigh-ins, as the screenshot walk opens
+    /// them.
     case volume
-    case energy
-    case healthNumbers
     case weighIns
+    /// Health › Calculators, and one of them.
+    case calculators
+    case calculator(CalcKind)
+    /// Health › Measurements, the page that logs them (from a part, or the
+    /// first), and a part's history.
+    case measurements
+    case measure(BodySite?)
+    case bodyPart(BodyPart)
 }

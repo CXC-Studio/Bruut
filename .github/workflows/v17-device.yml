@@ -1,8 +1,8 @@
-name: BRUUT Build 24 screens, performance and device archive
-run-name: BRUUT 24 · device archive and UI checks
+name: BRUUT Build 25 screens, performance and device archive
+run-name: BRUUT 25 · device archive and UI checks
 on:
   push:
-    branches: ['review/bruut-24']
+    branches: ['review/bruut-25']
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -17,9 +17,8 @@ jobs:
         suite: [screens-Debug, compact-Debug, performance-Debug]
     name: ${{ matrix.suite }}
     runs-on: macos-26
-    # Build 24's walk has about 60 screens; the small iPhone took 21 of 33
-    # minutes with 28.
-    timeout-minutes: 45
+    # Build 24's walk of about 70 screens took 26 minutes; build 25 adds 20.
+    timeout-minutes: 60
     env:
       SUITE: ${{ matrix.suite }}
       HOMEBREW_NO_AUTO_UPDATE: '1'
@@ -47,7 +46,7 @@ jobs:
         if: success() && (matrix.suite == 'screens-Debug' || matrix.suite == 'compact-Debug')
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: bruut-24-${{ matrix.suite }}
+          name: bruut-25-${{ matrix.suite }}
           path: ${{ runner.temp }}/screens/*.png
           retention-days: 7
           if-no-files-found: error

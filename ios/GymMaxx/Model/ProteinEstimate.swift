@@ -1,37 +1,48 @@
 import Foundation
 
-/// A transient total daily reference for people who lift. No intake or goal state.
-/// The 1.4–1.8 band is a product choice around the ~1.6 g/kg research estimate
-/// (Morton et al., doi:10.1136/bjsports-2017-097608). The height adjustment
-/// is an unvalidated display heuristic, not a body-composition measurement.
-struct ProteinEstimate: Equatable, Sendable {
-    let referenceKg: Double
-    let usesReference: Bool
+/// Protein a day for people who lift, as a range in grams: 1.6–2.2 g per
+/// kilogram of body weight, and 1.8–2.7 g while losing fat. The ranges the
+/// evidence-based calculators use. An
+/// estimate to read, never a target the app follows.
+///
+/// With a height, weight counts only up to BMI 30 for it, the usual "use a
+/// target weight" rule, so the number doesn't climb with body fat.
+nonisolated struct ProteinEstimate: Equatable, Sendable {
+    /// Grams per kilogram, in tenths so the rounding below is exact.
+    static let everyday = 16...22
+    static let losing = 18...27
+    static let meals = 4
+    private static let topBMI = 30.0
+
+    /// The weight counted, and whether it is less than the one entered.
+    let countedKg: Double
+    let capped: Bool
+    /// Grams a day and a meal, to the nearest 5.
     let range: ClosedRange<Int>
+    let perMeal: ClosedRange<Int>
 
-    init?(height: String, weight: String, imperial: Bool) {
-        guard let h = TDEE.measurement(height), let w = TDEE.measurement(weight),
-              h <= 230, w <= 552 else { return nil }
-
-        // Parse up to six decimal places. Keep conversions exact through the
-        // final nearest-5 g rounding, including exact halves like 62.5 kg.
-        let heightTicks = Int128((h * 1e6).rounded()) * (imperial ? 254 : 100) // 10^-10 m
-        let massTicks = Int128((w * 1e6).rounded()) * (imperial ? 45_359_237 : 100_000_000) // 10^-14 kg
-        let metre: Int128 = 10_000_000_000
-        let kg: Int128 = 100_000_000_000_000
-        guard (120 * (metre / 100)...230 * (metre / 100)).contains(heightTicks),
-              (35 * kg...250 * kg).contains(massTicks) else { return nil }
-
-        // min(entered kg, 27.5 × metres²), both expressed in 10^-21 kg.
-        let scale = metre * metre * 10
-        let mass = massTicks * (scale / kg)
-        let limit = 275 * heightTicks * heightTicks
-        let basis = min(mass, limit)
-        referenceKg = Double(basis) / Double(scale)
-        usesReference = mass > limit
-        func grams(_ tenths: Int128) -> Int {
-            Int((basis * tenths + 25 * scale) / (50 * scale)) * 5
+    init?(weightKg: Double?, heightCm: Double?, losing: Bool = false) {
+        guard let weightKg, TDEE.weights.contains(weightKg) else { return nil }
+        // Whole milligrams, so 62.5 kg × 1.6 is exactly 100 g and not a hair under.
+        var basis = Int((weightKg * 1e6).rounded())
+        var capped = false
+        if let heightCm {
+            guard TDEE.heights.contains(heightCm) else { return nil }
+            let top = Int((Self.topBMI * heightCm * heightCm / 1e4 * 1e6).rounded())
+            if basis > top { basis = top; capped = true }
         }
-        range = grams(14)...grams(18)
+        let rate = losing ? Self.losing : Self.everyday
+        func grams(_ tenths: Int, over parts: Int) -> Int {
+            // basis × tenths ÷ 10⁷ grams, split over `parts`, to the nearest 5.
+            let unit = 50_000_000 * parts
+            return (basis * tenths + unit / 2) / unit * 5
+        }
+        countedKg = Double(basis) / 1e6
+        self.capped = capped
+        range = grams(rate.lowerBound, over: 1)...grams(rate.upperBound, over: 1)
+        perMeal = grams(rate.lowerBound, over: Self.meals)...grams(rate.upperBound, over: Self.meals)
     }
+
+    /// The middle of the range: what Macros counts.
+    var middle: Int { (range.lowerBound + range.upperBound) / 2 }
 }

@@ -99,46 +99,72 @@ struct PrgSummaryTests {
 @MainActor
 @Suite("Health's estimate pages")
 struct HltEstimateTests {
-    @Test func skippingSexWidensTheRangeToBoth() throws {
-        let male = try #require(HltEnergy.estimate(age: 30, sex: .male, activity: .low, heightCm: 178, weightKg: 80))
-        let female = try #require(HltEnergy.estimate(age: 30, sex: .female, activity: .low, heightCm: 178, weightKg: 80))
-        let both = try #require(HltEnergy.estimate(age: 30, sex: .skip, activity: .low, heightCm: 178, weightKg: 80))
-        #expect(both.range.lowerBound == min(male.range.lowerBound, female.range.lowerBound))
-        #expect(both.range.upperBound == max(male.range.upperBound, female.range.upperBound))
-        #expect(both.range.contains(both.middle))
-        #expect(male.middle % 10 == 0)
+    private func estimate(_ sex: CalcSex, age: Double = 30, cm: Double = 178) -> TDEE? {
+        var i = CalcInput(units: .metric)
+        i.values[.age] = age
+        i.values[.height] = cm
+        i.values[.weight] = 80
+        i.sex = sex
+        i.activity = .light
+        return i.energy
+    }
+
+    @Test func skippingSexLandsBetweenBoth() throws {
+        let male = try #require(estimate(.male))
+        let female = try #require(estimate(.female))
+        let both = try #require(estimate(.skip))
+        #expect(abs(both.maintenance - (male.maintenance + female.maintenance) / 2) < 0.001)
+        #expect(both.kcal(.maintain) % 10 == 0)
     }
 
     @Test func outOfRangeInputsGiveNoEstimate() {
-        #expect(HltEnergy.estimate(age: 18, sex: .male, activity: .low, heightCm: 178, weightKg: 80) == nil)
-        #expect(HltEnergy.estimate(age: 30, sex: .male, activity: .low, heightCm: 100, weightKg: 80) == nil)
+        #expect(estimate(.male, age: 17) == nil)
+        #expect(estimate(.male, cm: 100) == nil)
     }
 
     @Test func heightStepsAnInchOrACentimetreAndStaysInRange() {
-        #expect(HltEnergy.heightText(177.8, units: .imperial) == "5′10″")
-        #expect(HltEnergy.heightText(177.8, units: .metric) == "178 cm")
-        #expect(HltEnergy.heightText(HltEnergy.step(177.8, by: 1, units: .imperial), units: .imperial) == "5′11″")
-        #expect(HltEnergy.step(177.8, by: -1, units: .metric) == 177)
-        #expect(HltEnergy.step(230, by: 1, units: .metric) == 230)
-        #expect(HltEnergy.step(120, by: -1, units: .imperial) == 120)
+        var feet = CalcInput(units: .imperial)
+        feet.values[.height] = 70
+        #expect(feet.text(.height) == "5′10″")
+        feet.move(.height, up: true)
+        #expect(feet.text(.height) == "5′11″")
+        var cm = CalcInput(units: .metric)
+        cm.values[.height] = 177.8
+        cm.move(.height, up: false)
+        #expect(cm.values[.height] == 177)
+        cm.values[.height] = 230
+        cm.move(.height, up: true)
+        #expect(cm.values[.height] == 230)
+        feet.values[.height] = feet.range(.height).lowerBound
+        #expect(!feet.canStep(.height, up: false))
     }
 
     @Test func weightStepsInTheShownUnit() {
-        #expect(HltEnergy.stepWeight(80, by: 1, units: .metric) == 81)
-        #expect(HltEnergy.stepWeight(35, by: -1, units: .metric) == 35)
-        let lb = HltEnergy.stepWeight(80, by: 1, units: .imperial)
-        #expect(abs(BodyUnits.imperial.mass(lb) - 177) < 0.001)
+        var kg = CalcInput(units: .metric)
+        kg.values[.weight] = 80
+        kg.move(.weight, up: true)
+        #expect(kg.values[.weight] == 80.5)
+        kg.values[.weight] = 35
+        kg.move(.weight, up: false)
+        #expect(kg.values[.weight] == 35)
+        var lb = CalcInput(units: .imperial)
+        lb.values[.weight] = 176.4
+        lb.move(.weight, up: true)
+        #expect(lb.values[.weight] == 177)
     }
 
-    @Test func numbersNeedTrendAndHeight() throws {
-        #expect(HltFacts(trendKg: nil, heightCm: 180, bodyFat: nil).bmi == nil)
-        #expect(HltFacts(trendKg: 81, heightCm: nil, bodyFat: nil).protein == nil)
-        let facts = HltFacts(trendKg: 81, heightCm: 180, bodyFat: nil)
-        let bmi = try #require(facts.bmi)
+    @Test func numbersNeedWeightAndHeight() throws {
+        var i = CalcInput(units: .metric)
+        i.values[.height] = 180
+        #expect(i.bmi == nil)
+        #expect(i.protein(losing: false) == nil)
+        i.values[.weight] = 81
+        let bmi = try #require(i.bmi)
         #expect(abs(bmi - 25) < 0.001)
-        #expect(facts.protein != nil)
-        #expect(facts.ffmi == nil)
-        #expect(HltFacts(trendKg: 81, heightCm: 180, bodyFat: 15).ffmi != nil)
+        #expect(i.protein(losing: false) != nil)
+        #expect(i.lean == nil)
+        i.values[.bodyFat] = 15
+        #expect(i.lean != nil)
     }
 
     @Test func theStepsCardShowsSixDaysAndToday() {

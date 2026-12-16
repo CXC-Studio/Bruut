@@ -16,6 +16,8 @@ import SwiftUI
 /// with its cut-outs taken out, so it reads on any surface.
 enum PrgGlyph: Hashable {
     case calendar, muscle, scale, flame, egg, ruler, heart, tape, pill, plus, steps, clock, drop
+    /// The calculators': macros, body fat, one-rep max, strength score.
+    case pie, percent, bar, podium
 
     /// The solid parts.
     nonisolated var solid: Path {
@@ -56,6 +58,25 @@ enum PrgGlyph: Hashable {
             p.addEllipse(in: CGRect(x: 12 - 8.2, y: 13.4 - 8.2, width: 16.4, height: 16.4))
         case .drop:
             p.addPath(SVGPath.parse("M12 2.6C12 2.6 5.4 9.8 5.4 14.4a6.6 6.6 0 0 0 13.2 0C18.6 9.8 12 2.6 12 2.6"))
+        case .pie:
+            p.addPath(SVGPath.parse("M10.4 4.8A8.4 8.4 0 1 0 18.8 13.2H10.4V4.8"))
+            p.addPath(SVGPath.parse("M13.2 2.6A7.8 7.8 0 0 1 21 10.4H13.2V2.6"))
+        case .percent:
+            p.addEllipse(in: CGRect(x: 3.2, y: 3.2, width: 8, height: 8))
+            p.addEllipse(in: CGRect(x: 12.8, y: 12.8, width: 8, height: 8))
+            p.addPath(SVGPath.parse("M18.2 5.8L5.8 18.2").strokedPath(StrokeStyle(lineWidth: 2.4, lineCap: .round)))
+        case .bar:
+            p.addRoundedRect(in: CGRect(x: 1.6, y: 10.9, width: 20.8, height: 2.2), cornerSize: CGSize(width: 1.1, height: 1.1))
+            for x in [3.4, 18.2] {
+                p.addRoundedRect(in: CGRect(x: x, y: 8, width: 2.4, height: 8), cornerSize: CGSize(width: 1.1, height: 1.1))
+            }
+            for x in [6.4, 14.4] {
+                p.addRoundedRect(in: CGRect(x: x, y: 5.2, width: 3.2, height: 13.6), cornerSize: CGSize(width: 1.4, height: 1.4))
+            }
+        case .podium:
+            p.addRoundedRect(in: CGRect(x: 3.2, y: 12.6, width: 5, height: 7.8), cornerSize: CGSize(width: 1.6, height: 1.6))
+            p.addRoundedRect(in: CGRect(x: 9.5, y: 3.6, width: 5, height: 16.8), cornerSize: CGSize(width: 1.6, height: 1.6))
+            p.addRoundedRect(in: CGRect(x: 15.8, y: 8.6, width: 5, height: 11.8), cornerSize: CGSize(width: 1.6, height: 1.6))
         }
         return p
     }
@@ -81,7 +102,10 @@ enum PrgGlyph: Hashable {
         case .clock:
             stroke("M12 13.4V9.2", 2.2)
             p.addEllipse(in: CGRect(x: 12 - 1.5, y: 13.4 - 1.5, width: 3, height: 3))
-        case .muscle, .flame, .egg, .ruler, .heart, .steps, .drop:
+        case .percent:
+            p.addEllipse(in: CGRect(x: 5.6, y: 5.6, width: 3.2, height: 3.2))
+            p.addEllipse(in: CGRect(x: 15.2, y: 15.2, width: 3.2, height: 3.2))
+        case .muscle, .flame, .egg, .ruler, .heart, .steps, .drop, .pie, .bar, .podium:
             break
         }
         return p

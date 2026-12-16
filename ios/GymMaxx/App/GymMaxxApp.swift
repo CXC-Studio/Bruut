@@ -635,11 +635,31 @@ struct RootView: View {
         case "volume":
             tab = .progress
             progressPath.append(Route.volume)
-        case "supplements", "energy", "healthNumbers":
-            // Supplements and the calculators live on Health (build 23).
+        case "supplements":
             tab = .health
-            healthPath.append(screen == "supplements" ? Route.supplements
-                              : screen == "energy" ? Route.energy : Route.healthNumbers)
+            healthPath.append(Route.supplements)
+        case "calculators":
+            tab = .health
+            healthPath.append(Route.calculators)
+        case "calcPad":
+            // Maintenance opens its number pad when it sees this screen.
+            tab = .health
+            healthPath.append(Route.calculator(.maintenance))
+        case "calcMaintenance", "calcProtein", "calcMacros", "calcBmi", "calcBodyFat", "calcFfmi", "calcMax", "calcScore":
+            tab = .health
+            let name = screen.dropFirst(4).lowercased()
+            if let kind = CalcKind.allCases.first(where: { $0.rawValue.lowercased() == name }) {
+                healthPath.append(Route.calculator(kind))
+            }
+        case "measurements":
+            tab = .health
+            healthPath.append(Route.measurements)
+        case "measureLog":
+            tab = .health
+            healthPath.append(Route.measure(.leftArm))
+        case "bodyPart":
+            tab = .health
+            healthPath.append(Route.bodyPart(.waist))
         case "water", "drink":
             tab = .home
             homePath.append(Route.water)
@@ -945,9 +965,12 @@ private struct RouteScreen: View {
         case .settings: SettingsView()
         case .equipment: EquipmentSettingsView()
         case .volume: PrgVolumePage()
-        case .energy: HltEnergyPage()
-        case .healthNumbers: HltNumbersPage()
         case .weighIns: HltWeighInsPage()
+        case .calculators: YourNumbersView()
+        case .calculator(let kind): CalcRoutePage(kind: kind)
+        case .measurements: MsrPage()
+        case .measure(let site): MsrLogPage(start: site)
+        case .bodyPart(let part): MsrPartPage(part: part)
         }
     }
 }

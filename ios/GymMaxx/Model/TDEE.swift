@@ -1,23 +1,140 @@
 import Foundation
 
-/// A transient estimate of total daily energy expenditure (kcal/day).
-/// No intake, target, step count, workout calories, or saved goal enters this model.
-struct TDEE: Equatable, Sendable {
-    enum Sex: String, CaseIterable, Sendable { case female = "Female", male = "Male" }
-    enum Activity: String, CaseIterable, Sendable {
-        case inactive = "Inactive", low = "Low active", active = "Active", very = "Very active"
+/// Maintenance calories a day, worked out the way the well-known public
+/// calculators do it: a resting figure (BMR) times an activity factor.
+/// An estimate to read. Nothing here is stored, tracked or compared with
+/// what anyone eats.
+///
+/// - BMR is Mifflin–St Jeor; with body fat known it is Katch–McArdle,
+///   which works from lean mass.
+/// - Sex left out uses the middle of Mifflin's two constants.
+nonisolated struct TDEE: Equatable, Sendable {
+    nonisolated enum Sex: String, CaseIterable, Sendable { case female = "Female", male = "Male" }
+
+    /// The five standard activity levels, in training terms.
+    nonisolated enum Activity: Int, CaseIterable, Sendable {
+        case sedentary, light, moderate, very, extra
+
+        /// The multiplier every public calculator uses.
+        var factor: Double {
+            switch self {
+            case .sedentary: 1.2
+            case .light: 1.375
+            case .moderate: 1.55
+            case .very: 1.725
+            case .extra: 1.9
+            }
+        }
+
+        /// Training days a week.
+        var days: String {
+            switch self {
+            case .sedentary: "0"
+            case .light: "1–3"
+            case .moderate: "3–5"
+            case .very: "6–7"
+            case .extra: "2 a day"
+            }
+        }
+
+        var title: String {
+            switch self {
+            case .sedentary: "Sedentary"
+            case .light: "Light"
+            case .moderate: "Moderate"
+            case .very: "Very active"
+            case .extra: "Extra active"
+            }
+        }
+
+        /// What the level means, in a few words.
+        var plain: String {
+            switch self {
+            case .sedentary: "Little or no training"
+            case .light: "Training 1–3 days a week"
+            case .moderate: "Training 3–5 days a week"
+            case .very: "Hard training 6–7 days a week"
+            case .extra: "Twice a day, or a physical job"
+            }
+        }
     }
 
-    let estimatedKcal: Double
-    let range: ClosedRange<Int>
-    /// A warning about the published sample, never a change to the equation.
-    let beyondReportedSample: Bool
+    nonisolated enum Formula: String, Sendable {
+        case mifflin = "Mifflin–St Jeor", katch = "Katch–McArdle"
+    }
+
+    /// What the daily figure is for.
+    nonisolated enum Goal: String, CaseIterable, Sendable {
+        case lose = "Lose", maintain = "Maintain", gain = "Gain"
+
+        /// Calories a day against maintenance: about a pound a week down,
+        /// or a slow gain.
+        var kcal: Double {
+            switch self {
+            case .lose: -500
+            case .maintain: 0
+            case .gain: 300
+            }
+        }
+    }
+
+    /// What the estimate takes. Outside these it gives nothing: a typo or
+    /// the wrong unit, not a person.
+    static let ages: ClosedRange<Int> = 18...100
+    static let heights: ClosedRange<Double> = 120...230
+    static let weights: ClosedRange<Double> = 35...250
+    static let bodyFats: ClosedRange<Double> = 2...70
+
+    /// Calories at rest, and in a typical day.
+    let bmr: Double
+    let maintenance: Double
+    let formula: Formula
+
+    init?(age: Int?, sex: Sex?, activity: Activity, heightCm: Double?, weightKg: Double?, bodyFat: Double? = nil) {
+        guard let age, Self.ages.contains(age),
+              let heightCm, Self.heights.contains(heightCm),
+              let weightKg, Self.weights.contains(weightKg) else { return nil }
+        if let bodyFat, Self.bodyFats.contains(bodyFat) {
+            bmr = Self.katchMcArdle(leanKg: weightKg * (1 - bodyFat / 100))
+            formula = .katch
+        } else {
+            bmr = Self.mifflinStJeor(sex: sex, age: age, heightCm: heightCm, weightKg: weightKg)
+            formula = .mifflin
+        }
+        maintenance = bmr * activity.factor
+    }
+
+    /// 10 × kg + 6.25 × cm − 5 × years, + 5 for men, − 161 for women.
+    /// With sex left out, − 78: the middle of the two.
+    static func mifflinStJeor(sex: Sex?, age: Int, heightCm: Double, weightKg: Double) -> Double {
+        let constant: Double
+        switch sex {
+        case .male?: constant = 5
+        case .female?: constant = -161
+        case nil: constant = -78
+        }
+        return 10 * weightKg + 6.25 * heightCm - 5 * Double(age) + constant
+    }
+
+    /// 370 + 21.6 × lean kilograms.
+    static func katchMcArdle(leanKg: Double) -> Double { 370 + 21.6 * leanKg }
+
+    /// The day's figure for a goal, to the nearest 10. Losing never goes
+    /// under the resting figure.
+    func kcal(_ goal: Goal) -> Int {
+        let raw = maintenance + goal.kcal
+        return Self.rounded(goal == .lose ? max(raw, min(bmr, maintenance)) : raw)
+    }
+
+    /// The resting figure, to the nearest 10.
+    var restingKcal: Int { Self.rounded(bmr) }
+
+    private static func rounded(_ kcal: Double) -> Int { Int((kcal / 10).rounded()) * 10 }
 
     /// Accept ordinary decimal input, including a comma decimal separator.
     /// Reject grouped numbers, exponents, multiple separators and partial edits.
     static func measurement(_ input: String) -> Double? {
-        // Reject pasted line breaks and precision that could make a decimal
-        // just outside a supported boundary round back into the input range.
+        // Reject pasted line breaks and precision no tape or scale has.
         let s = input.trimmingCharacters(in: .whitespaces)
             .replacingOccurrences(of: ",", with: ".")
         let parts = s.split(separator: ".", omittingEmptySubsequences: false)
@@ -25,71 +142,5 @@ struct TDEE: Equatable, Sendable {
               parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy { $0.isASCII && $0.isNumber } }),
               let value = Double(s), value.isFinite else { return nil }
         return value
-    }
-
-    /// National Academies, Dietary Reference Intakes for Energy (2023), tables 5-5 and 5-8.
-    /// https://www.nationalacademies.org/read/26818/chapter/7
-    /// Adult equations begin at age 19. The upper age and measurement limits are
-    /// app input checks against unit and transcription errors, not clinical cutoffs.
-    init?(adultConfirmed: Bool, age: Int?, sex: Sex?, activity: Activity?,
-          heightCm: Double?, weightKg: Double?, imperial: Bool = false) {
-        guard adultConfirmed, let age, (19...100).contains(age),
-              let sex, let activity,
-              let h = heightCm, (120...230).contains(h),
-              let w = weightKg, (35...250).contains(w) else { return nil }
-
-        // Preserve all six typed decimals even after unit conversion. In
-        // these bounded ranges, undoing the UI conversion recovers the
-        // entered millionths with much less than half a unit of error.
-        let height = Int128((h / (imperial ? 2.54 : 1) * 1e6).rounded())
-        let weight = Int128((w / (imperial ? 0.45359237 : 1) * 1e6).rounded())
-        // Centimetres and kilograms in 10⁻¹⁴ units. Coefficients in
-        // hundredths. Each term in the energy equation is below 10²¹.
-        let cm = height * (imperial ? 254_000_000 : 100_000_000)
-        let kg = weight * (imperial ? 45_359_237 : 100_000_000)
-
-        // Table H-5 (pp. 325–326) reports adult age, height, weight and BMI
-        // extrema by sex. Being inside all four does not imply a good fit.
-        // Compare kg/m² to hundredths exactly, using the same scaled inputs.
-        // The largest cross product is under 4 × 10³⁶, within Int128.
-        let index: ClosedRange<Int128> = sex == .male ? 1433...6170 : 1469...5787
-        let squared = cm * cm
-        let numerator = kg * 100_000_000_000_000 * 10_000 * 100
-        let outsideIndex = numerator < index.lowerBound * squared || numerator > index.upperBound * squared
-        switch sex {
-        case .male:
-            beyondReportedSample = outsideIndex || !(147...204.70).contains(h) || !(37.20...215.70).contains(w)
-        case .female:
-            beyondReportedSample = outsideIndex || age > 98 || !(137...196).contains(h) || !(37.80...164.55).contains(w)
-        }
-
-        let coefficients: (Int128, Int128, Int128, Int128)
-        switch (sex, activity) {
-        case (.male, .inactive):   coefficients = (75307, -1083, 650, 1410)
-        case (.male, .low):        coefficients = (58147, -1083, 830, 1494)
-        case (.male, .active):     coefficients = (100482, -1083, 652, 1591)
-        case (.male, .very):       coefficients = (-51788, -1083, 1561, 1911)
-        case (.female, .inactive): coefficients = (58490, -701, 572, 1171)
-        case (.female, .low):      coefficients = (57577, -701, 660, 1214)
-        case (.female, .active):   coefficients = (71025, -701, 654, 1234)
-        case (.female, .very):     coefficients = (51183, -701, 907, 1256)
-        }
-        let (constant, years, stature, mass) = coefficients
-        let scale: Int128 = 10_000_000_000_000_000
-        let base = (constant + years * Int128(age)) * (scale / 100)
-        let exact = base + stature * cm + mass * kg
-        let estimate = Double(exact) / Double(scale)
-
-        // Illustrative width at representative inputs, not a personal
-        // prediction interval. Round only the displayed endpoints outward.
-        let error = (sex == .male ? 342 : 241) * scale
-        guard exact > error else { return nil }
-        let step = 50 * scale
-        let low = Int((exact - error) / step) * 50
-        let (blocks, remainder) = (exact + error).quotientAndRemainder(dividingBy: step)
-        let high = Int(blocks + (remainder == 0 ? 0 : 1)) * 50
-        guard low > 0 else { return nil }
-        estimatedKcal = estimate
-        range = low...high
     }
 }

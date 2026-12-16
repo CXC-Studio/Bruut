@@ -1,13 +1,11 @@
 import Charts
 import SwiftUI
 
-/// Body weight (b-pages.js P_BODY): where your weight is really heading
-/// under the daily noise, and a five-second weigh-in. The trend as the hero
-/// with its weekly pace, the last weigh-in and the 30 and 90 day changes,
-/// Log weigh-in; the trend chart with its range; measurements; the newest
-/// weigh-ins (all of them on their own page); Apple Health. Historical
-/// weight goals are left off this screen, the chart and the empty state
-/// included.
+/// Body weight (b-pages.js P_BODY): your latest weigh-in exactly as you
+/// entered it, with one quiet line for the trend, and Log weigh-in; the
+/// chart with its range; the newest weigh-ins (all of them on their own
+/// page); measurements and calculators; Apple Health. Historical weight
+/// goals are left off this screen, the chart and the empty state included.
 struct BodyPage: View {
     @AppStorage(TrainingMode.key, store: TrainingMode.store) private var eligibility = ""
     private var canConnect: Bool {
@@ -30,8 +28,6 @@ struct BodyPage: View {
         case trendInfo
         case allWeights
         case health(BodyReading)
-        case measure
-        case part(BodyPart)
 
         var id: String {
             switch self {
@@ -40,8 +36,6 @@ struct BodyPage: View {
             case .trendInfo: "trend"
             case .allWeights: "all"
             case .health(let r): "health-\(r.id)"
-            case .measure: "measure"
-            case .part(let p): "part-\(p.rawValue)"
             }
         }
     }
@@ -59,7 +53,7 @@ struct BodyPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 PrgBackRow {
-                    PrgRoundKey(systemName: "questionmark", label: "What trend weight means") { sheet = .trendInfo }
+                    PrgRoundKey(systemName: "questionmark", label: "What the trend is") { sheet = .trendInfo }
                         .accessibilityIdentifier("trendInfo")
                 }
                 .padding(.horizontal, m.gutter - 4)
@@ -77,9 +71,6 @@ struct BodyPage: View {
                     }
                     .padding(.horizontal, m.gutter)
                     .padding(.top, m.small ? 14 : 16)
-                    BodyMeasurementsCard(store: store, log: { sheet = .measure }, open: { sheet = .part($0) })
-                        .padding(.horizontal, m.gutter)
-                        .padding(.top, m.gap)
                     recent
                         .padding(.horizontal, m.gutter)
                         .padding(.top, m.gap)
@@ -88,21 +79,23 @@ struct BodyPage: View {
                     // cancellation and with no Health access at all.
                     quiet
                 }
-                healthCard
-                    .padding(.horizontal, m.gutter)
-                    .padding(.top, m.gap)
                 PrgCard(m: m, bottom: 2) {
+                    NavigationLink { MsrPage() } label: {
+                        PrgRow(glyph: .tape, title: "Measurements", value: MsrFacts.newest(store).map { "\($0.title) \($0.text)" } ?? "Add", m: m)
+                    }
+                    .buttonStyle(PrgRowButtonStyle())
+                    .accessibilityIdentifier("bodyMeasurements")
                     NavigationLink { YourNumbersView() } label: {
-                        PrgRow(glyph: .flame, title: "Your numbers", sub: "Energy use, protein and more", last: true, m: m)
+                        PrgRow(glyph: .flame, title: "Calculators", last: true, m: m)
                     }
                     .buttonStyle(PrgRowButtonStyle())
                     .accessibilityIdentifier("yourNumbers")
                 }
                 .padding(.horizontal, m.gutter)
                 .padding(.top, m.gap)
-                PrgNote(text: "Only log weights when you choose.")
+                healthCard
                     .padding(.horizontal, m.gutter)
-                    .padding(.top, 14)
+                    .padding(.top, m.gap)
             }
             .clearsNav(else: 40)
         }
@@ -120,13 +113,11 @@ struct BodyPage: View {
         }
         .sheet(item: $sheet) { s in
             switch s {
-            case .log: WeightEntrySheet(store: store, mode: .new, measure: { sheet = .measure })
+            case .log: WeightEntrySheet(store: store, mode: .new)
             case .edit(let id): WeightEntrySheet(store: store, mode: .edit(id))
             case .trendInfo: TrendInfoSheet()
             case .allWeights: AllWeighInsSheet(store: store)
             case .health(let r): HealthReadingSheet(reading: r, units: units, isWeight: true)
-            case .measure: MeasurementsEntrySheet(store: store)
-            case .part(let p): BodyPartSheet(store: store, part: p)
             }
         }
         .accessibilityIdentifier("bodyPane")
@@ -171,70 +162,27 @@ struct BodyPage: View {
 
     // MARK: Hero
 
-    /// The trend and its pace, the last weigh-in, the 30 and 90 day changes,
+    /// Your latest weigh-in, the trend in one quiet line once there is one,
     /// then Log weigh-in.
     private var hero: some View {
-        let one = store.trendDays.count < 2
-        let symbol = units.massSymbol
+        let latest = store.latest
+        let trend = HltWeight.trendLine(store)
         return VStack(alignment: .leading, spacing: 0) {
-            PrgCardLabel(label: one ? "Trend · starts with weigh-in 2" : "Trend · from \(store.readings.count) weigh-ins")
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                BruutNumber(value: store.trend.map { BodyFormat.one(units.mass($0)) } ?? "–", unit: one ? symbol : "\(symbol) avg",
-                            size: m.small ? 34 : 40, unitSize: 15)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                Spacer(minLength: 4)
-                Text(rateText)
-                    .font(BruutFont.text(13, .medium, type))
-                    .foregroundStyle(BruutColor.grey1)
-                    .monospacedDigit()
-                    .lineLimit(1)
-            }
-            .padding(.top, 4)
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("bodyTrend")
-            if one {
-                PrgCaption("One weigh-in so far. The average needs a few more.", color: BruutColor.grey2)
-                    .padding(.top, 6)
-            } else if let latest = store.latest {
-                PrgCaption(Text("Last weigh-in \(Text(BodyFormat.one(units.mass(latest.value))).foregroundStyle(BruutColor.text)) · \(BodyDates.short(latest.date, calendar: store.calendar))"),
-                           color: BruutColor.grey2)
-                    .padding(.top, 6)
-            }
-            let stats = changeStats
-            if !stats.isEmpty {
-                HStack(alignment: .firstTextBaseline, spacing: m.small ? 16 : 22) {
-                    ForEach(Array(stats.enumerated()), id: \.offset) { _, stat in
-                        Text("\(Text(stat.0).font(BruutFont.wide(15, type)).foregroundStyle(BruutColor.text)) \(stat.1)")
-                            .font(BruutFont.text(13, .medium, type))
-                            .foregroundStyle(BruutColor.grey2)
-                            .monospacedDigit()
-                            .lineLimit(1)
-                    }
-                }
-                .padding(.top, m.small ? 6 : 10)
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("bodyChanges")
+            PrgCardLabel(label: latest.map { BodyDates.short($0.date, calendar: store.calendar) } ?? "")
+            BruutNumber(value: latest.map { BodyFormat.one(units.mass($0.value)) } ?? "–", unit: units.massSymbol,
+                        size: m.small ? 34 : 40, unitSize: 15)
+                .padding(.top, 4)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Latest weigh-in")
+                .accessibilityValue(latest.map { "\(BodyFormat.one(units.mass($0.value))) \(units.massSpoken)" } ?? "")
+                .accessibilityIdentifier("bodyLatest")
+            if let trend {
+                PrgCaption(trend)
+                    .padding(.top, 4)
+                    .accessibilityIdentifier("bodyTrend")
             }
             logKey
                 .padding(.top, m.small ? 10 : 14)
-        }
-    }
-
-    /// "−0.4 lb a week", "holding steady", or nothing yet.
-    private var rateText: String {
-        guard let rate = store.weeklyRate else { return "" }
-        let shown = units.mass(rate)
-        if abs(shown) < 0.05 { return "holding steady" }
-        return "\(BodyFormat.signed(shown)) \(units.massSymbol) a week"
-    }
-
-    /// ("−2.5", "lb in 30 days"), ("−6.8", "lb in 90 days").
-    private var changeStats: [(String, String)] {
-        [30, 90].compactMap { days in
-            store.change(over: days).map { c in
-                (BodyFormat.signed(units.mass(c)), "\(units.massSymbol) in \(days) days")
-            }
         }
     }
 
@@ -242,41 +190,18 @@ struct BodyPage: View {
 
     private var quiet: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 0) {
-                PrgCardLabel(label: "Trend · no weigh-ins yet")
-                BruutNumber(value: "–", unit: units.massSymbol, size: m.small ? 34 : 40, color: BruutColor.grey2, unitSize: 15)
-                    .padding(.top, 4)
-                PrgNote(text: "Weighing in is optional. One number, most mornings, is enough.")
-                    .padding(.top, 6)
-                logKey
-                    .padding(.top, 14)
-            }
-            .padding(.horizontal, m.gutter)
-            .padding(.top, m.small ? 10 : 14)
-            PrgCard(m: m) {
-                PrgCardLabel(label: "What you get")
-                HltEmptyTrend()
-                    .frame(height: 56)
-                    .padding(.top, 10)
-                Text("A smoothed average of your weigh-ins. The scale jumps a pound or two a day with water and food; the average shows where your weight is really heading.")
-                    .font(BruutFont.text(15, .medium, type))
-                    .foregroundStyle(BruutColor.grey1)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 10)
-            }
-            .padding(.horizontal, m.gutter)
-            .padding(.top, 18)
-            PrgCard(m: m, bottom: 2) {
-                Button { sheet = .measure } label: {
-                    PrgRow(glyph: .tape, title: "Measurements", sub: "Waist, arms, chest, body fat", value: "Log", valueColor: BruutColor.text,
-                           last: true, m: m)
-                }
-                .buttonStyle(PrgRowButtonStyle())
-                .accessibilityIdentifier("logMeasurements")
-            }
-            .padding(.horizontal, m.gutter)
-            .padding(.top, m.gap)
+            PrgCardLabel(label: "No weigh-ins yet")
+            BruutNumber(value: "–", unit: units.massSymbol, size: m.small ? 34 : 40, color: BruutColor.grey2, unitSize: 15)
+                .padding(.top, 4)
+            HltEmptyTrend()
+                .frame(height: 56)
+                .padding(.top, 14)
+            logKey
+                .padding(.top, 16)
         }
+        .padding(.horizontal, m.gutter)
+        .padding(.top, m.small ? 10 : 14)
+        .padding(.bottom, 8)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("weightEmpty")
     }
@@ -484,7 +409,7 @@ enum BodyDates {
 
 // MARK: - Chart
 
-/// TREND · 3 MONTHS with the range switch, then each day's weigh-in as a
+/// 3 MONTHS with the range switch, then each day's weigh-in as a
 /// small grey dot, the trend as a white line ending in a dot, and the goal
 /// dashed. Drag to read any day: one soft tick per day, and a callout with
 /// the day, its weigh-in and the trend.
@@ -512,7 +437,7 @@ struct BodyWeightChart: View {
         let held = selected.flatMap { pts.indices.contains($0) ? pts[$0] : nil }
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                BruutEyebrow(text: "Trend · \(range.spoken.replacingOccurrences(of: "Last ", with: "").lowercased())", color: BruutColor.grey2)
+                BruutEyebrow(text: "\(range.spoken.replacingOccurrences(of: "Last ", with: "").lowercased())", color: BruutColor.grey2)
                     .lineLimit(1)
                 Spacer(minLength: 4)
                 legend
@@ -551,16 +476,16 @@ struct BodyWeightChart: View {
         }
     }
 
-    /// "— average  — scale".
+    /// "— trend  • weigh-ins".
     private var legend: some View {
         HStack(spacing: 10) {
             HStack(spacing: 4) {
                 Capsule().fill(BruutColor.text).frame(width: 10, height: 2.4)
-                Text("average")
+                Text("trend")
             }
             HStack(spacing: 4) {
                 Circle().fill(BruutColor.grey3).frame(width: 5, height: 5)
-                Text("scale")
+                Text("weigh-ins")
             }
         }
         .font(BruutFont.text(11, .semibold, type))
@@ -568,13 +493,13 @@ struct BodyWeightChart: View {
         .accessibilityHidden(true)
     }
 
-    /// The held day ("Tue, Dec 8 · scale 182.4 · avg 181.9"), or the
+    /// The held day ("Tue, Dec 8 · 182.4 · trend 181.9"), or the
     /// range's change ("Sep 2 – today · −3.1 lb").
     private func readout(_ pts: [TrendDay], held: TrendDay?) -> Text {
         let u = units
         if let held {
             let day = Text(held.day.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())).foregroundStyle(BruutColor.text)
-            return Text("\(day) · scale \(BodyFormat.one(u.mass(held.mean))) · avg \(BodyFormat.one(u.mass(held.trend)))")
+            return Text("\(day) · \(BodyFormat.one(u.mass(held.mean))) · trend \(BodyFormat.one(u.mass(held.trend)))")
         }
         guard let first = pts.first, let last = pts.last, pts.count > 1 else {
             return Text("The line starts with your second weigh-in")
@@ -763,46 +688,22 @@ struct BodyHealthToggle: View {
 
 // MARK: - Trend explainer
 
-/// What trend weight is, in plain words.
+/// What the trend line is, in two sentences.
 struct TrendInfoSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Space.g4) {
-                SheetHeader(title: "Trend weight") { dismiss() }
-                Text("The scale moves a pound or two a day with water, salt, food and the bathroom. Fat and muscle don't move that fast. Your trend weight is what's left when you average the noise out.")
-                    .font(.body)
-                    .fixedSize(horizontal: false, vertical: true)
-                VStack(alignment: .leading, spacing: Space.g3) {
-                    infoRow("1", "Bruut averages same-day readings. Early readings have more influence. After ten distinct days of readings, a next-day update moves 10% toward the new average.")
-                    infoRow("2", "A longer gap gives the next reading more influence. No values are added for missing days.")
-                    infoRow("3", "A trend from only a few measurements can be misleading.")
-                    infoRow("4", "Displayed changes compare smoothed values.")
-                }
-                .padding(Space.g4)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .boardCard()
-                Text("It's the same idea as The Hacker's Diet, Happy Scale and MacroFactor: an exponentially weighted moving average. The dots on the chart are your weigh-ins; the line is the trend.")
-                    .tSub()
-                    .fixedSize(horizontal: false, vertical: true)
-                Text("Logging weight is optional. Differences in measurement conditions can affect comparisons.")
-                    .tSub()
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.horizontal, Space.gutter)
-            .padding(.top, Space.g4)
-            .padding(.bottom, Space.g4)
+        VStack(alignment: .leading, spacing: Space.g4) {
+            SheetHeader(title: "The trend line") { dismiss() }
+            Text("Weight moves a pound or two a day with water and food. The line smooths that out; the dots are what you weighed.")
+                .font(.body)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, Space.gutter)
+        .padding(.vertical, Space.g4)
         .bruutSheet([.medium, .large])
-    }
-
-    private func infoRow(_ n: String, _ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: Space.g3) {
-            Text(n).font(.numeralStat).foregroundStyle(BruutColor.grey1).frame(width: 18)
-            Text(text).font(.subheadline).fixedSize(horizontal: false, vertical: true)
-        }
-        .accessibilityElement(children: .combine)
     }
 }
 

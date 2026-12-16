@@ -377,7 +377,7 @@ struct LiftPage: View {
                     .frame(minWidth: 44, minHeight: 44)
                     .padding(.vertical, -14)
             }
-            if let kg = store.trend ?? store.latest?.value, kg.isFinite, kg > 0 {
+            if let kg = store.latest?.value, kg.isFinite, kg > 0 {
                 let weight = kg / BodyUnits.kgPerLb
                 let ratio = Double(estimate) / weight
                 PrgNumberRow(value: String(format: "%.2f", ratio), unit: "× body weight", size: m.tileNumber)

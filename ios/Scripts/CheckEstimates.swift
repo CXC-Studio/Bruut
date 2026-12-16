@@ -27,44 +27,41 @@ struct CheckEstimates {
     }
 
     private static func equations() throws {
-        // Independent decimal arithmetic on Health Canada's published adult equations.
-        // https://www.canada.ca/en/health-canada/services/food-nutrition/healthy-eating/dietary-reference-intakes/tables/equations-estimate-energy-requirement.html#a4
-        // Bands use representative prediction errors from NASEM 2023, table 5-8,
-        // with BRUUT's outward rounding to 50 kcal/day.
-        let cases: [(TDEE.Sex, TDEE.Activity, Int, Double, Double, Double, ClosedRange<Int>)] = [
-            (.male,   .inactive, 19, 176.5,  81.25, 2840.175,  2450...3200),
-            (.male,   .low,      35, 169,    74,    2710.68,   2350...3100),
-            (.male,   .active,   55, 196.4,  99.2,  3267.970,  2900...3650),
-            (.male,   .very,     71, 181,    84.9,  3161.039,  2800...3550),
-            (.female, .inactive, 21, 165,    61.5,  2101.655,  1850...2350),
-            (.female, .low,      44, 162.3,  65.3,  2131.252,  1850...2400),
-            (.female, .active,   61, 154.1,  54.2,  1959.282,  1700...2250),
-            (.female, .very,     78, 165.75, 67.85, 2320.5985, 2050...2600),
-            (.male,   .low,      29, 165, 65, 2608, 2250...2950),
-            (.female, .low,      45, 159, 52, 1941, 1700...2200)
+        // Mifflin-St Jeor by hand, times the standard activity factor:
+        // 10 x kg + 6.25 x cm - 5 x years, + 5 for men, - 161 for women.
+        let cases: [(TDEE.Sex, TDEE.Activity, Int, Double, Double, Double, Int)] = [
+            (.male,   .sedentary, 19, 176.5,  81.25, 2190.75,      2190),
+            (.male,   .light,     35, 169,    74,    2236.09375,   2240),
+            (.male,   .moderate,  55, 196.4,  99.2,  3021.725,     3020),
+            (.male,   .very,      71, 181,    84.9,  2812.18125,   2810),
+            (.male,   .extra,     29, 165,    65,    2928.375,     2930),
+            (.female, .sedentary, 21, 165,    61.5,  1656.3,       1660),
+            (.female, .light,     44, 162.3,  65.3,  1768.765625,  1770),
+            (.female, .moderate,  61, 154.1,  54.2,  1610.64375,   1610),
+            (.female, .very,      78, 165.75, 67.85, 2006.9296875, 2010),
+            (.female, .extra,     45, 159,    52,    2142.725,     2140)
         ]
-        for (sex, activity, age, cm, kg, expected, range) in cases {
+        for (sex, activity, age, cm, kg, expected, shown) in cases {
             let label = "\(sex) \(activity)"
-            guard let value = TDEE(adultConfirmed: true, age: age, sex: sex,
-                                   activity: activity, heightCm: cm, weightKg: kg) else {
+            guard let value = TDEE(age: age, sex: sex, activity: activity, heightCm: cm, weightKg: kg) else {
                 throw Failure("Rejected valid \(label) fixture")
             }
-            try check(abs(value.estimatedKcal - expected) < 1e-7, "Equation mismatch for \(label)")
-            try check(value.range == range, "Range mismatch for \(label)")
+            try check(abs(value.maintenance - expected) < 1e-7, "Equation mismatch for \(label)")
+            try check(value.kcal(.maintain) == shown, "Rounding mismatch for \(label)")
         }
-        print("PASS  Eight adult equations and rounded ranges")
+        // Katch-McArdle: 370 + 21.6 x 64 kg lean, x 1.55.
+        guard let lean = TDEE(age: 30, sex: nil, activity: .moderate, heightCm: 180, weightKg: 80, bodyFat: 20) else {
+            throw Failure("Rejected valid lean mass fixture")
+        }
+        try check(abs(lean.maintenance - 2716.22) < 1e-7 && lean.formula == .katch, "Lean mass equation mismatch")
+        print("PASS  Both energy equations at every activity level")
     }
 
     private static func eligibility() throws {
-        func estimate(adult: Bool = true, age: Int? = 30,
-                      sex: TDEE.Sex? = .female, activity: TDEE.Activity? = .active,
-                      cm: Double? = 170, kg: Double? = 70) -> TDEE? {
-            TDEE(adultConfirmed: adult, age: age, sex: sex,
-                 activity: activity, heightCm: cm, weightKg: kg)
+        func estimate(age: Int? = 30, cm: Double? = 170, kg: Double? = 70) -> TDEE? {
+            TDEE(age: age, sex: .female, activity: .moderate, heightCm: cm, weightKg: kg)
         }
-        try check(estimate(adult: false) == nil, "Adult access bypass")
-        try check(estimate(sex: nil) == nil && estimate(activity: nil) == nil, "Missing category")
-        for year in [nil, -1, 13, 17, 18, 101, Int.max] {
+        for year in [nil, -1, 13, 17, 101, Int.max] {
             try check(estimate(age: year) == nil, "Unsupported age")
         }
         for value: Double? in [nil, .infinity, -.infinity, .nan, -1, 0, 34.99, 251] {
@@ -73,12 +70,12 @@ struct CheckEstimates {
         }
         try check(estimate(cm: 119.9) == nil && estimate(cm: 230.1) == nil, "Height bounds")
         try check(estimate(age: 100, cm: 120, kg: 35) != nil, "Inclusive bounds")
-        try check(estimate(age: 19, cm: 230, kg: 250) != nil, "Inclusive bounds")
+        try check(estimate(age: 18, cm: 230, kg: 250) != nil, "Inclusive bounds")
         try check(TDEE.measurement(" 70,25 ") == 70.25 && TDEE.measurement("70.25") == 70.25, "Decimal input")
         for input in ["", ".", "70.", ".3", "1,00.25", "5e1", "0x40", "-45", "NaN", "65 kg"] {
             try check(TDEE.measurement(input) == nil, "Accepted malformed measurement \(input)")
         }
-        print("PASS  Adult access and age limits, missing inputs, bounds and decimal parsing")
+        print("PASS  Age limits, missing inputs, bounds and decimal parsing")
     }
 
     private static func manualJournal() throws {

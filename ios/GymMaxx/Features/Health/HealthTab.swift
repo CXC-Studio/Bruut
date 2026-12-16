@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// Health (mockups/app-v1 src/t-health.js): Home's header; Steps, Water and
-/// Body weight as cards; your numbers (Maintenance and Protein as rough
-/// ranges, BMI); then Supplements, Apple Health and Measurements. Opening
-/// this tab never starts a connection or changes a goal: Connect and the
-/// add keys are the only things that ask.
+/// Health (mockups/app-v1 src/t-health.js): Home's header; Steps and Water;
+/// the calculators as tiles with your own numbers; then Body weight,
+/// Supplements and Measurements as cards, and Apple Health. Opening this
+/// tab never starts a connection or changes a goal: Connect and the add
+/// keys are the only things that ask.
 struct HealthTab: View {
     @Binding var path: NavigationPath
     @Environment(WorkoutSession.self) private var session
@@ -13,7 +13,6 @@ struct HealthTab: View {
     @State private var steps = StepsStore.shared
     @State private var water = WaterStore.shared
     @State private var moments = WaterMoments.shared
-    @State private var supplements = SupplementStore.shared
     @State private var access = HealthAccess.shared
     @State private var adding = false
     @State private var toast: String?
@@ -32,16 +31,16 @@ struct HealthTab: View {
                     .padding(.top, m.small ? 12 : 16)
                 waterCard
                     .padding(.top, m.gap)
+                CalcSection(m: m) { path.append(Route.calculators) }
+                    .padding(.top, m.small ? 16 : 20)
                 bodyCard
+                    .padding(.top, m.small ? 16 : 20)
+                HltSupplementCard(m: m) { path.append(Route.supplements) }
                     .padding(.top, m.gap)
-                PrgSection(title: "Your numbers")
-                    .padding(.top, m.prgSectionTop)
-                yourNumbers
-                    .padding(.top, 4)
-                PrgSection(title: "More")
-                    .padding(.top, m.prgSectionTop)
-                more
-                    .padding(.top, 4)
+                MsrHealthCard(m: m, open: { path.append(Route.measurements) }, measure: { path.append(Route.measure(nil)) })
+                    .padding(.top, m.gap)
+                appleHealth
+                    .padding(.top, 8)
             }
             .padding(.horizontal, m.gutter)
             .padding(.top, 4)
@@ -49,8 +48,8 @@ struct HealthTab: View {
         }
         .scrollIndicators(.hidden)
         .tabTop(.health)
-        // The screenshot walk's look at the tab's foot (-homeScrolled).
-        .defaultScrollAnchor(HomeDemo.scrolled ? .bottom : nil)
+        // The screenshot walk's look at the tab's foot and middle.
+        .defaultScrollAnchor(HomeDemo.scrolled ? .bottom : HomeDemo.middle ? .center : nil)
         .bruutRefresh {
             await BodyStore.shared.refresh()
             await steps.refresh()
@@ -206,19 +205,22 @@ struct HealthTab: View {
 
     // MARK: Body weight
 
+    /// Your latest weigh-in, as you entered it. The trend is the line under
+    /// it and one quiet line of words.
     private var bodyCard: some View {
         let units = bodyStore.units
+        let latest = bodyStore.latest
         let days = Array(bodyStore.trendDays.suffix(91))
         return Button { path.append(Route.body) } label: {
-            PrgCard(m: m, bottom: bodyStore.trend == nil ? m.pad : m.pad - 1) {
+            PrgCard(m: m, bottom: days.count >= 2 ? m.pad - 1 : m.pad) {
                 PrgCardLabel(label: "Body weight")
                     .padding(.trailing, 110)
-                if let trend = bodyStore.trend {
-                    PrgNumberRow(value: BodyFormat.one(units.mass(trend)), unit: "\(units.massSymbol) avg", size: m.tileNumber)
-                    PrgCaption(rateLine(units))
+                if let latest {
+                    PrgNumberRow(value: BodyFormat.one(units.mass(latest.value)), unit: units.massSymbol, size: m.tileNumber)
+                    PrgCaption(HltWeight.trendLine(bodyStore) ?? BodyDates.relative(latest.date, calendar: bodyStore.calendar))
                     if days.count >= 2 {
                         VStack(spacing: 4) {
-                            HltTrend(points: days.map { units.mass($0.trend) }, goal: bodyStore.goal.map { units.mass($0) })
+                            HltTrend(points: days.map { units.mass($0.trend) })
                                 .frame(height: m.small ? 36 : 40)
                             BruutAxis(leading: days.first.map { $0.day.formatted(.dateTime.month(.abbreviated).day()) } ?? "",
                                       trailing: "Now")
@@ -237,8 +239,10 @@ struct HealthTab: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Body weight")
-        .accessibilityValue(bodyStore.trend.map { "\(BodyFormat.one(units.mass($0))) \(units.massSymbol) average, \(rateLine(units))" }
-                            ?? "No weigh-ins yet")
+        .accessibilityValue(latest.map { reading in
+            ["\(BodyFormat.one(units.mass(reading.value))) \(units.massSpoken)", HltWeight.trendLine(bodyStore)]
+                .compactMap { $0 }.joined(separator: ", ")
+        } ?? "No weigh-ins yet")
         .accessibilityHint("Opens body weight")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("healthBody")
@@ -251,67 +255,16 @@ struct HealthTab: View {
         }
     }
 
-    /// "−0.5 lb a week · goal 175", "Steady", "Settles over two weeks".
-    private func rateLine(_ units: BodyUnits) -> String {
-        var parts: [String] = []
-        if let rate = bodyStore.weeklyRate {
-            let shown = units.mass(abs(rate))
-            parts.append(shown < 0.05 ? "Steady" : "\(rate > 0 ? "+" : "−")\(BodyFormat.one(shown)) \(units.massSymbol) a week")
-        } else {
-            parts.append("Settles over two weeks")
-        }
-        if let goal = bodyStore.goal { parts.append("goal \(BodyFormat.trimmed(units.mass(goal)))") }
-        return parts.joined(separator: " · ")
-    }
+    // MARK: Apple Health
 
-    // MARK: Your numbers
-
-    private var yourNumbers: some View {
-        let facts = HltFacts(trendKg: bodyStore.trend, heightCm: numbers.stats.heightCm, bodyFat: numbers.stats.bodyFat)
-        return VStack(spacing: 0) {
-            NavigationLink { HltEnergyPage() } label: {
-                PrgRow(glyph: .flame, title: "Maintenance", m: m)
-            }
-            .buttonStyle(PrgRowButtonStyle())
-            .accessibilityIdentifier("healthMaintenance")
-            NavigationLink { HltNumbersPage() } label: {
-                PrgRow(glyph: .egg, title: "Protein", value: facts.protein.map { "\($0.lowerBound)–\($0.upperBound) g" } ?? "—", m: m)
-            }
-            .buttonStyle(PrgRowButtonStyle())
-            .accessibilityIdentifier("healthProtein")
-            NavigationLink { HltNumbersPage() } label: {
-                PrgRow(glyph: .ruler, title: "BMI", value: facts.bmi.map { String(format: "%.1f", $0) } ?? "—", last: true, m: m)
-            }
-            .buttonStyle(PrgRowButtonStyle())
-            .accessibilityIdentifier("healthBMI")
-        }
-    }
-
-    // MARK: More
-
-    private var more: some View {
-        let count = supplements.items.count
-        let taken = supplements.takenToday
+    private var appleHealth: some View {
         let on = access.asked
-        return VStack(spacing: 0) {
-            Button { path.append(Route.supplements) } label: {
-                PrgRow(glyph: .pill, title: "Supplements", value: count == 0 ? "Add" : "\(taken) of \(count)",
-                       valueColor: count > 0 && taken == count ? BruutColor.green : BruutColor.grey1, m: m)
-            }
-            .buttonStyle(PrgRowButtonStyle())
-            .accessibilityIdentifier("healthSupplements")
-            NavigationLink { SettingsView(section: .access) } label: {
-                PrgRow(glyph: .heart, glyphColor: on ? BruutColor.red : BruutColor.grey1, title: "Apple Health",
-                       value: on ? "On" : "Off", m: m)
-            }
-            .buttonStyle(PrgRowButtonStyle())
-            .accessibilityIdentifier("healthAccess")
-            Button { path.append(Route.body) } label: {
-                PrgRow(glyph: .tape, title: "Measurements", last: true, m: m)
-            }
-            .buttonStyle(PrgRowButtonStyle())
-            .accessibilityIdentifier("healthMeasurements")
+        return NavigationLink { SettingsView(section: .access) } label: {
+            PrgRow(glyph: .heart, glyphColor: on ? BruutColor.red : BruutColor.grey1, title: "Apple Health",
+                   value: on ? "On" : "Off", last: true, m: m)
         }
+        .buttonStyle(PrgRowButtonStyle())
+        .accessibilityIdentifier("healthAccess")
     }
 }
 
@@ -348,27 +301,23 @@ enum HltSteps {
     }
 }
 
-/// The protein range and BMI from trend weight and Health's height, and
-/// FFMI once a body-fat reading exists. Nothing here is saved.
-struct HltFacts {
-    let trendKg: Double?
-    let heightCm: Double?
-    let bodyFat: Double?
+// MARK: - Body weight's words
 
-    /// Grams a day: 1.4–1.8 g per kg (the calculator's rule).
-    var protein: ClosedRange<Int>? {
-        guard let kg = trendKg, let cm = heightCm else { return nil }
-        return ProteinEstimate(height: String(format: "%.1f", cm), weight: String(format: "%.2f", kg), imperial: false)?.range
+/// What every body-weight card says under your latest weigh-in.
+enum HltWeight {
+    /// "Trend 184.2 · −0.6 a week": the smoothed line in words, always
+    /// second to the weigh-in. Nil with one weigh-in: there is no trend yet.
+    static func trendLine(_ store: BodyStore) -> String? {
+        guard store.trendDays.count >= 2, let trend = store.trend else { return nil }
+        let words = "Trend \(BodyFormat.one(store.units.mass(trend)))"
+        return pace(store).map { words + " · " + $0 } ?? words
     }
 
-    var bmi: Double? {
-        guard let kg = trendKg, let cm = heightCm, cm > 0 else { return nil }
-        return BodyMath.bmi(kg: kg, m: cm / 100)
-    }
-
-    var ffmi: Double? {
-        guard let kg = trendKg, let cm = heightCm, cm > 0, let fat = bodyFat, fat > 0, fat < 70 else { return nil }
-        return BodyMath.ffmi(kg: kg, bodyFat: fat, m: cm / 100)
+    /// "−0.6 a week", "steady"; nil until there is a rate to tell.
+    static func pace(_ store: BodyStore) -> String? {
+        guard let rate = store.weeklyRate else { return nil }
+        let shown = store.units.mass(rate)
+        return abs(shown) < 0.05 ? "steady" : "\(BodyFormat.signed(shown)) a week"
     }
 }
 

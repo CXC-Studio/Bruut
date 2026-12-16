@@ -785,7 +785,7 @@ nonisolated enum PrfGlyphPart: Sendable {
 
 enum PrfGlyph: String, CaseIterable {
     case weight, target, timer, ramp, barbell, person, heart, bell, speaker, lock, appIcon, home, export, shield, doc
-    case restore, trash, star, check, minus, plus, book
+    case restore, trash, star, check, minus, plus, book, tape, calculator
 
     var parts: [PrfGlyphPart] {
         switch self {
@@ -844,6 +844,11 @@ enum PrfGlyph: String, CaseIterable {
         case .book:
             return [.fill("M4 4.2A2.2 2.2 0 0 1 6.2 2h12.4a1.4 1.4 0 0 1 1.4 1.4v15.4a1.4 1.4 0 0 1-1.4 1.4H6.4a1.4 1.4 0 0 0 0 2.8h12.2v-1.2"),
                     .rect(4, 4, 2.4, 17.6, 1.2), .cutStroke("M9 7.2h7.2", 1.8)]
+        case .tape:
+            return [.circle(10.4, 11, 8), .cutCircle(10.4, 11, 2.5), .rect(10.4, 15.8, 11.4, 3.2, 1.2)]
+        case .calculator:
+            return [.rect(4.4, 2, 15.2, 20, 3.2), .cutRect(7.2, 5, 9.6, 4, 1.2), .cutCircle(8.6, 13.2, 1.3), .cutCircle(12, 13.2, 1.3),
+                    .cutCircle(15.4, 13.2, 1.3), .cutCircle(8.6, 17.6, 1.3), .cutCircle(12, 17.6, 1.3), .cutCircle(15.4, 17.6, 1.3)]
         }
     }
 }

@@ -51,13 +51,13 @@ struct Dashboard {
     var since: String { log.visits.first.map { " · since " + $0.formatted(.dateTime.month(.abbreviated).day()) } ?? "" }
     var title: String { logs.isEmpty ? "No workouts yet" : countLabel(logs.count, "workout") + since }
     var bodySummary: String {
-        guard TrainingMode.featuresOn, let kg = BodyStore.shared.trend, kg.isFinite, kg > 0 else {
+        guard TrainingMode.featuresOn, let kg = BodyStore.shared.latest?.value, kg.isFinite, kg > 0 else {
             return "Measurements and calculators"
         }
         let lb = kg / BodyUnits.kgPerLb
         let bests = main.compactMap { $0.best?.e1rm }
         let value = Units.trim(Units.value(pounds: lb)) + " " + Units.current.symbol
-        guard bests.count == 4 else { return value + " trend" }
+        guard bests.count == 4 else { return value }
         return value + " · four lifts " + String(format: "%.2f", Double(bests.reduce(0, +)) / lb) + " × body weight"
     }
 

@@ -1,8 +1,8 @@
-name: BRUUT Build 24 Apple verification
-run-name: BRUUT 24 · simulator verification
+name: BRUUT Build 25 Apple verification
+run-name: BRUUT 25 · simulator verification
 on:
   push:
-    branches: ['review/bruut-24']
+    branches: ['review/bruut-25']
     paths:
       - 'ios/**'
       - '.github/v13c/reconcile.py'
@@ -22,8 +22,9 @@ jobs:
         suite: [standard-Debug, manual-Debug, standard-Release, manual-Release]
     name: ${{ matrix.suite }}
     runs-on: macos-26
-    # Build 17's Release jobs used 29 and 32 of 33 minutes; leave room on a slow runner.
-    timeout-minutes: 45
+    # Build 24's standard Debug job took 38 minutes, before build 25's five
+    # more UI tests; leave room on a slow runner.
+    timeout-minutes: 60
     env:
       SUITE: ${{ matrix.suite }}
       HOMEBREW_NO_AUTO_UPDATE: '1'

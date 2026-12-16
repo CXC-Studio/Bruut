@@ -34,7 +34,7 @@ final class ProfileB17UITests: XCTestCase {
         tap("profileBody", in: app)
         tap("yourNumbers", in: app)
         tap("calcTile-protein", in: app)
-        XCTAssertTrue(find("proteinHeight", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(find("calc-height", in: app).waitForExistence(timeout: 5))
         XCTAssertFalse(find("proteinEligibility", in: app).exists)
         for words in ["18 or older", "I’m an adult"] {
             XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", words)).firstMatch.exists)

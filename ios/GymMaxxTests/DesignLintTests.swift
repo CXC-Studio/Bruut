@@ -159,10 +159,10 @@ struct DesignLintTests {
     /// Literal type sizes in feature code when the lint was written. Only
     /// ever lower these.
     private static let literalLimits: [(name: String, pattern: String, limit: Int)] = [
-        // Lowered for build 23, whose new screens use the Bruut type tokens.
-        (".display(<n>)", #"\.display\(\d"#, 5),
-        (".numeral(<n>)", #"\.numeral\(\d"#, 24),
-        (".system(size:)", #"\.system\(size:"#, 39),
+        // Lowered for builds 23 and 25, whose new screens use the Bruut type tokens.
+        (".display(<n>)", #"\.display\(\d"#, 4),
+        (".numeral(<n>)", #"\.numeral\(\d"#, 22),
+        (".system(size:)", #"\.system\(size:"#, 38),
     ]
 
     @Test func literalTypeSizesOnlyGoDown() {

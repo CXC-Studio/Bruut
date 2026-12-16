@@ -349,7 +349,7 @@ struct ProgressTab: View {
     }
 
     private var bodyValue: String {
-        guard let kg = bodyStore.trend else { return "—" }
+        guard let kg = bodyStore.latest?.value else { return "—" }
         let units = bodyStore.units
         return "\(BodyFormat.one(units.mass(kg))) \(units.massSymbol)"
     }
